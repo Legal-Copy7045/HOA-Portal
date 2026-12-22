@@ -1370,11 +1370,12 @@ def _carried_context(request) -> dict:
 
 
 def _next_letter(case):
+    from comms import papermail
     from ledger import accounting as acc
     from ledger.models import LetterKind
 
     kind = acc.next_letter(case)
-    if kind is None or case.state in ("closed", "referred"):
+    if kind is None or case.state in ("closed", "referred") or papermail.case_account_closed(case):
         return None
     return {"label": LetterKind(kind).label, "due_on": acc.letter_due_on(case)}
 

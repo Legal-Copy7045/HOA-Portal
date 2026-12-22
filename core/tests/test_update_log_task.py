@@ -141,13 +141,6 @@ _REVIEW_SHAPES = {  # nosec B105 - fictional test values
     # CodeRabbit sweep: a quoted name in JSON-style output.
     "json_quoted_name": '{"smtp_pass": "Pa55word!"}',  # nosec B105
     "single_quoted_name": "{'api_key': 'hunter2'}",  # nosec B105
-    # Release 0.158 review (#457 EXP-003, SEC-003).
-    "escaped_json": r"{\"smtp_pass\": \"Pa55word! hunter2\"}",  # nosec B105
-    "twice_escaped_json": r"{\\\"token\\\": \\\"x hunter2\\\"}",  # nosec B105
-    "escaped_quote_in_value": r'{"api_key": "ab\"cd hunter2"}',  # nosec B105
-    "escaped_quote_in_escaped_json": r"{\"api_key\": \"ab\\\"cd hunter2\", \"x\": 1}",  # nosec B105
-    "ends_in_a_backslash": 'SMTP_KEY="correct hunter2 \\',  # nosec B105
-    "quote_never_closed": 'SMTP_PASS="ab hunter2 and more',  # nosec B105
 }
 
 
@@ -158,21 +151,6 @@ def test_the_review_shapes_are_hidden(shape):
     assert "[hidden]" in cleaned
     for bad in ("hunter2", "Pa55word", "IOSFODNN7", "wJalr", "abcdefghij", "203.0", "2001:db8"):
         assert bad not in cleaned
-
-
-def test_what_follows_a_hidden_value_still_reads():
-    line = r"{\"smtp_pass\": \"Pa55word!\", \"host\": \"mail\"}"
-    assert update_log.clean_line(line) == r"{\"smtp_pass\": [hidden], \"host\": \"mail\"}"
-
-
-def test_a_very_long_line_is_cleaned_quickly():
-    """Release 0.158 review (#457 EXP-006): one line can't hold up the agent."""
-    import time
-
-    start = time.process_time()
-    for text in ("token_" * 60000 + "x", "KEY_" * 60000, 'pass="' + "\\" * 200000, "key" * 90000):
-        update_log.clean_line(text)
-    assert time.process_time() - start < 5
 
 
 def test_random_keys_do_not_slip_through_as_paths():

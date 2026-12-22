@@ -126,6 +126,7 @@ FAILURE_WORDS = {
     "network": "DocuPost could not be reached (network or timeout); try again shortly",
     "protocol": "DocuPost answered in a way the portal did not expect",
     "bad_host": "the request was not for DocuPost's own API host",
+    "canceled": "DocuPost had already canceled this letter; send again and it gets a new one",
     "not_cancellable": "DocuPost can no longer cancel this letter",
     "busy": "DocuPost is submitting this letter right now; try again in a few seconds",
     "mail_held": (

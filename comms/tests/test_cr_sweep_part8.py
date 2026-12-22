@@ -21,6 +21,7 @@ from audit.models import AuditEvent
 from comms import (
     board_digest,
     combine,
+    docupost,
     inbox,
     inbox_filing,
     inbox_receive,
@@ -112,6 +113,12 @@ def _rows(comm, person):
         }
 
 
+def _state_of(comm, person):
+    """What the notice's page says about one owner."""
+    rows = [p for home in owner_comms.deliveries(comm) for p in home["people"]]
+    return next(p["state"] for p in rows if p["name"] == str(person))
+
+
 def test_a_notice_nothing_took_is_tried_again_and_never_called_emailed(notice):
     comm, defer = notice["comm"], notice["defer"]
     person = _person(notice["w"]["owners"][0])
@@ -121,9 +128,11 @@ def test_a_notice_nothing_took_is_tried_again_and_never_called_emailed(notice):
     run.refresh_from_db()
     assert run.params["left"] == [person.pk] and run.done == 0 and "Emailed" not in run.message
     assert defer.call_args.kwargs == {"minutes": owner_comms.EMAIL_RETRY_MINUTES[0]}
+    assert _state_of(comm, person) == "not emailed yet"
     assert background.execute(run.pk) == BackgroundRun.State.DONE  # the service is back
     run.refresh_from_db()
     assert run.message.startswith("Emailed 1 owner(s).")
+    assert _state_of(comm, person) == "emailed"
     assert [m.to for m in mail.outbox] == [[notice["w"]["owners"][0].email]]
     assert "paper" not in _rows(comm, person)
 
@@ -418,6 +427,11 @@ def test_a_held_docupost_letter_asks_for_its_price_and_stays_on_paper_mail(d):  
 # --- The print-and-mail service -------------------------------------------------------------------
 
 
+def _go_live(w, settings):
+    settings.POSTGRID_API_KEY = "live_sk_" + "TESTONLY0123456789"
+    w["fake"].live = True
+
+
 def _fail_after(w, n, answer=(503, b"{}"), *, keep=False):
     """PostGrid stops answering after ``n`` letters; ``keep``: it still takes
     the letter it does not answer for."""
@@ -434,8 +448,12 @@ def _fail_after(w, n, answer=(503, b"{}"), *, keep=False):
     return real
 
 
-def test_a_letter_the_service_never_answered_for_is_never_printed_twice(postgrid_w):  # noqa: F811
+def test_a_letter_the_service_never_answered_for_is_never_printed_twice(
+    postgrid_w,  # noqa: F811
+    settings,
+):
     w = postgrid_w
+    _go_live(w, settings)
     mailing = _everyone(w)
     send, _ = service_send.queue(mailing, actor=w["board"], category=w["postage"])
     real = _fail_after(w, 2, keep=True)
@@ -462,8 +480,12 @@ def _failed_with_one_open(w, mailing=None):
     return mailing, service_send.end_step(send).result["unresolved"]
 
 
-def test_the_key_is_carried_past_a_send_that_stops_earlier(postgrid_w):  # noqa: F811
+def test_the_key_is_carried_past_a_send_that_stops_earlier(
+    postgrid_w,  # noqa: F811
+    settings,
+):
     w = postgrid_w
+    _go_live(w, settings)
     mailing, [left] = _failed_with_one_open(w)
     second, _ = service_send.queue(mailing, actor=w["board"], category=w["postage"])
     with mock.patch.object(postgrid, "create_letter", side_effect=postgrid.PostGridError("auth")):
@@ -496,8 +518,12 @@ def test_a_refusal_after_no_answer_is_no_refusal(postgrid_w):  # noqa: F811
     assert len(service_send.end_step(send).result["unresolved"]) == 1
 
 
-def test_another_service_is_refused_while_the_first_may_still_print(postgrid_w):  # noqa: F811
+def test_another_service_is_refused_while_the_first_may_still_print(
+    postgrid_w,  # noqa: F811
+    settings,
+):
     w = postgrid_w
+    _go_live(w, settings)
     mailing, _left = _failed_with_one_open(w)
     with (
         mock.patch.object(print_mail, "provider", return_value=print_mail.DOCUPOST),
@@ -506,8 +532,12 @@ def test_another_service_is_refused_while_the_first_may_still_print(postgrid_w):
         service_send._refuse_stale_keys(mailing)
 
 
-def test_an_unanswered_letter_a_day_old_is_looked_up_by_a_person(postgrid_w):  # noqa: F811
+def test_an_unanswered_letter_a_day_old_is_looked_up_by_a_person(
+    postgrid_w,  # noqa: F811
+    settings,
+):
     w = postgrid_w
+    _go_live(w, settings)
     mailing = _everyone(w)
     send, _ = service_send.queue(mailing, actor=w["board"], category=w["postage"])
     _fail_after(w, 2)
@@ -533,8 +563,7 @@ def test_a_refused_letter_is_simply_sent_again(postgrid_w):  # noqa: F811
 def _left_behind(w, settings, *, live=True):
     """A failed send whose accepted letters PostGrid did not say it canceled."""
     if live:
-        settings.POSTGRID_API_KEY = "live_sk_" + "TESTONLY0123456789"
-        w["fake"].live = True
+        _go_live(w, settings)
     mailing = _everyone(w)
     send, _ = service_send.queue(mailing, actor=w["board"], category=w["postage"])
     w["fake"].fail_letter_after = 2
@@ -579,9 +608,8 @@ def test_a_letter_not_canceled_stops_the_next_send_until_someone_looked(
 
 def test_after_the_dashboard_was_checked_every_letter_is_a_new_one(postgrid_w, settings):  # noqa: F811
     """The person canceled what was there: an earlier key would answer with it."""
-    settings.POSTGRID_API_KEY = "live_sk_" + "TESTONLY0123456789"
     w = postgrid_w
-    w["fake"].live = True
+    _go_live(w, settings)
     mailing = _everyone(w)
     send, _ = service_send.queue(mailing, actor=w["board"], category=w["postage"])
     real = _fail_after(w, 2, keep=True)
@@ -605,8 +633,7 @@ def test_after_the_dashboard_was_checked_every_letter_is_a_new_one(postgrid_w, s
 def test_a_canceled_letter_is_never_counted_as_sent(postgrid_w, settings):  # noqa: F811
     w = postgrid_w
     assert combine.why_not(_failed_with_one_open(w)[0]) == ""  # a test letter is never printed
-    settings.POSTGRID_API_KEY = "live_sk_" + "TESTONLY0123456789"
-    w["fake"].live = True
+    _go_live(w, settings)
     w["fake"].orders.clear()
     again = papermail.create_mailing(
         actor=w["board"],
@@ -624,6 +651,142 @@ def test_a_canceled_letter_is_never_counted_as_sent(postgrid_w, settings):  # no
     assert service_send.run(second.pk)["state"] == "failed"
     third, _ = service_send.queue(mailing, actor=w["board"], category=w["postage"])
     assert service_send.run(third.pk)["state"] == "finished"
+
+
+def test_an_unanswered_letter_is_looked_up_before_the_mailing_is_closed(
+    postgrid_w,  # noqa: F811
+    settings,
+    client,
+):
+    """Marked not sent and prepared again it would get a new key, so a second letter."""
+    w = postgrid_w
+    _go_live(w, settings)
+    mailing, _left = _failed_with_one_open(w)
+    with pytest.raises(papermail.PaperMailError, match="answer about letter 3 was lost"):
+        papermail.record_mailed(mailing, actor=w["board"], discard=True)
+    client.force_login(w["board"])
+    page = reverse("paper_mail_detail", args=[mailing.pk])
+    assert "service-send-checked" in client.get(page).content.decode()
+    # The page keeps saying so after a day, when a failed send's panel goes away.
+    later = timezone.now() + datetime.timedelta(hours=30)
+    with mock.patch("comms.service_send.timezone.now", return_value=later):
+        assert service_send.panel(mailing)["check"]["lost"] == [3]
+    client.post(reverse("paper_mail_service_checked", args=[mailing.pk]), {"dashboard": "1"})
+    assert service_send.to_check(mailing) is None and not service_send.unanswered(mailing)
+    event = AuditEvent.objects.get(action="mailing.service_send_checked")
+    assert event.metadata["lost"] == 1
+    papermail.record_mailed(mailing, actor=w["board"], discard=True)
+
+
+def test_a_mailing_being_sent_is_not_called_checked(postgrid_w, settings):  # noqa: F811
+    w = postgrid_w
+    _go_live(w, settings)
+    mailing, _left = _failed_with_one_open(w)
+    service_send.queue(mailing, actor=w["board"], category=w["postage"])
+    with pytest.raises(print_mail.PrintMailError, match="being sent now"):
+        service_send.mark_checked(mailing, actor=w["board"])
+
+
+def test_nobody_checks_the_dashboard_for_their_own_matter(postgrid_w, settings):  # noqa: F811
+    w = postgrid_w
+    mailing, _send = _left_behind(w, settings)
+    own = print_mail.PrintMailError("This is your own matter.")
+    with (
+        mock.patch.object(print_mail, "refuse_own", side_effect=own) as asked,
+        pytest.raises(print_mail.PrintMailError, match="own matter"),
+    ):
+        service_send.mark_checked(mailing, actor=w["board"])
+    assert asked.call_args.kwargs["action"] == "service_checked"
+    assert service_send.unchecked(mailing)
+
+
+def test_a_test_letter_without_an_answer_never_holds_up_the_real_ones(
+    postgrid_w,  # noqa: F811
+    settings,
+):
+    w = postgrid_w
+    mailing, [test] = _failed_with_one_open(w)
+    assert test["live"] is False and service_send.to_check(mailing) is None
+    _go_live(w, settings)
+    w["fake"].orders.clear()
+    later = timezone.now() + datetime.timedelta(hours=30)
+    with mock.patch("comms.service_send.timezone.now", return_value=later):
+        service_send._refuse_stale_keys(mailing)
+    _mailing, [real] = _failed_with_one_open(w, mailing)
+    assert real["live"] is True and real["key"] != test["key"]
+    assert service_send.unanswered(mailing)
+
+
+def test_a_send_that_stood_still_for_a_day_never_asks_again(postgrid_w, settings):  # noqa: F811
+    """PostGrid keeps a letter's key for a day: after that it would print a second one."""
+    w = postgrid_w
+    _go_live(w, settings)
+    mailing = _everyone(w)
+    send, _ = service_send.queue(mailing, actor=w["board"], category=w["postage"])
+    real = _fail_after(w, 2, keep=True)
+    with pytest.raises(service_send.SendInterrupted):
+        service_send.run(send.pk, attempt=0)
+    postgrid.transport = real
+    taken = len(w["fake"].orders)
+    later = timezone.now() + datetime.timedelta(hours=26)
+    with mock.patch("comms.service_send.timezone.now", return_value=later):
+        assert service_send.run(send.pk, attempt=1)["state"] == "failed"
+        with pytest.raises(print_mail.PrintMailError, match="more than a day ago"):
+            service_send.queue(mailing, actor=w["board"], category=w["postage"])
+    assert len(w["fake"].orders) == taken
+    assert service_send.to_check(mailing)["lost"] == [3]
+
+
+def test_a_notices_cost_is_charged_when_the_send_stopped_right_after_it(
+    postgrid_w,  # noqa: F811
+    settings,
+):
+    from comms.tests.test_print_mail import _rule
+    from ledger.models import CollectionMailingCost
+
+    w = postgrid_w
+    _go_live(w, settings)
+    _rule(w)
+    _case, letter, mailing = _case_copy(w)
+    send, _ = service_send.queue(mailing, actor=w["board"], category=w["postage"])
+    with (  # the worker is stopped between the two steps
+        mock.patch.object(print_mail, "charge_notice", side_effect=KeyboardInterrupt),
+        pytest.raises(KeyboardInterrupt),
+    ):
+        service_send.run(send.pk)
+    costs = CollectionMailingCost.objects.unscoped("t").filter(letter=letter)
+    assert not costs.exists()
+    result = service_send.run(send.pk)
+    row = ProviderMailing.objects.unscoped("t").get(mailing=mailing)
+    assert result["charged_cents"] == row.estimated_cents == costs.get().amount_cents
+    assert print_mail.charge_notice(row, actor=w["board"]) == (row.estimated_cents, "")  # once
+    assert costs.count() == 1
+
+
+def test_a_docupost_letter_canceled_there_is_not_taken_for_a_new_one(d):  # noqa: F811
+    _case, _letter, mailing = _plain_letter(d)
+    real = docupost.transport
+
+    def lost(method, url, data, headers, timeout):
+        answer = real(method, url, data, headers, timeout)
+        return (503, b"{}") if method == "POST" and url.endswith("/letters") else answer
+
+    def press():
+        send, _ = service_send.queue(
+            mailing, actor=d["board"], category=d["postage"], quoted_cents=_quoted(mailing)
+        )
+        return service_send.run(send.pk, attempt=service_send.MAX_ATTEMPTS - 1), send
+
+    docupost.transport = lost
+    assert press()[0]["state"] == "failed"
+    docupost.transport = real
+    (first,) = d["dp"].letters
+    d["dp"].letters[first]["status"] = "canceled"  # on DocuPost's dashboard
+    out, send = press()
+    assert out["state"] == "failed" and "already canceled" in service_send.status(send)["words"]
+    assert press()[0]["state"] == "finished"
+    with system_access("t"):
+        assert ProviderPiece.objects.get().order_id != first
 
 
 def test_the_check_is_offered_after_choosing_to_print(postgrid_w, settings, client):  # noqa: F811

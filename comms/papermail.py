@@ -673,9 +673,9 @@ def record_mailed(
         if discard:
             from comms import service_send
 
-            found = service_send.unchecked(mailing)
-            if found is not None:  # it may still be mailed
-                raise PaperMailError(service_send.unchecked_words(found))
+            words = service_send.to_check_words(mailing)
+            if words:  # it may still be mailed
+                raise PaperMailError(words)
     if not discard:
         if mailed_on is None:
             raise PaperMailError("Enter the date it was mailed.")

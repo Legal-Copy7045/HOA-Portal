@@ -1559,6 +1559,25 @@ def one_owner_words(release: CommunicationRelease) -> str:
     return f"Emailed to one owner (rule {citation})" if citation else "Emailed to one owner (rule)"
 
 
+def _not_emailed_yet(comm: OwnerCommunication) -> set[int]:
+    """The people the notice's unfinished run has not emailed: the ones the
+    email service did not take are tried again for some hours."""
+    from core.models import BackgroundRun
+
+    run = (
+        BackgroundRun.objects.filter(key=f"{RUN}:{comm.pk}")
+        .exclude(state=BackgroundRun.State.DONE)
+        .first()
+    )
+    if run is None:
+        return set()
+    people = email_people(comm)
+    left = run.params.get("left")
+    if left is not None:
+        people = [p for p in people if p in set(left)]
+    return set(people[run.done :]) | set(run.params.get("failed") or [])
+
+
 def deliveries(comm: OwnerCommunication) -> list[dict]:
     """Per home: each owner's channel and why, and where it stands (emailed,
     bounced and sent on paper, letter queued, mailed). For the board and
@@ -1584,6 +1603,7 @@ def deliveries(comm: OwnerCommunication) -> list[dict]:
                 received_at__gte=release.released_at,
             ).values_list("person_id", flat=True)
         )
+    unsent = _not_emailed_yet(comm)
     states: dict[int, str] = {}
     homes: dict[int, dict] = {}
     on_paper = {
@@ -1603,6 +1623,8 @@ def deliveries(comm: OwnerCommunication) -> list[dict]:
                 words = "not reached by email"
                 if on_paper[r.lot_id, r.person_id]:
                     words += ": on paper instead"
+            elif r.person_id in unsent:
+                words = "not emailed yet"
             else:
                 words = "emailed"
         elif r.channel == DeliveryChannel.NONE:

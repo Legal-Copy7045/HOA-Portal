@@ -16,11 +16,12 @@ is described in `docs/claude/development.md` (Release notes).
 Letters and notices are not mailed twice after an unclear answer from the mail service, not shown as sent when they were not, and not addressed to the wrong owner. Printed letters say the day online payment starts.
 
 - Action needed: After installing, and before the first live mailing, open Paper mail and any signed board letter not yet mailed. If a page names a letter that PostGrid or another mail service may still have, look for it on that service's dashboard, cancel it there, and confirm on the page that the dashboard was checked.
-- Action needed: Before installing an older version again, settle every such letter first: older versions do not know about it and could mail it twice.
+- Action needed: Before installing an older version again, settle every such letter first, and wait until no owner notice is still trying its emails: older versions do not know about either and could mail a letter or email a notice twice.
 
 ### Added
 
-- A mailing or board letter whose send failed names each letter the mail service may still print. Nothing more is sent, and the mailing can't be marked as not sent, until a board member confirms having checked the service's dashboard.
+- A mailing or board letter whose send failed names each letter the mail service may still print. The mailing can't be marked as not sent until someone who may send it confirms having checked the service's dashboard, and nobody confirms that about their own matter.
+- The home list of an owner notice says which owners are not emailed yet while the portal is still trying.
 
 ### Changed
 
@@ -33,7 +34,9 @@ Letters and notices are not mailed twice after an unclear answer from the mail s
 
 ### Fixed
 
-- After a home is sold, a delinquency letter keeps the account it is about, and a collection case of the seller no longer writes to the buyers.
+- After a home is sold, a delinquency letter keeps the account it is about, and a collection case of the seller no longer prints, mails or emails a notice to the buyers.
+- Pressing Send letters by mail on the Invitations page twice no longer sends a home a second sign-up letter, which would have stopped the code in the first. The page also records the letter as mailed when it goes out from Paper mail.
+- A mailing cost on a collection notice is charged once, also when the portal stopped right after the notice was sent.
 - A paper copy sent because an email did not arrive goes to that owner's own address, and co-owners who relied on that email get theirs.
 - Statements and board summaries are not counted as sent when no service took them.
 - A sign-up letter asked for again after an unclear answer keeps the same code, so a copy already printing still works.
@@ -43,9 +46,7 @@ Letters and notices are not mailed twice after an unclear answer from the mail s
 
 ### Security
 
-- Sign-in and public link limits count an IPv6 connection as one client, and wrong guesses on the public Verify page can't fill the audit log.
-- Log cleaning also hides secrets inside escaped JSON and quoted values.
-- The backup lock test no longer takes a key without the right to delete as proof of a lock.
+- The limits on sign-in tries and on public links count an IPv6 connection as one client, and wrong guesses on the public Verify page can't fill the audit log.
 
 ## 0.163.0 — 2026-12-22
 

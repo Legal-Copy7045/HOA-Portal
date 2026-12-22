@@ -10,6 +10,7 @@ from __future__ import annotations
 import datetime
 
 import pytest
+import time_machine
 from django.core import mail
 from django.core.exceptions import PermissionDenied
 from django.urls import reverse
@@ -22,7 +23,7 @@ from community.tests.factories import LotFactory, make_member
 from core.my_items import items_for
 from core.policy import SYSTEM
 from ledger import collection_policy as cp
-from ledger import services
+from ledger import services, views
 from ledger.models import (
     CollectionCase,
     CollectionLetter,
@@ -406,3 +407,10 @@ def test_a_sellers_case_letter_never_goes_on_paper_to_the_buyers(w):
     community.transfer_lot(lot, new_owners=[buyer], transfer_date=ago(5), actor=SYSTEM)
     with pytest.raises(papermail.PaperMailError, match="previous owner"):
         papermail.prepare_case_copy(letter, actor=w["board"])
+    # Nor is the case's next notice made or emailed, and its page does not offer it.
+    with (
+        time_machine.travel(timezone.now() + datetime.timedelta(days=60)),
+        pytest.raises(accounting.AccountingError, match="previous owner"),
+    ):
+        accounting.generate_case_letter(case, actor=w["board"])
+    assert views._next_letter(case) is None and not accounting.letters_due(ago(-60))
