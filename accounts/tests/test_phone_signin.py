@@ -1278,7 +1278,7 @@ def test_a_first_sign_in_phone_needs_no_fresh_check_but_a_change_does(client, fa
     fake.sent.clear()
     r = client.post(reverse("mfa_phone_setup"), {"number": "+12155550177", "channel": "sms"})
     assert r.status_code == 302 and r["Location"] != reverse("mfa_phone_confirm")
-    assert not fake.sent
+    assert "+12155550177" not in [to for to, _ in fake.sent]  # nothing to the new number
 
 
 def test_a_removed_passkey_no_longer_lifts_the_guard():

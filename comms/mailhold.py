@@ -505,8 +505,11 @@ def wrap_sms(inner):
                 # A code to confirm a number (for_login) is sign-in: never kept.
                 signin = _for_login.get() is not None or is_signin_mail()
                 _keep("keep_text", to, body, rows, signin=signin, about=about or "")
-                return SendResult(ok=False)
+                return SendResult(ok=False, reason="held")
             return self.inner.send(to, body)
+
+        def refusal(self, ref: str) -> str | None:
+            return self.inner.refusal(ref)
 
     return HeldSmsProvider()
 

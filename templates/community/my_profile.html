@@ -106,7 +106,7 @@
         {% for m in phones %}<li><span>{{ m.value|phone }}</span><span class="small muted">{{ m.get_phone_type_display|default:"Phone" }}</span></li>{% empty %}<li><span class="muted">No phone yet</span><span class="small muted">Phone</span></li>{% endfor %}
         <li><span>{% if post_address %}{{ post_address|linebreaksbr }}{% else %}Not set{% endif %}</span><span class="small muted">Mail goes to</span></li>
       </ul>
-      <details class="edit-contact" id="contact-details"{% if bouncing or address_check or old_methods or forms.email_add.is_bound or forms.phone_add.is_bound or forms.mailing.is_bound %} open{% endif %}>
+      <details class="edit-contact" id="contact-details"{% if bouncing or address_check or old_methods or forms.email_add.is_bound or forms.phone_add.is_bound or forms.mailing.is_bound or texts_open %} open{% endif %}>
         <summary class="btn" data-testid="edit-contact">{% icon "pencil" %} Edit contact details</summary>
         <p class="small muted">Add or remove emails and phones, choose which email gets notices, and set where mail goes. Adding a phone never signs you up for texts.</p>
         {# 2. Email (folded: the summary says what is on file) #}

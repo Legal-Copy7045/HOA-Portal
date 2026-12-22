@@ -8,17 +8,17 @@
   <p>After your password, we text or call you with a one-time code to type in. It's the simplest way, but a passkey or an authenticator app is safer: a phone number can be taken over by someone who tricks your phone company.</p>
   {% if refusal %}<div class="alert warning" role="alert">{% icon "alert" %}<span>{{ refusal }}</span></div>
   {% else %}
-  {% if row %}<p class="small">{% if waiting %}Your new number is saved and can be used from {{ row.usable_from|date:"F j, g:i A" }}. Until then your previous way of signing in keeps working.{% else %}Codes by phone are on. Enter a new number below to change it.{% endif %}</p>{% endif %}
+  {% if row %}<p class="small">{% if waiting %}Your new number is saved and can be used from {{ row.usable_from|date:"F j, g:i A" }}. Until then your previous way of signing in keeps working.{% else %}Codes by phone are on. Enter a new number below to change it.{% if not confirmed %} First we send a code to your current number, ending in {{ ends }}, then one to the new number. If you no longer have the current one, the next page says what to do.{% endif %}{% endif %}</p>{% endif %}
   {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
   <form method="post" novalidate>{% csrf_token %}
     <div class="field">
       <label for="id_number">Your phone number<span class="required-mark" aria-hidden="true">*</span></label>
       <input type="tel" name="number" id="id_number" inputmode="tel" autocomplete="tel" placeholder="(215) 555-0100" maxlength="40" required{% if suggested %} value="{{ suggested }}"{% endif %}>
-      <p class="help small muted">{% if suggested %}From your contact details; change it if your sign-in phone is different. {% endif %}A cell phone for texts, or any phone for calls. Not an internet phone service.</p>
+      <p class="help small muted">{% if suggested and from_record %}From your contact details; change it if your sign-in phone is different. {% endif %}A cell phone for texts, or any phone for calls. Not an internet phone service.</p>
     </div>
     <fieldset class="field"><legend>How should we send the code?</legend>
-      <label><input type="radio" name="channel" value="sms" checked> Text message</label>
-      <label><input type="radio" name="channel" value="call"> Phone call (a voice reads the code)</label>
+      <label><input type="radio" name="channel" value="sms"{% if channel != "call" %} checked{% endif %}> Text message</label>
+      <label><input type="radio" name="channel" value="call"{% if channel == "call" %} checked{% endif %}> Phone call (a voice reads the code)</label>
     </fieldset>
     <div class="form-actions"><button type="submit" class="block">Send me a code</button></div>
   </form>

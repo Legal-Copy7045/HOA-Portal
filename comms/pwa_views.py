@@ -188,25 +188,32 @@ def push_unsubscribe(request):
 # --- Text messages ---------------------------------------------------------------------
 
 
+def _to_texts(request, level: str, text: str):
+    """Back to Text alerts on My profile, with the answer shown right there:
+    the section is folded inside "Edit contact details", far below the usual
+    message line at the top of the page."""
+    request.session[sms.NOTE_KEY] = {"level": level, "text": text}
+    return redirect(reverse("my_profile") + "#texts")
+
+
 @login_required
 @require_POST
 def sms_start(request):
     # Opt-in only (D44): the box is never pre-ticked, and a number alone
     # (say, one added to the Phone list) never signs anyone up.
     if request.POST.get("opt_in") != "on":
-        messages.error(request, "Check \u201cReceive text alerts\u201d to sign up for texts.")
-        return redirect(reverse("my_profile") + "#texts")
+        return _to_texts(
+            request, "danger", "Check \u201cReceive text alerts\u201d to sign up for texts."
+        )
     try:
-        sms.start_verification(
+        verification = sms.start_verification(
             user=request.user, number=request.POST.get("number", ""), request=request
         )
     except ValidationError as exc:
-        messages.error(request, exc.messages[0])
+        return _to_texts(request, "danger", exc.messages[0])
     except sms.SmsError as exc:
-        messages.error(request, str(exc))
-    else:
-        messages.success(request, "We texted you a 6-digit code. Enter it below.")
-    return redirect("my_profile")
+        return _to_texts(request, "danger", str(exc))
+    return _to_texts(request, "success", sms.sent_words(verification))
 
 
 @login_required
@@ -215,10 +222,10 @@ def sms_verify(request):
     try:
         number = sms.confirm(user=request.user, code=request.POST.get("code", ""), request=request)
     except sms.SmsError as exc:
-        messages.error(request, str(exc))
-    else:
-        messages.success(request, f"Urgent texts will go to your number {sms.masked(number)}.")
-    return redirect("my_profile")
+        return _to_texts(request, "danger", str(exc))
+    return _to_texts(
+        request, "success", f"Urgent texts will go to your number {sms.masked(number)}."
+    )
 
 
 @login_required
