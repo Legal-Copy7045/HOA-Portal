@@ -767,6 +767,9 @@ PROTECTED = {
     # ask for a fresh check (community/tests/test_config_transfer.py).
     "setup_import": ("POST", None),
     "config_export": ("POST", None),
+    # D-COMPARE: Settings -> Compare portals (board or sysadmin;
+    # community/tests/test_settings_compare.py).
+    "config_compare": ("POST", None),
     # Import homes and owners (D54): board only.
     "register_import": ("GET", None),
     "register_template": ("GET", None),
@@ -2839,6 +2842,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "board_permissions",
                 "suspended_logins",
                 "config_export",
+                "config_compare",
                 "setup_import",
                 "approval_rules",
                 "server_approval_rules",

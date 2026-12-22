@@ -5,7 +5,7 @@
   <div class="crumbs"><a href="{% url 'sysadmin_home' %}">System administration</a> / Keys and connections</div>
   <div class="page-head"><div><h1>Keys and connections</h1>
     <p class="subtitle">Whether each service the portal uses is set up. Open one to see who set it and when, test it or change it.</p></div></div>
-  <p class="small" data-testid="keys-config-export">To start another portal with these settings, <a href="{% url 'config_export' %}">export the configuration</a> (the email, texting, printing and document-reading keys can go in it, locked with a passphrase).</p>
+  <p class="small" data-testid="keys-config-export">To start another portal with these settings, <a href="{% url 'config_export' %}">export the configuration</a> (the email, texting, printing and document-reading keys can go in it, locked with a passphrase). To see what is set differently on another portal, <a href="{% url 'config_compare' %}">compare portals</a>.</p>
   {% if not kek %}<div class="alert danger" role="alert" data-testid="keys-kek-missing">{% icon "alert" %}<div><p><strong>Nothing can be saved here yet.</strong> The server's keys that lock what is saved on this page are missing. Restarting the portal creates them; if they are still missing afterwards, ask whoever manages the server.</p>
     <p><a class="btn small" href="{% url 'system_restart' %}">Restart the portal</a></p>
     <details><summary class="small">Details</summary><p class="small muted">Missing on the server: CREDENTIALS_WEB_KEK, and CREDENTIALS_PUBLIC_KEY, which is made from CREDENTIALS_KEK.</p></details></div></div>{% endif %}

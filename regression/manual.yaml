@@ -2582,3 +2582,7 @@
   check: "My profile, Text messages, Add to contacts, on an iPhone (Safari and the installed app) and an Android phone: the contact opens or downloads with the association's name, logo, number, portal link and the board's email; after saving, the next text shows the association's name. On the iPhone, closing the card returns to the portal."
   steps: "The test site with a sending number set; an iPhone and an Android phone."
   last: "not done yet"
+- key: "compare the live portal with the test portal"
+  check: "On the test portal, Settings -> Compare portals -> Save this portal's settings. On the live portal the same page, choose that file, say which one is live, Compare: the differences to look at come first by section and read correctly against each portal's own pages; expected ones are folded with a reason; no key, person, home or balance shows on the page or in the file (open it in a text editor)."
+  steps: "Both portals on a release with Compare portals; a login that is on the board and a sysadmin on each; a text editor."
+  last: "not done yet"

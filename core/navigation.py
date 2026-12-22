@@ -188,6 +188,14 @@ HUBS = {
             "portal the same way.",
         ),
         (
+            "Compare portals",
+            "config_compare",
+            "search",
+            "config.export",
+            "See what is set differently on another portal, such as the test one. "
+            "Changes nothing on either.",
+        ),
+        (
             "Demo data",
             "demo_data",
             "leaf",
@@ -212,6 +220,7 @@ TILE_GROUPS = {
     # D-CONFIG: the sysadmin's Site settings keeps Branding alone (its menu
     # links straight there); the sysadmin exports from Keys and connections.
     "config_export": frozenset({policy.BOARD}),
+    "config_compare": frozenset({policy.BOARD}),
     # D173: the board's and the sysadmin's Settings; staff reach it from the banner.
     "mail_hold": frozenset({policy.BOARD, policy.SYSADMIN}),
     # D181: the sysadmin opens Approval rules from Server instead.
@@ -249,7 +258,7 @@ SETTINGS_GROUPS = (
     ("Look and features", ("branding_settings", "lot_map_settings", "feature_settings")),
     (
         "Board rules and backup",
-        ("approval_rules", "board_permissions", "config_export", "demo_data"),
+        ("approval_rules", "board_permissions", "config_export", "config_compare", "demo_data"),
     ),
 )
 

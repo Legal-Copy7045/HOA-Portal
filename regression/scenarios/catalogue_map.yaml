@@ -80,6 +80,7 @@ not_persona:
   clarity_mask_079.yaml: server_or_deployment
   cloudflare_edge.yaml: server_or_deployment
   config_transfer_065.yaml: server_or_deployment
+  compare_portals.yaml: server_or_deployment
   decisions_keys_d134.yaml: server_or_deployment
   demo_data.yaml: tooling
   demo_mode_045.yaml: tooling

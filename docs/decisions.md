@@ -4240,3 +4240,19 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 **Trade-offs**: in setup mode one person can now choose the live Stripe account payments will later go to. That was already one sysadmin's step for the first keys (D135); the account is pinned, the board is told its last four characters, and money moves only after a second, separate, announced step. In a setup mode that two board members reopened, owners may already be paying: there a new live key stays refused, live payments on or off (D-SETUPREOPEN).
 
 **The server's own setting**: `PAYMENTS_LIVE_ALLOWED=false` in the `.env` stays a hard brake, and the pages and the save of Allow live payments now say so. `true` there no longer allows anything by itself (it was an override of the portal's switch, D136): otherwise a key saved early would have started taking payments, unannounced, when setup mode ended. Only Allow live payments in the portal does, with the board told. A server that relied on the `.env`'s `true` needs the switch once, after updating. This only tightens the brake.
+
+## D-COMPARE. Compare two portals' settings (owner, 2026-12-22)
+
+**Asked**: "Can we build a config comparator so I can see if things are different between prod and test - doesn't have to live on the platform, can be a separate tool if easier."
+
+**Decision**: a page in the portal, Settings -> Compare portals (`config_compare`, `community/settings_compare.py`). One portal saves a small settings file; a person opens it on the other portal, which sets it beside its own settings live. In the portal rather than a separate tool because each side already knows its settings' names, defaults and who may see them, so there is nothing to install or keep in step. The servers never connect to each other.
+
+**Why not the D-CONFIG file**: it is made to fill a blank portal, so it carries the actual wording and optionally keys, needs a passphrase, and leaves out what matters most here (approval rules, board permissions, which services are connected, server settings, the release).
+
+**What the file holds**: values only of switches, numbers, dates, choices and set-up names. Free text (letters, help pages, addresses, notes, citations) can name a person, so it goes in as its length and an HMAC fingerprint under a random salt made for that one file: enough for "same" or "different". A service key is only set or missing, and test or live where its prefix or environment says so (Stripe, PostGrid, DocuPost, Click2Mail, USPS); a key is never shortened or fingerprinted. No people, homes, balances or records. With no secret in it the file needs no passphrase and no fresh check, and the board is not emailed.
+
+**Who**: `config.export` (board or sysadmin), and each section only for someone who may see it in the portal, on both sides. Saving and comparing are audited with counts only.
+
+**Expected differences** are named with a reason and folded away: address, kind of site, color, a service's own account names, a setting only the newer release has. Test or live keys, live payments, automatic installs, demo data and a newer release are expected one way round only (test on the test portal); the other way round needs a look. Before go-live both portals count as development sites, so the person can say which one is live.
+
+**Trade-offs**: for wording the page says that it differs, not how. Someone holding the file could test a guess at a short text against its fingerprint. A new kind of kept configuration must be classified (`COVERED`, `NOT_COMPARED`; tested against `core.keep_config.CONFIG_MODELS`).

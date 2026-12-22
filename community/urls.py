@@ -125,6 +125,8 @@ urlpatterns = [
     # and Settings -> Export configuration.
     path("board/community-setup/import/", config_views.setup_import, name="setup_import"),
     path("settings/export-configuration/", config_views.config_export, name="config_export"),
+    # D-COMPARE: what is set differently on two portals (live and test).
+    path("settings/compare-portals/", config_views.config_compare, name="config_compare"),
     # B1 (owner 2026-12-12): every setting still needing a value or citation.
     path("board/community-setup/needs-attention/", setup_views.setup_needs, name="setup_needs"),
     path("board/community-setup/<slug:step>/", setup_views.setup_step, name="setup_step"),

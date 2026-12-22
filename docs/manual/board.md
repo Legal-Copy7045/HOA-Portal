@@ -291,6 +291,17 @@ Every action that needs more than one person or a waiting period is listed by ar
 
 The one rule that cannot change: nobody approves their own matter, payment or reset (the sole board member excepted).
 
+## Compare portals (D-COMPARE)
+
+**Where:** Settings → Compare portals (a sysadmin opens it from Keys and connections). It shows what is set differently on another portal, such as the test one. It changes nothing on either, and the two portals never connect to each other.
+
+1. On the other portal, open the same page and press **Save this portal's settings**. You get a small file.
+2. Here, choose that file, say which of the two is the live portal (or leave "Work it out"), and press **Compare**.
+
+Differences to look at come first, by section, with both portals' values and a link to the page that changes this one's. Differences that are normal between a live and a test portal (address, color, test keys on the test portal) are folded under **Expected differences**, each with the reason. For letters, help pages and other wording the page says only that the words differ. A section you may not see yourself, on either portal, is left out and named.
+
+The file holds no keys or passwords (only whether each is set, and test or live where the portal can tell), and no people, homes or balances.
+
 ## People, seats and roles
 
 **Where:** Board Mode → Association → **People** and **Homes and owners**. Board only.
