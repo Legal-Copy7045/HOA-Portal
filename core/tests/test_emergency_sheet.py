@@ -524,21 +524,34 @@ def test_another_time_zone_alone_leaves_the_kit_right(settings, admin, monkeypat
         assert emergency_sheet.status()["state"] == "current"
 
 
-def test_a_reminder_no_sysadmin_got_is_tried_again(settings, admin, director, monkeypatch):
+def test_a_reminder_one_group_never_got_is_tried_again(settings, admin, director, monkeypatch):
+    """A sysadmin whose mailbox is gone never keeps it from the board."""
     from comms import notify
 
+    real = notify.mail_board
     _stored(admin)
     settings.PORTAL_BASE_URL = "https://moved.example.org"
     with monkeypatch.context() as m:
-        m.setattr(notify, "mail_board", lambda to, **kw: 0)
-        assert emergency_sheet.remind() == 0
-    assert emergency_sheet.remind() == 2
+        m.setattr(notify, "mail_board", lambda to, **kw: 0 if admin.email in to else real(to, **kw))
+        assert emergency_sheet.remind() == 1  # the board
+        assert emergency_sheet.remind() == 0  # not every day
+    assert emergency_sheet.remind() == 1  # the sysadmin, once it can be sent
+
+
+def test_an_old_page_is_told_which_sheet_is_right(admin):
+    old = _stored(admin)
+    new = _stored(admin)
+    for kind in (Kind.STORED, Kind.CHECKED):
+        with pytest.raises(emergency_sheet.SheetError, match=f"{new.number} is in the envelope"):
+            emergency_sheet.confirm(admin, old.pk, kind)
 
 
 def test_ubuntu_pro_attached_on_the_server_itself_is_listed(monkeypatch):
     assert "Ubuntu Pro (server updates)" not in emergency_sheet.accounts()
     monkeypatch.setattr(emergency_sheet, "_pro_attached", lambda: True)
     assert "Ubuntu Pro (server updates)" in emergency_sheet.accounts()
+    [listed] = [p.text for p in emergency_sheet.parts() if p.key == "accounts"]
+    assert "Ubuntu Pro" not in listed  # a missed report never calls the paper wrong
 
 
 def test_an_extra_print_leaves_a_right_sheet_in_the_envelope(admin):

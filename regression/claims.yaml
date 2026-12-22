@@ -122,7 +122,7 @@
   where: [docs/claude/security.md, docs/decisions.md D24 D168]
   code: ["governance/*.py", "comms/*.py"]
 - id: CLM-031
-  claim: Sysadmins get operations pages only, no owner data by virtue of the role; their actions are audited and visible to the board; no Django admin in production; break-glass commands need --actor and --reason and are audited.
+  claim: Sysadmins get operations pages only, no owner data by virtue of the role; their actions are audited and visible to the board; no Django admin in production; break-glass commands need --actor and --reason and are audited. The console sign-in link is refused while two other board members have a passkey or app, unless --board-locked-out is typed, which is audited and emailed to the whole board (D-EMERGENCY-SHEET).
   where: [CLAUDE.md, docs/claude/authorization.md]
   code: ["core/policy.py", "core/urls.py", "*/management/commands/breakglass_*.py", "core/settings/production.py"]
 - id: CLM-032

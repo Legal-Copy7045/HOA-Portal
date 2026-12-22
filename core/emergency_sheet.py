@@ -334,6 +334,9 @@ def parts() -> list[Part]:
     """What the sheet says now, part by part (``status`` compares these)."""
     people = sysadmins()
     kit = _kit()
+    # Ubuntu Pro is only the server's last report, which can miss a day: listed when it is
+    # reported, never a reason to print again.
+    compared = [a for a in accounts() if a != ACCOUNTS["livepatch"]]
     return [
         Part("address", "the portal's address", settings.PORTAL_BASE_URL),
         Part(
@@ -342,7 +345,7 @@ def parts() -> list[Part]:
             json.dumps([people, printed_actor(people)]),
         ),
         Part("kit", "the recovery kit", _kit_words(kit) if kit is None else str(kit.pk)),
-        Part("accounts", "the outside services in use", json.dumps(accounts())),
+        Part("accounts", "the outside services in use", json.dumps(compared)),
         Part("steps", "the steps or commands", steps_text()),
     ]
 
@@ -521,6 +524,13 @@ def status() -> dict:
     return out
 
 
+def _refuse_an_old_page(st: dict, sheet_pk: int) -> None:
+    """Pressed on a page opened before a newer sheet went into the envelope."""
+    envelope = st["envelope"]
+    if envelope and not st["changed"] and not st["can_store"] and envelope.pk != sheet_pk:
+        raise SheetError(f"Sheet no. {envelope.number} is in the envelope now, and it is right.")
+
+
 def confirm(actor, sheet_pk: int, kind: str, *, request=None) -> EmergencySheetEvent:
     """Someone says the newest sheet is in the envelope (``stored``), or that
     they opened it and it is all still right (``checked``)."""
@@ -534,6 +544,7 @@ def confirm(actor, sheet_pk: int, kind: str, *, request=None) -> EmergencySheetE
         if kind == Kind.STORED:
             if st["envelope"] and st["envelope"].pk == sheet_pk and not st["changed"]:
                 return st["checked"]  # someone else has just confirmed it
+            _refuse_an_old_page(st, sheet_pk)
             if st["latest"] is None or st["latest"].pk != sheet_pk or not st["can_store"]:
                 if st["latest"] is not None and st["can_store"]:
                     raise SheetError(
@@ -542,6 +553,7 @@ def confirm(actor, sheet_pk: int, kind: str, *, request=None) -> EmergencySheetE
                 raise SheetError("Something on that sheet has changed since. Print a new one.")
             sheet = st["latest"]
         elif kind == Kind.CHECKED:
+            _refuse_an_old_page(st, sheet_pk)
             if st["envelope"] is None or st["envelope"].pk != sheet_pk or st["changed"]:
                 raise SheetError("The sheet in the envelope is out of date. Print a new one.")
             sheet = st["envelope"]
@@ -627,18 +639,23 @@ def remind() -> int:
     if st["state"] == "unstored" and timezone.now() < st["latest"].printed_at + UNSTORED_GRACE:
         return 0
     sheet = st["envelope"] or st["latest"]
-    reason = hashlib.sha256(f"{st['state']}\0{title}\0{why}".encode()).hexdigest()
     since = timezone.now() - datetime.timedelta(days=REMIND_DAYS)
-    if EmergencySheetEvent.objects.filter(
-        kind=Kind.REMINDED, sheet=sheet, reason=reason, at__gt=since
-    ).exists():
-        return 0
+    recent = EmergencySheetEvent.objects.filter(kind=Kind.REMINDED, sheet=sheet, at__gt=since)
     admins = {email for _name, email in sysadmins()}
     link = settings.PORTAL_BASE_URL + reverse("emergency_sheet")
     # Only a sysadmin prints.
     asked = "Ask a sysadmin to print a new emergency sheet" if st["state"] == "stale" else title
     sent = 0
-    for to, ask in ((admins, title), (set(board_emails()) - admins, asked)):
+    # Each group is noted apart: mail that one never got is tried again the next day, and
+    # never stops or repeats the other's.
+    for group, to, ask in (
+        ("sysadmins", admins, title),
+        ("board", set(board_emails()) - admins, asked),
+    ):
+        said = f"{group}\0{st['state']}\0{title}\0{why}"
+        reason = hashlib.sha256(said.encode()).hexdigest()
+        if not to or recent.filter(reason=reason).exists():
+            continue
         went = mail_board(
             to,
             subject=ask,
@@ -649,9 +666,7 @@ def remind() -> int:
             ),
             urgent=True,
         )
-        if admins and to is admins and not went:
-            return 0  # those who can print it: tried again tomorrow, with the board
+        if went:
+            EmergencySheetEvent.objects.create(sheet=sheet, kind=Kind.REMINDED, reason=reason)
         sent += went
-    if sent:
-        EmergencySheetEvent.objects.create(sheet=sheet, kind=Kind.REMINDED, reason=reason)
     return sent

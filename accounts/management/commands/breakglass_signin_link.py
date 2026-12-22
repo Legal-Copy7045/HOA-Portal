@@ -19,6 +19,7 @@ is audited.
 from allauth.mfa.models import Authenticator
 from django.conf import settings
 from django.core.management.base import CommandError
+from django.db import transaction
 
 from accounts import console_link
 from accounts.models import User
@@ -74,12 +75,21 @@ class Command(BreakGlassCommand):
                 "they can't sign in or be reached either, run this again with --board-locked-out "
                 "at the end (logged, and the whole board is emailed)."
             )
-        try:
-            path = console_link.issue(subject.email, board_skipped=skipped)
-        except console_link.ConsoleLinkError as exc:
-            raise CommandError(str(exc)) from exc
-        self.audit(actor, opts, subject.pk)
-        self.stdout.write(
-            "Open this link to sign in once and add a new passkey or app (works once, within "
-            f"an hour). Do not share it:\n\n  {settings.PORTAL_BASE_URL}{path}\n"
-        )
+        # Who ran it is recorded with the reset itself, and the link is shown before the
+        # emails go (on commit): slow or broken email never hides either.
+        with transaction.atomic():
+            try:
+                path = console_link.issue(subject.email, board_skipped=skipped)
+            except console_link.ConsoleLinkError as exc:
+                raise CommandError(str(exc)) from exc
+            self.audit(actor, opts, subject.pk)
+            self.stdout.write(
+                "Open this link to sign in once and add a new passkey or app (works once, within "
+                f"an hour). Do not share it:\n\n  {settings.PORTAL_BASE_URL}{path}\n"
+            )
+            if skipped:
+                self.stdout.write(
+                    "The whole board is being emailed that this was done without them. Tell them "
+                    "yourself too: the emails may not arrive.\n"
+                )
+            self.stdout.flush()

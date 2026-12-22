@@ -362,6 +362,8 @@ def test_the_locked_out_board_option_is_logged_and_the_board_told(
     assert not AuditEvent.objects.filter(action="signin.console_link_issued").exists()
     assert Authenticator.objects.filter(user=admin).exists()  # a refusal changes nothing
     skipped, told = run(board_locked_out=True)
+    ran = AuditEvent.objects.filter(action="sysadmin.breakglass").latest("pk")
+    assert ran.actor_id == admin.pk and ran.metadata["target_id"] == str(admin.pk)
     assert skipped is True
     assert {u.email for u in others} <= set(told)
     # Typed when the gate would not have stopped it: nothing was skipped, nothing is claimed.

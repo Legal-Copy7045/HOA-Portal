@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-0z0hnw",
- "reviewed_commit": "1dcfc9397af63ab008f1069247d346d5a8123c0f",
- "reviewed_at": "2026-12-22 18:02 UTC",
+ "reviewed_commit": "9b534a1eb0aa752b4a6fd88094dfe1fc9e200ea9",
+ "reviewed_at": "2026-12-22 18:17 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -175,6 +175,60 @@
    "line": 328,
    "outcome": "fixed",
    "note": "The kit is compared by its record, not its printed time; tested"
+  },
+  {
+   "id": "SIR-031",
+   "severity": "low",
+   "title": "Who ran the override, and the link itself, come only after every email attempt",
+   "file": "accounts/console_link.py",
+   "line": 67,
+   "outcome": "fixed",
+   "note": "The actor's record is written with the reset, the link is printed before the emails go; tested"
+  },
+  {
+   "id": "SIR-032",
+   "severity": "low",
+   "title": "The override promises that the whole board is emailed, but a failed email is not reported",
+   "file": "accounts/management/commands/breakglass_signin_link.py",
+   "line": 74,
+   "outcome": "fixed",
+   "note": "The command tells the person to tell the board themselves too"
+  },
+  {
+   "id": "SIR-531",
+   "severity": "medium",
+   "title": "When no email to a sysadmin goes out, the board is never told that the emergency sheet is out of date",
+   "file": "core/emergency_sheet.py",
+   "line": 652,
+   "outcome": "fixed",
+   "note": "Sysadmins and board are noted apart; one group's failure never stops the other's; tested"
+  },
+  {
+   "id": "SIR-532",
+   "severity": "low",
+   "title": "Confirming from an old page after a newer sheet was confirmed says the sheet is wrong and to print another",
+   "file": "core/emergency_sheet.py",
+   "line": 542,
+   "outcome": "fixed",
+   "note": "Names the sheet that is in the envelope; tested"
+  },
+  {
+   "id": "SIR-533",
+   "severity": "low",
+   "title": "One failed Ubuntu Pro reading makes a right sheet out of date, or drops the line from a new print",
+   "file": "core/emergency_sheet.py",
+   "line": 129,
+   "outcome": "fixed",
+   "note": "Ubuntu Pro is printed when reported but never compared; tested"
+  },
+  {
+   "id": "SIR-534",
+   "severity": "info",
+   "title": "The break-glass list and the sysadmin guide do not mention the board check or --board-locked-out",
+   "file": "docs/claude/operations.md",
+   "line": 14,
+   "outcome": "fixed",
+   "note": "Operations reference, sysadmin manual and CLM-007 say it"
   }
  ]
 }

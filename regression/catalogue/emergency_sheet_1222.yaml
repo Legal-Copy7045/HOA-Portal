@@ -16,4 +16,4 @@
     - "^unit:core/tests/test_url_matrix.py::.*emergency_sheet"
 - feature: "Emergency access sheet kept right: a change of address, sysadmin, recovery kit, outside service or step makes the paper out of date by name; only a newer sheet confirmed in the envelope ends the reminder; asked every six months whether the handwriting is still right; My items, the dashboard and an email (once, then monthly) say so"
   since: "0.162"
-  match: ["^unit:core/tests/test_emergency_sheet.py::test_(a_change|a_new_release|only_a_confirmed|a_print_that|an_extra_print|two_people|another_time_zone|a_reminder|the_handwritten|nothing_is_asked|my_items|the_email|an_unconfirmed)"]
+  match: ["^unit:core/tests/test_emergency_sheet.py::test_(a_change|a_new_release|only_a_confirmed|a_print_that|an_extra_print|two_people|an_old_page|another_time_zone|a_reminder|the_handwritten|nothing_is_asked|my_items|the_email|an_unconfirmed)"]
