@@ -33,6 +33,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import transaction
+from django.urls import reverse
 from django.utils import timezone
 
 FEATURE = "claude_connector"
@@ -714,6 +715,7 @@ def _tell_board_connected(user, grant) -> None:
 
     name = display_name(user)
     url = base_url() + "/account/claude/"
+    features_url = base_url() + reverse("feature_settings")
 
     def go():
         from comms.notify import mail_board
@@ -726,7 +728,8 @@ def _tell_board_connected(user, grant) -> None:
                 f"{name} connected Claude to the portal (read only). Claude can read what "
                 f"their board account can see, and nothing is changed. The connection lasts "
                 f"{CONNECTION_DAYS} days at most.\n\nAny board member can switch the Claude "
-                f"connector off, which ends every connection at once.\n\n{url}"
+                f"connector off from the Features page, which ends every connection at once: "
+                f"{features_url}\n\nYour own Claude connector page: {url}"
             ),
             urgent=True,
             area="Keys, server and data",

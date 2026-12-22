@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-d1fgyq",
- "reviewed_commit": "227303048156aaa99bc1937c96496f6c6fa35134",
- "reviewed_at": "2026-12-21 21:05 UTC",
+ "reviewed_commit": "fd05a32ab624c3a70f718eb682f16cfe771059cf",
+ "reviewed_at": "2026-12-22 02:01 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -247,6 +247,42 @@
    "outcome": "catch-up",
    "note": "low/info, pre-production rule: catch-up",
    "issue": "#422"
+  },
+  {
+   "id": "SIR-804",
+   "severity": "low",
+   "title": "The board's 'connected Claude' email now says any board member can switch the connector off but gives no way to get there; its only link goes to a page with no off switch",
+   "file": "accounts/connector.py",
+   "line": 728,
+   "outcome": "fixed",
+   "note": "the email links the Features page and names it; test checks the link"
+  },
+  {
+   "id": "SIR-805",
+   "severity": "info",
+   "title": "docs/emails.md still says the email names Features, which the changed text no longer does",
+   "file": "docs/emails.md",
+   "line": 133,
+   "outcome": "fixed",
+   "note": "docs/emails.md row matches"
+  },
+  {
+   "id": "SIR-806",
+   "severity": "low",
+   "title": "The board's 'connected Claude' email now tells board members they can switch the connector off but no longer says where, and its only link goes to a page that cannot do it",
+   "file": "accounts/connector.py",
+   "line": 728,
+   "outcome": "fixed",
+   "note": "same as SIR-804"
+  },
+  {
+   "id": "SIR-807",
+   "severity": "info",
+   "title": "docs/emails.md still describes the old wording ('switch the connector off on Features')",
+   "file": "docs/emails.md",
+   "line": 133,
+   "outcome": "fixed",
+   "note": "same as SIR-805"
   }
  ]
 }

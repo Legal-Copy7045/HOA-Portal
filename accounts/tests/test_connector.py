@@ -290,7 +290,8 @@ def test_the_whole_flow_connects_and_tells_the_board(
     # Only hashes are stored.
     assert grant.access_hash != tokens["access_token"]
     assert grant.refresh_hash == connector.token_hash(tokens["refresh_token"])
-    assert any("connected Claude" in m.subject for m in mail.outbox)
+    sent = [m for m in mail.outbox if "connected Claude" in m.subject]
+    assert sent and BASE + "/board/features/" in sent[0].body
     assert AuditEvent.objects.filter(action="connector.connected", actor=board).exists()
 
 
