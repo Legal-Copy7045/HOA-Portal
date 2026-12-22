@@ -450,3 +450,58 @@ def test_a_kept_budget_meeting_after_a_new_deadline_says_to_move_it(w, configure
     _rule("opcal.budget_meeting_days", "60", "Bylaws §5.1")
     line = _lines(opcal.plan(FY))["board-2027-11"]
     assert "now later than the 60 days" in line.note and "Meetings page" in line.note
+
+
+def test_a_confirmed_standalone_budget_line_keeps_its_day_and_start_time(w):
+    """Catch-up #325 (CodeRabbit on 0.145): the confirmed "budget" line of its own keeps
+    its confirmed day (with the deadline warning) when a cadence and a longer budget-days
+    rule are set, and a kept line shows its meeting's own start time."""
+    from governance.models import BaseCalendarEntry, Meeting
+
+    p = opcal.plan(FY)
+    assert p.budget_key == "budget"
+    opcal.confirm(FY, ["budget"], actor=w["board"], location="Hall")
+    entry = BaseCalendarEntry.objects.get(fiscal_year=FY, key="budget")
+    confirmed_on = entry.due_on
+    start = timezone.make_aware(datetime.datetime.combine(confirmed_on, datetime.time(18, 30)))
+    Meeting.objects.filter(pk=entry.meeting_id).update(starts_at=start)
+    _rule("opcal.board_meetings", "monthly", "Bylaws §3.6")
+    _rule("opcal.budget_meeting_days", "60", "Bylaws §5.1")
+    line = _lines(opcal.plan(FY))["budget"]
+    assert line.on == confirmed_on and line.status == "added"
+    assert line.starts == datetime.time(18, 30)
+    assert "now later than the 60 days" in line.note
+
+
+def test_a_kept_budget_meeting_moved_on_the_meetings_page_shows_its_new_day(w):
+    """Stand-in SIR-516: the kept line follows the meeting's real day and time, and its
+    "move the meeting" warning clears once it is moved before the deadline."""
+    from governance.models import BaseCalendarEntry, Meeting
+
+    opcal.confirm(FY, ["budget"], actor=w["board"], location="Hall")
+    entry = BaseCalendarEntry.objects.get(fiscal_year=FY, key="budget")
+    _rule("opcal.board_meetings", "monthly", "Bylaws §3.6")
+    _rule("opcal.budget_meeting_days", "60", "Bylaws §5.1")
+    assert "now later than the 60 days" in _lines(opcal.plan(FY))["budget"].note
+    earlier = entry.due_on - datetime.timedelta(days=45)
+    start = timezone.make_aware(datetime.datetime.combine(earlier, datetime.time(18, 30)))
+    Meeting.objects.filter(pk=entry.meeting_id).update(starts_at=start)
+    line = _lines(opcal.plan(FY))["budget"]
+    assert line.on == earlier and line.starts == datetime.time(18, 30)
+    assert "now later than" not in line.note
+
+
+def test_a_regular_budget_line_moved_on_the_meetings_page_shows_its_new_day(w, configured):
+    """Stand-in SIR-505: still a line of the cadence, shown on its meeting's real day."""
+    from governance.models import BaseCalendarEntry, Meeting
+
+    key = opcal.plan(FY).budget_key
+    opcal.confirm(FY, [key], actor=w["board"], location="Hall")
+    entry = BaseCalendarEntry.objects.get(fiscal_year=FY, key=key)
+    earlier = entry.due_on - datetime.timedelta(days=3)
+    start = timezone.make_aware(datetime.datetime.combine(earlier, datetime.time(18, 15)))
+    Meeting.objects.filter(pk=entry.meeting_id).update(starts_at=start)
+    p = opcal.plan(FY)
+    line = _lines(p)[key]
+    assert p.budget_key == key
+    assert line.on == earlier and line.starts == datetime.time(18, 15)

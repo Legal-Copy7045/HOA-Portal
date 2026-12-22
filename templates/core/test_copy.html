@@ -2,7 +2,7 @@
 {% load portal %}
 {% block title %}Test box · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% url 'server_tasks' %}">System administration</a> / Test box</div>
+  <div class="crumbs"><a href="{% sysadmin_url %}">System administration</a> / Test box</div>
   <div class="page-head"><div><h1>Test box</h1>
     <p class="subtitle">{% if test %}This is the test box. It runs on a masked copy of production: every person is fictional, email goes to the test inbox and nothing is charged.{% else %}Releases are tried on a test box that runs on a masked copy of this portal: every person fictional, no keys, tokens or sign-in factors, amounts and states kept.{% endif %}</p></div></div>
 

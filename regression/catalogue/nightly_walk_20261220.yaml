@@ -1,0 +1,8 @@
+# Nightly walk 2026-12-20 on main 0.149.0 (thread "Nightly whole walk on Bruce"), for the next
+# catch-up release. `match` runs over "<stage>:<check>".
+- feature: "The walk's 'no drawing covers a heading' rule counts only headings a reader sees: a screen-reader-only heading (the stage track's Progress, Help's Start here) or one inside a folded section (setup law notes, Remove an owner) is never 'covered'; a heading in a folded section's own summary still is"
+  since: "catch-up after 0.149"
+  match: ["^unit:regression/tests/test_reported_layouts\\.py::test_headings_nobody_sees_are_never_overdrawn"]
+- feature: "Every link to System administration opens each person's own page (the dashboard for a sysadmin, Task history for the board) instead of the old Server tasks address, which only redirects; the sysadmin's checklist step opens Backups and recovery"
+  since: "catch-up after 0.149"
+  match: ["^unit:core/tests/test_sysadmin_dashboard\\.py::test_system_administration_links_open_the_page_itself"]

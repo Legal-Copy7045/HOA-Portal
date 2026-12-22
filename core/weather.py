@@ -19,8 +19,10 @@ Two kinds of read:
 
 * ``reading()``: the current conditions, today's rain so far and the
   forecast (next hour, 48 hours, 8 days, weather alerts) from one forecast
-  read, kept 30 minutes in the shared cache, so web and the helper reuse what
-  the worker read (D-WEATHER-PAGE: the weather page costs no extra read).
+  read, kept 30 minutes in the shared cache (``weather:<place>``). The helper
+  and the weather page don't read that entry: ``community.weather_now`` keeps
+  its own copy of the worker's read (D-WEATHER-PAGE: the weather page costs no
+  extra read; catch-up #332 SIR-508).
 * ``past_hours(day)``: one day's hourly rain from the historic service (the
   rain watch, for yesterday).
 """
@@ -28,6 +30,7 @@ Two kinds of read:
 from __future__ import annotations
 
 import datetime as _dt
+import http.client
 import json
 import re
 import urllib.error
@@ -115,14 +118,14 @@ def _get(base: str, loc: tuple[float, float], query: dict, *, at: int | None = N
         if exc.code == 429:
             raise WeatherError("The weather service's monthly reads are used up.") from None
         raise WeatherError("The weather service refused the request.") from None
-    except (urllib.error.URLError, TimeoutError, OSError):
+    except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException):
         # ``from None``: the request (and its header) stays out of tracebacks.
         raise WeatherError("The weather service did not answer.") from None
     if len(data) > MAX_BYTES:
         raise WeatherError("The weather service's answer was too large.")
     try:
         data = json.loads(data)
-    except ValueError:
+    except (ValueError, RecursionError):  # a deeply nested body too (catch-up #337, SIR-511)
         raise WeatherError("The weather service's answer could not be read.") from None
     if not isinstance(data, dict) or data.get("error") or data.get("message"):
         raise WeatherError("The weather service refused the request.")
@@ -226,7 +229,8 @@ def _forecast(data: dict) -> dict:
         "next_hour": _text(minutely.get("summary"), 120),
         "minutes": [
             {
-                "in_hr": _number(m.get("precipIntensity"), 0, 20) or 0.0,
+                # Missing stays None: never read as a dry minute (catch-up #338).
+                "in_hr": _number(m.get("precipIntensity"), 0, 20),
                 "chance": _number(m.get("precipProbability"), 0, 1.01) or 0.0,
             }
             for m in _rows(minutely, 61)
@@ -314,8 +318,9 @@ def reading(loc: tuple[float, float] | None = None, *, fresh: bool = False) -> d
         loc,
         {"units": "us", "version": 2},
     )
-    raw = data.get("currently") or {}
-    if not isinstance(raw, dict):
+    raw = data.get("currently")
+    # Missing or the wrong shape is no reading at all, never an empty one (catch-up #338).
+    if not isinstance(raw, dict) or not raw:
         raise WeatherError("The weather service's answer could not be read.")
     result = {
         "current": _current(raw),

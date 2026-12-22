@@ -2025,10 +2025,12 @@
   "_end_other_swaps": {uses: 1, reason: "closes other waiting requests on two turns just swapped; the caller already checked the actor under the turn locks"}
   "_end_swaps_for": {uses: 1, reason: "closes waiting requests on a turn whose holder changed; the caller already checked the holder or runner"}
   "_fair_share_ok": {uses: 1, reason: "counts the turns one volunteer holds in one activity, for the fair-share limit; a number only"}
+  "_locked_swap": {uses: 1, reason: "re-reads, under a row lock, a swap the caller already reached through swap_for or its own turn"}
   "_locked_turn": {uses: 1, reason: "row-locks one turn to change it; every caller checks the actor's right (holder, runner) after the lock"}
   "_person_accepted": {uses: 1, reason: "whether one person accepted the terms in force: a yes/no for name display and the take or assign check"}
+  "_refuse_if_done": {uses: 1, reason: "whether a turn the caller already holds or runs is marked done (an existence check, nothing returned)"}
   "accepted": {uses: 1, reason: "the reader's own acceptance of the terms (filtered to their own person id)"}
-  "answer_swap": {uses: 1, reason: "row-locks the swap being answered; only the person asked may answer (checked right after)"}
+  "answer_swap": {uses: 2, reason: "reads the swap being answered (only the person asked may answer, checked right after) and whether its asker still takes part"}
   "ask_swap": {uses: 2, reason: "the target turn of a trade (same activity, any volunteer may ask) and whether the asker has a waiting request"}
   "assignable_people": {uses: 1, reason: "people who accepted the terms, for a runner's assign list; require_runs was checked by the page"}
   "backups": {uses: 1, reason: "the activity's backup list: a count for everyone, names only on the board side (sees_board_side)"}

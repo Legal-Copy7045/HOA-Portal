@@ -1,0 +1,44 @@
+# Catch-up part 4 (weather, inspections, volunteering, walk tooling, status pages): each item is a
+# catch-up issue. `match` runs over "<stage>:<check>".
+- feature: "Volunteering: a turn marked done keeps its holder (no back out, assign, swap or offer); a runner puts themselves only on an open turn within the fair share; fair share counted one take at a time; one lock order for turns and swaps with deadlines checked after the locks; opening or closing checks the runner again; a trade waits for the asker to accept newer terms; a failed mark-done leaves no photo file; the request link shows only to those who may open it (catch-up #305, #309)"
+  since: "0.146"
+  match: ["^unit:operations/tests/test_volunteering\\.py::test_(an_open_turn_a_runner_covered|a_closed_activity_offers_no|an_attachment_whose_record|a_turn_marked_done|a_done_turn_is_never|marking_a_turn_done_ends|a_trade_is_never_asked_for_a_done|a_trade_needs_the_asker|a_runner_puts_themselves|fair_share_counts_one|opening_or_closing_checks|swaps_lock_the_turns|withdrawing_locks|a_deadline_that_passed|a_trade_waits_for_the_asker|a_failed_mark_done|the_request_link_shows)", "^scenario:regression/scenarios/test_volunteering\\.py::test_the_committee_and_the_board_assign_a_turn"]
+- feature: "Inspection reminders are marked handled in the database (each digest hold with the hold, the day once the email went), so a cache eviction or a stopped worker never holds or sends twice, and a retry reads each member's delivery choice again (catch-up #265)"
+  since: "0.146"
+  match: ["^unit:operations/tests/test_inspections\\.py::test_a_(retried_reminder|failure_while_holding|member_who_moves_off)"]
+- feature: "Inspection records PDF: the cost section says it follows each plan's current contract and places (catch-up #266) and each plan's table notes the days its schedule changed in the period (catch-up #267)"
+  since: "0.146"
+  match: ["^unit:operations/tests/test_inspections\\.py::test_(the_package_notes_a_schedule|the_cost_section_says|a_schedule_change_after_the_period)"]
+- feature: "Voting extension emails: wait for letters still being tried without using tries, one email per address across homes, a send accepted for no one is not counted (catch-up #325)"
+  since: "0.146"
+  match: ["^unit:community/tests/test_email_followups\\.py::test_(a_held_extension_waits_for_letters|an_owner_of_two_homes_gets_one|an_extension_email_accepted_for_no_one)"]
+- feature: "Base calendar: a confirmed budget line of its own keeps its day and warning, and kept lines show their meeting's own start time (catch-up #325)"
+  since: "0.146"
+  match: ["^unit:governance/tests/test_base_calendar\\.py::test_a_(confirmed_standalone_budget_line|kept_budget_meeting_moved|regular_budget_line_moved)"]
+- feature: "Expired shared-cache rows are deleted nightly (catch-up #325, SIR-512)"
+  since: "0.146"
+  match: ["^unit:core/tests/test_cache_purge\\.py::"]
+- feature: "Walk report: this run's flow evidence links and thumbnails stay in this run's folder when an earlier crawl is drawn (catch-up #325)"
+  since: "0.146"
+  match: ["^unit:regression/tests/test_walkthrough_tooling\\.py::test_(this_runs_flow_evidence|a_stopped_runs_partial_crawl)"]
+- feature: "Rain watch on clock-change days: a day is whole with its last hour and the hours that ended in it (24 rows on the 25-hour day count) (catch-up #332)"
+  since: "0.146"
+  match: ["^unit:operations/tests/test_inspections_b\\.py::test_a_(clock_change_day_is_whole|day_missing_its_last_hour)"]
+- feature: "Weather page: the 48-hour chart shades night from each day's sunrise and sunset (catch-up #332)"
+  since: "0.146"
+  match: ["^unit:community/tests/test_weather_page\\.py::test_the_chart_shades_night"]
+- feature: "Weather page: a tiny amount says a trace, a measured 0% shows, the next hour starts now and a missing minute hides it, hours placed by their time, an hour the service calls day is never shaded (catch-up #337, #338)"
+  since: "0.146"
+  match: ["^unit:community/tests/test_weather_page\\.py::test_(a_tiny_amount|a_measured_zero|the_next_hour_starts_now|the_service_leaves_a_missing_minute|the_48_hour_chart_places|an_hour_the_service_calls_day)"]
+- feature: "Weather page: Passed today uses the rain watch's rounding, after midnight yesterday's day, rain and snow are left out, and it says the weather isn't set up when there's no location or key (catch-up #337)"
+  since: "0.146"
+  match: ["^unit:community/tests/test_weather_page\\.py::test_(passed_today_uses|after_midnight_yesterdays|without_a_location_the_page|with_a_location_and_a_key)"]
+- feature: "Weather lookup: a dropped connection, a deeply nested body or a missing or wrongly shaped current block is a weather error, never an empty reading (catch-up #337, #338)"
+  since: "0.146"
+  match: ["^unit:community/tests/test_weather_page\\.py::test_a_(dropped_connection|missing_or_wrongly_shaped_now)"]
+- feature: "Weather now: a reading is bound to the community's location, kept for the longest interval, and a late tick never makes the next one skip (catch-up #337, #338)"
+  since: "0.146"
+  match: ["^unit:community/tests/test_acorn_weather\\.py::test_(a_reading_for_another_place|readings_are_kept_for_the_longest|a_late_tick_never)"]
+- feature: "Weather page: a reading keeps the place it was read for, the next hour shades the minutes it no longer knows and drops the old summary, a trace in the days reads as words (catch-up #337/#338 review)"
+  since: "0.146"
+  match: ["^unit:community/tests/test_weather_page\\.py::test_(a_reading_read_in_the_same_place|the_next_hour_says_how_much|a_trace_in_the_days|a_later_look_shades)"]

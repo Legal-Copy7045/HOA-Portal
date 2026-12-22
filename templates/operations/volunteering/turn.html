@@ -35,7 +35,7 @@
 
     {% if offer %}<section class="card"><h2>{% if offer.target_turn_id %}Swap request{% else %}Offered for a swap{% endif %}</h2>
       <p>{% if offer_mine %}You {% if offer.target_turn_id %}asked to trade it for {{ offer.target_turn.starts_on|date:"M j" }}{% else %}offered it to anyone{% endif %}. It stays yours until someone accepts. Ends {{ offer.ends_at|date:"M j, g:i A" }}.{% else %}This turn is offered for a swap.{% endif %}</p>
-      <a class="btn secondary small" href="{% url 'volunteer_swap' offer.pk %}">See the request</a></section>{% endif %}
+      {% if offer_link %}<a class="btn secondary small" href="{% url 'volunteer_swap' offer.pk %}">See the request</a>{% endif %}</section>{% endif %}
 
     {% if not mine and my_others and swappable and row.state == "taken" %}<section class="card" id="swap"><h2>Ask to swap for this turn</h2>
       <p>Give one of your turns for this one. They are asked by email; nothing changes unless they accept.</p>

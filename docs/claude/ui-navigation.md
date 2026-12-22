@@ -128,3 +128,7 @@ only); an active NWS alert turns the card amber with a small warning sign linkin
 `/weather/#weather-alerts` (the card keeps its original look, owner 2026-12-21; its "?" moved to
 the weather page's title and an arrow at its top right shows it opens); the page adds
 the chance now and wildfire smoke; today's daily row is found by date (`today_row`).
+Catch-up #337/#338: both cache entries carry the location (`place`) and a reading for
+another place is never shown; entries are kept for the longest staleness (`KEEP_SECONDS`); `due()`
+allows half a tick of slack; after midnight a reading from before it shows no daily row, rain or
+snow as today's; tiny amounts say "a trace"; "Passed today" uses `rain_watch.hundredths`.
