@@ -1,7 +1,7 @@
 {
  "branch": "part3-local",
- "reviewed_commit": "bb717cc7276477d4207703a979c8bb59e502c55c",
- "reviewed_at": "2026-12-22 05:43 UTC",
+ "reviewed_commit": "ecfd101af2a5c10047e3dd66b72f97f6973a731f",
+ "reviewed_at": "2026-12-22 10:45 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -140,6 +140,69 @@
    "line": 114,
    "outcome": "fixed",
    "note": "fixed with test"
+  },
+  {
+   "id": "SIR-901",
+   "severity": "low",
+   "title": "The transfer date's warning that the previous owners' access ends that day no longer shows",
+   "file": "community/forms.py",
+   "line": 220,
+   "outcome": "fixed",
+   "note": "Fixed in c817dde8, with tests"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "low",
+   "title": "The resale certificate still states today's contribution, so it can differ from the one now charged for the transfer date",
+   "file": "ledger/capital_contribution.py",
+   "line": 168,
+   "outcome": "fixed",
+   "note": "Fixed in c817dde8, with tests"
+  },
+  {
+   "id": "SIR-903",
+   "severity": "low",
+   "title": "A back-dated sale before the first scheduled monthly amount silently carries no capital contribution",
+   "file": "ledger/capital_contribution.py",
+   "line": 147,
+   "outcome": "fixed",
+   "note": "Fixed in c817dde8, with tests"
+  },
+  {
+   "id": "SIR-921",
+   "severity": "medium",
+   "title": "The resale certificate still states today's capital contribution, while the sale now charges the transfer date's",
+   "file": "ledger/resale.py",
+   "line": 498,
+   "outcome": "fixed",
+   "note": "Fixed in c817dde8, with tests"
+  },
+  {
+   "id": "SIR-922",
+   "severity": "low",
+   "title": "The transfer form lost its help text 'The previous owners' access ends at the start of this day.'",
+   "file": "community/forms.py",
+   "line": 220,
+   "outcome": "fixed",
+   "note": "Fixed in c817dde8, with tests"
+  },
+  {
+   "id": "SIR-923",
+   "severity": "low",
+   "title": "Confirm charges whatever the contribution is at that moment, not the amount the review showed",
+   "file": "community/transfer_flow.py",
+   "line": 477,
+   "outcome": "fixed",
+   "note": "Fixed in c817dde8, with tests"
+  },
+  {
+   "id": "SIR-924",
+   "severity": "info",
+   "title": "The finance reference still says the contribution is months \u00d7 dues.monthly_cents",
+   "file": "docs/claude/finance.md",
+   "line": 100,
+   "outcome": "fixed",
+   "note": "Fixed in c817dde8, with tests"
   }
  ]
 }
