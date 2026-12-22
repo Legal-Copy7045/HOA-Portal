@@ -1,0 +1,135 @@
+{
+ "branch": "claude/project-thread-rd22pc",
+ "reviewed_commit": "e136b16ee7fda2f1c78d15a2e64fdb610688bdc0",
+ "reviewed_at": "2026-12-22 14:22 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "Owner is told urgent texts are on (and the audit records it) while the switch stays off",
+   "file": "community/services.py",
+   "line": 3173,
+   "outcome": "fixed",
+   "note": "Owner setup now turns urgent texts on"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "After a sale, the buyers are texted about the seller's failed or undecided automatic payment",
+   "file": "payments/autopay.py",
+   "line": 1761,
+   "outcome": "fixed",
+   "note": "Texts and emails about an old account's payment go to the payer only"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Dues reminder is sent although a bank payment for that month is already on its way",
+   "file": "comms/texts.py",
+   "line": 208,
+   "outcome": "fixed",
+   "note": "Bank payments on their way count as paid"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "A held security text is dropped as 'no consent' for an owner who has only dues or payment texts on",
+   "file": "community/services.py",
+   "line": 4719,
+   "outcome": "fixed",
+   "note": "Account alerts follow any switch, urgent notices their own"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "'Codes to confirm a number: N sent' counts codes that were never sent",
+   "file": "comms/texts.py",
+   "line": 364,
+   "outcome": "fixed",
+   "note": "Counts codes from the audit, which only records ones that went out"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Owner setup says urgent texts are on, but leaves them off, for a number already confirmed with that switch off",
+   "file": "community/owner_setup_views.py",
+   "line": 411,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-001"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Changing the number says 'Urgent texts will go to your number' (and audits 'turned on') when urgent notices are off",
+   "file": "comms/pwa_views.py",
+   "line": 227,
+   "outcome": "fixed",
+   "note": "Words and audit follow the saved switches"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A dues reminder goes to an owner whose bank payment is already on its way",
+   "file": "comms/texts.py",
+   "line": 205,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-003"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The board's 'Codes to confirm a number: N sent' counts codes that were never sent",
+   "file": "comms/texts.py",
+   "line": 364,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-005"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "After a STOP reply, signing up again blames the number instead of saying to reply START",
+   "file": "comms/sms.py",
+   "line": 373,
+   "outcome": "fixed",
+   "note": "Says to text START, on the form and the terms page"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A held security text is skipped as 'no consent' for someone with only dues or payment texts on",
+   "file": "comms/mailhold_release.py",
+   "line": 797,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-004"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "With texting switched off, My profile hides that dues and payment texts would resume",
+   "file": "templates/comms/partials/text_alerts.html",
+   "line": 44,
+   "outcome": "fixed",
+   "note": "The panel looks at every switch"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The public privacy words say removing the number removes it, but every code request keeps it for good",
+   "file": "templates/comms/text_terms.html",
+   "line": 35,
+   "outcome": "fixed",
+   "note": "Codes and typed numbers go after a day; the page says history stays"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The board manual names a rule that does not exist under that name",
+   "file": "docs/manual/board.md",
+   "line": 165,
+   "outcome": "fixed",
+   "note": "The manual quotes the real label"
+  }
+ ]
+}
