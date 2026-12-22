@@ -512,3 +512,36 @@ def test_a_delinquency_notice_copy_carries_its_statement_on_every_path(w):
         text = pdf_text(data)
         assert "attached statement" in text  # the letter
         assert "Account activity" in text and "What this amount is made of" in text
+
+
+@pytest.mark.parametrize(
+    ("path", "answers", "look"),
+    [
+        ("letters", [(200, b"cut off")], True),  # taken, but nothing here has its number
+        ("letters", [(503, b"{}"), (422, b"{}")], True),  # no answer first, then refused
+        ("letters", [(429, b"{}"), (422, b"{}")], False),  # refused both times
+        ("contacts", [(503, b"{}"), (422, b"{}")], False),  # no letter was asked for yet
+    ],
+)
+def test_a_letter_postgrid_may_have_taken_is_said_and_no_other(w, monkeypatch, path, answers, look):
+    """Stand-in SIR-563 and SIR-564: "Nothing was recorded" alone invites a second letter."""
+    mailing = papermail.create_mailing(
+        actor=w["board"],
+        defaults=papermail.source_defaults(),
+        subject="Pool opening",
+        body="The pool opens Saturday.",
+        everyone=True,
+        lot_id=None,
+    )
+    real, left = postgrid.transport, list(answers)
+
+    def transport(method, url, *args, **kwargs):
+        if method == "POST" and url.endswith("/" + path) and left:
+            return left.pop(0)
+        return real(method, url, *args, **kwargs)
+
+    monkeypatch.setattr(postgrid, "transport", transport)
+    with pytest.raises(print_mail.PrintMailError) as exc:
+        print_mail.send(mailing, actor=w["board"], category=w["postage"])
+    assert ("look at PostGrid's dashboard" in str(exc.value)) is look
+    assert left == [] and not ProviderMailing.objects.unscoped("t").exists()

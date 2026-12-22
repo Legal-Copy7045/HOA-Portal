@@ -123,7 +123,8 @@ class PostGridError(Exception):
         self.status = status
         # PostGrid may have accepted the letter although nothing here has its
         # number: no answer, an answer that can't be read, or the other mode's.
-        self.maybe_taken = self.transient or code in ("protocol", "mode")
+        # "Too many requests" is a plain refusal.
+        self.maybe_taken = code in ("server", "network", "protocol", "mode")
 
     @property
     def transient(self) -> bool:
@@ -454,8 +455,12 @@ def create_letter(
     mailhold.refuse_paper(
         live=config().live, service="postgrid", error=lambda: PostGridError("mail_held")
     )
-    to_id = create_contact(to)
-    from_id = create_contact(sender)
+    try:
+        to_id = create_contact(to)
+        from_id = create_contact(sender)
+    except PostGridError as exc:
+        exc.maybe_taken = False  # no letter was asked for yet
+        raise
     fields = {
         "to": to_id,
         "from": from_id,

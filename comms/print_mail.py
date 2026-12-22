@@ -754,9 +754,9 @@ def _send_postgrid(
                 description=f"Paper mail {mailing.pk}, letter {piece.group + 1} ({piece.copy})",
                 metadata={"mailing": str(mailing.pk), "letter": str(piece.group)},
             )
+            sent.append((piece, key, order.id))  # before the check: it is canceled too
             if order.live != live:
                 raise postgrid.PostGridError("mode")
-            sent.append((piece, key, order.id))
             if job is not None:
                 job.accepted(piece, key, order.id)
     except postgrid.PostGridError as exc:
@@ -771,6 +771,11 @@ def _send_postgrid(
                 f" {cancelled} of {len(sent)} letter(s) already accepted were canceled"
                 + ("" if cancelled == len(sent) else "; cancel the rest on PostGrid's dashboard")
                 + "."
+            )
+        if exc.maybe_taken:  # that letter's number was not kept
+            note += (
+                " It may still have taken one more letter: look at PostGrid's dashboard "
+                "before sending again."
             )
         raise PrintMailError(f"PostGrid: {exc.words}.{note} Nothing was recorded.") from exc
 
@@ -930,7 +935,7 @@ def _create_with_retry(**kwargs) -> postgrid.Order:
         try:
             return postgrid.create_letter(**kwargs)
         except postgrid.PostGridError as again:
-            again.maybe_taken = True  # the first try got no answer
+            again.maybe_taken = again.maybe_taken or exc.maybe_taken
             raise
 
 

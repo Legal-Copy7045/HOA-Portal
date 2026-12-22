@@ -670,6 +670,12 @@ def set_aside(letter: BoardLetter, *, actor, reason: str, request=None) -> Board
         problem = None
         if st.status == SIGNED and st.uncanceled:
             problem = _settle_uncanceled(letter, st, actor=actor, request=request)
+            if problem is not None:
+                problem = LetterError(
+                    "Not put aside. PostGrid has not confirmed canceling every piece, so one may "
+                    "still be mailed. Cancel it on PostGrid's dashboard, then put the letter "
+                    "aside again; if it was mailed, mark the letter as mailed instead."
+                )
         if problem is None:
             return _close(
                 letter,

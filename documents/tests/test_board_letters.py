@@ -481,7 +481,7 @@ def test_a_letter_postgrid_may_have_taken_says_to_look_first(
     real, posts = fake_postgrid.__call__, []
 
     def transport(method, url, data, headers, timeout):
-        if method != "POST":
+        if method != "POST" or not url.endswith("/letters"):
             return real(method, url, data, headers, timeout)
         posts.append(url)
         if how == "unreadable answer":
