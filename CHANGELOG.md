@@ -32,6 +32,7 @@ The third set of fixes from the review of the whole code base: statement pay cod
 - A pay-code payment asks for the amount due at that moment and shows a changed amount before anything is paid; starting a new payment closes the home's earlier unpaid payment page.
 - The home's owners are emailed when a bank payment made with a pay code fails or is returned.
 - A partial refund of a payment that moved to another account is recorded on the account the payment is on now, and a returned bank payment reverses it there.
+- An online payment that moved to another account is no longer listed as money to deposit, and its refund receipt opens for the account the refund is on, without the card digits.
 - A refund that failed after it was recorded always reaches the board, and never because of a payment that was only moved.
 - Paying online and setting up automatic payments use the account open today when a sale is recorded ahead of its date; automatic payments cannot be set up on an account with a recorded sale.
 - The open invoices report counts only payments made by the date chosen.
@@ -48,7 +49,8 @@ The third set of fixes from the review of the whole code base: statement pay cod
 - The limits on pay-code payments and sign-ups hold when several requests arrive at the same moment.
 - An owner cannot start the sign-up of a co-owner who holds a board seat, an office or a staff role; the board invites that person itself.
 - An attempt to invite an address that already has a login is recorded without the address, and that address is told at most twice a day.
-- The help assistant removes house addresses with punctuated street names before a question leaves the portal.
+- The help assistant removes house addresses with punctuated street names, or with the number written in words, before a question leaves the portal.
+- A board member cannot settle an alert about a payment that was moved to their own account.
 - The pay-code pages are in the Cloudflare visitor check and request limit.
 
 ### Maintenance
