@@ -38,6 +38,11 @@ about 40 minutes on the owner's PC, on every push: red, fix, run everything agai
   task list, every ``*guard*`` test, the release notes, versions, IDs and
   CLAUDE.md checks). Written to the ``--out`` file, one pytest argument a line.
 
+* ``share`` (after either run): the record and the last failures are copied to
+  ``regression/out/full-run``, which CI keeps in the pull request's own GitHub cache and
+  puts back before ``plan``, so the PC's other runner has them too (2026-12-22). ``plan``
+  takes the newer record of the two and the failures of both; no copy is the full run.
+
 The weekly Sunday run still runs every test, and the full run on the release pull
 request and the next release's full run run every test but the demo-seed rebuild
 tests when the pull request touches no demo code (core/tests/ci_select.py). Elsewhere (GitHub's runners, a builder's
@@ -45,6 +50,7 @@ pull request, a manual run) there is no record: ``mode=full``.
 
     python3 regression/tools/release_rerun.py plan --out rerun.txt
     python3 regression/tools/release_rerun.py record --exit-code 1
+    python3 regression/tools/release_rerun.py share --exit-code 1
 
 Environment: ``EVENT``, ``RELEASE_PR`` (true/false), ``READINESS`` (true/false),
 ``PR_NUMBER``, ``GITHUB_REPOSITORY``, ``HOA_TEST_FAILFAST_FILE``, ``GITHUB_OUTPUT``.
@@ -67,6 +73,9 @@ sys.path.insert(0, str(ROOT))
 from regression.tools import affected_tests as at  # noqa: E402
 
 FORMAT = "hoa-full-run/1"
+SHARED = "regression/out/full-run"  # kept between the runners (ci.yml, actions/cache)
+SHARED_RECORD = "full-run.json"
+SHARED_FAILURES = "failures.json"
 MAX_FILES = 40
 MAX_TESTS = 6000
 APP_DIR_MAX = 4000
@@ -149,6 +158,79 @@ def read_record(path: Path | None) -> dict | None:
     return data
 
 
+def _loads(path: Path) -> dict | None:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _removed_at(pr: str) -> str:
+    """When a later full run took the shared record back (``_remove``); "" when none did."""
+    data = _loads(ROOT / SHARED / SHARED_RECORD) or {}
+    same = data.get("format") == FORMAT and data.get("removed") is True
+    same = same and data.get("repository") == os.environ.get("GITHUB_REPOSITORY", "")
+    return str(data.get("at", "")) if same and data.get("pr") == pr else ""
+
+
+def newest_record(pr: str) -> dict | None:
+    """This runner's record or the shared copy, whichever full run is later; none when a
+    later run on either runner took it back. Another pull request's only when alone."""
+    found = [
+        rec
+        for rec in (read_record(record_path()), read_record(ROOT / SHARED / SHARED_RECORD))
+        if rec is not None
+    ]
+    newest = max(found, key=lambda rec: (rec["pr"] == pr, str(rec.get("at", ""))), default=None)
+    if newest is not None and str(newest.get("at", "")) <= _removed_at(pr):
+        return None
+    return newest
+
+
+def _now() -> str:
+    return datetime.datetime.now(datetime.UTC).isoformat(timespec="microseconds")
+
+
+def _remove(path: Path) -> None:
+    """No record: here, and (through ``share``) on the other runner."""
+    path.unlink(missing_ok=True)
+    note = {
+        "format": FORMAT,
+        "repository": os.environ.get("GITHUB_REPOSITORY", ""),
+        "pr": os.environ.get("PR_NUMBER", "").strip(),
+        "removed": True,
+        "at": _now(),
+    }
+    folder = ROOT / SHARED
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / SHARED_RECORD).write_text(json.dumps(note, indent=1), encoding="utf-8")
+
+
+def share(exit_code: int) -> str:
+    """Leave this pull request's newest record (or its removal) and the last failures in
+    ``SHARED``. A run cut short adds its failures to the ones already there."""
+    from core.tests import failfast
+
+    pr = os.environ.get("PR_NUMBER", "").strip()
+    rec = newest_record(pr)
+    known = rec is not None and rec["pr"] == pr
+    if record_path() is None or not (known or _removed_at(pr)):
+        _output(shared="false")
+        return "nothing to share"
+    folder = ROOT / SHARED
+    folder.mkdir(parents=True, exist_ok=True)
+    if known:
+        (folder / SHARED_RECORD).write_text(json.dumps(rec, indent=1), encoding="utf-8")
+    failed = failfast.read(failfast.file_from_environment(os.environ.get("SHARD")))
+    if exit_code not in (0, 1):
+        failed += [n for n in failfast.read(folder / SHARED_FAILURES) if n not in failed]
+    failfast.write(folder / SHARED_FAILURES, failed)
+    _output(shared="true")
+    what = f"full run of {rec['head'][:12]}" if known else "removed record"
+    return f"{what} and {len(failed)} failures shared with the other runner"
+
+
 def _flag(name: str) -> bool:
     return os.environ.get(name, "").strip().lower() == "true"
 
@@ -229,8 +311,8 @@ def plan(out: Path) -> tuple[str, str]:
     path = record_path()
     if path is None:
         return "full", "no record kept here (not the owner's PC)"
-    rec = read_record(path)
     pr = os.environ.get("PR_NUMBER", "").strip()
+    rec = newest_record(pr)
     if rec is None:
         return "full", "no full run recorded for this pull request yet (the first run is full)"
     if rec["pr"] != pr:
@@ -255,6 +337,9 @@ def plan(out: Path) -> tuple[str, str]:
     from core.tests import failfast
 
     failed = failfast.read(failfast.file_from_environment(os.environ.get("SHARD")))
+    # The other runner's last failures (share).
+    others = failfast.read(ROOT / SHARED / SHARED_FAILURES)
+    failed += [n for n in others if n not in failed]
     # The full run's own failures too: a rerun that passed emptied the list, and a later push
     # may take that fix back, leaving no change against the recorded head.
     failed += [n for n in rec["failed"] if n not in failed]
@@ -317,7 +402,7 @@ def record(exit_code: int) -> str:
     if os.environ.get("EVENT") != "pull_request" or not _flag("RELEASE_PR") or _flag("READINESS"):
         return "not a release pull request: nothing recorded"
     if exit_code not in (0, 1):
-        path.unlink(missing_ok=True)
+        _remove(path)
         return (
             f"the full run ended with exit {exit_code}: record removed, the next push runs in full"
         )
@@ -325,11 +410,11 @@ def record(exit_code: int) -> str:
 
     kept = failfast.file_from_environment(os.environ.get("SHARD"))
     if not failfast.collected_whole(kept):
-        path.unlink(missing_ok=True)
+        _remove(path)
         return "a test module did not collect (or no result was kept): record removed"
     base, head = _git("rev-parse", "HEAD^1"), _git("rev-parse", "HEAD^2")
     if not base or not head:
-        path.unlink(missing_ok=True)
+        _remove(path)
         return "base or head unknown: record removed"
     data = {
         "format": FORMAT,
@@ -339,7 +424,7 @@ def record(exit_code: int) -> str:
         "head": head,
         "exit": exit_code,
         "failed": failfast.read(kept),
-        "at": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
+        "at": _now(),
     }
     path.parent.mkdir(parents=True, exist_ok=True)
     partial = path.with_name(f".{path.name}.{os.getpid()}.part")
@@ -363,6 +448,8 @@ def main(argv=None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     p_plan = sub.add_parser("plan")
     p_plan.add_argument("--out", required=True)
+    p_share = sub.add_parser("share")
+    p_share.add_argument("--exit-code", type=int, required=True)
     p_record = sub.add_parser("record")
     p_record.add_argument("--exit-code", type=int, required=True)
     args = parser.parse_args(argv)
@@ -378,7 +465,7 @@ def main(argv=None) -> int:
         _say(f"{mode}: {reason}")
         _output(mode=mode)
         return 0
-    _say(record(args.exit_code))
+    _say(share(args.exit_code) if args.command == "share" else record(args.exit_code))
     return 0
 
 

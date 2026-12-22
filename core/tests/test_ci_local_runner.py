@@ -170,6 +170,22 @@ def test_the_pc_job_keeps_postgres_on_loopback_and_off_the_usual_port():
     assert migrations["if"] == "startsWith(matrix.shard, '0/')"  # once per run, either runner
 
 
+def test_each_run_gets_a_docker_network_of_its_own():
+    """2026-12-22: two Docker engines on the PC (one per WSL distribution, one shared
+    network) both gave their database 172.17.0.2, and one run reached the other's server."""
+    script = Path(".github/scripts/test_database.sh").read_text()
+    assert 'docker network create --subnet "$subnet" "$PG_NAME"' in script
+    assert 'docker run -d --name "$PG_NAME" --network "$PG_NAME"' in script
+    assert "ip -4 route" in script  # another engine's networks show only there
+    for workflow in ("ci.yml", "mutation.yml"):
+        text = (Path(".github/workflows") / workflow).read_text()
+        removed = re.findall(
+            r"docker (rm -f|network rm) (hoa-\S+-postgres-\$\{\{ github.run_id \}\})", text
+        )
+        assert [r[0] for r in removed] == ["rm -f", "network rm"], workflow  # in this order
+        assert removed[0][1] == removed[1][1]
+
+
 def test_the_owner_and_developer_docs_explain_the_runner():
     manual = Path("docs/manual/sysadmin-setup.md").read_text()
     for words in ("LOCAL_RUNNER", "hoa-local", "Require approval for all external contributors"):
