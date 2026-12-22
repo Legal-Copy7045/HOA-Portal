@@ -1,4 +1,4 @@
-"""Opening balances carried over from the previous manager (G4, go-live
+"""Opening balances carried over at the hand-over (G4, go-live
 plan, owner 2026-12-21; ledger/opening_import.py).
 
 A CSV with each home's amount owed and paid ahead is checked in a dry run

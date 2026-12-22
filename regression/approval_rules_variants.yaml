@@ -119,7 +119,7 @@ variants:
     variant: "Open owner sign-ups while the message hold is on: set Who approves to 'one board member'; the one who asks opens sign-ups alone, recorded, and an owner's sign-in code arrives while a statement stays held."
   ledger.opening_import:
     persona: "board member"
-    variant: "Post opening balances from the previous manager: set Who approves to 'one board member'; the one who checked the file posts it alone, recorded."
+    variant: "Post opening balances: set Who approves to 'one board member'; the one who checked the file posts it alone, recorded."
   payments.autopay_resume:
     persona: "board member"
     variant: "Resume automatic payments after a pause of all: set Who approves to 'one board member'; the one who asks resumes them alone, recorded."

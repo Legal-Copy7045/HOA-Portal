@@ -1,9 +1,9 @@
-"""Opening balances carried over from the previous manager (G4, go-live
-plan; owner 2026-12-21: on April 1 "Acri's final balances are loaded as
-opening balances").
+"""Opening balances carried over at the hand-over (G4, go-live
+plan; owner 2026-12-21: on April 1 the final balances handed over are
+loaded as opening balances).
 
-Each home's balance on the hand-over day comes from the previous manager's
-final ledger as a CSV file with three columns: the home (its lot number or
+Each home's balance on the hand-over day comes from the final ledger
+handed over as a CSV file with three columns: the home (its lot number or
 street address), the amount owed and the amount paid ahead. The board
 records the as-of day (the day the balances are true at the end of,
 usually the books' start date) and the citation (the resolution that loads
@@ -18,7 +18,7 @@ them).
   allow. The rows travel in the proposal itself (home ids and cents only),
   so what is posted is exactly what was checked.
 * **Posted by the system** on each home's account: an amount owed is a
-  charge "Balance carried over from the previous manager", an amount paid
+  charge "Opening balance carried over", an amount paid
   ahead a credit with the same words, both dated the as-of day, with the
   citation in the description and the reference ``opening:<id>``.
   Append-only like every ledger entry; a mistake is corrected by reversing
@@ -49,7 +49,7 @@ PERMISSION = "ledger.credit_owner"  # the board
 RULE = "ledger.opening_import"
 KIND = "ledger.opening_import"
 REF_PREFIX = "opening:"
-WORDS = "Balance carried over from the previous manager"
+WORDS = "Opening balance carried over"
 MAX_BYTES = 200_000
 MAX_ROWS = 2000
 
@@ -146,7 +146,7 @@ def check(data: bytes, *, as_of: datetime.date | None) -> Check:
     elif as_of > timezone.localdate():
         out.problems.append("The as-of day can't be in the future.")
     if not data:
-        out.problems.append("Choose the CSV file from the previous manager.")
+        out.problems.append("Choose the opening balances CSV file.")
         return out
     if len(data) > MAX_BYTES:
         out.problems.append("The file is too large for one association's balances.")

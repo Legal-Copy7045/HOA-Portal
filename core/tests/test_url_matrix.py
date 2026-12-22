@@ -949,7 +949,7 @@ PROTECTED = {
     # Go-live (D169): board only; owners are refused before any lookup.
     "collection_carry_over": ("POST", "lot"),
     "opening_statements": ("GET", None),
-    # G4 (go-live plan): opening balances from the previous manager (board).
+    # G4 (go-live plan): opening balances (board).
     "ledger_opening_import": ("GET", None),
     "opening_statement_sample": ("GET", None),
     "opening_statement_resend": ("POST", "account_b"),

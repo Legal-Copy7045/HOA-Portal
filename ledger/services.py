@@ -1226,7 +1226,7 @@ def post_credit(
     elif actor is not SYSTEM:
         how = {"how": "board"}
     # Only the system dates a credit or gives it a reference (G4: an opening
-    # balance carried over from the previous manager, dated its as-of day).
+    # opening balance carried over, dated its as-of day).
     if actor is not SYSTEM:
         posted_on, reference = None, ""
     posted_on = posted_on or timezone.localdate()

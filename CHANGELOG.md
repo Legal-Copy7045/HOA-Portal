@@ -13,7 +13,7 @@ is described in `docs/claude/development.md` (Release notes).
 
 ## 0.155.0 — 2026-12-22
 
-Owners can sign up and set up their payments before the portal takes any money: the board can open sign-ups while other mail is still held, nothing is due or charged before the first portal charge day, opening balances from the previous manager can be loaded, and every automatic payment can be paused at once.
+Owners can sign up and set up their payments before the portal takes any money: the board can open sign-ups while other mail is still held, nothing is due or charged before the first portal charge day, opening balances can be loaded, and every automatic payment can be paused at once.
 
 ### Added
 
@@ -22,7 +22,7 @@ Owners can sign up and set up their payments before the portal takes any money: 
 - A board member or a sysadmin can close sign-ups at once; holding mail again closes them too, and the board is emailed when sign-ups open or close.
 - A new cited rule sets the first portal charge day; before it no monthly charge is posted for an earlier month, automatic payments charge nothing and no payment of any kind is taken.
 - Owners read that nothing is due yet, with the date of their first payment through the portal, on My account, on the dashboard and on the setup wizard's payment step.
-- Finance has Opening balances from the previous manager: a spreadsheet file is checked in a dry run, sent by one board member with a citation and posted by a different board member as charges and credits dated the as-of day; a home is never loaded twice and neither board member posts their own home.
+- Finance has Opening balances: a spreadsheet file is checked in a dry run, sent by one board member with a citation and posted by a different board member as charges and credits dated the as-of day; a home is never loaded twice and neither board member posts their own home.
 - Online payments has Pause all automatic payments: one board member pauses with a reason and a fresh check, a different board member resumes, and owners on automatic payments see a line on My account.
 
 ## 0.152.0 — 2026-12-21

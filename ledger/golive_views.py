@@ -177,7 +177,7 @@ def double_payment_check(request, pk):
     return redirect("double_payments")
 
 
-# --- Opening balances from the previous manager (G4) ---------------------------------------
+# --- Opening balances (G4) ---------------------------------------
 
 OPENING_SESSION = "ledger_opening_import"
 
@@ -234,8 +234,8 @@ def _own_left_out(user, checked) -> list[str]:
 @csrf_exempt  # so the size limit is in place before the body is read; checked below
 @login_required
 def opening_import_page(request):
-    """G4 (go-live plan, owner 2026-12-21): each home's balance from the
-    previous manager's final ledger, checked in a dry run, sent by one board
+    """G4 (go-live plan, owner 2026-12-21): each home's opening balance
+    from the final ledger handed over, checked in a dry run, sent by one board
     member and posted when a different board member agrees."""
     from core.uploads import limit_uploads
     from ledger import opening_import

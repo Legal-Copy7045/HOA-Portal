@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Opening balances from the previous manager · {{ SHORT_NAME }}{% endblock %}
+{% block title %}Opening balances · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% include "ledger/finance_nav.html" %}
-  <div class="page-head"><div><h1>Opening balances from the previous manager</h1><p class="subtitle">Each home's balance on the hand-over day, from the previous manager's final ledger. Checked first, then posted when a second board member agrees.</p></div></div>
+  <div class="page-head"><div><h1>Opening balances</h1><p class="subtitle">Each home's balance on the hand-over day, from the final ledger handed over. Checked first, then posted when a second board member agrees.</p></div></div>
   {% if waiting %}<section class="card tone-warning" id="needs-the-board" data-testid="opening-import-waiting">
     <h2>{% icon "alert" %} Waiting for a second board member</h2>
     <p>{{ waiting.action.summary }}. Sent {{ waiting.action.proposed_at|date:"M j, g:i A" }}.</p>
-    {% if waiting_lines %}<details data-testid="opening-import-waiting-lines"><summary>Each home's balance ({{ waiting_lines|length }}): check them against the previous manager's ledger</summary>
+    {% if waiting_lines %}<details data-testid="opening-import-waiting-lines"><summary>Each home's balance ({{ waiting_lines|length }}): check them against the ledger handed over</summary>
       <table class="table"><thead><tr><th>Home</th><th class="num">Owed</th><th class="num">Paid ahead</th></tr></thead>
       <tbody>{% for x in waiting_lines %}<tr><td class="cell-title" data-label="Home">{{ x.label }}{% if x.yours %} <span class="status tone-warning">Your home: left out when you agree</span>{% endif %}</td><td class="num" data-label="Owed">{{ x.owed_cents|cents }}</td><td class="num" data-label="Paid ahead">{{ x.prepaid_cents|cents }}</td></tr>{% endfor %}</tbody></table>
     </details>{% endif %}
@@ -48,7 +48,7 @@
   <section class="card">
     <h2>{% icon "info" %} What happens</h2>
     <ul class="list">
-      <li>An amount owed is posted as a charge "Balance carried over from the previous manager", an amount paid ahead as a credit with the same words, both dated the as-of day, with the citation.</li>
+      <li>An amount owed is posted as a charge "Opening balance carried over", an amount paid ahead as a credit with the same words, both dated the as-of day, with the citation.</li>
       <li>A home that already has a carried-over balance is left out, so a file can't be posted twice. A mistake is corrected by reversing that entry on the home's account.</li>
       <li>A board member never posts their own home's balance: it is left out when they send or agree, and another board member checks the same file again to load it.</li>
       <li>Opening statements and the go-live grace period read these balances. Automatic payments only collect what is posted.</li>

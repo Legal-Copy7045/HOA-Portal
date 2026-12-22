@@ -16,7 +16,7 @@
   since: "0.155.0"
   docs: docs/decisions.md
   match: ["^unit:ledger/tests/test_first_charge\\.py::", "^unit:payments/tests/test_go_live_autopay\\.py::test_(autopay_charges|the_next_automatic_payment|a_first_charge_day_after|a_yearly_payer_s_first_month|no_pay_now_shortfall)", "^unit:payments/tests/test_autopay_late_bank_failure\\.py::test_in_the_first_portal_month"]
-- feature: "Opening balances from the previous manager: a CSV dry run that posts nothing and names every bad row, sent by one board member with a citation and posted by a different one as charges and credits dated the as-of day; a home is never loaded twice; neither board member posts their own home (left out for others, D65); board only"
+- feature: "Opening balances: a CSV dry run that posts nothing and names every bad row, sent by one board member with a citation and posted by a different one as charges and credits dated the as-of day; a home is never loaded twice; neither board member posts their own home (left out for others, D65); board only"
   since: "0.155.0"
   docs: docs/decisions.md
   match: ["^unit:ledger/tests/test_opening_import\\.py::"]
@@ -27,5 +27,5 @@
 - feature: "Go-live early sign-up checked by a person: sign-ups during the hold, nothing due before the first charge, opening balances, pausing every automatic payment"
   since: "0.155.0"
   docs: docs/decisions.md
-  match: ["^manual:owner sign-up while the message hold is on", "^manual:nothing due before the first portal charge", "^manual:opening balances from the previous manager", "^manual:pause every automatic payment"]
+  match: ["^manual:owner sign-up while the message hold is on", "^manual:nothing due before the first portal charge", "^manual:opening balances", "^manual:pause every automatic payment"]
   last: "not done yet"

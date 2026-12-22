@@ -489,7 +489,7 @@ SUBPAGES = {
         "investment_detail",
         # Go-live (D169): opening statements and possible double payments.
         "opening_statements",
-        # G4 (go-live plan): opening balances from the previous manager.
+        # G4 (go-live plan): opening balances.
         "ledger_opening_import",
         "double_payments",
     ],

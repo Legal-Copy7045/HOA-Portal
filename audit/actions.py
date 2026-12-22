@@ -3729,7 +3729,7 @@ _SPECS = [
     ),
     _spec(
         "ledger.opening_import_sent",
-        "Opening balances from the previous manager sent for a second board member",
+        "Opening balances sent for a second board member",
         "delayed_id",
         "homes",
         "owed_cents",
@@ -3737,7 +3737,7 @@ _SPECS = [
     ),
     _spec(
         "ledger.opening_import_posted",
-        "Opening balances from the previous manager posted",
+        "Opening balances posted",
         "delayed_id",
         "homes",
         "owed_cents",

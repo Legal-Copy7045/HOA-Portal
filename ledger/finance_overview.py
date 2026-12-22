@@ -54,14 +54,14 @@ def _collections(ctx) -> str:
 
 
 def _opening_import(ctx) -> str:
-    """G4: whether the previous manager's balances are loaded."""
+    """G4: whether the opening balances are loaded."""
     from ledger import opening_import
 
     if opening_import.pending() is not None:
         return "Waiting for a second board member to post them."
     homes = len({e.lot_id for e in opening_import.posted(limit=500)})
     if not homes:
-        return "Not loaded yet: check the previous manager's file, then send it."
+        return "Not loaded yet: check the opening balances file, then send it."
     return f"Loaded for {homes} home{'s' if homes != 1 else ''}."
 
 
@@ -451,7 +451,7 @@ WHEN = {
     "interest": "When overdue balances should be charged interest.",
     "fees_and_fines": "When you want every fee owners can be charged, its rule and its account.",
     "opening_statements": "Once, when the portal starts: the first statement to every home.",
-    "ledger_opening_import": "Once, at hand-over: each home's balance from the previous manager.",
+    "ledger_opening_import": "Once, at hand-over: each home's opening balance.",
     "double_payments": "When an owner may have paid the same charge twice.",
     "resales": "When a home is being sold and the buyer needs a certificate.",
     "invoices": "When a vendor's bill comes in and must be approved before it is paid.",
@@ -561,10 +561,10 @@ CARDS: tuple[Card, ...] = (
         _interest,
         ("interest",),
     ),
-    # G4 (go-live plan): each home's balance from the previous manager.
+    # G4 (go-live plan): each home's opening balance.
     Card(
         OWED_TO_US,
-        "Opening balances from the previous manager",
+        "Opening balances",
         "ledger_opening_import",
         "download",
         "ledger.credit_owner",
