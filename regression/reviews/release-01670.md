@@ -16,6 +16,10 @@ The review ran on 2026-12-22. Independent read-only reviewers (bugs, claims and 
 - **SEC-001 (low):** the message about paused updates named a server path.
 - **SIR-504, SIR-505, BUG-002:** the manual check for Amazon and the release notes' words.
 
+## Later rounds
+
+Critical 0, high 0, medium 0. The second round's five low points (the access history's words and one record a session; a tunnel that did not start named in the restart's result) and two of the third's three info points are fixed; SIR-522 is in the catch-up.
+
 ## Left for a catch-up (#503)
 
 - **SIR-502 (low):** one refusal still says 24 hours whatever wait the board set.

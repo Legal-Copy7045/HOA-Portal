@@ -59,7 +59,7 @@ cloudflared_edge_only
 egress_firewall_refresh   # web may have been recreated (D101)
 
 if [ "$STATE" != "healthy" ]; then
-  echo "Restarted, but the web server is not answering yet (${STATE:-unknown}); see docker compose logs web." >&2
+  echo "Restarted, but the web server is not answering yet (${STATE:-unknown}); see docker compose logs web.$TUNNEL_NOTE" >&2
   exit 1
 fi
 echo "Restarted the web server and the background worker; the site answers.$TUNNEL_NOTE"

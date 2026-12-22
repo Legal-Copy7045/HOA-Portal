@@ -809,7 +809,7 @@ Each from its own page; sysadmin, fresh check, a typed word and **a board member
 | **Re-apply host security** | Re-runs the hardening: security updates, auditd, AIDE, Falco, the outbound firewall. Safe to repeat. | Confirm |
 | **Run the health checks** | Runs every check now and emails sysadmins about changes. | Confirm |
 | **Send a test alert** | A harmless alert through the server's own alert path to every sysadmin. Once per 10 minutes. | Confirm |
-| **Restart the portal** (System administration → Restart the portal) | Stops and starts web and worker; up to a minute down. At most once every 10 minutes. | Fresh check, confirmation page |
+| **Restart the portal** (System administration → Restart the portal) | Stops and starts web and worker, and starts the tunnel when it is stopped or a newer connector is installed; up to a minute down. At most once every 10 minutes. | Confirmation page |
 | **Restart the server** | The whole server, now or tonight, for kernel updates. Never during a backup, restore or update. | Fresh check, type **RESTART** |
 | **Disconnect an extra tunnel container** | Removes Cloudflare connectors that are not the portal's own. | Confirm |
 | **Repair the update agent** / **Repair the health check timer** (System administration → Repair) | Re-installs either one; when the agent is stopped, the health timer picks the request up. | Confirm |

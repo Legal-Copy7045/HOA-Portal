@@ -606,3 +606,5 @@ def test_a_restart_starts_the_newer_connector_already_installed():
     start = '"${COMPOSE[@]}" up -d --no-deps --pull never cloudflared'
     assert script.index("restart web worker") < script.index(start)
     assert script.index(start) < script.rindex("\ncloudflared_edge_only")
+    # A tunnel that didn't start is named in the last line, the task's result (SIR-513).
+    assert script.rstrip().endswith('the site answers.$TUNNEL_NOTE"')

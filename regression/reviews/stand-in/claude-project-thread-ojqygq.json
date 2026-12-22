@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-ojqygq",
- "reviewed_commit": "2f995c5d2e228fe1e9e4271544f3b5aed244d3ab",
- "reviewed_at": "2026-12-22 22:45 UTC",
+ "reviewed_commit": "e3c05a6b886c97abfb93b6ec70124a350fcdeb9e",
+ "reviewed_at": "2026-12-22 22:46 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -178,6 +178,34 @@
    "line": 401,
    "outcome": "fixed",
    "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "info",
+   "title": "When the web server is not answering either, the restart's result no longer mentions the tunnel connector",
+   "file": "infra/poc/restart-portal.sh",
+   "line": 62,
+   "outcome": "fixed",
+   "note": "The note is in both last lines, with a test"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "info",
+   "title": "A file store move that restarts the portal still ends with 'Done' when the tunnel connector could not be started",
+   "file": "infra/poc/file-store-move.sh",
+   "line": 49,
+   "outcome": "catch-up",
+   "note": "The note is in the task's output; the move's own last line is shown instead",
+   "issue": "#503"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "info",
+   "title": "The sysadmin manual still says that Restart the portal needs a fresh check",
+   "file": "docs/manual/sysadmin-setup.md",
+   "line": 812,
+   "outcome": "fixed",
+   "note": "The manual's row says so now"
   }
  ]
 }
