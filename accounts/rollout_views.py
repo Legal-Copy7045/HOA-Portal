@@ -52,6 +52,8 @@ def rollout_page(request):
 
     context = {
         "invitations": invitation_rows(request.user),
+        "others_waiting": rollout.others_waiting(ov),
+        "setup_links": sum(1 for e in ov.owners if e.get("setup_link_open")),
         "can_open_people": policy.can(request.user, "person.manage"),
         "can_resend": policy.can(request.user, "invite.resend"),
         "can_revoke": policy.can(request.user, "invite.revoke"),

@@ -109,6 +109,19 @@ def records_pdf(
             paras += [("row", r) for r in pdf.grid_rows(cells, _ROUNDS)]
         if not rows:
             paras.append(("row", "Nothing due or done in this period."))
+        changed = svc.schedule_changes(plan, start, end)
+        if changed:
+            # The "Not done" rows come from the schedule as it is now (catch-up #267).
+            paras.append(
+                (
+                    "small",
+                    pdf.plain(
+                        "The schedule changed during or after this period ("
+                        + ", ".join(_d(d) for d in changed)
+                        + "): rounds not done follow the schedule as it is now."
+                    ),
+                )
+            )
     findings = list(
         Finding.objects.filter(inspection__in=filed).select_related("inspection", "work_order")
     )
@@ -131,7 +144,17 @@ def records_pdf(
         paras.append(("row", "None found in this period."))
     if with_costs:
         spent = svc.costs(plans=plans)
-        paras += [("gap", ""), ("subheading", "Costs (approved invoices)")]
+        # The plan's current contract and places pick the invoices, so a later
+        # change to them changes this list (catch-up #266): the heading says so.
+        paras += [
+            ("gap", ""),
+            ("subheading", "Costs in this period (approved invoices)"),
+            (
+                "small",
+                "By each plan's current contract and places: a later change to them changes "
+                "this list.",
+            ),
+        ]
         shown = [i for i in spent["invoices"] if start <= i.invoice_date <= end]
         for inv in shown:
             cells = [

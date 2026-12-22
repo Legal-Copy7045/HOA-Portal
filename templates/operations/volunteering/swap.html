@@ -11,7 +11,8 @@
     {% else %}<p>{{ asker }} {% if is_asker %}offered{% else %}offers{% endif %} {{ swap.turn.starts_on|date:"M j" }}{% if swap.turn.ends_on != swap.turn.starts_on %} to {{ swap.turn.ends_on|date:"M j" }}{% endif %} to anyone. Whoever takes it gets the turn.</p>{% endif %}
     {% if swap.note %}<p class="small">Note: {{ swap.note }}</p>{% endif %}
     {% if live %}
-      {% if is_asked %}<form method="post" action="{% url 'volunteer_swap_answer' swap.pk %}" class="actions">{% csrf_token %}<button type="submit" name="answer" value="accept">Accept the swap</button><button type="submit" name="answer" value="decline" class="secondary">Decline</button></form>{% endif %}
+      {% if is_asked %}<form method="post" action="{% url 'volunteer_swap_answer' swap.pk %}" class="actions">{% csrf_token %}{% if sign_up_open %}<button type="submit" name="answer" value="accept">Accept the swap</button>{% endif %}<button type="submit" name="answer" value="decline" class="secondary">Decline</button></form>{% endif %}
+      {% if is_asked and not sign_up_open %}<p class="small muted">Sign-up is closed for this activity, so the swap can't go ahead.</p>{% endif %}
       {% if can_take_offer %}<form method="post" action="{% url 'volunteer_offer_take' swap.pk %}">{% csrf_token %}<button type="submit">Take this turn</button></form>{% endif %}
       {% if is_asker %}<form method="post" action="{% url 'volunteer_swap_withdraw' swap.pk %}">{% csrf_token %}<button type="submit" class="secondary">Withdraw the request</button></form>{% endif %}
     {% endif %}

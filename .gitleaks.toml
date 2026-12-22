@@ -50,6 +50,11 @@ regexes = [
   # (0.91.0, walk flows) before it was built from bytes; the whole-history scan flags them as
   # generic-api-key (owner 2026-12-11: mark as safe). An exact value, never a pattern.
   '''GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ''',
+  # The SHA-256 of .env.example's public example CREDENTIALS_KEK_ID, which commit 5fa0b8b8
+  # (0.138 catch-up) held in core/settings/production.py before the hashes were dropped; the
+  # whole-history scan of 2026-12-20 flags it as generic-api-key. A hash of a published
+  # example, not a secret. An exact value, never a pattern.
+  '''ea7eaa2c708ffe90b43dcab823661c75a4bece4e91069e788a913c7b44bca4cf''',
 ]
 # One unmerged branch commit, 5fa0b8b8 (2026-12-18 catch-up, branch claude/project-thread-fe106i, never on
 # main): core/settings/production.py held the SHA-256 hashes of the PUBLIC .env.example values, which the

@@ -102,19 +102,24 @@ def attach(
                 " message if there's more to show."
             )
         attachment.file.save("upload", uploaded, save=False)
-        attachment.save()
-        if result == ScanResult.ERROR:
-            # Scanner unavailable at upload: try again shortly (D57).
-            from documents import scan_queue
+        try:
+            attachment.save()
+            if result == ScanResult.ERROR:
+                # Scanner unavailable at upload: try again shortly (D57).
+                from documents import scan_queue
 
-            scan_queue.queue_soon(scan_queue.ATTACHMENT, attachment.pk)
-    record_event(
-        "attachment.added",
-        actor=actor,
-        request=request,
-        target=obj,
-        metadata={"owner_type": owner_type, "scan": result},
-    )
+                scan_queue.queue_soon(scan_queue.ATTACHMENT, attachment.pk)
+            record_event(
+                "attachment.added",
+                actor=actor,
+                request=request,
+                target=obj,
+                metadata={"owner_type": owner_type, "scan": result},
+            )
+        except Exception:
+            # No record was kept, so no file is either (stand-in SIR-501).
+            attachment.file.storage.delete(attachment.file.name)
+            raise
     return attachment
 
 

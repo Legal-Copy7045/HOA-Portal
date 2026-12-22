@@ -362,14 +362,33 @@ def deliver_letters(send) -> None:
     _paper_after_failed_email((model, send.target_id), list(send.lot_ids))
 
 
-def lots_sent_letters(target) -> set[int]:
+def lots_letters_trying(target) -> set[int]:
+    """Homes whose opening-notice letters (``AfterCommitSend.VOTE_LETTERS``) are still
+    being tried: no Paper mail batch yet, and the letters may still be given up."""
+    from comms import after_commit
+    from comms.models import AfterCommitSend
+
+    lots: set[int] = set()
+    for lot_ids in (
+        after_commit.still_trying()
+        .filter(
+            kind=AfterCommitSend.VOTE_LETTERS,
+            target_type=target._meta.label_lower,
+            target_id=target.pk,
+        )
+        .values_list("lot_ids", flat=True)
+    ):
+        lots |= {int(x) for x in lot_ids}
+    return lots
+
+
+def lots_sent_letters(target, *, trying: bool = True) -> set[int]:
     """Homes this opening's notice went to (or is still going to) on paper:
     the opening's Paper mail batches not discarded, and letters still being
     tried. Letters given up on (every try failed) and discarded batches don't
     count, so those homes still get a later extension email (Aikido PR 233).
-    Letters made are counted by their batch."""
-    from comms import after_commit
-    from comms.models import AfterCommitSend, Mailing, MailingEvent, MailingEventKind, MailingKind
+    Letters made are counted by their batch. ``trying=False``: the batches only."""
+    from comms.models import Mailing, MailingEvent, MailingEventKind, MailingKind
 
     with system_access("voting notice: homes sent letters"):
         mailings = Mailing.objects.filter(kind=MailingKind.VOTING).filter(
@@ -387,17 +406,7 @@ def lots_sent_letters(target) -> set[int]:
             for g in (mailing.groups or [])
             if str(g.get("lot", "")).isdigit()
         }
-    for lot_ids in (
-        after_commit.still_trying()
-        .filter(
-            kind=AfterCommitSend.VOTE_LETTERS,
-            target_type=target._meta.label_lower,
-            target_id=target.pk,
-        )
-        .values_list("lot_ids", flat=True)
-    ):
-        lots |= {int(x) for x in lot_ids}
-    return lots
+    return lots | lots_letters_trying(target) if trying else lots
 
 
 def lots_notice_pending(target) -> set[int]:

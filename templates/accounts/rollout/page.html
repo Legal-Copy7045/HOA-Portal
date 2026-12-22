@@ -7,9 +7,12 @@
     <div class="actions">{% if can_open_people %}<a class="btn" href="{% url 'people' %}?add=1#add-person" data-testid="add-person">{% icon "plus" %} Add a person</a>{% endif %}</div></div>
   <nav class="filters" aria-label="On this page"><a href="#invite-many">Invite many</a><a href="#invite-one">Invite one</a><a href="#who-signed-up">Who has signed up</a></nav>
 
+  {% if others_waiting %}<p data-testid="rollout-others"><strong>{{ others_waiting }} invitation{{ others_waiting|pluralize }} waiting</strong> for board members and others who are not owners on record. <a href="#every-invitation">See every invitation</a></p>{% endif %}
+  <h2 id="homeowners">Homeowners</h2>
+  <p class="small muted">These numbers count only owners linked to a home.</p>
   <div class="grid grid-4" data-testid="rollout-counts">
     <div class="stat tone-success"><div class="label">Signed up</div><div class="value">{{ ov.signed }} of {{ ov.total }}</div><div class="hint" data-testid="rollout-headline">{{ ov.signed }} of {{ ov.total }} owner{{ ov.total|pluralize }} signed up ({{ signed_percent }}%){% if ov.counts.backup_set %}; {{ ov.counts.backup_set }} with a backup sign-in{% endif %}</div></div>
-    <div class="stat"><div class="label">Invited, waiting</div><div class="value">{{ ov.counts.invited|add:ov.counts.opened }}</div><div class="hint">{{ ov.counts.opened }} opened the invitation</div></div>
+    <div class="stat"><div class="label">Invited, waiting</div><div class="value">{{ ov.counts.invited|add:ov.counts.opened }}</div><div class="hint">{{ ov.counts.opened }} opened the invitation{% if setup_links %}; {{ setup_links }} more with a new setup link{% endif %}</div></div>
     <div class="stat {% if sendable %}tone-warning{% endif %}"><div class="label">Not invited / expired</div><div class="value">{{ sendable }}</div></div>
     <div class="stat {% if ov.counts.no_email or ov.counts.bounced %}tone-warning{% endif %}"><div class="label">No email or bouncing</div><div class="value">{{ ov.counts.no_email|add:ov.counts.bounced }}</div></div>
   </div>

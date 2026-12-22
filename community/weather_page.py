@@ -42,12 +42,17 @@ def compass(bearing) -> str:
 
 
 def length(inches, metric: bool, *, small: bool = True) -> str:
-    """Rain or snow: "0.42 in" or "11 mm"."""
+    """Rain or snow: "0.42 in" or "11 mm"; "a trace" for an amount that rounds to nothing
+    in the unit shown (catch-up #337, SIR-514)."""
     if inches is None:
         return ""
     if metric:
-        return f"{round(inches * MM_PER_IN)} mm" if small else f"{inches * 2.54:.1f} cm"
-    return f"{inches:.2f} in" if inches < 1 else f"{inches:.1f} in"
+        text = f"{round(inches * MM_PER_IN)} mm" if small else f"{inches * 2.54:.1f} cm"
+    else:
+        text = f"{inches:.2f} in" if inches < 1 else f"{inches:.1f} in"
+    if inches > 0 and not any(c in "123456789" for c in text.split()[0]):
+        return "a trace"
+    return text
 
 
 def distance(miles, metric: bool) -> str:
@@ -108,6 +113,11 @@ def smoke(value) -> str:
     return "Extreme"
 
 
+def percent(value) -> str:
+    """A measured share: 0% is shown too (catch-up #338); only a missing value is left out."""
+    return "" if value is None else f"{round(value * 100)}%"
+
+
 def _kind_words(kind: str) -> str:
     return {"snow": "snow", "sleet": "sleet", "ice": "freezing rain"}.get(kind, "rain")
 
@@ -117,7 +127,7 @@ def _facts(details: dict, today_in, temp_unit: str, wind_unit: str, wind: str) -
     facts = [
         ("Feels like", weather_now.temperature(details.get("feels_f"), temp_unit), ""),
         ("Wind", wind, ""),
-        ("Humidity", chance(details.get("humidity")) or "", ""),
+        ("Humidity", percent(details.get("humidity")), ""),
         ("Dew point", weather_now.temperature(details.get("dew_f"), temp_unit), ""),
         (
             "Pressure",
@@ -125,7 +135,7 @@ def _facts(details: dict, today_in, temp_unit: str, wind_unit: str, wind: str) -
             "",
         ),
         ("Visibility", distance(details.get("visibility_mi"), metric), ""),
-        ("Cloud cover", chance(details.get("cloud")) or "", ""),
+        ("Cloud cover", percent(details.get("cloud")), ""),
         ("UV index", "" if details.get("uv") is None else str(round(details["uv"])), ""),
         (
             "Snow so far today",
@@ -146,36 +156,84 @@ def _facts(details: dict, today_in, temp_unit: str, wind_unit: str, wind: str) -
     return [{"label": k, "value": v, "sub": s} for k, v, s in facts if v]
 
 
-def _minutes(rows: list[dict]) -> dict | None:
-    """The next hour as bars (an svg: inline styles are refused by the site's CSP)."""
+def _minutes(rows: list[dict], read_at=None) -> dict | None:
+    """The next hour as bars (an svg: inline styles are refused by the site's CSP), from
+    now: the minutes already past since the read are dropped; a missing minute hides the
+    chart rather than read as dry (catch-up #338)."""
+    from django.utils import timezone
+
+    gone = 0
+    if read_at is not None:
+        gone = max(0, int((timezone.now() - read_at).total_seconds() // 60))
+        rows = rows[gone:]
     rows = rows[:60]
-    if not rows:
+    if len(rows) < 30 or any(r.get("in_hr") is None for r in rows):
         return None
+    # The chart draws only the minutes the read still knows (from now);
+    # the unknown end of the hour is shaded, never drawn dry (stand-in SIR-538).
+    left = len(rows)
     top = max((r["in_hr"] for r in rows), default=0)
     if top <= 0:
-        return {"bars": [], "dry": True}
+        return {
+            "bars": [],
+            "dry": True,
+            "left": left,
+            "w": left * 10,
+            "unknown_w": 600 - left * 10,
+            "gone": gone,
+        }
     bars = []
     for i, r in enumerate(rows):
         h = round(r["in_hr"] / top * 56, 1)
         if h > 0:
             bars.append({"x": i * 10 + 1, "y": round(60 - h, 1), "h": h})
-    return {"bars": bars, "dry": False}
+    return {
+        "bars": bars,
+        "dry": False,
+        "left": left,
+        "w": left * 10,
+        "unknown_w": 600 - left * 10,
+        "gone": gone,
+    }
 
 
-def _hours(rows: list[dict], temp_unit: str) -> dict | None:
+def _hours(rows: list[dict], temp_unit: str, days: list[dict] | None = None) -> dict | None:
     """The 48-hour chart: the temperature line, the chance of rain or snow as bars, night
-    shaded, a label every three hours."""
+    shaded from each day's own sunrise and sunset in the same read (catch-up #332; a day
+    without them falls back to 7 AM to 5 PM), a label every three hours."""
     from django.utils import timezone
+
+    sun = {}
+    for d in days or []:
+        if d.get("at") is not None and d.get("sunrise") and d.get("sunset"):
+            sun[timezone.localtime(d["at"]).date()] = (d["sunrise"], d["sunset"])
+
+    def is_dark(r) -> bool:
+        icon = str(r.get("icon") or "")
+        if icon.endswith("-night"):
+            return True
+        if icon.endswith("-day"):
+            return False  # the service says day (catch-up #338)
+        middle = r["at"] + _dt.timedelta(minutes=30)
+        local = timezone.localtime(middle)
+        if local.date() in sun:
+            rise, set_ = sun[local.date()]
+            return not rise <= middle < set_
+        return not 7 <= local.hour < 17
 
     rows = [r for r in rows if r.get("at") is not None and r.get("temp_f") is not None]
     if len(rows) < 2:
         return None
+    rows.sort(key=lambda r: r["at"])
     temps = [(r["temp_f"] - 32) * 5 / 9 if temp_unit == "c" else r["temp_f"] for r in rows]
     low, high = min(temps) - 2, max(temps) + 2
-    step = (CHART_W - 40) / (len(rows) - 1)
+    # Place each hour by its time, not its position, so a missing hour leaves a gap instead
+    # of squeezing the hours after it (catch-up #338).
+    hours = (rows[-1]["at"] - rows[0]["at"]).total_seconds() / 3600 or 1
+    step = (CHART_W - 40) / hours  # one hour's width
 
     def x(i):
-        return round(20 + i * step, 1)
+        return round(20 + (rows[i]["at"] - rows[0]["at"]).total_seconds() / 3600 * step, 1)
 
     def y(t):
         return round(20 + (high - t) / (high - low) * 80, 1)
@@ -194,18 +252,18 @@ def _hours(rows: list[dict], temp_unit: str) -> dict | None:
     start = None
     for i, r in enumerate(rows):
         local = timezone.localtime(r["at"])
-        dark = r.get("icon", "").endswith("-night") or not 7 <= local.hour < 17
+        dark = is_dark(r)
         if dark and start is None:
             start = i
         if not dark and start is not None:
-            night.append({"x": round(x(start) - step / 2, 1), "w": round((i - start) * step, 1)})
+            night.append({"x": round(x(start) - step / 2, 1), "w": round(x(i) - x(start), 1)})
             start = None
         if local.hour % 3 == 0:
             labels.append({"x": x(i), "y": round(y(temps[i]) - 7, 1), "t": f"{round(temps[i])}°"})
             ticks.append({"x": x(i), "t": hour_label(r["at"])})
     if start is not None:
         night.append(
-            {"x": round(x(start) - step / 2, 1), "w": round((len(rows) - start) * step, 1)}
+            {"x": round(x(start) - step / 2, 1), "w": round(x(len(rows) - 1) - x(start) + step, 1)}
         )
     return {
         "w": CHART_W,
@@ -237,8 +295,13 @@ def _days(rows: list[dict], temp_unit: str, wind_unit: str) -> list[dict]:
         amount = ""
         if r.get("snow_in"):
             amount = f"Snow {length(r['snow_in'], metric, small=False)}"
+            if amount.endswith("a trace"):
+                amount = "A trace of snow"  # stand-in SIR-540
         elif r.get("rain_in") and r["rain_in"] >= 0.01:
-            amount = f"{_kind_words(r.get('kind', '')).capitalize()} {length(r['rain_in'], metric)}"
+            words = _kind_words(r.get("kind", ""))
+            amount = f"{words.capitalize()} {length(r['rain_in'], metric)}"
+            if amount.endswith("a trace"):
+                amount = f"A trace of {words}"
         wind = ""
         if r.get("wind_mph") is not None:
             wind = (
@@ -311,6 +374,7 @@ def rain_watch(user, today_in) -> dict | None:
 
     from core import features, policy
     from operations import inspections
+    from operations import rain_watch as rain_watch_numbers
 
     if not features.enabled("inspections") or not policy.can(user, "inspection.view"):
         return None
@@ -326,7 +390,9 @@ def rain_watch(user, today_in) -> dict | None:
             {
                 "title": plan.title,
                 "amount": inspections.inches(plan.rain_hundredths),
-                "over": today_in is not None and today_in * 100 > plan.rain_hundredths,
+                # The rain watch's own rounded comparison (catch-up #337, SIR-510).
+                "over": today_in is not None
+                and rain_watch_numbers.hundredths(today_in) > plan.rain_hundredths,
                 "next": inspections.next_round(plan, today),
             }
         )
@@ -346,14 +412,26 @@ def page(user) -> dict:
     kept = weather_now.page_reading()
     if card is None or kept is None:
         return {"reading": None}
+
     details = kept.get("details") or {}
     forecast = kept.get("forecast") or {}
-    days = forecast.get("days") or []
-    today = weather_now.today_row(days)
-    if today is not None:
-        days = days[days.index(today) :]  # after midnight, yesterday's row is gone (SIR-513)
-    else:
-        days = [d for d in days if d.get("at") is not None and d["at"] > timezone.now()]
+    today_date = timezone.localdate()
+    # After midnight a reading from before it is yesterday's: its past daily rows and its rain
+    # "today" are left out (catch-up #337, SIR-513).
+    days = [
+        d
+        for d in forecast.get("days") or []
+        if d.get("at") is not None and timezone.localtime(d["at"]).date() >= today_date
+    ]
+    read_at = None
+    try:
+        read_at = _dt.datetime.fromisoformat(kept.get("read_at") or "")
+    except ValueError:
+        read_at = None
+    read_today = read_at is not None and timezone.localtime(read_at).date() == today_date
+    today_in = kept.get("today_in") if read_today else None
+    if not read_today:
+        details = {**details, "snow_today_in": None}  # yesterday's snow too
     wind = ""
     reading = weather_now.current() or {}
     if reading.get("wind_mph") is not None:
@@ -363,11 +441,13 @@ def page(user) -> dict:
     gusts = ""
     if gust is not None and gust >= (reading.get("wind_mph") or 0) + 5:
         gusts = f"gusts {weather_now.speed(gust, wind_unit)}"
-    facts = _facts(details, kept.get("today_in"), temp_unit, wind_unit, wind)
+    facts = _facts(details, today_in, temp_unit, wind_unit, wind)
     for fact in facts:
         if fact["label"] == "Wind":
             fact["sub"] = gusts
     radar = weather_radar.current()
+    minutes = _minutes(forecast.get("minutes") or [], read_at)
+    today = days[0] if days and timezone.localtime(days[0]["at"]).date() == today_date else None
     return {
         "reading": True,
         "card": card,
@@ -376,13 +456,16 @@ def page(user) -> dict:
         "low": weather_now.temperature(today.get("low_f"), temp_unit) if today else "",
         "facts": facts,
         "alerts": _alerts(forecast.get("alerts") or []),
-        "next_hour": forecast.get("next_hour") or "",
-        "minutes": _minutes(forecast.get("minutes") or []),
+        # The service's summary speaks from the read: shown only while the read is fresh.
+        "next_hour": (forecast.get("next_hour") or "")
+        if minutes and not minutes["gone"] >= 5
+        else "",
+        "minutes": minutes,
         "hours_summary": forecast.get("hours_summary") or "",
-        "hours": _hours(forecast.get("hours") or [], temp_unit),
+        "hours": _hours(forecast.get("hours") or [], temp_unit, days),
         "days": _days(days, temp_unit, wind_unit),
         "sun": _sun(today),
-        "rain_watch": rain_watch(user, kept.get("today_in")),
+        "rain_watch": rain_watch(user, today_in),
         "metric": weather_now.metric(wind_unit),
         "radar": {
             "read_at": clock(radar["read_at"]),

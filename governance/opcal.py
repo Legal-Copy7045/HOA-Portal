@@ -341,22 +341,32 @@ def plan(
     # later (0.94.0 review BUG-005, catch-up #302): a changed budget-days rule or cadence would
     # otherwise hand the budget to another line and offer a second budget meeting.
     confirmed = _confirmed_budget(fiscal_year, budget_title)
+    kept_on = None
     if confirmed is not None:
+        # The meeting's real day and time when it stands (moved on the Meetings page since,
+        # stand-in SIR-516), else the confirmed day.
+        kept = _held(fiscal_year, confirmed.key, MeetingKind.BOARD, start, end)
+        kept_on, kept_at = kept if kept else (confirmed.due_on, at)
         host = next((ln for ln in regular if ln.key == confirmed.key), None)
-        if host is None and confirmed.key != "budget":
-            # Its regular line is gone from the cadence: keep it as it was confirmed.
+        if host is None:
+            # Its regular line is gone from the cadence, or it is the standalone budget line
+            # that changed rules would now put on another day: keep it as it was confirmed,
+            # at its meeting's own day and start time (catch-up #325, CodeRabbit on 0.145).
             host = Line(
                 key=confirmed.key,
                 kind="meeting",
                 title=budget_title,
-                on=confirmed.due_on,
+                on=kept_on,
                 citation="",
                 source="recorded",
                 meeting_kind=MeetingKind.BOARD,
-                starts=at,
+                starts=kept_at,
             )
             regular.append(host)
-            regular.sort(key=lambda ln: ln.on)
+        elif kept:
+            # Still a regular line: shown on its meeting's real day (stand-in SIR-505).
+            host.on, host.starts = kept
+        regular.sort(key=lambda ln: ln.on)
     elif "budget" not in overrides:
         host = next(
             # By the proposed day, so moving a meeting never hands the budget to
@@ -372,10 +382,10 @@ def plan(
     if host is not None:
         host.title = budget_title
         host.note = budget_note
-        if confirmed is not None and confirmed.due_on > deadline:
+        if kept_on is not None and kept_on > deadline:
             # Kept as confirmed (#302), but the rule now asks for an earlier day (SIR-017).
             host.note = (
-                f"Confirmed for {_when(confirmed.due_on)}, which is now later than the "
+                f"Confirmed for {_when(kept_on)}, which is now later than the "
                 f"{int(days or 30)} days before the fiscal year starts on {_when(next_start)} "
                 "that the rule asks for: move the meeting from the Meetings page."
             )

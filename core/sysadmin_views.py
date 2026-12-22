@@ -22,10 +22,10 @@ from core import ops_trends, policy, sysadmin
 HISTORY_PAGE = 25
 
 
-def _status_context(request) -> dict:
+def _status_context(request, only=None) -> dict:
     from core.views import status_context
 
-    return status_context(request)
+    return status_context(request, only=only)
 
 
 def _tasks_context(request) -> dict:
@@ -114,14 +114,12 @@ def _merge(status: dict, tasks: dict) -> dict:
     and ``do_first`` (failing checks) keep their names; Server tasks' are
     ``task_update`` and ``task_do_first``."""
     ctx = {**tasks, **status}
-    if status:
-        # A failing check opens its area at the section that explains it.
-        ctx["do_first"] = [dict(d, href=sysadmin.check_href(d)) for d in status["do_first"]]
+    # A failing check opens its area at the section that explains it.
+    ctx["do_first"] = [dict(d, href=sysadmin.check_href(d)) for d in status.get("do_first", [])]
     ctx["task_update"] = tasks["update"]
     ctx["task_do_first"] = tasks["do_first"]
-    if not status:
+    if "update" not in status:
         ctx["update"] = None
-        ctx["do_first"] = []
     return ctx
 
 
@@ -135,7 +133,9 @@ def sysadmin_area(request, slug: str):
     if request.method == "POST":
         return _dispatch_post(request, here)
     can_status = policy.can(request.user, "system.view_status")
-    status = _status_context(request) if can_status else {}
+    # Only what this area shows (catch-up #349); an area missing from the
+    # map would gather everything, never show less.
+    status = _status_context(request, only=sysadmin.AREA_STATUS.get(slug)) if can_status else {}
     tasks = _tasks_context(request)
     ctx = _merge(status, tasks)
     offered = tasks["tasks"]

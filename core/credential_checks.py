@@ -510,11 +510,11 @@ def _stripe() -> TestResult:
     from payments import providers, stripe_api
 
     cfg = providers.config()
-    if not cfg.available:
+    if not (cfg.available or cfg.held):
         return failed("not_usable", cfg.problem)
     try:
-        account = stripe_api.get("/v1/account", what="keys_account")
-        stripe_api.get("/v1/balance", what="keys_balance")
+        account = stripe_api.key_test_get("/v1/account", what="keys_account")
+        stripe_api.key_test_get("/v1/balance", what="keys_balance")
     except stripe_api.StripeError as exc:
         if exc.status == 0:
             return failed("network", "Stripe could not be reached from the server.")
@@ -528,7 +528,10 @@ def _stripe() -> TestResult:
     acct = account.get("id") if isinstance(account, dict) else ""
     if not (isinstance(acct, str) and re.match(r"^acct_[A-Za-z0-9]{6,60}$", acct)):
         return failed("no_account", "Stripe did not say which account the key belongs to.")
-    return passed(f"Stripe accepted the key ({cfg.mode_label}); account ending {acct[-4:]}.", acct)
+    words = f"Stripe accepted the key ({cfg.mode_label}); account ending {acct[-4:]}."
+    if cfg.held:
+        words += f" {providers.waits_words()}"
+    return passed(words, acct)
 
 
 def _usps() -> TestResult:
@@ -888,6 +891,10 @@ def _d136_problems(service_key: str, values: dict, merged: dict) -> list[str]:
             problems.append("Live payments cannot be allowed while the portal is in setup mode.")
         if settings.DEPLOYMENT_STAGE != "production":
             problems.append("Live payments are allowed only on the production portal.")
+        from payments import providers
+
+        if providers.server_brake():
+            problems.append(providers.SERVER_BRAKE_WORDS)
     return problems
 
 
@@ -1357,9 +1364,13 @@ def _push() -> TestResult:
 
 
 def _payments_live() -> TestResult:
+    from payments import providers
+
     allowed = str(credentials.get("PAYMENTS_LIVE_ALLOWED")).lower() == "true"
+    if allowed and providers.server_brake():
+        return failed("server_brake", providers.SERVER_BRAKE_WORDS)
     return passed(
-        "Live payments would be allowed (production, not in setup mode)."
+        "Saved as Allowed, live payments run (production, not in setup mode)."
         if allowed
         else "Live payments stay refused."
     )
