@@ -284,6 +284,17 @@ STREET_WORDS = (
 _NOT_A_STREET_NAME = (
     r"of|the|a|an|more|other|another|way|ways|or|and|to|in|on|at|by|for|my|our|your"
 )
+# Street kinds that are also everyday words ("one parking place", "one dog run"): after a
+# number written as words they make an address only with a capitalized name (catch-up #325).
+_PLAIN_STREET_WORDS = (
+    r"street|st|avenue|ave|road|rd|drive|dr|lane|ln|boulevard|blvd|terrace|ter|trail|trl|"
+    r"pike|circle|cir"
+)
+_EVERYDAY_STREET_WORDS = r"court|ct|way|place|pl|run|hollow|ridge|view|farms?"
+# A street name word, punctuated too ("O'Malley", "St.", "Smith-Jones"; catch-up #325).
+# A period only in a known abbreviation, so a sentence end is never crossed ("3 cars. Drive";
+# stand-in SIR-513, SIR-519).
+_NAME_WORD = r"(?:(?:St|Mt|Ft)\.|[A-Za-z][A-Za-z'\u2019-]*)"
 HASH_NUMBER = re.compile(r"#\s*\d+")
 SHORT_PHONE = re.compile(r"(?<!\w)\d{3}[\s.-]\d{4}(?!\w)")
 MONEY = re.compile(r"\$\s?\d[\d,]*(?:\.\d{1,2})?")
@@ -378,7 +389,7 @@ def scrub(text: str, register=None) -> str:
         text = re.sub(rf"\b\d+[a-z]?\s+{re.escape(street)}\b", REMOVED, text, flags=re.I)
     # Any house number followed by a street-like word ("14 Elm Dr").
     text = re.sub(
-        rf"\b\d{{1,5}}[a-z]?\s+(?:[A-Za-z]+\s+){{0,2}}(?:{STREET_WORDS})\b\.?",
+        rf"\b\d{{1,5}}[a-z]?\s+(?:{_NAME_WORD}\s+){{0,2}}(?:{STREET_WORDS})\b\.?",
         REMOVED,
         text,
         flags=re.I,
@@ -386,10 +397,27 @@ def scrub(text: str, register=None) -> str:
     # The same, with the house number written as words ("twenty two Oak Lane", review SIR-008).
     # A street name comes between them: "one way" or "one more run" is no address
     # (catch-up #308).
+    # A street kind that is also an everyday word needs a capitalized name ("one parking
+    # place" stays; "twelve Oak Court" goes; catch-up #325).
     text = re.sub(
-        rf"\b{NUMBER_WORD}\s+(?:(?!(?:{_NOT_A_STREET_NAME})\b)[A-Za-z]+\s+){{1,2}}"
-        rf"(?:{STREET_WORDS})\b\.?",
+        rf"\b(?i:{NUMBER_WORD})\s+(?:(?!(?i:{_NOT_A_STREET_NAME})\b)(?:{_NAME_WORD})\s+){{1,2}}"
+        rf"(?i:{_PLAIN_STREET_WORDS})\b\.?",
         REMOVED,
+        text,
+        flags=re.I,
+    )
+    text = re.sub(
+        rf"\b(?i:{NUMBER_WORD})\s+(?:(?!(?i:{_NOT_A_STREET_NAME})\b)"
+        rf"(?:(?:St|Mt|Ft)\.|[A-Z][A-Za-z'\u2019-]*)\s+){{1,2}}(?i:{_EVERYDAY_STREET_WORDS})\b\.?",
+        REMOVED,
+        text,
+    )
+    # Typed in lower case, an everyday street kind is an address after "at", "on" or
+    # "lives" ("my mother lives at fourteen maple hollow"; stand-in SIR-512).
+    text = re.sub(
+        rf"\b(at|on|off|near|lives?|living)\s+{NUMBER_WORD}\s+"
+        rf"(?:(?!(?:{_NOT_A_STREET_NAME})\b){_NAME_WORD}\s+){{1,2}}(?:{_EVERYDAY_STREET_WORDS})\b\.?",
+        lambda m: f"{m.group(1)} {REMOVED}",
         text,
         flags=re.I,
     )
@@ -1563,9 +1591,16 @@ YES_NO = re.compile(
 # "without approval" clause to a later "if you get").
 _GAP = r"(?:\s+[\w']+){0,4}?"
 _YOU_CAN_IF = re.compile(
-    r"^(?:you\s+(?:can|may|could|are\s+allowed\s+to|'re\s+allowed\s+to)\b" + _GAP + r",?\s*)?"
+    r"^(?:you\s+(?:can|may|could|are\s+allowed\s+to|'re\s+allowed\s+to)\b(?!\s+(?:not|never)\b)"
+    + _GAP
+    + r",?\s*)?"
     r"(?:as\s+long\s+as|so\s+long\s+as|provided(?:\s+that)?|providing|if|once|but\s+only\s+"
     r"(?:if|after|once))\s+you\s+(?:first\s+)?(?:get|obtain|receive|have|secure)\s+",
+    re.I,
+)
+_PROHIBITION = re.compile(
+    r"^(?:you\s+(?:can't|cannot|can\s+not|may\s+not|mustn't|must\s+not|are\s+not|aren't|"
+    r"should\s+not|shouldn't|never)|no\s+one|nobody|never|not)\b",
     re.I,
 )
 _NOT_WITHOUT = re.compile(
@@ -1595,7 +1630,11 @@ _NO_APPROVAL = re.compile(
     r"|\b(?:approv\w*|permission|consent|permit)\s+(?:is|are)\s+not\s+(?:needed|required)",
     re.I,
 )
-_FORBIDS = re.compile(r"\b(?:can't|cannot|can\s+not|may\s+not|must\s+not|mustn't|never)\b", re.I)
+_FORBIDS = re.compile(
+    r"\b(?:can't|cannot|can\s+not|may\s+not|must\s+not|mustn't|never)\b"
+    r"|\bno(?:body|\s+one)\s+(?:may|can|is\s+allowed)\b",
+    re.I,
+)
 
 
 def needs_approval(summary: str) -> bool:
@@ -1634,6 +1673,10 @@ def without_yes_or_no(summary: str) -> str:
     rest = YES_NO.sub("", summary, count=1)
     if says_none_needed(rest):
         # "You can repaint in the same color without approval": true as it stands.
+        return rest[:1].upper() + rest[1:]
+    if _PROHIBITION.match(rest) and not _NOT_WITHOUT.match(rest):
+        # "No, you may not build, even with township approval": a refusal stays
+        # a refusal; only the opening "No" goes (catch-up #329 BUG-002, #331).
         return rest[:1].upper() + rest[1:]
     for pattern in (_YOU_CAN_IF, _NOT_WITHOUT):
         m = pattern.match(rest)

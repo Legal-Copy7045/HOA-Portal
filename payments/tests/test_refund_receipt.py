@@ -318,3 +318,186 @@ def test_a_stale_completed_report_never_covers_a_failed_one(client, w):  # noqa:
         refund_receipts.note_status(payment, event.stripe_id, RefundState.FAILED, "6789")
         refund_receipts.note_status(payment, event.stripe_id, RefundState.SUCCEEDED, "6789")
         assert refund_receipts.latest(event).status == RefundState.FAILED
+
+
+# --- Catch-up #309 (CodeRabbit on PR 306) ------------------------------------------------------
+
+
+def _failed_alerts():
+    with system_access("t"):
+        return list(PaymentAlert.objects.filter(kind=AlertKind.REFUND_FAILED))
+
+
+def test_a_reversal_made_after_the_failure_was_first_seen_still_tells_the_board(client, w):  # noqa: F811
+    payment, ch_id = _paid(client, w)
+    w["fake"].refunds[ch_id] = [{"id": "re_test000333", "amount": 10_300, "status": "pending"}]
+    sync.poll_recorded()
+    with system_access("t"):
+        event = StripeEvent.objects.get(stripe_id="re_test000333")
+        refund_receipts.note_status(payment, event.stripe_id, RefundState.FAILED)
+    assert _failed_alerts() == []
+    # The board's reversal commits between two reports of the same failure.
+    ledger.reverse_entry(payment.entry, reason="Refunded in full", actor=w["board"])
+    with system_access("t"):
+        refund_receipts.note_status(payment, event.stripe_id, RefundState.FAILED)
+        refund_receipts.note_status(payment, event.stripe_id, RefundState.FAILED)
+    (alert,) = _failed_alerts()
+    assert "reversing the payment" in alert.detail
+    with system_access("t"):
+        assert AuditEvent.objects.filter(action="payments.refund_failed").count() == 1
+
+
+def test_a_payment_moved_to_another_account_is_not_a_refund_reversal(client, w):  # noqa: F811
+    payment, ch_id = _paid(client, w)
+    w["fake"].refunds[ch_id] = [{"id": "re_test000222", "amount": 10_300, "status": "pending"}]
+    sync.poll_recorded()
+    ledger.reverse_entry(payment.entry, reason="Moved to the buyer's account", actor=w["board"])
+    with system_access("t"):
+        entry = payment.entry
+        type(entry).objects.create(
+            lot_id=entry.lot_id,
+            account_id=entry.account_id,
+            posted_on=entry.posted_on,
+            kind=entry.kind,
+            amount_cents=entry.amount_cents,
+            description=entry.description,
+            reference=entry.reference,
+            moved_from=entry,
+        )
+        assert refund_receipts.payment_reversal(payment) is None
+        refund_receipts.note_status(payment, "re_test000222", RefundState.FAILED)
+    assert _failed_alerts() == []
+
+
+def test_a_bank_return_is_not_a_refund_reversal(client, w):  # noqa: F811
+    payment, ch_id = _paid(client, w, "bank")
+    w["fake"].refunds[ch_id] = [{"id": "re_test000111", "amount": 10_000, "status": "pending"}]
+    sync.poll_recorded()
+    with system_access("t"):
+        sync._returned(payment)
+        assert refund_receipts.payment_reversal(payment) is None
+        refund_receipts.note_status(payment, "re_test000111", RefundState.FAILED)
+    assert _failed_alerts() == []
+
+
+def test_a_full_refund_recorded_on_a_moved_payment_still_tells_the_board(client, w):  # noqa: F811
+    """Stand-in SIR-503: the move's own reversal is no refund, but reversing the
+    copy the payment now lives as is."""
+    payment, ch_id = _paid(client, w)
+    w["fake"].refunds[ch_id] = [{"id": "re_test000666", "amount": 10_300, "status": "pending"}]
+    sync.poll_recorded()
+    ledger.reverse_entry(payment.entry, reason="Moved to the buyer's account", actor=w["board"])
+    with system_access("t"):
+        entry = payment.entry
+        copy = type(entry).objects.create(
+            lot_id=entry.lot_id,
+            account_id=entry.account_id,
+            posted_on=entry.posted_on,
+            kind=entry.kind,
+            amount_cents=entry.amount_cents,
+            description=entry.description,
+            reference=entry.reference,
+            moved_from=entry,
+        )
+    refund = ledger.reverse_entry(copy, reason="Refunded in full", actor=w["board"])
+    with system_access("t"):
+        assert refund_receipts.payment_reversal(payment) == refund
+        refund_receipts.note_status(payment, "re_test000666", RefundState.FAILED)
+    (alert,) = _failed_alerts()
+    assert "reversing the payment" in alert.detail
+
+
+def test_a_failed_refund_is_asked_about_until_the_board_is_told(client, w):  # noqa: F811
+    """Stand-in SIR-504: a failed refund with no board item yet stays watched, so a
+    reversal recorded after the payment's own 120 days still raises it."""
+    payment, ch_id = _paid(client, w)
+    w["fake"].refunds[ch_id] = [{"id": "re_test000888", "amount": 10_300, "status": "pending"}]
+    sync.poll_recorded()
+    with system_access("t"):
+        refund_receipts.note_status(payment, "re_test000888", RefundState.FAILED)
+        assert payment.pk in refund_receipts.pending_payment_ids()
+        # Long after the failure was first seen too (stand-in SIR-509).
+        later = timezone.now() + datetime.timedelta(days=refund_receipts.PENDING_WATCH_DAYS + 30)
+        assert payment.pk in refund_receipts.pending_payment_ids(now=later)
+    ledger.reverse_entry(payment.entry, reason="Refunded in full", actor=w["board"])
+    with system_access("t"):
+        refund_receipts.note_status(payment, "re_test000888", RefundState.FAILED)
+        assert len(_failed_alerts()) == 1
+        assert payment.pk not in refund_receipts.pending_payment_ids()
+
+
+def test_part_of_a_moved_payment_refunded_is_recorded_on_the_copy(client, w):  # noqa: F811
+    """Catch-up #326: the move's own reversal is no refund, so recording a
+    partial refund on a moved payment works, on the copy it lives as now."""
+    payment, ch_id = _paid(client, w)
+    w["fake"].refunds[ch_id] = [{"id": "re_test000888", "amount": 2_060, "status": "succeeded"}]
+    sync.poll_recorded()
+    ledger.reverse_entry(payment.entry, reason="Moved to the buyer's account", actor=w["board"])
+    with system_access("t"):
+        entry = payment.entry
+        copy = type(entry).objects.create(
+            lot_id=entry.lot_id,
+            account_id=entry.account_id,
+            posted_on=entry.posted_on,
+            kind=entry.kind,
+            amount_cents=entry.amount_cents,
+            description=entry.description,
+            reference=entry.reference,
+            moved_from=entry,
+        )
+        alert = PaymentAlert.objects.get(kind=AlertKind.REFUND)
+    recorded = pay_services.record_refund(alert, actor=w["board"])
+    assert recorded is not None and recorded.account_id == copy.account_id
+    assert recorded.amount_cents > 0
+    with system_access("t"):
+        assert PaymentAlert.objects.get(pk=alert.pk).resolved_at is not None
+    # Once the copy itself is reversed, there is nothing standing to refund.
+    ledger.reverse_entry(recorded, reason="Typed twice", actor=w["board"])
+    ledger.reverse_entry(copy, reason="Refunded in full", actor=w["board"])
+    with pytest.raises(ledger.LedgerError, match="reversed"):
+        ledger.record_online_refund(
+            payment=payment.entry, amount_cents=100, refund_id="re_test000889", actor=w["board"]
+        )
+
+
+def test_a_failed_refund_that_was_made_again_raises_no_item(client, w):  # noqa: F811
+    """Stand-in SIR-501: the first refund failed, the second gave the money
+    back and was recorded by reversing the payment. The next look at the
+    failed one must not tell the board to refund a second time."""
+    payment, ch_id = _paid(client, w)
+    w["fake"].refunds[ch_id] = [
+        {"id": "re_test000801", "amount": 10_300, "status": "pending"},
+        {"id": "re_test000802", "amount": 10_300, "status": "succeeded"},
+    ]
+    sync.poll_recorded()
+    with system_access("t"):
+        refund_receipts.note_status(payment, "re_test000801", RefundState.FAILED)
+    ledger.reverse_entry(payment.entry, reason="Refunded in full", actor=w["board"])
+    with system_access("t"):
+        refund_receipts.note_status(payment, "re_test000801", RefundState.FAILED)
+    assert _failed_alerts() == []
+    assert payment.pk not in refund_receipts.pending_payment_ids()
+
+
+def test_a_bank_return_reverses_the_copy_a_moved_payment_lives_on(client, w):  # noqa: F811
+    """Stand-in SIR-503: the move's own reversal is not the return's."""
+    from ledger.models import LedgerEntry
+
+    payment, _ch_id = _paid(client, w, "bank")
+    ledger.reverse_entry(payment.entry, reason="Moved to the buyer's account", actor=w["board"])
+    with system_access("t"):
+        entry = payment.entry
+        copy = LedgerEntry.objects.create(
+            lot_id=entry.lot_id,
+            account_id=entry.account_id,
+            posted_on=entry.posted_on,
+            kind=entry.kind,
+            amount_cents=entry.amount_cents,
+            description=entry.description,
+            reference=entry.reference,
+            moved_from=entry,
+        )
+        sync._returned(payment)
+        assert LedgerEntry.objects.filter(reverses=copy).count() == 1
+        sync._returned(payment)  # once
+        assert LedgerEntry.objects.filter(reverses=copy).count() == 1

@@ -2077,7 +2077,7 @@ def resale_detail(request, pk):
             # 0.91.0 (D204): put it on the board agenda, where the board decides it.
             "put_agenda": record_sources.put_offer(request.user, "resale", obj),
             # 0.55.0: what the certificate states the buyer pays on the transfer.
-            "capital_contribution": _capital_contribution_text(),
+            "capital_contribution": _capital_contribution_text(obj),
         },
     )
 
@@ -2093,10 +2093,10 @@ def _five_days(revision) -> dict:
     return {"from": start, "until": start + datetime.timedelta(days=5)}
 
 
-def _capital_contribution_text() -> str:
-    from ledger.capital_contribution import certificate_text
+def _capital_contribution_text(obj) -> str:
+    from ledger.capital_contribution import certificate_text, resale_date
 
-    return certificate_text()
+    return certificate_text(resale_date(obj.expected_settlement))
 
 
 @login_required

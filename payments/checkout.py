@@ -264,10 +264,13 @@ def refuse_if_too_many(attempts, limit: int, *, failed: str, error=None, now=Non
 
 def _person_and_account(user, lot):
     from community.models import Account, Person
+    from ledger.accounts import current_account_id
 
     with system_access("checkout owner"):
         person = Person.objects.filter(user=user).first()
-        account = Account.objects.filter(lot=lot, closed_on__isnull=True).first()
+        # The account open today, never a future-dated sale's next one (catch-up #331,
+        # stand-in SIR-523).
+        account = Account.objects.filter(pk=current_account_id(lot.pk)).first()
     if person is None:
         raise PermissionDenied("payments.pay")
     return person, account

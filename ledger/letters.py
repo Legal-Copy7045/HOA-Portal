@@ -3,7 +3,8 @@
 Laid out like the association's existing paper: letterhead, date, the owners'
 names and mailing address, a "RE:" line, the letter, the signature block; and
 an account statement in plain words (D43): the amount due and the date to pay
-by, what it is made of, what is paid ahead, how to pay (with a "Pay online"
+by, what it is made of (unless that only repeats the activity, catch-up #343),
+what is paid ahead, how to pay (with a "Pay online"
 QR code when online payments are on), the dated running-balance activity and
 a tear-off remittance slip.
 
@@ -367,7 +368,8 @@ def statement_paragraphs(
 
     Laid out for someone who is not an accountant (D43): a box with the
     amount due and the date to pay by (or the credit), what that amount is
-    made of (each open charge and what is left on it), what is paid ahead,
+    made of (each open charge and what is left on it; left out when it would
+    only repeat the activity, catch-up #343), what is paid ahead,
     how to pay (a "Pay online" QR code when online payments are on, and by
     check), the account activity with a running balance, and the tear-off
     slip at the foot of the last page. Amounts and entries are exactly the
@@ -487,8 +489,24 @@ def statement_paragraphs(
         paras.append(("note", pdf.plain(message)))
     paras.append(("box_end", ""))
 
-    # 2. What the amount is made of.
-    if due_rows or before or balance > 0:
+    # 2. What the amount is made of. Left out when it would only repeat the account activity
+    # below (owner 2026-12-20, catch-up #343): nothing brought forward, no payments or credits
+    # in the period, and every open charge due is new on this statement. A resale
+    # certificate's attachment has no activity, so it always keeps it.
+    new_here = {e.pk for e in entries}
+    only_repeats = (
+        not certificate
+        and balance > 0
+        and forward == 0
+        and not before
+        and bool(entries)
+        and all(e.amount_cents > 0 for e in entries)
+        and bool(due_rows)
+        and all(getattr(c.entry, "pk", None) in new_here for c in due_rows)
+        and all(c.open_cents == c.original_cents for c in due_rows)
+        and balance == sum(c.open_cents for c in due_rows)
+    )
+    if (due_rows or before or balance > 0) and not only_repeats:
         paras += [
             ("subheading", "What this amount is made of"),
             ("rowhead", _g(_MADE_OF, "Charge", "What for", "Was due", "Charged", "Left to pay")),
@@ -1742,6 +1760,8 @@ def _other_notice_lines(f) -> list:
 
 
 def _capital_contribution_lines(f) -> list:
+    from ledger.capital_contribution import date_words
+
     t = f.capital_contribution
     if t is None:
         return []
@@ -1752,7 +1772,7 @@ def _capital_contribution_lines(f) -> list:
             "Capital contribution: on the transfer of title the buyer pays the Association a "
             f"capital contribution of {_rb(format_cents(t.amount_cents))} ({t.basis}) to the "
             f"{_rb(t.fund_words)}" + (f" ({_rb(t.citation)})" if t.citation else "") + ". It is "
-            "not an advance payment of assessments."
+            f"not an advance payment of assessments.{date_words(t)}"
             + (f" Transfers the board may exempt: {exempt}." if exempt else ""),
         )
     ]

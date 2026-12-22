@@ -289,7 +289,8 @@ def test_due_but_not_late_says_pay_by_the_date(st):
     assert balance == 4500
     assert "Amount due: $45.00" in text and f"Pay by: {_long(TODAY)}" in text
     assert "Past due" not in text and "Now" not in text
-    assert "What this amount is made of" in text and "Pool key" in text
+    # One new charge and nothing else: the activity says it all (catch-up #343).
+    assert "What this amount is made of" not in text and "Pool key" in text
     assert "Account number" in text and "Home 12 Willow Lane" in text
 
 
@@ -428,3 +429,32 @@ def test_hostile_descriptions_and_names_cannot_inject_pdf_syntax(st, online):
             assert re.fullmatch(rb"\((?:[^()\\]|\\[()\\])*\) Tj", line), line
     notice = letters.notice_pdf(st["lot"], LetterKind.FIRST)
     assert b"Evil) Tj" not in notice
+
+
+# --- Catch-up #343: no section that only repeats the activity ------------------------------
+
+
+def test_new_charges_alone_leave_out_what_the_amount_is_made_of(st):
+    """Owner 2026-12-20: two new charges and no payments made both lists say the same."""
+    _charge(st, 4500, TODAY - datetime.timedelta(days=3), "Pool key")
+    _charge(st, 10500, TODAY, "Gate repair share")
+    text = _text(letters.statement_paragraphs(st["lot"])[0])
+    assert "What this amount is made of" not in text
+    assert "Account activity" in text and "Pool key" in text and "Gate repair share" in text
+
+
+def test_a_payment_a_brought_forward_balance_or_a_certificate_keeps_it(st):
+    old = TODAY - datetime.timedelta(days=40)
+    _charge(st, 10000, old, "Gate repair share")
+    _charge(st, 4500, TODAY, "Pool key")
+    # A balance brought forward from before the period: the section explains it.
+    since = TODAY - datetime.timedelta(days=10)
+    text = _text(letters.statement_paragraphs(st["lot"], since=since)[0])
+    assert "What this amount is made of" in text
+    # A resale certificate's attachment has no activity: it always keeps it.
+    cert = _text(letters.statement_paragraphs(st["lot"], mode=letters.FOR_RESALE_CERTIFICATE)[0])
+    assert "What this amount is made of" in cert
+    # A part payment in the period: what is left on each charge isn't in the activity.
+    _pay(st, 4000, TODAY - datetime.timedelta(days=20), "1042")
+    text = _text(letters.statement_paragraphs(st["lot"])[0])
+    assert "What this amount is made of" in text and "partly paid" in text

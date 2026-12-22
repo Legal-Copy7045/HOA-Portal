@@ -195,8 +195,11 @@ def test_each_helper_answers_in_their_own_voice():
 def test_the_plain_helper_answers_plainly():
     plain = _Req(_owner("plain"))
     with mock.patch("community.acorn_daft._clock", return_value=("9:00 AM", "Friday, May 1")):
-        assert acorn_daft.answer("What time is it?", plain) == "It's 9:00 AM."
-    assert acorn_daft.answer("Tell me a joke", plain) == acorn_daft.PLAIN_OTHER
+        assert acorn_daft.answer("What time is it?", plain) in (
+            "It's 9:00 AM.",
+            "The time is 9:00 AM.",
+        )
+    assert acorn_daft.answer("Tell me a joke", plain) in acorn_daft.PLAIN_OTHER
 
 
 def test_a_day_of_remembrance_gets_plain_words_but_still_the_time():
@@ -206,8 +209,11 @@ def test_a_day_of_remembrance_gets_plain_words_but_still_the_time():
         mock.patch("community.acorn_looks._occasion_on", return_value=(quiet, "")),
         mock.patch("community.acorn_daft._clock", return_value=("9:00 AM", "Wednesday, Nov 11")),
     ):
-        assert acorn_daft.answer("What time is it?", request) == "It's 9:00 AM."
-        assert acorn_daft.answer("Tell me a joke", request) == acorn_daft.PLAIN_OTHER
+        assert acorn_daft.answer("What time is it?", request) in (
+            "It's 9:00 AM.",
+            "The time is 9:00 AM.",
+        )
+        assert acorn_daft.answer("Tell me a joke", request) in acorn_daft.PLAIN_OTHER
 
 
 def test_never_for_money_fines_or_legal_matters():
@@ -256,7 +262,29 @@ def test_every_daft_line_is_fun_and_never_a_community_fact():
     # Every kind has words for every helper with a character, and plain words too.
     for kind in acorn_daft.LINES:
         assert acorn_daft.LINES[kind].get("*") or kind in ("other", "good_other"), kind
-    assert acorn_daft.PLAIN_OTHER
+    assert len(acorn_daft.PLAIN_OTHER) >= 2
+
+
+def test_the_plain_words_never_come_twice_in_a_row():
+    """Catch-up #309 (CodeRabbit, PR 306): every plain pool has two lines or more."""
+    for kind, lines in acorn_daft.PLAIN.items():
+        assert len(set(lines)) >= 2, kind
+        for line in lines:
+            assert not re.search(MONEY_WORDS, line.lower()), line
+            assert not re.search(FACT_WORDS, line.lower()), line
+    plain = _Req(_owner("plain"))
+    last = None
+    for _ in range(6):  # two different kinds sharing the plain pool (stand-in SIR-507)
+        for question in ("Tell me a joke", "Sing me a song"):
+            now = acorn_daft.answer(question, plain)
+            assert now in acorn_daft.PLAIN_OTHER and now != last, question
+            last = now
+    for question in ("What time is it?", "Tell me a joke", "Thanks"):
+        last = None
+        for _ in range(12):
+            now = acorn_daft.answer(question, plain)
+            assert now != last, question
+            last = now
 
 
 def test_real_questions_are_answered_honestly():

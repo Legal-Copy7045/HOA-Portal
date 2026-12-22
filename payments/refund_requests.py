@@ -595,6 +595,13 @@ def _record(req, payment, refund_id: str, amount: int):
                 f"{format_cents(req.account_cents)}"
             )
         entry = None
+        live = ledger.live_copy(payment.entry)
+        if base and live is not None and live.account_id != req.account_id:
+            # The payment moved to another account since the request was approved there
+            # (stand-in SIR-515, catch-up #326): the board records it by hand.
+            raise RefundRequestError(
+                "the payment has moved to another account since the request was approved"
+            )
         if base:
             entry = ledger.record_online_refund(
                 payment=payment.entry,

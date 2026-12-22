@@ -1,0 +1,208 @@
+{
+ "branch": "part3-local",
+ "reviewed_commit": "ecfd101af2a5c10047e3dd66b72f97f6973a731f",
+ "reviewed_at": "2026-12-22 10:45 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "high",
+   "title": "Issuing a pay code for a mailing raises AuditError: paper statements with pay codes cannot be printed or sent",
+   "file": "payments/pay_codes.py",
+   "line": 158,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "Inviting a co-owner at an address that already has a login crashes, which also reveals that the address has a login",
+   "file": "accounts/home_signup.py",
+   "line": 420,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "An older pay-code checkout is marked expired without Stripe's answer, so a payment on it may never be recorded",
+   "file": "payments/pay_codes.py",
+   "line": 358,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "Two owners of a home can appear under the same name on Make my account",
+   "file": "payments/pay_codes.py",
+   "line": 541,
+   "outcome": "fixed",
+   "history": [
+    "fixed: fixed with test (or catalogue corrected)"
+   ],
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A failed refund that was made again raises a false 'Refund did not go through' item telling the board to refund once more",
+   "file": "payments/refund_receipts.py",
+   "line": 111,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A pay-code checkout is marked expired when Stripe could not be asked, so a payment made on it is never recorded",
+   "file": "payments/pay_codes.py",
+   "line": 360,
+   "outcome": "fixed",
+   "history": [
+    "fixed: fixed with test (or catalogue corrected)"
+   ],
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "A returned bank payment on a moved payment is reported as reversed but stays on the account (sibling path of catch-up #326; predates the branch)",
+   "file": "payments/sync.py",
+   "line": 215,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A lost claim or a worker that dies part way repeats the board notice to members who already got it",
+   "file": "comms/board_notice.py",
+   "line": 145,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The seller before a future-dated sale can go through the whole automatic-payment set-up (and save a bank), which is always refused at the end",
+   "file": "payments/checkout.py",
+   "line": 266,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The failed or returned pay-code payment email sends owners to the pay page even when it is switched off",
+   "file": "payments/bank_status.py",
+   "line": 203,
+   "outcome": "fixed",
+   "history": [
+    "fixed: fixed with test (or catalogue corrected)"
+   ],
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The catalogue lists an inspection-reminder fix that is not in this tree",
+   "file": "regression/catalogue/catch_up_20261220.yaml",
+   "line": 10,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A pay-code checkout Stripe cannot find is closed as expired, so the board never hears about it",
+   "file": "payments/pay_codes.py",
+   "line": 360,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The seller before a future-dated sale can go through the whole automatic-payment set-up (and save a bank), which is always refused at the end",
+   "file": "payments/autopay.py",
+   "line": 521,
+   "outcome": "catch-up",
+   "note": "Refused at once by the service; only the buttons still show",
+   "issue": "#411"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "info",
+   "title": "A refund that failed and was made again is asked about every day for good",
+   "file": "payments/refund_receipts.py",
+   "line": 114,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-901",
+   "severity": "low",
+   "title": "The transfer date's warning that the previous owners' access ends that day no longer shows",
+   "file": "community/forms.py",
+   "line": 220,
+   "outcome": "fixed",
+   "note": "Fixed in c817dde8, with tests"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "low",
+   "title": "The resale certificate still states today's contribution, so it can differ from the one now charged for the transfer date",
+   "file": "ledger/capital_contribution.py",
+   "line": 168,
+   "outcome": "fixed",
+   "note": "Fixed in c817dde8, with tests"
+  },
+  {
+   "id": "SIR-903",
+   "severity": "low",
+   "title": "A back-dated sale before the first scheduled monthly amount silently carries no capital contribution",
+   "file": "ledger/capital_contribution.py",
+   "line": 147,
+   "outcome": "fixed",
+   "note": "Fixed in c817dde8, with tests"
+  },
+  {
+   "id": "SIR-921",
+   "severity": "medium",
+   "title": "The resale certificate still states today's capital contribution, while the sale now charges the transfer date's",
+   "file": "ledger/resale.py",
+   "line": 498,
+   "outcome": "fixed",
+   "note": "Fixed in c817dde8, with tests"
+  },
+  {
+   "id": "SIR-922",
+   "severity": "low",
+   "title": "The transfer form lost its help text 'The previous owners' access ends at the start of this day.'",
+   "file": "community/forms.py",
+   "line": 220,
+   "outcome": "fixed",
+   "note": "Fixed in c817dde8, with tests"
+  },
+  {
+   "id": "SIR-923",
+   "severity": "low",
+   "title": "Confirm charges whatever the contribution is at that moment, not the amount the review showed",
+   "file": "community/transfer_flow.py",
+   "line": 477,
+   "outcome": "fixed",
+   "note": "Fixed in c817dde8, with tests"
+  },
+  {
+   "id": "SIR-924",
+   "severity": "info",
+   "title": "The finance reference still says the contribution is months \u00d7 dues.monthly_cents",
+   "file": "docs/claude/finance.md",
+   "line": 100,
+   "outcome": "fixed",
+   "note": "Fixed in c817dde8, with tests"
+  }
+ ]
+}

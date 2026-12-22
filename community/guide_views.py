@@ -276,7 +276,7 @@ def community_guide_export(request):
     data = cg.export_answers(actor=request.user, request=request)
     day = timezone.localdate().isoformat()
     response = HttpResponse(
-        json.dumps(data, indent=2, ensure_ascii=False) + "\n",
+        json.dumps(data, indent=1, ensure_ascii=False) + "\n",
         content_type="application/json; charset=utf-8",
     )
     response["Content-Disposition"] = f'attachment; filename="community-guide-answers-{day}.json"'

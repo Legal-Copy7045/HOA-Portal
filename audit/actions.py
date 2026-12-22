@@ -236,6 +236,12 @@ _SPECS = [
         "person_id",
         "on_file",
     ),
+    # catch-up #323: the typed address already had a login; no invitation made.
+    _spec(
+        "invite.coowner_taken_address",
+        "An owner's co-owner invitation went to an address that already has a login",
+        "person_id",
+    ),
     _spec("coowner.add_requested", "An owner asked the board to record a co-owner", "person_id"),
     _spec("owner_setup.step", "An owner passed a step of the setup wizard", "person_id", "step"),
     _spec("owner_setup.reminded", "Setup wizard reminders sent", "count"),
@@ -2827,7 +2833,9 @@ _SPECS = [
         "pay_code",
     ),
     # D-PAY-CODE: a statement's pay code (ids only, never the code).
-    _spec("pay_code.issued", "A paper statement got a new pay code", "lot_id", "days"),
+    _spec(
+        "pay_code.issued", "A paper statement got a new pay code", "lot_id", "days", "mailing_id"
+    ),
     _spec(
         "pay_code.signup_started",
         "Make my account started from a statement pay code",

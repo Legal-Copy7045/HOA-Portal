@@ -339,10 +339,14 @@ def test_make_my_account_lists_only_this_homes_owners_without_a_login(client, on
     page = client.get(reverse("pay_guest")).content.decode()
     assert 'data-testid="guest-make-account"' in page
     page = client.get(reverse("pay_guest_account")).content.decode()
-    assert casey.display_name in page
-    assert elsewhere.display_name not in page
+    # First name and last initial only (catch-up #329, BUG-004).
+    assert pay_codes.short_name(casey.display_name) in page
+    if len(casey.display_name.split()) > 1:
+        assert casey.display_name not in page
+    assert f'value="{casey.pk}"' in page
+    assert f'value="{elsewhere.pk}"' not in page
     with system_access("t"):
-        assert on["owner"].person.display_name not in page  # already has a login
+        assert f'value="{on["owner"].person.pk}"' not in page  # already has a login
     response = client.post(reverse("pay_guest_account"), {"owner": str(elsewhere.pk)})
     assert "Pick your name" in response.content.decode()
 
@@ -819,3 +823,408 @@ def test_the_email_with_a_code_never_says_paying_needs_an_invitation(on, monkeyp
     payer, viewer = _email_send(on, monkeypatch, second_may_pay=False)
     assert "see your account or pay online" not in payer.body
     assert "see your account or pay online" in viewer.body
+
+
+# --- Catch-up #331 -------------------------------------------------------------------------
+
+
+def _future_sale(w):  # noqa: F811
+    """The home is sold ten days from now: the buyer's account is already on
+    record with no closing date, but today's account is still the seller's."""
+    from community.models import Account
+
+    sale = timezone.localdate() + datetime.timedelta(days=10)
+    with system_access("t"):
+        old = Account.objects.get(lot=w["lot"], closed_on__isnull=True)
+        Account.objects.filter(pk=old.pk).update(closed_on=sale)
+        new = Account.objects.create(lot=w["lot"], number="NEXT-1", opened_on=sale)
+    return old, new
+
+
+def test_a_new_start_closes_the_codes_earlier_unpaid_checkout(client, on):
+    from payments.models import CheckoutState
+
+    _open(client, _code(on))
+    client.post(reverse("pay_guest"), {"method": "bank"})
+    client.post(reverse("pay_guest"), {"method": "debit"})
+    first, second = _checkouts()
+    assert first.state == CheckoutState.EXPIRED and second.state == CheckoutState.OPEN
+    assert on["fake"].sessions[first.session_id]["status"] == "expired"
+    assert on["fake"].sessions[second.session_id]["status"] == "open"
+    with pytest.raises(AssertionError):
+        on["fake"].pay(first.session_id, bank=True)
+
+
+def test_an_earlier_checkout_already_paid_stops_a_second_one(client, on):
+    _open(client, _code(on))
+    client.post(reverse("pay_guest"), {"method": "debit"})
+    (first,) = _checkouts()
+    on["fake"].pay(first.session_id, funding="debit")
+    row = pay_codes.find(_code(on))
+    with pytest.raises(pay_codes.PayCodeError) as refused:
+        pay_codes.start(row, "debit")
+    assert str(refused.value) == pay_codes.STILL_OPEN
+    first, second = _checkouts()
+    assert second.state == "expired"  # the new page is closed; the paid one is recorded first
+    assert on["fake"].sessions[second.session_id]["status"] == "expired"
+
+
+def test_a_pay_code_checkout_carries_the_codes_own_account(client, on):
+    """SIR-525."""
+    raw = _code(on)
+    row = pay_codes.find(raw)
+    _open(client, raw)
+    client.post(reverse("pay_guest"), {"method": "bank"})
+    (checkout,) = _checkouts()
+    assert row.account_id and checkout.account_id == row.account_id
+
+
+def test_a_future_dated_sale_never_moves_the_code_to_the_buyers_account(on):
+    """SIR-524."""
+    old, _new = _future_sale(on)
+    _code(on)
+    with system_access("t"):
+        assert StatementPayCode.objects.get().account_id == old.pk
+
+
+def test_signed_in_checkout_and_autopay_use_todays_account_before_a_future_sale(on):
+    """SIR-523."""
+    from payments import autopay
+    from payments import checkout as flow
+
+    old, _new = _future_sale(on)
+    assert autopay._current_account(on["lot"].pk).pk == old.pk
+    _person, account = flow._person_and_account(on["owner"], on["lot"])
+    assert account.pk == old.pk
+
+
+def test_the_amount_due_reads_one_snapshot(on, monkeypatch):
+    """The balance, processing payments and open charges are read in one
+    REPEATABLE READ transaction; inside a caller's transaction, left as is."""
+    import contextlib
+    from types import SimpleNamespace
+
+    ran = []
+
+    class Cursor:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def execute(self, sql):
+            ran.append(sql)
+
+    fake_db = SimpleNamespace(in_atomic_block=False, cursor=Cursor)
+    monkeypatch.setattr("django.db.connection", fake_db)
+    monkeypatch.setattr(pay_codes.transaction, "atomic", contextlib.nullcontext)
+    with pay_codes._one_snapshot():
+        pass
+    assert ran == ["SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"]
+    ran.clear()
+    fake_db.in_atomic_block = True
+    with pay_codes._one_snapshot():
+        pass
+    assert ran == []
+
+
+# --- Catch-up #328 / #329 ------------------------------------------------------------------
+
+
+def test_a_changed_amount_is_shown_before_it_is_paid(client, on):
+    """SIR-506: the amount the page showed is checked again at Pay."""
+    _open(client, _code(on))
+    client.get(reverse("pay_guest"))
+    response = client.post(reverse("pay_guest"), {"method": "bank", "shown": "9999"}, follow=True)
+    assert "The amount due changed to $150.00" in response.content.decode()
+    assert _checkouts() == []
+    client.post(reverse("pay_guest"), {"method": "bank", "shown": "15000"})
+    assert len(_checkouts()) == 1
+
+
+def test_a_failed_pay_code_bank_payment_emails_the_homes_owners(client, on, monkeypatch):
+    """SIR-503: nobody signed in, so the home's owners who chose email hear of it."""
+    from payments import bank_status
+
+    sent = []
+    monkeypatch.setattr("comms.notify.send_now", lambda to, **kw: sent.append(list(to)))
+    monkeypatch.setattr("ledger.notice_email.recipients", lambda lot_id: ["owner@example.com"])
+    _open(client, _code(on))
+    client.post(reverse("pay_guest"), {"method": "bank"})
+    (checkout,) = _checkouts()
+    assert bank_status.email_failed(checkout) is True
+    assert sent == [["owner@example.com"]]
+    monkeypatch.setattr("ledger.accounts.current_account_id", lambda lot_id: 999_999)
+    assert bank_status.email_failed(checkout) is False  # after a sale: never the buyers
+
+
+def test_a_board_seat_holder_is_never_signed_up_from_a_code(on, monkeypatch):
+    from accounts import home_signup
+
+    casey = _owner_without_login(on["lot"], "casey.seat@example.com")
+    monkeypatch.setattr(home_signup, "holds_a_seat_office_or_role", lambda pk: pk == casey.pk)
+    with pytest.raises(home_signup.HomeSignupError, match="board needs to invite you"):
+        home_signup.start_from_pay_code(on["lot"].pk, casey.pk, [casey.pk])
+
+
+def test_a_refused_sign_up_shows_its_reason_and_does_not_count(client, on, monkeypatch):
+    """SIR-003: a refusal that says to ask the board, and only a started sign-up counts."""
+    from accounts import services
+
+    casey = _owner_without_login(on["lot"], "casey.refused@example.com")
+
+    def refuse(**kw):
+        raise services.InvitationError("That email address already belongs to a login.")
+
+    monkeypatch.setattr(services, "create_invitation", refuse)
+    _open(client, _code(on))
+    page = client.post(reverse("pay_guest_account"), {"owner": str(casey.pk)}).content.decode()
+    # A neutral refusal: never what was found about the address (stand-in SIR-523).
+    assert "Please ask the board" in page and "already belongs to a login" not in page
+    assert "Pick your name" not in page
+    assert not AuditEvent.objects.filter(action="pay_code.signup_started").exists()
+
+
+def test_a_pending_invitation_is_checked_again_under_the_persons_lock(on):
+    """#331: the board's invitation made after the first check is never cancelled."""
+    from unittest import mock
+
+    from accounts.services import PENDING_KEPT, InvitationError, create_invitation
+
+    casey = _owner_without_login(on["lot"], "casey.lock@example.com")
+    with mock.patch("accounts.tasks.send_invitation.defer"):
+        create_invitation(person=casey, actor=on["board"])
+        with pytest.raises(InvitationError, match=PENDING_KEPT[:20]):
+            create_invitation(person=casey, actor=SYSTEM, keep_pending=True)
+
+
+def test_a_service_page_count_makes_no_code_and_its_sent_copy_records_the_mailing(on, monkeypatch):
+    """SIR-512: only the copy the print-and-mail service is sent makes a code,
+    and pay_code.issued names the mailing and its maker."""
+    from comms import paper_statements
+
+    _no_login(on)
+    monkeypatch.setattr(paper_statements, "letter_account", lambda m, x: None)
+    monkeypatch.setattr(paper_statements, "_opening_on", lambda m: None)
+    monkeypatch.setattr("comms.paper_fee.letter_words", lambda m, x: ())
+
+    class M:
+        pk = 77
+        created_by = on["board"]
+
+    letter = {"lot": on["lot"], "owner_names": "A", "address": "1", "index": 0}
+    paper_statements.statement_part(M(), letter)
+    with system_access("t"):
+        assert not StatementPayCode.objects.exists()
+    paper_statements.statement_part(M(), letter, final=True)
+    with system_access("t"):
+        assert StatementPayCode.objects.count() == 1
+    event = AuditEvent.objects.get(action="pay_code.issued")
+    assert event.actor_id == on["board"].pk and event.metadata["mailing_id"] == 77
+
+
+def test_a_short_name_is_first_name_and_last_initial():
+    assert pay_codes.short_name("Casey Morgan") == "Casey M."
+    assert pay_codes.short_name("Casey Lee Morgan") == "Casey M."
+    assert pay_codes.short_name("Casey") == "Casey"
+    assert pay_codes.short_name("") == "Owner"
+
+
+def test_the_return_page_outlives_the_pay_code_marker_but_starts_nothing(client, on):
+    """#331: an expired marker cleared in another tab no longer takes the return page
+    with it; the return page never lets the session pay again."""
+    _open(client, _code(on))
+    client.post(reverse("pay_guest"), {"method": "bank"})
+    (checkout,) = _checkouts()
+    session = client.session
+    session.pop(pay_codes.SESSION_KEY)
+    session.save()
+    back = reverse("pay_guest_return", args=[checkout.pk])
+    assert client.get(back).status_code == 200
+    assert client.get(reverse("pay_guest"))["Location"] == reverse("pay_code")
+    session = client.session
+    session[pay_codes.RETURN_KEY] = {str(checkout.pk): 1}  # past
+    session.save()
+    assert client.get(back).status_code == 404
+
+
+# --- Stand-in round 4 (SIR-521/522/526/527) ------------------------------------------------
+
+
+def test_a_start_that_finds_a_newer_one_closes_its_own_page(on, monkeypatch):
+    """SIR-526: two starts a moment apart: the newest page is the only payable one."""
+    from payments.models import CheckoutState
+
+    row = pay_codes.find(_code(on))
+    real = pay_codes._only_the_newest
+    calls = []
+
+    def later(mine, *, livemode):
+        if not calls:
+            calls.append(mine.pk)
+            pay_codes.start(row, "debit")  # a second start lands before the first's sweep
+        return real(mine, livemode=livemode)
+
+    monkeypatch.setattr(pay_codes, "_only_the_newest", later)
+    with pytest.raises(pay_codes.PayCodeError, match="Another payment for this home"):
+        pay_codes.start(row, "bank")
+    first, second = _checkouts()
+    assert first.state == CheckoutState.EXPIRED and second.state == CheckoutState.OPEN
+    assert on["fake"].sessions[first.session_id]["status"] == "expired"
+
+
+def test_a_refused_start_never_closes_the_open_page(client, on):
+    """SIR-527: nothing is expired before the new page exists."""
+    from payments.models import CheckoutState
+
+    _open(client, _code(on))
+    client.post(reverse("pay_guest"), {"method": "bank"})
+    client.post(reverse("pay_guest"), {"method": "bank", "shown": "1"})  # refused: changed
+    (first,) = _checkouts()
+    assert first.state == CheckoutState.OPEN
+    assert on["fake"].sessions[first.session_id]["status"] == "open"
+
+
+def test_an_older_page_stripe_cannot_find_does_not_block_once_past_its_time(client, on):
+    """SIR-522: a page Stripe no longer knows, past its time, doesn't hold up the new
+    payment; it stays open for the poller, which tells the board (SIR-508). One made
+    under other keys is left alone."""
+    from payments.models import CheckoutState
+
+    _open(client, _code(on))
+    client.post(reverse("pay_guest"), {"method": "bank"})
+    (first,) = _checkouts()
+    del on["fake"].sessions[first.session_id]
+    with system_access("t"):
+        PendingCheckout.objects.filter(pk=first.pk).update(
+            expires_at=timezone.now() - datetime.timedelta(minutes=1)
+        )
+    client.post(reverse("pay_guest"), {"method": "bank"})
+    first, second = _checkouts()
+    assert first.state == CheckoutState.OPEN and second.state == CheckoutState.OPEN
+    with system_access("t"):
+        PendingCheckout.objects.filter(pk=second.pk).update(livemode=True)
+    client.post(reverse("pay_guest"), {"method": "debit"})
+    *_, third = _checkouts()
+    assert third.state == CheckoutState.OPEN
+    with system_access("t"):
+        assert PendingCheckout.objects.get(pk=second.pk).state == CheckoutState.OPEN
+
+
+def test_make_my_account_never_offers_a_seat_holder(client, on, monkeypatch):
+    """SIR-004/SIR-528: a seat, office or role holder is invited by the board itself."""
+    from accounts import home_signup
+
+    casey = _owner_without_login(on["lot"], "casey.offer@example.com")
+    raw = _code(on)
+    assert casey in pay_codes.signup_owners(pay_codes.find(raw))
+    monkeypatch.setattr(home_signup, "holds_a_seat_office_or_role", lambda pk: pk == casey.pk)
+    assert casey not in pay_codes.signup_owners(pay_codes.find(raw))
+
+
+def test_the_return_page_without_the_marker_offers_no_dead_links(client, on):
+    """SIR-529."""
+    _owner_without_login(on["lot"], "casey.links@example.com")
+    _open(client, _code(on))
+    client.post(reverse("pay_guest"), {"method": "bank"})
+    (checkout,) = _checkouts()
+    back = reverse("pay_guest_return", args=[checkout.pk])
+    page = client.get(back).content.decode()
+    assert reverse("pay_guest_account") in page and reverse("pay_guest") in page
+    session = client.session
+    session.pop(pay_codes.SESSION_KEY)
+    session.save()
+    page = client.get(back).content.decode()
+    assert reverse("pay_guest_account") not in page
+    assert f'href="{reverse("pay_guest")}"' not in page
+
+
+def test_a_pay_code_failure_email_speaks_to_the_homes_owners(client, on, monkeypatch):
+    """SIR-530: not "your" payment, and a way to pay without a login."""
+    from payments import bank_status
+
+    sent = []
+    monkeypatch.setattr("comms.notify.send_now", lambda to, **kw: sent.append(kw))
+    monkeypatch.setattr("ledger.notice_email.recipients", lambda lot_id: ["owner@example.com"])
+    _open(client, _code(on))
+    client.post(reverse("pay_guest"), {"method": "bank"})
+    (checkout,) = _checkouts()
+    bank_status.email_failed(checkout)
+    (mail_kw,) = sent
+    assert mail_kw["subject"].endswith("A bank payment for your home didn't go through")
+    assert "Your bank payment" not in mail_kw["body"]
+    assert pay_codes.entry_url() in mail_kw["body"]
+
+
+def test_an_older_page_with_no_answer_stays_open_for_the_poller(client, on, monkeypatch):
+    """Stand-in SIR-502: past its time but the provider can't be asked: it may
+    have been paid just before, so it is never closed here."""
+    from payments import stripe_api
+    from payments.models import CheckoutState
+
+    _open(client, _code(on))
+    client.post(reverse("pay_guest"), {"method": "bank"})
+    (first,) = _checkouts()
+    with system_access("t"):
+        PendingCheckout.objects.filter(pk=first.pk).update(
+            expires_at=timezone.now() - datetime.timedelta(minutes=1)
+        )
+
+    def down(*args, **kwargs):
+        raise stripe_api.StripeError(503)
+
+    monkeypatch.setattr(stripe_api, "expire_checkout_session", down)
+    monkeypatch.setattr(stripe_api, "retrieve_checkout_session", down)
+    with pytest.raises(pay_codes.PayCodeError) as refused:
+        pay_codes.start(pay_codes.find(_code(on)), "bank")
+    assert str(refused.value) == pay_codes.STILL_OPEN
+    first, _second = _checkouts()
+    assert first.state == CheckoutState.OPEN
+
+
+def test_two_owners_with_the_same_short_name_are_told_apart():
+    """Stand-in SIR-004."""
+    from types import SimpleNamespace
+
+    def named(*people):
+        return pay_codes.short_names(
+            [
+                SimpleNamespace(pk=n, display_name=name, email=email)
+                for n, (name, email) in enumerate(people, start=1)
+            ]
+        )
+
+    names = named(
+        ("Casey Morgan", "casey@example.com"),
+        ("Casey Mills", "mills@example.com"),
+        ("Robin Lake", "robin@example.com"),
+    )
+    assert names[3] == "Robin L."
+    assert names[1].startswith("Casey M. (c") and names[2].startswith("Casey M. (m")
+    assert "casey@example.com" not in names[1]
+    family = named(("Casey Mills Sr.", "c1@example.com"), ("Casey Mills Jr.", "c2@example.com"))
+    assert family == {1: "Casey M. Sr.", 2: "Casey M. Jr."}
+    alike = named(("Casey Mills", "casey@example.com"), ("Casey Moore", "cmoore@example.com"))
+    assert len(set(alike.values())) == 2 and "moore" not in alike[2]
+    same = named(("Casey Mills", "casey@example.com"), ("Casey Mills", "casey@example.com"))
+    assert len(set(same.values())) == 2
+
+
+def test_a_failure_email_never_links_the_pay_page_while_it_is_off(on):
+    """Stand-in SIR-506."""
+    from payments import bank_status
+
+    assert pay_codes.entry_url() in bank_status._code_pay_lines(on["lot"].pk)
+    FeatureSetting.objects.filter(key=pay_codes.FEATURE).update(enabled=False)
+    assert pay_codes.entry_url() not in bank_status._code_pay_lines(on["lot"].pk)
+
+
+def test_autopay_is_refused_before_any_details_once_a_sale_is_on_record(on):
+    """Stand-in SIR-505."""
+    from payments import autopay
+
+    FeatureSetting.objects.update_or_create(key="autopay", defaults={"enabled": True})
+    _future_sale(on)
+    with pytest.raises(autopay.AutopayError, match="sale of this home"):
+        autopay.start_setup(on["owner"], on["lot"], method_type="card")

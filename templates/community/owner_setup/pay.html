@@ -9,7 +9,7 @@
     <p class="small muted">Automatic payments are one per home. To make an extra payment, use {% if practice %}Pay now{% else %}<a href="{% url 'pay_start' %}?home={{ lot.pk }}">Pay now</a>{% endif %} on My account.</p>
   {% elif can_autopay and cards %}
     <p>Pay automatically each month and never think about it again. Pick how:</p>
-    <form method="post" action="{% if practice %}{% url 'owner_setup_step' 'pay' %}{% else %}{% url 'autopay_start' lot.pk %}{% endif %}" data-testid="wizard-autopay">{% csrf_token %}{% if practice %}<input type="hidden" name="action" value="set_up">{% endif %}
+    <form method="post" action="{% if practice %}{% url 'owner_setup_step' 'pay' %}{% else %}{% url 'autopay_start' lot.pk %}{% endif %}" data-testid="wizard-autopay">{% csrf_token %}{% if practice %}<input type="hidden" name="action" value="set_up"><input type="hidden" name="practice_run" value="{{ practice_run }}">{% endif %}
       <input type="hidden" name="schedule" value="monthly">
       <input type="hidden" name="from_wizard" value="1">
       <div class="wizard-pay-cards">

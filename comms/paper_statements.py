@@ -433,19 +433,22 @@ def batch_pdf(
     final = not first_only and _printing_for_mail(mailing, only)
     opening_on = _opening_on(mailing)
     statements = []
+    from payments.pay_codes import issuing_for
+
     for letter in letters:
-        paras, amount = paper_statement_paragraphs(
-            letter["lot"],
-            names=letter["owner_names"],
-            address=letter["address"],
-            account=letter_account(mailing, letter),
-            paper_fee=paper_fee.letter_words(mailing, letter),
-            # Only the copy mailed by hand carries a live pay code (SIR-505):
-            # never the preview, a download after the mailing is closed or
-            # handed to the print-and-mail service.
-            pay_code=final,
-            **({"opening_on": opening_on} if opening_on else {}),
-        )
+        with issuing_for(mailing):
+            paras, amount = paper_statement_paragraphs(
+                letter["lot"],
+                names=letter["owner_names"],
+                address=letter["address"],
+                account=letter_account(mailing, letter),
+                paper_fee=paper_fee.letter_words(mailing, letter),
+                # Only the copy mailed by hand carries a live pay code (SIR-505):
+                # never the preview, a download after the mailing is closed or
+                # handed to the print-and-mail service.
+                pay_code=final,
+                **({"opening_on": opening_on} if opening_on else {}),
+            )
         statements.append((letter, paras, amount))
     cover: list = [
         ("title", mailing.subject),
@@ -502,22 +505,26 @@ def batch_pdf(
     return data, pdf.page_count(out, margin=_margin())
 
 
-def statement_part(mailing: Mailing, letter: dict):
+def statement_part(mailing: Mailing, letter: dict, *, final: bool = False):
     """("flow", paragraphs, margin): one home's statement, printed after its
-    covering letter when a print-and-mail service sends the batch."""
+    covering letter when a print-and-mail service sends the batch. A pay code
+    only on the ``final`` copy the service prints, never an estimate or a
+    preview (catch-up #329, SIR-512)."""
     from comms import paper_fee
     from ledger.services import paper_statement_paragraphs
+    from payments.pay_codes import issuing_for
 
     opening_on = _opening_on(mailing)
-    paras, _amount = paper_statement_paragraphs(
-        letter["lot"],
-        names=letter["owner_names"],
-        address=letter["address"],
-        account=letter_account(mailing, letter),
-        paper_fee=paper_fee.letter_words(mailing, letter),
-        pay_code=True,
-        **({"opening_on": opening_on} if opening_on else {}),
-    )
+    with issuing_for(mailing):
+        paras, _amount = paper_statement_paragraphs(
+            letter["lot"],
+            names=letter["owner_names"],
+            address=letter["address"],
+            account=letter_account(mailing, letter),
+            paper_fee=paper_fee.letter_words(mailing, letter),
+            pay_code=final,
+            **({"opening_on": opening_on} if opening_on else {}),
+        )
     return ("flow", paras, _margin())
 
 

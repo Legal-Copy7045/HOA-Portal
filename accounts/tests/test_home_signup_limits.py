@@ -199,3 +199,109 @@ def test_a_taken_address_and_a_real_invitation_look_the_same_afterwards(
         ] == [True]
     assert pages[0] == pages[1] and ">Invited<" in pages[0]
     assert counts == [1, 1]
+
+
+def test_a_taken_address_try_is_audited_without_the_address(
+    couple, django_capture_on_commit_callbacks
+):
+    """Catch-up #323 BUG-002: the try has its own audit row, ids only."""
+    from audit.models import AuditEvent
+
+    morgan, casey = couple
+    user = _signed_up(morgan, "morgan@example.com")
+    UserFactory(email="taken.audit@example.com")
+    with (
+        mock.patch("core.delayed.tell_board"),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        assert home_signup.invite_co_owner(user, casey.pk, email="taken.audit@example.com") is None
+    event = AuditEvent.objects.get(action="invite.coowner_taken_address")
+    assert event.metadata == {"person_id": casey.pk}
+    assert "taken.audit" not in str(event.metadata)
+
+
+def test_a_role_holder_with_an_address_on_record_is_the_boards_to_invite():
+    """Catch-up #323 SEC-002: the address-on-record path refuses a seat, office
+    or role holder too, as the typed-address path does."""
+    from accounts.tests.test_home_signup import _arc_role, _invs
+
+    home = LotFactory()
+    morgan = _owner("Morgan Lee (demo)", "", home)
+    casey = _owner("Casey Lee (demo)", "casey.record@example.com", home)
+    user = _signed_up(morgan, "morgan@example.com")
+    _arc_role(casey)
+    with (
+        mock.patch("accounts.tasks.send_invitation.defer") as defer,
+        pytest.raises(home_signup.HomeSignupError, match="board needs to invite"),
+    ):
+        home_signup.invite_co_owner(user, casey.pk)
+    assert defer.call_count == 0 and _invs(casey) == []
+
+
+def test_one_address_hears_of_taken_tries_at_most_twice_a_day(django_capture_on_commit_callbacks):
+    """Catch-up #323 EXP-002: the notice to the address's holder is limited per
+    address, whoever tries it; the page still answers the same."""
+    from django.core import mail
+
+    UserFactory(email="taken.many@example.com")
+    mail.outbox = []
+    for i in range(3):
+        home = LotFactory()
+        morgan = _owner("Morgan Lee (demo)", "", home)
+        casey = _owner("Casey Lee (demo)", "", home)
+        user = _signed_up(morgan, f"morgan{i}@example.com")
+        with (
+            mock.patch("core.delayed.tell_board"),
+            django_capture_on_commit_callbacks(execute=True),
+        ):
+            assert (
+                home_signup.invite_co_owner(user, casey.pk, email="taken.many@example.com") is None
+            )
+        assert home_signup.co_owners(user)[0]["invited"] is True
+    notices = [m for m in mail.outbox if m.subject == "Someone tried to invite this address"]
+    assert len(notices) == home_signup.TAKEN_NOTICES_PER_ADDRESS == 2
+
+
+def test_taken_address_tries_age_out_one_by_one_over_a_rolling_day(couple):
+    """Catch-up #325 (CodeRabbit on 0.145): each try counts for 24 hours from its own
+    time, like a real invitation's, never all dropping at once."""
+    import time
+
+    from django.core.cache import cache
+
+    morgan, _casey = couple
+    user = _signed_up(morgan, "morgan@example.com")
+    now = time.time()
+    day = home_signup.DAY_SECONDS
+    cache.set(home_signup._tries_key(user), [now - day - 5, now - day + 60, now - 10], timeout=day)
+    assert home_signup._taken_tries_today(user) == 2
+    with mock.patch("accounts.home_signup.time.time", return_value=now + 120):
+        assert home_signup._taken_tries_today(user) == 1
+
+
+def test_an_invitation_waiting_for_its_send_already_shows_invited(couple):
+    """Catch-up #325: before the worker sends (no link minted yet) a real invitation
+    shows "Invited", as a taken address's try does at once."""
+    morgan, casey = couple
+    user = _signed_up(morgan, "morgan@example.com")
+    with mock.patch("accounts.tasks.send_invitation.defer"):
+        assert home_signup.invite_co_owner(user, casey.pk, email="fresh.q@example.com")
+    (row,) = home_signup.co_owners(user)
+    assert row["invited"] is True
+
+
+def test_the_wizard_offers_no_invite_for_a_co_owner_the_board_must_invite(client):
+    """Stand-in SIR-517: a co-owner with a seat, office or role gets no Invite button
+    (it would always be refused); the wizard points to Tell the board instead."""
+    from accounts.tests.test_home_signup import _arc_role
+
+    home = LotFactory()
+    morgan = _owner("Morgan Lee (demo)", "", home)
+    casey = _owner("Casey Lee (demo)", "casey.record@example.com", home)
+    user = _signed_up(morgan, "morgan@example.com")
+    assert home_signup.co_owners(user)[0]["board_invites"] is False
+    _arc_role(casey)
+    (row,) = home_signup.co_owners(user)
+    assert row["board_invites"] is True
+    page = _wizard_owners(client, user)
+    assert "co-owner-board-invites" in page and "by email</button>" not in page

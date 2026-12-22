@@ -9,7 +9,7 @@
   <div class="wizard-pay-cards" data-testid="guest-pay-cards">
     {% for o in options %}
     <form method="post" class="wizard-pay-card{% if o.cheapest %} cheapest{% endif %}">{% csrf_token %}
-      <input type="hidden" name="method" value="{{ o.method }}">
+      <input type="hidden" name="method" value="{{ o.method }}"><input type="hidden" name="shown" value="{{ due_cents }}">
       {% if o.cheapest %}<span class="wizard-cheapest">Cheapest</span>{% endif %}
       <span class="wizard-option-title">{{ o.label }}</span>
       <span class="value">{{ o.total_cents|cents }}</span>

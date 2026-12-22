@@ -751,3 +751,18 @@ def switch_on(*, actor, request=None) -> None:
 
         signups.close(actor=actor, request=request, quiet=True)
         _tell_board("mail_hold_on")
+
+
+def held_on_purpose(address: str) -> bool:
+    """A send accepted for no one, without an error, kept this address's copy back on
+    purpose: the pre-launch hold, or the elevation guard's role-mail hold (catch-up #325).
+    Otherwise (an error finding out included) the copy did not go and is still to do."""
+    from core import elevation
+
+    key = (address or "").strip().lower()
+    try:
+        if active() and not address_allowed(key):
+            return True
+        return key in elevation.held_mail_addresses()
+    except Exception:
+        return False
