@@ -1168,7 +1168,7 @@ def _one_letter_pdf(mailing: Mailing, letter: dict, *, final: bool = False) -> t
     # enclosed"), then that home's statement; before 0.70.0 the service got
     # the letter alone (owner 2026-12-04). A delinquency notice: the letter,
     # then the statement it says is attached.
-    extra = letter_enclosure(mailing, letter)
+    extra = letter_enclosure(mailing, letter, final=final)
     if extra is not None:
         data = pdf.render_parts([("placed", pages), extra], title=f"Paper mail {mailing.pk}")
         return data, len(pages) + pdf.part_pages(extra)
@@ -1210,20 +1210,22 @@ def carries_enclosure(mailing: Mailing) -> bool:
     )
 
 
-def letter_enclosure(mailing: Mailing, letter: dict):
+def letter_enclosure(mailing: Mailing, letter: dict, *, final: bool = False):
     """What prints after this letter in the same envelope, as a
     ``core.pdf.render_parts`` part, or None: every path that prints or sends
     a letter (download, print-and-mail service) takes it from here. Laid
-    out plain (D180): only the letter's first page sits in the window."""
+    out plain (D180): only the letter's first page sits in the window.
+    ``final``: the copy that goes in the mail (a statement's pay code is made
+    only then, never for a preview or a page count; catch-up #329, SIR-512)."""
     with pdf.plain_layout():
-        return _letter_enclosure(mailing, letter)
+        return _letter_enclosure(mailing, letter, final=final)
 
 
-def _letter_enclosure(mailing: Mailing, letter: dict):
+def _letter_enclosure(mailing: Mailing, letter: dict, *, final: bool = False):
     if mailing.kind == MailingKind.STATEMENT:
         from comms import paper_statements
 
-        return paper_statements.statement_part(mailing, letter)
+        return paper_statements.statement_part(mailing, letter, final=final)
     if encloses_statement(mailing):
         from comms.paper_statements import letter_account
         from ledger.letters import STATEMENT_MARGIN

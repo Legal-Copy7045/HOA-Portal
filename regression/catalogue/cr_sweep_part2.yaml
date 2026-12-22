@@ -1,4 +1,4 @@
-# CodeRabbit whole-repo sweep fixes, part 2 (infra and backup, money), catch-up batch 2
+# CodeRabbit whole-repo sweep fixes, part 2 (infra and backup, money, reports), catch-up batch 2
 # (2026-12-22). Each fix is tested in its own area; `since` is set by the release that ships it.
 - feature: "ARC: a full approval given at a board meeting needs the permit too (CodeRabbit sweep)"
   since: "0.158"
@@ -24,15 +24,24 @@
 - feature: "Off-site copy lock probe tells a lock refusal, a working delete and a network failure apart (CodeRabbit sweep)"
   since: "0.158"
   match: ["^unit:core/tests/test_offsite_lock_probe\\.py::(test_a_lock_refusal_is_locked|test_a_delete_that_works_is_not_locked|test_a_network_failure_on_the_delete_is_an_error_not_a_lock)"]
+- feature: "A malformed letterhead path is refused, never looped on (CodeRabbit sweep)"
+  since: "0.159"
+  match: ["^unit:core/tests/test_pdf_letterhead\\.py::(test_a_number_after_a_close_path_is_refused_not_looped_on)"]
 - feature: "The privacy guard reads quoted patch paths (CodeRabbit sweep)"
   since: "0.158"
   match: ["^unit:core/tests/test_privacy_guard\\.py::(test_no_added_line_escapes_the_patch_reader|test_a_quoted_patch_path_is_read|test_no_added_line_escapes_the_patch_reader)"]
 - feature: "An empty HSTS value gets the one-year default (CodeRabbit sweep)"
   since: "0.158"
   match: ["^unit:core/tests/test_production_settings\\.py::(test_an_empty_hsts_value_from_the_tunnel_overlay_gets_the_year)"]
+- feature: "Whoever entered either duplicate never dismisses the finding (CodeRabbit sweep)"
+  since: "0.159"
+  match: ["^unit:ledger/tests/test_anomalies\\.py::(test_whoever_entered_either_duplicate_never_dismisses_it)"]
 - feature: "Books export uses the official basis and keeps both files of two vendors' same-number invoices (CodeRabbit sweep)"
   since: "0.158"
   match: ["^unit:ledger/tests/test_books\\.py::(test_the_quickbooks_export_uses_the_official_basis|test_two_vendors_invoices_with_the_same_number_keep_both_files)"]
+- feature: "Capital contributions in months use the amount in effect today (CodeRabbit sweep)"
+  since: "0.159"
+  match: ["^unit:ledger/tests/test_capital_contribution\\.py::(test_months_of_assessments_use_the_amount_in_effect_today|test_the_certificate_states_the_amount_for_the_expected_settlement|test_a_sale_dated_before_the_first_monthly_amount_still_carries_one)"]
 - feature: "A bank account sits only on an asset account (CodeRabbit sweep)"
   since: "0.158"
   match: ["^unit:ledger/tests/test_chart_of_accounts\\.py::(test_a_bank_account_must_sit_on_an_asset_account)"]
@@ -48,6 +57,9 @@
 - feature: "Amount fields refuse a misplaced comma (CodeRabbit sweep)"
   since: "0.158"
   match: ["^unit:ledger/tests/test_finextras\\.py::(test_amount_fields_refuse_a_misplaced_comma)"]
+- feature: "An operating purchase over the amount follows the setting beside it (CodeRabbit sweep)"
+  since: "0.159"
+  match: ["^unit:ledger/tests/test_investments\\.py::(test_an_operating_purchase_over_the_amount_follows_the_setting_beside_it)"]
 - feature: "A sale recorded ahead keeps the seller's account until its date (CodeRabbit sweep)"
   since: "0.158"
   match: ["^unit:ledger/tests/test_statement_send\\.py::(test_a_sale_recorded_ahead_keeps_the_sellers_account_until_its_date)"]
@@ -69,3 +81,12 @@
 - feature: "Automatic payments set up between the due day and the first portal charge day keep their second try (#440) (CodeRabbit sweep)"
   since: "0.158"
   match: ["^unit:payments/tests/test_go_live_autopay\\.py::(test_set_up_between_the_due_day_and_the_first_charge_day_keeps_its_retry)"]
+- feature: "Budget spread keeps same-name lines apart and lists unbudgeted activity at zero (CodeRabbit sweep)"
+  since: "0.159"
+  match: ["^unit:reports/tests/test_budget_spread\\.py::(test_lines_sharing_a_name_keep_their_own_kind|test_unbudgeted_activity_is_listed_with_a_zero_budget|test_lines_sharing_a_name_say_which_is_which_in_the_rows|test_two_lines_of_one_name_and_kind_are_numbered)"]
+- feature: "Report PDFs: authorization matches the CSV, owners and anonymous get none, open invoices as of a past date count only payments made by then (CodeRabbit sweep)"
+  since: "0.159"
+  match: ["^unit:reports/tests/test_report_pdfs\\.py::(test_every_report_renders_a_pdf|test_financial_reports_have_a_signature_line|test_pdf_authorization_is_the_csv_authorization|test_owners_and_anonymous_get_no_pdf|test_open_invoices_as_of_a_past_date_counts_only_payments_made_by_then|test_an_invoice_paid_by_the_date_is_not_open_after_its_check_is_voided_later)"]
+- feature: "The capital contribution shown on a transfer is the one charged, for the transfer date's monthly amount (CodeRabbit sweep)"
+  since: "0.159"
+  match: ["^unit:community/tests/test_transfer_flow\\.py::(test_the_contribution_shown_is_the_one_charged_for_the_transfer_date|test_a_contribution_that_changed_after_the_review_is_not_charged_unseen)"]

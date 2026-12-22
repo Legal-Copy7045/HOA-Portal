@@ -176,3 +176,53 @@ def test_flipping_the_mode_switch_drops_the_conversation_but_page_moves_keep_it(
     client.post(reverse("ui_mode"), {"mode": other, "next": "/"})
     assert "Can I put in a fence?" not in _panel(client, "help")
     assert assistant_views.CARRY_KEY not in client.session
+
+
+def test_choosing_the_unstored_default_side_keeps_the_conversation(client, on):
+    """Catch-up #325 (CodeRabbit on 0.145): a board member with no stored mode sees Board
+    Mode by default; tapping that same side, sent with the side drawn, is no flip."""
+    from core import navigation
+
+    member = make_member(board=True, lots=[LotFactory()])
+    client.force_login(member)
+    assert navigation.MODE_SESSION_KEY not in client.session
+    _ask(client, "Can I put in a fence?")
+    client.post(
+        reverse("ui_mode"),
+        {"mode": navigation.BOARD_MODE, "drawn": navigation.BOARD_MODE, "next": "/"},
+    )
+    assert "Can I put in a fence?" in _panel(client, "help")
+    client.post(
+        reverse("ui_mode"),
+        {"mode": navigation.HOME_MODE, "drawn": navigation.BOARD_MODE, "next": "/"},
+    )
+    assert "Can I put in a fence?" not in _panel(client, "help")
+
+
+def test_the_mode_switch_sends_the_side_it_was_drawn_in(client):
+    from core import navigation
+
+    member = make_member(board=True, lots=[LotFactory()])
+    client.force_login(member)
+    page = client.get("/").content.decode()
+    assert f'name="drawn" value="{navigation.BOARD_MODE}"' in page
+
+
+def test_a_carried_answer_drops_its_ai_only_follow_up_while_the_ai_is_down(client, on, owner):
+    """Catch-up #325 (CodeRabbit on 0.145): "See more from the governing documents" in a
+    conversation carried from when the AI was usable is not offered in portal-only mode;
+    the conversation itself stays."""
+    client.force_login(owner)
+    _ask(client, "Can I put in a fence?")
+    session = client.session
+    more = (
+        '<form method="post" action="/x" class="assistant-more-ask" data-assistant-more>'
+        '<button data-testid="assistant-more-ask">See more</button></form>'
+    )
+    session[assistant_views.CARRY_KEY] = [f + more for f in session[assistant_views.CARRY_KEY]]
+    session.save()
+    assert 'data-testid="assistant-more-ask"' in _panel(client, "my_account")
+    with mock.patch("community.assistant.state", return_value="portal_only"):
+        panel = _panel(client, "my_account")
+    assert "Can I put in a fence?" in panel
+    assert 'data-testid="assistant-more-ask"' not in panel

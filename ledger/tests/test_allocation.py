@@ -366,6 +366,7 @@ def test_statement_and_resale_certificate_list_open_charges(w):
     from ledger import letters
 
     _charge(w, 3000, "Gate remote")
+    _pay(w, 500)  # part paid: the section isn't only a repeat of the activity (#343)
     paras, _bal = letters.statement_paragraphs(w["lot"])
     text = "\n".join(paragraph_text(t) for _s, t in paras)
     assert "What this amount is made of" in text and "Gate remote" in text

@@ -200,7 +200,7 @@ def post(path: str, params: dict, *, idempotency_key: str, what: str = "post") -
 
 
 # --- The calls the portal makes ------------------------------------------------------------
-# Writes: Checkout Sessions (payment and setup mode), Customers, off-session
+# Writes: Checkout Sessions (payment and setup mode; expiring an unpaid one), Customers, off-session
 # PaymentIntents (automatic payments and saved banks, D-SAVED-BANK) and
 # detaching a PaymentMethod. Never a
 # refund: the restricted key has no refund rights.
@@ -209,6 +209,17 @@ def post(path: str, params: dict, *, idempotency_key: str, what: str = "post") -
 def create_checkout_session(params: dict, *, idempotency_key: str) -> dict:
     return post(
         "/v1/checkout/sessions", params, idempotency_key=idempotency_key, what="checkout_create"
+    )
+
+
+def expire_checkout_session(session_id: str, *, idempotency_key: str) -> dict:
+    """Close a hosted checkout that hasn't been paid, so its page can't take a
+    payment any more. Stripe refuses one that is already complete."""
+    return post(
+        f"/v1/checkout/sessions/{check_id(session_id)}/expire",
+        {},
+        idempotency_key=idempotency_key,
+        what="checkout_expire",
     )
 
 

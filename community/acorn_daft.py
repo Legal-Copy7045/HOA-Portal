@@ -138,8 +138,9 @@ _TAIL_DOG = re.compile(r"(?:[ ,]+(?:lilly|duncan))+$")
 
 
 def _forms(question: str) -> tuple[str, ...]:
-    """The question as typed, with a leading "hey Acorn," trimmed ("hey there" stays whole), and
-    with a bulldog's name trimmed from the end."""
+    """The question as typed, with a leading greeting or filler and helper's name trimmed
+    ("hey Acorn,", "oh", "so"; "hey there" stays whole), a trailing helper's name, "please",
+    "buddy" or "then" trimmed, and a third form with a bulldog's name trimmed from the end."""
     q = (question or "").lower().replace("\u2019", "'").replace("'", "")
     q = re.sub(r"\blily\b", "lilly", q)  # the usual misspelling
     q = " ".join(q.replace(",", " ").split()).strip(" ?!.~:;)(")
@@ -464,17 +465,25 @@ LINES: dict[str, dict[str, tuple[str, ...]]] = {
 
 # The plain "Help" helper: to the point, no character.
 PLAIN: dict[str, tuple[str, ...]] = {
-    "time": ("It's {time}.",),
-    "date": ("Today is {day}.",),
+    "time": ("It's {time}.", "The time is {time}."),
+    "date": ("Today is {day}.", "It's {day} today."),
     "real": (
         "I'm the portal's computer help assistant, not a person. The board can answer as people.",
+        "No, I'm a computer helper, not a person. The board can answer as people.",
     ),
-    "name": ("I'm the portal's help assistant. Ask me about the rules or the portal.",),
-    "thanks": ("You're welcome.",),
-    "hello": ("Hello. What can I help with?",),
-    "bye": ("Goodbye.",),
+    "name": (
+        "I'm the portal's help assistant. Ask me about the rules or the portal.",
+        "I'm the help assistant. I can help with the rules and the portal.",
+    ),
+    "thanks": ("You're welcome.", "Glad to help."),
+    "hello": ("Hello. What can I help with?", "Hi. What would you like to know?"),
+    "bye": ("Goodbye.", "Goodbye. Come back any time."),
 }
-PLAIN_OTHER = "I help with the community's rules and the portal. Ask me about those any time."
+# Two lines or more everywhere, so the plain words never repeat back to back (catch-up #309).
+PLAIN_OTHER = (
+    "I help with the community's rules and the portal. Ask me about those any time.",
+    "That's not something I can help with. Ask me about the rules or the portal.",
+)
 
 
 def _clock(request):
@@ -513,7 +522,11 @@ def answer(question: str, request) -> str | None:
             kind = "good_other"  # "Is Lilly a good girl?" asked of Duncan: about Lilly
     time_words, day_words = _clock(request)
     if visit.key == "plain" or quiet:
-        options = PLAIN.get(kind, (PLAIN_OTHER,))
+        options = PLAIN.get(kind, PLAIN_OTHER)
+        if kind not in PLAIN:
+            # One shared pool for every other kind: never the same line back to
+            # back across kinds either (stand-in SIR-507).
+            kind = "plain_other"
     else:
         table = LINES[kind]
         options = table.get("*", ()) + table.get(visit.art or visit.key, ())

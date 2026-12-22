@@ -22,14 +22,14 @@
   since: M5
   match: ["^unit:comms/tests/test_digest.py::test_(no_summary|one_email_per_update|held_updates|a_former_owner|only_visible|every_routine)"]
 - feature: "Text alerts code (owner 2026-12-22): the box opens on the page right after asking, the answer shows beside it, a text that was held, dropped or refused by the phone company leaves no box and says why, and the number changes without turning texts off"
-  since: "0.159.0"
+  since: "0.160.0"
   match: ["^unit:comms/tests/test_text_alerts_optin\\.py::test_(the_code_box|a_wrong_code|a_text|a_code_sent|the_number_changes|twilio_is_asked|stopping_texts|the_hourly_limit)"]
 - feature: "Text messages by choice (D-TEXT-CHOICES): a switch per kind on My profile, off until turned on; dues reminders and payment messages once, in the daytime, only while wanted and still due, with no amount or supplier; STOP ends all; the board sees counts only"
-  since: "0.159.0"
+  since: "0.160.0"
   match: ["^unit:comms/tests/test_text_choices\\.py::", "^unit:payments/tests/test_payment_texts\\.py::", "^manual:text messages by choice"]
 - feature: "The number our texts come from with Add to contacts (vCard), and the public texting terms and privacy page (/texting/): fixed words, no form, nothing about an owner (D-TEXT-CHOICES)"
-  since: "0.159.0"
+  since: "0.160.0"
   match: ["^unit:comms/tests/test_text_info\\.py::", "^manual:the texts contact card"]
 - feature: "The public privacy policy (/privacy/, D-PRIVACY-POLICY): readable without signing in; the standard wording or the board's own, every version kept; the services and keeping periods in use today come from the settings"
-  since: "0.159.0"
+  since: "0.160.0"
   match: ["^unit:community/tests/test_privacy_policy\\.py::"]

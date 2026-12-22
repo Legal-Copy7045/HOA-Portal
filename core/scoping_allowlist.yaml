@@ -22,6 +22,7 @@
   "_own_person": {uses: 1, reason: "co-owners: the signed-in login's own Person only"}
   "_owner_lot_ids": {uses: 1, reason: "co-owners: the signed-in owner's own current homes only"}
   "_sent_today": {uses: 1, reason: "co-owner invitations: counts the sender's own sends today for the limit"}
+  "_start_from_pay_code_locked": {uses: 1, reason: "pay code sign-up: the home's sign-ups started today (audit rows for the one lot), counted under the home's lock for the 5-a-day limit"}
   "close_letter_siblings": {uses: 1, reason: "home letter: revokes the other open invitations sharing the accepted code's hash (sign-in step, no actor yet)"}
   "co_owners": {uses: 1, reason: "co-owners: other owners of record of the signed-in owner's own homes, masked email only"}
   "holds_a_seat_office_or_role": {uses: 1, reason: "co-owners: whether one person on a home letter or co-owner invitation holds any seat, office or role (yes or no only; release 0.142 review EXP-001)"}
@@ -29,7 +30,7 @@
   "lock_not_me": {uses: 1, reason: "This wasn't me: the login named by a signed, 30-day token from its own set-up email"}
   "open_for_hash": {uses: 1, reason: "home letter: open invitations matching the code's hash (the code is the credential)"}
   "shared_with_a_role": {uses: 1, reason: "home letter: whether the home has another active owner besides the letter's role holder (yes or no only; release 0.142 stand-in SIR-001)"}
-  "start_from_pay_code": {uses: 2, reason: "pay code sign-up: the chosen owner, checked to be an owner of the pay code's home with no login; today's count for the limit"}
+  "start_from_pay_code": {uses: 1, reason: "pay code sign-up: the chosen owner, checked to be an owner of the pay code's home with no login"}
 "accounts/invite_email.py":
   "_has_coming_home": {uses: 1, reason: "invitation email: a home on the way"}
 "accounts/keep_logins.py":
@@ -1864,7 +1865,7 @@
   "reassign_entry": {uses: 3, reason: "board moves an entry to another account; reassign"}
   "record_capital_contribution": {uses: 1, reason: "ledger service"}
   "record_online_payment": {uses: 1, reason: "ledger service"}
-  "record_online_refund": {uses: 2, reason: "refund; ledger service"}
+  "record_online_refund": {uses: 1, reason: "the refund entry is written on the account the payment lives on now (its live copy after a move, catch-up #326), by the board or the system after an authorization check"}
   "record_payment": {uses: 1, reason: "ledger service"}
   "record_payments": {uses: 1, reason: "ledger service"}
   "request_resale": {uses: 1, reason: "ledger service"}
@@ -2137,8 +2138,9 @@
 "payments/failure_alerts.py":
   "figures": {uses: 1, reason: "payment failure figures"}
 "payments/models.py":
-  "PaymentAlert.account_ids": {uses: 3, reason: "alert: payment's account; alert: refund's account; alert: checkout's account"}
+  "PaymentAlert.account_ids": {uses: 4, reason: "payment alert: every account its payment is or was on (moves included), so a board member is refused their own matter; account IDs only, never shown"}
 "payments/pay_codes.py":
+  "_only_the_newest": {uses: 1, reason: "pay code checkout: the same home's other pay-code checkouts (no person on them), under the home's lock, so only the newest page stays payable"}
   "amount_due": {uses: 1, reason: "pay code: the open charges of the one home the code names (amount due only, no names)"}
   "find": {uses: 1, reason: "pay code: the usable code row matching the typed code's hash (the code is the credential)"}
   "from_session": {uses: 1, reason: "pay code: the code row this browser session proved, while its marker lasts"}

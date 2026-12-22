@@ -110,6 +110,20 @@ class FakeStripe:
         parts = path.strip("/").split("/")
         if method == "POST" and path == "/v1/checkout/sessions":
             return 200, self._create_session(body)
+        if (
+            method == "POST"
+            and parts[:3] == ["v1", "checkout", "sessions"]
+            and len(parts) == 5
+            and parts[4] == "expire"
+        ):
+            s = self.sessions.get(parts[3])
+            if not s:
+                return 404, {"error": {"code": "resource_missing"}}
+            if s["status"] != "open":
+                # Stripe: only an open Checkout Session can be expired.
+                return 400, {"error": {"type": "invalid_request_error"}}
+            s["status"] = "expired"
+            return 200, s
         if method == "GET" and parts[:3] == ["v1", "checkout", "sessions"] and len(parts) == 4:
             s = self.sessions.get(parts[3])
             if not s:
@@ -228,6 +242,8 @@ class FakeStripe:
         last4="6789",
     ):
         s = self.sessions[session_id]
+        if s["status"] == "expired":
+            raise AssertionError("an expired Checkout Session can't be paid")
         pi_id, ch_id, bt_id = self._id("pi"), self._id("py" if bank else "ch"), self._id("txn")
         amount = s["amount_total"]
         fee = fee if fee is not None else (amount * 29 // 1000 + 30)
