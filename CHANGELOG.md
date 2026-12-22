@@ -15,7 +15,7 @@ is described in `docs/claude/development.md` (Release notes).
 
 Live Stripe keys can be saved before live payments are allowed, clearer counts on the Invitations page, and fixes to volunteering, inspections, the weather page and voting emails.
 
-- Action needed: If the server's own settings hold `PAYMENTS_LIVE_ALLOWED=true`, that no longer allows live payments. After installing, a sysadmin switches on Allow live payments once on Keys and connections, when payments should start.
+- Action needed: If the portal already takes live payments because the server's own settings hold `PAYMENTS_LIVE_ALLOWED=true`, it stops taking and recording them once this version is installed. After installing, a sysadmin switches on Allow live payments on Keys and connections. Nothing to do if live payments have never been used.
 
 ### Added
 
