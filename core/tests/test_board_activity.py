@@ -296,7 +296,8 @@ def test_the_recusal_pass_reads_only_the_page_shown(client, w, monkeypatch):
 # Measured once every 0.88.0 branch met; 0.90.0 +2 (live meeting My items); 2026-12-12 +4
 # (write-offs, opening corrections, estimates and contracts waiting for a board member).
 # 0.116.0 +1: My items reads whether a closed year's Annual Board Letter is skipped (D-LETTER-SKIP).
-BUDGET = 244  # D-REFUND-REQUEST +1: My items reads open refund requests (one query)
+# PR 417 +1: the board backup check counts passkeys and apps (one query).
+BUDGET = 245  # D-REFUND-REQUEST +1: My items reads open refund requests (one query)
 
 
 def test_new_since_counts_only_arc_submissions_needing_action(w):

@@ -350,6 +350,10 @@ def _area_cards(user, status: dict, tasks: dict) -> list[dict]:
         from community import assistant_insights
 
         words["helper"] = assistant_insights.card_word()
+    if policy.can(user, "system.signin_insights"):
+        from accounts import signin_insights
+
+        words["signins"] = signin_insights.card_word()
     out = []
     for area in sysadmin.visible(user):
         word, tone = words.get(

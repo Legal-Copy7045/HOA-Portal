@@ -2464,6 +2464,17 @@ FUNCTIONS += (
         ("sysadmin", "president", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     ),
 )
+# D-SIGNIN-EASY (owner 2026-12-21): Sign-in insights (test_signin_insights_scenarios.py)
+FUNCTIONS += (
+    F(
+        "sysadmin.signin_insights",
+        "Staff",
+        "Sign-in insights and removing passwords: the sysadmin sees failed sign-ins as counts "
+        "and who still has a password (homeowners as a count); everyone else is refused",
+        ("owner_setup_wizard.yaml",),
+        ("sysadmin", "president", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    ),
+)
 # 0.95.0: the Act 115 of 2022 meeting rules (test_meeting_statute_095.py)
 FUNCTIONS += (
     F(
@@ -6030,4 +6041,10 @@ DECISIONS["sysadmin.helper_insights"] = D(
     ("president", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     _NOT_WALKED,
     ("system.helper_insights",),
+)
+# D-SIGNIN-EASY (owner 2026-12-21): Sign-in insights and removing passwords, sysadmins only.
+DECISIONS["sysadmin.signin_insights"] = D(
+    ("president", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    _NOT_WALKED,
+    ("system.signin_insights", "system.password_purge"),
 )

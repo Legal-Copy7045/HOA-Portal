@@ -151,8 +151,12 @@ def _titles(user):
 
 
 def test_one_strong_method_asks_for_a_backup():
-    user = make_member(lots=[LotFactory()])
-    assert "Add a backup sign-in method" in _titles(user)
+    # Board and staff keep the to-do; homeowners get it only as an optional step of
+    # Finish setting up (owner 2026-12-21).
+    board = make_member(board=True, lots=[LotFactory()])
+    assert "Add a backup sign-in method" in _titles(board)
+    owner = make_member(lots=[LotFactory()])
+    assert "Add a backup sign-in method" not in _titles(owner)
 
 
 def test_two_strong_methods_need_no_backup():

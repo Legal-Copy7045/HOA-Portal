@@ -1,0 +1,939 @@
+{
+ "branch": "claude/project-thread-csxjw5",
+ "reviewed_commit": "fc1f3fb23369ea9e9f91f6e4653a16b0c61f1799",
+ "reviewed_at": "2026-12-22 00:07 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Enter or a password manager's auto-submit in the password box asks for an emailed code instead of signing in, unless app.js has run",
+   "file": "templates/account/login.html",
+   "line": 36,
+   "outcome": "fixed",
+   "note": "Enter anywhere in the form signs in once a password is typed (app.js)"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Pay codes printed before a home got a login keep working until they expire",
+   "file": "payments/pay_codes.py",
+   "line": 67,
+   "outcome": "catch-up",
+   "note": "Low: older codes run out within pay_code_days; pre-production",
+   "issue": "345"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "home_has_login counts a login that cannot sign in, so the statement drops the pay code for an owner who cannot use Pay online",
+   "file": "payments/pay_codes.py",
+   "line": 77,
+   "outcome": "fixed",
+   "note": "home_has_login uses rollout's signed-up test (passkey/app or working phone codes); test added"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Enter submits through the form's first button ('Email me a sign-in code') everywhere except the password box with the script running",
+   "file": "templates/account/login.html",
+   "line": 36,
+   "outcome": "fixed",
+   "note": "same fix as SIR-001; MAN-1350 wording matches"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A revealed password stays type=text when the form is submitted",
+   "file": "static/js/app.js",
+   "line": 263,
+   "outcome": "fixed",
+   "note": "submit handler hides a shown password before sending"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Rule help text and reference docs still say every printed statement gets a pay code",
+   "file": "community/rules.py",
+   "line": 1771,
+   "outcome": "fixed",
+   "note": "rule help, finance.md, security.md, catalogue updated"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "'Every password box has an eye' is not true: Change password, reset-from-key and re-authentication pages have none",
+   "file": "docs/decisions.md",
+   "line": 3988,
+   "outcome": "fixed",
+   "note": "docs and changelog name only the sign-in and invitation boxes"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "Any POST to invite_accept now creates the login, including a stale paper-email 'change' or 'send code' button",
+   "file": "accounts/views.py",
+   "line": 226,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-508"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "'No letter?' turns any contact text containing '@' into one mailto link",
+   "file": "templates/accounts/invite_code.html",
+   "line": 20,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-510"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "medium",
+   "title": "First sysadmin (and every staff invitee) can no longer choose a password at sign-up; an app-only login is locked out while email is not working",
+   "file": "accounts/views.py",
+   "line": 226,
+   "outcome": "fixed",
+   "note": "Board/office/staff invitees may choose a complex password (Rather use a password?); installer, runbook, docs say so"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Every invitation email and the board's 'new setup link' confirmations still promise 'You'll choose a password'",
+   "file": "accounts/invite_email.py",
+   "line": 84,
+   "outcome": "fixed",
+   "note": "Invite email, setup-link confirms and docs no longer say choose a password"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Any POST to invite_accept now creates the login, including stray paper-flow posts after the email is confirmed",
+   "file": "accounts/views.py",
+   "line": 226,
+   "outcome": "fixed",
+   "note": "Only step=passwordless (or an elevated invitee's step=password) creates the login"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "'Send a new code' now gives no feedback at all",
+   "file": "templates/account/messages/login_code_sent.txt",
+   "line": 1,
+   "outcome": "catch-up",
+   "issue": "#379"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The 'No letter?' mailto link breaks when the sign-in help contact is more than a bare address",
+   "file": "templates/accounts/invite_code.html",
+   "line": 20,
+   "outcome": "fixed",
+   "note": "mailto only for a bare address (is_bare_email)"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "No VERSION bump or CHANGELOG section, while the catalogue already says since 0.150.0",
+   "file": "VERSION",
+   "line": 1,
+   "outcome": "not-real",
+   "note": "VERSION/CHANGELOG come with the release PR (0.150 folds this)"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "info",
+   "title": "My profile's password rule leaves out the 12-character minimum and names a 'Security' section that is called 'Sign-in and security'",
+   "file": "templates/community/my_profile.html",
+   "line": 251,
+   "outcome": "fixed",
+   "note": "Hint states 12 characters; docs say Sign-in and security"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "The 'login enrolled meanwhile' test no longer exercises the setup-again password path",
+   "file": "accounts/tests/test_enrollment_review.py",
+   "line": 408,
+   "outcome": "fixed",
+   "note": "Refusal test now checks the password field is unchanged; the elevated password path is tested in community/tests/test_commands.py"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "The sysadmin setup manual, the POC README and the demo test guide still say 'choose a password' as the first sign-up step",
+   "file": "docs/manual/sysadmin-setup.md",
+   "line": 114,
+   "outcome": "fixed",
+   "note": "sysadmin-setup, POC README, demo guide point to Rather use a password? / Continue"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "info",
+   "title": "UNIT-34400..34417 were reassigned to different tests, against the file's never-renumber rule",
+   "file": "regression/ids/unit.yaml",
+   "line": 20740,
+   "outcome": "not-real",
+   "note": "Unreleased branch-only IDs, reissued before any merge"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "low",
+   "title": "The 'login enrolled meanwhile' test no longer exercises the setup-again password path",
+   "file": "accounts/services.py",
+   "line": 513,
+   "outcome": "catch-up",
+   "issue": "#381"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "medium",
+   "title": "A remembered device can never be forgotten for a phone-code owner: the fingerprint ignores phone codes, resets and sign-out-everywhere",
+   "file": "accounts/owner_session.py",
+   "line": 100,
+   "outcome": "fixed",
+   "note": "Fingerprint now hashes allauth's print with session_generation and the phone method (number, previous, last verified); test_a_reset_or_phone_change_forgets_the_device."
+  },
+  {
+   "id": "SIR-802",
+   "severity": "medium",
+   "title": "A passkey or app added from a remembered-device session (emailed code only) gets no 24-hour wait",
+   "file": "accounts/new_methods.py",
+   "line": 131,
+   "outcome": "fixed",
+   "note": "A remembered-device sign-in marks the session (owner_session.TRUSTED_KEY); new_methods.phone_session treats it like a phone-code session, so a new passkey or app waits 24 h and is told; test added."
+  },
+  {
+   "id": "SIR-803",
+   "severity": "medium",
+   "title": "'Locked out and never got in' never fires: lockout events carry no account",
+   "file": "accounts/signin_insights.py",
+   "line": 160,
+   "outcome": "fixed",
+   "note": "auth.lockout now names the account (target looked up from the axes username); test drives the real axes signal."
+  },
+  {
+   "id": "SIR-804",
+   "severity": "low",
+   "title": "Password removal counts a passkey or app still in its 24-hour wait as 'another way in'",
+   "file": "accounts/password_purge.py",
+   "line": 81,
+   "outcome": "fixed",
+   "note": "password_purge.other_way_in leaves out methods still in their 24-hour wait (new_methods.waiting_ids); the break-glass gate keeps breakglass_enrollment_code's existing count (stricter only refuses the link)."
+  },
+  {
+   "id": "SIR-805",
+   "severity": "low",
+   "title": "The trend chart's first bar also counts the part of the period before it starts",
+   "file": "accounts/signin_insights.py",
+   "line": 248,
+   "outcome": "fixed",
+   "note": "Trend buckets use floor division; test_the_first_bar_holds_only_its_own_time."
+  },
+  {
+   "id": "SIR-806",
+   "severity": "low",
+   "title": "Claims not updated for the remembered device and the two new anonymous endpoints",
+   "file": "regression/claims.yaml",
+   "line": null,
+   "outcome": "fixed",
+   "note": "regression/claims.yaml CLM-001 lists console_signin and passkey_canceled; CLM-004 describes the owners-only remembered device."
+  },
+  {
+   "id": "SIR-807",
+   "severity": "low",
+   "title": "A login made board or staff keeps its 90-day owner session for the rest of the day",
+   "file": "accounts/owner_session.py",
+   "line": 80,
+   "outcome": "fixed",
+   "note": "touch re-checks every 15 minutes (RECHECK_SECONDS), not once a day."
+  },
+  {
+   "id": "SIR-811",
+   "severity": "high",
+   "title": "Every remembered-device sign-in raises AuditError (auth.login does not allow 'remembered_device'), so the owner gets a 500 and is never signed in on that browser",
+   "file": "accounts/signals.py",
+   "line": 51,
+   "outcome": "fixed",
+   "note": "auth.login spec takes remembered_device; test validates the metadata."
+  },
+  {
+   "id": "SIR-812",
+   "severity": "medium",
+   "title": "A passkey added from a remembered-device session of a phone-code owner gets no 24-hour hold, no notice and no 'not confirmed' mark",
+   "file": "accounts/new_methods.py",
+   "line": 131,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-802 (TRUSTED_KEY makes phone_session true)."
+  },
+  {
+   "id": "SIR-813",
+   "severity": "medium",
+   "title": "The console sign-in link is unusable while the login has an approved, unused assisted reset: every page redirects to enroll_with_code",
+   "file": "accounts/console_link.py",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "console_link.issue cancels open assisted resets; test_the_console_link_cancels_an_open_assisted_reset."
+  },
+  {
+   "id": "SIR-814",
+   "severity": "low",
+   "title": "'An account that is locked out and never gets in' can never be flagged: auth.lockout rows carry no target",
+   "file": "accounts/signin_insights.py",
+   "line": 160,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-803."
+  },
+  {
+   "id": "SIR-815",
+   "severity": "low",
+   "title": "Failure reasons are misattributed: 'Passkey refused' never recorded, wrong recovery codes shown as app codes, and re-check failures of signed-in people counted as failed sign-ins",
+   "file": "accounts/signals.py",
+   "line": 201,
+   "outcome": "fixed",
+   "note": "Re-check failures (reauthentication=True) are not recorded; app and recovery codes are one reason (one box); passkey kept only for webauthn type."
+  },
+  {
+   "id": "SIR-816",
+   "severity": "low",
+   "title": "The sign-in code email still says the code works for 10 minutes; it now lasts 15",
+   "file": "templates/account/email/login_code_message.txt",
+   "line": 7,
+   "outcome": "fixed",
+   "note": "Email says 15 minutes; test added."
+  },
+  {
+   "id": "SIR-817",
+   "severity": "low",
+   "title": "A remembered device skips the phone step's refusal checks: with codes switched off the owner is signed in and immediately thrown out as 'setup expired'",
+   "file": "accounts/phone_stage.py",
+   "line": 63,
+   "outcome": "fixed",
+   "note": "_remembered requires a strong authenticator or a working phone factor; test added."
+  },
+  {
+   "id": "SIR-818",
+   "severity": "low",
+   "title": "Changing or removing the sign-in phone does not forget remembered devices, although the decision says any change to sign-in methods does",
+   "file": "accounts/owner_session.py",
+   "line": 100,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-801."
+  },
+  {
+   "id": "SIR-819",
+   "severity": "info",
+   "title": "A console-link sign-in is recorded as a password sign-in",
+   "file": "accounts/console_link.py",
+   "line": 107,
+   "outcome": "not-real",
+   "note": "The session record carries via=console and the step is audited as signin.console_link_used; allauth's method field has no console value."
+  },
+  {
+   "id": "SIR-821",
+   "severity": "low",
+   "title": "A text-code sign-in on any other browser forgets every remembered device of a phone-code owner",
+   "file": "accounts/owner_session.py",
+   "line": 114,
+   "outcome": "fixed",
+   "note": "Print uses number, previous number and usable_from, not last_verified_at; test_a_text_code_on_one_browser_keeps_the_others_remembered."
+  },
+  {
+   "id": "SIR-822",
+   "severity": "low",
+   "title": "The console link cancels the board's assisted resets with no audit event and no canceller",
+   "file": "accounts/console_link.py",
+   "line": 78,
+   "outcome": "fixed",
+   "note": "Only approved blocking resets are canceled, one by one, each audited mfa_reset.cancelled (channel cli); a reset still awaiting approval is left alone; test checks the audit."
+  },
+  {
+   "id": "SIR-823",
+   "severity": "info",
+   "title": "Sign-in code email still says a passkey, app or text code always follows",
+   "file": "templates/account/email/login_code_message.txt",
+   "line": 7,
+   "outcome": "fixed",
+   "note": "Code email now says you'll usually use your passkey, app or text code next."
+  },
+  {
+   "id": "SIR-831",
+   "severity": "medium",
+   "title": "Every phone-code sign-in on any browser forgets the owner's other remembered browsers: the fingerprint hashes last_verified_at, which each accepted sign-in code rewrites",
+   "file": "accounts/owner_session.py",
+   "line": 115,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-821."
+  },
+  {
+   "id": "SIR-832",
+   "severity": "medium",
+   "title": "An owner on a remembered device cannot e-sign: phone_session is now true for the whole session, and the refusal tells them to sign in again, which the remembered device skips",
+   "file": "accounts/new_methods.py",
+   "line": 144,
+   "outcome": "fixed",
+   "note": "phone_session restored; new new_methods.remembered_session + needs_hold drive the hold and the told email only, so e-signing (which reads phone_session) is unchanged; test asserts phone_session stays false."
+  },
+  {
+   "id": "SIR-833",
+   "severity": "medium",
+   "title": "The remembered-device branch of phone_session counts a passkey still in its 24-hour wait as vouching, so a second passkey skips the wait",
+   "file": "accounts/new_methods.py",
+   "line": 145,
+   "outcome": "fixed",
+   "note": "remembered_session leaves out waiting authenticators exactly like phone_session."
+  },
+  {
+   "id": "SIR-834",
+   "severity": "low",
+   "title": "The console link cancels open assisted resets with a bare update: no cancelled_by, no mfa_reset.cancelled audit record, and resets still awaiting approval are cancelled too",
+   "file": "accounts/console_link.py",
+   "line": 78,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-822."
+  },
+  {
+   "id": "SIR-835",
+   "severity": "low",
+   "title": "A wrong app or recovery code at a re-check is now recorded nowhere",
+   "file": "accounts/signals.py",
+   "line": 218,
+   "outcome": "not-real",
+   "note": "Re-check failures were never audited before this branch (the receiver is new); Sign-in insights counts sign-ins only. Unchanged behaviour."
+  },
+  {
+   "id": "SIR-836",
+   "severity": "low",
+   "title": "A remembered device still skips the second step for a phone-code owner whose codes cannot be used now (Twilio not connected, no usable number)",
+   "file": "accounts/phone_stage.py",
+   "line": 106,
+   "outcome": "fixed",
+   "note": "_remembered now requires a strong authenticator or signin_refusal(user) == '' (Twilio connected, usable number, feature on)."
+  },
+  {
+   "id": "SIR-837",
+   "severity": "low",
+   "title": "Docstrings and the manual still describe the old fingerprint and once-a-day roll, and do not mention the 24-hour wait on a remembered device",
+   "file": "accounts/owner_session.py",
+   "line": 184,
+   "outcome": "fixed",
+   "note": "owner_session docstrings, docs/claude/security.md and docs/manual/security.md updated (print contents, 24-hour wait)."
+  },
+  {
+   "id": "SIR-841",
+   "severity": "medium",
+   "title": "A phone-code owner on a remembered device can now sign electronically, although a phone code never signs (D164)",
+   "file": "accounts/new_methods.py",
+   "line": 131,
+   "outcome": "fixed",
+   "note": "phone_session is true for a remembered session of a phone-code login (TRUSTED_KEY counts as the phone record), so e-signing is refused as after a text code; app-only owners unchanged; test added."
+  },
+  {
+   "id": "SIR-851",
+   "severity": "medium",
+   "title": "A passkey or app held from a remembered-device session of an owner without phone codes is told to nobody",
+   "file": "accounts/new_methods.py",
+   "line": 163,
+   "outcome": "fixed",
+   "note": "tell_added skips only for phone_session (hold's phone notice); an app-only owner's held method is emailed; test added."
+  },
+  {
+   "id": "SIR-852",
+   "severity": "medium",
+   "title": "A phone-only owner on a remembered device can e-sign with the emailed code alone, while the same owner after a real text code is refused",
+   "file": "accounts/new_methods.py",
+   "line": 131,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-841."
+  },
+  {
+   "id": "SIR-853",
+   "severity": "low",
+   "title": "The 'Add a passkey on this device?' nudge after a remembered-device sign-in adds a passkey that silently does not work for 24 hours",
+   "file": "accounts/passkey_nudge.py",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "passkey_nudge.on_login asks nothing after a remembered-device sign-in; test added."
+  },
+  {
+   "id": "SIR-861",
+   "severity": "low",
+   "title": "An owner who has a passkey or app and still has phone codes is refused e-signing on a remembered device, as if they had used a text code",
+   "file": "accounts/new_methods.py",
+   "line": 149,
+   "outcome": "fixed",
+   "note": "A remembered session counts as a phone session only when the login has no working passkey or app (new_methods.has_active); test added."
+  },
+  {
+   "id": "SIR-871",
+   "severity": "medium",
+   "title": "An owner who kept phone codes as a backup beside an app is refused e-signing on a remembered device, and the refusal's remedy cannot work on that browser",
+   "file": "accounts/new_methods.py",
+   "line": 149,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-861."
+  },
+  {
+   "id": "SIR-872",
+   "severity": "low",
+   "title": "A held passkey or app of an owner without phone codes is told only by the generic 'sign-in method changed' email: no 24-hour wait and no way to cancel",
+   "file": "accounts/new_methods.py",
+   "line": 286,
+   "outcome": "fixed",
+   "history": [
+    "fixed: tell_added sends the held version of the email (starts working in 24 hours) for a remembered-device session without phone codes; test added."
+   ],
+   "note": "The held email now links the new sign-in method page (mfa_new_method), where it can be canceled; test checks the link."
+  },
+  {
+   "id": "SIR-873",
+   "severity": "info",
+   "title": "Docstrings and manual still say the passkey nudge follows a remembered-device sign-in and that phone_session ignores remembered sessions",
+   "file": "accounts/passkey_nudge.py",
+   "line": 5,
+   "outcome": "fixed",
+   "note": "passkey_nudge and remembered_session docstrings and the manual updated."
+  },
+  {
+   "id": "SIR-881",
+   "severity": "low",
+   "title": "A remembered-device session that stood in for a text code becomes able to e-sign once a passkey or app finishes its wait, while a real text-code session stays refused",
+   "file": "accounts/new_methods.py",
+   "line": 150,
+   "outcome": "fixed",
+   "note": "phone_stage._remembered records which step the device stood in for (phone or strong) at sign-in; phone_session reads that, not today's methods; test added."
+  },
+  {
+   "id": "SIR-882",
+   "severity": "low",
+   "title": "An owner with an app and phone codes gets two emails for one held passkey on a remembered device",
+   "file": "accounts/new_methods.py",
+   "line": 229,
+   "outcome": "fixed",
+   "note": "tell_added sends the held email only when the login has no phone codes (otherwise the hold's notice already went); one notice per method."
+  },
+  {
+   "id": "SIR-883",
+   "severity": "low",
+   "title": "The held email always says 'starts working in 24 hours', but the wait is the approval rule's setting",
+   "file": "accounts/new_methods.py",
+   "line": 280,
+   "outcome": "fixed",
+   "note": "The held email reads the wait from the approval rule (new_methods.wait())."
+  },
+  {
+   "id": "SIR-891",
+   "severity": "medium",
+   "title": "phone_session judges a remembered session by the login's methods now, not by what the sign-in skipped: a phone-only owner's emailed-code-only session can e-sign once any passkey finishes its wait",
+   "file": "accounts/new_methods.py",
+   "line": 150,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-881."
+  },
+  {
+   "id": "SIR-892",
+   "severity": "low",
+   "title": "An owner with phone codes beside an app gets two 'a method was added' emails (and a text) for one passkey added on a remembered device",
+   "file": "accounts/new_methods.py",
+   "line": 229,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-882."
+  },
+  {
+   "id": "SIR-893",
+   "severity": "low",
+   "title": "The held email always says 'starts working in 24 hours', but the wait is the board's Approval rules setting",
+   "file": "accounts/new_methods.py",
+   "line": 387,
+   "outcome": "catch-up",
+   "history": [
+    "fixed: Same fix as SIR-883."
+   ],
+   "note": "already filed in round 6",
+   "issue": "416"
+  },
+  {
+   "id": "SIR-901",
+   "severity": "low",
+   "title": "With the new-method wait set to 0, the held email says it 'starts working in 0 hours' and sends the owner to a cancel page that lists nothing",
+   "file": "accounts/new_methods.py",
+   "line": 286,
+   "outcome": "catch-up",
+   "note": "Low: queued for the catch-up builder (pre-production rule).",
+   "issue": "416"
+  },
+  {
+   "id": "SIR-912",
+   "severity": "low",
+   "title": "With the wait set to 0, the held email says 'starts working in 0 hours' and links a cancel page that has nothing to cancel",
+   "file": "accounts/new_methods.py",
+   "line": 286,
+   "outcome": "catch-up",
+   "note": "Low: queued for the catch-up builder (pre-production rule).",
+   "issue": "416"
+  },
+  {
+   "id": "SIR-913",
+   "severity": "low",
+   "title": "No test covers the two behaviours this round claims: 'phone' recorded by the phone step, and one notice per method for an owner with an app and phone codes",
+   "file": "accounts/tests/test_signin_easy.py",
+   "line": 506,
+   "outcome": "catch-up",
+   "note": "Low: queued for the catch-up builder (pre-production rule).",
+   "issue": "416"
+  },
+  {
+   "id": "SIR-914",
+   "severity": "info",
+   "title": "remembered_session docstring still says phone_session counts it by today's methods",
+   "file": "accounts/new_methods.py",
+   "line": 161,
+   "outcome": "catch-up",
+   "note": "Low: queued for the catch-up builder (pre-production rule).",
+   "issue": "416"
+  },
+  {
+   "id": "SIR-921",
+   "severity": "high",
+   "title": "static/js/passkey-ask.js is not in the commit: production pages with the prompt raise a 500 and the new test fails",
+   "file": "templates/base.html",
+   "line": 70,
+   "outcome": "fixed",
+   "note": "passkey-ask.js committed; test reads it"
+  },
+  {
+   "id": "SIR-922",
+   "severity": "low",
+   "title": "On a device without a platform authenticator, a board or staff login with one method never sees 'Add a backup' for the whole session",
+   "file": "templates/base.html",
+   "line": 70,
+   "outcome": "fixed",
+   "history": [
+    "fixed: passkey_backup: hidden backup question shown by passkey-ask.js where no passkey can be made; UNIT-35270"
+   ],
+   "note": "script now after both boxes and looks the fallback up in show(); checked in Chromium: board without passkey device sees Add a backup, with one sees the passkey question; test checks order"
+  },
+  {
+   "id": "SIR-923",
+   "severity": "info",
+   "title": "The platform-authenticator check also hides the prompt where a passkey can still be made on a phone",
+   "file": "static/js/passkey-ask.js",
+   "line": 11,
+   "outcome": "not-real",
+   "note": "owner asked for exactly this; My profile Add a passkey stays for phone or key"
+  },
+  {
+   "id": "SIR-924",
+   "severity": "high",
+   "title": "static/js/passkey-ask.js is not committed: HEAD's base.html and test reference a file the branch does not contain",
+   "file": "templates/base.html",
+   "line": 70,
+   "outcome": "fixed",
+   "note": "same as SIR-921"
+  },
+  {
+   "id": "SIR-925",
+   "severity": "low",
+   "title": "A board or staff login with one method on a device that cannot make a passkey now sees neither the passkey question nor 'Add a backup'",
+   "file": "templates/base.html",
+   "line": 67,
+   "outcome": "fixed",
+   "note": "same as SIR-922"
+  },
+  {
+   "id": "SIR-926",
+   "severity": "low",
+   "title": "Manual and MAN-1370 still say the passkey question always appears after a non-passkey sign-in",
+   "file": "docs/manual/security.md",
+   "line": 18,
+   "outcome": "fixed",
+   "note": "manual, docs/claude and MAN-1370 say it shows only where the device can make a passkey"
+  },
+  {
+   "id": "SIR-1001",
+   "severity": "low",
+   "title": "The short phone wording switches on the viewport, not the box: on a desktop with the sidebar (821 to about 1080 px) and on 561 to 780 px screens the long title and subtitle wrap to 3 to 5 lines",
+   "file": "static/css/site.css",
+   "line": 306,
+   "outcome": "catch-up",
+   "note": "low polish; Steve's rule: UI lows go to catch-up",
+   "issue": "416"
+  },
+  {
+   "id": "SIR-1002",
+   "severity": "low",
+   "title": "MAN-1370 still quotes only the desktop wording and does not ask the tester to check the two-line phone version",
+   "file": "regression/manual.yaml",
+   "line": 2493,
+   "outcome": "catch-up",
+   "note": "low polish; Steve's rule: UI lows go to catch-up",
+   "issue": "416"
+  },
+  {
+   "id": "SIR-1003",
+   "severity": "low",
+   "title": "No test covers the new two-wording markup",
+   "file": "accounts/tests/test_signin_easy.py",
+   "line": 224,
+   "outcome": "catch-up",
+   "note": "low polish; Steve's rule: UI lows go to catch-up",
+   "issue": "416"
+  },
+  {
+   "id": "SIR-1106",
+   "severity": "low",
+   "title": "Finish setting up stays hidden for the whole welcome window for an owner who stays signed in after the wizard",
+   "file": "community/checklist.py",
+   "line": 52,
+   "outcome": "fixed",
+   "note": "Finish setting up now waits HOLD_HOURS (8) after the owner setup steps, not for a new sign-in"
+  },
+  {
+   "id": "SIR-1101",
+   "severity": "medium",
+   "title": "Finish setting up waits for a 'next sign-in' that a 90-day owner session never brings, so most new owners never see the item in the 90-day checklist window",
+   "file": "community/checklist.py",
+   "line": 43,
+   "outcome": "fixed",
+   "note": "Finish setting up now waits HOLD_HOURS (8) after the owner setup steps, not for a new sign-in"
+  },
+  {
+   "id": "SIR-1102",
+   "severity": "medium",
+   "title": "Blank reset's owner-elected seat for a homeless sysadmin raises 'End <name>'s board seat: They no longer own a home here' on the live portal's first day",
+   "file": "community/demo/attach.py",
+   "line": 62,
+   "outcome": "fixed",
+   "note": "End-their-seat warning waits for setup mode to end"
+  },
+  {
+   "id": "SIR-1103",
+   "severity": "low",
+   "title": "When only optional steps are left (now including an owner's passkey step) the old card shows instead of the new item: no Not now, 'Next: ...' and 'N of M', Continue into the flow",
+   "file": "community/checklist.py",
+   "line": 689,
+   "outcome": "fixed",
+   "note": "Finish setting up card has Not now (30 days) and Don't show again"
+  },
+  {
+   "id": "SIR-1104",
+   "severity": "low",
+   "title": "The summary line asks an owner who already has a passkey for 'a passkey' when the step is a backup method",
+   "file": "community/checklist.py",
+   "line": 660,
+   "outcome": "fixed",
+   "note": "summary says a backup sign-in when the step is a backup"
+  },
+  {
+   "id": "SIR-1105",
+   "severity": "low",
+   "title": "Done page still ticks Paying for a skipped step when the getting-started autopay step was skipped",
+   "file": "community/owner_setup_views.py",
+   "line": 509,
+   "outcome": "fixed",
+   "note": "done page ticks Paying only when automatic payments are really on"
+  },
+  {
+   "id": "SIR-1201",
+   "severity": "low",
+   "title": "The 'End <name>'s board seat' reminder is also hidden while setup mode is reopened on the live portal",
+   "file": "core/my_items.py",
+   "line": 445,
+   "outcome": "catch-up",
+   "note": "hide the seat reminder only at the empty start, not during a reopening",
+   "issue": "416"
+  },
+  {
+   "id": "SIR-1251",
+   "severity": "low",
+   "title": "MAN-1372 asks the tester to move the finish time back on the test site, which no page lets a person do",
+   "file": "regression/manual.yaml",
+   "line": 2512,
+   "outcome": "catch-up",
+   "note": "MAN-1372: tell the tester to come back 8 hours later",
+   "issue": "416"
+  },
+  {
+   "id": "SIR-1252",
+   "severity": "info",
+   "title": "The comment above HOLD_HOURS still says Finish setting up waits for the next sign-in",
+   "file": "community/checklist.py",
+   "line": 38,
+   "outcome": "catch-up",
+   "note": "stale comment above HOLD_HOURS",
+   "issue": "416"
+  },
+  {
+   "id": "SIR-1253",
+   "severity": "info",
+   "title": "A live-portal setup reopening also hides a real 'End <name>'s board seat' reminder for up to 72 hours",
+   "file": "core/my_items.py",
+   "line": 445,
+   "outcome": "catch-up",
+   "note": "same as SIR-1201",
+   "issue": "416"
+  },
+  {
+   "id": "SIR-1301",
+   "severity": "low",
+   "title": "assistant.md was put back to the old 'Set up payments' welcome chip, which the code no longer has",
+   "file": "docs/claude/assistant.md",
+   "line": 378,
+   "outcome": "catch-up",
+   "note": "doc held back from 0.152 for the 100-file limit; patch goes in the next release",
+   "issue": "#431"
+  },
+  {
+   "id": "SIR-1302",
+   "severity": "low",
+   "title": "ui-navigation.md was put back to the old Finish setting up card and row, dropping the 8-hour hold and Not now",
+   "file": "docs/claude/ui-navigation.md",
+   "line": 13,
+   "outcome": "catch-up",
+   "note": "doc held back from 0.152 for the 100-file limit; patch goes in the next release",
+   "issue": "#431"
+  },
+  {
+   "id": "SIR-1303",
+   "severity": "low",
+   "title": "Demo test guide now says board personas may choose a password under 'Rather use a password?', an option that no longer exists",
+   "file": "docs/demo-test-guide.md",
+   "line": 29,
+   "outcome": "catch-up",
+   "note": "doc held back from 0.152 for the 100-file limit; patch goes in the next release",
+   "issue": "#431"
+  },
+  {
+   "id": "SIR-1304",
+   "severity": "low",
+   "title": "ui-navigation.md reverted to the old Finish setting up card and row, contrary to the code this release ships",
+   "file": "docs/claude/ui-navigation.md",
+   "line": 13,
+   "outcome": "catch-up",
+   "note": "doc held back from 0.152 for the 100-file limit; patch goes in the next release",
+   "issue": "#431"
+  },
+  {
+   "id": "SIR-1305",
+   "severity": "low",
+   "title": "assistant.md again says Acorn's welcome adds 'First, set up your payments.' and a Set up payments chip; the code points to Finish setting up",
+   "file": "docs/claude/assistant.md",
+   "line": 378,
+   "outcome": "catch-up",
+   "note": "doc held back from 0.152 for the 100-file limit; patch goes in the next release",
+   "issue": "#431"
+  },
+  {
+   "id": "SIR-1306",
+   "severity": "low",
+   "title": "Demo test guide tells testers board personas may choose a password under 'Rather use a password?', which no longer exists",
+   "file": "docs/demo-test-guide.md",
+   "line": 29,
+   "outcome": "catch-up",
+   "note": "doc held back from 0.152 for the 100-file limit; patch goes in the next release",
+   "issue": "#431"
+  },
+  {
+   "id": "SIR-1307",
+   "severity": "info",
+   "title": "Release note says repeated failures 'lock the login'; the lockout is per email from one connection and counts password failures",
+   "file": "CHANGELOG.md",
+   "line": 33,
+   "outcome": "fixed",
+   "note": "CHANGELOG wording"
+  },
+  {
+   "id": "SIR-1308",
+   "severity": "info",
+   "title": "Release note says sign-up is a passkey or app and always asks for a backup; owners may sign up with text codes and are not asked",
+   "file": "CHANGELOG.md",
+   "line": 31,
+   "outcome": "fixed",
+   "note": "CHANGELOG wording"
+  },
+  {
+   "id": "SIR-1401",
+   "severity": "low",
+   "title": "Runbook and POC README again tell the first sysadmin to 'choose a password under Rather use a password?', an option that no longer exists",
+   "file": "docs/runbook.md",
+   "line": 74,
+   "outcome": "catch-up",
+   "note": "doc held back for file count; patch in the next release",
+   "issue": "#431"
+  },
+  {
+   "id": "SIR-1402",
+   "severity": "low",
+   "title": "Finish setting up's count leaves out automatic payments, but the Getting started page it opens still lists and lets the owner skip 'Pay automatically'",
+   "file": "community/checklist.py",
+   "line": 728,
+   "outcome": "catch-up",
+   "issue": "#431"
+  },
+  {
+   "id": "SIR-1403",
+   "severity": "low",
+   "title": "Set up payments stays as a warning to-do while a bank account is waiting for verification, inviting a second set-up",
+   "file": "community/checklist.py",
+   "line": 704,
+   "outcome": "fixed",
+   "note": "same as SIR-1405"
+  },
+  {
+   "id": "SIR-1404",
+   "severity": "info",
+   "title": "Owners who choose to pay by check carry a permanent, undismissable warning to-do",
+   "file": "community/checklist.py",
+   "line": 720,
+   "outcome": "not-real",
+   "note": "Steve 12-21: payment setup never suppressed (his ask)"
+  },
+  {
+   "id": "SIR-1405",
+   "severity": "medium",
+   "title": "Set up payments is offered again while a bank account set-up is waiting for verification, and nothing stops a second set-up",
+   "file": "community/checklist.py",
+   "line": 704,
+   "outcome": "fixed",
+   "note": "AutopaySetup WAITING counts as set up in checklist._autopay_offer; test UNIT-35284"
+  },
+  {
+   "id": "SIR-1406",
+   "severity": "low",
+   "title": "Runbook and POC README put back 'choose a password under Rather use a password?', an option sign-up no longer has",
+   "file": "docs/runbook.md",
+   "line": 74,
+   "outcome": "catch-up",
+   "note": "doc held back for file count; patch in the next release",
+   "issue": "#431"
+  },
+  {
+   "id": "SIR-1407",
+   "severity": "low",
+   "title": "Set up payments links the first payable home even when that home has no open account, so the to-do opens a 404",
+   "file": "community/checklist.py",
+   "line": 704,
+   "outcome": "fixed",
+   "note": "links a home with an open account"
+  },
+  {
+   "id": "SIR-1408",
+   "severity": "low",
+   "title": "The Finish setting up card still counts and can lead with the payments step that the item and summary now leave out",
+   "file": "templates/partials/dash_checklist.html",
+   "line": 4,
+   "outcome": "catch-up",
+   "issue": "#431"
+  },
+  {
+   "id": "SIR-1409",
+   "severity": "info",
+   "title": "The sign-out step clicks the sidebar's Sign out, not the logout page's own button",
+   "file": "regression/passkey.js",
+   "line": 54,
+   "outcome": "not-real",
+   "note": "both forms sign out; check stays valid"
+  }
+ ]
+}
