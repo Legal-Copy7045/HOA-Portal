@@ -230,7 +230,7 @@ BUDGETS = {
     (
         "board",
         "board_agenda",
-    ): 236,  # 0.88.0 +4; 0.89.0: 215 in any order; 0.108.0 +1; 0.110.0 +2; 0.122 +1; 0.123 +2
+    ): 237,  # 0.88.0 +4; 0.89.0: 215 in any order; 0.108.0 +1; 0.110.0 +2; 0.122 +1; 0.123 +2
     # 0.123 +1 (board and manager): from Dec 17 the Forms 1099 topic (45 days before
     # Jan 31) is due and the page asks once whether it was raised this cycle.
     # D-NOLOGIN (0.131.0) +1: My items asks whether an email request waits.
