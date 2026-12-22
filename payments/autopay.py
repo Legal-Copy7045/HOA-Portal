@@ -1202,6 +1202,35 @@ def covered_by_annual(account_id, period: str, st: State | None = None) -> bool:
     """Whether ``period`` belongs to an annual charge (made, in flight, or
     for an annual payer also held for, declined or expired at review), so
     it is never charged monthly as well (D47)."""
+    return bool(_annual_holding(account_id, period, st))
+
+
+@internal("autopay will pay a month")
+def will_pay(account_id, period: str) -> bool:
+    """Whether automatic payments, on now, take care of ``period``: charged
+    monthly, or part of a yearly payment made or still to come. Not a month of
+    a yearly payment the board declined or let expire, or approved too long ago
+    to be charged: its owner pays that by hand (0.162 review BUG-001, SIR-508).
+    The month of the next yearly payment is paid by that one (SIR-509)."""
+    from community.models import Account
+    from payments import autopay_review
+
+    st = state(account_id)
+    if not autopay_enabled() or st.status != ON:
+        return False
+    held = _annual_holding(account_id, period, st)
+    if held in ("", PAID_YEARLY) or autopay_review.may_be_charged(held):
+        return True
+    due = _next_annual_due(Account.objects.get(pk=account_id), st)
+    return due is not None and _period(due) == period and held.period != f"{due.year:04d}"
+
+
+PAID_YEARLY = "paid yearly"
+
+
+def _annual_holding(account_id, period: str, st: State | None = None):
+    """What holds ``period`` as part of a yearly payment: ``PAID_YEARLY`` (made
+    or in flight), the board's review of one, or "" (charged monthly)."""
     from payments import autopay_review
     from payments.models import AutopayReview, ReviewOutcome
 
@@ -1213,9 +1242,9 @@ def covered_by_annual(account_id, period: str, st: State | None = None) -> bool:
     since = st.method.created_at if st.method and again else None
     for a in _annual_attempts(account_id, since=since).values_list("covers_from", "covers_through"):
         if a[0] and a[0] <= period <= (a[1] or _add(a[0], ANNUAL_MONTHS - 1)):
-            return True
+            return PAID_YEARLY
     if st.schedule != ANNUAL or leaving:
-        return False
+        return ""
     for r in (
         AutopayReview.objects.filter(account_id=account_id, schedule=ANNUAL)
         .exclude(decision__outcome=ReviewOutcome.CLOSED)
@@ -1234,8 +1263,8 @@ def covered_by_annual(account_id, period: str, st: State | None = None) -> bool:
             continue  # from a set-up since cancelled: never charged, so holds nothing (SIR-1254)
         through = r.covers_through or (r.covers_from and _add(r.covers_from, ANNUAL_MONTHS - 1))
         if r.covers_from and r.covers_from <= period <= through:
-            return True
-    return False
+            return r
+    return ""
 
 
 def _sale_ahead(account_id) -> bool:
@@ -1818,16 +1847,19 @@ def _failed(attempt: AutopayAttempt, code: str) -> None:
         _email_failure(attempt, checkout, retry=retry, paused=paused)
 
 
-def payer_emails(account_id, user=None, *, still_pays: bool = False) -> set[str]:
-    """The owners of one ownership account with a sign-in, plus ``user`` (or
-    the person who set up its automatic payments). After a sale these are the
+def payer_emails(
+    account_id, user=None, *, still_pays: bool = False, logins: bool = False
+) -> set[str] | set[int]:
+    """The emails (``logins``: the login ids, for texts) of the owners of one
+    ownership account with a sign-in, plus ``user`` (or the person who set up
+    its automatic payments). After a sale these are the
     sellers, never the buyers of the home (SIR-1601, SIR-1704); a co-owner who
     left the deed earlier is not one of them (SIR-1702). ``still_pays``: that
     person only while they may pay for the home, or could until its sale."""
     from community.models import Account, AccountContact, ContactKind, Ownership
 
     with system_access("autopay emails"):
-        emails = set(
+        found = dict(
             Ownership.objects.filter(
                 Q(end_date__isnull=True)
                 | Q(end_date__gt=timezone.localdate())
@@ -1837,7 +1869,7 @@ def payer_emails(account_id, user=None, *, still_pays: bool = False) -> set[str]
                 person__user__is_active=True,
             )
             .exclude(end_date=F("start_date"))
-            .values_list("person__user__email", flat=True)
+            .values_list("person__user_id", "person__user__email")
         )
         if user is None:
             st = state(account_id)
@@ -1853,8 +1885,8 @@ def payer_emails(account_id, user=None, *, still_pays: bool = False) -> set[str]
             if lot_id not in flow.payable_lot_ids(user) and not until_the_sale.exists():
                 user = None
         if user is not None and user.is_active:
-            emails.add(user.email)
-    return emails
+            found[user.pk] = user.email
+    return set(found) if logins else set(found.values())
 
 
 def _payer_emails(attempt: AutopayAttempt) -> set[str]:
@@ -1914,11 +1946,23 @@ def _email_failure(attempt, checkout, *, retry: bool, paused: bool) -> None:
             f"-- \n{settings.SITE_NAME}",
         ]
     )
+    text_payers(attempt.account_id, attempt.checkout.user, key=f"attempt:{attempt.pk}:failed")
     send_now(
         _payer_emails(attempt),
         subject=f"[{short_name()}] Your automatic payment didn't go through",
         body=body,
     )
+
+
+def text_payers(
+    account_id, user=None, *, key: str, about: str = "autopay_failed", still_pays: bool = False
+) -> None:
+    """The same people as ``payer_emails``, by text, if they chose payment
+    texts (D-TEXT-CHOICES)."""
+    from comms import texts
+
+    to = payer_emails(account_id, user, still_pays=still_pays, logins=True)
+    texts.payment_event(about, user_ids=to, key=key)
 
 
 def _attempt_what(attempt: AutopayAttempt) -> str:

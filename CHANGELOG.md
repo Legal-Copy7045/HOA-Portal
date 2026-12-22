@@ -27,7 +27,7 @@ Live Stripe keys can be saved before live payments are allowed, clearer counts o
 
 ### Fixed
 
-- Volunteering: a turn marked done keeps its holder, trades asked for at the same moment no longer block each other, and an offer ends when its turn changes hands or sign-up closes.
+- Volunteering: a turn marked done keeps its holder, trades asked for at the same moment no longer block each other, and an offer ends when its turn changes hands and can't be accepted while sign-up is closed.
 - Inspection reminders are never sent twice or held back twice after a worker stops.
 - The inspection records PDF notes schedule changes in the period and says that costs follow the current contract.
 - Voting extension emails wait for letters that are still being tried, and one address gets one email.
@@ -38,6 +38,38 @@ Live Stripe keys can be saved before live payments are allowed, clearer counts o
 
 - Expired sign-in limit and lockout counts are removed every night.
 - The nightly walk no longer reports hidden headings or a button beside taller text.
+
+## 0.162.0 — 2026-12-22
+
+A written consent shows its approval count first, owners choose which text messages they get, and the portal has a public privacy policy.
+
+- Action needed: After installing, open the Privacy policy from the foot of the sign-in page and read it: it is public at once. A board member can change the wording with Edit this policy.
+- Action needed: Before texts are switched on, register the sending number with Twilio, giving the portal's address followed by `/texting/` as the privacy policy and terms.
+
+### Added
+
+- My profile has a switch for each type of text message: urgent notices, reminders before the monthly charge is due, and payment messages. Everything is off until the owner turns it on, and official notices still come by email or mail.
+- Reminders and payment messages go out between 9 AM and 8 PM and never show an amount. The board sets how many days ahead the reminder goes, and sees how many texts of each type went out this month.
+- My profile and Help show the number the texts come from, with a contact card to save on a phone.
+- A public page at `/texting/` with the texting terms and privacy promise.
+- A public privacy policy at `/privacy/`. The board can rewrite it, every version is kept, and the services and keeping periods in use today are read from the settings.
+
+### Changed
+
+- A board item out for written consent opens with the approval count, how many more approvals are needed and by when, and who has signed and who has not. The motion is shown once.
+- The Board agenda list and Decisions waiting for you show the approval count of each written consent.
+- My profile is shorter, without the empty space beside the neighbor directory card.
+- Download my data is described as what the file holds: contact details, homes, account entries and event answers.
+
+### Fixed
+
+- A board member who can no longer sign a written consent, or whose own matter it has become, is not offered the buttons or reminded.
+- A former owner's photo and directory choices are cleared with the rest of their listing.
+- After a sale, an automatic payment that did not go through is told to the person whose payment method it was, also when automatic payments have ended since.
+
+### Security
+
+- Microsoft Clarity is told to store nothing for advertising.
 
 ## 0.161.0 — 2026-12-22
 

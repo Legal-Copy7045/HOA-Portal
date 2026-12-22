@@ -429,10 +429,12 @@ def test_confirming_the_text_code_returns_to_the_step_to_save_the_choice(
 ):
     from comms import sms
 
-    monkeypatch.setattr(sms, "confirm", lambda **kw: "+12155550123")
+    asked = {}
+    monkeypatch.setattr(sms, "confirm", lambda **kw: asked.update(kw) or "+12155550123")
     response = client.post(
         reverse("owner_setup_step", args=["reach"]), {"action": "verify_text", "code": "123456"}
     )
+    assert asked["urgent"] is True  # what the button says (SIR-001)
     assert response["Location"] == reverse("owner_setup_step", args=["reach"])
     assert _row(owner).reach_at is None  # Continue saves the choice and moves on
 

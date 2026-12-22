@@ -223,9 +223,15 @@ def sms_verify(request):
         number = sms.confirm(user=request.user, code=request.POST.get("code", ""), request=request)
     except sms.SmsError as exc:
         return _to_texts(request, "danger", str(exc))
-    return _to_texts(
-        request, "success", f"Urgent texts will go to your number {sms.masked(number)}."
-    )
+    from community.services import text_choices
+
+    chosen = text_choices(request.user) or {}
+    if not any(chosen.values()):
+        words = f"Your number {sms.masked(number)} is confirmed. Choose which texts you get."
+    else:
+        what = "Urgent texts" if chosen.get("urgent") else "The texts you turned on"
+        words = f"{what} will go to your number {sms.masked(number)}."
+    return _to_texts(request, "success", words)
 
 
 @login_required
@@ -241,8 +247,33 @@ def sms_stop(request):
     except sms.SmsError as exc:
         messages.error(request, str(exc))
         return redirect(reverse("my_profile") + "#texts")
-    messages.success(request, "Urgent texts are off. We removed your cell number.")
+    messages.success(request, "All texts are off. We removed your cell number.")
     return redirect("my_profile")
+
+
+@login_required
+@require_POST
+def sms_choices(request):
+    """My profile's switches: which kinds of text this owner wants
+    (D-TEXT-CHOICES). A box left out is off."""
+    from community.services import TEXT_CHOICES, CommunityError, set_text_choices
+
+    try:
+        after = set_text_choices(
+            user=request.user,
+            choices={kind: request.POST.get(kind) == "on" for kind in TEXT_CHOICES},
+            request=request,
+        )
+    except (CommunityError, sms.SmsError) as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(
+            request,
+            "Text choices saved."
+            if any(after.values())
+            else "Text choices saved: all texts are off. Your number stays on file.",
+        )
+    return redirect(reverse("my_profile") + "#text-choices")
 
 
 class UrgentNoticeForm(forms.Form):
@@ -285,7 +316,8 @@ def urgent_notice(request):
                 f"Sending to {notice.recipients} owner{'s' if notice.recipients != 1 else ''}.",
             )
             return redirect("urgent_notice")
-    from community.services import sms_recipients
+    from comms import texts
+    from community.services import sms_recipients, text_choice_counts
 
     return render(
         request,
@@ -296,5 +328,8 @@ def urgent_notice(request):
             "can_send": sms.can_send(),
             "notices": UrgentNotice.objects.select_related("sent_by")[:20],
             "stop_note": sms.STOP_NOTE,
+            "chosen": text_choice_counts(),
+            "sent": texts.sent_this_month(),
+            "night": not texts.daytime(),
         },
     )

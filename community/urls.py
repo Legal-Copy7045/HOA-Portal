@@ -14,6 +14,7 @@ from community import (
     merge_views,
     name_views,
     owner_setup_views,
+    privacy_views,
     profile_views,
     register_views,
     reservation_views,
@@ -316,6 +317,9 @@ urlpatterns = [
         guide_views.community_guide_export,
         name="community_guide_export",
     ),
+    # D-PRIVACY-POLICY: the public policy; a board member edits it.
+    path("privacy/", privacy_views.privacy_page, name="privacy_policy"),
+    path("privacy/edit/", privacy_views.privacy_edit, name="privacy_policy_edit"),
     path("help/<slug:slug>/", help_views.help_topic, name="help_topic"),
     path("help/<slug:slug>/text/", help_views.help_text_save, name="help_text_save"),
     path("welcome/", help_views.welcome, name="welcome"),

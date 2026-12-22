@@ -360,6 +360,40 @@ def test_a_text_is_released_only_with_consent_and_the_same_number(production, pe
     assert list(_outcomes().values()) == [("skipped", "no_consent")]
 
 
+@pytest.mark.parametrize(
+    "body,choices,goes",
+    [
+        ("Your contact details changed.", {"sms_payments": True}, True),
+        ("Your contact details changed.", {}, False),
+        ("{site} urgent: water off.", {"sms_payments": True}, False),
+        ("{site} urgent: water off.", {"sms_opt_in": True}, True),
+    ],
+    ids=["alert-payments", "alert-none", "urgent-payments", "urgent-chosen"],
+)
+def test_a_held_text_follows_the_switch_it_belongs_to(
+    production, people, settings, body, choices, goes
+):
+    """SIR-004: account alerts go to anyone with texts on, urgent notices only
+    to those who chose them."""
+    _consent(
+        people["owner"],
+        sms_number="+12155550123",
+        sms_verified_at=timezone.now(),
+        **{"sms_opt_in": False, **choices},
+    )
+    out = mailhold.wrap_sms(sms.SmsProvider())
+    out.send("+12155550123", body.format(site=settings.SITE_NAME))
+    sent = []
+
+    def _sent(to, body):
+        sent.append(to)
+        return sms.SendResult(ok=True)
+
+    with mock.patch.object(sms.SmsProvider, "send", side_effect=_sent):
+        _decide_and_run(people["board"], "all")
+    assert bool(sent) is goes
+
+
 def test_a_push_is_released_to_a_current_device(production, people):
     mailhold.hold_push([people["owner"].pk], path="/news/", title="News")
     PushSubscription.objects.create(

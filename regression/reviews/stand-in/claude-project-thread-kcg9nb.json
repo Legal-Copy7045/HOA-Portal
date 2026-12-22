@@ -1,0 +1,191 @@
+{
+ "branch": "claude/project-thread-kcg9nb",
+ "reviewed_commit": "c72d12fae9ee2970d789debf33ec0a4487cab665",
+ "reviewed_at": "2026-12-22 18:08 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "No dues reminder for a yearly autopay home whose yearly payment was declined or expired, though its months must be paid by hand",
+   "file": "comms/texts.py",
+   "line": 205,
+   "outcome": "fixed",
+   "note": "4d20644"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "A declined or expired review is emailed and texted to a former payer whose right to pay for the home has ended",
+   "file": "payments/autopay_review.py",
+   "line": 479,
+   "outcome": "fixed",
+   "note": "4d20644"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "A declined or expired autopay review is emailed to someone who no longer pays for the home",
+   "file": "payments/autopay_review.py",
+   "line": 479,
+   "outcome": "fixed",
+   "note": "4d20644"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "info",
+   "title": "A STOP reported on a reminder or payment text turns every text off with no audit event",
+   "file": "comms/texts.py",
+   "line": 350,
+   "outcome": "fixed",
+   "note": "4d20644"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "Someone removed from a home's account can be sent the board's later decision on that home's automatic payment",
+   "file": "payments/autopay_review.py",
+   "line": 490,
+   "outcome": "fixed",
+   "note": "4d20644"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "The email in the letters' contact line becomes public without the board being told",
+   "file": "comms/text_info.py",
+   "line": 44,
+   "outcome": "fixed",
+   "note": "4d20644"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A contact removed from the account is now emailed (and texted) about the home's declined or expired automatic payment",
+   "file": "payments/autopay_review.py",
+   "line": 479,
+   "outcome": "fixed",
+   "note": "4d20644"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "No dues reminder for a yearly autopay payer whose yearly payment was declined or expired, though they must pay by hand",
+   "file": "comms/texts.py",
+   "line": 206,
+   "outcome": "fixed",
+   "note": "4d20644"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The reminder-days setting has no upper limit: 31 or more texts a month early, a very large number crashes the daily job",
+   "file": "community/rules.py",
+   "line": 297,
+   "outcome": "fixed",
+   "note": "4d20644"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A seller is reminded of a payment due after their recorded sale date",
+   "file": "comms/texts.py",
+   "line": 251,
+   "outcome": "fixed",
+   "note": "4d20644"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The news of an uncharged payment goes to the new enroller instead of the person whose method the review was for",
+   "file": "payments/autopay_review.py",
+   "line": 411,
+   "outcome": "not-real",
+   "note": "An approval charges the payment method on now, so its owner is the one the news concerns (SIR-538)"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A STOP reported while sending a dues or payment text switches everything off with no audit entry",
+   "file": "comms/texts.py",
+   "line": 350,
+   "outcome": "fixed",
+   "note": "4d20644"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "While a changed number waits for its code, the note about the old number is missing unless urgent notices are on",
+   "file": "templates/comms/partials/text_alerts.html",
+   "line": 11,
+   "outcome": "fixed",
+   "note": "4d20644"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "No dues reminder for a yearly autopay home whose yearly payment was declined or expired, though its months must be paid by hand",
+   "file": "payments/autopay.py",
+   "line": 1222,
+   "outcome": "fixed",
+   "note": "005e476"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "No dues reminder when the board approved a yearly payment but it can no longer be charged",
+   "file": "payments/autopay.py",
+   "line": 1220,
+   "outcome": "fixed",
+   "note": "005e476"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "An owner is reminded to pay by hand on the day the new yearly payment is charged, after a declined year and a change of month",
+   "file": "payments/autopay.py",
+   "line": 1219,
+   "outcome": "fixed",
+   "note": "005e476"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The privacy policy names no contact when the sign-in help contact is a phone number or a name",
+   "file": "community/privacy_views.py",
+   "line": 33,
+   "outcome": "fixed",
+   "note": "005e476"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "A STOP reply to a reminder or payment text is recorded as 'Urgent text messages turned off'",
+   "file": "comms/texts.py",
+   "line": 355,
+   "outcome": "fixed",
+   "note": "005e476"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "An owner is reminded to pay by hand for the month the yearly payment is charged, when a lapsed approval from the same year exists",
+   "file": "payments/autopay.py",
+   "line": 1225,
+   "outcome": "catch-up",
+   "note": "Needs an approval left uncharged for over 30 days, then a new yearly month the same year; only an optional reminder text is wrong",
+   "issue": "#475"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "A reminder text says \"monthly monthly\" when the official charge name starts with Monthly",
+   "file": "comms/texts.py",
+   "line": 77,
+   "outcome": "catch-up",
+   "note": "Only when the official name starts with Monthly and no everyday name is set; wording only",
+   "issue": "#475"
+  }
+ ]
+}
