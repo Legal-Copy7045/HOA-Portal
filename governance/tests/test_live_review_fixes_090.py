@@ -248,8 +248,13 @@ def test_the_chairs_not_present_wins_over_a_device_check_in(w):
     m, _c = _running(w)
     member = b[1].person.pk
     assert member in live_meeting.present_ids(m)
+    assert member in {r["person_id"] for r in checkin.attendance(m)}
     attendance_log.mark_not_present(m, member, actor=b[0])
     assert member not in live_meeting.present_ids(m)
+    # Nor in the draft minutes' attendance or "Who's here".
+    row = next(r for r in live_meeting.attendance(m) if r["person_id"] == member)
+    assert not row["present"]
+    assert member not in {r["person_id"] for r in checkin.attendance(m)}
 
 
 # --- B-4, B-6, B-7: the assembled text ------------------------------------------------------------

@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-zatf5n",
- "reviewed_commit": "ecb12531dc6d63b9993968fed389092938085aa5",
- "reviewed_at": "2026-12-22 05:01 UTC",
+ "reviewed_commit": "e8f8a1a4e56742838648f947d40c671ccbf528ca",
+ "reviewed_at": "2026-12-22 05:05 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -447,6 +447,30 @@
    "line": 83,
    "outcome": "fixed",
    "note": "57e0f1ed"
+  },
+  {
+   "id": "SIR-550",
+   "severity": "medium",
+   "title": "A board member marked \"Not present\" is still listed as Present in the draft minutes and \"Who's here\"",
+   "file": "governance/live_meeting.py",
+   "line": 1486,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-551",
+   "severity": "low",
+   "title": "\"Present by phone\" now offers a member marked \"Not present\" who had used their own device, and the action always refuses them",
+   "file": "governance/live_meeting.py",
+   "line": 1736,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-552",
+   "severity": "low",
+   "title": "\"Not present\" now takes the meeting row before the attendance lock: it can deadlock with \"I'm leaving\" or the page's own join/leave line (SIR-531 fix moves the deadlock)",
+   "file": "governance/live_meeting.py",
+   "line": 1033,
+   "outcome": "open"
   }
  ]
 }

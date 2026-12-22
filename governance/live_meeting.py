@@ -374,7 +374,8 @@ def _serving_person(actor):
 
 
 def _meeting_locked(meeting) -> Meeting:
-    return Meeting.objects.select_for_update().get(pk=meeting.pk)
+    # NO KEY: a new attendance line's foreign key check never waits for it (no deadlock).
+    return Meeting.objects.select_for_update(no_key=True).get(pk=meeting.pk)
 
 
 def _running(meeting) -> LiveMeeting:
@@ -1484,6 +1485,10 @@ def attendance(meeting) -> list[dict]:
     from governance import attendance_log
 
     logged = attendance_log.present_ids(meeting) & serving_ids
+    # The chair's "Not present" wins here too, as in the quorum.
+    for pk in attendance_log.not_present_ids(meeting):
+        rows.pop(pk, None)
+        arrived.pop(pk, None)
     ids = serving_ids | set(rows) | (set(arrived) & serving_ids)
     names = _names(ids)
     out = []
@@ -1742,7 +1747,10 @@ def board_view(meeting, user, request) -> dict:
     out["absent_people"] = [
         {"pk": p.pk, "name": names.get(p.pk, "")}
         for p in serving
-        if p.pk not in present and p.user_id != getattr(user, "pk", None)
+        if p.pk not in present
+        and p.user_id != getattr(user, "pk", None)
+        # Marked "Not present" but on their own device: they vote there.
+        and not (p.pk in not_present and _uses_portal(meeting, p, live))
     ]
     decision = open_decision(meeting)
     if decision is not None:

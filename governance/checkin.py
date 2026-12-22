@@ -550,7 +550,10 @@ def attendance(meeting) -> list[dict]:
             .filter(meeting=meeting, checked_in_at__gte=live.started_at)
             .order_by("checked_in_at", "pk")
         )
-        extra = [c for c in check_ins if c.person_id not in rows]
+        from governance import attendance_log
+
+        away = attendance_log.not_present_ids(meeting)  # the chair's "Not present" wins
+        extra = [c for c in check_ins if c.person_id not in rows and c.person_id not in away]
         with system_access("attendance: names of board members who checked in"):
             names = dict(
                 Person.objects.filter(pk__in={c.person_id for c in extra}).values_list(

@@ -15,8 +15,10 @@ The review ran on 2026-12-22. Three independent read-only reviewers (bugs, claim
 - **BUG-003 / SIR-523 (low):** "(610)555-1234" style numbers are caught in the president's letter.
 - **SIR-524, SIR-525, SIR-532 / SIR-542 (low):** a buyer's own notice is in their home documents; a former owner's open topics no longer use up the home's limit.
 - **SIR-526 (low):** only a written consent adopted by the meeting's day shows in its record.
-- **SIR-531 (low):** "Not present" takes the locks in the same order as a vote.
+- **SIR-550 (medium, third round):** the draft minutes and "Who's here" leave out a member marked "Not present", as the quorum does; **SIR-551 (low)**: such a member is not offered as present by phone when they vote on their own device.
+- **SIR-531, SIR-552 (low):** "Not present" takes the locks in the same order as a vote.
 
 ## Catch-up (pre-production rule: edge cases, not blocking)
 
 - Issue #446: **SEC-001 (low)**, **SEC-002, SEC-004 (info)**, the rest of **BUG-003 (low)**, **SIR-543 (low)**.
+- The fresh check for the second approver of a charge-back moves to the next part of these fixes (100-file limit).
