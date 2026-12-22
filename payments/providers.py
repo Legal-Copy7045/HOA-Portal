@@ -62,6 +62,30 @@ HELD_WORDS = (
     "A live key is saved but not used: no payment can be taken until a sysadmin switches on "
     "Allow live payments (Keys and connections), which needs initial setup mode to have ended."
 )
+SERVER_BRAKE_WORDS = (
+    "The server's own settings keep live payments off (PAYMENTS_LIVE_ALLOWED), so Allow live "
+    "payments can't be switched on here until whoever manages the server removes that setting."
+)
+_ON = ("1", "true", "yes", "on")
+
+
+def _server_switch() -> str:
+    """PAYMENTS_LIVE_ALLOWED as the server's .env sets it: "on", "off", or ""
+    when it isn't set there."""
+    raw = str(getattr(settings, "PAYMENTS_LIVE_ALLOWED_ENV", "") or "").strip().lower()
+    return "" if not raw else "on" if raw in _ON else "off"
+
+
+def server_brake() -> bool:
+    """Whether the server's .env keeps live payments off, whatever the portal says."""
+    return _server_switch() == "off"
+
+
+def held_words() -> str:
+    """Why a held key takes no payment, and what would change that."""
+    if server_brake():
+        return f"A live key is saved but not used: no payment can be taken. {SERVER_BRAKE_WORDS}"
+    return HELD_WORDS
 
 
 def config() -> Config:
@@ -91,7 +115,7 @@ def config() -> Config:
                 False, "stripe", True, restricted, "Live keys need the production portal."
             )
         if not live_allowed():
-            return Config(False, "stripe", True, restricted, HELD_WORDS, held=True)
+            return Config(False, "stripe", True, restricted, held_words(), held=True)
         return Config(True, "stripe", True, restricted, "")
     if not key:
         return Config(False, "stripe", False, False, "STRIPE_SECRET_KEY is not set.")
@@ -122,11 +146,13 @@ def key_for_test() -> str:
 
 
 def live_allowed() -> bool:
-    """Whether live Stripe keys may take payments (D136). PAYMENTS_LIVE_ALLOWED in
-    the server's .env, when it is set there at all, is a hard override (a
-    brake that whoever controls the server keeps); otherwise the setting on
-    Keys and connections, which one sysadmin switches on with a fresh second
-    factor, the board told (D135). A later change of the Stripe keys in use
+    """Whether live Stripe keys may take payments (D136). PAYMENTS_LIVE_ALLOWED
+    set to false in the server's .env is a hard brake that whoever controls
+    the server keeps. Set to true there, it allows only a key that is in the
+    .env too: a key saved on Keys and connections always needs the setting
+    there, which one sysadmin switches on with a fresh second factor, the
+    board told (D135), so a key saved early never starts taking payments by
+    itself when setup mode ends (D-LIVE-KEY-EARLY). A later change of the Stripe keys in use
     needs one other board member to confirm it in person (D135). Never in
     setup mode, whatever is set, except one two board members reopened."""
     from core import browser_ops, credentials, setup_mode
@@ -136,9 +162,14 @@ def live_allowed() -> bool:
         # live payments (owners pay, the sync records it); while they are
         # on, new live keys are refused (setup_mode.refuse_live_keys).
         return False
-    raw = str(getattr(settings, "PAYMENTS_LIVE_ALLOWED_ENV", "") or "").strip().lower()
-    if raw:
-        return raw in ("1", "true", "yes", "on")
+    server = _server_switch()
+    if server == "off":
+        return False
+    portal_key = credentials.source("STRIPE_SECRET_KEY") == "portal"
+    if server == "on" and not portal_key:
+        return True
     if credentials.source("PAYMENTS_LIVE_ALLOWED") == "portal":
         return str(credentials.get("PAYMENTS_LIVE_ALLOWED")).lower() == "true"
+    if server == "on":
+        return False  # a key saved in the portal waits for the portal's own switch
     return bool(settings.PAYMENTS_LIVE_ALLOWED)

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-39207
+# highest issued: UNIT-39216
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -21771,3 +21771,12 @@ UNIT-39204: "payments/tests/test_live_key_early.py::test_an_owner_cannot_pay_wit
 UNIT-39205: "payments/tests/test_live_key_early.py::test_switching_live_payments_on_puts_the_saved_key_in_use"
 UNIT-39206: "payments/tests/test_live_key_early.py::test_a_live_key_is_still_refused_off_the_production_portal[poc-False]"
 UNIT-39207: "payments/tests/test_live_key_early.py::test_a_live_key_is_still_refused_off_the_production_portal[production-True]"
+UNIT-39208: "payments/tests/test_live_key_early.py::test_no_automatic_payment_or_retry_uses_a_held_key"
+UNIT-39209: "payments/tests/test_live_key_early.py::test_no_saved_bank_payment_uses_a_held_key"
+UNIT-39210: "payments/tests/test_live_key_early.py::test_no_pay_code_payment_uses_a_held_key"
+UNIT-39211: "payments/tests/test_live_key_early.py::test_only_the_key_test_asks_for_a_held_key"
+UNIT-39212: "payments/tests/test_live_key_early.py::test_a_held_key_never_goes_live_by_itself_when_setup_mode_ends"
+UNIT-39213: "payments/tests/test_live_key_early.py::test_the_servers_own_brake_is_named_and_the_switch_refused"
+UNIT-39214: "payments/tests/test_live_key_early.py::test_the_page_says_the_key_is_not_in_use_yet"
+UNIT-39215: "payments/tests/test_live_key_early.py::test_the_server_check_accepts_a_held_key"
+UNIT-39216: "payments/tests/test_live_key_early.py::test_a_reopened_setup_mode_never_says_payments_are_off"

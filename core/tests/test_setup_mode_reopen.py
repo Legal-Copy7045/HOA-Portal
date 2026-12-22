@@ -332,8 +332,7 @@ def test_it_is_decided_on_its_own_page_never_in_a_batch(b1, b2):
 
 def test_owner_payments_keep_working_when_reopened(b1, b2, settings):
     """Owner 2026-12-13: Pay online, saved-bank and automatic payments keep
-    working; disbursement checks stay refused, and new live keys while live
-    payments are on."""
+    working; disbursement checks and new live keys stay refused."""
     settings.DEPLOYMENT_STAGE = "production"
     settings.SEED_DEMO_ALLOWED = False
     delayed.agree(_ask(b1), actor=b2, request=fresh(b2))
@@ -345,14 +344,13 @@ def test_owner_payments_keep_working_when_reopened(b1, b2, settings):
         setup_mode.refuse_real_money("disbursement_check")
     from core.credentials import CredentialError
 
-    # Live payments are on: a new live key would redirect owners' payments at once.
+    # A new live key could change where owners' payments go: refused with live
+    # payments on, and off too, so switching them off first is no way round.
     live = {"STRIPE_SECRET_KEY": "rk_" + "live_TESTONLY000"}
-    settings.PAYMENTS_LIVE_ALLOWED_ENV = "true"
-    with pytest.raises(CredentialError, match="live payments are on"):
-        setup_mode.refuse_live_keys("stripe", live)
-    # Off: it can be saved, and takes no payment (D-LIVE-KEY-EARLY).
-    settings.PAYMENTS_LIVE_ALLOWED_ENV = "false"
-    setup_mode.refuse_live_keys("stripe", live)
+    for allowed in ("true", "false"):
+        settings.PAYMENTS_LIVE_ALLOWED_ENV = allowed
+        with pytest.raises(CredentialError, match="Setup mode was reopened"):
+            setup_mode.refuse_live_keys("stripe", live)
 
 
 def test_a_fresh_install_still_holds_owner_payments(settings):

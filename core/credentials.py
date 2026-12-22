@@ -2193,7 +2193,7 @@ def stripe_step(values: dict | None = None) -> str:
     return STRIPE_CHANGE
 
 
-def _live_key_held() -> bool:
+def live_key_held() -> bool:
     """The Stripe key in use is live and waits for Allow live payments."""
     from payments import providers
 
@@ -2812,7 +2812,11 @@ def decide(actor, change, decision: str, *, request=None, confirmed_in_person: b
         f"{_name(change.requested_by)} on {_when(change.requested_at)}."
     )
     if after.state == ACTIVE:
-        body += " It is now in use."
+        body += (
+            " It is saved, but no payment can be taken with it while live payments are off."
+            if service.key == "stripe" and live_key_held()
+            else " It is now in use."
+        )
     elif after.state == WAITING:
         body += f" It takes effect on {_when(after.active_at)} (the waiting period)."
     elif after.state == PENDING and decision == "approve":
@@ -2919,7 +2923,9 @@ def _tell_board_saved(
             f"It goes live at once on that confirmation; without one it lapses in "
             f"{APPROVAL_HOURS} hours. If you did not expect this, refuse it."
         )
-    elif step in (STRIPE_FIRST, STRIPE_LIVE_ON) and _live_key_held():
+        if live_key_held():
+            body += " Live payments are off, so no payment is taken until they are switched on."
+    elif step in (STRIPE_FIRST, STRIPE_LIVE_ON) and live_key_held():
         # D-LIVE-KEY-EARLY: saved ahead, with Allow live payments off.
         subject = f"Live key saved, not in use yet: {service.label}"
         body += (

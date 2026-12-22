@@ -891,6 +891,10 @@ def _d136_problems(service_key: str, values: dict, merged: dict) -> list[str]:
             problems.append("Live payments cannot be allowed while the portal is in setup mode.")
         if settings.DEPLOYMENT_STAGE != "production":
             problems.append("Live payments are allowed only on the production portal.")
+        from payments import providers
+
+        if providers.server_brake():
+            problems.append(providers.SERVER_BRAKE_WORDS)
     return problems
 
 

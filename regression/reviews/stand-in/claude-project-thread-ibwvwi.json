@@ -1,0 +1,97 @@
+{
+ "branch": "claude/project-thread-ibwvwi",
+ "reviewed_commit": "2b4b10c5ef80640a898f652dc4a47ae4ce695032",
+ "reviewed_at": "2026-12-22 18:01 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "With PAYMENTS_LIVE_ALLOWED=true in .env, a live key saved in setup mode starts taking real payments when setup mode ends, with no second step and no notice",
+   "file": "payments/providers.py",
+   "line": 139,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "In a reopened setup mode, switching live payments off first lets one board member save a pin move to another live Stripe account",
+   "file": "core/setup_mode.py",
+   "line": 601,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Saving a held live key tells the sysadmin it is 'saved and in use now'",
+   "file": "core/keys_views.py",
+   "line": 671,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "Staff pages now say live payments are off during a reopened setup mode, when owners' live payments keep working",
+   "file": "templates/partials/setup_mode_banner.html",
+   "line": 2,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A held live key starts taking payments by itself when setup mode ends if the server's .env allows live payments; nobody switches anything on and the board is not told",
+   "file": "payments/providers.py",
+   "line": 93,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "With PAYMENTS_LIVE_ALLOWED=false in .env, the held-key words send the sysadmin to a switch that does nothing, and the board is told payments can now be real money",
+   "file": "core/credentials.py",
+   "line": 2945,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Saving a held live key tells the sysadmin it is 'saved and in use now', and approving a change of one tells the board 'It is now in use'",
+   "file": "core/keys_views.py",
+   "line": 671,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "In a reopened setup mode with live payments on, the banner and the Keys pages now say live payments are off and a live key can be saved; both are false",
+   "file": "templates/core/keys.html",
+   "line": 12,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Keys and connections now says Stripe test keys are accepted for the bank feed in setup mode, but the production portal refuses them",
+   "file": "templates/core/keys.html",
+   "line": 12,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The guided script and check_stripe still reject a held live key and roll it back, though a live key may now be saved early",
+   "file": "core/management/commands/check_stripe.py",
+   "line": 37,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The refusal of a new live key in a reopened setup mode advises switching Allow live payments off, which one person cannot undo until setup mode ends and which stops owners' payments",
+   "file": "core/setup_mode.py",
+   "line": 606,
+   "outcome": "open"
+  }
+ ]
+}

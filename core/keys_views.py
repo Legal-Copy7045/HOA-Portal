@@ -666,6 +666,12 @@ def _test_and_maybe_save(request, svc, form, values, action):
             f"{svc.label}: saved. It takes effect after {change.wait_hours} hours unless a board "
             "member refuses it; every board member was told.",
         )
+    elif svc.key == "stripe" and credentials.live_key_held():
+        messages.success(
+            request,
+            f"{svc.label}: saved, not in use yet. No payment can be taken with it until Allow "
+            "live payments is on. The board was told.",
+        )
     else:
         messages.success(
             request, f"{svc.label}: saved and in use now (no restart needed). The board was told."
