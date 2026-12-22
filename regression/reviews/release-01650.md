@@ -43,3 +43,7 @@ Critical 0, high 0, medium 1, low 4, all fixed.
 - **SIR-060 (medium):** declining, withdrawing or answering an owner's topic while its written consent was open left the consent running, so the board could still adopt it. The consent now ends with the topic, as it does when the board withdraws an item.
 - **SIR-061, SIR-062:** a meeting's date in an item's note is the local date, and an agreed reply takes the same lock as the other answers.
 - **SIR-063, SIR-064:** "double doors" is no longer taken for an amount, and "a year-end" no longer counts as a year the board gave.
+
+## Fifth round
+
+A closing pass over the fourth round's fixes found nothing.

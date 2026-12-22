@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-0314p2",
- "reviewed_commit": "6811b4ed3632ef1c4f657d2446b79b2ddeda63d0",
- "reviewed_at": "2026-12-22 21:03 UTC",
+ "reviewed_commit": "72cf52e56854bb88b36d4de21f23fa55a7c3b0c0",
+ "reviewed_at": "2026-12-22 21:04 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -110,7 +110,7 @@
    "title": "The draft check lets some numbers, deadlines and authorities the item never gave through",
    "file": "governance/motion_draft.py",
    "line": 79,
-   "outcome": "open",
+   "outcome": "fixed",
    "history": [
     "fixed: Fixed before the second round"
    ]
