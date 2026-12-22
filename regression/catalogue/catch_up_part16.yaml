@@ -1,9 +1,9 @@
 - feature: "Automatic payments: a yearly payment to be tried again holds its months on a new method or while the board looks at it, and a due day moved earlier never drops a second try (#468)"
-  since: "0.165"
+  since: "0.166"
   match: ["^unit:payments/tests/test_go_live_autopay\\.py::(test_a_year_declined_for_now_holds_its_months_on_a_new_method|test_a_second_try_at_the_board_holds_its_months|test_a_second_try_the_board_approves_late_is_still_made|test_a_new_method_still_shows_the_second_try|test_a_year_paid_by_hand_after_the_decline_is_not_called_unpaid|test_an_approved_year_declined_for_good_goes_monthly_on_a_new_method|test_an_approved_year_never_charged_goes_monthly_and_is_told|test_no_retry_date_is_promised_while_the_board_has_the_second_try|test_a_year_that_cannot_be_tried_again_goes_back_to_monthly_and_is_told_once)$", "^unit:payments/tests/test_autopay\\.py::(test_a_due_day_moved_earlier_keeps_the_same_days_set_up)$"]
 - feature: "Meetings: a member who voted is never marked not present, and a decision that needs a fresh check is recorded once (catch-up #446)"
-  since: "0.165"
+  since: "0.166"
   match: ["^unit:governance/tests/test_live_review_fixes_090\\.py::test_a_member_who_voted_in_a_closed_vote_is_not_marked_not_present", "^unit:governance/tests/test_record_sources_091\\.py::test_a_vote_adopting_an_invoice_is_recorded_once_when_a_fresh_check_is_wanted"]
 - feature: "Go-live and refunds: no late fee for what fell late before the portal took payments, a former owner's notice asks only for what is not held, retry dates and the refund form match what happens (stand-in review)"
-  since: "0.165"
+  since: "0.166"
   match: ["^unit:ledger/tests/test_first_charge\\.py::(test_no_late_fee_for_a_charge_that_fell_late_before_the_portal_took_payments|test_a_former_owners_notice_asks_only_for_what_is_not_held)", "^unit:payments/tests/test_go_live_autopay\\.py::(test_no_retry_is_promised_once_it_is_paid_by_hand|test_a_cheaper_method_after_the_boards_approval_keeps_the_retry_date)", "^unit:payments/tests/test_refund_requests\\.py::test_the_page_offers_no_refund_form_to_whoever_paid", "^unit:governance/tests/test_live_review_fixes_090\\.py::test_a_disputed_phone_vote_never_proves_the_member_was_there"]
