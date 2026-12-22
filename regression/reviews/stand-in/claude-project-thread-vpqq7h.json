@@ -1,0 +1,117 @@
+{
+ "branch": "claude/project-thread-vpqq7h",
+ "reviewed_commit": "df9df33befc578c5d8c73f5f53a258086b87c940",
+ "reviewed_at": "2026-12-22 22:18 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "A third-party script now runs in the one session window where a sign-in method can be added with no re-check",
+   "file": "community/clarity.py",
+   "line": 268,
+   "outcome": "fixed",
+   "note": "The trade-off in docs/decisions.md now says this plainly; the owner was told and chose to keep the sign-up pages (decision card, 2026-12-22)."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "The public privacy policy and Help say Clarity never runs on payment pages, but the wizard's paying step is recorded",
+   "file": "templates/community/privacy.html",
+   "line": 21,
+   "outcome": "fixed",
+   "note": "Fixed as recommended."
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Clarity still loads during a board member's, staff member's, reset or recovery set-up, through the Privacy policy link",
+   "file": "community/clarity.py",
+   "line": 299,
+   "outcome": "fixed",
+   "note": "Fixed as recommended."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "Clarity loads on the two pages where the configuration passphrase is typed, against the new 'never where a password is typed' promise",
+   "file": "community/clarity.py",
+   "line": 106,
+   "outcome": "fixed",
+   "note": "Fixed as recommended."
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A board's own privacy wording keeps the old, now untrue, cookie sentence and nobody is told",
+   "file": "community/privacy_policy_standard.txt",
+   "line": 40,
+   "outcome": "fixed",
+   "note": "Fixed as recommended."
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The older catalogue entry still says Clarity loads only for signed-in visitors",
+   "file": "regression/catalogue/analytics_077.yaml",
+   "line": 5,
+   "outcome": "fixed",
+   "note": "Fixed as recommended."
+  },
+  {
+   "id": "SIR-505",
+   "severity": "info",
+   "title": "The setup step reads as if the pages Clarity skips are the ones that carry the notice",
+   "file": "community/setup.py",
+   "line": 773,
+   "outcome": "fixed",
+   "note": "Fixed as recommended."
+  },
+  {
+   "id": "SIR-901",
+   "severity": "medium",
+   "title": "A 28-bit hash of each typed value is sent unmasked",
+   "file": "static/js/clarity.js",
+   "line": 19,
+   "outcome": "fixed",
+   "note": "Checked with clarity-js 0.8.78 in Chromium: the hash is sent with the old loader, not with the new one."
+  },
+  {
+   "id": "SIR-902",
+   "severity": "low",
+   "title": "The decision record says choices stay masked",
+   "file": "docs/decisions.md",
+   "line": 4250,
+   "outcome": "fixed",
+   "note": "Decision record and settings page now say that taps show the option picked."
+  },
+  {
+   "id": "SIR-903",
+   "severity": "low",
+   "title": "Internal home and person ids in raw attributes",
+   "file": "templates/community/owner_setup/home.html",
+   "line": 23,
+   "outcome": "fixed",
+   "note": "Field ids use a counter and the payments link unmasks an inner span; the paying form's address and a tapped link still carry a database number, said in D-CLARITY-SIGNUP."
+  },
+  {
+   "id": "SIR-904",
+   "severity": "low",
+   "title": "'Never on payment pages' while the paying step is recorded",
+   "file": "templates/community/privacy.html",
+   "line": 21,
+   "outcome": "fixed",
+   "note": "Fixed as recommended."
+  },
+  {
+   "id": "SIR-905",
+   "severity": "low",
+   "title": "My profile is excluded only because its name contains 'file'",
+   "file": "community/clarity.py",
+   "line": 130,
+   "outcome": "fixed",
+   "note": "Fixed as recommended."
+  }
+ ]
+}

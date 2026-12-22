@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-39414
+# highest issued: UNIT-39420
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -22116,3 +22116,9 @@ UNIT-39411: "community/tests/test_clarity_signup.py::test_the_paying_step_never_
 UNIT-39412: "community/tests/test_clarity_signup.py::test_a_waiting_text_code_keeps_it_off"
 UNIT-39413: "community/tests/test_clarity_signup.py::test_the_loader_hides_the_title_and_the_page_before_first"
 UNIT-39414: "community/tests/test_clarity_signup.py::test_the_pages_that_describe_clarity_say_what_is_covered"
+UNIT-39415: "community/tests/test_clarity_signup.py::test_nothing_else_loads_until_the_sign_in_is_set_up[privacy_policy]"
+UNIT-39416: "community/tests/test_clarity_signup.py::test_nothing_else_loads_until_the_sign_in_is_set_up[text_terms]"
+UNIT-39417: "community/tests/test_clarity_signup.py::test_the_passphrase_and_texted_code_pages_are_excluded[config_export]"
+UNIT-39418: "community/tests/test_clarity_signup.py::test_the_passphrase_and_texted_code_pages_are_excluded[setup_import]"
+UNIT-39419: "community/tests/test_clarity_signup.py::test_the_passphrase_and_texted_code_pages_are_excluded[my_profile]"
+UNIT-39420: "community/tests/test_clarity_signup.py::test_a_boards_own_policy_is_flagged_on_the_settings_page"
