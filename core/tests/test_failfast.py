@@ -140,6 +140,104 @@ def test_with_workers_each_slice_starts_with_a_failure():
     assert heads == set(more)
 
 
+# --- The tests a change affects, next (D-CI-HALF) -------------------------------------------
+
+
+def test_the_affected_list_is_read_safely(tmp_path):
+    path = tmp_path / "affected.txt"
+    assert failfast.read_affected(None) == [] and failfast.read_affected(path) == []
+    path.write_text("a/tests/test_x.py\n\n--evil\n@other\n# note\nb/tests/\na/tests/test_x.py\n")
+    assert failfast.read_affected(path) == ["a/tests/test_x.py", "b/tests/"]
+
+
+def test_an_argument_names_a_test_a_file_or_a_folder():
+    hit = failfast.matcher(["a/tests/test_x.py", "c/tests/test_z.py::test_one", "d/tests/"])
+    assert hit("a/tests/test_x.py::test_any[1]")
+    assert hit("c/tests/test_z.py::test_one") and not hit("c/tests/test_z.py::test_two")
+    assert hit("d/tests/sub/test_q.py::test_q")
+    assert not hit("a/tests/test_xy.py::test_any") and not hit("e/test_d.py::t")
+
+
+def test_affected_tests_come_after_the_failures_and_nothing_is_lost():
+    items = [_item(f"m{i // 10}.py::t{i}") for i in range(60)]
+    out = _ids(failfast.order(items, ["m5.py::t55"], 1, ["m2.py", "m0.py::t3"]))
+    assert out[0] == "m5.py::t55"
+    assert out[1:12] == ["m0.py::t3"] + [f"m2.py::t{i}" for i in range(20, 30)]
+    assert sorted(out) == sorted(_ids(items)) and len(out) == len(items)
+    assert out[12:] == [n for n in _ids(items) if n not in out[:12]]  # others keep their order
+
+
+def test_with_workers_an_affected_module_stays_on_one_slice():
+    items = [_item(f"m{i // 25}.py::t{i}") for i in range(200)]
+    affected = ["m1.py", "m4.py", "m6.py"]
+    out = _ids(failfast.order(items, ["m7.py::t199"], 4, affected))
+    assert sorted(out) == sorted(_ids(items)) and len(out) == len(items)
+    slices = [[out[i] for i in s] for s in _worksteal_slices(len(out), 4)]
+    for module in affected:
+        holding = [k for k, s in enumerate(slices) if any(n.startswith(module) for n in s[:60])]
+        assert len(holding) == 1, module  # built once: one worker's slice
+    starts = [s[0] for s in slices]
+    assert "m7.py::t199" in starts  # the failure still starts a slice
+    for s in slices:  # a slice's affected tests come first (after its failure, if any)
+        lead = 1 if s[0] == "m7.py::t199" else 0
+        front = [n for n in s if n.split("::")[0] in affected]
+        assert s[lead : lead + len(front)] == front
+
+
+def test_the_longest_tests_start_their_slices_after_the_affected_ones():
+    items = [_item(f"m{i // 25}.py::t{i}") for i in range(200)]
+    slow = ["m7.py::t190", "m7.py::t191", "m7.py::t192", "m7.py::t193", "gone.py::t1"]
+    out = _ids(failfast.order(items, [], 4, ["m1.py"], slow))
+    assert sorted(out) == sorted(_ids(items)) and len(out) == len(items)
+    slices = [[out[i] for i in s] for s in _worksteal_slices(len(out), 4)]
+    holding_m1 = [k for k, s in enumerate(slices) if s[0].startswith("m1.py")]
+    assert len(holding_m1) == 1
+    for k, s in enumerate(slices):
+        if k not in holding_m1:
+            assert s[0] in slow  # the other workers start a long test right away
+    fronts = [n for s in slices for n in s[:27] if n in slow]
+    assert sorted(fronts) == sorted(slow[:4])  # every long test near a slice's start
+    one = _ids(failfast.order(items, [], 1, [], slow))
+    assert one[:4] == slow[:4]
+
+
+def test_every_listed_slow_test_file_exists():
+    lines = failfast.read_affected(ROOT / "core/tests/slow_tests.txt")
+    assert 20 <= len(lines) <= 200
+    for nodeid in lines:
+        assert "::" in nodeid and (ROOT / nodeid.partition("::")[0]).is_file(), nodeid
+
+
+def test_the_affected_tests_are_reported_once_they_have_run(tmp_path, repo, monkeypatch):
+    terminal = _Terminal()
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
+    config = SimpleNamespace(pluginmanager=SimpleNamespace(get_plugin=lambda name: terminal))
+    rec = failfast.Recorder(config, None, ["a.py"])
+    rec.pytest_xdist_node_collection_finished(None, ["a.py::t1", "a.py::t2", "b.py::t3"])
+    rec.pytest_runtest_logreport(_report("a.py::t1", "call", failed=True))
+    rec.pytest_runtest_logreport(_report("a.py::t1", "teardown"))
+    assert terminal.lines == []
+    rec.pytest_runtest_logreport(_report("a.py::t2", "teardown"))
+    text = "\n".join(terminal.lines)
+    assert "the 2 tests this change affects ran next: 1 failed, 1 passed" in text
+    assert "failed: a.py::t1" in text
+    rec.pytest_runtest_logreport(_report("b.py::t3", "teardown"))
+    assert len([line for line in terminal.lines if "ran next" in line]) == 1
+    rec.pytest_sessionfinish(None, 1)  # no failfast file here: nothing written
+    assert not list(tmp_path.glob("*.json"))
+
+
+def test_the_recorder_runs_for_the_affected_list_alone(tmp_path, monkeypatch):
+    monkeypatch.delenv(failfast.ENV, raising=False)
+    path = tmp_path / "affected.txt"
+    path.write_text("a.py\n")
+    monkeypatch.setenv(failfast.AFFECTED_ENV, str(path))
+    registered = []
+    manager = SimpleNamespace(register=lambda plugin, name: registered.append(name))
+    failfast.configure(SimpleNamespace(pluginmanager=manager, getoption=lambda name: ""))
+    assert registered == ["hoa_failfast_recorder"]
+
+
 def test_the_shard_is_picked_before_the_order(tmp_path, repo, monkeypatch):
     """A failed test runs in its own shard (round robin over the collected
     order), first there; the other shard is unchanged."""

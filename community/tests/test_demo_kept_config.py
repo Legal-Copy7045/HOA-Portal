@@ -63,6 +63,8 @@ def test_blank_with_kept_config_leaves_setup_mode_as_kept(settings):
     assert not setup_mode.on()
 
 
+# Re-runs the whole demo seed (D-CI-HALF): on a pull request only when demo code changes.
+@pytest.mark.demo_rebuild
 def test_oak_creek_with_kept_config_does_not_clobber_kept_settings(settings):
     settings.SEED_DEMO_ALLOWED = True
     # What keep_config import put back before the seed.

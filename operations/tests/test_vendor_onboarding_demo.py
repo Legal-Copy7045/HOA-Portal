@@ -21,6 +21,8 @@ from operations.tests.vendor_helpers import KEY
 pytestmark = pytest.mark.django_db
 
 
+# Re-runs the whole demo seed (D-CI-HALF): on a pull request only when demo code changes.
+@pytest.mark.demo_rebuild
 def test_oak_creek_seeds_every_onboarding_state_with_fake_w9s(settings):
     settings.SEED_DEMO_ALLOWED = True
     settings.VENDOR_DOCUMENT_KEY = KEY
