@@ -736,7 +736,11 @@ class ContactProfile(ScopedModel):
     # owner proved by entering a texted code. Never shown in the directory.
     sms_number = models.CharField(max_length=20, blank=True)
     sms_verified_at = models.DateTimeField(null=True, blank=True)
+    # ``sms_opt_in`` is the urgent notices alone; dues reminders and payment
+    # messages are their own choices (D-TEXT-CHOICES), each off until chosen.
     sms_opt_in = models.BooleanField(default=False)
+    sms_dues = models.BooleanField(default=False, db_default=False)
+    sms_payments = models.BooleanField(default=False, db_default=False)
     updated_at = models.DateTimeField(auto_now=True)
     history = HistoricalRecords()
 
@@ -745,6 +749,15 @@ class ContactProfile(ScopedModel):
 
     def __str__(self) -> str:
         return f"Contact profile #{self.pk}"
+
+    @property
+    def wants_texts(self) -> bool:
+        """A proved number with at least one kind of text switched on."""
+        return bool(
+            self.sms_number
+            and self.sms_verified_at
+            and (self.sms_opt_in or self.sms_dues or self.sms_payments)
+        )
 
     def delete(self, *args, **kwargs):
         raise PermissionError("Profiles are edited, not deleted.")

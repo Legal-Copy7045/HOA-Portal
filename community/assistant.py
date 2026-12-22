@@ -591,15 +591,15 @@ def _setting_passages() -> list[dict]:
         except Exception:  # a rule that can't be read is left out
             log.warning("assistant setting unreadable", extra={"rule": spec.key})
             continue
-        text = f"{spec.label}: {shown or 'not set'}."
+        text = f"{spec.shown_label}: {shown or 'not set'}."
         if spec.help:
-            text += f" {spec.help}"
+            text += f" {spec.shown_help}"
         out.append(
             {
                 "source": "setting",
                 "kind": "rule",
                 "title": rules.group_title(spec.group) if spec.group else "Settings",
-                "label": f"Setting: {spec.label}",
+                "label": f"Setting: {spec.shown_label}",
                 "url": rules_url,
                 "text": text,
             }

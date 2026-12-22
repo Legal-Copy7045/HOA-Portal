@@ -4185,6 +4185,34 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 
 **Trade-offs**: sign-in mail passing the hold reaches owners before the board opens mail fully, by design; it is only mail the owner asked for (a code, a link) or the board sent (an invitation). The home letters' cost is the print-and-mail service's usual price.
 
+## D-TEXT-CHOICES. Each owner switches each kind of text on or off (owner, 2026-12-22)
+
+**Owner's request** (Steve, 2026-12-22): "can it do dues reminders / payment confirmations, and can people individually control what messages they will get?"; "I'm thinking an on/off switch for different types of reminders"; "Include something that shows what number text messages will come from"; "and perhaps a vcard or whatever today's equivalent is to add to their contacts?". On the decision card he chose "Yes, a plain page in the portal" for one public page with the texting terms and privacy promise. On the picture: "is there something we can do so the neighbor directory isn't all whitespace?"
+
+**What it does**: a Text messages card on My profile with three switches (urgent notices, dues reminders, payment messages). Confirming a number turns on urgent notices only, which is what that box says; owners already signed up get nothing new. STOP, or removing the number, turns every kind off. Official notices, receipts and payment problems keep coming by email or mail whatever is chosen: a text is always an extra, never the notice itself.
+
+**Dues reminders** go `texts.dues_reminder_days` days ahead (3; the board changes it, 0 turns them off), one per person and month, only when something will be left to pay by hand. **Payment messages** say a payment went through, didn't, or came back. Neither names an amount, a home or the payment supplier. Routine texts go from 9 AM to 8 PM; federal quiet hours (47 CFR 64.1200(c)(1)) cover sales messages only, so this is courtesy. Urgent notices still go at any hour, with a warning to the board at night. A text is sent at most once: a missed one is covered by the email, a doubled one is a nuisance. Under the message hold they are dropped, not kept, since a late reminder would be wrong.
+
+**The number and the contact card**: the card shows the sending number and a vCard (version 3.0, which iPhones, Android phones and computers open) with the association's name, logo, number, portal address and the board's email when the Community settings have one. Signed-in only.
+
+**The public page** (`/texting/`): phone companies refuse to carry texts from a sender without a privacy promise and terms they can open, so the page needs no sign-in and answers before texting is switched on. Fixed words, no form, nothing about an owner; it shows the association's name, the sending number and the sign-in help contact.
+
+**Layout**: Text messages is a card across the page with the switches side by side. About me and Neighbor directory share the left column beside How we reach you, and Email updates runs across, so no card is mostly blank.
+
+**Trade-offs**: one more page without sign-in (CLAUDE.md lists it), and the sending number becomes public. Each text costs the association a little; the Urgent texts page shows the month's counts.
+
+## D-PRIVACY-POLICY. One privacy policy anyone can read (owner, 2026-12-22)
+
+**Owner's request** (Steve, 2026-12-22): "Do we need a full Privacy policy, made openly available that is more than just text messages?" On the card he chose "Yes, build it with a draft for the board", then: "build it and publish it for now, we can edit it in the future".
+
+**Why**: phone companies want a privacy promise they can open, Microsoft's terms for Clarity ask for a notice, and owners should be able to read what the portal keeps before they sign up. We found no general Pennsylvania privacy law in force that requires one (checked 2026-12-22; HB 78 was in a Senate committee). It is a plain statement of what the portal does, not legal advice; the association's lawyer may want to read it.
+
+**What it does**: `/privacy/`, no sign-in, linked from the foot of every signed-out page, the texting terms, Help and My profile. Two parts. The **wording** is the standard text in `community/privacy_policy_standard.txt` until a board member rewrites it on Edit this policy (`help.edit`, the right to word the help pages); saving publishes at once, every version is kept, and an empty box goes back to the standard text. **In use today** lists the outside services and keeping periods from the portal's own settings and can't be edited, so switching a service on updates the policy by itself.
+
+**Microsoft Clarity**: Microsoft's sample notice mentions advertising. The portal has no use for that, so the loader now tells Clarity to store nothing for ads (its consent call, `ad_Storage` denied) and keeps the page-use part; the policy says so, and that Microsoft's own statement governs what it does.
+
+**Trade-offs**: one more page without sign-in, and one board member can reword it alone; each change is audited and earlier versions stay. The page says online payments use a payment company without naming it. A change to what the portal collects, shares or keeps must also change the standard text; a board's own wording is the board's to keep right.
+
 ## D-VOTE-RECORD. A PDF of a board decision that can be checked against the portal (owner, 2026-12-22)
 
 **Owner's request** (Steve, 2026-12-22): "I think it would be good to be able to produce an actual artefact that shows what the resolution was and who signed it and when, that can be verified against the portal." On storing it: "I don't know if I want to fill up the server with pdfs that might not be read."

@@ -3364,8 +3364,10 @@ def sms_settings(user) -> tuple[str, bool]:
     return profile.sms_number, profile.sms_opt_in
 
 
-def set_sms_number(*, user, number: str) -> None:
-    """Save a number the owner just proved (comms.sms checks the code)."""
+def set_sms_number(*, user, number: str, urgent: bool = False) -> bool:
+    """Save a number the owner just proved (comms.sms checks the code).
+    ``urgent``: they asked for urgent texts in the same step. Returns whether
+    this turned urgent notices on."""
     _refuse_read_only(user)
     _refuse_if_locked(user, "text alerts")
     from community.models import ContactProfile
@@ -3375,10 +3377,15 @@ def set_sms_number(*, user, number: str) -> None:
         if person is None:
             raise CommunityError("Your login is not linked to a person yet.")
         profile, _ = ContactProfile.objects.select_for_update().get_or_create(person=person)
+        was_on = profile.sms_opt_in
+        if urgent or not (profile.sms_number and profile.sms_verified_at):
+            # A first number: the box they checked is for urgent notices alone.
+            # A changed number keeps the switches as they were (D-TEXT-CHOICES).
+            profile.sms_opt_in = True
         profile.sms_number = number
         profile.sms_verified_at = timezone.now()
-        profile.sms_opt_in = True
         profile.save()
+        return profile.sms_opt_in and not was_on
 
 
 def stop_sms(*, user=None, number: str = "") -> int:
@@ -3398,9 +3405,89 @@ def stop_sms(*, user=None, number: str = "") -> int:
             profile.sms_number = ""
             profile.sms_verified_at = None
             profile.sms_opt_in = False
+            profile.sms_dues = False
+            profile.sms_payments = False
             profile.save()
             changed += 1
     return changed
+
+
+# Each kind of text a person can switch on or off, and its field (D-TEXT-CHOICES).
+TEXT_CHOICES = {"urgent": "sms_opt_in", "dues": "sms_dues", "payments": "sms_payments"}
+# The words beside the switches (templates/comms/partials/text_choices.html);
+# change it when they change, so the audit says which ones a person agreed to.
+TEXT_CHOICES_VERSION = "2026-12"
+
+
+def text_choices(user) -> dict | None:
+    """This login's own switches ({"urgent": bool, ...}), or None while no
+    cell number is confirmed."""
+    from community.models import ContactProfile
+
+    with system_access("own text choices"):
+        profile = ContactProfile.objects.filter(person__user=user).first()
+    if profile is None or not profile.sms_number or not profile.sms_verified_at:
+        return None
+    return {kind: getattr(profile, field) for kind, field in TEXT_CHOICES.items()}
+
+
+def set_text_choices(*, user, choices: dict[str, bool], request=None) -> dict[str, bool]:
+    """Save which texts the signed-in owner wants. Only for a number they
+    already proved; the number stays on file with every switch off."""
+    from community.models import ContactProfile
+    from core import policy
+
+    _refuse_read_only(user)
+    policy.require(user, "sms.opt_in")
+    _refuse_if_locked(user, "text alerts")
+    with transaction.atomic(), system_access("set text choices"):
+        profile = ContactProfile.objects.select_for_update().filter(person__user=user).first()
+        if profile is None or not profile.sms_number or not profile.sms_verified_at:
+            raise CommunityError("Confirm your cell number first, then choose your texts.")
+        before = {k: getattr(profile, f) for k, f in TEXT_CHOICES.items()}
+        after = {k: bool(choices.get(k)) for k in TEXT_CHOICES}
+        if after != before:
+            for kind, field in TEXT_CHOICES.items():
+                setattr(profile, field, after[kind])
+            profile.save()
+            _audit(
+                "sms.choices_changed",
+                actor=user,
+                request=request,
+                target=profile,
+                metadata={**after, "version": TEXT_CHOICES_VERSION},
+            )
+    return after
+
+
+def text_numbers(kind: str, user_ids) -> dict[int, str]:
+    """{login id: number} of those among ``user_ids`` who switched this kind
+    of text on, have a proved number and an active login."""
+    from community.models import ContactProfile
+
+    with system_access("text recipients"):
+        return dict(
+            ContactProfile.objects.filter(
+                **{TEXT_CHOICES[kind]: True},
+                sms_verified_at__isnull=False,
+                person__user_id__in=list(user_ids),
+                person__user__is_active=True,
+            )
+            .exclude(sms_number="")
+            .values_list("person__user_id", "sms_number")
+        )
+
+
+def text_choice_counts() -> dict[str, int]:
+    """How many current owners have each kind of text on (counts only)."""
+    from community.models import ContactProfile
+
+    with system_access("text choice counts"):
+        rows = ContactProfile.objects.filter(
+            sms_verified_at__isnull=False,
+            person__in=Ownership.objects.active().values("person_id"),
+        ).exclude(sms_number="")
+        return {kind: rows.filter(**{f: True}).count() for kind, f in TEXT_CHOICES.items()}
 
 
 def sms_recipients() -> list[str]:
@@ -4842,7 +4929,7 @@ def recovery_contacts(user) -> tuple[list[str], str]:
                 ).values_list("value", flat=True)
             )
             profile = ContactProfile.objects.filter(person=person).first()
-            if profile and profile.sms_opt_in and profile.sms_verified_at and profile.sms_number:
+            if profile and profile.wants_texts:
                 number = profile.sms_number
     return sorted(e for e in emails if e), number
 

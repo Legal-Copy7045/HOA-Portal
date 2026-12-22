@@ -40,21 +40,35 @@ BRANDING_URL_NAMES = {
 ALLOWED_URL_NAMES |= BRANDING_URL_NAMES
 
 
+# Public pages with nothing about an owner (D-TEXT-CHOICES, D-PRIVACY-POLICY):
+# linked from the sign-in steps, so they open half-way through setup too.
+PUBLIC_URL_NAMES = {"text_terms", "privacy_policy"}
+ALLOWED_URL_NAMES |= PUBLIC_URL_NAMES
+
+
 # Reachable even when the enrollment window has expired.
-EXPIRED_ALLOWED_URL_NAMES = {
-    "account_logout",
-    "healthz",
-    "account_setup_expired",
-    "signup_not_me",
-} | BRANDING_URL_NAMES
+EXPIRED_ALLOWED_URL_NAMES = (
+    {
+        "account_logout",
+        "healthz",
+        "account_setup_expired",
+        "signup_not_me",
+    }
+    | BRANDING_URL_NAMES
+    | PUBLIC_URL_NAMES
+)
 
 # While an approved assisted reset waits for its code, only these work.
-RESET_ALLOWED_URL_NAMES = {
-    "enroll_with_code",
-    "account_logout",
-    "healthz",
-    "signup_not_me",
-} | BRANDING_URL_NAMES
+RESET_ALLOWED_URL_NAMES = (
+    {
+        "enroll_with_code",
+        "account_logout",
+        "healthz",
+        "signup_not_me",
+    }
+    | BRANDING_URL_NAMES
+    | PUBLIC_URL_NAMES
+)
 
 
 def _url_name(request) -> str | None:

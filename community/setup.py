@@ -771,10 +771,12 @@ STEPS: list[Step] = [
         "labels and headings shown; names, addresses, amounts and everything typed stay "
         "masked). Clarity never loads before sign-in or on "
         "sign-in, payment, voting, document, inbox, Keys and connections or system pages. "
-        "While it is on, the Help page tells everyone.",
+        "While it is on, the Help page and the public privacy policy tell everyone. A board "
+        "member can reword the privacy policy, which anyone can read without signing in.",
         links=(
             ("Site use", "site_use", "analytics.view"),
             ("Microsoft Clarity", "clarity_settings", "clarity.manage"),
+            ("Privacy policy", "privacy_policy_edit", "help.edit"),
         ),
         optional=True,
     ),
