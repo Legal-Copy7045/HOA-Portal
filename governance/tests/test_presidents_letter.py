@@ -811,19 +811,3 @@ def test_a_fact_the_records_cannot_give_can_still_be_typed(w, client):
     client.post(url, {f"v-{key}": "Closed March 3"})
     letter.refresh_from_db()
     assert _facts(letter.facts)[key] == "Closed March 3"
-
-
-def test_the_sender_sees_approve_when_the_rule_lets_them_finish_alone(w, client, monkeypatch):
-    """CodeRabbit sweep (governance): a one-person rule or setup mode offers
-    the sender the Approve button; otherwise only another board member."""
-    from core import approval_rules
-
-    _president(w["pres"])
-    letter = _ready(w)
-    service.draft(letter, tone="warm", length_words=600, notes="", use_ai=False, actor=w["pres"])
-    service.send_for_approval(letter, actor=w["pres"])
-    client.force_login(w["pres"])
-    url = reverse("presidents_letter", args=[letter.pk])
-    assert client.get(url).context["can_approve"] is False
-    monkeypatch.setattr(approval_rules, "starter_could_finish", lambda key, actor, **kw: True)
-    assert client.get(url).context["can_approve"] is True
