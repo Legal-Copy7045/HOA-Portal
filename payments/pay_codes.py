@@ -322,8 +322,8 @@ def _expire_at_stripe(checkout: PendingCheckout) -> str:
         pass
     try:
         status = stripe_api.retrieve_checkout_session(checkout.session_id).get("status")
-    except stripe_api.StripeError:
-        return "unknown"
+    except stripe_api.StripeError as exc:
+        return "gone" if exc.status == 404 else "unknown"
     return {"expired": "expired", "complete": "complete"}.get(str(status), "unknown")
 
 
@@ -354,8 +354,11 @@ def _only_the_newest(mine: PendingCheckout, *, livemode: bool) -> None:
             )
         for checkout in older:
             outcome = _expire_at_stripe(checkout)
-            if outcome == "unknown" and checkout.expires_at <= timezone.now():
-                outcome = "expired"  # past its time: Stripe ended it anyway
+            # A page the provider no longer knows, past its time, can't have been paid.
+            # No answer at all is different: it may have been paid just before the end, so
+            # it stays open for the poller and the new page is refused (SIR-502).
+            if outcome == "gone" and checkout.expires_at <= timezone.now():
+                outcome = "expired"
             if outcome != "expired":
                 refusal = STILL_OPEN
                 break
@@ -521,9 +524,25 @@ def short_name(display_name: str) -> str:
     themselves on "Make my account", less for anyone else holding the
     statement (catch-up #329, BUG-004)."""
     words = (display_name or "").split()
+    while len(words) > 2 and words[-1].strip(".,").lower() in {"jr", "sr", "ii", "iii", "iv"}:
+        words.pop()
     if len(words) < 2:
         return words[0] if words else "Owner"
     return f"{words[0]} {words[-1][0].upper()}."
+
+
+def short_names(people) -> dict[int, str]:
+    """``short_name`` for each of a home's owners; two that read the same also
+    show their masked email, so nobody picks the other one (SIR-004)."""
+    from accounts.home_signup import mask_email
+
+    names = {p.pk: short_name(p.display_name) for p in people}
+    return {
+        p.pk: f"{names[p.pk]} ({mask_email(p.email)})"
+        if list(names.values()).count(names[p.pk]) > 1
+        else names[p.pk]
+        for p in people
+    }
 
 
 def signup_owners(row: StatementPayCode) -> list:

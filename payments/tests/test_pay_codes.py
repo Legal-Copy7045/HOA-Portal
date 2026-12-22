@@ -1127,3 +1127,63 @@ def test_a_pay_code_failure_email_speaks_to_the_homes_owners(client, on, monkeyp
     assert mail_kw["subject"].endswith("A bank payment for your home didn't go through")
     assert "Your bank payment" not in mail_kw["body"]
     assert pay_codes.entry_url() in mail_kw["body"]
+
+
+def test_an_older_page_with_no_answer_stays_open_for_the_poller(client, on, monkeypatch):
+    """Stand-in SIR-502: past its time but the provider can't be asked: it may
+    have been paid just before, so it is never closed here."""
+    from payments import stripe_api
+    from payments.models import CheckoutState
+
+    _open(client, _code(on))
+    client.post(reverse("pay_guest"), {"method": "bank"})
+    (first,) = _checkouts()
+    with system_access("t"):
+        PendingCheckout.objects.filter(pk=first.pk).update(
+            expires_at=timezone.now() - datetime.timedelta(minutes=1)
+        )
+
+    def down(*args, **kwargs):
+        raise stripe_api.StripeError(503)
+
+    monkeypatch.setattr(stripe_api, "expire_checkout_session", down)
+    monkeypatch.setattr(stripe_api, "retrieve_checkout_session", down)
+    with pytest.raises(pay_codes.PayCodeError) as refused:
+        pay_codes.start(pay_codes.find(_code(on)), "bank")
+    assert str(refused.value) == pay_codes.STILL_OPEN
+    first, _second = _checkouts()
+    assert first.state == CheckoutState.OPEN
+
+
+def test_two_owners_with_the_same_short_name_are_told_apart():
+    """Stand-in SIR-004."""
+    from types import SimpleNamespace
+
+    people = [
+        SimpleNamespace(pk=1, display_name="Casey Morgan", email="casey@example.com"),
+        SimpleNamespace(pk=2, display_name="Casey Mills Jr.", email="mills@example.com"),
+        SimpleNamespace(pk=3, display_name="Robin Lake", email="robin@example.com"),
+    ]
+    names = pay_codes.short_names(people)
+    assert names[3] == "Robin L."
+    assert names[1] != names[2] and names[1].startswith("Casey M. (")
+    assert "casey@example.com" not in names[1]
+
+
+def test_a_failure_email_never_links_the_pay_page_while_it_is_off(on):
+    """Stand-in SIR-506."""
+    from payments import bank_status
+
+    assert pay_codes.entry_url() in bank_status._code_pay_lines(on["lot"].pk)
+    FeatureSetting.objects.filter(key=pay_codes.FEATURE).update(enabled=False)
+    assert pay_codes.entry_url() not in bank_status._code_pay_lines(on["lot"].pk)
+
+
+def test_autopay_is_refused_before_any_details_once_a_sale_is_on_record(on):
+    """Stand-in SIR-505."""
+    from payments import autopay
+
+    FeatureSetting.objects.update_or_create(key="autopay", defaults={"enabled": True})
+    _future_sale(on)
+    with pytest.raises(autopay.AutopayError, match="sale of this home"):
+        autopay.start_setup(on["owner"], on["lot"], method_type="card")

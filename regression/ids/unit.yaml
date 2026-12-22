@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-38047
+# highest issued: UNIT-38066
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -21202,3 +21202,10 @@ UNIT-33759: "operations/tests/test_inspections_b.py::test_the_weather_credit_is_
 UNIT-33760: "operations/tests/test_inspections_b.py::test_the_weather_key_is_the_workers_only_and_checked_for_shape"
 UNIT-33783: "ledger/tests/test_statement_layout.py::test_new_charges_alone_leave_out_what_the_amount_is_made_of"
 UNIT-33784: "ledger/tests/test_statement_layout.py::test_a_payment_a_brought_forward_balance_or_a_certificate_keeps_it"
+UNIT-38060: "payments/tests/test_refund_receipt.py::test_a_failed_refund_that_was_made_again_raises_no_item"
+UNIT-38061: "payments/tests/test_refund_receipt.py::test_a_bank_return_reverses_the_copy_a_moved_payment_lives_on"
+UNIT-38062: "payments/tests/test_pay_codes.py::test_an_older_page_with_no_answer_stays_open_for_the_poller"
+UNIT-38063: "payments/tests/test_pay_codes.py::test_two_owners_with_the_same_short_name_are_told_apart"
+UNIT-38064: "payments/tests/test_pay_codes.py::test_a_failure_email_never_links_the_pay_page_while_it_is_off"
+UNIT-38065: "payments/tests/test_pay_codes.py::test_autopay_is_refused_before_any_details_once_a_sale_is_on_record"
+UNIT-38066: "comms/tests/test_board_notice.py::test_a_try_that_stops_part_way_never_emails_the_ones_already_sent"

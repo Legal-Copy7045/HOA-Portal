@@ -176,12 +176,13 @@ def pay_guest_account(request):
             return render(
                 request, "payments/guest/account_emailed.html", {"masked": started.emailed}
             )
+    names = pay_codes.short_names(owners)
     return render(
         request,
         "payments/guest/account.html",
         {
             "home": pay_codes.home_words(row),
-            "owners": [{"id": p.pk, "name": pay_codes.short_name(p.display_name)} for p in owners],
+            "owners": [{"id": pk, "name": name} for pk, name in names.items()],
             "error": error,
         },
     )

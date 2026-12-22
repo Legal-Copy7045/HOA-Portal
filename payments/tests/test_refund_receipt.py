@@ -458,3 +458,45 @@ def test_part_of_a_moved_payment_refunded_is_recorded_on_the_copy(client, w):  #
         ledger.record_online_refund(
             payment=payment.entry, amount_cents=100, refund_id="re_test000889", actor=w["board"]
         )
+
+
+def test_a_failed_refund_that_was_made_again_raises_no_item(client, w):  # noqa: F811
+    """Stand-in SIR-501: the first refund failed, the second gave the money
+    back and was recorded by reversing the payment. The next look at the
+    failed one must not tell the board to refund a second time."""
+    payment, ch_id = _paid(client, w)
+    w["fake"].refunds[ch_id] = [
+        {"id": "re_test000801", "amount": 10_300, "status": "pending"},
+        {"id": "re_test000802", "amount": 10_300, "status": "succeeded"},
+    ]
+    sync.poll_recorded()
+    with system_access("t"):
+        refund_receipts.note_status(payment, "re_test000801", RefundState.FAILED)
+    ledger.reverse_entry(payment.entry, reason="Refunded in full", actor=w["board"])
+    with system_access("t"):
+        refund_receipts.note_status(payment, "re_test000801", RefundState.FAILED)
+    assert _failed_alerts() == []
+
+
+def test_a_bank_return_reverses_the_copy_a_moved_payment_lives_on(client, w):  # noqa: F811
+    """Stand-in SIR-503: the move's own reversal is not the return's."""
+    from ledger.models import LedgerEntry
+
+    payment, _ch_id = _paid(client, w, "bank")
+    ledger.reverse_entry(payment.entry, reason="Moved to the buyer's account", actor=w["board"])
+    with system_access("t"):
+        entry = payment.entry
+        copy = LedgerEntry.objects.create(
+            lot_id=entry.lot_id,
+            account_id=entry.account_id,
+            posted_on=entry.posted_on,
+            kind=entry.kind,
+            amount_cents=entry.amount_cents,
+            description=entry.description,
+            reference=entry.reference,
+            moved_from=entry,
+        )
+        sync._returned(payment)
+        assert LedgerEntry.objects.filter(reverses=copy).count() == 1
+        sync._returned(payment)  # once
+        assert LedgerEntry.objects.filter(reverses=copy).count() == 1

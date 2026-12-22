@@ -200,6 +200,8 @@ def _code_pay_lines(lot_id: int) -> list[str]:
     """How to pay again after a pay-code payment: with the code on a statement, or signed in."""
     from payments import pay_codes
 
+    if not pay_codes.enabled():  # the pay page is gone while switched off (SIR-506)
+        return ["To pay, sign in to your account:", _pay_url(lot_id)]
     return [
         "To pay, scan or type the pay code on your latest statement:",
         pay_codes.entry_url(),

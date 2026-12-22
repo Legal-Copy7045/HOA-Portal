@@ -233,3 +233,22 @@ def test_a_try_that_lost_its_claim_stops_and_writes_nothing(
     assert len(taken) == 1  # the second address was left to the try that holds the claim
     notice = BoardNotice.objects.get()
     assert notice.sent_at is None and notice.tries == 1
+
+
+def test_a_try_that_stops_part_way_never_emails_the_ones_already_sent(
+    members, django_capture_on_commit_callbacks
+):
+    """Stand-in SIR-504: who is still to be sent to is kept as the try goes,
+    so a worker stopped in the middle leaves only the rest for the next one."""
+
+    def stop_at_the_second(subject, body, sender, to, **kw):
+        if to == ["morgan@example.test"]:
+            raise SystemExit
+        return 1
+
+    with (
+        mock.patch("django.core.mail.send_mail", side_effect=stop_at_the_second),
+        pytest.raises(SystemExit),
+    ):
+        _tell(django_capture_on_commit_callbacks)
+    assert BoardNotice.objects.get().pending_to == ["morgan@example.test"]

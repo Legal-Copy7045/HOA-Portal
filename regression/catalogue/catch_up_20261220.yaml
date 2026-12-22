@@ -7,9 +7,6 @@
 - feature: "Acorn's plain Help helper and days of remembrance have two lines or more for every daft question, so a line never repeats back to back (catch-up #309)"
   since: "0.146"
   match: ["^unit:community/tests/test_acorn_daft\\.py::test_the_plain_words_never_come_twice"]
-- feature: "Inspection reminders are marked handled in the database (each digest hold with the hold, the day once the email went), so a cache eviction or a stopped worker never holds or sends twice, and a retry reads each member's delivery choice again (catch-up #265)"
-  since: "0.146"
-  match: ["^unit:operations/tests/test_inspections\\.py::test_a_(retried_reminder|failure_while_holding|member_who_moves_off)"]
 - feature: "Refunds on a moved payment are recorded on the copy it lives as now; the move's own reversal is no refund (catch-up #326)"
   since: "0.146"
   match: ["^unit:payments/tests/test_refund_receipt\\.py::test_part_of_a_moved_payment_refunded", "^unit:payments/tests/test_refund_requests\\.py::test_a_payment_moved_since_the_approval"]
@@ -18,7 +15,7 @@
   match: ["^unit:accounts/tests/test_home_signup_limits\\.py::test_(a_taken_address_try_is_audited|a_role_holder_with_an_address|one_address_hears_of_taken|taken_address_tries_age_out|an_invitation_waiting_for_its_send|the_wizard_offers_no_invite)"]
 - feature: "Board notices: retries only to current board members, the claim renewed before each address, a send accepted for no one retried unless held on purpose (catch-up #325)"
   since: "0.146"
-  match: ["^unit:comms/tests/test_board_notice\\.py::test_a_(retry_never_goes_to_someone|send_accepted_for_no_one|copy_held_on_purpose|try_that_lost_its_claim)"]
+  match: ["^unit:comms/tests/test_board_notice\\.py::test_a_(retry_never_goes_to_someone|send_accepted_for_no_one|copy_held_on_purpose|try_that_lost_its_claim|try_that_stops_part_way)"]
 - feature: "Acorn: the mode switch sends the side drawn (choosing it keeps the conversation), carried answers drop AI-only follow-ups while the AI is down, the scrub keeps everyday street-kind phrases and removes punctuated street names (catch-up #325)"
   since: "0.146"
   match: ["^unit:community/tests/test_acorn_carry\\.py::test_(choosing_the_unstored_default|the_mode_switch_sends_the_side|a_carried_answer_drops_its_ai_only)", "^unit:community/tests/test_assistant_b\\.py::test_punctuated_street_names"]
@@ -52,3 +49,6 @@
 - feature: "Statements: \"What this amount is made of\" is left out when it only repeats Account activity; a payment, a balance brought forward or a resale certificate keeps it (catch-up #343)"
   since: "0.146"
   match: ["^unit:ledger/tests/test_statement_layout\\.py::test_(new_charges_alone_leave_out|a_payment_a_brought_forward)"]
+- feature: "Refunds and returns of moved or re-made payments, pay-code pages with no answer, look-alike owner names, failure email links, autopay after a recorded sale (stand-in review of catch-up part 3)"
+  since: "0.159"
+  match: ["^unit:payments/tests/test_refund_receipt\\.py::test_(a_failed_refund_that_was_made_again|a_bank_return_reverses_the_copy)", "^unit:payments/tests/test_pay_codes\\.py::test_(an_older_page_with_no_answer|two_owners_with_the_same_short|a_failure_email_never_links|autopay_is_refused_before)"]

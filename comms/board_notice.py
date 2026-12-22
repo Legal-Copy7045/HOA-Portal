@@ -93,11 +93,12 @@ def _ours(notice: BoardNotice):
     return BoardNotice.objects.filter(pk=notice.pk, claimed_until=notice.claimed_until)
 
 
-def _renew(notice: BoardNotice) -> bool:
-    """Push this try's claim on before the next address; False when another try has
-    taken the notice since (a send stalled past the claim)."""
+def _renew(notice: BoardNotice, pending: list[str]) -> bool:
+    """Record who is still to be sent to and push this try's claim on before the next
+    address; False when another try has taken the notice since (a send stalled past the
+    claim)."""
     renewed = max(timezone.now() + CLAIM, notice.claimed_until + datetime.timedelta(microseconds=1))
-    if not _ours(notice).update(claimed_until=renewed):
+    if not _ours(notice).update(claimed_until=renewed, pending_to=pending):
         return False
     notice.claimed_until = renewed
     return True
@@ -140,8 +141,10 @@ def _send_each(notice: BoardNotice, addresses: list[str]) -> list[str]:
 
     failed = []
     with mail_kind(BOARD):
-        for address in addresses:
-            if not _renew(notice):
+        for n, address in enumerate(addresses):
+            # Who is still to be sent to is kept with the claim, so a try that stops part
+            # way never emails the ones already sent (stand-in SIR-504).
+            if not _renew(notice, failed + addresses[n:]):
                 raise LostClaim
             try:
                 sent = send_mail(

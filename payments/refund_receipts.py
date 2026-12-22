@@ -111,6 +111,8 @@ def _tell_board_refund_failed(payment, event, status) -> None:
     reversal = payment_reversal(payment) if entry is None else None
     if entry is None and reversal is None:
         return
+    if entry is None and _made_again(payment, event):
+        return  # the reversal is the later refund's, and that money went back (SIR-501)
     how = "a refund entry" if entry is not None else "reversing the payment"
     made = _alert(
         AlertKind.REFUND_FAILED,
@@ -137,6 +139,20 @@ def _tell_board_refund_failed(payment, event, status) -> None:
             "amount_cents": event.amount_cents,
         },
     )
+
+
+def _made_again(payment, failed) -> bool:
+    """Whether the payment's other refunds, the ones that did not fail, give
+    the whole payment back: a refund that failed and was made again."""
+    others = StripeEvent.objects.filter(payment=payment, kind=EventKind.REFUND_SEEN).exclude(
+        pk=failed.pk
+    )
+    back = 0
+    for event in others:
+        now = latest(event)
+        if now is None or now.status not in NOT_SENT:
+            back += event.amount_cents
+    return back >= payment.base_cents
 
 
 @internal("refund status")

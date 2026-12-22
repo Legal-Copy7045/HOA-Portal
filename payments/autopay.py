@@ -518,6 +518,12 @@ def start_setup_with_id(
     person, account = flow._person_and_account(user, lot)
     if account is None:
         raise AutopayError("This home has no account yet. Ask the board.")
+    if account.closed_on is not None:
+        # A sale is on record: refused before any bank or card details are typed (SIR-505).
+        raise AutopayError(
+            "A sale of this home is on record, so automatic payments can't be set up. "
+            "Pay each amount from My account until then."
+        )
     cfg = config()
     try:
         customer_id = _customer(account, cfg.livemode)

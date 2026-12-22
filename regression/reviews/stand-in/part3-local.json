@@ -1,0 +1,108 @@
+{
+ "branch": "part3-local",
+ "reviewed_commit": "b3a3bbdc1016cff12c3409e8784cad0baa7e1366",
+ "reviewed_at": "2026-12-22 05:19 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "high",
+   "title": "Issuing a pay code for a mailing raises AuditError: paper statements with pay codes cannot be printed or sent",
+   "file": "payments/pay_codes.py",
+   "line": 158,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "Inviting a co-owner at an address that already has a login crashes, which also reveals that the address has a login",
+   "file": "accounts/home_signup.py",
+   "line": 420,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "An older pay-code checkout is marked expired without Stripe's answer, so a payment on it may never be recorded",
+   "file": "payments/pay_codes.py",
+   "line": 358,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "Two owners of a home can appear under the same name on Make my account",
+   "file": "payments/pay_codes.py",
+   "line": 519,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A failed refund that was made again raises a false 'Refund did not go through' item telling the board to refund once more",
+   "file": "payments/refund_receipts.py",
+   "line": 111,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A pay-code checkout is marked expired when Stripe could not be asked, so a payment made on it is never recorded",
+   "file": "payments/pay_codes.py",
+   "line": 357,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "A returned bank payment on a moved payment is reported as reversed but stays on the account (sibling path of catch-up #326; predates the branch)",
+   "file": "payments/sync.py",
+   "line": 215,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A lost claim or a worker that dies part way repeats the board notice to members who already got it",
+   "file": "comms/board_notice.py",
+   "line": 145,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The seller before a future-dated sale can go through the whole automatic-payment set-up (and save a bank), which is always refused at the end",
+   "file": "payments/checkout.py",
+   "line": 266,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The failed or returned pay-code payment email sends owners to the pay page even when it is switched off",
+   "file": "payments/bank_status.py",
+   "line": 199,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The catalogue lists an inspection-reminder fix that is not in this tree",
+   "file": "regression/catalogue/catch_up_20261220.yaml",
+   "line": 10,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  }
+ ]
+}
