@@ -137,6 +137,7 @@ def bill_check(request, pk):
                 if any(w.group == group for w in found)
             ],
             "notes": bills.notes(reading),
+            "taken": bills.same_number(values["vendor"], values["number"]),
             "vendor_missing": reading.state == "read" and "vendor" not in got["initial"],
             "can_read_again": reading.state != "read" and reading.message != bills.INFECTED,
             "ai_ready": bills.ai_ready(),

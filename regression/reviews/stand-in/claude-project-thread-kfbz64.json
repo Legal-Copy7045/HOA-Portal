@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-kfbz64",
- "reviewed_commit": "de6822b9e2aa1214dd350e544b7ffe9fb2e07bda",
- "reviewed_at": "2026-12-22 22:43 UTC",
+ "reviewed_commit": "b3bfcfe366d681742b68fdd363e1af3ad5c91d68",
+ "reviewed_at": "2026-12-22 22:53 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -265,6 +265,150 @@
    "line": 712,
    "outcome": "fixed",
    "note": "one lock for all bill confirmations"
+  },
+  {
+   "id": "SIR-101",
+   "severity": "medium",
+   "title": "Payment-details warnings still fail open when the payee or address is omitted, or is not on the file",
+   "file": "operations/bill_reader.py",
+   "line": 285,
+   "outcome": "fixed",
+   "note": "missing or malformed is unclear; payee and address must be in the file's text; a place to pay on the file with none given is unclear"
+  },
+  {
+   "id": "SIR-102",
+   "severity": "medium",
+   "title": "A PDF can switch off the text check, and nobody is told",
+   "file": "operations/pdf_text.py",
+   "line": 36,
+   "outcome": "fixed",
+   "note": "a file not read to its end is told apart and asks for a confirmation"
+  },
+  {
+   "id": "SIR-103",
+   "severity": "medium",
+   "title": "Common wordings of a payment change are not caught",
+   "file": "operations/bill_reader.py",
+   "line": 57,
+   "outcome": "fixed",
+   "note": "patterns rewritten and these phrases tested"
+  },
+  {
+   "id": "SIR-104",
+   "severity": "medium",
+   "title": "Editing the vendor record from the warning removes the warning and the board flag",
+   "file": "operations/bills.py",
+   "line": 831,
+   "outcome": "fixed",
+   "note": "a vendor record changed lately is its own warning and flag"
+  },
+  {
+   "id": "SIR-105",
+   "severity": "medium",
+   "title": "A bill that was not read asks nothing of the person or the approver",
+   "file": "operations/bills.py",
+   "line": 904,
+   "outcome": "fixed",
+   "note": "an unread bill must be confirmed and needs the approver's note"
+  },
+  {
+   "id": "SIR-106",
+   "severity": "medium",
+   "title": "Once one bill with bank details is approved, a swapped bank account is never asked about again",
+   "file": "operations/bills.py",
+   "line": 702,
+   "outcome": "fixed",
+   "note": "asked on every bill that prints bank details; the first is also a flag to the board. No account number or fingerprint is kept"
+  },
+  {
+   "id": "SIR-107",
+   "severity": "low",
+   "title": "The address match can still be forged",
+   "file": "operations/bills.py",
+   "line": 179,
+   "outcome": "fixed",
+   "note": "every word and number compared"
+  },
+  {
+   "id": "SIR-108",
+   "severity": "low",
+   "title": "The PDF reader memory limit does not fit the web container",
+   "file": "operations/pdf_text.py",
+   "line": 17,
+   "outcome": "fixed",
+   "note": "256 MB, one at a time per process"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "An uploaded bill never takes its contract period, so a second invoice for the period is pre-approved",
+   "file": "operations/services.py",
+   "line": 380,
+   "outcome": "fixed",
+   "note": "the period is recorded without pre-approval; tested"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "Uploaded contract bills lose the duplicate check exemption for different periods",
+   "file": "ledger/anomalies.py",
+   "line": 187,
+   "outcome": "fixed",
+   "note": "period recorded"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "The invoice and contract pages give a false reason or status for an uploaded contract bill",
+   "file": "templates/operations/invoice_detail.html",
+   "line": 50,
+   "outcome": "fixed",
+   "note": "page says it came from an uploaded bill"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "medium",
+   "title": "The backstop for changed payment details misses the most usual wording",
+   "file": "operations/bill_reader.py",
+   "line": 60,
+   "outcome": "fixed",
+   "note": "as SIR-103"
+  },
+  {
+   "id": "SIR-605",
+   "severity": "low",
+   "title": "The changed-details words also match inside other words and across lines",
+   "file": "operations/bill_reader.py",
+   "line": 57,
+   "outcome": "fixed",
+   "note": "word boundaries; tested"
+  },
+  {
+   "id": "SIR-606",
+   "severity": "medium",
+   "title": "same_address() treats different places as the same",
+   "file": "operations/bills.py",
+   "line": 179,
+   "outcome": "fixed",
+   "note": "as SIR-107"
+  },
+  {
+   "id": "SIR-607",
+   "severity": "low",
+   "title": "A blank or malformed vendor name or pay-to value raises no caution",
+   "file": "operations/bill_reader.py",
+   "line": 285,
+   "outcome": "fixed",
+   "note": "as SIR-101"
+  },
+  {
+   "id": "SIR-608",
+   "severity": "low",
+   "title": "The page offers to confirm a number that saving always refuses",
+   "file": "operations/bills.py",
+   "line": 843,
+   "outcome": "fixed",
+   "note": "the page names the earlier invoice and its state"
   }
  ]
 }

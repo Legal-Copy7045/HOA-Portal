@@ -52,14 +52,26 @@ _NAMED_NUMBER = re.compile(
     r"\b(?:acct|account|a/c|routing|aba|iban|ein|ssn|tin|tax id|card)\b\D{0,12}\d{4}", re.I
 )
 _AMOUNT = re.compile(r"(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d{1,9})(?:\.(\d{2}))?(?!\d|[.,]\d)")
-# Words of a changed payment on the file itself, squeezed: raised whatever the
-# model answered (a bill can carry words meant for the model).
+# Words of a changed payment on the file itself, raised whatever the model
+# answered (a bill can carry words meant for the model). Matched on lower-case
+# words with one space between them (``_words_only``).
+_PAY = r"(?:bank|banking|payment|remittance|remit to|ach|wire|mailing|billing)"
+_THING = r"(?:account|accounts|address|details|detail|information|info|instructions|number)"
+_CHANGED = r"(?:changed|updated|moved|switched|replaced)"
 _CHANGE_WORDS = re.compile(
-    r"(?:bank(?:ing)?|payment|remittance|remit(?:-?to)?|account|ach|wire)"
-    r"(?:account|address|details|information|info|instructions)*"
-    r"(?:has|have|were|was|is|are)?(?:recently|now)?(?:changed|updated|moved)"
-    r"|(?:new|updated|changed)(?:bank|remit|payment|ach|wire)"
-    r"(?:ing|tance)?(?:-?to)?(?:account|address|details|information|info|instructions)"
+    rf"\b(?:{_PAY}(?: {_THING})*|{_THING} {_THING})"
+    rf" (?:(?:has|have|had|was|were|is|are)(?: \w+)?(?: been)?(?: recently| now)?"
+    rf" (?:{_CHANGED}|new|different)|{_CHANGED})\b"
+    rf"|\b{_CHANGED}(?: to)?(?: a| our| the| my)?(?: new)? (?:banks?|banking|remittance|ach|wire)\b"
+    rf"|\b{_CHANGED}(?: our| the)?(?: \w+)? {_PAY} {_THING}\b"
+    rf"|\bnew (?:{_PAY} {_THING}|{_THING} {_THING})\b"
+    rf"|\b(?:our|a|to) new (?:bank|account|remit(?:tance)? address)\b"
+    rf"|\baccount has (?:been )?{_CHANGED}\b"
+)
+# Words that go with a place to pay, when the model says none is printed.
+_PLACE_WORDS = re.compile(
+    r"\b(?:remit (?:payment )?to|mail (?:payments?|checks?) to|send (?:payments?|checks?) to"
+    r"|payable to|p ?o box|remittance address)\b"
 )
 
 
@@ -183,6 +195,11 @@ def _scalar(raw: dict, key: str) -> tuple[str, bool]:
     return single_line(item["value"]), sure >= CONFIDENT
 
 
+def _answered(raw: dict, key: str) -> bool:
+    item = raw.get(key)
+    return isinstance(item, dict) and isinstance(item.get("value"), str)
+
+
 def parse_date(value: str) -> datetime.date | None:
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value, re.ASCII):
         return None
@@ -239,24 +256,32 @@ def _private(key: str, value: str) -> bool:
     return holds_private_number(value)
 
 
-def own_text(data: bytes, content_type: str) -> str:
-    """The file's own text, or "" for a scan, a photo, a file whose text
-    can't be read, or text without one amount in it (a scanner app's footer):
-    then there is nothing to compare the values with."""
+def own_text(data: bytes, content_type: str) -> tuple[str, bool]:
+    """(the file's own text, whether all of it could be read). A scan or a
+    photo has none; ("", False) is a file that would not open."""
     if content_type == "text/csv":
         # Cell by cell: a comma between two numbers is not a thousands comma.
         rows = csv.reader(io.StringIO(data.decode("utf-8", "replace")))
         try:
-            text = "\n".join(cell for row in rows for cell in row)
+            return "\n".join(cell for row in rows for cell in row), True
         except csv.Error:
-            return ""
-    elif content_type == "application/pdf":
+            return "", False
+    if content_type == "application/pdf":
         from operations.pdf_text import pdf_text
 
-        text = pdf_text(data)
-    else:
-        return ""
-    return text if re.search(r"\d\.\d{2}(?!\d)|\$\s?\d", text) else ""
+        return pdf_text(data)
+    return "", True
+
+
+def _words_only(text: str) -> str:
+    text = unicodedata.normalize("NFKC", text or "").casefold()
+    return " ".join(re.findall(r"[^\W_]+", text))
+
+
+def _printed(value: str, words: str) -> bool:
+    """Whether every word and number of the value is in the file's words."""
+    have = set(words.split())
+    return all(w in have for w in _words_only(value).split())
 
 
 def _squeeze(text: str) -> str:
@@ -272,19 +297,34 @@ def _amounts(text: str) -> set[int]:
     return out
 
 
-def clean(raw, *, text: str = "", model_name: str = "") -> BillRead:
-    """The values kept from the model's answer. ``text``: the file's own
-    text (``own_text``), when it has any."""
+def clean(raw, *, text: str = "", whole: bool = True, model_name: str = "") -> BillRead:
+    """The values kept from the model's answer. ``text`` and ``whole``: what
+    ``own_text`` gave. Text without one amount in it (a scanner app's footer)
+    is nothing to compare the values with, nor is text cut short."""
     out: dict = {}
     unclear: list[str] = []
     if not isinstance(raw, dict):
         return BillRead(model_name=model_name, unclear=("pay_to_address", "payment_change"))
+    words = _words_only(text)
+    if not whole or not re.search(r"\d\.\d{2}(?!\d)|\$\s?\d", text):
+        text = ""
     flat, printed = _squeeze(text), _amounts(text)
     for key, limit in TEXT_LIMITS.items():
         value, sure = _scalar(raw, key)
         if not value:
+            # Every bill has a sender; a missing or malformed answer about
+            # where to pay is never taken as "not printed".
+            silent = key == "pay_to_address" and _PLACE_WORDS.search(words)
+            asked = key.startswith("pay_to") and not _answered(raw, key)
+            if key == "vendor_name" or asked or silent:
+                unclear.append(key)
             continue
-        found = key != "invoice_number" or not text or _squeeze(value) in flat
+        if not text:
+            found = True
+        elif key == "invoice_number":
+            found = _squeeze(value) in flat
+        else:  # a name or address the file doesn't print was made up, or asked for
+            found = not key.startswith("pay_to") or _printed(value, words)
         if sure and found and not _private(key, value) and len(value) <= limit:
             out[key] = value
         else:
@@ -334,8 +374,10 @@ def clean(raw, *, text: str = "", model_name: str = "") -> BillRead:
         out[key] = answer in ("yes", "y", "true")
         if not out[key] and answer not in ("no", "n", "false"):
             unclear.append(key)
-    if _CHANGE_WORDS.search(flat):
+    if _CHANGE_WORDS.search(words):
         out["payment_change"] = True
+    elif not whole:
+        unclear.append("payment_change")  # its words could not all be looked at
     value, sure = _scalar(raw, "document_kind")
     if value.casefold() in KINDS and sure:
         out["document_kind"] = value.casefold()
@@ -381,4 +423,5 @@ def read(data: bytes, name: str) -> BillRead:
 
     content_type = content_type_of(data, name)
     raw = ai.read_bill(data, content_type)
-    return clean(raw, text=own_text(data, content_type), model_name=ai.current_model())
+    text, whole = own_text(data, content_type)
+    return clean(raw, text=text, whole=whole, model_name=ai.current_model())

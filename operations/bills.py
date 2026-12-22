@@ -31,6 +31,7 @@ import datetime
 import hashlib
 import logging
 import re
+import unicodedata
 from dataclasses import dataclass
 
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -82,6 +83,8 @@ APPROVER_WORDS = {
     "pay_to_unclear": "Who or where the bill asks to be paid could not be read clearly.",
     "address_unknown": "The vendor has no address on record to compare with the bill's.",
     "bank_details": "The bill prints bank or payment app details for the first time.",
+    "vendor_changed": "The vendor's name, address or email on record was changed recently.",
+    "unread": "The portal could not read this bill, so nothing on it was compared.",
     "duplicate": "This bill looked like one already entered.",
     "service_posted": "The portal may already have entered this service's cost.",
 }
@@ -111,8 +114,9 @@ _NOISE = frozenset(
 
 
 def _words(name: str) -> tuple[str, ...]:
-    name = re.sub(r"[.'\u2019]", "", (name or "").casefold())
-    return tuple(w for w in re.findall(r"[a-z0-9]+", name) if w not in _NOISE)
+    name = unicodedata.normalize("NFKC", name or "").casefold()
+    name = re.sub(r"[.'\u2019]", "", name)
+    return tuple(w for w in re.findall(r"[^\W_]+", name) if w not in _NOISE)
 
 
 def same_name(a: str, b: str) -> bool:
@@ -160,37 +164,30 @@ def match_vendor(name: str) -> tuple[Vendor | None, bool]:
 _SHORT = {
     "street": "st", "avenue": "ave", "road": "rd", "drive": "dr", "lane": "ln", "court": "ct",
     "boulevard": "blvd", "place": "pl", "highway": "hwy", "parkway": "pkwy", "circle": "cir",
-    "north": "n", "south": "s", "east": "e", "west": "w",
+    "north": "n", "south": "s", "east": "e", "west": "w", "suite": "unit", "ste": "unit",
+    "apartment": "unit", "apt": "unit", "pennsylvania": "pa",
 }  # fmt: skip
 
 
-def _address_key(text: str) -> tuple | None:
-    """(PO box or street, the first word of the street, every number in it):
-    None without a ZIP code at the end."""
-    text = re.sub(r"[.'\u2019]", "", (text or "").casefold())
+def _address_key(text: str) -> list[str]:
+    """Every word and number of an address, written one way. The country and
+    the last four digits of a ZIP code are left out."""
+    text = unicodedata.normalize("NFKC", text or "").casefold()
+    text = re.sub(r"[.'\u2019]", "", text)
     text = re.sub(r"(?<=\d{5})-\d{4}(?!\d)", "", text)
-    text, boxes = re.subn(r"\b(?:p\s?o|post office)\s*box\b|\bpob\b|\bbox\b", " ", text)
-    numbers = re.findall(r"\d+", text)
-    if len(numbers) < 2 or len(numbers[-1]) != 5:
-        return None
-    after = re.search(r"\d+[a-z]?[\s,]+(.*)", text, re.DOTALL)
-    words = [_SHORT.get(w, w) for w in re.findall(r"[a-z]+", after.group(1) if after else "")]
-    # A box needs no street; a street must be the same street.
-    street = "" if boxes else " ".join(words[:2])
-    return bool(boxes), street, tuple(numbers)
+    text = re.sub(r"\b(?:p\s?o|post office)\s*box\b|\bpob\b", "box", text)
+    text = re.sub(r"\bunited states(?: of america)?\b|\busa\b", " ", text).replace("#", " unit ")
+    return [_SHORT.get(w, w) for w in re.findall(r"[^\W_]+", text)]
 
 
 def same_address(a: str, b: str) -> bool:
-    """Whether two addresses are plainly the same place: both a PO box or
-    both a street, with the same street and all the same numbers (house, box,
-    unit and ZIP code). Written by whoever sent the bill, so anything left
-    over is a difference: a needless question costs a call, a missed one the
-    payment."""
-    x, y = _address_key(a), _address_key(b)
-    if x and y:
-        return x == y
-    plain = [re.sub(r"[^a-z0-9]", "", (t or "").casefold()) for t in (a, b)]
-    return bool(plain[0]) and plain[0] == plain[1]
+    """Whether two addresses are the same, word for word once usual short
+    forms are written out. A bill's address is written by whoever sent it,
+    so anything left over is a difference: a needless question costs a call,
+    a missed one the payment. An address the board has approved once is known
+    as that vendor writes it, so the question isn't asked again."""
+    x = _address_key(a)
+    return bool(x) and x == _address_key(b)
 
 
 def _approved_bills(vendor) -> list[dict]:
@@ -699,13 +696,19 @@ def _payment_warnings(bill: BillRead, vendor) -> list[Caution]:
                 "Vendor's record",
             )
         )
-    if bill.bank_details and not any(p.get("bank_details") for p in approved):
+    if bill.bank_details:
+        # Asked every time: the portal keeps no account number, so it can't
+        # see a swapped one. Only the first is also a warning to the board.
+        known_before = any(p.get("bank_details") for p in approved)
         out.append(
             Caution(
-                "bank_details",
+                "bank_compare" if known_before else "bank_details",
                 PAYMENT,
-                "The bill prints bank or payment app details, and no bill the board approved from "
-                f"{vendor.name} had any.",
+                "The bill prints bank or payment app details. The portal doesn't keep them: "
+                f"compare them with {vendor.name}'s last bill."
+                if known_before
+                else "The bill prints bank or payment app details, and no bill the board approved "
+                f"from {vendor.name} had any.",
             )
         )
     return out
@@ -755,9 +758,21 @@ def warnings(
 ) -> list[Caution]:
     """Everything the person must confirm before saving these values."""
     bill, att = bill_of(reading), attachment(reading)
-    out = _payment_warnings(bill, vendor) if vendor is not None else []
+    out: list[Caution] = []
     if vendor is not None:
+        out = _payment_warnings(bill, vendor) + _vendor_changed(vendor)
         out += _service_warning(bill, vendor)
+    if reading.state in (BillState.FAILED, BillState.NOT_SCANNED):
+        # Whoever wrote the file can make reading it fail. (AI switched off is
+        # the association's own choice, the same as typing an invoice in.)
+        out.append(
+            Caution(
+                "unread",
+                PAYMENT,
+                "The portal could not read this bill. Compare who and where it asks to be paid "
+                "with the vendor's record yourself.",
+            )
+        )
     for dup in possible_duplicates(
         vendor=vendor,
         vendor_name=bill.vendor_name,
@@ -783,6 +798,47 @@ def notes(reading: BillReading) -> list[str]:
             "paying that way."
         )
     return out
+
+
+def _vendor_changed(vendor) -> list[Caution]:
+    """The record the bill is compared with was itself changed lately: also
+    how a warning about a new address could be made to go away."""
+    from audit.models import AuditEvent
+    from community.rules import rule
+
+    since = timezone.now() - datetime.timedelta(days=rule("anomaly.payee_change_days"))
+    last = (
+        AuditEvent.objects.filter(
+            action__in=("vendor.saved", "vendor.onboarding_activated"),
+            target_type="operations.vendor",
+            target_id=str(vendor.pk),
+            metadata__payee_changed=True,
+            occurred_at__gte=since,
+        )
+        .order_by("-occurred_at")
+        .first()
+    )
+    if last is None:
+        return []
+    day = timezone.localtime(last.occurred_at)
+    return [
+        Caution(
+            "vendor_changed",
+            PAYMENT,
+            f"{vendor.name}'s name, address or email on record was changed on {day:%b} {day.day}, "
+            f"{day.year}. Check that the change came from the vendor.",
+            reverse("vendor_detail", args=[vendor.pk]),
+            "Vendor's record",
+        )
+    ]
+
+
+def same_number(vendor, number: str) -> Invoice | None:
+    """An invoice that already has this vendor's number, whatever became of
+    it: the number can't be used again."""
+    if vendor is None or not number:
+        return None
+    return Invoice.objects.filter(vendor=vendor, number=number.strip()).first()
 
 
 def token(found: list[Caution], group: str) -> str:

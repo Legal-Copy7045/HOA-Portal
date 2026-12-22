@@ -2,8 +2,10 @@
 
 A small hostile PDF can keep a parser busy for minutes or fill the memory.
 ``pdf_text`` runs this file as a separate Python with a processor, memory and
-time limit, so the page that asked waits a few seconds at most and only the
-text is lost. The child imports nothing of the portal.
+time limit, one at a time, so the page that asked waits a few seconds at most.
+It says whether the whole text was read: a file that stops the parser must
+never pass for one that simply has no text. The child imports nothing of the
+portal.
 """
 
 from __future__ import annotations
@@ -12,17 +14,22 @@ import io
 import logging
 import subprocess  # nosec B404 - one fixed command, no shell
 import sys
+import threading
 
 SECONDS = 6
-MEMORY = 512 * 1024 * 1024
+MEMORY = 256 * 1024 * 1024  # the web container has 768 MB for everything
 PAGES = 20
 MAX_TEXT = 200_000
+CUT_SHORT = 3  # the child's exit code when it stopped before the end
+_one = threading.Lock()
 
 
-def pdf_text(data: bytes) -> str:
-    """The file's own text (its first ``PAGES`` pages), or "" when it has
-    none, can't be read, or takes too long."""
+def pdf_text(data: bytes) -> tuple[str, bool]:
+    """(the file's own text, whether all of it was read). ("", True): a scan
+    or a photo, with no text in it."""
     log = logging.getLogger(__name__)
+    if not _one.acquire(timeout=SECONDS):
+        return "", False
     try:
         done = subprocess.run(  # noqa: S603  # nosec B603
             [sys.executable, "-I", __file__],
@@ -33,33 +40,42 @@ def pdf_text(data: bytes) -> str:
             check=False,
             env={},
         )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        log.warning("pdf text not read", extra={"exc_type": type(exc).__name__})
-        return ""
-    if done.returncode:
-        log.warning("pdf text not read", extra={"code": done.returncode})
-        return ""
-    return done.stdout.decode("utf-8", "replace")[:MAX_TEXT]
+        out, whole = done.stdout, done.returncode == 0
+    except subprocess.TimeoutExpired as exc:
+        out, whole = exc.output or b"", False
+    except OSError:
+        out, whole = b"", False
+    finally:
+        _one.release()
+    if not whole:
+        log.warning("pdf text not read to its end")
+    return out.decode("utf-8", "replace")[:MAX_TEXT], whole
 
 
-def _child() -> None:
+def _child() -> int:
     import resource
 
     resource.setrlimit(resource.RLIMIT_CPU, (SECONDS, SECONDS))
     resource.setrlimit(resource.RLIMIT_AS, (MEMORY, MEMORY))
     import pypdf
 
-    reader = pypdf.PdfReader(io.BytesIO(sys.stdin.buffer.read()))
-    if reader.is_encrypted and not reader.decrypt(""):
-        return
-    parts, size = [], 0
-    for i, page in enumerate(reader.pages):
-        if i >= PAGES or size >= MAX_TEXT:
-            break
-        parts.append(page.extract_text() or "")
-        size += len(parts[-1])
-    sys.stdout.buffer.write("\n".join(parts)[:MAX_TEXT].encode("utf-8", "replace"))
+    size = 0
+    try:
+        reader = pypdf.PdfReader(io.BytesIO(sys.stdin.buffer.read()))
+        if reader.is_encrypted and not reader.decrypt(""):
+            return CUT_SHORT
+        for i, page in enumerate(reader.pages):
+            if i >= PAGES or size >= MAX_TEXT:
+                return CUT_SHORT
+            text = page.extract_text() or ""
+            size += len(text)
+            # Page by page, so what was read before a failure is kept.
+            sys.stdout.buffer.write((text + "\n").encode("utf-8", "replace"))
+            sys.stdout.buffer.flush()
+    except Exception:  # whatever an odd file raises: not read to its end
+        return CUT_SHORT
+    return 0
 
 
 if __name__ == "__main__":
-    _child()
+    sys.exit(_child())

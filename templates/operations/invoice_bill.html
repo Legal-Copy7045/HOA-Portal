@@ -11,6 +11,7 @@
   {% if not file %}<div class="alert info" role="status" data-testid="bill-not-open">{% icon "info" %}<span>The bill can't be opened here until its malware scan passes. Use your own copy meanwhile.</span></div>{% endif %}
   {% if reading.message %}<div class="alert info" role="status" data-testid="bill-message">{% icon "info" %}<span>{{ reading.message }}</span></div>{% endif %}
   {% if vendor_missing %}<div class="alert warning" role="status" data-testid="bill-vendor-missing">{% icon "alert" %}<div>{% if bill.vendor_name %}<strong>{{ bill.vendor_name }}</strong> doesn't match one vendor on your list.{% else %}The vendor's name isn't clear on the bill.{% endif %} Choose the vendor below. If it is new, add it under <a href="{% url 'vendors' %}">Vendors</a> first; this bill waits for you on Invoices. The portal never adds a vendor from a bill.</div></div>{% endif %}
+  {% if taken %}<div class="alert warning" role="status" data-testid="bill-number-taken">{% icon "alert" %}<div>{{ taken.vendor.name }} already has an <a href="{% url 'invoice_detail' taken.pk %}">invoice {{ taken.number }}</a> ({{ taken.get_state_display|lower }}), and a number can be used once. If this is the same bill, set it aside. If it is a corrected one, change the number below, for example to {{ taken.number }}-corrected.</div></div>{% endif %}
   {% for n in notes %}<div class="alert info" role="status" data-testid="bill-note">{% icon "info" %}<span>{{ n }}</span></div>{% endfor %}
   <div class="split">
     <div>
