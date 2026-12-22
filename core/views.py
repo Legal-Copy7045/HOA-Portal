@@ -715,68 +715,92 @@ def system_status(request):
     return redirect("sysadmin_home")
 
 
-def status_context(request) -> dict:
+def status_context(request, only=None) -> dict:
     """Everything System status showed (D9: operations data only), for the
-    System administration dashboard and its area pages."""
-    executor = MigrationExecutor(connection)
-    pending = executor.migration_plan(executor.loader.graph.leaf_nodes())
-    with connection.cursor() as cursor:
-        cursor.execute(
-            "SELECT status, count(*) FROM procrastinate_jobs GROUP BY status ORDER BY status"
+    System administration dashboard and its area pages.
+
+    ``only``: the names an area page shows (``core.sysadmin.AREA_STATUS``):
+    only the parts that make them are gathered, so an area page doesn't run
+    every health check and status read for one card (catch-up #349). None
+    (the dashboard) gathers everything."""
+
+    def want(*names) -> bool:
+        return only is None or any(n in only for n in names)
+
+    out: dict = {}
+    if want("pending_migrations"):
+        executor = MigrationExecutor(connection)
+        pending = executor.migration_plan(executor.loader.graph.leaf_nodes())
+        out["pending_migrations"] = len(pending)
+    if want("jobs", "failed_jobs"):
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT status, count(*) FROM procrastinate_jobs GROUP BY status ORDER BY status"
+            )
+            out["jobs"] = cursor.fetchall()
+            # Which kinds of job failed (task names only: never their arguments,
+            # which can name people).
+            cursor.execute(
+                "SELECT task_name, count(*) FROM procrastinate_jobs WHERE status = 'failed' "
+                "GROUP BY task_name ORDER BY count(*) DESC, task_name LIMIT 5"
+            )
+            out["failed_jobs"] = [(name.rsplit(".", 1)[-1], n) for name, n in cursor.fetchall()]
+    if want("health", "do_first", "providers_failing"):
+        health = run_checks()
+        out["do_first"] = _do_first(health, request.user)
+        out["providers_failing"] = sum(
+            1 for r in health if r.key.startswith("provider_") and not r.ok
         )
-        jobs = cursor.fetchall()
-        # Which kinds of job failed (task names only: never their arguments,
-        # which can name people).
-        cursor.execute(
-            "SELECT task_name, count(*) FROM procrastinate_jobs WHERE status = 'failed' "
-            "GROUP BY task_name ORDER BY count(*) DESC, task_name LIMIT 5"
-        )
-        failed_jobs = [(name.rsplit(".", 1)[-1], n) for name, n in cursor.fetchall()]
-    health = run_checks()
-    return {
-        "do_first": _do_first(health, request.user),
-        "providers_failing": sum(1 for r in health if r.key.startswith("provider_") and not r.ok),
-        "version": settings.APP_RELEASE,
-        "nightly_hour_label": f"{settings.UPDATE_NIGHTLY_HOUR % 12 or 12}:00 "
-        f"{'am' if settings.UPDATE_NIGHTLY_HOUR < 12 else 'pm'}",
-        "build": settings.APP_VERSION,
-        "pending_migrations": len(pending),
-        "jobs": jobs,
-        "failed_jobs": failed_jobs,
-        "thin": policy.thinly_covered_actions(),
-        "security": _security_card(),
-        "email_redirect": bool(settings.EMAIL_REDIRECT_ALL_TO),
-        "mail_hold": _mail_hold_status(),
-        "health": health,
-        "clearable": health_clearable,
-        "update": _update_status(),
+        out["health"] = health
+    parts = {
+        "version": lambda: settings.APP_RELEASE,
+        "nightly_hour_label": lambda: (
+            f"{settings.UPDATE_NIGHTLY_HOUR % 12 or 12}:00 "
+            f"{'am' if settings.UPDATE_NIGHTLY_HOUR < 12 else 'pm'}"
+        ),
+        "build": lambda: settings.APP_VERSION,
+        "thin": policy.thinly_covered_actions,
+        "security": _security_card,
+        "email_redirect": lambda: bool(settings.EMAIL_REDIRECT_ALL_TO),
+        "mail_hold": _mail_hold_status,
+        "clearable": lambda: health_clearable,
+        "update": _update_status,
         # D198: a preview running or on offer (never on the production stage).
-        "release_preview": release_preview.summary(request.user),
+        "release_preview": lambda: release_preview.summary(request.user),
         # D-AUTOINSTALL: test systems only (None on the production stage).
-        "auto_install": auto_install.summary(request.user),
-        "can_run_task": policy.can(request.user, "system.run_task"),
-        "can_view_tasks": policy.can(request.user, "system.view_tasks"),
-        "last_restart": _last_restart(),
-        "scanner": settings.DOCUMENT_SCANNER,
-        **_scanner_context(),
-        "resources": health_resources(),
-        "require_clean_scan": settings.DOCUMENT_REQUIRE_CLEAN_SCAN,
-        "scan_stuck_minutes": SCAN_STUCK_MINUTES,
-        "scan_alert_minutes": SCAN_ALERT_MINUTES,
-        **_server_errors_context(),
-        **_monitoring_context(),
-        "key_changes": _key_changes(),
-        "providers": _providers(),
-        "incidents": _open_incidents(request.user),
-        "record_chain": _record_chain_card(),
-        **_browser_ops_context(request),
-        "environment": environment.summary(),
-        "test_copy": _test_copy_state(),
+        "auto_install": lambda: auto_install.summary(request.user),
+        "can_run_task": lambda: policy.can(request.user, "system.run_task"),
+        "can_view_tasks": lambda: policy.can(request.user, "system.view_tasks"),
+        "last_restart": _last_restart,
+        "scanner": lambda: settings.DOCUMENT_SCANNER,
+        "resources": health_resources,
+        "require_clean_scan": lambda: settings.DOCUMENT_REQUIRE_CLEAN_SCAN,
+        "scan_stuck_minutes": lambda: SCAN_STUCK_MINUTES,
+        "scan_alert_minutes": lambda: SCAN_ALERT_MINUTES,
+        "key_changes": _key_changes,
+        "providers": _providers,
+        "incidents": lambda: _open_incidents(request.user),
+        "record_chain": _record_chain_card,
+        "environment": environment.summary,
+        "test_copy": _test_copy_state,
         # The email usage counter's limits (0.87.0): a sysadmin sets them here.
-        "can_set_email_limits": policy.can(request.user, "email.usage_limits"),
-        "email_limit_rules": _email_limit_rules(),
-        "ai_usage": _ai_usage_card(),
+        "can_set_email_limits": lambda: policy.can(request.user, "email.usage_limits"),
+        "email_limit_rules": _email_limit_rules,
+        "ai_usage": _ai_usage_card,
     }
+    for name, make in parts.items():
+        if want(name):
+            out[name] = make()
+    # Parts that make several names at once.
+    if want("scanner_info", "scan", "signatures_ago", "scan_waiting"):
+        out.update(_scanner_context())
+    if want("server_errors", "server_errors_kinds", "site_tz"):
+        out.update(_server_errors_context())
+    if want("job_problems", "timeline", "growth", "email"):
+        out.update(_monitoring_context())
+    if want(*BROWSER_OPS_NAMES):
+        out.update(_browser_ops_context(request))
+    return out
 
 
 def _ai_usage_card() -> dict | None:
@@ -987,6 +1011,18 @@ def provider_checks_history(request):
             "site_tz": site_time.name(),
         },
     )
+
+
+BROWSER_OPS_NAMES = (
+    "channels",
+    "kit",
+    "ops_waiting",
+    "reboot",
+    "test_alert",
+    "agent_ok",
+    "livepatch",
+    "dr",
+)
 
 
 def _browser_ops_context(request) -> dict:

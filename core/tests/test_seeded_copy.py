@@ -125,6 +125,12 @@ def _counts() -> dict[str, int]:
             table = model._meta.db_table
             cursor.execute(f"SELECT count(*) FROM {connection.ops.quote_name(table)}")  # nosec B608
             out[table] = cursor.fetchone()[0]
+        # "Posted outside business hours" findings follow the wall clock the seed ran at
+        # (ledger.anomalies._off_hours), and the two seeds run minutes apart: a seed either
+        # side of the start of business hours finds a different number (#312). Every
+        # other finding still counts.
+        cursor.execute("SELECT count(*) FROM ledger_anomalyfinding WHERE rule <> 'off_hours'")
+        out["ledger_anomalyfinding"] = cursor.fetchone()[0]
     return out
 
 

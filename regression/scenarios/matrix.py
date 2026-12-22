@@ -6042,6 +6042,12 @@ DECISIONS["volunteer.run"] = D(
     "sole_owner or with no community pages); no login of their own is sent to sign in like "
     "anonymous",
     ("volunteer.run", "volunteer.view_all"),
+    equivalent=(
+        (
+            "grant:volunteer.run:sole_owner",
+            "Assigning also needs membership of the activity's committee (volunteering.runs) or a board seat, and the runner pages need volunteer.view_all: the owner is refused either way, and the sole_owner scenario asserts it (catch-up #309)",
+        ),
+    ),
 )
 # D-HELPER-INSIGHTS (owner 2026-12-18): Helper insights, the sysadmin's only.
 DECISIONS["sysadmin.helper_insights"] = D(

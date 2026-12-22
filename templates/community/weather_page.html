@@ -7,7 +7,7 @@
     <p class="subtitle">{% if reading %}{{ card.updated }} · {% endif %}<a href="{% url 'my_profile' %}#units" data-testid="weather-units-link">Change units</a></p></div></div>
 
   {% if not reading %}
-    <section class="card" data-testid="weather-none"><p>The weather isn't available right now. The portal tries again every {{ every }} minutes; old weather is never shown.</p></section>
+    <section class="card" data-testid="weather-none"><p>{% if set_up %}The weather isn't available right now. The portal tries again every {{ every }} minutes; old weather is never shown.{% else %}The weather isn't set up yet. It needs the community's location, which the board sets, and a weather key, which a system administrator adds.{% endif %}</p></section>
   {% else %}
     {% if alerts %}<div id="weather-alerts" data-testid="weather-alerts">{% endif %}
     {% for alert in alerts %}
@@ -27,8 +27,8 @@
     {% if minutes %}
     <section class="card" data-testid="weather-next-hour">
       <div class="card-head"><h2>Next hour</h2>{% if next_hour %}<span class="small muted">{{ next_hour }}</span>{% endif %}</div>
-      {% if minutes.dry %}<p class="muted">No rain or snow expected in the next hour.</p>{% else %}
-      <svg class="wp-min" viewBox="0 0 600 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><g class="wp-minbars">{% for b in minutes.bars %}<rect x="{{ b.x }}" y="{{ b.y }}" width="8" height="{{ b.h }}" rx="1.5"/>{% endfor %}</g></svg>
+      {% if minutes.dry %}<p class="muted">No rain or snow expected in the next {% if minutes.left >= 60 %}hour{% else %}{{ minutes.left }} minutes{% endif %}.</p>{% else %}
+      <svg class="wp-min" viewBox="0 0 600 60" preserveAspectRatio="none" aria-hidden="true" focusable="false">{% if minutes.left < 60 %}<rect class="wp-min-unknown" x="{{ minutes.w }}" y="0" width="{{ minutes.unknown_w }}" height="60"/>{% endif %}<g class="wp-minbars">{% for b in minutes.bars %}<rect x="{{ b.x }}" y="{{ b.y }}" width="8" height="{{ b.h }}" rx="1.5"/>{% endfor %}</g></svg>
       <div class="wp-axis actions-row small muted" aria-hidden="true"><span>Now</span><span>15 min</span><span>30 min</span><span>45 min</span><span>60 min</span></div>
       {% endif %}
     </section>

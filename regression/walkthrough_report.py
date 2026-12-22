@@ -127,11 +127,22 @@ def rel(path: str) -> str:
     return path
 
 
+def own_evidence(path: str) -> bool:
+    """This run's own evidence (its flow screenshots, never kept with an earlier crawl):
+    read from this run's folder first. Every other screenshot belongs to the crawl drawn,
+    so an earlier crawl's comes first even when a stopped run left one at the same path
+    (stand-in SIR-520)."""
+    return rel(path).startswith("walkthrough/flows/")
+
+
 class Thumbs:
     """Small JPEG data URIs of screenshots (top of the page), within a byte budget."""
 
-    def __init__(self, out: Path, enabled: bool, budget: int = THUMB_BUDGET):
+    def __init__(self, out: Path, enabled: bool, budget: int = THUMB_BUDGET, *, also=None):
+        # ``also``: an earlier walk's folder, read for what this run's folder lacks
+        # (catch-up #325: this run's flow screenshots stay this run's).
         self.out, self.budget, self.used, self.skipped = out, budget, 0, 0
+        self.roots = [out] + ([also] if also is not None and also != out else [])
         self.cache: dict[str, str] = {}
         try:
             from PIL import Image
@@ -145,8 +156,9 @@ class Thumbs:
             return ""
         if path in self.cache:
             return self.cache[path]
-        file = self.out / rel(path)
-        if not file.is_file():
+        roots = self.roots if own_evidence(path) else self.roots[::-1]
+        file = next((r / rel(path) for r in roots if (r / rel(path)).is_file()), None)
+        if file is None:
             return ""
         with self.Image.open(file) as img:
             img = img.convert("RGB")
@@ -241,18 +253,29 @@ def render(out: Path, *, tz: ZoneInfo, thumbs: bool = True, commit: str = "") ->
     failing = [r for r in results if r["status"] == "fail"]
     roles = inventory.get("roles", {})
     notes = {r.get("role"): r for r in findings.get("roles", [])}
-    images = Thumbs(crawl_out, thumbs)
+    images = Thumbs(out, thumbs, also=crawl_out)
     e = html.escape
     when = datetime.now(tz).strftime("%Y-%m-%d %H:%M %Z")
 
     def badge(state: str) -> str:
         return f'<span class="b {e(state.replace(" ", "-"))}">{e(state)}</span>'
 
-    # Screenshot links point into the earlier walk's folder when its crawl is drawn.
+    # Screenshot links point into the earlier walk's folder when its crawl is drawn, but only
+    # for that crawl's own files: this run's evidence (its flow screenshots) stays this
+    # run's (catch-up #325, CodeRabbit on 0.145).
     shots_at = "" if crawl_out == out else f"{crawl_out.name}/"
 
+    def href(path: str) -> str:
+        r = rel(path)
+        if not shots_at:
+            return r
+        here, earlier = (out / r).is_file(), (crawl_out / r).is_file()
+        if earlier and (not here or not own_evidence(path)):
+            return shots_at + r
+        return r
+
     def shot_link(path: str, label: str = "screenshot") -> str:
-        return f'<a href="{e(shots_at + rel(path))}">{e(label)}</a>' if path else ""
+        return f'<a href="{e(href(path))}">{e(label)}</a>' if path else ""
 
     # --- Roles: menu size desktop vs phone ---------------------------------------------
     fails_by_role = Counter(r["check"].split(" ", 1)[0].rstrip(":") for r in failing)
@@ -289,7 +312,7 @@ def render(out: Path, *, tz: ZoneInfo, thumbs: bool = True, commit: str = "") ->
             is_shot = ev.endswith(".png")
             uri = images.get(ev) if is_shot else ""
             img = (
-                f'<a href="{e(shots_at + rel(ev))}"><img class=thumb src="{uri}" alt="Screenshot: '
+                f'<a href="{e(href(ev))}"><img class=thumb src="{uri}" alt="Screenshot: '
                 f'{e(r["check"][:80])}" loading=lazy></a>'
                 if uri
                 else ""

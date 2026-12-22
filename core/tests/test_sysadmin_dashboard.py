@@ -253,3 +253,30 @@ def test_a_failing_check_opens_its_area():
     assert sysadmin.check_href({"anchor": "x", "href": "/finance/payments/#s"}) == (
         "/finance/payments/#s"
     )
+
+
+def test_system_administration_links_open_the_page_itself(client, admin, board):
+    """Links to System administration go straight to each person's page, never through the
+    old Server tasks address, which only redirects (nightly walk 2026-12-20: "/ops/tasks/
+    opens a page, not only a redirect" for the board, an officer and the sysadmin)."""
+    from pathlib import Path
+
+    assert sysadmin.home_url(admin) == reverse("sysadmin_home")
+    assert sysadmin.home_url(board) == sysadmin.url("history")
+    client.force_login(admin)
+    keys = client.get(reverse("keys_connections")).content.decode()
+    assert f'href="{reverse("sysadmin_home")}"' in keys
+    assert 'href="/ops/tasks/"' not in keys
+    client.force_login(board)
+    step = client.get(reverse("setup_step", args=["server"]))
+    assert step.status_code == 200
+    page = step.content.decode()
+    assert f'href="{sysadmin.url("history")}"' in page
+    assert 'href="/ops/tasks/"' not in page
+    templates = Path(__file__).resolve().parents[2] / "templates"
+    stale = [
+        str(p.relative_to(templates))
+        for p in templates.rglob("*.html")
+        if "{% url 'server_tasks' %}" in p.read_text(encoding="utf-8")
+    ]
+    assert not stale, f"link with {{% sysadmin_url %}} instead: {stale}"

@@ -488,20 +488,80 @@ def test_a_reminder_that_errors_is_not_marked_sent(w):
     assert svc.send_reminders(on=start) >= 1
 
 
+def _digest(user, mode="daily"):
+    from community.models import ContactProfile
+    from core.scoping import system_access
+
+    with system_access("test"):
+        ContactProfile.objects.update_or_create(
+            person=user.person, defaults={"board_email_mode": mode}
+        )
+
+
+def _held(user):
+    from comms.models import BoardDigestItem
+    from core.scoping import system_access
+
+    with system_access("test"):
+        return BoardDigestItem.objects.filter(user=user, area="Inspections").count()
+
+
 def test_a_retried_reminder_never_holds_a_second_digest_entry(w):
-    """Aikido PR 236: the digest hold is recorded once per reminder."""
+    """Aikido PR 236 and catch-up #265: the hold is recorded in the database with
+    the hold itself, so a retry (even after the cache is cleared) holds nothing twice."""
+    from unittest import mock
+
+    from django.core.cache import cache
+
+    start = datetime.date(2027, 3, 1) - datetime.timedelta(days=w["plan"].remind_days)
+    _digest(w["board"])
+    with (
+        mock.patch("comms.notify.mail_board", side_effect=RuntimeError("down")),
+        pytest.raises(RuntimeError),
+    ):
+        svc.send_reminders(on=start)
+    assert _held(w["board"]) == 1
+    cache.clear()  # an eviction between the runs
+    mail.outbox.clear()
+    assert svc.send_reminders(on=start) >= 1
+    assert _held(w["board"]) == 1
+    assert w["board"].email not in [a for m in mail.outbox for a in m.to]
+    cache.clear()
+    assert svc.send_reminders(on=start) == 0  # the day is marked done for good
+
+
+def test_a_failure_while_holding_holds_nothing(w):
+    """Catch-up #265: the hold and its mark are one transaction, so a worker that
+    stops between them leaves nothing held and the next run holds it once."""
     from unittest import mock
 
     start = datetime.date(2027, 3, 1) - datetime.timedelta(days=w["plan"].remind_days)
-    board = w["board"].person.email
+    _digest(w["board"])
     with (
-        mock.patch("comms.notify.hold_for_board_digest", return_value={board}) as hold,
-        mock.patch("comms.notify.mail_board", side_effect=[RuntimeError("down"), 1, 1, 1, 1]),
+        mock.patch.object(svc, "_mark_held", side_effect=RuntimeError("worker stopped")),
+        pytest.raises(RuntimeError),
     ):
-        with pytest.raises(RuntimeError):
-            svc.send_reminders(on=start)
         svc.send_reminders(on=start)
-    assert hold.call_count == 1
+    assert _held(w["board"]) == 0
+    svc.send_reminders(on=start)
+    assert _held(w["board"]) == 1
+
+
+def test_a_member_who_moves_off_the_digest_before_the_retry_is_mailed(w):
+    """Catch-up #265: a retry reads each member's delivery choice again."""
+    from unittest import mock
+
+    start = datetime.date(2027, 3, 1) - datetime.timedelta(days=w["plan"].remind_days)
+    _digest(w["board"])
+    with (
+        mock.patch("comms.notify.mail_board", side_effect=RuntimeError("down")),
+        pytest.raises(RuntimeError),
+    ):
+        svc.send_reminders(on=start)
+    _digest(w["board"], "now")
+    mail.outbox.clear()
+    assert svc.send_reminders(on=start) >= 1
+    assert w["board"].email in [a for m in mail.outbox for a in m.to]
 
 
 def test_the_package_summary_comes_from_the_filed_records(client, w):
@@ -740,3 +800,58 @@ def test_the_records_pdf_never_calls_a_cancelled_work_order_open(client, w):
     text = " ".join(" ".join((p.extract_text() or "") for p in reader.pages).split())
     assert f"WO-{wo.pk} open" not in text
     assert "Open" in text
+
+
+def _records_text(client, user, **extra) -> str:
+    from pypdf import PdfReader
+
+    client.force_login(user)
+    response = client.get(
+        reverse("inspection_records"),
+        {"make": "pdf", "start": "2027-01-01", "end": "2027-12-31", **extra},
+    )
+    reader = PdfReader(io.BytesIO(response.content))
+    return " ".join(" ".join((p.extract_text() or "") for p in reader.pages).split())
+
+
+def test_the_package_notes_a_schedule_change_in_the_period(client, w):
+    """Catch-up #267: rounds not done follow the schedule as it is now, so a
+    change of schedule during the period is named under the table."""
+    text = _records_text(client, w["board"])
+    assert "The schedule changed during" not in text
+    plan = w["plan"]
+    plan.remind_days = plan.remind_days + 1  # not the schedule: no note
+    plan.save()
+    assert "The schedule changed during" not in _records_text(client, w["board"])
+    plan.schedule = "months"
+    plan.every_months = 5
+    plan.save()
+    text = _records_text(client, w["board"])
+    assert "The schedule changed during or after this period (Feb 20" in text
+    assert "follow the schedule as it is now" in text
+
+
+def test_the_cost_section_says_it_follows_the_current_contract(client, w):
+    """Catch-up #266: the invoices come from the plan's current contract and places."""
+    text = _records_text(client, w["board"], costs="1")
+    assert "Costs in this period (approved invoices)" in text
+    assert "current contract and places" in text
+
+
+def test_a_schedule_change_after_the_period_is_noted_too(client, w):
+    """Stand-in SIR-505: the rows follow today's schedule, so a change made after
+    the period's end is named as well."""
+    from pypdf import PdfReader
+
+    plan = w["plan"]
+    plan.schedule = "months"
+    plan.every_months = 5
+    plan.save()
+    client.force_login(w["board"])
+    response = client.get(
+        reverse("inspection_records"),
+        {"make": "pdf", "start": "2026-01-01", "end": "2026-12-31"},
+    )
+    reader = PdfReader(io.BytesIO(response.content))
+    text = " ".join(" ".join((p.extract_text() or "") for p in reader.pages).split())
+    assert "The schedule changed during or after this period (Feb 20, 2027)" in text

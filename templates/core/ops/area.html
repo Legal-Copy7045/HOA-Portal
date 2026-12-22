@@ -12,7 +12,7 @@
   {% if agent_warning and area.kinds %}{% include "core/partials/agent_down.html" %}{% endif %}
   {% if area.slug == "backups" %}{% include "core/ops/_tasks_do_first.html" with do_first=task_do_first %}{% endif %}
   {% if area.slug == "health" and can_status %}{% include "core/ops/_status_do_first.html" %}{% endif %}
-  {% if area.slug == "access" and can_status and thin %}<div class="alert warning">{% icon "alert" %}<span>Actions fewer than two people with MFA can perform: {% for a, n in thin.items %}{{ a|humanize_action }} ({{ n }}){% if not forloop.last %}, {% endif %}{% endfor %}</span></div>{% endif %}
+  {% if area.slug == "access" and can_status %}{% include "core/ops/_thin_alert.html" %}{% endif %}
   {% if waiting and area.kinds %}<section class="card" id="waiting"><h2>Waiting for a decision</h2>{% include "core/partials/task_rows.html" with rows=waiting link=True %}</section>{% endif %}
   {% if current_here %}<section class="card" id="current-task"><h2>Running now</h2><p><strong>{{ current_here.label }}</strong> · {% status current_here.task.state current_here.task.get_state_display %} · asked {{ current_here.task.requested_at|timesince }} ago.</p><p class="small muted">Refresh the page to see the result. Another task can start once this one has finished.</p></section>{% endif %}
 

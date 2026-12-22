@@ -1,0 +1,91 @@
+{
+ "branch": "part4-local",
+ "reviewed_commit": "d6aef38b04aa7b92374bc13c11c72f7f5c23566d",
+ "reviewed_at": "2026-12-22 05:43 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "take() lets a volunteer take an open turn already marked done, and the new done rule then locks them on it",
+   "file": "operations/volunteering.py",
+   "line": 746,
+   "outcome": "fixed",
+   "note": "fixed (tests where behavior changed)"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "The photo cleanup in mark_done also runs after a successful commit, deleting the files of a kept record",
+   "file": "operations/volunteering.py",
+   "line": 1264,
+   "outcome": "fixed",
+   "note": "fixed (tests where behavior changed)"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "mark_done can delete photos of a turn whose record was already committed; a failure inside attach() still leaves a file",
+   "file": "operations/volunteering.py",
+   "line": 1264,
+   "outcome": "fixed",
+   "note": "fixed (tests where behavior changed)"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "The 24-row allowance on the autumn clock change accepts only rows that miss the start of the day, not the end",
+   "file": "operations/rain_watch.py",
+   "line": 85,
+   "outcome": "catch-up",
+   "note": "Unverified: needs the service's real answer on a clock-change day",
+   "issue": "#411"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The 'not set up' message tells people the board adds the weather key; only a sysadmin can",
+   "file": "templates/community/weather_page.html",
+   "line": 10,
+   "outcome": "fixed",
+   "note": "fixed (tests where behavior changed)"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A closed activity still shows 'Take this turn' and 'Ask to swap', which the service refuses",
+   "file": "operations/volunteering_views.py",
+   "line": 329,
+   "outcome": "fixed",
+   "note": "fixed (tests where behavior changed)"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A confirmed budget meeting that is still a regular line shows the rule's day, while its note and the publications use the meeting's day",
+   "file": "governance/opcal.py",
+   "line": 350,
+   "outcome": "fixed",
+   "note": "fixed (tests where behavior changed)"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "info",
+   "title": "Homes with letters are read before homes still being tried, so letters finishing in between are missed by both",
+   "file": "governance/window.py",
+   "line": 317,
+   "outcome": "fixed",
+   "note": "fixed (tests where behavior changed)"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "info",
+   "title": "The catalogue map's description of catch_up_20261221.yaml is a copy of the previous batch's",
+   "file": "regression/scenarios/catalogue_map.yaml",
+   "line": 26,
+   "outcome": "fixed",
+   "note": "fixed (tests where behavior changed)"
+  }
+ ]
+}

@@ -69,6 +69,13 @@ def record(
     return send
 
 
+class NotYet(Exception):
+    """Raised by a handler whose send must wait for another one still being tried (a
+    voting extension for a home whose opening notice or letters are not settled yet). The
+    attempt is not counted: the sweep tries again, until that other send is done or given
+    up, within ``KEEP_TRYING`` (catch-up #325)."""
+
+
 def _handler(kind: str):
     module, name = HANDLERS[kind].rsplit(".", 1)
     return getattr(import_module(module), name)
@@ -106,6 +113,8 @@ def _run_inside(send_id: int) -> bool:
             _handler(send.kind)(send)
             AfterCommitSendAttempt.objects.create(send=send, done=True)
         return True
+    except NotYet:
+        return False
     except Exception:
         logger.exception("comms.after_commit_send_attempt_failed")
     try:
@@ -177,6 +186,8 @@ def _run_outside(send_id: int) -> bool:
         try:
             _handler(send.kind)(send)
             done = True
+        except NotYet:
+            return False  # waiting, not failing: no attempt is counted
         except Exception:
             logger.exception("comms.after_commit_send_attempt_failed")
             done = False

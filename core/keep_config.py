@@ -243,7 +243,7 @@ _RESET = {
         VolunteerActivity VolunteerTurn VolunteerTurnChange VolunteerSwap VolunteerDone
         VolunteerBackup VolunteerTermsAcceptance VolunteerNotice
         InspectionPlan Inspection InspectionRecord InspectionNote InspectionPhoto Finding
-        RainReading
+        RainReading InspectionReminderMark
     """,
     "documents": """
         Folder Document DocumentVersion VersionScan Attachment AttachmentScan SignatureEnvelope

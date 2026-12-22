@@ -487,6 +487,30 @@ def test_side_by_side_buttons_keep_a_gap():
     assert not found["apart"], found
 
 
+def test_a_button_beside_taller_text_is_not_a_wrapped_row():
+    """The Finish setting up row (nightly walk 2026-12-22, a view-only home): its text holds the
+    Not now links and runs to several lines, and the button beside it sits centred, so their tops
+    differ. They are side by side, not a row that wrapped."""
+    found = _run(
+        [
+            {
+                "name": "text-beside-button",
+                "width": 1280,
+                "body": '<ul class="hub-steps"><li class="hub-step"><div class="grow step-text">'
+                '<strong class="step-title">Finish setting up · 7 left</strong>'
+                '<span class="step-detail">'
+                + "Add a phone number, choose how notices reach you and check your household. "
+                * 6
+                + '<span class="step-links"><button type="button" class="link">Not now</button> · '
+                '<button type="button" class="link">Don\'t show again</button></span></span></div>'
+                '<a class="btn small step-action" href="#c">Continue</a></li></ul>',
+                "style": "",
+            }
+        ]
+    )["text-beside-button"]
+    assert not found["ragged"], found
+
+
 def test_send_buttons_join_a_decide_row():
     """Send by email / Send by paper mail inside a decide row join the row, and a row that
     wraps starts its second line at the left edge (0.110 walk: the ARC neighbor buttons)."""
@@ -513,3 +537,38 @@ def test_send_buttons_join_a_decide_row():
     for case in cases:
         assert not found[case["name"]]["ragged"], (case["width"], found[case["name"]])
         assert not found[case["name"]]["apart"], (case["width"], found[case["name"]])
+
+
+def test_headings_nobody_sees_are_never_overdrawn():
+    """A drawing beside a screen-reader-only heading (the stage track's "Progress", Help's
+    "Start here") or beside a heading inside a folded section (the setup law notes, "Remove an
+    owner") covers nothing a reader sees (nightly walk 2026-12-20: 59 false findings). A
+    heading in the folded section's own summary still counts."""
+    art = '<svg width="320" height="80" viewBox="0 0 320 80"><rect width="320" height="80"/></svg>'
+    cases = [
+        {
+            "name": "sr-only",
+            "width": 1280,
+            "body": f'<section><h2 class="sr-only">Progress</h2>{art}<p>Asked</p></section>',
+            "style": "",
+        },
+        {
+            "name": "folded",
+            "width": 390,
+            "body": "<details><summary>Ask to change the owners</summary><h3>Remove an owner</h3>"
+            f"<p>Attach the deed.</p></details>{art}",
+            "style": "",
+        },
+        {
+            "name": "summary-heading",
+            "width": 1280,
+            "body": '<details><summary><h2 style="margin:0">What the law says</h2></summary>'
+            "<p>Notes</p></details>"
+            '<div style="margin-top:-30px">' + art + "</div>",
+            "style": "",
+        },
+    ]
+    found = _run(cases)
+    assert not found["sr-only"]["overdraw"], found["sr-only"]
+    assert not found["folded"]["overdraw"], found["folded"]
+    assert found["summary-heading"]["overdraw"], found["summary-heading"]
