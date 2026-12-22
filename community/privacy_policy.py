@@ -25,6 +25,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from core import policy
+from core.locks import lock
 
 TOPIC = "privacy_policy"
 PERMISSION = "help.edit"
@@ -37,6 +38,10 @@ STANDARD = (Path(__file__).parent / "privacy_policy_standard.txt").read_text(enc
 
 class PolicyError(ValueError):
     """A message for the person editing the policy."""
+
+
+class NewerVersion(PolicyError):
+    """Someone published while this one was being written."""
 
 
 def _saved():
@@ -56,7 +61,9 @@ def updated_on() -> datetime.date:
     row = _saved()
     if row is None:
         return STANDARD_DATE
-    return max(timezone.localdate(row.saved_at), STANDARD_DATE)
+    saved = timezone.localdate(row.saved_at)
+    # Back to the standard wording: the later of that day and its own.
+    return saved if row.body else max(saved, STANDARD_DATE)
 
 
 def html() -> str:
@@ -71,9 +78,16 @@ def history(limit: int = 20) -> list:
     return helpdocs.text_history(TOPIC, limit)
 
 
-def save(text: str, *, actor, request=None):
+def version() -> str:
+    """The version shown today, for the edit form ("0" before the first)."""
+    row = _saved()
+    return str(row.pk if row is not None else 0)
+
+
+def save(text: str, *, actor, request=None, based_on: str | None = None):
     """Publish a new version of the wording at once (append-only); empty goes
-    back to the standard wording."""
+    back to the standard wording. ``based_on``: the version the editor saw; a
+    newer one is never replaced unseen."""
     from audit.services import record_event
     from community.models import HelpText
 
@@ -83,14 +97,22 @@ def save(text: str, *, actor, request=None):
         raise PolicyError(f"Please keep it under {MAX_TEXT:,} characters.")
     if text == STANDARD.strip():
         text = ""
-    row = _saved()
-    if text == (row.body if row is not None else ""):
-        raise PolicyError("Nothing changed.")
     with transaction.atomic():
-        row = HelpText.objects.create(topic=TOPIC, body=text, saved_by=actor)
+        lock(HelpText, TOPIC)
+        row = _saved()
+        if based_on is not None and based_on != version():
+            raise NewerVersion(
+                "Someone else published a newer version while you were writing. It is the first "
+                "one under Earlier versions. Add what you need from it, then publish again."
+            )
+        if text == (row.body if row is not None else ""):
+            raise PolicyError("Nothing changed.")
+        row = HelpText.objects.create(
+            topic=TOPIC, body=text, saved_by=None if actor is policy.SYSTEM else actor
+        )
         record_event(
             "privacy.policy_saved",
-            actor=actor,
+            actor=None if actor is policy.SYSTEM else actor,
             request=request,
             target=row,
             metadata={"standard": not text},
@@ -101,61 +123,86 @@ def save(text: str, *, actor, request=None):
 # --- What is in use today: read from the settings, never edited ------------------------
 
 
+def _bank_feed_on() -> bool:
+    from core import features
+    from ledger.bankfeeds import connections
+
+    return features.enabled("bank_feeds") and any(
+        connections.configured(conn) for conn in connections.live()
+    )
+
+
 def services() -> list[tuple[str, str]]:
-    """(name, what it receives) for each outside service switched on today. Microsoft Clarity's
-    entry, which carries links, is in the template."""
+    """(name, what it receives) for each outside service that receives personal
+    details and is switched on today. Microsoft Clarity's entry, which carries
+    links, is in the template."""
+    from accounts import phone_signin
     from comms import inbox_reader, print_mail, push, sms
     from community import assistant
-    from core import credentials, features
+    from core import credentials, features, file_store, offsite
     from payments.services import online_payments_enabled
 
-    rows = [
+    phone_codes = phone_signin.feature_on() and phone_signin.provider().available
+    helper = (
+        " It also helps answer questions typed to the help assistant, after names, addresses and "
+        "numbers we recognize are taken out."
+        if features.enabled(assistant.FEATURE)
+        else ""
+    )
+    rows = (
         (
+            True,
             "Hosting, network security and email",
             "The companies that carry this website's traffic and deliver the portal's email.",
-        )
-    ]
-    if online_payments_enabled():
-        rows.append(
-            (
-                "Online payments",
-                "Your home, the amount and what you enter to pay; your name and email too if you "
-                "save a way to pay.",
-            )
-        )
-    if sms.available() and sms.can_send():
-        rows.append(("Text messages", "Your cell number and the text, if you turned texts on."))
-    if features.enabled("phone_signin"):
-        rows.append(("Sign-in codes by phone", "Your cell number, only if you chose this."))
-    if print_mail.active():
-        rows.append(("Printing and mailing", "The name, address and letter being mailed."))
-    if push.configured():
-        rows.append(
-            (
-                "Phone and browser notifications",
-                "A short encrypted message through your phone or browser maker, only if you "
-                "turned them on.",
-            )
-        )
-    if inbox_reader.active():
-        rows.append(("The association's mailbox", "Emails you send to the association."))
-    if credentials.is_set("SIMPLEFIN_ACCESS_URL"):
-        rows.append(("Bank records", "Reads the association's own bank transactions."))
-    if credentials.is_set("GEMINI_API_KEY"):
-        rows.append(
-            (
-                "Google Gemini (AI)",
-                "Reads some scanned documents, forms and bank statements for the board; a person "
-                "checks what it reads."
-                + (
-                    " It also helps answer questions typed to the help assistant, after names, "
-                    "addresses and numbers we recognize are taken out."
-                    if features.enabled(assistant.FEATURE)
-                    else ""
-                ),
-            )
-        )
-    return rows
+        ),
+        (
+            online_payments_enabled(),
+            "Online payments",
+            "Your home, the amount and what you enter on its page, such as your name, email and "
+            "card or bank details.",
+        ),
+        (
+            sms.available() and sms.can_send(),
+            "Text messages",
+            "Your cell number and the text: the texts you turned on, and a safety text if a phone "
+            "number on your record is changed.",
+        ),
+        (phone_codes, "Sign-in codes by phone", "Your cell number, if you chose this."),
+        (
+            print_mail.active(),
+            "Printing and mailing",
+            "The name, address and letter being mailed.",
+        ),
+        (
+            push.available(),
+            "Phone and browser notifications",
+            "A short encrypted message through your phone or browser maker, if you turned them on.",
+        ),
+        (
+            inbox_reader.active(),
+            "The association's mailbox",
+            "Emails you send to the association.",
+        ),
+        (
+            _bank_feed_on(),
+            "Bank records",
+            "Sends us the association's own bank transactions, which can name who paid.",
+        ),
+        (
+            credentials.is_set("GEMINI_API_KEY"),
+            "Google Gemini (AI)",
+            "Reads some scanned documents, signed forms (with their names, homes and signatures) "
+            "and bank statements, and helps the board word motions and letters. People check what "
+            "matters most." + helper,
+        ),
+        (file_store.on_r2(), "File storage", "Documents and photos kept in the portal."),
+        (
+            offsite.configured(),
+            "Backups",
+            "Encrypted copies of the portal's records and files.",
+        ),
+    )
+    return [(name, receives) for on, name, receives in rows if on]
 
 
 def edit_context(text: str | None = None, error: str = "") -> dict:
@@ -164,6 +211,7 @@ def edit_context(text: str | None = None, error: str = "") -> dict:
         "edit_error": error,
         "max_text": MAX_TEXT,
         "history": history(),
+        "version": version(),
     }
 
 
@@ -178,7 +226,7 @@ def periods() -> list[tuple[str, str]]:
     rows = [
         (
             "Contact details after you leave",
-            f"Phone, mailing address and directory choices are cleared after {after:,} days."
+            f"Phone, mailing address, photo and directory choices are cleared after {after:,} days."
             if after
             else "Kept with the association's records.",
         ),
@@ -192,10 +240,11 @@ def periods() -> list[tuple[str, str]]:
         ),
     ]
     if features.enabled(assistant.FEATURE):
+        days = int(rule("assistant.keep_days") or 0)
         rows.append(
             (
                 "Questions to the help assistant",
-                f"{int(rule('assistant.keep_days') or 0):,} days, without your name.",
+                f"{days:,} days, without your name." if days else "Not kept.",
             )
         )
     return rows

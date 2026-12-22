@@ -1,10 +1,10 @@
 This policy says what the association's portal keeps about you, why, who else handles it, and what you can do about it. It covers homeowners, household members, tenants, vendors and anyone who opens this website.
 
 ## The short version
-- We use your information to run the association. **We never sell it, and we never share it for advertising.**
+- We use your information to run the association. **We never sell it, and we never use it for advertising.**
 - We never store full card or bank account numbers.
 - You choose what your neighbors see and which texts you get.
-- You can download what the portal holds about you at any time.
+- You can download your main details at any time, and ask us what else we hold.
 
 ## What we collect
 - **About you and your home**: your name, home address, mailing address, email, phone numbers, household members and tenants you tell us about, and when you owned the home.
@@ -27,20 +27,22 @@ We get this from you, from the association's own records and from people who wri
 - **You** see your own home's records.
 - **Board members, committee members and any manager** see what their work needs. The portal records important actions.
 - **Your neighbors**, after signing in, see your name and home in the neighbor directory unless you take yourself out. Your email, phone and photo show only if you choose. Tenants and household members are not listed unless they choose to be.
-- **Companies that work for us** handle only what their job needs: hosting and network security, email, texts, printing and mailing, online payments, bank records and backups. The list at the end of this page shows which are in use.
+- **Neighbors asked about a project** see that request and its plans.
+- **Anyone with a signed document or its code** can check on this website who signed it and when.
+- **Companies that work for us** handle only what their job needs: hosting and network security, email, texts, printing and mailing, online payments, bank records, file storage and backups. The list at the end of this page shows which are in use.
 - **The association's lawyer, accountant, insurer or collection help**, when their work needs it.
 - **Others, when the law requires it**: a court order, for example, or an owner's legal right to look at the association's records.
 
 ## Payments
-Online payments are made on our payment company's own secure page. Your card or bank details go to that company, never to the portal. We receive only what we need to record the payment, such as the amount, the date and whether it went through.
+Online payments are made on our payment company's own secure page. Your card or bank details go to that company, never to the portal. We receive only what we need to record the payment, such as the amount, the date and whether it went through. If you save a way to pay, we also keep the bank or card name and its last four digits.
 
 ## Cookies
-We use only the cookies the portal needs: to keep you signed in, to remember a device you trust, and to protect forms. There are no advertising cookies. If the list at the end shows a page recording service, that service sets its own cookies after you sign in.
+We use only the cookies the portal needs: to keep you signed in, to remember a device you trust, to remember a choice such as "Not now", and to protect forms. We set no advertising cookies. If the list at the end shows a service that records how pages are used, that service sets its own cookies after you sign in.
 
 ## How long we keep it
 - **Permanent records**: the association's financial records, decisions, votes and security log are not edited or deleted. Mistakes are fixed with a new entry.
-- **Your contact details**: kept while you own or live in a home here. Some are cleared after you leave, as the list at the end shows. A protected history of earlier changes stays with the association's records.
-- **Documents**: kept for the periods the board sets. Nothing is removed until two board members agree.
+- **Your contact details**: kept while you own or live in a home here. The list at the end shows what happens to them after you leave. A protected history of earlier changes stays with the association's records.
+- **Documents**: kept for the periods the board sets. Before any is removed, the board members are told and can stop it.
 - **Backups**: encrypted copies are kept for a limited time, then replaced.
 
 ## How we protect it
@@ -51,7 +53,9 @@ On My profile, after you sign in, you can:
 - Correct your phone, mailing address and photo.
 - Choose email or paper, and turn each type of text on or off.
 - Choose what the neighbor directory shows.
-- Download your data.
+- Download your main details.
+
+If you have sold your home, ask the board to change these for you.
 
 You can also ask us to correct something, or to delete something we don't have to keep. Some records must stay even if you ask, such as payments, votes and decisions. More about texts is in our [texting terms](/texting/).
 

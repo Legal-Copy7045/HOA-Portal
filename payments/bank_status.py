@@ -146,6 +146,20 @@ def _to(checkout: PendingCheckout) -> list[str]:
     return sorted(recipients(checkout.lot_id))
 
 
+def _text(checkout: PendingCheckout, about: str, *, key: str) -> None:
+    """The same news as a text, to whoever chose payment messages: the payer,
+    or for a pay-code payment the home's owners while the account is theirs."""
+    from comms import texts
+    from ledger.accounts import current_account_id
+
+    user_ids = set()
+    if checkout.user_id is not None:
+        user_ids = {checkout.user_id}
+    elif checkout.pay_code_id and checkout.account_id == current_account_id(checkout.lot_id):
+        user_ids = texts.owner_logins(checkout.lot_id)
+    texts.payment_event(about, user_ids=user_ids, key=key)
+
+
 @internal("bank payment emails")
 def email_failed(checkout: PendingCheckout) -> bool:
     """The bank payment did not go through (before it cleared): nothing was
@@ -155,13 +169,12 @@ def email_failed(checkout: PendingCheckout) -> bool:
         return False
     if AutopayAttempt.objects.filter(checkout_id=checkout.pk).exists():
         return False  # automatic payments email their payers themselves
+    _text(checkout, "bank_failed", key=f"checkout:{checkout.pk}:failed")
     to = _to(checkout)
     if not to:
         return False
-    from comms import texts
     from comms.notify import send_now
 
-    texts.payment_event("bank_failed", user_ids=[user.pk], key=f"checkout:{checkout.pk}:failed")
     lot = checkout.lot
     if _by_code(checkout):
         # Sent to the home's owners, who may not be the one who paid (stand-in SIR-530).
@@ -257,13 +270,12 @@ def email_returned(payment, *, reversed_: bool) -> bool:
     checkout = payment.checkout
     if AutopayAttempt.objects.filter(checkout_id=checkout.pk).exists():
         return False  # autopay._returned_payments tells its payers
+    _text(checkout, "bank_returned", key=f"payment:{payment.pk}:returned")
     to = _to(checkout)
     if not to:
         return False
-    from comms import texts
     from comms.notify import send_now
 
-    texts.payment_event("bank_returned", user_ids=[user.pk], key=f"payment:{payment.pk}:returned")
     lot = payment.lot
     if _by_code(checkout):
         what = (

@@ -1588,7 +1588,7 @@ REGISTRY: dict[str, RuleSpec] = {
             DAYS,
             "730",
             "Privacy",
-            "Former owners and contacts: phone, mailing address, extra contact methods and "
+            "Former owners and contacts: phone, mailing address, photo, extra contact methods and "
             "directory choices are cleared; names and records are kept. 0 means never.",
         ),
         # D58: self-service account recovery. Board security policy; the

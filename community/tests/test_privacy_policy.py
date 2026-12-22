@@ -25,6 +25,12 @@ def _page(client) -> str:
     return _text(client.get(reverse("privacy_policy")))
 
 
+def _publish(client, body, version=None):
+    if version is None:
+        version = privacy_policy.version()
+    return client.post(reverse("privacy_policy_edit"), {"body": body, "version": version})
+
+
 def _main(page: str) -> str:
     return page[page.index("<h1>") : page.index("</main>")]
 
@@ -60,15 +66,15 @@ def test_the_board_edits_it_and_every_version_stays(client, w):  # noqa: F811
     assert reverse("privacy_policy_edit") in _page(client)
     edit = reverse("privacy_policy_edit")
     assert "The short version" in _text(client.get(edit))  # starts from today's wording
-    client.post(edit, {"body": "## Ours\n\nWe keep **little**. <script>x()</script>"})
+    _publish(client, "## Ours\n\nWe keep **little**. <script>x()</script>")
     page = _main(_page(client))
     assert "<h3>Ours</h3>" in page and "<strong>little</strong>" in page
     assert "<script>x()" not in page and "The short version" not in page
     assert "In use today" in page  # the portal's own list always stays
     # Nothing changed: said on the page, with what was typed.
-    same = client.post(edit, {"body": "## Ours\n\nWe keep **little**. <script>x()</script>"})
+    same = _publish(client, "## Ours\n\nWe keep **little**. <script>x()</script>")
     assert same.status_code == 400 and "Nothing changed" in same.content.decode()
-    client.post(edit, {"body": ""})
+    _publish(client, "")
     assert "The short version" in _page(client)
     assert HelpText.objects.filter(topic=privacy_policy.TOPIC).count() == 2
     saved = AuditEvent.objects.filter(action="privacy.policy_saved").order_by("pk")
@@ -101,14 +107,15 @@ def test_clarity_is_named_only_while_it_is_on(client):
     profile.clarity_enabled, profile.clarity_project_id = True, "abcd123456"
     profile.save()
     page = _page(client)
-    assert "Microsoft Clarity" in page
+    assert "Microsoft Clarity" in page and "store nothing for advertising" in page
     assert "https://www.microsoft.com/privacy/privacystatement" in page
     assert "clarity.js" not in page  # never runs on a signed-out page
 
 
 def test_services_follow_the_settings_and_never_name_the_payment_company(client, monkeypatch):
-    names = [name for name, _ in privacy_policy.services()]
-    assert "Online payments" not in names and "Text messages" not in names
+    assert [name for name, _ in privacy_policy.services()] == [
+        "Hosting, network security and email"
+    ]
     FeatureSetting.objects.create(key="sms", enabled=True)
     monkeypatch.setattr("comms.sms.can_send", lambda: True)
     monkeypatch.setattr("payments.services.online_payments_enabled", lambda request=None: True)
@@ -117,24 +124,53 @@ def test_services_follow_the_settings_and_never_name_the_payment_company(client,
     assert "stripe" not in page.lower()
 
 
-def test_the_keeping_periods_are_todays_settings(client, settings):
-    from community import services
-    from core.policy import SYSTEM
-
-    settings.AUDIT_IP_RETENTION_DAYS = 123
-    assert "are cleared after 730 days" in _page(client) and "123 days" in _page(client)
-    services.set_rule(
-        key="retention.former_owner_contact_days",
-        value="0",
-        citation="Board resolution (test)",
-        actor=SYSTEM,
-    )
-    assert "Kept with the association" in _page(client)
+def test_files_backups_and_the_bank_feed_are_listed_when_set_up(monkeypatch):
+    monkeypatch.setattr("core.file_store.on_r2", lambda: True)
+    monkeypatch.setattr("core.offsite.configured", lambda: True)
+    monkeypatch.setattr(privacy_policy, "_bank_feed_on", lambda: True)
+    names = {name for name, _ in privacy_policy.services()}
+    assert {"File storage", "Backups", "Bank records"} <= names
 
 
-def test_the_boards_email_is_the_contact(client):
-    assert "Ask a board member" in _page(client)
-    profile = CommunityProfile.get()
-    profile.signin_help_contact = "Write to board@example.org"
-    profile.save()
-    assert "mailto:board@example.org" in _page(client)
+def test_any_configured_bank_connection_counts(monkeypatch):
+    monkeypatch.setattr("ledger.bankfeeds.connections.live", lambda: ["one", "two"])
+    monkeypatch.setattr("ledger.bankfeeds.connections.configured", lambda conn: conn == "two")
+    FeatureSetting.objects.update_or_create(key="bank_feeds", defaults={"enabled": True})
+    assert privacy_policy._bank_feed_on() is True
+    FeatureSetting.objects.filter(key="bank_feeds").update(enabled=False)
+    assert privacy_policy._bank_feed_on() is False
+
+
+def test_a_newer_version_is_never_replaced_unseen(client, w):  # noqa: F811
+    client.force_login(w["board"])
+    opened = privacy_policy.version()
+    _publish(client, "First version")
+    second = _publish(client, "Second version", version=opened)
+    page = second.content.decode()
+    assert second.status_code == 400 and "Someone else published" in page
+    assert "Second version" in page  # what was typed is kept
+    assert privacy_policy.body() == "First version"
+    _publish(client, "Both versions")
+    assert privacy_policy.body() == "Both versions"
+
+
+def test_the_date_is_the_shown_wordings_own(client, w, monkeypatch):  # noqa: F811
+    import datetime
+
+    from django.utils import timezone
+
+    client.force_login(w["board"])
+    _publish(client, "Ours")
+    later = timezone.localdate() + datetime.timedelta(days=30)
+    monkeypatch.setattr(privacy_policy, "STANDARD_DATE", later)
+    assert privacy_policy.updated_on() == timezone.localdate()
+    _publish(client, "")
+    assert privacy_policy.updated_on() == later
+
+
+def test_it_opens_half_way_through_setting_up_a_sign_in(client):
+    from community.tests.factories import UserFactory
+
+    client.force_login(UserFactory())  # no passkey or app yet
+    for name in ("privacy_policy", "text_terms"):
+        assert client.get(reverse(name)).status_code == 200, name

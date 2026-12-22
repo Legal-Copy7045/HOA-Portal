@@ -21,7 +21,7 @@ from django.urls import reverse
 from audit.models import AuditEvent
 from community import config_transfer as ct
 from community import help as helpdocs
-from community import services, welcome_letter
+from community import privacy_policy, services, welcome_letter
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import credentials, features, security_level, setup_mode
@@ -109,6 +109,7 @@ def _configure(user):
     )
     welcome_letter.save(subject="Welcome", body="Welcome to Maple Run.", actor=user)
     helpdocs.save_text("paying", "Checks go to the PO box.", actor=user)
+    privacy_policy.save("Our own policy. " + "a" * 9000, actor=user)  # longer than a help page
     credentials.save(
         user,
         "smtp2go",

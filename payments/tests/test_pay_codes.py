@@ -947,16 +947,23 @@ def test_a_failed_pay_code_bank_payment_emails_the_homes_owners(client, on, monk
     """SIR-503: nobody signed in, so the home's owners who chose email hear of it."""
     from payments import bank_status
 
-    sent = []
+    sent, texted = [], []
     monkeypatch.setattr("comms.notify.send_now", lambda to, **kw: sent.append(list(to)))
     monkeypatch.setattr("ledger.notice_email.recipients", lambda lot_id: ["owner@example.com"])
+    monkeypatch.setattr("comms.texts.owner_logins", lambda lot_id: {41, 42})
+    monkeypatch.setattr(
+        "comms.texts.payment_event",
+        lambda about, *, user_ids, key: texted.append((about, set(user_ids))),
+    )
     _open(client, _code(on))
     client.post(reverse("pay_guest"), {"method": "bank"})
     (checkout,) = _checkouts()
     assert bank_status.email_failed(checkout) is True
     assert sent == [["owner@example.com"]]
+    assert texted == [("bank_failed", {41, 42})]
     monkeypatch.setattr("ledger.accounts.current_account_id", lambda lot_id: 999_999)
     assert bank_status.email_failed(checkout) is False  # after a sale: never the buyers
+    assert texted[1:] == [("bank_failed", set())]
 
 
 def test_a_board_seat_holder_is_never_signed_up_from_a_code(on, monkeypatch):

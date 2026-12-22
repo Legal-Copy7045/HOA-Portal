@@ -4201,4 +4201,6 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 
 **What it does**: `/privacy/`, no sign-in, linked from the foot of every signed-out page, the texting terms, Help and My profile. Two parts. The **wording** is the standard text in `community/privacy_policy_standard.txt` until a board member rewrites it on Edit this policy (`help.edit`, the right to word the help pages); saving publishes at once, every version is kept, and an empty box goes back to the standard text. **In use today** lists the outside services and keeping periods from the portal's own settings and can't be edited, so switching a service on updates the policy by itself.
 
+**Microsoft Clarity**: Microsoft's sample notice mentions advertising. The portal has no use for that, so the loader now tells Clarity to store nothing for ads (its consent call, `ad_Storage` denied) and keeps the page-use part; the policy says so, and that Microsoft's own statement governs what it does.
+
 **Trade-offs**: one more page without sign-in, and one board member can reword it alone; each change is audited and earlier versions stay. The page says online payments use a payment company without naming it. A change to what the portal collects, shares or keeps must also change the standard text; a board's own wording is the board's to keep right.

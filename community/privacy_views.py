@@ -46,10 +46,17 @@ def privacy_edit(request):
     if request.method == "POST":
         text = request.POST.get("body", "")
         try:
-            privacy_policy.save(text, actor=request.user, request=request)
+            privacy_policy.save(
+                text,
+                actor=request.user,
+                request=request,
+                based_on=request.POST.get("version", ""),
+            )
         except privacy_policy.PolicyError as exc:
             # Shown again with what was typed (CLAUDE.md "Forms").
             context, status = privacy_policy.edit_context(text, str(exc)), 400
+            if not isinstance(exc, privacy_policy.NewerVersion):
+                context["version"] = request.POST.get("version", "")
         else:
             messages.success(request, "Published. Everyone sees the new policy now.")
             return redirect(reverse("privacy_policy"))

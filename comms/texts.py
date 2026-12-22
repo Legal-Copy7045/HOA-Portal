@@ -78,8 +78,8 @@ WORDS = {
     "payment_received": "we received your payment, thank you. Sign in for your receipt:",
     "autopay_failed": "your automatic payment didn't go through. Sign in to see what to do:",
     "autopay_not_made": "your automatic payment was not made. Sign in to pay:",
-    "bank_failed": "your bank payment didn't go through. Sign in to pay another way:",
-    "bank_returned": "your bank returned your payment. Sign in to see what to do:",
+    "bank_failed": "a bank payment on your account didn't go through. Sign in to pay another way:",
+    "bank_returned": "a bank payment on your account was returned. Sign in to see what to do:",
 }
 
 

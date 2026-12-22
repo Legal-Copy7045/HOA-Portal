@@ -14,6 +14,8 @@
     function () {
       (window.clarity.q = window.clarity.q || []).push(arguments);
     };
+  // Nothing for advertising (D-PRIVACY-POLICY): use of the pages only.
+  window.clarity("consentv2", { ad_Storage: "denied", analytics_Storage: "granted" });
   var tag = document.createElement("script");
   tag.async = true;
   tag.src = "https://www.clarity.ms/tag/" + id;

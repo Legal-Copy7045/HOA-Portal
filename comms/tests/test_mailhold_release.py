@@ -368,6 +368,7 @@ def test_a_text_is_released_only_with_consent_and_the_same_number(production, pe
         ("{site} urgent: water off.", {"sms_payments": True}, False),
         ("{site} urgent: water off.", {"sms_opt_in": True}, True),
     ],
+    ids=["alert-payments", "alert-none", "urgent-payments", "urgent-chosen"],
 )
 def test_a_held_text_follows_the_switch_it_belongs_to(
     production, people, settings, body, choices, goes

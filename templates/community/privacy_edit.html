@@ -6,7 +6,7 @@
   <div class="page-head"><div><h1>Edit the privacy policy</h1>
     <p class="subtitle">Anyone can read this page without signing in. Saving publishes it at once.</p></div></div>
   <section class="card">
-    <form method="post">{% csrf_token %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="version" value="{{ version }}">
       {% if edit_error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ edit_error }}</span></div>{% endif %}
       <div class="field"><label for="privacy-body">The policy</label>
         <textarea id="privacy-body" name="body" rows="24" maxlength="{{ max_text }}" aria-describedby="privacy-body-help">{{ form_body }}</textarea>
