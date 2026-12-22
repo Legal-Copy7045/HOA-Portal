@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-38051
+# highest issued: UNIT-38052
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -21084,3 +21084,4 @@ UNIT-38046: "payments/tests/test_autopay.py::test_a_second_try_never_sent_does_n
 UNIT-38047: "payments/tests/test_autopay.py::test_a_charge_from_before_the_payer_cancelled_is_not_moved_to_a_new_enrolment"
 UNIT-38050: "payments/tests/test_autopay.py::test_set_up_again_on_the_due_day_still_pays_an_unanswered_month"
 UNIT-38051: "payments/tests/test_autopay.py::test_a_declined_month_is_not_retried_on_a_later_enrolment"
+UNIT-38052: "payments/tests/test_autopay.py::test_the_enrolment_rule_for_yearly_rows_and_reviews"

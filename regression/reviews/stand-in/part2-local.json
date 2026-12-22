@@ -1,7 +1,7 @@
 {
  "branch": "part2-local",
- "reviewed_commit": "1ffd8d24fe43127e0c92d166e5b87e79687b0df8",
- "reviewed_at": "2026-12-22 05:38 UTC",
+ "reviewed_commit": "6b3fdfc5057203928e1e8f920f17f31eb775794e",
+ "reviewed_at": "2026-12-22 05:41 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -12,7 +12,7 @@
    "file": ".github/scripts/privacy_guard.py",
    "line": 262,
    "outcome": "fixed",
-   "note": "One rule (_still_owns) for the retry and the unanswered charge, same as charge_due; tests added"
+   "note": "fixed with test"
   },
   {
    "id": "SIR-002",
@@ -199,10 +199,11 @@
    "title": "A charge from before the payer turned autopay off is retried on their new enrollment",
    "file": "payments/autopay.py",
    "line": 1898,
-   "outcome": "open",
+   "outcome": "fixed",
    "history": [
     "fixed: fixed with test"
-   ]
+   ],
+   "note": "one enrolment rule for retries, unanswered charges and approved reviews; yearly rows count from the day they were made; tests"
   },
   {
    "id": "SIR-517",
@@ -230,6 +231,33 @@
    "line": 2045,
    "outcome": "fixed",
    "note": "One rule (_still_owns) for the retry and the unanswered charge, same as charge_due; tests added"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "medium",
+   "title": "A yearly payment that failed is no longer retried once the payer moves the yearly month earlier, while its twelve months stay held and uncharged",
+   "file": "payments/autopay.py",
+   "line": 1889,
+   "outcome": "fixed",
+   "note": "one enrolment rule for retries, unanswered charges and approved reviews; yearly rows count from the day they were made; tests"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "A board-approved charge from before a cancelled enrolment is still charged to the new one, and its retry is now refused",
+   "file": "payments/autopay.py",
+   "line": 1953,
+   "outcome": "fixed",
+   "note": "one enrolment rule for retries, unanswered charges and approved reviews; yearly rows count from the day they were made; tests"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "info",
+   "title": "The review record puts the autopay fix's note on the privacy guard finding and leaves SIR-516 open",
+   "file": "regression/reviews/stand-in/part2-local.json",
+   "line": 15,
+   "outcome": "fixed",
+   "note": "one enrolment rule for retries, unanswered charges and approved reviews; yearly rows count from the day they were made; tests"
   }
  ]
 }

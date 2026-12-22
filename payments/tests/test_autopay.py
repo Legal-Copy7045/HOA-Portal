@@ -5,6 +5,7 @@ import dataclasses
 import datetime
 import json
 import re
+from types import SimpleNamespace
 
 import pytest
 from django.core import mail
@@ -818,7 +819,7 @@ def test_set_up_again_on_the_due_day_still_pays_an_unanswered_month(
 
 
 def test_a_declined_month_is_not_retried_on_a_later_enrolment(client, aw, monkeypatch):
-    """Stand-in SIR-001: declined, cancelled, then set up again after the due
+    """Stand-in SIR-516: declined, cancelled, then set up again after the due
     date: the old month is not charged to the new method."""
     _enrol(client, aw, "card")
     _post_dues(aw)
@@ -830,3 +831,18 @@ def test_a_declined_month_is_not_retried_on_a_later_enrolment(client, aw, monkey
     _since_after_the_due_date(monkeypatch)
     assert autopay.retry_due(timezone.now() + datetime.timedelta(days=4)) == 0
     assert not _payments()
+
+
+def test_the_enrolment_rule_for_yearly_rows_and_reviews():
+    """Stand-in SIR-520/SIR-521: a yearly row belongs to the enrolment it was made
+    under whatever month the payer pays in now; one set up later never owns it."""
+    made = timezone.now()
+    day = datetime.timedelta(days=1)
+    row = SimpleNamespace(schedule=autopay.ANNUAL, period="2026", created_at=made)
+
+    def owns(since, month):
+        st = autopay.State(autopay.ON, since=since, schedule=autopay.ANNUAL, annual_month=month)
+        return autopay._still_owns(st, row)
+
+    assert owns(made - day, 1) and owns(made - day, 12) and owns(made, 6)
+    assert not owns(made + 2 * day, 1) and not owns(made + 2 * day, 12)
