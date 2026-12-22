@@ -391,12 +391,10 @@ def _household_person_ids(lot_id: int, tenant: bool) -> list[int]:
     """Who is in the household today (read with the system's access, like
     ``core.policy`` reads roles): the owners on the deed and the open
     account's household members, or the open account's tenants."""
-    from community.models import AccountContact, ContactKind, Ownership
+    from community.models import AccountContact, ContactKind, Ownership, open_account_q
 
     with system_access("rsvp household members"):
-        contacts = AccountContact.objects.active().filter(
-            account__lot_id=lot_id, account__closed_on__isnull=True
-        )
+        contacts = AccountContact.objects.active().filter(open_account_q(), account__lot_id=lot_id)
         if tenant:
             return sorted(
                 set(contacts.filter(kind=ContactKind.TENANT).values_list("person_id", flat=True))
@@ -420,11 +418,7 @@ def _household_since(lot_id: int, tenant: bool):
     from community.models import Account, AccountContact, ContactKind
 
     with system_access("rsvp household start"):
-        account = (
-            Account.objects.filter(lot_id=lot_id, closed_on__isnull=True)
-            .order_by("-opened_on")
-            .first()
-        )
+        account = Account.objects.active().filter(lot_id=lot_id).order_by("-opened_on").first()
         if account is None:
             return None
         if not tenant:

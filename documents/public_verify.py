@@ -151,6 +151,15 @@ def normalize(code: str) -> str:
     return code
 
 
+def _executive(envelope) -> bool:
+    """A document of an executive session: its title and signers are never told to someone
+    who only has the code. The file itself still verifies: whoever holds it has read them
+    (catch-up #466 SEC-003)."""
+    from documents.models import executive_session_document_ids
+
+    return envelope.version.document_id in executive_session_document_ids()
+
+
 def check_code(code: str, *, request=None) -> Answer:
     """The code on the certificate page: genuine only for a completed signing
     (``S-``), or on a board vote record's footer (``R-``, D-VOTE-RECORD)."""
@@ -167,5 +176,7 @@ def check_code(code: str, *, request=None) -> Answer:
         SignatureEnvelope.objects.filter(ref=code).first() if esign.REF_RE.match(code) else None
     )
     signed = _signed(envelope) if envelope is not None else None
+    if signed is not None and _executive(envelope):
+        signed = None
     _record("public_genuine" if signed else "public_no_match", signed and envelope, request)
     return _answer(signed, "code") if signed is not None else Answer(False, "code")

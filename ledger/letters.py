@@ -1778,7 +1778,8 @@ def _capital_contribution_lines(f) -> list:
 
     t = f.capital_contribution
     if t is None:
-        return []
+        later = f.capital_contribution_later
+        return [("form", f"Capital contribution: {later}")] if later else []
     exempt = ", ".join(label.lower() for _k, label in t.exemptions)
     return [
         (

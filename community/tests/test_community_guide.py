@@ -546,3 +546,50 @@ def test_an_older_export_never_brings_back_old_wording(board):
     assert done["added"] == 0
     answers = cg.export_answers(actor=board)["answers"]
     assert [a["answer"] for a in answers] == ["The township, by 7 AM."]
+
+
+def test_an_import_holds_the_topics_while_it_runs(board):
+    """Catch-up #464: a topic saved meanwhile waits for the import, so it is never switched
+    off with the newer answers hidden; each change takes the lock before it reads."""
+    from unittest import mock
+
+    taken = []
+    real_topics, real_answers, real_now = cg._topics_lock, cg._answers_lock, cg.current
+
+    def note(name, real):
+        def call(*a, **kw):
+            taken.append(name)
+            return real(*a, **kw)
+
+        return call
+
+    with (
+        mock.patch.object(cg, "_topics_lock", note("topics", real_topics)),
+        mock.patch.object(cg, "_answers_lock", note("answers", real_answers)),
+        mock.patch.object(cg, "current", note("read", real_now)),
+    ):
+        cg.import_answers(b'{"topics": {}, "answers": [], "switch_off": []}', actor=board)
+        assert taken[:3] == ["topics", "answers", "read"]
+        key = cg.topics()[0].key
+        taken.clear()
+        cg.switch(key, off=True, actor=board)
+        assert taken[:2] == ["topics", "read"]
+        taken.clear()
+        cg.save_topic(key, values={}, note="Tuesdays", actor=board)
+        assert taken[:2] == ["topics", "read"]
+
+
+def test_a_question_past_its_keeping_time_is_no_gap(board):
+    """Catch-up #412: the daily purge may not have run yet; Helper insights never offers it."""
+    from community.rules import rule
+
+    keep = int(rule("assistant.keep_days") or 0)
+    row = AssistantQuestion.objects.create(
+        audience="resident", text="When is the farmers market?", outcome="not_found"
+    )
+    assert any("farmers market" in g.question for g in cg.gaps())
+    AssistantQuestion.objects.filter(pk=row.pk).update(
+        asked_at=timezone.now() - datetime.timedelta(days=keep, hours=1)
+    )
+    old = timezone.now() - datetime.timedelta(days=keep + 30)
+    assert not any("farmers market" in g.question for g in cg.gaps(since=old))

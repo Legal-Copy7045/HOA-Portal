@@ -459,7 +459,7 @@ def _open_matters():
 def _conflicted_people(obj) -> set[int]:
     """Person ids for whom ``obj`` is their own matter (owners and contacts
     of its lot today, its requester or subject)."""
-    from community.models import AccountContact, Ownership, Person
+    from community.models import AccountContact, Ownership, Person, open_account_q
     from core.scoping import system_access
 
     lots, people, users, _on = parties(obj)
@@ -475,7 +475,7 @@ def _conflicted_people(obj) -> set[int]:
             )
             out |= set(
                 AccountContact.objects.active()
-                .filter(account__lot_id__in=lots, account__closed_on__isnull=True)
+                .filter(open_account_q(), account__lot_id__in=lots)
                 .values_list("person_id", flat=True)
             )
     return out

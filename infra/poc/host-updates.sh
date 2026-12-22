@@ -208,7 +208,8 @@ report() {
       "${attention:-}" "${timer:-}"
   done
   # Ubuntu's own automatic security updates: when they last ran, what waits.
-  log_at="$(stat -c %Y /var/log/unattended-upgrades/unattended-upgrades.log 2>/dev/null || true)"
+  # The rotated log too: the new one is made by the next run (#419 SIR-001).
+  log_at="$(stat -c %Y /var/log/unattended-upgrades/unattended-upgrades.log* 2>/dev/null | sort -n | tail -n 1 || true)"
   read -r pending security <<<"$(security_counts)" || true
   printf 'component=ubuntu version=%s result= at=%s from= to= run= run_at= pending=%s security=%s\n' \
     "$( (. /etc/os-release 2>/dev/null && echo "${VERSION_ID:-}") | tr -cd '0-9.')" \

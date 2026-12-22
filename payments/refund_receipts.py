@@ -108,7 +108,7 @@ def _tell_board_refund_failed(payment, event, status) -> None:
     entry = recorded_entry(event)
     # A full refund the board recorded by reversing the payment instead
     # (CodeRabbit, PR 293): the account changed all the same.
-    reversal = payment_reversal(payment) if entry is None else None
+    reversal = payment_reversal(payment, failed=event) if entry is None else None
     if entry is None and reversal is None:
         return
     if entry is None and _made_again(payment, event):
@@ -242,13 +242,16 @@ def recorded_entry(event):
 
 
 @internal("refund receipt")
-def payment_reversal(payment):
+def payment_reversal(payment, *, failed=None):
     """The entry reversing the payment when that reversal recorded a full
     refund, or None. The payment may have moved to another account (a
     reversal and a ``moved_from`` copy, copies of copies too): a reversal that
     is part of such a move is not a refund, but a reversal of the copy the
     payment now lives as is (CodeRabbit, PR 306; catch-up #309; stand-in
-    SIR-503). A bank return's reversal is not a refund either."""
+    SIR-503). A bank return's reversal is not a refund either, and nor is one
+    that answers a dispute: with ``failed`` (the refund that did not go
+    through), a dispute seen after it and before the reversal is what the
+    board reversed the payment for (catch-up #462 SIR-953)."""
     from ledger.models import LedgerEntry
     from ledger.services import with_moved_copies
 
@@ -258,7 +261,16 @@ def payment_reversal(payment):
     moved = set(
         LedgerEntry.objects.filter(moved_from_id__in=copies).values_list("moved_from_id", flat=True)
     )
-    return LedgerEntry.objects.filter(reverses_id__in=copies - moved).order_by("pk").first()
+    reversal = LedgerEntry.objects.filter(reverses_id__in=copies - moved).order_by("pk").first()
+    if reversal is None or failed is None:
+        return reversal
+    disputed = StripeEvent.objects.filter(
+        payment=payment,
+        kind=EventKind.DISPUTE_SEEN,
+        seen_at__gte=failed.seen_at,
+        seen_at__lte=reversal.created_at,
+    )
+    return None if disputed.exists() else reversal
 
 
 # --- The receipt ------------------------------------------------------------------------------
@@ -311,6 +323,9 @@ def receipt_pdf(event, entry) -> bytes:
     status, meaning = status_words(event)
     method = _METHOD_WORDS.get(payment.method, payment.method).lower()
     surcharge = max(0, event.amount_cents - entry.amount_cents)
+    # On another account than the payment was made on, its people have no receipt with
+    # that number to open: it is left out (catch-up #462 SIR-1003).
+    number = payment.receipt_number if entry.account_id == payment.entry.account_id else ""
     paras = [
         *pdf.letterhead(profile.legal_name),
         ("gap", ""),
@@ -323,14 +338,15 @@ def receipt_pdf(event, entry) -> bytes:
         (
             "normal",
             f"Original payment: {format_cents(payment.total_cents)} by {method} (online) on "
-            f"{paid:%B %-d, %Y}, receipt {payment.receipt_number}",
+            f"{paid:%B %-d, %Y}" + (f", receipt {number}" if number else ""),
         ),
         ("gap", ""),
         ("mono", pdf.label_values("REFUNDED", "AMOUNT")),
         (
             "mono",
             pdf.label_values(
-                f"Part of payment {payment.receipt_number}", format_cents(entry.amount_cents)
+                f"Part of payment {number}" if number else "Part of the payment",
+                format_cents(entry.amount_cents),
             ),
         ),
     ]

@@ -2293,7 +2293,9 @@ def _recovery_items(user) -> list[Item]:
                 Item(
                     "People",
                     f"Approve or decline a shorter recovery wait for {who}",
-                    "Another board member confirmed who it is and asked to shorten the wait",
+                    "You confirmed who it is and asked to shorten the wait"
+                    if proposal.proposed_by_id == user.pk
+                    else "Another board member confirmed who it is and asked to shorten the wait",
                     decide,
                     "warning",
                     timezone.localdate(proposal.expires_at),

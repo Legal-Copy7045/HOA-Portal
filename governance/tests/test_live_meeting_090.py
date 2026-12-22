@@ -780,6 +780,8 @@ def test_an_arc_vote_at_the_meeting_records_the_arc_decision():
     _post(clients[0], m, "save_item", xhr=True, item=item.pk, record_outcome=ArcState.APPROVED)
     _vote_through(m, clients, item)
     with system_access("t"):
+        cited = item.decisions.values_list("rule_citation", flat=True)
+        assert list(cited) == [agenda.MEETING_RULE]  # #466 BUG-002
         req = ArcRequest.objects.unscoped("t").get(pk=req.pk)
         votes = DecisionVote.objects.filter(request=req)
         assert req.state == ArcState.APPROVED

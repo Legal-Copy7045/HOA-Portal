@@ -139,6 +139,12 @@ def refused(request) -> str | None:
     return getattr(request, "__dict__", {}).get(_REFUSED_ATTR)
 
 
+def clear_refused(request) -> None:
+    """The step went through without the part that asked for the check (it is
+    finished on its own later): the POST is not kept to be sent again."""
+    getattr(request, "__dict__", {}).pop(_REFUSED_ATTR, None)
+
+
 def already_sent(request) -> bool:
     return bool(getattr(request, "__dict__", {}).get(_SENT_ATTR))
 

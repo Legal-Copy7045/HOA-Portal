@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import datetime
 import time
+from unittest import mock
 
 import pytest
 from django.core.exceptions import PermissionDenied
@@ -435,3 +436,16 @@ def test_agreeing_to_what_can_no_longer_be_posted_says_why(client, w, monkeypatc
     ).content.decode()
     assert "Not done: Nothing was posted: the month was closed" in page
     assert _entries(w["alpha"]) == []
+
+
+def test_a_day_no_owner_account_covers_is_warned_about(w):
+    """Catch-up #440 (BUG-002): the balance would be posted to no owner's account."""
+    early = opening_import.check(_csv(w), as_of=AS_OF)
+    assert not any("No owner account covers" in x for x in early.warnings)
+    from ledger import accounts
+
+    with mock.patch.object(accounts, "account_on", return_value=None):
+        late = opening_import.check(_csv(w), as_of=AS_OF)
+    (warning,) = [x for x in late.warnings if "No owner account covers" in x]
+    assert w["alpha"].label in warning and w["bravo"].label in warning
+    assert "3 Charlie Way" not in warning

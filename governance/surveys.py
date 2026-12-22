@@ -27,7 +27,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from audit.services import record_event
-from community.models import AccountContact, ContactKind, Ownership, Person
+from community.models import AccountContact, ContactKind, Ownership, Person, open_account_q
 from community.services import _refuse_read_only
 from core import policy
 from core.lists import safe_cell
@@ -89,7 +89,7 @@ def audience_people(survey: Survey) -> set[int]:
         if survey.audience == SurveyAudience.RESIDENTS:
             people |= set(
                 AccountContact.objects.active()
-                .filter(account__closed_on__isnull=True)
+                .filter(open_account_q())
                 .exclude(kind=ContactKind.VIEW_ONLY)
                 .values_list("person_id", flat=True)
             )

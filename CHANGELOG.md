@@ -11,6 +11,49 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.166.0 — 2026-12-22
+
+Fixes needed before the first monthly charge through the portal: what is held until then, yearly automatic payments, refunds of payments that moved to another account, and homes with a sale recorded ahead. Board votes are described as a majority of the directors present and voting.
+
+### Changed
+
+- The help text on board decisions says that at a meeting the board acts by a majority of the directors present and voting, once a quorum is present.
+- Until the first portal charge day, balances carried over from before are held: no reminder, collection notice, late fee or interest. Collections says until which day, and why.
+- No late fee is charged for an amount that fell late before the portal took payments.
+- A former owner's notice asks only for the part of the balance that is not held.
+- When a monthly amount of nothing is followed by a later scheduled amount, the resale certificate says from which transfer date the capital contribution is due again, and how much it is.
+
+### Fixed
+
+- A yearly automatic payment that was declined and will be tried again holds its months when the owner changes the payment method or the board is reviewing it, so the months are not charged as well. When it can't be tried again, it goes back to monthly payments and the owners are told once by email.
+- No date for a second try is shown once the amount has been paid by hand, or while the board is still reviewing it.
+- Changing the automatic payment day to an earlier one no longer drops a second try.
+- A payment moved to another account of the home is refunded from the account it is on now. A refund request is not approved if the payment has moved since it was asked for.
+- A dispute settled by reversing the payment is no longer reported to the board as a failed refund.
+- A bank payment returned just as it is moved to another account is reversed there.
+- A sale recorded for a later day leaves the sellers' household members, roster row, bookings and directory listing in place until that day, and no bank account is saved for automatic use meanwhile.
+- The check of an opening balances file warns when no owner account covers the as-of day, and the page says how to correct a home that has two entries.
+- A board member whose vote is on a closed live vote can no longer be marked not present, and a decision that needs a new sign-in check is recorded once.
+- Community guide: an import and a change made at the same moment no longer overwrite each other, and questions past their keeping time are not offered to the board.
+- The Budget vs actual by month PDF takes its summary from the same figures as its table.
+- The Server updates card names only the part that failed, and says when Ubuntu's own updates have never run.
+- Restoring files never replaces a file that was stored while the restore was running.
+
+### Security
+
+- Whoever made an online payment can't ask for or approve its refund, nor can anyone whose own account the payment is or was on.
+- The people now on an account that a payment moved to are told of a refund without the earlier owner's payment or receipt number.
+- An owner on a remembered device who becomes a board member or staff is signed out at once and signs in again with both steps.
+- Closing a home's older payment pages, when a newer one is started with a pay code, is recorded in the audit log.
+- Verify by code never names a document of an executive session.
+- More ways of writing a house or lot number in words are taken out of a question before it goes to the AI.
+
+### Maintenance
+
+- The Cloudflare plan knows the rules for the Claude connector and leaves them alone outside a production run, and it adds the public Verify page to the sign-in limits.
+- A masked copy of the data still knows which homes have an opening balance, and a value kept through a reset counts from its last change.
+- The private terms check reads the lines of files marked as binary, but not the bytes of a picture.
+
 ## 0.165.0 — 2026-12-22
 
 The portal can draft an agenda item's motion or full resolution with the AI, and it prints an emergency access sheet that says how to get back in when nobody can sign in. My profile no longer leaves an empty space beside open contact details.

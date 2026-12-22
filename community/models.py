@@ -166,6 +166,13 @@ class OwnershipType(models.TextChoices):
     ENTITY = "entity", "Entity (company, estate)"
 
 
+def open_account_q(prefix: str = "account__", on: datetime.date | None = None) -> Q:
+    """The rows whose account is the home's on that day (today when not given). "No closing
+    date" is not the same: a sale recorded for a later day gives the seller's account one
+    at once, and the buyer's, not begun yet, has none (catch-up #468)."""
+    return _active_q(f"{prefix}opened_on", f"{prefix}closed_on", on or today())
+
+
 class AccountQuerySet(ScopedQuerySet):
     def active(self, on: datetime.date | None = None) -> AccountQuerySet:
         return self.filter(_active_q("opened_on", "closed_on", on or today()))
@@ -1025,9 +1032,7 @@ class AccountChangeRequest(NeverDeleteMixin, ScopedModel):
     @classmethod
     def scope_for_owner(cls, queryset, roles):
         """Owners of the account's lot see its change requests."""
-        return queryset.filter(
-            account__lot_id__in=roles.owned_lot_ids, account__closed_on__isnull=True
-        )
+        return queryset.filter(open_account_q(), account__lot_id__in=roles.owned_lot_ids)
 
     class Meta:
         ordering = ["-created_at"]
