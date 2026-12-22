@@ -6,6 +6,7 @@ import datetime
 
 import pytest
 import time_machine
+from django.core import mail
 
 from community.models import BoardSeat
 from governance import agenda
@@ -84,6 +85,7 @@ def test_nobody_is_asked_to_sign_their_own_matter_or_after_the_deadline(
     client,
     board,  # noqa: F811
     monkeypatch,
+    django_capture_on_commit_callbacks,
 ):
     item, decision = _sent(board)
     real = agenda._is_own
@@ -91,7 +93,16 @@ def test_nobody_is_asked_to_sign_their_own_matter_or_after_the_deadline(
         m.setattr(agenda, "_is_own", lambda p, i: p.pk == board[1].person.pk or real(p, i))
         page = _page(client, board[1], item)
         assert "Can no longer sign" in page and 'value="approve"' not in page
+        assert "It stays open until" in page
         assert 'value="approve"' in _page(client, board[2], item)
+        # Nor do Decisions waiting for you, My items or the reminder ask them.
+        assert agenda.awaiting_signature(board[1]) == []
+        assert agenda.awaiting_signature(board[2]) == [decision]
+        mail.outbox.clear()
+        with django_capture_on_commit_callbacks(execute=True):
+            agenda.send_reminders(decision.closes_at - datetime.timedelta(days=1))
+        told = {a for m_ in mail.outbox for a in m_.to}
+        assert board[2].email in told and board[1].email not in told
     with time_machine.travel(decision.closes_at + datetime.timedelta(minutes=2), tick=False):
         page = _page(client, board[1], item)
     assert "The deadline has passed" in page and 'value="approve"' not in page

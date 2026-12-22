@@ -1133,8 +1133,10 @@
   "agree_reply": {uses: 2, reason: "lock; answer"}
   "awaiting_signature": {uses: 1, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access)"}
   "close_due": {uses: 1, reason: "lock"}
+  "consent_signers": {uses: 1, reason: "names of the members asked to sign one consent, for the item page the viewer already passed agenda.view for"}
   "consent_to_meeting": {uses: 1, reason: "Locks the agenda item to close its written consent, after agenda.send and the own-matter refusal (catch-up #304)"}
   "decline_topic": {uses: 1, reason: "decline"}
+  "open_consent_counts": {uses: 1, reason: "how many approved or objected per open consent, never who, for items already scoped to the viewer"}
   "record_meeting_votes": {uses: 2, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access); lock"}
   "request_topic": {uses: 3, reason: "lock home; rate limit; link item"}
   "send_reminders": {uses: 1, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access)"}

@@ -1776,7 +1776,12 @@ def send_reminders(now=None) -> int:
             .filter(decision=decision)
             .values_list("person_id", flat=True)
         )
-        waiting = [p for p in serving_people() if p.pk in decision.eligible and p.pk not in voted]
+        gone = {p.pk for p in unreachable_signers(decision)}
+        waiting = [
+            p
+            for p in serving_people()
+            if p.pk in decision.eligible and p.pk not in voted and p.pk not in gone
+        ]
         with transaction.atomic():
             BoardDecisionReminder.objects.create(decision=decision, people=len(waiting))
             t = tally(decision)
@@ -2301,6 +2306,8 @@ def awaiting_signature(user) -> list:
             and not BoardVote.objects.unscoped("awaiting signature: board votes")
             .filter(decision=d, person=me)
             .exists()
+            # Now their own matter (D65): sign() refuses, so nothing asks them.
+            and not _is_own(me, d.item)
         ):
             out.append(d)
     return out

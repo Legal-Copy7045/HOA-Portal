@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-w746ps",
- "reviewed_commit": "cabb288b4641a883d3bbc62786094071b10e15c1",
- "reviewed_at": "2026-12-22 16:29 UTC",
+ "reviewed_commit": "bfdbe77e34bc28225a851f636473d3b3eed5a214",
+ "reviewed_at": "2026-12-22 16:39 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -12,7 +12,10 @@
    "file": "templates/governance/agenda/item.html",
    "line": 15,
    "outcome": "fixed",
-   "note": "A written consent is a signed, named record, not a secret vote (the vote record and activity log already name each choice). The secrecy promise was removed from the docstring, manual, governance.md and catalogue; the owner is told."
+   "history": [
+    "fixed: A written consent is a signed, named record, not a secret vote (the vote record and activity log already name each choice). The secrecy promise was removed from the docstring, manual, governance.md and catalogue; the owner is told."
+   ],
+   "note": "A written consent is a signed, named record, not a secret vote; the secrecy promise was removed from the docs."
   },
   {
    "id": "SIR-002",
@@ -21,6 +24,9 @@
    "file": "governance/agenda_views.py",
    "line": 418,
    "outcome": "fixed",
+   "history": [
+    "fixed: can_sign is false for anyone in unreachable_signers; tested."
+   ],
    "note": "can_sign is false for anyone in unreachable_signers; tested."
   },
   {
@@ -30,6 +36,9 @@
    "file": "templates/governance/agenda/inbox.html",
    "line": 14,
    "outcome": "fixed",
+   "history": [
+    "fixed: The list shows Open until, then the due date; tested."
+   ],
    "note": "The list shows Open until, then the due date; tested."
   },
   {
@@ -39,7 +48,10 @@
    "file": "templates/governance/agenda/item.html",
    "line": 15,
    "outcome": "fixed",
-   "note": "A written consent is a signed, named record, not a secret vote (the vote record and activity log already name each choice). The secrecy promise was removed from the docstring, manual, governance.md and catalogue; the owner is told."
+   "history": [
+    "fixed: A written consent is a signed, named record, not a secret vote (the vote record and activity log already name each choice). The secrecy promise was removed from the docstring, manual, governance.md and catalogue; the owner is told."
+   ],
+   "note": "A written consent is a signed, named record, not a secret vote; the secrecy promise was removed from the docs."
   },
   {
    "id": "SIR-502",
@@ -48,6 +60,9 @@
    "file": "templates/governance/agenda/item.html",
    "line": 20,
    "outcome": "fixed",
+   "history": [
+    "fixed: can_sign is false for anyone in unreachable_signers; tested."
+   ],
    "note": "can_sign is false for anyone in unreachable_signers; tested."
   },
   {
@@ -57,6 +72,9 @@
    "file": "templates/governance/agenda/item.html",
    "line": 19,
    "outcome": "fixed",
+   "history": [
+    "fixed: Past the deadline the card says so and offers no buttons; tested."
+   ],
    "note": "Past the deadline the card says so and offers no buttons; tested."
   },
   {
@@ -66,7 +84,10 @@
    "file": "docs/manual/board.md",
    "line": 55,
    "outcome": "fixed",
-   "note": "A written consent is a signed, named record, not a secret vote (the vote record and activity log already name each choice). The secrecy promise was removed from the docstring, manual, governance.md and catalogue; the owner is told."
+   "history": [
+    "fixed: A written consent is a signed, named record, not a secret vote (the vote record and activity log already name each choice). The secrecy promise was removed from the docstring, manual, governance.md and catalogue; the owner is told."
+   ],
+   "note": "A written consent is a signed, named record, not a secret vote; the secrecy promise was removed from the docs."
   },
   {
    "id": "SIR-505",
@@ -75,7 +96,37 @@
    "file": "templates/governance/agenda/inbox.html",
    "line": 14,
    "outcome": "fixed",
+   "history": [
+    "fixed: The list shows Open until, then the due date; tested."
+   ],
    "note": "The list shows Open until, then the due date; tested."
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "Two new scoping bypasses are missing from core/scoping_allowlist.yaml, so the scoping guard test fails in CI",
+   "file": "core/scoping_allowlist.yaml",
+   "line": 1684,
+   "outcome": "fixed",
+   "note": "Both functions listed in the scoping allowlist with their reasons; guards pass."
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "A signer whose own matter it has become is told they can no longer sign, beside live Approve and Object buttons",
+   "file": "governance/agenda.py",
+   "line": 2288,
+   "outcome": "fixed",
+   "note": "awaiting_signature and send_reminders leave out who can no longer sign; tested."
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "The consent card no longer shows the closing date when the consent can no longer pass",
+   "file": "templates/governance/agenda/item.html",
+   "line": 17,
+   "outcome": "fixed",
+   "note": "The can-no-longer-pass note gives the closing date; tested."
   }
  ]
 }
