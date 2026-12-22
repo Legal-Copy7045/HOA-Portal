@@ -3298,7 +3298,7 @@ def accept_topic(
     refuse_public_on_executive(private, meeting)
     refuse_closed_meeting(item.kind, meeting)
     with transaction.atomic():
-        locked = AgendaItem.objects.unscoped("lock").select_for_update().get(pk=item.pk)
+        locked = _items().select_for_update(of=("self",)).get(pk=item.pk)
         refuse_blanks(locked.motion_text)  # the meeting's packet prints the motion
         _items().filter(pk=item.pk).update(
             meeting=meeting,

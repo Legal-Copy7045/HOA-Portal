@@ -526,8 +526,8 @@ def test_a_blank_is_seen_without_its_closing_bracket():
 
 def test_the_portals_own_words_follow_a_new_title(live_w):  # noqa: F811
     """A private item's old title never stays behind in the box, where it would go to the AI."""
-    b = live_w["board"][0]
-    item = agenda.add_item(title="Shed dispute", private=True, private_topic="litigation", actor=b)
+    b, topic = live_w["board"][0], agenda.allowed_topics()[0][0]
+    item = agenda.add_item(title="Shed dispute", private=True, private_topic=topic, actor=b)
     agenda.update_item(
         item,
         title="Boundary matter",
@@ -535,7 +535,7 @@ def test_the_portals_own_words_follow_a_new_title(live_w):  # noqa: F811
         motion_text=motion_draft.default_text("Shed dispute"),
         needs_decision=True,
         private=True,
-        private_topic="litigation",
+        private_topic=topic,
         actor=b,
     )
     assert item.motion_text == motion_draft.default_text("Boundary matter")
