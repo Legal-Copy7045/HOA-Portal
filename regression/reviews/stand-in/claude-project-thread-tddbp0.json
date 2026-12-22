@@ -245,10 +245,11 @@
    "title": "The referral packet for counsel pairs the whole past-due amount, held balance included, with the age of the part not held",
    "file": "ledger/collection_policy.py",
    "line": 532,
-   "outcome": "open",
+   "outcome": "fixed",
    "history": [
     "fixed: 3b854082"
-   ]
+   ],
+   "note": "8ef46ab5"
   },
   {
    "id": "SIR-021",
@@ -256,7 +257,8 @@
    "title": "The referral packet shows a wholly held balance as past due, with no word that it is held",
    "file": "ledger/collection_policy.py",
    "line": 532,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "8ef46ab5"
   }
  ]
 }
