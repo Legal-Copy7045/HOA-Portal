@@ -107,6 +107,9 @@ GUARDED: dict[str, str] = {
     "board.permission_fallback_days": DOWN,
     # The confirm window: above the level's preset, its own (lowering) path.
     "security.confirm_window_minutes": UP,
+    # Owner 2026-12-21: longer is the loosening.
+    "security.owner_session_days": UP,
+    "security.owner_device_days": UP,
 }
 WINDOW_KEY = "security.confirm_window_minutes"
 VOTE_BASIS_ORDER = ("all", "cast")

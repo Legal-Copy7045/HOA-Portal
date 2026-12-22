@@ -297,6 +297,13 @@ form.inline, form.inline-block { display: inline-flex; align-items: center; gap:
 .message.warning, .warning, .alert.warning { border-color: var(--warning-line); background: var(--warning-bg); }
 .alert.info { border-color: var(--info-line); background: var(--info-bg); }
 .alert .icon, .message .icon { margin-top: 2px; }
+.alert.passkey-ask { display: grid; grid-template-columns: auto 1fr auto; align-items: center; }
+.alert.passkey-ask[hidden] { display: none; }
+.alert.passkey-ask > .icon { align-self: start; margin-top: 3px; }
+.passkey-ask-title, .passkey-ask-sub { display: block; }
+.passkey-ask .narrow-only { display: none; }
+.passkey-ask-actions { display: flex; align-items: center; gap: .75rem; }
+@media (max-width: 560px) { .alert.passkey-ask { grid-template-columns: auto 1fr; } .passkey-ask-actions { grid-column: 2; justify-content: flex-end; } .passkey-ask .wide-only { display: none; } .passkey-ask .narrow-only { display: inline; } }
 
 /* ---------- Tables ---------- */
 .table-wrap, .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
@@ -542,8 +549,9 @@ details.signin-password { border-top: 1px solid var(--line); padding-top: 1rem; 
 details.signin-password > summary { display: flex; flex-direction: column; align-items: center; gap: .15rem; list-style: none; color: var(--ink); text-decoration: none; }
 details.signin-password > summary::-webkit-details-marker { display: none; }
 details.signin-password > summary::before { content: none; }
-details.signin-password > summary strong::after { content: " \2304"; }
-details.signin-password[open] > summary strong::after { content: " \2303"; }
+details.signin-password > summary strong { display: inline-flex; align-items: center; gap: .5rem; font-weight: 600; }
+details.signin-password > summary strong::after { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform .15s ease; }
+details.signin-password[open] > summary strong::after { transform: translateY(2px) rotate(-135deg); }
 .signin-more { border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; background: var(--surface-2); }
 .signin-more-title { display: flex; align-items: center; gap: .4rem; font-size: 1.05rem; margin: 0 0 .25rem; }
 /* The owner setup wizard (D-OWNER-SETUP, owner 2026-12-19): one card, full screen, no sidebar. */
@@ -675,7 +683,8 @@ button.assistant-fab { position: fixed; right: 24px; bottom: calc(24px + var(--f
    whole welcome shows without scrolling. */
 /* Acorn's welcome card for someone new to the portal (D-ACORN-NEWCOMER). */
 .acorn-hello-card { display: flex; gap: 1rem; align-items: flex-start; background: linear-gradient(135deg, var(--green-50), var(--surface) 70%); border: 1px solid var(--line); border-left: 5px solid var(--green-700, #1f5e45); border-radius: 14px; padding: 1.1rem 1.2rem; margin-bottom: 1rem; box-shadow: var(--shadow); }
-.acorn-hello-card .acorn-port-hello { width: 64px; height: 64px; }
+.acorn-hello-card .acorn-port-hello { width: 64px; height: 64px; flex: none; align-self: center; }
+.acorn-hello-card > .grow { flex: 1; min-width: 0; }
 .acorn-hello-card h2 { margin: 0 0 .3rem; font-size: 1.3rem; }
 .acorn-hello-card p { margin: 0 0 .6rem; }
 .acorn-hello-links { display: flex; flex-wrap: wrap; gap: .4rem; margin: .2rem 0 .8rem; padding: 0; list-style: none; }

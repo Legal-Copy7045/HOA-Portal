@@ -140,10 +140,37 @@ def phone_session(request, user) -> bool:
         if not PhoneSignIn.objects.unscoped("new method").filter(user_id=user.pk).exists():
             return False
     records = session.get(SESSION_KEY) or []
-    if not any(isinstance(r, dict) and r.get("method") == "phone" for r in records):
+    from accounts.owner_session import TRUSTED_KEY
+
+    # A remembered-device sign-in that stood in for a text code (recorded at sign-in,
+    # phone_stage._remembered) counts as a phone-code session for the whole session:
+    # never stronger, so e-signing is refused too (stand-in SIR-841/852/881/891). One
+    # that stood in for a passkey or app doesn't (SIR-861/871).
+    phone_record = any(isinstance(r, dict) and r.get("method") == "phone" for r in records)
+    remembered_phone = session.get(TRUSTED_KEY) == "phone"
+    if not (phone_record or remembered_phone):
         return False
     blocked = waiting_ids(user)
     return not any(i not in blocked for i in used_ids(session))
+
+
+def remembered_session(request, user) -> bool:
+    """D-SIGNIN-EASY (stand-in SIR-802, SIR-832, SIR-833): the session signed in on
+    an owner's remembered device (the emailed code only) and no active passkey or
+    app was used since. A passkey or app added from it waits like one added from a
+    phone-code session. :func:`phone_session` (which e-signing reads) also counts it
+    when the login has no working passkey or app, its second step being a text code."""
+    from accounts.owner_session import TRUSTED_KEY
+
+    session = getattr(request, "session", None)
+    if session is None or not session.get(TRUSTED_KEY):
+        return False
+    blocked = waiting_ids(user)
+    return not any(i not in blocked for i in used_ids(session))
+
+
+def needs_hold(request, user) -> bool:
+    return phone_session(request, user) or remembered_session(request, user)
 
 
 def vouched_by_unconfirmed(request, user, authenticator=None) -> bool:
@@ -178,7 +205,7 @@ def on_authenticator_added(sender, request, user, authenticator, **kwargs) -> No
     if authenticator.type not in STRONG_TYPES or request is None or user is None:
         return
     try:
-        if phone_session(request, user):
+        if needs_hold(request, user):
             hold(user, authenticator, request=request)
         elif vouched_by_unconfirmed(request, user, authenticator):
             inherit(user, authenticator, request=request)
@@ -198,7 +225,15 @@ def tell_added(sender, request, user, authenticator, **kwargs) -> None:
     if authenticator.type not in STRONG_TYPES or user is None or not getattr(user, "pk", None):
         return
     if request is not None and phone_session(request, user):
-        return  # held and told by ``hold``
+        return  # held and told by ``hold`` (its phone notice)
+    if request is not None and remembered_session(request, user):
+        from accounts.models import PhoneSignIn
+
+        with system_access("new sign-in method: phone notice sent"):
+            told = PhoneSignIn.objects.unscoped("new method").filter(user_id=user.pk).exists()
+        if not told:  # the hold's notice goes only to logins with phone codes (SIR-882/892)
+            _tell(user, authenticator, "added to", held=True)  # SIR-872: say it waits
+        return
     if len(strong_rows(user)) < 2:
         from core import request_cache
 
@@ -223,7 +258,7 @@ def tell_reset(sender, request, user, **kwargs) -> None:
     _tell(user, None, "made for")
 
 
-def _tell(user, authenticator, words: str) -> None:
+def _tell(user, authenticator, words: str, *, held: bool = False) -> None:
     from django.conf import settings
     from django.urls import reverse
 
@@ -246,7 +281,15 @@ def _tell(user, authenticator, words: str) -> None:
             f"On {timezone.localtime().strftime('%B %-d, %Y at %-I:%M %p')}, "
             f"{kind[0].lower()}{kind[1:]} was {words} your sign-in"
             f"{' (the old codes no longer work)' if authenticator is None else ''}.\n\n"
-            "If this was you, there is nothing to do.\n\n"
+            + (
+                "It was added right after a sign-in with only the emailed code, so it "
+                f"starts working in {int(wait().total_seconds() // 3600)} hours. Until then, "
+                "sign in as before. To cancel it, open: "
+                f"{settings.PORTAL_BASE_URL}{reverse('mfa_new_method')}\n\n"
+                if held
+                else ""
+            )
+            + "If this was you, there is nothing to do.\n\n"
             "If it wasn't you, contact the board right away, then check your sign-in "
             f"methods here:\n{link}\n"
         ),

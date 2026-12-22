@@ -393,6 +393,8 @@ SUBPAGES = {
     "sysadmin_home": [
         "sysadmin_area",
         "helper_insights",
+        "signin_insights",
+        "password_purge",
         "system_status",
         "server_tasks",
         "ops_timeline",

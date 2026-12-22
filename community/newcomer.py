@@ -72,18 +72,27 @@ def places(user) -> list[tuple[str, str]]:
     return out
 
 
-def payment_link(user, request=None) -> str:
-    """The Set up payments link when this person could pay their home automatically and
-    hasn't (owner 2026-12-20: "prompt payment setup if the payment setup hasn't been
-    done"), else "". The same test as the getting-started list's optional autopay step:
-    on for one of their homes, or that step skipped, counts as done."""
+def finish_link(user, request=None) -> str:
+    """The Finish setting up list while the dashboard shows that item, else ""."""
+    from django.urls import reverse
+
     from community import checklist
-    from core import policy
 
     try:
-        step = checklist._autopay_step(
-            user, policy.roles_for(user), checklist._marks(user), request
-        )
+        found = checklist.for_dashboard(user, request)
+    except Exception:  # the card shows its usual places
+        return ""
+    return reverse("getting_started") if checklist.finish_shows(found) else ""
+
+
+def payment_link(user, request=None) -> str:
+    """The Set up payments link while this person could pay a home automatically and
+    hasn't, else "" (owner 2026-12-21: "There needs to be an ability to pay, that's the most
+    important piece": the first chip, never held back, snoozed or hidden by a skipped step;
+    the same link as My items' Set up payments)."""
+    from community import checklist
+
+    try:
+        return checklist.payment_url(user, request)
     except Exception:  # payments unavailable: the card shows its usual places
         return ""
-    return step.url if step is not None and not step.done else ""

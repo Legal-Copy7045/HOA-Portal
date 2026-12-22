@@ -85,6 +85,8 @@ def test_sign_in_page_has_exactly_one_help_link(client):
 
 
 def test_lockout_page_links_to_cant_sign_in(client, settings):
+    # Under allauth's own 10-a-minute limit, so the lockout is what answers.
+    settings.AXES_FAILURE_LIMIT = 5
     owner = make_member(lots=[LotFactory()], email="lock@example.com")
     for _ in range(settings.AXES_FAILURE_LIMIT):
         client.post(reverse("account_login"), {"login": owner.email, "password": WRONG})
@@ -362,8 +364,10 @@ def test_locked_page_states_the_configured_waits(client, settings):
 
 
 def test_locked_page_follows_the_default_setting(client):
+    # D-SIGNIN-EASY (owner 2026-12-21): 10 tries, then 15 minutes.
     page = client.get(reverse("signin_help_locked")).content.decode()
-    assert "<strong>30 minutes</strong>" in page
+    assert "<strong>15 minutes</strong>" in page
+    assert "After 10 wrong passwords in a row" in page
 
 
 # --- No enumeration, no data, old links ----------------------------------------------

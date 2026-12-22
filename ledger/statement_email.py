@@ -180,7 +180,9 @@ def _body(account, *, year, month, term, owed, line, may_pay, pay_url, has_login
 
     if owed > 0:
         pay = email_pay_lines(
-            pay_link=base + pay_url, online=bool(has_login and may_pay and pay_url)
+            pay_link=base + pay_url,
+            online=bool(has_login and may_pay and pay_url),
+            has_autopay=autopay_line(account) is not None,
         )
         if pay:
             lines += ["", *pay]

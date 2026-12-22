@@ -68,7 +68,7 @@ _SPECS = [
     # sign-in (step 5)
     # D164: which second factor too (totp, webauthn, recovery_codes,
     # phone_sms, phone_call), never a number.
-    _spec("auth.login", "Signed in", "method", "factor"),
+    _spec("auth.login", "Signed in", "method", "factor", "remembered_device"),
     _spec("phone_signin.code_sent", "Sign-in code sent by phone", "channel", "purpose"),
     _spec("phone_signin.code_failed", "Wrong sign-in code by phone", "purpose"),
     _spec("phone_signin.refused", "Sign-in code by phone refused", "reason", "purpose"),
@@ -83,8 +83,15 @@ _SPECS = [
         "text",
     ),
     _spec("auth.logout", "Signed out"),
-    _spec("auth.login_failed", "Failed sign-in"),
-    _spec("auth.lockout", "Sign-in locked out after repeated failures"),
+    _spec("auth.login_failed", "Failed sign-in", "country"),
+    _spec("auth.lockout", "Sign-in locked out after repeated failures", "country"),
+    # Owner 2026-12-21 (Sign-in insights): the other ways a sign-in fails.
+    _spec("auth.code_rejected", "Wrong or expired emailed sign-in code", "country", "last_attempt"),
+    _spec("auth.passkey_canceled", "Passkey canceled or timed out on the device", "country"),
+    _spec("auth.code_unknown_email", "Sign-in code asked for an email with no account", "country"),
+    _spec(
+        "auth.mfa_failed", "Wrong app code, recovery code or passkey at sign-in", "country", "type"
+    ),
     # D59: a login with no passkey or app was signed out (no setup window here).
     _spec(
         "auth.setup_window_closed", "Signed out: no passkey or app and no setup window", "reason"
@@ -126,6 +133,8 @@ _SPECS = [
     _spec("mfa.authenticator_removed", "Authenticator removed", "type"),
     _spec("mfa.recovery_codes_regenerated", "Recovery codes regenerated", "type"),
     _spec("password.changed", "Password changed or set"),
+    # D-SIGNIN-EASY (owner 2026-12-21): a sysadmin removed a login's password.
+    _spec("password.removed", "Password removed (another way in remains)", "bulk"),
     _spec("password.reset", "Password reset by email link"),
     # D58: the emailed reset link still needs the passkey, app or a recovery code.
     _spec(
@@ -430,6 +439,14 @@ _SPECS = [
     _spec("role.sysadmin_declined", "Sysadmin nomination declined or withdrawn", "person_id"),
     _spec("mfa_reset.started", "Sign-in reset started", "user_id", "verification_method"),
     _spec("mfa_reset.approved", "Sign-in reset approved", "user_id"),
+    # Owner 2026-12-21: the break-glass one-time sign-in link (accounts.console_link).
+    _spec(
+        "signin.console_link_issued",
+        "One-time sign-in link made on the server",
+        "user_id",
+        "removed",
+    ),
+    _spec("signin.console_link_used", "One-time sign-in link from the server used", "user_id"),
     _spec("mfa_reset.subject_told", "The person was told their sign-in was reset", "user_id"),
     _spec("mfa_reset.cancelled", "Sign-in reset canceled", "user_id"),
     _spec("mfa_reset.code_redeemed", "Enrollment code used", "user_id"),

@@ -1252,6 +1252,18 @@ GUIDES["security.confirm_window_minutes"] = Guide(
     "15 minutes: Board resolution 2026-12 (sign-in controls).",
 )
 
+GUIDES["security.owner_session_days"] = Guide(
+    BOARD,
+    "Not covered by the Act; a board security choice. Owners sign in about once a month to "
+    "pay, so a long sign-in saves them a step; board and staff keep 12 hours.",
+    "90 days: owner's choice 2026-12-21 (sign-in friction review).",
+)
+GUIDES["security.owner_device_days"] = Guide(
+    BOARD,
+    "Not covered by the Act; a board security choice. Someone with both the remembered "
+    "device and the owner's mailbox could sign in; owners cannot move money or keys.",
+    "90 days: owner's choice 2026-12-21 (sign-in friction review).",
+)
 GUIDES["vendor.onboarding_link_days"] = Guide(
     BOARD,
     "Not covered by the Act; a board security choice. The link is the only way into the "
