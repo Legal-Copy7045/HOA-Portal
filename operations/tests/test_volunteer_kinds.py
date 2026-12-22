@@ -329,6 +329,8 @@ def test_leaving_is_free_until_the_limit_then_the_runners_do_it(
         assert any("off a shift" in s for s in _subjects_to(owner))
     assert shifts.people_on(shift) == []
     with pytest.raises(vol.VolunteerError, match="not on this shift"):
+        shifts.leave(shift, actor=owner)  # taken off already
+    with pytest.raises(Http404):
         shifts.leave(shift, actor=neighbor)  # never on it
 
 
@@ -1131,3 +1133,11 @@ def test_the_volunteer_page_says_when_one_is_already_on_the_list(helpers_list, o
     _on_list(helpers_list, owner)
     page = client.get(reverse("volunteer")).content.decode()
     assert "Join the list</a>" not in page and "You're on the list" in page
+
+
+def test_leaving_a_shift_one_was_never_on_is_not_found(shift, owner, neighbor, client):
+    _ready(owner, neighbor)
+    shifts.join(shift, actor=neighbor)
+    client.force_login(owner)
+    assert client.post(reverse("volunteer_shift_leave", args=[shift.pk])).status_code == 404
+    assert len(shifts.people_on(shift)) == 1

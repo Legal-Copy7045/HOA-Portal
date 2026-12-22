@@ -2389,6 +2389,7 @@ def _volunteer_kind_targets(board, owner_b, grounds_b, photo: bytes) -> dict:
         values={**base, "kind": "on_call", "title": "Storm drain helpers"}, actor=board
     )
     vol.set_state(helpers, state="open", actor=board)
+    helpers.refresh_from_db()
     vol.join_backup(helpers, actor=owner_b)
     call_b, recorded = (
         volunteer_calls.ask(helpers, what=what, needed_on=today, actor=board)

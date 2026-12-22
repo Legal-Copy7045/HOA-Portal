@@ -420,8 +420,13 @@ def _end(place, actor) -> None:
 
 
 def _own_place(shift, pid) -> VolunteerShiftPlace:
+    """Their place on the shift now. Someone who was never on it gets a 404."""
     place = next((p for p in people_on(shift) if pid is not None and p.person_id == pid), None)
     if place is None:
+        with system_access("volunteering: whether the person was on this shift before"):
+            was_on = VolunteerShiftPlace.objects.filter(shift=shift, person_id=pid).exists()
+        if not was_on:
+            raise Http404
         raise VolunteerError("You are not on this shift any more.")
     return place
 

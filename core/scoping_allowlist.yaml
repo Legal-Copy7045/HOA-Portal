@@ -2054,6 +2054,7 @@
 "operations/volunteer_shifts.py":
   "_on": {uses: 1, reason: "who is on each shift of a visible activity; names follow the activity's names rule, neighbors get the count"}
   "_others": {uses: 1, reason: "one person's shifts of the same activity, to keep them off two at one time; their own when they sign up"}
+  "_own_place": {uses: 1, reason: "whether the person leaving was on this shift before, so a second press gets a message and anyone else a 404"}
   "_refuse_over_share": {uses: 1, reason: "counts one person's shifts in one activity, for the fair-share limit; a number only"}
 "operations/volunteer_work.py":
   "_helpers_of": {uses: 1, reason: "who helped, on records shown to the board side, the helpers and the people the request went to"}
