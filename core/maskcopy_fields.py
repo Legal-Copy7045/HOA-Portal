@@ -1320,6 +1320,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "method": K,
     },
     "payments.AutopayReviewDecision": {"outcome": K, "reason": TEXT},
+    # G6 (go-live plan): the board's reason for pausing every automatic payment.
+    "payments.AutopayPauseAll": {"reason": TEXT},
     # --- Added at the 0.55.0 integration (models since the masker was first built) --------
     # The "signing as" snapshot (D142): the home's street line keeps its
     # number; the whole line ("Owner of 12 ...") becomes placeholder text.
