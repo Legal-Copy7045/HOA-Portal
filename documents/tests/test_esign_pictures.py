@@ -383,3 +383,39 @@ def test_a_page_too_large_to_stamp_is_refused_for_a_place(board, signer1, librar
         esign.spots_for_preset(big.getvalue(), "last_right", 1)
     with pytest.raises(esign.EsignError):
         send(board, library_doc, [signer1], spots=[(1, 1500.0, 10.0, 100.0, 40.0)])
+
+
+FLAT = json.dumps({"w": 600, "h": 200, "strokes": [[20, 100, 580, 100]]})
+
+
+@pytest.mark.parametrize(
+    "spots", [{"spot_preset": "last_left"}, {"spots": [(2, 72.0, 72.0, 20.0, 24.0)]}]
+)
+def test_a_flat_drawing_or_a_narrow_place_still_files_the_signed_copy(
+    client, board, signer1, library_doc, spots
+):
+    """SIR-535: a picture printed under 4 points a side (a one-stroke
+    drawing, a 20-point place) still stamps, so the signing completes."""
+    envelope = send(board, library_doc, [signer1], **spots)
+    slot = SignerSlot.objects.unscoped("test").get(envelope=envelope)
+    fresh(client, signer1)
+    client.post(
+        reverse("signature_sign", args=[slot.pk]),
+        {
+            "action": "sign",
+            "consent": "on",
+            "typed_name": name_of(signer1),
+            "fingerprint": envelope.original_sha256,
+            "picture": "drawn",
+            "strokes": FLAT,
+        },
+    )
+    data = signed_bytes(envelope)
+    assert images_on(data, 1) == 1
+
+
+def test_a_very_long_bold_name_stays_inside_its_block():
+    """SIR-536: an over-long word is cut by its bold width."""
+    word = "Wolfeschlegelsteinhausenbergerdorff"
+    lines = portal_pdf.wrap_text(word, portal_pdf.SIZE, 150, bold=True)
+    assert all(portal_pdf.text_width(t, portal_pdf.SIZE, bold=True) <= 150 for t in lines)

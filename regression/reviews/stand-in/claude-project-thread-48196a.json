@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-48196a",
- "reviewed_commit": "74ac91d33e2db22181f47cd4015c15ced9c45058",
- "reviewed_at": "2026-12-21 23:33 UTC",
+ "reviewed_commit": "943d731e749d73ea5ff79ecd55d7367337689af3",
+ "reviewed_at": "2026-12-22 00:26 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -308,6 +308,33 @@
    "file": "regression/catalogue/esign_letters_1221.yaml",
    "line": 21,
    "outcome": "fixed"
+  },
+  {
+   "id": "SIR-535",
+   "severity": "medium",
+   "title": "A flat drawn signature now prints under 4 points high, so the stamp is refused and the signed copy is never made",
+   "file": "documents/esign.py",
+   "line": 612,
+   "outcome": "fixed",
+   "note": "Stamp box clamped to at least 4 pt a side within the spot; test_a_flat_drawing_or_a_narrow_place_still_files_the_signed_copy"
+  },
+  {
+   "id": "SIR-536",
+   "severity": "medium",
+   "title": "A flat drawn signature now prints under 4 points high, PlacedImage refuses it, and the fully signed envelope never completes",
+   "file": "documents/esign.py",
+   "line": 612,
+   "outcome": "fixed",
+   "note": "Same issue as SIR-535 from the logic pass; same fix and test"
+  },
+  {
+   "id": "SIR-537",
+   "severity": "low",
+   "title": "A long one-word surname in a signature block runs past its 150-point cell or is cut with '...'",
+   "file": "core/pdf.py",
+   "line": 399,
+   "outcome": "fixed",
+   "note": "wrap_text passes bold to fit_text; test_a_very_long_bold_name_stays_inside_its_block. Hyphen breaking not added."
   }
  ]
 }

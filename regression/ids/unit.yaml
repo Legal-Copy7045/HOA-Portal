@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-37073
+# highest issued: UNIT-37079
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -20996,4 +20996,10 @@ UNIT-37069: "documents/tests/test_public_verify.py::test_the_switch_hides_it"
 UNIT-37070: "documents/tests/test_public_verify.py::test_an_oversized_upload_is_refused_before_it_is_read"
 UNIT-37071: "documents/tests/test_public_verify.py::test_the_audit_keeps_no_address"
 UNIT-37072: "documents/tests/test_board_letters.py::test_a_letter_signing_never_takes_an_uploaded_new_version"
-UNIT-37073: "documents/tests/test_esign.py::test_the_consent_wording_is_versioned_and_never_rewrites_a_past_consent"
+UNIT-37073: "documents/tests/test_board_letters.py::test_signature_blocks_run_across_the_page_in_signer_order"
+UNIT-37074: "documents/tests/test_board_letters.py::test_a_lone_signer_stays_at_the_left"
+UNIT-37075: "documents/tests/test_board_letters.py::test_long_names_and_offices_wrap_inside_their_block"
+UNIT-37076: "documents/tests/test_board_letters.py::test_a_signature_block_is_never_split_across_pages"
+UNIT-37077: "documents/tests/test_esign_pictures.py::test_a_flat_drawing_or_a_narrow_place_still_files_the_signed_copy"
+UNIT-37078: "documents/tests/test_esign_pictures.py::test_a_very_long_bold_name_stays_inside_its_block"
+UNIT-37079: "documents/tests/test_esign.py::test_the_consent_wording_is_versioned_and_never_rewrites_a_past_consent"

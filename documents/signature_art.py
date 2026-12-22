@@ -195,13 +195,29 @@ def make(kind: str, *, name: str = "", strokes: str = "") -> Art:
     return from_style(kind, name)
 
 
+# Printed scale (owner 2026-12-22: "a bit big"): a picture prints at most
+# PT_PER_PX points per stored pixel and at most PEN_HEIGHT points high, so
+# every signer on a page looks the same size (a typical name covers about
+# 60 to 65% of a 150-point line); only a very long name, or a box too
+# small, shrinks it further.
+PT_PER_PX = 0.115
+PEN_HEIGHT = 20.0
+
+
+def printed_size(logo, max_w: float, max_h: float) -> tuple[float, float]:
+    """The picture's printed (width, height) in points inside max_w x max_h."""
+    max_h = min(max_h, PEN_HEIGHT)
+    scale = min(PT_PER_PX, max_w / logo.width_px, max_h / logo.height_px)
+    return logo.width_px * scale, logo.height_px * scale
+
+
 def logo_block(png: bytes, *, height_pt: float = 36.0):
     """A stored signature PNG as ``core.pdf.LogoBlock`` pixels. The PNG is
     one the portal made (``make``); it is decoded again with Pillow and its
     size checked, so only numbers reach the PDF."""
     from PIL import Image
 
-    from core.pdf import LogoBlock
+    from core.pdf import signature_picture
 
     with Image.open(io.BytesIO(png)) as opened:
         if opened.format != "PNG":
@@ -211,4 +227,4 @@ def logo_block(png: bytes, *, height_pt: float = 36.0):
         image.thumbnail((1024, 1024))
     rgb = image.convert("RGB").tobytes()
     alpha = image.getchannel("A").tobytes()
-    return LogoBlock(image.width, image.height, rgb, alpha, min(max(height_pt, 8), 120))
+    return signature_picture(image.width, image.height, rgb, alpha, min(max(height_pt, 8), 120))
