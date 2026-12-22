@@ -35,8 +35,10 @@ class ConsoleLinkError(ValueError):
     """Safe to show."""
 
 
-def issue(email: str) -> str:
-    """Wipe the login's sign-in methods and return the link's path (for the console)."""
+def issue(email: str, *, board_skipped: bool = False) -> str:
+    """Wipe the login's sign-in methods and return the link's path (for the console).
+    ``board_skipped``: two other board members had methods of their own and were said to
+    be locked out too; the record and the board's email say so."""
     from allauth.mfa.models import Authenticator
 
     from accounts.phone_signin import remove_for_reset
@@ -59,10 +61,10 @@ def issue(email: str) -> str:
             "signin.console_link_issued",
             channel=Channel.CLI,
             target=user,
-            metadata={"user_id": user.pk, "removed": removed},
+            metadata={"user_id": user.pk, "removed": removed, "board_skipped": board_skipped},
         )
         user_id = user.pk
-        transaction.on_commit(lambda: _tell(user_id))
+        transaction.on_commit(lambda: _tell(user_id, board_skipped))
     from django.urls import reverse
 
     return reverse("console_signin", args=[token])
@@ -138,7 +140,7 @@ def use(token: str, *, request) -> User:
     return user
 
 
-def _tell(user_id: int) -> None:
+def _tell(user_id: int, board_skipped: bool = False) -> None:
     from accounts.recovery import _contacts, _mail
     from community.services import board_emails, person_and_homes
 
@@ -154,11 +156,18 @@ def _tell(user_id: int) -> None:
         f"\n\n-- \n{settings.SITE_NAME}",
     )
     name, _homes = person_and_homes(user)
+    skipped = (
+        "Two board members would normally approve this in the portal. Whoever ran it said that "
+        "the other board members can't sign in or be reached. If you can sign in, tell the rest "
+        "of the board now.\n\n"
+        if board_skipped
+        else ""
+    )
     _mail(
         board_emails(),
         "A sign-in was reset from the server",
         f"{name}'s passkeys, apps and recovery codes were removed from the server console "
-        "and a one-time sign-in link was made for them. If you did not expect this, check "
-        f"with them and with whoever runs the server.\n\n-- \n{settings.SITE_NAME}",
+        f"and a one-time sign-in link was made for them.\n\n{skipped}If you did not expect "
+        f"this, check with them and with whoever runs the server.\n\n-- \n{settings.SITE_NAME}",
         board=True,
     )

@@ -653,6 +653,9 @@ PROTECTED = {
     # authenticator check; a request's page also the board, who decide on it).
     "server_secret": ("POST", None),
     "host_task_detail": ("POST", None),
+    # D-EMERGENCY-SHEET: sysadmins and the board see it; only a sysadmin prints.
+    "emergency_sheet": ("POST", None),
+    "emergency_sheet_print": ("POST", None),
     "recovery_kit": ("POST", None),
     "recovery_kit_download": ("POST", None),
     "recovery_kit_restore": ("POST", None),

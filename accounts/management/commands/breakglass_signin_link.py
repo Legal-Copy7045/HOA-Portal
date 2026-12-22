@@ -7,14 +7,19 @@ passwordless for everyone, the first sysadmin too, so this must not need email).
 
 Same gate as breakglass_enrollment_code: only while fewer than two *other* board
 members have a passkey or app (otherwise the two-board-member assisted reset is
-the way, D5). Removes the login's passkeys, apps, recovery codes and phone codes,
-prints a link that works once within an hour (accounts.console_link), emails the
-person and the board, and is audited.
+the way, D5). Those two may have lost their passkeys too, or be out of reach, and the
+portal cannot tell: ``--board-locked-out`` says so and goes ahead (owner 2026-12-22,
+D-EMERGENCY-SHEET); the audit record and the board's email say that it was used.
+
+Removes the login's passkeys, apps, recovery codes and phone codes, prints a link that
+works once within an hour (accounts.console_link), emails the person and the board, and
+is audited.
 """
 
 from allauth.mfa.models import Authenticator
 from django.conf import settings
 from django.core.management.base import CommandError
+from django.db import transaction
 
 from accounts import console_link
 from accounts.models import User
@@ -50,6 +55,12 @@ class Command(BreakGlassCommand):
     def add_arguments(self, parser):
         super().add_arguments(parser)
         parser.add_argument("--email", required=True, help="The login's email address.")
+        parser.add_argument(
+            "--board-locked-out",
+            action="store_true",
+            help="The other board members can't sign in or be reached either: go ahead without "
+            "them. Logged, and the whole board is emailed.",
+        )
 
     def handle(self, *args, **opts):
         actor = self.resolve_actor(opts)
@@ -57,16 +68,28 @@ class Command(BreakGlassCommand):
             subject = User.objects.filter(email__iexact=opts["email"].strip()).first()
         if subject is None:
             raise CommandError("No login has that email address.")
-        if board_can_reset(subject):
+        skipped = board_can_reset(subject)
+        if skipped and not opts["board_locked_out"]:
             raise CommandError(
-                "Two other board members can sign in: use the assisted reset in the portal."
+                "Two other board members can sign in: use the assisted reset in the portal. If "
+                "they can't sign in or be reached either, run this again with --board-locked-out "
+                "at the end (logged, and the whole board is emailed)."
             )
-        try:
-            path = console_link.issue(subject.email)
-        except console_link.ConsoleLinkError as exc:
-            raise CommandError(str(exc)) from exc
-        self.audit(actor, opts, subject.pk)
-        self.stdout.write(
-            "Open this link to sign in once and add a new passkey or app (works once, within "
-            f"an hour). Do not share it:\n\n  {settings.PORTAL_BASE_URL}{path}\n"
-        )
+        # Who ran it is recorded with the reset itself, and the link is shown before the
+        # emails go (on commit): slow or broken email never hides either.
+        with transaction.atomic():
+            try:
+                path = console_link.issue(subject.email, board_skipped=skipped)
+            except console_link.ConsoleLinkError as exc:
+                raise CommandError(str(exc)) from exc
+            self.audit(actor, opts, subject.pk)
+            self.stdout.write(
+                "Open this link to sign in once and add a new passkey or app (works once, within "
+                f"an hour). Do not share it:\n\n  {settings.PORTAL_BASE_URL}{path}\n"
+            )
+            if skipped:
+                self.stdout.write(
+                    "The whole board is being emailed that this was done without them. Tell them "
+                    "yourself too: the emails may not arrive.\n"
+                )
+            self.stdout.flush()

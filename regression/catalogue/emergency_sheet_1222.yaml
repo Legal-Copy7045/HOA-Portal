@@ -1,0 +1,19 @@
+# D-EMERGENCY-SHEET (owner 2026-12-22: "make sure it's kept updated - the worst situation would
+# be the need for it and it's incorrect"). `match` runs over "<stage>:<check>".
+- feature: "Emergency access sheet: every release reads the printed commands and steps back out of the PDF and carries them out (the sign-in link command as typed, for the sysadmin and for someone else; the link's printed limits; the install and repair commands against the installer; every page and button a step names; the board replacing a sysadmin)"
+  since: "0.162"
+  match:
+    - "^unit:core/tests/test_emergency_sheet.py::test_(the_printed_|an_unusual|an_email_too_long|every_page_and_button|the_board_can_replace)"
+    - "^unit:accounts/tests/test_signin_easy.py::test_the_locked_out_board"
+    - "^manual:emergency sheet followed with the portal closed"
+- feature: "Emergency access sheet: one sheet both sides with every service on; every outside service says whether it has a login to write down; no secret is printed or kept"
+  since: "0.162"
+  match: ["^unit:core/tests/test_emergency_sheet.py::test_(one_sheet|web_and_the_worker|ubuntu_pro|every_service|no_secret|the_page_names_no_command)"]
+- feature: "Emergency access sheet: only a sysadmin prints, a sysadmin or board member confirms, nobody else sees it; the records are append-only"
+  since: "0.162"
+  match:
+    - "^unit:core/tests/test_emergency_sheet.py::test_(a_sysadmin_prints|a_crafted|opening_the_print|the_records_cannot)"
+    - "^unit:core/tests/test_url_matrix.py::.*emergency_sheet"
+- feature: "Emergency access sheet kept right: a change of address, sysadmin, recovery kit, outside service or step makes the paper out of date by name; only a newer sheet confirmed in the envelope ends the reminder; asked every six months whether the handwriting is still right; My items, the dashboard and an email (once, then monthly) say so"
+  since: "0.162"
+  match: ["^unit:core/tests/test_emergency_sheet.py::test_(a_change|a_new_release|only_a_confirmed|a_print_that|an_extra_print|two_people|an_old_page|another_time_zone|a_reminder|the_handwritten|nothing_is_asked|my_items|the_email|an_unconfirmed)"]

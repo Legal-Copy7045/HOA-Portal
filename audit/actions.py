@@ -453,6 +453,7 @@ _SPECS = [
         "One-time sign-in link made on the server",
         "user_id",
         "removed",
+        "board_skipped",  # true: made though two other board members had methods on file
     ),
     _spec("signin.console_link_used", "One-time sign-in link from the server used", "user_id"),
     _spec("mfa_reset.subject_told", "The person was told their sign-in was reset", "user_id"),
@@ -3329,6 +3330,10 @@ _SPECS = [
     _spec("system.offsite_lock_set", "Off-site bucket object lock turned on", "ok"),
     _spec("system.recovery_kit_deferred", "Recovery kit left for later at the end of setup"),
     _spec("system.recovery_kit_downloaded", "Recovery kit downloaded (encrypted)"),
+    # D-EMERGENCY-SHEET: the printed sheet's number only, never what it says.
+    _spec("system.emergency_sheet_printed", "Emergency access sheet printed", "sheet"),
+    _spec("system.emergency_sheet_stored", "Emergency access sheet put in its envelope", "sheet"),
+    _spec("system.emergency_sheet_checked", "Emergency access sheet checked, still right", "sheet"),
     # D137: the disaster recovery test's result (outcome, step, times; never a value).
     _spec(
         "system.dr_test_recorded",

@@ -1047,6 +1047,8 @@
   "held_mail_addresses": {uses: 3, reason: "role mail guard"}
   "notice_due": {uses: 1, reason: "role mail notice"}
   "uses_phone_codes": {uses: 1, reason: "elevation guard"}
+"core/emergency_sheet.py":
+  "sysadmins": {uses: 1, reason: "printed emergency sheet: the sysadmins' names and sign-in emails, printed by a sysadmin and compared by the daily reminder (no actor)"}
 "core/growth.py":
   "files_total": {uses: 1, reason: "uploaded file sizes"}
 "core/keep_config.py":

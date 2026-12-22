@@ -4268,3 +4268,21 @@ CodeRabbit's whole-repository review found places where an email or letter could
 - Recording what was already adopted (Record a resolution, Motion as voted) has no draft button: those are records of words the board has voted on.
 
 **Trade-offs**: names on the register come back as blanks to fill in by hand, and a name that is not on the register (a contractor) does go to the AI, as with Word it as a motion. The check can't tell whether a reason in plain words is true, so the page asks the person to read each one. Usage counts under "Motion wording" and the monthly AI limit.
+
+## D-EMERGENCY-SHEET. A printed way back in, kept right (owner, 2026-12-22)
+
+**Owner's request** (Steve, 2026-12-22): "is there a breakglass account that this might need, locked away so that if something happens, there's a way back in?" He was advised against a shared account and offered a printed sheet made by the portal: "yes, build it." Then: "make sure it's kept updated - the worst situation would be the need for it and it's incorrect."
+
+**Why no breakglass account**: a login nobody uses, with board and sysadmin powers and a password in an envelope, is a standing way in that no person answers for. The ways back in already exist (the two-board-member reset, the one-time link made on the server's console, the recovery kit); what was missing was a paper that says so when the portal can't be opened.
+
+**What it is** (`core/emergency_sheet.py`): one sheet, both sides. Side one: four situations with their steps and exact commands. Side two: lines to fill in by hand, for the recovery kit, its passphrase and every account in use. It says where a login is kept, never the login itself. A sysadmin prints it; the PDF is not stored.
+
+**Kept right, three ways**: (1) the tests read the commands out of the printed PDF and carry them out against the release being tested, and check that every page and button a step names is on its page, so a change that breaks the sheet can't ship; (2) each print keeps a fingerprint of its parts, and when the portal would now print something else, System administration, My items and an email say so until a new sheet is confirmed in the envelope (printing alone never clears it); (3) every 180 days someone is asked to check the handwritten part, which the portal can't see.
+
+**The exception to D117**: this paper names commands, because it is needed when no page can be opened. The page and the emails about it still name none.
+
+**Choices made**: a board member, not only a sysadmin, may confirm the envelope, since the envelope matters most when the sysadmin is away. A new release alone does not make a sheet out of date: the installer of any release fetches the newest one. No fresh passkey check to print, since nothing on it is a secret; it does name the sysadmins and their sign-in emails, so it says to keep it sealed. The 180 days are fixed, not a setting. The number on the paper is the record's id and a random part, because a restored backup gives the same ids out again. The test box never gets production's sheets. A key only the worker holds in `.env` is named to web by its service (`WORKER_KEY_SERVICES`), so the page and the daily reminder list the same logins.
+
+**A board that is locked out entirely** (the independent review found it; owner chose "Yes, add an audited override", 2026-12-22): `breakglass_signin_link` counts passkeys on file, which may be lost, so it refused exactly when the whole board was locked out. `--board-locked-out` goes ahead; the audit record (`board_skipped`) and the email to the whole board say so. Trade-off, explained to him first: one person with the server's login can skip the board's approval (D5); that login already controls everything the portal holds.
+
+**Trade-offs**: a change of wording in the steps asks for a reprint even when the old words would still work; that is the safe side. The tests cannot run Docker or a real server install, so they check those parts against the scripts and compose files; the once-a-year rehearsal in `docs/disaster-recovery.md` remains the full proof.
