@@ -3857,11 +3857,12 @@ def record_capital_contribution(**kwargs):
         raise LedgerError(str(exc)) from exc
 
 
-def capital_contribution_terms():
-    """What a sale's capital contribution is today, or None."""
+def capital_contribution_terms(on=None):
+    """What the capital contribution of a sale on that day (today when not
+    given) is, or None."""
     from ledger import capital_contribution
 
-    return capital_contribution.terms()
+    return capital_contribution.terms(on)
 
 
 def capital_contribution_problem(method: str, check_reference: str = "") -> str:

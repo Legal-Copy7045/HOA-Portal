@@ -1757,3 +1757,47 @@ def test_keeping_a_forwarding_address_needs_a_fresh_check_and_resumes(
     assert not AuditEvent.objects.filter(action="contact.mailing_address_recorded").exists()
     with system_access("test"):
         assert w["lot"].ownerships.filter(person=w["seller_person"], end_date__isnull=True).exists()
+
+
+def test_the_contribution_shown_is_the_one_charged_for_the_transfer_date(
+    client, w, django_capture_on_commit_callbacks
+):
+    """A contribution in months follows the monthly amount in effect on the
+    transfer date: the form, the review and the charge say the same."""
+    import datetime
+
+    from ledger.models import CapitalContribution
+    from ledger.models_dues import AssessmentRate, RateSource
+
+    _rule("resale.capital_contribution_cents", "")
+    _rule("resale.capital_contribution_months", "2")
+    _rule("dues.monthly_cents", "15000")
+    ahead = (TODAY.replace(day=1) + datetime.timedelta(days=40)).replace(day=5)
+    with system_access("test"):
+        AssessmentRate.objects.create(
+            amount_cents=18000,
+            effective_month=ahead.replace(day=1),
+            source=RateSource.RULE,
+            citation="Resolution 2026-9 (test)",
+            created_by=w["board"],
+        )
+    client.force_login(w["board"])
+    url = reverse("lot_transfer_sale", args=[w["lot"].pk])
+    assert "$300.00, paid by the buyer" in client.get(url).content.decode()  # today
+    # Sent back with something to correct, the form names the chosen day's amount.
+    again = client.post(
+        url,
+        {"transfer_date": ahead.isoformat(), "kind": "other", "contribution_method": "charge"},
+    )
+    assert again.status_code == 200 and "$360.00, paid by the buyer" in again.content.decode()
+    review, _queue = _walk(
+        client,
+        w,
+        owners=[BUYER_EMAIL],
+        sale={"transfer_date": ahead.isoformat()},
+        capture=django_capture_on_commit_callbacks,
+    )
+    assert "Capital contribution: $360.00" in review
+    with system_access("test"):
+        c = CapitalContribution.objects.get(lot=w["lot"])
+    assert c.amount_cents == 36000 and "$180.00" in c.basis

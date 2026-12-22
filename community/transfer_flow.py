@@ -474,7 +474,7 @@ def plan(lot, data: dict) -> dict:
         )
     from ledger.services import capital_contribution_terms
 
-    terms = capital_contribution_terms()
+    terms = capital_contribution_terms(on)  # what Confirm charges
     contribution = data["sale"].get("contribution") or {}
     return {
         "date": on,

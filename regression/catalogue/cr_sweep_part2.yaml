@@ -87,3 +87,6 @@
 - feature: "Report PDFs: authorization matches the CSV, owners and anonymous get none, open invoices as of a past date count only payments made by then (CodeRabbit sweep)"
   since: "0.158"
   match: ["^unit:reports/tests/test_report_pdfs\\.py::(test_every_report_renders_a_pdf|test_financial_reports_have_a_signature_line|test_pdf_authorization_is_the_csv_authorization|test_owners_and_anonymous_get_no_pdf|test_open_invoices_as_of_a_past_date_counts_only_payments_made_by_then|test_an_invoice_paid_by_the_date_is_not_open_after_its_check_is_voided_later)"]
+- feature: "The capital contribution shown on a transfer is the one charged, for the transfer date's monthly amount (CodeRabbit sweep)"
+  since: "0.159"
+  match: ["^unit:community/tests/test_transfer_flow\\.py::(test_the_contribution_shown_is_the_one_charged_for_the_transfer_date)"]
