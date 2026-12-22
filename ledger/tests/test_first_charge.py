@@ -6,6 +6,7 @@ ledger/go_live.py, rule ``golive.first_charge_on``)."""
 from __future__ import annotations
 
 import datetime
+from types import SimpleNamespace
 
 import pytest
 from django.urls import reverse
@@ -261,8 +262,6 @@ def test_no_pay_button_leads_to_a_page_that_takes_nothing(client, w, monkeypatch
 
 def test_emails_and_letters_name_the_day_paying_online_starts(w, monkeypatch):
     """0.161 review SIR-3501 to SIR-3503: they offered a payment the portal refused."""
-    from types import SimpleNamespace
-
     from comms import paper_statements
     from ledger import statement_email, statement_send
     from payments.services import email_pay_lines
@@ -300,3 +299,29 @@ def test_the_posting_card_says_when_the_first_charge_is_months_ahead(client, w, 
     monkeypatch.setattr(services, "dues_amount_for_period", lambda *a, **kw: 0)
     page = client.get(reverse("ledger_home")).content.decode()
     assert 'data-testid="first-charge-later"' not in page and "amount is set. Set it in" in page
+
+
+def test_paper_and_help_say_the_day_online_payment_starts(w, monkeypatch):
+    """Catch-up #468 (SIR-504): before the first portal charge nothing invites an owner to
+    pay online now; from that day on the words are the usual ones."""
+    from comms import paper_statements
+    from community import help as owner_help
+    from community import welcome_letter
+    from ledger import payment_slips, statement_send
+    from payments.services import email_pay_lines
+
+    monkeypatch.setattr("payments.services.online_payments_enabled", lambda *a, **kw: True)
+    plan = SimpleNamespace(lot=w["lot"], period_label="for February 2027", period="2027-02")
+
+    def texts():
+        slips = " ".join(str(x) for x in payment_slips._paragraphs(w["lot"], 2027))
+        ways = str([vars(s) for s in owner_help._switching()])
+        letter = statement_send._letter_words(plan)[1]
+        email = " ".join(email_pay_lines(pay_link="https://portal.example/", online=True))
+        return slips, ways, welcome_letter.how_to_pay(), letter, paper_statements.body(), email
+
+    for text in texts():
+        assert "from April 1, 2027" in text
+    _rule("golive.first_charge_on", datetime.date(2026, 1, 1).isoformat())
+    for text in texts():
+        assert "from January" not in text and "from April" not in text

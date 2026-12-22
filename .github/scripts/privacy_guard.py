@@ -29,7 +29,6 @@ Run it locally: PRIVACY_DENYLIST="$(cat my-terms.txt)" BASE=origin/main HEAD=HEA
 
 from __future__ import annotations
 
-import functools
 import os
 import re
 import secrets
@@ -298,7 +297,6 @@ def added_lines(sha: str):
         "show",
         "--format=",
         "--patch",
-        "--text",  # also a file an attribute marks as binary (-diff)
         "-U0",
         "--no-color",
         "--no-ext-diff",
@@ -323,16 +321,6 @@ def added_lines(sha: str):
             path = name[2:] if name.startswith("b/") else None
         elif line.startswith("+") and path:
             yield path, line[1:]
-
-
-@functools.lru_cache(maxsize=None)
-def binary_blob(sha: str, path: str) -> bool:
-    """A picture, font or PDF, as the check of tracked files tells: its bytes
-    match a short term by chance. Only asked once a line matched."""
-    try:
-        return b"\0" in git_bytes("cat-file", "blob", f"{sha}:{path}")[:8000]
-    except subprocess.CalledProcessError:
-        return False
 
 
 _ESCAPES = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92}
@@ -420,7 +408,7 @@ def main() -> int:
                 error(f"Commit {sha[:8]} adds a line that looks like a credential", path)
                 problems += 1
             for i, rule in enumerate(rules, 1):
-                if rule.search(line) and not binary_blob(sha, path):
+                if rule.search(line):
                     error(
                         f"Commit {sha[:8]} adds a line matching private term #{i}: rewrite that commit",
                         path,

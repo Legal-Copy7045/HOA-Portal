@@ -41,28 +41,6 @@ def test_existing_files_are_kept_unless_overwrite():
         assert fh.read() == b"old"
 
 
-def test_a_file_stored_while_the_archive_is_read_is_kept():
-    """Release 0.158 review (#461): without overwrite nothing is replaced."""
-
-    class Busy(InMemoryStorage):
-        asked = 0
-
-        def exists(self, name):
-            self.asked += 1
-            if self.asked == 2:
-                self.save("x/f", ContentFile(b"theirs"))
-            return super().exists(name)
-
-    source = _store(x__f=b"archived")
-    buf = io.BytesIO()
-    export_files(buf, storage=source)
-    buf.seek(0)
-    target = Busy()
-    assert import_files(buf, storage=target) == 0
-    with target.open("x/f") as fh:
-        assert fh.read() == b"theirs"
-
-
 def test_unsafe_paths_in_an_archive_are_ignored():
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w") as tar:

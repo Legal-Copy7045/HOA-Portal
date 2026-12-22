@@ -222,8 +222,7 @@ def _online_from() -> str:
     online": the first day it does (#457 SIR-536); "" from then on."""
     from ledger import go_live
 
-    first = go_live.before_first_charge()
-    return f" from {first:%B} {first.day}, {first.year}" if first else ""
+    return go_live.online_from()
 
 
 def _pay_online(lot: Lot):

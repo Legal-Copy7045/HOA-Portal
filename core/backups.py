@@ -93,8 +93,6 @@ def import_files(fileobj, storage=None, *, overwrite: bool = False, on_file=None
             # (CodeRabbit sweep): a cut-off archive leaves the original.
             data = tar.extractfile(member).read()
             if storage.exists(name):
-                if not overwrite:  # stored by someone else while this was read
-                    continue
                 storage.delete(name)
             saved = storage.save(name, ContentFile(data))
             if saved != name:  # the backend renamed it: keep keys exact

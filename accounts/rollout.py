@@ -1022,12 +1022,14 @@ def getting_started_paragraphs(letter: dict, lot) -> list:
         ("subheading", term_text("Paying your {term}")),
     ]
     if online_payments_enabled():
+        from ledger.go_live import online_from
+
         out.append(
             (
                 "para",
                 # Online first (owner 2026-12-04).
-                "**Pay online, the quickest way:** in the owner portal, use **Pay now** on My "
-                f"account to pay {ONLINE_METHODS}."
+                f"**Pay online{online_from()}, the quickest way:** in the owner portal, use "
+                f"**Pay now** on My account to pay {ONLINE_METHODS}."
                 + (
                     " Or set up autopay there so your charges are paid automatically when due."
                     if autopay_on()
