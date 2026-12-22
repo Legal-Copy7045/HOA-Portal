@@ -269,6 +269,7 @@ def test_a_home_sold_after_the_as_of_day_is_still_the_seller_s_own(w):
     """The balance lands on the account of whoever owned the home on the
     as-of day, so a board member who sold it since neither sends nor agrees it."""
     from community.models import Ownership
+    from ledger.accounts import account_on
 
     seller = make_member(board=True, lots=[w["alpha"]], since=datetime.date(2024, 1, 1))
     with system_access("t"):
@@ -276,6 +277,15 @@ def test_a_home_sold_after_the_as_of_day_is_still_the_seller_s_own(w):
             end_date=AS_OF + datetime.timedelta(days=1)
         )
     ids = [w["alpha"].pk, w["bravo"].pk]
+    # A co-owner taken off the deed before the day is still tied to the account.
+    left = make_member(board=True, lots=[w["bravo"]], since=datetime.date(2024, 1, 1))
+    with system_access("t"):
+        Ownership.objects.filter(lot=w["bravo"], person=left.person).update(
+            end_date=AS_OF - datetime.timedelta(days=30),
+            account_id=account_on(w["bravo"].pk, AS_OF),
+        )
+    left = type(left).objects.get(pk=left.pk)
+    assert opening_import.own_lot_ids(left, ids, AS_OF) == {w["bravo"].pk}
     seller = type(seller).objects.get(pk=seller.pk)
     assert opening_import.own_lot_ids(seller, ids) == set()
     assert opening_import.own_lot_ids(seller, ids, AS_OF) == {w["alpha"].pk}

@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-1sgm06",
- "reviewed_commit": "2d07578af4a916f75c1bf9c02aace08175f67210",
- "reviewed_at": "2026-12-22 06:02 UTC",
+ "reviewed_commit": "8cda38c6601af7cff9fce6c186029cf636747fd3",
+ "reviewed_at": "2026-12-22 06:32 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -383,6 +383,38 @@
    "outcome": "catch-up",
    "note": "queued; before sign-ups open to owners",
    "issue": "#440"
+  },
+  {
+   "id": "SIR-1401",
+   "severity": "medium",
+   "title": "A charge held by the pause is sent after resuming even when the month is already paid, automatic payments were turned off, or the week has passed",
+   "file": "payments/autopay.py",
+   "line": 2062,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-1402",
+   "severity": "low",
+   "title": "The own-home check for opening balances still misses a co-owner taken off the deed before the as-of day whose household account continues",
+   "file": "ledger/opening_import.py",
+   "line": 299,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-1451",
+   "severity": "medium",
+   "title": "After a pause, a charge Stripe never received is sent for its old amount without checking it is still owed",
+   "file": "payments/autopay.py",
+   "line": 2062,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-1452",
+   "severity": "low",
+   "title": "A charge held unsent for over two weeks alerts the board that Stripe has not settled it, and after 30 days it is left open for good",
+   "file": "payments/autopay.py",
+   "line": 2011,
+   "outcome": "open"
   }
  ]
 }

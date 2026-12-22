@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-37327
+# highest issued: UNIT-37330
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -21295,3 +21295,6 @@ UNIT-37324: "ledger/tests/test_opening_import.py::test_a_home_sold_after_the_as_
 UNIT-37325: "payments/tests/test_go_live_autopay.py::test_a_charge_stripe_never_received_is_not_sent_again_while_paused"
 UNIT-37326: "payments/tests/test_go_live_autopay.py::test_a_run_under_way_stops_when_the_board_pauses"
 UNIT-37327: "payments/tests/test_go_live_autopay.py::test_no_retry_approved_charge_or_resend_before_the_first_charge"
+UNIT-37328: "payments/tests/test_go_live_autopay.py::test_a_held_charge_no_longer_due_is_closed_not_sent[paid by hand]"
+UNIT-37329: "payments/tests/test_go_live_autopay.py::test_a_held_charge_no_longer_due_is_closed_not_sent[a week later]"
+UNIT-37330: "payments/tests/test_go_live_autopay.py::test_a_held_charge_no_longer_due_is_closed_not_sent[stopped]"

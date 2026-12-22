@@ -290,13 +290,18 @@ def _clean_lines(lines) -> list[tuple[int, int, int]]:
 def own_lot_ids(actor, lot_ids, as_of: datetime.date | None = None) -> set[int]:
     """The homes in ``lot_ids`` that are the actor's own (D65): a board member
     never posts their own home's balance, neither sending nor agreeing. A home
-    they owned on ``as_of`` and have sold since is theirs too: the balance
-    lands on that ownership's account."""
+    they owned on ``as_of`` and have sold since is theirs too, as is one whose
+    account that day they were ever on the deed of: the balance lands there."""
     from core import conflicts
+    from ledger.accounts import account_on
 
     roles = policy.roles_for(actor)
+    deeds = conflicts.deed_account_ids(actor) if as_of is not None else frozenset()
     return {
-        lot_id for lot_id in lot_ids if conflicts.party_to_lots(actor, [lot_id], as_of, roles=roles)
+        lot_id
+        for lot_id in lot_ids
+        if conflicts.party_to_lots(actor, [lot_id], as_of, roles=roles)
+        or (deeds and account_on(lot_id, as_of) in deeds)
     }
 
 

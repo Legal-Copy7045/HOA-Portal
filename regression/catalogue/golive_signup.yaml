@@ -23,7 +23,7 @@
 - feature: "Pause every automatic payment: one board member with a reason and a fresh check, nothing new charged while paused, owners told on My account; resuming waits for a different board member; staff and owners refused"
   since: "0.155.0"
   docs: docs/decisions.md
-  match: ["^unit:payments/tests/test_go_live_autopay\\.py::test_(one_board_member_pauses|a_charge_stripe_never|a_run_under_way|the_owner_line|the_board_card|pausing_needs|pausing_with_automatic|staff_who|an_owner_cannot|resuming_|owners_on_autopay|homes_without_autopay|the_online_payments_page|an_owner_is_refused)"]
+  match: ["^unit:payments/tests/test_go_live_autopay\\.py::test_(one_board_member_pauses|a_charge_stripe_never|a_held_charge_no_longer|a_run_under_way|the_owner_line|the_board_card|pausing_needs|pausing_with_automatic|staff_who|an_owner_cannot|resuming_|owners_on_autopay|homes_without_autopay|the_online_payments_page|an_owner_is_refused)"]
 - feature: "Go-live early sign-up checked by a person: sign-ups during the hold, nothing due before the first charge, opening balances, pausing every automatic payment"
   since: "0.155.0"
   docs: docs/decisions.md

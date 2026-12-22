@@ -24,6 +24,7 @@ from community import services as community
 from community.models import Role
 from community.tests.factories import make_member
 from core import delayed
+from core.policy import SYSTEM
 from payments import autopay, autopay_pause
 from payments.models import AutopayPauseAll
 from payments.tests.test_autopay import _account, _enrol, _intent_posts, _post_dues
@@ -151,6 +152,42 @@ def test_a_charge_stripe_never_received_is_not_sent_again_while_paused(
     delayed.agree(action, actor=second, request=fresh(second))
     autopay.poll_attempts(later)
     assert len(_intent_posts(aw["fake"])) == 1
+
+
+@pytest.mark.parametrize("why", ["paid by hand", "a week later", "stopped"])
+def test_a_held_charge_no_longer_due_is_closed_not_sent(client, aw, second, monkeypatch, why):
+    """An owner told to pay it themselves is never charged a second time."""
+    from core.scoping import system_access
+    from ledger import services as ledger
+    from payments.models import AutopayAttempt, CheckoutState
+
+    _enrol(client, aw, "card")
+    dues = _post_dues(aw)
+    with monkeypatch.context() as patch:
+        _no_answer(patch)
+        autopay.run()
+    autopay_pause.pause(actor=aw["board"], request=fresh(aw["board"]), reason="Wrong amount")
+    later = timezone.now() + datetime.timedelta(hours=2)
+    if why == "paid by hand":
+        ledger.post_credit(
+            lot=aw["lot"], amount_cents=dues.amount_cents, description="Paid", actor=SYSTEM
+        )
+    elif why == "a week later":
+        later += datetime.timedelta(days=7)
+    else:
+        client.post(reverse("autopay_cancel", args=[aw["lot"].pk]))
+    action = autopay_pause.propose_resume(actor=aw["board"], request=fresh(aw["board"]))
+    delayed.agree(action, actor=second, request=fresh(second))
+    autopay.poll_attempts(later)
+    assert _intent_posts(aw["fake"]) == []
+    with system_access("t"):
+        (attempt,) = AutopayAttempt.objects.select_related("checkout")
+        assert attempt.checkout.state == CheckoutState.EXPIRED
+        if why != "stopped":
+            assert autopay.state(attempt.account_id).status == autopay.ON
+        # It holds no month.
+        assert autopay._monthly_held(attempt.account_id) == set()
+    assert AuditEvent.objects.filter(action="payments.autopay_not_sent").count() == 1
 
 
 def test_a_run_under_way_stops_when_the_board_pauses(client, aw, monkeypatch):

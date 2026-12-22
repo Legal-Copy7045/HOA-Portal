@@ -1093,7 +1093,7 @@ def annual_periods(first: str) -> list[str]:
     return periods_between(first, _add(first, ANNUAL_MONTHS - 1))
 
 
-_FAILED_STATES = (CheckoutState.FAILED, CheckoutState.MISMATCH)
+_FAILED_STATES = (CheckoutState.FAILED, CheckoutState.MISMATCH, CheckoutState.EXPIRED)
 
 
 def _annual_attempts(account_id, *, since=None):
@@ -1105,7 +1105,13 @@ def _annual_attempts(account_id, *, since=None):
     q = ~Q(checkout__state__in=_FAILED_STATES)
     if since is not None:
         q |= Q(created_at__gte=since)
-    return AutopayAttempt.objects.filter(account_id=account_id, schedule=ANNUAL).filter(q)
+    # One closed without being sent (``_not_sent``) holds nothing: its months
+    # are charged monthly until the next yearly payment.
+    return (
+        AutopayAttempt.objects.filter(account_id=account_id, schedule=ANNUAL)
+        .filter(q)
+        .exclude(checkout__state=CheckoutState.EXPIRED)
+    )
 
 
 @internal("autopay coverage")
@@ -2056,10 +2062,62 @@ def _resolve_unanswered(attempt: AutopayAttempt, now) -> None:
             if _bind(checkout, _id_of(pi)):
                 _read_back(attempt)
             return
+    if not _still_due(attempt, now):
+        _not_sent(attempt)
+        return
     if _before_first_charge(now):
         return  # G3: looked for above, but nothing new is sent before the day
     late = checkout.created_at < now - datetime.timedelta(hours=REPOST_HOURS)
     _submit(attempt, late=late)
+
+
+def _still_due(attempt: AutopayAttempt, now) -> bool:
+    """Whether a charge Stripe never received may still be sent. A pause or
+    the first charge day can hold it for days, and by then the owner may have
+    paid it themselves, changed or stopped automatic payments, or sold; after
+    the charge window they are told to pay it (stand-in SIR-1401)."""
+    from community.models import Account
+
+    if attempt.created_at < now - datetime.timedelta(days=CHARGE_WINDOW_DAYS):
+        return False
+    st = state(attempt.account_id)
+    if st.status != ON or st.method is None:
+        return False
+    if st.method.payment_method_id != attempt.payment_method_id:
+        return False
+    if not Account.objects.filter(pk=attempt.account_id, closed_on__isnull=True).exists():
+        return False
+    if attempt.schedule == ANNUAL:
+        _views, owed = annual_amount(
+            attempt.lot_id, attempt.account_id, attempt.covers_from, attempt.covers_through
+        )
+    else:
+        _views, owed = month_amount(
+            attempt.lot_id,
+            attempt.account_id,
+            attempt.period,
+            installments=st.pays_installments,
+        )
+    return owed >= attempt.checkout.base_cents
+
+
+def _not_sent(attempt: AutopayAttempt) -> None:
+    """Close a charge Stripe never received and that is no longer sent: not a
+    decline, so no failure email and the home's automatic payments go on."""
+    checkout = attempt.checkout
+    flow._set_state(checkout, CheckoutState.EXPIRED)
+    record_event(
+        "payments.autopay_not_sent",
+        actor=None,
+        target=checkout,
+        metadata={
+            "lot_id": attempt.lot_id,
+            "account_id": attempt.account_id,
+            "checkout_id": checkout.pk,
+            "period": attempt.period,
+            "amount_cents": checkout.total_cents,
+        },
+    )
 
 
 def _returned_payments() -> None:
