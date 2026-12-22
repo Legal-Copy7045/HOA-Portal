@@ -512,6 +512,9 @@ def _context(request, person, profile, forms) -> dict:
         "emails": [m for m in methods if m.kind == ContactMethodKind.EMAIL],
         "phones": [m for m in methods if m.kind == ContactMethodKind.PHONE],
         "old_methods": [m for m in methods if m.kind == ContactMethodKind.ADDRESS],
+        # A texted code to enter, or the answer to one: the folded contact
+        # details open on it.
+        "texts_open": _texts_open(request),
         "consent": bool(profile and profile.electronic_notice_consent),
         "answered": bool(profile and profile.consent_changed_at),
         "notice_kinds": notices.NOTICE_KINDS,
@@ -544,6 +547,14 @@ def _context(request, person, profile, forms) -> dict:
         # D-WEATHER-WIDGET: the weather's units, while the dashboard shows the weather.
         "units": _units_context(user),
     }
+
+
+def _texts_open(request) -> bool:
+    from comms import sms
+
+    return sms.available(request) and (
+        sms.NOTE_KEY in request.session or sms.pending(request.user) is not None
+    )
 
 
 def _units_context(user) -> dict | None:

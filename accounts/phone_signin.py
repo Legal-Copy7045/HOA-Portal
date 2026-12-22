@@ -58,6 +58,11 @@ NEW_NUMBER_WAIT = datetime.timedelta(hours=24)
 SEND_COOLDOWN_SECONDS = 60
 PENDING_KEY = "phone_signin_pending"  # enrolment in progress: {"number", "at"}
 PENDING_TTL_SECONDS = 10 * 60
+# A number typed to replace the current one, kept while the person confirms
+# it's them, so they never type it twice: {"number", "channel", "at"}.
+CHANGE_KEY = "phone_signin_change"
+# The re-check's code was really sent: {"channel", "at"}.
+RECONFIRM_SENT_KEY = "phone_reconfirm_sent"
 CODE_LENGTHS = (4, 10)  # Twilio Verify codes are 4 to 10 digits
 
 
@@ -753,35 +758,80 @@ def _first_number_or_fresh(user, request) -> bool:
     return fresh(request)
 
 
-def start_enrolment(user, raw_number: str, channel: str, *, request) -> str:
-    """Check the typed number and send it a code; the number waits in the
-    session until the code comes back. Returns the E.164 number."""
+def _typed_number(raw_number: str) -> str:
     from core import phones
 
-    reason = enrol_refusal(user)
-    if reason:
-        raise _refuse(user, request, reason, "setup")
-    if not _first_number_or_fresh(user, request):
-        raise _refuse(user, request, "not_fresh", "setup")
     try:
         number = phones.normalize(raw_number, what="phone number")
     except phones.PhoneError as exc:
         raise PhoneSignInError("format", str(exc)) from None
     if not number:
         raise PhoneSignInError("format", "Enter your phone number.")
+    return number
+
+
+def _recent(request, key: str) -> dict:
+    """What this session kept under ``key`` in the last ten minutes."""
+    data = request.session.get(key)
+    if not isinstance(data, dict):
+        return {}
+    try:
+        age = timezone.now().timestamp() - float(data.get("at") or 0)
+    except (TypeError, ValueError):
+        return {}
+    return data if 0 <= age < PENDING_TTL_SECONDS else {}
+
+
+def keep_change(request, raw_number: str, channel: str) -> None:
+    """Keep the new number while the person confirms it's them. Nothing is
+    sent to it and nothing changes until then."""
+    request.session[CHANGE_KEY] = {
+        "number": _typed_number(raw_number),
+        "channel": channel,
+        "at": timezone.now().timestamp(),
+    }
+
+
+def kept_change(request) -> dict:
+    return _recent(request, CHANGE_KEY)
+
+
+def note_reconfirm_sent(request, channel: str) -> None:
+    request.session[RECONFIRM_SENT_KEY] = {"channel": channel, "at": timezone.now().timestamp()}
+
+
+def reconfirm_sent(request) -> str:
+    """The channel of the re-check code sent in the last ten minutes, or ""."""
+    return str(_recent(request, RECONFIRM_SENT_KEY).get("channel") or "")
+
+
+def goes_to_test_phone(user, number: str) -> bool:
+    """Off the live portal a code goes to the test phone, not to ``number``
+    (the pages say so; never which phone)."""
+    from accounts import twilio_verify
+
+    with _for(user):
+        return twilio_verify.target(number) not in ("", number)
+
+
+def start_enrolment(user, raw_number: str, channel: str, *, request) -> str:
+    """Check the typed number and send it a code; the number waits in the
+    session until the code comes back. Returns the E.164 number."""
+    reason = enrol_refusal(user)
+    if reason:
+        raise _refuse(user, request, reason, "setup")
+    if not _first_number_or_fresh(user, request):
+        raise _refuse(user, request, "not_fresh", "setup")
+    number = _typed_number(raw_number)
     with system_access("phone sign-in setup"):
         _send(user, number, channel, row=None, request=request, purpose="setup")
     request.session[PENDING_KEY] = {"number": number, "at": timezone.now().timestamp()}
+    request.session.pop(CHANGE_KEY, None)
     return number
 
 
 def pending_number(request) -> str:
-    data = request.session.get(PENDING_KEY) or {}
-    try:
-        fresh = timezone.now().timestamp() - float(data.get("at") or 0) < PENDING_TTL_SECONDS
-    except (TypeError, ValueError):
-        fresh = False
-    return str(data.get("number") or "") if fresh else ""
+    return str(_recent(request, PENDING_KEY).get("number") or "")
 
 
 def confirm_enrolment(user, code: str, *, request) -> PhoneSignIn:

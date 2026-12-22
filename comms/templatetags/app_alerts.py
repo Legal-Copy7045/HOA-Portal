@@ -41,7 +41,9 @@ def text_alerts_panel(context):
     out["sms_number"] = sms.masked(number) if number else ""
     out["sms_opted_in"] = opted_in
     if out["sms_on"]:
-        out["sms_pending"] = None if opted_in else sms.pending(user)
+        # Also while texts are on: the code for a changed number.
+        out["sms_pending"] = sms.pending(user)
+        out["note"] = request.session.pop(sms.NOTE_KEY, None)
         out["sms_ready"] = sms.can_send()
         out["stop_note"] = sms.STOP_NOTE
     return out

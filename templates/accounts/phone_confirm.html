@@ -5,6 +5,8 @@
 {% block content %}
   {% if signin_setup %}{% include "accounts/_setup_steps.html" with steps=signin_setup.steps %}{% endif %}
   <h1>Type the code we sent</h1>
+  {% if test_phone %}<div class="alert warning" data-testid="test-phone-note">{% icon "alert" %}<span>This is not the live portal yet, so codes go to the test phone, not to your own number.</span></div>{% endif %}
+  <p>{% if not test_phone %}It's on its way to your number ending in {{ ends }}. {% endif %}It can take a minute, and works for 10 minutes.</p>
   {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
   <form method="post" novalidate>{% csrf_token %}
     <div class="field">
