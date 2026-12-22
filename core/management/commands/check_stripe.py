@@ -84,4 +84,8 @@ class Command(BaseCommand):
                 f"{exc.status}). Add them to the restricted key (docs/runbook.md, "
                 '"Online payments").'
             ) from exc
-        self.stdout.write(f"Stripe key OK (live mode). {providers.held_words()}")
+        self.stdout.write(
+            f"Stripe key OK (live mode). {providers.held_words()} "
+            "The right to take payments (Checkout Sessions) isn't checked until live payments "
+            "are on: test the key again then."
+        )

@@ -667,10 +667,11 @@ def _test_and_maybe_save(request, svc, form, values, action):
             "member refuses it; every board member was told.",
         )
     elif svc.key == "stripe" and credentials.live_key_held():
+        from payments import providers
+
         messages.success(
             request,
-            f"{svc.label}: saved, not in use yet. No payment can be taken with it until Allow "
-            "live payments is on. The board was told.",
+            f"{svc.label}: saved, not in use yet. {providers.waits_words()} The board was told.",
         )
     else:
         messages.success(

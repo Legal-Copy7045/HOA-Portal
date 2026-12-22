@@ -81,6 +81,13 @@ def server_brake() -> bool:
     return _server_switch() == "off"
 
 
+def waits_words() -> str:
+    """The short form, for the key's test, its save and the board's email."""
+    if server_brake():
+        return f"No payment can be taken with it. {SERVER_BRAKE_WORDS}"
+    return "No payment can be taken with it until Allow live payments is on."
+
+
 def held_words() -> str:
     """Why a held key takes no payment, and what would change that."""
     if server_brake():
@@ -145,31 +152,37 @@ def key_for_test() -> str:
     return credentials.get("STRIPE_SECRET_KEY")
 
 
-def live_allowed() -> bool:
-    """Whether live Stripe keys may take payments (D136). PAYMENTS_LIVE_ALLOWED
-    set to false in the server's .env is a hard brake that whoever controls
-    the server keeps. Set to true there, it allows only a key that is in the
-    .env too: a key saved on Keys and connections always needs the setting
-    there, which one sysadmin switches on with a fresh second factor, the
-    board told (D135), so a key saved early never starts taking payments by
-    itself when setup mode ends (D-LIVE-KEY-EARLY). A later change of the Stripe keys in use
-    needs one other board member to confirm it in person (D135). Never in
-    setup mode, whatever is set, except one two board members reopened."""
+def live_allowed(*, portal_key: bool | None = None) -> bool:
+    """Whether live Stripe keys may take payments (D136, D-LIVE-KEY-EARLY).
+    Never in setup mode, whatever is set, except one two board members
+    reopened. Otherwise either side can switch live payments off:
+    PAYMENTS_LIVE_ALLOWED=false in the server's .env, or "Not allowed" on Keys
+    and connections. One sysadmin switches them on there with a fresh second
+    factor, the board told (D135). ``true`` in the .env stands in for that
+    switch only while it was never saved in the portal, and only for a key
+    that is in the .env too, so a key saved early in the portal never starts
+    taking payments by itself when setup mode ends. ``portal_key``: answer
+    for a key saved in the portal (True), whatever is in use now."""
     from core import browser_ops, credentials, setup_mode
 
     if browser_ops.setup_mode() and not setup_mode.reopened():
         # Owner 2026-12-13: a setup mode two board members reopened keeps
-        # live payments (owners pay, the sync records it); while they are
-        # on, new live keys are refused (setup_mode.refuse_live_keys).
+        # live payments (owners pay, the sync records it); new live keys are
+        # refused then (setup_mode.refuse_live_keys).
         return False
     server = _server_switch()
     if server == "off":
         return False
-    portal_key = credentials.source("STRIPE_SECRET_KEY") == "portal"
-    if server == "on" and not portal_key:
-        return True
     if credentials.source("PAYMENTS_LIVE_ALLOWED") == "portal":
         return str(credentials.get("PAYMENTS_LIVE_ALLOWED")).lower() == "true"
     if server == "on":
-        return False  # a key saved in the portal waits for the portal's own switch
+        if portal_key is None:
+            portal_key = credentials.source("STRIPE_SECRET_KEY") == "portal"
+        return not portal_key
     return bool(settings.PAYMENTS_LIVE_ALLOWED)
+
+
+def portal_key_waits() -> bool:
+    """Whether a live key saved on Keys and connections now would be held."""
+    production = getattr(settings, "DEPLOYMENT_STAGE", "local") == "production"
+    return production and not live_allowed(portal_key=True)

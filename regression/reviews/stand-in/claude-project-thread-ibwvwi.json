@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-ibwvwi",
- "reviewed_commit": "2b4b10c5ef80640a898f652dc4a47ae4ce695032",
- "reviewed_at": "2026-12-22 18:01 UTC",
+ "reviewed_commit": "cb3af7c3f3a393519c2e6f53343284bf41f4a64f",
+ "reviewed_at": "2026-12-22 18:06 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -103,6 +103,86 @@
    "line": 606,
    "outcome": "fixed",
    "note": "f0f6a89"
+  },
+  {
+   "id": "SIR-008",
+   "severity": "medium",
+   "title": "With PAYMENTS_LIVE_ALLOWED=true in .env, changing a live key in use on Keys and connections (or installing this version) stops owners' payments, and the notices do not say so",
+   "file": "payments/providers.py",
+   "line": 173,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-009",
+   "severity": "low",
+   "title": "Setting Allow live payments to 'Not allowed' in the portal does nothing when the live key and PAYMENTS_LIVE_ALLOWED=true are in .env, yet the page says live payments stay refused",
+   "file": "payments/providers.py",
+   "line": 169,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "medium",
+   "title": "Changing a working .env Stripe key on Keys and connections stops owners' live payments, and the test, the confirmation page and the board email all say it goes live",
+   "file": "payments/providers.py",
+   "line": 168,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "With PAYMENTS_LIVE_ALLOWED=false in .env, the held-key words send the sysadmin to a switch that does nothing, and the board is told payments can now be real money",
+   "file": "core/keys_views.py",
+   "line": 673,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The Allow live payments page reports the opposite of what is in force when the server's .env sets it",
+   "file": "core/credential_checks.py",
+   "line": 1367,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The board email about a waiting Stripe key change judges 'live payments are off' by the old key, not the new one",
+   "file": "core/credentials.py",
+   "line": 2926,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A live Stripe key change left waiting when setup mode is reopened can still be completed by one person",
+   "file": "core/setup_mode.py",
+   "line": 599,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "check_stripe passes a held live key without checking or mentioning the Checkout Sessions right",
+   "file": "core/management/commands/check_stripe.py",
+   "line": 69,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "The .env.example value and two other texts contradict the new PAYMENTS_LIVE_ALLOWED rule",
+   "file": ".env.example",
+   "line": 217,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "info",
+   "title": "The 'one door to Stripe' test does not look at seven of the apps",
+   "file": "payments/tests/test_live_key_early.py",
+   "line": 219,
+   "outcome": "open"
   }
  ]
 }

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-39216
+# highest issued: UNIT-39219
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -21780,3 +21780,6 @@ UNIT-39213: "payments/tests/test_live_key_early.py::test_the_servers_own_brake_i
 UNIT-39214: "payments/tests/test_live_key_early.py::test_the_page_says_the_key_is_not_in_use_yet"
 UNIT-39215: "payments/tests/test_live_key_early.py::test_the_server_check_accepts_a_held_key"
 UNIT-39216: "payments/tests/test_live_key_early.py::test_a_reopened_setup_mode_never_says_payments_are_off"
+UNIT-39217: "payments/tests/test_live_key_early.py::test_not_allowed_in_the_portal_always_stops_live_payments"
+UNIT-39218: "payments/tests/test_live_key_early.py::test_a_new_key_never_silently_stops_payments_run_from_the_server"
+UNIT-39219: "payments/tests/test_live_key_early.py::test_a_waiting_key_change_is_never_approved_alone_in_a_reopened_setup_mode"

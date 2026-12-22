@@ -530,7 +530,7 @@ def _stripe() -> TestResult:
         return failed("no_account", "Stripe did not say which account the key belongs to.")
     words = f"Stripe accepted the key ({cfg.mode_label}); account ending {acct[-4:]}."
     if cfg.held:
-        words += " No payment can be taken with it until Allow live payments is on."
+        words += f" {providers.waits_words()}"
     return passed(words, acct)
 
 
@@ -1364,7 +1364,11 @@ def _push() -> TestResult:
 
 
 def _payments_live() -> TestResult:
+    from payments import providers
+
     allowed = str(credentials.get("PAYMENTS_LIVE_ALLOWED")).lower() == "true"
+    if allowed and providers.server_brake():
+        return failed("server_brake", providers.SERVER_BRAKE_WORDS)
     return passed(
         "Live payments would be allowed (production, not in setup mode)."
         if allowed

@@ -1958,6 +1958,8 @@ def save(
     from core import setup_mode
 
     setup_mode.refuse_live_keys(service_key, clean)
+    if service_key == "stripe":
+        _refuse_stopping_payments(clean)
     clean.update(service.implied)
     if service.method and use_for_sending:
         clean["EMAIL_PROVIDER"] = service.method
@@ -2191,6 +2193,26 @@ def stripe_step(values: dict | None = None) -> str:
     if new.startswith(LIVE_PREFIXES) and not current.startswith(LIVE_PREFIXES):
         return STRIPE_LIVE_ON
     return STRIPE_CHANGE
+
+
+def _refuse_stopping_payments(values: dict) -> None:
+    """A live key from the server's .env is taking payments on the .env's own
+    PAYMENTS_LIVE_ALLOWED: a key saved here would wait for the switch here and
+    stop them, so the switch comes first (D-LIVE-KEY-EARLY)."""
+    from payments import providers
+
+    cfg = providers.config()
+    if (
+        values.get("STRIPE_SECRET_KEY")
+        and cfg.available
+        and cfg.livemode
+        and providers.portal_key_waits()
+    ):
+        raise CredentialError(
+            "Switch on Allow live payments here first (Keys and connections). Owners' payments "
+            "run on the server's own setting now, which doesn't cover a key saved here, so "
+            "saving this key would stop them."
+        )
 
 
 def live_key_held() -> bool:
@@ -2678,6 +2700,13 @@ def _alone_in_setup(actor, change, request) -> bool:
     as a board member with a fresh second factor (D112)."""
     from core import approval_rules
 
+    if change.service == "stripe" and settings.DEPLOYMENT_STAGE == "production":
+        from core import setup_mode
+
+        if setup_mode.reopened():
+            # As setup_mode.refuse_live_keys: never one person's, for a
+            # change saved before setup mode was reopened too.
+            return False
     return getattr(actor, "pk", None) == change.requested_by_id and bool(
         approval_rules.fallback(_change_rule(change), actor, request)
     )
@@ -2878,6 +2907,8 @@ def _tell_board_saved(
     sole: bool = False,
     inbox_first: bool = False,
 ) -> None:
+    from payments import providers
+
     names = ", ".join(sorted(f.label for f in service.fields if _in_change(change, f.name)))
     chosen = bool(service.method) and _in_change(change, "EMAIL_PROVIDER")
     what = "setting" if service.audit_values else "key"
@@ -2923,16 +2954,15 @@ def _tell_board_saved(
             f"It goes live at once on that confirmation; without one it lapses in "
             f"{APPROVAL_HOURS} hours. If you did not expect this, refuse it."
         )
-        if live_key_held():
+        if providers.portal_key_waits():
             body += " Live payments are off, so no payment is taken until they are switched on."
     elif step in (STRIPE_FIRST, STRIPE_LIVE_ON) and live_key_held():
         # D-LIVE-KEY-EARLY: saved ahead, with Allow live payments off.
         subject = f"Live key saved, not in use yet: {service.label}"
         body += (
             f" It is a live Stripe key for the account ending {change.account_ref[-4:]}, which is "
-            "now pinned. No payment can be taken with it until a sysadmin switches on Allow live "
-            "payments; the board is told when that happens. If you did not expect this, contact "
-            "the sysadmin and the board."
+            f"now pinned. {providers.waits_words()} The board is told when live payments are "
+            "switched on. If you did not expect this, contact the sysadmin and the board."
         )
     elif step == STRIPE_LIVE_ON:
         subject = f"Live payments switched on: {service.label}"

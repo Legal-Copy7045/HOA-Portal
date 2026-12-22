@@ -216,8 +216,8 @@ def test_only_the_key_test_asks_for_a_held_key():
     """One door to Stripe: nothing else opens a held key or its own connection."""
     root = Path(__file__).resolve().parents[2]
     users, senders = set(), set()
-    for app in ("payments", "core", "ledger", "community", "comms", "operations", "governance"):
-        for path in (root / app).rglob("*.py"):
+    for app in sorted(p.parent for p in root.glob("*/apps.py")):
+        for path in app.rglob("*.py"):
             if "tests" in path.parts:
                 continue
             text, name = path.read_text(), str(path.relative_to(root))
@@ -256,6 +256,43 @@ def test_the_servers_own_brake_is_named_and_the_switch_refused(held, settings):
         "payments_live", {"PAYMENTS_LIVE_ALLOWED": "true"}, merged={}
     )
     assert any("server's own settings" in p for p in problems)
+
+
+def test_not_allowed_in_the_portal_always_stops_live_payments(calls, settings):
+    """Even a key and a "true" in the server's .env: the switch is the brake."""
+    settings.PAYMENTS_PROVIDER, settings.STRIPE_SECRET_KEY = "stripe", LIVE
+    settings.PAYMENTS_LIVE_ALLOWED, settings.PAYMENTS_LIVE_ALLOWED_ENV = True, "true"
+    credentials.forget()
+    assert providers.config().available
+    credentials.save(
+        make_member(roles=[Role.SYSADMIN]), "payments_live", {"PAYMENTS_LIVE_ALLOWED": "false"}
+    )
+    assert providers.config().held
+
+
+def test_a_new_key_never_silently_stops_payments_run_from_the_server(calls, settings):
+    settings.PAYMENTS_PROVIDER, settings.STRIPE_SECRET_KEY = "stripe", LIVE
+    settings.PAYMENTS_LIVE_ALLOWED, settings.PAYMENTS_LIVE_ALLOWED_ENV = True, "true"
+    credentials.forget()
+    admin = make_member(roles=[Role.SYSADMIN])
+    new = {"STRIPE_SECRET_KEY": LIVE + "2"}
+    ok = credential_checks.TestResult(True, "ok", "ok", ACCT)
+    with pytest.raises(credentials.CredentialError, match="Switch on Allow live payments"):
+        credentials.save(admin, "stripe", new, test=ok)
+    credentials.save(admin, "payments_live", {"PAYMENTS_LIVE_ALLOWED": "true"})
+    assert credentials.save(admin, "stripe", new, test=ok).pk
+    assert providers.config().available
+
+
+def test_a_waiting_key_change_is_never_approved_alone_in_a_reopened_setup_mode(held, monkeypatch):
+    from core import approval_rules
+
+    change = CredentialChange.objects.filter(service="stripe").latest("pk")
+    monkeypatch.setattr(approval_rules, "fallback", lambda *a, **k: "setup_mode")
+    monkeypatch.setattr(setup_mode, "reopened", lambda: False)
+    assert credentials._alone_in_setup(change.requested_by, change, None)
+    monkeypatch.setattr(setup_mode, "reopened", lambda: True)
+    assert not credentials._alone_in_setup(change.requested_by, change, None)
 
 
 def test_the_page_says_the_key_is_not_in_use_yet(client, calls):

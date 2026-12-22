@@ -511,7 +511,8 @@ board members can sign in to each, with MFA):
       Trust / Access (remove or replace the POC hostname's Access rule).
 - [ ] Stripe: the HOA's own account, verified, with the restricted key made
       as in "Online payments (Stripe)" (live keys need
-      `DEPLOYMENT_STAGE=production` and `PAYMENTS_LIVE_ALLOWED=true`).
+      `DEPLOYMENT_STAGE=production` and Allow live payments on; for a key in
+      the `.env`, `PAYMENTS_LIVE_ALLOWED=true` there does instead).
 - [ ] SimpleFIN Bridge (bank feed, if used): the HOA's own account and Setup
       Token, entered on Keys and connections and approved.
 - [ ] Twilio (urgent texts, if used): the HOA's account and number, with its
