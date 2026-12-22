@@ -445,13 +445,13 @@ def test_an_uncanceled_letter_that_went_out_can_be_marked_as_mailed(
     assert bl.state(signed).status == bl.MAILED
 
 
-def test_a_piece_taken_in_the_other_mode_is_canceled_too(board, signed, fake_postgrid):
-    """The key says test, PostGrid answers live: that piece would be mailed."""
+def test_a_piece_taken_in_the_other_mode_sends_the_board_to_postgrid(board, signed, fake_postgrid):
+    """The key says test, PostGrid answers live: that piece would be mailed, and
+    its number is not kept, so the page says where to look before another send."""
     fake_postgrid.live = True
-    with pytest.raises(bl.LetterError, match="1 of 1 piece"):
+    with pytest.raises(bl.LetterError, match="look at PostGrid's dashboard before"):
         bl.mail_by_service(signed, actor=board, mail_class=bl.FIRST_CLASS)
-    assert [c["method"] for c in fake_postgrid.calls].count("DELETE") == 1
-    assert bl.state(signed).uncanceled == []
+    assert bl.state(signed).status == bl.SIGNED
 
 
 def test_an_unreadable_address_is_refused_before_anything_is_sent(

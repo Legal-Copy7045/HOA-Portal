@@ -798,7 +798,8 @@ def mail_by_service(
             except postgrid.PostGridError as exc:
                 cause = exc
                 start = f"PostGrid: {exc.words}."
-                if exc.transient:
+                if exc.transient or exc.code == "mode":
+                    # Answered in the other mode: the piece's number was not kept.
                     start += (
                         " It may still have taken the letter: look at PostGrid's dashboard "
                         "before sending it again."
