@@ -16,9 +16,6 @@ Kept outside the server — in 1Password:
 1. **The recovery kit** (System administration → Recovery kit) and, as a separate item, its
    **passphrase**. Download a new kit after any key rotation (System administration says
    when the kit is out of date).
-   With it, in a sealed envelope a second board member can reach: the printed
-   **emergency sheet** (System administration → Backups and recovery → Emergency sheet),
-   which has these steps in short and where each login is kept.
 2. **Off-site backup bucket read access**: the recovery kit carries it: the
    bucket's name, endpoint and an access key that can only read it (Keys and
    connections → Off-site backups: read-only key; its test proves it can list and

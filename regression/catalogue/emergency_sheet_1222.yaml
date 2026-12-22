@@ -8,7 +8,7 @@
     - "^manual:emergency sheet followed with the portal closed"
 - feature: "Emergency access sheet: one sheet both sides with every service on; every outside service says whether it has a login to write down; no secret is printed or kept"
   since: "0.165"
-  match: ["^unit:core/tests/test_emergency_sheet.py::test_(one_sheet|web_and_the_worker|ubuntu_pro|every_service|no_secret|the_page_names_no_command)"]
+  match: ["^unit:core/tests/test_emergency_sheet.py::test_(one_sheet|many_sysadmins|web_and_the_worker|ubuntu_pro|every_service|no_secret|the_page_names_no_command)"]
 - feature: "Emergency access sheet: only a sysadmin prints, a sysadmin or board member confirms, nobody else sees it; the records are append-only"
   since: "0.165"
   match:

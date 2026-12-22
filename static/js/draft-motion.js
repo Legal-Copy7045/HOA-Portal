@@ -4,7 +4,7 @@
 // Nothing is saved or sent for approval until the form is submitted as before.
 (function () {
   "use strict";
-  var BLANK = /\[(?:fill in\b[^\]]*|removed)\]/i;
+  var BLANK = /\[\s*(?:fill in\b[^\]\n]*\]?|removed\s*\])/i;
   var before = new WeakMap(); // the box -> what each draft replaced, the newest last
 
   function csrf(form) {

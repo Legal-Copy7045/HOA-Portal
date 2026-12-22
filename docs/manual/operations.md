@@ -56,7 +56,6 @@ The full procedure, roles, severities and the Pennsylvania breach notification d
 | Off-site lock check | System administration → Check the off-site lock | After setting up the bucket, then yearly |
 | Disaster recovery test | System administration → Backups → Disaster recovery test… | Automatic, quarterly |
 | Recovery kit | System administration → Make a recovery kit | After set-up and every rotation |
-| Emergency sheet | System administration → Backups and recovery → Emergency sheet | After each new recovery kit, whenever the portal says it is out of date, and a look at the handwritten part every 6 months |
 | Full move to a new server | [docs/disaster-recovery.md](../disaster-recovery.md) | Yearly rehearsal on a test box |
 
 **Restoring the live portal** (System administration → Backups → Restore from a backup…, D98): choose a backup point, type RESTORE, confirm with your passkey or app. A safety backup is taken first; everything entered after the chosen backup is no longer in the portal; logins and keys are the ones in the backup; the board is told before and after.

@@ -35,10 +35,11 @@ class ConsoleLinkError(ValueError):
     """Safe to show."""
 
 
-def issue(email: str, *, board_skipped: bool = False) -> str:
+def issue(email: str, *, board_skipped: bool = False, named: str = "") -> str:
     """Wipe the login's sign-in methods and return the link's path (for the console).
     ``board_skipped``: two other board members had methods of their own and were said to
-    be locked out too; the record and the board's email say so."""
+    be locked out too; the record and the board's email say so. ``named``: the sysadmin the
+    person at the console gave, for the board's email (typed there, never proved)."""
     from allauth.mfa.models import Authenticator
 
     from accounts.phone_signin import remove_for_reset
@@ -64,7 +65,7 @@ def issue(email: str, *, board_skipped: bool = False) -> str:
             metadata={"user_id": user.pk, "removed": removed, "board_skipped": board_skipped},
         )
         user_id = user.pk
-        transaction.on_commit(lambda: _tell(user_id, board_skipped))
+        transaction.on_commit(lambda: _tell(user_id, board_skipped, named))
     from django.urls import reverse
 
     return reverse("console_signin", args=[token])
@@ -140,7 +141,7 @@ def use(token: str, *, request) -> User:
     return user
 
 
-def _tell(user_id: int, board_skipped: bool = False) -> None:
+def _tell(user_id: int, board_skipped: bool = False, named: str = "") -> None:
     from accounts.recovery import _contacts, _mail
     from community.services import board_emails, person_and_homes
 
@@ -163,11 +164,17 @@ def _tell(user_id: int, board_skipped: bool = False) -> None:
         if board_skipped
         else ""
     )
+    by = (
+        f"The command was run in the name of {named}. That name is typed, not checked, so ask "
+        "them.\n\n"
+        if named
+        else ""
+    )
     _mail(
         board_emails(),
         "A sign-in was reset from the server",
         f"{name}'s passkeys, apps and recovery codes were removed from the server console "
-        f"and a one-time sign-in link was made for them.\n\n{skipped}If you did not expect "
+        f"and a one-time sign-in link was made for them.\n\n{by}{skipped}If you did not expect "
         f"this, check with them and with whoever runs the server.\n\n-- \n{settings.SITE_NAME}",
         board=True,
     )

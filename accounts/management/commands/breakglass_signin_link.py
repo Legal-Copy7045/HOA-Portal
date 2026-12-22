@@ -24,6 +24,7 @@ from django.db import transaction
 from accounts import console_link
 from accounts.models import User
 from community.models import BoardSeat
+from community.services import person_and_homes
 from core.breakglass import BreakGlassCommand
 from core.scoping import system_access
 
@@ -79,7 +80,9 @@ class Command(BreakGlassCommand):
         # emails go (on commit): slow or broken email never hides either.
         with transaction.atomic():
             try:
-                path = console_link.issue(subject.email, board_skipped=skipped)
+                path = console_link.issue(
+                    subject.email, board_skipped=skipped, named=person_and_homes(actor)[0]
+                )
             except console_link.ConsoleLinkError as exc:
                 raise CommandError(str(exc)) from exc
             self.audit(actor, opts, subject.pk)

@@ -330,6 +330,21 @@ def test_one_sheet_both_sides_with_every_service_in_use(admin, monkeypatch):
     assert settings.PORTAL_BASE_URL in front and admin.email in front
 
 
+def test_many_sysadmins_still_fit_on_one_sheet(admin, monkeypatch):
+    monkeypatch.setattr(emergency_sheet, "_in_use", lambda service: True)
+    people = [
+        (f"Morgan Longername-Example {n}", f"morgan.longername-example.{n}@example.com")
+        for n in range(8)
+    ]
+    monkeypatch.setattr(emergency_sheet, "sysadmins", lambda: people)
+    monkeypatch.setattr(emergency_sheet, "printed_actor", lambda _people: people[6][1])
+    _sheet, data = _print(admin)
+    pages = _text(data)
+    assert len(pages) == 2
+    front = " ".join(pages[0].split())
+    assert f"({people[6][1]})" in front and "and 4 more" in front
+
+
 def test_every_service_says_whether_it_has_a_login():
     for service in credentials.SERVICES:
         emergency_sheet.account_for(service.key)  # KeyError: add it to ACCOUNTS

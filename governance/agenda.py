@@ -576,6 +576,13 @@ def update_item(
         locked = AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
         if locked is None or locked.state not in EDITABLE or _open_consent(item) is not None:
             raise AgendaError("This item can no longer be changed.")
+        if locked.meeting_id:  # put on a meeting since the page was opened
+            refuse_public_on_executive(private, locked.meeting)
+            refuse_blanks(motion_text)
+        from governance.motion_draft import default_text
+
+        if (motion_text or "").strip() == default_text(locked.title):
+            motion_text = default_text(title)  # the portal's own words follow a new title
         _items().filter(pk=item.pk).update(
             title=title,
             description=(description or "").strip()[:5000],
@@ -1914,7 +1921,8 @@ def refuse_owner_vote_words(text: str) -> None:
 
 
 # A blank a drafted motion leaves for the board to complete (D-MOTION-DRAFT).
-UNFINISHED = re.compile(r"\[(?:fill in\b[^\]]*|removed)\]", re.I)
+# Also with a space after the bracket, or the closing bracket lost in an edit.
+UNFINISHED = re.compile(r"\[\s*(?:fill in\b[^\]\n]*\]?|removed\s*\])", re.I)
 
 
 def refuse_blanks(text: str) -> None:
@@ -3290,6 +3298,8 @@ def accept_topic(
     refuse_public_on_executive(private, meeting)
     refuse_closed_meeting(item.kind, meeting)
     with transaction.atomic():
+        locked = AgendaItem.objects.unscoped("lock").select_for_update().get(pk=item.pk)
+        refuse_blanks(locked.motion_text)  # the meeting's packet prints the motion
         _items().filter(pk=item.pk).update(
             meeting=meeting,
             position=_next_position(meeting),

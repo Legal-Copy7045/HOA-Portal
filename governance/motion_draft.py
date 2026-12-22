@@ -63,10 +63,27 @@ WORD_VALUES = {
     **{w: n for n, w in enumerate(_TEENS, 10)},
     **{w: n * 10 for n, w in enumerate(_TENS, 2)},
 }
-# "one" alone is an everyday word ("one of the lots"), so it is never checked.
+BIG_VALUES = {"hundred": 100, "thousand": 1000, "million": 1000000}
+_BIG = "|".join(BIG_VALUES)
+_TWO_DIGITS = rf"(?:(?:{'|'.join(_TENS)})(?:[\s-]+(?:{'|'.join(_UNITS)}))?|{'|'.join(_TEENS)})"
+_SMALL = rf"(?:{_TWO_DIGITS}|{'|'.join(_UNITS)})"
+# A whole amount in words, "two hundred and fifty". "one" alone is an everyday word ("one of
+# the lots"), so it is never checked.
 NUMBER_WORDS = re.compile(
-    rf"\b(?:(?:{'|'.join(_TENS)})(?:[\s-]+(?:{'|'.join(_UNITS)}))?"
-    rf"|{'|'.join(_TEENS)}|{'|'.join(_UNITS[1:])}|hundred|thousand|million)\b",
+    rf"\b(?:{_SMALL}[\s-]+(?:{_BIG})(?:[\s-]+(?:and\s+)?(?:{_SMALL}[\s-]+)?(?:{_BIG}))*"
+    rf"(?:[\s-]+(?:and\s+)?{_SMALL})?|{_TWO_DIGITS}|{'|'.join(_UNITS[1:])}|{_BIG})\b",
+    re.I,
+)
+# Part of a whole, a dozen, and a deadline with no day in it: kept only when the board used
+# the same words.
+LOOSE_NUMBER = re.compile(
+    r"\b(?:half|dozens?|thirds|quarters|(?<=one )(?:third|quarter)|(?<=one-)(?:third|quarter)"
+    r"|(?:third|quarter)(?=\s+of\b))\b",
+    re.I,
+)
+LOOSE_DATE = re.compile(
+    r"\bend\s+of\s+(?:the|each|every|this|next)\s+(?:week|month|quarter|year)\b"
+    r"|\byear[\s-]end\b|\bnext\s+(?:week|month|quarter|year)\b",
     re.I,
 )
 # "one year" is a term; "one" anywhere else is an everyday word.
@@ -88,7 +105,7 @@ NAMED_LAW = re.compile(
     r"\b(?:[A-Z][\w'\u2019]*\s+(?:(?:of|and|for)\s+)?)*(?:Act|Code|Statute|Ordinance|Regulation)s?\b"
     r"|\b(?:[A-Z]\w*\s+)*C\.\s?S\.(?:\s?A\.)?"
     r"|\bRobert(?:'|\u2019)s\s+Rules(?:\s+of\s+Order)?"
-    r"|\bUPCA\b|\b(?:Article|Chapter|Title|Exhibit)\s+[IVXLC]+\b"
+    r"|\bUPCA\b|\b(?:Article|Chapter|Title|Exhibit|Section)\s+(?:[IVXLC]+|[A-Z])\b"
 )
 # The community's own documents, and the law in general.
 NAMED_DOCUMENT = re.compile(
@@ -178,6 +195,31 @@ THE_BOARD = re.compile(r"the\s+board(?:\s+of\s+directors)?\s+(\w+)", re.I)
 AND_DOES = re.compile(
     r"\b(and\s+)(approves|adopts|authorizes|directs|requires|instructs|appoints)\b"
 )
+# What follows a comma or "and": the board may be doing a second thing there.
+LATER_WORD = re.compile(r"(?:[,;]|\band\b)\s+(?:(?:and|also|then|further|hereby)\s+)*(\w+)", re.I)
+# Actions that are also things ("Repair costs are paid ..."): an action only when what it is
+# done to follows, or the sentence has no verb of its own.
+ALSO_NOUNS = frozenset(
+    [
+        "award",
+        "change",
+        "close",
+        "end",
+        "increase",
+        "limit",
+        "pay",
+        "release",
+        "repair",
+        "schedule",
+        "set",
+        "start",
+        "transfer",
+        "update",
+        "use",
+    ]
+)
+ACTS_ON = re.compile(r"\w+\s+(?:the|a|an|all|any|each|every|its|this|that|these|those|up)\b", re.I)
+STATES = re.compile(r"\b(?:is|are|was|were|will|shall|must|may|has|have)\b", re.I)
 # A number the portal put before an action in an earlier draft.
 LIST_NUMBER = re.compile(r"(?m)^[ \t]*\d{1,2}\.[ \t]+")
 TAIL = re.compile(r"(?:[\s.;,]|[;,]\s*and\s*$)+$", re.I)
@@ -196,10 +238,16 @@ def _numbers(text: str) -> set[str]:
 
 
 def _word_value(words: str) -> str:
-    parts = re.split(r"[\s-]+", words.lower())
-    if all(p in WORD_VALUES for p in parts):
-        return str(sum(WORD_VALUES[p] for p in parts))
-    return parts[0]  # hundred, thousand, million
+    total = part = 0
+    for word in re.split(r"[\s-]+", words.lower()):
+        if word == "hundred":
+            part = (part or 1) * 100
+        elif word in BIG_VALUES:
+            total += (part or 1) * BIG_VALUES[word]
+            part = 0
+        elif word != "and":
+            part += WORD_VALUES[word]
+    return str(total + part)
 
 
 def _same(text: str) -> str:
@@ -221,7 +269,7 @@ def _check(clause: str, given: str, kept: dict) -> tuple[str, bool]:
     plain = _same(re.sub(r"\[removed\]|KEPT\d+", " ", given))
     numbers = _numbers(plain)
     # A day or month held back is one the board gave ("March 15, 2027" and "in March").
-    days = f"{plain} {' '.join(kept.values())}".casefold()
+    days = f"{plain} {' '.join(kept.values())}"
     added = False
 
     def blank(words):
@@ -252,8 +300,21 @@ def _check(clause: str, given: str, kept: dict) -> tuple[str, bool]:
         return m.group(0) if known else blank(NUMBER_BLANK)
 
     def day(m):
-        known = re.search(rf"\b{re.escape(m.group(0).rstrip('s').casefold())}", days)
-        return m.group(0) if known else blank(DATE_BLANK)
+        word = m.group(0)
+        if word in ("May", "March"):  # also everyday words: the month has its capital
+            known = re.search(rf"\b(?:{word}|{word.upper()})\b", days)
+        elif word[0].islower():  # "the first of each month", never "first aid"
+            known = re.search(rf"\b{word}\s+(?:day\s+)?of\s+(?:the|each|every)\b", days, re.I)
+        else:
+            known = re.search(rf"\b{word.rstrip('s')}", days, re.I)
+        return word if known else blank(DATE_BLANK)
+
+    def same_words(words):
+        def check(m):
+            known = " ".join(m.group(0).split()).casefold() in plain.casefold()
+            return m.group(0) if known else blank(words)
+
+        return check
 
     out = []
     for part in SET_ASIDE.split(clause):
@@ -272,6 +333,8 @@ def _check(clause: str, given: str, kept: dict) -> tuple[str, bool]:
                 (DIGITS, digits),
                 (NUMBER_WORDS, number_words),
                 (ONE_OF_A_UNIT, one),
+                (LOOSE_NUMBER, same_words(NUMBER_BLANK)),
+                (LOOSE_DATE, same_words(DATE_BLANK)),
                 (DAY_WORDS, day),
                 (NAMED_LAW, authority),
                 (NAMED_DOCUMENT, authority),
@@ -295,15 +358,18 @@ def _sentence(text: str) -> str:
 def _action(decision: str) -> str:
     """The decision as an action, "Approve ..." (also when written "The Board approves ..."), or
     "" when it is a statement."""
-    if decision.split(" ", 1)[0].lower() in ACTIONS:
-        return decision
+    first = decision.split(" ", 1)[0].lower()
+    if first in ACTIONS:
+        thing = first in ALSO_NOUNS and not ACTS_ON.match(decision) and STATES.search(decision)
+        return "" if thing else decision
     m = THE_BOARD.match(decision)
     verb = VERBS.get(m.group(1).lower()) if m else None
     if not verb:
         return ""
     rest = AND_DOES.sub(lambda a: a.group(1) + VERBS[a.group(2)], decision[m.end() :])
-    # "and pays ...": it may be a noun ("and repairs"), so the sentence stays as written.
-    if any(w.lower() in VERBS for w in re.findall(r"\band\s+(\w+)", rest)):
+    # "and pays ...", ", directs ...": it may be a noun ("and repairs"), so the sentence stays
+    # as written.
+    if any(w.lower() in VERBS for w in LATER_WORD.findall(rest)):
         return ""
     return verb + rest
 

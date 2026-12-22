@@ -48,6 +48,7 @@ from core.models import EmergencySheet, EmergencySheetEvent
 
 Kind = EmergencySheetEvent.Kind
 
+NAMED = 4  # sysadmins listed by name: more would push the steps onto a third side
 LINE_CHARS = 96  # a longer command line would be cut at the edge of the paper
 CHECK_DAYS = 180  # how often someone confirms the handwritten part
 REMIND_DAYS = 30  # the same reminder is emailed again after this long
@@ -387,7 +388,11 @@ def render(number: str, printed_at, printed_by: str) -> bytes:
         )
     address = settings.PORTAL_BASE_URL
     footer = (f"Emergency access sheet no. {number}", f"Printed {when_words(printed_at)}")
-    named = ", ".join(f"{pdf.plain(name)} ({pdf.plain(email)})" for name, email in people)
+    # The one in the command first: the steps call them "a sysadmin listed above".
+    listed = sorted(people, key=lambda p: p[1] != actor)[:NAMED]
+    named = ", ".join(f"{pdf.plain(name)} ({pdf.plain(email)})" for name, email in listed)
+    if len(people) > NAMED:
+        named += f" and {len(people) - NAMED} more"
     front = [
         *pdf.letterhead(CommunityProfile.get().legal_name or None, footer=footer),
         ("title", f"Emergency access sheet no. {number}"),

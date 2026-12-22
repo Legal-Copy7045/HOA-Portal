@@ -3,15 +3,18 @@ AI, what the AI may not add, the blanks that stop a motion going out, and who ma
 
 from __future__ import annotations
 
+import datetime
 import subprocess  # nosec B404 - runs node on the repository's own test script
 from unittest import mock
 
 import pytest
 from django.urls import reverse
+from django.utils import timezone
 
 from audit.models import AuditEvent
 from core import ai
 from governance import agenda, live_meeting, motion_draft
+from governance import services as governance
 from governance.models import AgendaItem, BoardDecision, DecisionPath
 from governance.tests.test_live_meeting_090 import _client, _item, _meeting, _post, _running
 from governance.tests.test_live_meeting_090 import w as live_w  # noqa: F401 (fixture)
@@ -108,6 +111,35 @@ def test_the_verb_before_a_name_is_not_part_of_it():
     assert check("Adopt Parking Regulations", given, {}) == ("Adopt Parking Regulations", False)
     assert check("Enforce the Vehicle Code", given, {})[0] == "Enforce the [fill in: authority]"
     assert check("Enforce Vehicle Code", given, {})[0] == "Enforce [fill in: authority]"
+
+
+@pytest.mark.parametrize(
+    ("clause", "checked"),
+    [
+        ("spend one hundred dollars", "spend [fill in: number] dollars"),
+        ("spend two hundred dollars", None),
+        ("two hundred and fifty chairs", None),
+        ("finish by May", "finish by [fill in: date]"),
+        ("due the first of each month", "due the [fill in: date] of each month"),
+        ("pay half by year-end", "pay [fill in: number] by [fill in: date]"),
+        ("follow Section B", "follow [fill in: authority]"),
+        ("the third quarter report", None),
+    ],
+    ids=["one-hundred", "two-hundred", "250", "may", "first", "half", "section", "ordinal"],
+)
+def test_whole_amounts_months_and_loose_words_are_compared(clause, checked):
+    given = "Owners may park there. Spend two hundred dollars on 250 chairs and first aid."
+    out = motion_draft._check(clause, given, {})
+    assert out == (checked or clause, checked is not None)
+
+
+def test_a_second_action_or_a_statement_is_left_as_written():
+    action = motion_draft._action
+    assert action("Repair costs are paid from reserves") == ""
+    assert action("Use of the pool is limited to owners") == ""
+    assert action("Repair the fence that is broken") == "Repair the fence that is broken"
+    assert action("The Board approves it and also directs the manager to post it") == ""
+    assert action("The Board adopts the rules, directs the manager to post them") == ""
 
 
 def test_a_lead_is_taken_off_and_a_sentence_kept():
@@ -440,6 +472,73 @@ def test_votes_are_not_opened_or_recorded_on_a_blank(live_w):  # noqa: F811
     with pytest.raises(live_meeting.LiveMeetingError, match="blanks"):
         live_meeting.open_vote(m, actor=b)
     assert not BoardDecision.objects.filter(item=item).exists()
+
+
+def test_no_way_onto_a_meeting_takes_a_blank_along(live_w):  # noqa: F811
+    """An owner's topic accepted, an item put on a meeting while its edit page was open, and an
+    item tabled at the end of a meeting (release 0.165 review)."""
+    m, clients = _running(live_w)
+    b = live_w["board"][0]
+    later = governance.create_meeting(
+        title="Next meeting",
+        kind="board",
+        location="Clubhouse",
+        starts_at=timezone.now() + datetime.timedelta(days=30),
+        actor=b,
+    )
+    rows = AgendaItem.objects.unscoped("test")
+    owner = live_w["owner"]
+    req = agenda.request_topic(lot=agenda.topic_lots(owner)[0], title="Speed bumps", actor=owner)
+    rows.filter(pk=req.agenda_item_id).update(motion_text=BLANK)
+    with pytest.raises(agenda.AgendaError, match="blanks"):
+        agenda.accept_topic(req, meeting=later, actor=b)
+    req.refresh_from_db()
+    assert req.state != "accepted" and rows.get(pk=req.agenda_item_id).meeting_id is None
+
+    stale = agenda.add_item(title="Plowing", needs_decision=True, actor=b)
+    rows.filter(pk=stale.pk).update(meeting=later)
+    with pytest.raises(agenda.AgendaError, match="blanks"):
+        agenda.update_item(
+            stale,
+            title="Plowing",
+            description="",
+            motion_text=BLANK,
+            needs_decision=True,
+            private=False,
+            actor=b,
+        )
+
+    tabled = _item(m, b)
+    rows.filter(pk=tabled.pk).update(motion_text=BLANK)
+    _post(clients[0], m, "item", item=tabled.pk)
+    _post(clients[0], m, "table")
+    _post(clients[0], m, "end_review")
+    tabled.refresh_from_db()
+    assert tabled.meeting_id is None and "blank to fill in" in tabled.outcome_note
+
+
+def test_a_blank_is_seen_without_its_closing_bracket():
+    for text in ("Approve [fill in: name", "Hire [ fill in: x] now", "Pay [removed]"):
+        with pytest.raises(agenda.AgendaError, match="blanks"):
+            agenda.refuse_blanks(text)
+    agenda.refuse_blanks("Approve the plan [see the packet].")
+
+
+def test_the_portals_own_words_follow_a_new_title(live_w):  # noqa: F811
+    """A private item's old title never stays behind in the box, where it would go to the AI."""
+    b = live_w["board"][0]
+    item = agenda.add_item(title="Shed dispute", private=True, private_topic="litigation", actor=b)
+    agenda.update_item(
+        item,
+        title="Boundary matter",
+        description="",
+        motion_text=motion_draft.default_text("Shed dispute"),
+        needs_decision=True,
+        private=True,
+        private_topic="litigation",
+        actor=b,
+    )
+    assert item.motion_text == motion_draft.default_text("Boundary matter")
 
 
 # --- The buttons ---------------------------------------------------------------------------------

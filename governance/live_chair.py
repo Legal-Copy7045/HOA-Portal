@@ -647,12 +647,18 @@ def move_tabled(meeting, *, actor, request=None) -> int:
         nxt = agenda.next_board_meeting(item)
         if nxt is not None and nxt.pk == meeting.pk:
             nxt = None
+        # The next meeting's packet prints the motion, so a blank is filled in first.
+        blank = agenda.UNFINISHED.search(item.motion_text) is not None
+        if blank:
+            nxt = None
         agenda._items().filter(pk=item.pk).update(meeting=nxt, position=agenda._next_position(nxt))
         item.meeting = nxt
         state = (
             AgendaState.SENT if nxt is not None and item.needs_decision else AgendaState.PROPOSED
         )
         where = f"moved to the meeting on {_day(nxt.starts_at)}" if nxt else "back on the agenda"
+        if blank:
+            where += ", its motion still has a blank to fill in"
         agenda._set_state(item, state, f"Tabled at the meeting of {when}; {where}")
         LiveItemWork.objects.filter(pk=work.pk).update(tabled_to=nxt)
         record_event(

@@ -355,6 +355,8 @@ def test_the_locked_out_board_option_is_logged_and_the_board_told(
             call_command("breakglass_signin_link", **how, **extra, stdout=io.StringIO())
         event = AuditEvent.objects.filter(action="signin.console_link_issued").latest("pk")
         told = {m.to[0]: m.body for m in mail.outbox if "Whoever ran it said" in m.body}
+        name = admin.person.display_name
+        assert any(f"in the name of {name}." in m.body for m in mail.outbox)
         return event.metadata["board_skipped"], told
 
     with pytest.raises(CommandError, match="--board-locked-out"):

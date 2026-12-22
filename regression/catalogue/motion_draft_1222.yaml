@@ -6,4 +6,4 @@
 - feature: "A motion with a blank still to fill in is never sent for written consent, put on a meeting or voted on, live or recorded"
   since: "0.165"
   docs: docs/claude/governance.md
-  match: ["^unit:governance/tests/test_motion_draft\\.py::test_(a_motion_with_a_blank|votes_are_not_opened)"]
+  match: ["^unit:governance/tests/test_motion_draft\\.py::test_(a_motion_with_a_blank|votes_are_not_opened|no_way_onto|a_blank_is_seen)"]

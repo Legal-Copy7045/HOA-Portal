@@ -20,7 +20,7 @@ The portal can draft an agenda item's motion or full resolution with the AI, and
 ### Added
 
 - Draft a motion and Draft a full resolution, under the motion box of an agenda item, for the board and the manager. The draft comes from the item's title, description and the words in the box, in plain English, and can be edited or undone. Nothing is saved or sent until a person does it.
-- A drafted motion holds no number, date, law or governing document section that the item did not give. A missing detail is left as a blank to fill in.
+- The portal checks each draft for numbers, dates and named laws or governing documents the item did not give, and leaves a blank to fill in there. A person still reads the draft before it is used.
 - Emergency sheet: one printed sheet, both sides, with the steps and commands for getting back into the portal and lines to write where each login is kept. It never holds a password.
 - The portal says when the printed sheet no longer matches: on System administration, in My items and by email, naming what changed, until a new sheet is confirmed in the envelope. Every six months it asks for a check of the handwritten part.
 
