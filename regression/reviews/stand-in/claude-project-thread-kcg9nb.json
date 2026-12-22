@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-kcg9nb",
- "reviewed_commit": "c72d12fae9ee2970d789debf33ec0a4487cab665",
- "reviewed_at": "2026-12-22 18:08 UTC",
+ "reviewed_commit": "4f746f91e5df05d0fdefa2edf4adb5f5053a72c8",
+ "reviewed_at": "2026-12-22 19:18 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -186,6 +186,33 @@
    "outcome": "catch-up",
    "note": "Only when the official name starts with Monthly and no everyday name is set; wording only",
    "issue": "#475"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "My profile: the Neighbor directory card now drops below the tall card and leaves the left column mostly blank",
+   "file": "templates/community/my_profile.html",
+   "line": 220,
+   "outcome": "fixed",
+   "note": "The Neighbor directory card stays in the left column beside the tall card"
+  },
+  {
+   "id": "SIR-901",
+   "severity": "low",
+   "title": "My profile on a desktop: the Neighbor directory card no longer sits under About me, leaving a large blank space beside the tall card",
+   "file": "templates/community/my_profile.html",
+   "line": 220,
+   "outcome": "fixed",
+   "note": "The Neighbor directory card stays in the left column beside the tall card"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "low",
+   "title": "The privacy policy still links to the Help page when the Help feature is switched off, a 404",
+   "file": "community/privacy_views.py",
+   "line": 37,
+   "outcome": "fixed",
+   "note": "The link also needs the Help feature on; tested"
   }
  ]
 }

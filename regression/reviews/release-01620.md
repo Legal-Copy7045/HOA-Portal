@@ -19,6 +19,8 @@ The review ran on 2026-12-22. Three independent read-only reviewers (bugs, claim
 
 - **SIR-511 (low):** the audit log names a STOP as every text turned off, not only urgent ones.
 
+- **SIR-801 / SIR-901 / SIR-902 (low, round after the first CI run):** My profile keeps its two columns with the Neighbor directory card, and the privacy policy links to Help only for someone who can open it.
+
 ## Not a fault
 
 - **SIR-505:** an approval charges the payment method on now, so its owner is the one told.

@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-xyhj47",
- "reviewed_commit": "7434b70427240e955ec6bb06fca24cbed65a9d51",
- "reviewed_at": "2026-12-22 18:37 UTC",
+ "reviewed_commit": "87975da1c5114a84202fdd9d7bc1c7975349da60",
+ "reviewed_at": "2026-12-22 19:42 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -315,6 +315,24 @@
    "outcome": "catch-up",
    "note": "Low wording; same point as SIR-510/517/524/527 there.",
    "issue": "#480"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "The written-consent progress reference line, postponed from 0.162.0 to 'the next release', is dropped by the merge and not restored",
+   "file": "docs/claude/governance.md",
+   "line": 72,
+   "outcome": "fixed",
+   "note": "line restored in docs/claude/governance.md"
+  },
+  {
+   "id": "SIR-7001",
+   "severity": "low",
+   "title": "The email says real money starts 'at once if a live Stripe key is already saved', but a saved live key still waiting for a pin-move approval is not in use",
+   "file": "core/credentials.py",
+   "line": 2961,
+   "outcome": "fixed",
+   "note": "email now says 'already in use'"
   }
  ]
 }
