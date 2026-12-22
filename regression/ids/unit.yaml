@@ -21934,7 +21934,6 @@ UNIT-38697: "payments/tests/test_go_live_autopay.py::test_a_contact_whose_access
 UNIT-38698: "payments/tests/test_pay_codes.py::test_a_code_opens_the_pay_page_for_a_home_with_no_login"
 UNIT-38699: "payments/tests/test_go_live_autopay.py::test_a_returned_yearly_payment_the_board_approved_holds_no_months[failed-card_declined]"
 UNIT-38700: "accounts/tests/test_rollout.py::test_board_invitations_are_counted_apart_from_homeowners"
-UNIT-38701: "community/tests/test_weather_page.py::test_a_missing_or_wrongly_shaped_now_is_no_reading"
 UNIT-38702: "core/tests/test_sysadmin_area_status.py::test_every_area_gathers_what_its_cards_show"
 UNIT-38703: "core/tests/test_sysadmin_area_status.py::test_an_area_page_gathers_only_its_part"
 UNIT-38704: "core/tests/test_sysadmin_area_status.py::test_each_area_page_reads_the_same_with_only_its_part"
