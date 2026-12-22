@@ -19,7 +19,7 @@
     <aside><section class="card" data-testid="text-counts"><h3>Texts this month: {{ sent.total }}</h3>
       <ul class="facts-list">
         <li><span>Urgent notices</span><span class="small muted">{{ sent.urgent }} sent · {{ chosen.urgent }} owner{{ chosen.urgent|pluralize }} on</span></li>
-        <li><span>Dues reminders</span><span class="small muted">{{ sent.dues }} sent · {{ chosen.dues }} owner{{ chosen.dues|pluralize }} on</span></li>
+        <li><span>{% term %} reminders</span><span class="small muted">{{ sent.dues }} sent · {{ chosen.dues }} owner{{ chosen.dues|pluralize }} on</span></li>
         <li><span>Payment messages</span><span class="small muted">{{ sent.payments }} sent · {{ chosen.payments }} owner{{ chosen.payments|pluralize }} on</span></li>
         <li><span>Codes to confirm a number</span><span class="small muted">{{ sent.codes }} sent</span></li>
       </ul>

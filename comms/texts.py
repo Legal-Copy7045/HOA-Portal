@@ -63,7 +63,7 @@ SWITCHES = (
     ),
     (
         "dues",
-        "Dues reminders",
+        "{Term} reminders",  # the board's word for the charge (D42)
         "A few days before a payment is due. Not sent if automatic payments or credit cover it.",
     ),
     (
@@ -84,8 +84,10 @@ WORDS = {
 
 
 def switches(chosen: dict[str, bool]) -> list[dict]:
+    from community.terms import term_text
+
     return [
-        {"kind": kind, "label": label, "help": words, "on": chosen.get(kind, False)}
+        {"kind": kind, "label": term_text(label), "help": words, "on": chosen.get(kind, False)}
         for kind, label, words in SWITCHES
     ]
 

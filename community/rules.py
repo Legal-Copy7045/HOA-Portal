@@ -295,13 +295,13 @@ REGISTRY: dict[str, RuleSpec] = {
         ),
         RuleSpec(
             "texts.dues_reminder_days",
-            "Days before a payment is due to text owners who chose dues reminders",
+            "Days before a payment is due to text owners who chose {term} reminders",
             INT,
             "3",
             "Notices",
-            "Only owners who turned on Dues reminders on My profile, and only when automatic "
+            "Only owners who turned on {Term} reminders on My profile, and only when automatic "
             "payments or a credit won't cover it. Sent once a month, in the daytime. 0 means "
-            "no dues reminder texts.",
+            "no reminder texts.",
         ),
         RuleSpec(
             "accounting.1099_threshold_cents",

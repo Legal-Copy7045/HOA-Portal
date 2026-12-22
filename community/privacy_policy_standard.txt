@@ -18,7 +18,7 @@ This policy says what the association's portal keeps about you, why, who else ha
 We get this from you, from the association's own records and from people who write to us.
 
 ## What we use it for
-- Running the association: dues, repairs, architectural reviews, meetings, votes and required notices.
+- Running the association: billing, repairs, architectural reviews, meetings, votes and required notices.
 - Answering you, and sending the messages you chose.
 - Keeping accounts safe and finding problems.
 - Keeping the records the law and the governing documents require.
