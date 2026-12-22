@@ -373,7 +373,9 @@ def test_web_and_the_worker_list_the_same_logins(settings):
     its value, its ``_SET`` flag or its service's name (docker-compose.yml)."""
     text = (ROOT / "docker-compose.yml").read_text()
     shared = text[: text.index("\nservices:")]
-    named = re.search(r"WORKER_KEY_SERVICES: \"(.*)\"", shared).group(1)
+    # Web and the worker only: the shared block never names the backups' write key.
+    named = re.search(r"WORKER_KEY_SERVICES: &worker-key-services \"(.*)\"", text).group(1)
+    assert "WORKER_KEY_SERVICES: *worker-key-services" in text[text.index("\n  worker:") :]
     for service in credentials.SERVICES:
         if service.method or not emergency_sheet.account_for(service.key):
             continue

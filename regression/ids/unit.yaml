@@ -22416,3 +22416,4 @@ UNIT-39235: "ledger/tests/test_go_live_grace.py::test_the_referral_packet_names_
 UNIT-39236: "payments/tests/test_go_live_autopay.py::test_the_decline_email_promises_no_try_for_a_month_a_year_holds"
 UNIT-39237: "payments/tests/test_go_live_autopay.py::test_only_an_approved_amount_counts_as_approved[approved-True]"
 UNIT-39238: "payments/tests/test_go_live_autopay.py::test_only_an_approved_amount_counts_as_approved[declined-False]"
+UNIT-39072: "core/tests/test_long_pages_068.py::test_the_link_under_the_sign_in_card_is_white_on_the_picture"
