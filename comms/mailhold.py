@@ -745,22 +745,30 @@ def ensure_on(*, actor, request=None) -> bool:
     ``switch_on``."""
     from comms.models import MailHold
 
-    with transaction.atomic():
-        row = MailHold.objects.select_for_update().get(pk=MailHold.get().pk)
-        if row.on:
-            return False
-    switch_on(actor=actor, request=request)
+    # Read without a lock: ``switch_on`` locks a waiting sign-ups proposal
+    # before this row, and here the caller's transaction is open (SIR-1003).
+    if MailHold.get().on:
+        return False
+    try:
+        switch_on(actor=actor, request=request)
+    except MailHoldError:
+        if MailHold.objects.filter(on=True).exists():
+            return False  # someone switched it on a moment earlier (SIR-1607)
+        raise
     return True
 
 
 def switch_on(*, actor, request=None) -> None:
     """Hold mail again: a board member or a sysadmin."""
+    from comms import signups
     from comms.models import MailHold
     from core import demo_mode
 
     demo_mode.refuse_switched(request, error=MailHoldError)
     policy.require(actor, CLOSE)
     with transaction.atomic():
+        # Before the row's lock, the order an agreement takes them in.
+        signups.cancel_waiting(actor=actor, request=request)
         row = MailHold.objects.select_for_update().get(pk=MailHold.get().pk)
         if row.on:
             raise MailHoldError("The message hold is already on.")
@@ -773,8 +781,6 @@ def switch_on(*, actor, request=None) -> None:
         request_cache.forget("mailhold.")
         _audit(actor, request, on=True, held=0, alone=False)
         # G1: holding mail again closes sign-ups too (the board is told once).
-        from comms import signups
-
         signups.close(actor=actor, request=request, quiet=True)
         _tell_board("mail_hold_on")
 

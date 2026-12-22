@@ -1,4 +1,4 @@
-"""Pay codes on paper statements (D-PAY-CODE, owner 2026-12-19): pay a home's
+"""Pay codes on statements (D-PAY-CODE, owner 2026-12-19): pay a home's
 amount due without signing in, nudged toward an account. A fake stands in for
 api.stripe.com: nothing here reaches the network."""
 
@@ -14,6 +14,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from audit.models import AuditEvent
+from community import services as community
 from community.services import record_ownership
 from community.tests.factories import PersonFactory, days_ago, make_member
 from core.models import FeatureSetting
@@ -28,8 +29,11 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture
-def on(w):  # noqa: F811
+def on(w, monkeypatch):  # noqa: F811
     FeatureSetting.objects.create(key=pay_codes.FEATURE, enabled=True)
+    # The shared world's owner has a login; the tests of what a code does are
+    # about homes without one (test_a_code_stops_once_an_owner_signs_up).
+    monkeypatch.setattr(pay_codes, "_signed_up_since", lambda row: False)
     return w
 
 
@@ -309,7 +313,7 @@ def test_a_mailed_statement_carries_a_new_pay_code_and_the_emailed_one_does_not(
         assert StatementPayCode.objects.filter(lot=on["lot"]).count() == 1
     paras, _ = letters.statement_paragraphs(on["lot"], mailed=False)
     # D-ONE-QR: the emailed copy points to the pay page, with no code of its own.
-    assert "and type the pay code from a mailed statement" in str(paras)
+    assert "and type the pay code from your latest statement" in str(paras)
     with system_access("t"):
         assert StatementPayCode.objects.count() == 1
 
@@ -653,7 +657,7 @@ def test_the_wording_never_says_the_code_pays(client, on):
 
     _no_login(on)
     page = client.get(reverse("pay_code")).content.decode()
-    assert "Type the pay code from your latest paper statement." in page
+    assert "Type the pay code from your latest statement." in page
     assert "code pays" not in page and "only lets you pay" not in page  # shorter (2026-12-20)
     paras, _ = letters.statement_paragraphs(on["lot"], mailed=True, pay_code=True)
     # Owner 2026-12-20: fewer words; the statement only says to keep it private.
@@ -663,13 +667,12 @@ def test_the_wording_never_says_the_code_pays(client, on):
 # --- Emailed statements of a home with no sign-in (catch-up #419 BUG-003) -------------------
 
 
-def _email_send(on, monkeypatch, *, has_login=False, second_may_pay=True, codes=True):
+def _email_send(on, monkeypatch, *, has_login=False, second_may_pay=True):
     """Send this month's statement email to two of the home's people (both
     stand-ins for the owners on record) and return the messages."""
     from community.models import Account
     from ledger import statement_email
 
-    monkeypatch.setattr(pay_codes, "EMAIL_CODES", codes)
     monkeypatch.setattr(
         statement_email,
         "recipients",
@@ -715,14 +718,129 @@ def test_an_emailed_statement_of_a_home_with_a_sign_in_carries_no_code(on, monke
         assert not StatementPayCode.objects.exists()
 
 
-def test_no_code_in_any_email_until_the_owner_agrees(on, monkeypatch):
-    """0.158.0: built, but switched off; a mailed statement's code is not affected."""
-    assert pay_codes.EMAIL_CODES is False
-    _no_login(on)
-    sent = _email_send(on, monkeypatch, codes=False)
-    assert sent and "no sign-in needed" not in sent[0].body
+def _live(on):
+    from ledger.accounts import current_account_id
+
     with system_access("t"):
-        assert not StatementPayCode.objects.exists()
+        return pay_codes._live(current_account_id(on["lot"].pk)).count()
+
+
+def _contact(on, **dates):
+    from community.models import AccountContact
+    from ledger.accounts import current_account_id
+
+    with system_access("t"):
+        return AccountContact.objects.create(
+            account_id=current_account_id(on["lot"].pk),
+            person=make_member().person,
+            kind="authorized",
+            **{"start_date": days_ago(40), **dates},
+        )
+
+
+def test_a_contact_who_leaves_ends_the_codes_they_may_have_seen(on):
+    """#457 EXP-001: their email still held a working link."""
+    contact = _contact(on)
+    _no_login(on)
+    raw = pay_codes.issue(on["lot"])
+    assert pay_codes.find(raw) is not None
+    community.end_account_contact(contact, actor=on["board"])
+    assert pay_codes.find(raw) is None and _live(on) == 0
+    event = AuditEvent.objects.get(action="pay_code.revoked")
+    assert event.metadata["reason"] == "contact_ended" and event.metadata["count"] == 1
+    # A code made after they left works.
+    assert pay_codes.find(pay_codes.issue(on["lot"])) is not None
+
+
+def test_a_co_owner_who_leaves_ends_the_codes(on):
+    from community.models import Ownership
+
+    with system_access("t"):
+        co_owner = community.record_ownership(
+            person=make_member().person, lot=on["lot"], start_date=days_ago(30), actor=SYSTEM
+        )
+    _no_login(on)
+    raw = pay_codes.issue(on["lot"])
+    community.end_ownership(co_owner, actor=on["board"])
+    assert pay_codes.find(raw) is None and _live(on) == 0
+    with system_access("t"):
+        assert Ownership.objects.active().filter(lot=on["lot"]).exists()
+
+
+def test_codes_stay_when_nobody_really_left(on):
+    """SIR-2001/SIR-2502: a spouse added by re-recording the household, a
+    contact not on the account yet, and a duplicate record merged away."""
+    from community.models import Person
+
+    _no_login(on)
+    raw = pay_codes.issue(on["lot"])
+    with system_access("t"):  # made some days ago
+        StatementPayCode.objects.update(created_at=timezone.now() - datetime.timedelta(days=9))
+        owner = Person.objects.get(user=on["owner"])
+    community.transfer_lot(
+        on["lot"],
+        new_owners=[owner, make_member().person],
+        transfer_date=timezone.localdate(),
+        actor=SYSTEM,
+    )
+    assert pay_codes.find(raw) is not None
+    later = _contact(on, start_date=timezone.localdate() + datetime.timedelta(days=3))
+    community.end_account_contact(later, actor=on["board"])
+    assert pay_codes.find(raw) is not None
+    dup = _contact(on, end_date=timezone.localdate())
+    assert pay_codes.find(raw) is None
+    with system_access("t"):  # merged into someone who isn't on the account: still left
+        stranger = make_member().person
+        Person.objects.filter(pk=dup.person_id).update(merged_into=stranger)
+    assert pay_codes.find(raw) is None  # SIR-2051
+    with system_access("t"):
+        Person.objects.filter(pk=dup.person_id).update(merged_into=owner)
+    assert pay_codes.find(raw) is not None and pay_codes.working_count(on["board"], on["lot"]) == 1
+
+
+def test_a_leaving_planned_ahead_ends_the_codes_on_its_day(on):
+    contact = _contact(on, end_date=timezone.localdate() + datetime.timedelta(days=5))
+    _no_login(on)
+    raw = pay_codes.issue(on["lot"])
+    assert pay_codes.find(raw) is not None
+    with system_access("t"):  # their last day has come; the code is older
+        StatementPayCode.objects.update(created_at=timezone.now() - datetime.timedelta(days=9))
+        type(contact).objects.filter(pk=contact.pk).update(end_date=timezone.localdate())
+    assert pay_codes.find(raw) is None
+
+
+def test_the_board_cancels_a_homes_codes(client, on):
+    _no_login(on)
+    raw = pay_codes.issue(on["lot"])
+    client.force_login(on["board"])
+    url = reverse("lot_ledger", args=[on["lot"].pk])
+    cancel = reverse("lot_ledger_action", args=[on["lot"].pk, "cancelpaycodes"])
+    page = client.get(url).content.decode()
+    assert "1 pay code from this home&#x27;s statements works now" in page.replace("'", "&#x27;")
+    done = client.post(cancel, follow=True).content.decode()
+    assert "Pay codes canceled." in done and 'id="pay-codes"' not in done
+    assert pay_codes.find(raw) is None
+    event = AuditEvent.objects.get(action="pay_code.revoked")
+    assert event.actor_id == on["board"].pk and event.metadata["reason"] == "board"
+    assert "Nothing to cancel" in client.post(cancel, follow=True).content.decode()
+
+
+def test_nobody_else_cancels_a_homes_codes(client, on):
+    """An owner of any home gets nowhere; a board member not on their own home."""
+    from core.conflicts import OwnMatterError
+
+    _no_login(on)
+    raw = pay_codes.issue(on["lot"])
+    cancel = reverse("lot_ledger_action", args=[on["lot"].pk, "cancelpaycodes"])
+    client.force_login(make_member())
+    assert client.post(cancel).status_code in (403, 404)
+    with system_access("t"):
+        community.record_ownership(
+            person=on["board"].person, lot=on["lot"], start_date=days_ago(3), actor=SYSTEM
+        )
+    with pytest.raises(OwnMatterError):
+        pay_codes.cancel_all(on["board"], on["lot"])
+    assert _live(on) == 1 and raw
 
 
 def test_no_code_in_the_email_while_the_feature_is_off(w, monkeypatch):  # noqa: F811
@@ -751,7 +869,6 @@ def test_email_lines_never_pay_a_former_owners_account(on, monkeypatch):
     """SIR-501 holds for emails too: only the account open today."""
     from community.models import Account
 
-    monkeypatch.setattr(pay_codes, "EMAIL_CODES", True)
     _no_login(on)
     with system_access("t"):
         old = Account.objects.get(lot=on["lot"], closed_on__isnull=True)
@@ -790,7 +907,6 @@ def test_a_statement_sent_now_carries_a_code_only_for_todays_amount(on, monkeypa
     from community.models import Account
     from ledger import statement_send
 
-    monkeypatch.setattr(pay_codes, "EMAIL_CODES", True)
     _no_login(on)
     with system_access("t"):
         account = Account.objects.get(lot=on["lot"], closed_on__isnull=True)
@@ -819,10 +935,39 @@ def test_a_sale_recorded_ahead_leaves_the_seller_their_code(on):
 
 def test_the_email_with_a_code_never_says_paying_needs_an_invitation(on, monkeypatch):
     """Stand-in SIR-504."""
+    monkeypatch.setattr(pay_codes, "signup_owners", lambda lot_id: [on["owner"].person])
     _no_login(on)
     payer, viewer = _email_send(on, monkeypatch, second_may_pay=False)
-    assert "see your account or pay online" not in payer.body
-    assert "see your account or pay online" in viewer.body
+    assert "Ask the association for your invitation" not in payer.body
+    assert "Ask the association for your invitation" in viewer.body
+
+
+def test_the_email_encourages_signing_up_with_its_own_link(client, on, monkeypatch):
+    """Owner 2026-12-22: "Make sure the email encourages the portal sign up"."""
+    monkeypatch.setattr(pay_codes, "signup_owners", lambda lot_id: [on["owner"].person])
+    _no_login(on)
+    (payer, _second) = _email_send(on, monkeypatch)
+    assert "Set up your portal account" in payer.body and "An account is your choice" in payer.body
+    pay, sign_up = re.findall(r"https?://\S+/pay/code/\S+", payer.body)
+    assert sign_up == pay + pay_codes.SIGNUP_LINK
+    assert payer.portal_buttons == {pay: "Pay online", sign_up: "Set up my account"}
+    page = client.get(sign_up)
+    assert page.status_code == 302 and page.url == reverse("pay_guest_account")
+    assert "Which owner are you?" in client.get(page.url).content.decode()
+    # A household contact is not on that page (SIR-2052).
+    assert "ask the association for an invitation" in payer.body
+    pay_codes.cancel_all(on["board"], on["lot"])
+    assert (
+        "To set up your account, ask the association" in client.get(sign_up).content.decode()
+    )  # SIR-2554: not only "that code doesn't work"
+
+
+def test_the_email_asks_for_an_invitation_when_no_owner_can_start_there(on, monkeypatch):
+    monkeypatch.setattr(pay_codes, "signup_owners", lambda lot_id: [])
+    _no_login(on)
+    body = _email_send(on, monkeypatch)[0].body
+    assert pay_codes.SIGNUP_LINK not in body
+    assert "Ask the association for your invitation" in body
 
 
 # --- Catch-up #331 -------------------------------------------------------------------------
@@ -949,7 +1094,9 @@ def test_a_failed_pay_code_bank_payment_emails_the_homes_owners(client, on, monk
 
     sent = []
     monkeypatch.setattr("comms.notify.send_now", lambda to, **kw: sent.append(list(to)))
-    monkeypatch.setattr("ledger.notice_email.recipients", lambda lot_id: ["owner@example.com"])
+    monkeypatch.setattr(
+        "ledger.notice_email.current_owner_recipients", lambda *ids: ["owner@example.com"]
+    )
     _open(client, _code(on))
     client.post(reverse("pay_guest"), {"method": "bank"})
     (checkout,) = _checkouts()
@@ -1127,9 +1274,9 @@ def test_make_my_account_never_offers_a_seat_holder(client, on, monkeypatch):
 
     casey = _owner_without_login(on["lot"], "casey.offer@example.com")
     raw = _code(on)
-    assert casey in pay_codes.signup_owners(pay_codes.find(raw))
+    assert casey in pay_codes.signup_owners(pay_codes.find(raw).lot_id)
     monkeypatch.setattr(home_signup, "holds_a_seat_office_or_role", lambda pk: pk == casey.pk)
-    assert casey not in pay_codes.signup_owners(pay_codes.find(raw))
+    assert casey not in pay_codes.signup_owners(pay_codes.find(raw).lot_id)
 
 
 def test_the_return_page_without_the_marker_offers_no_dead_links(client, on):
@@ -1155,7 +1302,9 @@ def test_a_pay_code_failure_email_speaks_to_the_homes_owners(client, on, monkeyp
 
     sent = []
     monkeypatch.setattr("comms.notify.send_now", lambda to, **kw: sent.append(kw))
-    monkeypatch.setattr("ledger.notice_email.recipients", lambda lot_id: ["owner@example.com"])
+    monkeypatch.setattr(
+        "ledger.notice_email.current_owner_recipients", lambda *ids: ["owner@example.com"]
+    )
     _open(client, _code(on))
     client.post(reverse("pay_guest"), {"method": "bank"})
     (checkout,) = _checkouts()
@@ -1233,14 +1382,16 @@ def test_a_failure_email_never_links_the_pay_page_while_it_is_off(on):
     assert pay_codes.entry_url() not in bank_status._code_pay_lines(on["lot"].pk)
 
 
-def test_autopay_is_refused_before_any_details_once_a_sale_is_on_record(on):
-    """Stand-in SIR-505."""
+def test_yearly_autopay_is_refused_before_any_details_once_a_sale_is_on_record(on):
+    """Stand-in SIR-505; monthly stays possible until the sale (#457 BUG-009)."""
     from payments import autopay
 
     FeatureSetting.objects.update_or_create(key="autopay", defaults={"enabled": True})
     _future_sale(on)
     with pytest.raises(autopay.AutopayError, match="sale of this home"):
-        autopay.start_setup(on["owner"], on["lot"], method_type="card")
+        autopay.start_setup(
+            on["owner"], on["lot"], method_type="card", schedule=autopay.ANNUAL, annual_month=6
+        )
 
 
 def test_a_payment_recorded_while_the_page_was_made_closes_the_page(on, monkeypatch):
@@ -1269,3 +1420,99 @@ def test_a_payment_recorded_while_the_page_was_made_closes_the_page(on, monkeypa
     (page,) = _checkouts()
     assert page.state == CheckoutState.EXPIRED
     assert on["fake"].sessions[page.session_id]["status"] == "expired"
+
+
+# --- Catch-up #345, #329 SIR-515, #331, #457 SIR-536 -----------------------------------------
+
+
+def test_a_code_stops_once_an_owner_signs_up(client, w):  # noqa: F811
+    """#345: codes printed before the sign-up kept working until they expired."""
+    from django.contrib.auth import get_user_model
+
+    FeatureSetting.objects.create(key=pay_codes.FEATURE, enabled=True)
+    _no_login(w)
+    raw = pay_codes.issue(w["lot"])
+    assert pay_codes.find(raw) is not None
+    assert reverse("pay_guest") in _open(client, raw)["Location"]
+    get_user_model().objects.filter(pk=w["owner"].pk).update(is_active=True)
+    assert pay_codes.home_has_login(w["lot"].pk)
+    assert pay_codes.find(raw) is None
+    client.post(reverse("pay_guest"), {"method": "bank"})  # the session already open
+    assert _checkouts() == []
+
+
+def test_an_address_that_bounces_is_not_offered_an_account(on, monkeypatch):
+    """#329 SIR-515: the invitation went nowhere and blocked later tries."""
+    from comms import bounces
+
+    casey = PersonFactory(email="casey@example.com")
+    record_ownership(lot=on["lot"], person=casey, start_date=days_ago(30), actor=SYSTEM)
+    row = pay_codes.find(_code(on))
+    assert casey in pay_codes.signup_owners(row.lot_id)
+    monkeypatch.setattr(bounces, "bouncing", lambda person: [{"address": "other@example.com"}])
+    assert casey in pay_codes.signup_owners(row.lot_id)
+    monkeypatch.setattr(bounces, "bouncing", lambda person: [{"address": "Casey@example.com"}])
+    assert casey not in pay_codes.signup_owners(row.lot_id)
+
+
+def test_a_sale_during_the_receipt_never_emails_the_buyer(on, monkeypatch):
+    """#331: only people of the payment's own account hear about it."""
+    from ledger import notice_email
+
+    old, new = _future_sale(on)
+    mine = notice_email.account_recipients(old.pk)
+    monkeypatch.setattr(notice_email, "recipients", lambda lot_id: [*mine, "buyer@example.com"])
+    assert notice_email.current_owner_recipients(on["lot"].pk, old.pk) == mine
+    assert notice_email.current_owner_recipients(on["lot"].pk, new.pk) == []
+
+
+def test_a_statement_before_the_first_charge_says_from_when_to_pay_online(on, monkeypatch):
+    """#457 SIR-536."""
+    from ledger import go_live, letters
+
+    _no_login(on)
+    assert letters._pay_page_block().caption[0] == "**Pay online: no sign-in needed**"
+    day = datetime.date(2027, 4, 1)
+    monkeypatch.setattr(go_live, "before_first_charge", lambda on=None: day)
+    words = "**Pay online from April 1, 2027: "
+    assert letters._pay_page_block().caption[0].startswith(words)
+    assert letters._pay_code_block(on["lot"]).caption[0].startswith(words)
+    assert letters._pay_online(on["lot"]).caption[0].startswith(words)
+
+
+def test_a_sign_in_reset_never_brings_a_stopped_code_back(w):  # noqa: F811
+    """0.161 review SEC-001: signed up, then the sign-in methods were reset."""
+    from django.contrib.auth import get_user_model
+
+    from audit.services import record_event
+
+    FeatureSetting.objects.create(key=pay_codes.FEATURE, enabled=True)
+    _no_login(w)
+    raw = pay_codes.issue(w["lot"])
+    assert pay_codes.find(raw) is not None
+    owner = get_user_model().objects.get(pk=w["owner"].pk)
+    record_event("mfa.authenticator_added", actor=owner, target=owner, metadata={})
+    assert not pay_codes.home_has_login(w["lot"].pk)
+    assert pay_codes.find(raw) is None
+    assert pay_codes.find(pay_codes.issue(w["lot"])) is not None  # the next statement's works
+
+
+def test_a_code_mailed_before_the_first_charge_lasts_from_that_day(on, monkeypatch):
+    """0.161 review SIR-3504: it ran out before the day the statement says to pay."""
+    from ledger import go_live
+
+    first = timezone.localdate() + datetime.timedelta(days=100)
+    with monkeypatch.context() as patch:
+        patch.setattr(go_live, "before_first_charge", lambda on=None: first)
+        raw = _code(on)
+    row = pay_codes.find(raw)
+    assert timezone.localdate(row.expires_at) >= first + datetime.timedelta(days=59)
+
+
+def test_a_code_opens_the_pay_page_for_a_home_with_no_login(client, w):  # noqa: F811
+    """0.161 review SIR-501: the check for a sign-up since was refused, a server error."""
+    FeatureSetting.objects.create(key=pay_codes.FEATURE, enabled=True)
+    _no_login(w)
+    page = client.get(pay_codes.open_url(pay_codes.issue(w["lot"])), follow=True)
+    assert page.status_code == 200
+    assert pay_codes.home_words(pay_codes.find(pay_codes.issue(w["lot"]))) in page.content.decode()

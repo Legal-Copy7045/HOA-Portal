@@ -23,9 +23,9 @@
     <h2>Shorten the wait</h2>
     <p class="small muted">If you confirmed it is really them (in person with photo ID, a video call, or a call you placed to the number on file before the request), you can propose a shorter wait. A different board member must approve it, and both of you confirm it's you with your passkey or authenticator app. Once approved it can be finished {{ shortened_hours }} hour{{ shortened_hours|pluralize }} later, not at once: the person and every address on file are told at each step and can still cancel until then.</p>
     {% if shorten_pending %}
-      <p><strong>Waiting for a second board member.</strong> Proposed {{ shorten_pending.proposed_at|date:"M j, g:i A" }}; lapses {{ shorten_pending.expires_at|date:"M j, g:i A" }} if nobody decides.</p>
+      <p><strong>{% if decide_refusal or shorten_pending.proposed_by_id != request.user.pk %}Waiting for a second board member.{% else %}Waiting for approval.{% endif %}</strong> Proposed {{ shorten_pending.proposed_at|date:"M j, g:i A" }}; lapses {{ shorten_pending.expires_at|date:"M j, g:i A" }} if nobody decides.</p>
       {% if shorten_pending.proposed_by_id == request.user.pk %}
-        <p class="small">You proposed it. <a href="{% url 'recovery_shorten_decide' row.pk shorten_pending.pk %}">Withdraw it</a></p>
+        <p class="small">You proposed it. <a href="{% url 'recovery_shorten_decide' row.pk shorten_pending.pk %}">{% if decide_refusal %}Withdraw it{% else %}Approve or withdraw it{% endif %}</a></p>
       {% elif decide_refusal %}
         <p class="small muted">{{ decide_refusal }}</p>
       {% else %}

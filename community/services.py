@@ -20,7 +20,8 @@ from collections.abc import Sequence
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import F, Q
+from django.db.models.functions import Greatest
 from django.http import HttpRequest
 from django.utils import timezone
 
@@ -321,14 +322,18 @@ def record_ownership(
             _periods_change(lot.pk, actor=actor, request=request),
         ):
             _reset_delivery_on_becoming_owner(person, actor=actor, request=request)
+            account = _account_for(lot, start_date)
+            _refuse_before_sale(account)
             ownership = Ownership.objects.create(
                 person=person,
                 lot=lot,
-                account=_account_for(lot, start_date),
+                account=account,
                 start_date=start_date,
                 ownership_type=ownership_type,
                 recorded_by=_user(actor),
             )
+            # An owner who stays keeps an account open whose closing was planned.
+            _sync_account_closing(account.pk)
             _audit(
                 "ownership.recorded",
                 actor=actor,
@@ -433,8 +438,10 @@ def end_ownership(
     end_date: datetime.date | None = None,
     actor,
     request: HttpRequest | None = None,
+    leaves: bool = True,
 ) -> Ownership:
-    """End an ownership. With the default (today) access stops immediately."""
+    """End an ownership. With the default (today) access stops immediately.
+    ``leaves`` False: the same person is recorded again from that day."""
     _authorize(actor, "ownership.manage")
     _refuse_own_account(actor, ownership, "end_ownership", request)
     end_date = end_date or today()
@@ -459,7 +466,9 @@ def end_ownership(
             start_date__lte=end_date,
         ).update(end_date=end_date)
         _invalidate_roles()
-        _close_account_if_empty(ownership.account_id, end_date)
+        _sync_account_closing(ownership.account_id)
+        if leaves and end_date <= today():
+            _revoke_pay_codes(ownership.account_id, "owner_left", actor, request)
         _audit(
             "ownership.ended",
             actor=actor,
@@ -541,13 +550,26 @@ def _transfer(lot, new_owners, transfer_date, ownership_type, *, actor, request)
         Lot.objects.select_for_update().get(pk=lot.pk)
         current = list(Ownership.objects.select_for_update().filter(lot=lot).active(transfer_date))
         continuing = {o.person_id for o in current} & {p.pk for p in new_owners}
+        old_account = Account.objects.get(pk=current[0].account_id) if current else None
+        if old_account is not None and continuing:
+            _refuse_before_sale(old_account)
+        elif old_account is not None:
+            _refuse_later_owners(old_account, transfer_date)
+        if not continuing:  # also when nobody owns the home that day (SIR-506)
+            _refuse_later_sale(lot, transfer_date, sold=old_account)
         # The household's contacts and tenants open now: kept when the
         # household continues (CodeRabbit sweep: ending the last old
         # ownership closed the account and ended them all).
         kept_contacts = (
             list(
-                AccountContact.objects.filter(
-                    account_id=current[0].account_id, end_date__isnull=True
+                # Locked, so one removed at this moment is either left out here
+                # or removed after (#461).
+                AccountContact.objects.select_for_update()
+                .filter(
+                    # Also those a closing planned for later would have ended.
+                    Q(end_date__isnull=True)
+                    | Q(end_date=old_account.closed_on, end_date__gt=today()),
+                    account_id=old_account.pk,
                 )
                 # Someone who is or becomes an owner is not kept as a contact:
                 # their access ends with their ownership (stand-in SIR-507;
@@ -559,7 +581,13 @@ def _transfer(lot, new_owners, transfer_date, ownership_type, *, actor, request)
             else []
         )
         for ownership in current:
-            end_ownership(ownership, end_date=transfer_date, actor=actor, request=request)
+            end_ownership(
+                ownership,
+                end_date=transfer_date,
+                actor=actor,
+                request=request,
+                leaves=ownership.person_id not in continuing,
+            )
         if continuing:
             # Re-recording the same household (adding a spouse, a trust): the
             # account carries on. A sale gives the buyers a new account.
@@ -596,6 +624,32 @@ def _transfer(lot, new_owners, transfer_date, ownership_type, *, actor, request)
 # --- Accounts (Milestone 3) -------------------------------------------------------
 
 
+def _long_date(day: datetime.date) -> str:
+    return f"{day:%B} {day.day}, {day.year}"
+
+
+def _revoke_pay_codes(account_id, reason: str, actor, request) -> None:
+    """Statement pay codes someone who left may have seen (#457 EXP-001)."""
+    from payments.services import revoke_pay_codes
+
+    revoke_pay_codes(
+        account_id, reason=reason, actor=None if actor is SYSTEM else actor, request=request
+    )
+
+
+def _revoke_codes_sent_to(person: Person, actor, request) -> None:
+    """The email on record changed: codes sent to the earlier address, perhaps
+    a stranger's, stop working (0.161 review EXP-002). Inside the caller's
+    ``system_access``."""
+    accounts = set()
+    for model in (Ownership, AccountContact):
+        accounts |= set(
+            model.objects.filter(person=person).active().values_list("account_id", flat=True)
+        )
+    for account_id in sorted(pk for pk in accounts if pk):
+        _revoke_pay_codes(account_id, "email_changed", actor, request)
+
+
 def _periods_change(lot_id: int, *, actor, request):
     """Ownership changes move account periods; entries already posted for a
     period that now belongs to another account follow it (D34-fixmoney-1)."""
@@ -627,12 +681,29 @@ def _account_for(lot: Lot, on: datetime.date) -> Account:
         # A co-owner whose deed date is earlier than the current account's
         # opening (e.g. recorded later, or a register import) joins the open
         # account, which then counts from that earlier date - as long as no
-        # earlier, closed account covers it.
+        # earlier, closed account covers it. An account whose closing is only
+        # planned is still open (#458); one that ended the day it began was
+        # never held, and stays with the sale that fell through.
         current = (
-            Account.objects.select_for_update().filter(lot=lot, closed_on__isnull=True).first()
+            Account.objects.select_for_update()
+            .exclude(closed_on=F("opened_on"))
+            .filter(Q(closed_on__isnull=True) | Q(closed_on__gt=today()))
+            .filter(lot=lot, opened_on__gt=on)
+            .order_by("opened_on", "id")
+            .first()
         )
-        overlaps = Account.objects.filter(lot=lot, closed_on__gt=on).exclude(closed_on__isnull=True)
-        if current is not None and not overlaps.exists():
+        if current is not None:
+            earlier = (
+                Account.objects.filter(lot=lot, closed_on__gt=on, opened_on__lt=current.opened_on)
+                .exclude(closed_on=F("opened_on"))
+                .order_by("-closed_on")
+                .first()
+            )
+            if earlier is not None:
+                raise CommunityError(
+                    "This home had other owners after that date. Enter a date on or after "
+                    f"{_long_date(earlier.closed_on)}."
+                )
             Account.objects.filter(pk=current.pk).update(opened_on=on)
             current.opened_on = on
             return current
@@ -641,18 +712,131 @@ def _account_for(lot: Lot, on: datetime.date) -> Account:
 
 
 @internal("community accounts")
-def _close_account_if_empty(account_id: int | None, on: datetime.date) -> None:
+def _account_after(account: Account) -> Account | None:
+    """The next owners' account, when ``account`` closes with a recorded sale.
+    One that ended the day it began was never held: that sale fell through, and
+    the owners before it may carry on (SIR-1001)."""
+    if account.closed_on is None:
+        return None
+    return (
+        Account.objects.filter(lot_id=account.lot_id, opened_on__gte=account.closed_on)
+        .exclude(pk=account.pk)
+        .exclude(closed_on=F("opened_on"))
+        .order_by("opened_on", "id")
+        .first()
+    )
+
+
+def _refuse_before_sale(account: Account) -> None:
+    """An owner without an end date can't join an account the home was already
+    sold from: they would own it beside the buyers, on the sellers' account."""
+    after = _account_after(account)
+    if after is not None:
+        raise CommunityError(
+            f"This home went to new owners on {_long_date(after.opened_on)}. Enter a date on "
+            "or after that day."
+        )
+
+
+@internal("community accounts")
+def _refuse_later_owners(account: Account, transfer_date: datetime.date) -> None:
+    """A sale can't be dated before an owner of the sold account began: they
+    would stay on it, and the buyers would join them there."""
+    later = (
+        Ownership.objects.filter(account_id=account.pk, start_date__gt=transfer_date)
+        .filter(Q(end_date__isnull=True) | Q(end_date__gt=F("start_date")))
+        .order_by("-start_date")
+        .first()
+    )
+    if later is not None:
+        began = _long_date(later.start_date)
+        raise CommunityError(
+            f"An owner on this home's account began on {began}, after this transfer date. "
+            f"Use a later transfer date, or first end that ownership on {began}."
+        )
+
+
+@internal("community accounts")
+def _refuse_later_sale(
+    lot: Lot, transfer_date: datetime.date, *, sold: Account | None = None
+) -> None:
+    """A sale can't be slipped in before one already recorded: its buyers would
+    join the later buyers' account (0.161 review BUG-003)."""
+    later = (
+        Account.objects.filter(lot_id=lot.pk, opened_on__gt=transfer_date)
+        .exclude(pk=sold.pk if sold else None)
+        .exclude(closed_on=F("opened_on"))
+        .order_by("opened_on", "id")
+        .first()
+    )
+    if later is not None:
+        raise CommunityError(
+            f"A sale of this home on {_long_date(later.opened_on)} is already recorded. Use that "
+            f"day or a later one, or first end those owners on {_long_date(later.opened_on)}."
+        )
+
+
+@internal("community accounts")
+def _sync_account_closing(account_id: int | None) -> None:
+    """Work out an account's closing date again after any change to its
+    owners (#458): the latest day one of them leaves, or none while one has
+    no end date. Its contacts and tenants leave with it."""
     if account_id is None:
         return
-    still_owned = Ownership.objects.filter(account_id=account_id).active(on).exists()
-    if still_owned:
-        return
-    Account.objects.filter(pk=account_id, closed_on__isnull=True).update(
-        closed_on=on, closed_recorded_at=timezone.now()
+    account = Account.objects.select_for_update().get(pk=account_id)
+    rows = list(
+        Ownership.objects.filter(account_id=account_id).values_list("start_date", "end_date")
     )
-    # Contacts and tenants of a dormant account lose access with it.
-    AccountContact.objects.filter(account_id=account_id, end_date__isnull=True).update(end_date=on)
+    # An ownership ended on the day it began was never held.
+    ends = [end for start, end in rows if end != start] or [end for _start, end in rows]
+    if not ends:
+        return
+    old = account.closed_on
+    new = None if None in ends else max(*ends, account.opened_on)
+    longer = old is not None and (new is None or new > old)
+    if longer:
+        # Never past the next owners' account.
+        after = _account_after(account)
+        if after is not None:
+            new = after.opened_on if new is None else min(new, after.opened_on)
+            longer = new > old
+    if new != old:
+        fields = {"closed_on": new}
+        if new is None:
+            fields["closed_recorded_at"] = None
+        elif not longer:
+            fields["closed_recorded_at"] = timezone.now()
+        Account.objects.filter(pk=account_id).update(**fields)
+    contacts = AccountContact.objects.filter(account_id=account_id)
+    if longer and old > today():
+        # Only a closing that was still ahead is taken back: a contact who has
+        # already lost access never gets it again without the board adding them.
+        owners = Ownership.objects.filter(account_id=account_id).filter(
+            Q(end_date__isnull=True) | Q(end_date__gt=today())
+        )
+        contacts.filter(end_date=old).exclude(
+            person_id__in=list(owners.values_list("person_id", flat=True))
+        ).update(end_date=new)
+    if new is not None:
+        # One added for after the closing never starts.
+        contacts.filter(Q(end_date__isnull=True) | Q(end_date__gt=new)).exclude(
+            end_date=F("start_date")
+        ).update(end_date=Greatest(F("start_date"), new))
     _invalidate_roles()
+
+
+def refresh_account_closings(account_ids, *, actor, request=None) -> None:
+    """After a merge of two person records (or its undo) moved ownerships:
+    their accounts' closing dates follow (#458)."""
+    for account in Account.objects.unscoped("closing dates after a merge").filter(
+        pk__in={pk for pk in account_ids if pk}
+    ):
+        with (
+            transaction.atomic(),
+            system_access("closing dates after a merge"),
+            _periods_change(account.lot_id, actor=actor, request=request),
+        ):
+            _sync_account_closing(account.pk)
 
 
 @internal("community accounts")
@@ -704,11 +888,20 @@ def add_account_contact(
             raise CommunityError("That person is already an owner on this account.")
         try:
             with transaction.atomic():
+                start = start_date or today()
+                # With a sale already planned they leave with the account.
+                closes = Account.objects.select_for_update().get(pk=account.pk).closed_on
+                if closes is not None and closes <= start:
+                    raise CommunityError(
+                        f"This account closes on {_long_date(closes)}: contacts from that day "
+                        "go on the new owners' account."
+                    )
                 contact = AccountContact.objects.create(
                     account=account,
                     person=person,
                     kind=kind,
-                    start_date=start_date or today(),
+                    start_date=start,
+                    end_date=closes,
                     recorded_by=_user(actor),
                 )
         except IntegrityError as exc:
@@ -738,9 +931,19 @@ def end_account_contact(contact: AccountContact, *, actor, request=None) -> Acco
     with system_access("own account check"):
         account = contact.account
     _refuse_own_account(actor, account, "contact_end", request)
-    with system_access("end account contact"):
-        AccountContact.objects.filter(pk=contact.pk, end_date__isnull=True).update(end_date=today())
+    with transaction.atomic(), system_access("end account contact"):
+        # Also one who would leave later with a planned sale (#458).
+        ended = (
+            AccountContact.objects.filter(pk=contact.pk)
+            .filter(Q(end_date__isnull=True) | Q(end_date__gt=today()))
+            .exclude(end_date=F("start_date"))
+            .update(end_date=Greatest(F("start_date"), today()))
+        )
         _invalidate_roles()
+        if ended and contact.start_date <= today():  # one not on it yet saw nothing
+            _revoke_pay_codes(contact.account_id, "contact_ended", actor, request)
+    if not ended:
+        return contact  # already off the account: nothing to record
     _audit(
         "account.contact_ended",
         actor=actor,
@@ -2463,6 +2666,8 @@ def set_email_by_board(
             },
         )
         if old_email:
+            # A first address on record: no code can have gone to an earlier one.
+            _revoke_codes_sent_to(person, actor, request)
             # Release review BUG-001: the earlier address hears of every
             # change, whatever the choice, so nobody is moved quietly.
             _tell_old_address_email_changed(old_email, choice_reset=choice_reset)
@@ -3463,7 +3668,11 @@ def request_account_change(
                 )
             fields.update(ownership_type=ownership_type, deed_date=deed_date)
     elif action == AccountChangeAction.REMOVE:
-        if contact is None or contact.account_id != account.pk or contact.end_date is not None:
+        if (
+            contact is None
+            or contact.account_id != account.pk
+            or (contact.end_date is not None and contact.end_date <= today())
+        ):
             raise CommunityError("Choose someone currently on this account.")
         fields.update(contact=contact, kind=contact.kind)
     elif action == AccountChangeAction.REMOVE_OWNER:

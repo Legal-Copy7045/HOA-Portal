@@ -125,6 +125,31 @@ def _url(action) -> str:
     return reverse("mail_hold")
 
 
+def cancel_waiting(*, actor, request=None) -> bool:
+    """End a waiting proposal to open sign-ups; whether there was one.
+
+    Called before the MailHold row is locked: a second board member's
+    agreement locks the proposal and then that row, so the same order here
+    keeps the two from waiting for each other (#440 SIR-1153)."""
+    from core import delayed
+    from core.locks import lock
+    from core.models import DelayedAction
+
+    waiting = pending()
+    if waiting is None:
+        return False
+    lock(DelayedAction, waiting.pk)
+    # Agreed to, canceled or lapsed while waiting for the lock: read it again.
+    waiting = pending()
+    if waiting is None:
+        return False
+    try:
+        delayed.cancel(waiting, actor=actor, request=request, note="Sign-ups closed", _system=True)
+    except delayed.DelayedError:
+        return False  # it had already ended
+    return True
+
+
 def close(*, actor, request=None, quiet: bool = False) -> bool:
     """One board member or a sysadmin closes sign-ups at once. Returns
     whether anything changed. ``quiet``: called while switching the hold
@@ -135,19 +160,13 @@ def close(*, actor, request=None, quiet: bool = False) -> bool:
     if actor is not policy.SYSTEM:
         policy.require(actor, mailhold.CLOSE)
     with transaction.atomic():
+        # A waiting proposal ends too: closing always holds more.
+        canceled = cancel_waiting(actor=actor, request=request)
         row = MailHold.objects.select_for_update().get(pk=MailHold.get().pk)
-        waiting = pending()
-        if waiting is not None:
-            # A waiting proposal ends too: closing always holds more.
-            from core import delayed
-
-            delayed.cancel(
-                waiting, actor=actor, request=request, note="Sign-ups closed", _system=True
-            )
         if not row.signups_open:
-            if not quiet and waiting is None:
+            if not quiet and not canceled:
                 raise SignupsError("Sign-ups are already closed.")
-            return waiting is not None
+            return canceled
         row.signups_open = False
         row.signups_changed_at = timezone.now()
         row.signups_changed_by = None if actor is policy.SYSTEM else actor

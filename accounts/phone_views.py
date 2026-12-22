@@ -129,8 +129,9 @@ def _start_change(request, channel: str):
 
 def _finish_change(request, next_url: str):
     """Confirmed: send the second code, to the new number, and show its box.
-    When it can't go yet (the minute between codes), back to the number,
-    still filled in, with the reason."""
+    The minute between two codes does not apply here (owner 2026-12-22) unless
+    another code went out meanwhile. When it can't go, back to the number, still
+    filled in, with the reason."""
     kept = phone_signin.kept_change(request)
     if next_url != reverse("mfa_phone_setup") or not kept:
         return None

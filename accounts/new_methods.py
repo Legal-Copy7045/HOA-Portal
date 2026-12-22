@@ -480,6 +480,7 @@ def confirm(actor, hold_id: int, *, request) -> None:
             fresh_mfa.refusal(
                 request,
                 "Confirm it's you with your passkey or authenticator app first: nothing was saved.",
+                seconds=approval_rules.fresh_seconds(RULE),
             )
         )
     row = _holds().filter(pk=hold_id).select_related("user").first()

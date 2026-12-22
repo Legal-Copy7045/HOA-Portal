@@ -6,7 +6,7 @@
   {% if first_charge %}<p class="wizard-first-charge" data-testid="wizard-first-charge">{% icon "info" %} <strong>{{ first_charge }}</strong></p>{% endif %}
   {% if covered %}
     <div class="wizard-covered" data-testid="household-covered">{% icon "check" %}<span><strong>{% if covered.who %}{{ covered.who }} already set up{% else %}Your household already has{% endif %} automatic payments, so you're covered.</strong>{% if covered.kind %} They're paid from a {{ covered.kind }}.{% endif %}</span></div>
-    <p class="small muted">Automatic payments are one per home. To make an extra payment, use {% if practice %}Pay now{% else %}<a href="{% url 'pay_start' %}?home={{ lot.pk }}">Pay now</a>{% endif %} on My account.</p>
+    <p class="small muted">Automatic payments are one per home. {% if first_charge %}{% else %}To make an extra payment, use {% if practice %}Pay now{% else %}<a href="{% url 'pay_start' %}?home={{ lot.pk }}">Pay now</a>{% endif %} on My account.{% endif %}</p>
   {% elif can_autopay and cards %}
     <p>Pay automatically each month and never think about it again. Pick how:</p>
     <form method="post" action="{% if practice %}{% url 'owner_setup_step' 'pay' %}{% else %}{% url 'autopay_start' lot.pk %}{% endif %}" data-testid="wizard-autopay">{% csrf_token %}{% if practice %}<input type="hidden" name="action" value="set_up"><input type="hidden" name="practice_run" value="{{ practice_run }}">{% endif %}

@@ -820,10 +820,10 @@
 "community/scantext.py":
   "_file_searchable_copy": {uses: 1, reason: "the worker locks the listed governing document to file its searchable copy (no actor)"}
 "community/services.py":
+  "_account_after": {uses: 1, reason: "the next owners' account of the same home, read under the lot lock to cap a closing date; only its opening date is used"}
   "_account_for": {uses: 1, reason: "community accounts"}
   "_address_change_notice": {uses: 1, reason: "address change letter"}
   "_board_directory_details": {uses: 1, reason: "board page: directory-shared fields only"}
-  "_close_account_if_empty": {uses: 1, reason: "community accounts"}
   "_end_office": {uses: 1, reason: "end_office"}
   "_left_home": {uses: 1, reason: "postal address: former owner"}
   "_next_account_number": {uses: 1, reason: "community accounts"}
@@ -831,12 +831,15 @@
   "_person_name": {uses: 1, reason: "staff contact change notice"}
   "_person_of": {uses: 1, reason: "person of user"}
   "_record_role": {uses: 1, reason: "record_role"}
+  "_refuse_later_owners": {uses: 1, reason: "whether the home already has a later owner's account, to refuse a date in words; no name or account is shown"}
+  "_refuse_later_sale": {uses: 1, reason: "whether the home has a later sale already recorded, to refuse an earlier date in words; no name or account is shown"}
   "_refuse_own_owner_change": {uses: 1, reason: "self-grant check"}
   "_refuse_self_grant": {uses: 1, reason: "self-grant check"}
   "_reopen_account": {uses: 1, reason: "community accounts"}
   "_reset_email_choice_on_new_address": {uses: 1, reason: "D-NOLOGIN: reset an email choice when the email on record changes (internal, after the caller checked person.manage or system import)"}
   "_sole_self_grant_refusal": {uses: 1, reason: "sole board: self-grant lot"}
   "_staff_change_notice": {uses: 1, reason: "staff contact change notice"}
+  "_sync_account_closing": {uses: 1, reason: "sets one account's closing date from its own ownerships, inside a change the board was authorized to make"}
   "_tell_change_requester": {uses: 1, reason: "account change: who asked"}
   "_transfer": {uses: 1, reason: "transfer_lot"}
   "_welcome_after_sale": {uses: 1, reason: "welcome after sale"}
@@ -890,6 +893,7 @@
   "record_ownership": {uses: 1, reason: "record_ownership"}
   "record_person": {uses: 1, reason: "record_person"}
   "recovery_contacts": {uses: 1, reason: "account recovery contacts"}
+  "refresh_account_closings": {uses: 2, reason: "after a person merge or its undo, the closing dates of the accounts it touched; ids only"}
   "remove_contact_method": {uses: 1, reason: "remove contact method"}
   "request_account_change": {uses: 1, reason: "request account change"}
   "seat_needs_second_approval": {uses: 1, reason: "count board seats"}
@@ -2059,6 +2063,7 @@
   "_charge": {uses: 1, reason: "autopay charge"}
   "_current_account": {uses: 1, reason: "autopay account"}
   "_customer": {uses: 1, reason: "autopay customer"}
+  "_email_yearly_refused": {uses: 1, reason: "tells the person who started the set-up why it did not start"}
   "_enrol": {uses: 1, reason: "autopay enrol"}
   "_enrolled_accounts": {uses: 1, reason: "autopay accounts"}
   "_failed": {uses: 1, reason: "autopay failed"}
@@ -2080,6 +2085,7 @@
   "describe_for_statement": {uses: 1, reason: "autopay statement"}
   "for_payer": {uses: 1, reason: "autopay owner view"}
   "handle": {uses: 1, reason: "autopay outcome"}
+  "installment_amount": {uses: 1, reason: "the closing day of the account being charged, so a seller pays no installment due after the sale; callers check who may see the amount"}
   "next_charge": {uses: 1, reason: "autopay next date"}
   "next_charge_kind": {uses: 1, reason: "autopay next date"}
   "ownership_changed": {uses: 1, reason: "autopay ownership ended"}
@@ -2101,12 +2107,15 @@
   "approved_uncharged": {uses: 1, reason: "autopay review approved"}
   "board_items": {uses: 1, reason: "autopay review board"}
   "board_list": {uses: 1, reason: "autopay review list"}
+  "close_for_sale": {uses: 1, reason: "a sale ends the yearly payments of that one account"}
   "close_waiting": {uses: 1, reason: "autopay review close"}
   "decline": {uses: 1, reason: "autopay review decide"}
   "expire_due": {uses: 1, reason: "autopay review expiry"}
   "hold": {uses: 1, reason: "autopay review hold"}
   "pays_for": {uses: 1, reason: "autopay review payers"}
   "status": {uses: 1, reason: "autopay review status"}
+  "stopped_by_sale": {uses: 1, reason: "one account's own approved reviews, ids only"}
+  "stopped_years": {uses: 1, reason: "one account's own stopped years, no person"}
   "waiting_for": {uses: 1, reason: "autopay review waiting"}
 "payments/bank_status.py":
   "all_processing_cents": {uses: 1, reason: "autopay shortfall: a sum of one home's payments on the way, never per payer"}
@@ -2132,14 +2141,18 @@
   "PaymentAlert.account_ids": {uses: 4, reason: "payment alert: every account its payment is or was on (moves included), so a board member is refused their own matter; account IDs only, never shown"}
 "payments/pay_codes.py":
   "_only_the_newest": {uses: 1, reason: "pay code checkout: the same home's other pay-code checkouts (no person on them), under the home's lock, so only the newest page stays payable"}
+  "_signed_up_since": {uses: 1, reason: "whether an owner of the code's own home signed up since it was made; a yes or no, nothing shown"}
+  "_someone_left_since": {uses: 1, reason: "whether anyone left that one account since its code was made; ids only"}
   "amount_due": {uses: 1, reason: "pay code: the open charges of the one home the code names (amount due only, no names)"}
   "find": {uses: 1, reason: "pay code: the usable code row matching the typed code's hash (the code is the credential)"}
   "from_session": {uses: 1, reason: "pay code: the code row this browser session proved, while its marker lasts"}
   "home_has_login": {uses: 1, reason: "pay code: whether the one home on the statement has a signed-up login (yes or no only, no names)"}
   "issue": {uses: 1, reason: "pay code: a new code for the home a mailed statement is for (statement rendering, no actor)"}
   "own_checkout": {uses: 1, reason: "pay code: a checkout started with this session's own code only"}
+  "revoke": {uses: 1, reason: "cancels one account's own codes; the board step checks payments.manage first (cancel_all)"}
   "signup_owners": {uses: 1, reason: "pay code: the owners of the code's one home who have no login yet, for Make my account (names only on the page)"}
   "start": {uses: 3, reason: "pay code: counts the code's own starts this hour and records its checkout (no person, no user)"}
+  "working_count": {uses: 1, reason: "a count for the board's home account page, after payments.manage"}
 "payments/receipts.py":
   "email_receipt": {uses: 1, reason: "receipt"}
   "lines": {uses: 1, reason: "receipt"}
@@ -2181,6 +2194,7 @@
   "start": {uses: 2, reason: "rate limit; saved bank debit"}
   "submit": {uses: 1, reason: "saved bank submit"}
 "payments/services.py":
+  "end_sold_accounts": {uses: 1, reason: "nightly job: homes whose sale day has come, to end the seller's automatic payments; ids only"}
   "journal_items": {uses: 1, reason: "accounting"}
   "online_entry_ids": {uses: 1, reason: "accounting"}
   "owner_payment_text": {uses: 1, reason: "owner payment words"}
@@ -2188,6 +2202,7 @@
   "refund_portions": {uses: 2, reason: "refunds"}
 "payments/sync.py":
   "_email_board_and_sysadmins": {uses: 1, reason: "reconciliation alert"}
+  "close_before_first_charge": {uses: 1, reason: "poller: payment pages opened before the first portal charge day, closed at the processor; ids only"}
   "health": {uses: 1, reason: "payments health"}
   "poll_open_checkouts": {uses: 1, reason: "payments poll"}
   "poll_processing": {uses: 1, reason: "payments poll"}

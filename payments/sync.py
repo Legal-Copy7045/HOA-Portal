@@ -119,6 +119,30 @@ def poll_open_checkouts(now=None) -> int:
 
 
 @internal("payments poll")
+def close_before_first_charge() -> int:
+    """Checkout pages opened before the board recorded a first portal charge
+    still ahead (G3): expired at Stripe, so nobody pays the portal before that
+    day (#452). One already paid is left for the usual check to record."""
+    from ledger import go_live
+    from payments.pay_codes import _expire_at_stripe
+
+    if go_live.before_first_charge() is None or not config().available:
+        return 0
+    count = 0
+    for checkout in (
+        PendingCheckout.objects.filter(
+            state=CheckoutState.OPEN, livemode=config().livemode, session_id__isnull=False
+        )
+        .exclude(session_id="")
+        .filter(expires_at__gt=timezone.now())
+    ):
+        if _expire_at_stripe(checkout) == "expired":
+            _set_state(checkout, CheckoutState.EXPIRED)
+            count += 1
+    return count
+
+
+@internal("payments poll")
 def poll_processing(now=None) -> int:
     """Every 15 minutes (with the open checkouts, owner 2026-11-30; it was
     daily): one-time bank payments still processing (ACH takes a few

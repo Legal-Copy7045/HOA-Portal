@@ -564,7 +564,6 @@ community/retention.py :: run :: 1
 community/services.py :: _account_for :: 1
 community/services.py :: _address_change_notice :: 1
 community/services.py :: _board_directory_details :: 1
-community/services.py :: _close_account_if_empty :: 1
 community/services.py :: _end_office :: 1
 community/services.py :: _left_home :: 1
 community/services.py :: _next_account_number :: 1

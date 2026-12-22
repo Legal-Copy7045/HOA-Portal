@@ -62,13 +62,18 @@ def pay_code_open(request, code):
         return render(request, ENTRY, {"limited": True}, status=429)
     row = pay_codes.find(code)
     if row is None:
-        return render(
-            request,
-            ENTRY,
-            {"error": "That code doesn't work any more. Check it against your latest statement."},
-            status=404,
-        )
+        error = "That code doesn't work any more. Check it against your latest statement."
+        if request.GET.get("next") == "account":
+            # Also when another owner of the home signed up since (SIR-2554).
+            error = (
+                "This link doesn't work any more. To set up your account, ask the association "
+                "for an invitation, or ask an owner of your home who already has an account."
+            )
+        return render(request, ENTRY, {"error": error}, status=404)
     pay_codes.remember(request, row)
+    # The statement email's "Set up my account" link (owner 2026-12-22).
+    if request.GET.get("next") == "account":
+        return redirect("pay_guest_account")
     return redirect("pay_guest")
 
 
@@ -104,7 +109,7 @@ def pay_guest(request):
             "home": pay_codes.home_words(row),
             "due_cents": base,
             "options": pay_codes.options(row),
-            "can_sign_up": bool(pay_codes.signup_owners(row)),
+            "can_sign_up": bool(pay_codes.signup_owners(row.lot_id)),
             # Release 0.155 stand-in SIR-505: before the first portal charge
             # the page says so, never "nothing is due, thank you".
             "first_charge_words": _first_charge_words(),
@@ -150,7 +155,7 @@ def pay_guest_return(request, pk):
             # The links back need the pay-code marker, which the return page outlives
             # (stand-in SIR-529): without it they are left off.
             "has_code": pay_codes.from_session(request) is not None,
-            "can_sign_up": bool(pay_codes.signup_owners(checkout.pay_code)),
+            "can_sign_up": bool(pay_codes.signup_owners(checkout.lot_id)),
         },
     )
 
@@ -164,7 +169,7 @@ def pay_guest_account(request):
     row = pay_codes.from_session(request)
     if row is None:
         return redirect("pay_code")
-    owners = pay_codes.signup_owners(row)
+    owners = pay_codes.signup_owners(row.lot_id)
     error = ""
     if request.method == "POST":
         from accounts import home_signup

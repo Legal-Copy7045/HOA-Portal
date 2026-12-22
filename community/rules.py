@@ -1764,11 +1764,11 @@ REGISTRY: dict[str, RuleSpec] = {
         ),
         RuleSpec(
             "statements.pay_code_days",
-            "Days a paper statement's pay code works",
+            "Days a statement's pay code works",
             DAYS,
             "60",
             "Online payments",
-            "Only with the Pay codes on paper statements feature. Each statement printed for "
+            "Only with the Pay codes on statements feature. Each statement mailed or emailed to "
             "a home where no owner has signed up gets a new code; older ones keep working "
             "until they run out. 14 to 120.",
             maximum=120,

@@ -139,11 +139,11 @@ def _to(checkout: PendingCheckout) -> list[str]:
     if not checkout.pay_code_id:
         return []
     from ledger.accounts import current_account_id
-    from ledger.notice_email import recipients
+    from ledger.notice_email import current_owner_recipients
 
     if checkout.account_id != current_account_id(checkout.lot_id):
         return []
-    return sorted(recipients(checkout.lot_id))
+    return current_owner_recipients(checkout.lot_id, checkout.account_id)
 
 
 @internal("bank payment emails")

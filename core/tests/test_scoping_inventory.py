@@ -88,11 +88,11 @@ def test_the_allowlist_written_back_is_the_same_list():
 # The 1,392 entries of 2026-12-10 whose reason only repeats the code's own label
 # are frozen in core/scoping_label_reasons_frozen.txt and left alone; the list may
 # only shrink. Any NEW entry must give a reason that is not just its label.
-FROZEN_COUNT = 1329
+FROZEN_COUNT = 1328
 # C-3 (0.91.0 review): the list's contents are pinned (sha256 of its sorted
 # "file :: function :: uses" lines), so swapping an entry for another fails.
 # When a line is removed, put the new digest here and lower FROZEN_COUNT.
-FROZEN_SHA256 = "dfb628191e3026f7859a53ced21cb2c42915d3e236b20dfd6e43dd87db173a4c"
+FROZEN_SHA256 = "cea24544ecf2616e60f25547515b1d87a1be0ce43857232a84071629964eaecd"
 
 
 def test_the_frozen_lists_contents_are_pinned():

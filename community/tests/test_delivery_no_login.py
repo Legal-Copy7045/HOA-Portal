@@ -120,7 +120,7 @@ def test_the_statement_email_reaches_them_without_signed_in_links(mailoutbox):
     assert msg.to == ["casey.m@example.com"]
     assert reverse("my_account") not in msg.body
     assert reverse("my_profile") not in msg.body
-    assert "You have no portal login" in msg.body
+    assert "Set up your portal account" in msg.body
     assert "To get them by mail again, contact the association." in msg.body
 
 

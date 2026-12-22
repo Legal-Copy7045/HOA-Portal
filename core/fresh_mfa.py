@@ -270,7 +270,7 @@ def require(request, *, error=PermissionDenied, seconds: int | None = None) -> N
 
         raise error(demo_mode.SWITCHED_MESSAGE)
     if not is_fresh(request, seconds=seconds):
-        raise error(refusal(request))
+        raise error(refusal(request, seconds=seconds))
 
 
 def ask(request, next_url: str | None = None):
@@ -314,15 +314,16 @@ def resume_prompt(request, next_url: str | None = None):
     return redirect(prompt_url(request, next_url or request.get_full_path()))
 
 
-def refusal(request, words: str | None = None) -> str:
+def refusal(request, words: str | None = None, *, seconds: int | None = None) -> str:
     """The words a service raises when the check is not fresh, noting on the
     request that the change can be kept and finished after the check (the
-    middleware asks; :mod:`core.fresh_resume`)."""
+    middleware asks; :mod:`core.fresh_resume`). ``seconds``: the approval
+    rule's own window the check missed."""
     from core import fresh_resume
 
     words = words or confirm_words(request)
     if request is not None and not _switched(request):
-        fresh_resume.mark_refused(request, words)
+        fresh_resume.mark_refused(request, words, seconds=seconds)
     return words
 
 

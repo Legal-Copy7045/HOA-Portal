@@ -106,7 +106,7 @@ def test_a_copy_without_a_code_still_points_to_the_pay_page(codes_on):
     assert qr.modules == matrix(pay_codes.entry_url())
     words = " ".join(qr.caption)
     # It never promises a code the owner may not have (review SIR-501).
-    assert "from a mailed statement" in words and f"No code? Contact {CONTACT}" in words
+    assert "from your latest statement" in words and f"No code? Contact {CONTACT}" in words
     assert _codes() == 0
 
 
