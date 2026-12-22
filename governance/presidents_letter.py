@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+from dataclasses import dataclass
 
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -1128,6 +1129,10 @@ CALENDAR_TOPIC = {
 }
 
 
+# My items' group: the yearly letter is one type of board letter (D-LETTER-TYPES).
+MY_ITEMS_AREA = "Board letters"
+
+
 def my_items(user) -> list:
     """Board: write the letter once a fiscal year is closed; approve one
     another member sent; the signer: sign the approved letter."""
@@ -1158,11 +1163,11 @@ def my_items(user) -> list:
         if letter is None:
             out.append(
                 Item(
-                    "Annual Board Letter",
+                    MY_ITEMS_AREA,
                     f"Write the Annual Board Letter for {year}",
                     "The year is closed: the facts sheet is ready to check",
                     url,
-                    nav="presidents_letters",
+                    nav="board_letters",
                     icon="send",
                 )
             )
@@ -1182,12 +1187,12 @@ def my_items(user) -> list:
         ):
             out.append(
                 Item(
-                    "Annual Board Letter",
+                    MY_ITEMS_AREA,
                     f"Approve the Annual Board Letter for {letter.fiscal_year}",
                     "Sent for board approval",
                     page,
                     "warning",
-                    nav="presidents_letters",
+                    nav="board_letters",
                     icon="send",
                     # Decisions waiting for you (D134): decided on its page.
                     decision=("presidents_letter", letter.pk),
@@ -1198,13 +1203,65 @@ def my_items(user) -> list:
             if person is not None and person.user_id == user.pk:
                 out.append(
                     Item(
-                        "Annual Board Letter",
+                        MY_ITEMS_AREA,
                         f"Sign the Annual Board Letter for {letter.fiscal_year}",
                         "Approved by the board: your sign-off publishes it",
                         page,
                         "warning",
-                        nav="presidents_letters",
+                        nav="board_letters",
                         icon="send",
                     )
                 )
+    return out
+
+
+@dataclass(frozen=True)
+class ListRow:
+    """One year's letter on the Board letters list (D-LETTER-TYPES)."""
+
+    fiscal_year: int
+    title: str
+    url: str
+    status: str
+    detail: str
+    done: bool  # published, or not being sent
+    published: bool
+    at: datetime.datetime
+
+
+def list_rows(user) -> list[ListRow]:
+    """Every year's letter, and the years the board is not sending one, for
+    the Board letters list; nothing for anyone who may not write it."""
+    if not can(user, "letter.manage"):
+        return []
+    skipped = skipped_years()
+    out = []
+    for letter in PresidentsLetter.objects.unscoped("list rows: board letters").all():
+        skip = skipped.pop(letter.fiscal_year, None)
+        published = letter.state == LetterState.PUBLISHED
+        out.append(
+            ListRow(
+                fiscal_year=letter.fiscal_year,
+                title=letter.title or str(letter),
+                url=reverse("presidents_letter", args=[letter.pk]),
+                status="Not sending this year" if skip else letter.get_state_display(),
+                detail=skip.reason if skip else "",
+                done=published or skip is not None,
+                published=published,
+                at=letter.updated_at,
+            )
+        )
+    for year, skip in skipped.items():  # no letter was started for these years
+        out.append(
+            ListRow(
+                fiscal_year=year,
+                title=f"No letter for {year}",
+                url=reverse("presidents_letters") + "#not-sending",
+                status="Not sending this year",
+                detail=skip.reason,
+                done=True,
+                published=False,
+                at=skip.decided_at,
+            )
+        )
     return out

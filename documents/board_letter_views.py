@@ -1,4 +1,6 @@
-"""Board letters pages (D-LETTERS): the list, write and change a letter,
+"""Board letters pages (D-LETTERS): the list of every type of board letter
+(the Annual Board Letter too, D-LETTER-TYPES; its own pages are
+``governance.letter_views``), write and change a letter,
 its page (comments, agree the wording, send for signing, mail), the print
 preview and the signed copy. Board only (``letters.view``); everyone else
 404. The services decide everything (``documents.board_letters``)."""
@@ -11,10 +13,11 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from audit.services import record_event
-from core import approval_rules, policy
+from core import approval_rules, features, policy
 from documents import board_letters as bl
 from documents.models import SigningOrder
 
@@ -89,17 +92,65 @@ def _initial(version) -> dict:
     return out
 
 
+def _row(st) -> dict:
+    """A letter to a person or company, as a line of the list."""
+    v = st.version
+    tones = {bl.DRAFT: "warning", bl.SIGNING: "info", bl.SET_ASIDE: "neutral"}
+    return {
+        "kind": "Letter to a person or company",
+        "title": v.subject,
+        "url": reverse("board_letter", args=[st.letter.pk]),
+        "to": v.recipient_name,
+        "detail": f"{st.letter.ref} · version {v.number}",
+        "status": st.words,
+        "tone": tones.get(st.status, "success"),
+        "done": st.end is not None,
+        "at": st.end.at if st.end is not None else st.letter.created_at,
+    }
+
+
+def _annual_row(row) -> dict:
+    """A year's Annual Board Letter, as a line of the list."""
+    return {
+        "kind": "Annual Board Letter",
+        "title": row.title,
+        "url": row.url,
+        "to": "Every owner",
+        "detail": f"Fiscal year {row.fiscal_year}" + (f" · {row.detail}" if row.detail else ""),
+        "status": row.status,
+        "tone": "success" if row.published else "neutral" if row.done else "info",
+        "done": row.done,
+        "at": row.at,
+    }
+
+
 @login_required
 def board_letters(request):
-    _board(request)
-    rows = [bl.state(letter) for letter in bl.letters(request.user)[:200]]
+    """Every type of board letter in one list. Each type keeps its own
+    permission, and letters to people and companies their feature switch."""
+    from governance import presidents_letter
+
+    outside = features.enabled("esign", request)
+    annual = policy.can(request.user, "letter.manage")
+    if not (annual or (outside and policy.can(request.user, "letters.view"))):
+        raise Http404
+    rows = [_annual_row(r) for r in presidents_letter.list_rows(request.user)]
+    if outside:
+        rows += [_row(bl.state(letter)) for letter in bl.letters(request.user)[:200]]
+    rows.sort(key=lambda r: r["at"], reverse=True)
+    new_url = ""
+    if outside and policy.can(request.user, "letters.write"):
+        new_url = reverse("board_letter_new")
+    elif annual:
+        new_url = reverse("presidents_letters")
     return render(
         request,
         "documents/letters/list.html",
         {
-            "open": [r for r in rows if r.end is None],
-            "done": [r for r in rows if r.end is not None][:50],
-            "can_write": policy.can(request.user, "letters.write"),
+            "open": [r for r in rows if not r["done"]],
+            "done": [r for r in rows if r["done"]],
+            "new_url": new_url,
+            "outside": outside,
         },
     )
 
@@ -116,7 +167,15 @@ def board_letter_new(request):
         else:
             messages.success(request, f"Letter {letter.ref} saved as a draft for the board.")
             return redirect("board_letter", pk=letter.pk)
-    return render(request, "documents/letters/edit.html", {"form": form, "letter": None})
+    return render(
+        request,
+        "documents/letters/edit.html",
+        {
+            "form": form,
+            "letter": None,
+            "other_type": policy.can(request.user, "letter.manage"),
+        },
+    )
 
 
 @login_required

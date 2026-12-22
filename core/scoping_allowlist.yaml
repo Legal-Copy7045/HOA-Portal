@@ -1355,6 +1355,7 @@
   "_hold": {uses: 1, reason: "SEC-002: the Annual Board Letter and its published copy, for the board's letter steps and the signer's My items"}
   "board_people": {uses: 1, reason: "letter: board members"}
   "dashboard_letter": {uses: 1, reason: "SEC-002: the Annual Board Letter and its published copy, for the board's letter steps and the signer's My items"}
+  "list_rows": {uses: 1, reason: "SEC-002: every year's Annual Board Letter for the Board letters list, behind letter.manage"}
   "my_items": {uses: 1, reason: "SEC-002: the Annual Board Letter and its published copy, for the board's letter steps and the signer's My items"}
   "president": {uses: 1, reason: "letter: president"}
   "send_emails": {uses: 1, reason: "SEC-002: the Annual Board Letter and its published copy, for the board's letter steps and the signer's My items"}

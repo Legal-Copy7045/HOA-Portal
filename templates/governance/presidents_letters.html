@@ -2,37 +2,35 @@
 {% load portal %}
 {% block title %}Annual Board Letter · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs">{% hub_crumb "publish_hub" %}Annual Board Letter</div>
+  <div class="crumbs"><a href="{% url 'board_letters' %}">Board letters</a> / Annual Board Letter</div>
   <div class="page-head"><div><h1>Annual Board Letter</h1>
     <p class="subtitle">The year-end letter to every owner: how the community did last year and what the budget and reserve plan hold for the next.</p></div></div>
-  <section class="card prose">
-    <ol>
-      <li><strong>Facts first.</strong> A facts sheet is computed from the books and records of the year: totals, counts and dates only, never a name, an address or an account. The board checks and edits it.</li>
-      <li><strong>Draft.</strong> With a Gemini key (Keys and connections) the AI writes a draft from the approved facts sheet and a short style brief only; without one, the letter is written from the facts. Every number in the draft is checked against the sheet.</li>
-      <li><strong>Approve and sign.</strong> A board member other than the one who sends it approves the exact text; the president (or the signer the board chooses) signs with a passkey or authenticator check.</li>
-      <li><strong>Publish.</strong> Filed in Documents ("Annual letters"), emailed to owners who take notices by email, a paper copy prepared for the rest, and shown on owners' dashboards for 60 days.</li>
-    </ol>
-  </section>
-  {% if latest_closed %}<div class="alert info">{% icon "check-circle" %}<span>Fiscal year {{ latest_closed }} is closed: its figures are final.</span></div>{% endif %}
-  <details class="panel"{% if error or not letters and not skipped_unstarted %} open{% endif %} id="start"><summary>Start a letter</summary><div class="panel-body">
+  {% if other_type %}{% include "documents/letters/_type_switch.html" with current="annual" %}{% endif %}
+  <section class="card" id="start"><h2>Start a letter</h2>
+    {% if latest_closed %}<div class="alert info">{% icon "check-circle" %}<span>Fiscal year {{ latest_closed }} is closed: its figures are final.</span></div>{% endif %}
     <form method="post" class="form-grid">{% csrf_token %}
       {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
       <div class="field"><label for="fiscal_year">Fiscal year in review</label>
-        <select id="fiscal_year" name="fiscal_year">{% for y in years %}<option value="{{ y }}"{% if y == default_year %} selected{% endif %}>{{ y }}</option>{% endfor %}</select>
+        <select id="fiscal_year" name="fiscal_year">{% for y in years %}<option value="{{ y.year }}"{% if y.year == default_year %} selected{% endif %}>{{ y.year }}{% if y.started %} (already started: opens it){% endif %}</option>{% endfor %}</select>
         <p class="help">The facts sheet looks back at this year and ahead to the next one's budget and plans.</p></div>
       <div class="form-actions"><button type="submit">Compute the facts sheet</button></div>
-    </form></div></details>
-  <section class="card"><h2>Letters</h2>
-    {% if letters or skipped_unstarted %}<ul class="list">{% for l in letters %}
-      <li class="row-link"><div class="grow"><a class="title row-main" href="{% url 'presidents_letter' l.pk %}">{{ l.title|default:l }}</a>
-        <div class="small muted">Fiscal year {{ l.fiscal_year }} · {% if l.skip %}<span class="status" data-testid="letter-row-skipped">Not sending this year</span> · {{ l.skip.reason }}{% else %}{{ l.get_state_display }} · updated {{ l.updated_at|short_date }}{% endif %}</div></div></li>
-    {% endfor %}{% for s in skipped_unstarted %}
+    </form>
+  </section>
+  <section class="card prose"><h2>How it works</h2>
+    <ol>
+      <li><strong>Facts first.</strong> A facts sheet is computed from the books and records of the year: totals, counts and dates only, never a name, an address or an account. The board checks and edits it.</li>
+      <li><strong>Draft.</strong> With a Gemini key (Keys and connections) the AI writes a draft from the approved facts sheet and a short style brief only; without one, the letter is written from the facts. Every number in the draft is checked against the sheet.</li>
+      <li><strong>Approve and sign.</strong> A board member other than the one who sends it approves the exact text; the president (or the signer the board chooses) signs it in the portal.</li>
+      <li><strong>Publish.</strong> Filed in Documents ("Annual letters"), emailed to owners who take notices by email, a paper copy prepared for the rest, and shown on owners' dashboards for 60 days.</li>
+    </ol>
+  </section>
+  {% if skipped_unstarted %}<section class="card" id="not-sending"><h2>Years without a letter</h2>
+    <ul class="list">{% for s in skipped_unstarted %}
       <li data-testid="skipped-year"><div class="grow"><span class="title">No letter for {{ s.fiscal_year }}</span>
         <div class="small muted">Not sending this year · {{ s.reason }} · {{ s.decided_by|person_name }}, {{ s.decided_at|short_date }}</div></div>
         <form method="post" data-confirm="Send the {{ s.fiscal_year }} letter after all? My items asks the board to write it again.">{% csrf_token %}<button type="submit" name="unskip" value="{{ s.fiscal_year }}" class="secondary">Send it after all</button></form></li>
     {% endfor %}</ul>
-    {% else %}{% include "partials/empty.html" with icon="send" title="No letters yet" %}{% endif %}
-  </section>
+  </section>{% endif %}
   {# D-LETTER-SKIP (owner 2026-12-15): no law or governing document requires the letter. #}
   {% if skip_years %}<details class="panel" id="skip"{% if skip_error %} open{% endif %}><summary>Not sending a letter this year?</summary><div class="panel-body">
     <p class="help">No law or governing document requires this letter. Mark a year as not being sent and nothing will ask for it; a letter already started is kept, and the board can send it after all.</p>

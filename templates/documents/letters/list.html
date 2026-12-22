@@ -3,20 +3,20 @@
 {% block title %}Board letters · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>Board letters</h1>
-    <p class="subtitle">Letters from the board to people and companies outside the owner list (a vendor, a former manager, the builder). Write it here, the board agrees the wording, it is signed in the portal, then mailed by the print-and-mail service or by hand.</p></div>
-    <div class="actions">{% if can_write %}<a class="btn" href="{% url 'board_letter_new' %}" data-testid="new-letter">{% icon "plus" %} New letter</a>{% endif %}</div></div>
+    <p class="subtitle">{% if outside %}Letters from the board. <strong>To a person or company</strong> (a vendor, a former manager, the builder): write it here, the board agrees the wording, it is signed in the portal, then mailed by the print-and-mail service or by hand. {% endif %}<strong>Annual Board Letter</strong>: the year-end letter to every owner, written from the year's figures.</p></div>
+    <div class="actions">{% if new_url %}<a class="btn" href="{{ new_url }}" data-testid="new-letter">{% icon "plus" %} New letter</a>{% endif %}</div></div>
 
   <div class="table-card"><div class="table-wrap"><table class="stack-sm" data-testid="letters-open">
-    <thead><tr><th>Letter</th><th>To</th><th>Version</th><th>Status</th></tr></thead>
+    <thead><tr><th>Letter</th><th>Type</th><th>To</th><th>Status</th></tr></thead>
     <tbody>{% for r in open %}<tr class="row-link">
-      <td class="cell-title"><a class="row-main" href="{% url 'board_letter' r.letter.pk %}">{{ r.version.subject }}</a><div class="small muted">{{ r.letter.ref }} · started {{ r.letter.created_at|date:"M j, Y" }}</div></td>
-      <td data-label="To">{{ r.version.recipient_name }}</td>
-      <td data-label="Version">{{ r.version.number }}</td>
-      <td data-label="Status"><span class="status tone-{% if r.status == 'signed' or r.status == 'agreed' %}success{% elif r.status == 'draft' %}warning{% else %}info{% endif %}">{{ r.words }}</span></td></tr>
+      <td class="cell-title"><a class="row-main" href="{{ r.url }}">{{ r.title }}</a><div class="small muted">{{ r.detail }}</div></td>
+      <td data-label="Type">{{ r.kind }}</td>
+      <td data-label="To">{{ r.to }}</td>
+      <td data-label="Status"><span class="status tone-{{ r.tone }}">{{ r.status }}</span></td></tr>
     {% empty %}<tr><td colspan="4">{% include "partials/empty.html" with icon="email" title="No letters in progress" %}</td></tr>{% endfor %}</tbody>
   </table></div></div>
 
-  {% if done %}<details class="panel"><summary>Mailed and put aside ({{ done|length }})</summary><div class="panel-body"><ul class="list">
-    {% for r in done %}<li><a class="grow" href="{% url 'board_letter' r.letter.pk %}">{{ r.version.subject }}</a><span class="small muted">{{ r.letter.ref }} · {{ r.version.recipient_name }}</span><span class="status tone-{% if r.status == 'mailed' %}success{% else %}neutral{% endif %}">{{ r.words }}</span></li>{% endfor %}
+  {% if done %}<details class="panel" data-testid="letters-done"><summary>Finished letters ({{ done|length }})</summary><div class="panel-body"><ul class="list">
+    {% for r in done %}<li><div class="grow"><a href="{{ r.url }}">{{ r.title }}</a><div class="small muted">{{ r.kind }} · {{ r.to }} · {{ r.detail }}</div></div><span class="status tone-{{ r.tone }}">{{ r.status }}</span></li>{% endfor %}
   </ul></div></details>{% endif %}
 {% endblock %}

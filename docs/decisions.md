@@ -4198,3 +4198,13 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 **Private decisions**: the record is marked board only, the auditor never reads it, and the public page answers "no match", as for any unknown file. Signed in, only those who read executive sessions get a match.
 
 **Trade-offs**: anyone holding a public decision's file or code sees on Verify how each member voted, which the file already says. A phone vote disputed after the file was made is not in the file: the public page says only that a vote was questioned since and to ask the board, with no name; the agenda item warns the board beside the download button; signed-in Verify gives the detail. A code only shows what the portal recorded; only the file check proves an unchanged copy. Decisions that were not adopted have no record, nor do resolutions typed in by hand or adopted through the retired consent page, because the portal holds no agenda votes for them.
+
+## D-LETTER-TYPES. The annual letter is one type of board letter (owner, 2026-12-22)
+
+**Owner's request** (Steve, 2026-12-22): "Make the annual letter just a type of Board Letter."
+
+**How**: Board letters lists both types, letters to a person or company (D-LETTERS) and the Annual Board Letter (D128), with a Type column; finished ones (mailed, put aside, published, a year not being sent) are under Finished letters. New letter opens a letter to a person or company, with Annual Board Letter beside it at the top. The annual letter's own tile on Publish & decide is gone, and its My items are in the Board letters group. Its address is unchanged, so old links and reminders still open it.
+
+**What stays**: the annual letter's own steps and records: the facts sheet, the check of every number, approval of the exact text, the signer's sign-off, publishing to every owner, and skipping a year with a reason (D-LETTER-SKIP). They differ from a letter to one address, so nothing was moved between tables. Each type keeps its permission (`letter.manage`, `letters.*`; both the board only), so nobody gains or loses access.
+
+**Trade-offs**: with Electronic signatures switched off, Board letters stays in the menu with the annual letter only, because that letter never needed the feature. The annual letter is still signed in its own way (the signer's name and office), not with signature pictures.
