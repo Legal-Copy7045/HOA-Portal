@@ -178,7 +178,7 @@ def paragraphs(
             who = row.person.display_name if row.person_id else voter
             how = f"Online by {pdf.plain(who)}, {window.when(row.cast_at)}."
         paras += [
-            ("form", f"**{line}** ({a.get_kind_display()})"),
+            ("form", f"**{line}** ({a.kind_title})"),
             ("mono", boxes),
             ("note", how),
             ("itemgap", ""),

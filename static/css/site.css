@@ -872,15 +872,61 @@ div.form-section h2 { margin-bottom: .15rem; }
 .amend-doc { font-weight: 700; }
 .redline { line-height: 1.7; white-space: pre-line; }
 .redline del.rl-del { text-decoration: line-through; color: var(--danger, #9b1c1c); }
-.redline ins.rl-ins { text-decoration: underline; text-decoration-thickness: 2px; font-weight: 700; color: var(--green-800, #14532d); }
+.redline ins.rl-ins { text-decoration: underline; text-decoration-thickness: 2px; font-weight: 700; color: var(--success, #1e7a4a); }
 .paper-ballot-photo { max-width: 100%; height: auto; border: 1px solid var(--line, #d0d7de); border-radius: 6px; }
 .amend-side { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .amend-side > div { border: 1px solid var(--line-2); border-radius: 6px; padding: .6rem .8rem; }
 .amend-struck { text-decoration: line-through; }
+.amend-struck p:first-child::before { content: "["; }
+.amend-struck p:last-child::after { content: "]"; }
+.amend-added { border-left: 3px solid var(--success); padding-left: .6rem; }
 .amend-legend { font-size: .85rem; }
-.amend-question { border-top: 1px solid var(--line-2); padding-top: .8rem; margin-top: .8rem; }
 @media (max-width: 720px) { .amend-side { grid-template-columns: 1fr; } }
+.amend-kind-note { display: block; font-weight: 400; margin-top: .15rem; }
+.amend-guided .amend-kind-choice { align-items: flex-start; }
+.amend-guided .amend-kind-choice input { margin-top: .2rem; }
 @media print { .redline del.rl-del, .redline ins.rl-ins { color: #000; } }
+/* Amendment ballots, easier to read (owner 2026-12-21): the same layout as the booklet. */
+.amend-head { display: flex; gap: .75rem; align-items: flex-start; border-bottom: 2px solid var(--green-700); padding-bottom: .4rem; margin-bottom: .5rem; }
+.amend-head h3 { margin: 0; font-size: 1.15rem; }
+.amend-num { font-size: 1.9rem; font-weight: 800; line-height: 1; color: var(--green-700); min-width: 1.4rem; }
+.amend-tag { display: inline-block; border-radius: 999px; padding: .05rem .6rem; font-size: .78rem; font-weight: 700; white-space: nowrap; border: 1px solid currentColor; }
+.amend-tag-change { background: var(--info-bg); color: var(--info); }
+.amend-tag-rewrite { background: var(--warning-bg); color: var(--warning); }
+.amend-tag-strike { background: var(--danger-bg); color: var(--danger); }
+.amend-tag-add { background: var(--success-bg); color: var(--success); }
+.amend-tag-move { background: var(--type-executive-bg); color: var(--type-executive-ink); }
+.amend-brief { font-size: 1.08rem; font-weight: 600; margin: .3rem 0 .7rem; }
+.amend-panel, .amend-why, .amend-means { border-radius: var(--radius-sm); padding: .6rem .85rem; margin: .55rem 0; }
+.amend-panel { border: 1px solid var(--line); background: var(--surface-2); }
+.amend-why { background: var(--green-50); border-left: 4px solid var(--green-700); }
+.amend-means { background: var(--warning-bg); border-left: 4px solid var(--warning-line); }
+.amend-panel .prose p:last-child, .amend-why .prose p:last-child, .amend-means .prose p:last-child { margin-bottom: 0; }
+.amend-label { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: .2rem; }
+.amend-move { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .7rem; background: var(--type-executive-bg); border-radius: var(--radius-sm); padding: .6rem .85rem; margin: .55rem 0; }
+.amend-arrow { color: var(--type-executive-ink); display: inline-flex; }
+.amend-move-note { flex-basis: 100%; font-size: .9rem; }
+.amend-full { margin: .55rem 0; }
+.amend-full > summary { cursor: pointer; font-weight: 600; color: var(--green-700); }
+.amend-full .amend-side { margin-top: .5rem; font-size: .95rem; }
+.amend-question { border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; margin-top: 1rem; }
+.amend-glance { list-style: none; margin: 0; padding: 0; }
+.amend-glance li + li { border-top: 1px solid var(--line-2); }
+.amend-glance a { display: flex; align-items: center; gap: .75rem; padding: .55rem .2rem; color: inherit; text-decoration: none; }
+.amend-glance a:hover .amend-glance-brief { text-decoration: underline; }
+.amend-glance .grow { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.amend-glance .amend-num { font-size: 1.3rem; }
+.amend-glance-brief { font-weight: 600; }
+.amend-vote { display: flex; gap: .6rem; border: 0; padding: 0; margin: .8rem 0 0; flex-wrap: wrap; }
+.amend-vote legend { font-weight: 700; margin-bottom: .4rem; padding: 0; }
+.amend-vote label { flex: 1 1 0; min-width: 7rem; display: block; margin: 0; }
+.amend-vote input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.amend-vote span { width: 100%; display: flex; justify-content: center; align-items: center; gap: .35rem; min-height: 48px; border: 2px solid var(--control-line); border-radius: var(--radius-sm); font-weight: 700; cursor: pointer; background: var(--surface); }
+.amend-vote input:focus-visible + span { outline: 3px solid var(--info); outline-offset: 2px; }
+.amend-vote-for input:checked + span { background: var(--success-bg); border-color: var(--success); color: var(--success); }
+.amend-vote-against input:checked + span { background: var(--danger-bg); border-color: var(--danger); color: var(--danger); }
+.amend-vote input:checked + span::after { content: " (chosen)"; font-weight: 400; font-size: .85rem; }
+@media (max-width: 600px) { .amend-glance .amend-tag { display: none; } .amend-question { padding: .75rem; } }
 /* Amendment voting release 3: a document as amended, one block per section. */
 .as-amended-section + .as-amended-section { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 1rem; }
 
@@ -1018,6 +1064,7 @@ tbody th[scope=row] { text-align: left; font-weight: 600; }
 .stack { display: grid; gap: .5rem; margin-bottom: .75rem; }
 .stack form { margin: 0; }
 .stack button { width: 100%; justify-content: center; }
+.stack .word-motion button { width: auto; }
 .choices { display: grid; gap: .5rem; margin-bottom: 1rem; }
 .choice { display: flex; align-items: center; gap: .6rem; padding: .7rem .9rem; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-weight: 500; margin: 0; }
 @media (hover: hover) { .choice:hover { border-color: var(--green-600, var(--green-700)); background: var(--green-50); } }
@@ -3656,3 +3703,10 @@ table.facts-table tr.section-row h3 { margin: 0; }
 .wp-bar { display: block; width: 100%; height: 6px; }
 .wp-bar-bg { fill: var(--line); }
 .wp-bar-fg { fill: var(--warning); }
+/* Scanned governing documents (D-SCAN-TEXT): the board's check list. The words the two readings
+   disagree on are marked (bold and underlined as well as tinted, so it never relies on color);
+   the page picture sits beside the lines on a wide screen and above them on a phone. */
+.scan-reading { white-space: pre-line; overflow-wrap: anywhere; line-height: 1.6; }
+.scan-reading mark { background: var(--warning-bg); color: var(--warning); font-weight: 700; text-decoration: underline; }
+.scan-picture img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+@media (min-width: 900px) { .scan-picture { position: sticky; top: 1rem; } }

@@ -34,6 +34,46 @@ Owners can sign up and set up their payments before the portal takes any money: 
 
 - The dependency audit ignores one image-library advisory that has no fixed version and does not affect the portal, until January 15, 2027.
 
+## 0.153.0 — 2026-12-22
+
+Scanned governing documents are now read by the portal and checked by the board, any meeting can be run live, amendment ballots are easier to draft and to read, and joining an online meeting opens the video link.
+
+### Added
+
+- Scanned governing documents are read twice in the background, once by text recognition and once by the AI service, and compared word by word; the board checks each line where the two readings disagree against a picture of the page, and only agreed or checked text is used by the help assistant, search and the amendment tools.
+- A scanned document gets a searchable copy as its next version, with the text added over the unchanged page pictures.
+- The Governing documents step shows each scan's reading, the lines left to check, and Read the scanned pages again when a reading was incomplete.
+- Owners' (annual and special) and committee meetings can be run on the live page, with their typed agenda, attendance, notes, the owners' quorum of homes and the meeting's votes, elections and amendment ballots; the board takes no motions and holds no executive session there.
+- Word it as a motion asks the AI service to phrase a typed topic as a formal motion in the box for the board to edit, with names and addresses left out and amounts and dates kept.
+- Download the booklet on an amendment ballot gives a color booklet with a cover, At a glance and one amendment per page; mailed ballots carry a black-and-white edition.
+- Each amendment may carry a one-line summary, used on the booklet, the ballot page and the voting page.
+- The chair can bring forward several agenda items at once, up to 20; either all are brought forward or none.
+
+### Changed
+
+- The amendment form asks first what the change does (change, rewrite, strike, add or move) and then shows only the boxes that kind of change needs; a move goes to the other document and may also reword the section.
+- A section moved and reworded says so plainly on the owners' page, the booklet, the paper ballot, the cover letter and the signed copy; a section moved without changes says it moves word for word.
+- The voting page follows the booklet's layout, with At a glance links and large For and Against buttons.
+- When the portal has no sections of a governing document, the amendment ballot says exactly why, with a link to fix it, and for a scan says where the portal's reading of it stands.
+- Before the meeting's notice is sent, and while there is still time, opening an amendment ballot shows the date the notice must go out as a step to do rather than an error.
+- The vote form no longer has a separate box for amending the Bylaws; the vote type Amend the Bylaws carries those rules.
+- Minutes of an owners' or committee meeting are titled with the meeting's kind, and only board meetings table items.
+
+### Fixed
+
+- Join online opens the meeting's video link in a new tab instead of a blank page.
+- Marked changes in an amendment keep the spaces between words.
+- The booklet keeps paragraph and clause breaks and wraps long headings.
+
+### Security
+
+- The text recognition tools run only on board-uploaded files that passed the malware scan, in the background worker, with fixed arguments, time limits and no shell; page pictures are served privately to the board only.
+
+### Maintenance
+
+- The server image adds the text recognition tools.
+- Tests for scanned documents, live owners' and committee meetings, the amendment form, the booklet and motion wording, and person-only checks for each.
+
 ## 0.152.0 — 2026-12-21
 
 Signing in takes fewer steps: nobody is asked for a password at sign-up, owners stay signed in longer and may remember a device, setup reminders wait for a later visit, and sysadmins can see why sign-ins fail and who still has a password.
