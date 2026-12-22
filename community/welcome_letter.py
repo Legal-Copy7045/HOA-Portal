@@ -244,7 +244,9 @@ def how_to_pay() -> str:
     from payments.services import autopay_on, online_payments_enabled
 
     if online_payments_enabled():
-        return "The quickest way to pay is online" + (
+        from ledger.go_live import online_from
+
+        return f"The quickest way to pay{online_from()} is online" + (
             ", where you can also set up autopay so it is paid automatically."
             if autopay_on()
             else "."
@@ -276,7 +278,7 @@ def home_for(person):
     start date (the owner letter), else the first home where they are an
     active household member or tenant (the household letter), else
     (None, None). A view-only contact is not at the home."""
-    from community.models import AccountContact, ContactKind, Ownership
+    from community.models import AccountContact, ContactKind, Ownership, open_account_q
 
     if person is None:
         return None, None
@@ -293,9 +295,9 @@ def home_for(person):
         contact = (
             AccountContact.objects.active()
             .filter(
+                open_account_q(),
                 person=person,
                 kind__in=[ContactKind.AUTHORIZED, ContactKind.TENANT],
-                account__closed_on__isnull=True,
             )
             .select_related("account__lot")
             .order_by("start_date", "pk")

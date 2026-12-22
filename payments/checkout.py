@@ -406,6 +406,10 @@ def start(
     now = timezone.now()
     customer_id = ""
     save_bank = bool(save_bank) and method == Method.BANK
+    if save_bank and account is not None and account.closed_on is not None:
+        # A sale is recorded for a later day: the payment goes ahead and the bank is not
+        # kept (a page opened before the sale was recorded still asks; #462 SIR-958).
+        save_bank = False
     if save_bank:
         from payments import saved_bank
 

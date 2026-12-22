@@ -500,10 +500,11 @@ def _expire_at_stripe(checkout: PendingCheckout) -> str:
     return {"expired": "expired", "complete": "complete"}.get(str(status), "unknown")
 
 
-def _only_the_newest(mine: PendingCheckout, *, livemode: bool) -> None:
+def _only_the_newest(mine: PendingCheckout, *, livemode: bool, request=None) -> None:
     """Once the new checkout's page exists, the home keeps one payable pay-code page: the
     newest (catch-up #331; stand-in SIR-526/SIR-521). Under the home's lock, so starts close
-    together take turns: a start that finds a newer one closes its own page; otherwise it
+    together take turns: a start that finds a newer page closes its own (one still being
+    made, or that failed, closes nothing; catch-up #464); otherwise it
     expires the home's older unpaid pages at Stripe. An older page that was paid (or Stripe
     can't say, while it can still be paid) closes the new one instead: that payment is
     recorded first. Nothing is expired before the new page exists (SIR-527); a page made
@@ -511,13 +512,15 @@ def _only_the_newest(mine: PendingCheckout, *, livemode: bool) -> None:
     from core.locks import lock
     from payments import checkout as flow
 
-    refusal = ""
+    refusal, closed = "", []
     with transaction.atomic(), system_access("pay code checkout"):
         lock("pay_code_home", int(mine.lot_id))
         others = PendingCheckout.objects.filter(lot_id=mine.lot_id, pay_code__isnull=False)
         others = others.exclude(pk=mine.pk)
         older = []
-        if others.filter(pk__gt=mine.pk).exclude(state=CheckoutState.FAILED).exists():
+        ended = [CheckoutState.FAILED, CheckoutState.EXPIRED]
+        newer = others.filter(pk__gt=mine.pk).exclude(state__in=ended)
+        if newer.exclude(session_id="").exclude(session_id__isnull=True).exists():
             refusal = NEWER_STARTED
         else:
             older = list(
@@ -538,17 +541,47 @@ def _only_the_newest(mine: PendingCheckout, *, livemode: bool) -> None:
                 refusal = STILL_OPEN
                 break
             flow._set_state(checkout, CheckoutState.EXPIRED)
+            closed.append(checkout.pk)
         if not refusal:
             # A payment recorded while this page was being made changed what is due: the
             # page never stays payable at the old amount (stand-in SIR-951).
-            now_due, _ids = amount_due(mine.pay_code)
+            now_due = _settled_due(mine.pay_code)
             if now_due != mine.base_cents:
                 refusal = _changed_words(now_due)
         if refusal:
             # Closed while the home's lock is held, so a start waiting on it sees it.
             _close_mine(mine)
+            closed.append(mine.pk)
+    # Which pages were closed, and whether this start was refused (catch-up #462 EXP-002).
+    if closed:
+        record_event(
+            "payments.pay_code_pages_closed",
+            actor=None,
+            request=request,
+            target=mine,
+            metadata={
+                "lot_id": mine.lot_id,
+                "checkout_id": mine.pk,
+                "closed_ids": closed,
+                "refused": bool(refusal),
+            },
+        )
     if refusal:
         raise PayCodeError(refusal)
+
+
+def _settled_due(row: StatementPayCode) -> int:
+    """What is due, read under the home's lock. The balance and the payments on
+    their way are separate reads inside that transaction, so a bank payment settling
+    between them gives one wrong amount: it is read until two reads agree, three
+    times at most after the first (catch-up #462 SIR-985)."""
+    due, _ids = amount_due(row)
+    for _again in range(3):
+        again, _ids = amount_due(row)
+        if again == due:
+            break
+        due = again
+    return due
 
 
 def _changed_words(base: int) -> str:
@@ -664,7 +697,7 @@ def start(row: StatementPayCode, method: str, *, shown=None, request=None) -> st
         PendingCheckout.objects.filter(pk=checkout.pk).update(session_id=session_id)
         StatementPayCode.objects.filter(pk=row.pk, used_at__isnull=True).update(used_at=now)
     checkout.session_id = session_id
-    _only_the_newest(checkout, livemode=cfg.livemode)
+    _only_the_newest(checkout, livemode=cfg.livemode, request=request)
     record_event(
         "payments.checkout_started",
         actor=None,

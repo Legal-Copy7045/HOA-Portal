@@ -312,6 +312,14 @@ def test_scrub_removes_lot_and_house_numbers_written_as_words():
         "Is there a two car place to park?",
         "Which of the two may run for the board again?",
         "when are the two pickleball court lights on",
+        # Catch-up #464 (SIR-1032, SIR-1041): the counted people stay.
+        "can thirty residents run a petition",
+        "may one hundred twenty homes place an order",
+        "can twenty neighbors view the plans",
+        "Are there two tennis courts?",
+        "When did the two hearings take place?",
+        "When did the twelve hearings take place?",
+        "can we have one parking place?",
         # Stand-in SIR-513/519: a sentence end is never crossed.
         "We have 3 cars. Drive slowly please",
         "I have 2 dogs. Run them where?",
@@ -340,6 +348,16 @@ def test_punctuated_street_names_and_spelled_counts_never_leave_a_fragment():
         ("Can I build a fence like twelve birch court?", ("twelve", "birch")),
         ("a fence like twelve whispering pines court", ("twelve", "pines")),
         ("same shed as one hundred ten cypress hollow", ("hundred", "ten", "cypress")),
+        # Catch-up #462 (SIR-991/992/1001/1002): a hundred or more, with or without a street.
+        ("my house number is one hundred twelve", ("one", "hundred", "twelve")),
+        ("we own lot two hundred and five here", ("two", "hundred", "five")),
+        ("lots one hundred two and forty one", ("hundred", "two", "forty")),
+        ("my account is four hundred seven", ("four", "hundred", "seven")),
+        ("I live at one oh five Birch Lane", ("one", "oh five", "five", "Birch")),
+        ("a shed like one zero five birch court", ("zero", "five", "birch")),
+        ("at a thousand and five Birch Lane", ("thousand", "five", "Birch")),
+        # Catch-up #464 (SIR-1033): under ten, in lower case, with no lead-in word.
+        ("can I build a fence like two birch court?", ("two", "birch")),
     ):
         text = assistant.scrub(question, register=([], [], []))
         for leak in leaks:

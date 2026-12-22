@@ -546,3 +546,12 @@ def test_the_welcome_letter_wording_becomes_the_default_wording(production):
 def test_a_default_field_needs_its_default_wording(monkeypatch):
     monkeypatch.setattr(F, "DEFAULT_VALUES", {})
     assert "community.WelcomeLetterVersion.body (no default wording)" in maskcopy.unclassified()
+
+
+def test_a_masked_copy_still_knows_an_opening_balance():
+    """Catch-up #440 (SIR-504): "opening:<id>" keeps the portal's own word, and a person's
+    word before a colon never does."""
+    masker = maskcopy._Masker("default", b"s" * 32)
+    kept = masker._ref("opening:42")
+    assert kept.startswith("opening:masked") and "42" not in kept[:14]
+    assert masker._ref("Morgan: 42").startswith("masked")

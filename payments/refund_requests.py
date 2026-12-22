@@ -125,13 +125,22 @@ def stripe_amount(payment, account_cents: int) -> int:
     return min(left, amount)
 
 
-def _account_credit(payment) -> int:
+def _account_now(payment) -> int | None:
+    """The account the payment is on today: the one it moved to after a sale
+    recorded with an earlier date, or the board's reassign (catch-up #462
+    SIR-954). A reversed payment's is the one it was paid on."""
     from ledger import services as ledger
 
-    if payment.entry.account_id is None:
+    return (ledger.live_copy(payment.entry) or payment.entry).account_id
+
+
+def _account_credit(lot_id, account_id) -> int:
+    from ledger import services as ledger
+
+    if account_id is None:
         return 0
     with system_access("refund request: account credit"):
-        balance = ledger.balance(payment.lot_id, account=payment.entry.account_id)
+        balance = ledger.balance(lot_id, account=account_id)
     return max(0, -balance)
 
 
@@ -179,11 +188,12 @@ def limits(payment) -> dict:
     with system_access("refund request: limits"):
         base_refunded = sum(b for _ev, _s, b in refund_portions(payment))
     left = max(0, payment.base_cents - base_refunded)
+    account_id = _account_now(payment)
     credit = max(
         0,
-        _account_credit(payment)
-        - _open_on_account(payment.entry.account_id)
-        - _check_refunds_reserved(payment.entry.account_id),
+        _account_credit(payment.lot_id, account_id)
+        - _open_on_account(account_id)
+        - _check_refunds_reserved(account_id),
     )
     why = ""
     age = timezone.now() - payment.recorded_at
@@ -213,10 +223,11 @@ def limits(payment) -> dict:
 
 
 def _reversed(payment) -> bool:
-    from ledger.models import LedgerEntry
+    """No copy of the payment stands. One moved to another account is reversed
+    only where it was: its copy still stands (catch-up #462 SIR-954)."""
+    from ledger import services as ledger
 
-    with system_access("refund request: reversed payment"):
-        return LedgerEntry.objects.filter(reverses_id=payment.entry_id).exists()
+    return ledger.live_copy(payment.entry) is None
 
 
 # --- State ----------------------------------------------------------------------------------
@@ -296,25 +307,26 @@ def _audit(action, req, actor=None, request=None, **metadata):
 
 
 def _refuse_own(actor, req_or_payment, action, request):
-    """Own matters (D65, D87): the payment's home, and the account it was
-    paid on (a seller's dormant account included)."""
+    """Own matters (D65, D87): the payment's home, the account it was paid on
+    (a seller's dormant account included), the one it is on now, and whoever
+    paid it: the money goes back to their card or bank (SIR-4601)."""
     from community.models import Account
 
     obj = req_or_payment
     if isinstance(obj, StripePayment):
         with system_access("refund request: own matter"):
-            lot, account_id = obj.lot, obj.entry.account_id
-            account = Account.objects.filter(pk=account_id).first() if account_id else None
-        for thing in (lot, account):
-            if thing is not None:
-                conflicts.refuse(
-                    actor,
-                    thing,
-                    area="payments",
-                    action=action,
-                    request=request,
-                    error=RefundRequestError,
-                )
+            accounts = list(
+                Account.objects.filter(pk__in={obj.entry.account_id, _account_now(obj)} - {None})
+            )
+        for thing in (obj, obj.lot, *accounts):
+            conflicts.refuse(
+                actor,
+                thing,
+                area="payments",
+                action=action,
+                request=request,
+                error=RefundRequestError,
+            )
         return
     conflicts.refuse(
         actor, obj, area="payments", action=action, request=request, error=RefundRequestError
@@ -352,6 +364,7 @@ def propose(payment, *, account_cents: int, reason: str, actor, request=None) ->
         room = limits(payment)
         if room["why"]:
             raise RefundRequestError(room["why"])
+        account_id = _account_now(payment)
         if account_cents > room["left_cents"]:
             raise RefundRequestError(
                 f"That is more than is left of the payment ({format_cents(room['left_cents'])})."
@@ -364,7 +377,7 @@ def propose(payment, *, account_cents: int, reason: str, actor, request=None) ->
         req = RefundRequest.objects.create(
             payment=payment,
             lot_id=payment.lot_id,
-            account_id=payment.entry.account_id,
+            account_id=account_id,
             account_cents=account_cents,
             stripe_cents=stripe_amount(payment, account_cents),
             reason=reason,
@@ -424,6 +437,11 @@ def _approve(req, actor, request, *, note, alone=""):
             raise RefundRequestError(
                 "This payment was reversed on the account. Refuse this request."
             )
+        if _account_now(req.payment) != req.account_id:
+            raise RefundRequestError(
+                "This payment moved to another account of the home after the refund was asked "
+                "for. Refuse this request, and ask again."
+            )
         room = limits_for(req)
         if req.account_cents > room["credit_cents"]:
             raise RefundRequestError(
@@ -449,7 +467,7 @@ def limits_for(req) -> dict:
     requests on the account."""
     credit = max(
         0,
-        _account_credit(req.payment)
+        _account_credit(req.lot_id, req.account_id)
         - _open_on_account(req.account_id, exclude=req)
         - _check_refunds_reserved(req.account_id),
     )
@@ -665,21 +683,37 @@ def tell_owners(req, payment, *, refund_cents: int) -> int:
         return 0
     home = lot.street_address or lot.label
     paid = timezone.localtime(payment.recorded_at)
-    body = "\n".join(
-        [
-            f"The association refunded {format_cents(refund_cents)} of the online payment of "
-            f"{format_cents(payment.total_cents)} made on {paid:%B %-d, %Y} for {home} "
-            f"(receipt {payment.receipt_number}).",
-            "",
-            "The money goes back to the card or bank account the payment was made with. "
-            "Most banks show it within 5 to 10 business days.",
-            "",
-            "Your account in the portal shows the refund, and so will your next statement.",
-            "",
-            f"-- \n{settings.SITE_NAME}",
-        ]
+    refunded = format_cents(refund_cents)
+    whole = (
+        f"The association refunded {refunded} of the online payment of "
+        f"{format_cents(payment.total_cents)} made on {paid:%B %-d, %Y} for {home} "
+        f"(receipt {payment.receipt_number})."
     )
-    send_now(sorted(to), subject=f"[{short_name()}] Your refund for {home}"[:200], body=body)
+    back = (
+        "The money goes back to the card or bank account the payment was made with. "
+        "Most banks show it within 5 to 10 business days."
+    )
+    shows = "Your account in the portal shows the refund, and so will your next statement."
+    if req.account_id == payment.entry.account_id:
+        letters = [(to, [whole, "", back, "", shows])]
+    else:
+        # The payment moved to another account (stand-in SIR-4004, SIR-4506): its people
+        # hear of the refund on their account, never the payer's payment or receipt; the
+        # payer isn't promised a line on an account that isn't theirs.
+        mine = {payer.email.strip().lower()} if payer is not None and payer.email else set()
+        moved = (
+            f"The association refunded {refunded} of an online payment on the account of {home}. "
+            "It goes back to the card or bank account that payment was made with."
+        )
+        letters = [(mine, [whole, "", back]), (to - mine, [moved, "", shows])]
+    for people, lines in letters:
+        if people:
+            send_now(
+                sorted(people),
+                subject=f"[{short_name()}] {'Refund' if lines[0] != whole else 'Your refund'} "
+                f"for {home}"[:200],
+                body="\n".join([*lines, "", f"-- \n{settings.SITE_NAME}"]),
+            )
     _audit("payments.refund_owners_told", req, emailed=len(to))
     return len(to)
 
@@ -829,13 +863,27 @@ def for_lot(user, lot_id: int, limit: int = 10) -> list[dict]:
 def refundable_entry_ids(lot_id: int) -> dict[int, int]:
     """Online payments on this home that may still be refunded online:
     ledger entry id -> payment id (the page offers "Refund this payment")."""
+    from ledger.models import LedgerEntry
+
     since = timezone.now() - datetime.timedelta(days=MAX_DAYS)
     with system_access("refund request: refundable payments"):
-        return dict(
+        found = dict(
             StripePayment.objects.filter(lot_id=lot_id, recorded_at__gte=since).values_list(
                 "entry_id", "pk"
             )
         )
+        # A payment moved to another account is offered on the copy it is now, copies of
+        # copies too (stand-in SIR-4003): the page offers it on standing entries only.
+        new = dict(found)
+        while new:
+            copies = LedgerEntry.objects.filter(lot_id=lot_id, moved_from_id__in=new)
+            new = {
+                pk: new[first]
+                for pk, first in copies.values_list("pk", "moved_from_id")
+                if pk not in found
+            }
+            found.update(new)
+        return found
 
 
 def board_items(user) -> list:

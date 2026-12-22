@@ -1,0 +1,171 @@
+{
+ "branch": "part13-local",
+ "reviewed_commit": "aee2eb964bf8b8fa365ea77da129f2a0ecb6eebf",
+ "reviewed_at": "2026-12-22 15:15 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-4001",
+   "severity": "medium",
+   "title": "A board member who sold the home may approve the refund of their own payment once it moved to the buyer's account",
+   "file": "payments/refund_requests.py",
+   "line": 315,
+   "outcome": "fixed",
+   "note": "fixed on this branch with a test"
+  },
+  {
+   "id": "SIR-4002",
+   "severity": "medium",
+   "title": "With a planned sale, the roster lists the home with no owners, emails or phones until the sale day",
+   "file": "community/services.py",
+   "line": 4151,
+   "outcome": "fixed",
+   "note": "fixed on this branch with a test"
+  },
+  {
+   "id": "SIR-4003",
+   "severity": "low",
+   "title": "The home's account page never offers 'Refund this payment' on a moved payment, so the new refund path has no way in",
+   "file": "payments/refund_requests.py",
+   "line": 846,
+   "outcome": "fixed",
+   "note": "fixed on this branch with a test"
+  },
+  {
+   "id": "SIR-4004",
+   "severity": "low",
+   "title": "The refund email tells the new owners about the seller's payment, its receipt number included",
+   "file": "payments/refund_requests.py",
+   "line": 678,
+   "outcome": "fixed",
+   "note": "fixed on this branch with a test"
+  },
+  {
+   "id": "SIR-4501",
+   "severity": "medium",
+   "title": "A board member may approve the refund of their own moved payment: the request forgets the account it was paid on",
+   "file": "payments/refund_requests.py",
+   "line": 482,
+   "outcome": "fixed",
+   "note": "fixed on this branch with a test"
+  },
+  {
+   "id": "SIR-4502",
+   "severity": "medium",
+   "title": "\"Refund this payment\" is never offered on a moved payment, so the new refund path can't be reached from the page",
+   "file": "payments/refund_requests.py",
+   "line": 846,
+   "outcome": "fixed",
+   "note": "fixed on this branch with a test"
+  },
+  {
+   "id": "SIR-4503",
+   "severity": "low",
+   "title": "Collections says a balance is paused until the grace period's last day when it is held only until the first portal charge",
+   "file": "ledger/go_live.py",
+   "line": 145,
+   "outcome": "fixed",
+   "note": "fixed on this branch with a test"
+  },
+  {
+   "id": "SIR-4504",
+   "severity": "low",
+   "title": "Paper statement cover letters still invite owners to pay online now, before the portal takes any payment",
+   "file": "ledger/statement_send.py",
+   "line": 643,
+   "outcome": "fixed",
+   "note": "fixed on this branch with a test"
+  },
+  {
+   "id": "SIR-4505",
+   "severity": "low",
+   "title": "Former owners' balances are not held before the first portal charge, though the decision says every balance is",
+   "file": "ledger/go_live.py",
+   "line": 73,
+   "outcome": "fixed",
+   "note": "fixed on this branch with a test"
+  },
+  {
+   "id": "SIR-4506",
+   "severity": "low",
+   "title": "The refund email names a receipt the new account's owners can't open and calls the refund theirs",
+   "file": "payments/refund_requests.py",
+   "line": 689,
+   "outcome": "fixed",
+   "note": "fixed on this branch with a test"
+  },
+  {
+   "id": "SIR-4507",
+   "severity": "low",
+   "title": "\"Did the two hearings take place?\" loses its subject: the new small-number address rule removes ordinary questions",
+   "file": "community/assistant.py",
+   "line": 463,
+   "outcome": "fixed",
+   "note": "fixed on this branch with a test"
+  },
+  {
+   "id": "SIR-4508",
+   "severity": "low",
+   "title": "After a non-production Cloudflare run, the production check reports CHANGE with no lines, and the kept connector rule is called someone else's",
+   "file": "infra/cloudflare/apply.py",
+   "line": 360,
+   "outcome": "fixed",
+   "note": "fixed on this branch with a test"
+  },
+  {
+   "id": "SIR-4601",
+   "severity": "medium",
+   "title": "Asking for a refund skips the new own-payment check, so a payer who left the home can approve their own refund alone",
+   "file": "payments/refund_requests.py",
+   "line": 349,
+   "outcome": "fixed",
+   "note": "fixed on this branch with a test"
+  },
+  {
+   "id": "SIR-4602",
+   "severity": "low",
+   "title": "The pause is said to end on the first portal charge day even when the grace period then holds the balance longer",
+   "file": "ledger/go_live.py",
+   "line": 155,
+   "outcome": "fixed",
+   "note": "fixed on this branch with a test"
+  },
+  {
+   "id": "SIR-4603",
+   "severity": "low",
+   "title": "A former owner's notice still demands the held opening balance once any later charge is past due",
+   "file": "ledger/former_owners.py",
+   "line": 213,
+   "outcome": "not-real",
+   "note": "Owner decision 2026-12-01 (docs/decisions.md): a notice raised by a new charge shows the full past-due amount, the held part included; the same for former owners"
+  },
+  {
+   "id": "SIR-4702",
+   "severity": "low",
+   "title": "With previous accounts shown, the roster lists the buyer's account of a planned sale as Active with no owners",
+   "file": "community/services.py",
+   "line": 4167,
+   "outcome": "fixed",
+   "note": "fixed on this branch with a test"
+  },
+  {
+   "id": "SIR-4704",
+   "severity": "low",
+   "title": "The emailed statement says pay online before the portal takes any payment",
+   "file": "ledger/statement_send.py",
+   "line": 735,
+   "outcome": "fixed",
+   "note": "fixed on this branch with a test"
+  },
+  {
+   "id": "SIR-4705",
+   "severity": "low",
+   "title": "The twelve hearings take place still loses its subject",
+   "file": "community/assistant.py",
+   "line": 456,
+   "outcome": "fixed",
+   "note": "fixed on this branch with a test"
+  }
+ ]
+}

@@ -45,6 +45,7 @@ from community.models import (
     RoleAssignment,
     SeatEndReason,
     SeatType,
+    open_account_q,
     today,
 )
 from core.policy import SYSTEM, can, require, roles_for
@@ -1572,7 +1573,7 @@ def current_homes(person) -> list[Lot]:
         )
         lot_ids |= set(
             AccountContact.objects.active()
-            .filter(person=person, kind=ContactKind.AUTHORIZED, account__closed_on__isnull=True)
+            .filter(open_account_q(), person=person, kind=ContactKind.AUTHORIZED)
             .values_list("account__lot_id", flat=True)
         )
         return list(Lot.objects.filter(pk__in=lot_ids).order_by("number"))
@@ -3486,9 +3487,9 @@ def directory_entries(viewer=None):
         contacts = list(
             AccountContact.objects.active()
             .filter(
+                open_account_q(),
                 kind__in=(ContactKind.AUTHORIZED, ContactKind.TENANT),
                 account__lot_id__in={o.lot_id for o in ownerships},
-                account__closed_on__isnull=True,
                 person__contact__resident_in_directory=True,
             )
             .select_related("person", "person__contact", "account__lot")
@@ -4186,7 +4187,8 @@ def roster_rows(*, actor, include_dormant: bool = False) -> list[dict]:
         Account.objects.for_user(actor).select_related("lot").order_by("lot__number", "-opened_on")
     )
     if not include_dormant:
-        accounts = accounts.filter(closed_on__isnull=True)
+        accounts = accounts.active()
+    accounts = accounts.filter(opened_on__lte=today())  # no buyer's before a planned sale's day
     accounts = sorted(accounts, key=lambda a: a.lot.sort_key)  # address order (D40)
     ownerships = list(
         Ownership.objects.for_user(actor)
@@ -4199,11 +4201,13 @@ def roster_rows(*, actor, include_dormant: bool = False) -> list[dict]:
     phones = dict(ContactProfile.objects.for_user(actor).values_list("person_id", "phone"))
     owed = account_balances()
     by_account: dict[int, dict] = {a.pk: {"owners": [], "contacts": []} for a in accounts}
+    # On an open account, who is on it today: a planned sale ends its people on that day,
+    # not before (stand-in SIR-4002).
     for o in ownerships:
-        if o.account_id in by_account and (o.end_date is None or not o.account.is_active):
+        if o.account_id in by_account and (o.is_active() if o.account.is_active else True):
             by_account[o.account_id]["owners"].append(o.person)
     for c in contacts:
-        if c.end_date is None:
+        if c.is_active():
             by_account[c.account_id]["contacts"].append(c)
     rows = []
     for a in accounts:
@@ -4538,9 +4542,7 @@ def paper_mail_letters(groups: list[dict]) -> list[dict]:
         lots = {lot.pk: lot for lot in Lot.objects.filter(pk__in=lot_ids)}
         people = {p.pk: p for p in Person.objects.filter(pk__in=person_ids)}
         numbers = dict(
-            Account.objects.filter(lot_id__in=lot_ids, closed_on__isnull=True).values_list(
-                "lot_id", "number"
-            )
+            Account.objects.active().filter(lot_id__in=lot_ids).values_list("lot_id", "number")
         )
         # A statement batch saves the account open when it was prepared
         # (Aikido #53): its number, not today's, goes on that letter.

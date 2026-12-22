@@ -6,9 +6,11 @@ ledger/go_live.py, rule ``golive.first_charge_on``)."""
 from __future__ import annotations
 
 import datetime
+from types import SimpleNamespace
 
 import pytest
 from django.urls import reverse
+from django.utils import timezone
 
 from community import pa_law
 from community import services as community
@@ -261,8 +263,6 @@ def test_no_pay_button_leads_to_a_page_that_takes_nothing(client, w, monkeypatch
 
 def test_emails_and_letters_name_the_day_paying_online_starts(w, monkeypatch):
     """0.161 review SIR-3501 to SIR-3503: they offered a payment the portal refused."""
-    from types import SimpleNamespace
-
     from comms import paper_statements
     from ledger import statement_email, statement_send
     from payments.services import email_pay_lines
@@ -300,3 +300,99 @@ def test_the_posting_card_says_when_the_first_charge_is_months_ahead(client, w, 
     monkeypatch.setattr(services, "dues_amount_for_period", lambda *a, **kw: 0)
     page = client.get(reverse("ledger_home")).content.decode()
     assert 'data-testid="first-charge-later"' not in page and "amount is set. Set it in" in page
+
+
+def test_a_carried_over_balance_is_held_until_the_first_charge(w):
+    """Catch-up #440 (BUG-003): no reminder, notice, late fee or interest asks for money the
+    portal can't take yet; on the first charge day the normal rules begin."""
+    from ledger import accounting, collection_policy
+
+    day = datetime.date(2026, 11, 30)
+    services.post_charge(
+        lot=w["lot"],
+        kind="other_charge",
+        amount_cents=12_000,
+        description="Opening balance carried over",
+        posted_on=day,
+        actor=SYSTEM,
+        reference="opening:1",
+    )
+    assert go_live.held_before() == FIRST and go_live.is_held(day)
+    assert go_live.past_due_not_held(w["lot"].pk) == 0
+    assert "takes no payments until April 1, 2027" in go_live.notice_words(w["lot"].pk)
+    t = collection_policy.timeline(w["lot"])
+    assert t.paused and "April 1, 2027" in t.status
+    assert accounting.send_courtesy_reminders() == 0
+    assert go_live.held_before(FIRST) is None
+    assert go_live.past_due_not_held(w["lot"].pk, FIRST) == 12_000
+
+
+def test_paper_and_help_say_the_day_online_payment_starts(w, monkeypatch):
+    """Catch-up #468 (SIR-504): before the first portal charge nothing invites an owner to
+    pay online now; from that day on the words are the usual ones."""
+    from comms import paper_statements
+    from community import help as owner_help
+    from community import welcome_letter
+    from ledger import payment_slips, statement_send
+    from payments.services import email_pay_lines
+
+    monkeypatch.setattr("payments.services.online_payments_enabled", lambda *a, **kw: True)
+    plan = SimpleNamespace(lot=w["lot"], period_label="for February 2027", period="2027-02")
+
+    def texts():
+        slips = " ".join(str(x) for x in payment_slips._paragraphs(w["lot"], 2027))
+        ways = str([vars(s) for s in owner_help._switching()])
+        letter = statement_send._letter_words(plan)[1]
+        email = " ".join(email_pay_lines(pay_link="https://portal.example/", online=True))
+        return slips, ways, welcome_letter.how_to_pay(), letter, paper_statements.body(), email
+
+    for text in texts():
+        assert "from April 1, 2027" in text
+    _rule("golive.first_charge_on", datetime.date(2026, 1, 1).isoformat())
+    for text in texts():
+        assert "from January" not in text and "from April" not in text
+
+
+def test_a_charge_held_only_for_the_first_portal_charge_says_that_day(w):
+    """Stand-in SIR-4503: with a grace period for the opening balances alone, a charge made
+    inside it is let go on the first portal charge day, not at the period's end."""
+    _rule("golive.grace_start", "2027-03-01")
+    _rule("golive.grace_end", "2027-05-31")
+    on = datetime.date(2027, 3, 20)
+    opening, later = datetime.date(2027, 2, 1), datetime.date(2027, 3, 15)
+    assert go_live.is_held(opening, on) and go_live.is_held(later, on)
+    assert go_live.paused_words(on, opening).endswith("May 31, 2027")
+    assert go_live.paused_words(on, later).endswith("takes no payments until April 1, 2027")
+    assert not go_live.is_held(later, FIRST) and go_live.is_held(opening, FIRST)
+    # The same before the period has begun: it takes over from the first charge day.
+    before = datetime.date(2027, 2, 15)
+    assert go_live.paused_words(before, opening).endswith("May 31, 2027")
+
+
+def test_a_former_owners_balance_is_held_too(w):
+    """Stand-in SIR-4505: no notice asks a seller for money the portal can't take yet."""
+    from community.models import Account
+    from core.scoping import system_access
+    from ledger import former_owners
+
+    services.post_charge(
+        lot=w["lot"],
+        kind="other_charge",
+        amount_cents=30_000,
+        description="Opening balance carried over",
+        posted_on=datetime.date(2026, 11, 30),
+        actor=SYSTEM,
+        reference="opening:1",
+    )
+    with system_access("t"):
+        account = Account.objects.get(lot=w["lot"])
+        buyer = make_member().person
+    community.transfer_lot(
+        w["lot"], new_owners=[buyer], transfer_date=timezone.localdate(), actor=SYSTEM
+    )
+    account.refresh_from_db()
+    s = former_owners.standing(account)
+    assert s.past_due_cents == 30_000 and s.next_key == "" and not s.due
+    assert "takes no payments until April 1, 2027" in s.status
+    # From the day on, the policy's steps are offered.
+    assert "takes no payments" not in former_owners.standing(account, FIRST).status

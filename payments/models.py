@@ -12,7 +12,7 @@ from django.db import models
 from django.utils import timezone
 
 from core.append_only import AppendOnlyModel, ScopedAppendOnlyModel
-from core.scoping import ScopedModel, ScopedQuerySet
+from core.scoping import ScopedModel, ScopedQuerySet, system_access
 
 
 class Method(models.TextChoices):
@@ -163,6 +163,8 @@ class StripePayment(ScopedAppendOnlyModel):
     unique PaymentIntent id makes recording idempotent."""
 
     scope_lot_path = "lot"
+    conflict_user_fields = ("checkout__user",)  # whoever paid it: an own matter (D65)
+    conflict_noun = "payment"
 
     checkout = models.OneToOneField(
         PendingCheckout, on_delete=models.PROTECT, related_name="payment"
@@ -585,13 +587,21 @@ class RefundRequest(ScopedAppendOnlyModel):
         return f"Refund request #{self.pk}"
 
     def conflict_of_interest(self, user) -> bool:
-        """Own matters (D65, D87): the payment's home, or an account the user
-        is or was on the deed of."""
+        """Own matters (D65, D87): the payment's home, an account the user is or
+        was on the deed of (the one refunded, and the one the payment was first
+        made on before it moved: SIR-4001), or their own payment."""
         from core.conflicts import deed_account_ids, party_to_lots
 
         if party_to_lots(user, {self.lot_id}):
             return True
-        return bool(self.account_id and self.account_id in deed_account_ids(user))
+        with system_access("refund request: whose payment"):
+            first, payer = StripePayment.objects.values_list(
+                "entry__account_id", "checkout__user_id"
+            ).get(pk=self.payment_id)
+        if payer is not None and payer == user.pk:
+            return True
+        accounts = {self.account_id, first} - {None}
+        return bool(accounts & set(deed_account_ids(user))) if accounts else False
 
 
 class RefundStepKind(models.TextChoices):

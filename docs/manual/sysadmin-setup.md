@@ -991,6 +991,7 @@ The portal is reached only through Cloudflare. Whoever manages the Cloudflare ac
 | Zone → Zone WAF: Edit | the managed ruleset, the custom rules and the rate limit |
 | Zone → Cache Rules: Edit | never cache the portal's pages |
 | Zone → Single Redirect: Edit | send www to the apex (older tokens call it Dynamic URL Redirects) |
+| Zone → Config Rules: Edit | let the Claude connector's addresses skip the browser check (production only) |
 | Zone → Page Shield: Edit | continuous script monitoring (lists the scripts pages load; blocks nothing) |
 | Zone → Bot Management: Edit | production zone: block AI crawlers (Bot Fight Mode is only read) |
 | Account → Cloudflare Tunnel: Edit | deployment day only: add the portal's hostnames to the production tunnel |

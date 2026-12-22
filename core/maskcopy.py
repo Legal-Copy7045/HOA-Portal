@@ -537,7 +537,9 @@ class _Masker:
     def _ref(self, raw: str) -> str:
         """A reference (Stripe id, check code) masked keeping its prefix: the
         same value gives the same masked id everywhere in one copy."""
-        m = re.match(r"^([A-Za-z]{1,8}_)", raw)
+        # "opening:" too, the portal's own word: the copy still knows which homes have their
+        # carried-over balance (catch-up #440 SIR-504).
+        m = re.match(r"^([A-Za-z]{1,8}_|opening:)", raw)
         return (m.group(1) if m else "") + "masked" + self.mac(raw, "ref")[:20]
 
     def plan(self):

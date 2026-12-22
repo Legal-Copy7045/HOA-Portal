@@ -1526,7 +1526,8 @@ def generate_case_letter(case: CollectionCase, *, actor, request=None) -> tuple[
 
         if go_live.past_due_not_held(case.lot_id, account=CURRENT) <= 0:
             raise AccountingError(
-                f"Nothing past due is due a notice: {go_live.notice_words()}. "
+                "Nothing past due is due a notice: "
+                f"{go_live.notice_words(case.lot_id, account=CURRENT)}. "
                 "No new notice until then."
             )
         data = letters.notice_pdf(case.lot, kind)

@@ -146,10 +146,13 @@ def for_payer(user, lot) -> dict | None:
     # offered, so a bank payment never fails on it (0.76.1 review R-1).
     until = locked_until(user)
     out["save_locked"] = lock_message(until) if until is not None else ""
+    # A sale already recorded for a later day: a bank saved now would be let go
+    # when its payment clears, so saving is not offered (catch-up #462 SIR-958).
+    may_save = until is None and account.closed_on is None
     if event is None:
-        out["can_save"] = until is None
+        out["can_save"] = may_save
         return out
-    out["can_save"] = event.kind != SavedBankKind.SAVED and until is None
+    out["can_save"] = event.kind != SavedBankKind.SAVED and may_save
     if event.kind == SavedBankKind.SAVED:
         out.update(
             saved=event,

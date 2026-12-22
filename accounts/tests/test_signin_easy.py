@@ -109,6 +109,13 @@ def test_the_session_rolls_and_ends_soon_after_they_join_the_board():
     owner_session.touch(r)
     assert r.session.get_expiry_age() == settings.SESSION_COOKIE_AGE
     assert owner_session.OWNER_KEY not in r.session
+    # Signed in on a remembered device, without a second step: they sign in again as a
+    # board member (catch-up #431 BUG-001).
+    r.session[owner_session.OWNER_KEY] = True
+    r.session[owner_session.TOUCH_KEY] = 0
+    r.session[owner_session.TRUSTED_KEY] = "strong"
+    owner_session.touch(r)
+    assert not r.user.is_authenticated
 
 
 # --- Remembering a device --------------------------------------------------------------------

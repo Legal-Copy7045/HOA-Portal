@@ -222,8 +222,7 @@ def _online_from() -> str:
     online": the first day it does (#457 SIR-536); "" from then on."""
     from ledger import go_live
 
-    first = go_live.before_first_charge()
-    return f" from {first:%B} {first.day}, {first.year}" if first else ""
+    return go_live.online_from()
 
 
 def _pay_online(lot: Lot):
@@ -1779,7 +1778,8 @@ def _capital_contribution_lines(f) -> list:
 
     t = f.capital_contribution
     if t is None:
-        return []
+        later = f.capital_contribution_later
+        return [("form", f"Capital contribution: {later}")] if later else []
     exempt = ", ".join(label.lower() for _k, label in t.exemptions)
     return [
         (

@@ -28,6 +28,7 @@ from community.models import (
     Role,
     RoleAssignment,
     home_sort_key,
+    open_account_q,
     today,
 )
 
@@ -117,7 +118,7 @@ def summaries(user, person_ids=None, on: datetime.date | None = None) -> dict[in
     for c in (
         scoped(AccountContact)
         .active(on)
-        .filter(account__closed_on__isnull=True)
+        .filter(open_account_q(on=on))
         .select_related("account__lot")
     ):
         contacts.setdefault(c.person_id, []).append((c.kind, c.account.lot))

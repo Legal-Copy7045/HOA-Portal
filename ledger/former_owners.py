@@ -176,7 +176,7 @@ def _sent(account: Account) -> dict[str, FormerOwnerNotice]:
 
 def standing(account: Account, today: datetime.date | None = None) -> Standing:
     """The account's past-due amount, who is told how, and the next step."""
-    from ledger import allocation, collection_policy
+    from ledger import allocation, collection_policy, go_live
     from ledger.services import balance
 
     today = today or timezone.localdate()
@@ -201,8 +201,16 @@ def standing(account: Account, today: datetime.date | None = None) -> Standing:
     paper_people = [p for p, _a in s.posted if p not in [e for e, _x in s.emailed]]
     s.statement_due = bool(bal > 0 and paper_people and (STATEMENT, _period(today)) not in sent)
     s.status = "Former owner: balance due"
+    # Balances held at go-live get no notice here either (stand-in SIR-4505).
+    asked = [(on, cents) for on, cents in late if not go_live.is_held(on, today)]
+    if owed > 0 and not asked:
+        s.status = go_live.paused_words(
+            today, go_live.soonest_held(account.lot_id, today, account=account.pk) or since
+        )
+        return s
     if owed <= 0 or not collection_policy.active():
         return s
+    owed, since = sum(c for _on, c in asked), min(on for on, _c in asked)
     minimum = rule(collection_policy.MIN_RULE) or 0
     if owed < minimum:
         s.status += f" · below the policy's minimum ({format_cents(minimum)})"

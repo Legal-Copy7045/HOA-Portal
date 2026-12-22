@@ -497,3 +497,37 @@ def test_a_missing_weekly_timer_fails():
     assert not ok and "is not set up on the server" in detail
     _report(hostpkg_engine={"timer": "enabled"})
     assert health._server_updates()[0] is True
+
+
+@pytest.mark.django_db
+def test_only_the_part_that_failed_is_a_problem():
+    """Catch-up #419 (SIR-502, BUG-002): every part's report carries the run's attention."""
+    from core import updates_panel
+
+    now = int(timezone.now().timestamp())
+    attention = {"attention": "rolled-back", "run": "rolled-back", "run_at": str(now)}
+    engine = {**attention, "result": "rolled-back", "from": "5:29.3.0-1", "to": "5:29.2.0-1"}
+    falco = {**attention, "version": "0.42.0", "result": "updated", "at": str(now - 86400)}
+    _report(hostpkg_engine=engine, hostpkg_falco=falco)
+    assert [r["key"] for r in updates_panel.panel()["problems"]] == ["engine"]
+    # No part says it was the one: said once.
+    _report(hostpkg_engine=attention, hostpkg_falco=falco)
+    (row,) = updates_panel.panel()["problems"]
+    assert row["problem"] == "An update did not work and was undone"
+
+
+@pytest.mark.django_db
+def test_ubuntus_updates_that_never_ran_are_a_problem_and_others_leave_out_security():
+    from core import updates_panel
+
+    _report(hostpkg_ubuntu={"at": "", "pending": "5", "security": "2"})
+    (row,) = updates_panel.panel()["problems"]
+    assert row["key"] == "ubuntu" and "No record" in row["problem"]
+    assert row["change"] == "2 security updates waiting (3 other updates not installed)"
+
+
+def test_a_time_too_far_ahead_never_fails_the_page():
+    from core import updates_panel
+
+    assert updates_panel._when("999999999999") is None
+    assert updates_panel._when("1798000000") is not None

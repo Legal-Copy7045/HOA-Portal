@@ -2150,6 +2150,7 @@
   "figures": {uses: 1, reason: "payment failure figures"}
 "payments/models.py":
   "PaymentAlert.account_ids": {uses: 4, reason: "payment alert: every account its payment is or was on (moves included), so a board member is refused their own matter; account IDs only, never shown"}
+  "RefundRequest.conflict_of_interest": {uses: 1, reason: "whose payment it was first, to refuse an own matter"}
 "payments/pay_codes.py":
   "_only_the_newest": {uses: 1, reason: "pay code checkout: the same home's other pay-code checkouts (no person on them), under the home's lock, so only the newest page stays payable"}
   "_signed_up_since": {uses: 1, reason: "whether an owner of the code's own home signed up since it was made; a yes or no, nothing shown"}
@@ -2182,7 +2183,6 @@
   "_open_on_account": {uses: 1, reason: "after payments.manage on the payment: sums open requests on that account so two requests cannot exceed the credit"}
   "_record": {uses: 1, reason: "system, no actor: books a refund Stripe reports against its approved request (append-only ledger entry)"}
   "_refuse_own": {uses: 1, reason: "own-matter check (D65) needs the payment's home and account even where the member cannot list them; returns no data"}
-  "_reversed": {uses: 1, reason: "after payments.manage on the payment: checks whether its ledger entry was reversed, a yes or no only"}
   "board_items": {uses: 1, reason: "My items for board members with payments.manage or refund_approve: open requests' home names and amounts only"}
   "limits": {uses: 1, reason: "after payments.manage on the payment: refunds already made and open requests, to show the most that can be refunded"}
   "open_for_payment": {uses: 1, reason: "after payments.manage on the payment: whether that payment already has an open request"}

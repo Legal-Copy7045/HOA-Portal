@@ -222,13 +222,14 @@ _ORDINALS = (
 # "twenty two", "twenty-two" and "twentytwo" (review SIR-008).
 NUMBER_WORD = rf"(?:(?:{_TENS})(?:[\s-]*(?:{_DIGITS}))?|{_TEENS}|{_DIGITS})"
 # A house number in words, hundreds included ("one hundred twelve", "twelve hundred and
-# five", "one twelve"; stand-in SIR-962). At most six parts, so it never backtracks far.
+# five", "one twelve"; stand-in SIR-962; "one oh five", "a thousand and five": SIR-992).
+# At most six parts, so it never backtracks far.
 _HOUSE_NUMBER = (
-    rf"(?:(?:a\s+hundred|{NUMBER_WORD})"
-    rf"(?:[\s-]+(?:and\s+)?(?:hundred|thousand|{NUMBER_WORD})){{0,5}})"
+    rf"(?:(?:a\s+(?:hundred|thousand)|{NUMBER_WORD})"
+    rf"(?:[\s-]+(?:and\s+)?(?:hundred|thousand|oh|zero|{NUMBER_WORD})){{0,5}})"
 )
 # A digit or a word, so a mixed list ("lot 12 and thirteen") goes whole (review SIR-008).
-_ANY_NUMBER = rf"(?:\d{{1,4}}[a-z]?|{NUMBER_WORD})"
+_ANY_NUMBER = rf"(?:\d{{1,4}}[a-z]?|{_HOUSE_NUMBER})"
 # Words after a number that make it a count, not a lot ("my home one of the lots",
 # "my house two doors down"; catch-up #308).
 # "of" counts only before "the lots", "us" and the like, never "of Hillcrest" or "of the plat"
@@ -278,7 +279,7 @@ ORDINAL_LOT = re.compile(
     re.I,
 )
 LABELLED_NUMBER_WORDS = re.compile(
-    rf"\b(number|no\.|account|acct\.?|ref\.?|reference)(\s*(?:is|#|:|no\.?))*\s*{NUMBER_WORD}\b",
+    rf"\b(number|no\.|account|acct\.?|ref\.?|reference)(\s*(?:is|#|:|no\.?))*\s*{_HOUSE_NUMBER}\b",
     re.I,
 )
 
@@ -288,7 +289,8 @@ STREET_WORDS = (
     r"boulevard|blvd|terrace|ter|trail|trl|run|pike|hollow|ridge|view|farms?"
 )
 _NOT_A_STREET_NAME = (
-    r"of|the|a|an|more|other|another|way|ways|or|and|to|in|on|at|by|for|my|our|your"
+    r"of|the|a|an|more|other|another|way|ways|or|and|to|in|on|at|by|for|my|our|your|"
+    r"takes?|took|taken|taking"  # "did the two hearings take place?" (stand-in SIR-4507)
 )
 # Street kinds that are also everyday words ("one parking place", "one dog run"): after a
 # number written as words they make an address only with a capitalized name (catch-up #325).
@@ -302,12 +304,16 @@ _EVERYDAY_STREET_WORDS = r"court|ct|way|place|pl|run|hollow|ridge|view|farms?"
 _COUNTED_WORD = (
     r"feet|foot|inch(?:es)?|yards?|miles?|acres?|people|men|women|children|kids|dogs|cats|cars?|"
     r"parking|years?|months?|weeks?|days?|hours?|minutes?|times?|percent|members|owners|"
-    r"that|who|which|may|can|will|could|should|must|would|still|also|board"
+    r"that|who|which|may|can|will|could|should|must|would|still|also|board|"
+    r"residents|homes|houses|lots|units|families|households|neighbou?rs|volunteers|candidates|"
+    r"directors|homeowners|tenants|renters|guests|visitors|votes|signatures|pets|trees|steps"
 )
+# A number is never a street's name here ("can one hundred twenty run"; SIR-1041).
+_NUMBER_PART = rf"hundred|thousand|{_TENS}|{_TEENS}|{_DIGITS}"
 # A house number in words that is ten or more, so a small count ("two pickleball court
 # lights") is left alone (stand-in SIR-1011, SIR-1022).
 _BIG_HOUSE_NUMBER = (
-    rf"(?=(?:(?:a|{_DIGITS})[\s-]+)?(?:{_TEENS}|{_TENS}|hundred|thousand)){_HOUSE_NUMBER}"
+    rf"(?=(?:(?:a|{_DIGITS})[\s-]+)?(?:{_TEENS}|{_TENS}|hundred|thousand|oh|zero)){_HOUSE_NUMBER}"
 )
 # A street name word, punctuated too ("O'Malley", "St.", "Smith-Jones"; catch-up #325).
 # A period only in a known abbreviation, so a sentence end is never crossed ("3 cars. Drive";
@@ -449,8 +455,19 @@ def scrub(text: str, register=None) -> str:
     # not a counted thing ("a fence like twelve birch court"; CodeRabbit, PR 463).
     text = re.sub(
         rf"\b{_BIG_HOUSE_NUMBER}\s+"
-        rf"(?:(?!(?:{_NOT_A_STREET_NAME}|{_COUNTED_WORD})\b){_NAME_WORD}\s+){{1,2}}"
-        rf"(?:{_EVERYDAY_STREET_WORDS})\b\.?",
+        rf"(?:(?!(?:{_NOT_A_STREET_NAME}|{_COUNTED_WORD}|{_NUMBER_PART})\b){_NAME_WORD}\s+)"
+        rf"{{1,2}}(?:{_EVERYDAY_STREET_WORDS})\b\.?",
+        REMOVED,
+        text,
+        flags=re.I,
+    )
+    # Two to nine before a singular street kind that ends the phrase ("a fence like two birch
+    # court"): a count would say "courts" (SIR-1033). "two pickleball court lights" stays,
+    # and so does "when did the two hearings take place?" (stand-in SIR-4507).
+    text = re.sub(
+        rf"\b(?!one\b)(?:{_DIGITS})\s+"
+        rf"(?:(?!(?:{_NOT_A_STREET_NAME}|{_COUNTED_WORD}|{_NUMBER_PART})\b){_NAME_WORD}\s+)"
+        r"{1,2}(?:court|ct|place|pl|hollow|ridge)(?=\s*(?:[.,;:!?)]|$))",
         REMOVED,
         text,
         flags=re.I,

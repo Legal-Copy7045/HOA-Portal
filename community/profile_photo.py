@@ -187,14 +187,14 @@ def in_directory_with_photo(person_id: int) -> bool:
         # (owner 2026-12-14).
         if not profile.resident_in_directory:
             return False
-        from community.models import AccountContact, ContactKind
+        from community.models import AccountContact, ContactKind, open_account_q
 
         return (
             AccountContact.objects.active()
             .filter(
+                open_account_q(),
                 person_id=person_id,
                 kind__in=(ContactKind.AUTHORIZED, ContactKind.TENANT),
-                account__closed_on__isnull=True,
             )
             .exists()
         )

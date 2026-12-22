@@ -2849,6 +2849,14 @@ _SPECS = [
         "save_bank",
         "pay_code",
     ),
+    _spec(
+        "payments.pay_code_pages_closed",
+        "Open pay-code payment pages of a home were closed for a newer one, or a new one refused",
+        "lot_id",
+        "checkout_id",
+        "closed_ids",
+        "refused",
+    ),
     # D-PAY-CODE: a statement's pay code (ids only, never the code).
     _spec("pay_code.issued", "A statement got a new pay code", "lot_id", "days", "mailing_id"),
     _spec(

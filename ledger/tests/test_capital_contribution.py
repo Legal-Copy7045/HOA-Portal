@@ -611,3 +611,16 @@ def test_a_month_the_schedule_sets_to_nothing_charges_nothing(w):
     assert cc.terms(TODAY).amount_cents == 36000
     assert "it is nothing." in cc.date_words(cc.terms(TODAY))  # the certificate says so
     assert cc.terms(later) is None
+    # A closing in the $0 month, and a later amount that brings it back (catch-up #464).
+    assert cc.certificate_text(later) == ""
+    back = (later + datetime.timedelta(days=40)).replace(day=1)
+    AssessmentRate.objects.create(
+        amount_cents=20000,
+        effective_month=back,
+        source=RateSource.RULE,
+        citation="Budget (test)",
+        created_by=w["board"],
+    )
+    words = cc.certificate_text(later)
+    assert "No capital contribution is due" in words
+    assert "$400.00 to the reserve fund" in words and f"{back:%B} 1, {back:%Y}" in words

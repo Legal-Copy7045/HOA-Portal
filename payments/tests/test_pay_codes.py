@@ -1516,3 +1516,61 @@ def test_a_code_opens_the_pay_page_for_a_home_with_no_login(client, w):  # noqa:
     page = client.get(pay_codes.open_url(pay_codes.issue(w["lot"])), follow=True)
     assert page.status_code == 200
     assert pay_codes.home_words(pay_codes.find(pay_codes.issue(w["lot"]))) in page.content.decode()
+
+
+# --- Catch-up #462 and #464 -----------------------------------------------------------------
+
+
+def _closed_pages():
+    return list(AuditEvent.objects.filter(action="payments.pay_code_pages_closed").order_by("id"))
+
+
+def test_closing_the_homes_older_pages_is_audited(on):
+    """EXP-002: which checkouts a new start closed, and whether it was itself refused."""
+    row = pay_codes.find(_code(on))
+    pay_codes.start(row, "debit")
+    assert _closed_pages() == []
+    pay_codes.start(row, "bank")
+    first, second = _checkouts()
+    (event,) = _closed_pages()
+    assert event.metadata["closed_ids"] == [first.pk]
+    assert event.metadata["checkout_id"] == second.pk and event.metadata["refused"] is False
+
+
+def test_a_refused_start_is_audited_with_its_own_page(on, monkeypatch):
+    row = pay_codes.find(_code(on))
+    monkeypatch.setattr(pay_codes, "_settled_due", lambda _row: 1)
+    with pytest.raises(pay_codes.PayCodeError, match="amount due changed"):
+        pay_codes.start(row, "debit")
+    (mine,) = _checkouts()
+    (event,) = _closed_pages()
+    assert event.metadata["closed_ids"] == [mine.pk] and event.metadata["refused"] is True
+
+
+def test_a_newer_start_whose_page_fails_leaves_the_older_page_open(on, monkeypatch):
+    """#464: a second start still waiting for its page doesn't close the first's."""
+    from payments.models import CheckoutState
+
+    row = pay_codes.find(_code(on))
+    real = pay_codes._only_the_newest
+
+    def meanwhile(mine, **kw):
+        with system_access("t"):  # a second start's row, its page not made yet
+            other = PendingCheckout.objects.get(pk=mine.pk)
+            other.pk, other.nonce, other.session_id = None, "f" * 64, ""
+            other._state.adding = True
+            other.save()
+        return real(mine, **kw)
+
+    monkeypatch.setattr(pay_codes, "_only_the_newest", meanwhile)
+    pay_codes.start(row, "debit")
+    first, _second = _checkouts()
+    assert first.state == CheckoutState.OPEN
+    assert on["fake"].sessions[first.session_id]["status"] == "open"
+
+
+def test_the_amount_is_read_until_two_reads_agree(monkeypatch):
+    """SIR-985: a bank payment settling between the reads gives one wrong amount."""
+    reads = iter([(9_000, []), (5_000, []), (5_000, [])])
+    monkeypatch.setattr(pay_codes, "amount_due", lambda _row: next(reads))
+    assert pay_codes._settled_due(None) == 5_000

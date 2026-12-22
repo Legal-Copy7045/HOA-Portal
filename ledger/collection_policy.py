@@ -230,9 +230,10 @@ def timeline(
 
         held = go_live.held_cents(lot.pk, today, account=CURRENT)
         if held > 0:
-            w = go_live.window()
             t.past_due_cents, t.paused = held, True
-            t.status = f"Paused: go-live grace period until {w[1]:%B} {w[1].day}, {w[1].year}"
+            t.status = go_live.paused_words(
+                today, go_live.soonest_held(lot.pk, today, account=CURRENT)
+            )
             return t
     if owed <= 0 or not policy or not active():
         return t
@@ -429,8 +430,9 @@ def send_reminder(lot: Lot, *, actor, request=None) -> int:
         raise CollectionPolicyError("This account is not past due.")
     if go_live.past_due_not_held(lot.pk, today, account=CURRENT) <= 0:
         raise CollectionPolicyError(
-            f"Nothing past due is due a reminder: {go_live.notice_words(today)}. "
-            "No reminder until it ends."
+            "Nothing past due is due a reminder: "
+            f"{go_live.notice_words(lot.pk, today, account=CURRENT)}. "
+            "No reminder until then."
         )
     from ledger import carried_stage
 
