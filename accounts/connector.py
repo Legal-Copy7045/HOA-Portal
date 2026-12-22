@@ -726,7 +726,7 @@ def _tell_board_connected(user, grant) -> None:
                 f"{name} connected Claude to the portal (read only). Claude can read what "
                 f"their board account can see, and nothing is changed. The connection lasts "
                 f"{CONNECTION_DAYS} days at most.\n\nAny board member can switch the Claude "
-                f"connector off on Features, which ends every connection at once.\n\n{url}"
+                f"connector off, which ends every connection at once.\n\n{url}"
             ),
             urgent=True,
             area="Keys, server and data",
