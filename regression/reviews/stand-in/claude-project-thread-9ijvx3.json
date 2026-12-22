@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-9ijvx3",
- "reviewed_commit": "3267d4bb5bbb7c16318dc9599f70a5cc584016a2",
- "reviewed_at": "2026-12-22 10:21 UTC",
+ "reviewed_commit": "5aa6ce8561f53ef6dcde08084be0aaaaa59fee79",
+ "reviewed_at": "2026-12-22 10:24 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -490,8 +490,62 @@
    "severity": "medium",
    "title": "Bringing forward the end of a home's last ownership leaves the account open until the later date: contacts keep access, and a buyer recorded meanwhile joins the seller's account",
    "file": "community/services.py",
-   "line": 650,
-   "outcome": "fixed"
+   "line": 652,
+   "outcome": "catch-up",
+   "history": [
+    "fixed:"
+   ],
+   "note": "Older code, reached only when the board changes ownership dates; needs its own change to how the closing date is worked out.",
+   "issue": "#458"
+  },
+  {
+   "id": "SIR-547",
+   "severity": "medium",
+   "title": "With co-owners ended on different dates the account never closes, or closes on the wrong date",
+   "file": "community/services.py",
+   "line": 647,
+   "outcome": "catch-up",
+   "note": "Older code, with SIR-546: one change to how the closing date is worked out.",
+   "issue": "#458"
+  },
+  {
+   "id": "SIR-548",
+   "severity": "medium",
+   "title": "A person recorded on an account whose closing is planned keeps ownership, but the account still closes under them",
+   "file": "community/services.py",
+   "line": 623,
+   "outcome": "catch-up",
+   "note": "Older code, with SIR-546: one change to how the closing date is worked out.",
+   "issue": "#458"
+  },
+  {
+   "id": "SIR-549",
+   "severity": "low",
+   "title": "Re-recording a household after a planned end now cuts off its contacts and tenants at once",
+   "file": "community/services.py",
+   "line": 550,
+   "outcome": "fixed",
+   "note": "The change that caused it was taken back out."
+  },
+  {
+   "id": "SIR-550",
+   "severity": "low",
+   "title": "A backdated end of ownership fails with a server error when a contact was added after that date",
+   "file": "community/services.py",
+   "line": 657,
+   "outcome": "catch-up",
+   "note": "Older code, with SIR-546: one change to how the closing date is worked out.",
+   "issue": "#458"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "Removing a contact while a sale is planned does nothing, but is recorded as done",
+   "file": "community/services.py",
+   "line": 746,
+   "outcome": "catch-up",
+   "note": "Older code.",
+   "issue": "#458"
   }
  ]
 }
