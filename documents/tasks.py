@@ -63,13 +63,11 @@ def esign_daily(timestamp: int) -> int:
     their standing acknowledgements, and complete any fully signed envelope
     whose completion did not run."""
     from core.features import enabled
-    from documents import esign
+    from documents import esign, esign_place
 
+    esign_place.purge()  # also while the feature is off
     if not enabled("esign"):
         return 0
-    from documents import esign_place
-
-    esign_place.purge()
     return esign.complete_due() + esign.standing_sweep() + esign.send_reminders()
 
 

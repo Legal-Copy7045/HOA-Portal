@@ -4211,4 +4211,4 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 - *What the sender saw is what is sent*: if the signers changed (an election, a resignation) the list is shown again before anyone is asked; if the document has a newer version the places are refused.
 - *The size stays the pen size* of D-ESIGN-ART. Signatures stay inside the page and above its footer, and two on top of each other are refused.
 - *One place per signer*. Initials on every page and date boxes are not offered.
-- *A changed document* sent as a new version keeps the same spots on the same pages.
+- *A changed document* sent as a new version keeps clicked spots on the same page numbers; the foot-of-the-last-page choices stay on the last page. A spot whose page is gone or too small, or that would print over another, goes to the certificate page.

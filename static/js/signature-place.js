@@ -280,10 +280,11 @@
       }
       // The foot of the page, a free row up for each signature already there.
       var size = pages[current];
-      for (var up = 96; up < size.height - boxH; up += 38) {
+      var up = Math.min(96, size.height - boxH);
+      do {
         put(s, 54 / size.width, 1 - up / size.height);
-        if (!signers.some(function (o) { return onTop(s, o); })) break;
-      }
+        up += 38;
+      } while (up < size.height - boxH && signers.some(function (o) { return onTop(s, o); }));
       draw();
       s.box.focus();
     });

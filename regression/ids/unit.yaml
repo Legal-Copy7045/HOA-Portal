@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-39849
+# highest issued: UNIT-39858
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -21911,3 +21911,12 @@ UNIT-39846: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_da
 UNIT-39847: "core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_sign_in[signature_place]"
 UNIT-39848: "core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_sign_in[signature_place_page]"
 UNIT-39849: "core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_sign_in[signature_place_picture]"
+UNIT-39850: "documents/tests/test_esign_place.py::test_a_drawing_that_failed_in_passing_is_tried_again"
+UNIT-39851: "documents/tests/test_esign_place.py::test_a_failure_never_replaces_a_picture_another_job_drew"
+UNIT-39852: "documents/tests/test_esign_place.py::test_an_upload_waiting_for_its_scan_is_filed_once_and_sent_after_it"
+UNIT-39853: "documents/tests/test_esign_place.py::test_opening_the_pages_is_on_the_documents_access_history"
+UNIT-39854: "documents/tests/test_esign_place.py::test_pictures_go_with_a_disposed_file"
+UNIT-39855: "documents/tests/test_esign_place.py::test_places_that_do_not_fit_a_changed_page_go_to_the_certificate"
+UNIT-39856: "documents/tests/test_esign_place.py::test_a_preset_stays_at_the_foot_of_the_last_page"
+UNIT-39857: "documents/tests/test_esign_place.py::test_a_file_the_portal_cannot_sign_is_refused_before_it_is_filed"
+UNIT-39858: "documents/tests/test_esign_place.py::test_put_away_after_it_was_sent_says_so"

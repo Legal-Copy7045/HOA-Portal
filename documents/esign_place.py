@@ -45,6 +45,7 @@ PLACE = "place"  # the send form's choice, beside esign.SPOT_PRESETS
 KEEP_DAYS = 7
 # A picture not drawn after this long is asked for again (the worker restarted).
 ASK_AGAIN = datetime.timedelta(minutes=2)
+TRY_LATER = datetime.timedelta(seconds=10)  # after a drawing that failed in passing
 FOOT = 24.0  # a signature stays above the footer stamped on every page
 # Two signatures closer than this would print over each other: a typical one
 # covers about 100 of its box's 150 points, and is at most 20 high.
@@ -78,7 +79,7 @@ def start(
 ) -> SigningDraft:
     """Keep what the send form says and go on to the pages. An upload is
     filed in the library now, board only, exactly as sending would."""
-    from documents import services, validation
+    from documents import services
 
     policy.require(actor, "esign.send")
     title = " ".join((title or "").split())[:200]
@@ -94,13 +95,10 @@ def start(
         raise EsignError(
             "Nobody would be asked to sign: " + (" ".join(warnings) or "add a signer.")
         )
+    pages = 0
     if file is not None:
-        # Everything that can refuse the file is checked before it is filed,
-        # or a second try would file it twice.
+        pages = esign.check_file(file)
         try:
-            validation.check_upload(file, allowed={"pdf"})
-            esign_pdf.page_count(file.read())
-            file.seek(0)
             document = services.create_document(
                 title=title or file.name,
                 category=category if category in Category.values else Category.OTHER,
@@ -109,7 +107,7 @@ def start(
                 actor=actor,
                 request=request,
             )
-        except (validation.UploadRejected, esign_pdf.PdfProblem, services.DocumentError) as exc:
+        except services.DocumentError as exc:
             raise EsignError(str(exc)) from exc
     elif not Document.objects.for_user(actor).filter(pk=document.pk).exists():
         raise EsignError("That document is not in the library.")
@@ -117,7 +115,10 @@ def start(
     version = document.current_version
     if version is None:
         raise EsignError("That document has no file yet.")
-    _data, pages = esign._sendable(version)
+    if not pages:
+        # A new upload may still wait for its malware scan: its pages are drawn
+        # once it passed, and ``send`` refuses it until then.
+        _data, pages = esign._sendable(version)
     with transaction.atomic():
         draft = SigningDraft.objects.create(
             document=document,
@@ -153,11 +154,15 @@ def drafts(user):
     ).select_related("document", "version")
 
 
-def discard(draft: SigningDraft, *, actor, request=None) -> None:
+def discard(draft: SigningDraft, *, actor, request=None) -> bool:
+    """Put the draft away; False when it was already sent or put away."""
     policy.require(actor, "esign.send")
     with transaction.atomic():
-        gone, _ = SigningDraft.objects.filter(pk=draft.pk, created_by=actor).delete()
-        if gone:
+        # The draft before its pages, as ``send`` locks them.
+        mine = SigningDraft.objects.select_for_update().filter(pk=draft.pk, created_by=actor)
+        gone = mine.first()
+        if gone is not None:
+            gone.delete()
             record_event(
                 "esign.placing_dropped",
                 actor=actor,
@@ -165,15 +170,18 @@ def discard(draft: SigningDraft, *, actor, request=None) -> None:
                 target=draft.document,
                 metadata={"draft_id": draft.pk},
             )
+    return gone is not None
 
 
 def purge(now=None) -> int:
     """Delete drafts nobody came back to, with their page pictures."""
     old = (now or timezone.now()) - datetime.timedelta(days=KEEP_DAYS)
-    rows = SigningDraft.objects.filter(created_at__lt=old)
-    count = rows.count()
-    rows.delete()
-    return count
+    with transaction.atomic():
+        # One being sent this moment is left alone.
+        rows = SigningDraft.objects.select_for_update(skip_locked=True).filter(created_at__lt=old)
+        ids = [row.pk for row in rows]
+        SigningDraft.objects.filter(pk__in=ids).delete()
+    return len(ids)
 
 
 # --- The pages' pictures ------------------------------------------------------------------
@@ -210,6 +218,15 @@ def draw(page_id: int, *, image=None) -> str:
     )
     if page is None or page.png:
         return "nothing to draw"
+    from documents import services
+
+    rows = SigningDraftPage.objects.filter(pk=page.pk, png=b"")  # never over a drawn picture
+    # What may pass (a scan still waiting, the file store, a busy worker) is
+    # tried again when the page asks next, a little later.
+    later = timezone.now() - ASK_AGAIN + TRY_LATER
+    if not services.downloadable(page.draft.version):
+        rows.update(asked_at=later)
+        return "try later"
     png, width, height, problem = b"", 0.0, 0.0, ""
     try:
         data, _pages = esign._sendable(page.draft.version)
@@ -223,10 +240,9 @@ def draw(page_id: int, *, image=None) -> str:
         problem = "unreadable"
     except Exception as exc:  # the type only, never content
         logger.warning("esign page not drawn", extra={"exc_type": type(exc).__name__})
-        problem = "unreadable"
-    SigningDraftPage.objects.filter(pk=page.pk).update(
-        png=png, width=width, height=height, problem=problem
-    )
+        rows.update(asked_at=later)
+        return "try later"
+    rows.update(png=png, width=width, height=height, problem=problem)
     return problem or "drawn"
 
 
@@ -293,6 +309,60 @@ def read_places(raw: str) -> dict[int, tuple[int, float, float]]:
     return out
 
 
+def _inside(page: int, left: float, foot: float, width: float, height: float) -> tuple:
+    left = min(max(left, 0.0), width - SPOT_W)
+    return (page, left, min(max(foot, FOOT), height - SPOT_H), SPOT_W, SPOT_H)
+
+
+def _on_top(a: tuple, b: tuple) -> bool:
+    return a[0] == b[0] and math.fabs(a[1] - b[1]) < NEAR_X and math.fabs(a[2] - b[2]) < NEAR_Y
+
+
+def carried(envelope, places: list, data: bytes, pages: int) -> list:
+    """The signers' ``places`` on a changed document (``esign.new_version``):
+    the presets' stay on the last page, clicked ones on their own page. One
+    whose page is gone, too small, or already has a signature there goes to
+    the certificate page only."""
+    if any(places) and _from_preset(envelope, places):
+        places = [esign._carried(p, envelope.original_pages, pages) for p in places]
+    out: list = []
+    for place in places:
+        spot = None
+        if place is not None and place[0] <= pages:
+            page, left, foot, _w, _h = place
+            try:
+                width, height = esign_pdf.page_size(data, page)
+            except esign_pdf.PdfProblem as exc:
+                raise EsignError(str(exc)) from exc
+            if _fits(width, height):
+                spot = _inside(page, left, foot, width, height)
+                if any(other and _on_top(spot, other) for other in out):
+                    spot = None
+        out.append(spot)
+    return out
+
+
+def _from_preset(envelope, places: list) -> bool:
+    """These are the places a preset gave on the envelope's own file."""
+    try:
+        data = esign._read(envelope.version)
+        for preset, _label in esign.SPOT_PRESETS[1:]:
+            given = esign.spots_for_preset(data, preset, len(places))
+            if all(
+                (a is None) == (b is None)
+                and (a is None or (a[0] == b[0] and all(map(_same, a[1:], b[1:]))))
+                for a, b in zip(places, given, strict=True)
+            ):
+                return True
+    except (EsignError, OSError):  # the file is gone: keep every page as it was
+        logger.info("esign preset not compared")
+    return False
+
+
+def _same(a: float, b: float) -> bool:
+    return math.isclose(a, b, abs_tol=0.01)
+
+
 def spots(data: bytes, pages: int, signers: list, places: dict) -> list:
     """One spot (or None) per signer for ``esign.send``, kept inside the page
     and above its footer; refuses two signatures printed over each other."""
@@ -315,15 +385,9 @@ def spots(data: bytes, pages: int, signers: list, places: dict) -> list:
         width, height = sizes[page]
         if not _fits(width, height):
             raise EsignError(f"Page {page}: {PROBLEMS['size']}")
-        left = min(max(x * width, 0.0), width - SPOT_W)
-        foot = min(max((1 - y) * height, FOOT), height - SPOT_H)
-        spot = (page, left, foot, SPOT_W, SPOT_H)
+        spot = _inside(page, x * width, (1 - y) * height, width, height)
         for name, other in taken:
-            if (
-                other[0] == page
-                and math.fabs(other[1] - left) < NEAR_X
-                and math.fabs(other[2] - foot) < NEAR_Y
-            ):
+            if _on_top(spot, other):
                 raise EsignError(
                     f"On page {page} the signatures of {name} and {s.person.display_name} are on "
                     "top of each other: move one."

@@ -9,6 +9,7 @@ import datetime
 import io
 import json
 import shutil
+from types import SimpleNamespace
 
 import pytest
 from django.core.exceptions import PermissionDenied
@@ -17,7 +18,7 @@ from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 from pypdf import PdfReader, PdfWriter
-from pypdf.generic import RectangleObject
+from pypdf.generic import ArrayObject, NameObject, NumberObject, RectangleObject
 
 from audit.models import AuditEvent
 from community import scantext
@@ -170,7 +171,7 @@ def test_an_upload_is_placed_page_by_page_and_sent_with_the_places(
     assert envelope.message == "Please sign by Friday."
     assert not SigningDraft.objects.exists() and not SigningDraftPage.objects.exists()
     detail = client.get(response["Location"]).content.decode()
-    assert "signature on page 3" in detail
+    assert "signature goes on page 3" in detail
 
 
 def test_the_library_document_is_used_as_it_is(client, board, signer1, library_doc, asked):
@@ -302,7 +303,8 @@ def test_signers_who_changed_are_shown_before_anyone_is_asked(
     code = seen(draft)
     with system_access("test"):
         BoardSeat.objects.filter(person=person_of(signer2)).update(
-            ended_on=timezone.localdate() - datetime.timedelta(days=1)
+            ended_on=timezone.localdate() - datetime.timedelta(days=1),
+            end_reason="resigned",
         )
     fresh(client, board)
     url = reverse("signature_place", args=[draft.pk])
@@ -325,7 +327,8 @@ def test_a_signer_named_who_left_the_board_leaves_the_page_open_to_put_away(
     draft = start(board, library_doc, [signer1])
     with system_access("test"):
         BoardSeat.objects.filter(person=person_of(signer1)).update(
-            ended_on=timezone.localdate() - datetime.timedelta(days=1)
+            ended_on=timezone.localdate() - datetime.timedelta(days=1),
+            end_reason="resigned",
         )
     fresh(client, board)
     url = reverse("signature_place", args=[draft.pk])
@@ -447,9 +450,6 @@ def test_a_page_that_cannot_be_drawn_says_so(client, board, signer1, library_doc
     draft = start(board, library_doc, [signer1])
     row = SigningDraftPage.objects.get()
 
-    def broken(data, number):
-        raise OSError("no")
-
     def wrong_shape(data, number):
         out = io.BytesIO()
         Image.new("L", (400, 400), 255).save(out, "PNG")
@@ -457,11 +457,101 @@ def test_a_page_that_cannot_be_drawn_says_so(client, board, signer1, library_doc
 
     fresh(client, board)
     url = reverse("signature_place_page", args=[draft.pk, 3])
-    for image in (broken, wrong_shape, lambda data, number: None):
+    for image in (wrong_shape, lambda data, number: None):
         SigningDraftPage.objects.update(problem="", png=b"")
         assert esign_place.draw(row.pk, image=image) == "unreadable"
         assert client.post(url).json()["state"] == "problem"
     assert client.get(reverse("signature_place_picture", args=[draft.pk, 3])).status_code == 404
+
+
+def test_a_drawing_that_failed_in_passing_is_tried_again(
+    client, board, signer1, library_doc, asked, django_capture_on_commit_callbacks
+):
+    """The file store or a busy worker: not kept against the page."""
+    draft = start(board, library_doc, [signer1])
+    row = SigningDraftPage.objects.get()
+
+    def broken(data, number):
+        raise OSError("no")
+
+    asked.clear()
+    assert esign_place.draw(row.pk, image=broken) == "try later"
+    fresh(client, board)
+    url = reverse("signature_place_page", args=[draft.pk, 3])
+    with django_capture_on_commit_callbacks(execute=True):
+        assert client.post(url).json() == {"state": "waiting"}
+    assert asked == []  # not at once
+    SigningDraftPage.objects.update(
+        asked_at=timezone.now() - esign_place.ASK_AGAIN - datetime.timedelta(seconds=1)
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        client.post(url)
+    assert asked == [row.pk]
+    assert esign_place.draw(row.pk, image=blank) == "drawn"
+    assert client.post(url).json()["state"] == "ready"
+
+
+def test_a_failure_never_replaces_a_picture_another_job_drew(board, signer1, library_doc, asked):
+    start(board, library_doc, [signer1])
+    row = SigningDraftPage.objects.get()
+
+    def beaten(data, number):  # the same page, drawn by a second job meanwhile
+        assert esign_place.draw(row.pk, image=blank) == "drawn"
+        return None
+
+    esign_place.draw(row.pk, image=beaten)
+    row.refresh_from_db()
+    assert row.png and not row.problem
+
+
+def test_an_upload_waiting_for_its_scan_is_filed_once_and_sent_after_it(
+    client, board, signer1, asked, monkeypatch
+):
+    monkeypatch.setattr(documents, "downloadable", lambda version: False)
+    fresh(client, board)
+    data = form(None, [signer1]) | {"file": real_pdf("agreement.pdf", pages=3)}
+    response = client.post(reverse("signature_new"), data)
+    draft = SigningDraft.objects.get()
+    assert response.url == reverse("signature_place", args=[draft.pk])
+    assert draft.pages == 3
+    assert esign_place.draw(SigningDraftPage.objects.get().pk, image=blank) == "try later"
+    where = places((signer1, 3, 0.5, 0.75))
+    with pytest.raises(esign.EsignError, match="malware scan"):
+        esign_place.send(draft, actor=board, places=where, seen=seen(draft))
+    monkeypatch.undo()
+    assert esign_place.draw(SigningDraftPage.objects.get().pk, image=blank) == "drawn"
+    assert esign_place.send(draft, actor=board, places=where, seen=seen(draft)).pk
+    with system_access("test"):
+        assert Document.objects.count() == 1
+
+
+def test_opening_the_pages_is_on_the_documents_access_history(
+    client, board, signer1, library_doc, asked
+):
+    draft = start(board, library_doc, [signer1])
+    fresh(client, board)
+    before = AuditEvent.objects.filter(action="document.viewed").count()
+    client.get(reverse("signature_place", args=[draft.pk]))
+    assert AuditEvent.objects.filter(action="document.viewed").count() == before + 1
+
+
+def test_pictures_go_with_a_disposed_file(client, board, signer1, library_doc, asked, monkeypatch):
+    from documents import retention
+
+    draft = start(board, library_doc, [signer1])
+    esign_place.draw(SigningDraftPage.objects.get().pk, image=blank)
+    fresh(client, board)
+    url = reverse("signature_place_picture", args=[draft.pk, 3])
+    assert client.get(url).status_code == 200
+    with monkeypatch.context() as m:
+        m.setattr(documents, "downloadable", lambda version: False)
+        assert client.get(url).status_code == 404
+    due = SimpleNamespace(
+        version=draft.version, document=library_doc, basis="", years=7, kept_until=None
+    )
+    monkeypatch.setattr(retention.DocumentDisposal.objects, "create", lambda **kw: None)
+    retention._dispose(due, SimpleNamespace(reason="", proposed_by=board), board)
+    assert not SigningDraft.objects.exists()
 
 
 def sized_pdf(width, height):
@@ -573,8 +663,8 @@ def test_the_signature_prints_where_it_was_clicked(
 
 
 def test_a_changed_document_keeps_the_places(board, signer1, library_doc, asked):
-    """Send the new version: the same spot on the same page, or on the new
-    last page when it was on the last one."""
+    """Send the new version: a clicked spot stays on its own page, also when
+    that was the last one and pages were added after it."""
     draft = start(board, library_doc, [signer1, board])
     envelope = esign_place.send(
         draft,
@@ -583,8 +673,83 @@ def test_a_changed_document_keeps_the_places(board, signer1, library_doc, asked)
         seen=seen(draft),
     )
     new = esign.new_version(envelope, actor=board, file=real_pdf(pages=5, text="Longer"))
-    assert slot_of(new, signer1).spot == (5, 306.0, 198.0, esign.SPOT_W, esign.SPOT_H)
+    assert slot_of(new, signer1).spot == (3, 306.0, 198.0, esign.SPOT_W, esign.SPOT_H)
     assert slot_of(new, board).spot[0] == 2
+    # Shorter: the page is gone, so that signature is on the certificate only.
+    short = esign.new_version(new, actor=board, file=real_pdf(pages=2, text="Shorter"))
+    assert slot_of(short, signer1).spot is None
+    assert slot_of(short, board).spot[0] == 2
+
+
+def test_places_that_do_not_fit_a_changed_page_go_to_the_certificate(
+    board, signer1, library_doc, asked
+):
+    draft = start(board, library_doc, [signer1, board])
+    envelope = esign_place.send(
+        draft,
+        actor=board,
+        places=places((signer1, 1, 0.3, 0.75), (board, 1, 0.7, 0.75)),
+        seen=seen(draft),
+    )
+    narrow = esign.new_version(envelope, actor=board, file=sized_pdf(200, 792))
+    assert slot_of(narrow, signer1).spot[:2] == (1, 50.0)
+    assert slot_of(narrow, board).spot is None  # would print over the first
+
+
+def test_a_preset_stays_at_the_foot_of_the_last_page(board, signer1, library_doc):
+    envelope = esign.send(
+        actor=board,
+        title="Code",
+        kind="conduct",
+        lines=esign.parse_lines([f"person:{person_of(signer1).pk}"]),
+        document=library_doc,
+        spot_preset="last_left",
+    )
+    assert slot_of(envelope, signer1).spot[0] == 3
+    new = esign.new_version(envelope, actor=board, file=real_pdf(pages=5, text="Longer"))
+    assert slot_of(new, signer1).spot[0] == 5
+
+
+def test_a_file_the_portal_cannot_sign_is_refused_before_it_is_filed(
+    client, board, signer1, library_doc, asked
+):
+    """A page with no readable size: with a preset, and as a changed version."""
+    writer = PdfWriter()
+    page = writer.add_blank_page(612, 792)
+    page[NameObject("/MediaBox")] = ArrayObject([NumberObject(n) for n in (0, 0, 612)])
+    out = io.BytesIO()
+    writer.write(out)
+
+    def broken():
+        return SimpleUploadedFile("bad.pdf", out.getvalue(), content_type="application/pdf")
+
+    fresh(client, board)
+    for preset in ("last_left", "place"):
+        data = form(None, [signer1], spot_preset=preset) | {"file": broken()}
+        response = client.post(reverse("signature_new"), data)
+        assert response.status_code == 200
+        assert "could not be read as a PDF" in response.content.decode()
+    envelope = esign.send(
+        actor=board,
+        title="Code",
+        kind="conduct",
+        lines=esign.parse_lines([f"person:{person_of(signer1).pk}"]),
+        document=library_doc,
+    )
+    with pytest.raises(esign.EsignError):
+        esign.new_version(envelope, actor=board, file=broken())
+    library_doc.refresh_from_db()
+    assert library_doc.versions.count() == 1
+    assert esign.state(envelope).is_open
+    with system_access("test"):
+        assert Document.objects.count() == 1
+
+
+def test_put_away_after_it_was_sent_says_so(client, board, signer1, library_doc, asked):
+    draft = start(board, library_doc, [signer1])
+    SigningDraft.objects.all().delete()  # sent in another tab
+    assert esign_place.discard(draft, actor=board) is False
+    assert not AuditEvent.objects.filter(action="esign.placing_dropped").exists()
 
 
 def test_signing_works_with_a_place_and_no_picture(client, board, signer1, library_doc, asked):
@@ -594,3 +759,5 @@ def test_signing_works_with_a_place_and_no_picture(client, board, signer1, libra
     )
     assert sign_via_page(client, signer1, envelope).status_code == 302
     assert esign.state(envelope).status == esign.COMPLETED
+    detail = client.get(reverse("signature_detail", args=[envelope.pk])).content.decode()
+    assert "signature on the certificate page" in detail

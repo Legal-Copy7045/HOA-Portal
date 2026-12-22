@@ -179,14 +179,16 @@ def _draft(request, pk):
 def signature_place(request, pk):
     """The PDF's pages: click where each signature goes, then send."""
     draft = _draft(request, pk)
-    places = ""
+    places = refused = ""
     if request.method == "POST":
         action = request.POST.get("action", "")
         if action == "discard":
-            esign_place.discard(draft, actor=request.user, request=request)
-            messages.success(
-                request, "Put away: nobody was asked to sign. The PDF is still in the library."
-            )
+            if esign_place.discard(draft, actor=request.user, request=request):
+                messages.success(
+                    request, "Put away: nobody was asked to sign. The PDF is still in the library."
+                )
+            else:
+                messages.warning(request, "This was already sent or put away.")
             return redirect("signatures")
         if action != "send":
             raise Http404
@@ -200,7 +202,8 @@ def signature_place(request, pk):
                 request=request,
             )
         except esign.EsignError as exc:
-            messages.error(request, str(exc))
+            refused = str(exc)
+            messages.error(request, refused)
         else:
             messages.success(request, f"Sent for signature (signing {envelope.ref}).")
             return redirect("signature_detail", pk=envelope.pk)
@@ -209,8 +212,11 @@ def signature_place(request, pk):
     try:
         signers, warnings, seen = esign_place.signers_now(draft)
     except esign.EsignError as exc:  # a chosen person left the board, say
-        messages.error(request, str(exc))
+        if str(exc) != refused:
+            messages.error(request, str(exc))
         signers, warnings, seen = [], [], ""
+    if request.method == "GET":  # its pages are read here
+        record_event("document.viewed", request=request, actor=request.user, target=draft.document)
     return render(
         request,
         "documents/esign/place.html",
@@ -254,8 +260,9 @@ def signature_place_page(request, pk, number):
 @login_required
 def signature_place_picture(request, pk, number):
     """One drawn page of the sender's own draft."""
-    page = get_object_or_404(_draft(request, pk).page_rows, number=number)
-    if not page.png:
+    draft = _draft(request, pk)
+    page = get_object_or_404(draft.page_rows, number=number)
+    if not page.png or not services.downloadable(draft.version):
         raise Http404
     return _png(bytes(page.png))
 
@@ -328,7 +335,11 @@ def signature_action(request, pk):
             new = esign.new_version(
                 envelope, actor=request.user, file=request.FILES.get("file"), request=request
             )
-            messages.success(request, f"The changed document was sent as signing {new.ref}.")
+            messages.success(
+                request,
+                f"The changed document was sent as signing {new.ref}. Check below where each "
+                "signature goes on it.",
+            )
             return redirect("signature_detail", pk=new.pk)
         else:
             raise Http404

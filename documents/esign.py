@@ -393,6 +393,21 @@ def _read(version: DocumentVersion) -> bytes:
         return fh.read()
 
 
+def check_file(file) -> int:
+    """The pages of an uploaded PDF, before it is filed in the library:
+    refused after that, a second try would file it twice."""
+    from documents import esign_pdf, validation
+
+    try:
+        validation.check_upload(file, allowed={"pdf"})
+        file.seek(0)
+        pages = esign_pdf.page_count(file.read())
+    except (validation.UploadRejected, esign_pdf.PdfProblem) as exc:
+        raise EsignError(str(exc)) from exc
+    file.seek(0)
+    return pages
+
+
 def _sendable(version: DocumentVersion) -> tuple[bytes, int]:
     from documents import esign_pdf, services
 
@@ -445,7 +460,10 @@ def spots_for_preset(data: bytes, preset: str, count: int) -> list:
         return [None] * count
     from documents import esign_pdf
 
-    pages, width, height = esign_pdf.last_page_size(data)
+    try:
+        pages, width, height = esign_pdf.last_page_size(data)
+    except esign_pdf.PdfProblem as exc:
+        raise EsignError(str(exc)) from exc
     if width > esign_pdf.MAX_SIDE or height > esign_pdf.MAX_SIDE:
         raise EsignError(
             "The last page is larger than 11 x 17 inches: put the signatures on the "
@@ -710,6 +728,10 @@ def send(
     if file is not None:
         if (file.name or "").lower().rsplit(".", 1)[-1] != "pdf":
             raise EsignError("Upload a PDF.")
+        check_file(file)
+        if spots is None and spot_preset:  # also refused before it is filed
+            spots_for_preset(file.read(), spot_preset, len(signers))
+            file.seek(0)
         try:
             document = services.create_document(
                 title=title or file.name,
@@ -1224,7 +1246,7 @@ def send_reminders(now=None) -> int:
 def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", request=None):
     """A changed document: a new version in the library and a new envelope to
     the same signers. Signatures on the earlier version do not carry over."""
-    from documents import services
+    from documents import esign_place, services
 
     policy.require(actor, "esign.send")
     from documents.models import BoardLetterEvent
@@ -1243,6 +1265,7 @@ def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", r
         raise EsignError("This envelope was canceled: send the document again instead.")
     if file is None or (file.name or "").lower().rsplit(".", 1)[-1] != "pdf":
         raise EsignError("Upload the changed document as a PDF.")
+    check_file(file)
     signers = [
         Signer(s.slot.person, s.slot.user, s.slot.chosen_as, s.slot.office, s.slot.committee)
         for s in st.slots
@@ -1258,7 +1281,13 @@ def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", r
     except services.DocumentError as exc:
         raise EsignError(str(exc)) from exc
     envelope.document.refresh_from_db()
-    _data, pages = _sendable(envelope.document.current_version)
+    if not services.downloadable(envelope.document.current_version):
+        raise EsignError(
+            "The changed file is in the library, but it has not passed its malware scan yet. Once "
+            "the library shows it as available, cancel this signing and send the document again."
+        )
+    data, pages = _sendable(envelope.document.current_version)
+    spots = esign_place.carried(envelope, [s.slot.spot for s in st.slots], data, pages)
     if st.is_open:
         cancel(
             envelope,
@@ -1279,14 +1308,15 @@ def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", r
         message=envelope.message,
         share_with_owners=envelope.share_with_owners,
         supersedes=envelope,
-        spots=[_carried(s.slot.spot, envelope.original_pages, pages) for s in st.slots],
+        spots=spots,
         request=request,
     )
 
 
 def _carried(spot, pages_before: int, pages: int):
-    """A signature's place on a changed document: the same place on the same
-    page, or on the last page when it was there; none when the page is gone."""
+    """A preset's place on a changed document: still on the last page when it
+    was there; none when its page is gone. Places somebody clicked stay on
+    their own page (``esign_place.carried``)."""
     if spot is None:
         return None
     page, *box = spot

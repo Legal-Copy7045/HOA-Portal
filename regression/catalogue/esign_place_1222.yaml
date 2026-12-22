@@ -2,7 +2,7 @@
 - feature: "Click to place signatures: the send form's choice opens the PDF page by page; each signer's signature goes where the sender clicks, others on the certificate only; sent once"
   since: "0.172.0"
   docs: docs/manual/board.md
-  match: ["^unit:documents/tests/test_esign_place\\.py::test_(an_upload_is_placed|the_library_document|a_refused_form|one_signer_without|no_place_at_all|send_pressed_twice|signing_works_with|a_changed_document_keeps)", "^manual:click to place signatures on an uploaded PDF"]
+  match: ["^unit:documents/tests/test_esign_place\\.py::test_(an_upload_is_placed|the_library_document|a_refused_form|one_signer_without|no_place_at_all|send_pressed_twice|signing_works_with|a_changed_document_keeps|places_that_do_not_fit|a_preset_stays|a_file_the_portal|an_upload_waiting|put_away_after)", "^manual:click to place signatures on an uploaded PDF"]
 - feature: "Click to place signatures: places are numbers checked by the server, inside the page, above the footer and not on top of each other; they print where they were clicked, also on turned and cropped pages"
   since: "0.172.0"
   docs: docs/decisions.md
@@ -14,4 +14,4 @@
 - feature: "Click to place signatures: a draft is its sender's alone (404 to everyone else), found again under Not sent yet, put away or deleted after a week; pages are drawn by the worker, asked once"
   since: "0.172.0"
   docs: docs/decisions.md
-  match: ["^unit:documents/tests/test_esign_place\\.py::test_(a_draft_is_its|the_sender_finds|drafts_nobody|a_page_is_asked|a_page_that_cannot)"]
+  match: ["^unit:documents/tests/test_esign_place\\.py::test_(a_draft_is_its|the_sender_finds|drafts_nobody|a_page_is_asked|a_page_that_cannot|a_drawing_that|a_failure_never|opening_the_pages|pictures_go_with)"]
