@@ -160,6 +160,13 @@ def why_not(mailing: Mailing) -> str:
         return "It is already marked as mailed or not sent."
     if print_mail.provider_mailing(mailing) is not None or service_send.pending(mailing):
         return "It was sent, or is being sent, through the print-and-mail service."
+    if service_send.unchecked(mailing):
+        return "A failed send may have left a letter with the service: check its dashboard first."
+    if service_send.unanswered(mailing):  # a new mailing would ask for it with a new key
+        return (
+            "The print-and-mail service never answered for one of its letters, which it may "
+            "still print: send that mailing again, or print it, on its own."
+        )
     if papermail.certified(mailing):
         return "It goes by certified mail, so it travels in its own envelope."
     if print_mail.case_letter(mailing) is not None:
@@ -515,7 +522,9 @@ def partial_ok(mailing: Mailing) -> bool:
     return bool(found) and all(print_mail.partial_ok(m) for m in found)
 
 
-def close_parts(mailing: Mailing, event: MailingEvent, *, actor, request, by_service: bool):
+def close_parts(
+    mailing: Mailing, event: MailingEvent, *, actor, request, by_service: bool, sender=None
+):
     """After the combined mailing is marked: its parts mailed the same day,
     or (a test-mode send) not sent; marked not sent by hand, they are let go."""
     from comms import papermail
@@ -540,4 +549,5 @@ def close_parts(mailing: Mailing, event: MailingEvent, *, actor, request, by_ser
             request=request,
             by_service=True,
             by_combined=mailing,
+            sender=sender,
         )

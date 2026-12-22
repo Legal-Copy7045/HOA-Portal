@@ -334,13 +334,13 @@ def signin_refusal(user, row: PhoneSignIn | None = None) -> str:
 
 def _ip_hash(request) -> str:
     from audit.services import hash_identifier
-    from core.net import client_ip
+    from core.net import client_ip, network_of
 
     ip = client_ip(request) if request is not None else ""
     if not ip:
         return ""
     with contextlib.suppress(Exception):
-        return hash_identifier(f"ip:{ip}")
+        return hash_identifier(f"ip:{network_of(ip)}")
     return ""
 
 

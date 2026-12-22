@@ -45,6 +45,7 @@ network.
 from __future__ import annotations
 
 import contextlib
+import http.client
 import json
 import logging
 import re
@@ -98,11 +99,13 @@ ERROR_CODES = (
     "service_unavailable",
     "delivery_uncertain",
 )
+UNCERTAIN = "delivery_uncertain"
 PIECE_ERROR_WORDS = {
     "insufficient_funds": "the DocuPost balance did not cover it: add funds in DocuPost",
     "account_suspended": "DocuPost suspended the account: contact DocuPost",
     "invalid_api_token": "the DocuPost token was changed after it was queued",  # nosec B105 - a message, not a secret
     "invalid_request": "DocuPost could not use it",
+    "canceled": "it was canceled at DocuPost",
     "mailing_rejected": "DocuPost rejected it",
     "service_unavailable": "DocuPost could not submit it",
     "delivery_uncertain": "DocuPost could not confirm whether it was sent: check DocuPost's "
@@ -124,6 +127,7 @@ FAILURE_WORDS = {
     "network": "DocuPost could not be reached (network or timeout); try again shortly",
     "protocol": "DocuPost answered in a way the portal did not expect",
     "bad_host": "the request was not for DocuPost's own API host",
+    "canceled": "DocuPost had already canceled this letter; send again and it gets a new one",
     "not_cancellable": "DocuPost can no longer cancel this letter",
     "busy": "DocuPost is submitting this letter right now; try again in a few seconds",
     "mail_held": (
@@ -132,6 +136,9 @@ FAILURE_WORDS = {
     ),
 }
 TRANSIENT = {"rate_limited", "server", "network", "busy"}
+# The letter may be queued although nothing here has its number; "too many
+# requests" is a plain refusal.
+LOST_ANSWER = {"server", "network", "protocol", "busy"}
 
 
 class DocuPostError(Exception):
@@ -142,6 +149,7 @@ class DocuPostError(Exception):
         super().__init__(f"DocuPost request failed ({code}, HTTP {status})")
         self.code = code
         self.status = status
+        self.maybe_taken = code in LOST_ANSWER
 
     @property
     def transient(self) -> bool:
@@ -149,7 +157,8 @@ class DocuPostError(Exception):
 
     @property
     def words(self) -> str:
-        return FAILURE_WORDS.get(self.code, "the request to DocuPost failed")
+        words = FAILURE_WORDS.get(self.code) or PIECE_ERROR_WORDS.get(self.code)
+        return words or "the request to DocuPost failed"
 
 
 @dataclass(frozen=True)
@@ -256,7 +265,7 @@ def request(
     timeout = float(getattr(settings, "DOCUPOST_TIMEOUT", 30) or 30)
     try:
         status, raw = transport(method, url, body, headers, timeout)
-    except (OSError, urllib.error.URLError, TimeoutError) as exc:
+    except (OSError, http.client.HTTPException) as exc:  # URLError and timeouts are OSErrors
         logger.warning(
             "docupost.request_failed",
             extra={"what": what, "status": 0, "code": "network", "exc_type": type(exc).__name__},

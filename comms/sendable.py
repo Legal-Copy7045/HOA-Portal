@@ -72,10 +72,10 @@ def _sold_since(case) -> bool:
     """A collection case opened before the home was sold: its arrears stay
     with the former owners' account (BUG-004), so its notices are never sent
     to the buyers, who are today's owners (review 0.71.0)."""
-    from ledger.accounts import case_account_id
+    from comms import papermail
 
     with system_access("document send: case account"):
-        return case_account_id(case) != _current_account(case.lot_id)
+        return papermail.case_account_closed(case)
 
 
 # --- Violation notice (compliance) ----------------------------------------------------------
@@ -391,6 +391,7 @@ def invitation(key: str, user, *, final: bool = False) -> Document | None:
         page_url=reverse("rollout"),
         source_url="rollout_letters",
         render=lambda final=False: rollout.invitation_letter_pdf(inv, final=final),
+        after_mailed=lambda _lots, when, by: rollout.letter_went_out(inv, when, by),
         email_ok=False,
         classes=(FIRST_CLASS,),
     )

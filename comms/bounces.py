@@ -131,6 +131,7 @@ FAILURE_WORDS = {
     "tls": "the mail server's certificate did not check out",
     "protocol": "the mail server answered in a way the portal did not expect",
     "folder": "the folder to read was not found",
+    "storage": "the portal could not save an email (its file storage or database)",
 }
 
 

@@ -56,10 +56,7 @@ ALLOWED = {"pdf", "png", "jpg", "jpeg"}
 NEAR_DAYS = 10
 CLAIM_DAYS = 45  # a member's own payment and the bill's date
 MESSAGES = {
-    BillState.AI_OFF: (
-        "The bill is attached. AI reading is off (no AI key on Keys and connections): enter "
-        "the details by hand."
-    ),
+    BillState.AI_OFF: ("The bill is attached. AI reading is off, so enter the details by hand."),
     BillState.NOT_SCANNED: (
         "The bill is attached but has not passed its malware scan, so it was not read: enter "
         "the details by hand, or try again in a few minutes."

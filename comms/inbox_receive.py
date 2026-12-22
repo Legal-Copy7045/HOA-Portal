@@ -22,6 +22,7 @@ from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, connection, transaction
+from django.db.models import F, OuterRef, Q, Subquery
 from django.utils import timezone
 
 from audit.models import Channel
@@ -71,6 +72,20 @@ def _body(parsed_text: str, prefix: str = "") -> str:
     if len(text) > room:
         text = text[: room - len(BODY_NOTE)].rstrip() + BODY_NOTE
     return prefix + text
+
+
+class StorageDown(Exception):
+    """The portal's own file store did not take a file: nothing is wrong with
+    the email, which is read again once the store answers."""
+
+
+def _store(field, name: str, data: bytes) -> None:
+    """Keep ``data`` under ``field``. Every failure here is the store's (its
+    library has its own error types, most of them no ``OSError``)."""
+    try:
+        field.save(name, ContentFile(data), save=False)
+    except Exception as exc:
+        raise StorageDown(type(exc).__name__) from exc
 
 
 def _scan_attachment(email: InboundEmail, item) -> InboundAttachment:
@@ -123,7 +138,7 @@ def _scan_attachment(email: InboundEmail, item) -> InboundAttachment:
         scan_result=result,
         scan_detail=detail_of(outcome),
     )
-    attachment.file.save("attachment", ContentFile(data), save=False)
+    _store(attachment.file, "attachment", data)
     attachment.save()
     return attachment
 
@@ -212,7 +227,7 @@ def store(
                     original_size=len(raw),
                     mailbox_uid=mailbox_uid[:40],
                 )
-                email.original.save("original", ContentFile(raw), save=False)
+                _store(email.original, "original", raw)
                 written.append(email.original.name)
                 email.save()
                 people = inbox.people_for_address(parsed.sender_address)
@@ -355,15 +370,23 @@ def rescan_waiting(limit: int = 20) -> int:
 
     done = 0
     with system_access("inbox rescan"):
-        waiting = InboundAttachment.objects.filter(
-            quarantined=False, scan_result__in=[ScanResult.ERROR]
-        ).order_by("pk")[: limit * 3]
+        newest = InboundAttachmentScan.objects.filter(attachment=OuterRef("pk")).order_by(
+            "-scanned_at", "-id"
+        )
+        # Only those whose newest scan still has no answer, the longest
+        # untried first, so files already answered never fill the batch.
+        waiting = (
+            InboundAttachment.objects.filter(quarantined=False, scan_result=ScanResult.ERROR)
+            .annotate(
+                newest_result=Subquery(newest.values("result")[:1]),
+                newest_at=Subquery(newest.values("scanned_at")[:1]),
+            )
+            .filter(Q(newest_result__isnull=True) | Q(newest_result=ScanResult.ERROR))
+            .order_by(F("newest_at").asc(nulls_first=True), "pk")
+        )
         for attachment in waiting:
             if done >= limit:
                 break
-            latest = attachment.scans.first()
-            if latest is not None and latest.result != ScanResult.ERROR:
-                continue
             try:
                 with attachment.file.open("rb") as handle:
                     outcome = scan(handle)
@@ -755,6 +778,7 @@ RECORD_ACTIONS = (
     InboxActionKind.CONFIRM_ADD,
     InboxActionKind.NEW_ITEM,
     InboxActionKind.LINK_PERSON,
+    InboxActionKind.FILE_UNDER,
 )
 
 
@@ -794,7 +818,7 @@ def _delete_file(name: str) -> bool:
         if default_storage.exists(name):
             default_storage.delete(name)
             return True
-    except OSError as exc:
+    except Exception as exc:  # cleaning up never replaces the first error
         logger.warning("inbox.file_delete_failed", extra={"exc_type": type(exc).__name__})
     return False
 
@@ -803,10 +827,13 @@ def delete_junk(email: InboundEmail, actor, *, request=None) -> InboxAction:
     """Delete junk: hidden from the portal, its stored original and files
     removed; the worker moves the message to the mailbox's Trash."""
     policy.require(actor, "inbox.junk")
-    with system_access("inbox junk"):
+    # The add and file steps take the same lock: an email that became part of a
+    # record meanwhile is never deleted.
+    with transaction.atomic(), system_access("inbox junk"):
         email = InboundEmail.objects.for_user(actor).filter(pk=email.pk).first()
         if email is None:
             raise inbox.InboxError("Not found.")
+        _lock_and_recheck(email)
         if not deletable(email):
             raise inbox.InboxError(
                 "Only junk can be deleted (Not yet sorted, or bulk mail filed automatically); "
@@ -819,7 +846,7 @@ def delete_junk(email: InboundEmail, actor, *, request=None) -> InboxAction:
             state=InboxState.JUNK_DELETED,
         )
         files = [email.original.name] + [a.file.name for a in email.attachments.all()]
-    transaction.on_commit(lambda: [_delete_file(n) for n in files])
+        transaction.on_commit(lambda: [_delete_file(n) for n in files])
     record_event(
         "inbox.junk_deleted",
         actor=actor,

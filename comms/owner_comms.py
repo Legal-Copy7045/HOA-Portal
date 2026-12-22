@@ -1028,36 +1028,70 @@ def email_people(comm: OwnerCommunication) -> list[int]:
         )
 
 
-def deliver_emails(comm: OwnerCommunication, *, progress=None, skip: int = 0) -> int:
+# Waits before an email nothing took is tried again (minutes); after the last
+# one the owner gets the paper copy a bounced email gets (D74).
+EMAIL_RETRY_MINUTES = (15, 60, 240)
+
+
+def deliver_emails(
+    comm: OwnerCommunication,
+    *,
+    progress=None,
+    skip: int = 0,
+    only=None,
+    failed=None,
+    passed=None,
+) -> int:
     """One email per person to their notice addresses now, marked as an
     official notice (a hard bounce sends a paper copy, D74) and as about
     this communication (delivery shows on its page). ``skip`` passes over
-    the people a stopped run already emailed. Returns how many people."""
+    the people a stopped run already emailed; ``only`` names the people an
+    earlier try did not reach; ``failed`` is told each person whose email
+    the service did not take. An owner who withdrew consent or removed the
+    address since the notice was released gets it on paper; ``passed`` is
+    told each person it no longer emails (they or a seller). Returns how many
+    people were emailed (held on purpose counts, D173)."""
     from django.core.mail import send_mail
 
+    from comms import mailhold
     from community.services import owner_notice_plan
     from core.email import NOTICE, mail_about, mail_kind
 
     subject, body = email_text(comm)
     people = email_people(comm)
+    if only is not None:
+        people = [p for p in people if p in set(only)]
     plan = prelaunch_plan() if is_prelaunch(comm) else owner_notice_plan()
-    addresses = {row["person_id"]: row["emails"] for row in plan}
+    rows = {row["person_id"]: row for row in plan}
     total = len(people)
+    reached = min(skip, total)
     if progress:
-        progress(0, total, f"Emailing {total} owner(s)…")
+        progress(skip, total, f"Emailing {total} owner(s)…")
     for index, person_id in enumerate(people):
         if index < skip:
             continue
         if progress:
             progress(index, total, f"Emailing owner {index + 1} of {total}")
-        to = addresses.get(person_id) or []
-        if not to:  # withdrew consent or removed the address since: nothing to send
+        row = rows.get(person_id)
+        to = row["emails"] if row else []
+        if not to:
+            # A sold home's seller gets no letter; the owners their email covered do.
+            why = row["reason"] if row is not None else DeliveryReason.NO_EMAIL
+            paper_instead(comm, [person_id], reason=why)
+            if passed is not None:
+                passed(person_id)
             continue
+        # A home of theirs sold since: its other owners were counting on this email.
+        paper_instead(comm, [person_id], reason=DeliveryReason.NO_EMAIL, still=row["lot_ids"])
         with mail_kind(NOTICE), mail_about(ABOUT, comm.pk):
-            send_mail(subject, body, None, to, fail_silently=True)
+            taken = send_mail(subject, body, None, to, fail_silently=True)
+        if taken or all(mailhold.held_on_purpose(a) for a in to):
+            reached += 1
+        elif failed is not None:
+            failed(person_id)
     if progress:
         progress(total, total)
-    return total
+    return reached
 
 
 def approve_with(comm: OwnerCommunication, approvers, *, request=None) -> Status:
@@ -1087,10 +1121,8 @@ def deliver_now(comm: OwnerCommunication) -> int:
 def on_bounce(person_id: int | None, about: str) -> list[int]:
     """An official-notice email about one communication bounced: queue that
     communication's letter for the person's homes (one mailing per home,
-    once), unless the home already gets this one on paper. Returns the
-    mailing ids made."""
-    from comms import papermail
-
+    once), unless a letter to them already carries it. Returns the mailing
+    ids made."""
     if not person_id or not (about or "").startswith(f"{ABOUT}:"):
         return []
     try:
@@ -1099,100 +1131,143 @@ def on_bounce(person_id: int | None, about: str) -> list[int]:
         return []
     with system_access("owner communication bounce"):
         comm = OwnerCommunication.objects.filter(pk=comm_id).first()
-        if comm is None or release_of(comm) is None:
-            return []
-        lots = list(
-            CommunicationDelivery.objects.filter(
-                communication=comm, person_id=person_id, channel=DeliveryChannel.EMAIL
-            ).values_list("lot_id", flat=True)
-        )
-    made = []
-    for lot_id in lots:
-        with transaction.atomic():
-            from core import locks
+    if comm is None or release_of(comm) is None:
+        return []
+    return paper_instead(comm, [person_id])
 
-            locks.lock(OwnerCommunication, f"bounce:{comm.pk}:{lot_id}")
-            with system_access("owner communication bounce"):
-                done = CommunicationDelivery.objects.filter(
-                    communication=comm,
-                    lot_id=lot_id,
-                    person_id=person_id,
-                    channel=DeliveryChannel.PAPER,
-                ).exists()
-                home = (
-                    CommunicationDelivery.objects.filter(
-                        communication=comm,
-                        lot_id=lot_id,
-                        channel=DeliveryChannel.PAPER,
-                        mailing__isnull=False,
-                    )
-                    .values_list("mailing_id", flat=True)
-                    .first()
-                )
-            if done:
+
+def paper_instead(
+    comm: OwnerCommunication, person_ids, *, reason: str = DeliveryReason.BOUNCED, still=None
+) -> list[int]:
+    """Each person's paper copy of a released communication their email did
+    not carry: bounced, never taken by the email service, or no longer
+    agreed to. Made by the portal on the board's approval of the notice (its
+    release names who gave it), never as that board member, who may have
+    left the board since. ``still``: the homes they own now, so only for the
+    others. Returns the mailing ids made."""
+    made = []
+    for person_id in person_ids:
+        with system_access("owner communication: paper copy"):
+            lots = list(
+                CommunicationDelivery.objects.filter(
+                    communication=comm, person_id=person_id, channel=DeliveryChannel.EMAIL
+                ).values_list("lot_id", flat=True)
+            )
+        for lot_id in lots:
+            if still is not None and lot_id in still:
                 continue
-            mailing_id = home
-            if mailing_id is None:
-                subject, body = letter_text(comm)
-                # Made on the board's approval of this notice: recorded as
-                # by the board member who completed it.
-                release = release_of(comm)
-                by = release.released_by if release.released_by_id else comm.drafted_by
-                try:
-                    mailing = papermail.create_mailing(
-                        actor=by,
-                        defaults=_mailing_defaults(comm),
-                        subject=subject,
-                        body=body,
-                        everyone=True,
-                        lot_id=lot_id,
-                    )
-                except papermail.PaperMailError:
-                    continue  # no postal address: the D74 item on My items stays
-                mailing_id = mailing.pk
+            mailing_id = _paper_copy(comm, person_id, lot_id, reason)
+            if mailing_id is not None:
                 made.append(mailing_id)
+    return made
+
+
+def reached_by_paper(comm: OwnerCommunication, person_ids) -> tuple[int, int]:
+    """(how many of these people have a letter of it, how many have none)."""
+    with system_access("owner communication: paper copy"):
+        have = set(
+            CommunicationDelivery.objects.filter(
+                communication=comm,
+                person_id__in=person_ids,
+                channel=DeliveryChannel.PAPER,
+                mailing_id__isnull=False,
+            ).values_list("person_id", flat=True)
+        )
+    return len(have), len(set(person_ids) - have)
+
+
+def _names(mailing, lot_id: int, person_id: int) -> bool:
+    """One of ``mailing``'s letters is to this person at this home."""
+    return any(
+        int(g.get("lot") or 0) == lot_id and person_id in (g.get("people") or [])
+        for g in mailing.groups or []
+    )
+
+
+def _no_letter(comm, person_id: int, lot_id: int, reason: str) -> None:
+    """Kept with the notice: the email did not carry it and no letter could be
+    made (no mailing address, or no longer an owner of the home), so its page
+    never says they were emailed."""
+    CommunicationDelivery.objects.create(
+        communication=comm,
+        lot_id=lot_id,
+        person_id=person_id,
+        channel=DeliveryChannel.PAPER,
+        reason=reason,
+    )
+
+
+def _paper_copy(comm, person_id: int, lot_id: int, reason: str) -> int | None:
+    """The letter for one person of one home, once: the id of the mailing
+    made for it, or None (they have one, or nobody can be written to)."""
+    from comms import papermail
+    from comms.models import Mailing
+    from core import locks
+
+    with transaction.atomic(), system_access("owner communication: paper copy"):
+        locks.lock(OwnerCommunication, f"bounce:{comm.pk}:{lot_id}")
+        rows = list(CommunicationDelivery.objects.filter(communication=comm, lot_id=lot_id))
+        paper = [r for r in rows if r.channel == DeliveryChannel.PAPER]
+        if any(r.person_id == person_id for r in paper):
+            return None
+        # One owner's email was the home's notice (the rule): the owners it
+        # covered get the letter too.
+        covered = {r.person_id for r in rows if r.channel == DeliveryChannel.NONE}
+        covered -= {r.person_id for r in paper} | {person_id}
+        mailings = Mailing.objects.filter(pk__in={r.mailing_id for r in paper if r.mailing_id})
+        # Only a letter that names this person: a co-owner's own letter, at
+        # another address, never reaches them.
+        mailing = next((m for m in mailings if _names(m, lot_id, person_id)), None)
+        made = None
+        if mailing is None:
+            wanted = covered | {person_id}
+            groups = [
+                g
+                for g in papermail.who_gets_paper(everyone=True, lot_id=lot_id)
+                if wanted & set(g["people"])
+            ]
+            # A co-owner with nowhere to write to never stops the others' letter.
+            blank = [g for g in groups if not (g.get("address") or "").strip()]
+            groups = [g for g in groups if g not in blank]
+            for who in sorted(covered & {p for g in blank for p in g["people"]}):
+                _no_letter(comm, who, lot_id, reason)
+            named_in = {p for g in groups for p in g["people"]}
+            if person_id not in named_in:  # no longer an owner of this home, or no address
+                _no_letter(comm, person_id, lot_id, reason)
+                if not covered & named_in:
+                    return None  # else the owners their email covered get the letter
+            subject, body = letter_text(comm)
+            try:
+                mailing = papermail.create_mailing(
+                    actor=SYSTEM,
+                    defaults=_mailing_defaults(comm),
+                    subject=subject,
+                    body=body,
+                    everyone=True,
+                    lot_id=lot_id,
+                    groups=groups,
+                )
+            except papermail.PaperMailError:
+                if person_id in named_in:
+                    _no_letter(comm, person_id, lot_id, reason)
+                return None  # no postal address (after a bounce, the D74 item on My items stays)
+            made = mailing.pk
+        named = sorted(p for p in covered | {person_id} if _names(mailing, lot_id, p))
+        for who in named:
             CommunicationDelivery.objects.create(
                 communication=comm,
                 lot_id=lot_id,
-                person_id=person_id,
+                person_id=who,
                 channel=DeliveryChannel.PAPER,
-                reason=DeliveryReason.BOUNCED,
-                mailing_id=mailing_id,
+                reason=reason,
+                mailing_id=mailing.pk,
             )
-            # One owner's email was the home's notice (the rule): the letter
-            # names every owner of the home, so their rows say so too.
-            with system_access("owner communication bounce"):
-                covered = list(
-                    CommunicationDelivery.objects.filter(
-                        communication=comm, lot_id=lot_id, channel=DeliveryChannel.NONE
-                    )
-                    .exclude(person_id=person_id)
-                    .values_list("person_id", flat=True)
-                )
-                already = set(
-                    CommunicationDelivery.objects.filter(
-                        communication=comm,
-                        lot_id=lot_id,
-                        channel=DeliveryChannel.PAPER,
-                        person_id__in=covered,
-                    ).values_list("person_id", flat=True)
-                )
-            for other in covered:
-                if other not in already:
-                    CommunicationDelivery.objects.create(
-                        communication=comm,
-                        lot_id=lot_id,
-                        person_id=other,
-                        channel=DeliveryChannel.PAPER,
-                        reason=DeliveryReason.BOUNCED,
-                        mailing_id=mailing_id,
-                    )
-            record_event(
-                "owner_comm.paper_copy",
-                actor=None,
-                target=comm,
-                metadata={"communication_id": comm.pk, "lot_id": lot_id, "mailing_id": mailing_id},
-            )
+        record_event(
+            "owner_comm.paper_copy",
+            actor=None,
+            target=comm,
+            metadata={"communication_id": comm.pk, "lot_id": lot_id, "mailing_id": mailing.pk},
+        )
     return made
 
 
@@ -1384,37 +1459,60 @@ def my_items(user) -> list:
     return out
 
 
-def _bounce_copies() -> list[tuple[OwnerCommunication, Mailing]]:
-    """Open paper copies queued after a bounced email (one per home)."""
+def _bounce_copies() -> list[tuple[OwnerCommunication, Mailing, bool]]:
+    """Open paper copies queued for owners the email did not reach (it
+    bounced, nothing took it, or they no longer agreed to email), and former
+    owners' own statement letters: one per home."""
     with system_access("owner communications"):
         closed = MailingEvent.objects.values("mailing_id")
         rows = (
-            CommunicationDelivery.objects.filter(reason=DeliveryReason.BOUNCED)
+            CommunicationDelivery.objects.filter(
+                reason__in=[
+                    DeliveryReason.BOUNCED,
+                    DeliveryReason.NO_CONSENT,
+                    DeliveryReason.NO_EMAIL,
+                    DeliveryReason.FORMER_OWNER,
+                ],
+                mailing__isnull=False,
+            )
             .exclude(mailing_id__in=closed)
-            .exclude(mailing__isnull=True)
-            .values_list("communication_id", "mailing_id")
+            # The notice's own mailing has its own item.
+            .exclude(
+                mailing_id__in=CommunicationRelease.objects.filter(mailing__isnull=False).values(
+                    "mailing_id"
+                )
+            )
+            .values_list("communication_id", "mailing_id", "reason")
             .distinct()
         )
+        former = {r[1] for r in rows if r[2] == DeliveryReason.FORMER_OWNER}
         out = []
-        for comm_id, mailing_id in sorted(set(rows), key=lambda r: r[1]):
+        for comm_id, mailing_id in sorted({r[:2] for r in rows}, key=lambda r: r[1]):
             out.append(
-                (OwnerCommunication.objects.get(pk=comm_id), Mailing.objects.get(pk=mailing_id))
+                (
+                    OwnerCommunication.objects.get(pk=comm_id),
+                    Mailing.objects.get(pk=mailing_id),
+                    mailing_id in former,
+                )
             )
     return out
 
 
 def bounce_copy_items() -> list:
-    """For My items (``mail.print``): each paper copy queued after a bounced
-    email, until it is marked mailed or not sent."""
+    """For My items (``mail.print``): each paper copy queued because an email
+    did not reach an owner, and each former owner's statement, until it is
+    marked mailed or not sent."""
     from core.dates import short_date
     from core.my_items import Item
 
     out = []
-    for comm, mailing in _bounce_copies():
+    for comm, mailing, former in _bounce_copies():
         out.append(
             Item(
                 "Paper mail",
-                f"Mail the paper copy of {title(comm)} (an email bounced)",
+                f"Mail a former owner's statement for {comm.facts.get('period', '')}"
+                if former
+                else f"Mail the paper copy of {title(comm)} (an email did not reach them)",
                 f"{mailing.letters_count} letter{'s' if mailing.letters_count != 1 else ''} "
                 f"queued {short_date(timezone.localdate(mailing.created_at))}; mark it mailed "
                 "once it went",
@@ -1461,6 +1559,25 @@ def one_owner_words(release: CommunicationRelease) -> str:
     return f"Emailed to one owner (rule {citation})" if citation else "Emailed to one owner (rule)"
 
 
+def _not_emailed_yet(comm: OwnerCommunication) -> set[int]:
+    """The people the notice's unfinished run has not emailed: the ones the
+    email service did not take are tried again for some hours."""
+    from core.models import BackgroundRun
+
+    run = (
+        BackgroundRun.objects.filter(key=f"{RUN}:{comm.pk}")
+        .exclude(state=BackgroundRun.State.DONE)
+        .first()
+    )
+    if run is None:
+        return set()
+    people = email_people(comm)
+    left = run.params.get("left")
+    if left is not None:
+        people = [p for p in people if p in set(left)]
+    return set(people[run.done :]) | set(run.params.get("failed") or [])
+
+
 def deliveries(comm: OwnerCommunication) -> list[dict]:
     """Per home: each owner's channel and why, and where it stands (emailed,
     bounced and sent on paper, letter queued, mailed). For the board and
@@ -1486,15 +1603,30 @@ def deliveries(comm: OwnerCommunication) -> list[dict]:
                 received_at__gte=release.released_at,
             ).values_list("person_id", flat=True)
         )
+    unsent = _not_emailed_yet(comm)
     states: dict[int, str] = {}
     homes: dict[int, dict] = {}
-    on_paper = {(r.lot_id, r.person_id) for r in rows if r.channel == DeliveryChannel.PAPER}
+    on_paper = {
+        (r.lot_id, r.person_id): bool(r.mailing_id)
+        for r in rows
+        if r.channel == DeliveryChannel.PAPER
+    }
+    by_email = {(r.lot_id, r.person_id) for r in rows if r.channel == DeliveryChannel.EMAIL}
     for r in rows:
         if r.channel == DeliveryChannel.NONE and (r.lot_id, r.person_id) in on_paper:
             continue  # the email bounced: the letter's row says how it stands
         home = homes.setdefault(r.lot_id, {"lot": lots.get(r.lot_id), "people": []})
         if r.channel == DeliveryChannel.EMAIL:
-            words = "email bounced" if r.person_id in bounced else "emailed"
+            if r.person_id in bounced:
+                words = "email bounced"
+            elif (r.lot_id, r.person_id) in on_paper:
+                words = "not reached by email"
+                if on_paper[r.lot_id, r.person_id]:
+                    words += ": on paper instead"
+            elif r.person_id in unsent:
+                words = "not emailed yet"
+            else:
+                words = "emailed"
         elif r.channel == DeliveryChannel.NONE:
             words = one_owner_words(release)
         elif r.mailing_id:
@@ -1508,6 +1640,8 @@ def deliveries(comm: OwnerCommunication) -> list[dict]:
             }.get(states[r.mailing_id], "letter queued")
         else:
             words = "no mailing address: no letter"
+            if (r.lot_id, r.person_id) in by_email:
+                words = "no letter: no mailing address, or no longer an owner"
         person = people.get(r.person_id)
         home["people"].append(
             {

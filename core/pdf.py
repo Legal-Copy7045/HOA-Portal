@@ -73,7 +73,7 @@ PARA_SPACE = 5  # the space after a "para" or "subject"
 _FIXED = {"mono", "row", "rowhead"}  # never re-wrapped, cut at the page edge
 # Shapes: line height only (they carry no text).
 _SHAPES = {
-    "gap": 4, "rule": 8, "cut": 14, "box_start": 8, "box_end": 6, "bottom": 0,
+    "gap": 4, "rule": 8, "cut": 14, "box_start": 8, "box_end": 6, "bottom": 0, "keep": 0,
     "space": PARA_SPACE, "itemgap": 6,
 }  # fmt: skip
 _CAPTION_SIZE, _CAPTION_LEADING = 9.5, 11.5
@@ -351,6 +351,8 @@ class SignatureCell:
     def __post_init__(self):
         if not isinstance(self.box, SignatureBox):
             raise TypeError("A signature cell takes a SignatureBox.")
+        if self.box.logo is not None:
+            raise ValueError("A signature cell's box is empty: its picture is stamped later.")
 
 
 @dataclass(frozen=True)
@@ -1724,6 +1726,14 @@ def _layout(items: list, margin: float) -> list[list[tuple[str, object, float]]]
                 y = start
             y = min(y, floor + rest)
             continue
+        if style == "keep":
+            # What follows, up to and with the first signature, is not split
+            # over two pages (a letter's closing and its signature lines).
+            ends = [j for j in range(i + 1, len(items)) if items[j][0].startswith("signature")]
+            if ends and y - sum(heights[i + 1 : ends[0] + 1]) < floor and pages[-1]:
+                pages.append([])
+                y = start
+            continue
         if style == "address" and payload.mode != PLAIN:
             # The recipient at the envelope window: its top at the window's
             # top (unless what came before already reaches below it). A
@@ -1822,7 +1832,8 @@ def render(
     (small text, **bold** allowed), "row" / "rowhead" (compact fixed-width
     table rows); shapes "gap", "rule", "cut" (dashed tear-off line),
     "box_start" / "box_end" (a shaded box around the lines between),
-    "bottom" (what follows ends at the foot of the page) and "qr" with a
+    "bottom" (what follows ends at the foot of the page), "keep" (what follows,
+    with the first signature after it, stays on one page) and "qr" with a
     ``QrBlock`` instead of text. "letterhead" takes what ``letterhead()``
     returns: the association's logo and name on one line (D126, 0.52.0)."""
     items = _lines(list(paragraphs), PAGE_W - 2 * margin)
@@ -2445,7 +2456,9 @@ def _part_blocks(part) -> list:
     if kind == "ops":
         return []
     if kind == "placed":
-        return [i.block for page in payload for i in page if isinstance(i, PlacedLetterhead)]
+        items = [i for page in payload for i in page]
+        heads = [i.block for i in items if isinstance(i, PlacedLetterhead)]
+        return heads + [i for i in items if isinstance(i, PlacedImage)]
     margin = part[2]
     return [p for s, p in _lines(payload, PAGE_W - 2 * margin) if s in ("letterhead", "signature")]
 
@@ -2510,6 +2523,8 @@ def flow_pages(paragraphs: list, *, margin: float = HOUSE_MARGIN) -> list[list[s
     are not allowed here (they need the document's pictures)."""
     if any(style == "letterhead" for style, _ in paragraphs):
         raise ValueError("flow_pages takes no letterhead.")
+    if any(style == "signature" and box.logo is not None for style, box in paragraphs):
+        raise ValueError("flow_pages takes no signature picture.")
     pages = _layout(_lines(list(paragraphs), PAGE_W - 2 * margin), margin)
     out, open_box = [], None
     for page_lines, footer in zip(pages, _footers(pages), strict=True):

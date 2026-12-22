@@ -30,6 +30,7 @@ from __future__ import annotations
 from django.db import IntegrityError, transaction
 
 from audit.services import record_event
+from core.policy import SYSTEM
 from core.scoping import system_access
 from ledger import accounts, services
 from ledger.models import EntryKind, LetterKind
@@ -72,8 +73,12 @@ def existing(letter) -> CollectionMailingCost | None:
         return CollectionMailingCost.objects.filter(letter=letter).first()
 
 
-def charge(letter, amount_cents: int, *, how: str, mailing_id=None, actor, request=None):
-    """Charge ``amount_cents`` for mailing ``letter`` to the case's account."""
+def charge(
+    letter, amount_cents: int, *, how: str, mailing_id=None, actor, request=None, sender=None
+):
+    """Charge ``amount_cents`` for mailing ``letter`` to the case's account.
+    ``sender``: who clicked Send, kept on the record when the portal (SYSTEM)
+    enters the cost once the service took the letter."""
     ok, citation = allowed()
     if not ok:
         raise MailingCostError(explanation())
@@ -88,7 +93,11 @@ def charge(letter, amount_cents: int, *, how: str, mailing_id=None, actor, reque
         lot = case.lot
     if case.state in ("closed",):
         raise MailingCostError("This case is closed.")
+    from comms import papermail
+
     account_id = accounts.case_account_id(case)
+    if papermail.case_costs_misplaced(case):  # the buyers never pay it
+        raise MailingCostError(papermail.CASE_ACCOUNT_CLOSED)
     try:
         with transaction.atomic():
             if existing(letter) is not None:
@@ -110,7 +119,7 @@ def charge(letter, amount_cents: int, *, how: str, mailing_id=None, actor, reque
                 amount_cents=amount_cents,
                 citation=citation[:200],
                 how=how,
-                recorded_by=actor,
+                recorded_by=sender or actor,
             )
     except services.LedgerError as exc:
         raise MailingCostError(str(exc)) from exc
@@ -118,7 +127,7 @@ def charge(letter, amount_cents: int, *, how: str, mailing_id=None, actor, reque
         raise MailingCostError("This notice's mailing cost is already on the account.") from exc
     record_event(
         "collections.mailing_cost_charged",
-        actor=actor,
+        actor=None if actor is SYSTEM else actor,
         request=request,
         target=row,
         metadata={

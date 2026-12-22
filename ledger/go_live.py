@@ -217,6 +217,13 @@ def before_first_charge(on: datetime.date | None = None) -> datetime.date | None
     return first
 
 
+def online_from() -> str:
+    """What paper and pages made before the portal takes any money add to "Pay
+    online": " from April 1, 2027"; "" from that day on (#457 SIR-536, #468 SIR-504)."""
+    first = before_first_charge()
+    return f" from {_day(first)}" if first else ""
+
+
 def period_before_first_charge(year: int, month: int) -> bool:
     """Is the month (year, month) before the month of the first charge?"""
     first = first_charge_on()
