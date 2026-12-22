@@ -732,6 +732,15 @@ FIELDS: dict[str, dict[str, str]] = {
         "model_name": K,
         "message": K,
     },
+    # D-BILL-READ: values read from a vendor's bill (names, a mailing address).
+    "operations.BillReading": {
+        "state": K,
+        "proposal": JSON_TEXT,
+        "fields_found": K,
+        "model_name": K,
+        "message": K,
+        "flags": K,
+    },
     "operations.InsuranceClaimEvent": {"action": K, "from_state": K, "to_state": K, "note": TEXT},
     "operations.SettlementOffer": {"note": TEXT},
     "operations.InsuranceMoney": {"kind": K, "reference": REF},

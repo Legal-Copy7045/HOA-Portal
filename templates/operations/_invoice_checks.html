@@ -2,6 +2,10 @@
 <section class="card" id="invoice-checks" data-testid="invoice-checks" aria-labelledby="invoice-checks-h">
   <h2 id="invoice-checks-h">Before you approve</h2>
   {% for w in check.warnings %}<p class="alert danger small" role="alert" data-testid="approval-warning">{% icon "alert" %}<span>{{ w }}{% if can_approve %} You can still approve it with a note saying why.{% endif %}</span></p>{% endfor %}
+  {% if bill_view %}<h3 class="small">What the portal read on the bill</h3>
+    <div data-testid="bill-panel">{% if bill_view.amount_differs %}<p class="small">{% icon "alert" %} The portal read {{ bill_view.bill.total_cents|cents }}, but {{ obj.amount_cents|cents }} was entered: check the bill.</p>{% endif %}
+    {% include "operations/_bill_says.html" with bill=bill_view.bill %}
+    {% for n in bill_view.notes %}<p class="small muted">{{ n }}</p>{% endfor %}</div>{% endif %}
   <h3 class="small">In the budget</h3>
   {% if check.budget.found %}
     <dl class="kv small" data-testid="budget-panel">
