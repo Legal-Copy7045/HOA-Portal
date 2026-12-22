@@ -19,6 +19,8 @@
     {% endfor %}
   </div>
   <p class="small muted">You'll finish on a secure payment page, then come back here. Card payments usually clear within a day, bank payments within a few business days.</p>
+  {% elif first_charge_words %}
+  <p data-testid="guest-first-charge">{{ first_charge_words }}</p>
   {% else %}
   <p data-testid="guest-nothing-due">Nothing is due on this home's account right now. Thank you!</p>
   {% endif %}

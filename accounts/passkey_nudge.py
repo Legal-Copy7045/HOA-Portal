@@ -6,6 +6,9 @@ code, a password; never right after a remembered-device sign-in, where a new
 passkey would wait 24 hours), the signed-in pages show one line with
 **Add a passkey** and **Not now**. "Not now" is remembered on this browser for a
 year (a cookie, ``COOKIE``), so it never nags; adding a passkey ends it too.
+It never shows on Sign-in and security (/accounts/2fa/, which has its own Add a
+passkey), and a login that already has a passkey reads that it may be on another
+device (owner 2026-12-22: "it's prompting me for a passkey, but I have a passkey set").
 
 Board and staff logins with only one passkey or app also see **Add a backup** (a
 second passkey, or an app) until they have two: an elevated login with one method
@@ -50,6 +53,23 @@ def on_login(request, user) -> None:
         session.pop(OFFER_KEY, None)
         return
     session[OFFER_KEY] = True
+
+
+def on_security_pages(request) -> bool:
+    """Sign-in and security and the pages opened from it (/accounts/2fa/... and the
+    phone-code pages, release stand-in SIR-1052)."""
+    from django.urls import reverse
+
+    path = getattr(request, "path", "") or ""
+    return path.startswith((reverse("mfa_index"), reverse("mfa_phone_setup")))
+
+
+def has_passkey(user) -> bool:
+    from allauth.mfa.models import Authenticator
+
+    if user is None or not getattr(user, "is_authenticated", False):
+        return False
+    return Authenticator.objects.filter(user=user, type=Authenticator.Type.WEBAUTHN).exists()
 
 
 def offered(request) -> bool:

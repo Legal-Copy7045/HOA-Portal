@@ -725,8 +725,9 @@ SERVICES: tuple[Service, ...] = (
         "twilio_verify",
         "Sign-in codes by phone (Twilio Verify)",
         "Texts or calls homeowners who chose it a one-time sign-in code, and checks the line "
-        "with Twilio Lookup first. The test asks Twilio for the Verify Service: nothing is "
-        "sent. Off the live portal every code goes to the test phone only.",
+        "with Twilio Lookup first. The test asks Twilio for the Verify Service and says which "
+        "line checks answer and which are off for the account: nothing is sent. Off the "
+        "live portal every code goes to the test phone only.",
         (
             Field(
                 "TWILIO_VERIFY_ACCOUNT_SID",

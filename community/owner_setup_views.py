@@ -435,6 +435,9 @@ def _pay_context(request) -> dict:
         "online": online_payments_enabled(request),
         "checks": checks_accepted(request),
         "grace": _grace_words(lot),
+        # G3 (owner 2026-12-21): the first automatic payment's date while the
+        # portal's first charge is still ahead.
+        "first_charge": _first_charge_words(autopay=can_autopay),
     }
 
 
@@ -454,6 +457,16 @@ def _grace_words(lot) -> str:
     from ledger import go_live
 
     return go_live.owner_line(lot.pk)
+
+
+def _first_charge_words(*, autopay: bool = True) -> str:
+    from ledger import go_live
+
+    if go_live.before_first_charge() is None:
+        return ""
+    if not autopay:  # no automatic payments offered here (release stand-in SIR-508)
+        return go_live.nothing_due_words()
+    return f"{go_live.autopay_words()} Pay earlier months the way you do today."
 
 
 def _act_pay(request, action):

@@ -69,7 +69,9 @@ _SPECS = [
     # D164: which second factor too (totp, webauthn, recovery_codes,
     # phone_sms, phone_call), never a number.
     _spec("auth.login", "Signed in", "method", "factor", "remembered_device"),
-    _spec("phone_signin.code_sent", "Sign-in code sent by phone", "channel", "purpose"),
+    _spec(
+        "phone_signin.code_sent", "Sign-in code sent by phone", "channel", "purpose", "checks_off"
+    ),
     _spec("phone_signin.code_failed", "Wrong sign-in code by phone", "purpose"),
     _spec("phone_signin.refused", "Sign-in code by phone refused", "reason", "purpose"),
     _spec("phone_signin.number_set", "Phone for sign-in codes set", "replaced", "wait_hours"),
@@ -3072,6 +3074,15 @@ _SPECS = [
         "code",
     ),
     _spec(
+        "payments.autopay_not_sent",
+        "Automatic payment closed without being sent",
+        "lot_id",
+        "account_id",
+        "checkout_id",
+        "period",
+        "amount_cents",
+    ),
+    _spec(
         "payments.autopay_held",
         "Automatic payment held back: more than the board approved",
         "lot_id",
@@ -3762,6 +3773,37 @@ _SPECS = [
     # The test phone on Testers (b085): the setting's name only, never the number.
     _spec("testers.test_phone_set", "A test system's test phone saved on Testers", "setting"),
     _spec("testers.test_phone_cleared", "A test system's test phone removed on Testers", "setting"),
+    # Go-live early sign-up (D-GOLIVE-SIGNUP): settings and counts only.
+    _spec(
+        "comms.signups_changed",
+        "Owner sign-ups opened or closed during the pre-launch message hold",
+        "setting",
+        "on",
+        "delayed_id",
+    ),
+    _spec(
+        "payments.autopay_pause_changed",
+        "Every automatic payment paused or resumed",
+        "setting",
+        "on",
+        "delayed_id",
+    ),
+    _spec(
+        "ledger.opening_import_sent",
+        "Opening balances sent for a second board member",
+        "delayed_id",
+        "homes",
+        "owed_cents",
+        "prepaid_cents",
+    ),
+    _spec(
+        "ledger.opening_import_posted",
+        "Opening balances posted",
+        "delayed_id",
+        "homes",
+        "owed_cents",
+        "prepaid_cents",
+    ),
     # D173: the pre-launch message hold switched off (mail opened) or back on;
     # the setting's name, its new state and how many were held (a count).
     _spec(

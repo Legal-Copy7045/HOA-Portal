@@ -277,6 +277,18 @@ def my_account(request):
     return render_my_account(request)
 
 
+def _autopay_paused_words() -> str:
+    from payments import autopay_pause
+
+    return autopay_pause.OWNER_LINE
+
+
+def _autopay_all_paused() -> bool:
+    from payments import autopay_pause
+
+    return autopay_pause.paused()
+
+
 def render_my_account(request, *, lot_id=None, option="", **state):
     """My account. Make a Payment (owner, 2026-11-29) opens the option named
     by ``?option=`` and ``?home=``, or, after a posted payment form,
@@ -357,8 +369,19 @@ def render_my_account(request, *, lot_id=None, option="", **state):
         a["autopay"] = autopay_for_payer(request.user, lot) if online else None
         # The go-live grace period's line (owner, 2026-12-01).
         a["grace"] = go_live.owner_line(lot.pk)
+        # G3 (owner 2026-12-21): before the portal's first charge, nothing is
+        # due here; owners keep paying as they do today.
+        a["first_charge"] = go_live.nothing_due_words()
         # The one-line status, for everyone who sees the account (2026-11-29).
         a["autopay_line"] = autopay_status_line(lot.pk) if online else None
+        # G6: the board paused every automatic payment.
+        a["autopay_paused"] = (
+            bool(a["autopay_line"])
+            # only homes whose autopay is on (SIR-505, SIR-604)
+            and a["autopay_line"]["chip"]
+            not in ("Autopay: Off", "Autopay: Paused", "Autopay: Being set up")
+            and _autopay_all_paused()
+        )
         # Which upcoming charges autopay pays (B082): the dues, and special
         # assessment installments only when the payer included them in the
         # monthly payment (owner 2026-12-10); never a payment plan installment.
@@ -367,7 +390,11 @@ def render_my_account(request, *, lot_id=None, option="", **state):
         autopay_mark_upcoming(lot.pk, a["upcoming"], on=a["autopay_paying"])
         # How to pay an installment autopay does not pay (owner 2026-12-10):
         # Pay now, or include special assessments in monthly auto-pay.
-        a["pay_now_url"] = hub.option_url(lot.pk, hub.PAY) if a["can_pay_online"] else ""
+        a["pay_now_url"] = (
+            hub.option_url(lot.pk, hub.PAY)
+            if a["can_pay_online"] and not a["first_charge"]  # SIR-603: nothing taken yet
+            else ""
+        )
         a["include_url"] = (
             hub.option_url(lot.pk, hub.MONTHLY, include=1)
             if a["can_pay_online"]
@@ -394,7 +421,11 @@ def render_my_account(request, *, lot_id=None, option="", **state):
         # with Pay (the rest prefilled) and Include in monthly payment.
         a["autopay_short"] = (
             _autopay_short(lot.pk, autopay_shortfall(lot.pk), a)
-            if a["can_pay_online"] and a["autopay_line"] and a["autopay_line"]["tone"] == "success"
+            if a["can_pay_online"]
+            and a["autopay_line"]
+            and a["autopay_line"]["tone"] == "success"
+            # Nothing is paid here before the first portal charge (G3; #426 SIR-701).
+            and not a["first_charge"]
             else None
         )
         if a["autopay_line"] and a["autopay_line"]["fix"] and a["autopay"]:
@@ -445,6 +476,7 @@ def render_my_account(request, *, lot_id=None, option="", **state):
             "remit_lines": [line for line in profile.remit_to.splitlines() if line.strip()],
             # Owner, 2026-12-01: check instructions only while checks are accepted.
             "checks_ok": checks_accepted(request),
+            "autopay_paused_words": _autopay_paused_words(),
             # D-FEES (owner 2026-12-17): the check fee, before the owner pays by check.
             "check_fee_words": check_fee_words(),
             "autopay_on": online and autopay_enabled(request),
@@ -643,7 +675,16 @@ def ledger_home(request):
     # yet posted is chosen, starting from next month.
     month_options = services.assessment_months(today)
     default_period = f"{next_month:%Y-%m}"
-    open_months = [m["value"] for m in month_options if not m["posted"]]
+    from ledger import go_live
+
+    # Months before the portal's first charge are never posted (G3): never
+    # the default (release stand-in SIR-506; posting one is refused anyway).
+    open_months = [
+        m["value"]
+        for m in month_options
+        if not m["posted"]
+        and not go_live.period_before_first_charge(*map(int, m["value"].split("-")))
+    ]
     if default_period not in open_months:
         later = [v for v in open_months if v > default_period]
         default_period = later[0] if later else (open_months[-1] if open_months else "")

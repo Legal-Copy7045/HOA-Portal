@@ -564,3 +564,21 @@ def test_a_blank_start_seats_the_kept_sysadmin_as_a_real_first_board_member(sett
     assert seat.seat_type == SeatType.OWNER_ELECTED and "Demo" not in seat.citation
     with system_access("t"):
         assert BoardSeat.objects.active().filter(person__user=admin).count() == 1
+
+
+def test_the_passkey_question_never_shows_on_sign_in_and_security():
+    # Owner 2026-12-22: the page has its own Add a passkey and lists the passkeys.
+    board = make_member(board=True, lots=[LotFactory()])
+    page = _signed_in(board).get(reverse("mfa_index")).content.decode()
+    assert 'data-testid="passkey-ask"' not in page
+    assert 'data-testid="backup-ask"' not in page
+
+
+def test_a_login_with_a_passkey_is_told_it_may_be_on_another_device():
+    # Owner 2026-12-22: "it's prompting me for a passkey, but I have a passkey set".
+    owner = make_member(lots=[LotFactory()])
+    Authenticator.objects.create(user=owner, type=Authenticator.Type.WEBAUTHN, data={})
+    page = _signed_in(owner).get(reverse("my_profile")).content.decode()
+    assert 'data-testid="passkey-ask-other-device"' in page
+    assert "You have a passkey, but didn't use it this time." in page
+    assert "Sign in faster on this device next time?" not in page

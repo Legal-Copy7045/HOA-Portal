@@ -13,7 +13,7 @@ is described in `docs/claude/development.md` (Release notes).
 
 ## 0.156.0 — 2026-12-22
 
-A maintenance release: the automatic checks before each release take about half as long, with every test still run in full every week. Nothing changes on the portal's pages.
+A maintenance release: the automatic checks before each release take less time, with every test still run in full every week. Nothing changes on the portal's pages.
 
 ### Maintenance
 
@@ -21,6 +21,30 @@ A maintenance release: the automatic checks before each release take about half 
 - A release's correction, after a full run on the same release, reruns the earlier failures, the tests it affects and the guards; a change to anything shared, or any doubt, runs every test.
 - A pull request that is not a release checks a sample of pages for menu mode, lot-number wording and the waiting strip, always with the pages of the areas it changes and any that failed last time; releases and the weekly run check every page.
 - The tests that rebuild the whole demo community run on a pull request only when demo code changes, and always in the weekly run.
+
+## 0.155.0 — 2026-12-22
+
+Owners can sign up and set up their payments before the portal takes any money: the board can open sign-ups while other mail is still held, nothing is due or charged before the first portal charge day, opening balances can be loaded, and every automatic payment can be paused at once.
+
+### Added
+
+- The Pre-launch message hold page has Open sign-ups: one board member asks with a fresh check and a different board member agrees; sign-in codes, invitations, account set-up messages, recovery links and phone codes then reach owners while statements, notices and announcements stay held.
+- With sign-ups open, home sign-up letters go out through the print-and-mail service; no other letter passes the hold.
+- A board member or a sysadmin can close sign-ups at once; holding mail again closes them too, and the board is emailed when sign-ups open or close.
+- A new cited rule sets the first portal charge day; before it no monthly charge is posted for an earlier month, automatic payments charge nothing and no payment of any kind is taken.
+- Owners read that nothing is due yet, with the date of their first payment through the portal, on My account, on the dashboard and on the setup wizard's payment step.
+- Finance has Opening balances: a spreadsheet file is checked in a dry run, sent by one board member with a citation and posted by a different board member as charges and credits dated the as-of day; a home is never loaded twice and neither board member posts their own home.
+- Online payments has Pause all automatic payments: one board member pauses with a reason and a fresh check, a different board member resumes, and owners on automatic payments see a line on My account.
+
+### Fixed
+
+- Sign-in and security, and the pages opened from it, use the normal page width; they stay narrow only as first-time setup steps.
+- The question about adding a passkey on this device no longer shows on Sign-in and security, and a login that already has a passkey is told it may be on another device.
+- The month's comparison with the print-and-mail service's bill now counts board letters mailed through the service, so their postage is never entered twice.
+
+### Security
+
+- Sign-in codes by phone work while the phone company service has not yet approved the SIM swap and reassigned number checks for the account: those two checks are skipped, named in the audit log and on Keys and connections, and used by themselves once approved; internet phone numbers are always refused.
 
 ## 0.154.0 — 2026-12-22
 

@@ -1,7 +1,7 @@
 {# Local override of allauth's "Add Security Key" page (UX review #2): plain words, #}
 {# labels above fields, and the setup step bar while the account is being set up. #}
 {# allauth's script finds the button, checkbox and hidden credential by their ids. #}
-{% extends "allauth/layouts/base.html" %}
+{% extends "allauth/layouts/manage.html" %}
 {% load portal %}
 {% block head_title %}Add a passkey{% endblock head_title %}
 {% block content %}

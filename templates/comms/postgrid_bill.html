@@ -7,7 +7,7 @@
 
   <section class="card" data-testid="postgrid-bill-form"><h2>Enter a month's bill</h2>
     <form method="get" class="inline-form"><div><label for="pgm">Month</label><input id="pgm" type="month" name="month" value="{{ month|date:'Y-m' }}" max="{{ this_month }}"></div><button type="submit" class="secondary">Show the estimates</button></form>
-    <p>Estimates for {{ month|date:"F Y" }}: <strong data-testid="postgrid-estimate">{{ estimate_cents|cents }}</strong> (live mailings sent through PostGrid that month).</p>
+    <p>Estimates for {{ month|date:"F Y" }}: <strong data-testid="postgrid-estimate">{{ estimate_cents|cents }}</strong> (live mailings and board letters sent through PostGrid that month).</p>
     <form method="post" enctype="multipart/form-data" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="record"><input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
       <div class="field"><label for="pgb">PostGrid's bill total for {{ month|date:"F Y" }}</label><input id="pgb" name="bill" inputmode="decimal" placeholder="41.25" required></div>
       <div class="field"><label for="pgf">PostGrid's bill (PDF or CSV, optional)</label><input id="pgf" type="file" name="bill_file" accept=".pdf,.csv"></div>
