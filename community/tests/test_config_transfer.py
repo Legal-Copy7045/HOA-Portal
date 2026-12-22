@@ -140,6 +140,19 @@ def _exported(user, *, include_keys=True):
 # --- What is in the file -----------------------------------------------------------------
 
 
+def test_a_policy_that_is_now_the_standard_wording_does_not_stop_an_import(officer, monkeypatch):
+    out = _exported(officer)
+    body = next(
+        e["body"] for e in out["expected"]["help_texts"] if e["topic"] == privacy_policy.TOPIC
+    )
+    monkeypatch.setattr(privacy_policy, "STANDARD", body)
+    ct.import_file(
+        actor=officer, raw=out["text"].encode(), passphrase=PASSPHRASE, request=_req(officer)
+    )
+    credentials.forget()
+    assert privacy_policy.version() == "0" and privacy_policy.body() == body
+
+
 def test_round_trip_into_a_blank_install_gives_the_same_configuration(officer):
     out = _exported(officer)
     assert ct.is_blank(), ct.blank_problems()

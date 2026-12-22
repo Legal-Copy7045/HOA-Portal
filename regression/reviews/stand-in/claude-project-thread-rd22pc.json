@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-rd22pc",
- "reviewed_commit": "e136b16ee7fda2f1c78d15a2e64fdb610688bdc0",
- "reviewed_at": "2026-12-22 14:22 UTC",
+ "reviewed_commit": "3a5a1ead74d702f069e7bb28802d938a3379302d",
+ "reviewed_at": "2026-12-22 14:35 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -130,6 +130,204 @@
    "line": 165,
    "outcome": "fixed",
    "note": "The manual quotes the real label"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "Public privacy policy leaves out bank connections other than the first SimpleFIN one",
+   "file": "community/privacy_policy.py",
+   "line": 142,
+   "outcome": "fixed",
+   "note": "Any configured connection with the feature on"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "Standard policy promises two board members agree before documents are removed, which is not so at Medium or Low security",
+   "file": "community/privacy_policy_standard.txt",
+   "line": 43,
+   "outcome": "fixed",
+   "note": "Says the board is told and can stop it"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "Policy says no advertising cookies and no sharing for advertising even while Microsoft Clarity is on",
+   "file": "community/privacy_policy_standard.txt",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "Clarity told to store nothing for ads; wording limited to our own cookies"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "info",
+   "title": "'Last updated' will show the standard wording's date over a board's own older wording",
+   "file": "community/privacy_policy.py",
+   "line": 59,
+   "outcome": "fixed",
+   "note": "Shows the shown wording's own date"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "medium",
+   "title": "The policy promises a download of what the portal holds, but Download my data gives only a small part",
+   "file": "community/privacy_policy_standard.txt",
+   "line": 7,
+   "outcome": "fixed",
+   "note": "Says main details, here, on My profile and in the manual"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "medium",
+   "title": "'Never share it for advertising' and 'no advertising cookies' are not safe to say while Clarity is on",
+   "file": "community/privacy_policy_standard.txt",
+   "line": 4,
+   "outcome": "fixed",
+   "note": "As SIR-512"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "medium",
+   "title": "The outside-services list leaves out the file store and off-site backup companies",
+   "file": "community/privacy_policy.py",
+   "line": 99,
+   "outcome": "fixed",
+   "note": "File storage and Backups rows added"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "medium",
+   "title": "'Text messages ... if you turned texts on' is untrue: alerts also go to numbers that never signed up",
+   "file": "community/privacy_policy.py",
+   "line": 127,
+   "outcome": "fixed",
+   "note": "Row and terms name the safety text"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "medium",
+   "title": "'Nothing is removed until two board members agree' is false at the Medium and Low security levels",
+   "file": "community/privacy_policy_standard.txt",
+   "line": 43,
+   "outcome": "fixed",
+   "note": "As SIR-511"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "The Cookies section lists only three uses; there is also a 'Not now' cookie kept for a year",
+   "file": "community/privacy_policy_standard.txt",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "Not now cookie named"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "low",
+   "title": "The Gemini entry understates what is sent and says a person checks everything it reads",
+   "file": "community/privacy_policy.py",
+   "line": 144,
+   "outcome": "fixed",
+   "note": "Says what is sent and that people check what matters most"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "Bank records row misses other bank connections and shows a connection that is switched off",
+   "file": "community/privacy_policy.py",
+   "line": 142,
+   "outcome": "fixed",
+   "note": "As SIR-510"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "Notifications and sign-in codes are listed by half of their on/off test",
+   "file": "community/privacy_policy.py",
+   "line": 132,
+   "outcome": "fixed",
+   "note": "Uses each service's full on/off test"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "low",
+   "title": "Online payments: what the payment company gets, and what we keep, are misstated",
+   "file": "community/privacy_policy.py",
+   "line": 121,
+   "outcome": "fixed",
+   "note": "Both sentences corrected"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "low",
+   "title": "'Who can see it' leaves out neighbors asked about a project and the public Verify page",
+   "file": "community/privacy_policy_standard.txt",
+   "line": 29,
+   "outcome": "fixed",
+   "note": "Both added"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "low",
+   "title": "A keeping period set to 0 reads wrongly",
+   "file": "community/privacy_policy.py",
+   "line": 197,
+   "outcome": "fixed",
+   "note": "Not kept; body points to the list"
+  },
+  {
+   "id": "SIR-526",
+   "severity": "low",
+   "title": "Clearing after someone leaves does not clear every directory choice or the photo",
+   "file": "community/privacy_policy.py",
+   "line": 181,
+   "outcome": "fixed",
+   "note": "Photo and every listing choice cleared"
+  },
+  {
+   "id": "SIR-527",
+   "severity": "low",
+   "title": "'Last updated' changes when the standard text is revised, though the board's own wording did not",
+   "file": "community/privacy_policy.py",
+   "line": 59,
+   "outcome": "fixed",
+   "note": "As SIR-513"
+  },
+  {
+   "id": "SIR-528",
+   "severity": "low",
+   "title": "Two board members editing the policy: the second silently replaces the first",
+   "file": "community/privacy_policy.py",
+   "line": 75,
+   "outcome": "fixed",
+   "note": "Version sent, lock, refused with words kept"
+  },
+  {
+   "id": "SIR-529",
+   "severity": "low",
+   "title": "Exporting the configuration drops the board's privacy policy without saying so",
+   "file": "community/privacy_policy.py",
+   "line": 90,
+   "outcome": "fixed",
+   "note": "Exported and imported"
+  },
+  {
+   "id": "SIR-530",
+   "severity": "low",
+   "title": "The Privacy policy link on the sign-in setup pages can't be opened",
+   "file": "templates/base.html",
+   "line": 106,
+   "outcome": "fixed",
+   "note": "Public pages open during setup"
+  },
+  {
+   "id": "SIR-531",
+   "severity": "info",
+   "title": "'Your choices' does not fit former owners, whom the policy also covers",
+   "file": "community/privacy_policy_standard.txt",
+   "line": 50,
+   "outcome": "fixed",
+   "note": "Tells former owners to ask the board"
   }
  ]
 }

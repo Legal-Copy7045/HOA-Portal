@@ -98,10 +98,11 @@ def _review(aw, account_id):
         account_id=account_id,
         total_cents=100,
         schedule="",
+        created_at=timezone.now(),
     )
 
 
-def test_an_automatic_payment_the_board_did_not_approve(aw, monkeypatch):
+def test_an_automatic_payment_the_board_did_not_approve(client, aw, monkeypatch):
     from payments import autopay_review
 
     _choose(aw["owner"], sms_payments=True)
@@ -119,13 +120,17 @@ def _sell(lot):
     return buyer
 
 
-def test_the_buyers_hear_nothing_about_the_sellers_payment(aw, monkeypatch):
+def test_the_buyers_hear_nothing_about_the_sellers_payment(
+    client, aw, monkeypatch, django_capture_on_commit_callbacks
+):
     """SIR-002: after a sale, a payment on the seller's account is the payer's
     alone, by text and by email."""
     from payments import autopay_review
 
     monkeypatch.setattr(autopay_review, "what_text", lambda *a, **k: "July")
+    _enrol(client, aw)
     old = _account(aw["lot"]).pk
+    waiting = _review(aw, old)  # held for the board before the sale
     buyer = _sell(aw["lot"])
     lot_id, seller = aw["lot"].pk, aw["owner"]
     assert autopay.payer_emails(lot_id, seller, account_id=old) == {seller.email}
@@ -134,6 +139,7 @@ def test_the_buyers_hear_nothing_about_the_sellers_payment(aw, monkeypatch):
     autopay._text_payers(lot_id, seller.pk, "attempt:1:failed", account_id=old)
     assert _abouts() == [("autopay_failed", seller.pk)]
     mail.outbox.clear()
-    autopay_review._email(_review(aw, old), declined_reason="Check the amount")
-    assert buyer.email not in [a for m in mail.outbox for a in m.recipients()]
-    assert buyer.pk not in [user_id for _about, user_id in _abouts()]
+    with django_capture_on_commit_callbacks(execute=True):
+        autopay_review._email(waiting, declined_reason="Check the amount")
+    assert [a for m in mail.outbox for a in m.recipients()] == [seller.email]
+    assert set(_abouts()) == {("autopay_failed", seller.pk), ("autopay_not_made", seller.pk)}

@@ -39,6 +39,8 @@ from core.scoping import internal, system_access
 from core.site_name import short_name
 from payments.models import (
     AutopayAttempt,
+    AutopayEvent,
+    AutopayEventKind,
     AutopayReview,
     AutopayReviewDecision,
     AutopaySchedule,
@@ -300,9 +302,26 @@ def close_waiting(account, *, code: str) -> int:
     return count
 
 
+@internal("the review's own payer")
+def _payer(review: AutopayReview):
+    """Who set up the automatic payment the review was made for: still the one
+    to tell after a sale has since cancelled it."""
+    event = (
+        AutopayEvent.objects.filter(
+            account_id=review.account_id,
+            kind__in=(AutopayEventKind.ENROLLED, AutopayEventKind.REPLACED),
+            created_at__lte=review.created_at,
+        )
+        .select_related("user")
+        .order_by("-created_at", "-id")
+        .first()
+    )
+    return event.user if event else None
+
+
 def _email(review: AutopayReview, *, declined_reason: str = "") -> None:
     from comms.notify import send_now
-    from payments.autopay import _text_payers, payer_emails, state
+    from payments.autopay import _text_payers, payer_emails
 
     lot = review.lot
     amount = format_cents(review.total_cents)
@@ -334,16 +353,16 @@ def _email(review: AutopayReview, *, declined_reason: str = "") -> None:
         "",
         f"-- \n{settings.SITE_NAME}",
     ]
-    method = state(review.account_id).method
+    payer = _payer(review)
     _text_payers(
         review.lot_id,
-        method.user_id if method else None,
+        payer.pk if payer else None,
         f"review:{review.pk}",
         "autopay_not_made",
         account_id=review.account_id,
     )
     send_now(
-        payer_emails(review.lot_id, account_id=review.account_id),
+        payer_emails(review.lot_id, payer, account_id=review.account_id),
         subject=subject,
         body="\n".join(lines),
     )

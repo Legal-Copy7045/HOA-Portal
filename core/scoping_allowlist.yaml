@@ -2106,6 +2106,7 @@
   "state": {uses: 1, reason: "autopay state"}
   "status_line": {uses: 1, reason: "autopay status line"}
 "payments/autopay_review.py":
+  "_payer": {uses: 1, reason: "the login that set up the automatic payment a review was made for, only to tell them it was not made"}
   "approve": {uses: 1, reason: "autopay review decide"}
   "approved_uncharged": {uses: 1, reason: "autopay review approved"}
   "board_items": {uses: 1, reason: "autopay review board"}

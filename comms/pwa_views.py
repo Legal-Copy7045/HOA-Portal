@@ -223,15 +223,15 @@ def sms_verify(request):
         number = sms.confirm(user=request.user, code=request.POST.get("code", ""), request=request)
     except sms.SmsError as exc:
         return _to_texts(request, "danger", str(exc))
-    from community.services import sms_settings
+    from community.services import text_choices
 
-    urgent = sms_settings(request.user)[1]
-    return _to_texts(
-        request,
-        "success",
-        f"{'Urgent texts' if urgent else 'The texts you turned on'} will go to your number "
-        f"{sms.masked(number)}.",
-    )
+    chosen = text_choices(request.user) or {}
+    if not any(chosen.values()):
+        words = f"Your number {sms.masked(number)} is confirmed. Choose which texts you get."
+    else:
+        what = "Urgent texts" if chosen.get("urgent") else "The texts you turned on"
+        words = f"{what} will go to your number {sms.masked(number)}."
+    return _to_texts(request, "success", words)
 
 
 @login_required
@@ -247,7 +247,7 @@ def sms_stop(request):
     except sms.SmsError as exc:
         messages.error(request, str(exc))
         return redirect(reverse("my_profile") + "#texts")
-    messages.success(request, "Urgent texts are off. We removed your cell number.")
+    messages.success(request, "All texts are off. We removed your cell number.")
     return redirect("my_profile")
 
 

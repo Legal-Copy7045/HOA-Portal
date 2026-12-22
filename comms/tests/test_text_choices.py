@@ -166,6 +166,14 @@ def test_a_changed_number_is_audited_as_that(client, w, fake, sms_on):
     assert AuditEvent.objects.filter(action="sms.opted_in").count() == 1  # the first number
 
 
+def test_a_changed_number_with_every_switch_off_says_to_choose(client, w, fake, sms_on):
+    _choose(w["owner"], NUMBER, fake)
+    client.force_login(w["owner"])
+    sms.start_verification(user=w["owner"], number=OTHER)
+    page = client.post(reverse("sms_verify"), {"code": fake.code_for("+12155550188")}, follow=True)
+    assert "is confirmed. Choose which texts you get." in page.content.decode()
+
+
 def test_asking_for_urgent_texts_turns_them_on_for_a_number_on_file(w, fake, sms_on):
     """SIR-001: the owner setup button says Turn on urgent texts."""
     _choose(w["owner"], NUMBER, fake, dues=True)

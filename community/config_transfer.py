@@ -913,6 +913,7 @@ _SERVICE_ERRORS: tuple = ()
 
 def _service_errors() -> tuple:
     from community.help import HelpError
+    from community.privacy_policy import PolicyError
     from community.services import CommunityError
     from community.welcome_letter import WelcomeLetterError
     from core.credentials import CredentialError
@@ -924,6 +925,7 @@ def _service_errors() -> tuple:
         BooksConfigError,
         CommunityError,
         HelpError,
+        PolicyError,
         WelcomeLetterError,
         LedgerError,
         SecurityLevelError,
@@ -1124,6 +1126,8 @@ def _apply(payload: dict, *, actor, request) -> ImportResult:
         welcome_letter.save(**payload["welcome_letter"], actor=actor, request=request)
     for entry in payload["help_texts"]:
         if entry["topic"] == privacy_policy.TOPIC:
+            if entry["body"].strip() == privacy_policy.STANDARD.strip():
+                continue  # what a new portal shows already
             privacy_policy.save(entry["body"], actor=actor, request=request)
         else:
             helpdocs.save_text(entry["topic"], entry["body"], actor=actor, request=request)

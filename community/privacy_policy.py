@@ -164,8 +164,8 @@ def services() -> list[tuple[str, str]]:
         (
             sms.available() and sms.can_send(),
             "Text messages",
-            "Your cell number and the text: the texts you turned on, and a safety text if a phone "
-            "number on your record is changed.",
+            "Your cell number and the text: the texts you turned on, and a safety text if your "
+            "phone, email, sign-in or automatic payment details are changed.",
         ),
         (phone_codes, "Sign-in codes by phone", "Your cell number, if you chose this."),
         (
@@ -226,7 +226,8 @@ def periods() -> list[tuple[str, str]]:
     rows = [
         (
             "Contact details after you leave",
-            f"Phone, mailing address, photo and directory choices are cleared after {after:,} days."
+            f"Phone, mailing address, photo and directory choices are cleared after {after:,} "
+            "days. Your name, sign-in email and sign-in phone stay with your login."
             if after
             else "Kept with the association's records.",
         ),
