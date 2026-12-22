@@ -38,7 +38,7 @@
   </section>
   {% endif %}
   {% if person %}
-  <div class="profile-grid{% if forms.directory.hide_details or forms.resident_directory %} grid-tall{% endif %}">
+  <div class="profile-grid{% if show_notices and form.hide_details or show_notices and forms.resident_directory %} grid-tall{% endif %}">
     {# 1. About me: name, home, role, sign-in email; one action: Change my name (one's own; the board approves) #}
     <section class="card" id="about" data-testid="about-me">
       <h2>About me</h2>
@@ -55,10 +55,11 @@
       </div>
     </section>
 
-    {# 2. How we reach you: the one delivery choice, what is on file, and Edit contact details (the page's primary button) #}
+    {% if show_notices %}
+    {# 2. How we reach you: the one delivery choice for notices, statements and letters #}
     <section class="card reach tall" id="reach">
       <h2>How we reach you</h2>
-        {% if show_notices %}<div class="reach-section" id="notices" data-testid="delivery-choice">
+        <div class="reach-section" id="notices" data-testid="delivery-choice">
           <h3>Notices, statements and letters</h3>
           {% if is_owner or has_account %}
             {% with form=forms.notices %}
@@ -97,85 +98,9 @@
           {% else %}
             <p class="small muted">Official notices go to the owners on the deed.</p>
           {% endif %}
-        </div>{% endif %}
-      {% if bouncing %}<div class="alert warning" role="status" data-testid="bounce-warning">{% icon "alert" %}<span>Our email to {% for b in bouncing %}{{ b.address }}{% if not forloop.last %} and {% endif %}{% endfor %} came back as undeliverable (since {{ bouncing.0.since|short_date }}). Check the address with your email provider, add another email in Edit contact details, or ask the board to change your sign-in email. The board has been told.</span></div>{% endif %}
-      {% if address_check or old_methods %}<div class="alert warning" role="status">{% icon "alert" %}<span>Please check your mailing address in Edit contact details, so letters reach you.</span></div>{% endif %}
-      <ul class="facts-list" data-testid="reach-summary">
-        <li><span class="wrap-anywhere">{{ user.email }}</span><span class="small muted">{% if is_owner and consent %}Notices · {% endif %}sign-in</span></li>
-        {% for m in emails %}<li><span class="wrap-anywhere">{{ m.value }}</span><span class="small muted">{% if is_owner and consent and m.notices %}Notices{% else %}{{ m.label|default:"Email" }}{% endif %}</span></li>{% endfor %}
-        {% for m in phones %}<li><span>{{ m.value|phone }}</span><span class="small muted">{{ m.get_phone_type_display|default:"Phone" }}</span></li>{% empty %}<li><span class="muted">No phone yet</span><span class="small muted">Phone</span></li>{% endfor %}
-        <li><span>{% if post_address %}{{ post_address|linebreaksbr }}{% else %}Not set{% endif %}</span><span class="small muted">Mail goes to</span></li>
-      </ul>
-      <details class="edit-contact" id="contact-details"{% if bouncing or address_check or old_methods or forms.email_add.is_bound or forms.phone_add.is_bound or forms.mailing.is_bound or texts_open %} open{% endif %}>
-        <summary class="btn" data-testid="edit-contact">{% icon "pencil" %} Edit contact details</summary>
-        <p class="small muted">Add or remove emails and phones, choose which email gets notices, and set where mail goes. Adding a phone never signs you up for texts.</p>
-        {# 2. Email (folded: the summary says what is on file) #}
-        <div class="reach-section" id="email">
-          <h3>Email</h3>
-          <div class="field"><span class="field-label">Sign-in email</span><div>{{ user.email }}</div><div class="help">You sign in with this. To change your sign-in email, ask the board.</div></div>
-          {% if emails %}<ul class="list">{% for m in emails %}<li><div class="grow"><div class="title">{{ m.value }}</div>{% if m.label %}<div class="small muted">{{ m.label }}</div>{% endif %}
-              {% if is_owner %}{% if consent %}<form method="post" action="{% url 'contact_method_notices' m.pk %}" class="inline-form">{% csrf_token %}<label class="small"><input type="checkbox" name="notices"{% if m.notices %} checked{% endif %}> Also send official notices here</label><button type="submit" class="secondary small">Save</button></form>
-              {% else %}<div class="small muted">Official notices come by mail. Choose email above to send them here too.</div>{% endif %}{% endif %}</div>
-            <form method="post" action="{% url 'contact_method_remove' m.pk %}">{% csrf_token %}<button type="submit" class="danger small">Remove</button></form></li>{% endfor %}</ul>{% endif %}
-          {% with form=forms.email_add %}
-          <details class="panel"{% if form.is_bound %} open{% endif %}><summary>Add another email</summary><div class="panel-body">
-            {% include "partials/form_errors.html" %}
-            {% if form.non_field_errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ form.non_field_errors|first }}</span></div>{% endif %}
-            <form method="post" action="{% url 'my_profile' %}#email">{% csrf_token %}<input type="hidden" name="section" value="email_add">
-              <div class="field{% if form.email.errors %} has-error{% endif %}"><label for="{{ form.email.auto_id }}">{{ form.email.label }}</label>{{ form.email }}{{ form.email.errors }}</div>
-              <div class="field{% if form.label.errors %} has-error{% endif %}"><label for="{{ form.label.auto_id }}">{{ form.label.label }}</label>{{ form.label }}{{ form.label.errors }}</div>
-              {% if is_owner and consent %}<label class="choice" for="{{ form.notices.auto_id }}">{{ form.notices }} {{ form.notices.label }}</label>{% endif %}
-              <div class="form-actions"><button type="submit">Add email</button></div>
-            </form></div></details>
-          {% endwith %}
         </div>
-        {# 3. Phone (and opt-in text alerts), folded #}
-        <div class="reach-section" id="phone">
-          <h3>Phone</h3>
-          {% if phones %}<ul class="list">{% for m in phones %}<li><div class="grow"><div class="title">{{ m.value|phone }}</div><div class="small muted">{{ m.get_phone_type_display|default:"Phone" }}{% if m.label %} · {{ m.label }}{% endif %}</div></div>
-            <form method="post" action="{% url 'contact_method_remove' m.pk %}">{% csrf_token %}<button type="submit" class="danger small">Remove</button></form></li>{% endfor %}</ul>
-          {% else %}<p class="small muted">No phone numbers yet.</p>{% endif %}
-          {% with form=forms.phone_add %}
-          <details class="panel"{% if form.is_bound %} open{% endif %}><summary>Add a phone</summary><div class="panel-body">
-            {% include "partials/form_errors.html" %}
-            {% if form.non_field_errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ form.non_field_errors|first }}</span></div>{% endif %}
-            <form method="post" action="{% url 'my_profile' %}#phone">{% csrf_token %}<input type="hidden" name="section" value="phone_add">
-              <div class="field{% if form.phone_type.errors %} has-error{% endif %}"><label for="{{ form.phone_type.auto_id }}">{{ form.phone_type.label }}</label>{{ form.phone_type }}{{ form.phone_type.errors }}</div>
-              <div class="field{% if form.number.errors %} has-error{% endif %}"><label for="{{ form.number.auto_id }}">{{ form.number.label }}</label>{{ form.number }}{{ form.number.errors }}</div>
-              <div class="field{% if form.label.errors %} has-error{% endif %}"><label for="{{ form.label.auto_id }}">{{ form.label.label }}</label>{{ form.label }}{{ form.label.errors }}</div>
-              <p class="small muted">Adding a phone never signs you up for text messages.</p>
-              <div class="form-actions"><button type="submit">Add phone</button></div>
-            </form></div></details>
-          {% endwith %}
-          {% text_alerts_panel %}
-        </div>
-        {# 4. Mailing address for post, folded (open when it needs checking) #}
-        <div class="reach-section" id="mailing">
-          <h3>Mailing address</h3>
-          <p class="small muted">Where paper notices and letters go{% if consent %} (if any are ever sent by mail){% endif %}.</p>
-          {% if post_address %}<p class="small">Post goes to: <strong>{{ post_address|linebreaksbr }}</strong></p>{% endif %}
-          {% if address_check %}<div class="alert warning">{% icon "alert" %}<div><strong>Address on file (please check)</strong><div class="small">{{ old_address|linebreaksbr }}</div><div class="small">This was typed in before addresses had separate fields. Please choose below and save, so letters reach you.</div></div></div>{% endif %}
-          {% if old_methods %}<ul class="list">{% for m in old_methods %}<li><div class="grow"><div class="title">Address on file (please check)</div><div class="small muted">{{ m.value }}</div></div><form method="post" action="{% url 'contact_method_remove' m.pk %}">{% csrf_token %}<button type="submit" class="danger small">Remove</button></form></li>{% endfor %}</ul>{% endif %}
-          {% with form=forms.mailing %}
-          {% include "partials/form_errors.html" %}
-          {% if form.non_field_errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ form.non_field_errors|first }}</span></div>{% endif %}
-          <form method="post" action="{% url 'my_profile' %}#mailing">{% csrf_token %}<input type="hidden" name="section" value="mailing">
-            <fieldset class="choices"><legend class="sr-only">Send post to</legend>
-              {% for radio in form.where %}<label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}{% if radio.data.value == "home" and home_address %} <span class="small muted">({{ home_address }})</span>{% endif %}</label>{% endfor %}
-            </fieldset>
-            <div data-show-if="where=other">
-              <div class="field{% if form.street.errors %} has-error{% endif %}"><label for="{{ form.street.auto_id }}">{{ form.street.label }}</label>{{ form.street }}{{ form.street.errors }}</div>
-              <div class="field{% if form.unit.errors %} has-error{% endif %}"><label for="{{ form.unit.auto_id }}">{{ form.unit.label }}</label>{{ form.unit }}{{ form.unit.errors }}</div>
-              <div class="field{% if form.city.errors %} has-error{% endif %}"><label for="{{ form.city.auto_id }}">{{ form.city.label }}</label>{{ form.city }}{{ form.city.errors }}</div>
-              <div class="field{% if form.state.errors %} has-error{% endif %}"><label for="{{ form.state.auto_id }}">{{ form.state.label }}</label>{{ form.state }}{{ form.state.errors }}</div>
-              <div class="field{% if form.zip_code.errors %} has-error{% endif %}"><label for="{{ form.zip_code.auto_id }}">{{ form.zip_code.label }}</label>{{ form.zip_code }}<div class="help">5 digits, or ZIP+4.</div>{{ form.zip_code.errors }}</div>
-            </div>
-            <div class="form-actions"><button type="submit">Save mailing address</button></div>
-          </form>
-          {% endwith %}
-        </div>
-      </details>
     </section>
+    {% endif %}
 
     {% if form.hide_details %}
     {# 3. Neighbor directory (owners only; named Owner directory before 0.89.0): listed, and what it shows (the photo off by default) #}
@@ -218,6 +143,91 @@
     {% endif %}
 
   </div>
+
+    {# 3c. Contact details: what is on file, and Edit contact details (the page's primary button). Across the page, so opening it leaves no empty column beside it (owner 2026-12-22) #}
+    <section class="card reach" id="contact" data-testid="contact-card">
+      <h2>Contact details</h2>
+      {% if bouncing %}<div class="alert warning" role="status" data-testid="bounce-warning">{% icon "alert" %}<span>Our email to {% for b in bouncing %}{{ b.address }}{% if not forloop.last %} and {% endif %}{% endfor %} came back as undeliverable (since {{ bouncing.0.since|short_date }}). Check the address with your email provider, add another email in Edit contact details, or ask the board to change your sign-in email. The board has been told.</span></div>{% endif %}
+      {% if address_check or old_methods %}<div class="alert warning" role="status">{% icon "alert" %}<span>Please check your mailing address in Edit contact details, so letters reach you.</span></div>{% endif %}
+      <dl class="facts" data-testid="reach-summary">
+        <dt>Email</dt><dd class="wrap-anywhere">{{ user.email }} <span class="small muted">{% if is_owner and consent %}Notices · {% endif %}sign-in</span></dd>
+        {% for m in emails %}<dt>{% if m.label %}{{ m.label }}{% else %}Email{% endif %}</dt><dd class="wrap-anywhere">{{ m.value }}{% if is_owner and consent and m.notices %} <span class="small muted">Notices</span>{% endif %}</dd>{% endfor %}
+        {% for m in phones %}<dt>{{ m.get_phone_type_display|default:"Phone" }}</dt><dd>{{ m.value|phone }}</dd>{% empty %}<dt>Phone</dt><dd class="muted">No phone yet</dd>{% endfor %}
+        <dt>Mail goes to</dt><dd>{% if post_address %}{{ post_address|linebreaksbr }}{% else %}Not set{% endif %}</dd>
+      </dl>
+      <details class="edit-contact" id="contact-details"{% if bouncing or address_check or old_methods or forms.email_add.is_bound or forms.phone_add.is_bound or forms.mailing.is_bound or texts_open %} open{% endif %}>
+        <summary class="btn" data-testid="edit-contact">{% icon "pencil" %} Edit contact details</summary>
+        <p class="small muted">Add or remove emails and phones, choose which email gets notices, and set where mail goes. Adding a phone never signs you up for texts.</p>
+        <div class="grid grid-2 grid-fill">
+        {# 2. Email (folded: the summary says what is on file) #}
+        <div class="reach-section" id="email">
+          <h3>Email</h3>
+          <div class="field"><span class="field-label">Sign-in email</span><div>{{ user.email }}</div><div class="help">You sign in with this. To change your sign-in email, ask the board.</div></div>
+          {% if emails %}<ul class="list">{% for m in emails %}<li><div class="grow"><div class="title">{{ m.value }}</div>{% if m.label %}<div class="small muted">{{ m.label }}</div>{% endif %}
+              {% if is_owner %}{% if consent %}<form method="post" action="{% url 'contact_method_notices' m.pk %}" class="inline-form">{% csrf_token %}<label class="small"><input type="checkbox" name="notices"{% if m.notices %} checked{% endif %}> Also send official notices here</label><button type="submit" class="secondary small">Save</button></form>
+              {% else %}<div class="small muted">Official notices come by mail. Choose email above to send them here too.</div>{% endif %}{% endif %}</div>
+            <form method="post" action="{% url 'contact_method_remove' m.pk %}">{% csrf_token %}<button type="submit" class="danger small">Remove</button></form></li>{% endfor %}</ul>{% endif %}
+          {% with form=forms.email_add %}
+          <details class="panel"{% if form.is_bound %} open{% endif %}><summary>Add another email</summary><div class="panel-body">
+            {% include "partials/form_errors.html" %}
+            {% if form.non_field_errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ form.non_field_errors|first }}</span></div>{% endif %}
+            <form method="post" action="{% url 'my_profile' %}#email">{% csrf_token %}<input type="hidden" name="section" value="email_add">
+              <div class="field{% if form.email.errors %} has-error{% endif %}"><label for="{{ form.email.auto_id }}">{{ form.email.label }}</label>{{ form.email }}{{ form.email.errors }}</div>
+              <div class="field{% if form.label.errors %} has-error{% endif %}"><label for="{{ form.label.auto_id }}">{{ form.label.label }}</label>{{ form.label }}{{ form.label.errors }}</div>
+              {% if is_owner and consent %}<label class="choice" for="{{ form.notices.auto_id }}">{{ form.notices }} {{ form.notices.label }}</label>{% endif %}
+              <div class="form-actions"><button type="submit">Add email</button></div>
+            </form></div></details>
+          {% endwith %}
+        </div>
+        {# 3. Phone, folded; the opt-in text alerts are the last block #}
+        <div class="reach-section" id="phone">
+          <h3>Phone</h3>
+          {% if phones %}<ul class="list">{% for m in phones %}<li><div class="grow"><div class="title">{{ m.value|phone }}</div><div class="small muted">{{ m.get_phone_type_display|default:"Phone" }}{% if m.label %} · {{ m.label }}{% endif %}</div></div>
+            <form method="post" action="{% url 'contact_method_remove' m.pk %}">{% csrf_token %}<button type="submit" class="danger small">Remove</button></form></li>{% endfor %}</ul>
+          {% else %}<p class="small muted">No phone numbers yet.</p>{% endif %}
+          {% with form=forms.phone_add %}
+          <details class="panel"{% if form.is_bound %} open{% endif %}><summary>Add a phone</summary><div class="panel-body">
+            {% include "partials/form_errors.html" %}
+            {% if form.non_field_errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ form.non_field_errors|first }}</span></div>{% endif %}
+            <form method="post" action="{% url 'my_profile' %}#phone">{% csrf_token %}<input type="hidden" name="section" value="phone_add">
+              <div class="field{% if form.phone_type.errors %} has-error{% endif %}"><label for="{{ form.phone_type.auto_id }}">{{ form.phone_type.label }}</label>{{ form.phone_type }}{{ form.phone_type.errors }}</div>
+              <div class="field{% if form.number.errors %} has-error{% endif %}"><label for="{{ form.number.auto_id }}">{{ form.number.label }}</label>{{ form.number }}{{ form.number.errors }}</div>
+              <div class="field{% if form.label.errors %} has-error{% endif %}"><label for="{{ form.label.auto_id }}">{{ form.label.label }}</label>{{ form.label }}{{ form.label.errors }}</div>
+              <p class="small muted">Adding a phone never signs you up for text messages.</p>
+              <div class="form-actions"><button type="submit">Add phone</button></div>
+            </form></div></details>
+          {% endwith %}
+        </div>
+        {# 4. Mailing address for post, folded (open when it needs checking) #}
+        <div class="reach-section" id="mailing">
+          <h3>Mailing address</h3>
+          <p class="small muted">Where paper notices and letters go{% if consent %} (if any are ever sent by mail){% endif %}.</p>
+          {% if post_address %}<p class="small">Post goes to: <strong>{{ post_address|linebreaksbr }}</strong></p>{% endif %}
+          {% if address_check %}<div class="alert warning">{% icon "alert" %}<div><strong>Address on file (please check)</strong><div class="small">{{ old_address|linebreaksbr }}</div><div class="small">This was typed in before addresses had separate fields. Please choose below and save, so letters reach you.</div></div></div>{% endif %}
+          {% if old_methods %}<ul class="list">{% for m in old_methods %}<li><div class="grow"><div class="title">Address on file (please check)</div><div class="small muted">{{ m.value }}</div></div><form method="post" action="{% url 'contact_method_remove' m.pk %}">{% csrf_token %}<button type="submit" class="danger small">Remove</button></form></li>{% endfor %}</ul>{% endif %}
+          {% with form=forms.mailing %}
+          {% include "partials/form_errors.html" %}
+          {% if form.non_field_errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ form.non_field_errors|first }}</span></div>{% endif %}
+          <form method="post" action="{% url 'my_profile' %}#mailing">{% csrf_token %}<input type="hidden" name="section" value="mailing">
+            <fieldset class="choices"><legend class="sr-only">Send post to</legend>
+              {% for radio in form.where %}<label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}{% if radio.data.value == "home" and home_address %} <span class="small muted">({{ home_address }})</span>{% endif %}</label>{% endfor %}
+            </fieldset>
+            <div data-show-if="where=other">
+              <div class="field{% if form.street.errors %} has-error{% endif %}"><label for="{{ form.street.auto_id }}">{{ form.street.label }}</label>{{ form.street }}{{ form.street.errors }}</div>
+              <div class="field{% if form.unit.errors %} has-error{% endif %}"><label for="{{ form.unit.auto_id }}">{{ form.unit.label }}</label>{{ form.unit }}{{ form.unit.errors }}</div>
+              <div class="field{% if form.city.errors %} has-error{% endif %}"><label for="{{ form.city.auto_id }}">{{ form.city.label }}</label>{{ form.city }}{{ form.city.errors }}</div>
+              <div class="field{% if form.state.errors %} has-error{% endif %}"><label for="{{ form.state.auto_id }}">{{ form.state.label }}</label>{{ form.state }}{{ form.state.errors }}</div>
+              <div class="field{% if form.zip_code.errors %} has-error{% endif %}"><label for="{{ form.zip_code.auto_id }}">{{ form.zip_code.label }}</label>{{ form.zip_code }}<div class="help">5 digits, or ZIP+4.</div>{{ form.zip_code.errors }}</div>
+            </div>
+            <div class="form-actions"><button type="submit">Save mailing address</button></div>
+          </form>
+          {% endwith %}
+        </div>
+        {% text_alerts_panel %}
+        </div>
+      </details>
+    </section>
+
     {# 4. Email updates: the weekly digest, board emails for board members, and alerts on this device. Across the page, between the two halves of the grid #}
     <section class="card" id="choices" data-testid="notifications-card">
       <h2>Email updates</h2>
@@ -242,9 +252,9 @@
     {# 4b. Text messages: across the page too #}
     {% text_choices_panel as texts %}{% if texts.show_text_choices %}
     {% include "comms/partials/text_choices.html" with show_text_choices=True text_choices=texts.text_choices sms_number=texts.sms_number texts_ready=texts.texts_ready text_from=texts.text_from %}{% endif %}
-  <div class="profile-grid">
   {% else %}<section class="card">{% include "partials/empty.html" with icon="user" title="Not linked yet" text="Your login isn't linked to a person record yet. Ask a board member." %}</section>
-  <div class="profile-grid">{% endif %}
+  {% endif %}
+  <div class="profile-grid">
 
     {# 5. Sign-in and security: on/off chips; the details are on its own pages #}
     <section class="card" id="security" data-testid="security-card">

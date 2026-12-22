@@ -385,7 +385,7 @@ def test_owner_home_reads_balance_then_what_you_need_then_five_tasks(client, own
     assert "Architectural Review Committee" in tasks  # the desktop subtitle
     assert f'href="{reverse("arc_list")}?mine=1&amp;new=1#new-request"' in tasks
     assert f'href="{reverse("resolutions")}"' in tasks and f'href="{reverse("help")}"' in tasks
-    assert f'href="{reverse("my_profile")}#reach"' in tasks
+    assert f'href="{reverse("my_profile")}#contact"' in tasks
 
 
 def test_money_owed_is_always_the_top_step(client, owner, monkeypatch):
