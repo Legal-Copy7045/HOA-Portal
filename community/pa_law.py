@@ -1751,6 +1751,12 @@ GUIDES["statements.paper_frequency"] = Guide(
     f"request. A paper statement keeps owners without the portal informed the same way.",
     "Quarterly: Board resolution on owner statements, 2027-02.",
 )
+GUIDES["texts.dues_reminder_days"] = Guide(
+    BOARD,
+    "Not covered by the Act. A courtesy to owners who asked for it, never a notice of a "
+    "balance owed; official notices still go by email or mail.",
+    "3 days before the due day; 0 sends none.",
+)
 GUIDES["statements.paper_every_home"] = Guide(
     BOARD,
     "Not covered by the Act. A board choice of postage against completeness.",

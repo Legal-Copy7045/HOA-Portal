@@ -698,3 +698,11 @@ def test_switching_it_off_ends_a_waiting_request_to_turn_it_on(board):
     features.set_feature(assistant.FEATURE, False, actor=second)
     assert not delayed.state(proposal).is_open
     assert not features.enabled(assistant.FEATURE)
+
+
+def test_setting_passages_use_the_communitys_word_for_the_charge():
+    """SIR-539: no setting reaches the board, or the AI, with a raw placeholder."""
+    passages = assistant._setting_passages()
+    assert any("reminders" in p["label"] for p in passages)
+    raw = [p["label"] for p in passages if "{term" in (p["label"] + p["text"]).lower()]
+    assert raw == []

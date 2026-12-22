@@ -6,7 +6,7 @@
   {% elif send.state == "failed" %}
     <h3>{% icon "alert" %} Not sent through {{ send.name }}</h3>
     <p class="alert error" role="alert" data-testid="service-send-error">{{ send.words }}</p>
-    {% if send.check %}<form method="post" action="{% url 'paper_mail_service_checked' m.pk %}" data-confirm="Record that nothing of this mailing is left at {{ send.name }} to be mailed? It can then be sent again.">{% csrf_token %}<input type="hidden" name="dashboard" value="1"><div class="form-actions"><button type="submit" class="secondary" data-testid="service-send-checked">I checked {{ send.name }}'s dashboard</button></div></form>
+    {% if send.check %}<form method="post" action="{% url 'paper_mail_service_checked' m.pk %}" data-confirm="Record that nothing of this mailing is left at {{ send.check.name }} to be mailed? It can then be sent again.">{% csrf_token %}<input type="hidden" name="dashboard" value="1"><input type="hidden" name="send" value="{{ send.check.send.pk }}"><div class="form-actions"><button type="submit" class="secondary" data-testid="service-send-checked">I checked {{ send.check.name }}'s dashboard</button></div></form>
     {% else %}<p class="small muted">Nothing was recorded for this mailing: fix what the message says and send again, or print it.</p>{% endif %}
   {% else %}
     <h3>Sending through {{ send.name }}</h3>

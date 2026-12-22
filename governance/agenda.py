@@ -1672,6 +1672,77 @@ def tally(decision) -> dict:
     }
 
 
+def approvals_needed(decision, approvals: int) -> int:
+    """How many more approvals a written consent needs to pass."""
+    n = len(decision.eligible)
+    return max((n // 2 + 1 if decision.rule == MAJORITY else n) - approvals, 0)
+
+
+def consent_signers(decision, votes, me=None, gone=None) -> list[dict]:
+    """Who was asked to sign an open written consent and who has. Another
+    member's row says only "Signed"; it is not a secret (the counts beside it
+    can show it, and an open unanimous consent has only approvals). ``gone``:
+    ``unreachable_signers``, when the caller has it already."""
+    answered = {v.person_id: v for v in votes}
+    gone = {p.pk for p in (unreachable_signers(decision) if gone is None else gone)}
+    asked = list(decision.eligible) + list(decision.excluded)
+    with system_access("agenda: names of consent signers"):
+        names = {p.pk: p.display_name for p in Person.objects.filter(pk__in=asked)}
+    rows = []
+    for pk in decision.eligible:
+        vote = answered.get(pk)
+        mine = me is not None and me.pk == pk
+        if vote is not None:
+            state = "signed"
+            words = "Signed"
+            if mine:
+                words = "You approved" if vote.choice == VoteChoice.APPROVE else "You objected"
+        elif pk in gone:
+            state, words = "gone", "Can no longer sign"
+        else:
+            state, words = "waiting", "Not signed yet"
+        rows.append({"name": names.get(pk, ""), "you": mine, "state": state, "words": words})
+    for pk in decision.excluded:
+        rows.append(
+            {
+                "name": names.get(pk, ""),
+                "you": me is not None and me.pk == pk,
+                "state": "excluded",
+                "words": "Abstains (own matter), not counted",
+            }
+        )
+    return rows
+
+
+def open_consent_counts(items) -> dict[int, dict]:
+    """{item id: approvals, objections, eligible} for the items out for written
+    consent now, for the Board agenda list (two queries, whatever its length)."""
+    decisions = {
+        d.item_id: d
+        for d in BoardDecision.objects.filter(
+            item__in=[i.pk for i in items], path=DecisionPath.CONSENT, result__isnull=True
+        ).order_by("pk")
+    }
+    if not decisions:
+        return {}
+    chosen: dict[int, list] = {}
+    for decision_id, choice in (
+        BoardVote.objects.unscoped("agenda list: consent counts")
+        .filter(decision__in=[d.pk for d in decisions.values()])
+        .values_list("decision_id", "choice")
+    ):
+        chosen.setdefault(decision_id, []).append(choice)
+    return {
+        item_id: {
+            "approvals": chosen.get(d.pk, []).count(VoteChoice.APPROVE),
+            "objections": chosen.get(d.pk, []).count(VoteChoice.OBJECT),
+            "eligible": len(d.eligible),
+            "closes_at": d.closes_at,
+        }
+        for item_id, d in decisions.items()
+    }
+
+
 def _evaluate_consent(decision, actor, request) -> None:
     t = tally(decision)
     n = t["eligible"]
@@ -1710,7 +1781,12 @@ def send_reminders(now=None) -> int:
             .filter(decision=decision)
             .values_list("person_id", flat=True)
         )
-        waiting = [p for p in serving_people() if p.pk in decision.eligible and p.pk not in voted]
+        gone = {p.pk for p in unreachable_signers(decision)}
+        waiting = [
+            p
+            for p in serving_people()
+            if p.pk in decision.eligible and p.pk not in voted and p.pk not in gone
+        ]
         with transaction.atomic():
             BoardDecisionReminder.objects.create(decision=decision, people=len(waiting))
             t = tally(decision)
@@ -2244,6 +2320,8 @@ def awaiting_signature(user) -> list:
             and not BoardVote.objects.unscoped("awaiting signature: board votes")
             .filter(decision=d, person=me)
             .exists()
+            # Now their own matter (D65): sign() refuses, so nothing asks them.
+            and not _is_own(me, d.item)
         ):
             out.append(d)
     return out

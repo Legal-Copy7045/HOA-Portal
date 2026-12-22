@@ -27,6 +27,7 @@ import re
 from decimal import Decimal
 
 from django.db import IntegrityError, transaction
+from django.db.models import F
 from django.urls import reverse
 from django.utils import timezone
 
@@ -574,15 +575,38 @@ CASE_ACCOUNT_CLOSED = (
 def case_account_closed(case) -> bool:
     """The case is about an account that is not the home's open one. A sale recorded
     after the case was opened counts whatever date it carries: until it was recorded,
-    the case could only be about the sellers."""
+    the case could only be about the sellers. A sale still ahead, or one that fell
+    through, leaves the case with today's owners."""
     from community.models import Account
     from ledger.accounts import case_account_id, current_account_id
 
     if case_account_id(case) != current_account_id(case.lot_id):
         return True
     with system_access("collection case: sold since"):
+        return (
+            Account.objects.filter(
+                lot_id=case.lot_id,
+                closed_on__gt=F("opened_on"),
+                closed_on__lte=timezone.localdate(),
+                closed_recorded_at__gte=case.opened_at,
+            )
+        ).exists()
+
+
+def case_costs_misplaced(case) -> bool:
+    """A cost of the case would go to later owners although it is about the
+    sellers: their sale was recorded after the case, with a date before it."""
+    from community.models import Account
+    from ledger.accounts import case_account_id, current_account_id
+
+    if case_account_id(case) is None and current_account_id(case.lot_id) is not None:
+        return True  # nobody's day: the entry would go to today's account
+    with system_access("collection case: sold since"):
         return Account.objects.filter(
-            lot_id=case.lot_id, closed_on__isnull=False, closed_recorded_at__gte=case.opened_at
+            lot_id=case.lot_id,
+            closed_on__gt=F("opened_on"),
+            closed_on__lte=timezone.localdate(case.opened_at),
+            closed_recorded_at__gte=case.opened_at,
         ).exists()
 
 
@@ -673,9 +697,9 @@ def record_mailed(
         if discard:
             from comms import service_send
 
-            found = service_send.unchecked(mailing)
-            if found is not None:  # it may still be mailed
-                raise PaperMailError(service_send.unchecked_words(found))
+            words = service_send.to_check_words(mailing)
+            if words:  # it may still be mailed
+                raise PaperMailError(words)
     if not discard:
         if mailed_on is None:
             raise PaperMailError("Enter the date it was mailed.")

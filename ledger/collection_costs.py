@@ -93,7 +93,11 @@ def charge(
         lot = case.lot
     if case.state in ("closed",):
         raise MailingCostError("This case is closed.")
+    from comms import papermail
+
     account_id = accounts.case_account_id(case)
+    if papermail.case_costs_misplaced(case):  # the buyers never pay it
+        raise MailingCostError(papermail.CASE_ACCOUNT_CLOSED)
     try:
         with transaction.atomic():
             if existing(letter) is not None:

@@ -68,6 +68,13 @@ PUBLIC = {
     # certificate code without signing in; genuine or no match, title, signers'
     # names and offices, date; rate limited; documents/tests/test_public_verify.py.
     "public_verify",
+    # D-TEXT-CHOICES (owner card 2026-12-22): the texting terms and privacy
+    # promise, which phone companies read before they carry the texts. Fixed
+    # words, no form, no owner data; comms/tests/test_text_info.py.
+    "text_terms",
+    # D-PRIVACY-POLICY (owner 2026-12-22): the privacy policy. No form, no owner
+    # data; community/tests/test_privacy_policy.py.
+    "privacy_policy",
     "account_setup_expired",
     "login_background_image",
     "login_background_rendition",
@@ -156,6 +163,10 @@ OWN_ACCOUNT = {
     "pwa_service_worker",
     "push_subscribe",
     "push_unsubscribe",
+    # D-TEXT-CHOICES: the signed-in login's own switches, and the sending
+    # number's contact card (nothing about any person); no id in either URL.
+    "sms_choices",
+    "text_contact",
     "sms_start",
     "sms_verify",
     "sms_stop",
@@ -380,6 +391,8 @@ PROTECTED = {
     "community_guide_answer": ("POST", None),
     "community_guide_import": ("POST", None),
     "community_guide_export": ("GET", None),
+    # D-PRIVACY-POLICY: the board edits the public policy (test_privacy_policy.py).
+    "privacy_policy_edit": ("GET", None),
     "assistant_synonym": ("POST", None),
     # D-ASSISTANT-SEND: only this session's own conversation (404 otherwise);
     # it becomes the person's own request (community/tests/test_assistant_send.py).

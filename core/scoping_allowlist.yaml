@@ -126,6 +126,8 @@
 "accounts/rollout.py":
   "_bind_letter": {uses: 1, reason: "ties one mailed letter's invitations (made by the board in this call) to a shared placeholder hash"}
   "_home_invitations": {uses: 1, reason: "printed invitation: the owners of record of the home the board prints for (invite.send)"}
+  "_letter_under_way": {uses: 1, reason: "which printed invitations one home letter covers, so none of its owners is sent a second one (board, invite.send); ids only"}
+  "_mark_mailed": {uses: 1, reason: "a home letter went out: every open printed invitation sharing its code is marked (board, invite.send, or its Paper mail mailing closing)"}
   "_share_code": {uses: 1, reason: "printed invitation: the sibling invitations of one home letter (board, invite.send)"}
   "homes_of": {uses: 1, reason: "printed invitation: homes"}
   "invitation_letter_pdf": {uses: 2, reason: "printed invitation"}
@@ -133,7 +135,6 @@
   "letters_to_mail": {uses: 1, reason: "letters to mail"}
   "others_waiting": {uses: 1, reason: "waiting invitations of people who are not owners"}
   "overview": {uses: 1, reason: "roll-out"}
-  "record_mailed": {uses: 1, reason: "record letters mailed"}
   "stale_person_ids": {uses: 1, reason: "roll-out stale count"}
 "accounts/services.py":
   "_matches_record": {uses: 1, reason: "invitation address check"}
@@ -504,6 +505,7 @@
   "_pieces": {uses: 2, reason: "mail pieces"}
   "audit_printed": {uses: 1, reason: "mail pieces"}
   "case_account_closed": {uses: 1, reason: "whether the home was sold since the case was opened; a yes or no for whoever may already write to that home"}
+  "case_costs_misplaced": {uses: 1, reason: "whether a sale recorded after the case was opened predates it, before a cost is charged (caller checked collections.manage or legal.post_costs); a yes or no only"}
   "closing_event": {uses: 1, reason: "mailing status"}
   "meeting_status": {uses: 1, reason: "meeting paper notices"}
   "open_mailings": {uses: 1, reason: "open mailings"}
@@ -582,6 +584,7 @@
   "pending": {uses: 1, reason: "service send"}
   "resume_stalled": {uses: 1, reason: "stalled service sends"}
   "run": {uses: 1, reason: "service send"}
+  "to_check": {uses: 1, reason: "whether a failed service send of the mailing the page shows may have left a letter (mail.print checked by the page); step kinds only"}
   "unchecked": {uses: 1, reason: "What the mailing's own failed sends may have left with the service; the caller holds the mailing after its own permission check"}
 "comms/services.py":
   "_announcement_link": {uses: 1, reason: "announcement link"}
@@ -592,6 +595,7 @@
   "send_if_service_ready": {uses: 1, reason: "send a prepared mailing through the service"}
 "comms/sms.py":
   "confirm": {uses: 2, reason: "sms: attempt; sms: used"}
+  "forget_old_codes": {uses: 1, reason: "the daily clean-up deletes used and expired codes over a day old; it returns a count"}
   "start_verification": {uses: 3, reason: "the hourly limit counts codes per login and per number across logins; then this login's own earlier codes, and its new one when the text was refused, stop working"}
   "stop": {uses: 1, reason: "the signed-in login's own waiting code stops working when it turns texts off"}
 "comms/social.py":
@@ -631,6 +635,15 @@
   "testers": {uses: 1, reason: "SEC-002: the Testers list of a test system (sysadmin pages; test systems only)"}
 "comms/testmail_views.py":
   "_page": {uses: 1, reason: "SEC-002: the Testers list of a test system (sysadmin pages; test systems only)"}
+"comms/texts.py":
+  "_finish": {uses: 1, reason: "the worker marks one queued text sent, failed or skipped by its own id"}
+  "_queue": {uses: 1, reason: "creates the waiting text of a login already chosen by its own switch; no text is read back to anyone"}
+  "_still_wanted": {uses: 1, reason: "the worker rechecks, for the text's own login, whether a home they own still owes"}
+  "_will_owe": {uses: 1, reason: "the worker asks whether one home will owe on the due day; yes or no only, never shown"}
+  "owner_logins": {uses: 1, reason: "the logins of the owners on the deed of the home whose payment came back or failed; ids only"}
+  "queue_dues_reminders": {uses: 1, reason: "the daily job reads the homes of people who turned dues reminders on; the audit holds a count"}
+  "send_queued": {uses: 1, reason: "the worker reads every waiting text to send it"}
+  "sent_this_month": {uses: 1, reason: "counts of this month's texts by kind for the board's Urgent texts page; no person is named"}
 "comms/thread_anonymity.py":
   "_apply_off": {uses: 1, reason: "thread anonymity apply"}
   "_off": {uses: 1, reason: "thread anonymity off"}
@@ -915,11 +928,15 @@
   "set_method_notices": {uses: 1, reason: "set method notices"}
   "set_ownership_type": {uses: 1, reason: "set ownership type"}
   "set_sms_number": {uses: 1, reason: "set sms number"}
+  "set_text_choices": {uses: 1, reason: "the signed-in person's own contact profile (checked against sms.opt_in)"}
   "sms_recipients": {uses: 1, reason: "urgent text recipients"}
   "sms_settings": {uses: 1, reason: "own sms settings"}
   "staff_people": {uses: 1, reason: "staff people"}
   "statement_emailed_lots": {uses: 1, reason: "paper statement recipients"}
   "stop_sms": {uses: 1, reason: "stop sms"}
+  "text_choice_counts": {uses: 1, reason: "how many owners turned each switch on, for the board's Urgent texts page; counts only"}
+  "text_choices": {uses: 1, reason: "the signed-in person's own switches"}
+  "text_numbers": {uses: 1, reason: "the numbers of the logins given who turned that switch on, for sending; never shown"}
   "transfer_lot": {uses: 1, reason: "transfer: seller account"}
   "update_my_profile": {uses: 2, reason: "email choices before the lock check; update_my_profile"}
   "withdraw_account_change": {uses: 1, reason: "withdraw account change"}
@@ -1147,8 +1164,10 @@
   "agree_reply": {uses: 2, reason: "lock; answer"}
   "awaiting_signature": {uses: 1, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access)"}
   "close_due": {uses: 1, reason: "lock"}
+  "consent_signers": {uses: 1, reason: "names of the members asked to sign one consent, for the item page the viewer already passed agenda.view for"}
   "consent_to_meeting": {uses: 1, reason: "Locks the agenda item to close its written consent, after agenda.send and the own-matter refusal (catch-up #304)"}
   "decline_topic": {uses: 1, reason: "decline"}
+  "open_consent_counts": {uses: 1, reason: "how many approved or objected per open consent, never who, for items already scoped to the viewer"}
   "record_meeting_votes": {uses: 2, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access); lock"}
   "request_topic": {uses: 3, reason: "lock home; rate limit; link item"}
   "send_reminders": {uses: 1, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access)"}
@@ -1642,7 +1661,6 @@
   "_letter": {uses: 1, reason: "timeline letter"}
   "_letters": {uses: 1, reason: "collection timeline"}
   "_reminded": {uses: 1, reason: "collection timeline"}
-  "_sellers_case": {uses: 1, reason: "collection timeline"}
   "referral_packet_pdf": {uses: 3, reason: "referral packet"}
   "reminder_emails": {uses: 1, reason: "reminder recipients"}
   "timeline": {uses: 1, reason: "collection timeline"}
@@ -2116,7 +2134,9 @@
   "start_setup_with_id": {uses: 2, reason: "the payer checked by flow.require_can_pay; counts the payer's own set-ups for the hourly limit, then stores the new set-up's Stripe session id"}
   "state": {uses: 1, reason: "autopay state"}
   "status_line": {uses: 1, reason: "autopay status line"}
+  "will_pay": {uses: 1, reason: "whether the board turned down the yearly payment a month belongs to, for one account the dues reminder job names"}
 "payments/autopay_review.py":
+  "_payer": {uses: 1, reason: "the login that set up the automatic payment a review was made for, only to tell them it was not made"}
   "approve": {uses: 1, reason: "autopay review decide"}
   "approved_uncharged": {uses: 1, reason: "autopay review approved"}
   "board_items": {uses: 1, reason: "autopay review board"}

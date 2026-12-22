@@ -174,10 +174,9 @@ STATE_WORDS = {
 
 def _sellers_case(case) -> bool:
     """Is this open case on an account other than today's owners' (a sale)?"""
-    from ledger.accounts import case_account_id, current_account_id
+    from comms import papermail
 
-    with system_access("collection timeline"):
-        return case_account_id(case) != current_account_id(case.lot_id)
+    return papermail.case_account_closed(case)
 
 
 _UNSET = object()

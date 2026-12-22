@@ -113,6 +113,7 @@ not_persona:
   integration_040.yaml: tooling
   integration_048.yaml: tooling
   keys_044.yaml: server_or_deployment
+  live_key_early_1222.yaml: server_or_deployment  # a live Stripe key saved before live payments are allowed (D-LIVE-KEY-EARLY): the sysadmin's Keys and connections page as before, no permission change; that owners cannot pay with it is in payments/tests/test_live_key_early.py
   keys_split.yaml: server_or_deployment
   layout_046.yaml: layout_or_wording
   layout_forms_b062.yaml: layout_or_wording

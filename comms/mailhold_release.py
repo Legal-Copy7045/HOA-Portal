@@ -808,7 +808,11 @@ def _release_one(release, held, payload) -> tuple[str, str]:
         if not _current(person):
             return "skipped", "not_current"
         contact = _contact(person)
-        if contact is None or not contact.sms_opt_in:
+        # sms_opt_in is urgent notices alone; an account alert goes to a person
+        # with any kind of text on (D-TEXT-CHOICES).
+        if contact is None or not (
+            contact.sms_opt_in if sms.is_urgent(content["body"]) else contact.wants_texts
+        ):
             return "skipped", "no_consent"
         try:
             same = sms.normalize_number(contact.sms_number) == content["to"]

@@ -57,6 +57,11 @@ REVIEWED_SETUP_PAGES |= BRANDING_PAGES
 # login's setup; it only locks the login its signed token names.
 NOT_ME = {"signup_not_me"}
 REVIEWED_SETUP_PAGES |= NOT_ME
+# Reviewed 2026-12-22 (D-TEXT-CHOICES, D-PRIVACY-POLICY): the public texting
+# terms and privacy policy. Anyone can read them without signing in, so someone
+# half-way through setup, or out of time, can too; they show no personal data.
+PUBLIC_WORDS = {"text_terms", "privacy_policy"}
+REVIEWED_SETUP_PAGES |= PUBLIC_WORDS
 # Reachable once the window has closed (the login is signed out first).
 REVIEWED_EXPIRED_PAGES = (
     {
@@ -66,6 +71,7 @@ REVIEWED_EXPIRED_PAGES = (
     }
     | BRANDING_PAGES
     | NOT_ME
+    | PUBLIC_WORDS
 )
 
 

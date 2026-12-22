@@ -10,6 +10,7 @@ from __future__ import annotations
 import datetime
 
 import pytest
+import time_machine
 from django.core import mail
 from django.core.exceptions import PermissionDenied
 from django.urls import reverse
@@ -22,7 +23,7 @@ from community.tests.factories import LotFactory, make_member
 from core.my_items import items_for
 from core.policy import SYSTEM
 from ledger import collection_policy as cp
-from ledger import services
+from ledger import services, views
 from ledger.models import (
     CollectionCase,
     CollectionLetter,
@@ -406,3 +407,81 @@ def test_a_sellers_case_letter_never_goes_on_paper_to_the_buyers(w):
     community.transfer_lot(lot, new_owners=[buyer], transfer_date=ago(5), actor=SYSTEM)
     with pytest.raises(papermail.PaperMailError, match="previous owner"):
         papermail.prepare_case_copy(letter, actor=w["board"])
+    # Nor is the case's next notice made or emailed, and its page does not offer it.
+    with (
+        time_machine.travel(timezone.now() + datetime.timedelta(days=60)),
+        pytest.raises(accounting.AccountingError, match="previous owner"),
+    ):
+        accounting.generate_case_letter(case, actor=w["board"])
+    assert views._next_letter(case) is None and not accounting.letters_due(ago(-60))
+
+
+def _open_case_after_a_first_notice(w):
+    from ledger import accounting
+
+    lot = w["lot_a"]
+    _owe(w, lot, 130)
+    case = services.open_case(lot=lot, actor=w["board"])
+    accounting.generate_case_letter(case, actor=w["board"])
+    return lot, case
+
+
+def test_a_sale_recorded_late_ends_the_sellers_case_everywhere(w, client):
+    """Its date is before the case was opened, so by date the case looks like the buyers'."""
+    from comms import papermail, sendable
+    from community.models import Person
+    from core.scoping import system_access
+    from ledger import collection_costs, legal
+    from ledger.models_options import LegalEvent, LegalKind
+
+    lot, case = _open_case_after_a_first_notice(w)
+    letter = CollectionLetter.objects.unscoped("test").get(case=case)
+    with system_access("test"):
+        buyer = Person.objects.get(user=w["owner_b"])
+    community.transfer_lot(lot, new_owners=[buyer], transfer_date=ago(5), actor=SYSTEM)
+    assert papermail.case_account_closed(case)
+    assert sendable.collection_notice(f"{case.pk}-first", w["board"]) is None
+    client.force_login(w["board"])
+    page = client.get(reverse("collection_notice_pdf", args=[case.pk, "first"]), follow=True)
+    assert "about the previous owner" in page.content.decode()
+    community.set_rule(
+        key="collections.mailing_costs_chargeable", value="true", citation=CITE, actor=w["board"]
+    )
+    with pytest.raises(collection_costs.MailingCostError, match="previous owner"):
+        collection_costs.charge(letter, 500, how="by_hand", actor=w["board"])
+    community.set_rule(key="legal.costs_chargeable", value="true", citation=CITE, actor=w["board"])
+    cost = LegalEvent.objects.create(
+        case=case,
+        kind=LegalKind.COST,
+        occurred_on=TODAY(),
+        amount_cents=9_000,
+        chargeable=True,
+        detail="Filing fee",
+        recorded_by=w["board"],
+    )
+    with pytest.raises(legal.LegalError, match="previous owner"):
+        legal.post_cost(cost, actor=w["board"])
+    _owe(w, lot, 40)  # the buyers' own: no step for them from the seller's case
+    assert not cp.timeline(lot).next_key
+    # Nor does it land on them once they have sold too.
+    with time_machine.travel(timezone.now() + datetime.timedelta(days=30)):
+        third = make_member(email="third@example.test")
+        with system_access("test"):
+            third = Person.objects.get(user=third)
+        community.transfer_lot(lot, new_owners=[third], transfer_date=ago(1), actor=SYSTEM)
+        with pytest.raises(legal.LegalError, match="previous owner"):
+            legal.post_cost(cost, actor=w["board"])
+
+
+def test_a_sale_still_ahead_leaves_the_case_with_its_owners(w):
+    from comms import papermail
+    from community.models import Person
+    from core.scoping import system_access
+
+    lot, case = _open_case_after_a_first_notice(w)
+    with system_access("test"):
+        buyer = Person.objects.get(user=w["owner_b"])
+    community.transfer_lot(lot, new_owners=[buyer], transfer_date=ago(-21), actor=SYSTEM)
+    assert not papermail.case_account_closed(case)
+    with time_machine.travel(timezone.now() + datetime.timedelta(days=22)):
+        assert papermail.case_account_closed(case)

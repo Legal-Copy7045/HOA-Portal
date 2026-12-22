@@ -1,0 +1,338 @@
+{
+ "branch": "claude/project-thread-xyhj47",
+ "reviewed_commit": "87975da1c5114a84202fdd9d7bc1c7975349da60",
+ "reviewed_at": "2026-12-22 19:42 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-5701",
+   "severity": "info",
+   "title": "A failure in attach() after its own save still leaves a photo file with no record",
+   "file": "operations/volunteering.py",
+   "line": 1261,
+   "outcome": "fixed",
+   "note": "The audit line is written inside attach()'s own clean-up."
+  },
+  {
+   "id": "SIR-5751",
+   "severity": "low",
+   "title": "ask_swap never locks the turn asked for: crossed asks deadlock, and a change to that turn slips past the new done check",
+   "file": "operations/volunteering.py",
+   "line": 886,
+   "outcome": "fixed",
+   "note": "Both turns are locked in id order."
+  },
+  {
+   "id": "SIR-5752",
+   "severity": "low",
+   "title": "The swap page still shows Accept the swap when sign-up is closed",
+   "file": "operations/volunteering_views.py",
+   "line": 446,
+   "outcome": "fixed",
+   "note": "No Accept button once closed; the page says why."
+  },
+  {
+   "id": "SIR-5753",
+   "severity": "info",
+   "title": "take_offer closes a dead offer and then raises inside the transaction, so the close is undone",
+   "file": "operations/volunteering.py",
+   "line": 1046,
+   "outcome": "fixed",
+   "note": "Refused after the commit."
+  },
+  {
+   "id": "SIR-5754",
+   "severity": "low",
+   "title": "The 24-row allowance on the 25-hour day fails if the 24 rows start at local midnight",
+   "file": "operations/rain_watch.py",
+   "line": 84,
+   "outcome": "catch-up",
+   "note": "Needs a real answer from the weather service for a clock-change day (next: March 14, 2027).",
+   "issue": "#329"
+  },
+  {
+   "id": "SIR-5755",
+   "severity": "low",
+   "title": "A failure in attach() after its own transaction leaves the stored file behind",
+   "file": "documents/attachments.py",
+   "line": 116,
+   "outcome": "fixed",
+   "note": "Same fix."
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "A live key saved in setup mode starts taking real payments by itself when setup mode ends, if the server's .env has PAYMENTS_LIVE_ALLOWED=true",
+   "file": "payments/providers.py",
+   "line": 139,
+   "outcome": "fixed",
+   "note": "Fixed by PR 477's review fixes (e829f2d8), merged into the release and reviewed again in round 2."
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "In a reopened setup mode, the refusal of new live Stripe keys is avoided by one person switching Allow live payments off first",
+   "file": "core/setup_mode.py",
+   "line": 601,
+   "outcome": "fixed",
+   "note": "Fixed by PR 477's review fixes (e829f2d8), merged into the release and reviewed again in round 2."
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "With PAYMENTS_LIVE_ALLOWED=false in .env, switching Allow live payments on reports success and tells the board, but the live key stays held",
+   "file": "payments/providers.py",
+   "line": 61,
+   "outcome": "fixed",
+   "note": "Fixed by PR 477's review fixes (e829f2d8), merged into the release and reviewed again in round 2."
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "In a reopened setup mode, one person can turn live payments off and then replace the live Stripe key or start moving the pinned account alone",
+   "file": "core/setup_mode.py",
+   "line": 601,
+   "outcome": "fixed",
+   "note": "Fixed by PR 477's review fixes (e829f2d8), merged into the release and reviewed again in round 2."
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "With PAYMENTS_LIVE_ALLOWED=true in the server's .env, a live key saved in setup mode starts taking payments when setup mode ends, with no switch and no notice",
+   "file": "payments/providers.py",
+   "line": 139,
+   "outcome": "fixed",
+   "note": "Fixed by PR 477's review fixes (e829f2d8), merged into the release and reviewed again in round 2."
+  },
+  {
+   "id": "SEC-003",
+   "severity": "low",
+   "title": "Switching Allow live payments off leaves Stripe payment pages that are already open payable for up to 24 hours",
+   "file": "payments/checkout.py",
+   "line": 48,
+   "outcome": "fixed",
+   "note": "The switch page and the board's email say an open payment page can be paid for up to 24 hours and that nothing is recorded until payments are on again; the 24 hours are Stripe's page lifetime and older than this release."
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "Switching Allow live payments off leaves Stripe pages already opened payable, and the portal stops watching them",
+   "file": "payments/providers.py",
+   "line": 124,
+   "outcome": "fixed",
+   "note": "The switch page and the board's email say an open payment page can be paid for up to 24 hours and that nothing is recorded until payments are on again; the 24 hours are Stripe's page lifetime and older than this release."
+  },
+  {
+   "id": "EXP-002",
+   "severity": "medium",
+   "title": "PAYMENTS_LIVE_ALLOWED=true in the server's .env keeps live payments on while the page says Not allowed, and starts them when setup mode ends",
+   "file": "payments/providers.py",
+   "line": 139,
+   "outcome": "fixed",
+   "note": "Fixed by PR 477's review fixes (e829f2d8), merged into the release and reviewed again in round 2."
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "A payment method ended while live payments are off is never detached at Stripe, and owners can't remove one",
+   "file": "payments/autopay.py",
+   "line": 859,
+   "outcome": "catch-up",
+   "note": "Low; no payment can start while the switch is off.",
+   "issue": "#482"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "low",
+   "title": "In a reopened setup mode one person can switch live payments off, stage another Stripe account's live key, and switch them on again",
+   "file": "core/setup_mode.py",
+   "line": 601,
+   "outcome": "fixed",
+   "note": "Fixed by PR 477's review fixes (e829f2d8), merged into the release and reviewed again in round 2."
+  },
+  {
+   "id": "SIR-6002",
+   "severity": "low",
+   "title": "The new banner says live payments stay off while setup mode is on, but in a reopened setup mode they keep running",
+   "file": "templates/partials/setup_mode_banner.html",
+   "line": 2,
+   "outcome": "fixed",
+   "note": "Fixed by PR 477's review fixes (e829f2d8), merged into the release and reviewed again in round 2."
+  },
+  {
+   "id": "SIR-6003",
+   "severity": "low",
+   "title": "Closing sign-up does not end offers and swap requests, though the release notes say an offer ends when sign-up closes",
+   "file": "operations/volunteering.py",
+   "line": 439,
+   "outcome": "catch-up",
+   "note": "Low; no payment can start while the switch is off.",
+   "issue": "#482"
+  },
+  {
+   "id": "SIR-6004",
+   "severity": "low",
+   "title": "With PAYMENTS_LIVE_ALLOWED=false in .env, switching Allow live payments on tells the board payments are live while the key stays held",
+   "file": "core/credentials.py",
+   "line": 2945,
+   "outcome": "fixed",
+   "note": "Fixed by PR 477's review fixes (e829f2d8), merged into the release and reviewed again in round 2."
+  },
+  {
+   "id": "SIR-6005",
+   "severity": "low",
+   "title": "A first live key saved after live payments are on is not announced as live, though the manual says it is",
+   "file": "core/credentials.py",
+   "line": 2960,
+   "outcome": "fixed",
+   "note": "Fixed by PR 477's review fixes (e829f2d8), merged into the release and reviewed again in round 2."
+  },
+  {
+   "id": "SIR-6006",
+   "severity": "info",
+   "title": "Confirming a replacement of a held live key tells the board it is now in use",
+   "file": "core/credentials.py",
+   "line": 2815,
+   "outcome": "fixed",
+   "note": "Fixed by PR 477's review fixes (e829f2d8), merged into the release and reviewed again in round 2."
+  },
+  {
+   "id": "SIR-6101",
+   "severity": "low",
+   "title": "Removing the saved Allow live payments value switches live payments off, but the board and the sysadmin are told only that keys were removed and the server's settings apply again",
+   "file": "core/credentials.py",
+   "line": 2619,
+   "outcome": "catch-up",
+   "note": "Low wording; same point as SIR-510/517/524/527 there.",
+   "issue": "#480"
+  },
+  {
+   "id": "SIR-6102",
+   "severity": "low",
+   "title": "When Allow live payments was saved as Allowed while the server's .env holds payments off, lifting the .env brake starts live payments with no notice, though the board was told it would hear",
+   "file": "core/credentials.py",
+   "line": 2944,
+   "outcome": "catch-up",
+   "note": "Low; no payment can start while the switch is off.",
+   "issue": "#482"
+  },
+  {
+   "id": "SIR-6103",
+   "severity": "low",
+   "title": "The Allow live payments page shows the stored value, not what applies: 'Set on the server \u00b7 True' when that allows nothing, and an Allowed switch with no word of the server's brake",
+   "file": "templates/core/keys_service.html",
+   "line": 21,
+   "outcome": "catch-up",
+   "note": "Low wording; same point as SIR-510/517/524/527 there.",
+   "issue": "#480"
+  },
+  {
+   "id": "SIR-6104",
+   "severity": "low",
+   "title": "In a reopened setup mode every notice says owners' payments keep working, also when live payments are off, and a switch turned off then can't be turned on again until it ends",
+   "file": "templates/partials/setup_mode_banner.html",
+   "line": 2,
+   "outcome": "catch-up",
+   "note": "Low; no payment can start while the switch is off.",
+   "issue": "#482"
+  },
+  {
+   "id": "SIR-6105",
+   "severity": "info",
+   "title": "Confirming a replacement of a held live key tells the board it is now in use (fix incomplete: the change page, and changes completed alone)",
+   "file": "templates/core/keys_change.html",
+   "line": 20,
+   "outcome": "catch-up",
+   "note": "Low; no payment can start while the switch is off.",
+   "issue": "#482"
+  },
+  {
+   "id": "SIR-6106",
+   "severity": "low",
+   "title": "The upgrade note does not say that a portal taking live payments through the server's PAYMENTS_LIVE_ALLOWED=true stops taking and recording them at install",
+   "file": "CHANGELOG.md",
+   "line": 18,
+   "outcome": "fixed",
+   "note": "The release notes' Action needed says payments stop at install until the switch is on."
+  },
+  {
+   "id": "SIR-6601",
+   "severity": "low",
+   "title": "A held live key still starts taking payments with no notice when the server's PAYMENTS_LIVE_ALLOWED=false is lifted and 'Allowed' is already saved in the portal",
+   "file": "payments/providers.py",
+   "line": 165,
+   "outcome": "catch-up",
+   "note": "Low; no payment can start while the switch is off.",
+   "issue": "#482"
+  },
+  {
+   "id": "SIR-6602",
+   "severity": "low",
+   "title": "Replacing a held live key alone in setup mode tells the board it 'took effect at once', without saying that no payment is taken",
+   "file": "core/credentials.py",
+   "line": 2939,
+   "outcome": "catch-up",
+   "note": "Low; no payment can start while the switch is off.",
+   "issue": "#482"
+  },
+  {
+   "id": "SIR-6603",
+   "severity": "low",
+   "title": "Removing the saved 'Allowed' stops live payments, but the board's email says only that the server's own settings apply again",
+   "file": "core/credentials.py",
+   "line": 2622,
+   "outcome": "catch-up",
+   "note": "Low wording; same point as SIR-510/517/524/527 there.",
+   "issue": "#480"
+  },
+  {
+   "id": "SIR-6604",
+   "severity": "low",
+   "title": "In a reopened setup mode every page says owners' payments keep working, even when live payments are off, and no longer says they can't be switched on",
+   "file": "templates/partials/setup_mode_banner.html",
+   "line": 2,
+   "outcome": "catch-up",
+   "note": "Low; no payment can start while the switch is off.",
+   "issue": "#482"
+  },
+  {
+   "id": "SIR-6605",
+   "severity": "info",
+   "title": "Saving 'Not allowed' when live payments were never on emails the board 'Live payments switched off' as an urgent alert",
+   "file": "core/credentials.py",
+   "line": 2966,
+   "outcome": "catch-up",
+   "note": "Low wording; same point as SIR-510/517/524/527 there.",
+   "issue": "#480"
+  },
+  {
+   "id": "SIR-6606",
+   "severity": "info",
+   "title": "Comments in the settings still say PAYMENTS_LIVE_ALLOWED=true allows live keys and is a hard override of the portal",
+   "file": "core/settings/base.py",
+   "line": 449,
+   "outcome": "catch-up",
+   "note": "Low wording; same point as SIR-510/517/524/527 there.",
+   "issue": "#480"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "The written-consent progress reference line, postponed from 0.162.0 to 'the next release', is dropped by the merge and not restored",
+   "file": "docs/claude/governance.md",
+   "line": 72,
+   "outcome": "fixed",
+   "note": "line restored in docs/claude/governance.md"
+  },
+  {
+   "id": "SIR-7001",
+   "severity": "low",
+   "title": "The email says real money starts 'at once if a live Stripe key is already saved', but a saved live key still waiting for a pin-move approval is not in use",
+   "file": "core/credentials.py",
+   "line": 2961,
+   "outcome": "fixed",
+   "note": "email now says 'already in use'"
+  }
+ ]
+}

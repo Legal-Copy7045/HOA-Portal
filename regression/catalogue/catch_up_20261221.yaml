@@ -18,9 +18,6 @@
 - feature: "Expired shared-cache rows are deleted nightly (catch-up #325, SIR-512)"
   since: "0.163"
   match: ["^unit:core/tests/test_cache_purge\\.py::"]
-- feature: "Walk report: this run's flow evidence links and thumbnails stay in this run's folder when an earlier crawl is drawn (catch-up #325)"
-  since: "0.163"
-  match: ["^unit:regression/tests/test_walkthrough_tooling\\.py::test_(this_runs_flow_evidence|a_stopped_runs_partial_crawl)"]
 - feature: "Rain watch on clock-change days: a day is whole with its last hour and the hours that ended in it (24 rows on the 25-hour day count) (catch-up #332)"
   since: "0.163"
   match: ["^unit:operations/tests/test_inspections_b\\.py::test_a_(clock_change_day_is_whole|day_missing_its_last_hour)"]

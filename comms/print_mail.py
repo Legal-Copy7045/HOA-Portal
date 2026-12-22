@@ -924,27 +924,36 @@ def _record_estimated(
     result = Result(row, live, len(sent), estimated, invoice, provider=which)
 
     # 3. A collection notice's cost on the owner's account, where allowed.
-    letter = case_letter(mailing)
-    if letter is not None and live:
-        from ledger import collection_costs
-
-        ok, _citation = collection_costs.allowed()
-        if ok:
-            try:
-                collection_costs.charge(
-                    letter,
-                    estimated,
-                    how="service",
-                    mailing_id=mailing.pk,
-                    actor=actor,
-                    request=request,
-                )
-                result.charged_cents = estimated
-            except collection_costs.MailingCostError as exc:
-                result.charge_problem = str(exc)
-        else:
-            result.charge_problem = collection_costs.explanation()
+    result.charged_cents, result.charge_problem = charge_notice(row, actor=actor, request=request)
     return result
+
+
+def charge_notice(row: ProviderMailing, *, actor, request=None) -> tuple[int, str]:
+    """Charge what a live service mailing of a collection notice cost to the
+    owner's account, where the board's rule allows, once: (cents, or why
+    not). DocuPost's is charged when it accepts the letters (``settle``)."""
+    letter = case_letter(row.mailing)
+    if letter is None or not row.live or row.provider == DOCUPOST:
+        return 0, ""
+    from ledger import collection_costs
+
+    found = collection_costs.existing(letter)
+    if found is not None and found.mailing_id == row.mailing_id:
+        return found.amount_cents, ""
+    if not collection_costs.allowed()[0]:
+        return 0, collection_costs.explanation()
+    try:
+        collection_costs.charge(
+            letter,
+            row.estimated_cents,
+            how="service",
+            mailing_id=row.mailing_id,
+            actor=actor,
+            request=request,
+        )
+    except collection_costs.MailingCostError as exc:
+        return 0, str(exc)
+    return row.estimated_cents, ""
 
 
 def _create_with_retry(**kwargs) -> postgrid.Order:
@@ -1329,6 +1338,7 @@ def _send_docupost(
     # 1. Every letter queued at DocuPost; on a failure, cancel what was queued
     # (a queued letter can always be cancelled, and is never charged).
     sent: list[tuple[PlannedPiece, str, str]] = []
+    uncertain: list[str] = []  # failed there, but perhaps mailed: a person looks
     try:
         for piece in the_quote.pieces:
             if job is not None:
@@ -1347,6 +1357,14 @@ def _send_docupost(
                 idempotency_key=key,
                 description=f"Paper mail {mailing.pk}, letter {piece.group + 1} ({piece.copy})",
             )
+            if queued.status in ("failed", "canceled"):  # asked for with its earlier key
+                error = docupost.DocuPostError(
+                    "canceled" if queued.status == "canceled" else queued.error_code or "rejected"
+                )
+                if queued.error_code == docupost.UNCERTAIN:
+                    uncertain.append(queued.id)
+                error.number_known = True
+                raise error
             sent.append((piece, key, queued.id))
             if job is not None:
                 job.accepted(piece, key, queued.id)
@@ -1357,7 +1375,7 @@ def _send_docupost(
         cancelled = len(sent) - len(left)
         if job is not None:
             job.cancelled = cancelled
-            job.left = left
+            job.left = [*left, *uncertain]
         note = ""
         if sent:
             note = (

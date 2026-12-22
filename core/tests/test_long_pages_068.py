@@ -158,7 +158,7 @@ def test_profile_folds_the_notices_explanation_and_has_three_parts(client):
     anchors = ["about", "reach", "directory", "choices", "security", "words", "appearance"]
     positions = [html.index(f'id="{a}"') for a in anchors]
     assert positions == sorted(positions)
-    grid = html.split('class="profile-grid"', 1)[1].split('id="appearance"', 1)[0]
+    grid = html.split('class="profile-grid', 1)[1].split('id="appearance"', 1)[0]
     assert all(f'id="{a}"' in grid for a in anchors[:-1])
     assert "<h2>Neighbor directory</h2>" in html and "<h2>Email updates</h2>" in html
     assert 'id="app-data"' not in html and 'data-testid="profile-parts"' not in html
