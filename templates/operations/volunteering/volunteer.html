@@ -18,7 +18,7 @@
 
   <section class="card"><h2>Open for sign-up</h2>
     {% if activities %}<ul class="list">{% for a in activities %}<li><div class="grow"><div class="title"><a href="{% url 'volunteer_activity' a.pk %}">{{ a.title }}</a></div>{% if a.subtitle %}<div class="small muted">{{ a.subtitle }}</div>{% endif %}</div>
-      <a class="btn small" href="{% url 'volunteer_activity' a.pk %}">{{ a.sign_up_label }}</a></li>{% endfor %}</ul>
+      {% if a.pk in on_lists %}{% status "done" "You're on the list" %}{% else %}<a class="btn small" href="{% url 'volunteer_activity' a.pk %}">{{ a.sign_up_label }}</a>{% endif %}</li>{% endfor %}</ul>
     {% else %}{% include "partials/empty.html" with icon="helping-hand" title="Nothing to sign up for right now" %}{% endif %}
   </section>
 

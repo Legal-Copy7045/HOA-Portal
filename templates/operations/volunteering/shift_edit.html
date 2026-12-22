@@ -24,7 +24,7 @@
           <select name="person" id="person" required><option value="">Choose</option>{% for p in people %}<option value="{{ p.pk }}">{{ p.display_name }}</option>{% endfor %}</select>
           <p class="small muted">Only neighbors who accepted the volunteer terms are listed.</p><div class="form-actions"><button type="submit" class="secondary">Add</button></div></form>{% endif %}</section>
       {% if row.ahead or row.can_record %}<section class="card"><h2>Cancel the shift</h2>
-        <form method="post" action="{% url 'volunteer_shift_cancel' shift.pk %}" class="form-grid" data-confirm="Cancel this shift? The people signed up are told by email.">{% csrf_token %}<label for="cancel-note">Reason (optional, sent to them)</label><input type="text" name="note" id="cancel-note" maxlength="200"><div class="form-actions"><button type="submit" class="secondary">Cancel the shift</button></div></form></section>{% endif %}
+        <form method="post" action="{% url 'volunteer_shift_cancel' shift.pk %}" class="form-grid" data-confirm="Cancel this shift? Anyone still due to come is told by email.">{% csrf_token %}<label for="cancel-note">Reason (optional)</label><input type="text" name="note" id="cancel-note" maxlength="200"><div class="form-actions"><button type="submit" class="secondary">Cancel the shift</button></div></form></section>{% endif %}
     </aside>
   </div>
 {% endblock %}

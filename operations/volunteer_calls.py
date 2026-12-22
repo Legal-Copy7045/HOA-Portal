@@ -43,6 +43,7 @@ from operations.volunteering_models import (
     VolunteerActivity,
     VolunteerCall,
     VolunteerCallAnswer,
+    VolunteerNotice,
 )
 
 MAX_OPEN = 10  # requests waiting at once in one activity
@@ -62,22 +63,21 @@ def when(call) -> str:
 
 
 def helpers(activity) -> list:
-    """The people on the list who may still volunteer (a login that takes
-    part and the newest terms): the only ones asked."""
-    return [
-        b.person
-        for b in vol.backups(activity)
-        if vol._person_takes_part(b.person) and vol._person_accepted(b.person_id)
-    ]
+    """The people on the list who may still volunteer: the only ones asked.
+    When newer terms were adopted they are asked all the same, and accept them
+    before they say yes."""
+    return [b.person for b in vol.backups(activity) if vol._person_takes_part(b.person)]
 
 
 def _answers(call) -> list[VolunteerCallAnswer]:
     with system_access("volunteering: the answers to one call, shown by the names rule"):
-        return list(VolunteerCallAnswer.objects.filter(call=call).select_related("person"))
+        return list(VolunteerCallAnswer.objects.filter(call=call).select_related("person__user"))
 
 
-def coming(call) -> list[VolunteerCallAnswer]:
-    return [a for a in _answers(call) if a.coming]
+def coming(call, answers=None) -> list[VolunteerCallAnswer]:
+    """Who said yes and may still volunteer (someone who moved away is not coming)."""
+    answers = _answers(call) if answers is None else answers
+    return [a for a in answers if a.coming and vol._person_takes_part(a.person)]
 
 
 def may_read(user, call, *, board_side: bool | None = None) -> bool:
@@ -112,7 +112,7 @@ def call_for(user, pk) -> VolunteerCall:
 def call_view(call, user) -> dict:
     """What ``user`` (who may read the call) sees and may do."""
     answers = _answers(call)
-    yes = [a for a in answers if a.coming]
+    yes = coming(call, answers)
     pid = vol.person_id(user)
     mine = next((a for a in answers if pid is not None and a.person_id == pid), None)
     board_side = vol.sees_board_side(user, call.activity)
@@ -133,7 +133,11 @@ def call_view(call, user) -> dict:
         "names": [vol.shown_name(a.person, pid, board_side) for a in yes] if names else [],
         "yes": yes if board_side else [],
         "board_side": board_side,
-        "can_say_yes": answerable and on_list and not i_come and left > 0,
+        "can_say_yes": answerable
+        and call.activity.state == ActivityState.OPEN
+        and on_list
+        and not i_come
+        and left > 0,
         "can_say_no": answerable and (i_come or (on_list and mine is None)),
         "can_record": live and may_record(user, call, yes),
         "live": live,
@@ -141,10 +145,12 @@ def call_view(call, user) -> dict:
 
 
 def may_record(user, call, yes) -> bool:
-    """Who files what was done: the runners; or a helper who said yes, when
-    they know who else came: the only one coming, or names are shown."""
+    """Who files what was done: the runners; or, from the day itself, a helper
+    who said yes and knows who else came: the only one coming, or names are shown."""
     if vol.runs(user, call.activity):
         return True
+    if call.needed_on > timezone.localdate():
+        return False
     pid = vol.person_id(user)
     return any(a.person_id == pid for a in yes) and (call.activity.show_names or len(yes) == 1)
 
@@ -166,14 +172,13 @@ def waiting_for(user) -> list[dict]:
     rows = VolunteerCall.objects.filter(
         state=CallState.OPEN,
         needed_on__gte=timezone.localdate(),
-        activity__state=ActivityState.OPEN,
     ).select_related("activity", "activity__committee")
     out = []
     for call in rows.order_by("needed_on", "id"):
         if not may_read(user, call, board_side=False):
             continue
         view = call_view(call, user)
-        if view["i_come"] or (view["mine"] is None and view["left"]):
+        if view["i_come"] or (view["mine"] is None and view["can_say_yes"]):
             out.append(view)
     return out
 
@@ -220,6 +225,8 @@ def ask(
     today = timezone.localdate()
     if needed_on is None or not today <= needed_on <= today + datetime.timedelta(days=365):
         raise VolunteerError("Choose the day help is needed: today or later, within a year.")
+    if needed_on == today and needed_time and needed_time <= timezone.localtime().time():
+        raise VolunteerError("Choose a time that is still ahead.")
     count = int(helpers_needed or 0)
     if not 1 <= count <= MAX_HELPERS:
         raise VolunteerError(f"Ask for 1 to {MAX_HELPERS} helpers.")
@@ -266,12 +273,13 @@ def ask(
 
 def rain_ready() -> bool:
     """The rain watch can ask: it has a place to measure and an amount to compare."""
-    from core import weather
+    from core import features, weather
     from operations import rain_watch
     from operations.inspection_models import InspectionPlan
 
     return (
-        rain_watch.location() is not None
+        features.enabled("inspections")
+        and rain_watch.location() is not None
         and weather.configured()
         and InspectionPlan.objects.filter(active=True, rain_hundredths__isnull=False).exists()
     )
@@ -279,15 +287,16 @@ def rain_ready() -> bool:
 
 def after_rain(day, today=None) -> int:
     """The rain watch measured heavy rain on ``day``: every open activity that
-    asks after rain asks its list, once per rainy day, unless its last rain
-    request is still waiting."""
+    asks after rain asks its list, once per rainy day, unless a rain request
+    for today or later is still open."""
     today = today or timezone.localdate()
     asked = 0
     for activity in VolunteerActivity.objects.filter(
         kind=ActivityKind.ON_CALL, state=ActivityState.OPEN, rain_helpers__isnull=False
     ).select_related("committee"):
         rain = VolunteerCall.objects.filter(activity=activity, rain_day__isnull=False)
-        if rain.filter(Q(rain_day=day) | Q(state=CallState.OPEN)).exists():
+        waiting = Q(state=CallState.OPEN, needed_on__gte=today)
+        if rain.filter(Q(rain_day=day) | waiting).exists():
             continue
         try:
             with transaction.atomic():
@@ -410,16 +419,22 @@ def _tell_asked(call, person_ids, *, again=False) -> None:
         "asked because you joined this list; you can leave it any time.",
         url,
         {url: "Answer the request"},
+        time_bound=True,
     )
 
 
 def _tell_runners_enough(call) -> None:
-    if vol._once(call.activity, None, f"call_enough:{call.pk}"):
+    """Once, and once more after each time they were told that someone dropped out."""
+    drops = VolunteerNotice.objects.filter(
+        activity=call.activity, kind__startswith=f"call_drop:{call.pk}:"
+    ).count()
+    if vol._once(call.activity, None, f"call_enough:{call.pk}:{drops}"):
         vol._send(
             vol.runner_emails(call.activity),
             f"Enough helpers: {call.activity.title}, {when(call)}",
             f"{call.helpers_needed} of {call.helpers_needed} helpers said they are coming.",
             vol.link("volunteer_call", call.pk),
+            time_bound=True,
         )
 
 
@@ -433,6 +448,7 @@ def _tell_runners_dropped(call, person_id, count) -> None:
             f"Someone who was coming no longer can. {count} of {call.helpers_needed} helpers "
             "are coming now.",
             vol.link("volunteer_call", call.pk),
+            time_bound=True,
         )
 
 
@@ -443,6 +459,19 @@ def _tell_canceled(call, person_ids) -> None:
         f"No longer needed: {call.activity.title}, {when(call)}",
         f"The request for help on {when(call)} is canceled, so you don't need to come.{why}",
         vol.link("volunteer_activity", call.activity_id),
+        time_bound=True,
+    )
+
+
+def tell_done_early(call, person_ids) -> None:
+    """Recorded before or on its day: the others who were coming need not."""
+    vol._send(
+        vol._emails_of(person_ids),
+        f"Already done: {call.activity.title}, {when(call)}",
+        f"The help asked for on {when(call)} is recorded as done, so you don't need to come. "
+        "Thank you for offering.",
+        vol.link("volunteer_call", call.pk),
+        time_bound=True,
     )
 
 
@@ -458,7 +487,7 @@ def send_reminders(today) -> int:
     ).select_related("activity", "activity__committee"):
         a = call.activity
         answers = _answers(call)
-        yes = [x.person_id for x in answers if x.coming]
+        yes = [x.person_id for x in coming(call, answers)]
         days_to = (call.needed_on - today).days
         url = vol.link("volunteer_call", call.pk)
         if days_to == 1 and yes and vol._once(a, None, f"call_1d:{call.pk}"):
@@ -469,6 +498,7 @@ def send_reminders(today) -> int:
                 "all, sign in to say so.",
                 url,
                 {url: "See the request"},
+                time_bound=True,
             )
             sent += 1
         # Asked today already: give people the day to answer first.
@@ -488,6 +518,7 @@ def send_reminders(today) -> int:
                 f"{len(yes)} of {call.helpers_needed} helpers are coming. If nobody else "
                 "answers, a committee member covers it.",
                 url,
+                time_bound=True,
             )
             sent += 1
         if -days_to >= max(a.late_days, 1) and vol._once(a, None, f"call_late:{call.pk}"):
@@ -497,6 +528,7 @@ def send_reminders(today) -> int:
                 "The day of this request has passed and it is still open. Sign in to record "
                 "who helped and what was done, or cancel it if it wasn't needed.",
                 url,
+                time_bound=True,
             )
             sent += 1
     return sent

@@ -514,6 +514,9 @@ def cancel_event(event: Event, *, actor, request=None) -> Event:
     event.cancelled = True
     event.save(update_fields=["cancelled"])
     record_event("event.cancelled", actor=actor, request=request, target=event)
+    from operations.volunteer_shifts import event_canceled
+
+    event_canceled(event)  # the runners of its volunteer shifts are told (D-VOLUNTEER-KINDS)
     return event
 
 

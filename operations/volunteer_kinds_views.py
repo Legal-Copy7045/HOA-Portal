@@ -196,9 +196,13 @@ def volunteer_shift_join(request, pk):
         return terms
     try:
         shifts_svc.join(shift, actor=request.user, request=request)
-        messages.success(
-            request, "You're signed up. You'll get a reminder a week before and the day before."
-        )
+        days = (shift.day - timezone.localdate()).days
+        reminder = ""
+        if days > 7:
+            reminder = " You'll get a reminder a week before and the day before."
+        elif days > 1:
+            reminder = " You'll get a reminder the day before."
+        messages.success(request, "You're signed up." + reminder)
     except svc.VolunteerError as exc:
         messages.error(request, str(exc))
     return redirect("volunteer_activity", shift.activity_id)
@@ -265,6 +269,11 @@ def volunteer_shift_new(request, pk):
     return manage_page(request, activity, form=form, status=400)
 
 
+def _still_ahead(shift) -> bool:
+    shift.refresh_from_db()
+    return shift.canceled_at is None and shifts_svc.starts_at(shift) > timezone.now()
+
+
 def _run_shift(request, pk):
     shift = shifts_svc.shift_for(request.user, pk)
     svc.require_runs(request.user, shift.activity)
@@ -286,10 +295,16 @@ def volunteer_shift_edit(request, pk):
         else:
             messages.success(request, "Saved.")
             return redirect("volunteer_manage", shift.activity_id)
+        if not _still_ahead(shift):  # the form is gone from the page: say why here
+            messages.error(request, " ".join(form.non_field_errors()))
+            return redirect("volunteer_shift_edit", shift.pk)
     row = next(r for r in _shift_rows(shift.activity, request.user) if r["shift"].pk == shift.pk)
     on = {p.person_id for p in row["places"]}
     me = svc.person_id(request.user)
-    row["people_choices"] = [(p.person_id, p.person.display_name) for p in row["places"]]
+    # (id, name, checked): someone who said they can't make it starts unchecked.
+    row["people_choices"] = [
+        (p.person_id, p.person.display_name, p.asked_off_at is None) for p in row["places"]
+    ]
     row["offer_me"] = me is not None and me not in on
     return render(
         request,
@@ -310,11 +325,15 @@ def volunteer_shift_edit(request, pk):
 @require_POST
 def volunteer_shift_cancel(request, pk):
     shift = _run_shift(request, pk)
+    told = shifts_svc.ends_at(shift) > timezone.now() and bool(shifts_svc.people_on(shift))
     try:
         shifts_svc.cancel_shift(
             shift, note=request.POST.get("note", ""), actor=request.user, request=request
         )
-        messages.success(request, "Canceled. The people signed up are being told by email.")
+        messages.success(
+            request,
+            "Canceled. The people signed up are being told by email." if told else "Canceled.",
+        )
     except svc.VolunteerError as exc:
         messages.error(request, str(exc))
     return redirect("volunteer_manage", shift.activity_id)
@@ -435,7 +454,7 @@ def volunteer_call(request, pk):
             "when": calls_svc.when(call),
             "runs": svc.runs(user, call.activity),
             "choices": [
-                (a.person_id, svc.shown_name(a.person, pid, view["board_side"]))
+                (a.person_id, svc.shown_name(a.person, pid, view["board_side"]), True)
                 for a in calls_svc.coming(call)
             ]
             if view["can_record"]
@@ -478,8 +497,17 @@ def volunteer_ask(request, pk):
         except svc.VolunteerError as exc:
             form.add_error(None, str(exc))
         else:
-            messages.success(request, "Asked. Everyone on the list is being emailed.")
+            asked = len(calls_svc.helpers(activity))
+            if asked:
+                people = "1 person" if asked == 1 else f"{asked} people"
+                messages.success(request, f"Asked. We are emailing {people} on the list.")
+            else:
+                messages.warning(request, "Saved, but nobody is on the list to ask yet.")
             return redirect("volunteer_call", call.pk)
+        activity.refresh_from_db()
+        if activity.state != ActivityState.OPEN:  # the form is gone from the page
+            messages.error(request, " ".join(form.non_field_errors()))
+            return redirect("volunteer_manage", activity.pk)
     return manage_page(request, activity, form=form, status=400)
 
 
@@ -488,11 +516,17 @@ def volunteer_ask(request, pk):
 def volunteer_call_cancel(request, pk):
     call = calls_svc.call_for(request.user, pk)
     svc.require_runs(request.user, call.activity)
+    told = call.needed_on >= timezone.localdate() and bool(calls_svc.coming(call))
     try:
         calls_svc.cancel(
             call, note=request.POST.get("note", ""), actor=request.user, request=request
         )
-        messages.success(request, "Canceled. The people who were coming are being told by email.")
+        messages.success(
+            request,
+            "Canceled. The people who were coming are being told by email."
+            if told
+            else "Canceled.",
+        )
     except svc.VolunteerError as exc:
         messages.error(request, str(exc))
     return redirect("volunteer_manage", call.activity_id)

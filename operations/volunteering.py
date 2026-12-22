@@ -441,7 +441,7 @@ def create_activity(*, values: dict, actor, request=None) -> VolunteerActivity:
     _refuse_read_only(actor)
     kind = values.get("kind") or ActivityKind.TURNS
     if kind not in ActivityKind.values:
-        raise VolunteerError("Choose the kind of activity.")
+        raise VolunteerError("Choose the type of activity.")
     clean = _clean_activity(values, actor=actor, kind=kind)
     activity = VolunteerActivity.objects.create(created_by=_user(actor), kind=kind, **clean)
     record_event(
@@ -494,9 +494,12 @@ def _make_turns(activity: VolunteerActivity) -> int:
 
 
 def _has_a_shift_ahead(activity) -> bool:
-    return VolunteerShift.objects.filter(
-        activity=activity, canceled_at__isnull=True, day__gte=timezone.localdate()
-    ).exists()
+    now = timezone.localtime()
+    return (
+        VolunteerShift.objects.filter(activity=activity, canceled_at__isnull=True)
+        .filter(Q(day__gt=now.date()) | Q(day=now.date(), start_time__gt=now.time()))
+        .exists()
+    )
 
 
 def set_state(activity, *, state: str, actor, request=None) -> VolunteerActivity:
@@ -1359,7 +1362,7 @@ def _when(turn) -> str:
     return f"{a:%b} {a.day} to {b:%b} {b.day}"
 
 
-def _send(emails, subject, body, url, buttons=None):
+def _send(emails, subject, body, url, buttons=None, *, time_bound=False):
     from comms.notify import send_update
     from core.site_name import short_name as site
 
@@ -1369,6 +1372,7 @@ def _send(emails, subject, body, url, buttons=None):
         body=f"{body}\n\n{url}\n\n-- \n{settings.SITE_NAME}",
         link=url,
         buttons=buttons,
+        time_bound=time_bound,
     )
 
 
@@ -1561,5 +1565,10 @@ def linkable_activities() -> list[VolunteerActivity]:
 
 
 def activities_of_event(event) -> list[VolunteerActivity]:
-    """Open shift activities linked to a calendar event, for the event's page."""
-    return list(VolunteerActivity.objects.filter(state=ActivityState.OPEN, event_id=event.pk))
+    """Open activities linked to a calendar event with a place left on a
+    coming shift, for the event's page."""
+    from operations import volunteer_shifts
+
+    linked = list(VolunteerActivity.objects.filter(state=ActivityState.OPEN, event_id=event.pk))
+    places = volunteer_shifts.summary(linked) if linked else {}
+    return [a for a in linked if a.pk in places and places[a.pk]["left"]]

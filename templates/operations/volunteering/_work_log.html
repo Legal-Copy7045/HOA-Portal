@@ -6,5 +6,4 @@
     <td>{% for p in row.helpers %}{{ p.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
     <td>{% if row.record.minutes %}{{ row.record.minutes }} min{% else %}-{% endif %}</td>
     <td>{% for ph in row.photos %}<a href="{% url 'volunteer_work_photo' row.record.pk ph.full %}">Photo {{ forloop.counter }}</a>{% if not forloop.last %}, {% endif %}{% empty %}-{% endfor %}</td></tr>
-  {% empty %}<tr><td colspan="5">{% include "partials/empty.html" with icon="check-circle" title="Nothing recorded yet" %}</td></tr>{% endfor %}</tbody></table></div>
-  <p class="small muted">Each record is kept as filed.</p></div>
+  {% empty %}<tr><td colspan="5">{% include "partials/empty.html" with icon="check-circle" title="Nothing recorded yet" %}</td></tr>{% endfor %}</tbody></table></div></div>

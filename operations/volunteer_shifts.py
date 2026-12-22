@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import datetime
 
-from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.http import Http404
 from django.utils import timezone
@@ -106,7 +105,7 @@ def _on(shift_ids) -> dict[int, list[VolunteerShiftPlace]]:
     with system_access("volunteering: who is on each shift, shown by the names rule"):
         rows = VolunteerShiftPlace.objects.filter(
             shift_id__in=list(shift_ids), left_at__isnull=True
-        ).select_related("person")
+        ).select_related("person__user")
         for row in rows:
             out.setdefault(row.shift_id, []).append(row)
     return out
@@ -129,7 +128,10 @@ def summary(activities) -> dict[int, dict]:
     on = _on(s.pk for s in coming)
     out: dict[int, dict] = {}
     for s in coming:
-        row = out.setdefault(s.activity_id, {"shifts": 0, "taken": 0, "needed": 0, "first": s.day})
+        row = out.setdefault(
+            s.activity_id, {"shifts": 0, "taken": 0, "needed": 0, "left": 0, "first": s.day}
+        )
+        row["left"] += max(s.people_needed - len(on.get(s.pk, [])), 0)
         row["shifts"] += 1
         row["taken"] += len(on.get(s.pk, []))
         row["needed"] += s.people_needed
@@ -260,8 +262,6 @@ def add_shift(activity, *, values: dict, actor, request=None) -> VolunteerShift:
         vol.require_runs(actor, activity)
         if activity.kind != ActivityKind.SHIFTS:
             raise VolunteerError("This activity has no shifts.")
-        if activity.state == ActivityState.CLOSED:
-            raise VolunteerError("Reopen the activity before you add a shift.")
         live = VolunteerShift.objects.filter(activity=activity, canceled_at__isnull=True).count()
         if live >= MAX_SHIFTS:
             raise VolunteerError(f"An activity has at most {MAX_SHIFTS} shifts.")
@@ -285,16 +285,35 @@ def edit_shift(shift, *, values: dict, actor, request=None) -> VolunteerShift:
         clean = _clean(values, on=len(on))
         changed = [k for k in SHIFT_FIELDS if getattr(shift, k) != clean[k]]
         before = when(shift)
+        moved = bool({"day", "start_time", "end_time"} & set(changed))
         for key in changed:
             setattr(shift, key, clean[key])
+        if moved:
+            _refuse_moved_clash(shift, on)
         if changed:
             shift.save(update_fields=changed)
+        for place in on if moved else ():
+            if place.asked_off_at is not None:  # that answer was about the old time
+                place.asked_off_at = None
+                place.save(update_fields=["asked_off_at"])
         if set(changed) - {"people_needed"} and on:
             ids = [p.person_id for p in on]
             transaction.on_commit(lambda: _tell_changed(shift, ids, before))
     if changed:
         _audit("volunteer.shift_changed", shift, actor, request, fields=",".join(changed))
     return shift
+
+
+def _refuse_moved_clash(shift, on) -> None:
+    """The people on a moved shift are on no other shift at its new time."""
+    for place in sorted(on, key=lambda p: p.person_id):
+        _person_lock(shift.activity_id, place.person_id)
+        for other in _others(shift, place.person_id):
+            if other.pk != shift.pk and _overlap(shift, other):
+                raise VolunteerError(
+                    f"{place.person.display_name} is on another shift at that time "
+                    f"({when(other)}). Take them off one of them first."
+                )
 
 
 def cancel_shift(shift, *, note="", actor, request=None) -> VolunteerShift:
@@ -323,11 +342,10 @@ def _person_lock(activity_id, pid) -> None:
     lock("volunteer_shift_person", f"{activity_id}:{pid}")
 
 
-def _refuse_clash(shift, pid, *, own: bool) -> None:
-    """The same person is never on a shift twice, nor on two at one time."""
-    who = "You are" if own else "They are"
-    with system_access("volunteering: this person's other shifts of the activity"):
-        others = [
+def _others(shift, pid) -> list[VolunteerShift]:
+    """Every live shift of the activity this person is on, ``shift`` included."""
+    with system_access("volunteering: this person's shifts of the activity"):
+        return [
             p.shift
             for p in VolunteerShiftPlace.objects.filter(
                 shift__activity_id=shift.activity_id,
@@ -336,10 +354,20 @@ def _refuse_clash(shift, pid, *, own: bool) -> None:
                 left_at__isnull=True,
             ).select_related("shift")
         ]
+
+
+def _overlap(a, b) -> bool:
+    return a.day == b.day and a.start_time < b.end_time and b.start_time < a.end_time
+
+
+def _refuse_clash(shift, pid, *, own: bool) -> None:
+    """The same person is never on a shift twice, nor on two at one time."""
+    who = "You are" if own else "They are"
+    others = _others(shift, pid)
     if any(s.pk == shift.pk for s in others):
         raise VolunteerError(f"{who} on this shift already.")
     for s in others:
-        if s.day == shift.day and s.start_time < shift.end_time and shift.start_time < s.end_time:
+        if _overlap(s, shift):
             raise VolunteerError(f"{who} on another shift at that time ({when(s)}).")
 
 
@@ -394,7 +422,7 @@ def _end(place, actor) -> None:
 def _own_place(shift, pid) -> VolunteerShiftPlace:
     place = next((p for p in people_on(shift) if pid is not None and p.person_id == pid), None)
     if place is None:
-        raise PermissionDenied("volunteer.shift_leave")
+        raise VolunteerError("You are not on this shift any more.")
     return place
 
 
@@ -415,7 +443,7 @@ def leave(shift, *, actor, request=None) -> bool:
         free = now < leave_until(shift)
         if free:
             _end(place, actor)
-            transaction.on_commit(lambda: _tell_backups(shift))
+            transaction.on_commit(lambda: _tell_backups(shift, but=pid, once_a_day=True))
         elif place.asked_off_at is not None:
             raise VolunteerError("You already told them. They will take you off.")
         else:
@@ -471,7 +499,7 @@ def take_off(shift, *, person_id: int, actor, request=None) -> None:
         if starts_at(shift) > timezone.now():
             if person_id != vol.person_id(actor):
                 transaction.on_commit(lambda: _tell_taken_off(shift, person_id))
-            transaction.on_commit(lambda: _tell_backups(shift))
+            transaction.on_commit(lambda: _tell_backups(shift, but=person_id, once_a_day=True))
     _audit("volunteer.shift_person_removed", shift, actor, request)
 
 
@@ -505,6 +533,7 @@ def _tell_changed(shift, person_ids, before) -> None:
         "it, sign in to leave the shift.",
         url,
         {url: "See your shift"},
+        time_bound=True,
     )
 
 
@@ -515,6 +544,7 @@ def _tell_canceled(shift, person_ids) -> None:
         f"Shift canceled: {shift.activity.title}",
         f"The shift on {when(shift)}{_label(shift)} is canceled, so you don't need to come.{why}",
         _page(shift),
+        time_bound=True,
     )
 
 
@@ -527,6 +557,7 @@ def _tell_added(shift, person_id) -> None:
         "make it, sign in to say so.",
         url,
         {url: "See your shift"},
+        time_bound=True,
     )
 
 
@@ -536,6 +567,7 @@ def _tell_taken_off(shift, person_id) -> None:
         f"You're off a shift: {shift.activity.title}",
         f"You are no longer down for {when(shift)}{_label(shift)}.",
         _page(shift),
+        time_bound=True,
     )
 
 
@@ -549,20 +581,27 @@ def _tell_runners_asked_off(shift) -> None:
         "else, or cover it.",
         url,
         {url: "See the shift"},
+        time_bound=True,
     )
 
 
-def _tell_backups(shift) -> bool:
-    """Ask the backup list, less the people already on the shift."""
+def _tell_backups(shift, *, but=None, once_a_day=False) -> bool:
+    """Ask the backup list, less the people already on the shift and the one
+    who just left it (``but``)."""
     if shift.activity.state != ActivityState.OPEN:
         return False
     on = {p.person_id for p in people_on(shift)}
     if len(on) >= shift.people_needed:
         return False
     emails = vol._emails_of(
-        b.person_id for b in vol.backups(shift.activity) if b.person_id not in on
+        b.person_id
+        for b in vol.backups(shift.activity)
+        if b.person_id not in on and b.person_id != but and vol._person_takes_part(b.person)
     )
     if not emails:
+        return False
+    today = timezone.localdate().isoformat()
+    if once_a_day and not vol._once(shift.activity, None, f"shift_gap:{shift.pk}:{today}"):
         return False
     url = _page(shift)
     vol._send(
@@ -572,8 +611,29 @@ def _tell_backups(shift) -> bool:
         "can come, sign in and choose Sign up.",
         url,
         {url: "See the shift"},
+        time_bound=True,
     )
     return True
+
+
+def event_canceled(event) -> None:
+    """The calendar event was canceled: its shifts go on until the runners
+    decide, so they are told."""
+    for activity in VolunteerActivity.objects.filter(
+        event=event, state__in=(ActivityState.OPEN, ActivityState.CLOSED)
+    ).select_related("committee"):
+        if activity.pk not in summary([activity]):
+            continue  # no shift ahead
+        url = vol.link("volunteer_manage", activity.pk)
+        vol._send(
+            vol.runner_emails(activity),
+            f"Event canceled: check the shifts of {activity.title}",
+            f"The event {event.title} was canceled. Its volunteer shifts are still on and "
+            "people may be signed up. Cancel or move them if they were for the event.",
+            url,
+            {url: "See the shifts"},
+            time_bound=True,
+        )
 
 
 def send_reminders(today) -> int:
@@ -598,7 +658,12 @@ def send_reminders(today) -> int:
         if s.pk in recorded:
             continue
         a = s.activity
-        people = on.get(s.pk, [])
+        # Someone who can't make it or no longer takes part is not coming.
+        people = [
+            p
+            for p in on.get(s.pk, [])
+            if p.asked_off_at is None and vol._person_takes_part(p.person)
+        ]
         days_to = (s.day - today).days
         # The day is part of the key: a shift moved to another day reminds again.
         key = f"{s.pk}:{s.day.isoformat()}"
@@ -613,6 +678,7 @@ def send_reminders(today) -> int:
                     + " If you can't make it, sign in to say so.",
                     url,
                     {url: "See your shift"},
+                    time_bound=True,
                 )
                 sent += 1
         if (
@@ -630,6 +696,7 @@ def send_reminders(today) -> int:
                 + ("The backup list was asked. " if asked else "")
                 + "If nobody signs up, a committee member covers it.",
                 vol.link("volunteer_manage", a.pk),
+                time_bound=True,
             )
             sent += 1
         if -days_to >= max(a.late_days, 1) and vol._once(a, None, f"shift_late:{key}"):
@@ -639,6 +706,7 @@ def send_reminders(today) -> int:
                 f"{when(s)}{_label(s)} is over and nothing is recorded. Sign in to record who "
                 "came and what was done, or cancel the shift if it didn't happen.",
                 vol.link("volunteer_manage", a.pk),
+                time_bound=True,
             )
             sent += 1
     return sent

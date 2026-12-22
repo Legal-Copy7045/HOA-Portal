@@ -25,9 +25,9 @@
         {% url 'volunteer_call_done' call.pk as record_url %}{% include "operations/volunteering/_record_form.html" with ask_day=True %}</section>{% endif %}
     </div>
     <aside>
-      <section class="card"><h2>Who's coming</h2>{% if view.names %}<ul class="list">{% for n in view.names %}<li><div class="grow">{{ n }}</div></li>{% endfor %}</ul>{% else %}<p class="small muted">{% if view.coming %}{{ view.coming }} neighbor{{ view.coming|pluralize }}.{% else %}Nobody yet.{% endif %}</p>{% endif %}</section>
+      {% if not work %}<section class="card"><h2>Who's coming</h2>{% if view.names %}<ul class="list">{% for n in view.names %}<li><div class="grow">{{ n }}</div></li>{% endfor %}</ul>{% else %}<p class="small muted">{% if view.coming %}{{ view.coming }} neighbor{{ view.coming|pluralize }}.{% else %}Nobody yet.{% endif %}</p>{% endif %}</section>{% endif %}
       {% if runs and view.live %}<section class="card"><h2>No longer needed?</h2>
-        <form method="post" action="{% url 'volunteer_call_cancel' call.pk %}" class="form-grid" data-confirm="Cancel this request? The people who were coming are told by email.">{% csrf_token %}<label for="cancel-note">Reason (optional, sent to them)</label><input type="text" name="note" id="cancel-note" maxlength="200"><div class="form-actions"><button type="submit" class="secondary">Cancel the request</button></div></form></section>{% endif %}
+        <form method="post" action="{% url 'volunteer_call_cancel' call.pk %}" class="form-grid" data-confirm="Cancel this request? Anyone still due to come is told by email.">{% csrf_token %}<label for="cancel-note">Reason (optional)</label><input type="text" name="note" id="cancel-note" maxlength="200"><div class="form-actions"><button type="submit" class="secondary">Cancel the request</button></div></form></section>{% endif %}
       {% include "operations/volunteering/_job.html" %}
     </aside>
   </div>

@@ -18,17 +18,17 @@
     {% elif can_mark_done %}<section class="card" id="done"><h2>Mark it done</h2>
       {% if not mine %}<p class="small muted">Covering it for {% if activity.committee %}the committee{% else %}the board{% endif %}: the record shows you did it.</p>{% endif %}
       <form method="post" action="{% url 'volunteer_done' turn.pk %}" enctype="multipart/form-data" class="form-grid">{% csrf_token %}
-        <label for="done_on">When was it done?</label>
-        <input type="date" name="done_on" id="done_on" value="{{ today|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" required>
+        <div class="field"><label for="done_on">When was it done?</label>
+        <input type="date" name="done_on" id="done_on" value="{{ today|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" required></div>
         {% if places %}<fieldset><legend>What did you cover?</legend>{% for p in places %}<label class="check"><input type="checkbox" name="covered" value="{{ p }}" checked> {{ p }}</label>{% endfor %}</fieldset>{% endif %}
         <fieldset><legend>How tall was the grass before? (optional)</legend>{% for value, label in heights %}<label class="check"><input type="radio" name="height" value="{{ value }}"> {{ label }}</label>{% endfor %}</fieldset>
-        <label for="photos">Photos {% if activity.photo_required %}(at least one, after the job){% else %}(optional){% endif %}</label>
+        <div class="field"><label for="photos">Photos {% if activity.photo_required %}(at least one, after the job){% else %}(optional){% endif %}</label>
         <input type="file" name="photos" id="photos" accept="image/jpeg,image/png,image/heic,image/heif" multiple {% if activity.photo_required %}required{% endif %}>
-        <p class="small muted">Up to 4 photos, JPEG, PNG or HEIC. Location and camera details are removed.</p>
-        <label for="hours">Time spent (optional)</label>
-        <div class="inline-fields"><input type="number" name="hours" id="hours" min="0" max="24" inputmode="numeric" aria-label="Hours"> h <input type="number" name="minutes" min="0" max="59" inputmode="numeric" aria-label="Minutes"> min</div>
-        <label for="note">Anything wrong? (optional)</label>
-        <textarea name="note" id="note" rows="3" maxlength="1000"></textarea>
+        <p class="small muted">Up to 4 photos, JPEG, PNG or HEIC. Location and camera details are removed.</p></div>
+        <div class="field"><label for="hours">Time spent (optional)</label>
+        <div class="inline-fields"><input type="number" name="hours" id="hours" min="0" max="24" inputmode="numeric" aria-label="Hours"> h <input type="number" name="minutes" min="0" max="59" inputmode="numeric" aria-label="Minutes"> min</div></div>
+        <div class="field"><label for="note">Anything wrong? (optional)</label>
+        <textarea name="note" id="note" rows="3" maxlength="1000"></textarea></div>
         <div class="form-actions"><button type="submit">{% icon "check" %} Mark it done</button></div>
       </form></section>
     {% elif mine %}<section class="card"><h2>When your turn comes</h2><p>You'll get a reminder a week before and the day before. Mark it done here with a photo when you finish.</p></section>{% endif %}

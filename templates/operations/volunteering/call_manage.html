@@ -7,7 +7,7 @@
     <div class="actions">{% if runs and is_open %}<a class="btn" href="#ask">{% icon "helping-hand" %} Ask for help</a>{% endif %}{% include "operations/volunteering/_kind_actions.html" %}</div></div>
   {% volunteer_notice %}
   {% if activity.state == "draft" %}<div class="alert info" role="note">{% icon "info" %}<p>A draft. Open it so neighbors can join the list; then you can ask them for help.</p></div>{% endif %}
-  {% if activity.rain_helpers and not rain_ready %}<div class="alert warning" role="note">{% icon "alert" %}<p>This is set to ask after heavy rain, but the portal isn't measuring rain for an inspection plan yet, so it won't ask by itself.</p></div>{% endif %}
+  {% if activity.rain_helpers and not rain_ready %}<div class="alert warning" role="note">{% icon "alert" %}<p>This is set to ask after heavy rain, but it won't yet: Inspections &amp; upkeep must be switched on, with a plan that has a rain amount and a place to measure.</p></div>{% endif %}
 
   <div class="split">
     <div>

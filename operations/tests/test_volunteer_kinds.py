@@ -161,6 +161,14 @@ def _ask(activity, actor, **extra):
     return calls.ask(activity, actor=actor, **values)
 
 
+def _daily(day):
+    """The daily job, with the emails it queues for after the commit."""
+    from django.test import TestCase
+
+    with TestCase.captureOnCommitCallbacks(execute=True):
+        vol.send_reminders(day)
+
+
 def _subjects_to(user):
     return [m.subject for m in mail.outbox if user.email in (m.to + m.bcc)]
 
@@ -263,7 +271,7 @@ def test_signing_up_needs_the_terms_a_place_and_an_open_activity(shift, owner, n
     vol.set_state(shift.activity, state="closed", actor=chair)
     with pytest.raises(vol.VolunteerError, match="closed"):
         shifts.join(shift, actor=third)
-    events = AuditEvent.objects.filter(event_type="volunteer.shift_joined")
+    events = AuditEvent.objects.filter(action="volunteer.shift_joined")
     assert events.count() == 2
     assert events.first().metadata == {"activity_id": shift.activity_id, "shift_id": shift.pk}
 
@@ -320,7 +328,7 @@ def test_leaving_is_free_until_the_limit_then_the_runners_do_it(
             shifts.take_off(shift, person_id=_person(owner).pk, actor=chair)
         assert any("off a shift" in s for s in _subjects_to(owner))
     assert shifts.people_on(shift) == []
-    with pytest.raises(PermissionDenied):
+    with pytest.raises(vol.VolunteerError, match="not on this shift"):
         shifts.leave(shift, actor=neighbor)  # never on it
 
 
@@ -374,7 +382,7 @@ def test_a_request_goes_to_the_people_on_the_list(
     assert any("Can you help?" in s for s in _subjects_to(owner))
     assert _subjects_to(neighbor) == []
     assert "Hillcrest basin" in mail.outbox[0].body
-    event = AuditEvent.objects.get(event_type="volunteer.call_opened")
+    event = AuditEvent.objects.get(action="volunteer.call_opened")
     assert event.metadata["asked"] == 1 and "Lakeview" not in str(event.metadata)
     assert calls.call_for(owner, call.pk).pk == call.pk
 
@@ -526,6 +534,8 @@ def test_a_helper_records_a_request_with_photos_only_helpers_see(
     _on_list(helpers_list, owner, neighbor)
     call = _ask(helpers_list, chair, helpers_needed=2)
     me = [_person(owner).pk]
+    VolunteerCall.objects.filter(pk=call.pk).update(needed_on=FIXED_DAY)
+    call.refresh_from_db()
     with pytest.raises(PermissionDenied):
         work.file_record(call=call, helper_ids=me, done_on=FIXED_DAY, actor=owner)
     calls.answer(call, come=True, actor=owner)
@@ -562,7 +572,7 @@ def test_with_names_hidden_only_the_runners_record_who_else_came(
 ):
     vol.edit_activity(helpers_list, values={"show_names": False}, actor=chair)
     _on_list(helpers_list, owner, neighbor)
-    call = _ask(helpers_list, chair, helpers_needed=2)
+    call = _ask(helpers_list, chair, helpers_needed=2, needed_on=FIXED_DAY)
     calls.answer(call, come=True, actor=owner)
     assert calls.call_view(call, owner)["can_record"]  # they came alone
     calls.answer(call, come=True, actor=neighbor)
@@ -575,7 +585,7 @@ def test_with_names_hidden_only_the_runners_record_who_else_came(
 
 def test_a_failed_record_leaves_no_photo_and_no_record(helpers_list, owner, chair, monkeypatch):
     _on_list(helpers_list, owner)
-    call = _ask(helpers_list, chair)
+    call = _ask(helpers_list, chair, needed_on=FIXED_DAY)
     calls.answer(call, come=True, actor=owner)
     from documents import attachments
 
@@ -616,13 +626,13 @@ def test_shift_reminders_go_once(shift, owner, neighbor, chair):
         day = DAY - datetime.timedelta(days=days)
         with time_machine.travel(_at(day, 7), tick=False):
             mail.outbox.clear()
-            vol.send_reminders(day)
+            _daily(day)
             seen[days] = {
                 name: _subjects_to(u)
                 for name, u in (("owner", owner), ("backup", neighbor), ("chair", chair))
             }
             mail.outbox.clear()
-            vol.send_reminders(day)
+            _daily(day)
             assert mail.outbox == []
     assert "in a week" in seen[7]["owner"][0] and not seen[7]["chair"]
     assert "needs people" in seen[4]["backup"][0] and "short" in seen[4]["chair"][0]
@@ -635,13 +645,13 @@ def test_a_moved_shift_reminds_for_its_new_day(shift, owner, chair):
     shifts.join(shift, actor=owner)
     day = DAY - datetime.timedelta(days=7)
     with time_machine.travel(_at(day, 7), tick=False):
-        vol.send_reminders(day)
+        _daily(day)
         values = {k: getattr(shift, k) for k in shifts.SHIFT_FIELDS}
         later = DAY + datetime.timedelta(days=7)
         shifts.edit_shift(shift, values={**values, "day": later}, actor=chair)
     mail.outbox.clear()
     with time_machine.travel(_at(DAY, 7), tick=False):
-        vol.send_reminders(DAY)
+        _daily(DAY)
     assert any("in a week" in s for s in _subjects_to(owner))
 
 
@@ -652,21 +662,21 @@ def test_a_short_request_asks_the_ones_who_have_not_answered(helpers_list, owner
     calls.answer(call, come=True, actor=owner)
     calls.answer(call, come=False, actor=neighbor)
     mail.outbox.clear()
-    vol.send_reminders(FIXED_DAY)
+    _daily(FIXED_DAY)
     assert mail.outbox == []  # two days ahead
     day = call.needed_on - datetime.timedelta(days=1)
     with time_machine.travel(_at(day, 7), tick=False):
-        vol.send_reminders(day)
+        _daily(day)
         assert "Tomorrow" in _subjects_to(owner)[0]
         assert _subjects_to(neighbor) == []
         assert "Still needed" in _subjects_to(third)[0]
         assert "short of helpers" in _subjects_to(chair)[0]
         mail.outbox.clear()
-        vol.send_reminders(day)
+        _daily(day)
         assert mail.outbox == []
     late = call.needed_on + datetime.timedelta(days=2)
     with time_machine.travel(_at(late, 7), tick=False):
-        vol.send_reminders(late)
+        _daily(late)
     assert "Record what was done" in _subjects_to(chair)[0]
 
 
@@ -808,7 +818,7 @@ def test_a_request_runs_from_ask_to_done_on_the_pages(client, helpers_list, chai
     bad = client.post(ask, {"what": "", "needed_on": "2026-06-17", "helpers_needed": "1"})
     assert bad.status_code == 400
     sent = {"what": "Clear the drain", "needed_on": "2026-06-17", "helpers_needed": "1"}
-    client.post(ask, sent)
+    client.post(ask, {**sent, "needed_on": "2026-06-15"})
     call = VolunteerCall.objects.get()
     page_url = reverse("volunteer_call", args=[call.pk])
     client.force_login(owner)
@@ -898,7 +908,7 @@ def test_announcements_name_the_way_to_sign_up(client, helpers_list, board, owne
         title="Helpers wanted",
         body="Join",
         audience="members",
-        created_by=board,
+        published_by=board,
         volunteer_activity=helpers_list,
     )
     client.force_login(owner)
@@ -912,3 +922,212 @@ def test_switched_off_every_new_page_is_gone(client, shift, helpers_list, chair)
     client.force_login(chair)
     assert client.get(reverse("volunteer_call", args=[call.pk])).status_code == 404
     assert client.get(reverse("volunteer_shift_edit", args=[shift.pk])).status_code == 404
+
+
+# --- From the independent review ---------------------------------------------------------------
+
+
+def test_a_closed_activity_gets_a_new_shift_and_reopens(shift, chair):
+    vol.set_state(shift.activity, state="closed", actor=chair)
+    with time_machine.travel(_at(DAY, 12), tick=False):
+        with pytest.raises(vol.VolunteerError, match="still ahead"):
+            vol.set_state(shift.activity, state="open", actor=chair)
+        _shift(shift.activity, chair, day=DAY + datetime.timedelta(days=30))
+        assert vol.set_state(shift.activity, state="open", actor=chair).state == "open"
+
+
+def test_a_moved_shift_asks_again_and_never_doubles_someone_up(cleanup, chair, owner):
+    first = _shift(cleanup, chair)
+    second = _shift(cleanup, chair, start=13, end=15)
+    vol.set_state(cleanup, state="open", actor=chair)
+    _ready(owner)
+    shifts.join(first, actor=owner)
+    shifts.join(second, actor=owner)
+    values = {k: getattr(second, k) for k in shifts.SHIFT_FIELDS}
+    with pytest.raises(vol.VolunteerError, match="another shift at that time"):
+        shifts.edit_shift(second, values={**values, "start_time": time(10)}, actor=chair)
+    with time_machine.travel(_at(DAY - datetime.timedelta(days=1)), tick=False):
+        assert shifts.leave(second, actor=owner) is False
+        shifts.edit_shift(second, values={**values, "start_time": time(12)}, actor=chair)
+    assert shifts.people_on(second)[0].asked_off_at is None
+
+
+def test_leaving_again_and_again_emails_the_backup_list_once_a_day(
+    shift, owner, neighbor, django_capture_on_commit_callbacks
+):
+    _ready(owner, neighbor)
+    vol.join_backup(shift.activity, actor=owner)
+    vol.join_backup(shift.activity, actor=neighbor)
+    mail.outbox.clear()
+    for _ in range(3):
+        with django_capture_on_commit_callbacks(execute=True):
+            shifts.join(shift, actor=owner)
+            shifts.leave(shift, actor=owner)
+    assert len(_subjects_to(neighbor)) == 1
+    assert _subjects_to(owner) == []  # they just left it
+
+
+def test_someone_who_cant_make_it_is_not_counted_or_reminded(shift, owner, neighbor, chair):
+    _ready(owner, neighbor)
+    shifts.join(shift, actor=owner)
+    shifts.join(shift, actor=neighbor)
+    day = DAY - datetime.timedelta(days=1)
+    with time_machine.travel(_at(day, 7), tick=False):
+        shifts.leave(shift, actor=owner)
+        mail.outbox.clear()
+        _daily(day)
+    assert _subjects_to(owner) == []
+    assert any("tomorrow" in s for s in _subjects_to(neighbor))
+    assert any("short" in s for s in _subjects_to(chair))
+
+
+def test_newer_terms_still_ask_the_list_and_come_before_a_yes(
+    helpers_list, owner, board, chair, client, django_capture_on_commit_callbacks
+):
+    _on_list(helpers_list, owner)
+    vol.adopt_terms(title="Terms", summary="Short", body="New words", actor=board)
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        call = _ask(helpers_list, chair)
+    assert any("Can you help?" in s for s in _subjects_to(owner))
+    client.force_login(owner)
+    answer = client.post(reverse("volunteer_call_answer", args=[call.pk]), {"answer": "yes"})
+    assert answer.url.startswith("/volunteer/terms/")
+    assert calls.coming(call) == []
+
+
+def test_a_request_is_not_held_for_the_weekly_summary(
+    helpers_list, owner, chair, django_capture_on_commit_callbacks
+):
+    from community.models import ContactProfile
+
+    _on_list(helpers_list, owner)
+    with system_access("test"):
+        ContactProfile.objects.update_or_create(
+            person=_person(owner), defaults={"weekly_digest": True}
+        )
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        _ask(helpers_list, chair)
+    assert any("Can you help?" in s for s in _subjects_to(owner))
+
+
+def test_a_helper_records_from_the_day_itself_and_the_others_are_told(
+    helpers_list, owner, neighbor, chair, django_capture_on_commit_callbacks
+):
+    _on_list(helpers_list, owner, neighbor)
+    call = _ask(helpers_list, chair, helpers_needed=2)
+    calls.answer(call, come=True, actor=owner)
+    calls.answer(call, come=True, actor=neighbor)
+    me = [_person(owner).pk]
+    with pytest.raises(PermissionDenied):  # the day is ahead
+        work.file_record(call=call, helper_ids=me, done_on=FIXED_DAY, actor=owner)
+    mail.outbox.clear()
+    with (
+        time_machine.travel(_at(call.needed_on), tick=False),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        work.file_record(call=call, helper_ids=me, done_on=call.needed_on, actor=owner)
+    assert any("Already done" in s for s in _subjects_to(neighbor))
+    assert any(s.endswith("Done: Storm drain helpers") for s in _subjects_to(chair))
+
+
+def test_someone_who_moved_away_is_not_counted_as_coming(helpers_list, owner, neighbor, chair):
+    _on_list(helpers_list, owner, neighbor)
+    call = _ask(helpers_list, chair)
+    calls.answer(call, come=True, actor=owner)
+    owner.is_active = False
+    owner.save()
+    assert calls.coming(call) == []
+    calls.answer(call, come=True, actor=neighbor)
+
+
+def test_a_closed_activity_keeps_what_people_promised(helpers_list, owner, neighbor, chair):
+    _on_list(helpers_list, owner, neighbor)
+    call = _ask(helpers_list, chair, helpers_needed=2)
+    calls.answer(call, come=True, actor=owner)
+    vol.set_state(helpers_list, state="closed", actor=chair)
+    call.activity.refresh_from_db()
+    assert [v["call"].pk for v in calls.waiting_for(owner)] == [call.pk]
+    assert calls.waiting_for(neighbor) == []
+    assert not calls.call_view(call, neighbor)["can_say_yes"]
+
+
+def test_the_runners_hear_again_when_a_request_fills_again(
+    helpers_list, owner, neighbor, chair, django_capture_on_commit_callbacks
+):
+    _on_list(helpers_list, owner, neighbor)
+    call = _ask(helpers_list, chair)
+    mail.outbox.clear()
+    for user, come in ((owner, True), (owner, False), (neighbor, True)):
+        with django_capture_on_commit_callbacks(execute=True):
+            calls.answer(call, come=come, actor=user)
+    told = _subjects_to(chair)
+    assert ["Enough" in s for s in told] == [True, False, True]
+
+
+def test_an_old_unrecorded_rain_request_does_not_stop_the_next(helpers_list, chair):
+    vol.edit_activity(helpers_list, values={"rain_helpers": 1}, actor=chair)
+    assert calls.after_rain(FIXED_DAY) == 1
+    later = FIXED_DAY + datetime.timedelta(days=20)
+    with time_machine.travel(_at(later), tick=False):
+        assert calls.after_rain(later) == 1
+
+
+def test_a_time_already_past_today_is_refused(helpers_list, chair):
+    with pytest.raises(vol.VolunteerError, match="still ahead"):
+        _ask(helpers_list, chair, needed_on=FIXED_DAY, needed_time=time(0, 1))
+
+
+def test_canceling_the_event_tells_the_runners_of_its_shifts(
+    cleanup, chair, board, client, django_capture_on_commit_callbacks
+):
+    from comms.services import cancel_event
+
+    event = Event.objects.create(
+        title="Community day", starts_at=_at(DAY, 9), audience="members", created_by=board
+    )
+    vol.edit_activity(cleanup, values={"event": event}, actor=chair)
+    _shift(cleanup, chair)
+    vol.set_state(cleanup, state="open", actor=chair)
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        cancel_event(event, actor=board)
+    assert any("Event canceled" in s for s in _subjects_to(chair))
+    client.force_login(chair)
+    page = client.get(reverse("volunteer_manage", args=[cleanup.pk])).content.decode()
+    assert "Community day was canceled" in page
+
+
+def test_the_event_page_is_quiet_when_every_shift_is_full(cleanup, chair, board, owner):
+    event = Event.objects.create(
+        title="Community day", starts_at=_at(DAY, 9), audience="members", created_by=board
+    )
+    vol.edit_activity(cleanup, values={"event": event}, actor=chair)
+    s = _shift(cleanup, chair, people=1)
+    vol.set_state(cleanup, state="open", actor=chair)
+    assert vol.activities_of_event(event) == [cleanup]
+    _ready(owner)
+    shifts.join(s, actor=owner)
+    assert vol.activities_of_event(event) == []
+
+
+def test_a_change_sent_too_late_says_why(client, shift, helpers_list, chair):
+    client.force_login(chair)
+    form = {"day": "2026-06-28", "start_time": "09:00", "end_time": "11:00", "people_needed": 2}
+    shifts.cancel_shift(shift, actor=chair)
+    page = client.post(reverse("volunteer_shift_edit", args=[shift.pk]), form, follow=True)
+    assert "This shift was canceled" in page.content.decode()
+    vol.set_state(helpers_list, state="closed", actor=chair)
+    sent = {"what": "Drain", "needed_on": "2026-06-17", "helpers_needed": "1"}
+    page = client.post(reverse("volunteer_ask", args=[helpers_list.pk]), sent, follow=True)
+    assert "Open the activity first" in page.content.decode()
+
+
+def test_the_volunteer_page_says_when_one_is_already_on_the_list(helpers_list, owner, client):
+    client.force_login(owner)
+    page = client.get(reverse("volunteer")).content.decode()
+    assert "Join the list</a>" in page and f'href="{reverse("volunteer")}"' in page
+    _on_list(helpers_list, owner)
+    page = client.get(reverse("volunteer")).content.decode()
+    assert "Join the list</a>" not in page and "You're on the list" in page

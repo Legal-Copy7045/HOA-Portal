@@ -57,12 +57,14 @@ KIND_WORDS = {
         "back_out_hours": ("Leave a shift until (hours before it)", None),
         "open_alert_days": ("Ask the backup list when a shift is short (days before)", None),
         "late_days": ("Remind the committee to record a shift (days after)", None),
+        "places": ("Where (optional)", "Separated by commas. Shown in the reminder and calendar."),
         "photo_required": ("A photo is needed to record what was done", None),
     },
     ActivityKind.ON_CALL: {
         "title": (None, "For example: Storm drain helpers."),
         "subtitle": (None, "One line under the title: what you may ask for."),
         "late_days": ("Remind the committee to record a request (days after)", None),
+        "places": ("Where (optional)", "Separated by commas. Used when it asks after heavy rain."),
         "photo_required": ("A photo is needed to record what was done", None),
     },
 }
@@ -224,6 +226,11 @@ def volunteer(request):
             "closed": closed,
             "mine": mine,
             "my_shifts": volunteer_shifts.my_shifts(user),
+            "on_lists": {
+                a.pk
+                for a in activities
+                if a.kind == ActivityKind.ON_CALL and svc.on_backup_list(user, a)
+            },
             "calls": volunteer_calls.waiting_for(user),
             "asked": svc.swaps_waiting_for(user),
             "accepted": svc.accepted(user),

@@ -172,6 +172,9 @@ def file_record(
                 VolunteerWorkHelper.objects.create(record=record, person_id=person_id)
             if call is not None:
                 volunteer_calls.close(call, CallState.DONE, actor)
+                others = sorted(allowed - helped)
+                if others and call.needed_on >= today:
+                    transaction.on_commit(lambda: volunteer_calls.tell_done_early(call, others))
             _store(record, prepared, actor=actor, stored=stored)
             record_event(
                 "volunteer.work_recorded",
@@ -187,8 +190,8 @@ def file_record(
                     "photos": len(prepared),
                 },
             )
-            if note and not vol.runs(actor, activity):
-                transaction.on_commit(lambda: _tell_runners_note(record))
+            if not vol.runs(actor, activity):
+                transaction.on_commit(lambda: _tell_runners_recorded(record))
     except BaseException:
         for attachment in stored:
             try:
@@ -199,10 +202,11 @@ def file_record(
     return record
 
 
-def _tell_runners_note(record) -> None:
+def _tell_runners_recorded(record) -> None:
+    left = " and left a note" if record.note else ""
     vol._send(
         vol.runner_emails(record.activity),
-        f"Note on {record.activity.title}",
-        "A helper recorded what was done and left a note. Sign in to read it.",
+        f"Done: {record.activity.title}",
+        f"A helper recorded what was done{left}. Sign in to see it.",
         vol.link("volunteer_manage", record.activity_id),
     )

@@ -7,6 +7,7 @@
     <div class="actions">{% include "operations/volunteering/_kind_actions.html" %}</div></div>
   {% volunteer_notice %}
   {% if activity.state == "draft" %}<div class="alert info" role="note">{% icon "info" %}<p>A draft. Add the shifts, then open it for sign-up.</p></div>{% endif %}
+  {% if activity.event.cancelled and needed %}<div class="alert warning" role="note">{% icon "alert" %}<p><strong>{{ activity.event.title }} was canceled.</strong> These shifts are still on. Cancel or move them if they were for the event.</p></div>{% endif %}
   {% for r in to_record %}<div class="alert warning" role="note">{% icon "alert" %}<p><strong>{{ r.shift.day|date:"M j" }}, {{ r.shift.start_time|date:"g:i A" }}:</strong> record who came and what was done.{% if runs %} <a href="{% url 'volunteer_shift_edit' r.shift.pk %}#record">Record it</a>{% endif %}</p></div>{% endfor %}
   <div class="grid grid-3">
     <div class="stat {% if short %}tone-warning{% endif %}"><div class="label">Signed up ahead</div><div class="value">{{ taken }} of {{ needed }}</div></div>
@@ -28,7 +29,7 @@
     {% include "operations/volunteering/_work_log.html" %}
     </div>
     <aside>
-      {% if runs and activity.state != "closed" %}<section class="card" id="add"><h2>Add a shift</h2>
+      {% if runs %}<section class="card" id="add"><h2>Add a shift</h2>
         <form method="post" action="{% url 'volunteer_shift_new' activity.pk %}#add" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" with form=form %}{{ form }}<div class="form-actions"><button type="submit">{% icon "plus" %} Add the shift</button></div></form></section>{% endif %}
       <section class="card"><h2>Backup list</h2>{% if backups %}<p class="small">{% for b in backups %}{{ b.person.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}: asked first when a shift needs people.</p>{% else %}<p class="small muted">Nobody on it.</p>{% endif %}</section>
       {% include "operations/volunteering/_job.html" %}
