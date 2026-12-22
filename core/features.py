@@ -617,7 +617,8 @@ FEATURES: list[Feature] = [
         "the page shows the home and the amount "
         "only, never history, and offers bank, debit or credit as usual. Autopay "
         "and saved banks still need an account, and the page offers to make one (it lists "
-        "the home's owners without a login by first name and last initial). A code "
+        "the home's owners without a login by first name and last initial, with part of "
+        "the email hidden behind dots when two read the same). A code "
         "works for the days set under Online payments. Needs online payments.",
         {"pay_code", "pay_code_open", "pay_guest", "pay_guest_return", "pay_guest_account"},
         default=False,

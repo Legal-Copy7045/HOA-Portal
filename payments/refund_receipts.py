@@ -192,11 +192,10 @@ def pending_payment_ids(now=None) -> set[int]:
                 ),
             ).values_list("key", flat=True)
         )
-        for eid, sid in StripeEvent.objects.filter(pk__in=list(failed)).values_list(
-            "pk", "stripe_id"
-        ):
-            if sid not in told:
-                pending.add(failed[eid])
+        for event in StripeEvent.objects.filter(pk__in=list(failed)).select_related("payment"):
+            # Nothing more to tell once the refund was made again (SIR-509).
+            if event.stripe_id not in told and not _made_again(event.payment, event):
+                pending.add(failed[event.pk])
     # Refunds seen before statuses were kept, whatever the payment's age: asked
     # about once, so their receipt's "checked again within a day" holds.
     never = (

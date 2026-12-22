@@ -476,6 +476,7 @@ def test_a_failed_refund_that_was_made_again_raises_no_item(client, w):  # noqa:
     with system_access("t"):
         refund_receipts.note_status(payment, "re_test000801", RefundState.FAILED)
     assert _failed_alerts() == []
+    assert payment.pk not in refund_receipts.pending_payment_ids()
 
 
 def test_a_bank_return_reverses_the_copy_a_moved_payment_lives_on(client, w):  # noqa: F811

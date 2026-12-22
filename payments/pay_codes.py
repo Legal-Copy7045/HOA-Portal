@@ -354,11 +354,13 @@ def _only_the_newest(mine: PendingCheckout, *, livemode: bool) -> None:
             )
         for checkout in older:
             outcome = _expire_at_stripe(checkout)
-            # A page the provider no longer knows, past its time, can't have been paid.
-            # No answer at all is different: it may have been paid just before the end, so
-            # it stays open for the poller and the new page is refused (SIR-502).
+            # A page the provider no longer knows, past its time, can't be paid any more, so
+            # it doesn't hold up the new one. It is left open for the poller, which tells the
+            # board (the keys or the account may have changed; SIR-508). No answer at all is
+            # different: it may have been paid just before the end, so the new page is
+            # refused (SIR-502).
             if outcome == "gone" and checkout.expires_at <= timezone.now():
-                outcome = "expired"
+                continue
             if outcome != "expired":
                 refusal = STILL_OPEN
                 break
@@ -519,30 +521,58 @@ def own_checkout(request, pk: int) -> PendingCheckout | None:
     return checkout
 
 
+_SUFFIXES = {"jr": "Jr.", "sr": "Sr.", "ii": "II", "iii": "III", "iv": "IV"}
+
+
+def _split_name(display_name: str) -> tuple[str, str]:
+    """("Casey M.", "Jr.") from "Casey Mills Jr."."""
+    words = (display_name or "").split()
+    suffix = ""
+    while len(words) > 2 and words[-1].strip(".,").lower() in _SUFFIXES:
+        suffix = _SUFFIXES[words.pop().strip(".,").lower()]
+    if len(words) < 2:
+        return (words[0] if words else "Owner"), suffix
+    return f"{words[0]} {words[-1][0].upper()}.", suffix
+
+
 def short_name(display_name: str) -> str:
     """First name and last initial ("Casey M."): enough for an owner to pick
     themselves on "Make my account", less for anyone else holding the
     statement (catch-up #329, BUG-004)."""
-    words = (display_name or "").split()
-    while len(words) > 2 and words[-1].strip(".,").lower() in {"jr", "sr", "ii", "iii", "iv"}:
-        words.pop()
-    if len(words) < 2:
-        return words[0] if words else "Owner"
-    return f"{words[0]} {words[-1][0].upper()}."
+    return _split_name(display_name)[0]
 
 
 def short_names(people) -> dict[int, str]:
-    """``short_name`` for each of a home's owners; two that read the same also
-    show their masked email, so nobody picks the other one (SIR-004)."""
+    """``short_name`` for each of a home's owners. Those that read the same add
+    just enough to tell them apart, so nobody picks the other one (SIR-004): Jr.
+    or Sr., then the masked email, then two more letters of it, then a number."""
     from accounts.home_signup import mask_email
 
+    def longer(email: str) -> str:
+        local, _, domain = (email or "").partition("@")
+        return f"{local[:2]}\u2022\u2022\u2022{local[-1:]}@{domain}"
+
+    people = list(people)
     names = {p.pk: short_name(p.display_name) for p in people}
-    return {
-        p.pk: f"{names[p.pk]} ({mask_email(p.email)})"
-        if list(names.values()).count(names[p.pk]) > 1
-        else names[p.pk]
-        for p in people
-    }
+    steps = (
+        lambda p: " ".join(_split_name(p.display_name)).strip(),
+        lambda p: f"{names[p.pk]} ({mask_email(p.email)})",
+        lambda p: f"{names[p.pk]} ({longer(p.email)})",
+    )
+    for step in steps:
+        taken = list(names.values())
+        same = [p for p in people if taken.count(names[p.pk]) > 1]
+        if not same:
+            break
+        base = {p.pk: short_name(p.display_name) for p in same}
+        if step is not steps[0]:
+            names.update(base)
+        names.update({p.pk: step(p) for p in same})
+    taken = list(names.values())
+    for number, p in enumerate(people, start=1):
+        if taken.count(names[p.pk]) > 1:
+            names[p.pk] = f"{names[p.pk]} {number}"
+    return names
 
 
 def signup_owners(row: StatementPayCode) -> list:

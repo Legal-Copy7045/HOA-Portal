@@ -1,7 +1,7 @@
 {
  "branch": "part3-local",
- "reviewed_commit": "b3a3bbdc1016cff12c3409e8784cad0baa7e1366",
- "reviewed_at": "2026-12-22 05:19 UTC",
+ "reviewed_commit": "bb717cc7276477d4207703a979c8bb59e502c55c",
+ "reviewed_at": "2026-12-22 05:43 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -37,9 +37,12 @@
    "severity": "low",
    "title": "Two owners of a home can appear under the same name on Make my account",
    "file": "payments/pay_codes.py",
-   "line": 519,
+   "line": 541,
    "outcome": "fixed",
-   "note": "fixed with test (or catalogue corrected)"
+   "history": [
+    "fixed: fixed with test (or catalogue corrected)"
+   ],
+   "note": "fixed with test"
   },
   {
    "id": "SIR-501",
@@ -52,12 +55,15 @@
   },
   {
    "id": "SIR-502",
-   "severity": "medium",
+   "severity": "low",
    "title": "A pay-code checkout is marked expired when Stripe could not be asked, so a payment made on it is never recorded",
    "file": "payments/pay_codes.py",
-   "line": 357,
+   "line": 360,
    "outcome": "fixed",
-   "note": "fixed with test (or catalogue corrected)"
+   "history": [
+    "fixed: fixed with test (or catalogue corrected)"
+   ],
+   "note": "fixed with test"
   },
   {
    "id": "SIR-503",
@@ -91,9 +97,12 @@
    "severity": "low",
    "title": "The failed or returned pay-code payment email sends owners to the pay page even when it is switched off",
    "file": "payments/bank_status.py",
-   "line": 199,
+   "line": 203,
    "outcome": "fixed",
-   "note": "fixed with test (or catalogue corrected)"
+   "history": [
+    "fixed: fixed with test (or catalogue corrected)"
+   ],
+   "note": "fixed with test"
   },
   {
    "id": "SIR-507",
@@ -103,6 +112,34 @@
    "line": 10,
    "outcome": "fixed",
    "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A pay-code checkout Stripe cannot find is closed as expired, so the board never hears about it",
+   "file": "payments/pay_codes.py",
+   "line": 360,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The seller before a future-dated sale can go through the whole automatic-payment set-up (and save a bank), which is always refused at the end",
+   "file": "payments/autopay.py",
+   "line": 521,
+   "outcome": "catch-up",
+   "note": "Refused at once by the service; only the buttons still show",
+   "issue": "#411"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "info",
+   "title": "A refund that failed and was made again is asked about every day for good",
+   "file": "payments/refund_receipts.py",
+   "line": 114,
+   "outcome": "fixed",
+   "note": "fixed with test"
   }
  ]
 }

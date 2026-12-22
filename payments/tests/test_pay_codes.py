@@ -1060,8 +1060,9 @@ def test_a_refused_start_never_closes_the_open_page(client, on):
 
 
 def test_an_older_page_stripe_cannot_find_does_not_block_once_past_its_time(client, on):
-    """SIR-522: a page Stripe no longer knows, past its time, is closed here and the new
-    payment goes ahead; one made under other keys is left alone."""
+    """SIR-522: a page Stripe no longer knows, past its time, doesn't hold up the new
+    payment; it stays open for the poller, which tells the board (SIR-508). One made
+    under other keys is left alone."""
     from payments.models import CheckoutState
 
     _open(client, _code(on))
@@ -1074,7 +1075,7 @@ def test_an_older_page_stripe_cannot_find_does_not_block_once_past_its_time(clie
         )
     client.post(reverse("pay_guest"), {"method": "bank"})
     first, second = _checkouts()
-    assert first.state == CheckoutState.EXPIRED and second.state == CheckoutState.OPEN
+    assert first.state == CheckoutState.OPEN and second.state == CheckoutState.OPEN
     with system_access("t"):
         PendingCheckout.objects.filter(pk=second.pk).update(livemode=True)
     client.post(reverse("pay_guest"), {"method": "debit"})
@@ -1159,15 +1160,28 @@ def test_two_owners_with_the_same_short_name_are_told_apart():
     """Stand-in SIR-004."""
     from types import SimpleNamespace
 
-    people = [
-        SimpleNamespace(pk=1, display_name="Casey Morgan", email="casey@example.com"),
-        SimpleNamespace(pk=2, display_name="Casey Mills Jr.", email="mills@example.com"),
-        SimpleNamespace(pk=3, display_name="Robin Lake", email="robin@example.com"),
-    ]
-    names = pay_codes.short_names(people)
+    def named(*people):
+        return pay_codes.short_names(
+            [
+                SimpleNamespace(pk=n, display_name=name, email=email)
+                for n, (name, email) in enumerate(people, start=1)
+            ]
+        )
+
+    names = named(
+        ("Casey Morgan", "casey@example.com"),
+        ("Casey Mills", "mills@example.com"),
+        ("Robin Lake", "robin@example.com"),
+    )
     assert names[3] == "Robin L."
-    assert names[1] != names[2] and names[1].startswith("Casey M. (")
+    assert names[1].startswith("Casey M. (c") and names[2].startswith("Casey M. (m")
     assert "casey@example.com" not in names[1]
+    family = named(("Casey Mills Sr.", "c1@example.com"), ("Casey Mills Jr.", "c2@example.com"))
+    assert family == {1: "Casey M. Sr.", 2: "Casey M. Jr."}
+    alike = named(("Casey Mills", "casey@example.com"), ("Casey Moore", "cmoore@example.com"))
+    assert len(set(alike.values())) == 2 and "moore" not in alike[2]
+    same = named(("Casey Mills", "casey@example.com"), ("Casey Mills", "casey@example.com"))
+    assert len(set(same.values())) == 2
 
 
 def test_a_failure_email_never_links_the_pay_page_while_it_is_off(on):
