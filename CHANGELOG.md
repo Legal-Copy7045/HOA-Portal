@@ -29,10 +29,36 @@ Owners can sign up and set up their payments before the portal takes any money: 
 
 - Sign-in and security, and the pages opened from it, use the normal page width; they stay narrow only as first-time setup steps.
 - The question about adding a passkey on this device no longer shows on Sign-in and security, and a login that already has a passkey is told it may be on another device.
+- The month's comparison with the print-and-mail service's bill now counts board letters mailed through the service, so their postage is never entered twice.
 
 ### Security
 
 - Sign-in codes by phone work while the phone company service has not yet approved the SIM swap and reassigned number checks for the account: those two checks are skipped, named in the audit log and on Keys and connections, and used by themselves once approved; internet phone numbers are always refused.
+
+## 0.154.0 — 2026-12-22
+
+Signers can add a picture of their signature, the board writes, agrees, signs and mails letters to outside people and companies in the portal, and anyone holding a signed PDF can check it on a Verify page without signing in.
+
+### Added
+
+- My profile has a My signature page where a signer saves a signature picture: their name in one of four handwriting styles, or a signature drawn with a finger or the mouse.
+- The signing page offers the saved signature, a handwriting style, a drawing for this document only, or the typed name only; the picture goes on the certificate page and in the signer's spot on the document.
+- For an uploaded document, the sender chooses whether signatures go on the certificate page only or also at the bottom left or right of the last page.
+- Association, Board letters lets the board write a letter with a recipient, address, subject, body and up to six signers, named by office or by board member.
+- Board members comment on a letter, and another board member agrees the newest version; a change makes a new version that needs agreeing again, and only agreed wording goes for signing.
+- A signed board letter is mailed First-Class, certified, or certified with return receipt through the mail service, or downloaded to print and marked mailed by hand.
+- A public Verify page checks a signed PDF or the code printed on its certificate page without signing in, and answers only whether it is genuine; for a genuine file it shows the title, the signers' names and offices and the date.
+
+### Changed
+
+- The consent to sign electronically now says the signer types their full name while signed in to their own account, which is what happens; signatures already given keep the wording they agreed to, and the certificate page prints each wording its signers agreed to.
+- Signature pictures are drawn at the size of a pen signature on letters, documents and the certificate page completed from now on.
+- Board letters place the signature blocks side by side, as many to a row as fit, in signer order; a block never splits across a page.
+
+### Security
+
+- The Verify page reads an uploaded file in memory only, checks its size and the visitor's rate before reading it, and shows no personal details beyond the signers' names and offices.
+- A drawn signature is sent as numbers only and redrawn by the server, so no image from the browser is opened.
 
 ### Maintenance
 

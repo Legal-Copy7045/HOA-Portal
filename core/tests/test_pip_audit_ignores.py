@@ -8,6 +8,8 @@ reviewed (a fixed version installed, or the owner asked again) rather than forgo
 import datetime
 from pathlib import Path
 
+from django.utils import timezone
+
 ROOT = Path(__file__).resolve().parents[2]
 
 # advisory -> (end date, reason)
@@ -34,6 +36,6 @@ def test_each_ignored_advisory_is_in_both_audits_with_its_reason():
 
 
 def test_no_exception_outlives_its_end_date():
-    today = datetime.date.today()
+    today = timezone.localdate()
     late = {cve: str(end) for cve, (end, _why) in IGNORED.items() if today > end}
     assert not late, f"review these audit exceptions (fixed version, or ask the owner): {late}"

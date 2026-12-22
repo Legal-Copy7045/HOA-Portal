@@ -38,8 +38,10 @@ def test_everyone_else_is_refused(world, as_, effects, who):
 
 
 @pytest.mark.scenario(FUNCTION, persona="anonymous")
-def test_a_visitor_is_sent_to_sign_in(world, as_):
+def test_a_visitor_is_sent_to_sign_in(world, as_, effects):
+    effects.mark()
     response = as_("anonymous").get(reverse("signin_insights"))
     assert response.status_code == 302 and "login" in response["Location"]
     posted = as_("anonymous").post(reverse("password_purge"), {"who": "all"})
     assert posted.status_code == 302 and "login" in posted["Location"]
+    assert effects.nothing_changed(), effects.changes()

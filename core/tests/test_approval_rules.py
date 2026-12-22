@@ -198,6 +198,8 @@ def test_the_registry_covers_every_inventory_action():
         "mail_hold.signups_open",
         "ledger.opening_import",
         "payments.autopay_resume",
+        # D-LETTERS (owner 2026-12-21): another board member agrees a letter's wording.
+        "board_letters.agree",
     }
 
 
@@ -447,6 +449,8 @@ OLD = {
     "mail_hold.signups_open": [(OTHER, None, None, True, True)] * 3,
     "ledger.opening_import": [(OTHER, None, None, True, True)] * 3,
     "payments.autopay_resume": [(OTHER, None, None, True, True)] * 3,
+    # D-LETTERS (owner 2026-12-21): new; a different board member, setup mode alone.
+    "board_letters.agree": [(OTHER, None, None, True, False)] * 3,
     ar.LOOSEN_KEY: [(OTHER, None, 168, True, True)] * 3,  # today's lowering path
     # 0.86.0 (D184 follow-up): one board member with a fresh check, the board told.
     "requests.household_private": [(ONE, None, 0, True, True)] * 3,

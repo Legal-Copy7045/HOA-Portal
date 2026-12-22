@@ -18,7 +18,13 @@ from django.urls import reverse
 
 from accounts import enrollment, phone_signin, services
 from accounts.models import PhoneSignIn, User
-from accounts.tests.test_phone_signin import CODE, NUMBER, NUMBER_TYPED, fake, feature_on  # noqa: F401
+from accounts.tests.test_phone_signin import (  # noqa: F401
+    CODE,
+    NUMBER,
+    NUMBER_TYPED,
+    fake,
+    feature_on,
+)
 from audit.models import AuditEvent
 from community.services import record_ownership
 from community.tests.factories import (

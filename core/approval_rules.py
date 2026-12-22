@@ -1065,6 +1065,17 @@ _ENTRIES: tuple[Entry, ...] = (
         setup=True,  # owner 2026-12-16: a single setup member does it alone
         decision="D128",
     ),
+    # D-LETTERS (owner 2026-12-21): "don't send it for signing until the
+    # wording is agreed". Waiting steps: documents.board_letters.my_items.
+    _entry(
+        "board_letters.agree",
+        A_GOV,
+        "Agree the wording of a board letter",
+        "One board member sending a letter in the board's name that nobody else read.",
+        approvers=OTHER,
+        setup=True,
+        decision="D-LETTERS",
+    ),
     _entry(
         "live.dispute",
         A_GOV,
