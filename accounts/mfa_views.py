@@ -19,7 +19,8 @@ from django.shortcuts import redirect
 from accounts.mfa_adapter import STRONG
 
 LAST_ONE = (
-    "This is your only passkey or authenticator app, so it cannot be removed. "
+    "This is the only passkey or authenticator app you can sign in with now (a new one "
+    "works once its 24-hour wait is over), so it cannot be removed. "
     "Add a new passkey (or an authenticator app) first, then remove this one."
 )
 
@@ -27,8 +28,22 @@ LAST_ONE = (
 class ListPasskeysView(ListWebAuthnView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        strong = Authenticator.objects.filter(user=self.request.user, type__in=STRONG).count()
+        from accounts.new_methods import waiting_ids
+
+        # Only methods that work now count (SIR-508): one in its 24-hour wait
+        # is not a second way in yet.
+        waiting = waiting_ids(self.request.user)
+        strong = (
+            Authenticator.objects.filter(user=self.request.user, type__in=STRONG)
+            .exclude(pk__in=waiting)
+            .count()
+        )
         context["can_remove"] = strong > 1
+        context["waiting_ids"] = waiting  # a waiting one may always be removed
+        # The note explains a passkey listed without Remove (SIR-515).
+        context["locked_passkey"] = not context["can_remove"] and any(
+            a.pk not in waiting for a in context.get("authenticators") or ()
+        )
         return context
 
 
@@ -43,7 +58,31 @@ class RemovePasskeyView(RemoveWebAuthnView):
         return self._refuse_last() or super().get(request, *args, **kwargs)
 
     def form_valid(self, form):
-        return self._refuse_last() or super().form_valid(form)
+        # The check and the removal under one lock on the login (CodeRabbit sweep
+        # signin-security F008): two removals at once can't each see the other's
+        # passkey and leave none.
+        from django.db import transaction
+
+        from accounts.models import User
+
+        with transaction.atomic():
+            User.objects.select_for_update().filter(pk=self.request.user.pk).first()
+            return self._refuse_last() or super().form_valid(form)
+
+
+class DeactivateAppView(totp_views.DeactivateTOTPView):
+    def post(self, request, *args, **kwargs):
+        # The same lock as removing a passkey: allauth's form checks that
+        # another method is left, so check and removal happen under it.
+        from django.db import transaction
+
+        from accounts.models import User
+
+        with transaction.atomic():
+            User.objects.select_for_update().filter(pk=request.user.pk).first()
+            if not Authenticator.objects.filter(pk=self.authenticator.pk).exists():
+                return redirect("mfa_index")  # a second click: already off
+            return super().post(request, *args, **kwargs)
 
 
 UNCONFIRMED_ONLY = (
@@ -94,6 +133,6 @@ list_passkeys = ListPasskeysView.as_view()
 remove_passkey = _guarded(RemovePasskeyView.as_view(), adding=False)
 add_passkey = _guarded(webauthn_views.add_webauthn, adding=True)
 activate_app = _guarded(totp_views.activate_totp, adding=True)
-deactivate_app = _guarded(totp_views.deactivate_totp, adding=False)
+deactivate_app = _guarded(DeactivateAppView.as_view(), adding=False)
 # Release 0.132.0 review SEC-001: a new set of recovery codes is a new way to sign in.
 new_recovery_codes = _guarded(recovery_views.generate_recovery_codes, adding=True)

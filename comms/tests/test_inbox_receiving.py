@@ -265,6 +265,17 @@ def test_a_forwarded_reply_from_someone_else_goes_to_the_inbox(setup):
     raw = raw_email(to=f"board+{code_for(w)}@{DOMAIN}", sender="friend@other.example")
     email = receive(raw)
     assert email.hold == InboxHold.UNKNOWN_SENDER and email.thread_message_id is None
+    # The code's owner is not recorded as the sender (CodeRabbit sweep).
+    with system_access("t"):
+        assert list(email.people.values_list("person", flat=True)) == []
+
+
+def test_another_owners_code_links_only_the_real_sender(setup):
+    w = setup
+    email = receive(raw_email(to=f"board+{code_for(w)}@{DOMAIN}", sender=OTHER_ADDR))
+    with system_access("t"):
+        linked = set(email.people.values_list("person__email", flat=True))
+    assert OWNER_ADDR not in linked
 
 
 def test_another_owners_code_is_refused(setup):

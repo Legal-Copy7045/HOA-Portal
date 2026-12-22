@@ -1870,14 +1870,25 @@ def _record(key, setting, new, *, actor, how, delayed=None, request=None, write=
 
         rule_key = REGISTRY[key].threshold_rule
         found = GoverningRule.objects.filter(key=rule_key).first()
+        # The change was authorised as an Approval rules change (board or
+        # sysadmin) when made or proposed; the amount itself is written as
+        # the system when that person can't manage rules (a sysadmin, or a
+        # proposer who has left the board by the time a loosening applies),
+        # so applying it never fails on a permission (CodeRabbit sweep).
+        # ApprovalRuleChange.by keeps who made it.
+        writer = actor
+        if actor is None or (
+            actor is not policy.SYSTEM and not policy.can(actor, "community.manage_rules")
+        ):
+            writer = policy.SYSTEM
         try:
             community.set_rule(
                 key=rule_key,
                 value="" if new is None else str(new),
                 citation=(found.citation if found else "") or "Approval rules (D181)",
                 notes=found.notes if found else "",
-                actor=policy.SYSTEM if actor is None else actor,
-                request=request,
+                actor=writer,
+                request=request if writer is actor else None,
                 _agreed=True,
             )
         except community.CommunityError as exc:

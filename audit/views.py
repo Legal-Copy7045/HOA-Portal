@@ -104,6 +104,12 @@ def sysadmin_activity(request):
     else:
         action = ""
     events = list(events.order_by("-occurred_at", "-id"))
+    # The ordinary log's record-level withholding (CodeRabbit sweep): an
+    # event about a record this reader may not open keeps its time and
+    # action only, on the page and in the CSV export.
+    _withhold(request.user, events)
+    if who:  # a person's own rows: never a withheld one
+        events = [e for e in events if not getattr(e, "withheld", False)]
 
     from core.lists import csv_response, wants_csv
 
@@ -115,7 +121,9 @@ def sysadmin_activity(request):
             (
                 [
                     timezone.localtime(e.occurred_at).strftime("%Y-%m-%d %H:%M"),
-                    people.get(e.actor_id) or audit_name(e.actor)
+                    RECUSED_WORDS
+                    if getattr(e, "withheld", False)
+                    else people.get(e.actor_id) or audit_name(e.actor)
                     if e.actor_id
                     else e.get_actor_type_display(),
                     e.get_channel_display(),

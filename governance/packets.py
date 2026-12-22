@@ -865,7 +865,8 @@ def _recused_copies(
         kept = [
             {**item, "position": position}
             for position, item in enumerate(
-                (i for i in items if i["role"] != "item" or i["document"].pk not in hidden),
+                # Every role, the agenda's own documents too (CodeRabbit sweep).
+                (i for i in items if i.get("document") is None or i["document"].pk not in hidden),
                 start=1,
             )
         ]

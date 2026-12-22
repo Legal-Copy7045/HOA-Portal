@@ -754,6 +754,12 @@ def _enrol(setup: AutopaySetup, details: dict) -> AutopayEvent | None:
             _setup_mismatch(setup, "account_closed")
             transaction.on_commit(lambda: _detach(details["payment_method_id"]))
             return None
+        if locked.user is None or account.lot_id not in flow.payable_lot_ids(locked.user):
+            # The payer lost access to this home while on Stripe's page
+            # (CodeRabbit sweep): the home's autopay stays as it was.
+            _setup_mismatch(setup, "payer_left")
+            transaction.on_commit(lambda: _detach(details["payment_method_id"]))
+            return None
         before = state(account.pk)
         replaced = before.status != OFF
         event = AutopayEvent.objects.create(

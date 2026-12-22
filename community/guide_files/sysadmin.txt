@@ -12,9 +12,9 @@ The sysadmin keeps the server and its connections running. The role gives no acc
 ## Is everything working?
 
 ### The dashboard
-[[System administration]] starts with [[Do these first]], then the security level and setup mode, the [[Health checks]], backups and the disaster recovery test, email, recent errors, provider tests, incidents, storage, and the version. [[Back up now…]] takes a backup at once.
+[[System administration]] shows what needs you first, then the [[Areas]]: [[Health checks]], backups and the disaster recovery test, updates, email, errors, [[Incidents]], storage and more, each on a page of its own that lists anything to do first. [[Recent tasks]] lists the newest server work. Back up now, on Backups and recovery, takes a backup at once.
 
-![System administration with what to do first](sysadmin-status)
+![System administration: what needs you, then the areas](sysadmin-status)
 
 ### Incidents
 [[Incidents]] declares an incident and follows it to its review, with a timeline.
@@ -24,7 +24,7 @@ The sysadmin keeps the server and its connections running. The role gives no acc
 ### Run a task on the server
 Each area of [[System administration]] runs its own tasks: backups, restores, updates, restarts and checks on the server. Each task says [[What it does]] before you [[Run]] it. Some tasks ask you to confirm it's you, and some need a second person as set on Approval rules. The history lists every task and who ran it.
 
-![System administration: backups, updates and the history](sysadmin-tasks)
+![Backups and recovery: each task says what it does](sysadmin-tasks)
 
 ### Updates
 A new release shows on System administration. Installing it is a server task. On a test system, you can also turn on automatic installs of new releases.

@@ -11,6 +11,7 @@ holds password hashes and MFA secrets: never copy it anywhere.
 """
 
 import json
+import os
 import sys
 
 from django.core.management.base import BaseCommand, CommandError
@@ -36,7 +37,11 @@ class Command(BaseCommand):
                     sys.stdout.write(text)
                     sys.stdout.flush()
                 else:
-                    with open(out, "w", encoding="utf-8") as fh:
+                    # Password hashes and sign-in methods: readable by the owner only from
+                    # the moment the file exists (CodeRabbit sweep signin-security F007).
+                    fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                    os.fchmod(fd, 0o600)  # an existing file keeps its old mode otherwise
+                    with os.fdopen(fd, "w", encoding="utf-8") as fh:
                         fh.write(text)
                 return
             if not source:

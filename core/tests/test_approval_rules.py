@@ -1018,6 +1018,27 @@ def test_a_sysadmin_loosening_always_needs_a_board_member(admin, b1, b2):
     assert ar.wait_hours("keys.pin_move") == 24
 
 
+def test_a_sysadmins_amount_change_applies_without_a_rules_permission(admin, b1, b2):
+    """CodeRabbit sweep (signin-security): an amount row a sysadmin changes
+    (tightened at once, or loosened once a board member agrees) is written
+    to the governing rule as the system, and the change still names them."""
+    set_now(ar.LOOSEN_KEY, ar.APPROVERS, ONE)
+    set_now(ar.LOOSEN_KEY, ar.WAIT, 0)
+    ar.change(
+        changes=[("invoice.approve", ar.THRESHOLD, 50_000)], actor=admin, request=fresh(admin)
+    )
+    assert rule("invoice.dual_approval_cents") == 50_000
+    _, proposal = ar.change(
+        changes=[("invoice.approve", ar.THRESHOLD, 400_000)], actor=admin, request=fresh(admin)
+    )
+    delayed.agree(proposal, actor=b1, request=fresh(b1))
+    delayed.apply_due(timezone.now() + datetime.timedelta(hours=1))
+    ar.forget()
+    assert rule("invoice.dual_approval_cents") == 400_000
+    rows = ApprovalRuleChange.objects.filter(key="invoice.approve", setting=ar.THRESHOLD)
+    assert {r.by_id for r in rows} == {admin.pk}
+
+
 def test_the_loosening_row_governs_itself(b1):
     """Set to one board member and no wait: a board member's loosening takes
     effect at once."""
@@ -1196,3 +1217,32 @@ def test_starter_could_finish_follows_the_rule_and_its_fallbacks(monkeypatch):
     monkeypatch.setattr(sole_board, "applies", lambda actor: False)
     monkeypatch.setattr(ar, "starter_may_approve", lambda k, amount_cents=None: True)
     assert ar.starter_could_finish(key, board, started_at=now)
+
+
+def test_switching_the_assistant_on_alone_still_asks_for_the_rules_fresh_check(b1):
+    """CodeRabbit sweep (core): with "assistant.turn_on" at one board member
+    and a fresh check, switching it on alone needs that check too."""
+    from core import features
+
+    set_now("assistant.turn_on", ar.APPROVERS, ONE)
+    set_now("assistant.turn_on", ar.FRESH, True)
+    with pytest.raises(features.FreshCheckNeeded):
+        features.set_feature("help_assistant", True, actor=b1, request=stale(b1))
+    assert not features.enabled("help_assistant")
+    features.set_feature("help_assistant", True, actor=b1, request=fresh(b1))
+    assert features.enabled("help_assistant")
+
+
+def test_the_features_address_asks_for_the_fresh_check_instead_of_failing(client, b1):
+    """Stand-in review SIR-502: a switch posted to the Features address
+    prompts for the rule's fresh check; nothing changes and no error page."""
+    from core import features
+
+    set_now("assistant.turn_on", ar.APPROVERS, ONE)
+    set_now("assistant.turn_on", ar.FRESH, True)
+    client.force_login(b1)
+    response = client.post(
+        reverse("feature_settings"), {"feature": "help_assistant", "enabled": "on"}
+    )
+    assert response.status_code == 302
+    assert not features.enabled("help_assistant")

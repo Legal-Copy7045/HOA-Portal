@@ -348,3 +348,55 @@ def test_live_events_of_a_private_item_on_an_open_meeting_are_withheld(client):
     assert live and not any(RECUSED_WORDS in r for r in live)
     for name in ("live_started", "live_item", "live_phase", "vote_cast", "action_item_done"):
         assert any(f"meeting.{name}" in r for r in live)
+
+
+def test_a_csv_export_past_the_limit_says_rows_are_missing(rf, monkeypatch):
+    """CodeRabbit sweep (scoping): an export never stops silently at the
+    limit; its last line says there are more, and the audit records it."""
+    from audit.models import AuditEvent as Event
+    from community.tests.factories import make_member
+    from core import lists
+
+    monkeypatch.setattr(lists, "EXPORT_MAX_ROWS", 3)
+    request = rf.get("/x")
+    request.user = make_member(board=True)
+    body = lists.csv_response(
+        request, "t", ["n"], ([i] for i in range(5)), audit_kind="test_list"
+    ).content.decode()
+    lines = body.strip().splitlines()
+    assert lines[1:4] == ["0", "1", "2"] and "there are more" in lines[-1]
+    event = Event.objects.get(action="list.exported", metadata__list="test_list")
+    assert event.metadata == {"list": "test_list", "rows": 3, "cut": True}
+    body = lists.csv_response(
+        request, "t", ["n"], ([i] for i in range(3)), audit_kind="test_list2"
+    ).content.decode()
+    assert "there are more" not in body
+
+
+def test_the_sysadmin_log_withholds_a_private_item_from_the_auditor(client):
+    """CodeRabbit sweep (templates-2): a board member who is also a sysadmin
+    adds a private agenda item; the auditor's sysadmin log and its CSV keep
+    the time and action only."""
+    from audit.views import RECUSED_WORDS
+    from governance import agenda
+    from governance.models import Meeting, MeetingKind, MeetingStatus
+
+    admin = make_member(board=True, roles=[Role.SYSADMIN])
+    auditor = make_member(roles=[Role.AUDITOR])
+    meeting = Meeting.objects.create(
+        title="Open board meeting", kind=MeetingKind.BOARD, status=MeetingStatus.SCHEDULED,
+        starts_at=timezone.now() + datetime.timedelta(days=3), created_by=admin,
+    )  # fmt: skip
+    item = agenda.add_item(
+        title="Fictional collections matter", kind="other", meeting=meeting,
+        needs_decision=True, motion_text="Moved: refer it.", private=True,
+        private_topic="collections", actor=admin,
+    )  # fmt: skip
+    assert AuditEvent.objects.filter(
+        action="agenda.item_added", target_id=str(item.pk), actor_is_sysadmin=True
+    ).exists()
+    client.force_login(auditor)
+    page = client.get(reverse("sysadmin_activity")).content.decode()
+    assert RECUSED_WORDS in page and f"item_id={item.pk}" not in page
+    csv = client.get(reverse("sysadmin_activity"), {"export": "csv"}).content.decode()
+    assert RECUSED_WORDS in csv and f"item_id={item.pk}" not in csv

@@ -1411,6 +1411,7 @@ def register_delayed() -> None:
             area="Inbox",
             agree_needs_fresh=True,
             rule_key=SAVE_ADDRESS_RULE,
+            agree_permission="inbox.save_address_approve",
         ),
     )
     from comms import inbox_receive

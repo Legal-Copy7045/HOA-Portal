@@ -303,6 +303,20 @@ def test_the_key_test_of_a_worker_only_secret_runs_in_the_worker(
     assert credentials.get("BOUNCE_IMAP_PASSWORD") == IMAP_PASSWORD  # kept, not retyped
 
 
+def test_a_saved_worker_only_secret_is_never_sent_to_a_new_host(saved, settings):
+    """CodeRabbit sweep (signin-security): web can't read a worker-only
+    password, but it still knows one is saved, so moving the mailbox to
+    another host asks for it again before any test or save."""
+    with as_web(settings):
+        moved = {"BOUNCE_IMAP_HOST": "imap.elsewhere.example.net"}
+        retype = credentials.secrets_to_retype("bounce", moved)
+        assert retype == [credentials.FIELDS["BOUNCE_IMAP_PASSWORD"].label]
+        assert (
+            credentials.secrets_to_retype("bounce", {"BOUNCE_IMAP_HOST": "imap.example.org"}) == []
+        )
+        assert credentials.secrets_to_retype("bounce", {**moved, "BOUNCE_IMAP_PASSWORD": "x"}) == []  # nosec B105 - test value
+
+
 def test_a_typed_secret_is_tested_in_web_as_before(saved, settings, client, monkeypatch):
     seen = []
 

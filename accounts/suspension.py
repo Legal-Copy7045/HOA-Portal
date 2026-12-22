@@ -272,19 +272,26 @@ def approvers_left(subject) -> int:
 def _approvers(exclude_user_ids) -> int:
     """Board members (a current seat) whose login is active and has a
     passkey or app, leaving out ``exclude_user_ids``."""
+    from accounts import new_methods
     from community.models import BoardSeat
-    from core.policy_mfa import _read_people_with_mfa
 
     with system_access("login suspension: approvers left"):
-        rows = list(
+        user_ids = set(
             BoardSeat.objects.active()
             .filter(person__user__is_active=True)
             .exclude(person__user_id__in=list(exclude_user_ids))
-            .values_list("person_id", flat=True)
-            .distinct()
+            .values_list("person__user_id", flat=True)
         )
-    with_mfa = _read_people_with_mfa() or set()
-    return len(set(rows) & with_mfa)
+        users = list(User.objects.filter(pk__in=user_ids))
+    # Only a passkey or app that lifts the elevation guard counts (CodeRabbit
+    # sweep): one still in its 24-hour wait or unconfirmed can't confirm or
+    # lift a suspension, so it never keeps the floor.
+    count = 0
+    for user in users:
+        left_out = new_methods.guard_excluded_ids(user)
+        if any(pk not in left_out for pk, *_rest in new_methods.strong_rows(user)):
+            count += 1
+    return count
 
 
 def emergency_refusal(actor, subject, request=None) -> str:

@@ -1774,7 +1774,10 @@ def secrets_to_retype(service_key: str, values: dict) -> list[str]:
     return [
         f.label
         for f in service.fields
-        if f.kind == SECRET and values.get(f.name) in (None, "") and get(f.name) not in (None, "")
+        # is_set, not get: a saved worker-only secret reads as empty in web
+        # but the worker would still use it (CodeRabbit sweep), so it too
+        # must be typed again for a new endpoint, without web opening it.
+        if f.kind == SECRET and values.get(f.name) in (None, "") and is_set(f.name)
     ]
 
 

@@ -615,3 +615,22 @@ def test_set_up_status_for_the_wizard(settings):
     settings.BOUNCE_IMAP_HOST = ""
     assert bounces.setup_status()["state"] == "not_set_up"
     assert "Keys and connections" in bounces.setup_status()["text"]
+
+
+def test_addresses_are_found_in_linear_time_on_hostile_headers():
+    """CodeRabbit sweep (mail): a long header with no "@" no longer takes
+    quadratic time, and every address in a header is still found."""
+    import time
+
+    from comms import bounces
+
+    started = time.monotonic()
+    assert bounces.addresses_in("x" * 2_000_000) == []
+    assert bounces._address_of("rfc822; " + "y" * 2_000_000) == ""
+    assert time.monotonic() - started < 2
+    assert bounces.addresses_in("<a@example.org>, b@example.net; 'c@example.com'") == [
+        "a@example.org",
+        "b@example.net",
+        "c@example.com",
+    ]
+    assert bounces._address_of("rfc822; <Pat@Example.org>") == "pat@example.org"

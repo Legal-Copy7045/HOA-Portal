@@ -700,6 +700,20 @@ def test_person_factory_names_are_caught_by_the_guard():
     assert person.pk
 
 
+def test_a_phone_number_written_with_spaces_or_brackets_is_caught():
+    """CodeRabbit sweep (governance): formatted numbers never reach the AI."""
+    terms = {"names": set(), "addresses": set(), "emails": set()}
+    for text in (
+        "Call (610) 555-1234 for details",
+        "(610)555-1234",
+        "610.555.1234",
+        "+1 610 555 1234",
+    ):
+        assert letter_facts.find_personal(text, terms) == ["an account or phone number"], text
+    for text in ("Dues are $1,234,567.00", "Meeting on 2026-12-21", "Lot 12 of 44"):
+        assert letter_facts.find_personal(text, terms) == [], text
+
+
 def test_facts_sheet_buttons_are_one_action_row_and_fields_share_an_edge(client, w):
     """Owner, 2026-11-29: approve, save and compute again sit in one
     .form-actions row in that order; each figure is a standard .field."""

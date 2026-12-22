@@ -901,7 +901,6 @@ ledger/anomalies.py :: run :: 1
 ledger/bankfeeds/matching.py :: _open_items :: 1
 ledger/bankfeeds/owner_hints.py :: _accounts_on :: 1
 ledger/bankfeeds/owner_hints.py :: _deposit_for :: 1
-ledger/bankfeeds/owner_hints.py :: confirm :: 1
 ledger/bankfeeds/reversal.py :: blockers :: 1
 ledger/batch_approvals.py :: _charge_reversal :: 1
 ledger/batch_approvals.py :: _disbursement :: 1
@@ -1028,7 +1027,6 @@ ledger/disbursements.py :: mark_cleared :: 2
 ledger/disbursements.py :: outstanding_checks :: 1
 ledger/disbursements.py :: payee_owners :: 1
 ledger/disbursements.py :: propose_refund :: 1
-ledger/disbursements.py :: recipient_person_ids :: 1
 ledger/disbursements.py :: register_rows :: 1
 ledger/disbursements.py :: reserve_surplus :: 1
 ledger/disbursements.py :: reserved_cents :: 1

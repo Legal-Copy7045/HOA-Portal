@@ -1114,13 +1114,18 @@ def _committees(person, on) -> dict[int, str]:
 
 def _account_contacts(person, on) -> dict:
     """Lots where this person is an account contact or tenant, by kind."""
-    from community.models import AccountContact, ContactKind
+    from django.db.models import Q
 
+    from community.models import AccountContact, ContactKind, today
+
+    on = on or today()
     out = {"authorized": set(), "view_only": set(), "tenant": set(), "account": set(), "since": {}}
     rows = (
         AccountContact.objects.filter(person=person)
         .active(on)
-        .filter(account__closed_on__isnull=True)
+        # Open on ``on``: a sale recorded ahead closes the account on its
+        # date, and the contacts keep their roles until then (CodeRabbit sweep).
+        .filter(Q(account__closed_on__isnull=True) | Q(account__closed_on__gt=on))
         .values_list("kind", "account__lot_id", "account__opened_on")
     )
     for kind, lot_id, opened_on in rows:

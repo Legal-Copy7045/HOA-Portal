@@ -274,7 +274,10 @@ def make(
             ballot=ballot,
             lot=lot,
             number=number,
-            cast_by=latest.cast_by,
+            # The copy belongs to whoever's view of the home made it (CodeRabbit
+            # sweep): a recovery by an earlier owner never hands a later
+            # co-owner the earlier answers. Normally that is the latest voter.
+            cast_by=actor,
             made_at=made_at,
             ballot_ids=sorted(b.pk for b in rows.values() if b.pk in online),
             sealed=bool(cert_sha),
@@ -300,7 +303,7 @@ def make(
         metadata={"lot_id": lot.pk, "number": number, "sealed": copy.sealed},
     )
     if send:
-        _email(copy, data, to=latest.cast_by)
+        _email(copy, data, to=actor)
     return copy
 
 
