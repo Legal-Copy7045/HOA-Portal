@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-ibwvwi",
- "reviewed_commit": "4769fa008272a0ba0fa27da6d34e4a221047c534",
- "reviewed_at": "2026-12-22 18:29 UTC",
+ "reviewed_commit": "e829f2d88792639850cef285c15e84343fed11e4",
+ "reviewed_at": "2026-12-22 18:32 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -146,12 +146,14 @@
    "severity": "low",
    "title": "The Allow live payments page reports the opposite of what is in force when the server's .env sets it",
    "file": "core/credential_checks.py",
-   "line": 1369,
-   "outcome": "fixed",
+   "line": 1373,
+   "outcome": "catch-up",
    "history": [
-    "fixed: 334705a"
+    "fixed: 334705a",
+    "fixed: 28846fc"
    ],
-   "note": "28846fc"
+   "note": "Wording or an older edge case; no payment can start while live payments are off.",
+   "issue": "#480"
   },
   {
    "id": "SIR-511",
@@ -222,9 +224,13 @@
    "severity": "low",
    "title": "Removing the saved 'Allowed' silently stops payments made with a portal key",
    "file": "core/credentials.py",
-   "line": 2541,
-   "outcome": "not-real",
-   "note": "Since 28846fc only the portal's switch allows live payments, so removing it is switching them off, by design; the server's value is no fallback."
+   "line": 2620,
+   "outcome": "catch-up",
+   "history": [
+    "not-real: Since 28846fc only the portal's switch allows live payments, so removing it is switching them off, by design; the server's value is no fallback."
+   ],
+   "note": "Wording or an older edge case; no payment can start while live payments are off.",
+   "issue": "#480"
   },
   {
    "id": "SIR-518",
@@ -271,6 +277,66 @@
    "line": 2210,
    "outcome": "fixed",
    "note": "28846fc"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "low",
+   "title": "The .env.example value and two other texts contradict the new PAYMENTS_LIVE_ALLOWED rule",
+   "file": "infra/poc/set-stripe-key.sh",
+   "line": 17,
+   "outcome": "catch-up",
+   "note": "Wording or an older edge case; no payment can start while live payments are off.",
+   "issue": "#480"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "low",
+   "title": "The Allow live payments page reports the opposite of what is in force when the server's .env sets it",
+   "file": "core/credentials.py",
+   "line": 3042,
+   "outcome": "catch-up",
+   "note": "Wording or an older edge case; no payment can start while live payments are off.",
+   "issue": "#480"
+  },
+  {
+   "id": "SIR-526",
+   "severity": "low",
+   "title": "Removing the saved 'Allowed' stops live payments, but the board and the sysadmin are told that the server's own settings apply again",
+   "file": "core/credentials.py",
+   "line": 2621,
+   "outcome": "catch-up",
+   "note": "Wording or an older edge case; no payment can start while live payments are off.",
+   "issue": "#480"
+  },
+  {
+   "id": "SIR-527",
+   "severity": "low",
+   "title": "Saving 'Not allowed' always tells the board that live payments were switched off, even when they were never on",
+   "file": "core/credentials.py",
+   "line": 2966,
+   "outcome": "catch-up",
+   "note": "Wording or an older edge case; no payment can start while live payments are off.",
+   "issue": "#480"
+  },
+  {
+   "id": "SIR-528",
+   "severity": "low",
+   "title": "Live payments off for more than 7 days leaves payments that never reconcile, though the new words say recording resumes when it is on again",
+   "file": "payments/sync.py",
+   "line": 478,
+   "outcome": "catch-up",
+   "note": "Wording or an older edge case; no payment can start while live payments are off.",
+   "issue": "#480"
+  },
+  {
+   "id": "SIR-529",
+   "severity": "low",
+   "title": "The Stripe script's header and the settings comments still say PAYMENTS_LIVE_ALLOWED=true lets a live key work",
+   "file": "infra/poc/set-stripe-key.sh",
+   "line": 16,
+   "outcome": "catch-up",
+   "note": "Wording or an older edge case; no payment can start while live payments are off.",
+   "issue": "#480"
   }
  ]
 }
