@@ -211,3 +211,40 @@ def test_text_message_number_is_cleared_too():
     retention.run(actor=SYSTEM)
     profile = _profile(person)
     assert profile.sms_number == "" and not profile.sms_opt_in and profile.sms_verified_at is None
+
+
+def test_the_photo_and_every_directory_choice_are_cleared_too(
+    monkeypatch, django_capture_on_commit_callbacks
+):
+    """D-PRIVACY-POLICY: the public policy says so. A photo or a listing alone
+    is enough to be cleared."""
+    from community import profile_photo
+
+    gone = []
+    monkeypatch.setattr(profile_photo, "_delete_file", gone.append)
+    person = _former_owner(800)
+    ContactProfile.objects.unscoped("t").filter(person=person).update(
+        phone="",
+        mailing_address="",
+        directory_show_phone=False,
+        photo="profile-photos/x.jpg",
+        directory_show_photo=True,
+        resident_in_directory=True,
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        retention.run(actor=SYSTEM)
+    profile = _profile(person)
+    assert not profile.photo and gone == ["profile-photos/x.jpg"]
+    assert not profile.directory_show_photo and not profile.resident_in_directory
+
+
+def test_the_preview_names_a_text_number_left_on_its_own(client):
+    """SIR-542: the board sees what Clear now will take."""
+    person = _former_owner(800)
+    ContactProfile.objects.unscoped("t").filter(person=person).update(
+        phone="", mailing_address="", directory_show_phone=False, sms_number="+12155550123"
+    )
+    client.force_login(make_member(board=True))
+    html = client.get(reverse("retention")).content.decode()
+    row = html.split('data-label="Will clear"', 1)[1].split("</td>", 1)[0]
+    assert "text-message number" in row and "phone;" not in row

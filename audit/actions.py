@@ -859,6 +859,8 @@ _SPECS = [
     _spec("faq.saved", "FAQ entry saved", "published"),
     # Owner help (D73): the board's own words on a help page (topic key only).
     _spec("help.text_saved", "Board text on a help page saved", "topic", "cleared"),
+    # The public privacy policy (D-PRIVACY-POLICY): never the text.
+    _spec("privacy.policy_saved", "Privacy policy published", "standard"),
     # The Community guide (D-COMMUNITY-GUIDE): the topic key only, never the text.
     _spec("community_guide.saved", "Community guide answer saved", "key", "kind"),
     _spec("community_guide.checked", "Community guide answer marked still right", "key"),
@@ -2424,7 +2426,11 @@ _SPECS = [
     _spec("push.unsubscribed", "Push notifications turned off", "devices"),
     _spec("sms.code_sent", "Text message confirmation code sent"),
     _spec("sms.opted_in", "Urgent text messages turned on"),
-    _spec("sms.opted_out", "Urgent text messages turned off", "by"),
+    _spec("sms.number_changed", "Text message number changed"),
+    _spec("sms.opted_out", "Text messages turned off", "by"),
+    # D-TEXT-CHOICES: which kinds are on, and which wording was agreed to.
+    _spec("sms.choices_changed", "Text choices changed", "urgent", "dues", "payments", "version"),
+    _spec("sms.dues_queued", "Payment reminder texts queued", "period", "count"),
     _spec("sms.urgent_queued", "Urgent text notice sent", "notice_id", "recipients"),
     _spec(
         "sms.urgent_delivered",

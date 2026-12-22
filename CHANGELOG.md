@@ -11,6 +11,38 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.162.0 — 2026-12-22
+
+A written consent shows its approval count first, owners choose which text messages they get, and the portal has a public privacy policy.
+
+- Action needed: After installing, open the Privacy policy from the foot of the sign-in page and read it: it is public at once. A board member can change the wording with Edit this policy.
+- Action needed: Before texts are switched on, register the sending number with Twilio, giving the portal's address followed by `/texting/` as the privacy policy and terms.
+
+### Added
+
+- My profile has a switch for each type of text message: urgent notices, reminders before the monthly charge is due, and payment messages. Everything is off until the owner turns it on, and official notices still come by email or mail.
+- Reminders and payment messages go out between 9 AM and 8 PM and never show an amount. The board sets how many days ahead the reminder goes, and sees how many texts of each type went out this month.
+- My profile and Help show the number the texts come from, with a contact card to save on a phone.
+- A public page at `/texting/` with the texting terms and privacy promise.
+- A public privacy policy at `/privacy/`. The board can rewrite it, every version is kept, and the services and keeping periods in use today are read from the settings.
+
+### Changed
+
+- A board item out for written consent opens with the approval count, how many more approvals are needed and by when, and who has signed and who has not. The motion is shown once.
+- The Board agenda list and Decisions waiting for you show the approval count of each written consent.
+- My profile is shorter, without the empty space beside the neighbor directory card.
+- Download my data is described as what the file holds: contact details, homes, account entries and event answers.
+
+### Fixed
+
+- A board member who can no longer sign a written consent, or whose own matter it has become, is not offered the buttons or reminded.
+- A former owner's photo and directory choices are cleared with the rest of their listing.
+- After a sale, an automatic payment that did not go through is told to the person whose payment method it was, also when automatic payments have ended since.
+
+### Security
+
+- Microsoft Clarity is told to store nothing for advertising.
+
 ## 0.161.0 — 2026-12-22
 
 What must be right before owners sign up and before the first portal charge: a home's account periods, yearly automatic payments, sales recorded ahead, and pay codes in statement emails.

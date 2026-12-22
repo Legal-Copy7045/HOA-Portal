@@ -39,6 +39,8 @@ from core.scoping import internal, system_access
 from core.site_name import short_name
 from payments.models import (
     AutopayAttempt,
+    AutopayEvent,
+    AutopayEventKind,
     AutopayReview,
     AutopayReviewDecision,
     AutopaySchedule,
@@ -213,6 +215,11 @@ def approved_uncharged(now=None) -> list[AutopayReview]:
         ).exists() and review.pk not in stopped_by_sale(review.account_id):
             out.append(review)
     return out
+
+
+def may_be_charged(review: AutopayReview) -> bool:
+    """Waiting for the board, or approved and still in time to be charged."""
+    return status(review) == WAITING or review.pk in {r.pk for r in approved_uncharged()}
 
 
 @internal("autopay review payers")
@@ -399,6 +406,29 @@ def close_for_sale(account) -> None:
                 _email(review, sale=True)
 
 
+@internal("the review's own payer")
+def _payer(review: AutopayReview):
+    """Whose payment method an approval would have charged: the one on now,
+    or, once a sale or a stop has ended it, the one there when the review
+    was made."""
+    from payments.autopay import state
+
+    method = state(review.account_id).method
+    if method:
+        return method.user
+    event = (
+        AutopayEvent.objects.filter(
+            account_id=review.account_id,
+            kind__in=(AutopayEventKind.ENROLLED, AutopayEventKind.REPLACED),
+            created_at__lte=review.created_at,
+        )
+        .select_related("user")
+        .order_by("-created_at", "-id")
+        .first()
+    )
+    return event.user if event else None
+
+
 def _email(review: AutopayReview, *, declined_reason: str = "", sale: bool = False) -> None:
     from comms.notify import send_now
     from payments import autopay, autopay_pause
@@ -451,10 +481,18 @@ def _email(review: AutopayReview, *, declined_reason: str = "", sale: bool = Fal
         "",
         f"-- \n{settings.SITE_NAME}",
     ]
+    # Only people who still may pay for the home, or could until its sale: someone
+    # removed from the account may have set it up (0.161 review EXP-001, 0.162 BUG-002).
+    payer = _payer(review)
+    autopay.text_payers(
+        review.account_id,
+        payer,
+        key=f"review:{review.pk}",
+        about="autopay_year_off" if sale else "autopay_not_made",
+        still_pays=True,
+    )
     send_now(
-        # The sale's news only to people who still may pay for the home (0.161
-        # review EXP-001: someone removed from the account had set it up).
-        autopay.payer_emails(review.account_id, still_pays=sale),
+        autopay.payer_emails(review.account_id, payer, still_pays=True),
         subject=subject,
         body="\n".join(lines),
     )

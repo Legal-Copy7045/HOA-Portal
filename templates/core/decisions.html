@@ -21,7 +21,7 @@
   {% if rows or others %}<form method="post" action="{{ here }}" class="stack has-save-bar" data-testid="batch-form">{% csrf_token %}<input type="hidden" name="action" value="review">
     {% if rows %}<h2 class="section-head">Written consents (board agenda)</h2>{% endif %}
     {% for r in rows %}<section class="card decision-row" data-testid="batch-consent"><div class="decision-facts"><h3>{{ r.item.title }}</h3>
-      <p class="small muted">Closes {{ r.decision.closes_at|date:"M j, Y g:i A" }} · {{ r.tally.approvals }} approved, {{ r.tally.objections }} objected · <a href="{% url 'agenda_item' r.item.pk %}">Open the item</a></p></div>
+      <p class="small muted">Closes {{ r.decision.closes_at|date:"M j, Y g:i A" }} · <strong data-testid="decision-consent-count">{{ r.tally.approvals }} of {{ r.tally.eligible }} approved</strong>{% if r.tally.objections %}, {{ r.tally.objections }} objected{% endif %} · <a href="{% url 'agenda_item' r.item.pk %}">Open the item</a></p></div>
       <details><summary class="small">Read the text{% if r.documents %} and {{ r.documents|length }} document{{ r.documents|length|pluralize }}{% endif %}</summary>
         <div class="prose small">{{ r.decision.text|linebreaks }}</div>
         {% if r.documents %}<ul class="list small">{% for d in r.documents %}<li><a href="{% url 'document_detail' d.pk %}">{% icon "file" %} {{ d.title }}</a></li>{% endfor %}</ul>{% endif %}</details>
