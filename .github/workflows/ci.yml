@@ -308,6 +308,7 @@ jobs:
             # A rerun that names a test no longer there (exit 4) or finds none (exit 5):
             # the whole suite instead, never a red result (review SIR-001/501).
             echo "The rerun could not run (exit $code): running the whole suite."
+            echo "fell_back=true" >> "$GITHUB_OUTPUT"
             pytest -p no:cacheprovider -rfE --durations=25 --shard "$SHARD" -n auto --dist worksteal 2>&1 | tee pytest-output.txt
             code=$?
           fi
@@ -319,7 +320,7 @@ jobs:
       # or 1 removes it; a cancelled job leaves the earlier record, which stays valid
       # (the next plan compares with that recorded head).
       - name: Record the full run (release pull request)
-        if: ${{ !cancelled() && steps.pytest.outcome != 'skipped' && steps.plan.outputs.mode != 'rerun' }}
+        if: ${{ !cancelled() && steps.pytest.outcome != 'skipped' && (steps.plan.outputs.mode != 'rerun' || steps.pytest.outputs.fell_back == 'true') }}
         shell: bash
         env:
           EVENT: ${{ github.event_name }}
@@ -355,7 +356,7 @@ jobs:
         shell: bash
         env:
           SHARD: ${{ matrix.shard }}
-          MODE: ${{ steps.plan.outputs.mode }}
+          MODE: ${{ steps.pytest.outputs.fell_back == 'true' && 'full' || steps.plan.outputs.mode }}
         run: |
           [ -f pytest-output.txt ] || exit 0
           {

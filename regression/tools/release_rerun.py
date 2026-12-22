@@ -26,11 +26,13 @@ about 40 minutes on the owner's PC, on every push: red, fix, run everything agai
   - regression/tools/affected_tests.py's selection of the push is whole (not cut
     by its cap), and every changed file that is not Python or a template is named
     by at least one test file (else nothing would test it: full);
+  - every changed template and Python module that is not a test belongs to an app
+    whose tests can all run (so a shared partial, a form or sign-in template, a core
+    command or a regression tool runs everything);
   - the rerun stays under ``MAX_TESTS`` tests.
 
   The rerun is: the last run's failures (the failfast list), the selection, every
-  test file of an app whose code changed (``<app>/tests/``, not core's or the
-  persona suite's, which are too big: those go by the selection), the test files
+  test file of an app whose code or templates changed (``<app>/tests/``), the test files
   naming a changed non-Python file, and the guards (``GUARDS``: the URL matrix, the
   task list, every ``*guard*`` test, the release notes, versions, IDs and
   CLAUDE.md checks). Written to the ``--out`` file, one pytest argument a line.
@@ -91,7 +93,7 @@ FULL = [
         r"(^|/)demo/",
         r"(^|/)seed[^/]*\.py$",
         r"^templates/[^/]+$",
-        r"(^|/)templates/includes/",
+        r"(^|/)templates/partials/",  # included by pages of every app
         r"^core/[^/]+\.py$",  # core's modules are used by every app (review SIR-002)
         r"/templatetags/",  # filters every template loads (money, permissions)
         r"^[^/]+/apps\.py$",
@@ -181,6 +183,15 @@ def _template_app(rel: str) -> str | None:
     return None
 
 
+def _whole_app(app: str | None) -> bool:
+    """Whether every test of ``app`` can go in the rerun. False for core, regression, a
+    folder without tests (templates/django, templates/account) and an app too big: a
+    change there runs the whole suite (0.156.0 review)."""
+    if not app or app in NOT_WHOLE_APPS or not (ROOT / app / "tests").is_dir():
+        return False
+    return _count(_tests_in(f"{app}/tests")) <= APP_DIR_MAX
+
+
 def _cases_per_file() -> dict[str, int]:
     """Test cases per file from the stable IDs (regression/ids/unit.yaml): a parametrized
     test counts each case (review SIR-504)."""
@@ -255,14 +266,14 @@ def plan(out: Path) -> tuple[str, str]:
         is_template = "/templates/" in f"/{rel}" and rel.endswith((".html", ".txt", ".xml", ".md"))
         if is_template:
             app = _template_app(rel)
-            whole_app = app and app not in NOT_WHOLE_APPS and (ROOT / app / "tests").is_dir()
-            if whole_app and _count(_tests_in(f"{app}/tests")) <= APP_DIR_MAX:
-                extra.append(f"{app}/tests/")
-        elif rel.endswith(".py") and not _is_test_file(rel) and "/" in rel:
-            whole_app = top not in NOT_WHOLE_APPS and (ROOT / top / "tests").is_dir()
-            if whole_app and _count(_tests_in(f"{top}/tests")) <= APP_DIR_MAX:
-                extra.append(f"{top}/tests/")
-        elif not rel.endswith(".py") and not is_template:
+            if not _whole_app(app):
+                return "full", f"{rel} belongs to no one app whose tests could check it"
+            extra.append(f"{app}/tests/")
+        elif rel.endswith(".py") and not _is_test_file(rel):
+            if not _whole_app(top):
+                return "full", f"{rel} belongs to no one app whose tests could check it"
+            extra.append(f"{top}/tests/")
+        elif not rel.endswith(".py"):
             named = _naming(rel, test_files)
             if not named:
                 return "full", f"no test names {rel}: nothing would check it"

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-37245
+# highest issued: UNIT-37256
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -21143,3 +21143,14 @@ UNIT-37242: "regression/tests/test_release_rerun.py::test_a_template_change_reru
 UNIT-37243: "regression/tests/test_release_rerun.py::test_a_changed_test_module_reruns_the_tests_that_import_it"
 UNIT-37244: "regression/tests/test_release_rerun.py::test_the_size_counts_every_parametrized_case"
 UNIT-37245: "regression/tests/test_release_rerun.py::test_a_rerun_that_cannot_run_falls_back_to_the_whole_suite"
+UNIT-37246: "regression/tests/test_release_rerun.py::test_anything_shared_or_unknown_runs_the_whole_suite[files7-shared test set-up]"
+UNIT-37247: "regression/tests/test_release_rerun.py::test_anything_shared_or_unknown_runs_the_whole_suite[files8-belongs to no one app]"
+UNIT-37248: "regression/tests/test_release_rerun.py::test_anything_shared_or_unknown_runs_the_whole_suite[files9-belongs to no one app]"
+UNIT-37249: "regression/tests/test_release_rerun.py::test_anything_shared_or_unknown_runs_the_whole_suite[files10-belongs to no one app]"
+UNIT-37250: "regression/tests/test_release_rerun.py::test_anything_shared_or_unknown_runs_the_whole_suite[files11-belongs to no one app]"
+UNIT-37251: "regression/tests/test_release_rerun.py::test_anything_shared_or_unknown_runs_the_whole_suite[files12-belongs to no one app]"
+UNIT-37252: "regression/tests/test_release_rerun.py::test_the_shared_template_folder_exists"
+UNIT-37253: "core/tests/test_ci_select.py::test_a_sweep_case_that_failed_last_time_is_never_sampled_away"
+UNIT-37254: "core/tests/test_image_pins.py::test_changes_start_the_right_groups[templates/partials/waiting_strip.html-groups16]"
+UNIT-37255: "core/tests/test_image_pins.py::test_changes_start_the_right_groups[templates/partials/mode_switch.html-groups17]"
+UNIT-37256: "core/tests/test_image_pins.py::test_changes_start_the_right_groups[core/mode_views.py-groups18]"

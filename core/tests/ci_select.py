@@ -19,7 +19,8 @@ test (the owner's standing rule).
   other pages, plus, for a sweep whose cases are pages (``page_sweep(by_page=True)``:
   the mode switch and lot-number wording), every case whose page's view belongs to
   an app the change touches (``HOA_TEST_SAMPLE_APPS``, comma-separated app folders);
-  the waiting strip's cases are personas, sampled by the hash alone. A sweep's own guard
+  the waiting strip's cases are personas, sampled by the hash alone. A case that failed
+  on the last run is always kept. A sweep's own guard
   (an unparametrized test, e.g. ``test_the_sweep_has_its_pages``) always runs.
 
 Access, money, append-only and audit tests are never marked: they always run.
@@ -138,6 +139,14 @@ def _touches(case: str, apps: set[str]) -> bool:
     return False
 
 
+def failed_last_time(config) -> set[str]:
+    """The failures the last run recorded (failfast.py): never sampled away, or a push
+    could turn a pull request green by leaving out what just failed."""
+    from core.tests import failfast
+
+    return set(failfast.read(failfast.file_from_environment(failfast._shard(config))))
+
+
 def select(config, items: list) -> list[str]:
     """Deselect what this pull request leaves for the weekly run; the summary lines."""
     lines: list[str] = []
@@ -153,6 +162,7 @@ def select(config, items: list) -> list[str]:
     salt = sample_salt()
     if salt:
         apps = sample_apps()
+        failed = failed_last_time(config)
         cases = [
             item
             for item in items
@@ -161,14 +171,15 @@ def select(config, items: list) -> list[str]:
         sampled = [
             item
             for item in cases
-            if not keep_sample(item.nodeid, salt)
+            if item.nodeid not in failed
+            and not keep_sample(item.nodeid, salt)
             and not (_by_page(item) and _touches(_case(item), apps))
         ]
         if sampled:
             drop += sampled
             lines.append(
                 f"sampled: {len(cases) - len(sampled)} of {len(cases)} page-sweep cases run on "
-                f"this pull request (a quarter, plus the pages of "
+                f"this pull request (a quarter, the last failures, plus the pages of "
                 f"{', '.join(sorted(apps)) or 'no app'}); the other {len(sampled)} run weekly "
                 "and on release pull requests"
             )

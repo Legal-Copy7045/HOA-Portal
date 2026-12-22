@@ -141,6 +141,12 @@ def test_a_fix_push_after_a_full_run_reruns_the_failures_the_affected_tests_and_
         ({"shop/templatetags/shop_tags.py": "x = 2\n"}, "shared test set-up"),
         ({"docs/notes.txt": "changed, and no test names it\n"}, "no test names docs/notes.txt"),
         ({f"shop/extra_{i}.py": "" for i in range(rr.MAX_FILES + 1)}, "files changed"),
+        ({"templates/partials/pager.html": "<p>2</p>\n"}, "shared test set-up"),
+        ({"templates/django/forms/field.html": "<p>2</p>\n"}, "belongs to no one app"),
+        ({"templates/account/login.html": "<p>2</p>\n"}, "belongs to no one app"),
+        ({"templates/core/x.html": "<p>2</p>\n"}, "belongs to no one app"),
+        ({"core/management/commands/rotate.py": "x = 2\n"}, "belongs to no one app"),
+        ({"regression/catalogue_tool.py": "x = 2\n"}, "belongs to no one app"),
     ],
 )
 def test_anything_shared_or_unknown_runs_the_whole_suite(repo, tmp_path, files, why):
@@ -285,3 +291,17 @@ def test_a_rerun_that_cannot_run_falls_back_to_the_whole_suite():
     run = next(s for s in ci["jobs"]["test-shard"]["steps"] if s.get("name") == "pytest")["run"]
     assert '[ "$MODE" = rerun ] && { [ "$code" = 4 ] || [ "$code" = 5 ]; }' in run
     assert run.count("pytest -p no:cacheprovider") == 2
+    # That run is a full one: recorded and summarized as such.
+    steps = {s.get("name"): s for s in ci["jobs"]["test-shard"]["steps"]}
+    fell_back = "steps.pytest.outputs.fell_back == 'true'"
+    assert 'echo "fell_back=true" >> "$GITHUB_OUTPUT"' in run
+    assert fell_back in steps["Record the full run (release pull request)"]["if"]
+    assert fell_back in steps["Test summary"]["env"]["MODE"]
+
+
+def test_the_shared_template_folder_exists():
+    """The pattern must name the real folder of shared fragments (0.156.0 review: it
+    named templates/includes/, which this repository does not have)."""
+    partials = [f"templates/partials/{p.name}" for p in (ROOT / "templates/partials").glob("*")]
+    assert partials
+    assert all(any(p.search(rel) for p in rr.FULL) for rel in partials)

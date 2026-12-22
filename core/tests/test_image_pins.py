@@ -362,6 +362,9 @@ def _groups(path: str) -> set[str]:
         # D-CI-HALF: the demo-seed rebuild tests and the full page sweeps on a pull request
         ("community/demo/states.py", {"tests", "demo", "sweeps"}),
         ("finance/views.py", {"tests", "pages", "walk"}),
+        ("templates/partials/waiting_strip.html", {"tests", "pages", "walk", "sweeps"}),
+        ("templates/partials/mode_switch.html", {"tests", "pages", "walk", "sweeps"}),
+        ("core/mode_views.py", {"tests", "pages", "walk", "sweeps"}),
     ],
 )
 def test_changes_start_the_right_groups(path, groups):

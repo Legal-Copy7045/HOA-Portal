@@ -31,9 +31,9 @@ groups:
   # What the page sweeps (marked page_sweep: the mode switch, lot-number wording, the waiting
   # strip) are built on: a builder's pull request hitting none of it runs a sample of their
   # pages (D-CI-HALF); one that hits it runs them all, as release pull requests and the weekly run do.
-  sweeps: ['^core/(navigation|waiting_strip|my_items|policy|scoping|middleware|context_processors|urls)\.py$',
+  sweeps: ['^core/(navigation|waiting_strip|my_items|mode_views|appearance|policy|scoping|middleware|context_processors|urls)\.py$',
            '^core/tests/test_(waiting_strip|mode_switch|addresses|url_matrix)[a-z_0-9]*\.py$', '^core/tests/(ci_select|seeded_copy)\.py$',
-           '/templatetags/', '^templates/[^/]+$', '(^|/)templates/includes/', '(^|/)conftest\.py$', '^core/settings/',
+           '/templatetags/', '^templates/[^/]+$', '(^|/)templates/partials/', '(^|/)conftest\.py$', '^core/settings/',
            '(^|/)demo/', '/demo[^/]*\.py$', '^requirements/', '^static/']
   # Dependency audit (pip-audit).
   lockfiles: ['^requirements/.*\.(txt|in)$']

@@ -51,7 +51,12 @@ def _items():
 
 @pytest.fixture
 def no_env(monkeypatch):
-    for name in (ci_select.DEMO_ENV, ci_select.SAMPLE_ENV, ci_select.APPS_ENV):
+    for name in (
+        ci_select.DEMO_ENV,
+        ci_select.SAMPLE_ENV,
+        ci_select.APPS_ENV,
+        "HOA_TEST_FAILFAST_FILE",
+    ):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -97,6 +102,24 @@ def test_a_sample_keeps_a_quarter_of_the_cases_and_every_guard(no_env, monkeypat
     ci_select.select(_config()[0], other)
     assert {i.nodeid for i in other} != ids
     assert "page-sweep cases run on this pull request" in ci_select.summary_lines(config)[0]
+
+
+def test_a_sweep_case_that_failed_last_time_is_never_sampled_away(no_env, monkeypatch, tmp_path):
+    """0.156.0 review SIR-504: else the next push turns green without its failure."""
+    from core.tests import failfast
+
+    monkeypatch.setenv(ci_select.SAMPLE_ENV, "abc123")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "example/portal")
+    items = _items()
+    config, seen = _config()
+    ci_select.select(config, items)
+    dropped = seen[0].nodeid
+    store = tmp_path / "pr-7.json"
+    monkeypatch.setenv("HOA_TEST_FAILFAST_FILE", str(store))
+    failfast.write(store, [dropped])
+    items = _items()
+    ci_select.select(_config()[0], items)
+    assert dropped in {i.nodeid for i in items}
 
 
 def test_the_pages_of_a_changed_app_are_always_kept(no_env, monkeypatch):
