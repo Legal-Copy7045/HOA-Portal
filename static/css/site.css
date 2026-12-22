@@ -1233,7 +1233,6 @@ input.narrow { width: 5.5rem; }
 /* Stacked full-width secondary actions (sign-in alternatives). */
 .stack-actions { display: flex; flex-direction: column; gap: .5rem; margin-top: 1rem; }
 .stack-actions button { width: 100%; }
-.lost-number { margin-top: 1.5rem; }
 
 /* Sign-in setup, login and help (UX review #2, #3) */
 .steps li.done { border-color: var(--green-600); color: var(--green-700); }
