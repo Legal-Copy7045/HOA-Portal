@@ -4240,3 +4240,17 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 **Trade-offs**: in setup mode one person can now choose the live Stripe account payments will later go to. That was already one sysadmin's step for the first keys (D135); the account is pinned, the board is told its last four characters, and money moves only after a second, separate, announced step. In a setup mode that two board members reopened, owners may already be paying: there a new live key stays refused, live payments on or off (D-SETUPREOPEN).
 
 **The server's own setting**: `PAYMENTS_LIVE_ALLOWED=false` in the `.env` stays a hard brake, and the pages and the save of Allow live payments now say so. `true` there no longer allows anything by itself (it was an override of the portal's switch, D136): otherwise a key saved early would have started taking payments, unannounced, when setup mode ended. Only Allow live payments in the portal does, with the board told. A server that relied on the `.env`'s `true` needs the switch once, after updating. This only tightens the brake.
+
+## D-CLARITY-SIGNUP. Microsoft Clarity on the pages where owners set up their account (owner, 2026-12-22)
+
+**Asked**: "Does clarity cover the onboarding wizard?", then "Can we have clarity pick up the onboarding pages?"
+
+**Before**: the owner setup wizard loaded Clarity, with every word masked even in the wording mode, and no sign-up page did.
+
+**Recorded now** (while Clarity is on): "Which owner are you?", Create your account (with the email address box of a printed letter), "How would you like to sign in?", and the wizard's steps. In the wording mode their fixed headings, buttons and labels show; names, homes, email addresses, amounts and choices stay masked.
+
+**Never recorded**: the invitation link (its address is the code), typing the letter's code, the emailed or texted code, adding a passkey, authenticator app or phone, recovery codes, resets and recoveries, the sign-in pages, and sign-ups of board members, staff or anyone who held such a role in the last 30 days. The list is closed (`clarity.SIGNUP_PAGES`) and each view states that the page it is drawing is safe, so a new state is off until someone decides.
+
+**Found on the way**: Clarity's published code sends the page's title and the previous page's address without masking. Titles of some signed-in pages name a home or a person, which the settings page said never left the browser. The loader now makes both read as empty first.
+
+**Trade-offs**: Microsoft's script now also runs while someone's first way to sign in is being chosen. A tampered script could act as that person, as it already could on every signed-in page that loads it; elevated roles are left out so that this never reaches a board or staff sign-up. Pennsylvania's wiretap law has been used against websites that record visits without telling people, and a person signing up has not seen the Help page yet, so every recorded set-up page carries one line saying so with a link to the privacy policy. Whether that notice is enough is a question for the association's lawyer.

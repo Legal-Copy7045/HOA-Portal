@@ -2,12 +2,12 @@
 {% load portal %}
 {% block step_title %}Your home{% endblock %}
 {% block step %}
-  <h1>Welcome{% if first_name %}, {{ first_name }}{% endif %}!</h1>
+  <h1><span{% clarity_unmask %}>Welcome</span>{% if first_name %}, {{ first_name }}{% endif %}!</h1>
   <p>A couple of minutes and you're set up. First, your home:</p>
   {% for lot in homes %}<p class="wizard-home" data-testid="wizard-home">{% icon "home" %} <strong>{{ lot.label }}</strong></p>{% empty %}<p class="muted">No home on record yet.</p>{% endfor %}
   <p class="small muted">Something wrong? <a href="#missing">Tell the board</a>.</p>
   {% if co_owners %}
-  <h2 class="h3">The other owners</h2>
+  <h2 class="h3"{% clarity_unmask %}>The other owners</h2>
   <p class="small muted">Invite them so they can set up their own account. Invitations go by email only.</p>
   <ul class="wizard-owners">
     {% for o in co_owners %}<li data-testid="co-owner">
@@ -30,12 +30,12 @@
   </ul>
   {% endif %}
   <details class="wizard-missing" id="missing">
-    <summary>Someone missing, or a mistake?</summary>
+    <summary{% clarity_unmask %}>Someone missing, or a mistake?</summary>
     <form method="post">{% csrf_token %}<input type="hidden" name="practice_run" value="{{ practice_run }}"><input type="hidden" name="action" value="ask_board">
-      <label for="id_words">Tell the board</label>
+      <label for="id_words"{% clarity_unmask %}>Tell the board</label>
       <textarea name="words" id="id_words" rows="2" maxlength="300" required></textarea>
       <p class="small muted">Only the board can add an owner, after checking the deed.</p>
-      <button type="submit" class="secondary">Send to the board</button>
+      <button type="submit" class="secondary"{% clarity_unmask %}>Send to the board</button>
     </form>
   </details>
 {% endblock %}

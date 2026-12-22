@@ -191,7 +191,7 @@ def _lookup(user, number, last_verified):
 ELEVATED_LOOKBACK = datetime.timedelta(days=30)
 
 
-def _elevated_person(person) -> bool:
+def elevated_person(person) -> bool:
     """A board seat, an office or an elevated role (``policy.ELEVATED``) now,
     or one that ended within ``ELEVATED_LOOKBACK``. From the records, before
     the elevation guard."""
@@ -207,7 +207,7 @@ def elevated(user) -> bool:
         return True
     with system_access("phone sign-in eligibility"):
         person = Person.objects.filter(user=user).first()
-    return person is not None and _elevated_person(person)
+    return person is not None and elevated_person(person)
 
 
 def eligible(user) -> bool:

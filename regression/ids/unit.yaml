@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-39224
+# highest issued: UNIT-39414
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -22101,3 +22101,18 @@ UNIT-39215: "payments/tests/test_live_key_early.py::test_a_reopened_setup_mode_n
 UNIT-39216: "payments/tests/test_live_key_early.py::test_only_the_portals_switch_allows_live_payments"
 UNIT-39217: "payments/tests/test_live_key_early.py::test_the_board_is_told_what_each_switch_means"
 UNIT-39218: "payments/tests/test_live_key_early.py::test_a_waiting_key_change_is_never_approved_alone_in_a_reopened_setup_mode"
+UNIT-39400: "community/tests/test_clarity_signup.py::test_a_homeowners_sign_up_page_by_page"
+UNIT-39401: "community/tests/test_clarity_signup.py::test_the_invitation_link_and_a_dead_link_are_never_recorded"
+UNIT-39402: "community/tests/test_clarity_signup.py::test_strict_shows_no_wording_and_off_loads_nothing"
+UNIT-39403: "community/tests/test_clarity_signup.py::test_an_address_with_a_query_string_is_never_recorded"
+UNIT-39404: "community/tests/test_clarity_signup.py::test_an_emailed_invitation_is_recorded_for_an_owner"
+UNIT-39405: "community/tests/test_clarity_signup.py::test_a_role_holders_sign_up_is_never_recorded"
+UNIT-39406: "community/tests/test_clarity_signup.py::test_a_reset_or_recovery_is_never_recorded[reset]"
+UNIT-39407: "community/tests/test_clarity_signup.py::test_a_reset_or_recovery_is_never_recorded[recovery]"
+UNIT-39408: "community/tests/test_clarity_signup.py::test_the_list_of_sign_up_pages_is_closed"
+UNIT-39409: "community/tests/test_clarity_signup.py::test_the_mark_counts_only_on_a_listed_page"
+UNIT-39410: "community/tests/test_clarity_signup.py::test_the_wizard_shows_its_wording_and_masks_the_records"
+UNIT-39411: "community/tests/test_clarity_signup.py::test_the_paying_step_never_unmasks_an_amount_or_who_pays"
+UNIT-39412: "community/tests/test_clarity_signup.py::test_a_waiting_text_code_keeps_it_off"
+UNIT-39413: "community/tests/test_clarity_signup.py::test_the_loader_hides_the_title_and_the_page_before_first"
+UNIT-39414: "community/tests/test_clarity_signup.py::test_the_pages_that_describe_clarity_say_what_is_covered"

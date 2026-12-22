@@ -2582,3 +2582,7 @@
   check: "My profile, Text messages, Add to contacts, on an iPhone (Safari and the installed app) and an Android phone: the contact opens or downloads with the association's name, logo, number, portal link and the board's email; after saving, the next text shows the association's name. On the iPhone, closing the card returns to the portal."
   steps: "The test site with a sending number set; an iPhone and an Android phone."
   last: "not done yet"
+- key: "clarity on the sign-up pages with a real letter"
+  check: "With Clarity on and Show the portal's own wording chosen, sign up from a printed letter on a phone. The browser's network list shows requests to clarity.ms on Which owner are you?, Create your account, How would you like to sign in? and the setup steps, and none on typing the letter's code, typing the emailed code, adding a passkey or app, or the recovery codes. Each recorded page has the line about Microsoft Clarity. In Clarity the recording shows headings and buttons; names, the home, the email address and amounts are masked, and the page title and referrer are blank. A board member's sign-up shows no request until the setup steps (MAN-1470)."
+  steps: "Test site with a Clarity project; a printed letter for a fictional home with two owners; a phone, with its network list open from a computer; allow an hour for the recording."
+  last: "not done yet"

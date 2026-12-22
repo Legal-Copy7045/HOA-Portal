@@ -2,7 +2,7 @@
 {% load portal %}
 {% block title %}Create your account · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <h1>Create your account</h1>
+  <h1><span{% clarity_unmask %}>Create your account</span></h1>
   {% if setting_up_for %}<p class="muted" data-testid="setting-up-for">Setting up the account for <strong>{{ setting_up_for }}</strong>.</p>{% endif %}
   <ol class="steps setup-steps" aria-label="Setting up your sign-in"><li class="current" aria-current="step">Confirm your email</li><li>Choose how you sign in</li><li>Save recovery codes</li></ol>
   {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
@@ -17,10 +17,11 @@
   {% else %}
     <p>What's your email? It's how you'll sign in, and where the notices you choose go. We'll email you a code to check it.</p>
     <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="step" value="email">
-      <div class="field"><label for="id_paper_email">Your email address</label>
+      <div class="field"><label for="id_paper_email"{% clarity_unmask %}>Your email address</label>
         <input type="email" name="email" id="id_paper_email" value="{{ email }}" autocomplete="email" maxlength="254" required></div>
-      <div class="form-actions"><button type="submit" class="block">{% icon "email" %} Send me a code</button></div>
+      <div class="form-actions"><button type="submit" class="block"{% clarity_unmask %}>{% icon "email" %} Send me a code</button></div>
     </form>
   {% endif %}
   <p class="small muted">This code only checks your email address. You'll still choose a passkey, an authenticator app or a text code to sign in.</p>
+  {% include "partials/clarity_note.html" %}
 {% endblock %}

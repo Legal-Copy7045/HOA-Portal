@@ -37,7 +37,7 @@ We get this from you, from the association's own records and from people who wri
 Online payments are made on our payment company's own secure page. Your card or bank details go to that company, never to the portal. We receive only what we need to record the payment, such as the amount, the date and whether it went through. If you save a way to pay, we also keep the bank or card name and its last four digits.
 
 ## Cookies
-We use only the cookies the portal needs: to keep you signed in, to remember a device you trust, to remember a choice such as "Not now", and to protect forms. We set no advertising cookies. If the list at the end shows a service that records how pages are used, that service sets its own cookies after you sign in.
+We use only the cookies the portal needs: to keep you signed in, to remember a device you trust, to remember a choice such as "Not now", and to protect forms. We set no advertising cookies. If the list at the end shows a service that records how pages are used, that service sets its own cookies when you use one of the pages it covers.
 
 ## How long we keep it
 - **Permanent records**: the association's financial records, decisions, votes and security log are not edited or deleted. Mistakes are fixed with a new entry.

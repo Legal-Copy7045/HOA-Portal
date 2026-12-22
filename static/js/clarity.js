@@ -9,6 +9,37 @@
   if (!id || !/^[a-z0-9]{8,12}$/.test(id)) {
     return;
   }
+
+  /* Clarity's masking leaves out two things (clarity-js 0.8.78: metadata.ts,
+     dom.ts): the page's title, which can name a person or a home, and the
+     address of the page before, which can hold a search or a link's code.
+     Both read as empty to scripts from here on; the tab still shows the
+     title. If that can't be done, Clarity isn't loaded. */
+  function readsEmpty(target, name, set) {
+    var rule = { configurable: true, get: function () { return ""; } };
+    if (set) { rule.set = set; }
+    Object.defineProperty(target, name, rule);
+  }
+  function hideTitleText() {
+    document.querySelectorAll("title").forEach(function (title) {
+      title.childNodes.forEach(function (node) {
+        ["nodeValue", "data", "textContent"].forEach(function (name) { readsEmpty(node, name); });
+      });
+    });
+  }
+  try {
+    var title = Object.getOwnPropertyDescriptor(Document.prototype, "title");
+    readsEmpty(document, "referrer");
+    readsEmpty(document, "title", function (value) {
+      title.set.call(document, value);
+      hideTitleText();  // a new title is a new piece of text
+    });
+    hideTitleText();
+    if (document.title !== "" || document.referrer !== "") { return; }
+  } catch (e) {
+    return;
+  }
+
   window.clarity =
     window.clarity ||
     function () {
