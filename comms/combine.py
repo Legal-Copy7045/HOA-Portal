@@ -162,6 +162,11 @@ def why_not(mailing: Mailing) -> str:
         return "It was sent, or is being sent, through the print-and-mail service."
     if service_send.unchecked(mailing):
         return "A failed send may have left a letter with the service: check its dashboard first."
+    if service_send.unanswered(mailing):  # a new mailing would ask for it with a new key
+        return (
+            "The print-and-mail service never answered for one of its letters, which it may "
+            "still print: send that mailing again, or print it, on its own."
+        )
     if papermail.certified(mailing):
         return "It goes by certified mail, so it travels in its own envelope."
     if print_mail.case_letter(mailing) is not None:

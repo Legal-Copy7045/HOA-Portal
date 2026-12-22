@@ -1075,10 +1075,9 @@ def deliver_emails(
         row = rows.get(person_id)
         to = row["emails"] if row else []
         if not to:
-            if row is not None:  # still an owner (a sold home's seller is not)
-                paper_instead(comm, [person_id], reason=row["reason"])
-            else:
-                _not_reached(comm, person_id)
+            # A sold home's seller gets no letter; the owners their email covered do.
+            why = row["reason"] if row is not None else DeliveryReason.NO_EMAIL
+            paper_instead(comm, [person_id], reason=why)
             if passed is not None:
                 passed(person_id)
             continue
@@ -1193,20 +1192,6 @@ def _no_letter(comm, person_id: int, lot_id: int, reason: str) -> None:
     )
 
 
-def _not_reached(comm, person_id: int) -> None:
-    """Someone the notice was to email who gets no notices any more (sold)."""
-    from core import locks
-
-    with transaction.atomic(), system_access("owner communication: not reached"):
-        rows = CommunicationDelivery.objects.filter(communication=comm, person_id=person_id)
-        for lot_id in list(
-            rows.filter(channel=DeliveryChannel.EMAIL).values_list("lot_id", flat=True)
-        ):
-            locks.lock(OwnerCommunication, f"bounce:{comm.pk}:{lot_id}")
-            if not rows.filter(channel=DeliveryChannel.PAPER, lot_id=lot_id).exists():
-                _no_letter(comm, person_id, lot_id, DeliveryReason.NO_EMAIL)
-
-
 def _paper_copy(comm, person_id: int, lot_id: int, reason: str) -> int | None:
     """The letter for one person of one home, once: the id of the mailing
     made for it, or None (they have one, or nobody can be written to)."""
@@ -1236,9 +1221,11 @@ def _paper_copy(comm, person_id: int, lot_id: int, reason: str) -> int | None:
                 for g in papermail.who_gets_paper(everyone=True, lot_id=lot_id)
                 if wanted & set(g["people"])
             ]
-            if not any(person_id in g["people"] for g in groups):
+            named_in = {p for g in groups for p in g["people"]}
+            if person_id not in named_in:  # no longer an owner of this home, or no address
                 _no_letter(comm, person_id, lot_id, reason)
-                return None  # no longer an owner of this home, or no address
+                if not covered & named_in:
+                    return None  # else the owners their email covered get the letter
             subject, body = letter_text(comm)
             try:
                 mailing = papermail.create_mailing(
@@ -1251,10 +1238,11 @@ def _paper_copy(comm, person_id: int, lot_id: int, reason: str) -> int | None:
                     groups=groups,
                 )
             except papermail.PaperMailError:
-                _no_letter(comm, person_id, lot_id, reason)
+                if person_id in named_in:
+                    _no_letter(comm, person_id, lot_id, reason)
                 return None  # no postal address (after a bounce, the D74 item on My items stays)
             made = mailing.pk
-        named = [person_id, *sorted(p for p in covered if _names(mailing, lot_id, p))]
+        named = sorted(p for p in covered | {person_id} if _names(mailing, lot_id, p))
         for who in named:
             CommunicationDelivery.objects.create(
                 communication=comm,

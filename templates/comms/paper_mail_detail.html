@@ -17,6 +17,7 @@
     <details data-testid="combined-envelopes"><summary>Envelope by home: show</summary>
       <table class="stack-sm"><thead><tr><th>Home</th><th>To</th><th>In the envelope</th></tr></thead><tbody>{% for e in combined.envelopes %}<tr><td class="cell-title" data-label="Home">{{ e.lot.label }}</td><td data-label="To">{{ e.names }}</td><td data-label="In the envelope">{% for d in e.documents %}{{ d }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td></tr>{% endfor %}</tbody></table></details>
   </section>{% endif %}
+  {% if left_behind and not service.send %}<section class="card" id="left-behind">{% include "comms/_service_send.html" with send=left_behind %}</section>{% endif %}
   <h2 class="sr-only">How to send it</h2>
   {% if service.configured %}{% include "comms/_paper_service.html" %}{% endif %}
   <details class="panel" id="print-yourself" data-testid="print-yourself"{% if not service or not service.configured %} open{% endif %}><summary><span>{% if service and service.configured %}Or print and mail it yourself{% else %}Print and mail it yourself{% endif %}</span></summary><div class="panel-body">

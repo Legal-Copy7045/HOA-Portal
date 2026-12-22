@@ -581,7 +581,7 @@
   "pending": {uses: 1, reason: "service send"}
   "resume_stalled": {uses: 1, reason: "stalled service sends"}
   "run": {uses: 1, reason: "service send"}
-  "unchecked": {uses: 1, reason: "TODO: service send left behind"}
+  "unchecked": {uses: 1, reason: "What the mailing's own failed sends may have left with the service; the caller holds the mailing after its own permission check"}
 "comms/services.py":
   "_announcement_link": {uses: 1, reason: "announcement link"}
   "case_letter_sent_by_service": {uses: 1, reason: "case letter copies"}

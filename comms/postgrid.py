@@ -104,6 +104,7 @@ FAILURE_WORDS = {
     "network": "PostGrid could not be reached (network or timeout); try again shortly",
     "protocol": "PostGrid answered in a way the portal did not expect",
     "mode": "PostGrid answered in the other mode than the key (live versus test)",
+    "canceled": ("PostGrid had already canceled this letter; send again and it gets a new one"),
     "bad_host": "the request was not for PostGrid's own API host",
     "not_cancellable": "PostGrid can cancel a letter only before it is printed",
     "mail_held": (

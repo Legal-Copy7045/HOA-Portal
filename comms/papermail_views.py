@@ -457,6 +457,7 @@ def paper_mail_detail(request, pk):
             "paper_fee": _paper_fee_context(mailing, closing),
             "service": None if carried_by else _service_context(request, mailing, closing),
             "carried_by": carried_by,
+            "left_behind": _left_behind(mailing, closing),
             "combined": combined,
             "tracking": tracking,
             "sorted_meaning": usps_tracking.SORTED_MEANING,
@@ -642,6 +643,15 @@ def paper_mail_test(request):
 
 
 # --- The print-and-mail service (D155) ---------------------------------------------
+
+
+def _left_behind(mailing, closing) -> dict | None:
+    """The failed send that may have left a letter with a service, for the
+    page of a board that has since chosen to print, or another service."""
+    from comms import service_send
+
+    found = service_send.unchecked(mailing) if closing is None else None
+    return service_send.status(found["send"]) if found is not None else None
 
 
 def _service_context(request, mailing, closing) -> dict | None:

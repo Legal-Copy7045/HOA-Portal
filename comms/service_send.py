@@ -217,7 +217,19 @@ def _last_failure(mailing: Mailing, provider: str) -> Step | None:
 def _left_open(mailing: Mailing, provider: str) -> list[dict]:
     """The letters ``provider`` was handed and never answered for."""
     ended = _last_failure(mailing, provider)
-    return (ended.result or {}).get("unresolved", []) if ended is not None else []
+    if ended is None or _checked(ended.send_id):  # looked up, and canceled there
+        return []
+    return (ended.result or {}).get("unresolved", [])
+
+
+def _checked(send_id: int) -> bool:
+    with system_access("service send: earlier"):
+        return Step.objects.filter(send_id=send_id, kind=Step.CHECKED).exists()
+
+
+def unanswered(mailing: Mailing) -> bool:
+    """A service may still print a letter it never answered for."""
+    return any(_left_open(mailing, provider) for provider in KEEPS_KEYS)
 
 
 def _refuse_stale_keys(mailing: Mailing) -> None:
@@ -393,9 +405,7 @@ class Progress:
         if getattr(exc, "number_known", False):
             self.never_taken()  # taken, but canceled by its number (or left: ``left``)
         elif (
-            not transient
-            and getattr(exc, "code", "") not in ("protocol", "mode")
-            and not getattr(exc, "after_no_answer", False)
+            not getattr(exc, "maybe_taken", True)  # any try of it, not only the last
             and self._sending not in self._unknown
         ):
             # A plain refusal of a letter only ever handed over this once. (An
@@ -481,13 +491,22 @@ def unchecked(mailing: Mailing) -> dict | None:
     return None
 
 
+# Marking the mailing as mailed says every home got its letter.
+PRINTED = (
+    "print and mail every other letter of this mailing yourself first (the failed send canceled "
+    "them or never sent them), then mark the mailing as mailed."
+)
+
+
 def unchecked_words(found: dict) -> str:
     """What to look for, and what to do then."""
     send = found["send"]
     name = print_mail.provider_name(send.provider)
     parts = []
     if found["left"]:
-        parts.append(f"{name} has not confirmed canceling {', '.join(found['left'])}")
+        numbers = {s.order_id: s.group + 1 for s in _steps(send) if s.kind == Step.ACCEPTED}
+        listed = [f"letter {numbers[x]} ({x})" if x in numbers else x for x in found["left"]]
+        parts.append(f"{name} has not confirmed canceling {', '.join(listed)}")
     if found["lost"]:
         numbers = ", ".join(str(n) for n in found["lost"])
         parts.append(
@@ -498,7 +517,7 @@ def unchecked_words(found: dict) -> str:
     return (
         f"{' and '.join(parts)}. It may still be mailed: look for Paper mail {send.mailing_id} on "
         f"{name}'s dashboard and cancel what is there, then press \"I checked {name}'s dashboard\" "
-        "on the mailing's page. If it was already mailed, mark the mailing as mailed instead."
+        f"on the mailing's page. If it was already printed, {PRINTED}"
     )
 
 
@@ -525,7 +544,7 @@ def mark_checked(mailing: Mailing, *, actor, request=None) -> None:
             if there:
                 raise print_mail.PrintMailError(
                     f"PostGrid says it still has {', '.join(there)}: cancel it on its dashboard "
-                    "first. If it was already mailed, mark the mailing as mailed instead."
+                    f"first. If it was already printed, {PRINTED}"
                 )
         _add(send=send, kind=Step.CHECKED)
         record_event(

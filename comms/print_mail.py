@@ -769,6 +769,10 @@ def _send_postgrid(
                 error = postgrid.PostGridError("mode")
                 error.number_known = True
                 raise error
+            if order.status == "cancelled":  # asked for with its earlier key: never printed
+                error = postgrid.PostGridError("canceled")
+                error.number_known = True
+                raise error
             if job is not None:
                 job.accepted(piece, key, order.id)
     except postgrid.PostGridError as exc:
@@ -956,7 +960,6 @@ def _create_with_retry(**kwargs) -> postgrid.Order:
         except postgrid.PostGridError as again:
             # Whatever the second answer says, the first may have been lost.
             again.maybe_taken = again.maybe_taken or exc.maybe_taken
-            again.after_no_answer = True  # the first try may have been taken
             raise
 
 
@@ -1439,7 +1442,7 @@ def _docupost_create_with_retry(**kwargs) -> docupost.Piece:
         try:
             return docupost.create_letter(**kwargs)
         except docupost.DocuPostError as again:
-            again.after_no_answer = True  # the first try may have been taken
+            again.maybe_taken = again.maybe_taken or exc.maybe_taken  # the first try
             raise
 
 

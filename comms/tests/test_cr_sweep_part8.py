@@ -20,6 +20,7 @@ from accounts import rollout
 from audit.models import AuditEvent
 from comms import (
     board_digest,
+    combine,
     inbox,
     inbox_filing,
     inbox_receive,
@@ -70,8 +71,8 @@ from comms.tests.test_print_mail_docupost import _plain_letter, _quoted, d  # no
 from comms.tests.test_print_mail_partial import _everyone as _statements
 from comms.tests.test_print_mail_progress import LETTERS, _everyone
 from community import services as community
-from community.models import ContactProfile, Person
-from community.tests.factories import make_member
+from community.models import ContactProfile, Ownership, Person
+from community.tests.factories import days_ago, make_member
 from core import background
 from core.models import BackgroundRun
 from core.policy import SYSTEM
@@ -179,10 +180,10 @@ def test_an_owner_reached_by_nothing_is_never_called_emailed(notice, sold):
     comm = notice["comm"]
     person = _person(notice["w"]["owners"][0])
     if sold:
-        plan = [r for r in community.owner_notice_plan() if r["person_id"] != person.pk]
-        with mock.patch("community.services.owner_notice_plan", return_value=plan):
-            owner_comms.deliver_now(comm)
-            owner_comms.deliver_now(comm)  # recorded once
+        with system_access("t"):
+            Ownership.objects.filter(person=person).update(end_date=days_ago(1))
+        owner_comms.deliver_now(comm)
+        owner_comms.deliver_now(comm)  # recorded once
     else:
         with (
             mock.patch("django.core.mail.send_mail", return_value=0),
@@ -572,6 +573,62 @@ def test_a_letter_not_canceled_stops_the_next_send_until_someone_looked(
     event = AuditEvent.objects.get(action="mailing.service_send_checked")
     assert event.actor == w["board"] and event.metadata["left"] == 2
     assert service_send.queue(mailing, actor=w["board"], category=w["postage"])[1]
+
+
+def test_after_the_dashboard_was_checked_every_letter_is_a_new_one(postgrid_w, settings):  # noqa: F811
+    """The person canceled what was there: an earlier key would answer with it."""
+    settings.POSTGRID_API_KEY = "live_sk_test-not-a-real-key"
+    w = postgrid_w
+    w["fake"].live = True
+    mailing = _everyone(w)
+    send, _ = service_send.queue(mailing, actor=w["board"], category=w["postage"])
+    real = _fail_after(w, 2, keep=True)
+    with mock.patch.object(postgrid, "cancel_confirmed", return_value=False):
+        service_send.run(send.pk, attempt=service_send.MAX_ATTEMPTS - 1)
+    postgrid.transport = real
+    result = service_send.end_step(send).result
+    assert result["left"] and result["unresolved"]
+    assert "check its dashboard" in combine.why_not(mailing)
+    before = {order["id"] for order in w["fake"].orders.values()}
+    with mock.patch.object(postgrid, "still_there", return_value=False):
+        service_send.mark_checked(mailing, actor=w["board"])
+    again, _ = service_send.queue(mailing, actor=w["board"], category=w["postage"])
+    assert service_send.run(again.pk)["state"] == "finished"
+    row = ProviderMailing.objects.unscoped("t").get(mailing=mailing)
+    sent = ProviderPiece.objects.unscoped("t").filter(provider_mailing=row)
+    assert sent.count() == LETTERS and not {p.order_id for p in sent} & before
+
+
+def test_a_canceled_letter_is_never_counted_as_sent(postgrid_w):  # noqa: F811
+    w = postgrid_w
+    mailing, _left = _failed_with_one_open(w)
+    assert "still print" in combine.why_not(mailing)
+    for order in w["fake"].orders.values():  # canceled on the dashboard, nothing said here
+        order["status"] = "cancelled"
+    second, _ = service_send.queue(mailing, actor=w["board"], category=w["postage"])
+    assert service_send.run(second.pk)["state"] == "failed"
+    third, _ = service_send.queue(mailing, actor=w["board"], category=w["postage"])
+    assert service_send.run(third.pk)["state"] == "finished"
+
+
+def test_the_check_is_offered_after_choosing_to_print(postgrid_w, settings, client):  # noqa: F811
+    w = postgrid_w
+    mailing, _send = _left_behind(w, settings)
+    client.force_login(w["board"])
+    with mock.patch.object(print_mail, "provider", return_value=print_mail.SELF):
+        page = client.get(reverse("paper_mail_detail", args=[mailing.pk])).content.decode()
+    assert page.count("service-send-checked") == 1
+    assert "print and mail every other letter" in page
+
+
+def test_too_many_requests_is_a_plain_refusal(postgrid_w):  # noqa: F811
+    w = postgrid_w
+    mailing = _everyone(w)
+    send, _ = service_send.queue(mailing, actor=w["board"], category=w["postage"])
+    slow = postgrid.PostGridError("rate_limited")
+    with mock.patch.object(postgrid, "create_letter", side_effect=slow):
+        service_send.run(send.pk, attempt=service_send.MAX_ATTEMPTS - 1)
+    assert service_send.end_step(send).result == {}
 
 
 def test_an_owner_cannot_say_the_dashboard_was_checked(postgrid_w, settings, client):  # noqa: F811

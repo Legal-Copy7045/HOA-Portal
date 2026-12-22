@@ -28,7 +28,7 @@ from comms.models import (
 )
 from community import rules
 from community import services as community
-from community.models import ContactProfile, Person
+from community.models import ContactProfile, Ownership, Person
 from community.tests.factories import PersonFactory, days_ago
 from core.policy import SYSTEM
 from core.scoping import system_access
@@ -216,6 +216,26 @@ def test_on_a_bounced_email_sends_the_letter_to_the_homes_owners(client, w):  # 
         client.get(reverse("owner_communication", args=[comm.pk])).content.decode()
     )
     assert "Emailed to one owner" not in page  # the letter's row replaces it
+
+
+@pytest.mark.parametrize("path", ["send", "bounce"])
+def test_on_the_co_owner_still_hears_when_the_emailed_owner_sold(w, path):  # noqa: F811
+    lot, co = _joint(w)
+    _rule_on()
+    comm = _send(w)
+    owner = _person(w["owners"][0])
+    with system_access("t"):
+        Ownership.objects.filter(person=owner, lot=lot).update(end_date=days_ago(1))
+    if path == "send":
+        owner_comms.deliver_now(comm)
+    else:
+        assert len(owner_comms.on_bounce(owner.pk, f"owner_comm:{comm.pk}")) == 1
+    [co_paper] = _rows(comm, person_id=co.pk, channel="paper")
+    with system_access("t"):
+        copy = Mailing.objects.get(pk=co_paper.mailing_id)
+    assert owner.pk not in {p for g in copy.groups for p in g["people"]}
+    [gone] = _rows(comm, person_id=owner.pk, channel="paper")
+    assert gone.mailing_id is None  # never called told
 
 
 def test_the_rule_as_it_was_at_release_is_kept(w):  # noqa: F811

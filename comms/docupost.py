@@ -134,6 +134,9 @@ FAILURE_WORDS = {
     ),
 }
 TRANSIENT = {"rate_limited", "server", "network", "busy"}
+# The letter may be queued although nothing here has its number; "too many
+# requests" is a plain refusal.
+LOST_ANSWER = {"server", "network", "protocol", "busy"}
 
 
 class DocuPostError(Exception):
@@ -144,6 +147,7 @@ class DocuPostError(Exception):
         super().__init__(f"DocuPost request failed ({code}, HTTP {status})")
         self.code = code
         self.status = status
+        self.maybe_taken = code in LOST_ANSWER
 
     @property
     def transient(self) -> bool:
