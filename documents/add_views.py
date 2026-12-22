@@ -102,7 +102,7 @@ def added_document(request, pk):
                 place = places.choose(
                     added, request.POST.get("place", ""), actor=request.user, request=request
                 )
-                if not place.asks:
+                if not place.asks and not (added.by_hand and places.sent_to_ai(place, added)):
                     return redirect(places.open_place(added, actor=request.user, request=request))
             elif action == "rescan":
                 added = adding.rescan(added, actor=request.user)
@@ -140,6 +140,7 @@ def added_document(request, pk):
             "run": background.context(run) if run is not None else None,
             "place": place,
             "picked": bool(added.place),
+            "warn_ai": place is not None and added.by_hand and places.sent_to_ai(place, added),
             "facts": places.facts(added),
             "choices": choices,
             "chosen": chosen,

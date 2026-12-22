@@ -48,6 +48,17 @@ class Place:
 
 PLACES = (
     Place(
+        "bill",
+        "A vendor's bill",
+        "Reads the bill and opens a draft invoice, filled in and checked for changed payment "
+        "details and duplicates. The board approves it as usual.",
+        "Fill in the invoice",
+        "invoice_bill_upload",
+        ("invoice.enter",),
+        ("bill",),
+        PICTURES_AND_PDF,
+    ),
+    Place(
         "contract",
         "A contract with a vendor",
         "Opens Enter a contract, filled in, with its renewal date and notice period. Another "
@@ -143,6 +154,15 @@ PLACES = (
 BY_KEY = {p.key: p for p in PLACES}
 
 
+def sent_to_ai(place: Place, added) -> bool:
+    """Opening this place has the file read by Gemini (again). Said to a
+    person who chose to file it by hand, before they press the button."""
+    from documents.add_document import ai_ready
+
+    reads = place.key in ("bill", "policy") or (place.key == "statement" and added.ext == "pdf")
+    return reads and ai_ready()
+
+
 def allowed(place: Place, user, request=None) -> bool:
     """The form behind this place is one this person may use now."""
     return all(can(user, p) for p in place.permissions) and features.url_name_enabled(
@@ -183,20 +203,21 @@ def choose(added, key: str, *, actor, request=None) -> Place:
 
 # --- Matching what was read with the portal's own records ----------------------------------
 
-_LEGAL_ENDINGS = {"inc", "llc", "llp", "ltd", "co", "corp", "company", "incorporated", "pc", "the"}
-
 
 def _name_key(name: str) -> str:
-    words = re.sub(r"[^\w\s]", "", (name or "").replace("&", " and ").casefold()).split()
-    return " ".join(w for w in words if w not in _LEGAL_ENDINGS)
+    return " ".join(re.sub(r"[^\w\s]", "", (name or "").casefold()).split())
 
 
 def match_vendor(name: str):
-    """The one vendor on file with this name ("Acme, Inc." is "Acme"), or None."""
+    """The one vendor on file with this name ("Acme, Inc." is "Acme"; its
+    legal or trade name counts too), or None. Never a close guess."""
+    from operations import bills
     from operations.models import Vendor
 
-    key = _name_key(name)
-    found = [v for v in Vendor.objects.all() if _name_key(v.name) == key] if key else []
+    vendor, same = bills.match_vendor(name)
+    if vendor is not None and same:
+        return vendor
+    found = [v for v in Vendor.objects.all() if bills.same_name(name, v.name)]
     return found[0] if len(found) == 1 else None
 
 
@@ -298,6 +319,8 @@ def open_place(added, choice: str = "", *, actor, request=None) -> str:
             raise AddError(place.asks_label)
     if added.place != place.key:
         choose(added, place.key, actor=actor, request=request)
+    if place.key == "bill":
+        return _start_bill(added, actor=actor, request=request)
     if place.key == "policy":
         return _start_policy(added, choice, actor=actor, request=request)
     if place.key == "statement":
@@ -312,6 +335,21 @@ def open_place(added, choice: str = "", *, actor, request=None) -> str:
         return reverse("added_letter", args=[added.pk])
     anchor = {"contract": "#new", "task": "#new", "library": "#new"}[place.key]
     return with_added(reverse(place.page), added) + anchor
+
+
+def _start_bill(added, *, actor, request) -> str:
+    from operations import bills
+
+    try:
+        reading = hand_over(
+            added,
+            lambda file: bills.upload(file, actor=actor, request=request),
+            actor=actor,
+            request=request,
+        )
+    except bills.BillError as exc:
+        raise AddError(str(exc)) from exc
+    return bills.check_url(reading)
 
 
 def _start_policy(added, choice: str, *, actor, request) -> str:

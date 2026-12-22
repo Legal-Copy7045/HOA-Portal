@@ -690,6 +690,8 @@ class WorkOrderSend(AppendOnlyModel):
 
 
 # --- Insurance declarations pages (D199): their own module -----------------------------
+# --- Bills uploaded to be entered as invoices (D-BILL-READ): their own module ----------
+from operations.bill_models import BillReading, BillState  # noqa: E402, F401
 from operations.declarations_models import (  # noqa: E402, F401
     DeclarationsReading,
     DeclarationsState,

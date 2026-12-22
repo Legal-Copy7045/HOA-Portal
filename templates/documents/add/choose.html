@@ -16,6 +16,7 @@
     <p class="small muted">Read by AI: compare it with the file.</p>{% endif %}
     <p>{{ place.opens }}</p>
     {% include "documents/add/_vendor_note.html" %}
+    {% if warn_ai %}<div class="alert warning" data-testid="added-warn-ai">{% icon "warning" %}<div><strong>This step sends the file to Google Gemini</strong> to read it. You chose to file it by hand: to keep it out of Gemini, remove it here and enter it on {% if place.key == "bill" %}<a href="{% url 'invoices' %}">Invoices</a>{% elif place.key == "policy" %}<a href="{% url 'renewal_policy_new' %}">Record a policy</a>{% else %}<a href="{% url 'bank_position' %}">the bank page</a>, from the bank's CSV or OFX file{% endif %}.</div></div>{% endif %}
     {% if place.asks and not choices %}<p class="status tone-warning">No bank account is set up yet: add it under Accounting first.</p>
     {% else %}<form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="open"><input type="hidden" name="place" value="{{ place.key }}">
       {% if place.asks %}<div class="field"><label for="added-choice">{{ place.asks_label }}</label><select id="added-choice" name="choice" required>{% for value, words in choices %}<option value="{{ value }}"{% if value == chosen %} selected{% endif %}>{{ words }}</option>{% endfor %}</select></div>{% endif %}

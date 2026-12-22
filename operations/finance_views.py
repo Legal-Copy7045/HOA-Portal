@@ -16,7 +16,7 @@ from core.workflow import WorkflowError
 from documents import add_document, add_places, attachments
 from documents.services import DocumentError
 from governance import record_sources
-from operations import services, spending, vendor_crypto
+from operations import bill_views, bills, services, spending, vendor_crypto
 from operations import vendor_onboarding as vo
 from operations.models import (
     Contract,
@@ -610,6 +610,8 @@ def invoices(request):
             "can_enter": policy.can(request.user, "invoice.enter"),
             "has_categories": ExpenseCategory.objects.exists(),
             "reserve_categories": _reserve_categories(),
+            # D-BILL-READ: upload a bill; the bills not entered yet.
+            **bill_views.list_context(request.user),
         },
     )
 
@@ -641,6 +643,7 @@ def invoice_detail(request, pk):
             "accrual": _accrual_view(inv),
             # 0.55: budget line, contract and work order estimate before approval.
             "check": spending.approval_view(inv),
+            "bill_view": bills.bill_view(inv),
             "w9_warning": vo.invoice_w9_warning(inv),
             "fund_hint": _fund_hint(inv) if inv.state in ("draft", "pending_approval") else "",
             "can_books": policy.can(user, "invoice.enter")

@@ -86,8 +86,36 @@ SORT_ANSWER = {
 }
 
 
+def _sure(**values) -> dict:
+    return {k: {"value": v, "confidence": 95} for k, v in values.items()}
+
+
+# A made-up vendor's bill (D-BILL-READ): what a well-behaved model answers, whatever the file.
+BILL_ANSWER = _sure(
+    document_kind="bill",
+    vendor_name="Fictional Green Lawns LLC",
+    invoice_number="FGL-2207",
+    invoice_date="2026-11-30",
+    due_date="2026-12-30",
+    period_start="2026-11-01",
+    period_end="2026-11-30",
+    new_charges="1,250.00",
+    amount_due="1,250.00",
+    currency="USD",
+    summary="Leaf removal and fall clean-up",
+    pay_to_name="Fictional Green Lawns LLC",
+    pay_to_address="PO Box 100, Nowhere, PA 19000",
+    bank_details="no",
+    payment_change="no",
+    already_paid="no",
+    bills_in_file="1",
+)
+
+
 def _answer(body: bytes) -> dict:
     text = "[]"
+    if b"This file is a bill (invoice)" in body:
+        text = json.dumps(BILL_ANSWER)
     if b"declarations page of an insurance policy" in body:
         text = json.dumps(DECLARATIONS_ANSWER)
     elif b"You sort paperwork" in body:

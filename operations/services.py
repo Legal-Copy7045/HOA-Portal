@@ -346,6 +346,10 @@ def _contract_period(invoice) -> str:
     """The contract period this invoice is pre-approved for, or "" if it is not."""
     if not invoice.contract_id:
         return ""
+    from operations import bills
+
+    if bills.flagged(invoice):
+        return ""  # D-BILL-READ: a warning was confirmed on its bill: the board looks at it
     contract = Contract.objects.get(pk=invoice.contract_id)
     from operations.vendor_onboarding import is_active as vendor_is_active
 

@@ -48,6 +48,7 @@ FEATURES = {
     "motion": "Motion wording",
     "scan_text": "Scanned governing documents (reading the pages)",
     "sort": "Add a document (what a file is)",
+    "bill": "Vendor bills",
 }
 
 # Paid prices in dollars per million tokens (input, output), checked
