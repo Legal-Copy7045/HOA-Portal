@@ -5,7 +5,7 @@
 {% block content %}
   <h1>Privacy policy</h1>
   <p>{{ SITE_NAME }}. Last updated <span data-testid="privacy-updated">{{ updated_on|date:"F j, Y" }}</span>.</p>
-  {% if can_edit %}<div class="form-actions"><a class="btn secondary" href="{% url 'privacy_policy_edit' %}" data-testid="privacy-edit-link">{% icon "edit" %} Edit this policy</a></div>{% endif %}
+  {% if can_edit %}<div class="form-actions"><a class="btn secondary" href="{% url 'privacy_policy_edit' %}" data-testid="privacy-edit-link">{% icon "pencil" %} Edit this policy</a></div>{% endif %}
 
   <section class="card prose" data-testid="privacy-wording">
     {{ policy_html }}
