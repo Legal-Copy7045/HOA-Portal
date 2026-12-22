@@ -177,6 +177,13 @@
 "accounts/views.py":
   "_setting_up_for": {uses: 1, reason: "sign-up: the name and home of the invitation the visitor holds in this session"}
   "invite_accept": {uses: 1, reason: "invitation sign-up: the pending invitation this session holds"}
+"analytics/setup_funnel.py":
+  "_covered": {uses: 1, reason: "Totals only for the board's Site use page (analytics.view, checked in report): homes paid automatically; no name, id or home leaves the module"}
+  "_owners": {uses: 1, reason: "Totals only for the board's Site use page (analytics.view, checked in report): setup totals; no name, id or home leaves the module"}
+  "_pay": {uses: 1, reason: "Totals only for the board's Site use page (analytics.view, checked in report): automatic payment set-ups; no name, id or home leaves the module"}
+  "_reach": {uses: 1, reason: "Totals only for the board's Site use page (analytics.view, checked in report): delivery choice made; no name, id or home leaves the module"}
+  "_reminder": {uses: 1, reason: "Totals only for the board's Site use page (analytics.view, checked in report): reminder totals; no name, id or home leaves the module"}
+  "_signups": {uses: 1, reason: "Totals only for the board's Site use page (analytics.view, checked in report): sign-up totals; no name, id or home leaves the module"}
 "arc/approval_notice.py":
   "_name": {uses: 1, reason: "ARC approval: who acknowledged"}
   "_ownerships": {uses: 1, reason: "ARC approval: owners"}
