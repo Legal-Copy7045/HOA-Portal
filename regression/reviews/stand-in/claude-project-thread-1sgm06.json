@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-1sgm06",
  "reviewed_commit": "5ed3fbce01cf76ef0bcb36e7d7d73fa765d9a43f",
- "reviewed_at": "2026-12-22 01:02 UTC",
- "reviewer": "stand-in",
+ "reviewed_at": "2026-12-22 01:03 UTC",
+ "reviewer": "release-security-review",
  "status": "done",
  "findings": [
   {
@@ -89,6 +89,79 @@
    "file": "comms/mailhold_views.py",
    "line": 96,
    "outcome": "fixed"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "Owners are told they don't need to do anything while autopay is paused, but a month missed during a long pause is never charged",
+   "file": "payments/autopay_pause.py",
+   "line": 36,
+   "outcome": "fixed",
+   "note": "owner line truthful (same as SIR-503); charging missed months on resume -> #440"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "Opening balance posted to no account when no owner account covers the as-of day; the dry run does not warn",
+   "file": "ledger/opening_import.py",
+   "line": 406,
+   "outcome": "open"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "Nothing-due period does not gate overdue reminders or collection steps on carried-over balances",
+   "file": "ledger/go_live.py",
+   "line": 180,
+   "outcome": "open"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "Pause-all does not stop a first send from poll_attempts, and a run already past the check keeps charging",
+   "file": "payments/autopay.py",
+   "line": 2077,
+   "outcome": "open"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "info",
+   "title": "Reversing one wrong opening entry doesn't let that home be reloaded if it also has the other entry",
+   "file": "ledger/opening_import.py",
+   "line": 118,
+   "outcome": "open"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "Opening sign-ups past the hold uses the default approval-rule fallbacks and can be loosened to one person",
+   "file": "core/approval_rules.py",
+   "line": 976,
+   "outcome": "open"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "info",
+   "title": "A sysadmin can cancel the board's waiting proposal to open sign-ups",
+   "file": "comms/signups.py",
+   "line": 143,
+   "outcome": "open"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "The pause-all fresh check was missing from core.fresh_mfa.REGISTRY",
+   "file": "payments/autopay_pause.py",
+   "line": 105,
+   "outcome": "open"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "info",
+   "title": "pip-audit: pillow 13.0.0 CVE-2026-137940 with no fixed version (ImageMath not used)",
+   "file": "requirements/base.txt",
+   "line": 918,
+   "outcome": "open"
   }
  ]
 }
