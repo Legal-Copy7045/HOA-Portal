@@ -151,7 +151,7 @@
       {% if address_check or old_methods %}<div class="alert warning" role="status">{% icon "alert" %}<span>Please check your mailing address in Edit contact details, so letters reach you.</span></div>{% endif %}
       <dl class="facts" data-testid="reach-summary">
         <dt>Email</dt><dd class="wrap-anywhere">{{ user.email }} <span class="small muted">{% if is_owner and consent %}Notices · {% endif %}sign-in</span></dd>
-        {% for m in emails %}<dt>{% if m.label %}{{ m.label }}{% else %}Email{% endif %}</dt><dd class="wrap-anywhere">{{ m.value }}{% if is_owner and consent and m.notices %} <span class="small muted">Notices</span>{% endif %}</dd>{% endfor %}
+        {% for m in emails %}<dt class="wrap-anywhere">{% if m.label %}{{ m.label }}{% else %}Email{% endif %}</dt><dd class="wrap-anywhere">{{ m.value }}{% if is_owner and consent and m.notices %} <span class="small muted">Notices</span>{% endif %}</dd>{% endfor %}
         {% for m in phones %}<dt>{{ m.get_phone_type_display|default:"Phone" }}</dt><dd>{{ m.value|phone }}</dd>{% empty %}<dt>Phone</dt><dd class="muted">No phone yet</dd>{% endfor %}
         <dt>Mail goes to</dt><dd>{% if post_address %}{{ post_address|linebreaksbr }}{% else %}Not set{% endif %}</dd>
       </dl>

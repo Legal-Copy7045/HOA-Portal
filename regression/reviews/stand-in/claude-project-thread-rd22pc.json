@@ -1,0 +1,27 @@
+{
+ "branch": "claude/project-thread-rd22pc",
+ "reviewed_commit": "fe86545e514fff58d87402f376f27c4be8132e28",
+ "reviewed_at": "2026-12-22 20:23 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "A long one-word email label prints over the address in the Contact details list",
+   "file": "templates/community/my_profile.html",
+   "line": 154,
+   "outcome": "fixed",
+   "note": "long labels wrap"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "The manual profile check still says tenants get no directory card, but they do",
+   "file": "regression/manual.yaml",
+   "line": 1889,
+   "outcome": "fixed",
+   "note": "manual check reworded"
+  }
+ ]
+}
