@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-9ijvx3",
- "reviewed_commit": "4b72a036c3512f75b0f20ad1ff2f960004270df6",
- "reviewed_at": "2026-12-22 09:58 UTC",
+ "reviewed_commit": "d2a71ab2cdd0c6bfc3140f60f90df4e84042aece",
+ "reviewed_at": "2026-12-22 10:17 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -321,6 +321,72 @@
    "line": 843,
    "outcome": "fixed",
    "note": "Fixed with a test in the same round"
+  },
+  {
+   "id": "SIR-529",
+   "severity": "medium",
+   "title": "The capital contribution in months is again computed from the starting assessment, not the amount in effect after a budget is adopted",
+   "file": "ledger/capital_contribution.py",
+   "line": 139,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-530",
+   "severity": "low",
+   "title": "A co-owner whose old contact row is still open keeps access after leaving the deed when only their ownership is ended",
+   "file": "community/services.py",
+   "line": 453,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-531",
+   "severity": "info",
+   "title": "A failed test-mode send says every piece was canceled when PostGrid did not cancel it",
+   "file": "documents/board_letters.py",
+   "line": 869,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-532",
+   "severity": "medium",
+   "title": "A co-owner taken off the deed any other way than a transfer still keeps access through their old contact row",
+   "file": "community/services.py",
+   "line": 453,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-533",
+   "severity": "low",
+   "title": "A piece PostGrid did not cancel is reported as canceled when it is, or is taken for, a test piece",
+   "file": "documents/board_letters.py",
+   "line": 849,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-534",
+   "severity": "low",
+   "title": "An amount with cents, or any abbreviation, before 'under the limit' still makes the vote refused as over it",
+   "file": "governance/vote_types.py",
+   "line": 108,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-535",
+   "severity": "low",
+   "title": "Wording that says the improvement is NOT under the Declaration's spending limit now passes as under it",
+   "file": "governance/vote_types.py",
+   "line": 107,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-536",
+   "severity": "low",
+   "title": "Paper statements still offer 'Pay online: no sign-in needed' with a live code before the portal's first charge day",
+   "file": "ledger/letters.py",
+   "line": 303,
+   "outcome": "catch-up",
+   "note": "Paper codes: feature off by default; before the first portal charge the pay page refuses payment, so nothing goes wrong but the wording.",
+   "issue": "#457"
   }
  ]
 }
