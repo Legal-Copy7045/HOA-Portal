@@ -1560,7 +1560,8 @@ def test_someone_removed_from_the_home_is_not_told_about_its_sale(aw):
     assert aw["owner"].email in autopay.payer_emails(account.pk, aw["owner"], still_pays=True)
 
 
-@pytest.mark.parametrize(("state", "code"), [("paid", "returned"), ("failed", "card_declined")])
+# (Declined for now, the second try holds them on: test_a_year_declined_for_now_holds_...)
+@pytest.mark.parametrize(("state", "code"), [("paid", "returned"), ("failed", "expired_card")])
 def test_a_returned_yearly_payment_the_board_approved_holds_no_months(
     client, aw, monkeypatch, state, code
 ):
