@@ -375,11 +375,7 @@ pointing to the to-do list, chips to pages they may open (owners' guide, what ne
 those who may send ARC requests, the board, the documents) with "Ask me anything" (opens his
 panel) on the chips' line (its right end on a desktop, under the chips on a phone), and "Hide me"
 in the card's top-right corner (owner 2026-12-20; POST `acorn_welcome_hide`, this login's own `HelpMark` DISMISSED
-`acorn_welcome`, append-only). Owner 2026-12-20, "prompt payment setup if the payment setup
-hasn't been done": while the getting-started list's optional autopay step is offered and not
-done (`newcomer.payment_link`: automatic payments on, a home they may pay, autopay not on for any
-of their homes and the step not skipped), the greeting adds "First, set up your payments." and
-Set up payments, to that step's page, is the first chip; a failure there leaves it out. His welcome look (D-ACORN-LOOKS, first `WELCOME_DAYS` = 7 days of
+`acorn_welcome`, append-only). Owner 2026-12-21 (fewer nudges; payments first, D-SIGNIN-EASY): while `checklist.payment_url` gives a link (`newcomer.payment_link`), the greeting adds "First, set up your payments." and Set up payments is the first chip; while the dashboard shows the Finish setting up item (`newcomer.finish_link`: `checklist.for_dashboard` not None), the greeting adds "What's left to set up is in Finish setting up below." and Finish setting up, to Getting started, follows (the first chip only when there is no payments link); a failure there leaves it out. Set up payments is also a separate to-do (`checklist.payment_item`, My items and the dashboard) that is never held back and is not counted in Finish setting up. His welcome look (D-ACORN-LOOKS, first `WELCOME_DAYS` = 7 days of
 the login, not a home purchase) holds a WELCOME banner instead of his book; the card always
 draws that look.
 

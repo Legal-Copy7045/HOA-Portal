@@ -8,6 +8,12 @@
   "rows": {uses: 2, reason: "access review"}
 "accounts/board_views.py":
   "invitation_action": {uses: 1, reason: "invitation action"}
+"accounts/console_link.py":
+  "_cancel_open_resets": {uses: 1, reason: "console sign-in link: cancel the login's open assisted resets (the link replaces them)"}
+  "_tell": {uses: 1, reason: "console sign-in link: the login's own contacts and its name for the board notice"}
+  "check": {uses: 1, reason: "console sign-in link: the login a signed, unexpired token names (no signed-in actor yet)"}
+  "issue": {uses: 1, reason: "console sign-in link: the server console (no portal actor) wipes the named login's methods"}
+  "use": {uses: 1, reason: "console sign-in link: lock the token's login to use the link once"}
 "accounts/home_signup.py":
   "_any_home_ids": {uses: 1, reason: "home sign-up: every home tied to the person, to tell co-owners apart"}
   "_board_letter_open": {uses: 1, reason: "whether the board already has an open invitation for the co-owner (a yes/no; an owner's invite must not revoke it)"}
@@ -34,6 +40,9 @@
   "kept_users": {uses: 1, reason: "keep_logins: find demo people"}
 "accounts/management/commands/breakglass_enrollment_code.py":
   "Command.handle": {uses: 2, reason: "break-glass enrollment code"}
+"accounts/management/commands/breakglass_signin_link.py":
+  "Command.handle": {uses: 1, reason: "break-glass sign-in link: the login named on the server console"}
+  "board_can_reset": {uses: 1, reason: "break-glass sign-in link: whether two other board members have a passkey or app (D5 gate)"}
 "accounts/management/commands/print_invitation_link.py":
   "Command.handle": {uses: 1, reason: "print_invitation_link"}
 "accounts/mfa_reset.py":
@@ -52,6 +61,14 @@
   "hold": {uses: 2, reason: "new sign-in method; new method"}
   "inherit": {uses: 2, reason: "SEC-002 option A: records the inherited 'not confirmed' mark on the person's own new passkey or app"}
   "phone_session": {uses: 2, reason: "new sign-in method check; new method"}
+  "tell_added": {uses: 2, reason: "new sign-in method email: whether the login has phone codes (the hold already told it); the login's strong methods"}
+"accounts/owner_session.py":
+  "offer": {uses: 1, reason: "remember-device offer: the login part-way through its own sign-in (not signed in yet)"}
+"accounts/password_purge.py":
+  "_tell": {uses: 1, reason: "password removed: the login's own email, to tell them"}
+  "other_way_in": {uses: 1, reason: "password removal: whether each login still has a passkey, app or email (no owner data shown)"}
+  "remove": {uses: 1, reason: "password removal by a sysadmin (system.password_purge, fresh check): the login row only"}
+  "with_password": {uses: 1, reason: "who has a password: logins only (homeowners shown to the sysadmin as a count)"}
 "accounts/phone_signin.py":
   "_check": {uses: 1, reason: "phone code check"}
   "_elevated_ids": {uses: 1, reason: "phone sign-in eligibility"}
@@ -135,6 +152,8 @@
   "_open_since": {uses: 1, reason: "setup link requests"}
   "open_requests": {uses: 1, reason: "setup link requests"}
   "record_request": {uses: 1, reason: "setup link request"}
+"accounts/signals.py":
+  "connect_optional_signals._locked": {uses: 1, reason: "lockout record: the account the locked-out email names (its id only, for Sign-in insights)"}
 "accounts/stronger_signin.py":
   "_phone_only.read": {uses: 1, reason: "own sign-in methods"}
 "accounts/suspension.py":
@@ -154,7 +173,7 @@
   "phone_signin_state": {uses: 1, reason: "sign-in and security page"}
 "accounts/views.py":
   "_setting_up_for": {uses: 1, reason: "sign-up: the name and home of the invitation the visitor holds in this session"}
-  "invite_accept": {uses: 2, reason: "invitation sign-up: the pending invitation this session holds, and whether its own person has a board seat, office or elevated role (offers the optional password)"}
+  "invite_accept": {uses: 1, reason: "invitation sign-up: the pending invitation this session holds"}
 "arc/approval_notice.py":
   "_name": {uses: 1, reason: "ARC approval: who acknowledged"}
   "_ownerships": {uses: 1, reason: "ARC approval: owners"}
@@ -417,6 +436,7 @@
   "_folder_context": {uses: 1, reason: "inbox list files: a subquery of email ids that narrows the reader's own scoped rows"}
 "comms/mailhold.py":
   "_allowed_people": {uses: 1, reason: "mail hold: who may still receive"}
+  "_home_letter_paper": {uses: 1, reason: "mail hold: whether the mailing being sent is a home sign-up letter (its document kind only)"}
   "_read_allowed": {uses: 2, reason: "mail hold: who may still receive; mail hold: board numbers"}
 "comms/mailhold_release.py":
   "_contact": {uses: 1, reason: "held mail: consent"}
@@ -655,7 +675,7 @@
 "community/batch_vendor_reviews.py":
   "_review": {uses: 1, reason: "batch decision: vendor review"}
 "community/checklist.py":
-  "_autopay_step": {uses: 1, reason: "own checklist autopay"}
+  "_autopay_offer": {uses: 1, reason: "the signed-in owner's own homes (roles.owned_lot_ids, payable_lot_ids) read to offer or show automatic payments; no other home"}
   "_has_asked": {uses: 1, reason: "own checklist: has asked"}
   "_profile": {uses: 1, reason: "own checklist profile"}
   "_welcome_letter_step": {uses: 1, reason: "welcome letter saved"}
@@ -748,6 +768,7 @@
   "uncounted_homes": {uses: 1, reason: "homes without an owner"}
 "community/owner_setup.py":
   "board_rows": {uses: 1, reason: "owner setup: the board's table on Invitations (invite.send), steps done only"}
+  "finished_at": {uses: 1, reason: "the signed-in login's own owner setup progress row (person__user=user), only its finished time"}
   "homes": {uses: 1, reason: "owner setup: the signed-in owner's own homes"}
   "household_autopay": {uses: 1, reason: "owner setup: whether the owner's own home already has autopay, first name and method kind only"}
   "mark": {uses: 1, reason: "owner setup: the signed-in owner's own progress row"}
@@ -792,6 +813,8 @@
 "community/retention.py":
   "candidates": {uses: 1, reason: "retention: find former owners"}
   "run": {uses: 1, reason: "retention: clear contact details"}
+"community/scantext.py":
+  "_file_searchable_copy": {uses: 1, reason: "the worker locks the listed governing document to file its searchable copy (no actor)"}
 "community/services.py":
   "_account_for": {uses: 1, reason: "community accounts"}
   "_address_change_notice": {uses: 1, reason: "address change letter"}
@@ -1034,14 +1057,21 @@
   "_own_accounts": {uses: 1, reason: "timeline: the viewer's own former accounts, to keep their history"}
 "core/views.py":
   "_feature_open_items": {uses: 1, reason: "feature switch-off warning (counts only)"}
+"documents/board_letters.py":
+  "live_service_category": {uses: 1, reason: "postgrid true-up: the expense line of the month's latest board letter mailed live"}
+  "live_service_estimates_cents": {uses: 1, reason: "postgrid true-up: the month's total of estimates for board letters mailed live (a sum only)"}
 "documents/demo_renewals.py":
   "_board": {uses: 1, reason: "demo renewals: board logins"}
 "documents/esign.py":
   "_board_people": {uses: 1, reason: "esign: board members"}
   "_office_at_signing": {uses: 1, reason: "esign: office at signing"}
   "_resale_check": {uses: 1, reason: "verify: resale certificates"}
+  "adopt": {uses: 1, reason: "the signer's own signature picture, filtered by user_id; adopt is a new row for the actor only"}
+  "adopted_for": {uses: 1, reason: "the signer's own signature picture only, filtered by the actor's user_id"}
   "complete": {uses: 1, reason: "esign: file the signed document"}
   "may_open": {uses: 1, reason: "SEC-002: an envelope's signer slots, read by the e-sign service after the envelope or slot was opened in scope (a signer only their own slot)"}
+  "own_adopted": {uses: 1, reason: "the signer's own signature picture only, filtered by the actor's user_id"}
+  "remove_adopted": {uses: 1, reason: "removing is a new row for the actor's own signature only (append-only)"}
   "replace_signer": {uses: 2, reason: "SEC-002: an envelope's signer slots, read by the e-sign service after the envelope or slot was opened in scope (a signer only their own slot); esign: replacement signer"}
   "resolve": {uses: 1, reason: "esign: resolve signers"}
   "send": {uses: 1, reason: "SEC-002: an envelope's signer slots, read by the e-sign service after the envelope or slot was opened in scope (a signer only their own slot)"}
@@ -1061,6 +1091,8 @@
   "DocumentQuerySet.for_user": {uses: 1, reason: "no access"}
   "_former_document_periods": {uses: 1, reason: "home documents: when the viewer's own former ownership ended (their rows only)"}
   "executive_session_document_ids": {uses: 1, reason: "executive session documents"}
+"documents/public_verify.py":
+  "_answer": {uses: 1, reason: "public Verify: names and offices of a completed signing whose file hash or code matched (D-VERIFY-PUBLIC)"}
 "documents/renewals.py":
   "send_reminders": {uses: 1, reason: "renewal reminders"}
   "tracked": {uses: 1, reason: "renewals: tracked items"}
@@ -1173,6 +1205,7 @@
   "_last": {uses: 1, reason: "SEC-002: one meeting's attendance events and pings for its attendance log (the caller opened the meeting in scope; an owner's own status filters by their person)"}
   "_roles": {uses: 1, reason: "attendance log: the attendee's board seat, manager role and committee membership on the meeting date, stored on their own log line (board and manager read the log)"}
   "close_quiet": {uses: 2, reason: "attendance log: the login of the person whose own open page went quiet, to record their leave line; nothing is shown"}
+  "first_joins": {uses: 2, reason: "committee minutes: who attended the meeting (first join, how and where) and their names, written into the minutes by the chair's live page (meeting opened in scope first)"}
   "log_join": {uses: 1, reason: "SEC-002: one meeting's attendance events and pings for its attendance log (the caller opened the meeting in scope; an owner's own status filters by their person)"}
   "log_leave": {uses: 1, reason: "SEC-002: one meeting's attendance events and pings for its attendance log (the caller opened the meeting in scope; an owner's own status filters by their person)"}
   "mark_not_present": {uses: 1, reason: "SEC-002: one meeting's attendance events and pings for its attendance log (the caller opened the meeting in scope; an owner's own status filters by their person)"}
@@ -1671,6 +1704,8 @@
   "notice_emails": {uses: 1, reason: "former owner: notices by email"}
   "standing": {uses: 1, reason: "former owner standing"}
   "take_step": {uses: 1, reason: "former owner notice"}
+"ledger/golive_views.py":
+  "_own_left_out": {uses: 1, reason: "opening balances: labels of the board member's own homes in the file they checked (board page)"}
 "ledger/insights.py":
   "_homes_total": {uses: 1, reason: "insights: homes"}
   "collections_at": {uses: 1, reason: "insights: collection totals"}
@@ -1700,6 +1735,13 @@
   "collection_recipients": {uses: 1, reason: "every owner email on file for a collection letter copy"}
   "recipients": {uses: 1, reason: "collection notice email recipients"}
   "recipients_by_lot": {uses: 1, reason: "collection notice email recipients"}
+"ledger/opening_import.py":
+  "_apply": {uses: 1, reason: "opening balances: the homes in a proposal a second board member agreed to, posted as the system"}
+  "_clean_lines": {uses: 1, reason: "opening balances: every home's number and address to match the file's rows (board only)"}
+  "_lots": {uses: 1, reason: "opening balances: every home's number and address to match the file's rows (board only)"}
+  "loaded_lot_ids": {uses: 2, reason: "opening balances: which homes already carry a carried-over balance (ids only)"}
+  "posted": {uses: 2, reason: "opening balances: carried-over entries on record, on the board's page"}
+  "waiting_lines": {uses: 1, reason: "opening balances: home labels of a waiting proposal, for the board member asked to agree"}
 "ledger/opening_statements.py":
   "_accounts_not_reached": {uses: 1, reason: "opening statements not reached"}
   "_sent_accounts": {uses: 1, reason: "opening statements sent"}

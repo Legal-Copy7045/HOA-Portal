@@ -4280,7 +4280,7 @@ def test_c_a_board_member_signs_their_own_slot_and_the_signature_is_recorded(
     assert event.original_sha256 == envelope.original_sha256
     [audited] = effects.audit("esign.signed")
     assert audited.actor_id == world.user(who).pk
-    assert set(audited.metadata) <= {"envelope_id", "slot_id", "method"}
+    assert set(audited.metadata) <= {"envelope_id", "slot_id", "method", "picture"}
     assert _c_status(envelope) == "open", "the other signer has not signed yet"
     assert f"Sign: {envelope.title}" not in [i.title for i in items_for(world.user(who))]
 
@@ -4614,13 +4614,15 @@ def test_c_every_signed_in_persona_verifies_a_signed_copy_and_nothing_is_stored(
 
 @pytest.mark.scenario("esign.verify")
 @pytest.mark.parametrize("who", [*P.BOARD, "manager", "sole_owner", "tenant", "committee_member"])
-def test_c_looking_up_a_signing_id_shows_the_signers_to_the_board_only(
+def test_c_looking_up_a_signing_id_shows_its_signers_to_everyone_who_may_verify(
     world, as_, c_completed, who
 ):
+    # D-VERIFY-PUBLIC (owner 2026-12-21): the code printed on a completed signing
+    # shows its title, signers and date to anyone holding it, the public page
+    # included, so the signed-in page shows the same to everyone who may verify.
     page = as_(who).get(reverse("signature_verify"), {"ref": c_completed.ref}).content.decode()
-    shown = 'data-testid="verify-signers"' in page
-    assert shown is (who in P.BOARD), who
-    assert (_c_name(world, "treasurer") in page) is (who in P.BOARD)
+    assert 'data-testid="verify-signers"' in page, who
+    assert _c_name(world, "treasurer") in page, who
 
 
 @pytest.mark.scenario("esign.verify", persona="sole_owner")

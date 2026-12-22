@@ -75,6 +75,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "system.view_status": frozenset({SYSADMIN}),
     # Helper insights (D-HELPER-INSIGHTS, owner 2026-12-18): inside System administration.
     "system.helper_insights": frozenset({SYSADMIN}),
+    # D-SIGNIN-EASY (owner 2026-12-21): failed sign-ins (counts) and passwords.
+    "system.signin_insights": frozenset({SYSADMIN}),
+    "system.password_purge": frozenset({SYSADMIN}),
     # The email usage counter's daily and monthly limits (0.87.0): a board
     # member or a sysadmin, audited; not an elevated action.
     "email.usage_limits": frozenset({BOARD, SYSADMIN}),
@@ -668,6 +671,11 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "esign.send": frozenset({BOARD}),
     "esign.sign": frozenset({BOARD, COMMITTEE_MEMBER}),
     "esign.verify": COMMUNITY | {FORMER_OWNER, COMMITTEE_MEMBER, ARC_REVIEWER, AUDITOR, SYSADMIN},
+    # Board letters (D-LETTERS): letters to people outside the owner list,
+    # written, agreed, signed (esign) and mailed by the board.
+    "letters.view": frozenset({BOARD}),
+    "letters.write": frozenset({BOARD}),
+    "letters.agree": frozenset({BOARD}),
     # Incident response (D108): the board and sysadmins declare and work an
     # incident; the auditor reads it. No owner data on these pages.
     "incident.view": frozenset({BOARD, SYSADMIN, AUDITOR}),

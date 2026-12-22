@@ -206,6 +206,7 @@ _RESET = {
         OwnerSetupProgress
         SetupStepRecord RegisterImport RegisterImportScan HelpMark GoverningSource
         DocumentReading RuleProposal RuleProposalDecision VendorTrade CommunityVendor
+        ScanReading ScanPage ScanLine ScanLineCheck
         VendorReview ReviewRevision ReviewDecision ReviewWithdrawal ReviewPhoto PhotoDecision
         ReviewReport ReportDecision VendorMerge VendorMergeMember PersonMerge
         PersonMergeProposal DeliveryRequest DeliveryRequestDecision
@@ -252,6 +253,7 @@ _RESET = {
         RecordsRequestDocument
         LegalHoldRelease DisposalRequest DisposalRequestItem DisposalDecision DocumentDisposal
         RetentionScan DisposalCertificate
+        AdoptedSignature BoardLetter BoardLetterVersion BoardLetterEvent
     """,
     "governance": """
         Meeting Attendance Resolution ResolutionRead DailySummaryLine DailySummaryPaper
@@ -327,6 +329,7 @@ _RESET = {
         AutopayAttempt AutopayEvent AutopayReview AutopayReviewDecision
         StripeDifferenceClosure StripeDifferenceClosureDecision StripeTestReset
         SavedBankEvent RefundRequest RefundStep StatementPayCode StripeRefundStatus
+        AutopayPauseAll
     """,
 }
 RESET_MODELS = frozenset(f"{app}.{name}" for app, names in _RESET.items() for name in names.split())
@@ -353,6 +356,10 @@ DATA_DELAYED_KINDS = frozenset(
         "inbox_save_address",
         "inbox_purge",
         "thread_anonymous_off",
+        # D-GOLIVE-SIGNUP: about this community's mail, money and homes.
+        "mail_hold.signups_open",
+        "payments.autopay_resume",
+        "ledger.opening_import",
     }
 )
 

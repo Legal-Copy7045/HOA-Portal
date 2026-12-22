@@ -468,6 +468,16 @@ def _save(request, section: str, form, person) -> tuple[str, str]:
     return "Profile saved.", "#choices"
 
 
+def _signature_card(request) -> dict:
+    from core import features
+    from documents import esign
+
+    user = request.user
+    if not (features.enabled("esign", request) and policy.can(user, "esign.sign")):
+        return {"signature_card": False}
+    return {"signature_card": True, "saved_signature": esign.adopted_for(user)}
+
+
 def _context(request, person, profile, forms) -> dict:
     user = request.user
     methods = list(ContactMethod.objects.for_user(user).filter(person=person)) if person else []
@@ -492,6 +502,8 @@ def _context(request, person, profile, forms) -> dict:
         # Set a password / Change password (owner 2026-12-20).
         "has_password": user.has_usable_password(),
         "signin_methods": _signin_methods(user),
+        # D-ESIGN-ART: the saved signature picture, for those who sign.
+        **_signature_card(request),
         # About me (0.88.0): home, role and the photo (or initials).
         "homes": services.current_homes(person) if person else [],
         "role_words": _role_words(user, owner),

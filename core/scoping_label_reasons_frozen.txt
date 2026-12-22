@@ -481,7 +481,6 @@ community/account_views.py :: account_context :: 1
 community/account_views.py :: my_account_people :: 1
 community/account_views.py :: my_history_statement_pdf :: 1
 community/batch_vendor_reviews.py :: _review :: 1
-community/checklist.py :: _autopay_step :: 1
 community/checklist.py :: _has_asked :: 1
 community/checklist.py :: _profile :: 1
 community/checklist.py :: _welcome_letter_step :: 1

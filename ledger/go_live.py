@@ -176,3 +176,102 @@ def owner_line(lot_id: int, today: datetime.date | None = None) -> str:
         f"the {format_cents(held)} owed before {w[0]:%B} {w[0].day}, {w[0].year} carries no "
         "late fee or interest until then. New charges are due as usual."
     )
+
+
+# --- Nothing due until the first portal charge (G3, go-live plan 2026-12-21) ---------------
+# Owner 2026-12-21: open the portal so owners can make their accounts and set
+# up their payments early, "but nothing be done until the first assessment
+# is posted in April". The board records the day of the first charge the
+# portal collects (``golive.first_charge_on``, cited: the resolution that
+# moves payments to the portal). Before that day:
+#
+# - no monthly charge is posted for an earlier month, by the button or by
+#   automatic posting (``refuse_before_first_charge``; the automatic run
+#   skips those months quietly, never as a missed posting);
+# - autopay charges nothing (``payments.autopay.charge_due``) and no
+#   one-time payment or prepayment is taken (``payments.checkout.quote``);
+# - owners read "Nothing is due yet" with the date and the first month the
+#   portal collects, and that they pay earlier months as they do today
+#   (``owner_banner``, My account, the setup wizard's Paying step and the
+#   autopay page).
+#
+# It never names the payment supplier, and changes no amount: the amount
+# stays the one the board's resolution set (``dues.amount``).
+
+FIRST_CHARGE_RULE = "golive.first_charge_on"
+
+
+def first_charge_on() -> datetime.date | None:
+    """The day of the first charge the portal collects, when recorded."""
+    value, _cite = rule_with_citation(FIRST_CHARGE_RULE)
+    return value if isinstance(value, datetime.date) else None
+
+
+def before_first_charge(on: datetime.date | None = None) -> datetime.date | None:
+    """The first charge day while ``on`` (default today) is before it, else
+    None: the portal takes no money yet."""
+    first = first_charge_on()
+    on = on or timezone.localdate()
+    if first is None or on >= first:
+        return None
+    return first
+
+
+def period_before_first_charge(year: int, month: int) -> bool:
+    """Is the month (year, month) before the month of the first charge?"""
+    first = first_charge_on()
+    return first is not None and (year, month) < (first.year, first.month)
+
+
+def refusal_for_period(year: int, month: int) -> str:
+    """Why a monthly charge for (year, month) may not be posted, or ""."""
+    if not period_before_first_charge(year, month):
+        return ""
+    first = first_charge_on()
+    return (
+        f"The portal's first charge is for {first:%B %Y} (Go-live: first portal charge, "
+        f"{_day(first)}). Earlier months are not posted here: owners pay them as before."
+    )
+
+
+def nothing_due_words(first: datetime.date | None = None) -> str:
+    """What an owner reads instead of a pay button before the first charge."""
+    first = first or before_first_charge()
+    if first is None:
+        return ""
+    return (
+        f"Nothing is due here yet. Your first payment through the portal is the {first:%B %Y} "
+        f"payment, due {_day(first)}. Pay earlier months the way you do today."
+    )
+
+
+def autopay_words(first: datetime.date | None = None) -> str:
+    """The first automatic payment's line before the first charge."""
+    first = first or before_first_charge()
+    if first is None:
+        return ""
+    return (
+        f"First automatic payment: {_day(first)}, for {first:%B %Y}. "
+        "Nothing is charged before then."
+    )
+
+
+def owner_banner(user) -> str:
+    """The owners' banner before the first charge: shown to a person who
+    owns a home (or pays for one), never to the board side alone."""
+    first = before_first_charge()
+    if first is None or user is None or not getattr(user, "is_authenticated", False):
+        return ""
+    from core import policy
+
+    roles = policy.roles_for(user)
+    if not (roles.owned_lot_ids or roles.account_lot_ids):
+        return ""
+    # Release 0.155 stand-in SIR-801: name the first month the portal
+    # collects, so an owner never pays that month the old way too (a first
+    # charge day after the due day still collects its own month).
+    return (
+        f"The portal starts taking payments on {_day(first)}, beginning with the "
+        f"{first:%B %Y} payment. Pay earlier months the way you do today. You can save a "
+        "payment method or set up automatic payments now: nothing is charged before then."
+    )

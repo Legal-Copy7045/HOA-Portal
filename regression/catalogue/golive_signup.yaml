@@ -1,0 +1,31 @@
+# Go-live early sign-up (D-GOLIVE-SIGNUP, owner 2026-12-21): owners make their
+# accounts and set up payments before the portal takes any money.
+- feature: "Sign-ups open during the pre-launch message hold: one board member asks with a fresh check, a different board member agrees; the manager, a sysadmin or an owner can't ask; one waiting ask at a time; audited and the board told"
+  since: "0.155.0"
+  docs: docs/decisions.md
+  match: ["^unit:comms/tests/test_signups_open\\.py::test_(sign_ups_start_closed|one_board_member_asks|a_different_board_member_agrees|the_one_who_asked|asking_needs_a_fresh|only_a_board_member_asks|a_second_ask_waits|with_mail_open|the_board_is_told|the_page_)"]
+- feature: "With sign-ups open only account mail passes the hold (sign-in mail, phone sign-in codes, number confirmations) and home sign-up letters through the print-and-mail service; statements, notices, other texts and other letters stay held"
+  since: "0.155.0"
+  docs: docs/decisions.md
+  match: ["^unit:comms/tests/test_signups_open\\.py::test_(closed_sign_ups_hold|open_sign_ups_let|statements_and_notices_stay|phone_sign_in_codes|phone_codes_are_offered|a_changed_sign_in_phone|a_number_confirmation|home_letters_pass|the_service_is_ready|a_home_letter_send)"]
+- feature: "Closing sign-ups is one board member's or a sysadmin's at once, cancels a waiting ask, and holding mail again closes them"
+  since: "0.155.0"
+  docs: docs/decisions.md
+  match: ["^unit:comms/tests/test_signups_open\\.py::test_(a_board_member_or_sysadmin_closes|the_manager_cannot_close|closing_cancels|canceling_a_waiting|holding_mail_again|the_system_may_close)"]
+- feature: "First portal charge (golive.first_charge_on, cited): earlier months are never posted (button or automatic posting, never a missed posting), no payment of any kind (one-time, prepayment or pay code), upcoming charges start with the first month, autopay charges nothing (the first month's window opens on that day) and shows the first payment on that day; owners read nothing is due, keep paying as today (dashboard, My account without the check address, the wizard's Paying step); no supplier named"
+  since: "0.155.0"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_first_charge\\.py::", "^unit:payments/tests/test_go_live_autopay\\.py::test_(autopay_charges|the_next_automatic_payment|a_first_charge_day_after|a_yearly_payer_s_first_month|no_pay_now_shortfall|no_retry_approved)", "^unit:payments/tests/test_autopay_late_bank_failure\\.py::test_in_the_first_portal_month"]
+- feature: "Opening balances: a CSV dry run that posts nothing and names every bad row, sent by one board member with a citation and posted by a different one as charges and credits dated the as-of day; a home is never loaded twice; neither board member posts their own home (left out for others, D65); board only"
+  since: "0.155.0"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_opening_import\\.py::"]
+- feature: "Pause every automatic payment: one board member with a reason and a fresh check, nothing new charged while paused, owners told on My account; resuming waits for a different board member; staff and owners refused"
+  since: "0.155.0"
+  docs: docs/decisions.md
+  match: ["^unit:payments/tests/test_go_live_autopay\\.py::test_(one_board_member_pauses|a_charge_stripe_never|a_held_charge_no_longer|a_held_yearly|a_run_under_way|the_owner_line|the_board_card|pausing_needs|pausing_with_automatic|staff_who|an_owner_cannot|resuming_|owners_on_autopay|homes_without_autopay|the_online_payments_page|an_owner_is_refused)"]
+- feature: "Go-live early sign-up checked by a person: sign-ups during the hold, nothing due before the first charge, opening balances, pausing every automatic payment"
+  since: "0.155.0"
+  docs: docs/decisions.md
+  match: ["^manual:owner sign-up while the message hold is on", "^manual:nothing due before the first portal charge", "^manual:opening balances", "^manual:pause every automatic payment"]
+  last: "not done yet"

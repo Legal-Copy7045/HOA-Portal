@@ -596,8 +596,8 @@ def _as_step(row: WeekRow, today: datetime.date, ticks) -> None:
     row.label, row.url = step_action(item)
     row.tick = tick_field(item, ticks)
     if item.kind == "checklist":
-        row.title, row.detail = item.title.removeprefix("Next: "), "Getting started"
-        row.tag, row.tag_tone = item.detail, "success"
+        # Owner 2026-12-21: "Finish setting up · N left" with what is left under it.
+        row.tag, row.tag_tone = "Setup", "success"
         return
     _tag(row)
 
@@ -1378,7 +1378,8 @@ def owner_banner(steps: Week, *, today: datetime.date | None = None) -> dict | N
     return {
         "title": r.title,
         # Money owed names its home (an owner of two homes sees which).
-        "detail": r.detail if item.kind == "owe" else "",
+        # Finish setting up names what is left (owner 2026-12-21).
+        "detail": r.detail if item.kind in ("owe", "checklist") else "",
         "when": when,
         "takes": takes,
         "minutes": "" if offline else minutes,

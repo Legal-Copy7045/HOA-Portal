@@ -714,7 +714,7 @@ def test_an_unanswered_charge_is_not_sent_again_after_the_payer_cancels(client, 
     autopay.poll_attempts(timezone.now() + datetime.timedelta(minutes=11))
     assert not aw["fake"].intents and not _payments()
     with system_access("t"):
-        assert PaymentAlert.objects.filter(key=f"unsent-{attempt.checkout_id}").exists()
+        assert PaymentAlert.objects.filter(key=f"not-sent-{attempt.checkout_id}").exists()
 
 
 def test_an_unanswered_charge_moves_to_the_payers_new_method(
@@ -796,7 +796,7 @@ def test_a_charge_from_before_the_payer_cancelled_is_not_moved_to_a_new_enrolmen
     assert not aw["fake"].intents
     assert autopay.retry_due(timezone.now() + datetime.timedelta(days=4)) == 0
     with system_access("t"):
-        assert PaymentAlert.objects.filter(key=f"unsent-{attempt.checkout_id}").exists()
+        assert PaymentAlert.objects.filter(key=f"not-sent-{attempt.checkout_id}").exists()
 
 
 def test_set_up_again_on_the_due_day_still_pays_an_unanswered_month(

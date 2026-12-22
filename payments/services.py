@@ -278,6 +278,7 @@ def email_pay_lines(
     check_where: str = "Your statement says who to make it out to and where to send it.",
     online: bool | None = None,
     request=None,
+    has_autopay: bool = False,
 ) -> list[str]:
     """How to pay in a plain-text email, online first (owner 2026-12-04): the
     link on its own line (the HTML part makes it a button), the ways to pay,
@@ -292,7 +293,8 @@ def email_pay_lines(
             pay_link,
             f"You can pay {ONLINE_METHODS}.",
         ]
-        if autopay_on(request):
+        # Only to a home without autopay (owner 2026-12-21: fewer nudges).
+        if autopay_on(request) and not has_autopay:
             lines.append(AUTOPAY_LINE)
     if checks_accepted(request):
         lines.append(f"{check_lead(online)}{check_where}")

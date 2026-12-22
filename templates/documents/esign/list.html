@@ -3,7 +3,7 @@
 {% block title %}Signatures · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>Signatures</h1>
-    <p class="subtitle">Documents the board sends to sign in the portal: conflict-of-interest disclosures, codes of conduct, confidentiality agreements, adopted policies and minutes. Signers confirm with their passkey or authenticator app; the signed PDF, with its certificate page, is filed in the library.</p></div>
+    <p class="subtitle">Documents the board sends to sign in the portal: conflict-of-interest disclosures, codes of conduct, confidentiality agreements, adopted policies and minutes. Signers type their full name while signed in to their own account and may add a signature picture; the signed PDF, with its certificate page, is filed in the library.</p></div>
     <div class="actions">{% if can_send %}<a class="btn" href="{% url 'signature_new' %}">{% icon "plus" %} Send for signature</a>{% endif %}<a class="btn secondary" href="{% url 'signature_verify' %}">Verify a signed document</a></div></div>
 
   {% if seal %}<p class="small muted" data-testid="seal-on">Seal: on. Signed PDFs are sealed with the association's certificate ({{ seal.subject }}, valid until {{ seal.not_after|date:"M j, Y" }}).</p>

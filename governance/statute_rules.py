@@ -87,6 +87,12 @@ class StatuteError(ValueError):
     pass
 
 
+class NoticeNotSentYet(StatuteError):
+    """The meeting's notice has not gone out yet and there is still time to send it: a step
+    still to do, not a mistake (owner 2026-12-20: the red banner read like an error with the
+    deadline weeks away)."""
+
+
 def parse_local(text: str) -> datetime.datetime | None:
     """A datetime-local field's value in the community's time zone."""
     try:
@@ -348,6 +354,11 @@ def on_amendment_ballot(vote: Vote) -> bool:
         return Amendment.objects.filter(vote_id=vote.pk).exists()
 
 
+def notice_deadline(meeting) -> datetime.datetime:
+    """The latest time the notice of a meeting that takes an amendment vote can go out."""
+    return meeting.starts_at - datetime.timedelta(days=AMENDMENT_NOTICE_DAYS)
+
+
 def check_amendment_meeting(
     meeting,
     closes_at: datetime.datetime | None,
@@ -365,7 +376,13 @@ def check_amendment_meeting(
         )
     if meeting.status != MeetingStatus.SCHEDULED:
         raise StatuteError(f"The meeting for this {short} is not scheduled.")
-    latest_notice = meeting.starts_at - datetime.timedelta(days=AMENDMENT_NOTICE_DAYS)
+    latest_notice = notice_deadline(meeting)
+    if meeting.notice_sent_at is None and timezone.now() <= latest_notice:
+        raise NoticeNotSentYet(
+            f"Send the meeting's notice first, then open voting. It has to go out by "
+            f"{_local_day(latest_notice)}, at least {AMENDMENT_NOTICE_DAYS} days before the "
+            f"meeting ({AMENDMENT_CITATION})."
+        )
     if meeting.notice_sent_at is None or meeting.notice_sent_at > latest_notice:
         raise StatuteError(
             f"The meeting's notice must go out at least {AMENDMENT_NOTICE_DAYS} days before "

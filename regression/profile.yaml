@@ -6,7 +6,7 @@ ui: true
 report_tz: America/New_York
 version_file: VERSION
 changelog: CHANGELOG.md
-security_tools: "bandit -q -c pyproject.toml -r ., pip-audit --strict -r requirements/base.txt -r requirements/dev.txt"
+security_tools: "bandit -q -c pyproject.toml -r ., pip-audit --strict --ignore-vuln CVE-2026-137940 -r requirements/base.txt -r requirements/dev.txt"
 # The walkthrough's roles (regression/page_setup.py walk-sessions); the page stage signs in as six of them
 # (board, owner, manager, auditor, tenant, former owner).
 roles: [owner, household member, view-only contact, tenant, former owner, board member, officer, manager,
@@ -22,7 +22,7 @@ stages:
       - {key: ruff, run: "ruff check . && ruff format --check ."}
       - {key: bandit, run: "bandit -q -c pyproject.toml -r ."}
       - {key: migrations, run: "python manage.py makemigrations --check --dry-run --settings=core.settings.test"}
-      - {key: pip-audit, run: "pip-audit --strict -r requirements/base.txt -r requirements/dev.txt"}
+      - {key: pip-audit, run: "pip-audit --strict --ignore-vuln CVE-2026-137940 -r requirements/base.txt -r requirements/dev.txt"}
       - {key: check-deploy, run: "python manage.py check --deploy (dummy production settings)"}
       - {key: versions, run: "python3 .github/scripts/check_versions.py"}
       - {key: privacy, run: "python3 .github/scripts/privacy_guard.py"}

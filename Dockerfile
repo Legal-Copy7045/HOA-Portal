@@ -17,6 +17,17 @@ RUN apt-get update \
  && apt-get upgrade -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/*
 
+# Reading scanned governing documents (D-SCAN-TEXT, owner 2026-12-21): OCRmyPDF
+# runs Tesseract (English) and writes a searchable copy; Ghostscript (one of
+# its dependencies) draws a page's picture for the board's check list. Free,
+# from Debian; run by the worker only, never by a web request. The build fails
+# here if either is missing.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ocrmypdf tesseract-ocr tesseract-ocr-eng ghostscript \
+ && rm -rf /var/lib/apt/lists/* \
+ && ocrmypdf --version \
+ && tesseract --list-langs 2>&1 | grep -qx eng
+
 RUN groupadd --system --gid 10001 app \
  && useradd --system --uid 10001 --gid app --home-dir /app --shell /usr/sbin/nologin app
 

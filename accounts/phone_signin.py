@@ -281,7 +281,7 @@ def working_user_ids(user_ids) -> set[int]:
         return set()
     elevated_users = {people[pk] for pk in _elevated_ids(list(people))}
     usable -= elevated_users
-    if usable and mailhold.active():
+    if usable and mailhold.active() and not mailhold.signups_open():
         usable &= set(mailhold.allowed_user_ids())
     return usable
 
@@ -402,6 +402,7 @@ def _send(user, number: str, channel: str, *, row, request, purpose: str) -> Non
     ip_hash = _ip_hash(request)
     now = timezone.now()
     refused = ""
+    checks_off = ""
     with transaction.atomic(), system_access("phone code send"):
         _lock(user)
         last = _events().filter(user=user, kind=PhoneCodeEventKind.SENT).order_by("-at").first()
@@ -440,6 +441,9 @@ def _send(user, number: str, channel: str, *, row, request, purpose: str) -> Non
                 # Counted before the call, so a failing provider cannot be
                 # hammered either.
                 _note(PhoneCodeEventKind.SENT, user, ip_hash)
+                # D164 addendum (owner 2026-12-22): checks Twilio has not
+                # approved for this account are skipped and named here.
+                checks_off = ",".join(check.off)
     if refused:
         raise _refuse(user, request, refused, purpose)
     try:
@@ -452,7 +456,7 @@ def _send(user, number: str, channel: str, *, row, request, purpose: str) -> Non
         request=request,
         actor=user if getattr(user, "is_authenticated", False) else None,
         target=user,
-        metadata={"channel": channel, "purpose": purpose},
+        metadata={"channel": channel, "purpose": purpose, "checks_off": checks_off},
     )
 
 
@@ -628,10 +632,11 @@ def check_reconfirm_code(user, code: str, *, request) -> bool:
 def held_until_golive(user) -> bool:
     """D173: on the production stage while the pre-launch message hold is on, a
     code for this login (not a board seat, not a sysadmin) would be held, so
-    none is offered (nothing is counted here)."""
+    none is offered (nothing is counted here). With owner sign-ups open
+    (D-GOLIVE-SIGNUP) phone codes pass the hold, so they are offered."""
     from comms import mailhold
 
-    return mailhold.active() and not mailhold.user_allowed(user)
+    return mailhold.active() and not mailhold.signups_open() and not mailhold.user_allowed(user)
 
 
 def enrol_refusal(user) -> str:
@@ -698,7 +703,7 @@ def community_reasons() -> list[str]:
         reasons.append("off")
     if not provider().available:
         reasons.append("not_configured")
-    if mailhold.active():
+    if mailhold.active() and not mailhold.signups_open():
         reasons.append("golive")
     return reasons
 
@@ -715,7 +720,7 @@ def board_reasons_for(people) -> dict[int, list[str]]:
     if not provider().available:
         common.append("not_configured")
     elevated_ids = _elevated_ids([p.pk for p in people])
-    hold = mailhold.active()
+    hold = mailhold.active() and not mailhold.signups_open()
     allowed = mailhold.allowed_user_ids() if hold else set()
     out = {}
     for person in people:
@@ -911,22 +916,23 @@ def notify_change(
     emails = sorted(set(emails) | {e.strip().lower() for e in also_emails if e and "@" in e})
     words = what_words or CHANGE_WORDS.get(what, "your details were changed")
     link = f"{settings.PORTAL_BASE_URL}{reverse('mfa_index')}"
-    if emails:
-        send_now(
-            emails,
-            subject=f"[{short_name()}] Your account details changed",
-            body=(
-                f"On {timezone.localtime().strftime('%B %-d, %Y at %-I:%M %p')}, {words}.\n\n"
-                f"{extra_text}"
-                "If this was you, there is nothing to do.\n\n"
-                "If it wasn't you, contact the board right away, then check your sign-in "
-                "settings here:\n"
-                f"{link}\n\n-- \n{settings.SITE_NAME}"
-            ),
-        )
     texted = False
-    for number in dict.fromkeys(n for n in (old_number, signin_number) if n):
-        texted = _text_old_number(number, words) or texted
+    with _passes_the_hold():
+        if emails:
+            send_now(
+                emails,
+                subject=f"[{short_name()}] Your account details changed",
+                body=(
+                    f"On {timezone.localtime().strftime('%B %-d, %Y at %-I:%M %p')}, {words}.\n\n"
+                    f"{extra_text}"
+                    "If this was you, there is nothing to do.\n\n"
+                    "If it wasn't you, contact the board right away, then check your sign-in "
+                    "settings here:\n"
+                    f"{link}\n\n-- \n{settings.SITE_NAME}"
+                ),
+            )
+        for number in dict.fromkeys(n for n in (old_number, signin_number) if n):
+            texted = _text_old_number(number, words) or texted
     record_event(
         "phone_signin.change_notice",
         actor=None,
@@ -934,6 +940,16 @@ def notify_change(
         metadata={"what": what, "emails": len(emails), "text": texted},
     )
     return bool(emails) or texted
+
+
+def _passes_the_hold():
+    """Security notices go out while owner sign-ups are open under the
+    pre-launch message hold (D-GOLIVE-SIGNUP), like the codes they warn
+    about. Otherwise they are held and kept as before."""
+    from comms import mailhold
+    from core.email import is_signin_mail, signin_mail
+
+    return signin_mail(is_signin_mail() or (mailhold.active() and mailhold.signups_open()))
 
 
 def _text_old_number(number: str, words: str) -> bool:
@@ -944,7 +960,7 @@ def _text_old_number(number: str, words: str) -> bool:
     body = f"{settings.SITE_NAME}: {words}. If this wasn't you, contact the board now."
 
     def go():
-        with contextlib.suppress(sms.SmsError):
+        with _passes_the_hold(), contextlib.suppress(sms.SmsError):
             sms.provider().send(number, body)
 
     transaction.on_commit(go)

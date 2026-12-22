@@ -132,6 +132,7 @@ AREA_NAV = {
     "Resolutions and policies": "resolutions",
     "Board agenda": "board_agenda",
     "Annual Board Letter": "presidents_letters",
+    "Board letters": "board_letters",
     "Invoices": "invoices",
     # Decisions waiting for you (D134) is not in the sidebar: My items' total.
     "Second approvals": "approvals",
@@ -202,6 +203,7 @@ AREA_ICONS = {
     "Setup": "sliders",
     "Paper mail": "paper-mail",
     "Signatures": "pencil",
+    "Board letters": "email",
     "Review moderation": "flag",
     "Committees": "users",
     "Incidents": "alert",
@@ -240,6 +242,7 @@ AREAS = [
     "People",
     "Paper mail",
     "Signatures",
+    "Board letters",
     "Review moderation",
     "Committees",
     "Incidents",
@@ -438,7 +441,11 @@ def items_for(user) -> list[Item]:
                     nav="approvals",
                 )
             )
-    if can(user, "seat.manage"):
+    from core import setup_mode
+
+    # Stand-in SIR-1102: not while setting up (a Blank start seats the first board
+    # member before the register import has linked anyone's home).
+    if can(user, "seat.manage") and not setup_mode.on():
         # Board members selling their home resign first (D66): an
         # owner-elected seat whose holder no longer owns a home here (every
         # new seat is owner-elected since 0.88.0; seats stored before as
@@ -1799,6 +1806,11 @@ def items_for(user) -> list[Item]:
         from documents import esign
 
         out.extend(esign.my_items(user))
+    # Board letters (D-LETTERS): wording to agree, signed letters to mail.
+    if _feat.enabled("esign") and can(user, "letters.view"):
+        from documents import board_letters
+
+        out.extend(board_letters.my_items(user))
     # The Annual Board Letter (D128): write it after the year-end close,
     # approve one another board member sent, sign the approved one.
     if can(user, "letter.manage"):
@@ -2203,7 +2215,13 @@ def _signin_items(user) -> list[Item]:
 
     # 0.60.0: a homeowner-side login may turn this reminder off (board and
     # staff keep it; a dismissal is ignored once they hold such a role).
-    if strong == 1 and not reminders.dismissed(user, reminders.BACKUP_SIGNIN):
+    # Owner 2026-12-21: homeowners are never nagged about sign-in; their backup method is
+    # an optional step of Finish setting up (community.checklist) instead of a to-do.
+    if (
+        strong == 1
+        and not reminders.may_dismiss(user)
+        and not reminders.dismissed(user, reminders.BACKUP_SIGNIN)
+    ):
         out.append(
             Item(
                 "Sign-in and security",
@@ -2212,7 +2230,6 @@ def _signin_items(user) -> list[Item]:
                 "losing one device never locks you out",
                 reverse("mfa_index"),
                 "info",
-                dismiss_key=reminders.BACKUP_SIGNIN if reminders.may_dismiss(user) else "",
             )
         )
     codes = next((a for a in rows if a.type == Authenticator.Type.RECOVERY_CODES), None)

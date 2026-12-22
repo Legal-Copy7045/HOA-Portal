@@ -1252,6 +1252,18 @@ GUIDES["security.confirm_window_minutes"] = Guide(
     "15 minutes: Board resolution 2026-12 (sign-in controls).",
 )
 
+GUIDES["security.owner_session_days"] = Guide(
+    BOARD,
+    "Not covered by the Act; a board security choice. Owners sign in about once a month to "
+    "pay, so a long sign-in saves them a step; board and staff keep 12 hours.",
+    "90 days: owner's choice 2026-12-21 (sign-in friction review).",
+)
+GUIDES["security.owner_device_days"] = Guide(
+    BOARD,
+    "Not covered by the Act; a board security choice. Someone with both the remembered "
+    "device and the owner's mailbox could sign in; owners cannot move money or keys.",
+    "90 days: owner's choice 2026-12-21 (sign-in friction review).",
+)
 GUIDES["vendor.onboarding_link_days"] = Guide(
     BOARD,
     "Not covered by the Act; a board security choice. The link is the only way into the "
@@ -1372,6 +1384,14 @@ GUIDES["golive.grace_all_charges"] = Guide(
     "Every charge stays owed: only late fees, interest and overdue notices wait, and a month "
     "that falls late inside the period never gets its late fee.",
     "Yes: Board resolution 2027-03 (no late payment penalties for the first 60 days).",
+)
+GUIDES["golive.first_charge_on"] = Guide(
+    BOARD,
+    "Not covered by the Act; when the association starts collecting through the portal is a "
+    "board decision recorded by resolution (it may collect assessments, "
+    f"{ACT} § 5302(a)(2)). It changes no amount and waives nothing: months before it are still "
+    "owed and paid as before.",
+    "2027-04-01: Board resolution 2027-02 (payments through the portal from April 1).",
 )
 
 

@@ -724,10 +724,13 @@ def _email_body(p: Plan, *, has_login: bool = True, code_lines=()) -> str:
         lines.append(grace)
     if owed > 0:
         # Online first (owner 2026-12-04).
+        from ledger.statement_email import autopay_line
         from payments.services import email_pay_lines
 
         pay = email_pay_lines(
-            pay_link=base + reverse("my_account"), online=None if has_login else False
+            pay_link=base + reverse("my_account"),
+            online=None if has_login else False,
+            has_autopay=autopay_line(p.account) is not None,
         )
         if pay:
             lines += ["", *pay]

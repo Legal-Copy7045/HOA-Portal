@@ -343,7 +343,11 @@ def test_a_release_review_note_keeps_the_tests_on_the_pc(tmp_path):
 def test_an_unknown_file_starts_every_slow_group_but_not_pins(tmp_path):
     out = _changes_for(tmp_path, ["something/new.unknownext"])
     assert out["pins"] == "false"
-    assert all(v == "true" for k, v in out.items() if k not in ("pins", "full", "release"))
+    assert all(
+        v == "true"
+        for k, v in out.items()
+        if k not in ("pins", "full", "release", "release_pr", "apps")
+    )
 
 
 def test_a_pinned_file_after_an_unknown_one_still_counts(tmp_path):
@@ -495,18 +499,22 @@ def test_a_manual_run_can_ask_for_release_readiness():
     assert env["HOA_TEST_DB_TEMPLATE"] == "${{ inputs.readiness && '0' || '1' }}"
 
 
-def test_the_full_run_leaves_out_only_what_passed_in_the_affected_step():
-    """0.91.1 (release speed-up D): one file, written by the affected step and
-    read by the whole-suite step of the same job."""
+def test_the_affected_tests_run_first_inside_the_one_full_run():
+    """D-CI-HALF (owner 2026-12-21): no separate "Affected tests first" step collecting the
+    suite a second time; the affected list is written, then the one pytest run puts those
+    tests right after the last failures (core/tests/failfast.py). Every test runs once."""
     steps = {s.get("name"): s for s in _ci()["jobs"]["test-shard"]["steps"]}
-    out = steps["Affected tests first"]["env"]["HOA_TEST_PASSED_OUT"]
-    assert out == "${{ runner.temp }}/affected-passed.json"
-    # Never for the readiness run: every test in its shuffled order (0.91.1 review BUG-001).
-    assert steps["pytest"]["env"]["HOA_TEST_PASSED_IN"] == (
-        "${{ !inputs.readiness && format('{0}/affected-passed.json', runner.temp) || '' }}"
+    assert "Affected tests first" not in steps
+    affected = steps["Affected tests (they run first)"]
+    assert "affected_tests.py --base" in affected["run"] and "pytest" not in affected["run"]
+    assert affected["if"] == "steps.plan.outputs.mode != 'rerun'"
+    env = steps["pytest"]["env"]
+    assert env["HOA_TEST_AFFECTED_FILE"] == (
+        "${{ steps.plan.outputs.mode != 'rerun' && format('{0}/affected.txt', runner.temp) || '' }}"
     )
-    assert "HOA_TEST_PASSED_IN" not in steps["Affected tests first"]["env"]
-    assert steps["Affected tests first"]["env"]["SCENARIO_RESULTS_TAG"] == "affected"
+    assert "HOA_TEST_PASSED_IN" not in env  # nothing ran before: nothing to leave out
+    # One run; a second only when a release rerun could not run (exit 4 or 5).
+    assert steps["pytest"]["run"].count("pytest -p no:cacheprovider") == 2
 
 
 def test_the_pr_walk_keeps_its_tools_and_sign_ins_to_itself():
@@ -635,3 +643,16 @@ def test_the_pc_runners_can_share_one_state_folder(tmp_path):
     _, handed, _ = _run_test_database(tmp_path, **common)
     beside = tmp_path / "runner" / "_work" / "_hoa_test_template"
     assert handed["HOA_TEST_TEMPLATE_STORE"] == str(beside)
+
+
+def test_a_release_pull_request_and_the_changed_apps_are_named(tmp_path):
+    """D-CI-HALF: a pull request changing VERSION is a release (every page swept, fix
+    pushes rerun only what they need); the app folders it changes are listed, for the
+    sampled page sweeps (an app is a folder with apps.py)."""
+    out = _changes_for(
+        tmp_path, ["VERSION", "shop/apps.py", "shop/views.py", "templates/shop/x.html", "x/y.py"]
+    )
+    assert out["release_pr"] == "true"
+    assert out["apps"] == "shop"
+    out = _changes_for(tmp_path / "again", ["shop/apps.py", "docs/claude/x.md"])
+    assert out["release_pr"] == "false" and out["apps"] == "shop"

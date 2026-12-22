@@ -19,6 +19,7 @@ from django.views.decorators.http import require_GET, require_POST
 from community.models import Person
 from core import policy
 from core.scoping import system_access
+from governance import amendment_booklet as booklet
 from governance import amendments, redline
 from governance.models import Meeting
 from governance.models_amendments import (
@@ -59,6 +60,11 @@ class AmendmentForm(forms.Form):
     kind = forms.ChoiceField(choices=AmendKind.choices, label="Type of change")
     section = forms.CharField(max_length=20, label="Section", help_text="For example 5.1.")
     heading = forms.CharField(max_length=200, required=False, label="Heading (optional)")
+    summary = forms.CharField(
+        max_length=160,
+        required=False,
+        label="In one line, what changes for owners (optional)",
+    )
     current_text = forms.CharField(
         widget=forms.Textarea(attrs={"rows": 6}),
         required=False,
@@ -126,6 +132,9 @@ def _managed(request, pk) -> AmendmentBallot:
 def _run(request, fn, ok: str):
     try:
         result = fn()
+    except amendments.AmendmentNotYet as exc:
+        messages.info(request, str(exc))
+        return None
     except amendments.AmendmentError as exc:
         messages.error(request, str(exc))
         return None
@@ -149,11 +158,15 @@ def _shown(a: Amendment) -> dict:
         "a": a,
         "note": amendments.KIND_NOTES.get(a.kind, ""),
         "redline": redline.html(a.current_text, a.proposed_text)
-        if a.kind == AmendKind.CHANGE
+        if a.kind == AmendKind.CHANGE or a.reworded
         else "",
         "current": redline.paragraphs(a.current_text),
         "proposed": redline.paragraphs(a.proposed_text),
         "moves_to": AmendDocument(a.moves_to_document).label if a.moves_to_document else "",
+        # Easier to read (owner 2026-12-21): the same words as the booklet.
+        "tag": booklet.tag_of(a),
+        "where": booklet.where_of(a),
+        "brief": booklet.in_brief(a),
     }
 
 
@@ -241,10 +254,15 @@ def amendment_ballot(request, pk):
                     }
                 ),
                 "amendment_form": AmendmentForm(),
+                # The status first: it rebuilds the library the sections are read from.
+                "section_status": {
+                    doc: amendments.library_status(doc) for doc in AmendDocument.values
+                },
                 "sections": {doc: amendments.library_sections(doc) for doc in AmendDocument.values},
                 "documents": AmendDocument.choices,
                 "teller_choices": amendments.teller_choices(),
                 "closes_default": amendments.default_closes_at(ballot),
+                "notice": _notice_state(ballot),
             }
         )
     if state == "certified":
@@ -302,7 +320,26 @@ def amendment_sections(request, pk):
     return redirect(reverse("amendment_ballot", args=[ballot.pk]) + "#amendments")
 
 
+def _notice_state(ballot) -> dict:
+    """Where the meeting's notice stands, for the "Open the ballot" steps (owner 2026-12-20:
+    a step still to do reads as one, never as an error)."""
+    from django.utils import timezone
+
+    from governance import statute_rules
+
+    meeting = ballot.meeting
+    by = statute_rules.notice_deadline(meeting)
+    sent = meeting.notice_sent_at
+    return {
+        "sent": sent,
+        "by": by,
+        "in_time": sent is not None and sent <= by,
+        "late": (sent is not None and sent > by) or (sent is None and timezone.now() > by),
+    }
+
+
 def _amendment_page(request, ballot, form, amendment=None, status=200):
+    amendments.refresh_library()
     return render(
         request,
         "governance/amendment_edit.html",
@@ -311,6 +348,17 @@ def _amendment_page(request, ballot, form, amendment=None, status=200):
             "form": form,
             "amendment": amendment,
             "kind_notes": amendments.KIND_NOTES,
+            "kinds": [
+                {"value": k, "label": label, "note": amendments.KIND_NOTES.get(k, "")}
+                for k, label in AmendKind.choices
+            ],
+            "documents": AmendDocument.choices,
+            # Today's text of each section the portal can read, filled in as the board picks a
+            # section (owner 2026-12-20: a guided form). Board-only page; governing documents.
+            "today_text": {
+                doc: {s["section"]: s["text"] for s in amendments.library_sections(doc)}
+                for doc in AmendDocument.values
+            },
             "preview": _shown(amendment) if amendment is not None else None,
         },
         status=status,
@@ -612,6 +660,24 @@ def amendment_copy_file(request, pk, copy_id):
     if found is None:
         raise Http404
     return serve(request, copy, found.pk)
+
+
+@login_required
+def amendment_booklet(request, pk):
+    """The changes booklet in color (owner 2026-12-21: "a color version if
+    everyone can get a color version through email/the portal"): anyone who
+    can see the ballot; a draft only the board (``visible_ballots``)."""
+    from django.http import HttpResponse
+
+    ballot = _ballot(request, pk)
+    if not amendments.amendments(ballot):
+        raise Http404
+    data = booklet.pdf_bytes(ballot, color=True)
+    response = HttpResponse(data, content_type="application/pdf")
+    response["Content-Disposition"] = f'inline; filename="amendments-{ballot.pk}-booklet.pdf"'
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @login_required

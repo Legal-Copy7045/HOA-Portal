@@ -147,6 +147,16 @@ def test_a_notice_sent_after_the_sale_is_the_buyers_not_the_sellers(client, w):
     services.VIOLATION.apply(v, "dismiss", actor=w["board"], note="Fixed at once")
     assert not Violation.objects.for_user(w["owner"]).filter(pk=v.pk).exists()
     assert Violation.objects.for_user(buyer).filter(pk=v.pk).exists()
+    # Listed among the buyer's home documents too (0.157.0 review).
+    from documents import home_documents
+
+    letter = reverse("violation_letter", args=[v.pk])
+    lists = {}
+    for who in (buyer, w["owner"]):
+        lists[who] = [
+            d.url for d in home_documents._violations(home_documents.View(who, w["lot"], False))
+        ]
+    assert letter in lists[buyer] and letter not in lists[w["owner"]]
     client.force_login(w["owner"])
     assert client.get(reverse("violation_letter", args=[v.pk])).status_code == 404
 

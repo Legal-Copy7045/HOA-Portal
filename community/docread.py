@@ -202,7 +202,17 @@ def add_source(kind: str, document, *, actor, request=None):
             target=document,
             metadata={"kind": kind},
         )
+        _read_if_scanned(document, actor, request)
     return row
+
+
+def _read_if_scanned(document, actor, request) -> None:
+    """A listed PDF is read in the background when it turns out to be a scan
+    (D-SCAN-TEXT): queued now when its malware scan has passed, otherwise by
+    the sweep once it has."""
+    from community import scantext
+
+    scantext.queue(document, actor=actor, request=request)
 
 
 def remove_source(kind: str, document, *, actor, request=None):
@@ -260,6 +270,8 @@ def upload(kind: str, file, *, title: str = "", board_only: bool = False, actor,
                     actor=actor,
                     request=request,
                 )
+                current.refresh_from_db(fields=["current_version"])
+                _read_if_scanned(current, actor, request)
                 return current
             folder = None if board_only else governing_folder(actor=actor)
             document = documents.create_document(
@@ -290,6 +302,13 @@ def readable(document) -> tuple[bool, str]:
     if version.size > FILE_LIMIT:
         return False, "Too large to read (15 MB at most)."
     return True, ""
+
+
+def downloadable_now(version) -> bool:
+    """Passed its malware scan and not disposed of (no size limit)."""
+    from documents.services import downloadable
+
+    return downloadable(version)
 
 
 # --- Readings ----------------------------------------------------------------------------
@@ -376,6 +395,15 @@ def extract_pages(data: bytes, content_type: str) -> list[str] | None:
         log.warning("governing document text unreadable", extra={"exc_type": type(exc).__name__})
         return None
     return None
+
+
+def version_pages(version, data: bytes) -> list[str] | None:
+    """A version's text page by page: the checked reading of a scan when it
+    has one (D-SCAN-TEXT: agreed and checked lines only), else the file's own
+    text."""
+    from community import scantext
+
+    return scantext.pages_for(version) or extract_pages(data, version.content_type)
 
 
 def _pdf_pages(data: bytes) -> list[str] | None:
@@ -765,7 +793,7 @@ def _read(reading, reader=None) -> int:
         if len(data) > FILE_LIMIT:
             meta.append({**entry, "skipped": "Too large to read (15 MB at most)."})
             continue
-        pages = extract_pages(data, version.content_type)
+        pages = version_pages(version, data)
         ref = f"D{len(prepared) + 1}"
         prepared.append(Prepared(ref, kind, document, version, data, version.content_type, pages))
         meta.append({**entry, "ref": ref, "pages": len(pages) if pages else 0, "text": bool(pages)})

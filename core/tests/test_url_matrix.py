@@ -38,6 +38,9 @@ pytestmark = pytest.mark.django_db
 
 PUBLIC = {
     "home",
+    # D-SIGNIN-EASY: the sign-in page reports a canceled passkey prompt (POST,
+    # rate limited, a count with the country only).
+    "passkey_canceled",
     "healthz",
     "invite_landing",
     "invite_accept",
@@ -49,6 +52,9 @@ PUBLIC = {
     # wasn't me" from the set-up email (a signed link; GET only explains).
     "invite_who",
     "signup_not_me",
+    # Owner 2026-12-21: the break-glass sign-in link printed on the server console
+    # (a signed, one-hour, single-use token; GET only explains; accounts.console_link).
+    "console_signin",
     # D-PAY-CODE (owner 2026-12-19): a statement's pay code pays that home's
     # amount due without signing in (feature statement_pay_codes, 404 while
     # off; rate limited; only the street address and the amount are shown;
@@ -58,6 +64,10 @@ PUBLIC = {
     "pay_guest",
     "pay_guest_return",
     "pay_guest_account",
+    # D-VERIFY-PUBLIC (owner card 2026-12-21): check a signed PDF or its
+    # certificate code without signing in; genuine or no match, title, signers'
+    # names and offices, date; rate limited; documents/tests/test_public_verify.py.
+    "public_verify",
     "account_setup_expired",
     "login_background_image",
     "login_background_rendition",
@@ -108,6 +118,8 @@ OLD_EMAIL_LINKS = {"signoff_link", "signoff_link_file", "ballot_link"}
 OWN_ACCOUNT_PREFIXES = ("account_", "mfa_")
 OWN_ACCOUNT = {
     "enroll_with_code",
+    # D-SIGNIN-EASY: "Not now" on "Add a passkey on this device?" (a cookie, POST).
+    "passkey_later",
     "my_profile",
     # 0.88.0: Change my name and the profile photo, the signed-in person's own
     # (no id).
@@ -592,6 +604,9 @@ PROTECTED = {
     # Owner 2026-12-20: answer a group of unanswered questions there, into the
     # Community guide (sysadmin and community_guide.edit; 404 while the guide is off).
     "helper_insights_answer": ("POST", None),
+    # D-SIGNIN-EASY (owner 2026-12-21): Sign-in insights and removing passwords, sysadmins only.
+    "signin_insights": ("GET", None),
+    "password_purge": ("POST", None),
     "system_status": ("GET", None),
     # D141: the release notes review before an install (sysadmins; 403 for
     # everyone else, as System status).
@@ -728,6 +743,12 @@ PROTECTED = {
     "setup_home": ("GET", None),
     "setup_start": ("POST", None),
     "setup_step": ("GET", None),
+    # D-SCAN-TEXT: the scanned-text check list, its page pictures, checking a line and
+    # reading again: board only, checked before any lookup (community/tests/test_scantext.py).
+    "setup_scan_check": ("GET", None),
+    "setup_scan_page_picture": ("GET", None),
+    "setup_scan_check_line": ("POST", None),
+    "setup_scan_read_again": ("POST", None),
     # D-CONFIG: start from an exported configuration (board, a blank install
     # only) and Settings -> Export configuration (board or sysadmin); both
     # ask for a fresh check (community/tests/test_config_transfer.py).
@@ -780,6 +801,8 @@ PROTECTED = {
     # D-FORWARD (owner 2026-12-12): the chair's "Bring forward an item" page.
     "meeting_live_forward": ("GET", "executive_meeting"),
     "phone_votes": ("GET", None),
+    # Owner 2026-12-20: "Word it as a motion" (the board's; JSON only).
+    "word_motion": ("POST", None),
     # 0.90.0 (D195, D196): the "I'm here" page a check-in code leads to, the
     # check-in screen and its steps open only on meetings the person may see
     # (an executive session is 404 to owners); the minutes' review is the
@@ -827,6 +850,7 @@ PROTECTED = {
     # creating one is the board's (403).
     "amendment_new": ("GET", None),
     "amendment_ballot": ("GET", "draft_amendment_ballot"),
+    "amendment_booklet": ("GET", "draft_amendment_ballot"),
     "amendment_ballot_edit": ("POST", "draft_amendment_ballot"),
     "amendment_sections": ("POST", "draft_amendment_ballot"),
     "amendment_add": ("GET", "draft_amendment_ballot"),
@@ -938,6 +962,8 @@ PROTECTED = {
     # Go-live (D169): board only; owners are refused before any lookup.
     "collection_carry_over": ("POST", "lot"),
     "opening_statements": ("GET", None),
+    # G4 (go-live plan): opening balances (board).
+    "ledger_opening_import": ("GET", None),
     "opening_statement_sample": ("GET", None),
     "opening_statement_resend": ("POST", "account_b"),
     "double_payments": ("GET", None),
@@ -1073,6 +1099,8 @@ PROTECTED = {
     # Owner 2026-12-10: special assessments in the monthly payment.
     "autopay_installments": ("POST", "lot_id_b"),
     "autopay_review": ("POST", "autopay_review_b"),
+    # G6 (go-live plan): pause or resume every automatic payment (board).
+    "autopay_pause_all": ("POST", None),
     # Disbursements (D52): board, manager and auditor pages only.
     "disbursements": ("GET", None),
     "disbursement_new": ("GET", None),
@@ -1252,6 +1280,20 @@ PROTECTED = {
     "signature_original": ("GET", None),
     "signature_signed": ("GET", None),
     "signature_sign": ("GET", None),
+    # D-ESIGN-ART: one's own signature picture (board and committee members
+    # who sign); everyone else 404 (documents/tests/test_esign_pictures.py).
+    "my_signature": ("GET", None),
+    "signature_style_preview": ("GET", None),
+    "signature_picture": ("GET", None),
+    # D-LETTERS: board letters, board only, 404 before any letter is read
+    # (documents/tests/test_board_letters.py).
+    "board_letters": ("GET", None),
+    "board_letter_new": ("GET", None),
+    "board_letter": ("GET", None),
+    "board_letter_edit": ("GET", None),
+    "board_letter_action": ("POST", None),
+    "board_letter_preview": ("GET", None),
+    "board_letter_signed": ("GET", None),
     # Release 0.49.0: audit export (D105, board and auditor), anomaly checks
     # (D106, board, manager and auditor read; board decides), budgets and the
     # reserve minimum (D115, the manager drafts, the board adopts), expense
@@ -1377,6 +1419,12 @@ PK_ONE = {
     "signature_original",
     "signature_signed",
     "signature_sign",
+    "signature_picture",
+    "board_letter",
+    "board_letter_edit",
+    "board_letter_action",
+    "board_letter_preview",
+    "board_letter_signed",
     "audit_export_download",
     "anomaly_detail",
     "incident_detail",
@@ -2371,6 +2419,8 @@ def _url(name, key, targets):
     elif name == "inspection_finding_action":
         kwargs["finding_id"] = targets["inspection_finding"]
         kwargs["action"] = "close"
+    elif name == "signature_style_preview":
+        kwargs["style"] = "dancing"
     elif name == "task_close":
         kwargs["status"] = "done"
     elif name == "document_version_download":
@@ -2593,6 +2643,8 @@ def _url(name, key, targets):
         kwargs["scan_id"] = 1
     elif name == "amendment_paper_file":
         kwargs.update(scan_id=1, file_id=1)
+    elif name.startswith("setup_scan_"):
+        kwargs = {"pk": 1}
     elif name == "amendment_copy_file":
         kwargs["copy_id"] = 1
     elif name == "bulk_confirm":
@@ -2695,6 +2747,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "people",
                 "sysadmin_home",
                 "helper_insights",
+                "signin_insights",
                 "system_status",
                 "system_update_review",
                 "server_tasks",
@@ -2721,6 +2774,7 @@ def test_owner_sees_own_lot_detail(client, world):
             [
                 "sysadmin_home",
                 "helper_insights",
+                "signin_insights",
                 "system_update_review",
                 "invitations",
                 "keys_connections",
@@ -2752,6 +2806,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "people",
                 "sysadmin_home",
                 "helper_insights",
+                "signin_insights",
                 "system_status",
                 "system_update_review",
                 "server_tasks",

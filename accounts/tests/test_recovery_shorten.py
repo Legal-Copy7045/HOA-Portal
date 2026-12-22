@@ -547,7 +547,9 @@ def test_the_proposer_can_approve_when_the_rule_allows_one_person(client, world,
     )
     proposal = RecoveryShortening.objects.unscoped("t").get()
     decide = reverse("recovery_shorten_decide", args=[row.pk, proposal.pk])
-    monkeypatch.setattr(approval_rules, "needs_second", lambda rule: False)
+    monkeypatch.setattr(approval_rules, "starter_could_finish", lambda *a, **kw: False)
+    assert "Approve the shorter wait" not in client.get(decide).content.decode()
+    monkeypatch.setattr(approval_rules, "starter_could_finish", lambda *a, **kw: True)
     page = client.get(decide).content.decode()
     assert "Approve the shorter wait" in page and "Withdraw my proposal" in page
     assert 'value="decline"' not in page
