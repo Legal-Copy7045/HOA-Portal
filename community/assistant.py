@@ -386,7 +386,13 @@ def scrub(text: str, register=None) -> str:
     streets, names, words = register if register is not None else _register_words()
     common = _common_names(names)
     for street in streets:
-        text = re.sub(rf"\b\d+[a-z]?\s+{re.escape(street)}\b", REMOVED, text, flags=re.I)
+        # The number in digits or in words, in any case ("twelve oak court"; SIR-955).
+        text = re.sub(
+            rf"\b(?:\d+[a-z]?|{NUMBER_WORD})\s+{re.escape(street)}\b(?:\s+(?:{STREET_WORDS})\b)?",
+            REMOVED,
+            text,
+            flags=re.I,
+        )
     # Any house number followed by a street-like word ("14 Elm Dr").
     text = re.sub(
         rf"\b\d{{1,5}}[a-z]?\s+(?:{_NAME_WORD}\s+){{0,2}}(?:{STREET_WORDS})\b\.?",
@@ -412,10 +418,10 @@ def scrub(text: str, register=None) -> str:
         REMOVED,
         text,
     )
-    # Typed in lower case, an everyday street kind is an address after "at", "on" or
-    # "lives" ("my mother lives at fourteen maple hollow"; stand-in SIR-512).
+    # Typed in lower case, an everyday street kind is an address after "at", "on",
+    # "address is" or "lives" ("my mother lives at fourteen maple hollow"; stand-in SIR-512).
     text = re.sub(
-        rf"\b(at|on|off|near|lives?|living)\s+{NUMBER_WORD}\s+"
+        rf"\b(at|on|off|near|lives?|living|address(?:\s+is|:)?)\s+{NUMBER_WORD}\s+"
         rf"(?:(?!(?:{_NOT_A_STREET_NAME})\b){_NAME_WORD}\s+){{1,2}}(?:{_EVERYDAY_STREET_WORDS})\b\.?",
         lambda m: f"{m.group(1)} {REMOVED}",
         text,
@@ -1600,7 +1606,7 @@ _YOU_CAN_IF = re.compile(
 )
 _PROHIBITION = re.compile(
     r"^(?:you\s+(?:can't|cannot|can\s+not|may\s+not|mustn't|must\s+not|are\s+not|aren't|"
-    r"should\s+not|shouldn't|never)|no\s+one|nobody|never|not)\b",
+    r"should\s+not|shouldn't|(?:(?:can|may|could)\s+)?never)|no\s+one|nobody|never|not)\b",
     re.I,
 )
 _NOT_WITHOUT = re.compile(

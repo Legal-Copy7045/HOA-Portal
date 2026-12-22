@@ -372,10 +372,15 @@ def owner_payment_text(entries) -> dict[int, str]:
 
 def online_entry_ids() -> set[int]:
     """Ledger payment entries that came from Stripe (they reach the bank in
-    Stripe payouts, not in deposit batches)."""
+    Stripe payouts, not in deposit batches), and the copies of those moved to
+    another account: a refund or return of the copy leaves Stripe too, so the
+    copy is never cash to deposit (release 0.159 review BUG-001)."""
+    from ledger.services import with_moved_copies
     from payments.models import StripePayment
 
-    return set(StripePayment.objects.unscoped("accounting").values_list("entry_id", flat=True))
+    return with_moved_copies(
+        StripePayment.objects.unscoped("accounting").values_list("entry_id", flat=True)
+    )
 
 
 def journal_items(start, end) -> dict[str, list[tuple]]:

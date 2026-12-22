@@ -2122,7 +2122,7 @@
 "payments/failure_alerts.py":
   "figures": {uses: 1, reason: "payment failure figures"}
 "payments/models.py":
-  "PaymentAlert.account_ids": {uses: 3, reason: "alert: payment's account; alert: refund's account; alert: checkout's account"}
+  "PaymentAlert.account_ids": {uses: 4, reason: "payment alert: every account its payment is or was on (moves included), so a board member is refused their own matter; account IDs only, never shown"}
 "payments/pay_codes.py":
   "_only_the_newest": {uses: 1, reason: "pay code checkout: the same home's other pay-code checkouts (no person on them), under the home's lock, so only the newest page stays payable"}
   "amount_due": {uses: 1, reason: "pay code: the open charges of the one home the code names (amount due only, no names)"}

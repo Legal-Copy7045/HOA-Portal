@@ -325,10 +325,16 @@ def test_punctuated_street_names_and_spelled_counts_never_leave_a_fragment():
         # Stand-in SIR-512: typed in lower case after "at" or "lives".
         ("my mother lives at fourteen maple hollow", ("fourteen", "maple")),
         ("we're on twelve birch court", ("twelve", "birch")),
+        # Stand-in SIR-955: after "my address is".
+        ("my address is twelve birch court", ("twelve", "birch")),
     ):
         text = assistant.scrub(question, register=([], [], []))
         for leak in leaks:
             assert leak.lower() not in text.lower(), (question, text)
+    # A street on the register goes with its number in words, wherever it stands (SIR-955).
+    register = (["Birch Court"], [], [])
+    text = assistant.scrub("can twelve birch court have a shed", register=register)
+    assert "twelve" not in text and "birch" not in text and "have a shed" in text
     text = assistant.scrub("I bought my house twenty-two years ago", register=([], [], []))
     assert "-two" not in text and "years ago" in text
 

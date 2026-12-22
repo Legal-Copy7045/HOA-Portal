@@ -366,3 +366,10 @@ def test_a_no_that_only_needs_approval_still_says_what_is_needed():
         "No, you can't build a fence without approval from the Committee."
     )
     assert out.startswith("You need")
+
+
+@pytest.mark.parametrize("verb", ["can never", "may never", "could never", "never"])
+def test_a_never_stays_a_refusal(verb):
+    """Stand-in SIR-956: "you can never" is an outright no, never "You need approval first"."""
+    refusal = f"you {verb} burn trash outside, even with township approval."
+    assert assistant.without_yes_or_no(f"No, {refusal}") == f"Y{refusal[1:]}"

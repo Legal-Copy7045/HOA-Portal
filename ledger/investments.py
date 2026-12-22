@@ -592,7 +592,11 @@ def decide_purchase(
         if not alone:
             raise InvestmentError(
                 approval_rules.refusal(
-                    RULE, "Another board member must approve a purchase you recorded."
+                    RULE,
+                    "Another board member must approve a purchase you recorded.",
+                    request=request if approve else None,
+                    started_at=inv.recorded_at,
+                    amount_cents=amount,
                 )
             )
     note = _clean_text(note, "note", required=False, limit=500)

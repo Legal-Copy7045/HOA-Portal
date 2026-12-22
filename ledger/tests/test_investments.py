@@ -510,6 +510,16 @@ def test_an_operating_purchase_over_the_amount_follows_the_setting_beside_it(w, 
     monkeypatch.setattr(ar, "threshold", lambda key: 10_000 if key == inv.RULE else None)
     bought = _buy(w, cents=500_000, fund=Fund.OPERATING, conn=w["op"])
     assert inv.needs_second(Fund.OPERATING, 500_000)
-    with pytest.raises(inv.InvestmentError):
+    asked = []
+    refusal = ar.refusal
+
+    def spy(key, words, **kwargs):
+        asked.append(kwargs)
+        return refusal(key, words, **kwargs)
+
+    monkeypatch.setattr(ar, "refusal", spy)
+    with pytest.raises(inv.InvestmentError, match="Another board member must approve"):
         inv.decide_purchase(bought, approve=True, actor=w["board"])
+    # The refusal is worded for the amount, never "complete it alone" (stand-in SIR-957).
+    assert asked[0]["amount_cents"] == 500_000
     inv.decide_purchase(bought, approve=True, actor=w["board2"])

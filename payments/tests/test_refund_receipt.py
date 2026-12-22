@@ -501,3 +501,73 @@ def test_a_bank_return_reverses_the_copy_a_moved_payment_lives_on(client, w):  #
         assert LedgerEntry.objects.filter(reverses=copy).count() == 1
         sync._returned(payment)  # once
         assert LedgerEntry.objects.filter(reverses=copy).count() == 1
+
+
+def _moved_to_the_buyer(w, payment):  # noqa: F811
+    """The home is sold and the payment moved to the buyer's account (what a sale
+    recorded late does): (buyer's login, the copy)."""
+    from community.models import Account
+
+    buyer_user = make_member()
+    with system_access("t"):
+        buyer = buyer_user.person
+    community.transfer_lot(w["lot"], new_owners=[buyer], transfer_date=days_ago(0), actor=SYSTEM)
+    ledger.reverse_entry(payment.entry, reason="Moved to the buyer's account", actor=w["board"])
+    with system_access("t"):
+        entry = payment.entry
+        account = Account.objects.get(lot=w["lot"], closed_on__isnull=True)
+        assert account.pk != entry.account_id
+        copy = type(entry).objects.create(
+            lot_id=entry.lot_id,
+            account=account,
+            posted_on=entry.posted_on,
+            kind=entry.kind,
+            amount_cents=entry.amount_cents,
+            description=entry.description,
+            reference=entry.reference,
+            moved_from=entry,
+        )
+    return buyer_user, copy
+
+
+def test_a_moved_payments_refund_receipt_goes_to_the_account_it_is_on(client, w):  # noqa: F811
+    """Stand-in SIR-952: the refund is booked on the buyer's account, so the buyer opens
+    its receipt from the statement line and the seller does not."""
+    payment, ch_id = _paid(client, w)
+    buyer, copy = _moved_to_the_buyer(w, payment)
+    w["fake"].refunds[ch_id] = [{"id": "re_test000952", "amount": 2_060, "status": "succeeded"}]
+    sync.poll_recorded()
+    with system_access("t"):
+        alert = PaymentAlert.objects.get(kind=AlertKind.REFUND)
+    assert pay_services.record_refund(alert, actor=w["board"]).account_id == copy.account_id
+    with system_access("t"):
+        event = StripeEvent.objects.get(stripe_id="re_test000952")
+    url = reverse("refund_receipt", args=[event.pk])
+    assert url in _page(client, buyer)
+    assert client.get(url).status_code == 200
+    client.force_login(w["owner"])
+    assert client.get(url).status_code == 404
+
+
+def test_a_moved_online_payment_is_never_cash_to_deposit(client, w):  # noqa: F811
+    """0.159 review BUG-001: the copy of a moved online payment came through Stripe too,
+    so it is neither an undeposited check nor booked to the bank."""
+    from ledger import accounting
+
+    payment, _ch = _paid(client, w)
+    _buyer, copy = _moved_to_the_buyer(w, payment)
+    assert {payment.entry_id, copy.pk} <= pay_services.online_entry_ids()
+    assert copy.pk not in {e.pk for e in accounting.undeposited_payments()}
+
+
+def test_a_moved_payments_alert_concerns_the_account_it_moved_to(client, w):  # noqa: F811
+    """0.159 review BUG-004: a board member who bought the home can't settle the alert
+    of a payment that was moved to their own account."""
+    payment, ch_id = _paid(client, w)
+    before = payment.entry.account_id
+    _buyer, copy = _moved_to_the_buyer(w, payment)
+    w["fake"].refunds[ch_id] = [{"id": "re_test000904", "amount": 2_060, "status": "succeeded"}]
+    sync.poll_recorded()
+    with system_access("t"):
+        alert = PaymentAlert.objects.get(kind=AlertKind.REFUND)
+    assert {before, copy.account_id} <= alert.account_ids()

@@ -15,7 +15,7 @@ from django.utils import timezone
 
 from audit.models import AuditEvent
 from community.services import record_ownership
-from community.tests.factories import PersonFactory, days_ago
+from community.tests.factories import PersonFactory, days_ago, make_member
 from core.models import FeatureSetting
 from core.policy import SYSTEM
 from core.scoping import system_access
@@ -1001,8 +1001,11 @@ def test_a_pending_invitation_is_checked_again_under_the_persons_lock(on):
 
 def test_a_service_page_count_makes_no_code_and_its_sent_copy_records_the_mailing(on, monkeypatch):
     """SIR-512: only the copy the print-and-mail service is sent makes a code,
-    and pay_code.issued names the mailing and its maker."""
+    and pay_code.issued names the mailing and who printed it (0.159 review SEC-003)."""
+    from types import SimpleNamespace
+
     from comms import paper_statements
+    from core import sole_board
 
     _no_login(on)
     monkeypatch.setattr(paper_statements, "letter_account", lambda m, x: None)
@@ -1020,8 +1023,14 @@ def test_a_service_page_count_makes_no_code_and_its_sent_copy_records_the_mailin
     paper_statements.statement_part(M(), letter, final=True)
     with system_access("t"):
         assert StatementPayCode.objects.count() == 1
+    # The worker's send: nobody printed it, and the mailing's own record names the sender.
     event = AuditEvent.objects.get(action="pay_code.issued")
-    assert event.actor_id == on["board"].pk and event.metadata["mailing_id"] == 77
+    assert event.actor_id is None and event.metadata["mailing_id"] == 77
+    printer = make_member()
+    with sole_board.serving(SimpleNamespace(user=printer)):
+        paper_statements.statement_part(M(), letter, final=True)
+    event = AuditEvent.objects.filter(action="pay_code.issued").latest("pk")
+    assert event.actor_id == printer.pk and event.metadata["mailing_id"] == 77
 
 
 def test_a_short_name_is_first_name_and_last_initial():
@@ -1209,6 +1218,10 @@ def test_two_owners_with_the_same_short_name_are_told_apart():
     assert len(set(alike.values())) == 2 and "moore" not in alike[2]
     same = named(("Casey Mills", "casey@example.com"), ("Casey Mills", "casey@example.com"))
     assert len(set(same.values())) == 2
+    # A short mailbox name is never shown whole (0.159 review SEC-002).
+    short = named(("Casey Mills", "cam@example.com"), ("Casey Moore", "cat@example.com"))
+    assert len(set(short.values())) == 2
+    assert not any("ca" in name.lower().split("(")[1] for name in short.values())
 
 
 def test_a_failure_email_never_links_the_pay_page_while_it_is_off(on):
@@ -1228,3 +1241,31 @@ def test_autopay_is_refused_before_any_details_once_a_sale_is_on_record(on):
     _future_sale(on)
     with pytest.raises(autopay.AutopayError, match="sale of this home"):
         autopay.start_setup(on["owner"], on["lot"], method_type="card")
+
+
+def test_a_payment_recorded_while_the_page_was_made_closes_the_page(on, monkeypatch):
+    """Stand-in SIR-951: the amount due is read again once the page exists, so a page
+    never stays payable at an amount that a check recorded meanwhile already paid."""
+    from payments import stripe_api
+    from payments.models import CheckoutState
+
+    real = stripe_api.create_checkout_session
+    row = pay_codes.find(_code(on))
+    due, _ids = pay_codes.amount_due(row)
+
+    def create(*args, **kwargs):
+        ledger.record_payment(
+            lot=on["lot"],
+            amount_cents=due,
+            received_on=timezone.localdate(),
+            reference="CHK-951",
+            actor=on["board"],
+        )
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(stripe_api, "create_checkout_session", create)
+    with pytest.raises(pay_codes.PayCodeError, match="Nothing is due"):
+        pay_codes.start(row, "bank")
+    (page,) = _checkouts()
+    assert page.state == CheckoutState.EXPIRED
+    assert on["fake"].sessions[page.session_id]["status"] == "expired"

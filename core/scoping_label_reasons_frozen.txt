@@ -1302,7 +1302,6 @@ payments/differences.py :: _settle_alerts :: 1
 payments/differences.py :: _ties :: 1
 payments/differences.py :: describe :: 1
 payments/failure_alerts.py :: figures :: 1
-payments/models.py :: PaymentAlert.account_ids :: 3
 payments/receipts.py :: email_receipt :: 1
 payments/receipts.py :: lines :: 1
 payments/receipts.py :: receipt_pdf :: 1

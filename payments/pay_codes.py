@@ -119,8 +119,8 @@ _ISSUING = contextvars.ContextVar("pay_code_issuing_for", default=None)
 
 @contextlib.contextmanager
 def issuing_for(mailing):
-    """Codes made while printing ``mailing``'s copy for the mail record who
-    made that mailing and which one it is (catch-up #329, SIR-512)."""
+    """Codes made while printing ``mailing``'s copy for the mail record which
+    mailing it is and who is printing it (catch-up #329, SIR-512)."""
     token = _ISSUING.set(mailing)
     try:
         yield
@@ -160,7 +160,12 @@ def issue(lot, *, account=None, actor=None) -> str:
     if mailing is not None:
         metadata["mailing_id"] = mailing.pk
         if actor is None:
-            actor = mailing.created_by
+            # Whoever is printing, never the mailing's maker in their place; none in the
+            # worker's send, whose own record names the sender (0.159 review SEC-003).
+            from core.sole_board import current_request
+
+            user = getattr(current_request(), "user", None)
+            actor = user if getattr(user, "is_authenticated", False) else None
     record_event("pay_code.issued", actor=actor, target=row, metadata=metadata)
     return raw
 
@@ -376,11 +381,23 @@ def _only_the_newest(mine: PendingCheckout, *, livemode: bool) -> None:
                 refusal = STILL_OPEN
                 break
             flow._set_state(checkout, CheckoutState.EXPIRED)
+        if not refusal:
+            # A payment recorded while this page was being made changed what is due: the
+            # page never stays payable at the old amount (stand-in SIR-951).
+            now_due, _ids = amount_due(mine.pay_code)
+            if now_due != mine.base_cents:
+                refusal = _changed_words(now_due)
         if refusal:
             # Closed while the home's lock is held, so a start waiting on it sees it.
             _close_mine(mine)
     if refusal:
         raise PayCodeError(refusal)
+
+
+def _changed_words(base: int) -> str:
+    if base <= 0:
+        return "Nothing is due on this home's account right now."
+    return f"The amount due changed to {format_cents(base)}. Check it, then choose how to pay."
 
 
 def _close_mine(mine: PendingCheckout) -> None:
@@ -423,9 +440,7 @@ def start(row: StatementPayCode, method: str, *, shown=None, request=None) -> st
     # then changes what is due, and the payer sees the new amount before
     # paying it (catch-up #328, SIR-506).
     if shown is not None and str(shown) != str(base):
-        raise PayCodeError(
-            f"The amount due changed to {format_cents(base)}. Check it, then choose how to pay."
-        )
+        raise PayCodeError(_changed_words(base))
     from community.models import Account
 
     surcharge = fees.surcharge(base, method)
@@ -560,7 +575,10 @@ def short_names(people) -> dict[int, str]:
     from accounts.home_signup import mask_email
 
     def longer(email: str) -> str:
+        # Never the whole of a short name: a number tells those apart (0.159 review SEC-002).
         local, _, domain = (email or "").partition("@")
+        if len(local) < 6:
+            return mask_email(email)
         return f"{local[:2]}\u2022\u2022\u2022{local[-1:]}@{domain}"
 
     people = list(people)

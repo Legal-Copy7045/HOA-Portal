@@ -232,9 +232,10 @@ def _attach_refund_receipts(user, lot_id, rows) -> None:
             kind=EventKind.REFUND_SEEN,
             stripe_id__in=set(refund_ids.values()),
             payment__lot_id=lot_id,
-            payment__entry__account_id=account_id,
         )
     }
+    # The rows are the refund entries of this account, so a refund booked on the copy of a
+    # moved payment shows here and never on the account it left (stand-in SIR-952).
     for r in rows:
         event = events.get(refund_ids.get(r.entry_id, ""))
         if event is not None:

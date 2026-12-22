@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-38325
+# highest issued: UNIT-38333
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -21681,3 +21681,11 @@ UNIT-38322: "community/tests/test_transfer_flow.py::test_the_contribution_shown_
 UNIT-38323: "community/tests/test_transfer_flow.py::test_a_contribution_that_changed_after_the_review_is_not_charged_unseen"
 UNIT-38324: "ledger/tests/test_capital_contribution.py::test_the_certificate_states_the_amount_for_the_expected_settlement"
 UNIT-38325: "ledger/tests/test_capital_contribution.py::test_a_sale_dated_before_the_first_monthly_amount_still_carries_one"
+UNIT-38326: "payments/tests/test_pay_codes.py::test_a_payment_recorded_while_the_page_was_made_closes_the_page"
+UNIT-38327: "payments/tests/test_refund_receipt.py::test_a_moved_payments_refund_receipt_goes_to_the_account_it_is_on"
+UNIT-38328: "payments/tests/test_refund_receipt.py::test_a_moved_online_payment_is_never_cash_to_deposit"
+UNIT-38329: "payments/tests/test_refund_receipt.py::test_a_moved_payments_alert_concerns_the_account_it_moved_to"
+UNIT-38330: "community/tests/test_acorn_approval.py::test_a_never_stays_a_refusal[can never]"
+UNIT-38331: "community/tests/test_acorn_approval.py::test_a_never_stays_a_refusal[may never]"
+UNIT-38332: "community/tests/test_acorn_approval.py::test_a_never_stays_a_refusal[could never]"
+UNIT-38333: "community/tests/test_acorn_approval.py::test_a_never_stays_a_refusal[never]"
