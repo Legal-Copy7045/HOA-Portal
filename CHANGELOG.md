@@ -11,6 +11,42 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.164.0 — 2026-12-22
+
+Letters and notices are not mailed twice after an unclear answer from the mail service, not shown as sent when they were not, and not addressed to the wrong owner. Printed letters say the day online payment starts.
+
+- Action needed: After installing, and before the first live mailing, open Paper mail and any signed board letter not yet mailed. If a page names a letter that PostGrid or another mail service may still have, look for it on that service's dashboard, cancel it there, and confirm on the page that the dashboard was checked.
+- Action needed: Before installing an older version again, settle every such letter first: older versions do not know about it and could mail it twice.
+
+### Added
+
+- A mailing or board letter whose send failed names each letter the mail service may still print. Nothing more is sent, and the mailing can't be marked as not sent, until a board member confirms having checked the service's dashboard.
+
+### Changed
+
+- An owner notice the email service does not take is tried again for about five hours and then goes on paper. An owner who went back to mail after the approval gets it on paper at once.
+- A notice that DocuPost could not send to every owner stays open until each missed letter is dealt with.
+- A DocuPost letter held before launch waits on Paper mail for its price to be confirmed; opening mail to the community does not send it.
+- A board letter that says it goes by certified mail can't be sent by First-Class Mail only.
+- The sign-up letter, the welcome letter, payment slips and Help name the day online payment starts while the first charge on the portal is still ahead.
+- Nobody marks a letter about their own matter as mailed.
+
+### Fixed
+
+- After a home is sold, a delinquency letter keeps the account it is about, and a collection case of the seller no longer writes to the buyers.
+- A paper copy sent because an email did not arrive goes to that owner's own address, and co-owners who relied on that email get theirs.
+- Statements and board summaries are not counted as sent when no service took them.
+- A sign-up letter asked for again after an unclear answer keeps the same code, so a copy already printing still works.
+- The letter's closing stays on the page with the first signatures, and a signature is placed correctly on a cropped page.
+- Inbox: a storage failure stops the read and the email is read again later, and one email makes one item.
+- Canceling special assessment installments that is refused as out of date leaves no approval record.
+
+### Security
+
+- Sign-in and public link limits count an IPv6 connection as one client, and wrong guesses on the public Verify page can't fill the audit log.
+- Log cleaning also hides secrets inside escaped JSON and quoted values.
+- The backup lock test no longer takes a key without the right to delete as proof of a lock.
+
 ## 0.163.0 — 2026-12-22
 
 Live Stripe keys can be saved before live payments are allowed, clearer counts on the Invitations page, and fixes to volunteering, inspections, the weather page and voting emails.
