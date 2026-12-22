@@ -162,6 +162,7 @@ details.nav-group:not(.panel) { margin: 1.1rem 0 0; }
 @media (min-width: 821px) {
   .grid-tall { grid-template-rows: auto 1fr; }
   .grid-tall > .tall { grid-column: 2; grid-row: 1 / span 2; }
+  .profile-grid.grid-tall > .card:last-child:nth-child(odd) { grid-column: 1; }
 }
 /* On/off switches (D-TEXT-CHOICES): a checkbox drawn as a switch, its words on the left, each in its own box. */
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 44px; padding: .65rem .8rem; margin: 0; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-weight: 400; }

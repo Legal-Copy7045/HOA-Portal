@@ -211,3 +211,6 @@ def test_nobody_is_sent_to_a_help_page_that_refuses_them(client, w):  # noqa: F8
         opens = client.get(reverse("help")).status_code == 200
         assert shown[role] == opens, role
     assert shown["owner"] and not shown["former_owner"]
+    FeatureSetting.objects.update_or_create(key="owner_help", defaults={"enabled": False})
+    client.force_login(w["owner"])
+    assert link not in _main(_page(client))

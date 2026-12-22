@@ -11,7 +11,7 @@ from django.views.decorators.http import require_http_methods, require_safe
 
 from community import clarity, privacy_policy
 from community.models import CommunityProfile
-from core import policy
+from core import features, policy
 
 
 @never_cache
@@ -33,8 +33,10 @@ def privacy_page(request):
             "periods": privacy_policy.periods(),
             "contact_email": text_info.board_email(public=True),
             "help_contact": CommunityProfile.get().signin_help_contact.strip(),
-            # Help is refused to a former owner, so the page never sends one there.
-            "can_ask": policy.can(request.user, "help.view"),
+            # Never sends anyone to a Help page that refuses them (a former
+            # owner) or is switched off.
+            "can_ask": policy.can(request.user, "help.view")
+            and features.enabled("owner_help", request),
             "can_edit": policy.can(request.user, privacy_policy.PERMISSION),
         },
     )
