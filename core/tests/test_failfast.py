@@ -403,6 +403,20 @@ def test_a_module_that_does_not_collect_is_remembered(tmp_path, repo):
     assert not failfast.collected_whole(path)
 
 
+def test_a_list_that_cannot_be_saved_leaves_no_older_one(tmp_path, repo, monkeypatch):
+    """PR 453 review: a stale clean list must not vouch for a run that did not collect."""
+    rec, _t, _s, path = _recorder(tmp_path, [], monkeypatch)
+    assert failfast.collected_whole(path)
+
+    def full_disk(*args, **kwargs):
+        raise OSError("no space")
+
+    monkeypatch.setattr(failfast, "write", full_disk)
+    rec.pytest_collectreport(SimpleNamespace(nodeid="m.py", failed=True))
+    rec.pytest_sessionfinish(None, pytest.ExitCode.TESTS_FAILED)
+    assert not failfast.collected_whole(path) and not path.exists()
+
+
 def test_workers_never_record(tmp_path, monkeypatch):
     monkeypatch.setenv(failfast.ENV, str(tmp_path / "f.json"))
     registered = []
