@@ -37,9 +37,10 @@ _URL_CREDENTIALS = re.compile(r"\b([a-z][a-z0-9+.-]*://)[^/\s@]+@", re.I)
 _SECRET_NAME = r"(?:key|token|passw(?:or)?d|pass|pwd?|secret|credential|auth|passphrase|access)"  # noqa: S105  # nosec B105 - a pattern
 # NAME=value / NAME: value where the name says key, token, password, pass,
 # pw, secret, credential, auth, access or passphrase (DJANGO_SECRET_KEY=...,
-# api_key: ..., SMTP_PASS=..., token=...).
+# api_key: ..., SMTP_PASS=..., token=...), quoted names too ("smtp_pass": ...,
+# CodeRabbit sweep).
 _NAMED_SECRET = re.compile(
-    r"(?<![A-Za-z0-9])([A-Za-z0-9_.-]*" + _SECRET_NAME + r"[A-Za-z0-9_.-]*\s*[=:]\s*)"
+    r"(?<![A-Za-z0-9])([A-Za-z0-9_.-]*" + _SECRET_NAME + r"[A-Za-z0-9_.-]*[\"']?\s*[=:]\s*)"
     r"(\"[^\"]*\"|'[^']*'|\S+)",
     re.I,
 )

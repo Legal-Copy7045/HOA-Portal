@@ -496,7 +496,12 @@ def email_recipients(account: Account) -> list[dict]:
         }
     # D-NOLOGIN: someone emailed without a login gets no signed-in links.
     return [
-        {"email": r.email, "name": names.get(r.email.lower(), ""), "has_login": r.has_login}
+        {
+            "email": r.email,
+            "name": names.get(r.email.lower(), ""),
+            "has_login": r.has_login,
+            "may_pay": r.may_pay,
+        }
         for r in found
     ]
 
@@ -646,7 +651,7 @@ def base_url(path: str) -> str:
     return settings.PORTAL_BASE_URL + path
 
 
-def _email_body(p: Plan, *, has_login: bool = True) -> str:
+def _email_body(p: Plan, *, has_login: bool = True, code_lines=()) -> str:
     """The email's words. ``has_login`` False (D-NOLOGIN, owner 2026-12-17:
     a login is the owner's choice): no signed-in links (My account, My
     profile, paying online); how to ask for an invitation instead, as the
@@ -722,6 +727,8 @@ def _email_body(p: Plan, *, has_login: bool = True) -> str:
         )
         if pay:
             lines += ["", *pay]
+        if code_lines and not has_login:
+            lines += ["", *code_lines]  # #419 BUG-003: a home with no sign-in
     lines += [
         "",
         *online,
@@ -735,6 +742,22 @@ def _email_body(p: Plan, *, has_login: bool = True) -> str:
     return "\n".join(lines)
 
 
+def _gets_code(recipient: dict) -> bool:
+    return not recipient.get("has_login", True) and bool(recipient.get("may_pay"))
+
+
+def _code_lines(p: Plan) -> list[str]:
+    """Today's statement of a home with no sign-in carries one new pay code
+    for the send (#419 BUG-003); a past period or a yearly summary never
+    does (it is not the amount due now)."""
+    from ledger import services
+    from payments import pay_codes
+
+    if p.period != CURRENT or services.balance(p.lot.pk, account=p.account.pk) <= 0:
+        return []
+    return pay_codes.email_lines(p.lot, p.account.pk)
+
+
 def _send_emails(p: Plan) -> tuple[int, int]:
     """(sent, failed). Fail-soft per recipient; logs counts only."""
     from core.email import KIND_HEADER, STATEMENT
@@ -745,6 +768,9 @@ def _send_emails(p: Plan) -> tuple[int, int]:
     data = statement_pdf(p.account, p.period)
     when = "" if p.period == CURRENT else f" {p.period_label}"
     subject = f"[{short_name()}] Your account statement{when}"
+    # #419 BUG-003: the pay code goes only to people with no login who may pay.
+    coded = [r for r in p.emails if _gets_code(r)]
+    with_code = _email_body(p, has_login=False, code_lines=_code_lines(p)) if coded else ""
     bodies = {True: _email_body(p), False: _email_body(p, has_login=False)}
     name = "statement.pdf" if p.period == CURRENT else f"statement-{p.period}.pdf"
     year = summary_year(p.period)
@@ -759,7 +785,7 @@ def _send_emails(p: Plan) -> tuple[int, int]:
     for r in p.emails:
         message = EmailMessage(
             subject,
-            bodies[bool(r.get("has_login", True))],
+            with_code if _gets_code(r) else bodies[bool(r.get("has_login", True))],
             None,
             [r["email"]],
             connection=connection,

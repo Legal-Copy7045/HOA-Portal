@@ -1,0 +1,80 @@
+# CodeRabbit whole-repo sweep fixes, part 2 (infra and backup, money, reports), catch-up batch 2
+# (2026-12-22). Each fix is tested in its own area; `since` is set by the release that ships it.
+- feature: "ARC: a full approval given at a board meeting needs the permit too (CodeRabbit sweep)"
+  since: "0.158"
+  match: ["^unit:arc/tests/test_permit_required\\.py::(test_a_board_meeting_full_approval_also_needs_the_permit)"]
+- feature: "The database role check refuses owned schemas, server programs and SET ROLE (CodeRabbit sweep)"
+  since: "0.158"
+  match: ["^unit:community/tests/test_commands\\.py::(test_check_db_role_also_refuses_owned_schemas_server_programs_and_set_role)"]
+- feature: "A sale where the household continues keeps its contacts and tenants (CodeRabbit sweep)"
+  since: "0.158"
+  match: ["^unit:community/tests/test_ownership\\.py::(test_a_continuing_household_keeps_its_contacts_and_tenants)"]
+- feature: "Scheduled backups: a failed or refused one never stands in for today's (CodeRabbit sweep)"
+  since: "0.158"
+  match: ["^unit:core/tests/test_backup_schedule\\.py::(test_a_failed_backup_never_stands_in_for_todays|test_a_refused_request_leaves_today_to_try_again)"]
+- feature: "Backup and export files: a cut-off archive never replaces a good one, exports are the owner's only, a failed import is audited (CodeRabbit sweep)"
+  since: "0.158"
+  match: ["^unit:core/tests/test_backups\\.py::(test_a_cut_off_archive_never_removes_the_file_it_would_replace|test_an_export_file_is_the_owners_only_and_a_failed_import_is_audited)"]
+- feature: "A recovery kit made before a key rotation shows as out of date (CodeRabbit sweep)"
+  since: "0.158"
+  match: ["^unit:core/tests/test_browser_ops\\.py::(test_a_rotation_between_making_and_downloading_the_kit_makes_it_stale)"]
+- feature: "A restore drill that leaves out a check is a failure (CodeRabbit sweep)"
+  since: "0.158"
+  match: ["^unit:core/tests/test_dr_test\\.py::(test_a_pass_that_leaves_out_a_check_is_a_failure)"]
+- feature: "Off-site copy lock probe tells a lock refusal, a working delete and a network failure apart (CodeRabbit sweep)"
+  since: "0.158"
+  match: ["^unit:core/tests/test_offsite_lock_probe\\.py::(test_a_lock_refusal_is_locked|test_a_delete_that_works_is_not_locked|test_a_network_failure_on_the_delete_is_an_error_not_a_lock)"]
+- feature: "A malformed letterhead path is refused, never looped on (CodeRabbit sweep)"
+  since: "0.158"
+  match: ["^unit:core/tests/test_pdf_letterhead\\.py::(test_a_number_after_a_close_path_is_refused_not_looped_on)"]
+- feature: "The privacy guard reads quoted patch paths (CodeRabbit sweep)"
+  since: "0.158"
+  match: ["^unit:core/tests/test_privacy_guard\\.py::(test_a_quoted_patch_path_is_read)"]
+- feature: "An empty HSTS value gets the one-year default (CodeRabbit sweep)"
+  since: "0.158"
+  match: ["^unit:core/tests/test_production_settings\\.py::(test_an_empty_hsts_value_from_the_tunnel_overlay_gets_the_year)"]
+- feature: "Whoever entered either duplicate never dismisses the finding (CodeRabbit sweep)"
+  since: "0.158"
+  match: ["^unit:ledger/tests/test_anomalies\\.py::(test_whoever_entered_either_duplicate_never_dismisses_it)"]
+- feature: "Books export uses the official basis and keeps both files of two vendors' same-number invoices (CodeRabbit sweep)"
+  since: "0.158"
+  match: ["^unit:ledger/tests/test_books\\.py::(test_the_quickbooks_export_uses_the_official_basis|test_two_vendors_invoices_with_the_same_number_keep_both_files)"]
+- feature: "Capital contributions in months use the amount in effect today (CodeRabbit sweep)"
+  since: "0.158"
+  match: ["^unit:ledger/tests/test_capital_contribution\\.py::(test_months_of_assessments_use_the_amount_in_effect_today)"]
+- feature: "A bank account sits only on an asset account (CodeRabbit sweep)"
+  since: "0.158"
+  match: ["^unit:ledger/tests/test_chart_of_accounts\\.py::(test_a_bank_account_must_sit_on_an_asset_account)"]
+- feature: "A credit proposed for an empty home never lands on a later owner (CodeRabbit sweep)"
+  since: "0.158"
+  match: ["^unit:ledger/tests/test_credit_proposals\\.py::(test_a_credit_proposed_for_an_empty_home_never_lands_on_a_later_owner)"]
+- feature: "A buyer on the board is a recipient of a credit that stays with the home (CodeRabbit sweep)"
+  since: "0.158"
+  match: ["^unit:ledger/tests/test_disbursements\\.py::(test_a_buyer_on_the_board_is_a_recipient_of_a_credit_that_stays_with_the_home)"]
+- feature: "A board member never cancels an assessment on their own home (CodeRabbit sweep)"
+  since: "0.158"
+  match: ["^unit:ledger/tests/test_finance_gaps\\.py::(test_a_board_member_never_cancels_an_assessment_levied_on_their_own_home)"]
+- feature: "Amount fields refuse a misplaced comma (CodeRabbit sweep)"
+  since: "0.158"
+  match: ["^unit:ledger/tests/test_finextras\\.py::(test_amount_fields_refuse_a_misplaced_comma)"]
+- feature: "An operating purchase over the amount follows the setting beside it (CodeRabbit sweep)"
+  since: "0.158"
+  match: ["^unit:ledger/tests/test_investments\\.py::(test_an_operating_purchase_over_the_amount_follows_the_setting_beside_it)"]
+- feature: "A sale recorded ahead keeps the seller's account until its date (CodeRabbit sweep)"
+  since: "0.158"
+  match: ["^unit:ledger/tests/test_statement_send\\.py::(test_a_sale_recorded_ahead_keeps_the_sellers_account_until_its_date)"]
+- feature: "An unanswered autopay charge is not sent again after the payer cancels (CodeRabbit sweep)"
+  since: "0.158"
+  match: ["^unit:payments/tests/test_autopay\\.py::(test_an_unanswered_charge_is_not_sent_again_after_the_payer_cancels)"]
+- feature: "Emailed statements of a home with no sign-in carry one pay code per send, only to people who may pay (#419 BUG-003)"
+  since: "0.158"
+  match: ["^unit:payments/tests/test_pay_codes\\.py::(test_an_emailed_statement_of_a_home_with_no_sign_in_carries_one_working_code|test_an_emailed_statement_of_a_home_with_a_sign_in_carries_no_code|test_no_code_in_the_email_while_the_feature_is_off|test_no_code_in_the_email_when_nothing_is_due|test_email_lines_never_pay_a_former_owners_account|test_someone_who_may_only_view_the_account_is_never_emailed_a_code|test_a_statement_sent_now_carries_a_code_only_for_todays_amount)"]
+- feature: "Update logs hide secrets with quoted names (CodeRabbit sweep)"
+  since: "0.158"
+  match: ["^unit:core/tests/test_update_log_task\\.py::(test_the_review_shapes_are_hidden)"]
+- feature: "Budget spread keeps same-name lines apart and lists unbudgeted activity at zero (CodeRabbit sweep)"
+  since: "0.158"
+  match: ["^unit:reports/tests/test_budget_spread\\.py::(test_lines_sharing_a_name_keep_their_own_kind|test_unbudgeted_activity_is_listed_with_a_zero_budget)"]
+- feature: "Report PDFs: authorization matches the CSV, owners and anonymous get none, open invoices as of a past date count only payments made by then (CodeRabbit sweep)"
+  since: "0.158"
+  match: ["^unit:reports/tests/test_report_pdfs\\.py::(test_every_report_renders_a_pdf|test_financial_reports_have_a_signature_line|test_pdf_authorization_is_the_csv_authorization|test_owners_and_anonymous_get_no_pdf|test_open_invoices_as_of_a_past_date_counts_only_payments_made_by_then)"]

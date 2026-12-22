@@ -259,9 +259,37 @@ def added_lines(sha: str):
     path = None
     for line in out.splitlines():
         if line.startswith("+++ "):
-            path = line[6:] if line.startswith("+++ b/") else None
+            name = unquote_path(line[4:])
+            path = name[2:] if name.startswith("b/") else None
         elif line.startswith("+") and path:
             yield path, line[1:]
+
+
+_ESCAPES = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92}
+
+
+def unquote_path(text: str) -> str:
+    """A patch header's path as git wrote it: plain, or quoted C-style with
+    octal bytes when it holds non-ASCII or special characters (CodeRabbit
+    sweep: a quoted path was skipped, so its added lines were never read)."""
+    if not (len(text) >= 2 and text.startswith('"') and text.endswith('"')):
+        return text
+    body, out, i = text[1:-1], bytearray(), 0
+    while i < len(body):
+        ch = body[i]
+        if ch == "\\" and i + 1 < len(body):
+            nxt = body[i + 1]
+            digits = body[i + 1 : i + 4]
+            if len(digits) == 3 and all(c in "01234567" for c in digits):
+                out.append(int(digits, 8) & 0xFF)
+                i += 4
+                continue
+            out.append(_ESCAPES.get(nxt, ord(nxt) if ord(nxt) < 128 else 63))
+            i += 2
+            continue
+        out += ch.encode("utf-8")
+        i += 1
+    return out.decode("utf-8", "replace")
 
 
 def added_files(sha: str) -> list[str]:

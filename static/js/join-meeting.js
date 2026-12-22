@@ -7,7 +7,8 @@
   document.querySelectorAll("form[data-join-then]").forEach(function (form) {
     form.addEventListener("submit", function () {
       var then = form.getAttribute("data-join-then");
-      if (!then || then.charAt(0) !== "/") return;
+      // Only a path on this site: never "//host" or "/\\host" (CodeQL js/xss-through-dom).
+      if (!then || then.charAt(0) !== "/" || then.charAt(1) === "/" || then.charAt(1) === "\\") return;
       window.setTimeout(function () { window.location.assign(then); }, 400);
     });
   });

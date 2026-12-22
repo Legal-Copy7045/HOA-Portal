@@ -269,3 +269,33 @@ def test_the_cover_date_is_the_communitys_day(monkeypatch):
     assert report_pdf.cell_text(late) == "Apr 1, 2027"
     monkeypatch.setattr(site_time, "name", lambda: "America/New_York")
     assert report_pdf.cell_text(late) == "Mar 31, 2027"
+
+
+def test_open_invoices_as_of_a_past_date_counts_only_payments_made_by_then(data):
+    """CodeRabbit sweep (scoping): an invoice paid in full after the date is
+    still open on it, and a later payment is not subtracted."""
+    from operations.models import Invoice
+
+    report = REPORTS["open_invoices"]
+    today = timezone.localdate()
+    inv = Invoice.objects.get(number="1001")
+    past = today - datetime.timedelta(days=5)
+    Invoice.objects.filter(pk=inv.pk).update(invoice_date=past - datetime.timedelta(days=5))
+    manager = make_member(roles=[Role.MANAGER])
+    ops.record_payment(
+        inv, paid_on=today, method="check", amount_cents=20000, reference="1043", actor=manager
+    )
+    inv.refresh_from_db()
+    assert inv.state == "paid"
+    _head, rows = report.build(as_of=past)
+    (row,) = [r for r in rows if r[1] == "1001"]
+    assert row[6] == report_money(0) and row[7] == report_money(30000)
+    assert row[4] == "Paid after this date"
+    _head, rows = report.build(as_of=today)
+    assert not [r for r in rows if r[1] == "1001"]
+
+
+def report_money(c):
+    from reports.registry import money
+
+    return money(c)

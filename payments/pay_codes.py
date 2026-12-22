@@ -145,6 +145,34 @@ def entry_url() -> str:
     return settings.PORTAL_BASE_URL + reverse("pay_code")
 
 
+def email_lines(lot, account_id) -> list[str]:
+    """How to pay without signing in, for an emailed statement of a home
+    where no owner has signed up (catch-up #419 BUG-003, built on
+    our recommendation: the email carries the same kind of code a
+    mailed statement prints, as a /pay link holding it and the code to
+    type). One new code for each send (the caller issues it once for every
+    address of the send, never per click or preview), for the account open
+    today only (SIR-501: a former owner's statement never pays the buyer's
+    account). Empty while the feature or online payments are off, when an
+    owner has a sign-in, or when no code could be issued."""
+    from accounts.rollout import format_code
+    from ledger.accounts import current_account_id
+
+    if not enabled() or home_has_login(lot.pk):
+        return []
+    if account_id is None or int(account_id) != current_account_id(lot.pk):
+        return []
+    raw = issue(lot, account=account_id)
+    if not raw:
+        return []
+    return [
+        "Pay online, no sign-in needed:",
+        open_url(raw),
+        f"Or go to {entry_url()} and type {format_code(raw)}.",
+        "Keep this email private: the code pays this home's amount due.",
+    ]
+
+
 def _usable(row: StatementPayCode | None) -> StatementPayCode | None:
     if row is None or row.revoked_at is not None or row.expires_at <= timezone.now():
         return None

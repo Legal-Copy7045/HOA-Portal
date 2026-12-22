@@ -159,7 +159,9 @@ def status_line(account: Account, *, year: int, month: int, term: Term | None = 
     return f"Please pay {format_cents(owed)} by {due_date(year, month):%B %-d, %Y}."
 
 
-def _body(account, *, year, month, term, owed, line, may_pay, pay_url, has_login=True) -> str:
+def _body(
+    account, *, year, month, term, owed, line, may_pay, pay_url, has_login=True, code_lines=()
+) -> str:
     v = term.variants()
     base = settings.PORTAL_BASE_URL
     month_name = datetime.date(year, month, 1).strftime("%B %Y")
@@ -184,6 +186,8 @@ def _body(account, *, year, month, term, owed, line, may_pay, pay_url, has_login
         )
         if pay:
             lines += ["", *pay]
+        if code_lines and may_pay and not has_login:
+            lines += ["", *code_lines]  # #419 BUG-003: a home with no sign-in
     if has_login:
         lines += [
             "",
@@ -248,6 +252,9 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
     line = status_line(account, year=year, month=month, term=term)
     pay_url = _pay_url(account) if owed > 0 else ""
     pdf = services.statement_pdf(account.lot)
+    # Never to someone who may only view the account.
+    gets_code = any(p.may_pay and not p.has_login for p in people)
+    code_lines = _code_lines(account) if owed > 0 and gets_code else []
     v = term.variants()
     subject = f"[{short_name()}] Your {datetime.date(year, month, 1):%B} {v['term']} statement"
     sent = failed = no_login_failed = 0
@@ -265,6 +272,7 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
                 may_pay=person.may_pay,
                 pay_url=pay_url,
                 has_login=person.has_login,
+                code_lines=code_lines,
             ),
             None,
             [person.email],
@@ -290,6 +298,13 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
     if no_login_failed:
         _mail_after_failed_email(account, year=year, month=month)
     return sent
+
+
+def _code_lines(account) -> list[str]:
+    """The send's one pay code, when the home has no sign-in (#419 BUG-003)."""
+    from payments import pay_codes
+
+    return pay_codes.email_lines(account.lot, account.pk)
 
 
 def _mail_after_failed_email(account: Account, *, year: int, month: int) -> None:
