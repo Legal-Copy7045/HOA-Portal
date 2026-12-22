@@ -14,7 +14,7 @@
       </table></div>
       {% else %}{% include "partials/empty.html" with icon="shield" title="No certificates recorded" %}{% endif %}</section></div>
     <aside>{% if can_record %}<section class="card"><h3>Record a new certificate</h3>
-      <form method="post" enctype="multipart/form-data">{% csrf_token %}{% include "partials/form_errors.html" %}{{ form }}<div class="form-actions"><button type="submit">Record certificate</button></div></form>
+      <form method="post" enctype="multipart/form-data">{% csrf_token %}{% include "documents/add/_from_file.html" %}{% include "partials/form_errors.html" %}{{ form }}<div class="form-actions"><button type="submit">Record certificate</button></div></form>
       <p class="small muted">Its expiry becomes the vendor's. The file goes to the document library (Insurance, board only) as a new version of this vendor's certificate.</p></section>{% endif %}</aside>
   </div>
 {% endblock %}

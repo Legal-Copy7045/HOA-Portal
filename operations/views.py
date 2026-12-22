@@ -9,6 +9,8 @@ from django.views.decorators.http import require_POST
 from community.forms import PersonChoiceField
 from community.models import Person
 from core import policy
+from documents import add_document, add_places, attachments
+from documents.services import DocumentError
 from operations import services
 from operations.models import BoardTask, TaskStatus
 
@@ -22,6 +24,76 @@ class TaskForm(forms.Form):
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["assignee"].queryset = Person.objects.for_user(user).filter(user__isnull=False)
+
+
+class NoticeTaskForm(TaskForm):
+    """A task made from an added notice (D-ADD-DOC): the board can be told."""
+
+    tell_board = forms.BooleanField(
+        required=False,
+        initial=True,
+        label="Email the board about it",
+        help_text="Says a notice came in and when it is due, with a link. Not what it says.",
+    )
+
+
+def _task_from_notice(form, added, *, request):
+    """The task, with the notice attached, and the board told if asked."""
+    data = dict(form.cleaned_data)
+    tell = data.pop("tell_board")
+    with add_document.filing(added, actor=request.user, request=request) as step:
+        task = services.create_task(actor=request.user, request=request, **data)
+        attachments.attach(
+            task,
+            step.file,
+            actor=request.user,
+            label="Notice",
+            allowed=set(add_places.BY_KEY["task"].types),
+            request=request,
+        )
+        step.done(task)
+        if tell:
+            from core.delayed import tell_board
+
+            due = task.due_date
+            tell_board(
+                "A notice needs the board's attention",
+                "A notice the association received was added as a board task."
+                + (f" It is due {due:%B} {due.day}, {due.year}." if due else ""),
+                link=_tasks_url(),
+            )
+    return task
+
+
+def _tasks_url() -> str:
+    from django.urls import reverse
+
+    return reverse("tasks")
+
+
+def _with_files(tasks) -> list:
+    """The tasks, each with its attached files (``files``)."""
+    from documents.models import Attachment
+
+    tasks = list(tasks)
+    found: dict[str, list] = {}
+    for a in Attachment.objects.filter(
+        owner_type="operations.boardtask", owner_id__in=[str(t.pk) for t in tasks]
+    ):
+        found.setdefault(a.owner_id, []).append(a)
+    for t in tasks:
+        t.files = found.get(str(t.pk), [])
+    return tasks
+
+
+@login_required
+def task_file(request, pk, file_id):
+    """A task's attached notice: whoever may see the board's tasks."""
+    policy.require(request.user, "task.manage")
+    task = get_object_or_404(
+        BoardTask.objects.unscoped("task file: board tasks").filter(committee__isnull=True), pk=pk
+    )
+    return attachments.serve(request, task, file_id)
 
 
 def _deadlines_on(request) -> bool:
@@ -42,11 +114,28 @@ def tasks(request):
             return _deadlines(request)
         if request.method == "POST":
             raise Http404  # never turn a deadline form into a task
-    form = TaskForm(request.POST or None, user=request.user)
+    added = add_document.from_request(request, "task")
+    if added is not None:
+        form = NoticeTaskForm(
+            request.POST or None,
+            user=request.user,
+            initial={"assignee": getattr(request.user, "person", None)},
+        )
+        if not form.is_bound:
+            add_places.fill(form, added, "task")
+    else:
+        form = TaskForm(request.POST or None, user=request.user)
     if request.method == "POST" and form.is_valid():
-        services.create_task(actor=request.user, request=request, **form.cleaned_data)
-        messages.success(request, "Task added.")
-        return redirect("tasks")
+        try:
+            if added is not None:
+                _task_from_notice(form, added, request=request)
+            else:
+                services.create_task(actor=request.user, request=request, **form.cleaned_data)
+        except (services.OperationsError, DocumentError) as exc:
+            form.add_error(None, str(exc))
+        else:
+            messages.success(request, "Task added.")
+            return redirect("tasks")
     # Invalid: shown again below with what was typed and the errors.
     return render(
         request,
@@ -54,13 +143,18 @@ def tasks(request):
         {
             "tab": "tasks",
             "deadlines_on": deadlines_on,
-            "open": BoardTask.objects.unscoped("tasks: board tasks")
-            .filter(status=TaskStatus.OPEN)
-            .select_related("assignee"),
-            "closed": BoardTask.objects.unscoped("tasks: board tasks").exclude(
-                status=TaskStatus.OPEN
-            )[:50],
+            "open": _with_files(
+                BoardTask.objects.unscoped("tasks: board tasks")
+                .filter(status=TaskStatus.OPEN)
+                .select_related("assignee")
+            ),
+            "closed": _with_files(
+                BoardTask.objects.unscoped("tasks: board tasks").exclude(status=TaskStatus.OPEN)[
+                    :50
+                ]
+            ),
             "form": form,
+            "added": added,
         },
     )
 

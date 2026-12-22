@@ -7,7 +7,8 @@ product code changes.
 * **Gemini** (``core.ai``): every request to ``generativelanguage.googleapis.com`` is answered
   here, in the server's own process, through a urllib opener installed for the process
   (``core.ai`` calls ``urllib.request.urlopen``, which uses it). A declarations reading gets
-  :data:`DECLARATIONS_ANSWER` (a fixed, fictional policy); any other reading gets an empty
+  :data:`DECLARATIONS_ANSWER` (a fixed, fictional policy), Add a document gets
+  :data:`SORT_ANSWER` (a fixed, fictional contract); any other reading gets an empty
   answer; the model check gets ``{}``. Nothing leaves the machine. ``GEMINI_API_KEY`` is a
   made-up value so the portal counts the AI connection as on.
 * **ClamAV** (``documents.scanning``): a tiny clamd on 127.0.0.1 (a free port) that answers
@@ -61,10 +62,36 @@ DECLARATIONS_ANSWER = {
 }
 
 
+def _read(value: str) -> dict:
+    return {"value": value, "confidence": 95}
+
+
+# The fixed reading of any file uploaded on Add a document (D-ADD-DOC), all fictional.
+SORT_ANSWER = {
+    "kind": "contract",
+    "confidence": 94,
+    "title": _read("Lawn care and mowing, 2027 season"),
+    "company": _read("Green Valley Lawn (walk)"),
+    "about": _read("Weekly mowing of the common areas from April to October."),
+    "reference": _read("GV-2027-018"),
+    "document_date": _read("2026-12-15"),
+    "starts_on": _read("2027-04-01"),
+    "ends_on": _read("2028-03-31"),
+    "amount": _read("1,250.00"),
+    "total_amount": _read("8,750.00"),
+    "billing_schedule": _read("monthly"),
+    "renewal": _read("automatic"),
+    "cancel_notice_days": _read("60"),
+    "renews_for_months": _read("12"),
+}
+
+
 def _answer(body: bytes) -> dict:
     text = "[]"
     if b"declarations page of an insurance policy" in body:
         text = json.dumps(DECLARATIONS_ANSWER)
+    elif b"You sort paperwork" in body:
+        text = json.dumps(SORT_ANSWER)
     return {"candidates": [{"content": {"parts": [{"text": text}]}}]}
 
 

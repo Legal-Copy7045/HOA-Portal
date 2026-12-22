@@ -2532,6 +2532,8 @@ def quick_actions(user) -> list[dict]:
     {% quick_actions %}). Each one is a link to a page that checks the same
     permission itself."""
     out = []
+    if policy.can(user, "document.add"):
+        out.append({"label": "Add a document", "url": reverse("add_document"), "icon": "plus"})
     if policy.can(user, "ledger.manage"):
         out.append(
             {

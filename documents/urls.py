@@ -1,6 +1,7 @@
 from django.urls import path, re_path
 
 from documents import (
+    add_views,
     board_letter_views,
     esign_views,
     public_verify_views,
@@ -11,6 +12,11 @@ from documents import (
 
 urlpatterns = [
     path("documents/", views.library, name="documents"),
+    # D-ADD-DOC: upload anything, agree where it goes, the form opens filled in.
+    path("documents/add/", add_views.add_document, name="add_document"),
+    path("documents/add/<int:pk>/", add_views.added_document, name="added_document"),
+    path("documents/add/<int:pk>/file/", add_views.added_file, name="added_file"),
+    path("documents/add/<int:pk>/letter/", add_views.added_letter, name="added_letter"),
     path("documents/<int:pk>/", views.detail, name="document_detail"),
     path("documents/folders/new/", views.folder_create, name="folder_create"),
     path("documents/<int:pk>/move/", views.document_move, name="document_move"),

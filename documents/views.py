@@ -12,7 +12,7 @@ from audit.services import record_event
 from community.home_picker import HomeField
 from community.models import Lot
 from core import features, policy
-from documents import services
+from documents import add_document, add_places, services
 from documents.models import Category, Document, DocumentVersion, Folder, Visibility
 from documents.validation import download_filename
 
@@ -76,14 +76,19 @@ def _my_property(user) -> list:
 def library(request):
     policy.require(request.user, "document.view_owner")
     can_manage = policy.can(request.user, "document.manage")
+    added = add_document.from_request(request, "library")
     form = NewDocumentForm(request.POST or None, request.FILES or None, user=request.user)
+    if added is not None:
+        add_places.fill(form, added, "library")
     if request.method == "POST":
         policy.require(request.user, "document.manage")
         if form.is_valid():
+            data = form.cleaned_data
             try:
-                document = services.create_document(
-                    actor=request.user, request=request, **form.cleaned_data
-                )
+                with add_document.filing(added, actor=request.user, request=request) as step:
+                    data["file"] = data["file"] or step.file
+                    document = services.create_document(actor=request.user, request=request, **data)
+                    step.done(document)
             except services.DocumentError as exc:
                 form.add_error(None, str(exc))
             else:
@@ -133,6 +138,8 @@ def library(request):
         {
             "groups": groups,
             "form": form,
+            "added": added,
+            "can_add": policy.can(request.user, add_document.PERMISSION),
             "can_manage": can_manage,
             "folders": folders,
             "current": current,

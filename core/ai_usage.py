@@ -47,6 +47,7 @@ FEATURES = {
     "assistant": "Help assistant",
     "motion": "Motion wording",
     "scan_text": "Scanned governing documents (reading the pages)",
+    "sort": "Add a document (what a file is)",
 }
 
 # Paid prices in dollars per million tokens (input, output), checked

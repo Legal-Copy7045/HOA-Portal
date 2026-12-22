@@ -191,7 +191,8 @@ def services() -> list[tuple[str, str]]:
         (
             credentials.is_set("GEMINI_API_KEY"),
             "Google Gemini (AI)",
-            "Reads some scanned documents, signed forms (with their names, homes and signatures) "
+            "Reads some papers the board or manager files, such as letters to the association, "
+            "contracts, scanned documents, signed forms (with their names, homes and signatures) "
             "and bank statements, and helps the board word motions and letters. People check what "
             "matters most." + helper,
         ),

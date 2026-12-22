@@ -255,6 +255,7 @@ _RESET = {
         LegalHoldRelease DisposalRequest DisposalRequestItem DisposalDecision DocumentDisposal
         RetentionScan DisposalCertificate
         AdoptedSignature BoardLetter BoardLetterVersion BoardLetterEvent
+        AddedDocument
     """,
     "governance": """
         Meeting Attendance Resolution ResolutionRead DailySummaryLine DailySummaryPaper

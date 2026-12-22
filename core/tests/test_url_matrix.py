@@ -796,6 +796,8 @@ PROTECTED = {
     "event_cancel": ("POST", "event"),
     "tasks": ("GET", None),
     "task_close": ("POST", "task"),
+    # D-ADD-DOC: a board task's notice (documents/tests/test_add_document.py).
+    "task_file": ("GET", None),
     "document_detail": ("GET", "lot_b_document"),
     "document_download": ("GET", "lot_b_document"),
     "document_version_download": ("GET", "board_document"),
@@ -1184,6 +1186,12 @@ PROTECTED = {
     "document_transfers_with_lot": ("POST", "lot_b_document"),
     "home_documents_save": ("POST", "lot"),
     "document_access": ("GET", "lot_b_document"),
+    # Add a document (D-ADD-DOC): board and manager; an upload is its
+    # uploader's alone, 404 for anyone else (documents/tests/test_add_document.py).
+    "add_document": ("GET", None),
+    "added_document": ("GET", None),
+    "added_file": ("GET", None),
+    "added_letter": ("GET", None),
     "document_compare": ("GET", "lot_b_document"),
     "renewals": ("GET", None),
     "renewal_policy_new": ("GET", None),

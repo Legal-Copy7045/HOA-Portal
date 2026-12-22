@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Where does it go? · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'documents' %}?manage=1">Documents</a> / <a href="{% url 'add_document' %}">Add a document</a> / {{ added.original_filename }}</div>
+  <div class="page-head"><div><h1>Where does it go?</h1><p class="subtitle">{% icon "file" %} {% if scan_waiting %}{{ added.original_filename }}{% else %}<a href="{% url 'added_file' added.pk %}" target="_blank" rel="noopener">{{ added.original_filename }}</a>{% endif %}</p></div></div>
+  {% if scan_waiting %}<section class="card" data-testid="added-scan"><h2>Waiting for the malware scan</h2><p>The file can't be opened or filed until it passes.</p>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="rescan"><div class="form-actions"><button type="submit" class="secondary">Try the scan again</button></div></form></section>{% endif %}
+  {% if run %}<div id="added-run">{% include "core/_background_panel.html" with bg=run %}</div>{% endif %}
+  {% if added.note %}<div class="alert info" data-testid="added-note">{% icon "info" %}<div>{{ added.note }}</div></div>
+  {% elif not reading and not place %}{% if added.by_hand %}{% elif added.suggested %}<div class="alert info" data-testid="added-unsure">{% icon "info" %}<div>What this looks like has no place you can use here. Choose one below.</div></div>{% else %}<div class="alert info" data-testid="added-unsure">{% icon "help" %}<div>The portal isn't sure what this is, so it won't guess. What is it?</div></div>{% endif %}{% endif %}
+  {% if place %}<section class="card" data-testid="added-suggestion">
+    <h2>{% if picked %}{{ place.label }}{% else %}This looks like: {{ place.label }}{% endif %}</h2>
+    {% if added.details.about %}<p>{{ added.details.about }}</p>{% endif %}
+    {% if facts %}<dl class="kv" data-testid="added-facts">{% for label, value in facts %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>
+    <p class="small muted">Read by AI: compare it with the file.</p>{% endif %}
+    <p>{{ place.opens }}</p>
+    {% include "documents/add/_vendor_note.html" %}
+    {% if place.asks and not choices %}<p class="status tone-warning">No bank account is set up yet: add it under Accounting first.</p>
+    {% else %}<form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="open"><input type="hidden" name="place" value="{{ place.key }}">
+      {% if place.asks %}<div class="field"><label for="added-choice">{{ place.asks_label }}</label><select id="added-choice" name="choice" required>{% for value, words in choices %}<option value="{{ value }}"{% if value == chosen %} selected{% endif %}>{{ words }}</option>{% endfor %}</select></div>{% endif %}
+      <div class="form-actions"><button type="submit">{% if not picked %}Yes: {% endif %}{{ place.button }}</button></div></form>{% endif %}
+  </section>{% endif %}
+  {% if place %}<details class="panel" data-testid="added-others"><summary>It's something else</summary><div class="panel-body">{% elif reading %}<details class="panel" data-testid="added-others"><summary>Don't wait: choose it myself</summary><div class="panel-body">{% else %}<section class="card" data-testid="added-others"><h2>What is it?</h2>{% endif %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="choose">
+      <fieldset class="added-places"><legend class="sr-only">What is it?</legend>{% for p in others %}<label class="choice"><input type="radio" name="place" value="{{ p.key }}" required> <span><strong>{{ p.label }}</strong><br><span class="small muted">{{ p.opens }}</span></span></label>{% endfor %}</fieldset>
+      <div class="form-actions"><button type="submit" class="{% if place or reading %}secondary{% endif %}">Continue</button></div></form>
+  {% if place or reading %}</div></details>{% else %}</section>{% endif %}
+  <form method="post" data-confirm="Remove this document? The file is deleted.">{% csrf_token %}<input type="hidden" name="action" value="remove">
+    <p class="small muted">Only you can see this file. It is deleted on {{ until|date:"M j" }} if you don't finish. <button type="submit" class="secondary small">Remove it now</button></p></form>
+{% endblock %}

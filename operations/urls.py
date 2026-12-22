@@ -47,6 +47,7 @@ urlpatterns = [
         name="inspection_finding_action",
     ),
     path("board/tasks/", views.tasks, name="tasks"),
+    path("board/tasks/<int:pk>/files/<int:file_id>/", views.task_file, name="task_file"),
     path("board/compliance/", views.compliance, name="compliance"),
     re_path(
         r"^board/tasks/(?P<pk>[0-9]+)/(?P<status>done|dropped)/$",
