@@ -312,7 +312,8 @@
    "title": "With sign-ups open, owners can now set up phone codes, but the security notices about it are still held",
    "file": "accounts/phone_signin.py",
    "line": 920,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "fixed in 1e7b129"
   },
   {
    "id": "SIR-1202",
@@ -320,7 +321,8 @@
    "title": "Manual check MAN-1010 and the bill page and reference still describe the old behavior",
    "file": "docs/claude/comms.md",
    "line": 28,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "fixed in 1e7b129"
   },
   {
    "id": "SIR-1251",
@@ -328,7 +330,8 @@
    "title": "With sign-ups open, owners can now set up or change phone codes but the 'if this wasn't you' notices are held",
    "file": "accounts/phone_signin.py",
    "line": 920,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "fixed in 1e7b129"
   },
   {
    "id": "SIR-1253",
@@ -336,7 +339,8 @@
    "title": "Manual check MAN-695, the hold page and the manuals still say phone codes wait for go-live whenever the hold is on",
    "file": "regression/manual.yaml",
    "line": 1697,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "MAN-695, the hold page and the board manual reworded in 1e7b129; the glossary, owner manual and older catalogue entry name the hold in general terms"
   },
   {
    "id": "SIR-1255",
@@ -344,7 +348,8 @@
    "title": "The new sign-ups-open phone code test is claimed by no catalogue feature",
    "file": "regression/catalogue/golive_signup.yaml",
    "line": 10,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "fixed in 1e7b129"
   }
  ]
 }
