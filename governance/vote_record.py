@@ -95,6 +95,7 @@ class Facts:
     votes: list[VoteLine] = field(default_factory=list)
     documents: list[tuple[str, str]] = field(default_factory=list)  # (title, sha256)
     superseded_by: str = ""
+    disputes: str = ""  # phone votes the member says were recorded wrongly
 
 
 def _new_ref() -> str:
@@ -168,7 +169,11 @@ def _how(vote: BoardVote, ballot, names: dict) -> str:
     if vote.choice in (VoteChoice.ABSENT, VoteChoice.NOT_VOTING):
         return ""  # no vote was cast
     if vote.how == "signed":
-        words = "Signed in the portal (written consent)"
+        words = (
+            "Signed in the portal (written consent)"
+            if vote.choice == VoteChoice.APPROVE
+            else "Answered in the portal (written consent)"
+        )
         if vote.fresh_check:
             words += " after a fresh passkey or authenticator check"
         return words
@@ -176,8 +181,35 @@ def _how(vote: BoardVote, ballot, names: dict) -> str:
         return "Voted on their own device at the meeting"
     if ballot is not None and ballot.how == "recorded":
         return "By phone, recorded by the chair"
-    recorder = names.get(vote.recorded_by_id, "")
-    return f"Recorded by {recorder}" if recorder else "Recorded at the meeting"
+    recorder = _name_at(names.get(vote.recorded_by_id), vote.recorded_at)
+    by = f" by {recorder}" if recorder else ""
+    # Typed in from the meeting, maybe days later: the time is the entry's.
+    return f"Voted at the meeting; entered in the portal{by}"
+
+
+def _settled(answer) -> str:
+    from django.core.exceptions import ObjectDoesNotExist
+
+    try:
+        settled = answer.resolution
+    except ObjectDoesNotExist:
+        return "not settled yet"
+    words = settled.get_outcome_display()
+    return (
+        f"settled {_day_words(_local(settled.resolved_at).date())}, {words[0].lower()}{words[1:]}"
+    )
+
+
+def _open_dispute(decision) -> bool:
+    from governance import live_meeting
+
+    return live_meeting.open_disputes().filter(vote__decision=decision).exists()
+
+
+def record_document_ids():
+    """The records' library documents (a subquery): never offered as a
+    meeting's minutes."""
+    return BoardDecisionRecord.objects.values("document_id")
 
 
 def eligible(result: BoardDecisionResult) -> bool:
@@ -188,7 +220,8 @@ def facts(result: BoardDecisionResult) -> Facts:
     """The decision as its append-only records state it."""
     from community.models import Person
     from documents.models import Document
-    from governance.models import LiveBallot
+    from governance import agenda, live_chair
+    from governance.models import LiveBallot, PhoneVoteAnswer
 
     decision = result.decision
     item = decision.item
@@ -207,7 +240,7 @@ def facts(result: BoardDecisionResult) -> Facts:
             )
         }
         recorders = {
-            p.user_id: p.display_name
+            p.user_id: p
             for p in Person.objects.filter(user_id__in={v.recorded_by_id for v in votes})
         }
         # A guided meeting (D-LIVE): each member's last ballot counted, and its
@@ -219,16 +252,36 @@ def facts(result: BoardDecisionResult) -> Facts:
             .filter(decision=decision)
             .order_by("cast_at", "pk")
         }
-        lines = []
+        disputed = {
+            a.vote_id: a
+            for a in PhoneVoteAnswer.objects.unscoped("vote record: disputed phone votes")
+            .filter(vote__decision=decision, confirmed=False)
+            .select_related("resolution")
+        }
+        # Votes typed in from a meeting may be entered days after it: the
+        # decision was made at the meeting.
+        moment = result.decided_at
+        if decision.path == DecisionPath.MEETING and decision.meeting_id and not ballots:
+            moment = min(moment, decision.meeting.starts_at)
+        decided_on = _local(moment).date()
+        lines, disputes = [], []
         for v in votes:
             person = people.get(v.person_id)
             ballot = ballots.get(v.person_id)
             at = ballot.cast_at if ballot is not None else v.recorded_at
             how = _how(v, ballot, recorders)
+            # A vote typed in later was cast on the day of the meeting.
+            day = moment if v.how == "recorded" and ballot is None else at
+            if v.pk in disputed:
+                vote_word = VOTE_WORDS.get(v.choice, v.get_choice_display())
+                disputes.append(
+                    f"{_name_at(person, day)} disputed the vote recorded for them by phone "
+                    f"({vote_word}): {_settled(disputed[v.pk])}."
+                )
             lines.append(
                 VoteLine(
-                    name=_name_at(person, at),
-                    office=_office_on(person, _local(at).date()),
+                    name=_name_at(person, day),
+                    office=_office_on(person, _local(day).date()),
                     vote=VOTE_WORDS.get(v.choice, v.get_choice_display()),
                     how=how,
                     at=at if how else None,
@@ -236,13 +289,12 @@ def facts(result: BoardDecisionResult) -> Facts:
                 )
             )
         voted = {v.person_id for v in votes}
-        decided_on = _local(result.decided_at).date()
         for pk in decision.eligible:
             if pk not in voted:
                 person = people.get(pk)
                 lines.append(
                     VoteLine(
-                        name=_name_at(person, result.decided_at),
+                        name=_name_at(person, moment),
                         office=_office_on(person, decided_on),
                         vote="No vote" if decision.path == DecisionPath.MEETING else "Did not sign",
                         how="",
@@ -252,7 +304,7 @@ def facts(result: BoardDecisionResult) -> Facts:
             person = people.get(pk)
             lines.append(
                 VoteLine(
-                    name=_name_at(person, result.decided_at),
+                    name=_name_at(person, moment),
                     office=_office_on(person, decided_on),
                     vote="Did not vote",
                     how="Their own matter: not counted",
@@ -285,6 +337,16 @@ def facts(result: BoardDecisionResult) -> Facts:
         how_words = "Decided at the board meeting" + (f" of {_day_words(when)}" if when else "")
         if meeting is not None and meeting.kind == "executive":
             how_words += " (executive session)"
+    note = agenda.setup_note(decision)
+    if note:
+        how_words += f", {note}"
+    # Owner 2026-12-17: a vote to ask the owners is never shown as the
+    # matter "Adopted".
+    outcome = (
+        "Sent to an owner vote (the board did not decide the matter itself)"
+        if live_chair.is_owner_vote_question(decision)
+        else result.get_outcome_display()
+    )
     count = (
         f"{result.approvals} approved, {result.objections} objected, {result.abstentions} abstained"
     )
@@ -310,8 +372,8 @@ def facts(result: BoardDecisionResult) -> Facts:
         private=bool(item.private),
         path=decision.path,
         how_words=how_words,
-        outcome=result.get_outcome_display(),
-        decided_on=_local(result.decided_at).date(),
+        outcome=outcome,
+        decided_on=decided_on,
         motion=decision.text,
         rule_words=rule,
         # Without the settings page's reminder to the board ("... check with
@@ -321,6 +383,7 @@ def facts(result: BoardDecisionResult) -> Facts:
         votes=lines,
         documents=docs,
         superseded_by=superseded,
+        disputes=" ".join(disputes),
     )
 
 
@@ -362,6 +425,8 @@ def render(f: Facts, ref: str, *, made_at=None) -> bytes:
             pdf.plain("Rule: " + ". ".join(x for x in (f.rule_words, f.citation) if x) + "."),
         ),
     ]
+    if f.disputes:
+        p.append(("normal", pdf.plain(f.disputes)))
     if f.superseded_by:
         p.append(("small", pdf.plain(f"Replaced since by {f.superseded_by}.")))
     p += [("gap", ""), ("subheading", "The motion")]
@@ -430,6 +495,12 @@ def get_or_make(result: BoardDecisionResult, *, actor, request=None) -> BoardDec
         existing = record_for(result)
         if existing is not None:
             return existing
+        if _open_dispute(result.decision):
+            # As the minutes wait for it (live_meeting.refuse_minutes_with_disputes).
+            raise RecordError(
+                "A vote recorded by phone on this decision is disputed: settle it (My items) "
+                "before the vote record is made."
+            )
         f = facts(result)
         ref = _new_ref()
         while BoardDecisionRecord.objects.filter(ref=ref).exists():  # pragma: no cover
@@ -451,7 +522,7 @@ def get_or_make(result: BoardDecisionResult, *, actor, request=None) -> BoardDec
                 actor=SYSTEM,
                 request=request,
             )
-        except documents.DocumentError as exc:
+        except (documents.DocumentError, agenda.AgendaError) as exc:
             raise RecordError(str(exc)) from exc
         version = document.versions.order_by("-number").first()
         record = BoardDecisionRecord.objects.create(

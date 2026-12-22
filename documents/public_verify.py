@@ -94,6 +94,7 @@ def _vote_record(record, by: str, request) -> Answer:
         completed_on=f.decided_on,
         kind="record",
         outcome=f"{f.outcome}. {f.how_words}. Votes: {f.count}."
+        + (f" {f.disputes}" if f.disputes else "")
         + (f" Replaced since by {f.superseded_by}." if f.superseded_by else ""),
         votes=[(v.name, v.office, v.vote) for v in f.votes],
     )

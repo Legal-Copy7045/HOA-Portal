@@ -118,6 +118,7 @@ def test_objection_notes_never_print(client, board):
     text = pdf_text(_bytes(_download(client, board[0], item)))
     assert "Zebra" not in text
     assert "Objected" in text
+    assert "Answered in the portal (written consent)" in text
     objector = agenda._person(board[2]).display_name
     assert f"/s/ {objector}" not in text  # an objection is not a signature
 
@@ -254,7 +255,7 @@ def test_meeting_votes_say_how_they_were_recorded(client, board):
     text = pdf_text(_bytes(_download(client, board[1], item)))
     recorder = agenda._person(board[0]).display_name
     assert "Decided at the board meeting of" in text
-    assert f"Recorded by {recorder}" in text
+    assert f"Voted at the meeting; entered in the portal by {recorder}" in text
     assert "/s/" not in text  # meeting votes are votes, not signatures
     assert BoardVote.objects.unscoped("t").filter(decision__item=item, how="recorded").exists()
 
@@ -306,9 +307,120 @@ def test_a_guided_meeting_vote_shows_when_it_was_cast(client, board):
             decision=decision, outcome="adopted", approvals=2, absent=1, how="meeting"
         )
     own, phone, absent = vote_record.facts(result).votes
+    assert vote_record.facts(result).decided_on == timezone.localdate(result.decided_at)
     assert (own.at, own.how) == (cast, "Voted on their own device at the meeting")
     assert (phone.at, phone.how) == (cast, "By phone, recorded by the chair")
     assert (absent.vote, absent.at, absent.how) == ("Absent", None, "")
+
+
+def _phone_decision(board, *, text="Buy mulch."):
+    from governance.models import BoardDecision, LiveBallot
+
+    item = agenda.add_item(title="Buy mulch", needs_decision=True, actor=board[0])
+    person = agenda._person(board[1])
+    meeting = governance_meeting(board[0])
+    with system_access("t"):
+        decision = BoardDecision.objects.create(
+            item=item,
+            path="meeting",
+            text=text,
+            rule="meeting",
+            meeting=meeting,
+            eligible=[person.pk],
+            sent_by=board[0],
+        )
+        common = {"decision": decision, "person": person, "choice": "approve"}
+        common |= {"how": "recorded", "recorded_by": board[0]}
+        LiveBallot.objects.create(**common)
+        vote = BoardVote.objects.create(**common)
+        BoardDecisionResult.objects.create(
+            decision=decision, outcome="adopted", approvals=1, how="meeting"
+        )
+    return item, decision, vote
+
+
+def test_a_disputed_phone_vote_waits_and_is_then_stated(client, board):
+    from governance.models import PhoneVoteAnswer, PhoneVoteDisputeResolution
+
+    item, decision, vote = _phone_decision(board)
+    with system_access("t"):
+        answer = PhoneVoteAnswer.objects.create(
+            vote=vote,
+            meeting=decision.meeting,
+            person=vote.person,
+            confirmed=False,
+            note="Zebra",
+            answered_by=board[1],
+        )
+    assert _download(client, board[0], item).status_code == 302
+    assert not BoardDecisionRecord.objects.exists()
+    PhoneVoteDisputeResolution.objects.create(
+        answer=answer, outcome="minutes", note="Zebra", resolved_by=board[2]
+    )
+    data = _bytes(_download(client, board[0], item))
+    text = pdf_text(data)
+    assert "disputed the vote recorded for them by phone" in text and "Zebra" not in text
+    assert "disputed the vote" in pv.check_file(data).outcome
+
+
+def test_a_question_sent_to_owners_is_never_adopted(client, board):
+    from governance.live_chair import OWNER_VOTE_PREFIX
+
+    item, _decision, _vote = _phone_decision(board, text=OWNER_VOTE_PREFIX + "Buy mulch.")
+    data = _bytes(_download(client, board[0], item))
+    assert "Sent to an owner vote" in pdf_text(data) and "Adopted" not in pdf_text(data)
+    answer = pv.check_file(data)
+    assert "Sent to an owner vote" in answer.outcome and "Adopted" not in answer.outcome
+
+
+def test_votes_entered_days_later_keep_the_meetings_date_and_offices(client, board):
+    person = agenda._person(board[0])
+    meeting = governance_meeting(board[0])
+    item = agenda.add_item(
+        title="Repair the fence", meeting=meeting, needs_decision=True, actor=board[0]
+    )
+    day = timezone.localdate(meeting.starts_at)
+    with time_machine.travel(timezone.now() + datetime.timedelta(days=12), tick=False):
+        with system_access("t"):
+            OfficeHolding.objects.create(
+                person=person, office=Office.PRESIDENT, start_date=timezone.localdate()
+            )
+        eligible, _ = agenda.voters(item)
+        agenda.record_meeting_votes(item, votes={p.pk: "approve" for p in eligible}, actor=board[0])
+        result = BoardDecisionResult.objects.get(decision=agenda.latest_decision(item))
+        f = vote_record.facts(result)
+    assert f.decided_on == day
+    assert {v.office for v in f.votes} == {"Director"}
+
+
+def test_a_record_is_never_offered_as_minutes(client, board):
+    from governance import packets
+
+    item, _ = _consent(board)
+    _download(client, board[0], item)
+    record = BoardDecisionRecord.objects.get()
+    assert not packets.minutes_choices(board[0]).filter(pk=record.document_id).exists()
+
+
+def test_a_file_waiting_for_the_scanner_explains_itself(client, board, monkeypatch):
+    from documents import services as documents
+
+    item, _ = _consent(board)
+    monkeypatch.setattr(documents, "downloadable", lambda version: False)
+    response = _download(client, board[0], item)
+    assert response.status_code == 302
+    page = client.get(response["Location"]).content.decode()
+    assert "until it passes a malware scan" in page
+
+
+def test_a_folder_owners_can_read_is_refused_with_the_reason(client, board):
+    from core.policy import SYSTEM
+    from documents import services as documents
+
+    documents.create_folder(name=vote_record.FOLDER, visibility="owners", actor=SYSTEM)
+    item, _ = _consent(board)
+    assert _download(client, board[0], item).status_code == 302
+    assert not BoardDecisionRecord.objects.exists()
 
 
 def governance_meeting(by):

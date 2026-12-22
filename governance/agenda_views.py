@@ -371,7 +371,14 @@ def agenda_vote_record(request, pk):
         messages.error(request, str(exc))
         return redirect("agenda_item", pk=item.pk)
     if not documents.downloadable(record.version):
-        raise Http404
+        messages.error(
+            request,
+            "This file was disposed of under the records retention schedule. Its record is kept."
+            if documents.disposed(record.version)
+            else "The vote record can't be downloaded until it passes a malware scan. "
+            "Try again in a few minutes.",
+        )
+        return redirect("agenda_item", pk=item.pk)
     record_event(
         "agenda.vote_record_opened",
         actor=request.user,
