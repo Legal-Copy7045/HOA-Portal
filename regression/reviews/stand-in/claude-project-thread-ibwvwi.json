@@ -57,7 +57,7 @@
    "file": "core/credentials.py",
    "line": 2945,
    "outcome": "fixed",
-   "note": "f0f6a89"
+   "note": "334705a"
   },
   {
    "id": "SIR-503",
@@ -110,7 +110,8 @@
    "title": "With PAYMENTS_LIVE_ALLOWED=true in .env, changing a live key in use on Keys and connections (or installing this version) stops owners' payments, and the notices do not say so",
    "file": "payments/providers.py",
    "line": 173,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "334705a"
   },
   {
    "id": "SIR-009",
@@ -118,7 +119,8 @@
    "title": "Setting Allow live payments to 'Not allowed' in the portal does nothing when the live key and PAYMENTS_LIVE_ALLOWED=true are in .env, yet the page says live payments stay refused",
    "file": "payments/providers.py",
    "line": 169,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "334705a"
   },
   {
    "id": "SIR-508",
@@ -126,7 +128,8 @@
    "title": "Changing a working .env Stripe key on Keys and connections stops owners' live payments, and the test, the confirmation page and the board email all say it goes live",
    "file": "payments/providers.py",
    "line": 168,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "334705a"
   },
   {
    "id": "SIR-509",
@@ -134,7 +137,8 @@
    "title": "With PAYMENTS_LIVE_ALLOWED=false in .env, the held-key words send the sysadmin to a switch that does nothing, and the board is told payments can now be real money",
    "file": "core/keys_views.py",
    "line": 673,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "334705a"
   },
   {
    "id": "SIR-510",
@@ -142,7 +146,8 @@
    "title": "The Allow live payments page reports the opposite of what is in force when the server's .env sets it",
    "file": "core/credential_checks.py",
    "line": 1367,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "334705a"
   },
   {
    "id": "SIR-511",
@@ -150,7 +155,8 @@
    "title": "The board email about a waiting Stripe key change judges 'live payments are off' by the old key, not the new one",
    "file": "core/credentials.py",
    "line": 2926,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "334705a"
   },
   {
    "id": "SIR-512",
@@ -158,7 +164,8 @@
    "title": "A live Stripe key change left waiting when setup mode is reopened can still be completed by one person",
    "file": "core/setup_mode.py",
    "line": 599,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "334705a"
   },
   {
    "id": "SIR-513",
@@ -166,7 +173,8 @@
    "title": "check_stripe passes a held live key without checking or mentioning the Checkout Sessions right",
    "file": "core/management/commands/check_stripe.py",
    "line": 69,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "334705a"
   },
   {
    "id": "SIR-514",
@@ -174,7 +182,8 @@
    "title": "The .env.example value and two other texts contradict the new PAYMENTS_LIVE_ALLOWED rule",
    "file": ".env.example",
    "line": 217,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "334705a"
   },
   {
    "id": "SIR-515",
