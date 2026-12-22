@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-zrvmd5",
- "reviewed_commit": "2eb6207f7d313e278961e9c7f1b82fa0081442c5",
- "reviewed_at": "2026-12-22 19:14 UTC",
+ "reviewed_commit": "85cc66e3162220e69f77584d860c14789a2e6b35",
+ "reviewed_at": "2026-12-22 19:22 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -52,21 +52,27 @@
   },
   {
    "id": "SIR-502",
-   "severity": "medium",
+   "severity": "low",
    "title": "A GetAccount that keeps failing holds the portal on the backup without end, though SES could send",
    "file": "comms/email_backup.py",
-   "line": 144,
+   "line": 158,
    "outcome": "fixed",
-   "note": "Any answer from SES counts as an answer; a settled outage ends after 30 minutes and email tries SES again; tested"
+   "history": [
+    "fixed: Any answer from SES counts as an answer; a settled outage ends after 30 minutes and email tries SES again; tested"
+   ],
+   "note": "The probe extends the rest to one hour after the last failed email at most; tested"
   },
   {
    "id": "SIR-503",
    "severity": "medium",
    "title": "A failed invitation rolls back the 'SES is failing' state, so its retries never reach the backup",
    "file": "comms/email_backup.py",
-   "line": 231,
+   "line": 97,
    "outcome": "fixed",
-   "note": "The state is also kept in the process, so a rolled-back transaction does not lose it; tested"
+   "history": [
+    "fixed: The state is also kept in the process, so a rolled-back transaction does not lose it; tested"
+   ],
+   "note": "The newer of the shared and the process's own state counts; tested with an older state put back"
   },
   {
    "id": "SIR-504",
@@ -91,9 +97,12 @@
    "severity": "low",
    "title": "SMTP2Go's failure is recorded and shown as Amazon SES's",
    "file": "comms/email_backup.py",
-   "line": 282,
+   "line": 246,
    "outcome": "fixed",
-   "note": "The failure is recorded under the service that failed; tested"
+   "history": [
+    "fixed: The failure is recorded under the service that failed; tested"
+   ],
+   "note": "The kept code names the service that failed, and health and the Email card use its words; tested"
   },
   {
    "id": "SIR-507",
@@ -139,6 +148,70 @@
    "line": 221,
    "outcome": "fixed",
    "note": "The allowance is only counted when the backup is needed"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "The settings export leaves out the sender address when the backup's key change saved it",
+   "file": "core/credentials.py",
+   "line": 1715,
+   "outcome": "fixed",
+   "note": "The rule moved to removable_names, used only by Remove; export and the operator's command take everything; tested"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "A process's own copy of the SES failure outlives a Clear or a recovery in another process",
+   "file": "comms/email_backup.py",
+   "line": 99,
+   "outcome": "fixed",
+   "note": "The process's copy is dropped on commit; after a rollback it lasts 15 minutes at most"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "medium",
+   "title": "An exported configuration with keys no longer carries the sender address when the backup's change saved it",
+   "file": "core/credentials.py",
+   "line": 1714,
+   "outcome": "fixed",
+   "note": "The rule moved to removable_names, used only by Remove; export and the operator's command take everything; tested"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "medium",
+   "title": "clear_portal_keys can no longer remove a wrong sender saved through a service that is not sending",
+   "file": "core/credentials.py",
+   "line": 1714,
+   "outcome": "fixed",
+   "note": "The rule moved to removable_names, used only by Remove; export and the operator's command take everything; tested"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "A process keeps its own 'SES is failing' note after another process or Clear has ended it",
+   "file": "comms/email_backup.py",
+   "line": 99,
+   "outcome": "fixed",
+   "note": "The process's copy is dropped on commit; after a rollback it lasts 15 minutes at most"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "A removal that waits still takes the sender away if the other service was chosen meanwhile",
+   "file": "core/credentials.py",
+   "line": 1714,
+   "outcome": "catch-up",
+   "note": "Checking at replay could bring back a sender removed long ago",
+   "issue": "#485"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "info",
+   "title": "The manual promises nobody gets a notice twice, but a retry sends it again through the backup",
+   "file": "regression/catalogue/email_backup.yaml",
+   "line": 3,
+   "outcome": "fixed",
+   "note": "Catalogue reworded"
   }
  ]
 }

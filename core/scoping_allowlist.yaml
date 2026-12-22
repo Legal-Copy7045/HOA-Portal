@@ -329,6 +329,8 @@
   "mail_groups": {uses: 1, reason: "document send: postal address"}
   "mailed_since": {uses: 1, reason: "whether this document was already mailed (within a window), checked before a send so a reviewer or a repeat press cannot mail it twice; ids only"}
   "render_letter": {uses: 1, reason: "paper mail: a sent document"}
+"comms/email_backup.py":
+  "used": {uses: 1, reason: "The backup email service's allowance: sums of recipients only, no person or home"}
 "comms/inbox.py":
   "code_record": {uses: 1, reason: "inbox reply code lookup"}
   "current_state": {uses: 1, reason: "inbox state"}
