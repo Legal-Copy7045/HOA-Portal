@@ -15,7 +15,7 @@ is described in `docs/claude/development.md` (Release notes).
 
 The third set of fixes from the review of the whole code base: statement pay codes, refunds and returned payments, capital contributions at a sale, reports, owner sign-up and the help assistant.
 
-- Action needed: After installing, whoever maintains the association's Cloudflare settings runs `infra/cloudflare/apply.py` once more, so the pay-code pages get the same visitor check and request limit as sign-in (only needed before statement pay codes are switched on).
+- Action needed: After installing, and before switching on statement pay codes, apply the updated Cloudflare plan, so the pay-code pages get the same visitor check and request limit as sign-in.
 
 ### Changed
 
