@@ -46,7 +46,7 @@ every module those import, is unchanged. The result is checked as a restored
 template is and never stored, so every kept dump is a build from zero.
 
 The shared copy (D-CI-HALF, owner 2026-12-22): `HOA_TEST_TEMPLATE_SHARED`, a folder in
-the checkout that CI fills from and saves to GitHub's cache (ci.yml). Job "template"
+the checkout that CI fills from and saves to GitHub's cache (ci.yml). test-template.yml
 refreshes main's after every merge, so both of the PC's runners and GitHub's find a
 current one; a pull request's run also keeps its own there, for that pull request's
 next run only (GitHub keeps a pull request's cache from every other one). It is looked
@@ -60,6 +60,7 @@ import ast
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess  # nosec B404 - pg_dump and pg_restore of the throwaway test database
 import time
@@ -248,11 +249,20 @@ def _imported_project_files(files: list[Path]) -> set[Path]:
 
 
 def _packages() -> str:
+    """The installed version of every package the requirements pin. Not the others: a PC
+    runner's Python keeps packages an earlier pin installed, and no two runners would then
+    make the same template (review SIR-524)."""
     from importlib import metadata
 
-    return "\n".join(
-        sorted(f"{d.metadata['Name']}=={d.version}".lower() for d in metadata.distributions())
-    )
+    def plain(name: str) -> str:
+        return re.sub(r"[-_.]+", "-", name).lower()
+
+    pinned: set[str] = set()
+    for path in sorted((ROOT / "requirements").glob("*.txt")):
+        text = path.read_text(encoding="utf-8")
+        pinned |= {plain(n) for n in re.findall(r"^([A-Za-z0-9][\w.-]*)(?:\[.*?\])?==", text, re.M)}
+    found = {plain(d.metadata["Name"]): d.version for d in metadata.distributions()}
+    return "\n".join(f"{n}=={found[n]}" for n in sorted(found) if not pinned or n in pinned)
 
 
 def fingerprint(server_version: str) -> str:

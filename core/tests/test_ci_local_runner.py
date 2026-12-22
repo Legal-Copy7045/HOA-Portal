@@ -119,13 +119,12 @@ def test_the_test_job_runs_where_the_step_said_and_the_rest_stays_on_github():
     assert job["strategy"]["matrix"]["shard"] == shards
     assert job["strategy"]["fail-fast"] is False
     # Only the test job and the walk (0.110.0, owner 2026-12-15) may go to the PC, and the walk only
-    # where the tests go; summaries, image, pages and the gate stay on GitHub. And job template
-    # (owner 2026-12-22), after a merge to main only.
+    # where the tests go; summaries, image, pages and the gate stay on GitHub.
     assert outputs["walk_runner"] == "${{ steps.where.outputs.walk_runner }}"
     assert jobs["walk"]["runs-on"] == "${{ fromJSON(needs.changes.outputs.walk_runner) }}"
     assert "permissions" not in jobs["walk"]
     for name, other in jobs.items():
-        if name not in ("test-shard", "walk", "template") and "runs-on" in other:
+        if name not in ("test-shard", "walk") and "runs-on" in other:
             assert other["runs-on"] == "ubuntu-24.04", name
     # No job widens permissions for this (the release job alone writes).
     assert ci["permissions"] == {"contents": "read"}
@@ -178,47 +177,51 @@ def test_each_run_gets_a_docker_network_of_its_own():
     assert 'docker network create --subnet "$subnet" "$PG_NAME"' in script
     assert 'docker run -d --name "$PG_NAME" --network "$PG_NAME"' in script
     assert "ip -4 route" in script  # another engine's networks show only there
-    for workflow in ("ci.yml", "mutation.yml"):
+    for workflow in ("ci.yml", "mutation.yml", "test-template.yml"):
         text = (Path(".github/workflows") / workflow).read_text()
         removed = re.findall(
             r"docker (rm -f|network rm) (hoa-\S+-postgres-\$\{\{ github.run_id \}\})", text
         )
-        jobs = 2 if workflow == "ci.yml" else 1  # the suite and the template
-        assert [r[0] for r in removed] == ["rm -f", "network rm"] * jobs, workflow  # in this order
+        assert [r[0] for r in removed] == ["rm -f", "network rm"], workflow  # in this order
         assert len({r[1] for r in removed}) == 1, workflow
 
 
 def test_main_refreshes_the_test_template_after_each_merge():
-    """Owner 2026-12-22: one small job, never the suite, never holding a release back."""
-    jobs = _ci()["jobs"]
-    job, shard = jobs["template"], jobs["test-shard"]
-    assert job["if"].startswith("github.event_name == 'push' && ")
-    assert "'hoa-local'" in job["if"] and job["continue-on-error"] is True
-    assert "template" not in jobs["ci-result"]["needs"] + jobs["release"]["needs"]
+    """Owner 2026-12-22: one small job of its own workflow, never the suite, never holding a
+    release back (review SIR-515/520: in ci.yml it kept main's push run open)."""
+    text = Path(".github/workflows/test-template.yml").read_text()
+    workflow = yaml.safe_load(text)
+    assert workflow[True] == {"push": {"branches": ["main"]}, "workflow_dispatch": None}
+    assert workflow["concurrency"]["cancel-in-progress"] is True
+    assert workflow["permissions"] == {"contents": "read"}
+    (job,) = workflow["jobs"].values()
+    assert job["runs-on"] == ["self-hosted", "hoa-local"]
+    assert job["if"] == "vars.LOCAL_RUNNER != 'off'"
+    shard = _ci()["jobs"]["test-shard"]
     runs = [s["run"] for s in job["steps"] if "pytest" in s.get("run", "")]
     assert len(runs) == 1 and runs[0].count("::") == 1  # one test, which makes the template
     folder = "regression/out/test-template"
 
-    def named(steps, name):
-        return next(s for s in steps if s.get("name") == name)
+    def caches(steps):
+        found = [s for s in steps if s.get("with", {}).get("path") == folder]
+        assert all(s["continue-on-error"] is True for s in found)
+        return [(s["uses"].split("@")[0].rsplit("/", 1)[1], s["with"]) for s in found]
 
-    for steps, env in ((job["steps"], job["env"]), (shard["steps"], shard["env"])):
-        assert env["HOA_TEST_TEMPLATE_SHARED"] == folder
-        restore = named(steps, "Shared test template")
-        keep = named(steps, "Keep the shared test template")
-        for step in (restore, keep):
-            assert step["continue-on-error"] is True and step["with"]["path"] == folder
-        assert restore["with"]["restore-keys"] == "test-template-"
-        assert restore["with"]["key"] == keep["with"]["key"]
-        assert "steps.template.outputs.changed == 'true'" in keep["if"]
+    # Main keeps main's; a pull request reads main's, then its own, and keeps only its own.
+    main_reads, main_keeps = caches(job["steps"])
+    assert main_reads[1]["restore-keys"] == "test-template-main-"
+    assert main_keeps[0] == "save" and main_keeps[1]["key"].startswith("test-template-main-")
+    reads, own, keeps = caches(shard["steps"])
+    pull = "test-template-pr-${{ github.event.pull_request.number }}-"
+    assert reads[1]["restore-keys"] == "test-template-main-" and own[1]["restore-keys"] == pull
+    assert keeps[0] == "save" and keeps[1]["key"].startswith(pull)
     # The same database, roles and image, or the fingerprints would never match.
-    same = {k: v for k, v in job["env"].items() if k in shard["env"]}
-    assert all(shard["env"][k] == v for k, v in same.items()) and same.keys() == job["env"].keys()
-    image = "Throwaway database in memory"
-    assert (
-        named(job["steps"], image)["env"]["PG_IMAGE"]
-        == (named(shard["steps"], image)["env"]["PG_IMAGE"])
-    )
+    assert job["env"].items() <= shard["env"].items()
+    images = [
+        next(s for s in steps if s.get("name") == "Throwaway database in memory")["env"]["PG_IMAGE"]
+        for steps in (job["steps"], shard["steps"])
+    ]
+    assert images[0] == images[1]
 
 
 def test_the_owner_and_developer_docs_explain_the_runner():

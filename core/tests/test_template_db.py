@@ -358,6 +358,23 @@ def test_the_shared_copy_is_marked_new_only_when_it_changed(monkeypatch, tmp_pat
     assert not new.exists()
 
 
+def test_only_pinned_packages_make_the_template(monkeypatch, tmp_path):
+    """Review SIR-524: a package an earlier pin left on one PC runner is no difference."""
+    from importlib import metadata
+
+    (tmp_path / "requirements").mkdir()
+    (tmp_path / "requirements" / "base.txt").write_text("django==5.2.1 \\\n    --hash=sha256:0\n")
+    monkeypatch.setattr(template_db, "ROOT", tmp_path)
+
+    def installed(**packages):
+        found = [SimpleNamespace(metadata={"Name": n}, version=v) for n, v in packages.items()]
+        monkeypatch.setattr(metadata, "distributions", lambda: found)
+        return template_db._packages()
+
+    assert installed(Django="5.2.1", left_over="1") == installed(Django="5.2.1") == "django==5.2.1"
+    assert installed(Django="5.2.2") != installed(Django="5.2.1")
+
+
 class _Item:
     def __init__(self, mark=None, fixturenames=()):
         self._mark = mark

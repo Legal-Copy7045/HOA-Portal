@@ -253,16 +253,25 @@ jobs:
           # owner 2026-12-21); 55432 above is only the hand-run default.
           PG_NAME: hoa-ci-postgres-${{ github.run_id }}
         run: bash .github/scripts/test_database.sh
-      # The migrated test template (core/tests/template_db.py), 7 to 13 minutes to build: this pull
-      # request's own from its last run, else main's, refreshed after each merge by job "template"
-      # (owner 2026-12-22). A pull request's cache is never seen by another one or by main.
-      - name: Shared test template
+      # The migrated test template (core/tests/template_db.py), 7 to 13 minutes to build: main's,
+      # refreshed after each merge by test-template.yml (owner 2026-12-22), then this pull request's
+      # own from its last run beside it (other file names). GitHub shows a pull request's cache to
+      # no other pull request and never to main.
+      - name: Shared test template (main's)
         continue-on-error: true
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25  # v5.1.0
         with:
           path: regression/out/test-template
-          key: test-template-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: test-template-
+          key: test-template-main-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: test-template-main-
+      - name: Shared test template (this pull request's)
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25  # v5.1.0
+        with:
+          path: regression/out/test-template
+          key: test-template-pr-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: test-template-pr-${{ github.event.pull_request.number }}-
       - name: Missing migrations
         if: startsWith(matrix.shard, '0/')
         run: python manage.py makemigrations --check --dry-run --settings=core.settings.test
@@ -383,7 +392,7 @@ jobs:
       # One shard's is enough: every shard builds the same one.
       - name: Test template changed
         id: template
-        if: ${{ !cancelled() && startsWith(matrix.shard, '0/') }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && startsWith(matrix.shard, '0/') }}
         run: if rm regression/out/test-template/.new 2>/dev/null; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
       - name: Keep the shared test template
         if: ${{ !cancelled() && steps.template.outputs.changed == 'true' }}
@@ -391,7 +400,7 @@ jobs:
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25  # v5.1.0
         with:
           path: regression/out/test-template
-          key: test-template-${{ github.run_id }}-${{ github.run_attempt }}
+          key: test-template-pr-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
       # The persona suite (regression/scenarios, B083) runs inside the pytest
       # step above, as part of the whole suite; this turns its per-worker
       # results into the role x function coverage table (this shard's part
@@ -438,72 +447,6 @@ jobs:
             fi
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
-
-  # After a merge (owner 2026-12-22, "Yes, build it"): main's migrated test template, built once and
-  # kept in GitHub's cache for every later run on either of the PC's runners or GitHub's, so a pull
-  # request restores it (seconds) and applies only its own new migrations. No test suite runs: one
-  # test, which makes the template. Never part of ci-result or the release: a fault costs time only.
-  template:
-    name: test template
-    needs: changes
-    if: github.event_name == 'push' && contains(needs.changes.outputs.test_runner, 'hoa-local')
-    runs-on: ${{ fromJSON(needs.changes.outputs.test_runner) }}
-    timeout-minutes: 180
-    continue-on-error: true
-    env:
-      # CI-only throwaway credentials for a disposable database (as job test-shard).
-      PGHOST: localhost
-      PGPORT: "55432"
-      PGPASSWORD: ci-superuser
-      POSTGRES_USER: postgres
-      HOA_DB_NAME: hoa
-      HOA_OWNER_DB_USER: hoa_owner
-      HOA_OWNER_DB_PASSWORD: ci-owner
-      HOA_APP_DB_USER: hoa_app
-      HOA_APP_DB_PASSWORD: ci-app
-      DATABASE_URL: postgres://hoa_owner:ci-owner@localhost:55432/hoa
-      DB_APP_ROLE: hoa_app
-      DB_APP_PASSWORD_FOR_TESTS: ci-app
-      DJANGO_SECRET_KEY: ci-only-not-a-secret
-      HOA_TEST_TEMPLATE_SHARED: regression/out/test-template  # in the checkout: emptied by the next one
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with: {persist-credentials: false}
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with: {python-version: "3.13", cache: pip, cache-dependency-path: requirements/*.txt}
-      - run: pip install --require-hashes -r requirements/base.txt -r requirements/dev.txt
-      - name: Throwaway database in memory
-        env:
-          PG_IMAGE: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d  # the docker-compose.yml pin (review SEC-001, 0.47.0)
-          PG_NAME: hoa-ci-postgres-${{ github.run_id }}
-        run: bash .github/scripts/test_database.sh
-      # The migrated test template (core/tests/template_db.py), 7 to 13 minutes to build: main's last one,
-      # so nothing is built when no migration, model or package changed.
-      - name: Shared test template
-        continue-on-error: true
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25  # v5.1.0
-        with:
-          path: regression/out/test-template
-          key: test-template-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: test-template-
-      - name: Build the template
-        run: pytest -p no:cacheprovider -n 1 "core/tests/test_template_db.py::test_this_workers_copy_has_the_triggers_and_the_grants"
-      - name: Test template changed
-        id: template
-        if: ${{ !cancelled() }}
-        run: if rm regression/out/test-template/.new 2>/dev/null; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
-      - name: Keep the shared test template
-        if: ${{ !cancelled() && steps.template.outputs.changed == 'true' }}
-        continue-on-error: true
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25  # v5.1.0
-        with:
-          path: regression/out/test-template
-          key: test-template-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Remove the throwaway database
-        if: always()
-        run: |
-          docker rm -f hoa-ci-postgres-${{ github.run_id }} >/dev/null 2>&1 || true
-          docker network rm hoa-ci-postgres-${{ github.run_id }} >/dev/null 2>&1 || true
 
   # One "test" line for people reading the run, green only when every shard is
   # (ci-result is the required check; this one is kept for its familiar name).

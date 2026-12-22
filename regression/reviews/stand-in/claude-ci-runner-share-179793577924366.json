@@ -1,7 +1,7 @@
 {
  "branch": "claude/ci-runner-share-179793577924366",
- "reviewed_commit": "bf6a37de57f790eb58a8e9a7fb6bb59ab434bee0",
- "reviewed_at": "2026-12-22 10:36 UTC",
+ "reviewed_commit": "589d96e37cefa74293718bf0539628ea9e9fb41f",
+ "reviewed_at": "2026-12-22 13:05 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -10,8 +10,12 @@
    "severity": "low",
    "title": "A runner's stale local failure list outlives a newer green full run on the other runner and forces another full run",
    "file": "regression/tools/release_rerun.py",
-   "line": 339,
-   "outcome": "fixed"
+   "line": 352,
+   "outcome": "not-real",
+   "history": [
+    "fixed:"
+   ],
+   "note": "Kept on purpose: when the other runner's last save failed, this list may hold a failure nobody else knows. It costs a longer rerun, never a missed test."
   },
   {
    "id": "SIR-509",
@@ -61,6 +65,62 @@
    "title": "An error in the share step turns a green suite red",
    "file": "regression/tools/release_rerun.py",
    "line": 468,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "medium",
+   "title": "Job template keeps the push run open while it waits for the PC, so the next merge's release waits behind it and a third merge cancels it",
+   "file": ".github/workflows/ci.yml",
+   "line": 446,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "A pull request's shared template copy drops main's base after three changed pushes and hides main's newer one, so the template is built from zero again",
+   "file": "core/tests/template_db.py",
+   "line": 692,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "medium",
+   "title": "Job template keeps main's push run open, so the next merge's release waits behind the PC and a third merge cancels it",
+   "file": ".github/workflows/ci.yml",
+   "line": 446,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "A pull request's own cache hides main's newer template from its first save on",
+   "file": ".github/workflows/ci.yml",
+   "line": 265,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "The shared folder's prune drops main's template, the only one that can be built on, after three pull request pushes",
+   "file": "core/tests/template_db.py",
+   "line": 692,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "low",
+   "title": "ci.yml's header and development.md still say a push to main runs only the private-terms check and the release",
+   "file": "docs/claude/development.md",
+   "line": 35,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "info",
+   "title": "Leftover or different packages on a runner make the shared template never match there",
+   "file": "core/tests/template_db.py",
+   "line": 250,
    "outcome": "fixed"
   }
  ]
