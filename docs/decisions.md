@@ -4194,3 +4194,19 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 **Private decisions**: the record is marked board only, the auditor never reads it, and the public page answers "no match", as for any unknown file. Signed in, only those who read executive sessions get a match.
 
 **Trade-offs**: anyone holding a public decision's file or code sees on Verify how each member voted, which the file already says. A phone vote disputed after the file was made is not in the file: the public page says only that a vote was questioned since and to ask the board, with no name; the agenda item warns the board beside the download button; signed-in Verify gives the detail. A code only shows what the portal recorded; only the file check proves an unchanged copy. Decisions that were not adopted have no record, nor do resolutions typed in by hand or adopted through the retired consent page, because the portal holds no agenda votes for them.
+
+## D-MOTION-DRAFT. The AI drafts an agenda item's motion or resolution (owner, 2026-12-22)
+
+**Owner's request** (Steve, 2026-12-22): "let's have a feature that allows for gemini to craft the draft of a motion/resolution so that it is professional in nature for each one."
+
+**How**: two buttons under every motion box of an agenda item (Add an item, on the Board agenda and on a meeting, Edit the draft, Send for board approval): **Draft a motion** (one sentence) and **Draft a full resolution** ("Whereas" reasons, then what is resolved). They write from the item's title, description and the box. The draft fills the box, with Undo; a person edits it and sends it as before. The live page keeps the quicker **Word it as a motion** (D-MEETING-FIXES-1220), which these replace on the agenda item.
+
+**Choices made** (the recommended ones, taken without waiting, owner 2026-12-19):
+
+- **The AI adds nothing.** It returns clauses, and the portal writes the formal wording around them and checks each one. A "Whereas" with a number, an Act, a code, or a Bylaws or Declaration reference the board did not give is dropped; in the resolution itself it becomes a blank. A made-up legal citation in an adopted resolution is worse than a missing one.
+- **Blanks stop the motion.** "[fill in: ...]" can't be sent for written consent, put on a meeting or voted on.
+- **Private items send only the box**, never the title or description, and the page says so.
+- **The manager may draft too** (`agenda.prepare`), as they already write these items' motions; only the board sends and decides.
+- Recording what was already adopted (Record a resolution, Motion as voted) has no draft button: those are records of words the board has voted on.
+
+**Trade-offs**: names on the register come back as blanks to fill in by hand, and a name that is not on the register (a contractor) does go to the AI, as with Word it as a motion. The check can't tell whether a reason in plain words is true, so the page asks the person to read each one. Usage counts under "Motion wording" and the monthly AI limit.

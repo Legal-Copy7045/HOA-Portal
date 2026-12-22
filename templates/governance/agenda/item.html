@@ -44,7 +44,7 @@
         {% if can_send and sendable and not blocked %}
           <form method="post" class="stack" id="send" data-testid="send-for-approval">{% csrf_token %}<input type="hidden" name="action" value="send">
             <h4>Send for board approval</h4>
-            <label for="motion">Resolution text</label><textarea id="motion" name="motion_text" rows="5">{{ form.motion_text.value|default:"" }}</textarea>{% include "governance/_word_motion.html" with target="motion" %}
+            <label for="motion">Resolution text</label><textarea id="motion" name="motion_text" rows="5">{{ form.motion_text.value|default:"" }}</textarea>{% include "governance/_draft_motion.html" with target="motion" %}
             <fieldset><legend class="field-label">How the board decides</legend>
               {% if consent_offered %}<label class="choice"><input type="radio" name="path" value="consent" checked> Decide by written consent (no meeting): open {{ consent_days }} days ({% if consent_rule.0 == "majority" %}a majority of the serving board members{% else %}unanimous{% endif %})</label>{% endif %}
               <label class="choice"><input type="radio" name="path" value="meeting"{% if not consent_offered %} checked{% endif %}> Put it on {% if next_meeting %}the next meeting's agenda ({{ next_meeting.starts_at|date:"M j" }}){% else %}a meeting's agenda{% endif %}</label>
@@ -82,7 +82,7 @@
     <div class="split-after">
       {% if can_prepare and editable %}<details class="panel" id="edit"><summary>{% icon "pencil" %} Edit the draft</summary><div class="panel-body">
         <form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="edit">
-          {{ form.as_div }}
+          {% include "governance/_item_fields.html" %}
           {% if documents_choices %}<div class="field"><label for="edit-docs">Add documents from the library</label><select id="edit-docs" name="documents" multiple size="5" data-picker-noun="document" data-placeholder="Type part of a title">{% for d in documents_choices %}<option value="{{ d.pk }}" data-hint="{% firstof d.folder.name d.get_category_display %} · added {{ d.created_at|date:'M j, Y' }}">{{ d.title }}</option>{% endfor %}</select></div>{% endif %}
           {% if item.private_locked %}<p class="help">This item is about a named owner or home: it stays private.</p>{% endif %}
           <div class="form-actions"><button type="submit">Save</button></div></form></div></details>{% endif %}
@@ -91,4 +91,4 @@
     </div>
   </div>
 {% endblock %}
-{% block extra_body %}<script src="{% static 'js/word-motion.js' %}"></script>{% endblock %}
+{% block extra_body %}<script src="{% static 'js/draft-motion.js' %}"></script>{% endblock %}

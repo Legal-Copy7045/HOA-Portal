@@ -1,0 +1,1 @@
+{# The agenda item form's fields, as {{ form.as_div }} lays them out, with the draft buttons under the motion box (D-MOTION-DRAFT). Expects: form; item when it is saved. #}{{ form.non_field_errors }}{% for field in form %}{{ field.as_field_group }}{% if field.name == "motion_text" %}{% include "governance/_draft_motion.html" with target=field.auto_id %}{% endif %}{% endfor %}

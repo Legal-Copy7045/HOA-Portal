@@ -1019,7 +1019,9 @@ def _doc_hashes(item) -> list[dict]:
 def draft_motion(item) -> str:
     if item.motion_text.strip():
         return item.motion_text
-    return f"Resolved, that the board approves: {item.title}."
+    from governance.motion_draft import default_text
+
+    return default_text(item.title)
 
 
 def next_board_meeting(item=None):
@@ -1045,6 +1047,7 @@ def send(item, *, path: str, motion_text: str = "", meeting=None, actor, request
     if not text:
         raise AgendaError("Write the resolution the board is asked to approve.")
     refuse_owner_vote_words(text)
+    refuse_blanks(text)
     # 0.48.0: a source may refuse to be sent (a budget that does not
     # balance), and the figures sent are captured so that exactly those are
     # adopted (BUG-003).
@@ -1316,6 +1319,7 @@ def _check_for_meeting(item, meeting, actor, request) -> None:
     try:
         refuse_public_on_executive(item.private, meeting)
         refuse_closed_meeting(item.kind, meeting)
+        refuse_blanks(draft_motion(item))
     except AgendaError as exc:
         raise AgendaError(f"\u201c{item.title}\u201d: {exc}") from exc
     source = agenda_sources.source_for(item)
@@ -1830,6 +1834,17 @@ def refuse_owner_vote_words(text: str) -> None:
         )
 
 
+# A blank a drafted motion leaves for the board to complete (D-MOTION-DRAFT).
+UNFINISHED = re.compile(r"\[(?:fill in\b[^\]]*|removed)\]", re.I)
+
+
+def refuse_blanks(text: str) -> None:
+    """A motion with a blank still in it is never sent for approval or voted on."""
+    blank = UNFINISHED.search(text or "")
+    if blank:
+        raise AgendaError(f"Fill in the blanks in the motion first: {blank.group(0)[:120]}")
+
+
 def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, request=None):
     """A board member records each serving member's vote on an item at its
     meeting (approve, object, abstain or absent). Own-matter members abstain
@@ -1861,6 +1876,7 @@ def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, req
             raise AgendaError(reason)
     text = (motion_text or draft_motion(item)).strip()[:5000]
     refuse_owner_vote_words(text)
+    refuse_blanks(text)
     eligible, excluded = voters(item)
     choices = {}
     for person in eligible:

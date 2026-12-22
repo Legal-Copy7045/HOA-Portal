@@ -14,7 +14,7 @@ import datetime
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import Http404, HttpResponseBadRequest
+from django.http import Http404, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -401,6 +401,36 @@ def agenda_vote_record(request, pk):
     response["X-Content-Type-Options"] = "nosniff"
     response["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
     return response
+
+
+@login_required
+@require_POST
+def agenda_draft_motion(request):
+    """ "Draft a motion" and "Draft a full resolution" (D-MOTION-DRAFT): the item's words
+    back as a draft for the motion box. JSON only; nothing is saved."""
+    from governance import motion_draft
+
+    policy.require(request.user, "agenda.prepare", request=request)
+    post = request.POST
+    item = None
+    if post.get("item"):
+        item = _item_or_404(request.user, (_ids([post["item"]]) or [0])[0])
+    # A form without the item's title (Send for approval) drafts from the saved item.
+    saved = item is not None and "title" not in post
+    try:
+        result = motion_draft.draft(
+            post.get("style", ""),
+            title=item.title if saved else post.get("title", ""),
+            description=item.description if saved else post.get("description", ""),
+            notes=post.get("notes", ""),
+            private=bool(post.get("private")),
+            item=item,
+            actor=request.user,
+            request=request,
+        )
+    except motion_draft.MotionWordsError as exc:
+        return JsonResponse({"ok": False, "error": str(exc)}, status=400)
+    return JsonResponse({"ok": True, **result})
 
 
 @login_required

@@ -28,3 +28,15 @@ def motion_ai_on(context) -> bool:
     request = context.get("request")
     user = getattr(request, "user", None) if request is not None else context.get("user")
     return bool(user and policy.can(user, "agenda.send") and motion_words.available())
+
+
+@register.simple_tag(takes_context=True)
+def motion_draft_on(context) -> bool:
+    """The "Draft a motion" and "Draft a full resolution" buttons show (D-MOTION-DRAFT): for
+    who prepares agenda items, while the AI can be used. Presentation only."""
+    from core import policy
+    from governance import motion_draft
+
+    request = context.get("request")
+    user = getattr(request, "user", None) if request is not None else context.get("user")
+    return bool(user and policy.can(user, "agenda.prepare") and motion_draft.available())

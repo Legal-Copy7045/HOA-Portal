@@ -1023,6 +1023,14 @@ _SPECS = [
         "to_meeting_id",
         "standard",
     ),
+    # D-MOTION-DRAFT: a motion or resolution drafted by the AI (lengths only, never the text).
+    _spec(
+        "agenda.motion_drafted",
+        "Motion or resolution drafted by the AI",
+        "style",
+        "source_chars",
+        "motion_chars",
+    ),
     _spec("agenda.item_withdrawn", "Board agenda item withdrawn", "item_id"),
     _spec(
         "agenda.sent",

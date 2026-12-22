@@ -1,0 +1,338 @@
+"""Draft a motion or a full resolution (D-MOTION-DRAFT, owner 2026-12-22): what is sent to the
+AI, what the AI may not add, the blanks that stop a motion going out, and who may ask."""
+
+from __future__ import annotations
+
+import subprocess  # nosec B404 - runs node on the repository's own test script
+from unittest import mock
+
+import pytest
+from django.urls import reverse
+
+from audit.models import AuditEvent
+from core import ai
+from governance import agenda, live_meeting, motion_draft
+from governance.models import AgendaItem, BoardDecision, DecisionPath
+from governance.tests.test_live_meeting_090 import _client, _item, _meeting, _post, _running
+from governance.tests.test_live_meeting_090 import w as live_w  # noqa: F401 (fixture)
+from governance.tests.test_live_poll_js import HERE, LIMIT, NODE, ROOT, _node_has_playwright
+
+pytestmark = pytest.mark.django_db
+URL = "agenda_draft_motion"
+
+
+def _ai(whereas=(), resolved=("the Board of Directors approves the work",)):
+    return mock.patch(
+        "core.ai.draft_resolution",
+        return_value={"whereas": list(whereas), "resolved": list(resolved)},
+    )
+
+
+@pytest.fixture
+def usable():
+    with mock.patch("core.ai_usage.usable", return_value=True):
+        yield
+
+
+def _draft(live_w, **kw):  # noqa: F811
+    kw.setdefault("title", "Snow removal")
+    return motion_draft.draft(kw.pop("style", "resolution"), actor=live_w["board"][0], **kw)
+
+
+# --- What it writes ------------------------------------------------------------------------------
+
+
+def test_a_full_resolution_is_laid_out_by_the_portal(live_w, usable):  # noqa: F811
+    with _ai(
+        ["WHEREAS, the entrance sign was damaged in a storm;", "The repair can't wait."],
+        [
+            "Be it resolved, that the Board of Directors approves the repair for KEPT1.",
+            "RESOLVED that the President is authorized to sign the contract; and",
+        ],
+    ):
+        out = _draft(
+            live_w,
+            title="Repair the entrance sign",
+            description="Storm damage. The repair can't wait. The President signs. Up to $2,400.",
+        )
+    assert out["motion"] == (
+        "WHEREAS, the entrance sign was damaged in a storm; and\n\n"
+        "WHEREAS, the repair can't wait;\n\n"
+        "NOW, THEREFORE, BE IT RESOLVED, that the Board of Directors approves the repair for "
+        "$2,400; and\n\n"
+        "BE IT FURTHER RESOLVED, that the President is authorized to sign the contract."
+    )
+    assert out["blanks"] == 0 and out["left_out"] == []
+
+
+def test_a_motion_is_one_sentence_without_reasons(live_w, usable):  # noqa: F811
+    with _ai(["the sign is broken"], ["the Board of Directors approves the repair"]) as sent:
+        out = _draft(live_w, style="motion", title="Sign", description="By March 3, 2027")
+    assert out["motion"] == "Resolved, that the Board of Directors approves the repair."
+    assert out["left_out"] == ["March 3, 2027"]  # said, so a limit never goes missing quietly
+    assert sent.call_args.kwargs == {"full": False}
+
+
+def test_a_resolution_with_no_reasons_has_no_therefore(live_w, usable):  # noqa: F811
+    with _ai():
+        text = _draft(live_w)["motion"]
+    assert text == "BE IT RESOLVED, that the Board of Directors approves the work."
+
+
+# --- What the AI may not add ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "invented",
+    [
+        "three bids were received",
+        "the work must be finished within 90 days",
+        "Section 5312 requires it",
+        "the Pennsylvania Uniform Planned Community Act requires it",
+        "the Bylaws require it",
+        "state law requires it",
+        "the last repair cost KEPT9",
+    ],
+)
+def test_a_reason_with_an_invented_number_or_law_is_dropped(live_w, usable, invented):  # noqa: F811
+    with _ai(["snow blocks the road", invented]):
+        text = _draft(live_w, description="Snow blocks the road.")["motion"]
+    assert text.count("WHEREAS") == 1 and "snow blocks the road" in text
+
+
+def test_an_invented_detail_in_the_decision_becomes_a_blank(live_w, usable):  # noqa: F811
+    with _ai(
+        resolved=[
+            "the Board of Directors, under the Nonprofit Corporation Act and Section 4.2, hires "
+            "[fill in: name of the contractor] for thirty-six months at KEPT4"
+        ]
+    ):
+        out = _draft(live_w)
+    assert out["motion"].endswith(
+        "under the [fill in: authority] and Section [fill in: number], hires [fill in: name of "
+        "the contractor] for [fill in: number] months at [fill in: amount or date]."
+    )
+    assert out["blanks"] == 5
+
+
+def test_what_the_board_gave_is_kept(live_w, usable):  # noqa: F811
+    clause = (
+        "the Board of Directors, under Section 4.2 of the Bylaws and the Planned Community Act, "
+        "approves a 36 month contract with twelve visits"
+    )
+    with _ai(resolved=[clause]):
+        out = _draft(
+            live_w,
+            description="Bylaws Section 4.2, Planned Community Act. thirty-six months, 12 visits",
+        )
+    assert clause in out["motion"] and out["blanks"] == 0
+
+
+# --- What is sent --------------------------------------------------------------------------------
+
+
+def test_names_and_amounts_are_held_back(live_w, usable):  # noqa: F811
+    from community.models import Person
+    from core.scoping import system_access
+
+    with system_access("test"):
+        Person.objects.filter(user=live_w["board"][1]).update(display_name="Quill Bramblewood")
+    with _ai(resolved=["the Board of Directors pays [removed] KEPT1"]) as sent:
+        out = _draft(
+            live_w, description="Pay Quill Bramblewood $310.55, quill@example.com, 555-123-4567"
+        )
+    given = sent.call_args.args[0]
+    for private in ("Bramblewood", "310.55", "example.com", "4567"):
+        assert private not in given
+    assert "[fill in: name or detail left out] $310.55" in out["motion"] and out["blanks"] == 1
+
+
+def test_a_private_item_sends_only_the_box(live_w, usable):  # noqa: F811
+    b = live_w["board"][0]
+    item = agenda.add_item(
+        title="Suit over the culvert",
+        description="Counsel says settle",
+        private=True,
+        private_topic="collections",
+        needs_decision=True,
+        actor=b,
+    )
+    c = _client(b)
+    with _ai() as sent:
+        # The box still holds the portal's own words, which carry the title: nothing typed yet.
+        r = c.post(
+            reverse(URL),
+            {"style": "motion", "item": item.pk, "notes": agenda.draft_motion(item)},
+        )
+        assert r.status_code == 400 and "private" in r.json()["error"]
+        sent.assert_not_called()
+        # Unticking Private in the form does not lift it: the saved item is private.
+        r = c.post(
+            reverse(URL),
+            {
+                "style": "motion",
+                "item": item.pk,
+                "title": item.title,
+                "description": item.description,
+                "notes": "accept the offer",
+            },
+        )
+        assert r.status_code == 200
+        assert sent.call_args.args[0] == "NOTES: accept the offer"
+        # A new item ticked private, not saved yet.
+        r = c.post(
+            reverse(URL),
+            {"style": "motion", "title": "Culvert", "notes": "accept it", "private": "on"},
+        )
+        assert "Culvert" not in sent.call_args.args[0]
+
+
+def test_the_saved_item_is_used_when_the_form_has_no_title(live_w, usable):  # noqa: F811
+    b = live_w["board"][0]
+    item = agenda.add_item(title="Snow removal", description="Plow the loop", actor=b)
+    with _ai() as sent:
+        r = _client(b).post(
+            reverse(URL),
+            {"style": "resolution", "item": item.pk, "notes": agenda.draft_motion(item)},
+        )
+    assert r.status_code == 200
+    assert sent.call_args.args[0] == "TITLE: Snow removal DESCRIPTION: Plow the loop"
+    item.refresh_from_db()
+    assert item.motion_text == ""  # nothing is saved
+    event = AuditEvent.objects.get(action="agenda.motion_drafted")
+    assert set(event.metadata) == {"style", "source_chars", "motion_chars"}
+
+
+# --- Who, and when it can't ----------------------------------------------------------------------
+
+
+def test_only_who_prepares_agenda_items_may_ask(live_w, usable):  # noqa: F811
+    item = agenda.add_item(title="Snow removal", actor=live_w["board"][0])
+    data = {"style": "motion", "title": "Snow removal"}
+    with _ai() as sent:
+        assert _client(live_w["owner"]).post(reverse(URL), data).status_code == 403
+        assert (
+            _client(live_w["owner"]).post(reverse(URL), {**data, "item": item.pk}).status_code
+            == 403
+        )
+        sent.assert_not_called()
+        assert _client(live_w["manager"]).post(reverse(URL), data).status_code == 200
+        c = _client(live_w["board"][0])
+        assert c.post(reverse(URL), {**data, "item": "999999"}).status_code == 404
+        assert c.get(reverse(URL)).status_code == 405
+
+
+def test_nobody_drafts_on_their_own_matter(live_w, usable):  # noqa: F811
+    b = live_w["board"][0]
+    item = agenda.add_item(title="Fence", actor=live_w["board"][1])
+    with (
+        _ai() as sent,
+        mock.patch("governance.agenda._refuse_own", side_effect=agenda.AgendaError("Your own.")),
+    ):
+        r = _client(b).post(reverse(URL), {"style": "motion", "item": item.pk})
+    assert r.status_code == 400 and r.json()["error"] == "Your own."
+    sent.assert_not_called()
+
+
+def test_refusals_say_why(live_w):  # noqa: F811
+    c = _client(live_w["board"][0])
+
+    def error(**data):
+        r = c.post(reverse(URL), data)
+        assert r.status_code == 400
+        return r.json()["error"]
+
+    with mock.patch("core.ai_usage.usable", return_value=False):
+        assert "isn't available" in error(style="motion", title="x")
+    with mock.patch("core.ai_usage.usable", return_value=True):
+        assert "Give the item a title" in error(style="motion")
+        assert "Choose a motion" in error(style="poem", title="x")
+        assert "5000" in error(style="motion", title="x", description="y" * 5001)
+        with mock.patch("core.ai.draft_resolution", side_effect=ai.AIError("Busy.")):
+            assert error(style="motion", title="x") == "Busy."
+    assert not AuditEvent.objects.filter(action="agenda.motion_drafted").exists()
+
+
+def test_the_ai_reply_is_checked_for_its_shape():
+    with mock.patch("core.ai._generate_json") as call:
+        for bad in (None, [], {"resolved": ["x"]}, {"whereas": [], "resolved": [1]}):
+            call.return_value = bad
+            with pytest.raises(ai.AIError):
+                ai.draft_resolution("x", full=True)
+        call.return_value = {"whereas": [], "resolved": [" "]}
+        with pytest.raises(ai.AIError):
+            ai.draft_resolution("x", full=True)
+        call.return_value = {"whereas": ["a"] * 9, "resolved": ["b"] * 9}
+        full = ai.draft_resolution("x", full=True)
+        assert len(full["whereas"]) == len(full["resolved"]) == ai.DRAFT_MAX_CLAUSES
+        assert ai.draft_resolution("x", full=False) == {"whereas": [], "resolved": ["b"]}
+
+
+# --- A blank never goes out ----------------------------------------------------------------------
+
+BLANK = "Resolved, that the Board of Directors hires [fill in: name of the contractor]."
+
+
+def test_a_motion_with_a_blank_is_not_sent(live_w):  # noqa: F811
+    b = live_w["board"][0]
+    m = _meeting(b, ago=-60 * 24)
+    item = agenda.add_item(title="Plowing", needs_decision=True, motion_text=BLANK, actor=b)
+    for path in (DecisionPath.CONSENT, DecisionPath.MEETING):
+        with pytest.raises(agenda.AgendaError, match="name of the contractor"):
+            agenda.send(item, path=path, motion_text=BLANK, meeting=m, actor=b)
+    with pytest.raises(agenda.AgendaError, match=r"Plowing.*blanks"):
+        agenda.send_many_to_meeting([item.pk], m, actor=b)
+    item.refresh_from_db()
+    assert item.state == "proposed" and not BoardDecision.objects.filter(item=item).exists()
+    agenda.send(item, path=DecisionPath.CONSENT, motion_text="Resolved, that it is so.", actor=b)
+    assert BoardDecision.objects.filter(item=item).exists()
+
+
+def test_votes_are_not_opened_or_recorded_on_a_blank(live_w):  # noqa: F811
+    m, clients = _running(live_w)
+    b = live_w["board"][0]
+    item = _item(m, b)
+    AgendaItem.objects.unscoped("test").filter(pk=item.pk).update(motion_text=BLANK)
+    item.refresh_from_db()
+    with pytest.raises(agenda.AgendaError, match="blanks"):
+        agenda.record_meeting_votes(item, votes={}, actor=b)
+    _post(clients[0], m, "item", item=item.pk)
+    with pytest.raises(live_meeting.LiveMeetingError, match="blanks"):
+        live_meeting.open_vote(m, actor=b)
+    assert not BoardDecision.objects.filter(item=item).exists()
+
+
+# --- The buttons ---------------------------------------------------------------------------------
+
+
+def test_the_buttons_are_beside_every_motion_box_while_the_ai_is_on(live_w):  # noqa: F811
+    b = live_w["board"][0]
+    m = _meeting(b, ago=-60 * 24)
+    item = agenda.add_item(title="Snow removal", actor=b)
+    pages = (
+        (reverse("board_agenda"), ["id_motion_text"]),
+        (reverse("agenda_item", args=[item.pk]), ["motion", "id_motion_text"]),
+        (reverse("meeting_detail", args=[m.pk]) + "?step=agenda", ["id_motion_text"]),
+    )
+    for on in (True, False):
+        with mock.patch("core.ai_usage.usable", return_value=on):
+            for url, boxes in pages:
+                html = _client(b).get(url).content.decode()
+                for box in boxes:
+                    assert f'id="{box}"' in html
+                    assert (f'data-testid="draft-motion-{box}"' in html) is on, (url, box)
+                assert "js/draft-motion" in html
+    assert AgendaItem.objects.unscoped("test").filter(pk=item.pk).exists()
+
+
+@pytest.mark.skipif(not _node_has_playwright(), reason="Playwright is not installed for node")
+def test_the_draft_fills_the_box_and_undo_puts_it_back_in_a_real_browser():
+    run = subprocess.run(  # noqa: S603  # nosec B603
+        [NODE, str(HERE / "draft_motion.js")],
+        capture_output=True,
+        text=True,
+        timeout=LIMIT,
+        check=False,
+        cwd=ROOT,
+    )
+    assert run.returncode == 0 and "OK" in run.stdout, run.stdout + run.stderr
