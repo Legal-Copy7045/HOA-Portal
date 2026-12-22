@@ -96,7 +96,7 @@ def save_vendor(*, vendor=None, actor, request=None, **fields) -> Vendor:
     )
     record_event(
         "vendor.saved",
-        actor=actor,
+        actor=None if actor is SYSTEM else actor,
         request=request,
         target=vendor,
         metadata={"payee_changed": changed},
@@ -325,8 +325,15 @@ def _fix_required_approvals(obj, actor) -> None:
     """On submit: fix the approvals the invoice needs. An invoice under an
     active contract, within its cap and the first for its period, needs none:
     the board approved it in advance (recorded, and audited as such)."""
+    from operations import bills
+
     period = _contract_period(obj)
-    if period:
+    if period and bills.from_bill(obj):
+        # D-BILL-READ: an uploaded bill always goes to the board. It still
+        # takes the contract's period, so a second one is not pre-approved.
+        Invoice.objects.filter(pk=obj.pk).update(contract_period=period)
+        obj.contract_period = period
+    elif period:
         Invoice.objects.filter(pk=obj.pk).update(required_approvals=0, contract_period=period)
         obj.required_approvals, obj.contract_period = 0, period
         INVOICE.apply(
@@ -343,13 +350,10 @@ def _fix_required_approvals(obj, actor) -> None:
 
 
 def _contract_period(invoice) -> str:
-    """The contract period this invoice is pre-approved for, or "" if it is not."""
+    """The contract period this invoice falls in, inside every limit of the
+    contract and the first of its period (what pre-approval needs), or ""."""
     if not invoice.contract_id:
         return ""
-    from operations import bills
-
-    if bills.flagged(invoice):
-        return ""  # D-BILL-READ: a warning was confirmed on its bill: the board looks at it
     contract = Contract.objects.get(pk=invoice.contract_id)
     from operations.vendor_onboarding import is_active as vendor_is_active
 
@@ -616,7 +620,10 @@ def create_invoice(
     covers_months: int | None = None,
     actor,
     request=None,
+    sender=None,
 ) -> Invoice:
+    """``sender``: whose step caused the bill, kept as the person who entered
+    it (so they never approve it) when the portal itself (SYSTEM) records it."""
     require(actor, "invoice.enter")
     if amount_cents <= 0 or not number.strip():
         raise OperationsError("An invoice needs a number and a positive amount.")
@@ -638,13 +645,13 @@ def create_invoice(
                 fund=fund,
                 covers_from=covers_from,
                 covers_months=covers_months,
-                entered_by=actor,
+                entered_by=sender or actor,
             )
     except IntegrityError as exc:
         raise OperationsError("This vendor already has an invoice with that number.") from exc
     record_event(
         "invoice.entered",
-        actor=actor,
+        actor=None if actor is SYSTEM else actor,
         request=request,
         target=invoice,
         metadata={"amount_cents": amount_cents},

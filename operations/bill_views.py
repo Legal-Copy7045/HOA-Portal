@@ -92,6 +92,7 @@ def bill_check(request, pk):
     if initial.get("amount_cents"):
         initial["amount_cents"] = f"{initial['amount_cents'] / 100:.2f}"
     form = InvoiceForm(request.POST or None, initial=initial)
+    form.fields["contract"].help_text = "An uploaded bill still goes to the board."
     _mark(form, got)
     values = _values(form, got)
     found = bills.warnings(reading, user=request.user, **values) if values else []
@@ -117,15 +118,14 @@ def bill_check(request, pk):
             return redirect("invoice_detail", pk=invoice.pk)
     bill = bills.bill_of(reading)
     att = bills.attachment(reading)
-    vendor = (values or {}).get("vendor")
     return render(
         request,
         "operations/invoice_bill.html",
         {
             "reading": reading,
             "bill": bill,
-            "file": att,
-            "is_photo": att is not None and att.content_type.startswith("image/"),
+            "file": att if bills.can_open(att) else None,
+            "is_photo": bills.can_open(att) and att.content_type.startswith("image/"),
             "form": form,
             "cautions": [
                 {
@@ -136,9 +136,11 @@ def bill_check(request, pk):
                 for group in (bills.PAYMENT, bills.DUPLICATE)
                 if any(w.group == group for w in found)
             ],
-            "notes": bills.notes(reading, vendor),
+            "notes": bills.notes(reading),
+            "taken": bills.same_number(values["vendor"], values["number"]),
             "vendor_missing": reading.state == "read" and "vendor" not in got["initial"],
-            "can_read_again": reading.state != "read",
+            "can_read_again": reading.state != "read" and reading.message != bills.INFECTED,
+            "ai_ready": bills.ai_ready(),
         },
     )
 

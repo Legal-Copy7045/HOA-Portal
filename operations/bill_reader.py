@@ -1,7 +1,7 @@
 """Read any vendor's bill (D-BILL-READ, owner 2026-12-22).
 
-``read(data, name)`` is the portal's one bill reader: the Invoices page
-(``operations.bills``) and PostGrid's monthly bill use it. It takes the bytes
+``read(data, name)`` is the portal's one bill reader, used by the Invoices
+page (``operations.bills``). It takes the bytes
 of a file that has already passed the upload checks and the malware scan,
 asks the AI (``core.ai.read_bill``: usage feature "bill", the month's AI
 limit) and returns a :class:`BillRead` of plain, checked values. It writes
@@ -17,18 +17,17 @@ the bill prints payment details.
 
 from __future__ import annotations
 
+import csv
 import datetime
 import io
-import logging
 import re
+import unicodedata
 from dataclasses import asdict, dataclass, fields
 
 from django.utils import timezone
 
 from core.money import format_cents
 from core.text import single_line
-
-log = logging.getLogger(__name__)
 
 CONFIDENT = 70  # a value the model is less sure of than this is left blank
 MAX_CENTS = 100_000_000  # $1,000,000: no bill of an association this size is larger
@@ -42,8 +41,6 @@ TEXT_LIMITS = {
 }
 DATES = ("invoice_date", "due_date", "period_start", "period_end")
 YES_NO = ("bank_details", "payment_change", "already_paid")
-TEXT_PAGES = 20  # pages of the file's own text the values are compared with
-MIN_TEXT = 40  # fewer characters than this: a scan, nothing to compare with
 _CONTENT_TYPES = (
     (b"%PDF-", "application/pdf"),
     (b"\x89PNG\r\n\x1a\n", "image/png"),
@@ -51,6 +48,31 @@ _CONTENT_TYPES = (
 )
 _LONG_NUMBER = re.compile(r"\d{10,}")
 _MANY_DIGITS = re.compile(r"\d{13,}")
+_NAMED_NUMBER = re.compile(
+    r"\b(?:acct|account|a/c|routing|aba|iban|ein|ssn|tin|tax id|card)\b\D{0,12}\d{4}", re.I
+)
+_AMOUNT = re.compile(r"(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d{1,9})(?:\.(\d{2}))?(?!\d|[.,]\d)")
+# Words of a changed payment on the file itself, raised whatever the model
+# answered (a bill can carry words meant for the model). Matched on lower-case
+# words with one space between them (``_words_only``).
+_PAY = r"(?:bank|banking|payment|remittance|remit to|ach|wire|mailing|billing)"
+_THING = r"(?:account|accounts|address|details|detail|information|info|instructions|number)"
+_CHANGED = r"(?:changed|updated|moved|switched|replaced)"
+_CHANGE_WORDS = re.compile(
+    rf"\b(?:{_PAY}(?: {_THING})*|{_THING} {_THING})"
+    rf" (?:(?:has|have|had|was|were|is|are)(?: \w+)?(?: been)?(?: recently| now)?"
+    rf" (?:{_CHANGED}|new|different)|{_CHANGED})\b"
+    rf"|\b{_CHANGED}(?: to)?(?: a| our| the| my)?(?: new)? (?:banks?|banking|remittance|ach|wire)\b"
+    rf"|\b{_CHANGED}(?: our| the)?(?: \w+)? {_PAY} {_THING}\b"
+    rf"|\bnew (?:{_PAY} {_THING}|{_THING} {_THING})\b"
+    rf"|\b(?:our|a|to) new (?:bank|account|remit(?:tance)? address)\b"
+    rf"|\baccount has (?:been )?{_CHANGED}\b"
+)
+# Words that go with a place to pay, when the model says none is printed.
+_PLACE_WORDS = re.compile(
+    r"\b(?:remit (?:payment )?to|mail (?:payments?|checks?) to|send (?:payments?|checks?) to"
+    r"|payable to|p ?o box|remittance address)\b"
+)
 
 
 @dataclass(frozen=True)
@@ -133,11 +155,17 @@ def _warnings(bill: BillRead) -> list[str]:
             "paid it, use Claim an expense instead, so the same cost isn't entered twice."
         )
     if bill.previous_balance_cents:
-        out.append(
-            f"The bill carries over {format_cents(bill.previous_balance_cents)} from an earlier "
-            "bill. The amount below is this bill's own charges only: check that the earlier "
-            "bill is entered."
-        )
+        before = format_cents(bill.previous_balance_cents)
+        if bill.amount_due_cents and bill.amount_due_cents == bill.total_cents:
+            out.append(
+                f"The bill also shows {before} from an earlier bill: check that the amount below "
+                "doesn't include it."
+            )
+        else:
+            out.append(
+                f"The bill carries over {before} from an earlier bill. The amount below is this "
+                "bill's own charges only: check that the earlier bill is entered."
+            )
     if bill.bills_in_file > 1:
         out.append(
             f"The file seems to hold {bill.bills_in_file} bills. Only one can be entered from "
@@ -167,6 +195,11 @@ def _scalar(raw: dict, key: str) -> tuple[str, bool]:
     return single_line(item["value"]), sure >= CONFIDENT
 
 
+def _answered(raw: dict, key: str) -> bool:
+    item = raw.get(key)
+    return isinstance(item, dict) and isinstance(item.get("value"), str)
+
+
 def parse_date(value: str) -> datetime.date | None:
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value, re.ASCII):
         return None
@@ -186,68 +219,113 @@ def parse_cents(value: str) -> int | None:
     return cents if 0 < cents <= MAX_CENTS else None
 
 
+def _joined_digits(text: str) -> str:
+    """The text with its dates and ZIP+4 endings taken out and each group of
+    digits written in parts ("4111.1111 1111") joined, however it is parted."""
+    text = unicodedata.normalize("NFKC", text or "")
+    text = re.sub(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)", " x ", text)
+    text = re.sub(r"(?<!\d)\d{1,2}[/.-]\d{1,2}[/.-](\d{4}|\d{2})(?!\d)", " x ", text)
+    text = re.sub(r"(?<=[\s,]\d{5})-\d{4}(?!\d)", "", text)
+    return re.sub(r"(?<=\d{3})[^0-9A-Za-z]{1,3}(?=\d{3})", "", text)
+
+
+def _tax_number(text: str) -> bool:
+    from operations.vendor_onboarding import looks_like_tin
+
+    text = unicodedata.normalize("NFKC", text or "")
+    return looks_like_tin(re.sub(r"(?<=\d)[^0-9A-Za-z\s,/](?=\d)", "-", text))
+
+
 def holds_private_number(text: str) -> bool:
     """Whether the text holds something like an account, card or tax ID
     number (never kept, CLAUDE.md)."""
-    from operations.vendor_onboarding import looks_like_tin
+    return (
+        _tax_number(text)
+        or bool(_LONG_NUMBER.search(_joined_digits(text)))
+        or bool(_NAMED_NUMBER.search(unicodedata.normalize("NFKC", text or "")))
+    )
 
-    return looks_like_tin(text) or bool(_LONG_NUMBER.search(re.sub(r"[ -]", "", text)))
+
+def _private(key: str, value: str) -> bool:
+    if key == "invoice_number":
+        # A bill's own number may be long (a utility's): only a card's length
+        # or a tax ID's form is refused.
+        return _tax_number(value) or bool(_MANY_DIGITS.search(_joined_digits(value)))
+    if key == "summary" and re.search(r"\d{6,}", _joined_digits(value)):
+        return True  # what a bill is for never needs a long number
+    return holds_private_number(value)
 
 
-def own_text(data: bytes, content_type: str) -> str:
-    """The file's own text, squeezed for comparing (no spaces or commas), or
-    "" for a scan, a photo or a file whose text can't be read."""
+def own_text(data: bytes, content_type: str) -> tuple[str, bool]:
+    """(the file's own text, whether all of it could be read). A scan or a
+    photo has none; ("", False) is a file that would not open."""
     if content_type == "text/csv":
-        text = data.decode("utf-8", "replace")
-    elif content_type == "application/pdf":
-        import pypdf
-
+        # Cell by cell: a comma between two numbers is not a thousands comma.
+        rows = csv.reader(io.StringIO(data.decode("utf-8", "replace")))
         try:
-            reader = pypdf.PdfReader(io.BytesIO(data))
-            if reader.is_encrypted and not reader.decrypt(""):
-                return ""
-            text = ""
-            for i, page in enumerate(reader.pages):
-                if i >= TEXT_PAGES:
-                    break
-                text += page.extract_text() or ""
-        except Exception as exc:  # an odd PDF only loses this extra check
-            log.warning("bill text unreadable", extra={"exc_type": type(exc).__name__})
-            return ""
-    else:
-        return ""
-    text = _squeeze(text)
-    return text if len(text) >= MIN_TEXT else ""
+            return "\n".join(cell for row in rows for cell in row), True
+        except csv.Error:
+            return "", False
+    if content_type == "application/pdf":
+        from operations.pdf_text import pdf_text
+
+        return pdf_text(data)
+    return "", True
+
+
+def _words_only(text: str) -> str:
+    text = unicodedata.normalize("NFKC", text or "").casefold()
+    return " ".join(re.findall(r"[^\W_]+", text))
+
+
+def _printed(value: str, words: str) -> bool:
+    """Whether every word and number of the value is in the file's words."""
+    have = set(words.split())
+    return all(w in have for w in _words_only(value).split())
 
 
 def _squeeze(text: str) -> str:
     return re.sub(r"[\s,]+", "", text or "").casefold()
 
 
-def _in_text(cents: int, text: str) -> bool:
-    if f"{cents // 100}.{cents % 100:02d}" in text:
-        return True
-    return cents % 100 == 0 and f"{cents // 100}" in text
+def _amounts(text: str) -> set[int]:
+    """Every whole amount or number printed in the text, in cents: 250.00 is
+    not "in" 1,250.00."""
+    out = set()
+    for whole, part in _AMOUNT.findall(text):
+        out.add(int(whole.replace(",", "")) * 100 + int(part or 0))
+    return out
 
 
-def clean(raw, *, text: str = "", model_name: str = "") -> BillRead:
-    """The values kept from the model's answer. ``text``: the file's own
-    text (``own_text``), when it has any."""
+def clean(raw, *, text: str = "", whole: bool = True, model_name: str = "") -> BillRead:
+    """The values kept from the model's answer. ``text`` and ``whole``: what
+    ``own_text`` gave. Text without one amount in it (a scanner app's footer)
+    is nothing to compare the values with, nor is text cut short."""
     out: dict = {}
     unclear: list[str] = []
     if not isinstance(raw, dict):
-        return BillRead(model_name=model_name)
+        return BillRead(model_name=model_name, unclear=("pay_to_address", "payment_change"))
+    words = _words_only(text)
+    if not whole or not re.search(r"\d\.\d{2}(?!\d)|\$\s?\d", text):
+        text = ""
+    flat, printed = _squeeze(text), _amounts(text)
     for key, limit in TEXT_LIMITS.items():
         value, sure = _scalar(raw, key)
         if not value:
+            # Every bill has a sender; a missing or malformed answer about
+            # where to pay is never taken as "not printed".
+            silent = key == "pay_to_address" and _PLACE_WORDS.search(words)
+            asked = key.startswith("pay_to") and not _answered(raw, key)
+            if key == "vendor_name" or asked or silent:
+                unclear.append(key)
             continue
-        private = (
-            _MANY_DIGITS.search(re.sub(r"[ -]", "", value))
-            if key == "invoice_number"  # a bill's own number may be long
-            else holds_private_number(value)
-        )
-        found = key != "invoice_number" or not text or _squeeze(value) in text
-        if sure and found and not private and len(value) <= limit:
+        if not text:
+            found = True
+        elif key == "invoice_number":
+            found = _squeeze(value) in flat
+        else:  # a name or address the file doesn't print was made up, or asked for
+            found = not key.startswith("pay_to") or _printed(value, words)
+        if sure and found and not _private(key, value) and len(value) <= limit:
             out[key] = value
         else:
             unclear.append(key)
@@ -278,7 +356,7 @@ def clean(raw, *, text: str = "", model_name: str = "") -> BillRead:
     ):
         value, sure = _scalar(raw, key)
         cents = parse_cents(value)
-        if cents and sure and (not text or _in_text(cents, text)):
+        if cents and sure and (not text or cents in printed):
             out[name] = cents
         elif value and value.strip("$ 0.,-"):  # "0.00" is a clear nothing
             unclear.append(name)
@@ -290,8 +368,16 @@ def clean(raw, *, text: str = "", model_name: str = "") -> BillRead:
         unclear.append("total_cents")
     for key in YES_NO:
         value, _sure = _scalar(raw, key)
-        # A warning is raised even when the model is unsure of it.
-        out[key] = value.casefold() == "yes"
+        # A warning is raised even when the model is unsure of it, and an
+        # answer that is neither yes nor no is never taken as "no".
+        answer = value.casefold().strip(" .!")
+        out[key] = answer in ("yes", "y", "true")
+        if not out[key] and answer not in ("no", "n", "false"):
+            unclear.append(key)
+    if _CHANGE_WORDS.search(words):
+        out["payment_change"] = True
+    elif not whole:
+        unclear.append("payment_change")  # its words could not all be looked at
     value, sure = _scalar(raw, "document_kind")
     if value.casefold() in KINDS and sure:
         out["document_kind"] = value.casefold()
@@ -307,7 +393,9 @@ def _settle_amounts(out: dict, unclear: list[str]) -> None:
     total, before, due = (
         out.get(k) for k in ("total_cents", "previous_balance_cents", "amount_due_cents")
     )
-    if "previous_balance_cents" in unclear or "total_cents" in unclear:
+    if {"previous_balance_cents", "total_cents"} & set(unclear) or (
+        total is None and "amount_due_cents" in unclear
+    ):
         out.pop("total_cents", None)
         unclear.append("total_cents")
         return
@@ -318,9 +406,7 @@ def _settle_amounts(out: dict, unclear: list[str]) -> None:
             out["total_cents"] = rest
         else:
             unclear.append("total_cents")
-    elif total is not None and due == total:
-        out.pop("previous_balance_cents", None)  # the earlier balance was paid
-    elif total is not None and due is not None and due != total + (before or 0):
+    elif total is not None and due not in (None, total, total + (before or 0)):
         # The amount due isn't explained by the charges (a late fee, a credit,
         # a balance the model did not name): never guess which one is right.
         del out["total_cents"]
@@ -337,4 +423,5 @@ def read(data: bytes, name: str) -> BillRead:
 
     content_type = content_type_of(data, name)
     raw = ai.read_bill(data, content_type)
-    return clean(raw, text=own_text(data, content_type), model_name=ai.current_model())
+    text, whole = own_text(data, content_type)
+    return clean(raw, text=text, whole=whole, model_name=ai.current_model())

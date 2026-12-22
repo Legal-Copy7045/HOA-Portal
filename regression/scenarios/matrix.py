@@ -495,6 +495,13 @@ FUNCTIONS: tuple[Function, ...] = (
         (*_BOARD, "manager", "auditor", "sysadmin", "sole_owner", "tenant", "committee_chair"),
     ),
     F(
+        "invoice.bill",
+        "Finance",
+        "Uploaded bill: board/manager check it into one draft, the board approves; nobody else",
+        ("bill_reader_1222.yaml",),
+        (*_BOARD, "manager", "auditor", "sysadmin", "sole_owner", "tenant", "committee_chair"),
+    ),
+    F(
         "disbursement.board_member_payee",
         "Finance",
         "Check to a board member's account: another board member only, never the manager or the payee (D66)",
@@ -3628,6 +3635,11 @@ DECISIONS: dict[str, Decision] = {
         ("auditor", "sysadmin", "sole_owner", "tenant", "committee_chair"),
         _NOT_WALKED,
         ("invoice.approve", "invoice.enter"),
+    ),
+    "invoice.bill": D(
+        ("auditor", "sysadmin", "sole_owner", "tenant", "committee_chair"),
+        _NOT_WALKED,
+        ("invoice.enter",),
     ),
     "disbursement.board_member_payee": D(
         ("manager",),

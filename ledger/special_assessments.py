@@ -538,29 +538,38 @@ def post_due(
 # --- Cancelling future installments ------------------------------------------------------
 
 
+def _check_cancel(sa: SpecialAssessment, from_number: int) -> None:
+    """Refuse a cancel that starts at a posted, unknown or canceled installment."""
+    posted = _posted_numbers(sa)
+    if not 1 <= from_number <= sa.installments:
+        raise SpecialAssessmentError("Choose an installment of this assessment.")
+    if posted and from_number <= max(posted):
+        raise SpecialAssessmentError(
+            f"Installment {max(posted)} is already posted; cancel from installment "
+            f"{max(posted) + 1}. A posted charge is corrected only by a reversal on the "
+            "home's account."
+        )
+    stop = cancelled_from(sa)
+    if stop is not None and from_number >= stop:
+        raise SpecialAssessmentError("Those installments are already canceled.")
+
+
 def cancel_future(
     sa: SpecialAssessment, *, from_number: int, reason: str, actor, request=None
 ) -> SpecialAssessmentCancel:
     """Stop installments ``from_number`` onwards (none of them posted)."""
     require(actor, "special_assessment.levy")
-    _refuse_own_homes(sa, actor, "cancel_installments", request)
     reason = _clean(reason, 300)
     if not reason:
         raise SpecialAssessmentError("Give the reason for canceling the installments.")
+    # What can't be canceled is said first: a refused or out-of-date cancel
+    # leaves no "decided alone" record. Before the transaction, so a refusal's
+    # own audit record is kept; checked again under the lock.
+    _check_cancel(sa, from_number)
+    _refuse_own_homes(sa, actor, "cancel_installments", request)
     with transaction.atomic():
         _lock(sa.pk)
-        posted = _posted_numbers(sa)
-        if not 1 <= from_number <= sa.installments:
-            raise SpecialAssessmentError("Choose an installment of this assessment.")
-        if posted and from_number <= max(posted):
-            raise SpecialAssessmentError(
-                f"Installment {max(posted)} is already posted; cancel from installment "
-                f"{max(posted) + 1}. A posted charge is corrected only by a reversal on the "
-                "home's account."
-            )
-        stop = cancelled_from(sa)
-        if stop is not None and from_number >= stop:
-            raise SpecialAssessmentError("Those installments are already canceled.")
+        _check_cancel(sa, from_number)
         row = SpecialAssessmentCancel.objects.create(
             assessment=sa, from_number=from_number, reason=reason, cancelled_by=actor
         )
@@ -728,7 +737,10 @@ def on_own_home(sa: SpecialAssessment, actor) -> bool:
 def letter_matter_lots(sa: SpecialAssessment) -> list[int]:
     """The homes whose own matter the notice is: those sharing an assessment
     levied on only some homes; none for one on every home (a
-    community-wide notice is nobody's own matter, D65)."""
+    community-wide notice is nobody's own matter, D65). Equal shares are
+    levied on every home there is, also when a home is added later."""
+    if sa.allocation == SpecialAllocation.EQUAL:
+        return []
     with system_access("special assessment notice"):
         share_lots = set(
             SpecialAssessmentShare.objects.filter(

@@ -4241,6 +4241,35 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 
 **The server's own setting**: `PAYMENTS_LIVE_ALLOWED=false` in the `.env` stays a hard brake, and the pages and the save of Allow live payments now say so. `true` there no longer allows anything by itself (it was an override of the portal's switch, D136): otherwise a key saved early would have started taking payments, unannounced, when setup mode ended. Only Allow live payments in the portal does, with the board told. A server that relied on the `.env`'s `true` needs the switch once, after updating. This only tightens the brake.
 
+## D-SWEEP-MAIL. Mail that must arrive: corrections from the CodeRabbit sweep (catch-up builder, 2026-12-22)
+
+CodeRabbit's whole-repository review found places where an email or letter could be counted as sent when no service took it, be printed twice, or go to the wrong owner's address. The corrections follow rules already decided (D44, D74, D133, D173, D178). Six choices were made on recommendation (Steve, 2026-12-19: "if you have questions, take your recommendation and keep going"):
+
+1. **An owner notice nothing took is tried again for about five hours, then goes on paper.** Paper at once would print a letter for every owner each time the email service is down for ten minutes; never would leave an owner without a legal notice.
+2. **An owner who withdrew consent after the board approved the notice, but before the email went, gets it on paper.** The rule is email with consent and paper without it, and consent is read when the email goes.
+3. **A held DocuPost letter is not sent when mail opens.** DocuPost needs a price a person has confirmed; the release says so and the mailing waits on Paper mail.
+4. **A print-and-mail letter with no answer for more than a day is looked up by a person.** The services remember a letter's key for a day, so sending again after that could print it twice. The same goes for an accepted letter whose cancel the service did not confirm after a failed send: the mailing waits until someone presses "I checked the dashboard" (`mail.print`, audited; refused while PostGrid itself says it still has the letter, and on one's own matter). A mailing with a letter that was never answered for is not marked "not sent" before that either: prepared again, it would be a new letter to the service.
+5. **A notice DocuPost could not send to every owner stays open** until someone marks each failed letter as dealt with; its cost is recorded at once.
+6. **An owner whose sign-up letter went to Paper mail in the last 30 days gets no second one** from the Invitations page, unless that letter was marked not sent: a second letter costs a second time and stops the code in the first.
+
+## D-BILL-READ. An uploaded vendor bill is read into a draft invoice (owner, 2026-12-22)
+
+**Asked**: upload a bill, the portal reads it, a person checks and confirms, and a coded draft invoice goes to the board. "Can we do that for any bills?"
+
+**Decision**: yes, for any vendor's bill, on the Invoices page. Google Gemini reads the scanned-clean file; the board or the manager sees the bill beside a filled-in form, corrects it and saves a draft invoice with the bill attached. The invoice then follows the ordinary approval: nothing is submitted, approved or paid by the reading.
+
+**Fraud and mistakes**: a bill is an outsider's document. Its payee, its address and any notice of changed bank details are compared with the vendor on record; a difference, or a possible duplicate, stops the save until the person confirms those exact warnings, and the approving board member sees them again and must write why. Values the reader could not make out clearly count as a difference, never as "not printed". The first bill with an address or bank details the board has not seen is a warning too, as are a vendor whose record was changed in the last days (the anomaly checks' own window) and a bill the portal could not read. Words of a changed payment on the file itself count whatever the AI answers. Bank details are asked about on every bill that prints them; only the first also goes to the board as a warning. The reader never adds a vendor or touches a vendor's record.
+
+**Always to the board**: an invoice made from an uploaded bill is never approved ahead under a contract, unlike one typed in by hand. The portal can't see every trick (a new bank account with no word about it), and the owner asked for the draft to go to the board.
+
+**What is kept**: the file, the values read and who confirmed or set it aside. Not an account, card or tax number: digits that look like one are dropped, and only "bank details are printed on it" is kept. The portal therefore cannot tell whether a printed bank account differs from last time, and says so on the page.
+
+**Only new charges**: a balance brought forward was already entered with its own bill, so it is shown and never added. When a bill's figures do not add up, the amount is left empty for the person.
+
+**Without AI** (no key, busy, over the monthly limit, or a file whose scan did not finish): the page opens with an empty form; entering an invoice by hand is unchanged.
+
+**Trade-offs**: bills go to Google Gemini, as declarations pages do (D199); the page says so before the upload and the privacy policy names it. A name match can be wrong, so a close but not exact match is a warning too.
+
 ## D-ADD-DOC. One place to add any document (owner, 2026-12-22)
 
 **Asked**: "would that extend to any document? Upload it, Gemini works out what it is, it suggests what to do with it?" and "yeah do that - and I'd want it to suggest, then if agreed, prepopulate whatever is needed."

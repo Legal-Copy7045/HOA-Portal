@@ -18,6 +18,14 @@ from core import approval_rules, policy
 from documents import board_letters as bl
 from documents.models import SigningOrder
 
+# How one board member agreed the wording alone (core.approval_rules).
+ALONE_WORDS = {
+    approval_rules.BASIS_RULE: "the approval rule lets one board member agree",
+    approval_rules.BASIS_SETUP: "allowed while setting up",
+    approval_rules.BASIS_SOLE: "the sole board member",
+    approval_rules.BASIS_ESCALATED: "no other board member answered in time",
+}
+
 
 def _board(request, action: str = "letters.view") -> None:
     if not policy.can(request.user, action):
@@ -92,13 +100,14 @@ def _initial(version) -> dict:
 @login_required
 def board_letters(request):
     _board(request)
-    rows = [bl.state(letter) for letter in bl.letters(request.user)[:200]]
+    open_ones = bl.open_letters(request.user)
+    ended = bl.letters(request.user).exclude(pk__in=open_ones.values("pk"))
     return render(
         request,
         "documents/letters/list.html",
         {
-            "open": [r for r in rows if r.end is None],
-            "done": [r for r in rows if r.end is not None][:50],
+            "open": [bl.state(letter) for letter in open_ones[:200]],
+            "done": [bl.state(letter) for letter in ended[:50]],
             "can_write": policy.can(request.user, "letters.write"),
         },
     )
@@ -165,6 +174,8 @@ def board_letter(request, pk):
             "st": st,
             "versions": list(letter.versions.order_by("-number")),
             "comments": [e for e in st.events if e.kind == "comment"],
+            "signed_by": st.signed_by,
+            "alone_words": ALONE_WORDS.get(st.agreed.alone, "") if st.agreed else "",
             "test_sends": [e for e in st.events if e.kind == "mailed_service" and not e.live],
             "signers": signers,
             "warnings": warnings,
@@ -189,6 +200,10 @@ def board_letter(request, pk):
             "default_category": print_mail.default_category() if st.status == bl.SIGNED else None,
         },
     )
+
+
+def _int(value) -> int:
+    return int(value) if (value or "").isdecimal() and len(value) < 12 else 0
 
 
 def _date(value: str):
@@ -234,7 +249,7 @@ def board_letter_action(request, pk):
             from operations.models import ExpenseCategory
 
             category = ExpenseCategory.objects.filter(
-                active=True, pk=request.POST.get("category") or 0
+                active=True, pk=_int(request.POST.get("category"))
             ).first()
             event = bl.mail_by_service(
                 letter,
@@ -251,6 +266,14 @@ def board_letter_action(request, pk):
                 "still ready to mail. Switch PostGrid to live to mail it, or print it and mail "
                 "it by hand.",
             )
+        elif action == "checked_dashboard":
+            bl.checked_dashboard(
+                letter,
+                actor=request.user,
+                seen=_int(request.POST.get("seen", "")),
+                request=request,
+            )
+            messages.success(request, "Recorded. The letter can be sent again or put aside.")
         elif action == "mailed_hand":
             bl.mailed_by_hand(
                 letter,

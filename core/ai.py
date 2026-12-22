@@ -883,7 +883,7 @@ BILL_VALUES = (
 BILL_SCHEMA = {
     "type": "OBJECT",
     "properties": dict.fromkeys(BILL_VALUES, _VALUE),
-    "required": ["document_kind", "vendor_name", "new_charges", "amount_due"],
+    "required": list(BILL_VALUES),
 }
 BILL_MAX_OUTPUT = 8192
 BILL_TEXT_MAX = 200_000  # a CSV bill longer than this is not a bill

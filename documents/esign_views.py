@@ -336,8 +336,11 @@ def signature_sign(request, pk):
                         factor=fresh_mfa.fresh_type(request),
                         fingerprint=request.POST.get("fingerprint", ""),
                         adopted=adopted,
+                        consent_version=request.POST.get("consent_version", ""),
+                        finish=False,
                         request=request,
                     )
+                esign.finish_if_signed(envelope)
                 messages.success(request, "Signed. Thank you.")
             elif action == "decline":
                 esign.decline(
@@ -369,6 +372,7 @@ def signature_sign(request, pk):
             "prior": prior,
             "consent_label": esign.CONSENT_LABEL,
             "consent_text": esign.CONSENT_TEXT,
+            "consent_version": esign.CONSENT_VERSION,
             "signed": SignedDocument.objects.filter(envelope=envelope).first(),
             "can_sign": policy.can(request.user, "esign.sign"),
             "today": timezone.localdate(),

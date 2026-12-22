@@ -2539,7 +2539,7 @@ def _url(name, key, targets):
     elif name == "invoice_action":
         kwargs["action"] = "submit"
     elif name == "invoice_bill_action":
-        kwargs["action"] = "again"
+        kwargs |= {"pk": 1, "action": "again"}
     elif name == "invoice_file":
         kwargs["file_id"] = targets["invoice_file"]
     elif name == "work_order_file":

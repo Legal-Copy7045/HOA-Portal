@@ -909,7 +909,26 @@ def trusted_people(email: InboundEmail) -> list:
 def make_new_item(email: InboundEmail, kind: str, actor, *, data: dict, request=None):
     """Save the new item the person filled in (the Save button). Returns the
     item. Records ``InboxAction(new_item)``: the email is part of the item
-    from now on (a record, never deleted)."""
+    from now on (a record, never deleted). Once per email: a second press of
+    Save, or two people at once, never make two items."""
+    from comms import inbox_staff_reply
+
+    policy.require(actor, "inbox.act")
+    with transaction.atomic():
+        inbox_staff_reply._lock(email.pk)
+        return _make_new_item(email, kind, actor, data=data, request=request)
+
+
+ON_AN_ITEM = "This email is already part of an item."
+
+
+def on_an_item(email: InboundEmail) -> bool:
+    from comms.inbox import current_state
+
+    return current_state(email) == InboxState.ON_THREAD
+
+
+def _make_new_item(email: InboundEmail, kind: str, actor, *, data: dict, request=None):
     from comms.inbox import current_state
     from community.models import Lot, Person
 
@@ -917,8 +936,11 @@ def make_new_item(email: InboundEmail, kind: str, actor, *, data: dict, request=
     if kind not in NEW_KINDS:
         raise InboxUIError("Choose the type of item.")
     policy.require(actor, NEW_KINDS[kind][1])
-    if current_state(email) == InboxState.JUNK_DELETED:
+    state = current_state(email)
+    if state == InboxState.JUNK_DELETED:
         raise InboxUIError("This email was deleted.")
+    if state == InboxState.ON_THREAD:
+        raise InboxUIError(ON_AN_ITEM)
     person = Person.objects.for_user(actor).filter(pk=data.get("person") or 0).first()
     if person is None:
         raise InboxUIError("Choose the person this is for.")

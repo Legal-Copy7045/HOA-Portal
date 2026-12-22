@@ -1718,6 +1718,14 @@ _SPECS = [
         "accepted",
         "cancelled",
     ),
+    _spec(
+        "mailing.service_send_checked",
+        "Print-and-mail service's dashboard checked after a failed send",
+        "provider",
+        "send_id",
+        "left",
+        "lost",
+    ),
     # Owner 2026-11-30: DocuPost's letters settled with its actual costs.
     _spec(
         "mailing.service_settled",
@@ -3806,6 +3814,13 @@ _SPECS = [
         "how",
         "mail_class",
         "live",
+    ),
+    _spec(
+        "board_letter.dashboard_checked",
+        "PostGrid's dashboard checked after a failed send of a board letter",
+        "letter_id",
+        "count",
+        "lost",
     ),
     _spec(
         "board_letter.cancel_failed",

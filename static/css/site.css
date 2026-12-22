@@ -3744,6 +3744,5 @@ table.facts-table tr.section-row h3 { margin: 0; }
 @media (min-width: 900px) { .scan-picture { position: sticky; top: 1rem; } }
 
 /* D-BILL-READ: a warning to confirm before an uploaded bill becomes a draft invoice. */
-.bill-caution { min-width: 0; margin: 0 0 1rem; }
+.bill-caution { min-width: 0; }
 .bill-caution > div { min-width: 0; overflow-wrap: anywhere; }
-.bill-caution .choice { margin-top: .4rem; }

@@ -10,7 +10,7 @@ import documents.add_models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("documents", "0023_board_letter_uncanceled"),
+        ("documents", "0024_board_letter_send_steps"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

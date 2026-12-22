@@ -62,6 +62,16 @@ class RunError(Exception):
     """A failure with a message the person can act on (plain words)."""
 
 
+class TryLater(Exception):
+    """An outside service did not take the work: run it again in ``minutes``.
+    The work keeps in ``run.params`` what is left (ids only) and how many
+    times it has waited; ``done`` starts again from nothing."""
+
+    def __init__(self, message: str, *, minutes: int):
+        super().__init__(message)
+        self.minutes = minutes
+
+
 @dataclass(frozen=True)
 class Kind:
     name: str
@@ -74,6 +84,9 @@ class Kind:
     # time (bulk emails go on the email queue, one batch after another).
     queue: str = ""
     lock: str = ""
+    # Carries out what was already approved: it goes on when the login of the
+    # person who started it is switched off meanwhile.
+    for_portal: bool = False
 
 
 KINDS: dict[str, Kind] = {}
@@ -88,12 +101,15 @@ def register(
     resumable: bool = True,
     queue: str = "",
     lock: str = "",
+    for_portal: bool = False,
 ):
     """Register ``func(run, progress)`` as the work for ``name``. It returns
     a plain message (or ``(message, result_url)``) when it finishes."""
 
     def wrap(func):
-        KINDS[name] = Kind(name, label, permission, func, waiting_for, resumable, queue, lock)
+        KINDS[name] = Kind(
+            name, label, permission, func, waiting_for, resumable, queue, lock, for_portal
+        )
         return func
 
     return wrap
@@ -178,7 +194,7 @@ def start(
     return run, created
 
 
-def _defer(run_id: int) -> None:
+def _defer(run_id: int, *, minutes: int = 0) -> None:
     from core.models import BackgroundRun
     from core.tasks import background_run
 
@@ -189,6 +205,8 @@ def _defer(run_id: int) -> None:
         options["queue"] = kind.queue
     if kind is not None and kind.lock:
         options["lock"] = kind.lock
+    if minutes:
+        options["schedule_in"] = {"minutes": minutes}
     job_id = background_run.configure(**options).defer(run_id=run_id)
     BackgroundRun.objects.filter(pk=run_id).update(job_id=job_id)
 
@@ -279,7 +297,7 @@ def execute(run_id: int) -> str:
         run.updated_at = now
         run.save(update_fields=["state", "attempts", "started_at", "updated_at"])
     actor = run.requested_by
-    if actor is None or not actor.is_active:
+    if not kind.for_portal and (actor is None or not actor.is_active):
         _finish(
             run, BackgroundRun.State.FAILED, error="The person who asked can no longer sign in."
         )
@@ -289,6 +307,14 @@ def execute(run_id: int) -> str:
         out = kind.func(run, progress)
     except RunError as exc:
         _finish(run, BackgroundRun.State.FAILED, error=str(exc) or GENERAL_FAILURE)
+        return run.state
+    except TryLater as exc:
+        run.state = BackgroundRun.State.QUEUED
+        # Waiting is not a lost worker: it never uses up the restarts.
+        BackgroundRun.objects.filter(pk=run.pk).update(
+            state=run.state, done=0, attempts=0, step=str(exc)[:200], updated_at=timezone.now()
+        )
+        _defer(run.pk, minutes=exc.minutes)
         return run.state
     except Exception as exc:
         from django.core.exceptions import PermissionDenied
