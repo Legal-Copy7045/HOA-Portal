@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-iq7b6n",
- "reviewed_commit": "cba87f7e376d926aa3525f65a4e84b7b1eae2cbb",
- "reviewed_at": "2026-12-21 23:52 UTC",
+ "reviewed_commit": "6d56d40ec321aab8002b48bb0919406bcf35e76b",
+ "reviewed_at": "2026-12-22 00:37 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -232,6 +232,35 @@
    "outcome": "catch-up",
    "note": "preview-only layout, info",
    "issue": "#436"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "The signature blocks can land alone on a page with no letter text, the closing left on the page before",
+   "file": "core/pdf.py",
+   "line": 1733,
+   "outcome": "catch-up",
+   "note": "layout edge case for bodies ending near the page foot",
+   "issue": "#436"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "info",
+   "title": "A SignatureCell accepts a box with a picture, but the row never draws it and still reports a spot for it",
+   "file": "core/pdf.py",
+   "line": 411,
+   "outcome": "catch-up",
+   "note": "no caller passes a picture; info",
+   "issue": "#436"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "info",
+   "title": "The release note says pen-size pictures apply to signings 'sent from now on', but every signing completed after the install stamps at the new size",
+   "file": "CHANGELOG.md",
+   "line": 31,
+   "outcome": "fixed",
+   "note": "release note wording"
   }
  ]
 }
