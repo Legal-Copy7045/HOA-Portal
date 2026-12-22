@@ -662,6 +662,12 @@ def record_mailed(
                 "This mailing was sent through the print-and-mail service; it is marked when "
                 "the service reports it."
             )
+        if discard:
+            from comms import service_send
+
+            found = service_send.unchecked(mailing)
+            if found is not None:  # it may still be mailed
+                raise PaperMailError(service_send.unchecked_words(found))
     if not discard:
         if mailed_on is None:
             raise PaperMailError("Enter the date it was mailed.")

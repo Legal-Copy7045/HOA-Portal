@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-38809
+# highest issued: UNIT-38814
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -22042,3 +22042,8 @@ UNIT-38806: "documents/tests/test_letter_sends_part12.py::test_an_upload_that_ca
 UNIT-38807: "documents/tests/test_letter_sends_part12.py::test_a_crop_box_bigger_than_the_page_counts_as_the_page"
 UNIT-38808: "documents/tests/test_letter_sends_part12.py::test_the_other_public_links_count_an_ipv6_connection_once"
 UNIT-38809: "documents/tests/test_letter_sends_part12.py::test_sign_in_counts_an_ipv6_connection_once"
+UNIT-38810: "comms/tests/test_cr_sweep_part8.py::test_a_letter_not_canceled_stops_the_next_send_until_someone_looked"
+UNIT-38811: "comms/tests/test_cr_sweep_part8.py::test_an_owner_cannot_say_the_dashboard_was_checked"
+UNIT-38812: "comms/tests/test_cr_sweep_part8.py::test_a_test_letter_left_behind_is_nothing_to_look_for"
+UNIT-38813: "comms/tests/test_cr_sweep_part8.py::test_a_letter_in_the_wrong_mode_is_canceled_and_its_key_not_used_again"
+UNIT-38814: "comms/tests/test_cr_sweep_part8.py::test_a_click2mail_letter_caught_in_between_is_looked_up_before_the_next_send"

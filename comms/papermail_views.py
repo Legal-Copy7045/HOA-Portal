@@ -781,11 +781,20 @@ def paper_mail_send_status(request, pk):
 @login_required
 @require_POST
 def paper_mail_service_checked(request, pk):
-    """A letter USPS returned: the address was checked (ends its My item)."""
-    from comms import print_mail
+    """A letter USPS returned: the address was checked (ends its My item). Or,
+    after a failed send, the service's dashboard was."""
+    from comms import print_mail, service_send
     from comms.models import ProviderPiece
 
     mailing = _mailing(request, pk)
+    if request.POST.get("dashboard") == "1":
+        try:
+            service_send.mark_checked(mailing, actor=request.user, request=request)
+        except print_mail.PrintMailError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, "Recorded. The mailing can be sent again.")
+        return redirect(reverse("paper_mail_detail", args=[mailing.pk]) + "#service")
     sent = print_mail.provider_mailing(mailing)
     if sent is None:
         raise Http404

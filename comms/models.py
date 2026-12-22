@@ -1493,14 +1493,17 @@ class ServiceSendStep(ScopedAppendOnlyModel):
     """What the worker did for a ``ServiceSend``: a letter piece started and
     accepted by the service (its order id and idempotency key, so a resumed
     send skips it), a pause while the service could not be reached, and one
-    finishing step (finished or failed, with the result or the reason)."""
+    finishing step (finished or failed, with the result or the reason; a
+    failed one lists what the service may still mail, and "checked" says
+    someone then looked at the service's dashboard)."""
 
-    STARTED, ACCEPTED, PAUSED, FINISHED, FAILED = (
+    STARTED, ACCEPTED, PAUSED, FINISHED, FAILED, CHECKED = (
         "started",
         "accepted",
         "paused",
         "finished",
         "failed",
+        "checked",
     )
     ENDS = (FINISHED, FAILED)
 

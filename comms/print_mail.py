@@ -737,6 +737,7 @@ def _send_postgrid(
 
     # 1. Every letter to the service; on a failure, cancel what was accepted.
     sent: list[tuple[PlannedPiece, str, str]] = []
+    wrong_mode: postgrid.Order | None = None
     try:
         for piece in the_plan.pieces:
             letter = letters[piece.group]
@@ -745,12 +746,13 @@ def _send_postgrid(
                 if prior is not None:
                     sent.append(prior)
                     continue
-                job.starting(piece)
             key = job.key(piece) if job is not None else uuid.uuid4().hex
             with rollout.code_for(key):  # the same code when this letter is asked for again
                 pdf_bytes, pages = service_pdf(mailing, letter, final=True)
             piece.pages = pages
             piece.cost_cents = price(pages, piece.copy, receipt=receipt)
+            if job is not None:
+                job.starting(piece, live=live)
             order = _create_with_retry(
                 to=_recipient(letter),
                 sender=sender,
@@ -763,15 +765,25 @@ def _send_postgrid(
             )
             sent.append((piece, key, order.id))  # before the check: it is canceled too
             if order.live != live:
-                raise postgrid.PostGridError("mode")
+                wrong_mode = order
+                error = postgrid.PostGridError("mode")
+                error.number_known = True
+                raise error
             if job is not None:
                 job.accepted(piece, key, order.id)
     except postgrid.PostGridError as exc:
         if job is not None:
             job.interrupted(exc, retry_ok=True)  # raises to try again later
-        cancelled = _cancel_all([order_id for _p, _k, order_id in sent])
+        left = _uncanceled([order_id for _p, _k, order_id in sent])
+        cancelled = len(sent) - len(left)
         if job is not None:
             job.cancelled = cancelled
+            # A test piece is never mailed, so nobody has to look for it.
+            job.left = [
+                x
+                for x in left
+                if live or (wrong_mode is not None and wrong_mode.live and x == wrong_mode.id)
+            ]
         note = ""
         if sent:
             note = (
@@ -948,15 +960,9 @@ def _create_with_retry(**kwargs) -> postgrid.Order:
             raise
 
 
-def _cancel_all(order_ids: list[str]) -> int:
-    done = 0
-    for order_id in order_ids:
-        try:
-            postgrid.cancel_letter(order_id)
-            done += 1
-        except postgrid.PostGridError:
-            continue
-    return done
+def _uncanceled(order_ids: list[str]) -> list[str]:
+    """Cancel these letters at PostGrid; the ones it did not confirm."""
+    return [order_id for order_id in order_ids if not postgrid.cancel_confirmed(order_id)]
 
 
 # --- Click2Mail (0.60.0): PostGrid's flow, Click2Mail's API ------------------------------
@@ -1009,11 +1015,12 @@ def _send_click2mail(
                 if prior is not None:
                     sent.append(prior)
                     continue
-                job.starting(piece)
             pdf_bytes, pages = service_pdf(mailing, letter, final=True)
             piece.pages = pages
             piece.cost_cents = price(pages, piece.copy, receipt=receipt)
             key = job.key(piece) if job is not None else uuid.uuid4().hex
+            if job is not None:
+                job.starting(piece, live=live)
             order = click2mail.create_letter(
                 to=_recipient(letter),
                 sender=sender,
@@ -1029,10 +1036,14 @@ def _send_click2mail(
         job_ids = [job_id for _p, _k, job_id in sent]
         if exc.job_id:
             job_ids.append(exc.job_id)
-        cancelled = _click2mail_cancel_all(job_ids)
+        left = _click2mail_uncanceled(job_ids)
+        cancelled = len(job_ids) - len(left)
         if job is not None:
             # No idempotency key at Click2Mail: never sent again, canceled now.
+            # A job without a number here was never submitted, so never mailed.
+            job.never_taken()
             job.cancelled = cancelled
+            job.left = left if live else []
         note = ""
         if job_ids:
             rest = "" if cancelled == len(job_ids) else "; cancel the rest in Click2Mail's job list"
@@ -1057,15 +1068,14 @@ def _send_click2mail(
     )
 
 
-def _click2mail_cancel_all(job_ids: list[str]) -> int:
-    done = 0
+def _click2mail_uncanceled(job_ids: list[str]) -> list[str]:
+    left = []
     for job_id in job_ids:
         try:
             click2mail.cancel_job(job_id)
-            done += 1
         except click2mail.Click2MailError:
-            continue
-    return done
+            left.append(job_id)
+    return left
 
 
 def _read_click2mail(piece: ProviderPiece) -> int:
@@ -1323,7 +1333,7 @@ def _send_docupost(
                 if prior is not None:
                     sent.append(prior)
                     continue
-                job.starting(piece)
+                job.starting(piece, live=True)  # Sandbox Mode shows only later
             key = job.key(piece) if job is not None else uuid.uuid4().hex
             queued = _docupost_create_with_retry(
                 to=_recipient(letters[piece.group]),
@@ -1340,9 +1350,11 @@ def _send_docupost(
     except docupost.DocuPostError as exc:
         if job is not None:
             job.interrupted(exc, retry_ok=True)  # raises to try again later
-        cancelled = _docupost_cancel_all([letter_id for _p, _k, letter_id in sent])
+        left = _docupost_uncanceled([letter_id for _p, _k, letter_id in sent])
+        cancelled = len(sent) - len(left)
         if job is not None:
             job.cancelled = cancelled
+            job.left = left
         note = ""
         if sent:
             note = (
@@ -1431,15 +1443,14 @@ def _docupost_create_with_retry(**kwargs) -> docupost.Piece:
             raise
 
 
-def _docupost_cancel_all(letter_ids: list[str]) -> int:
-    done = 0
+def _docupost_uncanceled(letter_ids: list[str]) -> list[str]:
+    left = []
     for letter_id in letter_ids:
         try:
             docupost.cancel_letter(letter_id)
-            done += 1
         except docupost.DocuPostError:
-            continue
-    return done
+            left.append(letter_id)
+    return left
 
 
 # --- Status -------------------------------------------------------------------------------

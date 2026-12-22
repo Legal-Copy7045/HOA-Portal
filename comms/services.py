@@ -862,7 +862,7 @@ def send_if_service_ready(
     "service_sending" with ``send_id``; the mailing's page follows it."""
     import logging
 
-    from comms import papermail, print_mail
+    from comms import papermail, print_mail, service_send
     from comms.models import Mailing
     from core.scoping import system_access
 
@@ -881,8 +881,6 @@ def send_if_service_ready(
         if which == print_mail.DOCUPOST:
             quoted = print_mail.quote(mailing).total_cents
         if background:
-            from comms import service_send
-
             send, _created = service_send.queue(
                 mailing,
                 actor=actor,
@@ -893,7 +891,7 @@ def send_if_service_ready(
             )
             info["send_id"] = send.pk
             return "service_sending", info
-        result = print_mail.send(
+        result = service_send.send_now(
             mailing,
             actor=actor,
             category=print_mail.default_category(),
@@ -912,10 +910,10 @@ def send_if_service_ready(
         return "service_failed", info
     # Letters the service could not take went no further (owner 2026-12-04):
     # the caller says so; they print from the mailing's page.
-    info["skipped"] = len(result.skipped)
-    if result.live is None:
+    info["skipped"] = result["skipped"]
+    if result["live"] is None:
         return "service_queued", info
-    return ("service" if result.live else "service_test"), info
+    return ("service" if result["live"] else "service_test"), info
 
 
 def paper_fee_entry_ids(end=None) -> set[int]:

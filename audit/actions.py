@@ -1716,6 +1716,14 @@ _SPECS = [
         "accepted",
         "cancelled",
     ),
+    _spec(
+        "mailing.service_send_checked",
+        "Print-and-mail service's dashboard checked after a failed send",
+        "provider",
+        "send_id",
+        "left",
+        "lost",
+    ),
     # Owner 2026-11-30: DocuPost's letters settled with its actual costs.
     _spec(
         "mailing.service_settled",

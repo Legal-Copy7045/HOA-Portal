@@ -160,6 +160,8 @@ def why_not(mailing: Mailing) -> str:
         return "It is already marked as mailed or not sent."
     if print_mail.provider_mailing(mailing) is not None or service_send.pending(mailing):
         return "It was sent, or is being sent, through the print-and-mail service."
+    if service_send.unchecked(mailing):
+        return "A failed send may have left a letter with the service: check its dashboard first."
     if papermail.certified(mailing):
         return "It goes by certified mail, so it travels in its own envelope."
     if print_mail.case_letter(mailing) is not None:

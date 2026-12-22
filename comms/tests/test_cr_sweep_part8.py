@@ -4,12 +4,14 @@ paper copy goes to the person it is for. Fake services; fictional data only."""
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 from unittest import mock
 
 import pytest
 import time_machine
 from django.core import mail
+from django.core.exceptions import PermissionDenied
 from django.db import OperationalError
 from django.urls import reverse
 from django.utils import timezone
@@ -50,6 +52,8 @@ from comms.models import (
     ProviderPiece,
     ProviderPieceEvent,
     ProviderSettlement,
+    ServiceSend,
+    ServiceSendStep,
     ThreadOutsideCode,
 )
 from comms.tests import test_inbox_receiving as receiving
@@ -521,6 +525,107 @@ def test_a_refused_letter_is_simply_sent_again(postgrid_w):  # noqa: F811
     assert service_send.run(send.pk)["state"] == "failed"
     end = service_send.end_step(send)
     assert end.result == {} and "did not answer" not in end.message
+
+
+def _left_behind(w, settings, *, live=True):
+    """A failed send whose accepted letters PostGrid did not say it canceled."""
+    if live:
+        settings.POSTGRID_API_KEY = "live_sk_test-not-a-real-key"
+        w["fake"].live = True
+    mailing = _everyone(w)
+    send, _ = service_send.queue(mailing, actor=w["board"], category=w["postage"])
+    w["fake"].fail_letter_after = 2
+    with mock.patch.object(postgrid, "cancel_confirmed", return_value=False):
+        assert service_send.run(send.pk)["state"] == "failed"
+    w["fake"].fail_letter_after = None
+    return mailing, send
+
+
+def test_a_letter_not_canceled_stops_the_next_send_until_someone_looked(
+    postgrid_w,  # noqa: F811
+    settings,
+    client,
+):
+    w = postgrid_w
+    mailing, send = _left_behind(w, settings)
+    left = service_send.end_step(send).result["left"]
+    assert len(left) == 2 and "has not confirmed canceling" in service_send.status(send)["words"]
+    with pytest.raises(print_mail.PrintMailError, match="has not confirmed canceling"):
+        service_send.queue(mailing, actor=w["board"], category=w["postage"])
+    with pytest.raises(papermail.PaperMailError, match="has not confirmed canceling"):
+        papermail.record_mailed(mailing, actor=w["board"], discard=True)
+    client.force_login(w["board"])
+    page = client.get(reverse("paper_mail_detail", args=[mailing.pk])).content.decode()
+    assert "service-send-checked" in page
+    checked = reverse("paper_mail_service_checked", args=[mailing.pk])
+    # PostGrid itself still has them, or can't be asked: nobody can say they are gone.
+    with mock.patch.object(postgrid, "still_there", return_value=True):
+        client.post(checked, {"dashboard": "1"})
+    assert service_send.unchecked(mailing)
+    down = postgrid.PostGridError("network")
+    with mock.patch.object(postgrid, "still_there", side_effect=down):
+        client.post(checked, {"dashboard": "1"})
+    assert service_send.unchecked(mailing)
+    with mock.patch.object(postgrid, "still_there", return_value=False):
+        client.post(checked, {"dashboard": "1"})
+    assert service_send.unchecked(mailing) is None
+    event = AuditEvent.objects.get(action="mailing.service_send_checked")
+    assert event.actor == w["board"] and event.metadata["left"] == 2
+    assert service_send.queue(mailing, actor=w["board"], category=w["postage"])[1]
+
+
+def test_an_owner_cannot_say_the_dashboard_was_checked(postgrid_w, settings, client):  # noqa: F811
+    w = postgrid_w
+    mailing, _send = _left_behind(w, settings)
+    with pytest.raises(PermissionDenied):
+        service_send.mark_checked(mailing, actor=w["owner_a"])
+    client.force_login(w["owner_a"])
+    url = reverse("paper_mail_service_checked", args=[mailing.pk])
+    assert client.post(url, {"dashboard": "1"}).status_code in (403, 404)
+    assert service_send.unchecked(mailing)
+
+
+def test_a_test_letter_left_behind_is_nothing_to_look_for(postgrid_w, settings):  # noqa: F811
+    mailing, send = _left_behind(postgrid_w, settings, live=False)
+    assert service_send.end_step(send).result == {} and service_send.unchecked(mailing) is None
+
+
+def test_a_letter_in_the_wrong_mode_is_canceled_and_its_key_not_used_again(postgrid_w):  # noqa: F811
+    w = postgrid_w
+    mailing = _everyone(w)
+    send, _ = service_send.queue(mailing, actor=w["board"], category=w["postage"])
+    real = postgrid.create_letter
+
+    def live_answer(**kwargs):
+        return dataclasses.replace(real(**kwargs), live=True)
+
+    with (  # a test key answered as live
+        mock.patch.object(postgrid, "create_letter", side_effect=live_answer),
+        mock.patch.object(postgrid, "cancel_confirmed", return_value=False),
+    ):
+        assert service_send.run(send.pk)["state"] == "failed"
+    result = service_send.end_step(send).result
+    assert len(result["left"]) == 1 and "unresolved" not in result  # it would be mailed
+
+
+def test_a_click2mail_letter_caught_in_between_is_looked_up_before_the_next_send(
+    postgrid_w,  # noqa: F811
+):
+    w = postgrid_w
+    mailing = _everyone(w)
+    with system_access("t"):
+        other = ServiceSend.objects.create(
+            mailing=mailing,
+            provider=print_mail.CLICK2MAIL,
+            category=w["postage"],
+            requested_by=w["board"],
+            token="t" * 32,
+        )
+        ServiceSendStep.objects.create(send=other, kind="started", group=1, copy="regular")
+    service_send._fail(other, "Stopped.", None)
+    assert service_send.unchecked(mailing)["lost"] == [2]
+    service_send.mark_checked(mailing, actor=w["board"])
+    assert service_send.unchecked(mailing) is None
 
 
 def test_a_letter_already_taken_is_kept_when_its_address_becomes_unreadable(

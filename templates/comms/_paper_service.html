@@ -6,7 +6,7 @@
       {% if service.balance %}<p class="small" data-testid="docupost-balance">{% if service.balance.low %}<span class="badge tone-warning">Low balance</span> {% endif %}DocuPost balance {% if service.balance.cents is None %}not reported{% else %}{{ service.balance.cents|cents }}{% endif %}{% if service.balance.at %} (read {{ service.balance.at|date:"M j, g:i A" }}){% endif %}{% if service.balance.low %}: below {{ service.balance.threshold_cents|cents }}, add funds in DocuPost{% endif %}.</p>{% endif %}
     {% elif service.test_mode %}<p class="badge tone-warning" data-testid="print-mail-test-mode">Test mode{% if service.provider == "click2mail" %} (Click2Mail's staging site){% endif %}: nothing is mailed.</p>{% endif %}
     {% if service.send %}{% include "comms/_service_send.html" with send=service.send %}{% endif %}
-    {% if service.send.pending %}
+    {% if service.send.pending or service.send.check %}
     {% elif service.sent %}
       {% if service.sent.provider == "docupost" %}
       <p data-testid="docupost-sent">Sent to DocuPost on {{ service.sent.sent_at|date:"M j, Y" }}: {{ service.sent.pieces_count }} piece{{ service.sent.pieces_count|pluralize }}, quoted {{ service.sent.estimated_cents|cents }}.
