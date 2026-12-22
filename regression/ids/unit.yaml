@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-39858
+# highest issued: UNIT-39863
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -21917,6 +21917,11 @@ UNIT-39852: "documents/tests/test_esign_place.py::test_an_upload_waiting_for_its
 UNIT-39853: "documents/tests/test_esign_place.py::test_opening_the_pages_is_on_the_documents_access_history"
 UNIT-39854: "documents/tests/test_esign_place.py::test_pictures_go_with_a_disposed_file"
 UNIT-39855: "documents/tests/test_esign_place.py::test_places_that_do_not_fit_a_changed_page_go_to_the_certificate"
-UNIT-39856: "documents/tests/test_esign_place.py::test_a_preset_stays_at_the_foot_of_the_last_page"
-UNIT-39857: "documents/tests/test_esign_place.py::test_a_file_the_portal_cannot_sign_is_refused_before_it_is_filed"
 UNIT-39858: "documents/tests/test_esign_place.py::test_put_away_after_it_was_sent_says_so"
+UNIT-39856: "documents/tests/test_esign_place.py::test_a_place_like_a_presets_keeps_its_page_too"
+UNIT-39857: "documents/tests/test_esign_place.py::test_a_preset_stays_at_the_foot_of_the_last_page[last_left]"
+UNIT-39859: "documents/tests/test_esign_place.py::test_a_preset_stays_at_the_foot_of_the_last_page[last_right]"
+UNIT-39860: "documents/tests/test_esign_place.py::test_a_file_refused_by_a_later_scan_or_archived_is_said"
+UNIT-39861: "documents/tests/test_esign_place.py::test_a_page_asked_while_the_draft_is_sent_is_not_found"
+UNIT-39862: "documents/tests/test_esign_place.py::test_a_file_the_portal_cannot_sign_is_refused_before_it_is_filed[size]"
+UNIT-39863: "documents/tests/test_esign_place.py::test_a_file_the_portal_cannot_sign_is_refused_before_it_is_filed[turn]"

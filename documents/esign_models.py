@@ -70,6 +70,9 @@ class SignatureEnvelope(AppendOnlyModel):
     # Shown to the signers on the signing page; never in the audit log.
     message = models.TextField(blank=True, max_length=2000)
     share_with_owners = models.BooleanField(default=False)
+    # How the signatures' places were chosen, for a changed document: one of
+    # esign.SPOT_PRESETS, or esign_place.PLACE when clicked on the pages.
+    spot_choice = models.CharField(max_length=12, blank=True)
     # A changed document is a new envelope; the earlier one is cancelled and
     # its signatures do not carry over.
     supersedes = models.OneToOneField(

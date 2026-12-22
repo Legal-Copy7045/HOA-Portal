@@ -14,6 +14,7 @@ from types import SimpleNamespace
 import pytest
 from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import IntegrityError
 from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
@@ -696,27 +697,82 @@ def test_places_that_do_not_fit_a_changed_page_go_to_the_certificate(
     assert slot_of(narrow, board).spot is None  # would print over the first
 
 
-def test_a_preset_stays_at_the_foot_of_the_last_page(board, signer1, library_doc):
+def test_a_place_like_a_presets_keeps_its_page_too(board, signer1, library_doc, asked):
+    """Put on this page starts at the same point as the bottom-left choice."""
+    draft = start(board, library_doc, [signer1])
+    where = places((signer1, 3, 54 / 612, 1 - 96 / 792))
+    envelope = esign_place.send(draft, actor=board, places=where, seen=seen(draft))
+    assert slot_of(envelope, signer1).spot[1:3] == pytest.approx((54.0, 96.0))
+    new = esign.new_version(envelope, actor=board, file=real_pdf(pages=5, text="Longer"))
+    assert slot_of(new, signer1).spot[0] == 3
+
+
+@pytest.mark.parametrize("preset", ["last_left", "last_right"])
+def test_a_preset_stays_at_the_foot_of_the_last_page(board, signer1, library_doc, preset):
     envelope = esign.send(
         actor=board,
         title="Code",
         kind="conduct",
         lines=esign.parse_lines([f"person:{person_of(signer1).pk}"]),
         document=library_doc,
-        spot_preset="last_left",
+        spot_preset=preset,
     )
     assert slot_of(envelope, signer1).spot[0] == 3
-    new = esign.new_version(envelope, actor=board, file=real_pdf(pages=5, text="Longer"))
+    # A wider page first: still the preset at the next change.
+    wide = esign.new_version(envelope, actor=board, file=sized_pdf(792, 612))
+    x = 54.0 if preset == "last_left" else 792 - 54.0 - esign.SPOT_W
+    assert slot_of(wide, signer1).spot[:2] == (1, x)
+    new = esign.new_version(wide, actor=board, file=real_pdf(pages=5, text="Longer"))
     assert slot_of(new, signer1).spot[0] == 5
 
 
-def test_a_file_the_portal_cannot_sign_is_refused_before_it_is_filed(
-    client, board, signer1, library_doc, asked
+def test_a_file_refused_by_a_later_scan_or_archived_is_said(client, board, signer1, asked):
+    from documents.models import VersionScan
+
+    draft = start(board, None, [signer1], file=real_pdf(pages=3))
+    where = places((signer1, 3, 0.5, 0.75))
+    Document.objects.unscoped("test").update(archived=True)
+    with pytest.raises(esign.EsignError, match="archived"):
+        esign_place.send(draft, actor=board, places=where, seen=seen(draft))
+    VersionScan.objects.create(version=draft.version, result="infected")
+    assert esign_place.draw(SigningDraftPage.objects.get().pk, image=blank) == "infected"
+    with pytest.raises(esign.EsignError, match="malware scan refused"):
+        esign_place.send(draft, actor=board, places=where, seen=seen(draft))
+    fresh(client, board)
+    answer = client.post(reverse("signature_place_page", args=[draft.pk, 3])).json()
+    assert "malware scan refused" in answer["words"]
+
+
+def test_a_page_asked_while_the_draft_is_sent_is_not_found(
+    client, board, signer1, library_doc, asked, monkeypatch
 ):
-    """A page with no readable size: with a preset, and as a changed version."""
+    draft = start(board, library_doc, [signer1])
+
+    def gone(**kw):
+        raise IntegrityError("the draft is gone")
+
+    fresh(client, board)
+    monkeypatch.setattr(SigningDraftPage.objects, "get_or_create", gone)
+    url = reverse("signature_place_page", args=[draft.pk, 1])
+    assert client.post(url).status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("/MediaBox", ArrayObject([NumberObject(n) for n in (0, 0, 612)])),
+        ("/Rotate", NameObject("/Sideways")),
+    ],
+    ids=["size", "turn"],
+)
+def test_a_file_the_portal_cannot_sign_is_refused_before_it_is_filed(
+    client, board, signer1, library_doc, asked, key, value
+):
+    """A page with no readable size or turn: with a preset, and as a changed
+    version."""
     writer = PdfWriter()
     page = writer.add_blank_page(612, 792)
-    page[NameObject("/MediaBox")] = ArrayObject([NumberObject(n) for n in (0, 0, 612)])
+    page[NameObject(key)] = value
     out = io.BytesIO()
     writer.write(out)
 

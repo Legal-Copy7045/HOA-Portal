@@ -22,7 +22,7 @@ import json
 import logging
 import math
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from audit.services import record_event
@@ -33,6 +33,7 @@ from documents.models import (
     Category,
     Document,
     EnvelopeKind,
+    ScanResult,
     SigningDraft,
     SigningDraftPage,
     SigningOrder,
@@ -54,6 +55,7 @@ MAX_JSON = 20_000
 
 PROBLEMS = {
     "size": "This page is too small or too large to put a signature on.",
+    "infected": "The malware scan refused this file: put this away and send a clean copy.",
     "unreadable": "This page can't be shown. Choose another page, or send the document with the "
     "signatures on the certificate page.",
 }
@@ -195,9 +197,12 @@ def ask_page(draft: SigningDraft, number: int) -> SigningDraftPage:
     if not 1 <= number <= draft.pages:
         raise EsignError("The document does not have that page.")
     now = timezone.now()
-    page, new = SigningDraftPage.objects.get_or_create(
-        draft=draft, number=number, defaults={"asked_at": now}
-    )
+    try:
+        page, new = SigningDraftPage.objects.get_or_create(
+            draft=draft, number=number, defaults={"asked_at": now}
+        )
+    except IntegrityError as exc:  # sent or put away this moment
+        raise EsignError("This was already sent or put away.") from exc
     if not new and not page.png and not page.problem and page.asked_at < now - ASK_AGAIN:
         # Only one of several requests at once asks again.
         new = bool(
@@ -224,6 +229,9 @@ def draw(page_id: int, *, image=None) -> str:
     # What may pass (a scan still waiting, the file store, a busy worker) is
     # tried again when the page asks next, a little later.
     later = timezone.now() - ASK_AGAIN + TRY_LATER
+    if _infected(page.draft.version):
+        rows.update(problem="infected")
+        return "infected"
     if not services.downloadable(page.draft.version):
         rows.update(asked_at=later)
         return "try later"
@@ -244,6 +252,12 @@ def draw(page_id: int, *, image=None) -> str:
         return "try later"
     rows.update(png=png, width=width, height=height, problem=problem)
     return problem or "drawn"
+
+
+def _infected(version) -> bool:
+    """A scan that was still waiting when the draft was made found something."""
+    latest = version.scans.first()
+    return latest is not None and latest.result == ScanResult.INFECTED
 
 
 def _fits(width: float, height: float) -> bool:
@@ -320,10 +334,15 @@ def _on_top(a: tuple, b: tuple) -> bool:
 
 def carried(envelope, places: list, data: bytes, pages: int) -> list:
     """The signers' ``places`` on a changed document (``esign.new_version``):
-    the presets' stay on the last page, clicked ones on their own page. One
-    whose page is gone, too small, or already has a signature there goes to
-    the certificate page only."""
-    if any(places) and _from_preset(envelope, places):
+    a preset is worked out again on the new last page, clicked ones stay on
+    their own page. One whose page is gone, too small, or already has a
+    signature there goes to the certificate page only."""
+    if envelope.spot_choice and envelope.spot_choice != PLACE:
+        try:
+            places = esign.spots_for_preset(data, envelope.spot_choice, len(places))
+        except EsignError:  # the new last page is too large
+            return [None] * len(places)
+    elif not envelope.spot_choice:
         places = [esign._carried(p, envelope.original_pages, pages) for p in places]
     out: list = []
     for place in places:
@@ -340,27 +359,6 @@ def carried(envelope, places: list, data: bytes, pages: int) -> list:
                     spot = None
         out.append(spot)
     return out
-
-
-def _from_preset(envelope, places: list) -> bool:
-    """These are the places a preset gave on the envelope's own file."""
-    try:
-        data = esign._read(envelope.version)
-        for preset, _label in esign.SPOT_PRESETS[1:]:
-            given = esign.spots_for_preset(data, preset, len(places))
-            if all(
-                (a is None) == (b is None)
-                and (a is None or (a[0] == b[0] and all(map(_same, a[1:], b[1:]))))
-                for a, b in zip(places, given, strict=True)
-            ):
-                return True
-    except (EsignError, OSError):  # the file is gone: keep every page as it was
-        logger.info("esign preset not compared")
-    return False
-
-
-def _same(a: float, b: float) -> bool:
-    return math.isclose(a, b, abs_tol=0.01)
 
 
 def spots(data: bytes, pages: int, signers: list, places: dict) -> list:
@@ -411,6 +409,10 @@ def send(draft: SigningDraft, *, actor, places: str, seen: str, request=None):
         )
         if draft is None:
             raise EsignError("This was already sent or put away.")
+        if _infected(draft.version):
+            raise EsignError(PROBLEMS["infected"])
+        if draft.document.archived:
+            raise EsignError("The document was archived since: put this away.")
         if draft.due_on is not None and draft.due_on < timezone.localdate():
             raise EsignError(
                 "The due date passed before this was sent: put it away and send the document "
@@ -436,6 +438,7 @@ def send(draft: SigningDraft, *, actor, places: str, seen: str, request=None):
             message=draft.message,
             share_with_owners=draft.share_with_owners,
             spots=where,
+            spot_preset=PLACE,
             expected_version=draft.version_id,
             request=request,
         )

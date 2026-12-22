@@ -13,6 +13,12 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        migrations.AddField(
+            model_name="signatureenvelope",
+            name="spot_choice",
+            field=models.CharField(blank=True, default="", max_length=12),
+            preserve_default=False,
+        ),
         migrations.CreateModel(
             name="SigningDraft",
             fields=[

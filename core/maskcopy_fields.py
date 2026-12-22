@@ -1456,6 +1456,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "order": K,
         "original_sha256": K,
         "ref": K,
+        "spot_choice": K,
         "title": TEXT,
     },
     "documents.SignatureEvent": {

@@ -46,7 +46,8 @@ def page_count(data: bytes) -> int:
             raise PdfProblem("The PDF is password-protected: send an unprotected copy.")
         n = len(reader.pages)
         for page in reader.pages[:MAX_PAGES]:
-            _seen(page)  # a page whose size can't be read can't be signed
+            # A page whose size or turn can't be read can't be signed.
+            _seen(page), page.rotation % 180
     except PdfProblem:
         raise
     except Exception as exc:

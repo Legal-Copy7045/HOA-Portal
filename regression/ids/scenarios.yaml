@@ -1,6 +1,6 @@
 # Stable check IDs for the scenarios stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: SCN-7261
+# highest issued: SCN-7264
 SCN-001: "scenarios: access::test_a_former_owner_is_read_only"
 SCN-002: "scenarios: access::test_a_login_without_a_home_or_role_holds_nothing_that_acts"
 SCN-003: "scenarios: access::test_a_tenant_has_community_pages_and_requests_but_no_balance_or_vote"
@@ -6662,4 +6662,7 @@ SCN-7124: "scenarios: area_governance::test_b_only_the_board_and_manager_downloa
 SCN-7125: "scenarios: area_governance::test_b_only_the_board_and_manager_download_a_vote_record[former_owner]"
 SCN-7126: "scenarios: area_governance::test_b_only_the_board_and_manager_download_a_vote_record[auditor]"
 SCN-7127: "scenarios: area_governance::test_b_only_the_board_and_manager_download_a_vote_record[sysadmin]"
-SCN-7261: "scenarios: area_governance::test_c_a_board_member_places_a_signature_on_the_page_before_anyone_is_asked"
+SCN-7261: "scenarios: area_governance::test_c_a_board_member_places_a_signature_on_the_page_before_anyone_is_asked[president]"
+SCN-7262: "scenarios: area_governance::test_c_a_board_member_places_a_signature_on_the_page_before_anyone_is_asked[treasurer]"
+SCN-7263: "scenarios: area_governance::test_c_a_board_member_places_a_signature_on_the_page_before_anyone_is_asked[secretary]"
+SCN-7264: "scenarios: area_governance::test_c_a_board_member_places_a_signature_on_the_page_before_anyone_is_asked[director]"

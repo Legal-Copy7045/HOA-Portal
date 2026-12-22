@@ -753,8 +753,8 @@ def send(
         raise EsignError("That document has no file yet.")
     if expected_version is not None and version.pk != expected_version:
         raise EsignError(
-            "The document has a newer version than the one the signatures were placed on: put "
-            "this away and send the document again."
+            "The document has a newer version than the one the signatures were placed on: send "
+            "the document again."
         )
     _data, pages = _sendable(version)
     title = title or document.title
@@ -784,6 +784,7 @@ def send(
             due_on=due_on,
             message=(message or "").strip()[:2000],
             share_with_owners=bool(share_with_owners),
+            spot_choice=spot_preset,
             supersedes=supersedes,
             seat=seat,
             standing=standing,
@@ -1288,35 +1289,38 @@ def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", r
         )
     data, pages = _sendable(envelope.document.current_version)
     spots = esign_place.carried(envelope, [s.slot.spot for s in st.slots], data, pages)
-    if st.is_open:
-        cancel(
-            envelope,
+    with transaction.atomic():  # canceled only when the new one is sent
+        if st.is_open:
+            cancel(
+                envelope,
+                actor=actor,
+                reason="A changed version of the document was sent as a new envelope.",
+                request=request,
+            )
+        return send(
             actor=actor,
-            reason="A changed version of the document was sent as a new envelope.",
+            title=envelope.title,
+            kind=envelope.kind,
+            signers=signers,
+            document=envelope.document,
+            order=envelope.order,
+            due_on=envelope.due_on
+            if envelope.due_on and envelope.due_on >= timezone.localdate()
+            else None,
+            message=envelope.message,
+            share_with_owners=envelope.share_with_owners,
+            supersedes=envelope,
+            spots=spots,
+            spot_preset=envelope.spot_choice,
+            expected_version=envelope.document.current_version_id,
             request=request,
         )
-    return send(
-        actor=actor,
-        title=envelope.title,
-        kind=envelope.kind,
-        signers=signers,
-        document=envelope.document,
-        order=envelope.order,
-        due_on=envelope.due_on
-        if envelope.due_on and envelope.due_on >= timezone.localdate()
-        else None,
-        message=envelope.message,
-        share_with_owners=envelope.share_with_owners,
-        supersedes=envelope,
-        spots=spots,
-        request=request,
-    )
 
 
 def _carried(spot, pages_before: int, pages: int):
-    """A preset's place on a changed document: still on the last page when it
-    was there; none when its page is gone. Places somebody clicked stay on
-    their own page (``esign_place.carried``)."""
+    """A place on a changed document, for an envelope sent before the choice was
+    recorded (always a preset's): still on the last page when it was there;
+    none when its page is gone. See ``esign_place.carried``."""
     if spot is None:
         return None
     page, *box = spot

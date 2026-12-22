@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-fu1bhc",
- "reviewed_commit": "66229678a565925de96b0212be9942eb7eb0764d",
- "reviewed_at": "2026-12-22 19:54 UTC",
+ "reviewed_commit": "0553f4367444a6258b5449f51d8e994f73e016ef",
+ "reviewed_at": "2026-12-22 19:59 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -12,7 +12,7 @@
    "file": "documents/esign.py",
    "line": 1293,
    "outcome": "fixed",
-   "note": "Clicked places stay on their own page number; places are fitted to the new page and an overlapping one goes to the certificate"
+   "note": "The choice is recorded on the envelope (spot_choice); a preset is worked out again on each new file"
   },
   {
    "id": "SIR-002",
@@ -21,7 +21,7 @@
    "file": "documents/esign.py",
    "line": 448,
    "outcome": "fixed",
-   "note": "Page sizes are read before the upload is filed; PdfProblem becomes a plain message"
+   "note": "page_count reads each page's turn too"
   },
   {
    "id": "SIR-003",
@@ -166,6 +166,112 @@
    "line": 212,
    "outcome": "fixed",
    "note": "Said once"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "medium",
+   "title": "A changed document moves a last-page signature to the new last page, though the page says it stays on the same page",
+   "file": "documents/esign_place.py",
+   "line": 345,
+   "outcome": "fixed",
+   "note": "The stage is exactly the picture's height; checked in a browser on wide and strip pages"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "A PDF page with an unreadable /Rotate passes the check made before filing and sending, then can't be placed, carried or completed",
+   "file": "documents/esign_pdf.py",
+   "line": 49,
+   "outcome": "fixed",
+   "note": "As SIR-001"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "medium",
+   "title": "On a wide, short page a click is measured against the stage, not the picture: the signature prints above the place clicked",
+   "file": "static/css/site.css",
+   "line": 1036,
+   "outcome": "fixed",
+   "note": "As SIR-001"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "A signature put with 'Put on this page' on the last page is taken for a preset and moves to the new last page",
+   "file": "documents/esign_place.py",
+   "line": 326,
+   "outcome": "fixed",
+   "note": "expected_version passed; cancel and send in one transaction"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "low",
+   "title": "A preset is no longer recognised on the second changed version when the page size changed: it stops following the last page",
+   "file": "documents/esign_place.py",
+   "line": 350,
+   "outcome": "fixed",
+   "note": "Drafts locked before their pages"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "new_version checks the places on one file but sends whichever version is newest",
+   "file": "documents/esign.py",
+   "line": 1298,
+   "outcome": "fixed",
+   "note": "Answered as not found"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "low",
+   "title": "Disposing of a file can deadlock with Send on a draft of it",
+   "file": "documents/retention.py",
+   "line": 717,
+   "outcome": "fixed",
+   "note": "Its own words on the page and on Send"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "Asking for a new page while the draft is being sent or put away is a server error",
+   "file": "documents/esign_place.py",
+   "line": 198,
+   "outcome": "fixed",
+   "note": "Refused on Send"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "A file the scanner later finds infected leaves the draft waiting for ever, with advice that cannot work",
+   "file": "documents/esign_place.py",
+   "line": 227,
+   "outcome": "fixed",
+   "note": "Four IDs, one per person"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "low",
+   "title": "A draft of a document archived since can still be sent for signature",
+   "file": "documents/esign_place.py",
+   "line": 148,
+   "outcome": "fixed",
+   "note": "Only while waiting for the signature"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "low",
+   "title": "The new scenario's stable ID names a check that never runs",
+   "file": "regression/ids/scenarios.yaml",
+   "line": 6665,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "info",
+   "title": "A canceled or declined signing still says 'signature goes on page N'",
+   "file": "templates/documents/esign/detail.html",
+   "line": 20,
+   "outcome": "open"
   }
  ]
 }
