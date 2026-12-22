@@ -33,8 +33,9 @@ records how pages are used and sends it to Microsoft.
   here); a new page or state stays off until someone does.
 * A page the view marks with ``keep_off`` (a box for a texted code is on it)
   never loads it, whatever its address.
-* Clarity also reads the page's title and the address of the page before this
-  one, which no masking covers: ``static/js/clarity.js`` hides both first.
+* Clarity also sends the page's title, the address of the page before this one
+  and a short fingerprint of what is typed, which its masking leaves out:
+  ``static/js/clarity.js`` hides all three first.
 * The Content-Security-Policy is widened to Clarity's hosts only on a page
   that actually loaded the script (``base.html`` sets the flag through the
   ``clarity_project`` tag; ``analytics.middleware`` adds the hosts). Off, or
@@ -94,6 +95,7 @@ EXCLUDED_MODULES = (
     "comms.inbox_views",  # the Association inbox
     "comms.papermail_views",  # scanned paper mail
     "comms.document_send_views",
+    "community.config_views",  # the passphrase that locks an exported configuration
     "core.keys_views",  # Keys and connections
     "core.server_task_views",
     "core.browser_ops_views",
@@ -127,6 +129,7 @@ EXCLUDED_NAMES = frozenset(
         "export_my_data",
         "my_account",  # My account holds the Make a payment buttons
         "clarity_settings",
+        "my_profile",  # the box for a texted code
     }
 )
 # ... and by a word in the URL name, wherever the page lives.
@@ -265,6 +268,16 @@ def _signup_page(request) -> bool:
     return getattr(request, SIGNUP_FLAG, False) is True and not request.user.is_authenticated
 
 
+def _sign_in_unfinished(request) -> bool:
+    """No passkey, app or phone codes yet, or the window for adding one is still
+    open (a sign-up, a reset or a recovery): then only the sign-up pages count,
+    not Help or the privacy policy opened half-way through."""
+    from accounts import enrollment
+    from accounts.auth import has_second_factor
+
+    return enrollment.allowed(request) or not has_second_factor(request.user)
+
+
 def _choosing_how_to_sign_in(request) -> bool:
     """Step 2 of a homeowner's own sign-up: links to the ways to sign in, with
     nothing typed or shown. Never the Sign-in and security page, a reset or a
@@ -296,8 +309,8 @@ def project_for(request) -> str:
         project = active_project_id()
         if not project:
             return ""
-        if user.is_authenticated and not page_excluded(request):
-            return project
+        if user.is_authenticated and not _sign_in_unfinished(request):
+            return "" if page_excluded(request) else project
         return project if _signup_page(request) else ""
     except Exception:  # Clarity must never break a page
         return ""

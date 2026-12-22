@@ -10,11 +10,14 @@
     return;
   }
 
-  /* Clarity's masking leaves out two things (clarity-js 0.8.78: metadata.ts,
-     dom.ts): the page's title, which can name a person or a home, and the
-     address of the page before, which can hold a search or a link's code.
-     Both read as empty to scripts from here on; the tab still shows the
-     title. If that can't be done, Clarity isn't loaded. */
+  /* Clarity's masking leaves out three things (clarity-js 0.8.78: metadata.ts,
+     dom.ts, change.ts): the page's title, which can name a person or a home;
+     the address of the page before, which can hold a search or a link's code;
+     and a short fingerprint of what is typed, from which a phone number can be
+     worked out. The first two read as empty to scripts from here on (the tab
+     still shows the title). Fields carry the word "hidden", which makes
+     Clarity send nothing of them; that would show their placeholder, so it
+     reads as empty too. If any of this can't be done, Clarity isn't loaded. */
   function readsEmpty(target, name, set) {
     var rule = { configurable: true, get: function () { return ""; } };
     if (set) { rule.set = set; }
@@ -27,7 +30,24 @@
       });
     });
   }
+  function hideFields(root) {
+    root.querySelectorAll("input, select, textarea").forEach(function (field) {
+      if (field.type === "radio" || field.type === "checkbox") { return; }
+      field.setAttribute("data-private", "hidden");
+      var hint = field.getAttributeNode("placeholder");
+      if (hint) { readsEmpty(hint, "value"); }
+    });
+  }
   try {
+    hideFields(document);
+    // Before Clarity's own observer, so a field added later is marked first.
+    new MutationObserver(function (changes) {
+      changes.forEach(function (change) {
+        change.addedNodes.forEach(function (node) {
+          if (node.nodeType === 1) { hideFields(node.parentNode || node); }
+        });
+      });
+    }).observe(document.documentElement, { childList: true, subtree: true });
     var title = Object.getOwnPropertyDescriptor(Document.prototype, "title");
     readsEmpty(document, "referrer");
     readsEmpty(document, "title", function (value) {

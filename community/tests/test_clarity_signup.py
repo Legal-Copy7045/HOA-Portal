@@ -224,6 +224,32 @@ def test_a_reset_or_recovery_is_never_recorded(client, via):
     assert not _recorded(client.get(reverse("mfa_index")))
 
 
+@pytest.mark.parametrize("name", ["privacy_policy", "text_terms"])
+def test_nothing_else_loads_until_the_sign_in_is_set_up(client, name):
+    """Stand-in review SIR-501: a link away from the set-up pages."""
+    _set()
+    person = _owner(MORGAN, EMAIL, LotFactory())
+    _signing_up(client, person)
+    client.post(reverse("invite_accept"), {"step": "passwordless"})
+    assert not _recorded(client.get(reverse(name)))
+    from community.tests.factories import enroll_totp
+
+    enroll_totp(User.objects.get(email=EMAIL))
+    assert not _recorded(client.get(reverse(name)))  # the window is still open
+    client.post(reverse("account_setup_done"))
+    assert "js/clarity.js" in _page(client.get(reverse(name)))
+
+
+@pytest.mark.parametrize("name", ["config_export", "setup_import", "my_profile"])
+def test_the_passphrase_and_texted_code_pages_are_excluded(name):
+    from types import SimpleNamespace
+
+    from django.urls import resolve
+
+    match = resolve(reverse(name))
+    assert clarity.page_excluded(SimpleNamespace(resolver_match=match, META={})), name
+
+
 # --- Fails closed ------------------------------------------------------------------------------
 
 
@@ -326,6 +352,8 @@ def test_the_loader_hides_the_title_and_the_page_before_first():
     load = script.index("document.head.appendChild(tag)")
     for step in ('readsEmpty(document, "referrer")', 'readsEmpty(document, "title"'):
         assert script.index(step) < load
+    assert script.index("hideFields(document)") < load
+    assert 'field.setAttribute("data-private", "hidden")' in script
     assert 'document.title !== "" || document.referrer !== ""' in script
 
 
@@ -343,3 +371,15 @@ def test_the_pages_that_describe_clarity_say_what_is_covered(client):
     assert "some of the pages for setting up an account included" in page
     page = html.unescape(_page(client.get(reverse("setup_step", args=["site_use"]))))
     assert "It covers setting up an account" in page
+
+
+def test_a_boards_own_policy_is_flagged_on_the_settings_page(client):
+    """Stand-in review SIR-503: its Cookies part may still say otherwise."""
+    from community import privacy_policy
+
+    board = make_member(board=True, lots=[LotFactory()])
+    client.force_login(board)
+    flag = 'data-testid="clarity-own-policy"'
+    assert flag not in _page(client.get(reverse("clarity_settings")))
+    privacy_policy.save("Our own words.", actor=board)
+    assert flag in _page(client.get(reverse("clarity_settings")))

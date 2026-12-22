@@ -12,5 +12,5 @@
   </ul>
   <p class="small muted">Anything you skipped is on My profile and My account whenever you want it.</p>
   {% if practice %}<form method="post" action="{% url 'owner_setup_try' %}" class="form-actions">{% csrf_token %}<button type="submit" name="action" value="end" class="block" data-testid="wizard-practice-end">End the practice run</button></form>
-  {% else %}<div class="form-actions">{% if pay_url %}<a class="btn block" href="{{ pay_url }}" data-testid="wizard-done-setup-pay"{% clarity_unmask %}>Set up payments</a><a class="btn block secondary" href="{% url 'home' %}" data-testid="wizard-home-link"{% clarity_unmask %}>Go to my dashboard</a>{% else %}<a class="btn block" href="{% url 'home' %}" data-testid="wizard-home-link"{% clarity_unmask %}>Go to my dashboard</a>{% endif %}</div>{% endif %}
+  {% else %}<div class="form-actions">{% if pay_url %}<a class="btn block" href="{{ pay_url }}" data-testid="wizard-done-setup-pay"><span{% clarity_unmask %}>Set up payments</span></a><a class="btn block secondary" href="{% url 'home' %}" data-testid="wizard-home-link"{% clarity_unmask %}>Go to my dashboard</a>{% else %}<a class="btn block" href="{% url 'home' %}" data-testid="wizard-home-link"{% clarity_unmask %}>Go to my dashboard</a>{% endif %}</div>{% endif %}
 {% endblock %}

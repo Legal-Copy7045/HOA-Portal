@@ -20,8 +20,8 @@
           {% if o.email_on_file %}
             <p class="small muted">We'll email the address the board has for them ({{ o.masked }}).</p>
           {% else %}
-            <label for="id_email_{{ o.person_id }}">Their email</label>
-            <input type="email" name="email" id="id_email_{{ o.person_id }}" autocomplete="off" maxlength="254" required>
+            <label for="id_email_{{ forloop.counter }}">Their email</label>
+            <input type="email" name="email" id="id_email_{{ forloop.counter }}" autocomplete="off" maxlength="254" required>
           {% endif %}
           <button type="submit" class="secondary">{% icon "email" %} Invite {{ o.name }} by email</button>
         </form>
