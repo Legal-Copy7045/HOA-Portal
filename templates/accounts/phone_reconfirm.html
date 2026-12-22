@@ -29,7 +29,7 @@
       <button type="submit" name="channel" value="call" class="secondary">{% if sent and channel == "call" %}Call me again{% elif sent %}Call me instead{% else %}Call me with a code{% endif %}</button>
     </div>
   </form>
-  <section class="card lost-number" data-testid="lost-number">
+  <section data-testid="lost-number">
     <h2>Can't get codes at the number ending in {{ ends }}?</h2>
     {% if can_recover %}<p>Then recover your sign-in instead: sign out, and give us your email address. We email you a link, and after a safety wait of {{ recovery_wait }} hours you set up your new number. The board is told, and two board members who know it's you can shorten the wait.</p>
     <form method="post" action="{% url 'account_logout' %}">{% csrf_token %}<input type="hidden" name="next" value="{% url 'recovery_request' %}">
