@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-39446
+# highest issued: UNIT-39447
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -21908,3 +21908,4 @@ UNIT-39443: "comms/tests/test_email_backup.py::test_an_older_state_put_back_does
 UNIT-39444: "comms/tests/test_email_backup.py::test_a_committed_failure_is_not_kept_by_the_process"
 UNIT-39445: "comms/tests/test_email_backup.py::test_the_backups_failure_is_shown_in_its_own_words"
 UNIT-39446: "comms/tests/test_email_backup.py::test_an_account_question_that_never_answers_does_not_keep_ses_out"
+UNIT-39447: "core/tests/test_email_method.py::test_the_kept_sender_is_exported_with_the_method_that_sends"

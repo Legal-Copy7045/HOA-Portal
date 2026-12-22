@@ -1747,7 +1747,7 @@ def server_only(service_key: str):
 
 def override_note(service_key: str) -> str:
     """For the server scripts: say when the portal's values win over .env."""
-    names = [n for n in portal_names(service_key) if n not in IMPLIED_NAMES]
+    names = [n for n in removable_names(service_key) if n not in IMPLIED_NAMES]
     if not names:
         return ""
     return (

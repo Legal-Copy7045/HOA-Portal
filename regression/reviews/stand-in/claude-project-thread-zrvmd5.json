@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-zrvmd5",
- "reviewed_commit": "85cc66e3162220e69f77584d860c14789a2e6b35",
- "reviewed_at": "2026-12-22 19:22 UTC",
+ "reviewed_commit": "db9e70aa377916ce5e2e3216ec384597f1302808",
+ "reviewed_at": "2026-12-22 19:28 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -212,6 +212,52 @@
    "line": 3,
    "outcome": "fixed",
    "note": "Catalogue reworded"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "After the backup's key is removed, an exported configuration loses the kept sender on import",
+   "file": "core/credentials.py",
+   "line": 1724,
+   "outcome": "fixed",
+   "note": "The sender is exported with the method that sends, and a leftover sender alone is not exported; tested"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "medium",
+   "title": "After the backup's key is removed, an exported configuration loses the sender Amazon SES uses",
+   "file": "core/credentials.py",
+   "line": 1718,
+   "outcome": "fixed",
+   "note": "The sender is exported with the method that sends, and a leftover sender alone is not exported; tested"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "A sender left behind by Remove makes an import skip the SMTP2Go key as if one were saved",
+   "file": "community/config_transfer.py",
+   "line": 1135,
+   "outcome": "fixed",
+   "note": "The import asks removable_names"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "check_smtp2go tells the operator to remove a sender that Keys and connections will not remove",
+   "file": "core/credentials.py",
+   "line": 1750,
+   "outcome": "fixed",
+   "note": "override_note asks removable_names; tested"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "low",
+   "title": "A failure kept from Amazon SES is explained in SMTP2Go's words once SMTP2Go is chosen",
+   "file": "comms/email_api.py",
+   "line": 113,
+   "outcome": "catch-up",
+   "note": "Older than this work and gone with the next email sent; docstring corrected",
+   "issue": "#485"
   }
  ]
 }

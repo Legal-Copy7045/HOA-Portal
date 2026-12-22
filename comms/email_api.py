@@ -118,8 +118,8 @@ def failure_note(code: str, exc: Exception) -> str:
 
 
 def failure_words(noted: str) -> str:
-    """What a kept code means, in the words of the service that failed; ""
-    for an SMTP server's own error."""
+    """What a kept code means, in the words of the service named in front of
+    it, else the chosen one; "" for an SMTP server's own error."""
     by, _, code = noted.rpartition(":")
     mod = module(by) if by else selected()
     return mod.FAILURE_WORDS.get(code, "") if mod is not None else ""

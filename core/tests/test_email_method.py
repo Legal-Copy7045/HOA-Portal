@@ -353,3 +353,17 @@ def test_removing_the_backups_key_keeps_the_sender_in_use(admin, settings):
     credentials.clear(SYSTEM, "smtp2go", from_server=True)  # the server operator removes all of it
     credentials.forget()
     assert credentials.source("DEFAULT_FROM_EMAIL") != "portal"
+
+
+def test_the_kept_sender_is_exported_with_the_method_that_sends(admin, settings):
+    from community import config_transfer
+
+    settings.EMAIL_PROVIDER = "smtp2go"
+    _smtp2go(admin)
+    _smtp(admin)  # the unused method's change holds the sender
+    credentials.clear(admin, "smtp")
+    credentials.forget()
+    entries = config_transfer._keys(config_transfer.KeysLeftOut())
+    assert [e["service"] for e in entries] == ["smtp2go"]
+    assert entries[0]["values"]["DEFAULT_FROM_EMAIL"] == SENDER
+    assert credentials.override_note("smtp") == ""
