@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-uot5n6",
- "reviewed_commit": "d9dec66dfdc7cda91a891ff2eb2b320d053d2ea5",
- "reviewed_at": "2026-12-22 15:02 UTC",
+ "reviewed_commit": "98df2fcd14b330bc9a4ef2cb74b2a054493cb920",
+ "reviewed_at": "2026-12-22 16:28 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -884,6 +884,26 @@
    "line": 1228,
    "outcome": "fixed",
    "note": "fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-651",
+   "severity": "low",
+   "title": "A board-approved yearly payment that will still be tried again no longer holds its months once the payer updates the payment method: a month is charged on its own first, then the year",
+   "file": "payments/autopay.py",
+   "line": 1228,
+   "outcome": "catch-up",
+   "note": "low; no money twice",
+   "issue": "#468"
+  },
+  {
+   "id": "SIR-652",
+   "severity": "low",
+   "title": "The exclusion meant for approved yearly payments also drops reviews that are waiting or were declined, so months the board is still deciding, or refused, are charged monthly",
+   "file": "payments/autopay.py",
+   "line": 1227,
+   "outcome": "catch-up",
+   "note": "low; no money twice",
+   "issue": "#468"
   }
  ]
 }
