@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-zatf5n",
- "reviewed_commit": "8c0dfc4e535a396a35829ccd63af1cae2b3e3c92",
- "reviewed_at": "2026-12-22 04:56 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "ecb12531dc6d63b9993968fed389092938085aa5",
+ "reviewed_at": "2026-12-22 05:01 UTC",
+ "reviewer": "stand-in",
  "status": "done",
  "findings": [
   {
@@ -365,6 +365,78 @@
    "line": 116,
    "outcome": "fixed",
    "note": "dd6dda91 oversized parts refused"
+  },
+  {
+   "id": "SIR-530",
+   "severity": "low",
+   "title": "The chair can record a phone vote for a member they marked \"Not present\", and that now puts the member back into the quorum",
+   "file": "governance/live_meeting.py",
+   "line": 1119,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-531",
+   "severity": "low",
+   "title": "\"Not present\" takes the vote's lock before the meeting row: a ballot cast at the same moment can deadlock with it",
+   "file": "governance/checkin.py",
+   "line": 431,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-532",
+   "severity": "low",
+   "title": "The limit of three open topics per home is now counted per person's own era: a co-owner added later gets three more",
+   "file": "governance/agenda.py",
+   "line": 3090,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-540",
+   "severity": "medium",
+   "title": "The chair can still record a phone vote for a member they marked \"Not present\", and the vote now puts that member back in the quorum",
+   "file": "governance/live_meeting.py",
+   "line": 1119,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-541",
+   "severity": "low",
+   "title": "A member marked \"Not present\" who votes is counted present from then on, and the chair can never mark them not present again",
+   "file": "governance/live_meeting.py",
+   "line": 1071,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-542",
+   "severity": "low",
+   "title": "The limit of three waiting topic requests per home no longer holds when a co-owner joined later: their count skips the home's earlier requests",
+   "file": "governance/agenda.py",
+   "line": 3090,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-543",
+   "severity": "low",
+   "title": "The proposer who may approve their own shorter wait is told \"Another board member confirmed who it is\", and the recovery page offers them only \"Withdraw it\"",
+   "file": "core/my_items.py",
+   "line": 2285,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-544",
+   "severity": "low",
+   "title": "When the proposer approves alone, the person is still emailed that \"Two board members confirmed\" the recovery",
+   "file": "accounts/recovery_shorten.py",
+   "line": 410,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-545",
+   "severity": "low",
+   "title": "Turning off the authenticator app twice at once records and emails the removal twice: the app is not looked up again under the new lock",
+   "file": "accounts/mfa_views.py",
+   "line": 83,
+   "outcome": "open"
   }
  ]
 }

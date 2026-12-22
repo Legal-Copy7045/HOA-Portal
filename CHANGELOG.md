@@ -34,13 +34,13 @@ Security and privacy fixes across sign-in, account recovery, suspensions, meetin
 - Suspensions: only the board and the sysadmin suspend, only the board confirms, lifts and removes, and a board member whose only sign-in method is still waiting does not count.
 - The keep-logins export carries scheduled role ends and holds only the owners' file; the break-glass enrollment counts only board members who can sign in now.
 - Activity logs withhold private items from the auditor and the sysadmin log, and a topic request follows its agenda item's privacy.
-- Executive-session actions on a public agenda item stay in the board-only part of the minutes, live minutes cannot be published around the board's approval, and the chair's "Not present" wins over a device check-in.
+- Executive-session actions on a public agenda item stay in the board-only part of the minutes, live minutes cannot be published around the board's approval, and the chair's "Not present" wins over a device check-in until the member votes on their own device.
 - A buyer never reads the seller's topic requests, earlier violation notice messages or late account entries; a notice sent after a sale is the buyer's.
 - Amendment ballot copies: a co-owner who joins later never sees how the home voted, and a recovered copy belongs to the owner who made it.
 - The president's letter pages are closed to owners and the manager, and phone numbers written with spaces or brackets are caught.
 - A signed copy keeps its source document's per-member restrictions; a new version of a listed document open to owners cannot be uploaded as board only.
-- Uploads refuse office files that can run or fetch code and encoded relationships; stored file names always end in the checked extension; CSV cells never start a formula.
-- Chargebacks need a second board member at every level; invoice approvals and chargebacks ask for the approval rules' fresh check when it is on; switching the help assistant on asks for it too.
+- Uploads refuse office files that can run or fetch code, encoded relationships and parts too large to check; stored file names always end in the checked extension; CSV cells never start a formula.
+- Invoice approvals ask for the approval rules' fresh check when it is on; switching the help assistant on asks for it too.
 - A board member never confirms a deposit match on their own account, and a board member a vendor names never prints, clears or voids that vendor's checks; claim receipt downloads are audited.
 - A payer who loses access to a home during automatic payment set-up does not replace the home's automatic payment.
 - A saved worker-only secret is never sent to a new host; the test phone number is set only by a sysadmin, and a key export refuses when saved keys cannot be read.

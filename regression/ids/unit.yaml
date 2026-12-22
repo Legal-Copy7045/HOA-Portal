@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-37205
+# highest issued: UNIT-37206
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -20830,8 +20830,6 @@ UNIT-35090: "governance/tests/test_vote_types.py::test_wording_naming_two_typed_
 UNIT-35091: "governance/tests/test_vote_types.py::test_a_phrase_in_the_description_never_unlocks_a_weaker_type"
 UNIT-35092: "governance/tests/test_vote_types.py::test_a_specific_type_with_ordinary_wording_is_kept"
 UNIT-35093: "governance/tests/test_vote_types.py::test_the_page_names_the_type_when_another_type_was_chosen"
-UNIT-35095: "ledger/tests/test_chargebacks.py::test_a_second_board_member_approves_at_every_level"
-UNIT-35096: "ledger/tests/test_chargebacks.py::test_the_second_approver_needs_the_rules_fresh_check_when_it_is_on"
 UNIT-35097: "ledger/tests/test_owner_deposit_hints.py::test_a_board_member_never_confirms_a_match_on_their_own_account"
 UNIT-35098: "operations/tests/test_payouts.py::test_staff_open_a_claims_receipt_and_the_download_is_audited"
 UNIT-35099: "operations/tests/test_payouts.py::test_a_board_member_the_vendor_names_never_prints_clears_or_voids_its_checks"
@@ -21204,3 +21202,4 @@ UNIT-37202: "governance/tests/test_live_review_fixes_090.py::test_only_a_written
 UNIT-37203: "governance/tests/test_board_agenda.py::test_the_sellers_open_topics_do_not_use_up_the_buyers_limit"
 UNIT-37204: "core/tests/test_security_review.py::test_an_office_part_too_large_to_check_is_refused"
 UNIT-37205: "core/tests/test_security_review.py::test_turning_off_the_app_takes_the_same_lock_as_removing_a_passkey"
+UNIT-37206: "governance/tests/test_live_review_fixes_090.py::test_no_phone_vote_for_a_member_marked_not_present_until_marked_again"

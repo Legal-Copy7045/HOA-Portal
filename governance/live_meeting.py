@@ -775,6 +775,8 @@ def check_in(meeting, *, actor, request) -> MeetingCheckIn:
 def mark_present_by_phone(meeting, person, *, actor, request=None) -> MeetingCheckIn:
     """The chair marks a serving member present by phone (on the call, not
     able to use the portal). Never oneself."""
+    from governance import attendance_log
+
     with transaction.atomic():
         live = _running(meeting)
         _require_chair(live, actor, request)
@@ -782,8 +784,10 @@ def mark_present_by_phone(meeting, person, *, actor, request=None) -> MeetingChe
             raise LiveMeetingError("Only a serving board member can be marked present.")
         if person.user_id == actor.pk:
             raise LiveMeetingError("Check yourself in on your own device.")
+        # After "Not present" the chair may mark them again.
         if (
-            MeetingCheckIn.objects.unscoped("mark present by phone: check-ins")
+            person.pk not in attendance_log.not_present_ids(meeting)
+            and MeetingCheckIn.objects.unscoped("mark present by phone: check-ins")
             .filter(
                 meeting=meeting,
                 person=person,
@@ -799,8 +803,6 @@ def mark_present_by_phone(meeting, person, *, actor, request=None) -> MeetingChe
             meeting=meeting, person=person, how=CheckInHow.PHONE, recorded_by=actor
         )
         _touch(live)
-        from governance import attendance_log
-
         attendance_log.log_join(
             meeting,
             person.pk,
@@ -1011,26 +1013,27 @@ def open_vote(meeting, *, actor, request=None, text_prefix: str = "") -> BoardDe
     return decision
 
 
-def _voting_is_present(meeting, person_id, how, *, actor, request, own: bool) -> None:
-    """A member who votes is present, even if marked "Not present" before:
-    otherwise the vote would count without its member in the quorum."""
+def _voting_is_present(meeting, me, *, actor, request) -> None:
+    """A member who votes on their own device is present, even if marked "Not
+    present" before: otherwise the vote would count without them in the quorum."""
     from governance import attendance_log
 
-    if person_id in attendance_log.not_present_ids(meeting):
-        attendance_log.log_join(meeting, person_id, how, actor=actor, request=request, own=own)
+    if me.pk in attendance_log.not_present_ids(meeting):
+        attendance_log.log_join(
+            meeting, me.pk, attendance_log.AttendanceHow.PAGE, actor=actor, request=request
+        )
 
 
 def refuse_not_present_after_voting(meeting, person_id) -> None:
     """ "Not present" would drop a member whose vote is already in the open
     vote from the quorum it is counted with: close or withdraw it first."""
+    if not is_running(live_of(meeting)):
+        return
+    _running(meeting)  # the lock every vote step takes first
     decision = open_decision(meeting)
     if decision is None:
         return
-    locks.lock(BoardDecision, decision.pk)
-    if (
-        person_id in latest_ballots(decision)
-        and not BoardDecisionResult.objects.filter(decision=decision).exists()
-    ):
+    if person_id in latest_ballots(decision):
         raise LiveMeetingError(
             "This member has voted in the open vote. Close or withdraw the vote first."
         )
@@ -1068,7 +1071,7 @@ def cast(meeting, choice, *, decision_id=None, actor, request) -> LiveBallot:
                 "Confirm it's you first (Confirm it's you for this meeting, at the top of the "
                 "page): your sign-in is too old to cover the meeting."
             )
-        _voting_is_present(meeting, me.pk, "page", actor=actor, request=request, own=True)
+        _voting_is_present(meeting, me, actor=actor, request=request)
         ballot = LiveBallot.objects.unscoped("cast: live ballots").create(
             decision=decision,
             person=me,
@@ -1094,6 +1097,8 @@ def cast(meeting, choice, *, decision_id=None, actor, request) -> LiveBallot:
 def record_phone_vote(meeting, person, choice, *, decision_id=None, actor, request=None):
     """The chair records the vote a member present by phone says aloud.
     Never for a member who is not present by phone (not proxy voting)."""
+    from governance import attendance_log
+
     if choice not in CHOICES:
         raise LiveMeetingError("Choose For, Against or Abstain.")
     _refuse_own_first(meeting, actor, request, "live_phone_vote")
@@ -1110,13 +1115,11 @@ def record_phone_vote(meeting, person, choice, *, decision_id=None, actor, reque
             raise LiveMeetingError("Only the board members asked can vote.")
         if _on_own_device(meeting, person, live) or _uses_portal(meeting, person, live):
             raise LiveMeetingError("This member checked in on their own device: they vote there.")
-        if person.pk not in phone_ids(meeting):
+        if person.pk not in phone_ids(meeting) - attendance_log.not_present_ids(meeting):
             raise LiveMeetingError(
                 "Only for a member marked present by phone: a member who is not present "
                 "cannot vote (this is not a proxy)."
             )
-        locks.lock(BoardDecision, decision.pk)
-        _voting_is_present(meeting, person.pk, "phone", actor=actor, request=request, own=False)
         ballot = LiveBallot.objects.unscoped("record phone vote: live ballots").create(
             decision=decision, person=person, choice=choice, how="recorded", recorded_by=actor
         )
@@ -1729,7 +1732,9 @@ def board_view(meeting, user, request) -> dict:
     from governance import attendance_log
 
     present = _checkin_ids(meeting) | _qr_ids(meeting) | attendance_log.present_ids(meeting)
-    phone = phone_ids(meeting)
+    not_present = attendance_log.not_present_ids(meeting)
+    present -= not_present
+    phone = phone_ids(meeting) - not_present
     names = _names(serving_ids)
     out["phone_people"] = [
         {"pk": pk, "name": names.get(pk, "")} for pk in sorted(phone & serving_ids)

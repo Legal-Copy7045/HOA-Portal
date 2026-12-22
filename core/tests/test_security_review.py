@@ -602,6 +602,7 @@ def test_turning_off_the_app_takes_the_same_lock_as_removing_a_passkey(client, d
     session["account_authentication_methods"] = [
         {"method": "mfa", "type": "totp", "at": time.time(), "reauthenticated": True}
     ]
+    session["account_authentication_methods_user"] = str(user.pk)
     session.save()
     url = reverse("mfa_deactivate_totp")
     app = Authenticator.objects.filter(user=user, type=Authenticator.Type.TOTP)

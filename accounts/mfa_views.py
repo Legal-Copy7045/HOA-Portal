@@ -80,6 +80,8 @@ class DeactivateAppView(totp_views.DeactivateTOTPView):
 
         with transaction.atomic():
             User.objects.select_for_update().filter(pk=request.user.pk).first()
+            if not Authenticator.objects.filter(pk=self.authenticator.pk).exists():
+                return redirect("mfa_index")  # a second click: already off
             return super().post(request, *args, **kwargs)
 
 

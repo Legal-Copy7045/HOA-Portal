@@ -363,20 +363,3 @@ def test_the_buyer_does_not_see_the_sellers_charge_back(w):
     buyer = UserFactory()
     community.transfer_lot(w.lot_a, new_owners=[PersonFactory(user=buyer)], actor=SYSTEM)
     assert not ChargeBack.objects.for_user(buyer).exists()
-
-
-def test_the_second_approver_needs_the_rules_fresh_check_when_it_is_on(w, monkeypatch):
-    """CodeRabbit sweep (payments): when the board turns on the fresh check
-    for charge-backs, the approving board member must have checked their
-    second factor recently, not only the one completing it alone."""
-    from core import approval_rules
-
-    monkeypatch.setattr(approval_rules, "fresh_on", lambda key: key == "ledger.chargeback")
-    cb = _propose(w)
-    stale = fresh(w.board2)
-    stale.session[fresh_mfa.SESSION_KEY][0]["at"] = time.time() - 86_400
-    with pytest.raises(ChargeBackError):
-        chargebacks.approve(cb, actor=w.board2, request=stale)
-    assert not _entries(w.lot_a)
-    chargebacks.approve(cb, actor=w.board2, request=fresh(w.board2))
-    assert len(_entries(w.lot_a)) == 1

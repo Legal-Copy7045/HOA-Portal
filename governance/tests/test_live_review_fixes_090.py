@@ -708,3 +708,24 @@ def test_only_a_written_consent_adopted_by_the_meeting_shows_in_its_record(w):
     assert summary("failed", m.starts_at - day) is None
     assert summary("adopted", m.starts_at + 2 * day) is None
     assert summary("", None) is None
+
+
+def test_no_phone_vote_for_a_member_marked_not_present_until_marked_again(w):
+    """0.157.0 review: the chair can't record a vote for someone they said is
+    not there; marking them present by phone again allows it."""
+    from governance import attendance_log
+
+    b = w["board"]
+    m, c = _running(w, present=2)
+    person = b[2].person
+    live_meeting.mark_present_by_phone(m, person, actor=b[0])
+    item = _item(m, b[0], title="Pool signs")
+    _post(c[0], m, "item", item=item.pk)
+    _post(c[0], m, "open_vote")
+    attendance_log.mark_not_present(m, person.pk, actor=b[0])
+    with pytest.raises(live_meeting.LiveMeetingError, match="marked present by phone"):
+        live_meeting.record_phone_vote(m, person, "approve", actor=b[0])
+    assert person.pk not in live_meeting.present_ids(m)
+    live_meeting.mark_present_by_phone(m, person, actor=b[0])
+    live_meeting.record_phone_vote(m, person, "approve", actor=b[0])
+    assert person.pk in live_meeting.present_ids(m)

@@ -402,12 +402,13 @@ def _approve(recovery, proposal, actor, now, request) -> RecoveryShorteningDecis
     recovery.shortened_ready_at = new_ready
     recovery.save(update_fields=["shortened_ready_at"])
     ready = rec.when(new_ready)
+    who = "A board member" if actor.pk == proposal.proposed_by_id else "Two board members"
     emails, sms, board = _notify(
         recovery,
         actor,
         person_subject="Your account recovery's wait was shortened",
         person_text=(
-            "Two board members confirmed that you asked to recover the sign-in to your "
+            f"{who} confirmed that you asked to recover the sign-in to your "
             f"account and shortened the waiting period. If it was you: from {ready} you can "
             "finish it. Ask for a new link on the sign-in help page then.\n\n"
             f"Nothing changes before {ready}."

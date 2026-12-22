@@ -3080,15 +3080,15 @@ def request_topic(
         raise AgendaError("Give your topic a short title.")
     with transaction.atomic():
         from community.models import Lot
-        from core.scoping import owner_era_q
 
         with system_access("lock home"):
             Lot.objects.select_for_update().filter(pk=lot.pk).exists()
-        open_count = (
-            TopicRequest.objects.unscoped("rate limit")
-            # This household's own: never the seller's, which a buyer can't see.
-            .filter(owner_era_q(roles_for(actor)), lot=lot, state__in=TOPIC_OPEN_STATES)
-            .count()
+        # The whole household's, but never a former owner's, which a buyer can't see.
+        open_count = sum(
+            lot.pk in {x.pk for x in topic_lots(r.requested_by)}
+            for r in TopicRequest.objects.unscoped("rate limit")
+            .filter(lot=lot, state__in=TOPIC_OPEN_STATES)
+            .select_related("requested_by")
         )
         if open_count >= MAX_OPEN_TOPIC_REQUESTS:
             raise AgendaError(
