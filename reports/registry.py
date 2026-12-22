@@ -4,7 +4,7 @@ integer cents and formatted for display/CSV by the view."""
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -171,18 +171,52 @@ def _spread_summary(head, rows, params):
     budget = _budget(params["fiscal_year"])
     if budget is None:
         return [("Budget", "none for this fiscal year")]
-    kind = {line.name: line.kind for line in budget.lines.all()}
+    # From the lines themselves, by each line's own kind (CodeRabbit sweep):
+    # an income and an expense line may share a name, and actual activity
+    # with no budget line counts too.
     totals = defaultdict(int)
-    for r in rows:
-        totals[(kind.get(r[0], "expense"), r[1])] += cents(r[-1])
+    count = 0
+    for kind, planned, actual in _spread_lines(budget):
+        totals[(kind, "Budget")] += sum(planned)
+        totals[(kind, "Actual")] += sum(actual)
+        count += 1
     return [
         ("Budgeted income", money(totals[("income", "Budget")])),
         ("Actual income", money(totals[("income", "Actual")])),
         ("Budgeted expenses", money(totals[("expense", "Budget")])),
         ("Actual expenses", money(totals[("expense", "Actual")])),
-        ("Expense variance (actual less budget)", money(totals[("expense", "Variance")])),
-        ("Lines", str(len({r[0] for r in rows}))),
+        (
+            "Expense variance (actual less budget)",
+            money(totals[("expense", "Actual")] - totals[("expense", "Budget")]),
+        ),
+        ("Lines", str(count)),
     ]
+
+
+UNBUDGETED = " (not in the budget)"
+
+
+def _spread_rows(budget):
+    """(name, kind, planned by month, actual by month) for every budget line
+    and, while the books are in use, every account with activity but no
+    line (budget 0)."""
+    from ledger.services import budget_vs_actual
+
+    data = budget_vs_actual(budget)
+    n = len(data["months"])
+    out = [
+        (r["line"].name, str(r["line"].kind), list(r["planned"]), list(r["actual"]))
+        for r in data["rows"]
+    ]
+    for r in data.get("unbudgeted", []):
+        actual = (list(r.get("months") or []) + [0] * n)[:n]
+        out.append((f"{r['name']}{UNBUDGETED}", str(r["kind"]), [0] * n, actual))
+    return data["months"], out
+
+
+def _spread_lines(budget):
+    _months, rows = _spread_rows(budget)
+    return [(kind, planned, actual) for _name, kind, planned, actual in rows]
 
 
 def _step(workflow: str, action: str) -> str:
@@ -313,21 +347,34 @@ def collections_report(start, end):
     ),
 )
 def open_invoices(as_of):
-    from operations.models import Invoice
-    from operations.services import paid_cents
+    from django.db.models import Q, Sum
 
+    from operations.models import Invoice, InvoicePayment
+
+    # As of the date chosen (CodeRabbit sweep): an invoice paid in full only
+    # after it is still open then, and only payments made by then count.
     rows = []
     for i in Invoice.objects.filter(
-        state__in=["draft", "pending_approval", "approved"], invoice_date__lte=as_of
+        Q(state__in=["draft", "pending_approval", "approved"]) | Q(state="paid"),
+        invoice_date__lte=as_of,
     ).select_related("vendor"):
-        paid = paid_cents(i)
+        paid = (
+            InvoicePayment.objects.filter(invoice=i, paid_on__lte=as_of).aggregate(
+                s=Sum("amount_cents")
+            )["s"]
+            or 0
+        )
+        # Paid in full by then, whatever happened since (a check voided later).
+        if paid >= i.amount_cents and (i.state == "paid" or paid > 0):
+            continue
         rows.append(
             [
                 i.vendor.name,
                 i.number,
                 i.invoice_date,
                 i.due_date or "",
-                _state(i),
+                # Paid in full only after the date: it was open then (SIR-004).
+                "Paid after this date" if i.state == "paid" else _state(i),
                 money(i.amount_cents),
                 money(paid),
                 money(i.amount_cents - paid),
@@ -715,23 +762,33 @@ def budget_report(fiscal_year):
     ),
 )
 def budget_spread(fiscal_year):
-    from ledger.services import budget_vs_actual
-
     budget = _budget(fiscal_year)
     if budget is None:
         return ["Line"], []
-    report_data = budget_vs_actual(budget)
-    months = [f"{m:02d}/{y}" for y, m in report_data["months"]]
+    from ledger.models import LineKind
+
+    found, lines = _spread_rows(budget)
+    months = [f"{m:02d}/{y}" for y, m in found]
     head = ["Line", "Measure", *months, "Total"]
     rows = []
-    for r in report_data["rows"]:
-        variance = [a - p for a, p in zip(r["actual"], r["planned"], strict=True)]
+    names = Counter(name for name, *_rest in lines)
+    kinds = dict(LineKind.choices)
+    taken = set(names)
+    for name, kind, planned, actual in lines:
+        if names[name] > 1:  # the PDF groups by name: say which line it is
+            base = name = f"{name} ({kinds.get(kind, kind)})"
+            number = 1
+            while name in taken:  # the same kind too, or another line's own name: number it
+                number += 1
+                name = f"{base} {number}"
+            taken.add(name)
+        variance = [a - p for a, p in zip(actual, planned, strict=True)]
         for label, values in (
-            ("Budget", r["planned"]),
-            ("Actual", r["actual"]),
+            ("Budget", planned),
+            ("Actual", actual),
             ("Variance", variance),
         ):
-            rows.append([r["line"].name, label, *[money(v) for v in values], money(sum(values))])
+            rows.append([name, label, *[money(v) for v in values], money(sum(values))])
     return head, rows
 
 

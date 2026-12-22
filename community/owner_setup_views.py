@@ -6,6 +6,8 @@ which steps were passed."""
 
 from __future__ import annotations
 
+import secrets
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
@@ -68,6 +70,17 @@ def _practice(request):
     return p
 
 
+def _from_another_run(request, p) -> bool:
+    """A step form carries the practice run it was drawn in ("" for the real
+    steps); one from another run is refused. A form without the field (drawn
+    before this check) goes on as before."""
+    sent = request.POST.get("practice_run")
+    now = p.get("run", "") if p is not None else ""
+    if sent is None:
+        return False
+    return sent != now
+
+
 def _save_practice(request, p) -> None:
     request.session[PRACTICE_KEY] = p
     request.session.modified = True
@@ -90,7 +103,15 @@ def owner_setup_try(request):
             return redirect(reverse("owner_setup") + "?restart=1")
         if choice in SCENARIOS:
             _save_practice(
-                request, {"s": choice, "done": [], "delivery": "", "helper": "", "invited": False}
+                request,
+                {
+                    "s": choice,
+                    "run": secrets.token_hex(8),
+                    "done": [],
+                    "delivery": "",
+                    "helper": "",
+                    "invited": False,
+                },
             )
             return redirect("owner_setup_step", step=wiz.steps(request)[0])
         messages.error(request, "Pick what to try.")
@@ -133,7 +154,7 @@ def _practice_context(request, step, p) -> dict:
     if step == wiz.REACH:
         from community import notices
 
-        offered = wiz.texts_offered(request)
+        offered = wiz.texts_offered(request, practice=True)
         return {
             "chosen": p.get("delivery", ""),
             "notice_kinds": notices.NOTICE_KINDS,
@@ -192,7 +213,7 @@ def _practice_act(request, step, action, p):
     if action == "next" and step == wiz.REACH:
         if request.POST.get("delivery") in ("email", "post"):
             p["delivery"] = request.POST["delivery"]
-        if request.POST.get("texts") == "on" and wiz.texts_offered(request):
+        if request.POST.get("texts") == "on" and wiz.texts_offered(request, practice=True):
             p["note"] = "Practice: in real use, we'd text a code to that number."
     if action == "next" and step == wiz.HELPER:
         from community import helpers
@@ -237,6 +258,19 @@ def owner_setup_step(request, step):
     if step != wiz.DONE and step not in order:
         raise Http404
     p = _practice(request)
+    if request.method == "POST" and _from_another_run(request, p):
+        # A form opened in one run (a practice or the real steps) and sent after
+        # the run changed in another tab is never acted on: a practice answer is
+        # never saved as the board member's own (catch-up #331).
+        messages.error(
+            request,
+            "That page was from a practice run that has ended, so nothing was saved. "
+            "Here is the step again."
+            if p is None
+            else "That page was from before this practice run, so nothing was saved. "
+            "Here is the step again.",
+        )
+        return redirect("owner_setup_step", step=step)
     if p is not None:
         if step == wiz.DONE:
             return _done(request, practice=p)
@@ -262,6 +296,7 @@ def owner_setup_step(request, step):
         "back": wiz.prev_step(step, request),
         "steps": order,
     }
+    context["practice_run"] = p.get("run", "") if p is not None else ""
     if p is not None:
         context.update(_practice_context(request, step, p))
         context.update(_practice_tag(request, p))

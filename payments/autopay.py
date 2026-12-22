@@ -270,9 +270,11 @@ def state(account_id) -> State:
 
 def _current_account(lot_id):
     from community.models import Account
+    from ledger.accounts import current_account_id
 
+    # The account open today, never a future-dated sale's next one (catch-up #331, SIR-523).
     with system_access("autopay account"):
-        return Account.objects.filter(lot_id=lot_id, closed_on__isnull=True).first()
+        return Account.objects.filter(pk=current_account_id(lot_id)).first()
 
 
 def _surcharge_method(event: AutopayEvent) -> str:
@@ -516,6 +518,12 @@ def start_setup_with_id(
     person, account = flow._person_and_account(user, lot)
     if account is None:
         raise AutopayError("This home has no account yet. Ask the board.")
+    if account.closed_on is not None:
+        # A sale is on record: refused before any bank or card details are typed (SIR-505).
+        raise AutopayError(
+            "A sale of this home is on record, so automatic payments can't be set up. "
+            "Pay each amount from My account until then."
+        )
     cfg = config()
     try:
         customer_id = _customer(account, cfg.livemode)

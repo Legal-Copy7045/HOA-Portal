@@ -11,6 +11,52 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.159.0 — 2026-12-22
+
+The third set of fixes from the review of the whole code base: statement pay codes, refunds and returned payments, capital contributions at a sale, reports, owner sign-up and the help assistant.
+
+- Action needed: After installing, and before switching on statement pay codes, apply the updated Cloudflare plan, so the pay-code pages get the same visitor check and request limit as sign-in.
+
+### Changed
+
+- An account statement leaves out "What this amount is made of" when it would only repeat the account activity below it.
+- "Make my account" on the pay-code page lists owners by first name and last initial.
+- The transfer form and the resale certificate say which transfer date a capital contribution counted in months is for, and the certificate gives the amount after the next scheduled change.
+- The budget spread report lists activity that has no budget line and tells apart two lines with the same name.
+- While the AI service is unavailable, a carried conversation no longer offers questions that only the AI can answer.
+- The Community guide accepts an import file of up to 1 MB, and an export includes the answers of topics that are switched off.
+
+### Fixed
+
+- A capital contribution counted in months follows the monthly amount in effect on the transfer date, on the form, the review, the charge and the resale certificate; the transfer stops for another look when the amount changed after the review, and a month with no monthly amount charges none.
+- A pay-code payment asks for the amount due at that moment and shows a changed amount before anything is paid; starting a new payment closes the home's earlier unpaid payment page.
+- The home's owners are emailed when a bank payment made with a pay code fails or is returned.
+- A partial refund of a payment that moved to another account is recorded on the account the payment is on now, and a returned bank payment reverses it there.
+- An online payment that moved to another account is no longer listed as money to deposit, and its refund receipt opens for the account the refund is on, without the card digits.
+- A refund that failed after it was recorded always reaches the board, and never because of a payment that was only moved.
+- Paying online and setting up automatic payments use the account open today when a sale is recorded ahead of its date; automatic payments cannot be set up on an account with a recorded sale.
+- The open invoices report counts only payments made by the date chosen.
+- An operating investment over the approval amount follows the setting beside that amount when one member may finish it alone.
+- A retried notice to the board goes only to current board members, and each address gets one copy.
+- A practice run of the owner setup steps never saves an answer as the board member's own.
+- The help assistant keeps an outright "no" as a no, and choosing the mode already showing keeps the conversation.
+- A malformed letterhead drawing is refused instead of holding up the page.
+
+### Security
+
+- Neither person who entered one of two matching invoices can dismiss the duplicate warning.
+- Only the copy of a statement that goes in the mail makes a live pay code, never a preview, an estimate or a page count, and the record names the mailing.
+- The limits on pay-code payments and sign-ups hold when several requests arrive at the same moment.
+- An owner cannot start the sign-up of a co-owner who holds a board seat, an office or a staff role; the board invites that person itself.
+- An attempt to invite an address that already has a login is recorded without the address, and that address is told at most twice a day.
+- The help assistant removes house addresses with punctuated street names, or with the number written in words, before a question leaves the portal.
+- A board member cannot settle an alert about a payment that was moved to their own account.
+- The pay-code pages are in the Cloudflare visitor check and request limit.
+
+### Maintenance
+
+- Tests for every fix above, and their catalogue entries.
+
 ## 0.158.0 — 2026-12-22
 
 The second set of fixes from the review of the whole code base: automatic payments, the books, backups, letters sent through the print-and-mail service, and security notices while owner sign-ups are open.

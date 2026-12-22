@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import datetime
 import logging
+import time
 
 from django.conf import settings
 from django.core import signing
@@ -38,6 +39,7 @@ from django.utils import timezone
 from accounts import services
 from accounts.models import Invitation, InvitationChannel, User, normalize_email_address
 from audit.services import record_event
+from core.locks import lock
 from core.scoping import system_access
 
 logger = logging.getLogger(__name__)
@@ -49,6 +51,8 @@ COOWNER_TRIES_PER_DAY = 10
 # "Tell the board" from the wizard (catch-up #294 SIR-003, #295 SEC-003).
 ASK_BOARD_PER_DAY = 3
 DAY_SECONDS = 24 * 3600
+# "Someone tried to invite this address" emails to one address a day, from every owner.
+TAKEN_NOTICES_PER_ADDRESS = 2
 NOT_THAT_ADDRESS = "We can't invite them at that address. Check it, or use Tell the board."
 NOT_ME_SALT = "accounts.home_signup.not_me"
 NOT_ME_DAYS = 30
@@ -253,15 +257,27 @@ def co_owners(user) -> list[dict]:
                 .order_by("-created_at")
                 .first()
             )
+            # An owner's invitation still waiting for the worker's send counts too, so
+            # the badge never differs from a taken address's (catch-up #325).
+            queued = (
+                open_inv is None
+                and Invitation.objects.pending()
+                .filter(person=person, token_hash="", invited_by__isnull=False)  # nosec B106
+                .exists()
+            )
             on_file = normalize_email_address(person.email or "")
             out[person.pk] = {
                 "person_id": person.pk,
                 "name": person.display_name,
                 "home": row.lot.label,
                 "has_login": person.user_id is not None,
-                "invited": open_inv is not None or bool(cache.get(_taken_key(person.pk))),
+                "invited": open_inv is not None or queued or bool(cache.get(_taken_key(person.pk))),
                 "email_on_file": bool(on_file),
                 "masked": mask_email(on_file),
+                # Never an owner's to invite: the wizard says so instead of an Invite button
+                # that is always refused (stand-in SIR-517; the same checks as the invite).
+                "board_invites": holds_a_seat_office_or_role(person.pk)
+                or (not on_file and holds_more_than_the_home(person.pk, lots)),
             }
     return list(out.values())
 
@@ -285,25 +301,28 @@ def _mark_taken_try(user, person) -> None:
     from django.conf import settings
     from django.core.cache import cache
 
-    from core import rate_limit
-
     cache.set(_taken_key(person.pk), True, timeout=settings.INVITE_TTL_HOURS * 3600)
-    rate_limit.hit(f"coowner-taken-count:{user.pk}", window=DAY_SECONDS)
+    # Each try's own time, counted over a rolling day like real invitations' created_at
+    # (catch-up #325). Written under the owner's login row lock (invite_co_owner).
+    now = time.time()
+    cache.set(_tries_key(user), [*_taken_try_times(user, now), now], timeout=DAY_SECONDS + 60)
+
+
+def _tries_key(user) -> str:
+    return f"coowner-taken-tries:{user.pk}"
+
+
+def _taken_try_times(user, now: float) -> list[float]:
+    from django.core.cache import cache
+
+    held = cache.get(_tries_key(user))
+    if not isinstance(held, list):
+        return []
+    return [t for t in held if isinstance(t, int | float) and now - DAY_SECONDS < t <= now]
 
 
 def _taken_tries_today(user) -> int:
-    import time
-
-    from django.core.cache import cache
-
-    held = cache.get(f"coowner-taken-count:{user.pk}")
-    if (
-        isinstance(held, dict)
-        and isinstance(held.get("n"), int)
-        and held.get("until", 0) > time.time()
-    ):
-        return held["n"]
-    return 0
+    return len(_taken_try_times(user, time.time()))
 
 
 def invite_co_owner(user, person_id: int, *, email: str = "", request=None) -> Invitation | None:
@@ -357,6 +376,13 @@ def _invite_co_owner_locked(user, me, person_id, *, email: str, request) -> Invi
             "They can use that one."
         )
     on_file = normalize_email_address(person.email or "")
+    if holds_a_seat_office_or_role(person.pk):
+        # Never an owner's to start, whichever address it goes to: a seat, office
+        # or role holder's login is the board's to invite (catch-up #323 SEC-002).
+        raise HomeSignupError(
+            f"The board needs to invite {person.display_name} itself. "
+            "Use Tell the board to ask them."
+        )
     if on_file:
         invitation = services.create_invitation(
             person=person, actor=policy.SYSTEM, request=request, send_email=False
@@ -389,6 +415,14 @@ def _invite_co_owner_locked(user, me, person_id, *, email: str, request) -> Invi
             # The board hears of it as of any typed address (masked), so it can
             # invite the owner itself (stand-in round 6 SIR-001).
             _tell_board_of_typed_address(person, typed, taken=True)
+            # Audited like a real invitation, never with the address (#323 BUG-002).
+            record_event(
+                "invite.coowner_taken_address",
+                actor=user,
+                request=request,
+                target=person,
+                metadata={"person_id": person.pk},
+            )
             return None
         invitation = _create_coowner_invitation(person, typed, request=request)
         _tell_board_of_typed_address(person, typed)
@@ -407,10 +441,20 @@ def _invite_co_owner_locked(user, me, person_id, *, email: str, request) -> Invi
 
 def _tell_taken_address(email: str) -> None:
     """An owner typed an address that already has a login: its holder hears
-    of it after the commit (never a link or code)."""
+    of it after the commit (never a link or code), at most
+    TAKEN_NOTICES_PER_ADDRESS a day whoever tries it (catch-up #323 EXP-002)."""
+    import hashlib
+    import hmac
+
     from django.core.mail import send_mail
 
+    from core import rate_limit
     from core.email import signin_mail
+
+    # Keyed, so the cache never holds a reversible hash of the address (stand-in SIR-514).
+    digest = hmac.new(settings.SECRET_KEY.encode(), email.encode(), hashlib.sha256).hexdigest()
+    if rate_limit.over(f"coowner-taken-to:{digest}", TAKEN_NOTICES_PER_ADDRESS, window=DAY_SECONDS):
+        return
 
     def go():
         try:
@@ -692,38 +736,59 @@ def start_from_pay_code(lot_id: int, person_id: int, allowed_ids, *, request=Non
     0.146 review SIR-001/EXP-001: statements are printed by the board and the
     manager, so a code holder could otherwise sign an owner up as themselves);
     an owner with no email on file asks the board for a sign-up letter."""
-    from audit.models import AuditEvent
     from community.models import Person
-    from core.policy import SYSTEM
 
     if int(person_id) not in {int(i) for i in allowed_ids}:
         raise HomeSignupError("Pick your name from the list.")
-    since = timezone.now() - datetime.timedelta(days=1)
-    with system_access("pay code sign-ups today"):
-        started = AuditEvent.objects.filter(
-            action="pay_code.signup_started", occurred_at__gte=since, metadata__lot_id=lot_id
-        ).count()
+    with system_access("pay code sign-up: person"):
         person = Person.objects.get(pk=int(person_id))
-    if started >= PAY_CODE_SIGNUPS_PER_DAY:
-        raise HomeSignupError("Several sign-ups were started for this home today. Try tomorrow.")
+    if holds_a_seat_office_or_role(person.pk):
+        # Never the login of a board seat, office or role from a code: the
+        # board invites them itself (CLM-009, catch-up #328).
+        raise HomeSignupError("The board needs to invite you itself. Please ask the board.")
     on_file = normalize_email_address(person.email or "")
     if not on_file:
         raise HomeSignupError(
             "We don't have an email address for you yet. Ask the board for a sign-up letter."
         )
-    with system_access("pay code: pending invitation"):
-        pending = Invitation.objects.filter(person=person).pending().exists()
-    if pending:
-        # A new invitation cancels the pending ones: whoever holds a statement
-        # must never cancel the owner's own letter or email (release 0.146
-        # review SIR-002). The pending one still works.
+    # The home's day count, the invitation and its record are one step under
+    # the home's lock, so parallel requests can't pass the limit, and only a
+    # sign-up that started counts (catch-up #328, SIR-003/SIR-007).
+    with transaction.atomic():
+        lock("pay_code_signup", int(lot_id))
+        _start_from_pay_code_locked(lot_id, person, request=request)
+    return PayCodeSignup(emailed=mask_email(on_file))
+
+
+def _start_from_pay_code_locked(lot_id: int, person, *, request=None) -> None:
+    from audit.models import AuditEvent
+    from core.policy import SYSTEM
+
+    since = timezone.now() - datetime.timedelta(days=1)
+    with system_access("pay code sign-ups today"):
+        started = AuditEvent.objects.filter(
+            action="pay_code.signup_started", occurred_at__gte=since, metadata__lot_id=lot_id
+        ).count()
+    if started >= PAY_CODE_SIGNUPS_PER_DAY:
+        raise HomeSignupError("Several sign-ups were started for this home today. Try tomorrow.")
+    # A new invitation cancels the pending ones: whoever holds a statement
+    # must never cancel the owner's own letter or email (release 0.146 review
+    # SIR-002). The pending one still works. Checked under the person's lock
+    # inside create_invitation, so one the board makes at the same moment is
+    # kept too (catch-up #331).
+    try:
+        services.create_invitation(person=person, actor=SYSTEM, request=request, keep_pending=True)
+    except services.InvitationError as exc:
+        # The pending-invitation refusal is the owner's to read; any other says only to
+        # ask the board, never what it found about an address (stand-in SIR-523; it is
+        # never "Pick your name" either, catch-up #328 SIR-003).
+        if str(exc) == services.PENDING_KEPT:
+            raise HomeSignupError(str(exc)) from exc
         raise HomeSignupError(
-            "An invitation is already waiting for you. Use it, or ask the board for a new one."
-        )
+            "We couldn't send an invitation from here. Please ask the board."
+        ) from exc
     record_event(
         "pay_code.signup_started",
         request=request,
         metadata={"lot_id": lot_id, "person_id": person.pk},
     )
-    services.create_invitation(person=person, actor=SYSTEM, request=request)
-    return PayCodeSignup(emailed=mask_email(on_file))

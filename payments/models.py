@@ -37,8 +37,9 @@ class StatementPayCode(ScopedModel):
     """A pay code printed on a paper statement (D-PAY-CODE, owner 2026-12-19):
     16 characters from the letters' alphabet (about 79 bits), only its SHA-256
     kept. It lets anyone holding the statement pay that home's amount due
-    online without signing in, nothing else: no names, no history, no
-    autopay, no saved bank. A new code for every statement printed; each
+    online without signing in, nothing else: no history, no autopay, no saved
+    bank ("Make my account" names the home's owners without a login only by
+    first name and last initial). A new code for every statement printed; each
     works until ``expires_at`` (``statements.pay_code_days``)."""
 
     scope_lot_path = "lot"
@@ -315,21 +316,32 @@ class PaymentAlert(ScopedModel):
 
     def account_ids(self) -> set[int]:
         """The ownership accounts of the payment this alert concerns (its
-        Stripe reference: the payment, refund or checkout)."""
+        Stripe reference: the payment, refund or checkout), the account a moved
+        payment lives on now included (release 0.159 review BUG-004)."""
+        from ledger.models import LedgerEntry
+        from ledger.services import with_moved_copies
+
         ids: set[int] = set()
         refs = {r for r in (self.stripe_ref, self.key) if r}
         if not refs:
             return ids
-        ids.update(
+        entries = set(
             StripePayment.objects.unscoped("alert: payment's account")
             .filter(payment_intent_id__in=refs)
-            .values_list("entry__account_id", flat=True)
+            .values_list("entry_id", flat=True)
         )
-        ids.update(
+        entries.update(
             StripeEvent.objects.unscoped("alert: refund's account")
             .filter(stripe_id__in=refs)
-            .values_list("payment__entry__account_id", flat=True)
+            .values_list("payment__entry_id", flat=True)
         )
+        entries.discard(None)
+        if entries:
+            ids.update(
+                LedgerEntry.objects.unscoped("alert: the payment's accounts, moves included")
+                .filter(pk__in=with_moved_copies(entries))
+                .values_list("account_id", flat=True)
+            )
         ids.update(
             PendingCheckout.objects.unscoped("alert: checkout's account")
             .filter(models.Q(session_id__in=refs) | models.Q(payment_intent_id__in=refs))

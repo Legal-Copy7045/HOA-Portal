@@ -1,0 +1,581 @@
+{
+ "branch": "claude/project-thread-3g6ro5",
+ "reviewed_commit": "6331741ec9587fc35a7226edad81446aa852b032",
+ "reviewed_at": "2026-12-22 13:30 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "high",
+   "title": "Issuing a pay code for a mailing raises AuditError: paper statements with pay codes cannot be printed or sent",
+   "file": "payments/pay_codes.py",
+   "line": 158,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "Inviting a co-owner at an address that already has a login crashes, which also reveals that the address has a login",
+   "file": "accounts/home_signup.py",
+   "line": 420,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "An older pay-code checkout is marked expired without Stripe's answer, so a payment on it may never be recorded",
+   "file": "payments/pay_codes.py",
+   "line": 358,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "Two owners of a home can appear under the same name on Make my account",
+   "file": "payments/pay_codes.py",
+   "line": 541,
+   "outcome": "fixed",
+   "history": [
+    "fixed: fixed with test (or catalogue corrected)"
+   ],
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A failed refund that was made again raises a false 'Refund did not go through' item telling the board to refund once more",
+   "file": "payments/refund_receipts.py",
+   "line": 111,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A pay-code checkout is marked expired when Stripe could not be asked, so a payment made on it is never recorded",
+   "file": "payments/pay_codes.py",
+   "line": 360,
+   "outcome": "fixed",
+   "history": [
+    "fixed: fixed with test (or catalogue corrected)"
+   ],
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "A returned bank payment on a moved payment is reported as reversed but stays on the account (sibling path of catch-up #326; predates the branch)",
+   "file": "payments/sync.py",
+   "line": 215,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A lost claim or a worker that dies part way repeats the board notice to members who already got it",
+   "file": "comms/board_notice.py",
+   "line": 145,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The seller before a future-dated sale can go through the whole automatic-payment set-up (and save a bank), which is always refused at the end",
+   "file": "payments/checkout.py",
+   "line": 266,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The failed or returned pay-code payment email sends owners to the pay page even when it is switched off",
+   "file": "payments/bank_status.py",
+   "line": 203,
+   "outcome": "fixed",
+   "history": [
+    "fixed: fixed with test (or catalogue corrected)"
+   ],
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The catalogue lists an inspection-reminder fix that is not in this tree",
+   "file": "regression/catalogue/catch_up_20261220.yaml",
+   "line": 10,
+   "outcome": "fixed",
+   "note": "fixed with test (or catalogue corrected)"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A pay-code checkout Stripe cannot find is closed as expired, so the board never hears about it",
+   "file": "payments/pay_codes.py",
+   "line": 360,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The seller before a future-dated sale can go through the whole automatic-payment set-up (and save a bank), which is always refused at the end",
+   "file": "payments/autopay.py",
+   "line": 521,
+   "outcome": "catch-up",
+   "note": "Refused at once by the service; only the buttons still show",
+   "issue": "#411"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "info",
+   "title": "A refund that failed and was made again is asked about every day for good",
+   "file": "payments/refund_receipts.py",
+   "line": 114,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-901",
+   "severity": "low",
+   "title": "The transfer date's warning that the previous owners' access ends that day no longer shows",
+   "file": "community/forms.py",
+   "line": 220,
+   "outcome": "fixed",
+   "note": "Fixed in c817dde8, with tests"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "low",
+   "title": "The resale certificate still states today's contribution, so it can differ from the one now charged for the transfer date",
+   "file": "ledger/capital_contribution.py",
+   "line": 168,
+   "outcome": "fixed",
+   "note": "Fixed in c817dde8, with tests"
+  },
+  {
+   "id": "SIR-903",
+   "severity": "low",
+   "title": "A back-dated sale before the first scheduled monthly amount silently carries no capital contribution",
+   "file": "ledger/capital_contribution.py",
+   "line": 147,
+   "outcome": "fixed",
+   "note": "Fixed in c817dde8, with tests"
+  },
+  {
+   "id": "SIR-921",
+   "severity": "medium",
+   "title": "The resale certificate still states today's capital contribution, while the sale now charges the transfer date's",
+   "file": "ledger/resale.py",
+   "line": 498,
+   "outcome": "fixed",
+   "note": "Fixed in c817dde8, with tests"
+  },
+  {
+   "id": "SIR-922",
+   "severity": "low",
+   "title": "The transfer form lost its help text 'The previous owners' access ends at the start of this day.'",
+   "file": "community/forms.py",
+   "line": 220,
+   "outcome": "fixed",
+   "note": "Fixed in c817dde8, with tests"
+  },
+  {
+   "id": "SIR-923",
+   "severity": "low",
+   "title": "Confirm charges whatever the contribution is at that moment, not the amount the review showed",
+   "file": "community/transfer_flow.py",
+   "line": 477,
+   "outcome": "fixed",
+   "note": "Fixed in c817dde8, with tests"
+  },
+  {
+   "id": "SIR-924",
+   "severity": "info",
+   "title": "The finance reference still says the contribution is months \u00d7 dues.monthly_cents",
+   "file": "docs/claude/finance.md",
+   "line": 100,
+   "outcome": "fixed",
+   "note": "Fixed in c817dde8, with tests"
+  },
+  {
+   "id": "SIR-951",
+   "severity": "low",
+   "title": "A pay-code page can stay payable at an old amount when the earlier payment is recorded while the new one is being made",
+   "file": "payments/pay_codes.py",
+   "line": 417,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after the release review"
+  },
+  {
+   "id": "SIR-952",
+   "severity": "low",
+   "title": "A refund recorded on a moved payment's new account has no receipt there, and its receipt opens to the old account",
+   "file": "ledger/views.py",
+   "line": 235,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after the release review"
+  },
+  {
+   "id": "SIR-953",
+   "severity": "low",
+   "title": "Reversing a payment after a lost card dispute raises a false 'Refund did not go through' item for an earlier failed refund",
+   "file": "payments/refund_receipts.py",
+   "line": 255,
+   "outcome": "catch-up",
+   "issue": "#462"
+  },
+  {
+   "id": "SIR-954",
+   "severity": "low",
+   "title": "A moved payment can't get a refund request: 'This payment was reversed on the account'",
+   "file": "payments/refund_requests.py",
+   "line": 219,
+   "outcome": "catch-up",
+   "issue": "#462"
+  },
+  {
+   "id": "SIR-955",
+   "severity": "low",
+   "title": "House addresses in words with an everyday street kind now reach the AI when typed in lower case without 'at', 'on' or 'lives'",
+   "file": "community/assistant.py",
+   "line": 415,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after the release review"
+  },
+  {
+   "id": "SIR-956",
+   "severity": "low",
+   "title": "An outright 'No, you can never ...' is still turned into 'You need approval first: you can never ...'",
+   "file": "community/assistant.py",
+   "line": 1601,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after the release review"
+  },
+  {
+   "id": "SIR-957",
+   "severity": "low",
+   "title": "The refusal for an operating investment over the amount can offer a way to finish alone that is refused",
+   "file": "ledger/investments.py",
+   "line": 594,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after the release review"
+  },
+  {
+   "id": "SIR-958",
+   "severity": "info",
+   "title": "Until a sale recorded ahead takes effect, the seller's bank payment is set up to be saved and then always discarded",
+   "file": "payments/saved_bank.py",
+   "line": 146,
+   "outcome": "catch-up",
+   "issue": "#462"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "An online payment moved to another account is booked as cash in the bank, while its refund goes against Stripe clearing",
+   "file": "ledger/accounting.py",
+   "line": 542,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after the release review"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "A payment recorded while a new pay-code checkout is being made leaves the new page payable for the full old amount",
+   "file": "payments/pay_codes.py",
+   "line": 362,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after the release review"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "The refund receipt of a moved payment is refused to the account that has the refund and opens for the account that does not",
+   "file": "payments/views.py",
+   "line": 324,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after the release review"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "The own-matter check on a payment item ignores the account a moved payment now lives on",
+   "file": "payments/models.py",
+   "line": 324,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after the release review"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "A board member can close a refund item that belongs to their own account after the payment was moved there",
+   "file": "payments/views.py",
+   "line": 565,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after the release review"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "Make my account can show part or all of an owner's email, which the reworded claim leaves out",
+   "file": "payments/pay_codes.py",
+   "line": 562,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after the release review"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "low",
+   "title": "The audit log names the mailing's creator as the one who issued pay codes, whoever printed them",
+   "file": "payments/pay_codes.py",
+   "line": 159,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after the release review"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "House numbers written as words with a street kind such as Court, Place, Run or Hollow, typed in lower case, now reach the AI provider",
+   "file": "community/assistant.py",
+   "line": 397,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after the release review"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "A code holder can close another payer's open payment page, and a closed or refused start leaves no audit row",
+   "file": "payments/pay_codes.py",
+   "line": 341,
+   "outcome": "catch-up",
+   "issue": "#462"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "The anonymous Verify page is still missing from the edge visitor check and request limit",
+   "file": "infra/cloudflare/policy.json",
+   "line": 53,
+   "outcome": "catch-up",
+   "issue": "#462"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "info",
+   "title": "The tie-break on Make my account can show nearly all of a short email address, and always the full domain",
+   "file": "payments/pay_codes.py",
+   "line": 562,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after the release review"
+  },
+  {
+   "id": "SIR-961",
+   "severity": "low",
+   "title": "The own-matter check on a Stripe difference still ignores the account a moved payment lives on (sibling of BUG-004)",
+   "file": "payments/differences.py",
+   "line": 137,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after round 2"
+  },
+  {
+   "id": "SIR-962",
+   "severity": "low",
+   "title": "A house number of a hundred or more in words still partly or wholly reaches the AI (SIR-955's fix is incomplete)",
+   "file": "community/assistant.py",
+   "line": 391,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after round 2"
+  },
+  {
+   "id": "SIR-981",
+   "severity": "low",
+   "title": "The own-matter check on Stripe differences still ignores the account a moved payment now lives on",
+   "file": "payments/differences.py",
+   "line": 137,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after round 2"
+  },
+  {
+   "id": "SIR-982",
+   "severity": "low",
+   "title": "The refund receipt of a moved payment shows the new account's owner the payer's card or bank last four digits and payment receipt number",
+   "file": "payments/views.py",
+   "line": 326,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after round 2"
+  },
+  {
+   "id": "SIR-983",
+   "severity": "low",
+   "title": "A moved online payment is still called paid outside the portal in the double-payment check",
+   "file": "ledger/double_payments.py",
+   "line": 141,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after round 2"
+  },
+  {
+   "id": "SIR-984",
+   "severity": "low",
+   "title": "A house number in the hundreds written as words still leaves part or all of the number in the text sent to the AI",
+   "file": "community/assistant.py",
+   "line": 391,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after round 2"
+  },
+  {
+   "id": "SIR-985",
+   "severity": "info",
+   "title": "The amount read again under the home's lock is not one snapshot, so a bank payment settling at that moment gives a wrong refusal",
+   "file": "payments/pay_codes.py",
+   "line": 387,
+   "outcome": "catch-up",
+   "issue": "#462"
+  },
+  {
+   "id": "SIR-986",
+   "severity": "info",
+   "title": "The finance reference and docstrings still say a refund receipt goes to the account the payment was paid on",
+   "file": "docs/claude/finance.md",
+   "line": 35,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after round 2"
+  },
+  {
+   "id": "SIR-991",
+   "severity": "low",
+   "title": "A lot, house or account number of a hundred or more in words, with no street name, still partly reaches the AI (SIR-962/984's fix is incomplete)",
+   "file": "community/assistant.py",
+   "line": 231,
+   "outcome": "catch-up",
+   "issue": "#462"
+  },
+  {
+   "id": "SIR-992",
+   "severity": "low",
+   "title": "House numbers said with 'oh' or 'zero' ('one oh five') still leave part or all of the number and address in the text sent to the AI (SIR-962/984's fix is incomplete)",
+   "file": "community/assistant.py",
+   "line": 228,
+   "outcome": "catch-up",
+   "issue": "#462"
+  },
+  {
+   "id": "SIR-1001",
+   "severity": "low",
+   "title": "A house or labelled number of a hundred or more in words, with no street after it, still leaves its tail in the text sent to the AI",
+   "file": "community/assistant.py",
+   "line": 226,
+   "outcome": "catch-up",
+   "issue": "#462"
+  },
+  {
+   "id": "SIR-1002",
+   "severity": "low",
+   "title": "'One oh five Oak Lane' and 'a thousand and five Oak Lane' still leave the first part of the house number",
+   "file": "community/assistant.py",
+   "line": 227,
+   "outcome": "catch-up",
+   "issue": "#462"
+  },
+  {
+   "id": "SIR-1003",
+   "severity": "info",
+   "title": "The refund receipt of a moved payment still shows the new account's owner the payer's payment receipt number",
+   "file": "payments/refund_receipts.py",
+   "line": 325,
+   "outcome": "catch-up",
+   "issue": "#462"
+  },
+  {
+   "id": "SIR-1011",
+   "severity": "low",
+   "title": "The new house-number rule removes ordinary words after a number: 'two may run for the board' becomes '[removed] for the board'",
+   "file": "community/assistant.py",
+   "line": 444,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after round 4"
+  },
+  {
+   "id": "SIR-1012",
+   "severity": "low",
+   "title": "A lower-case address whose street name ends in s, or starts with a counted word, still reaches the AI without a lead-in word (the new rule is incomplete)",
+   "file": "community/assistant.py",
+   "line": 304,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after round 4"
+  },
+  {
+   "id": "SIR-1021",
+   "severity": "low",
+   "title": "A lower-case street name ending in s or starting with a counted word still reaches the AI whole",
+   "file": "community/assistant.py",
+   "line": 302,
+   "outcome": "open",
+   "history": [
+    "fixed: Fixed in the commit after round 4"
+   ]
+  },
+  {
+   "id": "SIR-1022",
+   "severity": "low",
+   "title": "Ordinary questions with a counted singular word before court, run, place or view now lose their subject",
+   "file": "community/assistant.py",
+   "line": 302,
+   "outcome": "open",
+   "history": [
+    "fixed: Fixed in the commit after round 4"
+   ]
+  },
+  {
+   "id": "SIR-1023",
+   "severity": "low",
+   "title": "The resale certificate leaves out a scheduled change to no contribution",
+   "file": "ledger/capital_contribution.py",
+   "line": 203,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after round 4"
+  },
+  {
+   "id": "SIR-1031",
+   "severity": "low",
+   "title": "The resale certificate says nothing about the capital contribution when the settlement month is $0 but a scheduled amount brings one back",
+   "file": "ledger/capital_contribution.py",
+   "line": 157,
+   "outcome": "catch-up",
+   "issue": "#464"
+  },
+  {
+   "id": "SIR-1041",
+   "severity": "low",
+   "title": "Ordinary questions with a count of ten or more and a word not on the list still lose their subject (SIR-1011's fix is incomplete)",
+   "file": "community/assistant.py",
+   "line": 302,
+   "outcome": "catch-up",
+   "issue": "#464"
+  },
+  {
+   "id": "SIR-1042",
+   "severity": "low",
+   "title": "The resale certificate says nothing of a contribution that starts again after a $0 month",
+   "file": "ledger/capital_contribution.py",
+   "line": 214,
+   "outcome": "catch-up",
+   "issue": "#464"
+  },
+  {
+   "id": "SIR-1061",
+   "severity": "info",
+   "title": "One test now mixes the date read at import with the date read when it runs",
+   "file": "ledger/tests/test_capital_contribution.py",
+   "line": 533,
+   "outcome": "not-real",
+   "note": "Only a run crossing midnight at a month's end; the file already sets TODAY at import throughout"
+  }
+ ]
+}

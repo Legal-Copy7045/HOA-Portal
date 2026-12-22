@@ -17,7 +17,7 @@
   {% endif %}
   {% block step %}{% endblock %}
   {% if number %}
-  <form method="post" class="wizard-foot" id="wizard-next">{% csrf_token %}
+  <form method="post" class="wizard-foot" id="wizard-next">{% csrf_token %}<input type="hidden" name="practice_run" value="{{ practice_run }}">
     {% block step_fields %}{% endblock %}
     <div class="wizard-actions">
       {% if back %}<a class="btn secondary" href="{% url 'owner_setup_step' back %}">Back</a>{% endif %}

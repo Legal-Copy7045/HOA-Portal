@@ -314,19 +314,19 @@ def refund_receipt(request, pk):
     )
     payment = event.payment
     roles = policy.roles_for(request.user)
-    if not policy.can(request.user, "finance.view"):
-        from ledger.accounts import current_account_id
-
-        # As payment_receipt: only the people of the account it was paid on
-        # (D-OWN-ERA), never a buyer for the seller's refund (SEC-001).
-        if (
-            payment.lot_id not in roles.account_lot_ids
-            or payment.entry.account_id != current_account_id(payment.lot_id)
-        ):
-            raise Http404
     entry = recorded_entry(event)
     if entry is None:
         raise Http404
+    if not policy.can(request.user, "finance.view"):
+        from ledger.accounts import current_account_id
+
+        # Only the people of the account the refund is on (D-OWN-ERA), never a buyer
+        # for the seller's refund (SEC-001). A moved payment's refund is on the account
+        # it was moved to, not the one it was paid on (stand-in SIR-952).
+        if payment.lot_id not in roles.account_lot_ids or entry.account_id != current_account_id(
+            payment.lot_id
+        ):
+            raise Http404
     record_event(
         "payments.refund_receipt_downloaded",
         actor=request.user,

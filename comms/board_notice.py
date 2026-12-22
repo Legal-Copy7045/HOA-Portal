@@ -18,6 +18,14 @@ failed, so one address the mail service refuses never stops the others or repeat
 email (review SIR-001). When the last try fails, the failure is logged and audited
 (``comms.board_notice_failed``, ids only). Once it has gone or been given up on, its words and
 addresses are cleared, and the row is deleted 30 days later (review SIR-005).
+
+Catch-up #325 (CodeRabbit on 0.145): a retry sends only to addresses that still belong to a
+board member (a seat that ended inside the retry window gets nothing more); the try renews
+its claim before each address and writes its result only while the claim is still its own,
+so a stalled mail service never lets a second worker send the same notice; a send the
+backend accepted for no one counts as failed, unless the pre-launch hold or the elevation
+guard held that address on purpose (then it is done, as for every other send); the digest
+holds and the address list are kept together, all or nothing.
 """
 
 from __future__ import annotations
@@ -58,7 +66,8 @@ def _open():
 
 
 def _claim(notice_id: int, now, *, first: bool) -> BoardNotice | None:
-    """Take the notice for one try, or None (done, someone else's try, or not due)."""
+    """Take the notice for one try, or None (done, someone else's try, or not due).
+    The notice's ``claimed_until`` is this try's own mark (renewed by ``_renew``)."""
     from django.db.models import Q
 
     with transaction.atomic():
@@ -72,47 +81,87 @@ def _claim(notice_id: int, now, *, first: bool) -> BoardNotice | None:
         if notice is None:
             return None
         notice.tries += 1
+        notice.claimed_until = now + CLAIM
         BoardNotice.objects.filter(pk=notice.pk).update(
-            tries=notice.tries, claimed_until=now + CLAIM
+            tries=notice.tries, claimed_until=notice.claimed_until
         )
     return notice
+
+
+def _ours(notice: BoardNotice):
+    """The notice's row while this try still holds its claim."""
+    return BoardNotice.objects.filter(pk=notice.pk, claimed_until=notice.claimed_until)
+
+
+def _renew(notice: BoardNotice, pending: list[str]) -> bool:
+    """Record who is still to be sent to and push this try's claim on before the next
+    address; False when another try has taken the notice since (a send stalled past the
+    claim)."""
+    renewed = max(timezone.now() + CLAIM, notice.claimed_until + datetime.timedelta(microseconds=1))
+    if not _ours(notice).update(claimed_until=renewed, pending_to=pending):
+        return False
+    notice.claimed_until = renewed
+    return True
 
 
 def _addresses(notice: BoardNotice) -> list[str]:
     """The addresses this try sends to: on the first try every board member's, less those
     who chose a digest (their copy is held now, once); afterwards those still to send to."""
-    if notice.pending_to is not None:
-        return [a for a in notice.pending_to if isinstance(a, str)]
     from comms.notify import hold_for_board_digest
     from community.services import board_emails
 
+    if notice.pending_to is not None:
+        # Only those still on the board: a seat that ended since the first try gets
+        # nothing more (catch-up #325).
+        current = {e.strip().lower() for e in board_emails() if e}
+        return [a for a in notice.pending_to if isinstance(a, str) and a.strip().lower() in current]
     emails = {e for e in board_emails() if e}
-    emails -= hold_for_board_digest(
-        emails, subject=notice.subject, body=notice.body, area=notice.area
-    )
-    to = sorted(emails)
-    BoardNotice.objects.filter(pk=notice.pk).update(pending_to=to)
+    # The digest holds and the address list go together, or neither does (#325).
+    with transaction.atomic():
+        emails -= hold_for_board_digest(
+            emails, subject=notice.subject, body=notice.body, area=notice.area
+        )
+        to = sorted(emails)
+        if not _ours(notice).update(pending_to=to):
+            raise LostClaim
     return to
+
+
+class LostClaim(Exception):
+    """Another try took the notice while this one was still sending."""
 
 
 def _send_each(notice: BoardNotice, addresses: list[str]) -> list[str]:
     """Send to each address on its own; the addresses that failed."""
     from django.core.mail import send_mail
 
+    from comms import mailhold
     from comms.notify import board_subject
     from core.email import BOARD, mail_kind
 
     failed = []
     with mail_kind(BOARD):
-        for address in addresses:
+        for n, address in enumerate(addresses):
+            # Who is still to be sent to is kept with the claim, so a try that stops part
+            # way never emails the ones already sent (stand-in SIR-504).
+            if not _renew(notice, failed + addresses[n:]):
+                raise LostClaim
             try:
-                send_mail(
+                sent = send_mail(
                     board_subject(notice.subject), notice.body, None, [address], fail_silently=False
                 )
             except Exception as exc:
                 logger.warning(
                     "comms.board_notice_address_failed", extra={"exc_type": type(exc).__name__}
                 )
+                failed.append(address)
+                continue
+            if sent:
+                continue
+            if mailhold.held_on_purpose(address):
+                logger.info("comms.board_notice_address_held")
+            else:  # accepted for no one, with no reason given: tried again (#325)
+                logger.warning("comms.board_notice_address_not_accepted")
                 failed.append(address)
     return failed
 
@@ -132,17 +181,20 @@ def run(notice_id: int, now=None, *, first: bool = False) -> bool:
         return False
     try:
         failed = _send_each(notice, _addresses(notice))
+    except LostClaim:
+        logger.warning("comms.board_notice_claim_lost")
+        return False
     except Exception as exc:  # board_emails or the digest hold failed: all still to do
         logger.warning("comms.board_notice_try_failed", extra={"exc_type": type(exc).__name__})
         failed = None
     try:
         with transaction.atomic():
+            # Written only while the claim is still this try's own (#325).
             if failed == []:
-                BoardNotice.objects.filter(pk=notice.pk).update(sent_at=timezone.now(), **CLEARED)
-                return True
+                return bool(_ours(notice).update(sent_at=timezone.now(), **CLEARED))
             if notice.tries >= MAX_TRIES:
-                BoardNotice.objects.filter(pk=notice.pk).update(given_up_at=now, **CLEARED)
-                _given_up(notice, notice.tries)
+                if _ours(notice).update(given_up_at=now, **CLEARED):
+                    _given_up(notice, notice.tries)
                 return False
             changes = {
                 "claimed_until": None,
@@ -150,7 +202,7 @@ def run(notice_id: int, now=None, *, first: bool = False) -> bool:
             }
             if failed is not None:
                 changes["pending_to"] = failed
-            BoardNotice.objects.filter(pk=notice.pk).update(**changes)
+            _ours(notice).update(**changes)
     except Exception:
         logger.exception("comms.board_notice_not_recorded")
     return False

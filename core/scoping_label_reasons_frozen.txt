@@ -1140,7 +1140,6 @@ ledger/services.py :: post_monthly_assessments :: 2
 ledger/services.py :: reassign_entry :: 3
 ledger/services.py :: record_capital_contribution :: 1
 ledger/services.py :: record_online_payment :: 1
-ledger/services.py :: record_online_refund :: 2
 ledger/services.py :: record_payment :: 1
 ledger/services.py :: record_payments :: 1
 ledger/services.py :: request_resale :: 1
@@ -1302,7 +1301,6 @@ payments/differences.py :: _settle_alerts :: 1
 payments/differences.py :: _ties :: 1
 payments/differences.py :: describe :: 1
 payments/failure_alerts.py :: figures :: 1
-payments/models.py :: PaymentAlert.account_ids :: 3
 payments/receipts.py :: email_receipt :: 1
 payments/receipts.py :: lines :: 1
 payments/receipts.py :: receipt_pdf :: 1

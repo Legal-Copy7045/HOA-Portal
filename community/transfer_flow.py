@@ -420,6 +420,15 @@ def _existing(ids) -> list[Person]:
     return [found[i] for i in ids if i in found]
 
 
+def _contribution_cents(on, *, continuing) -> int | None:
+    """What Confirm would charge the buyers today for a transfer on that day
+    (None: nothing; a household carrying on pays nothing)."""
+    from ledger.services import capital_contribution_terms
+
+    terms = None if continuing else capital_contribution_terms(on)
+    return terms.amount_cents if terms else None
+
+
 def plan(lot, data: dict) -> dict:
     """The review: who loses access and is told how, who is invited and how.
     Nothing is recorded."""
@@ -474,7 +483,7 @@ def plan(lot, data: dict) -> dict:
         )
     from ledger.services import capital_contribution_terms
 
-    terms = capital_contribution_terms()
+    terms = capital_contribution_terms(on)  # what Confirm charges
     contribution = data["sale"].get("contribution") or {}
     return {
         "date": on,
@@ -571,6 +580,12 @@ def complete(
         if seen is not None and sorted({o.person_id for o in current}) != sorted(seen):
             raise TransferFlowError(
                 "The owners of this home changed since you opened the review: check it again."
+            )
+        if "contribution_seen" in data and data["contribution_seen"] != _contribution_cents(
+            on, continuing={o.person_id for o in current} & set(data["existing"])
+        ):
+            raise TransferFlowError(
+                "The capital contribution changed since you opened the review: check it again."
             )
         if any(_email_on_record(n.get("email")) for n in data["new"]):
             raise TransferFlowError(
