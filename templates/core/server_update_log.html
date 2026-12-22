@@ -2,7 +2,7 @@
 {% load portal %}
 {% block title %}Show the last update log · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% sysadmin_url %}">System administration</a> / Show the last update log</div>
+  <div class="crumbs"><a href="{% url 'server_tasks' %}">System administration</a> / Show the last update log</div>
   <div class="page-head"><div><h1>Show the last update log</h1>
     <p class="subtitle">What the server wrote while it ran the latest update: useful when an install says "Not installed". The portal only asks; the server's own agent reads the update log, hides email addresses and anything that looks like a key or password, and sends back the latest update's lines. Nothing on the server changes.</p></div></div>
   {% if agent_warning %}{% include "core/partials/agent_down.html" with waits="The log can be fetched once it is back." %}{% endif %}

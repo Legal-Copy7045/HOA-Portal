@@ -42,7 +42,7 @@
   </section>
 
   <section class="card" id="server-only"><h2>The server's own secrets</h2>
-    <p class="small muted">Kept only in the server's settings and changed from <a href="{% sysadmin_url %}">System administration</a>; this page never sees them.</p>
+    <p class="small muted">Kept only in the server's settings and changed from <a href="{% url 'server_tasks' %}">System administration</a>; this page never sees them.</p>
     <ul class="list">{% for r in server_only %}<li data-server-only="{{ r.name }}"><div class="grow"><div class="title">{{ r.label }}</div>
       <div class="small muted">{{ r.why }}{% if r.visible and not r.set %} <strong>Missing.</strong>{% endif %}{% if r.url %} <a href="{{ r.url }}">{{ r.todo }}</a>.{% endif %}</div></div>
       {% if r.visible %}<span class="status tone-{% if r.set %}success{% else %}warning{% endif %}">{% if r.set %}Set{% else %}Missing{% endif %}</span>{% endif %}</li>{% endfor %}</ul>

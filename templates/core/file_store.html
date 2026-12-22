@@ -2,7 +2,7 @@
 {% load portal %}
 {% block title %}File store · System administration · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% sysadmin_url %}">System administration</a> / File store</div>
+  <div class="crumbs"><a href="{% url 'server_tasks' %}">System administration</a> / File store</div>
   <div class="page-head"><div><h1>File store</h1>
     <p class="subtitle">Where the portal's uploaded files live. A move copies every file and checks each one (count and SHA-256) before the portal switches; the server's own copies stay until you remove them.</p></div></div>
   {% if agent_warning %}{% include "core/partials/agent_down.html" %}{% endif %}

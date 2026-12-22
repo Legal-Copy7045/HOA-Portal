@@ -2,7 +2,7 @@
 {% load portal %}
 {% block title %}Disaster recovery test · System administration · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% sysadmin_url %}">System administration</a> / Disaster recovery test</div>
+  <div class="crumbs"><a href="{% url 'server_tasks' %}">System administration</a> / Disaster recovery test</div>
   <div class="page-head"><div><h1>Disaster recovery test</h1>
     <p class="subtitle">Proves a full restore works: the newest off-site backup, fetched with the bucket's read-only key, restored into a throwaway database and file area on this server, checked and timed against the {{ ov.target_hours }}-hour target, then removed. The live portal is never touched.</p></div></div>
   {% if agent_warning %}{% include "core/partials/agent_down.html" %}{% endif %}
@@ -18,7 +18,7 @@
     {% else %}<div class="alert info" role="note">{% icon "info" %}<span>{{ spec.effect }}</span></div>
     <form method="post" data-testid="dr-run-form">{% csrf_token %}
       <div class="field"><label for="id_confirm">Type {{ word }} to confirm</label><input id="id_confirm" name="confirm" autocomplete="off" spellcheck="false" maxlength="20" required></div>
-      <div class="inline-form"><button type="submit">Run the test</button><a class="btn secondary" href="{% sysadmin_url %}">Cancel</a></div>
+      <div class="inline-form"><button type="submit">Run the test</button><a class="btn secondary" href="{% url 'server_tasks' %}">Cancel</a></div>
     </form>{% endif %}
   </section>
   <section class="card" id="dr-results"><h2>Results</h2>
