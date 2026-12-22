@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-tddbp0",
- "reviewed_commit": "cd8d683d0231f6b7ed61588b72825231e2c17a78",
- "reviewed_at": "2026-12-22 22:12 UTC",
+ "reviewed_commit": "039b70a625828d56c4d2218d984a92a24330270e",
+ "reviewed_at": "2026-12-22 22:21 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -259,6 +259,22 @@
    "line": 532,
    "outcome": "fixed",
    "note": "8ef46ab5"
+  },
+  {
+   "id": "SIR-041",
+   "severity": "low",
+   "title": "The referral packet calls charges posted during an all-charges grace period 'carried over from before the portal took payments'",
+   "file": "ledger/collection_policy.py",
+   "line": 555,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-541",
+   "severity": "low",
+   "title": "The referral packet says a home's recent charges were carried over from before the portal took payments when the grace period covers every charge",
+   "file": "ledger/collection_policy.py",
+   "line": 554,
+   "outcome": "open"
   }
  ]
 }

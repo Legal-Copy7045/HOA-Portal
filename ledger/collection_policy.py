@@ -551,8 +551,8 @@ def referral_packet_pdf(case: CollectionCase) -> bytes:
         paras.append(
             (
                 "normal",
-                f"Not asked for yet, and not in the amount past due: **{format_cents(held)}** "
-                "carried over from before the portal took payments.",
+                "Held for the go-live period, and not in the amount past due: "
+                f"**{format_cents(held)}**.",
             )
         )
     if t.since:

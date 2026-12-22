@@ -30,3 +30,9 @@ Critical 0, high 0, medium 0, low 4, all fixed.
 Critical 0, high 0, medium 0, low 1, fixed.
 
 - **SIR-521, SIR-021:** the referral packet did not say so when the whole balance is held.
+
+## Fourth round
+
+Critical 0, high 0, medium 0, low 1, fixed.
+
+- **SIR-541, SIR-041:** the packet's line on a held balance gave the wrong reason when the go-live period covers every charge.

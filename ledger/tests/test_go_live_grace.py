@@ -272,6 +272,7 @@ def test_the_referral_packet_names_the_held_balance_apart(held_today):
     w = held_today
     case = services.open_case(lot=w["held"], actor=w["board"])
     text = " ".join(pdf_text(collection_policy.referral_packet_pdf(case)).split())
+    assert "Held for the go-live period" in text  # whichever charges it covers (SIR-541)
     assert "Amount past due: $0.00" in text  # everything is held (SIR-521)
     assert "not in the amount past due: $300.00" in text
     _charge(w["held"], 5000, TODAY - datetime.timedelta(days=5), "Gate repair share")
