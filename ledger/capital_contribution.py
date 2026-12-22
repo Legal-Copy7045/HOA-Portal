@@ -8,7 +8,7 @@ governing rules with their citation (``community/rules.py``, group Resale):
 
 * ``resale.capital_contribution_cents``: a fixed amount; when empty,
 * ``resale.capital_contribution_months``: that many months of the monthly
-  charge (``dues.monthly_cents``); neither set (or 0): no contribution;
+  charge in effect on the day of the sale (``ledger.dues``); neither set (or 0): no contribution;
 * ``resale.capital_contribution_fund``: always ``reserve`` (D-CAPRES, owner
   2026-12-12: never operating income); contributions recorded before then
   keep the fund they were recorded with (append-only);
@@ -128,19 +128,19 @@ def exemption_choices() -> tuple[tuple[str, str], ...]:
     return tuple((k, labels[k]) for k in chosen)
 
 
-def terms() -> Terms | None:
-    """The contribution a sale carries today, or None when the governing
-    rules set none."""
+def terms(on=None) -> Terms | None:
+    """The contribution a sale on ``on`` (today by default) carries, or None
+    when the governing rules set none."""
     fixed, fixed_cite = rule_with_citation(AMOUNT_RULE)
     if fixed:
         amount, basis, citation = fixed, "fixed amount", fixed_cite
     else:
         months, months_cite = rule_with_citation(MONTHS_RULE)
-        # The amount in effect today, from the adopted schedule (CodeRabbit
+        # The amount in effect that day, from the adopted schedule (CodeRabbit
         # sweep: a budget changes the schedule, not the starting rule).
         from ledger.dues import current_amount
 
-        dues = current_amount()
+        dues = current_amount(on)
         if not months or not dues:
             return None
         from community.terms import official_term
@@ -250,7 +250,7 @@ def record_on_transfer(
     transaction). None when the rules set no contribution."""
     if actor is not SYSTEM:
         require(actor, "ownership.manage")
-    t = terms()
+    t = terms(transfer_date)
     if t is None:
         return None
     method = method or ContributionMethod.CHARGE

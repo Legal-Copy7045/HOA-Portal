@@ -819,24 +819,25 @@ def mail_by_service(
                 )
                 cause = exc
                 start = "The letter could not be recorded."
-            left = _cancel_pieces(letter, st, orders, actor=actor, request=request)
+            left = _cancel_pieces(letter, st, orders, live=live, actor=actor, request=request)
             problem = LetterError(f"{start}{_canceled_words(orders, left)}")
     raise problem from cause
 
 
-def _cancel_pieces(letter, st, orders, *, actor, request) -> list:
+def _cancel_pieces(letter, st, orders, *, live, actor, request) -> tuple[list[str], int]:
     """Cancel the pieces PostGrid took. A live one it does not confirm
     canceling is remembered (append-only), and blocks another send until it
-    is settled. Returns the pieces left, test ones too."""
+    is settled. With a live key every piece counts as live, whatever the answer
+    said. Returns the live pieces left and how many test ones."""
     left = [order for order in orders if not _is_canceled(order.id)]
-    live = [order.id for order in left if order.live]  # a test piece mails nothing
-    if live:
+    mailable = [order.id for order in left if order.live or live]  # a test piece mails nothing
+    if mailable:
         BoardLetterEvent.objects.create(
             letter=letter,
             version=st.version,
             kind=BoardLetterEventKind.CANCEL_FAILED,
             actor=actor,
-            provider_orders=" ".join(live),
+            provider_orders=" ".join(mailable),
             live=True,
         )
         record_event(
@@ -844,9 +845,9 @@ def _cancel_pieces(letter, st, orders, *, actor, request) -> list:
             actor=actor,
             request=request,
             target=letter,
-            metadata={"letter_id": letter.pk, "count": len(live)},
+            metadata={"letter_id": letter.pk, "count": len(mailable)},
         )
-    return left
+    return mailable, len(left) - len(mailable)
 
 
 def _is_canceled(order_id: str) -> bool:
@@ -862,18 +863,16 @@ def _is_canceled(order_id: str) -> bool:
     return False
 
 
-def _canceled_words(orders, left: list) -> str:
+def _canceled_words(orders, left: tuple[list[str], int]) -> str:
     if not orders:
         return " Nothing was recorded."
-    words = (
-        f" {len(orders) - len(left)} of {len(orders)} piece(s) PostGrid had already accepted "
-        "were canceled."
-    )
-    live = [order.id for order in left if order.live]
-    if live:
-        return f"{words} {_uncanceled_words(live)}"
-    if left:
-        words += f" {len(left)} test piece(s) stay on PostGrid's dashboard; "
+    mailable, tests = left
+    gone = len(orders) - len(mailable) - tests
+    words = f" {gone} of {len(orders)} piece(s) PostGrid had already accepted were canceled."
+    if mailable:
+        return f"{words} {_uncanceled_words(mailable)}"
+    if tests:
+        words += f" {tests} test piece(s) stay on PostGrid's dashboard; "
         words += "test pieces are never mailed."
     return f"{words} Nothing was recorded: try again."
 

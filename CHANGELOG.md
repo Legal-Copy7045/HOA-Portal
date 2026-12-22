@@ -27,6 +27,7 @@ The second set of fixes from the review of the whole code base: automatic paymen
 - A letter the print-and-mail service may still mail is never sent twice: a piece it has not confirmed canceling is named on the page and holds any other send until it is settled or the letter is marked as mailed.
 - Re-recording the same household, for example to add a spouse, keeps its authorized contacts and tenants.
 - A sale recorded ahead of its date leaves statements, and the statement pay code, with the seller's account until that date.
+- A capital contribution set as a number of months uses the assessment in effect on the day of the sale, not the starting amount.
 - A credit proposed for an empty home never goes to a later owner.
 - The books export uses the association's official basis and keeps both files when two vendors use the same invoice number; a bank account can sit only on an asset account; amount fields refuse a misplaced comma.
 - A failed or refused backup no longer stands in for the day's scheduled one, and a cut-off archive never replaces a stored file.

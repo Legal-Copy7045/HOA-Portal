@@ -533,3 +533,6 @@ def test_months_of_assessments_use_the_amount_in_effect_today(w):
     t = cc.terms()
     assert t.amount_cents == 36000
     assert "$180.00" in t.basis
+    # A sale dated before the change carries the earlier amount.
+    before = datetime.date(today.year, today.month, 1) - datetime.timedelta(days=1)
+    assert cc.terms(before).amount_cents == 30000

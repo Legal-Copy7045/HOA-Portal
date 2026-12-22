@@ -1,3 +1,4 @@
+import datetime
 import json
 
 import pytest
@@ -220,7 +221,7 @@ def test_a_continuing_household_keeps_its_contacts_and_tenants(board_user):
     assert not rows.filter(end_date__isnull=True).exists()
 
 
-@pytest.mark.parametrize("how", ["transfer", "end_ownership"])
+@pytest.mark.parametrize("how", ["transfer", "end_ownership", "brought forward"])
 def test_a_co_owner_who_was_a_contact_keeps_no_access_after_leaving_the_deed(board_user, how):
     """Release 0.158 review BUG-001: put on the deed while their contact row
     was open, then left out of a continuing transfer: no access is left."""
@@ -247,6 +248,10 @@ def test_a_co_owner_who_was_a_contact_keeps_no_access_after_leaving_the_deed(boa
         if how == "transfer":
             transfer_lot(lot, new_owners=[owner], transfer_date=today(), actor=board_user)
         else:
+            if how == "brought forward":
+                later = today() + datetime.timedelta(days=30)
+                end_ownership(deed, end_date=later, actor=board_user)
+                deed.refresh_from_db()
             end_ownership(deed, end_date=today(), actor=board_user)
     policy.invalidate_roles(leaver)
     assert lot.pk not in policy.roles_for(leaver).account_lot_ids
