@@ -268,7 +268,8 @@
    "title": "With the signed date now read in local time, the leftover one-day slack lets a hand-mailing be recorded the day before the letter was signed",
    "file": "documents/board_letters.py",
    "line": 630,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "2e69e12c"
   },
   {
    "id": "SIR-519",
@@ -276,7 +277,8 @@
    "title": "The esign.verify feature in the matrix and the esign catalogue still say signers and the title are for the board only, contrary to the renamed scenario",
    "file": "regression/scenarios/matrix.py",
    "line": 1943,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "2e69e12c"
   }
  ]
 }
