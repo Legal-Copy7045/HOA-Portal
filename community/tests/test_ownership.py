@@ -221,6 +221,34 @@ def test_a_continuing_household_keeps_its_contacts_and_tenants(board_user):
     assert not rows.filter(end_date__isnull=True).exists()
 
 
+def test_bringing_forward_the_last_ownerships_end_closes_the_account_then(board_user):
+    """Stand-in round 4: the account and its contacts follow the new date."""
+    from community.services import add_account_contact
+    from core import policy
+
+    lot = LotFactory()
+    deed = record_ownership(
+        person=PersonFactory(), lot=lot, start_date=days_ago(30), actor=board_user
+    )
+    contact = make_member()
+    add_account_contact(
+        deed.account,
+        person=contact.person,
+        kind="authorized",
+        start_date=days_ago(20),
+        actor=board_user,
+    )
+    end_ownership(deed, end_date=today() + datetime.timedelta(days=30), actor=board_user)
+    policy.invalidate_roles(contact)
+    assert lot.pk in policy.roles_for(contact).account_lot_ids
+    deed.refresh_from_db()
+    end_ownership(deed, end_date=today(), actor=board_user)
+    deed.account.refresh_from_db()
+    assert deed.account.closed_on == today()
+    policy.invalidate_roles(contact)
+    assert lot.pk not in policy.roles_for(contact).account_lot_ids
+
+
 @pytest.mark.parametrize("how", ["transfer", "end_ownership", "brought forward"])
 def test_a_co_owner_who_was_a_contact_keeps_no_access_after_leaving_the_deed(board_user, how):
     """Release 0.158 review BUG-001: put on the deed while their contact row

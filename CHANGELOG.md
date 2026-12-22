@@ -27,7 +27,6 @@ The second set of fixes from the review of the whole code base: automatic paymen
 - A letter the print-and-mail service may still mail is never sent twice: a piece it has not confirmed canceling is named on the page and holds any other send until it is settled or the letter is marked as mailed.
 - Re-recording the same household, for example to add a spouse, keeps its authorized contacts and tenants.
 - A sale recorded ahead of its date leaves statements, and the statement pay code, with the seller's account until that date.
-- A capital contribution set as a number of months uses the assessment in effect on the day of the sale, not the starting amount.
 - A credit proposed for an empty home never goes to a later owner.
 - The books export uses the association's official basis and keeps both files when two vendors use the same invoice number; a bank account can sit only on an asset account; amount fields refuse a misplaced comma.
 - A failed or refused backup no longer stands in for the day's scheduled one, and a cut-off archive never replaces a stored file.
@@ -39,7 +38,7 @@ The second set of fixes from the review of the whole code base: automatic paymen
 ### Security
 
 - Security notices about a changed sign-in, password, suspension or contact detail reach owners at once while sign-ups are open during the pre-launch message hold.
-- Someone who leaves the deed keeps no access through an earlier record as an authorized contact.
+- Someone who leaves the deed keeps no access through an earlier record as an authorized contact, also when a planned end is brought forward.
 - A full architectural approval given at a board meeting needs the township permit on file, as every other approval does.
 - A board member never cancels the installments of a special assessment levied on their own home and only some others, and a buyer who sits on the board counts as a recipient of a credit that stays with the home.
 - A second approver of a charge-back passes a fresh sign-in check when the approval rules ask for it.

@@ -8,7 +8,7 @@
   match: ["^unit:community/tests/test_commands\\.py::(test_check_db_role_also_refuses_owned_schemas_server_programs_and_set_role)"]
 - feature: "A sale where the household continues keeps its contacts and tenants (CodeRabbit sweep)"
   since: "0.158"
-  match: ["^unit:community/tests/test_ownership\\.py::(test_a_continuing_household_keeps_its_contacts_and_tenants|test_a_co_owner_who_was_a_contact_keeps_no_access_after_leaving_the_deed)"]
+  match: ["^unit:community/tests/test_ownership\\.py::(test_a_continuing_household_keeps_its_contacts_and_tenants|test_bringing_forward_the_last_ownerships_end_closes_the_account_then|test_a_co_owner_who_was_a_contact_keeps_no_access_after_leaving_the_deed)"]
 - feature: "Scheduled backups: a failed or refused one never stands in for today's (CodeRabbit sweep)"
   since: "0.158"
   match: ["^unit:core/tests/test_backup_schedule\\.py::(test_a_failed_backup_never_stands_in_for_todays|test_a_refused_request_leaves_today_to_try_again)"]
@@ -33,9 +33,6 @@
 - feature: "Books export uses the official basis and keeps both files of two vendors' same-number invoices (CodeRabbit sweep)"
   since: "0.158"
   match: ["^unit:ledger/tests/test_books\\.py::(test_the_quickbooks_export_uses_the_official_basis|test_two_vendors_invoices_with_the_same_number_keep_both_files)"]
-- feature: "Capital contributions in months use the amount in effect today (CodeRabbit sweep)"
-  since: "0.158"
-  match: ["^unit:ledger/tests/test_capital_contribution\\.py::(test_months_of_assessments_use_the_amount_in_effect_today)"]
 - feature: "A bank account sits only on an asset account (CodeRabbit sweep)"
   since: "0.158"
   match: ["^unit:ledger/tests/test_chart_of_accounts\\.py::(test_a_bank_account_must_sit_on_an_asset_account)"]

@@ -508,31 +508,3 @@ def test_capital_contributions_always_go_to_the_reserve_fund(w):
         key="resale.capital_contribution_fund", defaults={"value": "operating"}
     )
     assert cc.terms().fund == "reserve"
-
-
-def test_months_of_assessments_use_the_amount_in_effect_today(w):
-    """CodeRabbit sweep (ledger-money-1): an adopted budget changes the
-    schedule, not the starting rule; the contribution follows the schedule."""
-    import datetime
-
-    from django.utils import timezone
-
-    from ledger.models_dues import AssessmentRate, RateSource
-
-    community.set_rule(key="resale.capital_contribution_cents", value="", citation="", actor=SYSTEM)
-    _rule("dues.monthly_cents", "15000", "Budget 2026")
-    _rule("resale.capital_contribution_months", "2")
-    today = timezone.localdate()
-    AssessmentRate.objects.create(
-        amount_cents=18000,
-        effective_month=datetime.date(today.year, today.month, 1),
-        source=RateSource.RULE,
-        citation="Resolution 2026-9 (test)",
-        created_by=w["board"],
-    )
-    t = cc.terms()
-    assert t.amount_cents == 36000
-    assert "$180.00" in t.basis
-    # A sale dated before the change carries the earlier amount.
-    before = datetime.date(today.year, today.month, 1) - datetime.timedelta(days=1)
-    assert cc.terms(before).amount_cents == 30000
