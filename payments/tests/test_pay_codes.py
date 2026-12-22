@@ -659,12 +659,13 @@ def test_the_wording_never_says_the_code_pays(client, on):
 # --- Emailed statements of a home with no sign-in (catch-up #419 BUG-003) -------------------
 
 
-def _email_send(on, monkeypatch, *, has_login=False, second_may_pay=True):
+def _email_send(on, monkeypatch, *, has_login=False, second_may_pay=True, codes=True):
     """Send this month's statement email to two of the home's people (both
     stand-ins for the owners on record) and return the messages."""
     from community.models import Account
     from ledger import statement_email
 
+    monkeypatch.setattr(pay_codes, "EMAIL_CODES", codes)
     monkeypatch.setattr(
         statement_email,
         "recipients",
@@ -710,6 +711,16 @@ def test_an_emailed_statement_of_a_home_with_a_sign_in_carries_no_code(on, monke
         assert not StatementPayCode.objects.exists()
 
 
+def test_no_code_in_any_email_until_the_owner_agrees(on, monkeypatch):
+    """0.158.0: built, but switched off; a mailed statement's code is not affected."""
+    assert pay_codes.EMAIL_CODES is False
+    _no_login(on)
+    sent = _email_send(on, monkeypatch, codes=False)
+    assert sent and "no sign-in needed" not in sent[0].body
+    with system_access("t"):
+        assert not StatementPayCode.objects.exists()
+
+
 def test_no_code_in_the_email_while_the_feature_is_off(w, monkeypatch):  # noqa: F811
     _no_login(w)
     sent = _email_send(w, monkeypatch)
@@ -732,10 +743,11 @@ def test_no_code_in_the_email_when_nothing_is_due(on, monkeypatch):
     assert sent and "no sign-in needed" not in sent[0].body
 
 
-def test_email_lines_never_pay_a_former_owners_account(on):
+def test_email_lines_never_pay_a_former_owners_account(on, monkeypatch):
     """SIR-501 holds for emails too: only the account open today."""
     from community.models import Account
 
+    monkeypatch.setattr(pay_codes, "EMAIL_CODES", True)
     _no_login(on)
     with system_access("t"):
         old = Account.objects.get(lot=on["lot"], closed_on__isnull=True)
@@ -766,7 +778,7 @@ def test_someone_who_may_only_view_the_account_is_never_emailed_a_code(on, monke
     assert "no sign-in needed" not in viewer.body
 
 
-def test_a_statement_sent_now_carries_a_code_only_for_todays_amount(on):
+def test_a_statement_sent_now_carries_a_code_only_for_todays_amount(on, monkeypatch):
     """The "send now" statement: one code for today's statement, none for a
     past period (it is not the amount due now)."""
     from types import SimpleNamespace
@@ -774,6 +786,7 @@ def test_a_statement_sent_now_carries_a_code_only_for_todays_amount(on):
     from community.models import Account
     from ledger import statement_send
 
+    monkeypatch.setattr(pay_codes, "EMAIL_CODES", True)
     _no_login(on)
     with system_access("t"):
         account = Account.objects.get(lot=on["lot"], closed_on__isnull=True)

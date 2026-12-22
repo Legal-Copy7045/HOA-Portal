@@ -42,6 +42,9 @@ from core.scoping import system_access
 from payments.models import CheckoutState, Method, PendingCheckout, StatementPayCode
 
 FEATURE = "statement_pay_codes"
+# Codes in emailed statements wait for the owner's answer (release 0.158.0,
+# #419 BUG-003): paper statements only until this is True.
+EMAIL_CODES = False
 DAYS_RULE = "statements.pay_code_days"
 SESSION_KEY = "pay_code"
 SESSION_SECONDS = 30 * 60
@@ -156,12 +159,13 @@ def email_lines(lot, account_id) -> list[str]:
     address of the send, never per click or preview), for the account open
     today only (SIR-501: a former owner's statement never pays the buyer's
     account). Empty while the feature or online payments are off, when an
-    owner has a sign-in, or when no code could be issued."""
+    owner has a sign-in, when no code could be issued, or while
+    ``EMAIL_CODES`` is off."""
     from accounts.rollout import format_code
     from ledger import go_live
     from ledger.accounts import current_account_id
 
-    if not enabled() or home_has_login(lot.pk):
+    if not EMAIL_CODES or not enabled() or home_has_login(lot.pk):
         return []
     if go_live.before_first_charge():  # the pay page takes nothing yet (SIR-526)
         return []

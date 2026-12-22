@@ -402,7 +402,10 @@ def enclosure_paragraphs(spec: dict):
         return letters.yearly_summary_paragraphs(
             _summary(account, key, today=as_of), name=names
         ), letters.STATEMENT_MARGIN
-    if key == CURRENT and account.closed_on is None:
+    # The account open today, also while a sale recorded ahead already gives it
+    # an end date (release 0.158 review BUG-004).
+    current = current_account(account.lot)
+    if key == CURRENT and current is not None and current.pk == account.pk:
         paras, _amount = letters.statement_paragraphs(
             account.lot, as_of=as_of, recipient=(names, "")
         )

@@ -218,7 +218,10 @@ def test_a_changed_sign_in_phone_is_told_at_once_only_with_sign_ups_open(
     assert told() == []
 
 
-@pytest.mark.parametrize("notice", ["passkey", "recovery codes", "password", "purged", "suspended"])
+@pytest.mark.parametrize(
+    "notice",
+    ["passkey", "recovery codes", "password", "purged", "suspended", "contact", "old address"],
+)
 def test_security_notices_reach_an_owner_without_phone_codes_with_sign_ups_open(
     production, people, notice, django_capture_on_commit_callbacks
 ):
@@ -227,6 +230,7 @@ def test_security_notices_reach_an_owner_without_phone_codes_with_sign_ups_open(
     from types import SimpleNamespace
 
     from accounts import new_methods, password_purge, password_reset, suspension
+    from community import services as community
 
     owner = people["owner"]
     send = {
@@ -237,6 +241,13 @@ def test_security_notices_reach_an_owner_without_phone_codes_with_sign_ups_open(
         "password": lambda: password_reset._password_changed_notice(owner),
         "purged": lambda: password_purge._tell(owner.pk),
         "suspended": lambda: suspension._tell_person(owner, "Your login was suspended", "Body."),
+        # Release 0.158 review SEC-001: the association changed their details.
+        "contact": lambda: community._staff_change_notice(
+            owner.person, "email", "added", actor=people["manager"], request=None
+        ),
+        "old address": lambda: community._tell_old_address_email_changed(
+            "owner.a@example.com", choice_reset=False
+        ),
     }[notice]
 
     def told():

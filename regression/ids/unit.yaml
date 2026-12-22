@@ -21533,3 +21533,5 @@ UNIT-37406: "documents/tests/test_board_letters.py::test_a_letter_postgrid_may_h
 UNIT-37407: "documents/tests/test_board_letters.py::test_a_test_piece_left_at_postgrid_is_not_called_mailable"
 UNIT-37408: "payments/tests/test_go_live_autopay.py::test_set_up_between_the_due_day_and_the_first_charge_day_keeps_its_retry"
 UNIT-37409: "payments/tests/test_pay_codes.py::test_no_code_in_the_email_before_the_first_portal_charge"
+UNIT-37410: "payments/tests/test_pay_codes.py::test_no_code_in_any_email_until_the_owner_agrees"
+UNIT-37411: "community/tests/test_ownership.py::test_a_co_owner_who_was_a_contact_keeps_no_access_after_leaving_the_deed"

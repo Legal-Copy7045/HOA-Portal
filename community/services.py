@@ -540,9 +540,10 @@ def _transfer(lot, new_owners, transfer_date, ownership_type, *, actor, request)
                 AccountContact.objects.filter(
                     account_id=current[0].account_id, end_date__isnull=True
                 )
-                # A contact who becomes an owner now is no longer one: their
-                # access ends with their ownership (stand-in SIR-507).
-                .exclude(person_id__in=[p.pk for p in new_owners])
+                # Someone who is or becomes an owner is not kept as a contact:
+                # their access ends with their ownership (stand-in SIR-507;
+                # release 0.158 review BUG-001: a co-owner leaving the deed).
+                .exclude(person_id__in={o.person_id for o in current} | {p.pk for p in new_owners})
                 .values_list("pk", flat=True)
             )
             if continuing
@@ -1059,7 +1060,7 @@ def _staff_change_notice(
     who made the change but carries no address or number; the audit has
     ids and counts only."""
     from accounts.services import signin_phone_number
-    from comms import sms
+    from comms import mailhold, sms
     from comms.notify import send_now
     from core.site_name import short_name
 
@@ -1079,16 +1080,19 @@ def _staff_change_notice(
     by = _person_name(actor)
     when = timezone.localtime().strftime("%B %-d, %Y at %-I:%M %p")
     if emails:
-        send_now(
-            emails,
-            subject=f"[{short_name()}] Your contact details were changed",
-            body=(
-                f"On {when}, {words}. The change was made by {by} for the association.\n\n"
-                "If you asked for this, there is nothing to do.\n\n"
-                "If you did not ask for this, please contact the board right away.\n\n"
-                f"-- \n{settings.SITE_NAME}"
-            ),
-        )
+        # Out at once while sign-ups are open under the hold, like the
+        # invitation a changed address may get (release 0.158 review SEC-001).
+        with mailhold.security_notice():
+            send_now(
+                emails,
+                subject=f"[{short_name()}] Your contact details were changed",
+                body=(
+                    f"On {when}, {words}. The change was made by {by} for the association.\n\n"
+                    "If you asked for this, there is nothing to do.\n\n"
+                    "If you did not ask for this, please contact the board right away.\n\n"
+                    f"-- \n{settings.SITE_NAME}"
+                ),
+            )
     old_phone = ""
     if kind == ContactMethodKind.PHONE and old:
         from core import phones
@@ -1104,7 +1108,7 @@ def _staff_change_notice(
 
         def go():
             for number in numbers:
-                with contextlib.suppress(sms.SmsError):
+                with mailhold.security_notice(), contextlib.suppress(sms.SmsError):
                     sms.provider().send(number, body)
 
         transaction.on_commit(go)
@@ -2501,6 +2505,7 @@ def _tell_old_address_email_changed(old_email: str, *, choice_reset: bool) -> No
     """Tell the previous address, after commit, that the association changed
     the email it has on record (and, when the owner had chosen email, that
     mail is used until they ask again); never the new address."""
+    from comms import mailhold
     from comms.notify import send_now
 
     first = "The association changed the email it has on record for you."
@@ -2509,19 +2514,20 @@ def _tell_old_address_email_changed(old_email: str, *, choice_reset: bool) -> No
             " Until you ask for email again, your notices, statements and letters will come "
             "by mail."
         )
-    send_now(
-        [old_email],
-        subject="The email the association has on record for you was changed",
-        body="\n".join(
-            [
-                first,
-                "",
-                "If you did not ask for this change, please contact the association.",
-                "",
-                f"-- \n{settings.SITE_NAME}",
-            ]
-        ),
-    )
+    with mailhold.security_notice():
+        send_now(
+            [old_email],
+            subject="The email the association has on record for you was changed",
+            body="\n".join(
+                [
+                    first,
+                    "",
+                    "If you did not ask for this change, please contact the association.",
+                    "",
+                    f"-- \n{settings.SITE_NAME}",
+                ]
+            ),
+        )
 
 
 def fill_email_from_register(person_id: int, email: str) -> bool:

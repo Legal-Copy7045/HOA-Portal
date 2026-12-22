@@ -416,5 +416,6 @@ def test_a_capital_improvement_over_the_limit_is_named_whatever_follows():
         "Pool fence: capital improvement under the Declaration's spending limit",
         "Capital improvement within the $5,000.00 limit",
         "Capital improvement under the $5,000 spending limit",
+        "Path: a capital improvement under the Declaration\u2019s spending limit",
     ):
         assert vote_types.named_type(under) is None, under
