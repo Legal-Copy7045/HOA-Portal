@@ -2582,3 +2582,7 @@
   check: "My profile, Text messages, Add to contacts, on an iPhone (Safari and the installed app) and an Android phone: the contact opens or downloads with the association's name, logo, number, portal link and the board's email; after saving, the next text shows the association's name. On the iPhone, closing the card returns to the portal."
   steps: "The test site with a sending number set; an iPhone and an Android phone."
   last: "not done yet"
+- key: "service costs read real bills"
+  check: "Outside service costs, Read the bills now, then open the page again after a minute: Twilio's and Amazon's figures for last month match their own billing pages to the cent, and Cloudflare's matches its billable usage page. Each row's Last read is now. Pressing the button again the same day leaves Amazon's Last read as it was (MAN-1520)."
+  steps: "Production with Twilio and Amazon SES connected, ce:GetCostAndUsage on the portal's IAM user and a Cloudflare Billing: Read token saved; the providers' own billing pages open beside it."
+  last: "not done yet"

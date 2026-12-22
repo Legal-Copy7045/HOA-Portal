@@ -1,6 +1,6 @@
 # Stable check IDs for the scenarios stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: SCN-7127
+# highest issued: SCN-7356
 SCN-001: "scenarios: access::test_a_former_owner_is_read_only"
 SCN-002: "scenarios: access::test_a_login_without_a_home_or_role_holds_nothing_that_acts"
 SCN-003: "scenarios: access::test_a_tenant_has_community_pages_and_requests_but_no_balance_or_vote"
@@ -6662,3 +6662,10 @@ SCN-7124: "scenarios: area_governance::test_b_only_the_board_and_manager_downloa
 SCN-7125: "scenarios: area_governance::test_b_only_the_board_and_manager_download_a_vote_record[former_owner]"
 SCN-7126: "scenarios: area_governance::test_b_only_the_board_and_manager_download_a_vote_record[auditor]"
 SCN-7127: "scenarios: area_governance::test_b_only_the_board_and_manager_download_a_vote_record[sysadmin]"
+SCN-7350: "scenarios: service_costs_scenarios::test_the_board_and_the_sysadmin_see_costs_and_type_a_price[sysadmin]"
+SCN-7351: "scenarios: service_costs_scenarios::test_the_board_and_the_sysadmin_see_costs_and_type_a_price[president]"
+SCN-7352: "scenarios: service_costs_scenarios::test_everyone_else_is_refused[manager]"
+SCN-7353: "scenarios: service_costs_scenarios::test_everyone_else_is_refused[auditor]"
+SCN-7354: "scenarios: service_costs_scenarios::test_everyone_else_is_refused[sole_owner]"
+SCN-7355: "scenarios: service_costs_scenarios::test_everyone_else_is_refused[phone_only]"
+SCN-7356: "scenarios: service_costs_scenarios::test_a_visitor_is_sent_to_sign_in"

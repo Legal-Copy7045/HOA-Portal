@@ -20,6 +20,10 @@ Everyday operations for sysadmins, after the set-up in [sysadmin-setup.md](sysad
 
 **Where:** System administration → **Helper insights** (sysadmins). How owners and the board use the helper: which helper people use, what they ask about (topics from a fixed word list), how well it answers, when and where they ask, which AI model answered and what it costs, for the last 30 days, 90 days or 12 months. **Questions it couldn't answer** comes first: how many questions it couldn't answer, and, if you are also on the board and the Community guide is on, those questions grouped by meaning, most asked first. Press **Answer it**, type the answer and **Save answer**: it goes into the Community guide's board questions and answers, with each way it was asked, and the helper answers from it straight away (change or take it down on the Community guide's page). A question that sounds like a rule is left to the governing documents. **What people ask** lists each type of question, the ones it couldn't answer first. **Worth a look** lists topics that got "Not helpful" taps or that people sent on to the board. The page shows totals only, never who asked what; a group of one or two people shows as "fewer than 3". Counts are kept two years; the questions themselves still go after the board's keep period.
 
+## Outside service costs
+
+**Where:** System administration → **Outside service costs** (sysadmins), or Finance overview → **Outside service costs** (board). What Twilio, Amazon, Cloudflare, Stripe, the mailing services, Gemini and any price you type in cost this month and in the five months before. Each figure is marked Billed, Estimated or Typed in, with the time it was last read. A service the books already hold says so, so nobody enters it twice. If a bill can't be read, the top of the page says why and the one step that fixes it. Setting up Amazon and Cloudflare: [sysadmin-setup.md](sysadmin-setup.md) section 5.16.
+
 ## Error reports (0.82.0)
 
 **Where:** Board Mode → Server → **Error reports** (sysadmins only).

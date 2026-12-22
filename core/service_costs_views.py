@@ -1,0 +1,110 @@
+"""Outside service costs (D-SERVICE-COSTS, owner 2026-12-22): the page, its typed prices and
+Read the bills now. Board and sysadmin (``system.service_costs``)."""
+
+from __future__ import annotations
+
+import datetime
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.db import transaction
+from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.utils.cache import patch_cache_control
+
+from audit.services import record_event
+from core import policy
+from core import service_costs as costs
+from core.money import parse_cents
+
+
+def _first_months() -> list[datetime.date]:
+    """The months a typed price may start in: a year back to next month."""
+    now = costs.first_of(timezone.localdate())
+    return [costs.add_months(now, n) for n in range(1, -12, -1)]
+
+
+def _add(request) -> None:
+    try:
+        cents = parse_cents(request.POST.get("amount", ""))
+    except ValueError as exc:
+        raise costs.CostError("Enter the price, such as 12.50.") from exc
+    try:
+        first = datetime.date.fromisoformat(f"{request.POST.get('first_month', '')}-01")
+    except ValueError as exc:
+        raise costs.CostError("Choose the first month.") from exc
+    if first not in _first_months():
+        raise costs.CostError("Choose the first month from the list.")
+    price = costs.add_price(
+        name=request.POST.get("name", ""),
+        amount_cents=cents,
+        per=request.POST.get("per", ""),
+        first_month=first,
+        actor=request.user,
+        request=request,
+    )
+    messages.success(request, f"{price.name} is added.")
+
+
+def _end(request, *, mistake: bool) -> None:
+    pk = request.POST.get("price", "")
+    if not (pk.isascii() and pk.isdigit() and len(pk) < 12):
+        raise costs.CostError("That price is no longer on the list.")
+    price = costs.end_price(int(pk), mistake=mistake, actor=request.user, request=request)
+    messages.success(
+        request,
+        f"{price.name} is removed from every month."
+        if mistake
+        else f"{price.name} stops after {price.last_month:%B %Y}.",
+    )
+
+
+def _read_now(request) -> None:
+    from procrastinate.exceptions import AlreadyEnqueued
+
+    from core.tasks import read_service_bills
+
+    queued = True
+    try:
+        with transaction.atomic():
+            read_service_bills.defer(timestamp=int(timezone.now().timestamp()))
+    except AlreadyEnqueued:
+        queued = False
+    record_event(
+        "core.service_bills_requested",
+        actor=request.user,
+        request=request,
+        metadata={"queued": queued},
+    )
+    if not queued:
+        messages.info(request, "The bills are already being read. Open this page again shortly.")
+        return
+    messages.success(request, "Reading the bills now. Open this page again in a minute.")
+
+
+@login_required
+def service_costs(request):
+    policy.require(request.user, costs.PERMISSION)
+    if request.method == "POST":
+        action = request.POST.get("action", "")
+        try:
+            if action == "add":
+                _add(request)
+            elif action in ("stop", "remove"):
+                _end(request, mistake=action == "remove")
+            elif action == "read":
+                _read_now(request)
+        except costs.CostError as exc:
+            messages.error(request, str(exc))
+        return redirect(reverse("service_costs"))
+    data = costs.page()
+    data["first_months"] = _first_months()
+    data["can_keys"] = policy.can(request.user, "system.manage_keys")
+    data["from_admin"] = policy.can(request.user, "system.view_status")
+    data["can_bill"] = policy.can(request.user, "mail.print") and policy.can(
+        request.user, "invoice.enter"
+    )
+    response = render(request, "core/ops/service_costs.html", data)
+    patch_cache_control(response, private=True, no_store=True)
+    return response

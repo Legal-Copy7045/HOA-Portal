@@ -1474,6 +1474,78 @@ class AIUsage(models.Model):
         return f"AI use: {self.feature} ({self.input_tokens}+{self.output_tokens} tokens)"
 
 
+class ServiceBill(models.Model):
+    """What an outside service charged in one month, as the provider itself
+    says (D-SERVICE-COSTS, ``core/service_bills.py``): the total and its parts
+    in millionths of a dollar. Read again each week until the provider no
+    longer changes it (``final``). A figure to look at, never a record of the
+    books; no key, account number or person."""
+
+    service = models.CharField(max_length=20)
+    month = models.DateField()  # the 1st of the month
+    amount_micros = models.BigIntegerField()  # below zero when credits exceed the use
+    lines = models.JSONField(default=list, blank=True)  # [[the provider's name for it, micros]]
+    final = models.BooleanField(default=False)
+    read_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ["-month", "service"]
+        constraints = [
+            models.UniqueConstraint(fields=["service", "month"], name="service_bill_per_month")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.service} {self.month:%Y-%m}"
+
+
+class ServiceBillRead(models.Model):
+    """The last time the worker read a service's bill (D-SERVICE-COSTS): when
+    it tried, when it last worked and a short failure code ("" = it worked)."""
+
+    service = models.CharField(max_length=20, unique=True)
+    attempted_at = models.DateTimeField()
+    ok_at = models.DateTimeField(null=True, blank=True)
+    code = models.CharField(max_length=20, blank=True)
+
+    def __str__(self) -> str:
+        return f"{self.service} {self.code or 'ok'}"
+
+
+class ServicePrice(models.Model):
+    """A service's fixed price a person typed in (D-SERVICE-COSTS), because no
+    connection gives it: a domain, the bank feed, a paid monitoring plan. It
+    counts from ``first_month`` to ``last_month`` (empty: still running);
+    ``removed_at`` takes a mistake off every month. Adding and ending are
+    audited. Never an entry in the books."""
+
+    class Per(models.TextChoices):
+        MONTH = "month", "a month"
+        YEAR = "year", "a year"
+
+    name = models.CharField(max_length=80)
+    amount_cents = models.PositiveIntegerField()
+    per = models.CharField(max_length=5, choices=Per.choices, default=Per.MONTH)
+    first_month = models.DateField()
+    last_month = models.DateField(null=True, blank=True)
+    removed_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["name", "id"]
+
+    def __str__(self) -> str:
+        return f"service price {self.pk}"
+
+    @property
+    def month_micros(self) -> int:
+        """One month's share, in millionths of a dollar."""
+        micros = self.amount_cents * 10_000
+        return micros // 12 if self.per == self.Per.YEAR else micros
+
+
 class AIUsageNotice(models.Model):
     """The board was told this month's estimated AI cost reached ``percent``
     (80 or 100) of the portal's monthly AI limit: once per month and

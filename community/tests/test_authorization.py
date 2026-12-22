@@ -432,6 +432,8 @@ MEMBER_READS = {
                 "community_guide.view",
                 # Helper insights (D-HELPER-INSIGHTS): counts only, sysadmins only.
                 "system.helper_insights",
+                # D-SERVICE-COSTS: what the outside services cost (amounts only).
+                "system.service_costs",
                 # D-SIGNIN-EASY: failed sign-in counts, and removing passwords.
                 "system.signin_insights",
                 "system.password_purge",

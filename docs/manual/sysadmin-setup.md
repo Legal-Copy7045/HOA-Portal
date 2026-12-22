@@ -272,12 +272,12 @@ Do this first: invitations, sign-in links and every notice go by email. Until an
      {"Effect": "Allow", "Action": ["ses:SendEmail", "ses:SendRawEmail"],
       "Resource": ["arn:aws:ses:<region>:<account>:identity/<your domain>",
                    "arn:aws:ses:<region>:<account>:configuration-set/portal-events"]},
-     {"Effect": "Allow", "Action": "ses:GetAccount", "Resource": "*"},
+     {"Effect": "Allow", "Action": ["ses:GetAccount", "ce:GetCostAndUsage"], "Resource": "*"},
      {"Effect": "Allow", "Action": ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"],
       "Resource": "arn:aws:sqs:<region>:<account>:portal-email-reports"}]}
    ```
 
-   Store the secret access key in the password manager.
+   `ce:GetCostAndUsage` lets the portal read what Amazon charges for Outside service costs (section 5.16). It can only read, but Amazon has no narrower permission: it sees the whole Amazon account's costs, not only email. Leave it out and the page shows an estimate instead. Store the secret access key in the password manager.
 5. **Production access**: a new SES account is in the **sandbox** (it sends only to verified addresses, 200 a day). SES → **Account dashboard → Request production access** (transactional mail for a homeowners association, no marketing). System administration shows the sandbox state and SES's own daily quota until then and after.
 6. In the portal: **Keys and connections → Email through Amazon SES**: **Region**, **Access key ID**, **Secret access key**, **Configuration set**, **Report queue URL** (`https://sqs.<region>.amazonaws.com/<account>/portal-email-reports`) and **Sender** in the form `"Oak Creek Farms HOA <portalexample.org>"` (on the verified domain). **Test** calls GetAccount and the queue's attributes (no email is sent, no report read). Check **Send the portal's email this way**, then **Test and save**. Changing the region, the key ID or the queue asks for the secret again.
 
@@ -458,6 +458,18 @@ See section 5.3 step 7. "Not allowed" until the production portal is out of setu
 ### 5.15 Outside heartbeat (Checkly)
 
 An outside service that expects a ping from the portal every few minutes and emails you when the pings stop, so you hear about a stopped server even when it can't send email itself. In Checkly, create a Heartbeat monitor with a period of 5 minutes and a grace of 10 minutes, copy its ping URL (it starts with `https://`), paste it here and press **Test and save**. Only the background worker reads this URL, so it runs the test: it sends one ping (Checkly shows it at once); reload the page after a minute and press Save again with the same URL, as the page says. The background worker then pings every 5 minutes. **Last ping** on this page says Working, Waiting (saved, no ping yet), Late (no ping for over 15 minutes: the worker may be stopped) or Failing (the last ping was refused or timed out). The URL is masked once saved and only the worker reads it. Any service with a plain heartbeat URL works the same way.
+
+### 5.16 Outside service costs (Amazon's permission and Cloudflare's billing token)
+
+**Where:** System administration → **Outside service costs** (board members: Finance overview). It shows what each outside service costs this month and by month, and says where each figure comes from: **Billed** (the service's own figure), **Estimated** (the portal's count at the public price) or **Typed in**. Nothing there enters an invoice or the books.
+
+- **Twilio**: nothing to set up. The saved Account SID and auth token read the bill.
+- **Amazon**: add `ce:GetCostAndUsage` to the portal's IAM user (section 5.2, step 4). If the page says Cost Explorer isn't switched on, open **Cost Explorer** once in the AWS billing console; figures appear about a day later. Amazon charges $0.01 each time its bill is read, so the portal reads once a week: about 5 cents a month.
+- **Cloudflare** (optional, free): in the Cloudflare dashboard create an **account API token** with one permission, **Account → Billing → Read**, and nothing else. On **Keys and connections → Cloudflare costs (billing token)** paste the account ID and the token and press **Test and save**. Only the background worker can read the token, so it runs the test. Don't reuse the token of the tunnel, the file store or anything else. The figure covers use above the free allowance, by Cloudflare's billing dates; type in the price of a fixed plan.
+- **Stripe**, **DocuPost**, **Click2Mail**, **PostGrid** and **Gemini**: nothing to set up. PostGrid has no way to report its bill, so the page shows the estimate until the month's bill is entered on PostGrid's monthly bill.
+- **Anything else** (domain name, server, bank feed, a paid monitoring plan): add its price under **Prices you type in**. A yearly price is spread over 12 months.
+
+The bills are read every Monday morning; **Read the bills now** reads them at once (Amazon's at most once a day).
 
 ---
 

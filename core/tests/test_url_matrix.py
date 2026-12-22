@@ -620,6 +620,8 @@ PROTECTED = {
     # D-SIGNIN-EASY (owner 2026-12-21): Sign-in insights and removing passwords, sysadmins only.
     "signin_insights": ("GET", None),
     "password_purge": ("POST", None),
+    # D-SERVICE-COSTS (owner 2026-12-22): Outside service costs, board and sysadmin.
+    "service_costs": ("GET", None),
     "system_status": ("GET", None),
     # D141: the release notes review before an install (sysadmins; 403 for
     # everyone else, as System status).
@@ -2762,6 +2764,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "sysadmin_home",
                 "helper_insights",
                 "signin_insights",
+                "service_costs",
                 "system_status",
                 "system_update_review",
                 "server_tasks",
@@ -2789,6 +2792,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "sysadmin_home",
                 "helper_insights",
                 "signin_insights",
+                "service_costs",
                 "system_update_review",
                 "invitations",
                 "keys_connections",
@@ -2821,6 +2825,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "sysadmin_home",
                 "helper_insights",
                 "signin_insights",
+                "service_costs",
                 "system_status",
                 "system_update_review",
                 "server_tasks",

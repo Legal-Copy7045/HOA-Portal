@@ -389,6 +389,10 @@ def _bank_signers(ctx) -> str:
     return f"{_n(n, 'signer')} on the bank accounts." if n else "No signers recorded yet."
 
 
+def _service_costs(ctx) -> str:
+    return "Texts, email, hosting and the rest, by month."
+
+
 def _duties(ctx) -> str:
     return "Who can enter, approve, sign and reconcile."
 
@@ -626,6 +630,16 @@ CARDS: tuple[Card, ...] = (
         "disbursement.view",
         _disbursements,
         ("disbursements",),
+    ),
+    # D-SERVICE-COSTS (owner 2026-12-22): figures only, never an entry in the books.
+    Card(
+        WE_OWE,
+        "Outside service costs",
+        "service_costs",
+        "chart",
+        "system.service_costs",
+        _service_costs,
+        (),
     ),
     # Vendors is under Property & vendors, not here too (owner 2026-12-02: one
     # menu place per page).

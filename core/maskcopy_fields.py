@@ -1407,6 +1407,10 @@ FIELDS: dict[str, dict[str, str]] = {
     "core.IncidentEntry": {"kind": K, "severity": K, "text": TEXT},
     "core.ProviderCheck": {"code": K, "provider": K, "words": K},
     "core.AIUsage": {"feature": K, "model": K, "reason": K},
+    # D-SERVICE-COSTS: a provider's own names for what it charges; a typed name.
+    "core.ServiceBill": {"service": K, "lines": K},
+    "core.ServiceBillRead": {"service": K, "code": K},
+    "core.ServicePrice": {"name": TEXT, "per": K},
     # D-ASSISTANT: the library is rebuilt from the (masked) documents: the
     # fingerprint is cleared so the first question rebuilds it.
     "community.AssistantLibrary": {"fingerprint": CLEAR},

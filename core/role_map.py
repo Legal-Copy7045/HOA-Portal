@@ -525,6 +525,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "system.view_tasks": "See the history of server tasks",
             "system.helper_insights": "See helper usage counts (Helper insights)",
             "system.signin_insights": "See failed sign-in counts (Sign-in insights)",
+            "system.service_costs": "See what the outside services cost and type in fixed prices",
             "system.password_purge": "See who has a password and remove passwords",
             "system.run_task": "Run server tasks (backup, restore, update)",
             "system.manage_keys": "Enter, test and remove third-party service keys",

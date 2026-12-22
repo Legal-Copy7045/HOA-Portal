@@ -62,6 +62,7 @@ def test_every_area_keeps_the_permission_of_what_it_shows():
             "system.view_tasks",
             "system.run_task",
             "system.helper_insights",  # D-HELPER-INSIGHTS: sysadmins only, counts only
+            "system.service_costs",  # D-SERVICE-COSTS: amounts only; the board's too
             "system.signin_insights",  # D-SIGNIN-EASY: sysadmins only, counts only
         ), area.slug
     assert {a.slug for a in sysadmin.AREAS if a.permission == "system.view_tasks"} == {

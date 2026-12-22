@@ -4240,3 +4240,17 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 **Trade-offs**: in setup mode one person can now choose the live Stripe account payments will later go to. That was already one sysadmin's step for the first keys (D135); the account is pinned, the board is told its last four characters, and money moves only after a second, separate, announced step. In a setup mode that two board members reopened, owners may already be paying: there a new live key stays refused, live payments on or off (D-SETUPREOPEN).
 
 **The server's own setting**: `PAYMENTS_LIVE_ALLOWED=false` in the `.env` stays a hard brake, and the pages and the save of Allow live payments now say so. `true` there no longer allows anything by itself (it was an override of the portal's switch, D136): otherwise a key saved early would have started taking payments, unannounced, when setup mode ended. Only Allow live payments in the portal does, with the board told. A server that relied on the `.env`'s `true` needs the switch once, after updating. This only tightens the brake.
+
+## D-SERVICE-COSTS. What the outside services cost, on one page (owner, 2026-12-22)
+
+**Owner's request** (Steve, 2026-12-22): "Can we ingest the billing details from all our third parties? (Twilio, postgrid etc)", then "Pull in all the different outside services. I don't need daily numbers if weekly is cheaper to get (such as SES)".
+
+**What it does**: Outside service costs (System administration for a sysadmin, Finance overview for the board) shows each service's cost this month and by month. Every figure says whether the service itself billed it, the portal estimated it or a person typed it in, and when it was last read.
+
+**Where each figure comes from** (checked in the providers' documentation on 2026-12-22): Twilio's usage records and Amazon's Cost Explorer with the keys already saved; Cloudflare's billable usage with a new token that can only read billing; Stripe's fees and DocuPost's settlements from what the portal already copies; Gemini, Click2Mail and Amazon email (until its bill can be read) as estimates; PostGrid as an estimate until its monthly bill is entered, because PostGrid's connection has no price or bill in it. The bank feed, a domain or a server have no way to report a price: a person types it in.
+
+**Cost**: Amazon charges $0.01 for each read of its bill. The portal reads weekly, about 5 cents a month, and never again within a day of a good read, however often the button is pressed. The others are free.
+
+**Not the books**: the page only shows figures. Stripe's fees already post by themselves and each mailing is already entered as an invoice; both say so on the page.
+
+**Trade-offs**: Amazon has no permission narrower than the whole account's costs, so the portal's email user can also see what else that account spends; it is read only and optional. Cloudflare's billing connection is marked "alpha" by Cloudflare and may change: a changed answer shows as "can't be read", never as a wrong figure. Providers bill the account, so a test site on the same account is included. The Cloudflare token needs one sysadmin, as the weather key does: it can change nothing and sees no owner's data.
