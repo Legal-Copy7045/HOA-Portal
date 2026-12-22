@@ -1886,7 +1886,7 @@
   steps: "Test system; as an owner, then as a board member not on that home."
   last: "not done yet"
 - key: "my profile cards on a phone and a desktop"
-  check: "My profile reads as the mockup: header with photo or initials, cards two by two with Contact details, Email updates and Text messages across the page (one column on a phone), Appearance across with round swatches centered on a phone; tenants get no delivery choice or directory card (MAN-804, 0.88.0)."
+  check: "My profile reads as the mockup: header with photo or initials, cards two by two with Contact details, Email updates and Text messages across the page (one column on a phone), Appearance across with round swatches centered on a phone; tenants get no delivery choice, and a directory choice for their own home (MAN-804, 0.88.0)."
   steps: "An owner and a tenant; a desktop and a phone."
   last: "not done yet"
 - key: "unanswered owner gets the paper statement"
