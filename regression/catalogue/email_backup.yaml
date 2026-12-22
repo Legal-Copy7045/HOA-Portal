@@ -1,6 +1,6 @@
 # D-EMAIL-BACKUP (owner 2026-12-22): SMTP2Go carries what Amazon SES cannot
 # (docs/claude/comms.md "Backup email service").
-- feature: "Backup email service: with Amazon SES sending and an SMTP2Go key saved, SMTP2Go sends an email SES refuses or cannot be reached for; an unclear answer passes on sign-in mail only, so no other email goes twice; a refused message is not passed on; email that can wait (invitations too) stops at its share of SMTP2Go's free plan, sign-in mail does not; the pre-launch message hold and the test redirect apply on both"
+- feature: "Backup email service: with Amazon SES sending and an SMTP2Go key saved, SMTP2Go sends an email SES refuses or cannot be reached for; an unclear answer passes on sign-in mail only, other email is left to the portal's own retry; a refused message is not passed on; email that can wait (invitations too) stops at its share of SMTP2Go's free plan, sign-in mail does not; the pre-launch message hold and the test redirect apply on both"
   since: "next"
   docs: docs/claude/comms.md
   match: ["^unit:comms/tests/test_email_backup\\.py::"]

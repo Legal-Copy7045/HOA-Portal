@@ -638,10 +638,10 @@ def overview(now=None) -> dict:
         and state.last_send_failure
         and (state.last_send_at is None or state.last_send_failure_at >= state.last_send_at)
     ):
-        send_problem = words.get(
-            state.last_send_failure,
-            f"the mail server refused or did not answer ({state.last_send_failure}): check "
-            "the EMAIL_ settings",
+        send_problem = email_api.failure_words(state.last_send_failure) or (
+            words.get(state.last_send_failure)
+            or f"the mail server refused or did not answer ({state.last_send_failure}): check "
+            "the EMAIL_ settings"
         )
     pull_problem = ""
     if state and state.last_pull_failure:

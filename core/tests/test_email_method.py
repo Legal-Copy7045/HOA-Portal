@@ -30,6 +30,7 @@ from core import credential_checks, credentials
 from core import email as core_email
 from core.credential_checks import TestResult as Result
 from core.models import CredentialChange
+from core.policy import SYSTEM
 
 pytestmark = pytest.mark.django_db
 
@@ -338,11 +339,17 @@ def test_the_save_form_offers_the_tick(client, admin, settings, fake_tests):
 def test_removing_the_backups_key_keeps_the_sender_in_use(admin, settings):
     """The email services share the sender: the one sending keeps it (D-EMAIL-BACKUP)."""
     settings.EMAIL_PROVIDER = "smtp"
-    _smtp2go(admin)
+    sender = "Backup <backup@example.org>"
+    values = {"SMTP2GO_API_KEY": SMTP2GO_KEY, "SMTP2GO_REGION": "global"}
+    credentials.save(admin, "smtp2go", {**values, "DEFAULT_FROM_EMAIL": sender}, test=OK)
     assert credentials.sending_method() == "smtp"
-    sender = credentials.get("DEFAULT_FROM_EMAIL")
-    assert "DEFAULT_FROM_EMAIL" not in credentials.portal_names("smtp2go")
+    assert credentials.get("DEFAULT_FROM_EMAIL") == sender
+    assert "DEFAULT_FROM_EMAIL" in credentials.portal_names("smtp2go")  # exported with it
+    assert "DEFAULT_FROM_EMAIL" not in credentials.removable_names("smtp2go")
     credentials.clear(admin, "smtp2go")
     credentials.forget()
     assert credentials.get("DEFAULT_FROM_EMAIL") == sender
     assert credentials.source("SMTP2GO_API_KEY") != "portal"
+    credentials.clear(SYSTEM, "smtp2go", from_server=True)  # the server operator removes all of it
+    credentials.forget()
+    assert credentials.source("DEFAULT_FROM_EMAIL") != "portal"

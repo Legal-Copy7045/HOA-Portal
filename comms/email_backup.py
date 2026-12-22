@@ -51,6 +51,9 @@ KEEP_SECONDS = 24 * 3600
 REST = datetime.timedelta(minutes=15)
 # SES must answer this long without a new failure before the problem is over.
 SETTLED = datetime.timedelta(minutes=30)
+# An account state that does not answer keeps SES resting this long after the
+# last failed email at most: sending may work again when that question does not.
+LONGEST_REST = datetime.timedelta(hours=1)
 
 PLAN_DAY, PLAN_MONTH = 200, 1000  # SMTP2Go's free plan
 OTHER_DAY, OTHER_MONTH = 100, 700  # of those, what email that can wait may use
@@ -86,7 +89,7 @@ _here: dict = {}  # this process's own copy, for a send whose transaction is und
 
 
 def current() -> dict | None:
-    """{"since", "code", "retry_at", "answered_at"} while SES is failing."""
+    """{"since", "code", "failed_at", "retry_at", "answered_at"} while SES is failing."""
     from django.core.cache import cache
 
     try:
@@ -94,10 +97,11 @@ def current() -> dict | None:
     except Exception as exc:  # unreadable: SES is simply tried first
         logger.warning("email_backup.state_unreadable", extra={"exc_type": type(exc).__name__})
         state = None
-    if isinstance(state, dict):
-        return state
+    state = state if isinstance(state, dict) else None
     mine = _here.get("state")
-    return mine if mine and timezone.now() < mine["retry_at"] else None
+    # An undone transaction puts an older state back, or none.
+    newer = mine and (state is None or state["retry_at"] < mine["retry_at"])
+    return mine if newer and timezone.now() < mine["retry_at"] else state
 
 
 def _save(state: dict | None) -> None:
@@ -119,18 +123,21 @@ def clear() -> None:
 
 
 def _failed(code: str) -> None:
-    from django.db import connection
+    from django.db import connection, transaction
 
     now = timezone.now()
     before = current()
     state = {
         "since": before["since"] if before else now,
         "code": code,
+        "failed_at": now,
         "retry_at": now + REST,
         "answered_at": None,
     }
     if connection.in_atomic_block:
         _here["state"] = state
+        # Only for a rollback: once committed, the shared state is the one that counts.
+        transaction.on_commit(_here.clear)
     _save(state)
     if before is None:
         logger.warning("email_backup.in_use", extra={"code": code})
@@ -160,7 +167,8 @@ def probe() -> str:
         return "changed"
     now = timezone.now()
     if not answers:
-        _save({**state, "retry_at": now + REST, "answered_at": None})
+        rest = max(state["retry_at"], min(now + REST, state["failed_at"] + LONGEST_REST))
+        _save({**state, "retry_at": rest, "answered_at": None})
         return "down"
     answered = state["answered_at"] or now
     if now - answered >= SETTLED:

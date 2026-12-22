@@ -107,7 +107,9 @@ def _notice(to=OWNER_EMAIL):
 
 
 def _state(**changes):
-    cache.set(email_backup.KEY, {**email_backup.current(), **changes})
+    state = {**email_backup.current(), **changes}
+    email_backup._here.clear()
+    cache.set(email_backup.KEY, state)
 
 
 def _went_through_backup(recipients: int, *, ago=datetime.timedelta(minutes=5)):
@@ -300,6 +302,39 @@ def test_a_failure_undone_with_its_transaction_is_remembered(relay, monkeypatch)
     assert _notice() == 1 and len(relay.sent) == 1
 
 
+def test_an_older_state_put_back_does_not_hide_a_newer_failure(relay, monkeypatch):
+    from django.db import transaction
+
+    _raise(monkeypatch, TimeoutError())
+    _code()
+    _state(retry_at=timezone.now())  # SES is due to be tried
+    with pytest.raises(EmailUnavailable), transaction.atomic():
+        _notice()
+    assert _notice("another@example.com") == 1 and len(relay.sent) == 2
+
+
+def test_a_committed_failure_is_not_kept_by_the_process(
+    aws, relay, django_capture_on_commit_callbacks
+):
+    _refuse(aws)
+    with django_capture_on_commit_callbacks(execute=True):
+        _notice()
+    assert email_backup.current() is not None
+    cache.delete(email_backup.KEY)  # another process cleared it
+    assert email_backup.current() is None
+
+
+def test_the_backups_failure_is_shown_in_its_own_words(aws, relay):
+    _refuse(aws)
+    _code()
+    relay.answer = (500, {})
+    with pytest.raises(EmailUnavailable):
+        _notice()
+    found = _email_check()
+    assert not found.ok and "SMTP2Go's service answered with an error" in found.detail
+    assert "SMTP2Go's service" in delivery.overview()["send_problem"]
+
+
 def test_a_failure_of_the_backup_is_recorded_as_its_own(aws, relay):
     _refuse(aws)
     _notice()
@@ -344,6 +379,16 @@ def test_the_worker_asks_ses_and_ends_an_outage(aws, relay):
     _state(answered_at=timezone.now() - email_backup.SETTLED)
     assert email_backup.probe() == "recovered"
     assert email_backup.current() is None and email_backup.probe() == "off"
+
+
+def test_an_account_question_that_never_answers_does_not_keep_ses_out(aws, relay):
+    _refuse(aws, SERVER)
+    _code()
+    aws.status["account"] = SERVER
+    ago = timezone.now() - email_backup.LONGEST_REST
+    _state(failed_at=ago, retry_at=timezone.now())
+    assert email_backup.probe() == "down"
+    assert email_backup.current()["retry_at"] <= timezone.now()  # the next email tries SES
 
 
 def test_a_refused_account_question_is_an_answer(aws, relay):

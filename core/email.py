@@ -235,6 +235,9 @@ def _note_failure(exc: Exception) -> None:
     # The type and code only: messages can carry addresses (CLAUDE.md logging rule).
     logger.warning("email.send_failed", extra={"exc_type": type(exc).__name__, "code": code})
     try:
+        from comms import email_api
+
+        code = email_api.failure_note(code, exc)
         cache.set(FAILURE_CACHE_KEY, (timezone.now().isoformat(), code), 86400)
     except Exception:  # recording a failure must not fail the request
         logger.warning("email.failure_not_recorded")

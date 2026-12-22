@@ -112,6 +112,7 @@ class Smtp2goError(EmailApiError):
     FAILURE_WORDS = FAILURE_WORDS
     TRANSIENT = frozenset(TRANSIENT)
     NAME = "SMTP2Go"
+    PROVIDER = PROVIDER
 
 
 @dataclass(frozen=True)

@@ -110,6 +110,21 @@ def selected():
     return module(chosen_name())
 
 
+def failure_note(code: str, exc: Exception) -> str:
+    """The code to keep for System administration: with the service's name in
+    front when it was not the chosen one (the backup, comms.email_backup)."""
+    by = getattr(exc, "PROVIDER", "")
+    return f"{by}:{code}" if by and by != chosen_name() else code
+
+
+def failure_words(noted: str) -> str:
+    """What a kept code means, in the words of the service that failed; ""
+    for an SMTP server's own error."""
+    by, _, code = noted.rpartition(":")
+    mod = module(by) if by else selected()
+    return mod.FAILURE_WORDS.get(code, "") if mod is not None else ""
+
+
 def is_api(provider: str) -> bool:
     return provider in PROVIDERS
 

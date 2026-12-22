@@ -177,7 +177,7 @@ def _email():
             return False, problem
         return True, f"No send failures in the last day{via}"
     when, kind = failed
-    words = api.FAILURE_WORDS.get(kind) if api is not None else ""
+    words = email_api.failure_words(kind)
     return (
         False,
         f"Sending failed at {when[:16].replace('T', ' ')} UTC: "
