@@ -86,6 +86,16 @@ def purge_server_errors(timestamp: int) -> int:
     return purge()
 
 
+@schedule.local("19 9 * * *")  # daily (community time)
+@app.task(queue="maintenance", queueing_lock="emergency_sheet_reminder")
+def emergency_sheet_reminder(timestamp: int) -> int:
+    """D-EMERGENCY-SHEET: the printed sheet is out of date, not confirmed in
+    its envelope, or due for a check: email the sysadmins and the board."""
+    from core.emergency_sheet import remind
+
+    return remind()
+
+
 @schedule.local("29 3 * * *")  # daily (community time)
 @app.task(queue="maintenance", queueing_lock="purge_issue_records")
 def purge_issue_records(timestamp: int) -> int:

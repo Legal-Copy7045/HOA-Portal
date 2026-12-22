@@ -2574,3 +2574,7 @@
   check: "An owner login that signs in with codes by phone (no passkey or app): Sign-in and security, Change number, a new number, Send me a code. The next page says the code went to the current number (its last four digits) and has the box; the code arrives; after it, the second code reaches the new number and its box shows (or, inside the minute, the new number is still filled in). Before the production switch both codes reach the test phone and each page says so. Sign out and recover my sign-in opens the recovery form."
   steps: "Production or the test site with Twilio Verify connected; an owner-only login with phone codes; two phones (or the test phone)."
   last: "not done yet"
+- key: "emergency sheet followed with the portal closed"
+  check: "System administration, Emergency sheet, Print emergency sheet: one sheet, both sides, every command readable and none cut or wrapped wrongly. Give the paper to someone who did not write it. From the server's console they type situation B exactly as printed for a test login: the link opens once and a new passkey can be added. Then the repair command of situation D on the test server: the portal comes back with its data. Every account line on the back is one you really have, and none is missing. Confirm the sheet as stored: the reminder goes away (MAN-1471)."
+  steps: "Test server with its console open; a sysadmin login and a spare test login; a printer. Before go-live, once more on the live server for reading only."
+  last: "not done yet"

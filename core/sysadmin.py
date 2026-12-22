@@ -51,7 +51,7 @@ AREAS: tuple[Area, ...] = (
         "backups",
         "Backups and recovery",
         "system.view_tasks",
-        "Back up, restore, drills, the recovery kit and the schedule.",
+        "Back up, restore, drills, the recovery kit, the schedule and the emergency sheet.",
         kinds=(
             "backup",
             "prune_backups",

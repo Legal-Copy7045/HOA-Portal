@@ -119,6 +119,8 @@ OUTCOMES: dict[str, dict[str, str]] = {
     # Building the year-end package on the worker and watching its panel (books.package).
     "ops.background_runs": _decide((*BOARD, "auditor")),
     "ops.server_tasks": _decide(("sysadmin",)),
+    # The board confirms the envelope and never prints (asserted in its scenario).
+    "ops.emergency_sheet": _decide((*BOARD, "sysadmin")),
     "ops.provider_tests": _decide(("sysadmin",)),
     # Declaring and working an incident: board and sysadmin; the auditor reads only.
     "ops.incidents": _decide((*BOARD, "sysadmin", "auditor")),
@@ -1253,6 +1255,56 @@ def test_a_finished_restore_emails_its_result_once_without_log_lines(world, effe
     effects.mark()
     call_command("record_host_tasks")
     assert not effects.emails  # once
+
+
+def _sheets():
+    from core.models import EmergencySheet, EmergencySheetEvent
+
+    return list(EmergencySheet.objects.order_by("pk")), list(
+        EmergencySheetEvent.objects.order_by("pk").values_list("kind", "by_id")
+    )
+
+
+@pytest.mark.scenario("ops.emergency_sheet")
+@pytest.mark.parametrize("who", allowed("ops.emergency_sheet"))
+def test_a_sysadmin_prints_the_emergency_sheet_and_the_board_or_sysadmin_confirms_it(
+    world, as_, effects, who
+):
+    effects.mark()
+    refused_print = as_(who).post(reverse("emergency_sheet_print"))
+    if who == "sysadmin":
+        assert refused_print.status_code == 200
+        assert refused_print.content.startswith(b"%PDF-")
+    else:  # the board confirms the envelope; it never prints
+        assert refused_print.status_code == 403
+        assert _sheets() == ([], [])
+        assert effects.audit("system.emergency_sheet_printed") == []
+        as_("sysadmin").post(reverse("emergency_sheet_print"))
+    ([sheet], events) = _sheets()
+    assert events == [] and sheet.printed_by_id == world.user("sysadmin").pk
+    [printed] = effects.audit("system.emergency_sheet_printed")
+    assert printed.metadata == {"sheet": sheet.pk}
+    page = as_(who).get(reverse("emergency_sheet")).content.decode()
+    assert f"no. {sheet.pk}" in page
+    as_(who).post(reverse("emergency_sheet"), {"sheet": sheet.pk, "kind": "stored"})
+    assert _sheets()[1] == [("stored", world.user(who).pk)]
+
+
+@pytest.mark.scenario("ops.emergency_sheet")
+@pytest.mark.parametrize("who", refused("ops.emergency_sheet"))
+def test_nobody_else_sees_prints_or_confirms_the_emergency_sheet(world, as_, effects, who):
+    as_("sysadmin").post(reverse("emergency_sheet_print"))
+    ([sheet], _) = _sheets()
+    client = as_(who)
+    effects.mark()
+    url = reverse("emergency_sheet")
+    expect_refused(client.get(url), "ops.emergency_sheet", who)
+    expect_refused(client.post(reverse("emergency_sheet_print")), "ops.emergency_sheet", who)
+    expect_refused(
+        client.post(url, {"sheet": sheet.pk, "kind": "stored"}), "ops.emergency_sheet", who
+    )
+    assert _sheets() == ([sheet], [])
+    assert effects.audit("system.emergency_sheet_printed") == []
 
 
 @pytest.mark.scenario("ops.server_tasks")

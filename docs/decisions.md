@@ -4194,3 +4194,19 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 **Private decisions**: the record is marked board only, the auditor never reads it, and the public page answers "no match", as for any unknown file. Signed in, only those who read executive sessions get a match.
 
 **Trade-offs**: anyone holding a public decision's file or code sees on Verify how each member voted, which the file already says. A phone vote disputed after the file was made is not in the file: the public page says only that a vote was questioned since and to ask the board, with no name; the agenda item warns the board beside the download button; signed-in Verify gives the detail. A code only shows what the portal recorded; only the file check proves an unchanged copy. Decisions that were not adopted have no record, nor do resolutions typed in by hand or adopted through the retired consent page, because the portal holds no agenda votes for them.
+
+## D-EMERGENCY-SHEET. A printed way back in, kept right (owner, 2026-12-22)
+
+**Owner's request** (Steve, 2026-12-22): "is there a breakglass account that this might need, locked away so that if something happens, there's a way back in?" He was advised against a shared account and offered a printed sheet made by the portal: "yes, build it." Then: "make sure it's kept updated - the worst situation would be the need for it and it's incorrect."
+
+**Why no breakglass account**: a login nobody uses, with board and sysadmin powers and a password in an envelope, is a standing way in that no person answers for. The ways back in already exist (the two-board-member reset, the one-time link made on the server's console, the recovery kit); what was missing was a paper that says so when the portal can't be opened.
+
+**What it is** (`core/emergency_sheet.py`): one sheet, both sides. Side one: four situations with their steps and exact commands. Side two: lines to fill in by hand, for the recovery kit, its passphrase and every account in use. It says where a login is kept, never the login itself. A sysadmin prints it; the PDF is not stored.
+
+**Kept right, three ways**: (1) the tests read the commands out of the printed PDF and carry them out against the release being tested, and check that every page and button a step names is on its page, so a change that breaks the sheet can't ship; (2) each print keeps a fingerprint of its parts, and when the portal would now print something else, System administration, My items and an email say so until a new sheet is confirmed in the envelope (printing alone never clears it); (3) every 180 days someone is asked to check the handwritten part, which the portal can't see.
+
+**The exception to D117**: this paper names commands, because it is needed when no page can be opened. The page and the emails about it still name none.
+
+**Choices made**: a board member, not only a sysadmin, may confirm the envelope, since the envelope matters most when the sysadmin is away. A new release alone does not make a sheet out of date: the installer of any release fetches the newest one. No fresh passkey check to print, since nothing on it is a secret; it does name the sysadmins and their sign-in emails, so it says to keep it sealed. The 180 days are fixed, not a setting.
+
+**Trade-offs**: a change of wording in the steps asks for a reprint even when the old words would still work; that is the safe side. The tests cannot run Docker or a real server install, so they check those parts against the scripts and compose files; the once-a-year rehearsal in `docs/disaster-recovery.md` remains the full proof.

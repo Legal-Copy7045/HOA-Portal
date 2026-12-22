@@ -1392,6 +1392,9 @@ FIELDS: dict[str, dict[str, str]] = {
         "reason": K,
         "trigger": K,
     },
+    # D-EMERGENCY-SHEET: salted hashes and a version, never the words.
+    "core.EmergencySheet": {"facts": K, "release": K, "salt": K},
+    "core.EmergencySheetEvent": {"kind": K, "reason": K},
     "core.FileStoreSwitch": {"target": K},
     "core.HostTaskDecision": {"decision": K},
     "core.Incident": {"kind": K, "severity": K, "summary": TEXT, "title": TEXT},

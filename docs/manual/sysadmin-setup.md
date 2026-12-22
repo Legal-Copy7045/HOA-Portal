@@ -762,6 +762,19 @@ Kits made from 0.53.0 on state the ids (one-way fingerprints, never the keys) of
 
 System administration and My items say when the kit is out of date.
 
+#### 8.4.1 Emergency sheet
+
+**Where:** System administration → Backups and recovery → **Emergency sheet** (also from Recovery kit).
+
+One sheet of paper, both sides, for a sealed envelope that a second board member can also reach. It says how to get back in when nobody can sign in, when the sysadmin is gone, when the portal doesn't open, and when the server is lost, with the exact commands to type.
+
+1. Make a current recovery kit first: the sheet names the newest one.
+2. **Print emergency sheet** downloads a numbered PDF. Print it on both sides.
+3. Fill in the lines on the back by hand: **where** each login is kept and who can open it. Never write a password on it. The portal never asks for, prints or stores these.
+4. Seal it, destroy the old sheet, then press **No. ... is in the envelope**. A board member can do this too.
+
+**Keeping it right.** The portal compares the sheet with what it would print today: its address, the sysadmins and their sign-in emails, the recovery kit, the outside services in use, and the steps and commands. When something changes, it emails the sysadmins and the board, and System administration keeps saying the sheet is out of date until a new one is confirmed in the envelope. Printing alone does not clear it. A new release by itself does not make a sheet out of date. Every 6 months it asks someone to open the envelope and confirm the handwritten part, which the portal can't see: **I checked no. ..., it is all still right**.
+
 ### 8.5 File store
 
 **Where:** System administration → **File store**. After saving the R2 keys (section 5.12):

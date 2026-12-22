@@ -459,6 +459,13 @@ dc exec web python manage.py breakglass_end_ownership --ownership 123 --actor yo
 dc exec web python manage.py breakglass_end_role --assignment 45 --actor you@example.org --reason "auditor engagement finished"
 ```
 
+Lost every way to sign in, and no two other board members can approve a reset
+(the same command is on the printed emergency sheet, D-EMERGENCY-SHEET):
+
+```bash
+dc exec web python manage.py breakglass_signin_link --email you@example.org --actor you@example.org --reason "Lost every way to sign in"
+```
+
 Suspected compromised login (deactivates and signs out everywhere):
 
 ```bash
