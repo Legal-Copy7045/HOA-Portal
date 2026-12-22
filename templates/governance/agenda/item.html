@@ -7,13 +7,32 @@
     <div class="meta">{% status item.state item.stage_label %}<span>{{ kind_label }}</span>{% if item.private %}<span class="badge tone-warning" data-testid="private-badge">Private: executive session{% if topic_label %} ({{ topic_label }}){% endif %}</span>{% endif %}{% if item.brought_forward %}<span data-testid="item-forwarded">Brought forward from the floor{% if item.brought_forward_from %} (was on the meeting of {{ item.brought_forward_from.starts_at|date:"M j, Y" }}){% endif %}</span>{% elif item.added_at_meeting %}<span>Added at the meeting</span>{% endif %}{% if item.due_on %}<span>{% icon "clock" %}Due by {{ item.due_on|short_date }}</span>{% endif %}{% if item.meeting %}<span><a href="{% url 'meeting_detail' item.meeting_id %}?step=agenda">{% icon "calendar" %}{{ item.meeting.title }}, {{ item.meeting.starts_at|date:"M j, Y" }}</a></span>{% endif %}</div></div></div>
   {% workflow_stages item %}
   {% if own_note %}<div class="alert info">{% icon "info" %}<span>{{ own_note }} You abstain on it and are not counted.</span></div>{% endif %}
-  {% if item.outcome_note %}<p class="small" data-testid="outcome-note">{{ item.outcome_note }}{% if item.resolution %} (<a href="{% url 'resolutions' %}?all=1">Resolution {{ item.resolution.number }}</a>){% endif %}</p>{% endif %}
+  {% if item.outcome_note and not open_consent %}<p class="small" data-testid="outcome-note">{{ item.outcome_note }}{% if item.resolution %} (<a href="{% url 'resolutions' %}?all=1">Resolution {{ item.resolution.number }}</a>){% endif %}</p>{% endif %}
+  {% comment %}Out for written consent: the count, who has signed and the Approve and Object buttons come first
+    (owner 2026-12-22: the count was one small line beside a second copy of the motion). The motion is shown once, below.{% endcomment %}
+  {% if open_consent %}<section class="card" id="consent" data-testid="consent"><div class="split">
+    <div><h2>Written consent</h2>
+      <p class="consent-count" data-testid="consent-count">{{ tally.approvals }} of {{ tally.eligible }} approved{% if tally.objections %} · {{ tally.objections }} objected{% endif %}</p>
+      <progress class="checklist-progress" max="{{ tally.eligible|default:1 }}" value="{{ tally.approvals }}" aria-label="{{ tally.approvals }} of {{ tally.eligible }} approved"></progress>
+      {% if consent_stuck %}<div class="alert warning" role="status" data-testid="consent-stuck">{% icon "alert" %}<span>This written consent can no longer pass: {% for p in consent_stuck %}{{ p.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %} can no longer sign (now their own matter, or off the board).</span></div>
+        {% if can_send %}<form method="post" class="form-actions" data-confirm="Close this written consent and take the item to the next board meeting?">{% csrf_token %}<input type="hidden" name="action" value="consent_to_meeting"><button type="submit" class="secondary">{% icon "arrow-right" %} Close it and take it to a meeting</button></form>{% endif %}
+      {% else %}<p data-testid="consent-needed"><strong>{{ still_needed }} more approval{{ still_needed|pluralize }} needed</strong> by {{ open_consent.closes_at|date:"M j, Y g:i A" }}.</p>{% endif %}
+      {% if can_sign %}<p>Read the motion below, then sign.</p>
+        <form method="post" action="{% url 'agenda_sign' item.pk %}" class="form-actions" data-confirm="Sign this written consent? Your signature is recorded permanently.">{% csrf_token %}<button type="submit" name="choice" value="approve">{% for_board "Approve" %}</button><button type="submit" name="choice" value="object" class="danger">{% for_board "Object" %}</button></form>
+        <p class="help">Your signature is recorded as yours (<a href="{% url 'decisions' %}">all decisions waiting for you</a>).</p>{% endif %}
+      <p class="small">{{ open_consent.get_rule_display|default:open_consent.rule|capfirst }}{% if open_consent.rule == "majority" %}: passes with a majority of the {{ tally.eligible }} board member{{ tally.eligible|pluralize }} who may vote{% else %}: every one of the {{ tally.eligible }} board member{{ tally.eligible|pluralize }} who may vote must approve{% endif %}. <span class="muted">({{ open_consent.rule_citation }})</span></p>
+      {% if tally.setup_note %}<p class="small" data-testid="setup-signers"><strong>Signs:</strong> {{ setup_signers|join:", " }}{% if setup_signers|length == 1 %} (the only board member with a login){% endif %}. Initial setup mode on a test system: only board members with portal logins sign; {{ open_consent.eligible|length }} of {{ open_consent.setup_seated }} seated.</p>{% endif %}
+    </div>
+    <div><h3>Who has signed</h3>
+      <ul class="list" data-testid="consent-signers">{% for s in signers %}<li><span class="grow">{{ s.name }}{% if s.you %} (you){% endif %}</span><span class="badge{% if s.state == "signed" %} tone-success{% elif s.state != "excluded" %} tone-warning{% endif %}">{{ s.words }}</span></li>{% endfor %}</ul>
+    </div>
+  </div></section>{% endif %}
   {% comment %}The draft form, history and emails continue the wide column under the item (.split-flow, owner
     2026-12-11), so a tall Board actions panel leaves no empty hole beside a short item; on a phone they follow the actions.{% endcomment %}
   <div class="split split-flow">
     <section class="card prose">
       {% if item.description %}{{ item.description|figures }}{% else %}<p class="muted">No description.</p>{% endif %}
-      {% if item.motion_text and item.needs_decision %}<h3>Motion</h3>{{ item.motion_text|linebreaks }}{% endif %}
+      {% if open_consent %}<h3>Motion</h3><div data-testid="consent-motion">{{ open_consent.text|linebreaks }}</div>{% elif item.motion_text and item.needs_decision %}<h3>Motion</h3>{{ item.motion_text|linebreaks }}{% endif %}
       {% if source_url %}<p><a href="{{ source_url }}">{% icon "arrow-right" %} Open the {{ source_label|lower }}</a></p>{% endif %}
       {% if source_status %}<p class="small" data-testid="item-source-status">{{ source_status }}</p>{% endif %}
       {% if documents %}<h3>Documents</h3><ul class="list">{% for d in documents %}<li><a href="{% url 'document_detail' d.pk %}">{% icon "file" %} {{ d.title }}</a></li>{% endfor %}</ul>{% endif %}
@@ -21,16 +40,6 @@
         {% if topic_files %}<ul class="list small">{% for a in topic_files %}<li><a href="{% url 'topic_request_file' topic.pk a.pk %}">{% icon "file" %} {{ a.original_filename }}</a></li>{% endfor %}</ul>{% endif %}{% endif %}
     </section>
     <aside>
-      {% if open_consent %}<section class="card" id="consent" data-testid="consent"><h3>Written consent</h3>
-        <p class="small">{{ open_consent.get_rule_display|default:open_consent.rule|capfirst }}{% if open_consent.rule == "majority" %}: passes with a majority of the {{ tally.eligible }} board member{{ tally.eligible|pluralize }} who may vote{% else %}: every one of the {{ tally.eligible }} board member{{ tally.eligible|pluralize }} who may vote must approve{% endif %}. Open until {{ open_consent.closes_at|date:"M j, Y g:i A" }}. <span class="muted">({{ open_consent.rule_citation }})</span></p>
-        {% if tally.setup_note %}<p class="small" data-testid="setup-signers"><strong>Signs:</strong> {{ setup_signers|join:", " }}{% if setup_signers|length == 1 %} (the only board member with a login){% endif %}. Initial setup mode on a test system: only board members with portal logins sign; {{ open_consent.eligible|length }} of {{ open_consent.setup_seated }} seated.</p>{% endif %}
-        <p class="small">{{ tally.approvals }} approved · {{ tally.objections }} objected{% if tally.excluded %} · {{ tally.excluded }} abstaining (own matter, not counted){% endif %}</p>
-        <div class="prose small">{{ open_consent.text|linebreaks }}</div>
-        {% if can_sign %}<form method="post" action="{% url 'agenda_sign' item.pk %}" class="form-actions" data-confirm="Sign this written consent? Your signature is recorded permanently.">{% csrf_token %}<button type="submit" name="choice" value="approve">{% for_board "Approve" %}</button><button type="submit" name="choice" value="object" class="danger">{% for_board "Object" %}</button></form>
-          <p class="help">Your signature is recorded as yours (<a href="{% url 'decisions' %}">all decisions waiting for you</a>).</p>{% endif %}
-        {% if consent_stuck %}<div class="alert warning" role="status" data-testid="consent-stuck">{% icon "alert" %}<span>This written consent can no longer pass: {% for p in consent_stuck %}{{ p.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %} can no longer sign (now their own matter, or off the board).</span></div>
-          {% if can_send %}<form method="post" class="form-actions" data-confirm="Close this written consent and take the item to the next board meeting?">{% csrf_token %}<input type="hidden" name="action" value="consent_to_meeting"><button type="submit" class="secondary">{% icon "arrow-right" %} Close it and take it to a meeting</button></form>{% endif %}{% endif %}
-      </section>{% endif %}
       {% if summary %}<section class="card" id="result" data-testid="vote-record"><h3>Vote record</h3>
         <p class="small"><strong>{{ summary.outcome }}</strong> ({{ summary.how|lower }}){% if summary.resolution %}: Resolution {{ summary.resolution.number }}{% elif summary.executive_number %}: board record {{ summary.executive_number }}{% endif %}</p>
         <p class="small">{{ summary.approvals }} for · {{ summary.objections }} against · {{ summary.abstentions }} abstaining{% if summary.absent %} · {{ summary.absent }} absent{% endif %}{% if summary.excluded %} · {{ summary.excluded }} abstaining as their own matter (not counted){% endif %}</p>

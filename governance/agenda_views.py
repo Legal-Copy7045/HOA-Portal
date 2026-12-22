@@ -250,6 +250,7 @@ def board_agenda(request):
             "documents": _documents_choices(request.user),
             "can_prepare": policy.can(request.user, "agenda.prepare"),
             "next_meeting": agenda.next_board_meeting(),
+            "consent_counts": agenda.open_consent_counts(items) if show == "open" else {},
             "kind_labels": {i.pk: agenda.kind_label(i.kind) for i in items},
             "waiting": len(agenda.awaiting_signature(request.user)),
             "can_schedule": can_schedule,
@@ -495,6 +496,12 @@ def agenda_item(request, pk):
             "vote_record": _vote_record_context(decision),
             "open_consent": open_consent,
             "tally": tally,
+            "signers": agenda.consent_signers(open_consent, tally["votes"], me)
+            if open_consent
+            else [],
+            "still_needed": agenda.approvals_needed(open_consent, tally["approvals"])
+            if open_consent
+            else 0,
             "can_sign": can_sign,
             # Catch-up #304: a signer who can no longer sign (now a party, or off the board).
             "consent_stuck": agenda.unreachable_signers(open_consent)

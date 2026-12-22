@@ -1667,6 +1667,76 @@ def tally(decision) -> dict:
     }
 
 
+def approvals_needed(decision, approvals: int) -> int:
+    """How many more approvals a written consent needs to pass."""
+    n = len(decision.eligible)
+    return max((n // 2 + 1 if decision.rule == MAJORITY else n) - approvals, 0)
+
+
+def consent_signers(decision, votes, me=None) -> list[dict]:
+    """Who was asked to sign an open written consent and who has. Never what
+    another member chose while it is open, as in the live meeting's vote; the
+    reader's own choice is theirs to see."""
+    answered = {v.person_id: v for v in votes}
+    gone = {p.pk for p in unreachable_signers(decision)}
+    asked = list(decision.eligible) + list(decision.excluded)
+    with system_access("agenda: names of consent signers"):
+        names = {p.pk: p.display_name for p in Person.objects.filter(pk__in=asked)}
+    rows = []
+    for pk in decision.eligible:
+        vote = answered.get(pk)
+        mine = me is not None and me.pk == pk
+        if vote is not None:
+            state = "signed"
+            words = "Signed"
+            if mine:
+                words = "You approved" if vote.choice == VoteChoice.APPROVE else "You objected"
+        elif pk in gone:
+            state, words = "gone", "Can no longer sign"
+        else:
+            state, words = "waiting", "Not signed yet"
+        rows.append({"name": names.get(pk, ""), "you": mine, "state": state, "words": words})
+    for pk in decision.excluded:
+        rows.append(
+            {
+                "name": names.get(pk, ""),
+                "you": me is not None and me.pk == pk,
+                "state": "excluded",
+                "words": "Abstains (own matter), not counted",
+            }
+        )
+    return rows
+
+
+def open_consent_counts(items) -> dict[int, dict]:
+    """{item id: approvals, objections, eligible} for the items out for written
+    consent now, for the Board agenda list (two queries, whatever its length)."""
+    decisions = {
+        d.item_id: d
+        for d in BoardDecision.objects.filter(
+            item__in=[i.pk for i in items], path=DecisionPath.CONSENT, result__isnull=True
+        ).order_by("pk")
+    }
+    if not decisions:
+        return {}
+    chosen: dict[int, list] = {}
+    for decision_id, choice in (
+        BoardVote.objects.unscoped("agenda list: consent counts")
+        .filter(decision__in=[d.pk for d in decisions.values()])
+        .values_list("decision_id", "choice")
+    ):
+        chosen.setdefault(decision_id, []).append(choice)
+    return {
+        item_id: {
+            "approvals": chosen.get(d.pk, []).count(VoteChoice.APPROVE),
+            "objections": chosen.get(d.pk, []).count(VoteChoice.OBJECT),
+            "eligible": len(d.eligible),
+            "closes_at": d.closes_at,
+        }
+        for item_id, d in decisions.items()
+    }
+
+
 def _evaluate_consent(decision, actor, request) -> None:
     t = tally(decision)
     n = t["eligible"]

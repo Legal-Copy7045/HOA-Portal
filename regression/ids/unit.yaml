@@ -21764,3 +21764,8 @@ UNIT-38533: "accounts/tests/test_phone_change.py::test_try_again_after_the_secon
 UNIT-38534: "accounts/tests/test_phone_change.py::test_an_abandoned_earlier_recheck_never_runs_instead"
 UNIT-38535: "comms/tests/test_text_alerts_optin.py::test_stopping_texts_ends_a_waiting_change_of_number"
 UNIT-38536: "comms/tests/test_text_alerts_optin.py::test_the_hourly_limit_is_counted_under_a_lock_released_before_the_send"
+UNIT-38701: "governance/tests/test_consent_count_shown.py::test_the_count_and_who_has_signed_come_before_the_motion_shown_once"
+UNIT-38702: "governance/tests/test_consent_count_shown.py::test_an_open_majority_consent_never_says_who_objected"
+UNIT-38703: "governance/tests/test_consent_count_shown.py::test_a_signer_who_left_the_board_is_not_shown_as_still_to_sign"
+UNIT-38704: "governance/tests/test_consent_count_shown.py::test_the_agenda_list_and_the_decisions_page_show_the_count"
+UNIT-38705: "governance/tests/test_consent_count_shown.py::test_the_manager_sees_the_count_but_never_signs_and_an_owner_sees_nothing"
