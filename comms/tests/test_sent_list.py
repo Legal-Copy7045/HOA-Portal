@@ -293,3 +293,102 @@ def test_owners_never_open_the_list(client):
     client.force_login(make_member(lots=[LotFactory()]))
     for query in ("", "?q=pond", "?person=1", "?export=csv"):
         assert client.get(reverse("sends") + query).status_code in (403, 404)
+
+
+def test_an_agenda_topic_stays_with_the_board(monkeypatch):
+    """A topic about the owner's own home is private: the auditor can't open
+    the board agenda, and a board member of that home is recused."""
+    from governance import agenda
+    from governance.models import TopicRequest
+
+    lot = LotFactory()
+    mine = make_member(board=True, lots=[lot], since=days_ago(400))
+    owner = make_member(lots=[LotFactory()], email=TO)
+    with system_access("t"):
+        req = TopicRequest.objects.create(
+            lot=lot, requested_by=owner, title="My lien", about_own_home=True
+        )
+    with portal_email.mail_about("agenda_topic", req.pk):
+        send_mail("The board answered your topic “My lien”", "B", None, [TO])
+    assert "My lien" in _seen(make_member(board=True)).subject
+    assert _seen(mine).about == sends.RECUSED_WORDS and not _seen(mine).subject
+    auditor = _seen(make_member(roles=[Role.AUDITOR]))
+    assert auditor.about == sends.CLOSED_WORDS and not (auditor.subject or auditor.to)
+    # The real sender says what it is about.
+    told = {}
+    monkeypatch.setattr(notify, "send_now", lambda emails, **kwargs: told.update(kwargs))
+    agenda._notify_requester(req, subject="S", happened="H", todo="T")
+    assert told["about"] == ("agenda_topic", req.pk)
+
+
+@pytest.mark.parametrize("area", ["work_order", "owner_comm"])
+def test_the_auditor_sees_the_delivery_but_not_the_subject_of_items_they_cannot_open(area):
+    with portal_email.mail_about(area, 999):
+        send_mail("Work order: roof at 5 Elm", "B", None, [TO])
+    assert "roof" in _seen(make_member(board=True)).subject
+    auditor = _seen(make_member(roles=[Role.AUDITOR]))
+    assert not auditor.subject and auditor.no_subject == sends.NO_SUBJECT_CLOSED
+    assert auditor.reference and auditor.recipients
+
+
+def test_a_staff_alert_shows_its_subject_only_to_those_it_went_to(monkeypatch):
+    from core import browser_ops, health
+
+    class Task:
+        pk = 1
+
+    sysadmin = make_member(board=True, roles=[Role.SYSADMIN])
+    board = make_member(board=True)
+    monkeypatch.setattr(health, "sysadmin_emails", lambda: [sysadmin.email])
+    browser_ops._tell_sysadmins(Task(), "A key was asked for", "B")
+    assert "A key was asked for" in _seen(sysadmin).subject
+    assert _seen(board).no_subject == sends.NO_SUBJECT_BOARD
+
+
+def test_a_caller_that_held_a_digest_itself_names_everyone_it_was_for():
+    told, on_digest = make_member(board=True), make_member(board=True)
+    notify.mail_board(
+        [told.email], subject="Inspection due", body="B", audience=[told.email, on_digest.email]
+    )
+    assert "Inspection due" in _seen(on_digest).subject
+    assert not _seen(make_member(board=True)).subject
+
+
+@pytest.mark.parametrize("private", [True, False, None], ids=["private", "open", "held-before"])
+def test_a_released_message_keeps_its_marks(private):
+    """Review SIR-003/501: "your password was changed", held before launch and
+    released later, still keeps no subject; one held by an older version neither."""
+    from comms import mailhold_release
+
+    message = EmailMessage("Your password was changed", "B", None, [TO])
+    with portal_email.private_mail(bool(private)):
+        content = {**mailhold_release._email_content(portal_email.tag(message)), "to": TO}
+    if private is None:
+        del content["private"]
+    assert mailhold_release._send_email(content)
+    detail = _detail()
+    assert detail.private is (private is not False)
+    assert bool(detail.subject) is (private is False)
+
+
+def test_a_search_and_the_flagged_link_keep_the_dates_and_filters(client):
+    board = make_member(board=True)
+    day = (timezone.localdate() - datetime.timedelta(days=3)).isoformat()
+    send_mail("Pond path closed", "B", None, [TO])
+    form = _page(client, board, f"?from={day}&channel=email").split(
+        "Search sent email and letters"
+    )[1]
+    form = form.split("</form>")[0]
+    assert f'name="from" value="{day}"' in form and 'name="channel" value="email"' in form
+    # Dates nobody chose stay out, so a search still looks back ninety days.
+    assert (
+        'name="from"'
+        not in _page(client, board).split("Search sent email and letters")[1].split("</form>")[0]
+    )
+    later = timezone.now() + datetime.timedelta(hours=sends.EMAIL_CONFIRM_HOURS + 1)
+    import time_machine
+
+    with time_machine.travel(later, tick=False):
+        page = _page(client, board, "?q=pond")
+    link = page.split('data-testid="sends-flagged"')[0].rsplit('href="', 1)[1]
+    assert "q=pond" in link and "show=flagged" in link

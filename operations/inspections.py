@@ -1302,7 +1302,9 @@ def send_reminders(on=None) -> int:
             cache.set(held_key, sorted(held), timeout=2 * 86400)
         held = set(held)
         direct = {e for e in to - held if e}
-        went = mail_board(direct, subject=subject, body=body, area="Inspections", due=due.when)
+        went = mail_board(
+            direct, subject=subject, body=body, area="Inspections", due=due.when, audience=to
+        )
         if went or not direct:
             cache.set(key, 1, timeout=2 * 86400)
         sent += went

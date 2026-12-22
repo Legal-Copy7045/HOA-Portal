@@ -123,6 +123,9 @@ def sends_page(request):
 
     export = request.GET.copy()
     export["from"], export["to"], export["export"] = start.isoformat(), end.isoformat(), "csv"
+    flagged = request.GET.copy()
+    flagged.pop("export", None)
+    flagged["from"], flagged["to"], flagged["show"] = start.isoformat(), end.isoformat(), "flagged"
     return render(
         request,
         "comms/sends.html",
@@ -135,6 +138,10 @@ def sends_page(request):
             "end": end,
             "channel": channel,
             "show": show,
+            "flagged_url": "?" + flagged.urlencode(),
+            # Only dates the viewer chose go along with a search.
+            "chosen_from": start.isoformat() if _day(request.GET.get("from")) else "",
+            "chosen_to": end.isoformat() if _day(request.GET.get("to")) else "",
             "q": words,
             "person": person,
             "filtered": bool(channel or show or words or person),

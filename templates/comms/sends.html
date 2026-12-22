@@ -9,13 +9,14 @@
   <div class="grid grid-4" data-testid="sends-summary">
     <div class="stat"><div class="label">Emails</div><div class="value">{{ emails }}</div><div class="hint">Sent, refused or held in these days</div></div>
     <div class="stat"><div class="label">Letters</div><div class="value">{{ letters }}</div><div class="hint">Taken by the mail service</div></div>
-    <div class="stat"><div class="label">To look at</div><div class="value">{% if flagged %}<a href="?from={{ start|date:'Y-m-d' }}&amp;to={{ end|date:'Y-m-d' }}&amp;show=flagged" data-testid="sends-flagged">{{ flagged }}</a>{% else %}0{% endif %}</div><div class="hint">Refused, or not confirmed by the service ({{ email_hours }} h for email, {{ mail_hours }} h for letters)</div></div>
+    <div class="stat"><div class="label">To look at</div><div class="value">{% if flagged %}<a href="{{ flagged_url }}" data-testid="sends-flagged">{{ flagged }}</a>{% else %}0{% endif %}</div><div class="hint">Refused, or not confirmed by the service ({{ email_hours }} h for email, {{ mail_hours }} h for letters)</div></div>
     <div class="stat"><div class="label">Online payments</div><div class="value">{% if payments %}{% if payments.ok %}Matched{% else %}{{ payments.open }} open{% endif %}{% else %}-{% endif %}</div><div class="hint">{% if payments %}Stripe checked {{ payments.ran_at|date:"M j, g:i A" }}: {{ payments.checked_payments }} payment{{ payments.checked_payments|pluralize }}{% if can_payments %} · <a href="{% url 'online_payments' %}#stripe-differences">Online payments</a>{% endif %}{% else %}Not checked yet (online payments off){% endif %}</div></div>
   </div>
 
   <form method="get" class="inline-form filters-form" role="search" aria-label="Search sent email and letters">
     <div><label for="sd-q">Search by name or subject</label><input id="sd-q" type="search" name="q" value="{{ q }}" maxlength="100"></div>
     {% if person %}<input type="hidden" name="person" value="{{ person.pk }}">{% endif %}
+    {% if chosen_from %}<input type="hidden" name="from" value="{{ chosen_from }}">{% endif %}{% if chosen_to %}<input type="hidden" name="to" value="{{ chosen_to }}">{% endif %}{% if channel %}<input type="hidden" name="channel" value="{{ channel }}">{% endif %}{% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
     <button type="submit" class="secondary">Search</button>
     {% if filtered %}<a class="btn secondary" href="{% url 'sends' %}">Show everything</a>{% endif %}
   </form>
@@ -30,16 +31,15 @@
   </form></details>
   <p class="small muted" data-testid="sends-window">Showing {{ start|date:"M j, Y" }} to {{ end|date:"M j, Y" }}{% if person %}, emails to {{ person.display_name }}{% endif %}{% if q %}, matching “{{ q }}”{% endif %}{% if channel or show %}, filtered{% endif %}: {{ rows|length }} send{{ rows|length|pluralize }}. Addresses are shortened, and the text of an email is never kept.</p>
 
-  <div class="table-card"><div class="table-wrap"><table class="stack-sm" data-testid="sends-table">
-    <thead><tr><th scope="col">When</th><th scope="col">Subject</th><th scope="col">To</th><th scope="col">Sent by</th><th scope="col">Service and reference</th><th scope="col">Status</th></tr></thead>
+  <div class="table-card"><div class="table-wrap"><table class="stack-sm cols-even" data-testid="sends-table">
+    <thead><tr><th scope="col">When</th><th scope="col" class="col-wide">Subject</th><th scope="col">To</th><th scope="col">Sent by</th><th scope="col">Status and service</th></tr></thead>
     <tbody>{% for r in rows %}<tr data-testid="send-row"{% if r.flagged %} class="row-flagged"{% endif %}>
       <td data-label="When" class="nowrap">{{ r.at|date:"M j, g:i A" }}</td>
-      <td data-label="Subject">{% if r.channel == "email" %}{% icon "email" %}{% else %}{% icon "paper-mail" %}{% endif %} {% if r.subject %}<strong data-testid="send-subject">{{ r.subject }}</strong><div class="small muted">{{ r.what }}{% if r.about %} · {{ r.about }}{% endif %}</div>{% else %}{{ r.what }}{% if r.about %}<div class="small muted">{{ r.about }}</div>{% endif %}{% if r.no_subject %}<div class="small muted">{{ r.no_subject }}</div>{% endif %}{% endif %}</td>
-      <td data-label="To">{% for p in r.recipients|slice:":5" %}<div>{{ p.name|default:"Not in People" }} <span class="small muted">{{ p.address }}</span></div>{% empty %}{{ r.to }}{% endfor %}{% if r.recipients|length > 5 %}<div class="small muted">and {{ r.recipients|length|add:"-5" }} more</div>{% endif %}</td>
+      <td data-label="Subject" class="wrap-anywhere">{% if r.channel == "email" %}{% icon "email" %}{% else %}{% icon "paper-mail" %}{% endif %} {% if r.subject %}<strong data-testid="send-subject">{{ r.subject }}</strong><div class="small muted">{{ r.what }}{% if r.about %} · {{ r.about }}{% endif %}</div>{% else %}{{ r.what }}{% if r.about %}<div class="small muted">{{ r.about }}</div>{% endif %}{% if r.no_subject %}<div class="small muted">{{ r.no_subject }}</div>{% endif %}{% endif %}</td>
+      <td data-label="To">{% for p in r.recipients|slice:":5" %}<div>{{ p.name|default:"Not in People" }} <span class="small muted wrap-anywhere">{{ p.address }}</span></div>{% empty %}{{ r.to }}{% endfor %}{% if r.recipients|length > 5 %}<div class="small muted">and {{ r.recipients|length|add:"-5" }} more</div>{% endif %}</td>
       <td data-label="Sent by">{{ r.by }}</td>
-      <td data-label="Service and reference">{{ r.service }}{% if r.reference %}<div class="small"><code data-testid="send-reference">{{ r.reference }}</code></div>{% endif %}</td>
-      <td data-label="Status"><span class="status tone-{{ r.tone }}">{{ r.chip }}</span>{% if r.detail %}<div class="small">{{ r.detail }}</div>{% endif %}{% if r.reported_at %}<div class="small muted">{{ r.reported_at|date:"M j, g:i A" }}</div>{% endif %}</td>
-    </tr>{% empty %}<tr><td colspan="6">{% include "partials/empty.html" with icon="send" title="Nothing was sent in these days" %}</td></tr>{% endfor %}</tbody>
+      <td data-label="Status and service"><span class="status tone-{{ r.tone }}">{{ r.chip }}</span>{% if r.detail %}<div class="small">{{ r.detail }}</div>{% endif %}{% if r.reported_at %}<div class="small muted">{{ r.reported_at|date:"M j, g:i A" }}</div>{% endif %}<div class="small muted wrap-anywhere">{{ r.service }}{% if r.reference %} <code data-testid="send-reference">{{ r.reference }}</code>{% endif %}</div></td>
+    </tr>{% empty %}<tr><td colspan="5">{% include "partials/empty.html" with icon="send" title="Nothing was sent in these days" %}</td></tr>{% endfor %}</tbody>
   </table></div></div>
   <nav class="pager" aria-label="More sends">
     {% if newer_url %}<a class="btn secondary" href="{{ newer_url }}">Newer</a>{% endif %}

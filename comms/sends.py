@@ -62,6 +62,7 @@ ABOUT_WORDS = {
     "thread.committee_mail": "Committee conversation",
     "vote_reminder": "Voting reminder",
     "vote_cast": "Ballot received",
+    "agenda_topic": "Board meeting topic request",
     "meeting_notice": "Meeting notice",
     "work_order": "Work order",
     "owner_comm": "Owner notice",
@@ -71,7 +72,16 @@ ABOUT_WORDS = {
 }
 
 # Emails that tell who has or has not voted: only for those who may see turnout.
-ABOUT_PERMISSION = {"vote_reminder": "vote.turnout", "vote_cast": "vote.turnout"}
+# An owner's agenda topic can be private to the owner and the board.
+ABOUT_PERMISSION = {
+    "vote_reminder": "vote.turnout",
+    "vote_cast": "vote.turnout",
+    "agenda_topic": "agenda.view",
+}
+# Records some readers of this page (the auditor) can't open: they still see
+# that it was sent, to whom and whether it arrived, but not its subject.
+SUBJECT_PERMISSION = {"work_order": "workorder.manage", "owner_comm": "owner_comms.view"}
+NO_SUBJECT_CLOSED = "Subject not shown: you can't open this item"
 NO_SUBJECT_PRIVATE = "Subject not kept: it is about someone's own login"
 NO_SUBJECT_BOARD = "Subject not shown: this board notification was not sent to you"
 NO_SUBJECT_OLD = "Subject not on record"
@@ -243,7 +253,7 @@ def emails(
         elif "soft" in kinds:
             state, label = WAITING, "Bounced for now: the service is trying again"
         else:
-            state, label = WAITING, "Sent, waiting for the delivery report"
+            state, label = WAITING, "Sent: waiting for the delivery report"
         out.append(
             Send(
                 channel="email",
@@ -524,8 +534,8 @@ def withhold(user, rows: list[Send]) -> list[Send]:
         area, _sep, pk = key.partition(":")
         out = ("", False)
         try:
-            if area in ABOUT_PERMISSION:
-                out = ("" if policy.can(user, ABOUT_PERMISSION[area]) else CLOSED_WORDS, True)
+            if area in ABOUT_PERMISSION and not policy.can(user, ABOUT_PERMISSION[area]):
+                out = (CLOSED_WORDS, True)
             elif area.startswith(THREAD_ABOUT_PREFIX):
                 kind = area.removeprefix(THREAD_ABOUT_PREFIX)
                 out = (_thread_judgement(user, kind, pk), True)
@@ -547,6 +557,10 @@ def withhold(user, rows: list[Send]) -> list[Send]:
         words, checked = judge(r.about_key) if r.about_key else ("", False)
         if words:
             _clear(r, words)
+            continue
+        needed = SUBJECT_PERMISSION.get(r.about_key.partition(":")[0])
+        if needed and r.subject and not policy.can(user, needed):
+            r.subject, r.no_subject = "", NO_SUBJECT_CLOSED
         elif r.audience is not None and not checked and r.subject and mine not in r.audience:
             r.subject, r.no_subject = "", NO_SUBJECT_BOARD
     return rows

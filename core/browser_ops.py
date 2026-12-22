@@ -583,16 +583,21 @@ def _tell_sysadmins(task, subject: str, body: str) -> None:
     from core.site_name import short_name
 
     link = settings.PORTAL_BASE_URL + reverse("host_task_detail", args=[task.pk])
-    for address in sysadmin_emails():
-        try:
-            send_mail(
-                f"[{short_name()}] {subject}",
-                f"{body}\n\nSee it: {link}\n\n-- \n{settings.SITE_NAME}",
-                None,
-                [address],
-            )
-        except Exception as exc:  # the request stands; only the notice failed
-            logger.warning("browser_ops.sysadmins_not_told", extra={"exc_type": type(exc).__name__})
+    from core.email import mail_audience
+
+    with mail_audience(sysadmin_emails()):  # D-SENT-LIST
+        for address in sysadmin_emails():
+            try:
+                send_mail(
+                    f"[{short_name()}] {subject}",
+                    f"{body}\n\nSee it: {link}\n\n-- \n{settings.SITE_NAME}",
+                    None,
+                    [address],
+                )
+            except Exception as exc:  # the request stands; only the notice failed
+                logger.warning(
+                    "browser_ops.sysadmins_not_told", extra={"exc_type": type(exc).__name__}
+                )
 
 
 def _tell_board(task, subject: str, body: str) -> None:

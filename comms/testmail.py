@@ -180,6 +180,7 @@ ABOUT_ITEMS: dict[str, tuple[str, str]] = {
     "arc_ack": ("arc.Decision", "request"),  # D-ARC-ACK: approval reminders
     "arc_request": ("arc.ArcRequest", ""),  # D-SENT-LIST: the other ARC emails
     "arc_signoff": ("arc.SignoffRequest", "arc_request"),  # 0.109.0: neighbor asks
+    "agenda_topic": ("governance.TopicRequest", ""),  # D-SENT-LIST
     "meeting_notice": ("governance.Meeting", ""),
     "presidents_letter": ("governance.PublishedLetter", "letter"),
     "work_order": ("operations.WorkOrder", ""),

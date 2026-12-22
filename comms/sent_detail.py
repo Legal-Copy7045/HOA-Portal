@@ -52,8 +52,13 @@ def record(message, intended, *, now=None, known=None) -> None:
         subject = " ".join(str(getattr(message, "portal_subject", "") or "").split())
         # Unmarked means private: fail closed.
         private = bool(getattr(message, "portal_private", True))
-        board = getattr(message, "portal_kind", "") == BOARD or subject.startswith(BOARD_PREFIX)
-        audience = set(getattr(message, "portal_audience", ()) or ()) | set(intended)
+        meant_for = set(getattr(message, "portal_audience", ()) or ())
+        board = (
+            bool(meant_for)
+            or getattr(message, "portal_kind", "") == BOARD
+            or subject.startswith(BOARD_PREFIX)
+        )
+        audience = meant_for | set(intended)
         with transaction.atomic(), system_access("sent email detail"):
             SentEmailDetail.objects.get_or_create(
                 ref=ref[:64],

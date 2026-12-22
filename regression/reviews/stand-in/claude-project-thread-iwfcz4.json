@@ -1,0 +1,99 @@
+{
+ "branch": "claude/project-thread-iwfcz4",
+ "reviewed_commit": "95be6e52045f5cdf9b3965fa0e305a96117ed5ba",
+ "reviewed_at": "2026-12-22 19:02 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "The auditor reads the titles of owners' private agenda topics on Sends and deliveries",
+   "file": "comms/sends.py",
+   "line": 547,
+   "outcome": "fixed",
+   "note": "agenda topic emails carry about=agenda_topic; agenda.view and recusal checked; tested"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Items outside the thread kinds are checked for recusal only, never for whether the viewer may open them",
+   "file": "comms/sends.py",
+   "line": 539,
+   "outcome": "fixed",
+   "note": "subject hidden for work orders and owner notices without the item's permission; delivery stays visible to the auditor; tested"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A held notice about someone's own login loses its private mark when released, so its subject is kept",
+   "file": "comms/mailhold.py",
+   "line": 170,
+   "outcome": "fixed",
+   "note": "held payload keeps private and audience, restored on release; older payloads count as private; tested"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "Inspection reminders tell board members on a digest that the notification was not for them",
+   "file": "comms/notify.py",
+   "line": 153,
+   "outcome": "fixed",
+   "note": "mail_board(audience=) and the inspection reminder names everyone it was for; tested"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A held 'about your login' notice loses its private mark when the hold releases it, so its subject is stored and shown",
+   "file": "comms/mailhold_release.py",
+   "line": 764,
+   "outcome": "fixed",
+   "note": "same as SIR-003"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "The title of an owner's private agenda topic is now shown to the auditor, who may not open it",
+   "file": "governance/agenda.py",
+   "line": 3158,
+   "outcome": "fixed",
+   "note": "same as SIR-001"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Staff alerts sent with plain send_mail carry no audience, so their subject shows to people they were not sent to",
+   "file": "core/browser_ops.py",
+   "line": 588,
+   "outcome": "fixed",
+   "note": "the six staff alerts name their audience; any named audience limits the subject; tested"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Searching drops the dates, type and status the person had chosen",
+   "file": "templates/comms/sends.html",
+   "line": 16,
+   "outcome": "fixed",
+   "note": "chosen dates, type and status go along with a search; tested"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The 'To look at' count is of the search or person, but its link opens everyone's",
+   "file": "templates/comms/sends.html",
+   "line": 12,
+   "outcome": "fixed",
+   "note": "the flagged link keeps search, person and dates; tested"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The manual check MAN-1482 asks for something the page refuses to show",
+   "file": "regression/manual.yaml",
+   "line": 2578,
+   "outcome": "fixed",
+   "note": "manual check reworded to a request on another home"
+  }
+ ]
+}

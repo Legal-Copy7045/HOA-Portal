@@ -1640,7 +1640,7 @@ SEES_SENT = (*P.BOARD, "manager", "auditor")
     "who",
     [*SEES_SENT, "arc_reviewer", "sole_owner", "tenant", "view_only", "former_owner", "sysadmin"],
 )
-def test_who_was_emailed_and_what_about_is_listed_for_the_board(world, as_, settings, who):
+def test_who_was_emailed_and_what_about_is_listed_for_the_board(world, as_, effects, settings, who):
     """D-SENT-LIST: a notice to an owner is listed with its subject and the owner's name; a
     board notification's subject only for those it went to; owners never open the list."""
     from django.core.mail import send_mail
@@ -1656,7 +1656,10 @@ def test_who_was_emailed_and_what_about_is_listed_for_the_board(world, as_, sett
         send_mail("Your code is 482913", "x", None, [owner])
     response = as_(who).get(reverse("sends"))
     if who not in SEES_SENT:
-        assert response.status_code in (302, 403, 404)
+        assert response.status_code == 403
+        assert effects.audit("list.exported") == []
+        assert as_(who).get(reverse("sends") + "?export=csv").status_code == 403
+        assert effects.audit("list.exported") == []  # nothing left the portal
         return
     html = response.content.decode()
     assert "Pond path closed (persona)" in html

@@ -681,7 +681,10 @@ def _tell_board(words: str) -> bool:
         f"What to do: ask a sysadmin to check System administration:\n{link}\n"
     )
     try:
-        send_mail(f"[{short_name()}] Association inbox not working", body, None, recipients)
+        from core.email import mail_audience
+
+        with mail_audience(recipients):  # D-SENT-LIST
+            send_mail(f"[{short_name()}] Association inbox not working", body, None, recipients)
     except Exception as exc:
         logger.warning("inbox.board_alert_failed", extra={"exc_type": type(exc).__name__})
         return False

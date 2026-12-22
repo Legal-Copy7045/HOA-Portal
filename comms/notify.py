@@ -142,15 +142,17 @@ def mail_board(
     urgent: bool = False,
     due=None,
     area: str = "",
+    audience=None,
 ) -> int:
     """Send a board or staff notification now, one message per address (the
     worker's tasks, which run outside a request). Returns how many went.
     Members who chose a digest get it collected instead unless it is urgent
-    (``urgent``, ``due`` within 2 days, or a security alert)."""
+    (``urgent``, ``due`` within 2 days, or a security alert). ``audience``:
+    everyone it was meant for, when the caller already held some for a digest."""
     from core.email import BOARD, mail_audience, mail_kind
 
     emails = {e for e in emails if e}
-    audience = set(emails)
+    audience = set(emails) | set(audience or ())
     emails -= hold_for_board_digest(
         emails, subject=subject, body=body, area=area, urgent=urgent, due=due
     )
