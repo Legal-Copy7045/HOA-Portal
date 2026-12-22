@@ -26,7 +26,7 @@
   match: ["^unit:core/tests/test_offsite_lock_probe\\.py::(test_a_lock_refusal_is_locked|test_a_delete_that_works_is_not_locked|test_a_network_failure_on_the_delete_is_an_error_not_a_lock)"]
 - feature: "The privacy guard reads quoted patch paths (CodeRabbit sweep)"
   since: "0.158"
-  match: ["^unit:core/tests/test_privacy_guard\\.py::(test_a_quoted_patch_path_is_read|test_no_added_line_escapes_the_patch_reader)"]
+  match: ["^unit:core/tests/test_privacy_guard\\.py::(test_no_added_line_escapes_the_patch_reader|test_a_quoted_patch_path_is_read|test_no_added_line_escapes_the_patch_reader)"]
 - feature: "An empty HSTS value gets the one-year default (CodeRabbit sweep)"
   since: "0.158"
   match: ["^unit:core/tests/test_production_settings\\.py::(test_an_empty_hsts_value_from_the_tunnel_overlay_gets_the_year)"]
@@ -63,3 +63,9 @@
 - feature: "Update logs hide secrets with quoted names (CodeRabbit sweep)"
   since: "0.158"
   match: ["^unit:core/tests/test_update_log_task\\.py::(test_the_review_shapes_are_hidden)"]
+- feature: "Security notices reach an owner without phone codes while sign-ups are open under the message hold (#440)"
+  since: "0.158"
+  match: ["^unit:comms/tests/test_signups_open\\.py::(test_security_notices_reach_an_owner_without_phone_codes_with_sign_ups_open)"]
+- feature: "A letter whose canceling failed at the mail service is not sent twice, and can be marked as mailed (#443)"
+  since: "0.158"
+  match: ["^unit:documents/tests/test_board_letters\\.py::(test_a_piece_postgrid_did_not_cancel_blocks_another_send|test_an_uncanceled_letter_that_went_out_can_be_marked_as_mailed|test_a_piece_taken_in_the_other_mode_sends_the_board_to_postgrid)"]

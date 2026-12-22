@@ -21522,3 +21522,8 @@ UNIT-38047: "payments/tests/test_autopay.py::test_a_charge_from_before_the_payer
 UNIT-38050: "payments/tests/test_autopay.py::test_set_up_again_on_the_due_day_still_pays_an_unanswered_month"
 UNIT-38051: "payments/tests/test_autopay.py::test_a_declined_month_is_not_retried_on_a_later_enrolment"
 UNIT-38052: "payments/tests/test_autopay.py::test_the_enrolment_rule_for_yearly_rows_and_reviews"
+UNIT-37400: "comms/tests/test_signups_open.py::test_security_notices_reach_an_owner_without_phone_codes_with_sign_ups_open"
+UNIT-37401: "core/tests/test_privacy_guard.py::test_no_added_line_escapes_the_patch_reader"
+UNIT-37402: "documents/tests/test_board_letters.py::test_a_piece_postgrid_did_not_cancel_blocks_another_send"
+UNIT-37403: "documents/tests/test_board_letters.py::test_an_uncanceled_letter_that_went_out_can_be_marked_as_mailed"
+UNIT-37404: "documents/tests/test_board_letters.py::test_a_piece_taken_in_the_other_mode_sends_the_board_to_postgrid"
