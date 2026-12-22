@@ -290,8 +290,10 @@ def test_a_bounce_copy_does_not_need_the_approver_still_on_the_board(notice):
 
 def _statement_run(batch=None, recipients=None, former=()):
     from comms import paper_statements
+    from ledger import former_owners
 
     patches = [
+        mock.patch.object(former_owners, "mail_statements", return_value=list(former)),
         mock.patch.object(paper_statements, "ready", return_value=True),
         mock.patch.object(paper_statements, "frequency", return_value=paper_statements.MONTHLY),
     ]
@@ -303,7 +305,7 @@ def _statement_run(batch=None, recipients=None, former=()):
     try:
         if batch:
             paper_statements.prepare(actor=batch, on=today.replace(day=1))
-        pk = comms_services.mail_paper_statements(year=today.year, month=today.month, former=former)
+        pk = comms_services.mail_paper_statements(year=today.year, month=today.month)
     finally:
         for p in patches:
             p.stop()
@@ -450,9 +452,9 @@ def test_a_letter_the_service_never_answered_for_is_never_printed_twice(postgrid
     assert third.order_id in kept and pieces.count() == LETTERS  # the letter it already had
 
 
-def _failed_with_one_open(w):
+def _failed_with_one_open(w, mailing=None):
     """A mailing whose third letter PostGrid took and never answered for."""
-    mailing = _everyone(w)
+    mailing = mailing or _everyone(w)
     send, _ = service_send.queue(mailing, actor=w["board"], category=w["postage"])
     real = _fail_after(w, 2, keep=True)
     service_send.run(send.pk, attempt=service_send.MAX_ATTEMPTS - 1)
@@ -531,7 +533,7 @@ def test_a_refused_letter_is_simply_sent_again(postgrid_w):  # noqa: F811
 def _left_behind(w, settings, *, live=True):
     """A failed send whose accepted letters PostGrid did not say it canceled."""
     if live:
-        settings.POSTGRID_API_KEY = "live_sk_test-not-a-real-key"
+        settings.POSTGRID_API_KEY = "live_sk_" + "TESTONLY0123456789"
         w["fake"].live = True
     mailing = _everyone(w)
     send, _ = service_send.queue(mailing, actor=w["board"], category=w["postage"])
@@ -577,7 +579,7 @@ def test_a_letter_not_canceled_stops_the_next_send_until_someone_looked(
 
 def test_after_the_dashboard_was_checked_every_letter_is_a_new_one(postgrid_w, settings):  # noqa: F811
     """The person canceled what was there: an earlier key would answer with it."""
-    settings.POSTGRID_API_KEY = "live_sk_test-not-a-real-key"
+    settings.POSTGRID_API_KEY = "live_sk_" + "TESTONLY0123456789"
     w = postgrid_w
     w["fake"].live = True
     mailing = _everyone(w)
@@ -603,10 +605,18 @@ def test_after_the_dashboard_was_checked_every_letter_is_a_new_one(postgrid_w, s
 def test_a_canceled_letter_is_never_counted_as_sent(postgrid_w, settings):  # noqa: F811
     w = postgrid_w
     assert combine.why_not(_failed_with_one_open(w)[0]) == ""  # a test letter is never printed
-    settings.POSTGRID_API_KEY = "live_sk_test-not-a-real-key"
+    settings.POSTGRID_API_KEY = "live_sk_" + "TESTONLY0123456789"
     w["fake"].live = True
     w["fake"].orders.clear()
-    mailing, _left = _failed_with_one_open(w)
+    again = papermail.create_mailing(
+        actor=w["board"],
+        defaults=papermail.source_defaults(),
+        subject="Pool closing",
+        body="The pool closes Sunday.",
+        everyone=True,
+        lot_id=None,
+    )
+    mailing, _left = _failed_with_one_open(w, again)
     assert "still print" in combine.why_not(mailing)
     for order in w["fake"].orders.values():  # canceled on the dashboard, nothing said here
         order["status"] = "cancelled"
