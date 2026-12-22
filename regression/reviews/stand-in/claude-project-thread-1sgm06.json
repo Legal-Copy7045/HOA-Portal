@@ -1,0 +1,94 @@
+{
+ "branch": "claude/project-thread-1sgm06",
+ "reviewed_commit": "5ed3fbce01cf76ef0bcb36e7d7d73fa765d9a43f",
+ "reviewed_at": "2026-12-22 01:02 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-801",
+   "severity": "medium",
+   "title": "A first-charge day after the due day makes that whole month portal-owed and auto-charged, while owners are told to keep paying the old way until the day before",
+   "file": "ledger/go_live.py",
+   "line": 219,
+   "outcome": "fixed",
+   "note": "banner, nothing-due and autopay words name the first month the portal collects; test UNIT-37080"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "New model payments.AutopayPauseAll and three new delayed kinds are not classified in core/keep_config.py",
+   "file": "core/keep_config.py",
+   "line": 324,
+   "outcome": "fixed",
+   "note": "AutopayPauseAll RESET, three kinds DATA"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "The dry run never checks for closed months, so a file that checks clean fails only after the second board member agrees",
+   "file": "ledger/opening_import.py",
+   "line": 141,
+   "outcome": "fixed",
+   "note": "check() and send() refuse a closed as-of month; UNIT-37077"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "Owners are told 'You don't need to do anything' while a pause longer than the charge window silently drops their month",
+   "file": "payments/autopay_pause.py",
+   "line": 36,
+   "outcome": "fixed",
+   "note": "owner line now says a payment due while paused is charged on resume only within a week of its due day, else theirs to pay; charging missed months on resume -> #440"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The masked copy rewrites LedgerEntry.reference, so the never-loaded-twice guard breaks there",
+   "file": "ledger/opening_import.py",
+   "line": 126,
+   "outcome": "catch-up",
+   "issue": "440"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Before the first portal charge the statement pay-code page says nothing is due, thank you",
+   "file": "payments/pay_codes.py",
+   "line": 210,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Make a payment still offers Pay before the first portal charge, and every submit is refused",
+   "file": "payments/hub.py",
+   "line": 95,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The Opening balances card counts reversed carried-over entries as loaded",
+   "file": "ledger/finance_overview.py",
+   "line": 56,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A checked file with nothing left to post gets no clear explanation",
+   "file": "ledger/opening_import.py",
+   "line": 86,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "'Cancel it' on a waiting sign-up ask reports sign-ups closed and held again",
+   "file": "comms/mailhold_views.py",
+   "line": 96,
+   "outcome": "fixed"
+  }
+ ]
+}
