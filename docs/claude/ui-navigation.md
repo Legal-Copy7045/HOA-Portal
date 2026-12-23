@@ -114,7 +114,7 @@ wind in the person's units (`User.temp_unit` f/c, `User.wind_unit` mph/kmh, sepa
 default; My profile -> Units, `units_save`), snow looks like any card (owner: "I don't think it needs differentiation"), storm and very windy amber, no credit on the
 card, and a "?" to About the weather (`weather_help`: source, refresh, units, the Pirate Weather
 credit). Clicking the card opens the weather page (D-WEATHER-PAGE, `weather_page`, /weather/,
-`community/weather_page.py`): NWS alerts, current details, next hour, 48 hours, 8 days, sun and
+`community/weather_page.py`): NWS alerts, current details, next hour (a sentence from the bars, a fixed light/moderate/heavy scale, the end not known yet in gray), 48 hours, 8 days, sun and
 moon, the board's rain watch (inspection.view), a "Change units" link; from the same single read
 (`weather_now.PAGE_KEY`, cache only); charts in svg (the CSP refuses inline styles); lengths
 follow the wind unit.

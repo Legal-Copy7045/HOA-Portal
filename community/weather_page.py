@@ -22,6 +22,21 @@ COMPASS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 MM_PER_IN = 25.4
 KM_PER_MI = 1.609344
 CHART_W, CHART_H = 960, 150  # the 48-hour chart's drawing size (scaled evenly, never stretched)
+MIN_LEFT, MIN_STEP, MIN_TOP, MIN_PLOT_H = 108, 13.5, 6, 72  # the next hour's chart, same width
+TYPES = {
+    "rain": "rain",
+    "snow": "snow",
+    "sleet": "sleet",
+    "ice": "freezing rain",
+    "mixed": "wintry mix",
+}
+LEVELS = ("light", "moderate", "heavy")
+# Where light and moderate end, in inches an hour of water. Rain: the National Weather
+# Service's bands. Snow is graded by how far one can see, not by water, so these are the
+# de-icing industry's bands (1 and 2.5 mm an hour).
+RAIN_BANDS = (0.10, 0.30)
+SNOW_BANDS = (0.04, 0.10)
+WET_IN_HR = 0.002  # less than this is too little to notice: a dry minute
 LOW_F, HIGH_F = -10.0, 110.0  # the 8-day bars' fallback scale
 
 
@@ -119,81 +134,173 @@ def percent(value) -> str:
 
 
 def _kind_words(kind: str) -> str:
-    return {"snow": "snow", "sleet": "sleet", "ice": "freezing rain"}.get(kind, "rain")
+    return TYPES.get(kind, "rain")
 
 
-def _facts(details: dict, today_in, temp_unit: str, wind_unit: str, wind: str) -> list[dict]:
+def _type(kind: str) -> str:
+    """The chart's class for a type; "other" when the service doesn't name one."""
+    return kind if kind in TYPES else "other"
+
+
+def _key(kinds) -> list[dict]:
+    """The chart's key: only the types it draws, always in the same order."""
+    drawn = {_type(k) for k in kinds}
+    names = {**TYPES, "other": "rain or snow, type not given"}
+    return [{"kind": k, "name": n.capitalize()} for k, n in names.items() if k in drawn]
+
+
+RAIN, SKY, AIR = "Rain and snow today", "Wind and sky", "Air"
+
+
+def _facts(details: dict, today_in, wind_unit: str, wind: str, gusts: str, temp_unit: str):
+    """The current details in three named groups (owner 2026-12-23, "This feels a bit
+    janky"), one line each; a reading the service left out is left out."""
     metric = weather_now.metric(wind_unit)
-    facts = [
-        ("Feels like", weather_now.temperature(details.get("feels_f"), temp_unit), ""),
-        ("Wind", wind, ""),
-        ("Humidity", percent(details.get("humidity")), ""),
-        ("Dew point", weather_now.temperature(details.get("dew_f"), temp_unit), ""),
-        (
-            "Pressure",
-            f"{round(details['pressure_mb']):,} mb" if details.get("pressure_mb") else "",
-            "",
-        ),
-        ("Visibility", distance(details.get("visibility_mi"), metric), ""),
-        ("Cloud cover", percent(details.get("cloud")), ""),
-        ("UV index", "" if details.get("uv") is None else str(round(details["uv"])), ""),
-        (
-            "Snow so far today",
-            length(details.get("snow_today_in"), metric, small=False)
-            if details.get("snow_today_in")
-            else "",
-            "",
-        ),
-        ("Rain and melted snow today", length(today_in, metric), ""),
-        ("Chance of rain or snow now", chance(details.get("chance")), ""),
-        ("Wildfire smoke", smoke(details.get("smoke")), ""),
-    ]
     storm = details.get("storm_mi")
+    nearest = ""
     if storm is not None:
-        facts.append(
-            ("Nearest storm", "Overhead" if storm < 1 else distance(storm, metric) + " away", "")
-        )
-    return [{"label": k, "value": v, "sub": s} for k, v, s in facts if v]
+        nearest = "Overhead" if storm < 1 else distance(storm, metric) + " away"
+    snow = details.get("snow_today_in")
+    pressure = details.get("pressure_mb")
+    uv = details.get("uv")
+    facts = [
+        (RAIN, "Chance right now", chance(details.get("chance"))),
+        (RAIN, "Rain or melted snow", length(today_in, metric)),
+        (RAIN, "Snow", length(snow, metric, small=False) if snow else ""),
+        (RAIN, "Nearest storm", nearest),
+        (SKY, "Wind", f"{wind}, {gusts}" if wind and gusts else wind),
+        (SKY, "Visibility", distance(details.get("visibility_mi"), metric)),
+        (SKY, "Cloud cover", percent(details.get("cloud"))),
+        (SKY, "UV index", "" if uv is None else str(round(uv))),
+        (AIR, "Humidity", percent(details.get("humidity"))),
+        (AIR, "Dew point", weather_now.temperature(details.get("dew_f"), temp_unit)),
+        (AIR, "Pressure", f"{round(pressure):,} mb" if pressure else ""),
+        (AIR, "Wildfire smoke", smoke(details.get("smoke"))),
+    ]
+    return [{"group": g, "label": k, "value": v} for g, k, v in facts if v]
 
 
-def _minutes(rows: list[dict], read_at=None) -> dict | None:
+def _level(in_hr: float, kind: str) -> int:
+    """0 light, 1 moderate, 2 heavy (the bands above)."""
+    light, moderate = SNOW_BANDS if kind == "snow" else RAIN_BANDS
+    return 0 if in_hr <= light else 1 if in_hr <= moderate else 2
+
+
+def _bar_height(in_hr: float, kind: str) -> float:
+    """A fixed scale, a third of the chart for each band, so a drizzle never looks like a
+    downpour; anything drawn is tall enough to see."""
+    light, moderate = SNOW_BANDS if kind == "snow" else RAIN_BANDS
+    edges = (0.0, light, moderate, moderate * 3)
+    level = _level(in_hr, kind)
+    share = min(1.0, (in_hr - edges[level]) / (edges[level + 1] - edges[level]))
+    return round(max(1.5, (level + share) * MIN_PLOT_H / 3), 1)
+
+
+def _minutes_words(rows: list[dict]) -> str:
+    """What the bars say, counted from now: "Light rain in about 27 minutes, turning
+    heavy." Only called when some minute is wet."""
+
+    def minutes(n: int) -> str:
+        return f"{n} minute{'' if n == 1 else 's'}"
+
+    def named(r: dict) -> str:
+        return TYPES.get(r["kind"], "rain or snow")
+
+    wet = [r["in_hr"] >= WET_IN_HR for r in rows]
+    start = wet.index(True)
+    # A short pause is still the same rain: it has stopped after five dry minutes, or
+    # when the forecast ends dry.
+    stop = next(
+        (i for i in range(start, len(rows)) if not wet[i] and not any(wet[i : i + 5])), None
+    )
+    spell = [r for r, w in zip(rows[start:stop], wet[start:stop], strict=True) if w]
+    levels = [_level(r["in_hr"], r["kind"]) for r in spell]
+    what = f"{LEVELS[levels[0]].capitalize()} {named(spell[0])}"
+    words = f"{what} now" if start == 0 else f"{what} in about {minutes(start)}"
+    # A new type counts once it lasts five minutes (or to the end of the rain).
+    end = stop if stop is not None else len(rows)
+    last, changes = spell[0]["kind"], []
+    for i in range(start, end):
+        ahead = {r["kind"] for r in rows[i : min(i + 5, end)] if r["in_hr"] >= WET_IN_HR}
+        if wet[i] and rows[i]["kind"] != last and len(ahead) == 1:
+            last = rows[i]["kind"]
+            changes.append((named(rows[i]), i))
+    if changes:
+        words += f", changing to {changes[0][0]} in about {minutes(changes[0][1])}"
+        words += "".join(f", then {name}" for name, _ in changes[1:])
+    if max(levels) > levels[0]:
+        words += f", turning {LEVELS[max(levels)]}"
+    if stop is not None:
+        words += f", stopping in about {minutes(stop)}"
+        if any(wet[stop:]):
+            words += ", then more later"
+    elif start == 0:
+        words += f", for at least the next {minutes(len(rows))}"
+    return words + "."
+
+
+def _named_kind(kind, otherwise: str) -> str:
+    """The minute's own type, or this hour's; "none" (no amount expected) names nothing."""
+    return next((k for k in (kind, otherwise) if k in TYPES), "")
+
+
+def _minutes(rows: list[dict], read_at=None, kind: str = "") -> dict | None:
     """The next hour as bars (an svg: inline styles are refused by the site's CSP), from
     now: the minutes already past since the read are dropped; a missing minute hides the
-    chart rather than read as dry (catch-up #338)."""
+    chart rather than read as dry (catch-up #338). ``kind`` is this hour's rain or snow, for
+    a minute that doesn't say."""
     from django.utils import timezone
 
-    gone = 0
     if read_at is not None:
-        gone = max(0, int((timezone.now() - read_at).total_seconds() // 60))
-        rows = rows[gone:]
+        rows = rows[max(0, int((timezone.now() - read_at).total_seconds() // 60)) :]
     rows = rows[:60]
     if len(rows) < 30 or any(r.get("in_hr") is None for r in rows):
         return None
+    rows = [{"in_hr": r["in_hr"], "kind": _named_kind(r.get("kind"), kind)} for r in rows]
     # The chart draws only the minutes the read still knows (from now);
     # the unknown end of the hour is shaded, never drawn dry (stand-in SIR-538).
     left = len(rows)
-    top = max((r["in_hr"] for r in rows), default=0)
-    if top <= 0:
-        return {
-            "bars": [],
-            "dry": True,
-            "left": left,
-            "w": left * 10,
-            "unknown_w": 600 - left * 10,
-            "gone": gone,
-        }
+    if all(r["in_hr"] < WET_IN_HR for r in rows):
+        return {"dry": True, "left": left}
+    bottom = MIN_TOP + MIN_PLOT_H
     bars = []
     for i, r in enumerate(rows):
-        h = round(r["in_hr"] / top * 56, 1)
-        if h > 0:
-            bars.append({"x": i * 10 + 1, "y": round(60 - h, 1), "h": h})
+        if r["in_hr"] >= WET_IN_HR:
+            h = _bar_height(r["in_hr"], r["kind"])
+            bars.append(
+                {
+                    "x": MIN_LEFT + i * MIN_STEP + 1,
+                    "y": round(bottom - h, 1),
+                    "h": h,
+                    "kind": _type(r["kind"]),
+                }
+            )
+    band = MIN_PLOT_H // 3
     return {
-        "bars": bars,
         "dry": False,
         "left": left,
-        "w": left * 10,
-        "unknown_w": 600 - left * 10,
-        "gone": gone,
+        "words": _minutes_words(rows),
+        "bars": bars,
+        "types": _key(b["kind"] for b in bars),
+        "bar_w": MIN_STEP - 3,
+        "unknown_x": MIN_LEFT + left * MIN_STEP,
+        "unknown_w": (60 - left) * MIN_STEP,
+        "x": MIN_LEFT,
+        "label_x": MIN_LEFT - 12,
+        "right": MIN_LEFT + 60 * MIN_STEP,
+        "top": MIN_TOP,
+        "plot_h": MIN_PLOT_H,
+        "levels": [
+            {"t": name.capitalize(), "y": bottom - n * band, "text_y": bottom - n * band - 8}
+            for n, name in enumerate(LEVELS)
+        ],
+        "ticks": [
+            {"t": f"{m} min" if m else "Now", "x": MIN_LEFT + m * MIN_STEP}
+            for m in (0, 15, 30, 45, 60)
+        ],
+        "tick_y": bottom + 16,
+        "w": CHART_W,
+        "h": bottom + 24,
     }
 
 
@@ -244,11 +351,12 @@ def _hours(rows: list[dict], temp_unit: str, days: list[dict] | None = None) -> 
             "x": round(x(i) - 6, 1),
             "y": round(140 - r["chance"] * 30, 1),
             "h": round(r["chance"] * 30, 1),
+            "kind": _type(r.get("kind") or ""),
         }
         for i, r in enumerate(rows)
         if r["chance"] >= 0.05
     ]
-    labels, ticks, night = [], [], []
+    labels, ticks, chances, night = [], [], [], []
     start = None
     for i, r in enumerate(rows):
         local = timezone.localtime(r["at"])
@@ -260,7 +368,11 @@ def _hours(rows: list[dict], temp_unit: str, days: list[dict] | None = None) -> 
             start = None
         if local.hour % 3 == 0:
             labels.append({"x": x(i), "y": round(y(temps[i]) - 7, 1), "t": f"{round(temps[i])}°"})
-            ticks.append({"x": x(i), "t": hour_label(r["at"])})
+            day = f"{local:%a} " if local.hour == 0 else ""  # which day it now is
+            ticks.append({"x": x(i), "t": day + hour_label(r["at"])})
+            if r["chance"] >= 0.05:
+                top = round(140 - r["chance"] * 30 - 4, 1)
+                chances.append({"x": x(i), "y": top, "t": chance(r["chance"])})
     if start is not None:
         night.append(
             {"x": round(x(start) - step / 2, 1), "w": round(x(len(rows) - 1) - x(start) + step, 1)}
@@ -270,8 +382,10 @@ def _hours(rows: list[dict], temp_unit: str, days: list[dict] | None = None) -> 
         "h": CHART_H + 20,
         "points": points,
         "bars": bars,
+        "types": _key(b["kind"] for b in bars),
         "labels": labels,
         "ticks": ticks,
+        "chances": chances,
         "night": night,
     }
 
@@ -337,15 +451,15 @@ def _sun(today: dict | None) -> list[dict]:
     if not today:
         return []
     facts = [
-        ("Dawn", clock(today.get("dawn"))),
         ("Sunrise", clock(today.get("sunrise"))),
         ("Sunset", clock(today.get("sunset"))),
-        ("Dusk", clock(today.get("dusk"))),
     ]
     if today.get("sunrise") and today.get("sunset"):
         minutes = int((today["sunset"] - today["sunrise"]).total_seconds() // 60)
         if minutes > 0:
             facts.append(("Daylight", f"{minutes // 60} h {minutes % 60} min"))
+    facts.append(("Dawn", clock(today.get("dawn"))))
+    facts.append(("Dusk", clock(today.get("dusk"))))
     facts.append(("Moon", moon(today.get("moon"))))
     return [{"label": k, "value": v} for k, v in facts if v]
 
@@ -440,13 +554,11 @@ def page(user) -> dict:
     gust = reading.get("gust_mph")
     gusts = ""
     if gust is not None and gust >= (reading.get("wind_mph") or 0) + 5:
-        gusts = f"gusts {weather_now.speed(gust, wind_unit)}"
-    facts = _facts(details, today_in, temp_unit, wind_unit, wind)
-    for fact in facts:
-        if fact["label"] == "Wind":
-            fact["sub"] = gusts
+        gusts = f"gusts {weather_now.speed(gust, wind_unit).split(' ')[0]}"
+    facts = _facts(details, today_in, wind_unit, wind, gusts, temp_unit)
     radar = weather_radar.current()
-    minutes = _minutes(forecast.get("minutes") or [], read_at)
+    this_hour = (forecast.get("hours") or [{}])[0].get("kind") or ""
+    minutes = _minutes(forecast.get("minutes") or [], read_at, this_hour)
     today = days[0] if days and timezone.localtime(days[0]["at"]).date() == today_date else None
     return {
         "reading": True,
@@ -454,12 +566,9 @@ def page(user) -> dict:
         "summary": kept.get("summary") or card["words"],
         "high": weather_now.temperature(today.get("high_f"), temp_unit) if today else "",
         "low": weather_now.temperature(today.get("low_f"), temp_unit) if today else "",
+        "feels": weather_now.temperature(details.get("feels_f"), temp_unit),
         "facts": facts,
         "alerts": _alerts(forecast.get("alerts") or []),
-        # The service's summary speaks from the read: shown only while the read is fresh.
-        "next_hour": (forecast.get("next_hour") or "")
-        if minutes and not minutes["gone"] >= 5
-        else "",
         "minutes": minutes,
         "hours_summary": forecast.get("hours_summary") or "",
         "hours": _hours(forecast.get("hours") or [], temp_unit, days),

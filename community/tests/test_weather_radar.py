@@ -565,7 +565,7 @@ def test_the_page_adds_the_chance_now_and_noticeable_smoke(client):
     payload["currently"]["smoke"] = 40.0
     _read(payload)
     page = _get(client, _owner(), "weather_page")
-    assert "Chance of rain or snow now" in page and "60%" in page
+    assert "Chance right now" in page and "60%" in page
     assert "Wildfire smoke" in page and "Heavy" in page
 
 

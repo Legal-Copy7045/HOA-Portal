@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-43301
+# highest issued: UNIT-43714
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -23405,3 +23405,18 @@ UNIT-43298: "community/tests/test_acorn_guidance.py::test_only_a_passage_that_gi
 UNIT-43299: "community/tests/test_acorn_guidance.py::test_only_a_passage_that_gives_leave_counts[Sheds are permitted upon approval of the Committee.-False]"
 UNIT-43300: "community/tests/test_acorn_guidance.py::test_only_a_passage_that_gives_leave_counts[No approval is required for a shed built by the Declarant.-False]"
 UNIT-43301: "community/tests/test_acorn_guidance.py::test_leave_counts_only_for_the_same_thing[Can I build a shed?-No approval is needed for a shed.-Sheds are permitted.-True]"
+UNIT-43700: "community/tests/test_weather_page.py::test_the_next_hour_says_in_words_what_the_bars_show[later]"
+UNIT-43701: "community/tests/test_weather_page.py::test_the_next_hour_says_in_words_what_the_bars_show[turning]"
+UNIT-43702: "community/tests/test_weather_page.py::test_the_next_hour_says_in_words_what_the_bars_show[now]"
+UNIT-43703: "community/tests/test_weather_page.py::test_the_next_hour_says_in_words_what_the_bars_show[one]"
+UNIT-43704: "community/tests/test_weather_page.py::test_the_next_hour_says_in_words_what_the_bars_show[again]"
+UNIT-43705: "community/tests/test_weather_page.py::test_the_next_hour_says_in_words_what_the_bars_show[pause]"
+UNIT-43706: "community/tests/test_weather_page.py::test_the_next_hour_says_in_words_what_the_bars_show[snow]"
+UNIT-43707: "community/tests/test_weather_page.py::test_a_drizzle_is_never_drawn_like_a_downpour"
+UNIT-43708: "community/tests/test_weather_page.py::test_too_little_to_notice_is_a_dry_hour"
+UNIT-43709: "community/tests/test_weather_page.py::test_a_minute_that_does_not_say_takes_the_hours_kind"
+UNIT-43710: "community/tests/test_weather_page.py::test_the_gray_end_is_named_only_when_there_is_one"
+UNIT-43711: "community/tests/test_weather_page.py::test_the_details_come_in_three_groups_and_every_reading_is_kept"
+UNIT-43712: "community/tests/test_weather_page.py::test_the_48_hours_name_each_new_day_and_the_chances"
+UNIT-43713: "community/tests/test_weather_page.py::test_each_type_has_its_own_pattern_and_the_key_names_only_those_drawn"
+UNIT-43714: "community/tests/test_weather_page.py::test_a_type_that_flickers_for_a_minute_is_not_a_change"
