@@ -1383,7 +1383,7 @@ def _sole_alone(actor, request) -> bool:
 
 
 # The rule whose waiting days are over for this request's actor, who only lacks
-# the fresh check.
+# the fresh check: said of one step, by the ``fallback`` that has just looked at it.
 _WAITED_ATTR = "_approval_rule_waited"
 # ``refusal`` without its ``actor`` (None there means the step is decided).
 _NOT_SAID = object()
@@ -1403,6 +1403,8 @@ def fallback(key: str, actor, request, *, started_at=None) -> str:
     by the row's fallbacks: "setup_mode", "sole_board", "after" (escalated
     after N days) or "" (not alone)."""
     e = REGISTRY[key]
+    if getattr(request, _WAITED_ATTR, None) is not None:
+        setattr(request, _WAITED_ATTR, None)  # it was another step's (a batch, #556)
     if FALLBACK_SETUP in e.settings and value(key, FALLBACK_SETUP) and _setup_alone(actor, request):
         return BASIS_SETUP
     if FALLBACK_SOLE in e.settings and value(key, FALLBACK_SOLE) and _sole_alone(actor, request):
@@ -1452,16 +1454,17 @@ def notice_waiting(key: str, started_at, amount_cents=None) -> bool:
 
 
 def _rule_fresh_missing(key: str, request) -> bool:
-    """Completing alone by the row's own value asks the row's fresh check
-    (owner 2026-12-08: every "one board member" row needs a fresh second
-    factor). ``request`` None is trusted server code."""
-    return request is not None and fresh_on(key) and not is_fresh(key, request)
+    """Completing alone by the row's own value always asks a fresh second factor,
+    also with the row's own check off (owner 2026-12-08: every "one board member"
+    row needs one; #556), and also at once when it is proposed: without it the
+    step waits. ``request`` None is trusted server code."""
+    return request is not None and not is_fresh(key, request)
 
 
 def alone(key: str, actor, request, *, amount_cents=None, started_at=None) -> str:
     """Whether ``actor`` may complete this step without a second person:
     the row lets the starter approve ("rule": after the row's notice when it
-    runs from the start, and with the row's fresh check), or a fallback
+    runs from the start, and with a fresh check), or a fallback
     applies. Own matters (D65) are refused by the callers before this, at
     every value."""
     if (
@@ -1483,17 +1486,6 @@ def finish_alone(key: str, actor, request, *, words: str, error, started_at=None
     basis = alone(key, actor, request, started_at=started_at)
     if not basis:
         raise error(refusal(key, words, request=request, started_at=started_at))
-    if basis == BASIS_RULE and request is not None and not is_fresh(key, request):
-        from core import fresh_resume
-
-        raise error(
-            fresh_resume.offer(
-                f"{words.rstrip('.')}, or confirm it's you (passkey or authenticator app) to "
-                "complete it alone.",
-                request=request,
-                seconds=fresh_seconds(key, request),
-            )
-        )
     return basis
 
 
@@ -1725,6 +1717,8 @@ def refusal(
     step is decided, so no check could help."""
     from core import delayed, fresh_resume, setup_mode, sole_board
 
+    if actor is None:
+        return words
     # Many services call this without their request: the one being served.
     request = request or sole_board.current_request()
     if starter and starter_may_approve(key, amount_cents):
@@ -1746,9 +1740,9 @@ def refusal(
                 seconds=fresh_seconds(key, request),
             )
     e = REGISTRY[key]
-    waited = actor is not None and getattr(request, _WAITED_ATTR, None) == key
+    waited = getattr(request, _WAITED_ATTR, None) == key
     if waited or (
-        actor not in (None, _NOT_SAID)
+        actor is not _NOT_SAID
         and request is not None
         and _board(actor)
         and _escalated(key, started_at)

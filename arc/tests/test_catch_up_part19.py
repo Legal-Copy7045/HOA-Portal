@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import pytest
+import time_machine
 from django.core import mail
 from django.urls import reverse
 from django.utils import timezone
@@ -456,6 +457,57 @@ def test_a_completion_reminder_that_failed_is_tried_again(w):
             assert completion.run_reminders() == 1
             assert completion.run_reminders() == 0  # nobody gets it twice
     assert [m.to for m in mail.outbox] == [[w["owner"].email]]
+
+
+def test_a_completion_reminder_is_tried_again_only_where_it_failed(w):
+    """#558 item 4: one address of two failed, and nobody was told the second time."""
+    req = test_two_votes_send_back.in_review(w)
+    for who in ("r1", "r2"):
+        test_two_votes_send_back._approve(req, w[who])
+    mail.outbox.clear()
+    real, works = completion.send_mail, []
+
+    def second_fails(subject, body, sender, to):
+        if to[0].startswith("second") and not works:
+            raise OSError("no")
+        with system_access("t"):  # the mail service's record (comms.delivery)
+            OutgoingEmail.objects.create(
+                ref=f"t-{len(mail.outbox)}",
+                provider="smtp",
+                about=f"{completion.ABOUT}:{req.pk}",
+                address_hash=bounces.address_hash(to[0]),
+                sent_at=timezone.now(),
+            )
+        return real(subject, body, sender, to)
+
+    both = [w["owner"].email, "second@example.test"]
+    due = completion.first_reminder_on(req)
+    noon = timezone.make_aware(datetime.datetime.combine(due, datetime.time(12)))
+
+    def run(days):
+        with (
+            time_machine.travel(noon + datetime.timedelta(days=days), tick=False),
+            mock.patch("arc.completion._addresses", return_value=both),
+            mock.patch("arc.completion.send_mail", second_fails),
+        ):
+            return completion.run_reminders()
+
+    def kept():
+        with system_access("t"):
+            return list(CompletionReminder.objects.filter(request=req).values_list("emailed"))
+
+    assert run(0) == 1 and run(1) == 0 and kept() == []  # the first is not told twice
+    works.append(True)
+    assert run(2) == 1 and kept() == [(2,)]
+    assert run(3) == 0
+    assert [m.to for m in mail.outbox] == [[both[0]], [both[1]]]
+    # The next one, three months later, goes to both; an address that never works ends it
+    # after a few days, so the one after that is not put off.
+    works.clear()
+    with system_access("t"):
+        days = (completion.next_reminder_on(req) - due).days
+    assert run(days) == 1 and run(days + 2) == 0 and kept() == [(2,)]
+    assert run(days + completion.TRY_AGAIN_DAYS) == 0 and kept() == [(2,), (1,)]
 
 
 def test_a_completion_reminder_the_message_hold_kept_is_made_once(w):

@@ -481,8 +481,15 @@ def _reserve_plan_parts(months: list[datetime.date]):
 def build(today: datetime.date | None = None, scenario: Scenario | None = None) -> Forecast:
     """The forecast, every figure as at one moment: a payment recorded while it
     is worked out is never counted twice, nor missed."""
+    from community.models import CommunityProfile
     from core.locks import one_snapshot
+    from ledger.models import AccountingSetup, ReservePlanSettings
 
+    # The settings it reads are made the first time anyone reads them. Before the
+    # snapshot: inside it, two people opening the first forecast together would each
+    # make them, and one would fail (#553).
+    for settings_row in (CommunityProfile, AccountingSetup, ReservePlanSettings):
+        settings_row.get()
     with one_snapshot():
         return _build(today, scenario)
 

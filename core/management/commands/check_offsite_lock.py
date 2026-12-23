@@ -11,13 +11,19 @@ from django.core.management.base import BaseCommand, CommandError
 
 from audit.models import Channel
 from audit.services import record_event
-from core import offsite
+from core import credentials, offsite
 
 
 class Command(BaseCommand):
     help = "Check the off-site bucket's lock stops backups being deleted."
 
     def handle(self, *args, **opts):
+        # One reading of the keys for all of it: saved ones changed meanwhile never mix two
+        # storages, nor prove one that wasn't checked (#553).
+        with credentials.as_of(credentials.snapshot()):
+            self._check()
+
+    def _check(self):
         place = offsite.lock_place()
         try:
             locked = offsite.lock_probe()

@@ -136,12 +136,10 @@ class PortalStorage(S3Storage):
 
 def delete_kept_copy(name: str) -> None:
     """The copy of a deleted file that a move left in the other store."""
-    from core.models import FileStoreSwitch
-
     target = current_target()
     if target == R2:
         kept = local_storage()
-    elif target == LOCAL and FileStoreSwitch.objects.filter(target=R2).exists():
+    elif target == LOCAL and _copied_to_r2():
         if not r2_configured():
             return  # the keys were removed since the files came back
         kept = r2_storage()
@@ -151,6 +149,18 @@ def delete_kept_copy(name: str) -> None:
         kept.delete(name)
     except Exception as exc:  # the file itself is gone; the copy is only a spare
         logger.warning("core.file_store_copy_not_deleted", extra={"exc_type": type(exc).__name__})
+
+
+def _copied_to_r2() -> bool:
+    """Whether R2 may hold copies while the files live here: after a move
+    back, and after a move that stopped before it switched (no switch is
+    recorded then, but what it had copied stays; #558 item 5)."""
+    from core.models import FileStoreSwitch, HostTask
+
+    return (
+        FileStoreSwitch.objects.filter(target=R2).exists()
+        or HostTask.objects.filter(kind=HostTask.Kind.FILES_TO_R2).exists()
+    )
 
 
 @contextlib.contextmanager
@@ -297,9 +307,20 @@ def _copy_and_switch(to: str, src, dst, task_id) -> dict:
         for key in set(names) - set(now):  # deleted while the copy ran
             dst.delete(key)
         counts["total"] = len(now)
+        # What an earlier, stopped move copied and the portal has deleted since: told, never
+        # deleted unasked (the bucket's owner may keep something there).
+        counts["unknown"] = len(set(keys(dst)) - set(now))
         record(to, len(now), task_id)
-    _progress(task_id, f"{len(now)} of {len(now)} files copied and checked")
+    _progress(task_id, f"{len(now)} of {len(now)} files copied and checked{unknown_words(counts)}")
     return counts
+
+
+def unknown_words(counts: dict) -> str:
+    many = counts.get("unknown") or 0
+    if not many:
+        return ""
+    files = "1 file" if many == 1 else f"{many} files"
+    return f"; {files} there that the portal doesn't have, left alone"
 
 
 def _copy_steady(src, dst, names, task_id) -> dict:

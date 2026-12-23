@@ -680,7 +680,11 @@ def test_the_scripts_tell_the_portal_its_folder(tmp_path):
     def told(folder):
         script = f'source "{ROOT}/infra/poc/lib.sh"; ensure_app_dir "$1" "$2"'
         subprocess.run(  # noqa: S603  # nosec B603 - fixed command, a test file
-            ["/bin/bash", "-c", script, "t", str(env), folder], check=True, timeout=10800
+            ["/bin/bash", "-c", script, "t", str(env), folder],
+            check=True,
+            timeout=10800,
+            capture_output=True,
+            text=True,
         )
         return env.read_text()
 
@@ -699,8 +703,15 @@ def test_the_scripts_tell_the_portal_its_folder(tmp_path):
     assert told("/srv/port$al") == quoted
     env.write_text("A=1\nHOST_APP_DIR=/srv/port$al\n")  # as an earlier release wrote it
     assert told("/srv/port$al") == "A=1\nHOST_APP_DIR='/srv/port$al'\n"
-    # A last backslash would leave the quotes open and .env unreadable (#547).
-    assert told("/srv/port$al\\") == "A=1\nHOST_APP_DIR='/srv/port$al'\n"
+    # A last backslash would leave the quotes open and .env unreadable (#547): refused, and
+    # the sheet never names another folder (#553).
+    # An apostrophe would close them early.
+    for folder in ("/srv/port$al\\", "/srv/o'port$al"):
+        with pytest.raises(subprocess.CalledProcessError) as refused:
+            told(folder)
+        assert "Rename the folder" in refused.value.stderr
+        assert refused.value.returncode == 9  # not the 1 of a file that can't be written
+    assert env.read_text() == "A=1\nHOST_APP_DIR='/srv/port$al'\n"
     for script in ("start-portal.sh", "update-portal.sh"):
         assert 'ensure_app_dir .env "$APP_DIR"' in (ROOT / "infra/poc" / script).read_text()
 

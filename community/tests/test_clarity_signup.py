@@ -398,7 +398,7 @@ def test_the_pages_right_after_activating_carry_the_line_too(client):
 
 
 def test_page_recordings_stay_in_a_boards_own_policy_and_go_when_off(client):
-    """Steve 2026-12-23: the agreement is in the policy whoever wrote the rest."""
+    """Owner 2026-12-23: the agreement is in the policy whoever wrote the rest."""
     from community import privacy_policy
 
     part, address = 'id="page-recordings"', reverse("privacy_policy")

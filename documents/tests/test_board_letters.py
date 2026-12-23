@@ -266,7 +266,7 @@ def signed(client, board, board2):
 
 
 def test_signing_leads_back_to_the_letter_to_mail_it(client, board, board2):
-    """Steve 2026-12-23: after signing "I had to navigate my own way back to the sending page"."""
+    """Owner 2026-12-23: after signing "I had to navigate my own way back to the sending page"."""
     from django.utils import timezone
 
     letter = agreed_letter(board, board2)
@@ -393,7 +393,7 @@ def test_a_letter_says_that_its_address_is_cut(client, board, board2, signed, mo
 def test_without_expense_lines_the_letter_says_where_to_add_one(
     client, board, signed, fake_postgrid, monkeypatch
 ):
-    """Steve 2026-12-23, a new portal: "I don't have an expense line to pick"."""
+    """Owner 2026-12-23, a new portal: "I don't have an expense line to pick"."""
     from comms import print_mail
     from ledger import chart
 

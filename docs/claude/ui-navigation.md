@@ -133,3 +133,6 @@ Catch-up #337/#338: both cache entries carry the location (`place`) and a readin
 another place is never shown; entries are kept for the longest staleness (`KEEP_SECONDS`); `due()`
 allows half a tick of slack; after midnight a reading from before it shows no daily row, rain or
 snow as today's; tiny amounts say "a trace"; "Passed today" uses `rain_watch.hundredths`.
+#556: Pirate Weather's amounts are what falls if it comes, with the chance apart, so the next
+hour's words add "The chance of it is 30%." when the likeliest wet minute is under half; the
+minutes without a type count as the rain or snow they stand in.

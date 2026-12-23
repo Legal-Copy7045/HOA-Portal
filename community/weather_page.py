@@ -249,11 +249,24 @@ def _types(kinds: list[str]) -> list[tuple[str, int]]:
         # Mostly one type, but from some minute on another one keeps coming back: a mix
         # from there.
         mine = kinds[first : first + count]
-        odd = [i for i, k in enumerate(mine) if k != kind]
+        odd = _keep_coming([i for i, k in enumerate(mine) if k != kind])
         start = odd[0] if odd and odd[0] >= LASTS else 0
         mixed = len(odd) >= max(LASTS, (count - start) / 4)
         held.extend([kind] * start + ["mixed" if mixed else kind] * (count - start))
     return [(kind, first) for kind, first, _ in _runs(held)]
+
+
+def _keep_coming(odd: list[int]) -> list[int]:
+    """``odd`` from where another type starts to keep coming back: a stray minute or two
+    before that is no start (#556)."""
+    runs: list[list[int]] = []
+    for i in odd:
+        if runs and i - runs[-1][-1] <= LASTS:
+            runs[-1].append(i)
+        else:
+            runs.append([i])
+    first = next((r[0] for r in runs if len(r) >= LASTS), None)
+    return odd if first is None else odd[odd.index(first) :]
 
 
 def _strength(levels: list[int], goes_on: bool) -> tuple[str, str]:
@@ -296,9 +309,36 @@ def _spell(rows: list[dict], first: int, end: int) -> list[tuple]:
     out = []
     for n, (kind, _) in enumerate(types):
         mine = [i for i in wet if starts[n] <= i < starts[n + 1]]
-        levels = [_level(rows[i]["in_hr"], rows[i]["kind"]) for i in mine]
+        # One scale for all of it: a minute that names no type, or strays, changes nothing.
+        # A mix has no scale of its own: each minute keeps the one its bar is drawn on.
+        scales = [rows[i]["kind"] if kind == "mixed" else kind for i in mine]
+        levels = [_level(rows[i]["in_hr"], own) for i, own in zip(mine, scales, strict=True)]
         out.append((kind, *_strength(levels, starts[n + 1] == len(rows)), starts[n]))
     return out
+
+
+def _scales(rows: list[dict]) -> list[str]:
+    """The type each minute is drawn by: its own, or that of the rain it is part of (#556)."""
+    out = [r["kind"] for r in rows]
+    for first, end in _spells(rows):
+        told = _spell(rows, first, end)
+        for n, (kind, _, _, start) in enumerate(told):
+            for i in range(start, told[n + 1][3] if n + 1 < len(told) else end):
+                out[i] = out[i] if out[i] in TYPES else kind
+    return out
+
+
+LIKELY = 0.5
+
+
+def _chance_words(rows: list[dict]) -> str:
+    """The amounts are the forecast's own, not "if it rains at all", and the chance is
+    given apart from them (Pirate Weather's data blocks page, read 2026-12-23; #556): one
+    that is more likely not to come says so. A chance the service left out reads as 0."""
+    likeliest = max(r["chance"] for r in rows if r["in_hr"] >= WET_IN_HR)
+    if not 0 < likeliest < LIKELY:
+        return ""
+    return f" The chance of it is {max(1, round(likeliest * 100))}%."
 
 
 def _minutes_words(rows: list[dict]) -> str:
@@ -334,7 +374,7 @@ def _minutes_words(rows: list[dict]) -> str:
             before = spell
     elif spells[0][0] == 0:
         words += f", for at least the next {minutes(len(rows))}"
-    return f"{words[0].upper()}{words[1:]}."
+    return f"{words[0].upper()}{words[1:]}.{_chance_words(rows)}"
 
 
 def _named_kind(kind, otherwise: str) -> str:
@@ -347,8 +387,9 @@ def _hour_kinds(hours: list[dict], read_at, count: int) -> list[str]:
     out = []
     for i in range(count):
         at = read_at + _dt.timedelta(minutes=i)
-        begun = [h for h in hours if h.get("at") is not None and h["at"] <= at]
-        out.append((begun[-1].get("kind") or "") if begun else "")
+        hour = _dt.timedelta(hours=1)  # an hour's type says nothing of a missing next one
+        now = [h for h in hours if h.get("at") is not None and h["at"] <= at < h["at"] + hour]
+        out.append((now[-1].get("kind") or "") if now else "")
     return out
 
 
@@ -367,7 +408,11 @@ def _minutes(rows: list[dict], read_at=None, kinds: list[str] | None = None) -> 
     if len(rows) < 30 or any(r.get("in_hr") is None for r in rows):
         return None
     rows = [
-        {"in_hr": r["in_hr"], "kind": _named_kind(r.get("kind"), kind)}
+        {
+            "in_hr": r["in_hr"],
+            "kind": _named_kind(r.get("kind"), kind),
+            "chance": r.get("chance") or 0.0,
+        }
         for r, kind in zip(rows, kinds, strict=False)
     ]
     # The chart draws only the minutes the read still knows (from now);
@@ -377,15 +422,15 @@ def _minutes(rows: list[dict], read_at=None, kinds: list[str] | None = None) -> 
         return {"dry": True, "left": left}
     bottom = MIN_TOP + MIN_PLOT_H
     bars = []
-    for i, r in enumerate(rows):
+    for i, (r, scale) in enumerate(zip(rows, _scales(rows), strict=True)):
         if r["in_hr"] >= WET_IN_HR:
-            h = _bar_height(r["in_hr"], r["kind"])
+            h = _bar_height(r["in_hr"], scale)
             bars.append(
                 {
                     "x": MIN_LEFT + i * MIN_STEP + 1,
                     "y": round(bottom - h, 1),
                     "h": h,
-                    "kind": _type(r["kind"]),
+                    "kind": _type(scale),
                 }
             )
     band = MIN_PLOT_H // 3

@@ -31,6 +31,11 @@ logger = logging.getLogger(__name__)
 
 REMIND_MONTHS = 3
 AUTO_COMPLETE_MONTHS = 18
+# A reminder that reached only some of the applicant's addresses is tried again at the others
+# on this many days after its first try; then it counts as sent (an address that never works must
+# not put off the next reminder).
+TRY_AGAIN_DAYS = 3
+ABOUT = "arc_completion"  # the reminder emails' own tag: which address already has this one
 OPEN_APPROVED = (ArcState.APPROVED, ArcState.APPROVED_WITH_CONDITIONS, ArcState.APPEAL_DECIDED)
 AUTO_NOTE = "Marked complete automatically 18 months after the approval."
 
@@ -85,6 +90,19 @@ def _addresses(req: ArcRequest) -> list[str]:
         return person_addresses(req.applicant) if owns else []
 
 
+def _already_told(req: ArcRequest, due: datetime.date) -> dict[str, datetime.datetime]:
+    """The addresses (hashes) this reminder, due on ``due``, already went to, and when."""
+    from comms.models import OutgoingEmail
+
+    since = timezone.make_aware(datetime.datetime.combine(due, datetime.time.min))
+    with system_access("arc completion reminder: addresses already told"):
+        return dict(
+            OutgoingEmail.objects.filter(about=f"{ABOUT}:{req.pk}", sent_at__gte=since)
+            .order_by("-sent_at")
+            .values_list("address_hash", "sent_at")
+        )
+
+
 def _email(req: ArcRequest, addresses: list[str]) -> tuple[int, int]:
     from core.text import single_line
 
@@ -105,7 +123,7 @@ def _email(req: ArcRequest, addresses: list[str]) -> tuple[int, int]:
     sent = failed = 0
     for address in addresses:
         try:
-            with mail_about("arc_request", req.pk):
+            with mail_about(ABOUT, req.pk):
                 sent += send_mail(subject, body, None, [address])
         except Exception:  # one bad address never stops the rest
             failed += 1
@@ -121,6 +139,8 @@ def _open_approved() -> list[ArcRequest]:
 def run_reminders(today: datetime.date | None = None) -> int:
     """Daily (with the approval reminders; paused on the test box): remind
     each applicant whose reminder is due. Returns the emails sent."""
+    from comms import bounces
+
     today = today or timezone.localdate()
     sent = 0
     for req in _open_approved():
@@ -128,21 +148,29 @@ def run_reminders(today: datetime.date | None = None) -> int:
             due = next_reminder_on(req)
             if due is None or due > today:
                 continue
-            addresses = _addresses(req)
+            told = _already_told(req, due)
+            addresses = [a for a in _addresses(req) if bounces.address_hash(a) not in told]
             emailed, failed = _email(req, addresses)
-            if failed and not emailed:
-                # Nothing went: tried again on the next run. One the message hold kept did
-                # not fail: it waits there, and is not made again every day.
+            sent += emailed
+            reached = emailed + len(told)
+            # From the first address it reached, not the due date: that can be long past.
+            began = timezone.localdate(min(told.values())) if told else today
+            # Only while the mail record names everyone it reached: without that the next
+            # run would write to them again.
+            known = not emailed or len(_already_told(req, due)) >= reached
+            again = known and (today - began).days < TRY_AGAIN_DAYS
+            if failed and (not reached or again):
+                # Tried again on the next run, only where it did not go. One the message
+                # hold kept did not fail: it waits there, and is not made again every day.
                 continue
             with system_access("arc completion reminder"):
-                CompletionReminder.objects.create(request=req, emailed=emailed)
+                CompletionReminder.objects.create(request=req, emailed=reached)
             record_event(
-                "arc.completion_reminded", actor=None, target=req, metadata={"emailed": emailed}
+                "arc.completion_reminded", actor=None, target=req, metadata={"emailed": reached}
             )
         except Exception:  # one request's failure never stops the rest
             logger.exception("arc.completion_reminder_failed", extra={"request_id": req.pk})
             continue
-        sent += emailed
     return sent
 
 

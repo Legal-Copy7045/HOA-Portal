@@ -36,7 +36,7 @@ def capital_contribution_detail(request, pk):
     may_decide = (
         status == "awaiting"
         and policy.can(request.user, "capital_contribution.decide")
-        and not own["own_matter"]
+        and not conflicts.bars_decision(request.user, c)
     )
     return render(
         request,

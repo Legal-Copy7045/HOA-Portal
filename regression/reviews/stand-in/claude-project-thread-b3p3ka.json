@@ -1,0 +1,171 @@
+{
+ "branch": "claude/project-thread-b3p3ka",
+ "reviewed_commit": "4935ae684ffbeae6c5ca0328075a6999476bea3d",
+ "reviewed_at": "2026-12-23 22:21 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-3801",
+   "severity": "medium",
+   "title": "An account change set to \"one board member\" is now refused as a two-person step, with no check offered, when the requester's check is old",
+   "file": "community/services.py",
+   "line": 4096,
+   "outcome": "fixed",
+   "note": "The starter's refusal offers the sign-in check where only that is missing. Not reachable with two board members: the requester is always a party (conflict_user_fields)."
+  },
+  {
+   "id": "SIR-3802",
+   "severity": "low",
+   "title": "A paper statement with nobody left to address is recorded as made",
+   "file": "ledger/former_owners.py",
+   "line": 694,
+   "outcome": "fixed",
+   "note": "A letter with nobody left to address is refused."
+  },
+  {
+   "id": "SIR-3803",
+   "severity": "low",
+   "title": "The sole board member's own matter is still asked for the check, and recorded as done alone, when it is already decided",
+   "file": "ledger/charge_reversals.py",
+   "line": 284,
+   "outcome": "fixed",
+   "note": "Already decided is looked at before the own-matter step, in all six."
+  },
+  {
+   "id": "SIR-3851",
+   "severity": "medium",
+   "title": "An account change the rule lets its requester finish alone is now refused with no way forward",
+   "file": "community/services.py",
+   "line": 4089,
+   "outcome": "fixed",
+   "note": "As SIR-3801."
+  },
+  {
+   "id": "SIR-3852",
+   "severity": "low",
+   "title": "\"Already decided\" is still looked at after the own-matter step, which asks for a check or records an approval that did not happen",
+   "file": "ledger/writeoffs.py",
+   "line": 573,
+   "outcome": "fixed",
+   "note": "As SIR-3803."
+  },
+  {
+   "id": "SIR-3853",
+   "severity": "low",
+   "title": "Merge pages other than the proposal still tell the sole board member that another board member must do it",
+   "file": "community/merges.py",
+   "line": 398,
+   "outcome": "fixed",
+   "note": "The confirm, picker and undo pages and My items use what a check can't help."
+  },
+  {
+   "id": "SIR-3854",
+   "severity": "low",
+   "title": "A wintry mix is described as lighter than its bars",
+   "file": "community/weather_page.py",
+   "line": 313,
+   "outcome": "fixed",
+   "note": "Each minute of a mix keeps its bar's scale."
+  },
+  {
+   "id": "SIR-3855",
+   "severity": "low",
+   "title": "A folder name with an apostrophe and a $ or # is still written so that .env means another folder",
+   "file": "infra/poc/lib.sh",
+   "line": 977,
+   "outcome": "fixed",
+   "note": "Refused, with words for both cases."
+  },
+  {
+   "id": "SIR-3856",
+   "severity": "low",
+   "title": "A refused folder name is reported on the website as the code not being on a branch",
+   "file": "infra/poc/update-portal.sh",
+   "line": 110,
+   "outcome": "fixed",
+   "note": "Its own reason, folder-name."
+  },
+  {
+   "id": "SIR-3901",
+   "severity": "low",
+   "title": "The only board member still gets no button for an account change that is their own matter",
+   "file": "community/services.py",
+   "line": 3952,
+   "outcome": "fixed",
+   "note": "The home's page offers the buttons and pressing asks for the check, also when a co-owner asked."
+  },
+  {
+   "id": "SIR-3902",
+   "severity": "low",
+   "title": "Declining a decided own matter still asks for the check and records a solo approval for a step that did nothing",
+   "file": "operations/reimbursements.py",
+   "line": 438,
+   "outcome": "fixed",
+   "note": "Decline and refuse look at the reason and the state first; merges at the structural checks first."
+  },
+  {
+   "id": "SIR-3903",
+   "severity": "low",
+   "title": "Any failure to write .env is reported as a folder name the portal can't hold",
+   "file": "infra/poc/update-portal.sh",
+   "line": 110,
+   "outcome": "fixed",
+   "note": "Only the name refusal (exit 9) gives that reason."
+  },
+  {
+   "id": "SIR-4001",
+   "severity": "medium",
+   "title": "The worker has no overall time limit on the reader's answer",
+   "file": "core/pdf_reader.py",
+   "line": 243,
+   "outcome": "fixed",
+   "note": "One deadline for the whole answer; tested with a reader that trickles."
+  },
+  {
+   "id": "SIR-4002",
+   "severity": "low",
+   "title": "Page pictures are capped one by one but not in total",
+   "file": "community/scantext.py",
+   "line": 421,
+   "outcome": "fixed",
+   "note": "8 MB a picture, 64 MB for a reading; past it pages have no picture."
+  },
+  {
+   "id": "SIR-4003",
+   "severity": "low",
+   "title": "An outage of the scan reader uses up a document's four automatic tries",
+   "file": "community/scantext.py",
+   "line": 593,
+   "outcome": "fixed",
+   "note": "Readings the reader did not answer are left out of the count; a picture that can't be had never undoes a reading."
+  },
+  {
+   "id": "SIR-4004",
+   "severity": "low",
+   "title": "The three days of retries count from the due date, not the first try",
+   "file": "arc/completion.py",
+   "line": 156,
+   "outcome": "fixed",
+   "note": "Counted from the first address reached, and only while the mail record names everyone reached."
+  },
+  {
+   "id": "SIR-4005",
+   "severity": "low",
+   "title": "Start scripts do wait for the scan reader's health check, although the compose file says nothing does",
+   "file": "docker-compose.yml",
+   "line": 378,
+   "outcome": "fixed",
+   "note": "Wording corrected: a start waits up to 5 minutes, an update never fails for it."
+  },
+  {
+   "id": "SIR-4051",
+   "severity": "low",
+   "title": "Page pictures have a time limit each but none together",
+   "file": "community/scantext.py",
+   "line": 427,
+   "outcome": "fixed",
+   "note": "30 minutes for all pictures of a reading."
+  }
+ ]
+}

@@ -663,6 +663,9 @@ direct Gemini, rather than absolute answers."
 - An answer that permits something needs a governing sentence that says so (`_loosens`), with the
   same figures: `community/figures.py` compares value, side, unit and which way (#553).
 - The export carries `version` (`FILE_VERSION`); a file from a newer portal is refused (#551).
+- An answer and guidance never share a question or wording (`_refuse_taken`, checked under the
+  save's lock, also on the question itself; an edit checks only what it adds, #553); an import
+  counts such an entry as kept.
 - Matching (`guidance_for`): the same question as saved, or the stemmed words of its question
   or a wording in the question (all of a one- or two-word wording, 60% of a longer one); best
   three; nothing while the guide is off. `assistant.ask` calls the AI when guidance matches even

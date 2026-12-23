@@ -588,6 +588,11 @@ def _approve(inv: Investment, *, note: str, actor, request, alone: bool) -> Inve
     return decision
 
 
+def _refuse_decided(inv: Investment) -> None:
+    if not needs_decision(inv) or InvestmentDecision.objects.filter(investment=inv).exists():
+        raise InvestmentError("This purchase is already decided.")
+
+
 def decide_purchase(
     inv: Investment, *, approve: bool, note: str = "", actor, request=None
 ) -> InvestmentDecision:
@@ -599,6 +604,7 @@ def decide_purchase(
     from core import approval_rules
 
     require(actor, "investments.approve")
+    _refuse_decided(inv)  # before any check that couldn't help (#556)
     alone = ""
     if approve and inv.recorded_by_id == getattr(actor, "pk", None):
         # Operating money goes by the setting beside the amount, as
@@ -625,8 +631,7 @@ def decide_purchase(
     with transaction.atomic():
         locks.lock(Investment, inv.pk)
         inv = Investment.objects.get(pk=inv.pk)
-        if not needs_decision(inv) or InvestmentDecision.objects.filter(investment=inv).exists():
-            raise InvestmentError("This purchase is already decided.")
+        _refuse_decided(inv)
         if approve:
             decision = _approve(inv, note=note, actor=actor, request=request, alone=alone)
             if alone:

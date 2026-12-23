@@ -198,6 +198,11 @@ def _audit_decision(cb, outcome, how, actor, request, entry_id=None):
     )
 
 
+def _refuse_decided(cb) -> None:
+    if ChargeBackDecision.objects.filter(chargeback_id=cb.pk).exists():
+        raise ChargeBackError("This charge-back is already decided.")
+
+
 def _approve(cb, note, actor, request, *, alone="") -> ChargeBackDecision:
     from core import approval_rules
     from ledger import services as ledger_services
@@ -206,8 +211,7 @@ def _approve(cb, note, actor, request, *, alone="") -> ChargeBackDecision:
     with transaction.atomic():
         # Append-only: an advisory lock, never a row lock (core.locks).
         lock(ChargeBack, cb.pk)
-        if ChargeBackDecision.objects.filter(chargeback_id=cb.pk).exists():
-            raise ChargeBackError("This charge-back is already decided.")
+        _refuse_decided(cb)
         try:
             entry = ledger_services.post_charge(
                 lot=cb.lot,
@@ -244,6 +248,7 @@ def approve(cb: ChargeBack, *, note: str = "", actor, request=None) -> ChargeBac
     require(actor, ACTION)
     from core import approval_rules
 
+    _refuse_decided(cb)  # before any check that couldn't help (#556)
     alone = ""
     if cb.proposed_by_id == getattr(actor, "pk", None):
         # As when it was entered: its approval rule may let one person finish it.
@@ -271,14 +276,14 @@ def refuse(cb: ChargeBack, *, note: str, actor, request=None) -> ChargeBackDecis
         outcome = Outcome.WITHDRAWN
     else:
         require(actor, ACTION)
-        _refuse_own(actor, cb, "chargeback_refuse", request)
         if len(note) < 3:
             raise ChargeBackError("Say why the charge-back is refused.")
+        _refuse_decided(cb)  # before any check that couldn't help (#556)
+        _refuse_own(actor, cb, "chargeback_refuse", request)
         outcome = Outcome.REFUSED
     with transaction.atomic():
         lock(ChargeBack, cb.pk)
-        if ChargeBackDecision.objects.filter(chargeback_id=cb.pk).exists():
-            raise ChargeBackError("This charge-back is already decided.")
+        _refuse_decided(cb)
         decision = ChargeBackDecision.objects.create(
             chargeback=cb, outcome=outcome, note=note, decided_by=actor
         )

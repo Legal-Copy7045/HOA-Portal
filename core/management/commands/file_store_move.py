@@ -31,5 +31,5 @@ class Command(BaseCommand):
             where = "R2" if to == "r2" else "the server's file store"
             self.stdout.write(
                 f"Copied {counts['copied']} files ({counts['kept']} already there); "
-                f"verified {counts['total']} files in {where}."
+                f"verified {counts['total']} files in {where}{file_store.unknown_words(counts)}."
             )

@@ -166,7 +166,7 @@ def writeoff_detail(request, pk):
             **own,
             "can_decide": info["status"] == writeoffs.PROPOSED
             and policy.can(user, "writeoff.approve")
-            and not own["own_matter"],
+            and not conflicts.bars_decision(user, wo),
             "proposer": wo.proposed_by_id == user.pk,
             # The proposer sees Approve only when they could finish it alone
             # (the rule, setup mode, sole board member); otherwise "Waiting

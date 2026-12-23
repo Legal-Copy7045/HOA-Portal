@@ -383,6 +383,7 @@ def enclosure_paragraphs(
     side=(),
     paper_fee=(),
     pay_code: bool = False,
+    certified: bool = False,
 ):
     """(paragraphs, margin) of the statement a mailed letter carries, made
     again from its ids. No envelope address: only the letter's first page
@@ -423,6 +424,7 @@ def enclosure_paragraphs(
             paper_fee=tuple(paper_fee),
             current=ours,
             account=account.number,
+            certified=certified,
         )
         return letters.yearly_summary_paragraphs(
             _summary(account, key, today=as_of), name=names, mailed=mailed or None
@@ -437,6 +439,7 @@ def enclosure_paragraphs(
             paper_fee=tuple(paper_fee),
             pay_code=pay_code,
             side=tuple(side),
+            certified=certified,
         )
         return paras, letters.STATEMENT_MARGIN
     if key == CURRENT and ours:
@@ -467,6 +470,7 @@ def enclosure_paragraphs(
         paper_fee=tuple(paper_fee),
         current=ours,
         account=account.number,
+        certified=certified,
     )
     paras = letters.period_statement_paragraphs(
         name=names,

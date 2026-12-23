@@ -121,6 +121,7 @@ def projects_for_reserve_component(component_id: int) -> int:
 
 RULE = "capital.approve"  # approval rules (D181, core.approval_rules)
 CHANGE_RULE = "capital.change_order"
+OPEN_FOR_CHANGES = (ProjectState.APPROVED, ProjectState.IN_PROGRESS)
 
 
 def approvals_needed(amount_cents: int, key: str = RULE) -> int:
@@ -584,7 +585,7 @@ def propose_change(
 ) -> ChangeOrder:
     require(actor, "capital_project.manage")
     project.refresh_from_db()
-    if project.state not in (ProjectState.APPROVED, ProjectState.IN_PROGRESS):
+    if project.state not in OPEN_FOR_CHANGES:
         raise ProjectError(
             "Change orders are for approved projects; change a planned project's budget."
         )
@@ -673,7 +674,7 @@ def decide_change(co: ChangeOrder, *, decision: str, actor, note: str = "", requ
         CapitalProject.objects.select_for_update().filter(pk=co.project_id).exists()
         if change_order_status(co) != "pending":
             raise ProjectError("This change order is already decided.")
-        if co.project.state not in (ProjectState.APPROVED, ProjectState.IN_PROGRESS):
+        if co.project.state not in OPEN_FOR_CHANGES:
             raise ProjectError("The project is no longer open for changes.")
         try:
             with transaction.atomic():

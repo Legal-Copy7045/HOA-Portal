@@ -119,7 +119,10 @@ def _addresses(notice: BoardNotice) -> list[str]:
         # nothing more (catch-up #325).
         current = {e.strip().lower() for e in board_emails() if e}
         return [a for a in notice.pending_to if isinstance(a, str) and a.strip().lower() in current]
-    emails = {e for e in board_emails() if e}
+    # The list is of one moment, and that moment is kept: who joins the board after it is
+    # neither sent the notice nor told of a later try (#553).
+    notice.addressed_at = timezone.now()
+    emails = {e for e in board_emails(since=notice.addressed_at) if e}
     # The digest holds and the address list go together, or neither does (#325).
     with transaction.atomic():
         emails -= hold_for_board_digest(
@@ -130,7 +133,6 @@ def _addresses(notice: BoardNotice) -> list[str]:
             due=notice.due_on,
         )
         to = sorted(emails)
-        notice.addressed_at = timezone.now()
         if not _ours(notice).update(pending_to=to, addressed_at=notice.addressed_at):
             raise LostClaim
     return to

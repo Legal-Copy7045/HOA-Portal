@@ -30,7 +30,7 @@
 # the update agent turns into plain words on System status (0.80.0):
 #   0 installed / already-current / docs-only   3 not-running-new
 #   4 newer-than-release, unfinished-newer   5 github-unreachable   6 local-edits
-#   7 diverged             8 no-release           9 checkout-broken
+#   7 diverged             8 no-release           9 checkout-broken, folder-name
 #   10 preview-refused (the production stage)   11 preview-missing
 #   12 preview-not-integration  13 tag-moved (a release tag now at other code)
 #   14 service-down (new version up, a required service is not)
@@ -105,7 +105,13 @@ fi
 # (security review E3/E9).
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
 image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
-if [ -f .env ]; then ensure_compose_file .env; ensure_app_dir .env "$APP_DIR"; fi
+if [ -f .env ]; then
+  ensure_compose_file .env
+  rc=0
+  ensure_app_dir .env "$APP_DIR" || rc=$?
+  [ "$rc" -ne 9 ] || stop 9 folder-name "The portal's folder needs another name (above)."
+  [ "$rc" -eq 0 ] || exit 1  # .env could not be written
+fi
 cloudflared_edge_only
 
 # Run git as the user who owns the checkout (avoids git's "dubious ownership"

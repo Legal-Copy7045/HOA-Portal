@@ -432,6 +432,11 @@ DOCUMENT_MAX_BYTES = env.int("DOCUMENT_MAX_BYTES", default=25 * 1024 * 1024)
 DOCUMENT_SCANNER = env("DOCUMENT_SCANNER", default="none")
 DOCUMENT_CLAMD_ADDRESS = env("DOCUMENT_CLAMD_ADDRESS", default="")
 DOCUMENT_REQUIRE_CLEAN_SCAN = env.bool("DOCUMENT_REQUIRE_CLEAN_SCAN", default=False)
+# The scan reader's Unix socket (core/pdf_reader.py, D-SCAN-READER): the container without keys
+# or network that opens people's PDF files with OCRmyPDF and Ghostscript. Without one those
+# programs run in the process itself, which production never does (production.py).
+SCAN_READER_SOCKET = env("SCAN_READER_SOCKET", default="")
+SCAN_READER_LOCAL = True
 # Files per ARC request, violation or invoice. Attachments are permanent, so
 # this stops one account filling the bucket.
 # How long a new login (fresh invitation or assisted reset) has to enroll a

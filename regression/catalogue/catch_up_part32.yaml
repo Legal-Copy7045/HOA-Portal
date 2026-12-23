@@ -1,0 +1,42 @@
+- feature: "A step one board member finishes alone always asks for a sign-in check done moments ago; without it the step waits for approval"
+  since: "0.179.1"
+  match: ["^unit:core/tests/test_catch_up_part32\\.py::(test_proposing_|test_a_loan_between|test_a_charge_reversal)"]
+- feature: "A step that is already decided says so before any sign-in check, and one step's waiting time is never borrowed by another"
+  since: "0.179.1"
+  match: ["^unit:core/tests/test_catch_up_part32\\.py::(test_the_refusal_of|test_a_decided_|test_the_waited_words)"]
+- feature: "The only board member can decide their own charge-back or claim after the sign-in check; with a second board member nobody decides their own"
+  since: "0.179.1"
+  match: ["^unit:core/tests/test_catch_up_part32\\.py::(test_the_only_board_member|test_with_a_second)"]
+- feature: "A closed project offers no decision on its change orders"
+  since: "0.179.1"
+  match: ["^unit:core/tests/test_catch_up_part32\\.py::test_a_closed_project"]
+- feature: "The off-site lock check and the cash flow forecast read everything as of one moment"
+  since: "0.179.1"
+  match: ["^unit:core/tests/test_catch_up_part32\\.py::(test_the_lock_check|test_the_first_forecast)"]
+- feature: "A mailed statement's last page carries the last lines of its activity with the balance, and a certified one does not ask the reader to go paperless"
+  since: "0.179.1"
+  match: ["^unit:comms/tests/test_catch_up_part32\\.py::(test_the_last_lines|test_other_layouts|test_a_certified)"]
+- feature: "A home's page gives both days when part of a statement mailing went by hand"
+  since: "0.179.1"
+  match: ["^unit:comms/tests/test_catch_up_part32\\.py::test_a_homes_page"]
+- feature: "A good reading of delivery reports ends the failure shown, and a board notice counts only the people it was addressed to as told"
+  since: "0.179.1"
+  match: ["^unit:comms/tests/test_catch_up_part32\\.py::(test_a_good_read|test_a_seat_added)"]
+- feature: "A former owner whose emailed statement failed gets theirs on paper once, whatever was made for the other former owners"
+  since: "0.179.1"
+  match: ["^unit:ledger/tests/test_former_owners\\.py::(test_the_other_owners_letter|test_a_statement_made_between|test_the_run_tries_again)"]
+- feature: "An answer and guidance for Acorn never share a question or wording, and guidance that led to no answer is marked whichever wording brought it in"
+  since: "0.179.1"
+  match: ["^unit:community/tests/test_acorn_guidance\\.py::(test_the_two_kinds|test_one_that_shares|test_guidance_that_a_similar)"]
+- feature: "The weather page's next hour names the kind that keeps coming, and says the chance when it is under half"
+  since: "0.179.1"
+  match: ["^unit:community/tests/test_weather_page\\.py::(test_a_minute_without)"]
+- feature: "Scanned documents are read in a container of their own, without the portal's keys or a network"
+  since: "0.179.1"
+  match: ["^unit:core/tests/test_pdf_reader\\.py"]
+- feature: "A reminder to mark a project complete that reached one of two addresses is tried again at the other only"
+  since: "0.179.1"
+  match: ["^unit:arc/tests/test_catch_up_part19\\.py::test_a_completion_reminder_is_tried_again_only"]
+- feature: "A document deleted after a stopped move to R2 leaves no copy there, and a move says how many files the bucket holds that the portal doesn't"
+  since: "0.179.1"
+  match: ["^unit:core/tests/test_file_store_move\\.py::(test_a_file_deleted_after_a_stopped|test_nothing_is_asked_of_r2|test_a_move_tells)"]

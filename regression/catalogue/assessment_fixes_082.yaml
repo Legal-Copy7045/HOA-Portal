@@ -23,7 +23,7 @@
 - feature: "Special assessments in monthly autopay read and work on portal-dev, desktop and phone (a person checks)"
   since: "0.92.0"
   match: ["^manual:special assessments in monthly autopay$"]
-- feature: "Autopay won't clear the balance (Steve 2026-12-18, D-AUTOPAY-SHORT): with autopay on and money owed that the next automatic payment won't pay (autopay pays each month's charge and opted-in installments, never an open balance), My account shows a note under the autopay line with Pay $X now (the rest prefilled, only a plain figure up to what is due) and, for installments, Include in monthly payment; the dashboard's You owe card warns too; nothing without autopay or when nothing is left; another owner never sees it"
+- feature: "Autopay won't clear the balance (owner 2026-12-18, D-AUTOPAY-SHORT): with autopay on and money owed that the next automatic payment won't pay (autopay pays each month's charge and opted-in installments, never an open balance), My account shows a note under the autopay line with Pay $X now (the rest prefilled, only a plain figure up to what is due) and, for installments, Include in monthly payment; the dashboard's You owe card warns too; nothing without autopay or when nothing is left; another owner never sees it"
   since: "0.143.0"
   docs: docs/claude/finance.md
   match: ["^unit:payments/tests/test_autopay_shortfall.py::"]

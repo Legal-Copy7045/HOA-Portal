@@ -262,10 +262,11 @@ def test_one_of_a_homes_two_letters_held_back_is_shown(w, settings, monkeypatch)
         row = ProviderMailing.objects.get(mailing=batch)
         held = HeldStatement.objects.get(group=index)
     left = paper_statements._left_behind
-    assert left(batch, w["lot_b"].pk, (row, None)) == (True, None)
+    assert left(batch, w["lot_b"].pk, (row, None)) == (True, None, False)
     print_mail.mark_held_mailed(held, actor=w["board"])
     # The other went through the service: mailed, not "mailed by hand".
-    assert left(batch, w["lot_b"].pk, (row, None)) == (False, None)
+    # The page gives both days (#553).
+    assert left(batch, w["lot_b"].pk, (row, None)) == (False, TODAY, False)
 
 
 # --- Marked as mailed by hand -----------------------------------------------------------------

@@ -385,6 +385,7 @@ def statement_paragraphs(
     paper_fee: tuple = (),
     pay_code: bool = False,
     side: tuple = (),
+    certified: bool = False,
 ) -> tuple[list, int]:
     """The statement page of the current owners' account (D33-acctfix-1: a
     former owner's entries and credit are never on it); returns (paragraphs,
@@ -396,7 +397,8 @@ def statement_paragraphs(
     only repeat the activity, catch-up #343), what is paid ahead,
     how to pay (a "Pay online" QR code when online payments are on, and by
     check), the account activity with a running balance, and the tear-off
-    slip at the foot of the last page. Amounts and entries are exactly the
+    slip at the foot of the last page. A ``certified`` one goes by mail whatever they
+    choose, so it never asks (#553). Amounts and entries are exactly the
     account's; only the wording and layout are the statement's own."""
     from ledger import allocation
     from ledger.accounts import MOVED_AWAY, account_q, current_account_id
@@ -472,7 +474,7 @@ def statement_paragraphs(
     # statement is worded for no single home, as that box is.
     paperless = (
         pdf.paperless_box("statement", lot=lot, account=account_number, ask_board=not ours)
-        if stamped and mailed
+        if stamped and mailed and not certified
         else None
     )
     paras: list = pdf.letter_top(
@@ -537,7 +539,7 @@ def statement_paragraphs(
     if past_due_amount > 0:
         message = fill(template(LetterKind.STATEMENT).body, _values(lot, past_due_amount))
         paras.append(("note", pdf.plain(message)))
-    if paperless is not None and paper_fee:
+    if (paperless is not None or certified) and paper_fee:
         # What this paper copy cost (D-PAPERFEE), next to the amount due.
         paras.append(("note", f"**{pdf.plain(' '.join(paper_fee))}**"))
     paras.append(("box_end", ""))
@@ -750,7 +752,7 @@ def statement_paragraphs(
         contact = profile.letter_contact.strip() or pdf.board_contact()
         paras.append(("note", f"Questions about this statement? Contact {pdf.plain(contact)}."))
 
-    if mailed and paperless is None:
+    if mailed and paperless is None and not certified:
         # A statement printed to mail: "Prefer to get these by email?"
         # (owner 2026-12-02). Never on the emailed one.
         # D-PAPERFEE: a statement that carries the board's paper fee says so
@@ -1063,12 +1065,13 @@ class Mailed:
     paper_fee: tuple = ()
     current: bool = True  # the home's owners today: their email box fits the home
     account: str = ""  # the account number, for the email the small box starts
+    certified: bool = False  # goes by mail whatever they choose: it never asks (#553)
 
 
 def _small_box(mailed: Mailed, lot: Lot):
     """The "Go paperless" box beside the address, as on a batch's statement
     (owner 2026-12-23); None where it isn't drawn: then the full box goes below."""
-    if pdf.current_layout() != pdf.STAMPED:
+    if pdf.current_layout() != pdf.STAMPED or mailed.certified:
         return None
     return pdf.paperless_box(
         "statement", lot=lot, account=mailed.account, ask_board=not mailed.current
@@ -1095,7 +1098,7 @@ def _mailed_top(title: str, lot: Lot, mailed: Mailed, *side) -> list:
 
 def _mailed_box(mailed: Mailed, lot: Lot) -> list:
     """The paper fee and, unless the small box is by the address, the full one."""
-    if _small_box(mailed, lot) is not None:
+    if mailed.certified or _small_box(mailed, lot) is not None:
         fee = pdf.plain(" ".join(mailed.paper_fee))
         return [("note", f"**{fee}**")] if fee else []
     qr = mailed.current and mailed.qr is None  # one code per statement
@@ -1145,6 +1148,22 @@ def pay_lines(account_number: str, *, qr: bool = False) -> tuple:
     contact = profile.letter_contact.strip() or pdf.board_contact()
     ask = f" Questions about this statement? Contact {pdf.plain(contact)}." if contact else ""
     return (*lines, f"If you have already paid, thank you.{ask}")
+
+
+def _with_last_rows(activity: list, balance: list) -> list:
+    """The activity table and the balance under it, for a statement that is posted by
+    itself: the last lines of the table stay on the balance's page, so that page is never
+    all but empty (the check before posting refuses one, #553)."""
+    if pdf.current_layout() != pdf.STAMPED:
+        return [*activity, *balance]
+    rows = [i for i, (style, _p) in enumerate(activity) if style == "row"]
+    at = next(i for i, (style, _p) in enumerate(activity) if style == "subheading")
+    if len(rows) >= 2 * KEPT_ROWS:  # else all of it: a table isn't left as a line or two
+        at = next(i for i in reversed(rows[: 1 - KEPT_ROWS]) if activity[i][1][0] != " ")
+    return [*activity[:at], ("keep", ""), *activity[at:], *balance, ("keep_end", "")]
+
+
+KEPT_ROWS = 3
 
 
 def period_statement_paragraphs(
@@ -1214,7 +1233,7 @@ def period_statement_paragraphs(
                 "recorded in the period; a returned payment shows under reversals.",
             ),
         ]
-    paras += [
+    activity: list = [
         ("gap", ""),
         ("subheading", "Account activity"),
         (
@@ -1241,7 +1260,7 @@ def period_statement_paragraphs(
     running = statement.brought_forward
     for e in statement.entries:
         running += e.amount_cents
-        paras += _rows(
+        activity += _rows(
             "row",
             _ACTIVITY,
             _short(e.posted_on),
@@ -1251,8 +1270,10 @@ def period_statement_paragraphs(
             format_cents(running),
         )
     if not statement.entries:
-        paras.append(("row", _g(_WHOLE, "", "No activity in this period.")))
-    paras += [("gap", ""), ("normal", f"**Balance: {format_cents(statement.balance)}**")]
+        activity.append(("row", _g(_WHOLE, "", "No activity in this period.")))
+    paras += _with_last_rows(
+        activity, [("gap", ""), ("normal", f"**Balance: {format_cents(statement.balance)}**")]
+    )
     if mailed is not None:  # whom to ask and how to pay are on the first page
         return paras
     from payments.services import check_lead, online_payments_enabled

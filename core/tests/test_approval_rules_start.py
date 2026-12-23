@@ -346,9 +346,12 @@ def test_alone_by_rule_needs_the_notice_and_the_fresh_check(w):
     # Notice off: at once (with the fresh check).
     set_now(key, ar.WAIT, 0)
     assert ar.alone(key, w["a"], fresh(w["a"]), started_at=start) == ar.BASIS_RULE
-    # The fresh check switched off on the page: none is asked.
+    # The fresh check switched off on the page: still asked of one who finishes it alone
+    # (#556); a second board member is asked for none.
     set_now(key, ar.FRESH, False)
-    assert ar.alone(key, w["a"], stale(w["a"]), started_at=start) == ar.BASIS_RULE
+    assert ar.alone(key, w["a"], stale(w["a"]), started_at=start) == ""
+    assert ar.alone(key, w["a"], fresh(w["a"]), started_at=start) == ar.BASIS_RULE
+    ar.require_fresh(key, stale(w["b"]))
 
 
 def test_a_step_done_alone_is_recorded_by_name_and_emailed_to_the_board(

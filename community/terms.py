@@ -17,7 +17,7 @@ Text that names the charge is written with placeholders, filled by
 Templates use ``{% term "Terms" %}`` or ``{{ text|with_term }}`` (core
 templatetags ``portal``).
 
-Two names (D-EVERYDAY-TERM, Steve 2026-12-18): ``charge.term`` is the
+Two names (D-EVERYDAY-TERM, owner 2026-12-18): ``charge.term`` is the
 official title from the covenants ("Common Facility Assessment"), and the
 optional ``charge.everyday_term`` is what owners call it ("Dues").
 ``charge_term()`` is the name people read: the everyday name when one is set,

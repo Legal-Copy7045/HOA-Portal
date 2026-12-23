@@ -81,6 +81,10 @@ class AlreadyAnswered(GuideError):
     it, checked under the numbering lock so two quick saves never make two answers)."""
 
 
+class WordingTaken(GuideError):
+    """Another wording of a new question already has an answer or guidance of the other kind."""
+
+
 # --- Reading ----------------------------------------------------------------------------------
 
 
@@ -655,16 +659,23 @@ def save_answer(
     with transaction.atomic():
         # One board answer at a time: a new one gets the next number.
         _answers_lock()
+        now = current()
+        asked = [question, *wordings.splitlines()]
         if key is None:
-            already = answered_words(question) if refuse_answered else ""
-            if already:
-                raise AlreadyAnswered(already)
+            _refuse_taken(now, asked, guidance=guidance, same_kind=refuse_answered)
             key = _next_qa_key(GUIDANCE_PREFIX if guidance else QA_PREFIX)
             added = True
         else:
-            before = current().get(key)
+            before = now.get(key)
             if not key.startswith(BOARD_PREFIXES) or before is None or before.removed:
                 raise GuideError("Unknown question.")
+            # Only what this change adds: one saved beside the other kind before can be edited.
+            had = {_as_saved(w) for w in [before.question, *(before.wordings or "").splitlines()]}
+            _refuse_taken(
+                now,
+                ["" if _as_saved(w) in had else w for w in asked],
+                guidance=key.startswith(GUIDANCE_PREFIX),
+            )
             added = False
         entry = GuideEntry.objects.create(
             key=key,
@@ -832,6 +843,12 @@ def import_answers(raw: bytes, *, actor, request=None) -> dict:
                     actor=actor,
                     request=request,
                 )
+            except (
+                AlreadyAnswered,
+                WordingTaken,
+            ):  # the guide holds it as guidance: kept as it is now
+                done["kept"] += 1
+                continue
             except GuideError as exc:
                 name = question.strip()[:60] or "(no question)"
                 raise GuideError(f'Answer "{name}": {exc} Nothing was imported.') from None
@@ -864,6 +881,9 @@ def import_answers(raw: bytes, *, actor, request=None) -> dict:
                     request=request,
                     guidance=True,
                 )
+            except (AlreadyAnswered, WordingTaken):  # the guide holds it as an exact answer
+                done["kept"] += 1
+                continue
             except GuideError as exc:
                 name = question.strip()[:60] or "(no question)"
                 raise GuideError(f'Guidance "{name}": {exc} Nothing was imported.') from None
@@ -1129,13 +1149,9 @@ def answered_words(text: str) -> str:
     board's exact answer has it, or its guidance for Acorn, which is taken down or changed
     first (catch-up #545), so that Acorn never has both."""
     now, asked = current(), _as_saved(text)
-    if asked in _board_questions(now, QA_PREFIX):
-        return "That question already has an answer in the Community guide."
-    if asked in _board_questions(now, GUIDANCE_PREFIX):
-        return (
-            "The board already gave guidance for Acorn on that question. Change it in the "
-            "Community guide, or take it down there first and then add the exact answer."
-        )
+    for prefix in (QA_PREFIX, GUIDANCE_PREFIX):
+        if asked in _board_questions(now, prefix):
+            return _taken_words(text, prefix, guidance=False)
     return ""
 
 
@@ -1148,6 +1164,37 @@ def answer_to(text: str, *, guidance: bool = False):
         if live and want in map(_as_saved, [e.question, *(e.wordings or "").splitlines()]):
             return e
     return None
+
+
+def _taken_words(text: str, prefix: str, *, guidance: bool, wording: bool = False) -> str:
+    """The refusal, by which kind (``prefix``) has the question; ``guidance``: what is added."""
+    which = f'"{text.strip()[:80]}"' if wording else "that question"
+    if prefix == GUIDANCE_PREFIX:
+        then = "" if guidance else ", or take it down there first and then add the exact answer"
+        return (
+            f"The board already gave guidance for Acorn on {which}. Change it in the "
+            f"Community guide{then}."
+        )
+    if guidance:
+        return (
+            f"The Community guide already has an exact answer to {which}. Change it there, or "
+            "take it down first and then give the guidance."
+        )
+    return f"{which[:1].upper()}{which[1:]} already has an answer in the Community guide."
+
+
+def _refuse_taken(now: dict, texts: list[str], *, guidance: bool, same_kind: bool = False) -> None:
+    """Refuse a question or other wording the other kind already has: an exact answer beside
+    guidance for Acorn, or the other way round (#553); ``same_kind``: or its own kind.
+    ``texts``: the question first ("" when it isn't new)."""
+    other = QA_PREFIX if guidance else GUIDANCE_PREFIX
+    prefixes = (QA_PREFIX, GUIDANCE_PREFIX) if same_kind else (other,)
+    for prefix in prefixes:
+        taken = _board_questions(now, prefix)
+        for n, text in enumerate(texts):
+            if text.strip() and _as_saved(text) in taken:
+                error = WordingTaken if n else AlreadyAnswered
+                raise error(_taken_words(text, prefix, guidance=guidance, wording=bool(n)))
 
 
 def is_answered(text: str) -> bool:
@@ -1178,6 +1225,9 @@ def gaps(today=None, limit: int = 20, since=None) -> list[Gap]:
     now = current()
     answered_qs = _board_questions(now, QA_PREFIX)
     guided_qs = _board_questions(now, GUIDANCE_PREFIX)
+    live_guidance = {
+        e.pk for e in now.values() if e.key.startswith(GUIDANCE_PREFIX) and not e.removed
+    }
     groups: dict[str, dict] = {}
     for text, sources in rows:
         text = (text or "").strip()
@@ -1186,7 +1236,8 @@ def gaps(today=None, limit: int = 20, since=None) -> list[Gap]:
         if not text or saved in answered_qs:
             continue
         guided = guided_qs.get(saved)
-        if guided is not None and guided not in _marked(sources):
+        marked = _marked(sources)
+        if guided is not None and guided not in marked:
             continue
         # A question about the asker's own account ("When is my next payment") is the portal's
         # to answer from their records, never the guide's (owner 2026-12-21).
@@ -1205,7 +1256,8 @@ def gaps(today=None, limit: int = 20, since=None) -> list[Gap]:
         else:
             gk = "w:" + " ".join(sorted(words)[:3])
         g = groups.setdefault(gk, {"topic": topic, "texts": {}, "guided": set()})
-        if guided is not None:
+        # Also guidance for a similar wording that was in play and still stands (#553).
+        if guided is not None or marked & live_guidance:
             g["guided"].add(text)
         g["texts"][text] = g["texts"].get(text, 0) + 1
     out = []

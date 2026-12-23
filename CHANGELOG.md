@@ -11,6 +11,42 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.179.1 — 2026-12-24
+
+A step that one board member may finish alone now always asks for a sign-in check. Scanned documents are read in a small container of their own, away from the portal's keys. Former owners' statements, mailed statements, the weather page and the help assistant's answers get corrections.
+
+### Added
+
+- The board and the sysadmin are told how many files the Cloudflare R2 bucket holds that the portal does not know, after files are moved there.
+
+### Changed
+
+- The only board member gets the approve button on their own charge-back, claim, write-off, payment plan, capital contribution or account change, and pressing it asks for the sign-in check. With a second board member, nobody decides their own.
+- A step that is already decided says so before any sign-in check.
+- The weather page says the chance of rain or snow in the next hour when it is under half, and names the kind that keeps coming.
+- An exact answer and guidance for the help assistant can't share a question or a wording. Saving the second is refused and names the first.
+
+### Fixed
+
+- A former owner whose emailed statement failed gets it on paper, also when a letter to another former owner was made at the same moment.
+- The last page of a mailed statement always carries the last lines of the activity with the balance.
+- A certified statement no longer asks the reader to go paperless.
+- A home's page gives both days when part of a statement mailing went by hand.
+- A closed project shows no buttons on its change orders.
+- A reminder to mark a project complete that failed at one of two addresses is tried again at that address only, for three days.
+- A document deleted after a move to Cloudflare R2 that stopped halfway is deleted there too.
+- A failure of the backup email service clears once its delivery reports can be read again.
+
+### Security
+
+- Where the rules let one board member finish a step, the sign-in check is asked even when that rule's own check is off. Without it the step waits for approval.
+- Scanned documents are opened in a separate container without a network, keys or settings. The update starts it by itself. While it is away, readings wait and are tried again, and the rest of the portal is not affected.
+
+### Maintenance
+
+- An update stops with its own reason when the installation folder has a name the settings file can't hold.
+- The off-site lock check and the cash flow forecast read everything as of one moment.
+
 ## 0.179.0 — 2026-12-24
 
 The board and the manager get one place to add any document. The portal suggests what it is, opens the form that belongs to it filled in, and a person checks and saves it.
