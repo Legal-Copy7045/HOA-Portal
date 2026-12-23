@@ -31,6 +31,7 @@ import csv
 import datetime
 import io
 import logging
+import re
 from contextlib import contextmanager
 
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -38,9 +39,11 @@ from django.db import transaction
 from django.utils import timezone
 
 from audit.services import record_event
+from core.locks import lock
 from core.policy import SYSTEM, can, require
 from core.text import single_line
 from documents.models import AddedDocument, ScanResult
+from documents.pdf_cut import first_pages
 from documents.services import DocumentError, scan_allows_download
 from documents.validation import UploadRejected, check_upload, safe_filename
 
@@ -49,6 +52,7 @@ log = logging.getLogger(__name__)
 PERMISSION = "document.add"
 READ_RUN = "documents.added_read"
 KEEP_DAYS = 7
+HAND_OVER_MINUTES = 10  # a hand-over older than this was interrupted
 MAX_OPEN = 20  # unfinished uploads one person may have
 READ_PAGES = 15  # pages of a long PDF that are read
 CONFIDENT = 70  # a kind or value the model is less sure of is not used
@@ -102,10 +106,7 @@ def upload(uploaded, *, actor, by_hand: bool = False, request=None) -> AddedDocu
         kind = check_upload(uploaded, allowed=set(ALLOWED))
     except UploadRejected as exc:
         raise AddError(str(exc)) from exc
-    if open_uploads(actor).count() >= MAX_OPEN:
-        raise AddError(
-            f"You have {MAX_OPEN} documents waiting already. File or remove some of them first."
-        )
+    _room(actor)
     result = scan(uploaded)[0]
     if result == ScanResult.INFECTED:
         record_event(
@@ -125,6 +126,8 @@ def upload(uploaded, *, actor, by_hand: bool = False, request=None) -> AddedDocu
     added.file.save("upload", uploaded, save=False)
     try:
         with transaction.atomic():
+            lock(actor)  # uploads sent together are counted one after the other
+            _room(actor)
             added.save()
             record_event(
                 "document.added",
@@ -139,6 +142,13 @@ def upload(uploaded, *, actor, by_hand: bool = False, request=None) -> AddedDocu
     begin(added, actor=actor)
     added.refresh_from_db()
     return added
+
+
+def _room(actor) -> None:
+    if open_uploads(actor).count() >= MAX_OPEN:
+        raise AddError(
+            f"You have {MAX_OPEN} documents waiting already. File or remove some of them first."
+        )
 
 
 def begin(added: AddedDocument, *, actor) -> None:
@@ -213,7 +223,9 @@ def rescan(added: AddedDocument, *, actor) -> AddedDocument:
     if not _clean(added):
         with added.file.open("rb") as handle:
             result = scan(handle)[0]
-        AddedDocument.objects.filter(pk=added.pk).update(scan_result=result)
+        # The note, if any, said the scan had not passed.
+        note = {"note": ""} if result == ScanResult.CLEAN else {}
+        AddedDocument.objects.filter(pk=added.pk).update(scan_result=result, **note)
         added.scan_result = result
         if result == ScanResult.INFECTED:
             finish_removed(added, actor=actor, reason="malware")
@@ -235,11 +247,11 @@ def _statement_table(added) -> bool:
     from ledger.bankfeeds import csvfile, imports
     from ledger.bankfeeds.base import BankFeedError
 
-    data = _bytes(added)
-    if len(data) > imports.MAX_BYTES[added.ext]:
+    if added.size > imports.MAX_BYTES[added.ext]:
         return False
+    data = _bytes(added)
     try:
-        rows = imports.xlsx_rows(data) if added.ext == "xlsx" else _csv_head(data)
+        rows = imports.xlsx_rows(data, head=True) if added.ext == "xlsx" else _csv_head(data)
     except (BankFeedError, ValueError, csv.Error):
         return False
     if not rows:
@@ -276,11 +288,12 @@ def read(added_id: int, *, actor, reader=None) -> str:
         return NOT_READ["scan"]
     try:
         sent = _to_send(added)
-    except OSError:
-        sent = None
-    if sent is None:
-        _choose(added, note=NOT_READ["empty"])
-        return NOT_READ["empty"]
+    except Exception as exc:  # the file store is away, or an odd file
+        log.warning("added document not opened", extra={"exc_type": type(exc).__name__})
+        sent = "failed"
+    if isinstance(sent, str):
+        _choose(added, note=NOT_READ[sent])
+        return NOT_READ[sent]
     try:
         raw = (reader or ai.sort_document)(**sent)
     except ai.AIError as exc:
@@ -301,36 +314,20 @@ def read(added_id: int, *, actor, reader=None) -> str:
     return "Read. Check what the portal suggests."
 
 
-def _to_send(added) -> dict | None:
+def _to_send(added) -> dict | str:
+    """What Gemini is given, or why nothing is (a key of ``NOT_READ``)."""
     data = _bytes(added)
     if added.ext in ("docx", "txt"):
         from community.docread import extract_pages
 
         text = "\n".join(extract_pages(data, added.content_type) or []).strip()
-        return {"text": text} if text else None
+        return {"text": text} if text else "empty"
     if added.ext == "pdf":
-        data = first_pages(data)
+        # Never more than the page said: a file that can't be cut isn't sent.
+        data = first_pages(data, READ_PAGES)
+        if data is None:
+            return "failed"
     return {"data": data, "content_type": added.content_type}
-
-
-def first_pages(data: bytes, pages: int = READ_PAGES) -> bytes:
-    """The first pages of a long PDF, so no more of it leaves the portal than
-    it takes to tell what it is; a short or unreadable one as it is."""
-    from pypdf import PdfReader, PdfWriter
-
-    try:
-        reader = PdfReader(io.BytesIO(data))
-        if len(reader.pages) <= pages:
-            return data
-        writer = PdfWriter()
-        for page in reader.pages[:pages]:
-            writer.add_page(page)
-        out = io.BytesIO()
-        writer.write(out)
-        return out.getvalue()
-    except Exception as exc:  # hostile or broken file: the reading service decides
-        log.info("added document not shortened", extra={"exc_type": type(exc).__name__})
-        return data
 
 
 def clean(raw) -> tuple[str, dict]:
@@ -358,7 +355,8 @@ def clean(raw) -> tuple[str, dict]:
         # Long numbers (an account, a card, a tax number) are never kept.
         said = value(name)
         if name == "reference":  # a masked one is no use; one with few digits is no account
-            text = said if sum(c.isdigit() for c in said) <= 8 else ""
+            digits = sum(c.isdigit() for c in said)
+            text = said if digits <= 8 and not re.search(r"\d{6}", said) else ""
         else:
             text = redact_numbers(said, limit) if said else ""
         if text:
@@ -392,12 +390,35 @@ def _sure(value) -> int:
 # --- Whose it is --------------------------------------------------------------------------
 
 
+def settle(added) -> AddedDocument:
+    """A reading that ended without an answer (the worker stopped, the store
+    was away) leaves the choice to the person."""
+    from core import background
+
+    if added.state == AddedDocument.State.READING:
+        run = background.latest(READ_RUN, run_key(added))
+        if run is None or run.state in ("failed", "done"):
+            _choose(added, note=NOT_READ["failed"])
+            added.refresh_from_db()
+    return added
+
+
+def _give_back_cut_off(rows, now=None) -> None:
+    """A hand-over cut off by a restart while its reader worked: the person
+    can finish that upload again."""
+    late = (now or timezone.now()) - datetime.timedelta(minutes=HAND_OVER_MINUTES)
+    rows.filter(state=AddedDocument.State.HANDING, handed_at__lt=late).update(
+        state=AddedDocument.State.CHOOSE
+    )
+
+
 def expires_at(added) -> datetime.datetime:
     return added.created_at + datetime.timedelta(days=KEEP_DAYS)
 
 
 def open_uploads(user):
     """The person's own unfinished uploads."""
+    _give_back_cut_off(AddedDocument.objects.filter(created_by=user))
     return AddedDocument.objects.filter(
         created_by=user,
         state__in=AddedDocument.OPEN,
@@ -463,7 +484,7 @@ def as_upload(added) -> SimpleUploadedFile:
         )
     try:
         data = _bytes(added)
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         raise AddError("The file could not be opened. Upload it again.") from exc
     return SimpleUploadedFile(added.original_filename, data, content_type=added.content_type)
 
@@ -497,11 +518,15 @@ def hand_over(added: AddedDocument, start, *, actor, request=None):
         if locked is None or for_user(added.pk, actor) is None:
             raise AddError("This document was already filed or removed.")
         file = as_upload(locked)
-        AddedDocument.objects.filter(pk=added.pk).update(state=AddedDocument.State.FILED)
+        AddedDocument.objects.filter(pk=added.pk).update(
+            state=AddedDocument.State.HANDING, handed_at=timezone.now()
+        )
     try:
         record = start(file)
     except Exception:
-        AddedDocument.objects.filter(pk=added.pk).update(state=AddedDocument.State.CHOOSE)
+        AddedDocument.objects.filter(pk=added.pk, state=AddedDocument.State.HANDING).update(
+            state=AddedDocument.State.CHOOSE
+        )
         raise
     with transaction.atomic():
         _filed(locked, record, actor=actor, request=request)
@@ -541,10 +566,7 @@ def _finish(added, state, **fields) -> None:
 
 def _drop_file(pk: int) -> bool:
     added = (
-        AddedDocument.objects.filter(pk=pk)
-        .exclude(state__in=AddedDocument.OPEN)
-        .exclude(file="")
-        .first()
+        AddedDocument.objects.filter(pk=pk, state__in=AddedDocument.ENDED).exclude(file="").first()
     )
     if added is None:
         return False
@@ -588,9 +610,10 @@ def purge(now=None) -> int:
     now = now or timezone.now()
     cutoff = now - datetime.timedelta(days=KEEP_DAYS)
     ended = 0
+    _give_back_cut_off(AddedDocument.objects, now)
     for added in AddedDocument.objects.filter(state__in=AddedDocument.OPEN, created_at__lte=cutoff):
         ended += finish_removed(added, actor=SYSTEM, reason="not_finished")
-    left = AddedDocument.objects.exclude(state__in=AddedDocument.OPEN).exclude(file="")
+    left = AddedDocument.objects.filter(state__in=AddedDocument.ENDED).exclude(file="")
     for pk in list(left.values_list("pk", flat=True)):
         _drop_file(pk)
     return ended

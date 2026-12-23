@@ -12,6 +12,7 @@ import datetime
 import re
 from dataclasses import dataclass
 
+from django.http import Http404
 from django.urls import reverse
 from django.utils.dateparse import parse_date as _iso
 
@@ -24,9 +25,11 @@ from documents.add_document import (
     TABLES,
     AddError,
     _own,
+    for_user,
     hand_over,
 )
 from documents.models import AddedDocument, Category, Visibility
+from documents.services import scan_allows_download
 
 LIBRARY = ALLOWED - BANK_FILES
 FROM_FILE = "From your file: check this."
@@ -61,8 +64,8 @@ PLACES = (
     Place(
         "contract",
         "A contract with a vendor",
-        "Opens Enter a contract, filled in, with its renewal date and notice period. Another "
-        "board member approves it as usual.",
+        "Opens Enter a contract, filled in, and keeps the signed file. With Renewals on, its "
+        "renewal date and notice period too. Another board member approves it as usual.",
         "Fill in the contract",
         "contracts",
         ("contract.manage", "renewals.record"),
@@ -208,16 +211,29 @@ def _name_key(name: str) -> str:
     return " ".join(re.sub(r"[^\w\s]", "", (name or "").casefold()).split())
 
 
-def match_vendor(name: str):
-    """The one vendor on file with this name ("Acme, Inc." is "Acme"; its
-    legal or trade name counts too), or None. Never a close guess."""
+def vendors_named(name: str) -> list:
+    """Every vendor on file with this name ("Acme, Inc." is "Acme"), active
+    or not; a legal or trade name counts too. Never a close guess."""
     from operations import bills
     from operations.models import Vendor
+    from operations.onboarding_models import VendorProfile
 
-    vendor, same = bills.match_vendor(name)
-    if vendor is not None and same:
-        return vendor
-    found = [v for v in Vendor.objects.all() if bills.same_name(name, v.name)]
+    if not name:
+        return []
+    also: dict[int, list[str]] = {
+        vendor_id: names
+        for vendor_id, *names in VendorProfile.objects.values_list("vendor_id", "legal_name", "dba")
+    }
+    return [
+        v
+        for v in Vendor.objects.all()
+        if any(bills.same_name(name, n) for n in (v.name, *also.get(v.pk, ())) if n)
+    ]
+
+
+def match_vendor(name: str):
+    """The one vendor on file with this name, or None."""
+    found = vendors_named(name)
     return found[0] if len(found) == 1 else None
 
 
@@ -313,6 +329,8 @@ def open_place(added, choice: str = "", *, actor, request=None) -> str:
     place = current(added, actor, request)
     if place is None:
         raise AddError("Choose what it is first.")
+    if not scan_allows_download(added.scan_result):
+        raise AddError("The file has not passed its malware scan yet. Try the scan again first.")
     if place.asks:
         rows, _match = options(place, added)
         if choice not in {value for value, _words in rows if value}:
@@ -477,21 +495,40 @@ def fill(form, added, name: str) -> None:
         if field not in form.fields:
             continue
         form.initial[field] = value
-        if added.details:
-            form.fields[field].help_text = FROM_FILE
+        read = field != "visibility" and (field != "category" or value != Category.OTHER)
+        if added.details and read:
+            form.fields[field].help_text = f"{FROM_FILE} {form.fields[field].help_text}".strip()
             form.fields[field].widget.attrs["data-from-file"] = "1"
 
 
 def vendor_note(added) -> dict | None:
     """The company on the file when the form can't pick it: not a vendor
-    yet, or a vendor who is not active."""
+    yet, several with that name, or a vendor who is not active."""
     company = added.details.get("company", "")
     if not company:
         return None
-    vendor = match_vendor(company)
-    if vendor is None:
-        return {"company": company, "known": None}
-    return None if vendor.active else {"company": company, "known": vendor}
+    found = vendors_named(company)
+    if len(found) == 1 and found[0].active:
+        return None
+    return {
+        "company": company,
+        "known": found[0] if len(found) == 1 else None,
+        "several": len(found) > 1,
+    }
+
+
+def naming_vendor(request):
+    """The upload whose company is being added on the Vendors page
+    (``?added=``): one going to a form that asks for a vendor, whether the
+    person picked that place or the page suggested it. Else a 404."""
+    raw = request.POST.get("added") or request.GET.get("added") or ""
+    if not raw:
+        return None
+    added = for_user(raw, request.user)
+    place = current(added, request.user, request) if added is not None else None
+    if place is None or place.key not in ("contract", "quote", "certificate"):
+        raise Http404
+    return added
 
 
 def facts(added) -> list[tuple[str, str]]:

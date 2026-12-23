@@ -1057,7 +1057,8 @@ def submit_request_for_person(
     """The board or the manager makes an owner request from an email to the
     association (Inbox, "Make it a new item", 0.70.0): in the name of the
     person who wrote, for a home they may raise requests for, exactly as if
-    they had asked on the portal. Only from the Inbox's Save button."""
+    they had asked on the portal. Only from the Inbox's Save button and Add a
+    document's letter form, which marks it as filed from a paper letter."""
     from community.models import Person
 
     require(actor, "request.manage")

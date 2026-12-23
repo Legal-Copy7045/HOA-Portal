@@ -27,10 +27,12 @@ class AddedDocument(models.Model):
     class State(models.TextChoices):
         READING = "reading", "Being read"
         CHOOSE = "choose", "Waiting for you"
+        HANDING = "handing", "Opening its form"  # its own reader has it now
         FILED = "filed", "Filed"
         REMOVED = "removed", "Removed"
 
     OPEN = (State.READING, State.CHOOSE)
+    ENDED = (State.FILED, State.REMOVED)
 
     state = models.CharField(max_length=8, choices=State.choices, default=State.CHOOSE)
     file = models.FileField(upload_to=_added_key, max_length=200, blank=True)
@@ -56,6 +58,7 @@ class AddedDocument(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
     created_at = models.DateTimeField(default=timezone.now)
+    handed_at = models.DateTimeField(null=True, blank=True)
     finished_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:

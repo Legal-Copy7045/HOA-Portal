@@ -1,0 +1,260 @@
+{
+ "branch": "claude/project-thread-d8fnou",
+ "reviewed_commit": "94081706f598965637bd2062d048da271a4da3c5",
+ "reviewed_at": "2026-12-23 00:16 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "\"Add this vendor\" on a suggested insurance certificate is a 404, so the step cannot be finished",
+   "file": "documents/add_document.py",
+   "line": 436,
+   "outcome": "fixed",
+   "note": "naming_vendor accepts a suggested place too; test_a_suggested_certificate_lets_the_vendor_be_added"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A damaged Excel file gives a server error after the upload was already kept",
+   "file": "documents/add_document.py",
+   "line": 243,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A refused CSV or Excel statement is given back but a copy stays in an unfinished import",
+   "file": "documents/add_document.py",
+   "line": 504,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "A long PDF that pypdf cannot read is sent whole, although the page promises only 15 pages",
+   "file": "documents/add_document.py",
+   "line": 333,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "Two vendors with the same name are reported as \"isn't one of your vendors yet\"",
+   "file": "documents/add_places.py",
+   "line": 492,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "An upload is marked filed before its reader finishes, so an interrupted read loses it",
+   "file": "documents/add_document.py",
+   "line": 500,
+   "outcome": "fixed",
+   "note": "New state Opening its form; an interrupted hand-over comes back after 10 minutes"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "Adding the vendor from a document leads by default to a vendor the form can't choose",
+   "file": "operations/finance_views.py",
+   "line": 249,
+   "outcome": "fixed",
+   "note": "The message says two board members approve the vendor first and until when the document waits"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A damaged Excel file gives a server error after the upload was kept",
+   "file": "documents/add_document.py",
+   "line": 242,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "An unexpected reading failure leaves the upload 'Being read' with no way to retry",
+   "file": "documents/add_document.py",
+   "line": 285,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A refused CSV or Excel statement is given back but its import stays",
+   "file": "documents/add_places.py",
+   "line": 377,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Vendor matching picks one of two matches, and calls a known inactive vendor unknown",
+   "file": "documents/add_places.py",
+   "line": 211,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Who can see it is marked 'From your file', and the folder rule's help is lost",
+   "file": "documents/add_places.py",
+   "line": 481,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "After a late clean scan the page still says the file was not scanned",
+   "file": "documents/add_document.py",
+   "line": 221,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "Forms open for a file that has not passed its scan, with a link that is a 404",
+   "file": "templates/documents/add/_from_file.html",
+   "line": 3,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The contract place asks for and saves renewal terms with Renewals switched off",
+   "file": "operations/finance_views.py",
+   "line": 815,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "A mailed letter becomes the owner's request with only an editable note that staff made it",
+   "file": "documents/add_views.py",
+   "line": 241,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "The limit of 20 waiting uploads can be passed by uploads at the same time",
+   "file": "documents/add_document.py",
+   "line": 105,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "A PDF that can't be shortened is sent whole, against the 15-page promise",
+   "file": "documents/add_document.py",
+   "line": 323,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "info",
+   "title": "The new manual check took the 'last' line of the one before it",
+   "file": "regression/manual.yaml",
+   "line": 2588,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "high",
+   "title": "A 5 KB Excel file with a huge row number hangs a web thread",
+   "file": "ledger/bankfeeds/imports.py",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "Rows are read up to Excel's own limit, the first 100 for recognition; a damaged file is refused; tests with a huge row number"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "medium",
+   "title": "Links bring later pages along, and a PDF that can't be cut is sent whole",
+   "file": "documents/add_document.py",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "documents/pdf_cut.py keeps only what draws each page, in a limited process; a file that can't be cut isn't sent"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "medium",
+   "title": "A letter's request has no lasting mark that staff filed it",
+   "file": "documents/add_views.py",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "A fixed line is always put in front, and a required checkbox asks who wrote and which home"
+  },
+  {
+   "id": "SEC-004",
+   "severity": "low",
+   "title": "Untrusted PDFs are parsed in the worker with no limit",
+   "file": "documents/add_document.py",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "PDFs are cut in a limited process; the Word half is in issue #513"
+  },
+  {
+   "id": "SEC-005",
+   "severity": "low",
+   "title": "Up to 8 digits of an account number are kept as a reference",
+   "file": "documents/add_document.py",
+   "line": 1,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-006",
+   "severity": "low",
+   "title": "An interrupted hand-over loses the upload",
+   "file": "documents/add_document.py",
+   "line": 1,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-007",
+   "severity": "low",
+   "title": "A file can stay in the store when a form's save rolls back",
+   "file": "documents/add_document.py",
+   "line": 1,
+   "outcome": "catch-up",
+   "note": "Needs an unexpected error after the file was stored",
+   "issue": "#513"
+  },
+  {
+   "id": "SEC-008",
+   "severity": "low",
+   "title": "An unexpected spreadsheet error gives a 500",
+   "file": "ledger/bankfeeds/imports.py",
+   "line": 1,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-009",
+   "severity": "info",
+   "title": "The by-hand warning can be missed if the AI key is added later",
+   "file": "operations/bills.py",
+   "line": 1,
+   "outcome": "catch-up",
+   "note": "Only when a key is added later, and a person presses the button",
+   "issue": "#513"
+  },
+  {
+   "id": "SEC-010",
+   "severity": "info",
+   "title": "The 20-upload cap can be passed by parallel uploads",
+   "file": "documents/add_document.py",
+   "line": 1,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-011",
+   "severity": "info",
+   "title": "Deleted does not cover backups",
+   "file": "docs/decisions.md",
+   "line": 1,
+   "outcome": "fixed"
+  }
+ ]
+}

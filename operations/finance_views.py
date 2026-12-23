@@ -224,7 +224,7 @@ def _offers_onboarding(request) -> bool:
 def vendors(request):
     _view_finance(request)
     # D-ADD-DOC: a vendor the added document names, before its own form.
-    added = add_document.from_request(request, "contract", "quote", "certificate")
+    added = add_places.naming_vendor(request)
     form = AddVendorForm(
         request.POST or None,
         offer_onboarding=_offers_onboarding(request),
@@ -246,7 +246,16 @@ def vendors(request):
             else:
                 vendor = services.save_vendor(actor=request.user, request=request, **data)
             if added is not None:
-                messages.success(request, "Vendor added. Now finish the document.")
+                if vendor.active:
+                    messages.success(request, "Vendor added. Now finish the document.")
+                else:
+                    until = add_document.expires_at(added)
+                    messages.warning(
+                        request,
+                        "Vendor added, but forms can't choose it until two board members approve "
+                        f"it. The document waits here until {until:%B} {until.day}; after that, "
+                        "add it again.",
+                    )
                 return redirect("added_document", pk=added.pk)
             return redirect("vendor_detail", pk=vendor.pk)
         except (vo.OnboardingError, services.OperationsError) as exc:
@@ -788,7 +797,10 @@ def invoice_file(request, pk, file_id):
 
 @login_required
 def contracts(request):
+    from core import features
     from documents import renewals
+    from documents import services as documents
+    from documents.models import Category, Visibility
     from documents.renewal_views import TermsForm
     from documents.services import DocumentError
 
@@ -797,10 +809,17 @@ def contracts(request):
     form = ContractForm(request.POST or None)
     # D-ADD-DOC: with the signed contract at hand, its renewal terms and the
     # file are saved in the same step (Renewals keeps both).
-    terms = TermsForm(request.POST or None, request.FILES or None) if added is not None else None
+    # With Renewals off, the signed file goes to the library, board only.
+    renewals_on = features.url_name_enabled("renewal_contract", request)
+    terms = (
+        TermsForm(request.POST or None, request.FILES or None)
+        if added is not None and renewals_on
+        else None
+    )
     if added is not None:
         add_places.fill(form, added, "contract")
-        add_places.fill(terms, added, "contract")
+        if terms is not None:
+            add_places.fill(terms, added, "contract")
     if request.method == "POST":
         policy.require(request.user, "contract.manage")
         if form.is_valid() and (terms is None or terms.is_valid()):
@@ -814,6 +833,16 @@ def contracts(request):
                         data["file"] = data["file"] or step.file
                         renewals.save_contract_terms(
                             contract, actor=request.user, request=request, **data
+                        )
+                    elif added is not None:
+                        documents.create_document(
+                            title=f"Contract: {contract.vendor.name}, {contract.title}"[:200],
+                            category=Category.CONTRACTS,
+                            visibility=Visibility.BOARD,
+                            dated_on=contract.starts_on,
+                            file=step.file,
+                            actor=request.user,
+                            request=request,
                         )
                     step.done(contract)
             except (services.OperationsError, renewals.RenewalError, DocumentError) as exc:

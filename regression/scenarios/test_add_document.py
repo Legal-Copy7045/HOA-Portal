@@ -6,7 +6,7 @@ import pytest
 from django.urls import reverse
 
 from documents.models import AddedDocument, Document, ScanResult, Visibility
-from documents.tests.helpers import pdf
+from documents.tests.helpers import pdf, real_pdf
 from regression.scenarios import matrix
 from regression.scenarios import personas as P
 
@@ -33,7 +33,7 @@ def test_an_upload_is_suggested_a_place_and_filed_by_the_form(world, as_, effect
 
     user = world.user(who)
     client = as_(who)
-    r = client.post(reverse("add_document"), {"file": pdf("march.pdf"), "how": "hand"})
+    r = client.post(reverse("add_document"), {"file": real_pdf("march.pdf"), "how": "hand"})
     added = AddedDocument.objects.get(created_by=user)
     page = reverse("added_document", args=[added.pk])
     assert r.url == page

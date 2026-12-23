@@ -27,7 +27,7 @@ from documents.models import (
     VendorCertificate,
     Visibility,
 )
-from documents.tests.helpers import docx, pdf
+from documents.tests.helpers import docx, pdf, real_pdf
 from operations.models import BoardTask, Contract, ExpenseCategory, OwnerRequest, Vendor, WorkOrder
 
 pytestmark = pytest.mark.django_db
@@ -78,7 +78,7 @@ def key(monkeypatch):
 
 def put(actor, *, answer=None, place="", file=None, **kw):
     """An upload, read with ``answer`` (none: filed by hand)."""
-    added = adding.upload(file or pdf("paper.pdf"), actor=actor, by_hand=answer is None, **kw)
+    added = adding.upload(file or real_pdf(), actor=actor, by_hand=answer is None, **kw)
     if answer is not None:
         AddedDocument.objects.filter(pk=added.pk).update(state="reading", by_hand=False, note="")
         adding.read(added.pk, actor=actor, reader=lambda **sent: answer)
@@ -259,9 +259,9 @@ def test_only_the_first_pages_are_sent():
         writer.add_blank_page(72, 72)
     out = io.BytesIO()
     writer.write(out)
-    sent = adding.first_pages(out.getvalue())
+    sent = adding.first_pages(out.getvalue(), adding.READ_PAGES)
     assert len(PdfReader(io.BytesIO(sent)).pages) == adding.READ_PAGES
-    assert adding.first_pages(b"broken") == b"broken"
+    assert adding.first_pages(b"broken", adding.READ_PAGES) is None
 
 
 def test_the_request_treats_the_file_as_material(monkeypatch):
@@ -674,14 +674,17 @@ def test_letter_becomes_that_homes_request(client, board):
         "person": owner.person.pk,
         "request_type": "general",
         "subject": "Drainage",
-        "description": "The letter is attached.",
+        "description": "Water stands behind the house.",
+        "checked": "on",
     }
+    assert "checked" in client.post(url, {**data, "checked": ""}).context["form"].errors
     # Someone who has nothing to do with that home cannot be its writer.
     wrong = client.post(url, {**data, "person": neighbor.person.pk})
     assert wrong.status_code == 200 and not OwnerRequest.objects.unscoped("test").exists()
     r = client.post(url, data)
     item = OwnerRequest.objects.unscoped("test").get()
     assert r.url == reverse("request_detail", args=[item.pk])
+    assert item.description.startswith("(Filed by the board or manager from a paper letter")
     file = Attachment.objects.get(owner_type="operations.ownerrequest")
     client.force_login(neighbor)
     assert client.get(r.url).status_code == 404
@@ -829,3 +832,218 @@ def test_the_button_is_on_documents_and_the_dashboard(client, board):
     client.force_login(owner)
     assert link not in client.get(reverse("documents")).content.decode()
     assert "Add a document" not in {a["label"] for a in quick_actions(owner)}
+
+
+# --- What the reviews found (2026-12-22) --------------------------------------------------
+
+
+def workbook(*rows, sheet=None):
+    """An Excel file of these rows; ``sheet``: its sheet's XML replaced."""
+    import zipfile
+
+    from openpyxl import Workbook
+
+    book = Workbook()
+    for row in rows or (("Name", "Color"),):
+        book.active.append(row)
+    out = io.BytesIO()
+    book.save(out)
+    if sheet is not None:
+        source, out = zipfile.ZipFile(io.BytesIO(out.getvalue())), io.BytesIO()
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+            for name in source.namelist():
+                z.writestr(name, sheet if name.endswith("sheet1.xml") else source.read(name))
+    return SimpleUploadedFile("list.xlsx", out.getvalue())
+
+
+FAR_ROW = (
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+    '<row r="1000000000000"><c r="A1000000000000" t="n"><v>1</v></c></row>'
+    "</sheetData></worksheet>"
+)
+
+
+@pytest.mark.parametrize("sheet", [FAR_ROW, FAR_ROW[:150], "<worksheet"])
+def test_a_hostile_or_damaged_workbook_is_just_not_a_statement(board, key, sheet):
+    import time
+
+    started = time.monotonic()
+    added = adding.upload(workbook(sheet=sheet), actor=board)
+    assert added.state == "choose" and added.suggested == ""
+    assert time.monotonic() - started < 5
+
+
+def test_a_made_up_row_number_never_keeps_the_import_busy():
+    import time
+
+    from ledger.bankfeeds import imports
+    from ledger.bankfeeds.base import BankFeedError
+
+    started = time.monotonic()
+    with pytest.raises(BankFeedError):
+        imports.xlsx_rows(workbook(sheet=FAR_ROW).read())
+    assert time.monotonic() - started < 20
+
+
+def test_an_excel_statement_is_recognized(board, key):
+    file = workbook((None, None), ("Date", "Description", "Amount"), ("2027-05-01", "Fee", -1))
+    assert adding.upload(file, actor=board).suggested == "bank_statement"
+
+
+def test_links_never_bring_later_pages_along():
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.annotations import Link
+    from pypdf.generic import DecodedStreamObject, NameObject
+
+    writer = PdfWriter()
+    for n in range(20):
+        page = writer.add_blank_page(200, 200)
+        stream = DecodedStreamObject()
+        stream.set_data(f"% page-mark-{n}-end".encode())
+        page[NameObject("/Contents")] = writer._add_object(stream)
+    writer.add_annotation(0, Link(rect=(0, 0, 50, 50), target_page_index=19))
+    out = io.BytesIO()
+    writer.write(out)
+    sent = adding.first_pages(out.getvalue(), 15)
+    assert len(PdfReader(io.BytesIO(sent)).pages) == 15
+    assert b"page-mark-14-end" in sent and b"page-mark-19-end" not in sent
+
+
+def test_a_pdf_that_cannot_be_cut_is_not_sent(board, monkeypatch):
+    from pypdf import PdfWriter
+
+    writer = PdfWriter()
+    for _ in range(20):
+        writer.add_blank_page(72, 72)
+    writer.encrypt("secret")
+    out = io.BytesIO()
+    writer.write(out)
+    added = adding.upload(pdf("locked.pdf", out.getvalue()), actor=board, by_hand=True)
+    AddedDocument.objects.filter(pk=added.pk).update(state="reading")
+    adding.read(added.pk, actor=board, reader=lambda **k: pytest.fail("sent"))
+    added.refresh_from_db()
+    assert added.state == "choose" and added.note == adding.NOT_READ["failed"]
+
+
+def test_a_suggested_certificate_lets_the_vendor_be_added(client, board):
+    cert = {"kind": "insurance_certificate", "confidence": 95, "company": said("Hillcrest Roofs")}
+    added = put(board, answer=cert)
+    client.force_login(board)
+    page = client.get(reverse("added_document", args=[added.pk])).content.decode()
+    link = f"{reverse('vendors')}?added={added.pk}"
+    assert link in page and added.place == ""
+    assert client.get(link).context["form"].initial["name"] == "Hillcrest Roofs"
+    r = client.post(reverse("vendors"), {"added": added.pk, "name": "Hillcrest Roofs"}, follow=True)
+    assert Vendor.objects.get().name == "Hillcrest Roofs"
+    assert "Vendor added" in r.content.decode()
+    # Not from a place that names no vendor.
+    places.choose(added, "library", actor=board)
+    assert client.get(link).status_code == 404
+
+
+def test_two_vendors_with_one_name_are_never_guessed(client, board):
+    for name in ("Green Valley Lawn Inc", "Green Valley Lawn LLC"):
+        Vendor.objects.create(name=name)
+    added = put(board, answer=CONTRACT, place="contract")
+    client.force_login(board)
+    r = client.get(reverse("contracts"), {"added": added.pk})
+    page = r.content.decode()
+    assert "vendor" not in r.context["form"].initial
+    assert "More than one of your vendors" in page and "Add this vendor" not in page
+
+
+def test_an_interrupted_hand_over_comes_back(board):
+    added = put(board, answer=CONTRACT)
+    now = timezone.now()
+    AddedDocument.objects.filter(pk=added.pk).update(state="handing", handed_at=now)
+    assert adding.for_user(added.pk, board) is None
+    adding.purge()  # the reader may be using the file right now
+    added.refresh_from_db()
+    assert added.state == "handing" and stored(added)
+    AddedDocument.objects.filter(pk=added.pk).update(handed_at=now - datetime.timedelta(hours=1))
+    assert adding.for_user(added.pk, board).state == "choose"
+
+
+def test_a_reading_that_never_ended_asks_the_person(client, board, key):
+    from core.models import BackgroundRun
+
+    added = adding.upload(pdf(), actor=board)
+    client.force_login(board)
+    url = reverse("added_document", args=[added.pk])
+    assert 'id="added-run"' in client.get(url).content.decode()
+    BackgroundRun.objects.filter(kind=adding.READ_RUN).update(state="failed")
+    page = client.get(url).content.decode()
+    assert adding.NOT_READ["failed"].split(",")[0] in page and 'id="added-run"' not in page
+
+
+def test_a_store_that_is_away_asks_the_person(board, monkeypatch):
+    added = put(board)
+    AddedDocument.objects.filter(pk=added.pk).update(state="reading")
+
+    def away(added):
+        raise RuntimeError("no connection")
+
+    monkeypatch.setattr(adding, "_bytes", away)
+    adding.read(added.pk, actor=board, reader=lambda **k: CONTRACT)
+    added.refresh_from_db()
+    assert added.state == "choose" and added.note
+
+
+def test_no_form_opens_before_the_scan_and_the_note_goes_after_it(client, board, key, monkeypatch):
+    monkeypatch.setattr("documents.scanning.scan", lambda f: (ScanResult.ERROR, "test"))
+    added = adding.upload(pdf(), actor=board)
+    client.force_login(board)
+    url = reverse("added_document", args=[added.pk])
+    assert client.post(url, {"action": "choose", "place": "library"}).url == url
+    monkeypatch.setattr("documents.scanning.scan", lambda f: (ScanResult.CLEAN, "test"))
+    client.post(url, {"action": "rescan"})
+    added.refresh_from_db()
+    assert added.note == "" and added.place == "library"
+
+
+def test_a_refused_statement_leaves_no_import_behind(board):
+    from ledger.bankfeeds import imports, services
+    from ledger.models import StatementImport
+
+    conn = services.add_file_account(display_name="Checking (test)", actor=board)
+    file = SimpleUploadedFile("may.csv", b"Date,Description,Amount\n")
+    added = put(board, file=file, place="statement")
+    with pytest.raises(adding.AddError):
+        places.open_place(added, str(conn.pk), actor=board)
+    added.refresh_from_db()
+    assert added.state == "choose"
+    assert not StatementImport.objects.exclude(status=imports.ImportStatus.DISCARDED).exists()
+
+
+def test_who_sees_it_is_never_marked_as_read_from_the_file(client, board):
+    added = put(board, answer={"kind": "other", "confidence": 90, "title": said("Map")})
+    places.choose(added, "library", actor=board)
+    client.force_login(board)
+    fields = client.get(reverse("documents"), {"added": added.pk}).context["form"].fields
+    assert "no folder" in fields["visibility"].help_text
+    assert places.FROM_FILE not in fields["visibility"].help_text
+    assert places.FROM_FILE not in fields["category"].help_text
+    assert places.FROM_FILE in fields["title"].help_text
+
+
+def test_with_renewals_off_the_contract_is_still_kept(client, board, lawn, monkeypatch):
+    from core import features
+
+    real = features.url_name_enabled
+    monkeypatch.setattr(
+        features,
+        "url_name_enabled",
+        lambda name, request=None: "renewal" not in name and real(name, request),
+    )
+    added = put(board, answer=CONTRACT, place="contract")
+    client.force_login(board)
+    assert client.get(reverse("contracts"), {"added": added.pk}).context["terms"] is None
+    client.post(reverse("contracts"), contract_data(added, lawn))
+    assert not ContractTerms.objects.exists() and Contract.objects.count() == 1
+    assert Document.objects.unscoped("test").get().visibility == Visibility.BOARD
+
+
+@pytest.mark.parametrize("text", ["12345678", "Acct 123456", "1234 5678 9"])
+def test_a_reference_that_could_be_an_account_is_dropped(text):
+    assert "reference" not in adding.clean({**CONTRACT, "reference": said(text)})[1]
+    assert adding.clean({**CONTRACT, "reference": said("GV-2027-018")})[1]["reference"]

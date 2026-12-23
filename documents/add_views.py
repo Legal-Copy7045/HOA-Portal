@@ -62,7 +62,7 @@ def add_document(request):
                     "place": places.current(a, request.user, request),
                     "until": adding.expires_at(a),
                 }
-                for a in adding.open_uploads(request.user)
+                for a in map(adding.settle, adding.open_uploads(request.user))
             ],
         },
     )
@@ -78,7 +78,7 @@ def _mine(request, pk) -> AddedDocument:
 @login_required
 def added_document(request, pk):
     """What it is and where it goes: agree, pick another place, or remove it."""
-    added = _mine(request, pk)
+    added = adding.settle(_mine(request, pk))
     if request.method == "POST":
         action = request.POST.get("action", "")
         try:
@@ -182,6 +182,10 @@ def added_file(request, pk):
     return response
 
 
+# Always kept in front of the details: these are not the owner's own words.
+FROM_LETTER = "(Filed by the board or manager from a paper letter, which is attached.)\n\n"
+
+
 class LetterForm(forms.Form):
     """A paper letter from an owner or resident, as a request in their name."""
 
@@ -191,9 +195,13 @@ class LetterForm(forms.Form):
     subject = forms.CharField(max_length=200)
     description = forms.CharField(
         label="Details",
-        max_length=10_000,
+        max_length=9_000,
         widget=forms.Textarea(attrs={"rows": 5}),
-        help_text="The person who wrote can read this.",
+        help_text="What the letter says, in short. The person who wrote can read this.",
+    )
+    checked = forms.BooleanField(
+        label="I checked who wrote the letter and which home it is about",
+        help_text="The request is made in their name and says it was filed from a paper letter.",
     )
 
     def __init__(self, *args, user, **kwargs):
@@ -238,7 +246,6 @@ def added_letter(request, pk):
             "person": person.pk if person else None,
             "request_type": "general",
             "subject": added.details.get("title", ""),
-            "description": "Received by mail and added by the board. The letter is attached.",
         }
     form = LetterForm(request.POST or None, user=request.user, initial=initial)
     if request.method != "POST" and added.details:
@@ -247,9 +254,12 @@ def added_letter(request, pk):
                 form.fields[name].help_text = places.FROM_FILE
     if request.method == "POST" and form.is_valid():
         try:
+            data = dict(form.cleaned_data)
+            del data["checked"]
+            data["description"] = FROM_LETTER + data["description"]
             with adding.filing(added, actor=request.user, request=request) as step:
                 item = operations.submit_request_for_person(
-                    actor=request.user, request=request, **form.cleaned_data
+                    actor=request.user, request=request, **data
                 )
                 attach(
                     item,
