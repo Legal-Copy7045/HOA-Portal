@@ -533,7 +533,8 @@ def invoices(request):
             form.add_error(None, str(exc))
             keys = ("vendor", "number", "amount_cents", "invoice_date")
             values = {k: form.cleaned_data[k] for k in keys}
-            cautions = bills.grouped(bills.typed_warnings(user=request.user, **values))
+            found = bills.typed_warnings(user=request.user, **values)
+            cautions = bills.grouped(found, bill_views.ticked(request))
         else:
             messages.success(
                 request,

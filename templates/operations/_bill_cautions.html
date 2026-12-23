@@ -4,6 +4,6 @@
             <strong>{% if c.group == "payment" %}Check who and where to pay{% else %}This may already be entered{% endif %}</strong>
             <ul>{% for w in c.rows %}<li>{{ w.text }}{% if w.url %} <a href="{{ w.url }}" target="_blank" rel="noopener">{{ w.link }}</a>{% endif %}</li>{% endfor %}</ul>
             {% if c.group == "payment" %}<p class="small">Fake bills often change only this. Call the vendor on a number you already have, not one printed on the bill.</p>{% endif %}
-            <label class="choice"><input type="checkbox" name="confirm_{{ c.group }}" value="{{ c.token }}"> <span>{% if c.group == "payment" %}I checked this with the vendor, on a number we already had.{% else %}I checked: this is a different bill.{% endif %}</span></label>
+            <label class="choice"><input type="checkbox" name="confirm_{{ c.group }}" value="{{ c.token }}"{% if c.checked %} checked{% endif %}> <span>{% if c.group == "payment" %}I checked this with the vendor, on a number we already had.{% else %}I checked: this is a different bill.{% endif %}</span></label>
           </div>
         </fieldset>{% endfor %}</div>{% endif %}

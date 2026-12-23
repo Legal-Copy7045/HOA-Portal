@@ -490,7 +490,7 @@ FUNCTIONS: tuple[Function, ...] = (
         "invoice.bill",
         "Finance",
         "Uploaded bill: board/manager check it into one draft, the board approves; nobody else",
-        ("bill_reader_1222.yaml",),
+        ("bill_reader_1222.yaml", "typed_invoice_warnings_1223.yaml"),
         (*_BOARD, "manager", "auditor", "sysadmin", "sole_owner", "tenant", "committee_chair"),
     ),
     F(

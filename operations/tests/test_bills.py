@@ -1090,3 +1090,34 @@ def test_only_those_who_enter_invoices_type_one_in(client, w, who):
     client.force_login(w[who])
     assert client.post(reverse("invoices"), _post(w)).status_code == 403
     assert not Invoice.objects.exists()
+
+
+def test_a_typed_invoice_already_uploaded_points_to_the_upload(w, reader):
+    reading = bills.upload(bill_pdf(), actor=w["board"])
+    by_number, by_amount = _typed(w, amount_cents=1), _typed(w, number="Other")
+    for found in (by_number, by_amount):
+        assert [(c.key, c.url) for c in found] == [("duplicate", bills.check_url(reading))]
+    assert "same number" in by_number[0].text and "same amount" in by_amount[0].text
+    assert not _typed(w, number="Other", amount_cents=1)
+    next_month = DAY + datetime.timedelta(days=30)
+    assert not _typed(w, number="Other", invoice_date=next_month)
+    assert not [c for c in _found(reading, w) if c.group == bills.DUPLICATE]  # not of itself
+    bills.set_aside(reading, actor=w["board"])
+    assert not _typed(w)
+
+
+def test_a_typed_invoice_with_a_mistyped_year_does_not_break_the_page(client, w):
+    client.force_login(w["manager"])
+    for day in ("0001-01-20", "9999-12-20"):
+        page = client.post(reverse("invoices"), _post(w, invoice_date=day, number=day))
+        assert page.status_code in (200, 302)
+
+
+def test_a_typed_confirmation_stays_checked_when_something_else_is_refused(client, w):
+    _invoice(w, "PL-206", 125_000, DAY)
+    tick = _ticks(_typed(w))["duplicate"]
+    client.force_login(w["manager"])
+    data = _post(w, confirm_duplicate=tick, covers_months=3)
+    page = client.post(reverse("invoices"), data).content.decode()
+    assert "give both its first month" in page and f'value="{tick}" checked' in page
+    assert Invoice.objects.count() == 1

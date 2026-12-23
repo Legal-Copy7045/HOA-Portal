@@ -288,6 +288,9 @@ def possible_duplicates(
         for inv in invoices.filter(amount_cents=amount_cents)[:200]:
             if normalized_number(inv.number) == norm:
                 add(inv, False, "the same number and amount under another vendor")
+    if vendor is not None:
+        named = {d.pk for d in out if d.kind == "bill"} | {exclude_reading_id}
+        out += _waiting_bills(vendor, norm, amount_cents, invoice_date, named)
     if amount_cents:
         names = _vendor_names(vendor) if vendor is not None else [vendor_name]
         out += _claims(names, amount_cents, invoice_date, user)
@@ -319,6 +322,35 @@ def _same_file(sha256: str, invoices, add, out: list, exclude_reading_id) -> Non
         )
 
 
+def _waiting_bills(vendor, norm: str, amount_cents, day, skip: set) -> list[Duplicate]:
+    """Uploaded bills of this vendor, read but not entered yet, with the same
+    number, or the same amount and no date far from this one:
+    entered from the upload, their own warnings count too."""
+    from ledger.anomalies import normalized_number
+
+    out = []
+    names = _vendor_names(vendor)
+    for reading in open_bills().exclude(pk__in=[pk for pk in skip if pk])[:200]:
+        bill = bill_of(reading)
+        number = bool(norm) and normalized_number(bill.invoice_number) == norm
+        far = day and bill.invoice_date and abs((bill.invoice_date - day).days) > NEAR_DAYS
+        if not number and (far or not amount_cents or bill.total_cents != amount_cents):
+            continue
+        if any(same_name(bill.vendor_name, n) for n in names):
+            out.append(
+                Duplicate(
+                    "bill",
+                    reading.pk,
+                    f"An uploaded bill from {vendor.name} with the same "
+                    f"{'number' if number else 'amount'} is still waiting to be checked: enter "
+                    "it from there.",
+                    check_url(reading),
+                    number,
+                )
+            )
+    return out
+
+
 def _claims(names: list[str], amount_cents: int, day, user) -> list[Duplicate]:
     from core.scoping import system_access
     from operations import reimbursements
@@ -328,7 +360,10 @@ def _claims(names: list[str], amount_cents: int, day, user) -> list[Duplicate]:
         rows = rows.filter(amount_cents=amount_cents)
         if day:
             near = datetime.timedelta(days=CLAIM_DAYS)
-            rows = rows.filter(spent_on__range=(day - near, day + near))
+            try:
+                rows = rows.filter(spent_on__range=(day - near, day + near))
+            except OverflowError:  # a mistyped year, such as 0001: nothing is near it
+                return []
         rows = [
             c
             for c in rows[:100]
@@ -968,13 +1003,15 @@ def enter_by_hand(*, confirmed: dict, actor, request=None, **fields) -> Invoice:
     return invoice
 
 
-def grouped(found: list[Caution]) -> list[dict]:
-    """The warnings as the page shows them: one box to check per group."""
+def grouped(found: list[Caution], confirmed: dict) -> list[dict]:
+    """The warnings as the page shows them: one box to check per group, still
+    checked when the person confirmed these very warnings."""
     return [
         {
             "group": group,
             "rows": [w for w in found if w.group == group],
             "token": token(found, group),
+            "checked": confirmed.get(group) == token(found, group),
         }
         for group in (PAYMENT, DUPLICATE)
         if any(w.group == group for w in found)

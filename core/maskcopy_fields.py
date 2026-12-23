@@ -683,6 +683,7 @@ FIELDS: dict[str, dict[str, str]] = {
     "operations.Contract": {"title": TEXT, "schedule": K, "citation": K, "state": K},
     "operations.Invoice": {
         "contract_period": K,
+        "entry_flags": K,
         "number": K,
         "description": TEXT,
         "state": K,

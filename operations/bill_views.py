@@ -130,7 +130,7 @@ def bill_check(request, pk):
             "file": att if bills.can_open(att) else None,
             "is_photo": bills.can_open(att) and att.content_type.startswith("image/"),
             "form": form,
-            "cautions": bills.grouped(found),
+            "cautions": bills.grouped(found, ticked(request)),
             "notes": bills.notes(reading),
             "taken": bills.same_number(values["vendor"], values["number"]),
             "vendor_missing": reading.state == "read" and "vendor" not in got["initial"],
