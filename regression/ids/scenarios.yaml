@@ -1,6 +1,6 @@
 # Stable check IDs for the scenarios stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: SCN-7260
+# highest issued: SCN-7312
 SCN-001: "scenarios: access::test_a_former_owner_is_read_only"
 SCN-002: "scenarios: access::test_a_login_without_a_home_or_role_holds_nothing_that_acts"
 SCN-003: "scenarios: access::test_a_tenant_has_community_pages_and_requests_but_no_balance_or_vote"
@@ -6722,3 +6722,17 @@ SCN-7257: "scenarios: area_ops_vendors::test_nobody_else_sees_prints_or_confirms
 SCN-7258: "scenarios: area_ops_vendors::test_nobody_else_sees_prints_or_confirms_the_emergency_sheet[unenrolled]"
 SCN-7259: "scenarios: area_ops_vendors::test_nobody_else_sees_prints_or_confirms_the_emergency_sheet[vendor]"
 SCN-7260: "scenarios: area_ops_vendors::test_nobody_else_sees_prints_or_confirms_the_emergency_sheet[anonymous]"
+SCN-7261: "scenarios: owner_comms_083::test_the_letter_can_be_previewed_before_submitting[paper_owner]"
+SCN-7262: "scenarios: owner_comms_083::test_the_letter_can_be_previewed_before_submitting[paper_no_login]"
+SCN-7301: "scenarios: area_ops_vendors::test_who_was_emailed_and_what_about_is_listed_for_the_board[president]"
+SCN-7302: "scenarios: area_ops_vendors::test_who_was_emailed_and_what_about_is_listed_for_the_board[treasurer]"
+SCN-7303: "scenarios: area_ops_vendors::test_who_was_emailed_and_what_about_is_listed_for_the_board[secretary]"
+SCN-7304: "scenarios: area_ops_vendors::test_who_was_emailed_and_what_about_is_listed_for_the_board[director]"
+SCN-7305: "scenarios: area_ops_vendors::test_who_was_emailed_and_what_about_is_listed_for_the_board[manager]"
+SCN-7306: "scenarios: area_ops_vendors::test_who_was_emailed_and_what_about_is_listed_for_the_board[auditor]"
+SCN-7307: "scenarios: area_ops_vendors::test_who_was_emailed_and_what_about_is_listed_for_the_board[arc_reviewer]"
+SCN-7308: "scenarios: area_ops_vendors::test_who_was_emailed_and_what_about_is_listed_for_the_board[sole_owner]"
+SCN-7309: "scenarios: area_ops_vendors::test_who_was_emailed_and_what_about_is_listed_for_the_board[tenant]"
+SCN-7310: "scenarios: area_ops_vendors::test_who_was_emailed_and_what_about_is_listed_for_the_board[view_only]"
+SCN-7311: "scenarios: area_ops_vendors::test_who_was_emailed_and_what_about_is_listed_for_the_board[former_owner]"
+SCN-7312: "scenarios: area_ops_vendors::test_who_was_emailed_and_what_about_is_listed_for_the_board[sysadmin]"

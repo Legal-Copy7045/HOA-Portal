@@ -101,15 +101,14 @@ def owner_communication_letter(request, pk):
     policy.require(request.user, "mail.print")
     subject, body = owner_comms.letter_text(comm)
     try:
-        data, _pages = papermail.preview_pdf(
+        data = owner_comms.preview_letters(
             actor=request.user,
             defaults=owner_comms._mailing_defaults(comm),
             subject=subject,
             body=body,
-            everyone=False,
-            lot_id=None,
+            prelaunch=owner_comms.is_prelaunch(comm),
         )
-    except papermail.PaperMailError as exc:
+    except (owner_comms.CommunicationError, papermail.PaperMailError) as exc:
         messages.error(request, str(exc))
         return redirect("owner_communication", pk=comm.pk)
     return pdf_response(data, f"owner-notice-{comm.pk}-letter-preview.pdf")

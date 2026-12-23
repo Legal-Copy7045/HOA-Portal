@@ -3535,7 +3535,12 @@ def _notify_requester(req, *, subject, happened, todo) -> None:
         f"{happened}\n\nWhat to do: {todo}\n\nYour topic requests:\n"
         f"{_link('my_topic_requests')}\n\n-- \n{settings.SITE_NAME}"
     )
-    send_now([req.requested_by.email], subject=f"[{short_name()}] {subject}"[:200], body=body)
+    send_now(
+        [req.requested_by.email],
+        subject=f"[{short_name()}] {subject}"[:200],
+        body=body,
+        about=("agenda_topic", req.pk),
+    )
 
 
 def _tell_requester_accepted(req, meeting) -> None:

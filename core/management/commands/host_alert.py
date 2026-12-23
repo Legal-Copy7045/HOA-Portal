@@ -57,22 +57,25 @@ class Command(BaseCommand):
         )
         sent = 0
         results = []
-        for address in recipients:
-            ok = 0
-            try:
-                ok = send_mail(
-                    f"[{short_name()}] Host security: {KINDS[kind]}",
-                    body,
-                    None,
-                    [address],
-                )
-            except Exception:  # counted below; no address or error text in the log
-                logger.warning(
-                    "Host alert email could not be sent (kind %s).",  # us-english: keep (log)
-                    kind,
-                )
-            sent += ok
-            results.append(f"{mask(address)} {'sent' if ok else 'failed'}")
+        from core.email import mail_audience
+
+        with mail_audience(recipients):  # D-SENT-LIST
+            for address in recipients:
+                ok = 0
+                try:
+                    ok = send_mail(
+                        f"[{short_name()}] Host security: {KINDS[kind]}",
+                        body,
+                        None,
+                        [address],
+                    )
+                except Exception:  # counted below; no address or error text in the log
+                    logger.warning(
+                        "Host alert email could not be sent (kind %s).",  # us-english: keep (log)
+                        kind,
+                    )
+                sent += ok
+                results.append(f"{mask(address)} {'sent' if ok else 'failed'}")
         from core import ops_timeline
 
         ops_timeline.record(

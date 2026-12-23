@@ -142,19 +142,22 @@ def mail_board(
     urgent: bool = False,
     due=None,
     area: str = "",
+    audience=None,
 ) -> int:
     """Send a board or staff notification now, one message per address (the
     worker's tasks, which run outside a request). Returns how many went.
     Members who chose a digest get it collected instead unless it is urgent
-    (``urgent``, ``due`` within 2 days, or a security alert)."""
-    from core.email import BOARD, mail_kind
+    (``urgent``, ``due`` within 2 days, or a security alert). ``audience``:
+    everyone it was meant for, when the caller already held some for a digest."""
+    from core.email import BOARD, mail_audience, mail_kind
 
     emails = {e for e in emails if e}
+    audience = set(emails) | set(audience or ())
     emails -= hold_for_board_digest(
         emails, subject=subject, body=body, area=area, urgent=urgent, due=due
     )
     sent = 0
-    with mail_kind(BOARD):
+    with mail_kind(BOARD), mail_audience(audience):
         for address in sorted(emails):
             sent += send_mail(
                 board_subject(subject), body, None, [address], fail_silently=fail_silently
@@ -189,6 +192,7 @@ def send_update(
     emails = {e for e in emails if e}
     if not emails:
         return
+    audience = set(emails) if board else set()
     if board:
         emails -= hold_for_board_digest(
             emails, subject=subject, body=body, link=link, area=area, urgent=urgent, due=due
@@ -211,10 +215,10 @@ def send_update(
 
         from django.core.mail import EmailMessage
 
-        from core.email import mail_about
+        from core.email import mail_about, mail_audience
 
         block = mail_about(*about) if about else contextlib.nullcontext()
-        with block:
+        with block, mail_audience(audience):
             for email in now:
                 if email in reply_to or buttons:
                     message = EmailMessage(
@@ -278,24 +282,38 @@ def send_now(
     urgent: bool = False,
     due=None,
     area: str = "",
+    about: tuple[str, int] | None = None,
 ) -> None:
     """Account notices that must not wait for a weekly digest: sent after the
     current transaction commits. ``board``: a board or staff notification;
-    a member on a board digest (D133) has it collected unless it is urgent."""
+    a member on a board digest (D133) has it collected unless it is urgent.
+    ``about``: ``core.email.mail_about``'s area and id."""
     if board:
         subject = board_subject(subject)
     emails = {e for e in emails if e}
+    audience = set(emails) if board else set()
     if board and emails:
         emails -= hold_for_board_digest(
             emails, subject=subject, body=body, area=area, urgent=urgent, due=due
         )
     emails = sorted(emails)
-    from core.email import is_signin_mail, signin_mail
+    import contextlib
 
-    signin = is_signin_mail()  # kept for the send after the commit (EXP-005)
+    from core.email import (
+        is_private_mail,
+        is_signin_mail,
+        mail_about,
+        mail_audience,
+        private_mail,
+        signin_mail,
+    )
+
+    # Kept for the send after the commit (EXP-005, D-SENT-LIST).
+    signin, private = is_signin_mail(), is_private_mail()
 
     def go():
-        with signin_mail(signin):
+        block = mail_about(*about) if about else contextlib.nullcontext()
+        with block, signin_mail(signin), private_mail(private), mail_audience(audience):
             for email in emails:
                 send_mail(subject, body, None, [email], fail_silently=True)
 

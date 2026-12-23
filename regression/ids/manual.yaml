@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-1471
+# highest issued: MAN-1510
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -658,3 +658,6 @@ MAN-1447: "the texts contact card on real phones"
 MAN-1461: "board vote record downloaded and checked"
 MAN-1470: "motion drafts read well"
 MAN-1471: "emergency sheet followed with the portal closed"
+MAN-1510: "clarity on the sign-up pages with a real letter"
+MAN-1481: "announcement letter previewed before publishing"
+MAN-1482: "sent email list against amazon ses"

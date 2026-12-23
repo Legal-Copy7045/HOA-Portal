@@ -59,6 +59,9 @@ CLASSES = (
 CLASS_LABELS = dict(CLASSES)
 
 
+ABOUT_PREFIX = "document."  # core.email.mail_about areas of these emails
+
+
 class SendError(ValueError):
     """A refusal the page shows."""
 
@@ -312,7 +315,7 @@ def _email(doc: Document, targets: list[dict]) -> tuple[int, int]:
     from django.conf import settings
 
     from core import pdf
-    from core.email import KIND_HEADER, NOTICE
+    from core.email import KIND_HEADER, NOTICE, mail_about
     from core.site_name import short_name
 
     # The emailed copy is never folded into an envelope: plain (D180).
@@ -341,7 +344,9 @@ def _email(doc: Document, targets: list[dict]) -> tuple[int, int]:
         )
         message.attach(doc.filename, data, "application/pdf")
         try:
-            message.send()
+            # Its matter, so the list of sent email checks recusal (D-SENT-LIST).
+            with mail_about(f"{ABOUT_PREFIX}{doc.kind}", doc.key):
+                message.send()
             sent += 1
         except Exception:
             failed += 1
@@ -624,3 +629,26 @@ def matter_of(spec: dict):
         return load(str(spec["kind"]), str(spec["key"]), None).matter
     except (Http404, KeyError, TypeError):
         return None
+
+
+# Kinds that can no longer be sent once the home sold or the record moved on,
+# while the record itself is still there to judge.
+RECORDS = {
+    "collection_notice": "ledger.CollectionCase",
+    "payment_plan": "ledger.PaymentPlan",
+    "resale_certificate": "ledger.ResaleRequest",
+}
+
+
+def record_of(spec: dict):
+    """The own-matter object of a document already sent (or None): also one
+    that may not be sent any more, such as a notice from before a sale."""
+    from django.apps import apps
+
+    found = matter_of(spec)
+    model = RECORDS.get(str(spec.get("kind")))
+    pk = str(spec.get("key", "")).partition("-")[0]
+    if found is not None or model is None or not pk.isdigit():
+        return found
+    with system_access("document sent: whose matter it is"):
+        return apps.get_model(model).objects.filter(pk=int(pk)).first()

@@ -58,7 +58,9 @@ KEEP_MONTHS_MIN, KEEP_MONTHS_MAX, KEEP_MONTHS_DEFAULT = 6, 84, 24
 # ``mail_about(thread_about(kind), pk)``), and areas whose replies are held as
 # "Replies cannot vote or answer".
 THREAD_ABOUT_PREFIX = "thread."
-VOTE_ABOUTS = frozenset({"ballot", "vote_reminder", "vote", "neighbor_ack", "acknowledgement"})
+VOTE_ABOUTS = frozenset(
+    {"ballot", "vote_reminder", "vote_cast", "vote", "neighbor_ack", "acknowledgement"}
+)
 
 
 class InboxError(ValueError):

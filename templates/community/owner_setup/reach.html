@@ -2,15 +2,15 @@
 {% load portal %}
 {% block step_title %}How should we reach you?{% endblock %}
 {% block step %}
-  <h1>How should we reach you?</h1>
+  <h1><span{% clarity_unmask %}>How should we reach you?</span></h1>
   <p>Statements, notices and letters from the board.</p>
 {% endblock %}
 {% block step_fields %}
   <fieldset class="wizard-options"><legend class="sr-only">How you get statements, notices and letters</legend>
-    <label class="wizard-option"><input type="radio" name="delivery" value="email"{% if chosen == "email" %} checked{% endif %}><span>{% icon "email" %}</span><span><span class="wizard-option-title">By email</span><br><span class="small muted">Quickest, and it saves the community postage.</span></span></label>
-    <label class="wizard-option"><input type="radio" name="delivery" value="post"{% if chosen == "post" %} checked{% endif %}><span>{% icon "paper-mail" %}</span><span><span class="wizard-option-title">By mail</span><br><span class="small muted">{% if address_lines %}To {{ address_lines|join:", " }}.{% else %}To the address on record.{% endif %}</span></span></label>
+    <label class="wizard-option"><input type="radio" name="delivery" value="email"{% if chosen == "email" %} checked{% endif %}><span>{% icon "email" %}</span><span><span class="wizard-option-title"{% clarity_unmask %}>By email</span><br><span class="small muted">Quickest, and it saves the community postage.</span></span></label>
+    <label class="wizard-option"><input type="radio" name="delivery" value="post"{% if chosen == "post" %} checked{% endif %}><span>{% icon "paper-mail" %}</span><span><span class="wizard-option-title"{% clarity_unmask %}>By mail</span><br><span class="small muted">{% if address_lines %}To {{ address_lines|join:", " }}.{% else %}To the address on record.{% endif %}</span></span></label>
   </fieldset>
-  <details class="small"><summary>What this covers</summary>
+  <details class="small"><summary{% clarity_unmask %}>What this covers</summary>
     <p>{{ notice_text.0 }} They include:</p>
     <ul>{% for k in notice_kinds %}<li>{{ k }}</li>{% endfor %}</ul>
     <p>{{ notice_text.1 }}</p>
@@ -20,9 +20,9 @@
   <div class="wizard-texts" id="texts">
     {% if texts_on %}<p class="small"><span class="badge tone-success">On</span> Urgent texts are on.</p>
     {% else %}
-    <label class="choice"><input type="checkbox" name="texts" value="on"> Text me about urgent things</label>
+    <label class="choice"><input type="checkbox" name="texts" value="on"> <span{% clarity_unmask %}>Text me about urgent things</span></label>
     <p class="small muted">Only urgent community notices, like a water main break or a road closure. Never your balance or anything personal. You can turn on {% term "term" %} reminders and payment messages later, on My profile. {% include "comms/partials/text_consent.html" %}</p>
-    <label for="id_text_number">Cell number</label>
+    <label for="id_text_number"{% clarity_unmask %}>Cell number</label>
     <input type="tel" name="number" id="id_text_number" value="{{ text_number }}" autocomplete="tel" maxlength="20">
     {% endif %}
   </div>

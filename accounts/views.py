@@ -9,6 +9,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from accounts import enrollment, services
 from accounts.models import Invitation
+from community import clarity
 from core import policy
 from core.scoping import system_access
 
@@ -107,6 +108,7 @@ def invite_who(request):
         if chosen is not None:
             return _start_session_hashed(request, chosen, state["hash"])
         error = "Pick your name."
+    clarity.allow_signup(request)  # the letter's code stays in the session
     return render(
         request,
         "accounts/invite_who.html",
@@ -245,6 +247,7 @@ def invite_accept(request):
             enrollment.grant(request, via="invite")
             enrollment.mark_passwordless(request)
             return redirect("mfa_index")
+    _may_record(request, invitation)
     return render(
         request,
         "accounts/invite_accept.html",
@@ -254,6 +257,15 @@ def invite_accept(request):
             "phone_codes": _phone_codes_offered(),
         },
     )
+
+
+def _may_record(request, invitation) -> None:
+    """Microsoft Clarity may load on this sign-up page (D-CLARITY-SIGNUP):
+    nothing secret is on it, and the person holds no elevated role."""
+    from accounts import phone_signin
+
+    if not phone_signin.elevated_person(invitation.person):
+        clarity.allow_signup(request)
 
 
 def _setting_up_for(invitation) -> str:
@@ -396,6 +408,8 @@ def _paper_email_step(request, invitation):
         for key in ("email", "code", "expires", "tries"):
             state.pop(key, None)
     request.session[SESSION_PAPER] = state
+    if not state.get("code"):  # never while the box for the emailed code shows
+        _may_record(request, invitation)
     return "", render(
         request,
         "accounts/invite_paper_email.html",

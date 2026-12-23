@@ -17,6 +17,7 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
+from community import clarity
 from community import owner_setup as wiz
 from core import policy
 
@@ -302,6 +303,8 @@ def owner_setup_step(request, step):
         context.update(_practice_tag(request, p))
     else:
         context.update(_STEP_CONTEXT[step](request))
+    if context.get("text_pending"):  # the box for the texted code shows
+        clarity.keep_off(request)
     return render(request, f"community/owner_setup/{step}.html", context)
 
 
