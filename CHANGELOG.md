@@ -11,7 +11,7 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
-## 0.169.0 — 2026-12-23
+## 0.169.0 — 2026-12-22
 
 Fixes to refunds, yearly automatic payments, collections after a sale, voting emails and vendor spending, and server scripts that leave a working portal when a step fails.
 

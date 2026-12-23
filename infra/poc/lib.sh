@@ -729,8 +729,8 @@ services_not_ready() {
   for want in "$@"; do
     found=0
     while IFS='|' read -r svc state health _; do
-      [ "$svc" = "$want" ] && [ "$state" = "running" ] || continue
-      { [ -z "$health" ] || [ "$health" = "healthy" ]; } && found=1
+      if [ "$svc" = "$want" ] && [ "$state" = "running" ] \
+         && { [ -z "$health" ] || [ "$health" = "healthy" ]; }; then found=1; fi
     done <<<"$out"
     [ "$found" -eq 1 ] || missing="${missing:+$missing }$want"
   done

@@ -1926,7 +1926,7 @@ def _submit(attempt: AutopayAttempt, *, late: bool = False) -> None:
                 amount=checkout.total_cents,
                 detail=f"Stripe refused automatic payment #{checkout.pk} ({attempt.period}): "
                 f"{exc.code or 'http_' + str(exc.status)}. It is tried again by itself. If it "
-                "keeps failing, check the Stripe key on Keys and connections.",
+                "keeps failing, check that the portal's Stripe key still works.",
             )
             return
         _failed(attempt, exc.decline_code or exc.code or f"http_{exc.status}")

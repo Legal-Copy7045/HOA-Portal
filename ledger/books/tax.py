@@ -25,7 +25,7 @@ from django.utils import timezone
 
 from audit.services import record_event
 from community.rules import rule, rule_with_citation
-from core import pdf
+from core import needs, pdf
 from core.lists import safe_cell
 from core.money import format_cents
 from core.policy import SYSTEM, require
@@ -770,8 +770,11 @@ def checklist_1099(year: int, *, today: datetime.date | None = None) -> list[dic
             {
                 "label": "Rents are on their own list (Form 1099-MISC, box 1)",
                 "done": None,
-                "detail": "The 1099-MISC categories are filed as other income (box 3). If one "
-                "is rent, move it to the rents list in Community setup.",
+                "detail": needs.rule(
+                    "The 1099-MISC categories are filed as other income (box 3). If one is "
+                    "rent, move it to the rents list.",
+                    "tax.1099_rent_categories",
+                ),
             }
         ]
     return [
