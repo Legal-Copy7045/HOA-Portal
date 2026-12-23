@@ -17,7 +17,7 @@ from core import capacity
 from core.scoping import system_access
 from core.tests.pdftext import pdf_text
 from governance import agenda, attendance_log, checkin, live_minutes
-from governance.models import AgendaItem, BoardDecision, LiveMeeting, LiveMinutes, Meeting
+from governance.models import AgendaItem, BoardDecision, LiveMinutes, Meeting
 from governance.tests.test_board_agenda import _item_for, _started, _votes, board  # noqa: F401
 from governance.tests.test_board_agenda import _meeting as _agenda_meeting
 from governance.tests.test_live_meeting_090 import _client, _post, _running, w  # noqa: F401
@@ -108,7 +108,9 @@ def test_minutes_from_the_agenda_name_each_voter_with_their_office(board):  # no
 def test_published_page_of_a_live_meeting_uses_its_attendance(w):  # noqa: F811
     b = w["board"]
     _hold(b[2], Office.PRESIDENT)
-    m, _c = _running(w, present=2)
+    m, c = _running(w, present=2)
+    _post(c[0], m, "end_review")
+    m.refresh_from_db()
     rows = {r["name"]: (r["office"], r["absent"]) for r in agenda.publication_content(m)["board"]}
     assert rows == {
         b[0].person.display_name: ("Director", False),
@@ -140,6 +142,7 @@ def test_minutes_published_after_an_election_list_the_board_of_the_day(w):  # no
         draft = {a["name"] for a in agenda.minutes_draft(m)["attendance"]}
     assert rows[name] == {"name": name, "office": "Treasurer", "absent": False}
     assert f"{name}, Treasurer (QR code, " in text
+    assert "Quorum: 2 of 3 serving board members present" in text
     newcomer = new.person.display_name
     assert newcomer not in rows and newcomer not in text and newcomer not in draft
 
@@ -163,14 +166,17 @@ def test_a_recused_member_marked_absent_is_absent(board):  # noqa: F811
 
 def test_a_meeting_started_live_but_run_on_paper_uses_the_votes(board):  # noqa: F811
     meeting = _started(_agenda_meeting(board[0]))
-    LiveMeeting.objects.create(
-        meeting=meeting, chair=board[0], started_by=board[0], started_at=timezone.now()
-    )
+    c = _client(board[0])
+    _post(c, meeting, "start")
+    c.get(reverse("meeting_live", args=[meeting.pk]))  # logs the chair as there
     item = agenda.add_item(
         title="Paint the pavilion", meeting=meeting, needs_decision=True, actor=board[0]
     )
+    only = [r["name"] for r in agenda.publication_content(meeting)["board"]]
+    assert only == [agenda._person(board[0]).display_name]  # nobody else known yet
     agenda.record_meeting_votes(item, votes=_votes(item), actor=board[1])
-    assert not any(r["absent"] for r in agenda.publication_content(meeting)["board"])
+    rows = agenda.publication_content(meeting)["board"]
+    assert len(rows) == 3 and not any(r["absent"] for r in rows)
 
 
 def test_a_member_who_only_joined_in_the_portal_has_a_time(w):  # noqa: F811

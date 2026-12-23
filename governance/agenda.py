@@ -2979,7 +2979,7 @@ def minutes_draft(meeting, *, viewer=None) -> dict:
 def _board_named(meeting, items) -> list[dict]:
     """The board members of a published meeting, once each with the office
     held on the day of the meeting (D-MINUTES-OFFICES): the attendance of a
-    meeting run live (when anyone checked in) and those the published votes
+    meeting run live to its end and those the published votes
     name. ``absent``: marked so in every vote, and never checked in. Someone
     only ever recused is not called absent: nothing says they were. Empty for
     a committee's meeting, which is not the board's."""
@@ -2989,8 +2989,11 @@ def _board_named(meeting, items) -> list[dict]:
         return []
     day = timezone.localtime(meeting.starts_at).date()
     here = {a["person_id"]: a["present"] for a in live_meeting.attendance(meeting, on=day)}
-    if not any(here.values()):
-        here = {}  # started live, then run on paper: the votes say who was there
+    live = live_meeting.live_of(meeting)
+    if live is None or live.ended_at is None:
+        # Started live, then run on paper: not checking in says nothing about
+        # who was absent, so only the votes do.
+        here = {pk: True for pk, present in here.items() if present}
     decisions = list(BoardDecision.objects.filter(item__in=items, meeting=meeting))
     for v in BoardVote.objects.unscoped("published minutes: board members named").filter(
         decision__in=decisions

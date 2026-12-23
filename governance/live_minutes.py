@@ -300,7 +300,7 @@ def _attendance_lines(meeting, live_row) -> list[str]:
             f"{o['needed']} needed: {'met' if o['met'] else 'not met'}."
         )
         return lines
-    q = live.quorum(meeting)
+    q = live.quorum(meeting, [p.pk for p in agenda.serving_people(day)])
     lines.append(
         f"Quorum: {q['present']} of {q['of']} serving board members present, {q['needed']} "
         f"needed: {'met' if q['met'] else 'not met'}."

@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-l3l3s2",
- "reviewed_commit": "2f0d0fee3dbc2f5f4d7719c2b9c83a0d0151e5cc",
- "reviewed_at": "2026-12-23 22:34 UTC",
+ "reviewed_commit": "5977d63125aeb0a25c380a5c836fb6803b01902d",
+ "reviewed_at": "2026-12-23 22:44 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -94,6 +94,24 @@
    "line": 260,
    "outcome": "fixed",
    "note": "joined in the portal, with the time"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Late-assembled live minutes count the quorum on today's board",
+   "file": "governance/live_minutes.py",
+   "line": 247,
+   "outcome": "fixed",
+   "note": "quorum of the board of the meeting day"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A live page started but not used marks non-voters absent",
+   "file": "governance/agenda.py",
+   "line": 2992,
+   "outcome": "fixed",
+   "note": "absent only after a meeting ended on its live page"
   }
  ]
 }
