@@ -597,6 +597,19 @@ def decide_change(co: ChangeOrder, *, decision: str, actor, note: str = "", requ
         raise ProjectError("Approve or decline.")
     from core import approval_rules
 
+    mine = co.decisions.filter(by=actor)
+    # Approved before, when it needed a second: one acting alone finishes it (#533 SIR-562);
+    # anybody else is refused before any sign-in check that couldn't help.
+    again = decision == ChangeOrderDecision.APPROVE and mine.filter(decision=decision).exists()
+    if again and not approval_rules.fallback(CHANGE_RULE, actor, request, started_at=co.created_at):
+        raise ProjectError(
+            approval_rules.refusal(
+                CHANGE_RULE,
+                "You have already decided this change order.",
+                request=request,
+                starter=False,
+            )
+        )
     if decision == ChangeOrderDecision.APPROVE:
         # Its approval rule's fresh check (D181; off unless the board sets it).
         approval_rules.require_fresh(CHANGE_RULE, request, error=ProjectError)
@@ -639,9 +652,10 @@ def decide_change(co: ChangeOrder, *, decision: str, actor, note: str = "", requ
             raise ProjectError("The project is no longer open for changes.")
         try:
             with transaction.atomic():
-                ChangeOrderDecision.objects.create(
-                    change_order=co, decision=decision, by=actor, note=note.strip()
-                )
+                if not again:
+                    ChangeOrderDecision.objects.create(
+                        change_order=co, decision=decision, by=actor, note=note.strip()
+                    )
                 if alone and (
                     change_order_status(co) == "pending" or co.proposed_by_id == actor.pk
                 ):

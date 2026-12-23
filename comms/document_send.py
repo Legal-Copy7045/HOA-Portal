@@ -637,6 +637,7 @@ RECORDS = {
     "collection_notice": "ledger.CollectionCase",
     "payment_plan": "ledger.PaymentPlan",
     "resale_certificate": "ledger.ResaleRequest",
+    "email_request": "community.Person",
 }
 
 

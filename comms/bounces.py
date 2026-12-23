@@ -59,6 +59,7 @@ import hmac
 import imaplib
 import logging
 import re
+import secrets
 import ssl
 from dataclasses import dataclass
 
@@ -94,7 +95,7 @@ KIND_CODES = {
 CODE_KINDS = {v: k for k, v in KIND_CODES.items()}
 NO_ADDRESS = "0" * 16
 TOKEN_RE = re.compile(
-    r"(?<![0-9a-z])([nsdbao])([0-9a-z]{5,9})\.([0-9a-f]{16})\.([0-9a-f]{16})(?![0-9a-z])"
+    r"(?<![0-9a-z])([nsdbao])([0-9a-z]{5,13})\.([0-9a-f]{16})\.([0-9a-f]{16})(?![0-9a-z])"
 )
 STATUS_RE = re.compile(r"(?<![0-9.])([245])\.(\d{1,3})\.(\d{1,3})(?![0-9.])")
 SMTP_RE = re.compile(r"(?<![0-9])(55[0-4]|45[0-2])[ -]")
@@ -207,12 +208,15 @@ def address_hash(address: str) -> str:
     return hmac.new(_hash_key(), value, hashlib.sha256).hexdigest()
 
 
+_DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
+_CHANCE = 4
+
+
 def _b36(number: int) -> str:
-    digits = "0123456789abcdefghijklmnopqrstuvwxyz"
     out = ""
     while True:
         number, r = divmod(number, 36)
-        out = digits[r] + out
+        out = _DIGITS[r] + out
         if not number:
             return out
 
@@ -226,7 +230,10 @@ def make_ref(kind: str, recipients, *, now=None) -> str:
     first 16 characters of that address's hash; with several, zeros (the
     bounce report names the failed one)."""
     code = KIND_CODES.get(kind, "o")
-    stamp = _b36(int((now or timezone.now()).timestamp()))
+    # Four characters by chance after the time: two emails in one second are two (#523).
+    stamp = _b36(int((now or timezone.now()).timestamp())) + "".join(
+        secrets.choice(_DIGITS) for _ in range(_CHANCE)
+    )
     recipients = [r for r in (recipients or []) if r]
     addr = address_hash(recipients[0])[:16] if len(recipients) == 1 else NO_ADDRESS
     payload = f"{code}{stamp}.{addr}"
@@ -250,7 +257,9 @@ def read_ref(text: str, *, now=None) -> Ref | None:
         if not hmac.compare_digest(_sign(f"{code}{stamp}.{addr}"), sig):
             continue
         try:
-            sent = datetime.datetime.fromtimestamp(int(stamp, 36), tz=datetime.UTC)
+            # An older token is the time alone, six characters.
+            seconds = stamp[:-_CHANCE] if len(stamp) >= 10 else stamp
+            sent = datetime.datetime.fromtimestamp(int(seconds, 36), tz=datetime.UTC)
         except (ValueError, OverflowError, OSError):
             continue
         if sent > now + datetime.timedelta(days=1):

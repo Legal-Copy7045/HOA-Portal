@@ -25,12 +25,29 @@ _GROUP = re.compile(r"\d+")
 # A foreign number: + (or 00, or 011 as dialed from the US) and a country code. Code 1 is a
 # US number, and 7 is the only other code of one digit ("+5 homes" is a change).
 _ABROAD = re.compile(r"(?<![\w$.,+])(?:\+ ?|(?:00|011)[ .-]?)(?=[2-9]\d|7[ .(-])")
+_FILL = (
+    r"[ \t]*+(?:numbers?\b|nos?\b\.?|nr\b\.?|is\b|are\b|was\b|ending\b|in\b|with\b"
+    r"|[=#:,\u2010-\u2015-])"
+)
+# Whose account it is, before the number: "at First Bank", "(Lakeview Credit Union)",
+# "- PNC Bank -" (#530). After "at" or "with" a name with capitals will do ("at Lakeview").
+_BANK = (
+    r"(?:[ \t]++[(\u2010-\u2015-]?|[(\u2010-\u2015-])[ \t]*+"
+    r"(?:(?:at|with)[ \t]++(?-i:[A-Z])[a-z'&.]*"
+    r"(?:[ \t]++(?:(?-i:[A-Z])[a-z'&.]*|and|of|the|&)){0,4}"
+    r"|(?!(?:to|from|for|by)[ \t]++(?-i:[a-z]))"  # "a loan from the bank", "to savings"
+    r"(?:[a-z][a-z'&.]*+[ \t]++){0,4}(?:bank|banking|credit[ \t]++union|fcu"
+    r"|(?-i:Savings|SAVINGS|Trust|TRUST)|(?<=\()savings)\b"
+    r"(?:[ \t]++(?:and|&|of|trust|savings|(?-i:[A-Z])[a-z'&.]*)){0,3})"
+    r"[ \t]*+\)?"
+)
 _NAMED = re.compile(
     r"\b(?:accounts?|accts?|a/c|routing|aba|cards?|visa|mastercard|amex|iban|policy|"
     r"member(?:ship)?|customer|loan)\b\.?"
-    r"(?:[ \t]*(?:numbers?\b|nos?\b\.?|nr\b\.?|is\b|are\b|was\b|ending\b|in\b|with\b|[=#:,-])){0,5}"
-    r"(?:(?:[ \t]+[a-z'&]+){1,4}?(?:[ \t]+is\b|:))?"  # "account at First Bank is"
-    r"[ \t]*[(\"'\u201c]?(?=\d)",
+    rf"(?:{_FILL}){{0,5}}"
+    r"(?:(?:[ \t]++[a-z'&]+){1,4}?(?:[ \t]++is\b|:)"  # "account at First Bank is"
+    rf"|{_BANK}(?:{_FILL}){{0,3}})?"
+    r"[ \t]*+[(\"'\u201c]?(?=\d)",
     re.I,
 )
 # "Account number at First Bank:" and the number on the line below it (#520). Without the word
@@ -51,6 +68,12 @@ _BELOW = re.compile(
     re.I,
 )
 _NEXT_LISTED = re.compile(r"[)\"'\u201d]?[ \t]*+\r?\n[ \t]*+[-*\u2022][ \t]++[(\"'\u201c]?(?=\d)")
+# The next line of the same list with no bullet, when it holds nothing but a number (#530).
+_NEXT_LINE = re.compile(
+    r"[)\"'\u201d]?[ \t]*+(?:\r?\n[ \t]*+){1,2}+[(\"'\u201c]?"
+    r"(?=\d[\d \t./()-]*+[\"'\u201d]?[ \t]*+(?:\r?\n|$))"
+)
+_LISTS = re.compile(r"\b(?:numbers|nos)\b", re.I)
 _SAYS_NUMBER = re.compile(r"\b(?:number|nos?|nr)\b|#", re.I)
 # A year, a range of years or a date that stands on its own.
 _YEAR = r"(?:19|20)\d\d"
@@ -84,6 +107,7 @@ _HOUSE = re.compile(r"\d{1,5}[ \t]+[A-Z][a-z]")  # "14 Maple Court"
 _GAP = r"(?:[ -]|[ \t-]?\r?\n[ \t]{0,20})"  # their own space, or a line break
 _CARD = re.compile(
     r"(?<![\d$.,-])(?=[3-6]|2[2-7])"
+    rf"(?!(\d{{4}})(?:{_GAP}\1){{3}})"  # one figure four times, a budget by quarter (#535)
     rf"(?:\d{{4}}{_GAP}\d{{4}}{_GAP}\d{{4}}{_GAP}\d{{4}}|\d{{4}}{_GAP}\d{{6}}{_GAP}\d{{5}})(?![\d-])"
 )
 _IBAN_GAP = r"(?: |[ \t]?\r?\n[ \t]{0,20})?"
@@ -197,6 +221,8 @@ def spans(text: str) -> list[tuple[int, int]]:
                 more = None if lead is _ABROAD else _AND.match(text, end)
                 if more is None and lead is _BELOW:
                     more = _NEXT_LISTED.match(text, end)
+                    if more is None and _LISTS.search(m[0]):
+                        more = _NEXT_LINE.match(text, end)
                 if more is None:
                     break
                 start = at = more.end()  # "from account 1234-5678-90 to 9876-5432-10"

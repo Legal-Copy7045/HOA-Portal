@@ -1120,21 +1120,31 @@ def address_block(lines, *, side=()) -> list:
 def _stamped_address(lines: tuple, body_top: float) -> AddressBlock:
     """The recipient inside the zone a print-and-mail service covers: at Paper
     mail's window when that is inside the zone, in smaller type or on more
-    lines rather than cut (six lines at most: past that it keeps its own lines,
-    cut). The letter goes on at ``body_top``."""
+    lines rather than cut (six lines at most: past that the last line that
+    didn't fit is cut). The letter goes on at ``body_top``."""
+    return _stamped_fit(lines, body_top)[0]
+
+
+def _stamped_fit(lines: tuple, body_top: float) -> tuple[AddressBlock, bool]:
+    """``_stamped_address``, and whether a line of it is cut."""
     window = _envelope_window()
     left = min(max(float(window["left"]), _RETURN_LEFT), _STAMP_LEFT_MAX)
     width = ZONE_RIGHT - 4 - left
     size = float(ADDRESS_SIZE)
     while size > SMALL_MIN + 1 and any(text_width(x, size) > width for x in lines):
         size -= 0.5
-    wrapped = [w for x in lines for w in wrap_text(x, size, width)]
-    if len(wrapped) > 6:
-        wrapped = list(lines)
+    wrapped, spare = [], 6 - len(lines)
+    for x in lines:
+        parts = wrap_text(x, size, width)
+        room = min(len(parts) - 1, spare)
+        spare -= room
+        wrapped += [*parts[:room], " ".join(parts[room:])]
+    words = [word for x in lines for word in x.split()]  # one too long is cut when wrapped
+    cut = any(text_width(x, size) > width for x in (*wrapped, *words))
     top = min(max(float(window["top"]), _STAMP_TOP_MIN), _STAMP_TOP_MAX)
     top = min(top, ZONE_BOTTOM - len(wrapped) * ADDRESS_LEAD)
     zone_h = max(body_top - top - 4, 0)
-    return AddressBlock(tuple(wrapped), left, top, width, zone_h=zone_h, size=size)
+    return AddressBlock(tuple(wrapped), left, top, width, zone_h=zone_h, size=size), cut
 
 
 def _stamped_returns(block: Letterhead) -> tuple[str, ...]:
@@ -1183,12 +1193,25 @@ def _stamped_top(block: Letterhead, *, above, recipient, side) -> list:
     return [("letterhead", head), ("address", _stamped_address(clean, top)), *above]
 
 
-def window_in_zone() -> bool:
+def address_cut(recipient) -> bool:
+    """Whether the recipient is too long to show whole on a STAMPED letter."""
+    lines = tuple(" ".join(str(x).split()) for x in recipient if str(x or "").strip())[:6]
+    return _stamped_fit(lines, STAMPED_BODY_TOP)[1]
+
+
+def window_in_zone(recipient=()) -> bool:
     """Whether Paper mail's envelope window shows the recipient where the
-    STAMPED layout prints it (a letter printed and mailed by hand)."""
+    STAMPED layout prints it (a letter printed and mailed by hand). One of many
+    lines is printed higher than the window to stay in the zone (#537)."""
     window = _envelope_window()
     left, top = float(window["left"]), float(window["top"])
-    return _RETURN_LEFT <= left <= _STAMP_LEFT_MAX and _STAMP_TOP_MIN <= top <= _STAMP_TOP_MAX
+    lines = tuple(" ".join(str(x).split()) for x in recipient if str(x or "").strip())[:6]
+    block = _stamped_address(lines, STAMPED_BODY_TOP)
+    return (
+        _RETURN_LEFT <= left <= _STAMP_LEFT_MAX
+        and _STAMP_TOP_MIN <= top <= _STAMP_TOP_MAX
+        and block.top >= top - ADDRESS_LEAD / 2
+    )
 
 
 def address_zone_cover() -> bytes:

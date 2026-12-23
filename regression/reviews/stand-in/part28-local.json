@@ -1,0 +1,108 @@
+{
+ "branch": "part28-local",
+ "reviewed_commit": "a69fead55ec2edd344d7a3f4d5d9f907208b0d80",
+ "reviewed_at": "2026-12-23 11:00 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-3001",
+   "severity": "low",
+   "title": "Three secret names in a row now show the rest of a value of several words",
+   "file": "core/log_clean.py",
+   "line": 50,
+   "outcome": "fixed",
+   "note": "fixed as recommended, with a test where it can be tried"
+  },
+  {
+   "id": "SIR-3002",
+   "severity": "low",
+   "title": "The new bank-name pattern takes quadratic time on words joined by dots",
+   "file": "core/contact_numbers.py",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "fixed as recommended, with a test where it can be tried"
+  },
+  {
+   "id": "SIR-3051",
+   "severity": "low",
+   "title": "The envelope-window warning shows for every four-line address at the default window, over 0.16 point",
+   "file": "core/pdf.py",
+   "line": 1179,
+   "outcome": "fixed",
+   "note": "fixed as recommended, with a test where it can be tried"
+  },
+  {
+   "id": "SIR-3052",
+   "severity": "low",
+   "title": "A phone number with a space on both sides of a line break still keeps its first groups",
+   "file": "governance/motion_words.py",
+   "line": 120,
+   "outcome": "fixed",
+   "note": "fixed as recommended, with a test where it can be tried"
+  },
+  {
+   "id": "SIR-3053",
+   "severity": "low",
+   "title": "Four equal budget figures on lines of their own are still taken for a card number",
+   "file": "core/contact_numbers.py",
+   "line": 108,
+   "outcome": "fixed",
+   "note": "fixed as recommended, with a test where it can be tried"
+  },
+  {
+   "id": "SIR-3054",
+   "severity": "low",
+   "title": "Budget figures after 'account savings', 'account to savings' or 'loan from the bank' are now removed",
+   "file": "core/contact_numbers.py",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "fixed as recommended, with a test where it can be tried"
+  },
+  {
+   "id": "SIR-3055",
+   "severity": "low",
+   "title": "A server whose .env already has the unquoted folder with $ is never corrected",
+   "file": "infra/poc/lib.sh",
+   "line": 975,
+   "outcome": "fixed",
+   "note": "fixed as recommended, with a test where it can be tried"
+  },
+  {
+   "id": "SIR-3056",
+   "severity": "low",
+   "title": "A server that stops between two owners' emails still leaves the second one never told",
+   "file": "payments/autopay.py",
+   "line": 1449,
+   "outcome": "fixed",
+   "note": "fixed as recommended, with a test where it can be tried"
+  },
+  {
+   "id": "SIR-3071",
+   "severity": "low",
+   "title": "Someone who became the payer after the alert is told of the yearly payment that failed before",
+   "file": "payments/autopay.py",
+   "line": 1458,
+   "outcome": "fixed",
+   "note": "fixed as recommended, with a test where it can be tried"
+  },
+  {
+   "id": "SIR-3072",
+   "severity": "low",
+   "title": "An account number after a bank's name in capitals, or after 'account number (savings)', reaches the AI again",
+   "file": "core/contact_numbers.py",
+   "line": 39,
+   "outcome": "fixed",
+   "note": "fixed as recommended, with a test where it can be tried"
+  },
+  {
+   "id": "SIR-3073",
+   "severity": "low",
+   "title": "A phone number broken after its dash, or by an empty line, still keeps its first groups",
+   "file": "governance/motion_words.py",
+   "line": 121,
+   "outcome": "fixed",
+   "note": "fixed as recommended, with a test where it can be tried"
+  }
+ ]
+}

@@ -373,6 +373,23 @@ def test_postgrid_test_mode_takes_a_certified_letter_and_mails_nothing(
     assert bl.state(signed).status == bl.MAILED
 
 
+def test_a_letter_says_that_its_address_is_cut(client, board, board2, signed, monkeypatch):
+    """#533 BUG-002, #537: only the printed letter showed it."""
+    from core import pdf
+
+    fresh(client, board)
+    url = reverse("board_letter", args=[signed.pk])
+    page = client.get(url).content.decode()
+    assert "letter-address-cut" not in page and "letter-window" not in page
+    monkeypatch.setattr(pdf, "address_cut", lambda recipient: len(recipient) > 1)
+    monkeypatch.setattr(pdf, "window_in_zone", lambda recipient: len(recipient) < 2)
+    assert 'data-testid="letter-window"' in client.get(url).content.decode()
+    # Before it is signed, while the address can still be changed.
+    agreed = agreed_letter(board, board2)
+    page = client.get(reverse("board_letter", args=[agreed.pk])).content.decode()
+    assert 'data-testid="letter-address-cut"' in page
+
+
 def test_without_expense_lines_the_letter_says_where_to_add_one(
     client, board, signed, fake_postgrid, monkeypatch
 ):

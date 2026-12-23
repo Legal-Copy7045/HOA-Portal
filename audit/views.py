@@ -144,7 +144,6 @@ def sysadmin_activity(request):
     days: dict[datetime.date, list] = {}
     for row in shown:
         days.setdefault(row["day"], []).append(row)
-    span = (end - start).days + 1
 
     def page_url(n):
         query = request.GET.copy()
@@ -160,7 +159,8 @@ def sysadmin_activity(request):
         query["to"] = new_end.isoformat()
         return "?" + query.urlencode()
 
-    newer_end = end + datetime.timedelta(days=span)
+    # The page it opens shows WINDOW_DAYS days: a longer step would skip some (#523).
+    newer_end = end + datetime.timedelta(days=WINDOW_DAYS)
     export = request.GET.copy()
     export.pop("page", None)
     export["from"], export["to"], export["export"] = start.isoformat(), end.isoformat(), "csv"
@@ -547,7 +547,6 @@ def activity_log(request):
                 s.words = what(s.task)
             days.setdefault(day, {"rows": [], "jobs": [], "scheduled": []})["scheduled"] = scheduled
     days = dict(sorted(days.items(), reverse=True))
-    span = (end - start).days + 1
 
     def page_url(n):
         query = request.GET.copy()
@@ -587,7 +586,8 @@ def activity_log(request):
             "areas": [(a, area_label(a)) for a in areas],
             "actions": actions,
             "older_url": window(start - datetime.timedelta(days=1)),
-            "newer_url": window(min(end + datetime.timedelta(days=span), today))
+            # As on System administration activity: never past days nobody saw (#523).
+            "newer_url": window(min(end + datetime.timedelta(days=WINDOW_DAYS), today))
             if end < today
             else "",
             "export_url": "?" + export.urlencode(),

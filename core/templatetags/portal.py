@@ -627,7 +627,9 @@ def no_expense_lines(context, what):
 
     return {
         "missing": not ExpenseCategory.objects.filter(active=True).exists(),
-        "can_add": policy.can(context["user"], "books.manage"),
+        "can_add": all(
+            policy.can(context["user"], action) for action in ("books.manage", "budget.manage")
+        ),
         "what": what,
     }
 

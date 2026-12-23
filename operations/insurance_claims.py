@@ -382,6 +382,25 @@ def record_offer(
     return offer
 
 
+def _refuse_twice(offer: SettlementOffer, actor, request) -> bool:
+    """Whether ``actor`` approved this offer before and may now finish it alone; refused
+    when they may not."""
+    from core import approval_rules
+
+    if not offer.approvals.filter(approver=actor).exists():
+        return False
+    if not approval_rules.fallback(RULE, actor, request, started_at=offer.created_at):
+        raise ClaimError(
+            approval_rules.refusal(
+                RULE,
+                "You have already approved accepting this offer.",
+                request=request,
+                starter=False,
+            )
+        )
+    return True
+
+
 def approve_offer(offer: SettlementOffer, *, actor, request=None) -> str:
     """One board member's approval to accept the settlement. When it has the
     approvals it needs, the claim is approved and the amount is expected."""
@@ -394,6 +413,9 @@ def approve_offer(offer: SettlementOffer, *, actor, request=None) -> str:
     )
     from core import approval_rules
 
+    # Refused before any sign-in check that couldn't help (#537). One acting alone after an
+    # approval that needed a second is asked for the check and finishes it (#533 SIR-561).
+    _refuse_twice(offer, actor, request)
     # Its approval rule's fresh check (D181; off unless the board sets it).
     approval_rules.require_fresh(RULE, request, error=ClaimError)
     claim = offer.claim
@@ -403,8 +425,7 @@ def approve_offer(offer: SettlementOffer, *, actor, request=None) -> str:
             raise ClaimError("This claim is not waiting on a settlement.")
         if offer.claim.offers.order_by("-created_at", "-id").first().pk != offer.pk:
             raise ClaimError("A newer offer was recorded; decide that one.")
-        from core import approval_rules
-
+        again = _refuse_twice(offer, actor, request)
         threshold = rule("insurance.second_approval_cents") or 0
         # D181 (the inventory's finding): the one who recorded the offer no
         # longer accepts it alone, unless its approval rule is set to one.
@@ -431,18 +452,12 @@ def approve_offer(offer: SettlementOffer, *, actor, request=None) -> str:
             error=ClaimError,
             words="You recorded this offer; a different board member accepts it.",
         )
-        try:
-            with transaction.atomic():
-                SettlementApproval.objects.create(offer=offer, approver=actor)
-        except IntegrityError as exc:
-            raise ClaimError(
-                approval_rules.refusal(
-                    RULE,
-                    "You have already approved accepting this offer.",
-                    request=request,
-                    starter=False,
-                )
-            ) from exc
+        if not again:
+            try:
+                with transaction.atomic():
+                    SettlementApproval.objects.create(offer=offer, approver=actor)
+            except IntegrityError as exc:
+                raise ClaimError("You have already approved accepting this offer.") from exc
         count = offer.approvals.count()
         alone = (count < offer.required_approvals or recorder) and fallback
         if alone:

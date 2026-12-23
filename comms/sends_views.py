@@ -112,7 +112,6 @@ def sends_page(request):
             ),
             audit_kind="sends",
         )
-    span = (end - start).days + 1
 
     def window(new_end):
         query = request.GET.copy()
@@ -150,7 +149,8 @@ def sends_page(request):
             "email_hours": sends.EMAIL_CONFIRM_HOURS,
             "mail_hours": sends.MAIL_CONFIRM_HOURS,
             "older_url": window(start - datetime.timedelta(days=1)),
-            "newer_url": window(min(end + datetime.timedelta(days=span), today))
+            # The page it opens shows ``days`` days: a longer step would skip some (#523).
+            "newer_url": window(min(end + datetime.timedelta(days=days), today))
             if end < today
             else "",
             "export_url": "?" + export.urlencode(),

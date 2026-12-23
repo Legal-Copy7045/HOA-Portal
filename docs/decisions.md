@@ -4340,6 +4340,14 @@ CodeRabbit's whole-repository review (December 20 to 22, 2026) reported about fi
 3. **A former owner whose statement email fails gets that month's statement on paper** when they gave a mailing address; without one, the next month's statement carries the whole balance again.
 4. **An investment entry dated back is refused when the principal was not held on that day** and every day since, instead of leaving the holding below zero in between.
 
+## D-SWEEP-0171. What the reviews of 0.171.0 to 0.171.2 left (catch-up part 28, 2026-12-23; #523, #530, #533, #535, #537)
+
+- **Numbers and the AI.** Between the word "account" and a number there may now be a bank's name, a bracket or a dash, and a list of account numbers needs no bullets. Quarterly figures right after a bank's name are taken out too: a figure missing from a draft is put back by hand, a number that left can't be called back.
+- **Acting alone.** Who approved a settlement or a change order that needed a second approval, and may act alone, finishes it with a check. Their first approval counts; no second one of theirs is recorded.
+- **Board notifications about an item.** A member left out of the email who may open the item still sees its subject on Sends and deliveries (D-SENT-LIST): the item itself shows them the same words.
+- **Yearly payment not made.** A failed email is tried again at the same person's corrected address, not at a co-owner's who joined later. A payer whose email was never tried, because the server stopped first, is emailed a day later.
+- **Emails' references** carry four characters by chance after the time. Older ones are still read, so bounces of mail sent before the update are matched.
+
 ## D-SWEEP-0166. What the reviews of 0.166 left (catch-up part 24, 2026-12-23; #510, #511)
 
 - **Refunds.** Whether a payment is the board member's own matter is read again inside the step, under its locks, for asking and approving: every account the payment is or was on counts. A refusal there undoes the step and stays in the audit log.

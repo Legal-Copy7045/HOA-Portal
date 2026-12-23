@@ -66,7 +66,25 @@ from core.contact_numbers import without
         ("Account number 1234 5678\n10-12 homes", "[removed]\n10-12 homes"),
         ("Account number 1234 5678\n100 to 150 homes", "[removed]\n100 to 150 homes"),
         ("Account number 1234 5678\n12/31 is the date", "[removed]\n12/31 is the date"),
+        # A bank's name, a bracket or a dash before it, and a plain list below (#530).
+        ("account at First Bank 1234 5678 90", "[removed]"),
+        ("account at Lakeview 1234 5678 90 was", "[removed] was"),
+        ("account with First Bank and Trust no. 1234 5678 90", "[removed]"),
+        ("the account (First Bank) 1234 5678 90", "the [removed]"),
+        ("ACCOUNT NUMBER FIRST SAVINGS 0012 3456 78", "[removed]"),
+        ("account number (savings) 0012 3456 78", "[removed]"),
+        ("account at first bank (1234 5678 90)", "[removed])"),
+        ("account - Hillcrest Credit Union - 1234 5678 90", "[removed]"),
+        ("account \u2013 1234 5678 90", "[removed]"),
+        ("Account number \u2014 1234 5678 90", "[removed]"),
+        ("Account numbers:\n1234 5678 90\n2345 6789 01", "[removed]\n[removed]"),
+        (
+            "Account numbers:\n1234 5678 90\n\n2345 6789 01\nThanks",
+            "[removed]\n\n[removed]\nThanks",
+        ),
         # What stands next to the number stays whole.
+        ("Account numbers:\n1234 5678 90\n12 homes paid", "[removed]\n12 homes paid"),
+        ("Account numbers:\n1234 5678 90\n2026-12-31", "[removed]\n2026-12-31"),
         ("account 1234 5678\n1. Roof", "[removed]\n1. Roof"),
         ("account 125-000-1234 5,000 dollars to reserves", "[removed] 5,000 dollars to reserves"),
         ("+44 20 7946 0958\n2027 budget", "[removed]\n2027 budget"),
@@ -118,6 +136,14 @@ def test_a_grouped_number_is_taken_out_whole(text, left):
         "the insurance policy 7/1/26 - 7/1/27",
         "policy 07/01/2026-07/01/2027 premium $9,000",
         "Reserve account: 125000.00 in 2026",
+        "Mowing by quarter 5400 5400 5400 5400",  # passes a card's check digit (#535)
+        "Mowing by quarter:\n5400\n5400\n5400\n5400",
+        "Reserve account savings 1200 1300 1250 1400",
+        "Move money from the operating account to savings 5000 5200 5400 by quarter",
+        "loan from the bank 5000 5200 5400",
+        "Reserve account at year end 1200 1300 1250 1400",
+        "Transfer to the bank 1200 1300 1250",
+        "Reserve account - savings goal $125,000.00",
         "Snow costs by quarter 1200 1300 1250 1400",
         "FY26 1200 1300 1250",
         "Charge to account 6100 125 homes at $40",
@@ -133,4 +159,7 @@ def test_a_run_of_spaces_is_read_at_once():
     start = time.process_time()
     without("account number" + " " * 45 + "\n\n\nthe loan no" + " " * 7900 + "x")
     without("account number at" + " \n" * 5000 + "account no " * 2000)
+    without("aba." * 16000)
+    without("account " + "at Bank and of the " * 900 + "x")
+    without("account numbers:\n" + "1234 5678 90\n" * 700 + "account - (" + "bank " * 1500)
     assert time.process_time() - start < 2

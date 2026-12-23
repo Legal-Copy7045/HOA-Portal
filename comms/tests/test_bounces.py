@@ -158,6 +158,18 @@ def test_old_tokens_no_longer_count():
     assert bounces.read_ref(old) is None
 
 
+def test_two_emails_in_one_second_have_their_own_tokens():
+    """#523: one's subject could show on the other's row."""
+    now = timezone.now()
+    refs = {_ref(now=now) for _ in range(5)}
+    assert len(refs) == 5 and all(len(ref) <= 64 for ref in refs)
+    assert {bounces.read_ref(ref).sent_at for ref in refs} == {now.replace(microsecond=0)}
+    # One sent before that, with the time alone, is still read.
+    payload = f"n{bounces._b36(int(now.timestamp()))}.{bounces.address_hash(OWNER_EMAIL)[:16]}"
+    older = bounces.read_ref(f"{payload}.{bounces._sign(payload)}")
+    assert older.sent_at == now.replace(microsecond=0)
+
+
 def test_several_recipients_carry_no_address():
     ref = bounces.make_ref("other", ["a@example.com", "b@example.com"])
     assert bounces.read_ref(ref).addr16 == bounces.NO_ADDRESS
