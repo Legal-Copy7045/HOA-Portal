@@ -4296,9 +4296,10 @@ CodeRabbit's whole-repository review found places where an email or letter could
 - **Names.** An owner may ask to change their name, and the board approve it, until the closing day of a recorded sale.
 - **Held balances.** The Collections page and the referral packet take each held amount with its day, or with the past due amount, from one reading.
 - **Interest.** A month's interest goes to the accounts open on its posting day, also when the home was sold since.
-- **Automatic payments.** The date of a second try shows again once the board approved it. Owners whose "yearly payment was not made" email failed are emailed again at the next checks, for a week.
+- **Automatic payments.** The date of a second try shows again once the board approved it. Owners whose "yearly payment was not made" email failed are emailed again a day later, for a week, only where the first email would still be sent.
 - **Pay codes.** A start closes only pages older than its own.
 - **Cloudflare.** Going back to a plan from before 0.166 leaves the connector's configuration rule: it is removed by hand (docs/claude/deployment.md).
+
 ## D-SWEEP-0165. What the reviews of 0.165 left (catch-up part 23, 2026-12-22; #495, #507)
 
 - **Emergency sheet.** Its commands name the folder the portal is installed in: the server's scripts write `HOST_APP_DIR` to `.env` when it isn't the installer's own. It is confirmed by the full printed number, never the row id, which a restored backup gives out again. After a restore from a backup the page, System administration, My items and the email ask someone to open the envelope, since the restored records may not know the newest sheet; when they know of none, the page and System administration say so. Each address's reminder is noted apart, as a salted hash. The sheet also says to tell the board yourself after `--board-locked-out`, since that email goes once. The new words make a sheet printed before this release out of date: it is printed once more.
