@@ -37,6 +37,8 @@ Every letter and statement mailed through PostGrid starts on its own first page,
 - A real transfer to the reserve is no longer left unpaid because an earlier transfer could have had its bank line.
 - The cash-flow forecast shows a payment dated ahead in the month it is dated.
 - The proof that off-site backups are locked counts only for the storage in use, and System administration says when the last check could not tell.
+- My profile shows About me beside How we reach you, with Neighbor directory below them, so no large blank is left on a wide screen.
+- Edit this policy on the Privacy policy no longer touches the card below it, and Cancel on Confirm it's you leads back to the System administration page the step started from.
 
 ## 0.171.2 — 2026-12-23
 
