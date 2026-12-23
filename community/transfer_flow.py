@@ -99,6 +99,18 @@ class AlreadyConfirmed(Exception):
     """This Confirm was already recorded (a double post, BUG-005)."""
 
 
+def already_confirmed(token: str) -> bool:
+    """Whether the Confirm with this one-time token recorded its transfer."""
+    from audit.models import AuditEvent
+
+    return (
+        bool(token)
+        and AuditEvent.objects.filter(
+            action="transfer_flow.confirmed", metadata__confirm_ref=token_ref(token)
+        ).exists()
+    )
+
+
 class TransferFlowError(ValueError):
     """Safe to show to the board."""
 
@@ -564,16 +576,9 @@ def complete(
     on = _date(data)
     ref = token_ref(token) if token else ""
     with transaction.atomic():
-        from audit.models import AuditEvent
-
         with system_access("transfer: lock the home"):
             Lot.objects.select_for_update().filter(pk=lot.pk).first()
-        if (
-            ref
-            and AuditEvent.objects.filter(
-                action="transfer_flow.confirmed", metadata__confirm_ref=ref
-            ).exists()
-        ):
+        if already_confirmed(token):
             raise AlreadyConfirmed()
         current = _current(lot, on)
         seen = data.get("owners_seen")

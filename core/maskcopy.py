@@ -438,12 +438,17 @@ _WRITTEN_KEYS = frozenset(
 )
 
 
+def _json_item(key, value):
+    if key in _WRITTEN_KEYS and isinstance(value, str) and value:
+        return placeholder(value)
+    if key == "tin_last4" and value:  # as VendorProfile.tin_last4: never the real digits
+        return "0000"
+    return _json_scrub(value)
+
+
 def _json_scrub(value):
     if isinstance(value, dict):
-        return {
-            k: placeholder(v) if k in _WRITTEN_KEYS and isinstance(v, str) and v else _json_scrub(v)
-            for k, v in value.items()
-        }
+        return {k: _json_item(k, v) for k, v in value.items()}
     if isinstance(value, list):
         return [_json_scrub(v) for v in value]
     if isinstance(value, str) and value and not _CODE_RE.match(value):

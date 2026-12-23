@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-nf14lp",
- "reviewed_commit": "9f7248f0f0a55b9353abb09dc1bebf46811213bf",
- "reviewed_at": "2026-12-23 22:00 UTC",
+ "reviewed_commit": "abcfc24cdb072a96b841c83bbbf8fb3f42609d25",
+ "reviewed_at": "2026-12-23 22:09 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -19,9 +19,12 @@
    "severity": "low",
    "title": "A double press of Confirm can overwrite the first request's session and lose the sale's finish page",
    "file": "community/transfer_views.py",
-   "line": 283,
+   "line": 290,
    "outcome": "fixed",
-   "note": "the draft is saved only when the review is shown again"
+   "history": [
+    "fixed: the draft is saved only when the review is shown again"
+   ],
+   "note": "a Confirm already recorded is answered before anything is saved"
   },
   {
    "id": "SIR-003",
@@ -65,9 +68,12 @@
    "severity": "low",
    "title": "A second Confirm press can write the finished sale's draft back into the session",
    "file": "community/transfer_views.py",
-   "line": 282,
+   "line": 291,
    "outcome": "fixed",
-   "note": "the draft is saved only when the review is shown again"
+   "history": [
+    "fixed: the draft is saved only when the review is shown again"
+   ],
+   "note": "a Confirm already recorded is answered before anything is saved"
   },
   {
    "id": "SIR-504",
@@ -124,6 +130,43 @@
    "line": 23,
    "outcome": "fixed",
    "note": "a marked backup stays listed"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "The last four digits of a vendor's taxpayer number still reach the test server in the onboarding answers",
+   "file": "core/maskcopy.py",
+   "line": 436,
+   "outcome": "fixed",
+   "note": "fixed after the second round, with a test"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "A refused Confirm with nobody leaving leaves 'Tell the previous owners' unticked for good",
+   "file": "community/transfer_views.py",
+   "line": 286,
+   "outcome": "fixed",
+   "note": "fixed after the second round, with a test"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "The last four digits of a vendor's tax number still reach the test server from the form answers",
+   "file": "core/maskcopy.py",
+   "line": 432,
+   "outcome": "fixed",
+   "note": "fixed after the second round, with a test"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "info",
+   "title": "An off-site safety backup older than the newest 60 is still not listed",
+   "file": "core/backup_points.py",
+   "line": 128,
+   "outcome": "catch-up",
+   "note": "display only: nothing is removed",
+   "issue": "#560"
   }
  ]
 }

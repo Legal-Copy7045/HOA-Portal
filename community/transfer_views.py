@@ -271,9 +271,11 @@ def lot_transfer_review(request, pk):
         if request.POST.get("action") == "cancel":
             return _cancel(request, lot)
         tell = request.POST.get("tell") == "1"
-        choices, problems = transfer_flow.read_choices(
-            request.POST, transfer_flow.plan(lot, data)["sellers"], lot, tell=tell
-        )
+        sellers = transfer_flow.plan(lot, data)["sellers"]
+        choices, problems = transfer_flow.read_choices(request.POST, sellers, lot, tell=tell)
+        if transfer_flow.already_confirmed(token):
+            # A second press: with the sale recorded, its buyers would read as the sellers.
+            return redirect("lot_transfer_done", pk=lot.pk)
 
         def show_as_ticked():
             """For the review shown again when this is refused (plain values, nothing
@@ -283,7 +285,7 @@ def lot_transfer_review(request, pk):
                 for pid, c in choices.items()
             }
             data["no_invite"] = request.POST.get("invite") != "1"
-            data["no_tell"] = not tell
+            data["no_tell"] = bool(sellers) and not tell  # nobody to tell: no box
             data["agent_copy"] = request.POST.get("agent_copy") == "1"
             transfer_flow.save_draft(request, lot, data)
 
