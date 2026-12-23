@@ -628,8 +628,9 @@ direct Gemini, rather than absolute answers."
   it out; `guidance_items()` lists it for the board's Board questions and answers tab (Guidance
   badge, its form drops section, runner, website, check period). Export writes `guidance`
   (question, guidance, wordings); import adds it once by question.
-- Its question and wordings take the group off the unanswered lists for what was asked before it
-  was saved; asked again since and still unanswered, the group comes back marked `Gap.guided`
+- Its question and wordings take the group off the unanswered lists. Asked again with that
+  guidance in play and still unanswered (`guidance_marks` on the kept question: the saved copy's
+  number, never a time), the group comes back marked `Gap.guided`
   (change the guidance, or take it down before an exact answer: `answered_words`, #545).
 - The export carries `version` (`FILE_VERSION`); a file from a newer portal is refused (#551).
 - Matching (`guidance_for`): the same question as saved, or the stemmed words of its question
@@ -647,8 +648,9 @@ direct Gemini, rather than absolute answers."
   answer ends "From what the board has told me." (`Answer.guided`) with no quote of the note: a
   summary sharing `GUIDANCE_RUN` (8) words in a row with any note sent is not shown (a shorter
   note can come back whole, so the forms say to put nothing confidential in it). A summary that
-  waives or permits something ("no approval is needed", "sheds are allowed", `LOOSENS`) is shown
-  only when a cited document or setting says so itself (`_loosens`, `EXEMPTS`, #551): a note is
+  waives or permits something ("no approval is needed", "sheds are allowed", "you can" to someone asking leave; `_permits`,
+  clause by clause) is shown
+  only when a cited document or setting says so itself (`_loosens`, #551): a note is
   never a yes. Guidance
   saves no section, runner or website. Only `ACCOUNT_ONLY` quick questions leave the gap lists.
 

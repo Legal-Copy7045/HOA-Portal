@@ -7,7 +7,6 @@ questions, and sent to the AI below its own rules. Gemini is faked throughout: n
 # ruff: noqa: F811  (the fixtures come from test_assistant)
 from __future__ import annotations
 
-import datetime
 import json
 from types import SimpleNamespace
 from unittest import mock
@@ -400,10 +399,41 @@ def test_only_account_questions_are_kept_off_the_boards_list():
         ("Send an architectural request before you build a shed.", False),
         ("Call your hauler to book bulk pickup.", False),
         ("The board doesn't arrange bulk pickup.", False),
+        # The review of this change: plain leave, and rules that only look like it.
+        ("You can build a small shed under the deck.", True),
+        ("Approval is unnecessary for a small shed.", True),
+        ("You can't build a fence, but sheds are allowed.", True),
+        ("You can't build a shed without prior written approval.", False),
+        ("You can't build a shed without asking the board.", False),
+        ("Sheds will not be permitted.", False),
+        ("You must not start until your plan is approved.", False),
+        ("You must not start until you apply.", False),
+        ("You can build a shed once the board approves it.", False),
+        ("You can call the office about sheds.", False),
     ],
 )
 def test_words_that_waive_a_rule_are_known(text, loosens):
-    assert bool(assistant.LOOSENS.search(text)) is loosens
+    assert assistant._permits(text, asked=True) is loosens
+
+
+@pytest.mark.parametrize(
+    ("text", "exempts"),
+    [
+        ("No shed shall be permitted without prior written approval.", False),
+        ("No fence shall be allowed.", False),
+        ("Sheds shall not be permitted.", False),
+        ("Sheds are permitted with prior written approval of the board.", False),
+        ("Work may not begin until the plans have been approved.", False),
+        ("No shed shall be built without approval. An owner may appeal to the board.", False),
+        ("The board is not required to give reasons.", False),
+        ("Fines apply to the extent permitted by law.", False),
+        ("Approval is not required for a shed under ten feet.", True),
+        ("Sheds under ten feet are permitted.", True),
+        ("Owners may install a small shed behind the house.", True),
+    ],
+)
+def test_only_a_passage_that_gives_leave_counts(text, exempts):
+    assert assistant._permits(text, asked=True, rule=True) is exempts
 
 
 SHED_NOTE = "Small sheds: tell people no approval is needed for a shed under the deck."
@@ -433,6 +463,7 @@ def _passage(text, source="document"):
         ("No shed shall be built without prior written approval of the board.", [], "not_found"),
         # Citing the rule does not make the note's words the rule's.
         ("No shed shall be built without prior approval.", ["P1"], "not_found"),
+        ("No shed shall be permitted without prior written approval.", ["P1"], "not_found"),
         # The documents say it themselves.
         ("No approval is needed for a small shed under a deck.", ["P1"], "answered"),
     ],
@@ -473,20 +504,20 @@ def test_a_repeat_is_found_in_either_spelling():
 # --- Guidance that led to no answer (catch-up #545) ------------------------------------------
 
 
-def test_a_question_still_unanswered_after_guidance_comes_back(client, both):
+def test_a_question_still_unanswered_after_guidance_comes_back(client, both, on, owner):
     _kept("When is bulk trash pickup?")
     entry = _guidance(both)
     assert cg.gaps() == []  # asked before the guidance was saved
-    AssistantQuestion.objects.create(
-        asked_at=entry.saved_at + datetime.timedelta(minutes=5),
-        audience="resident",
-        text="When is bulk trash pickup?",
-        outcome="not_found",
-    )
+    # Asked again the same day: a kept question has its day only, never the moment.
+    _ask("When is bulk trash pickup?", owner, {"found": False, "summary": ""})
+    row = AssistantQuestion.objects.latest("pk")
+    assert row.outcome == "not_found" and row.sources == f"Guidance for Acorn ({entry.pk})"
+    assert row.asked_at < entry.saved_at
     (gap,) = cg.gaps()
     assert gap.guided and gap.count == 1
     client.force_login(both)
     page = client.get(reverse("helper_insights")).content.decode()
+    assert f"{reverse('community_guide_manage')}?tab=qa#guidance" in page
     assert 'data-testid="hi-gap-guided"' in page and 'data-testid="hi-gap-answer"' not in page
     assert 'data-testid="guide-gap-guided"' in (
         client.get(reverse("community_guide_manage")).content.decode()

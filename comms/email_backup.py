@@ -151,20 +151,39 @@ def _one_at_a_time():
         yield
 
 
+def _in_turn(write) -> None:
+    """``write`` under the lock, or without it when the lock can't be had: this is called
+    right after a send, and its fault is never the send's own."""
+    from django.db import DatabaseError
+
+    try:
+        with _one_at_a_time():
+            write()
+    except DatabaseError as exc:
+        logger.warning("email_backup.no_lock", extra={"exc_type": type(exc).__name__})
+        write()
+
+
 def _share(state: dict) -> None:
     """Write a failure for every process, unless a newer one is there."""
-    with _one_at_a_time():
+
+    def write():
         there = _stored()
         if there is None or there["retry_at"] <= state["retry_at"]:
             _save(state)
 
+    _in_turn(write)
+
 
 def _over(state: dict) -> None:
     """SES took an email after ``state``: forget it, but not a newer failure."""
-    with _one_at_a_time():
+
+    def write():
         there = _stored()
         if there is not None and there["failed_at"] <= state["failed_at"]:
             _save(None)
+
+    _in_turn(write)
 
 
 def clear() -> None:
@@ -235,39 +254,40 @@ def probe() -> str:
 # --- The allowance --------------------------------------------------------------------------
 
 
-# Emails the backup took inside a transaction still open, (when, recipients): their record
-# goes with it when it is undone, but the email went and counts (catch-up #551). Kept by this
-# process, which sent them; cleared entry by entry once the record is there for good.
+# Emails the backup took inside a transaction still open, (when, recipients, portal_ref): their
+# record goes with it when it is undone, but the email went and counts (catch-up #551). Kept by
+# this process, which sent them.
 _unsettled: list[tuple] = []
 
 
 def _count_if_undone(message) -> None:
-    from django.db import connection, transaction
+    from django.db import connection
 
-    if not connection.in_atomic_block:
-        return
-    entry = [timezone.now(), len(message.recipients()), None]
-
-    def kept():
-        if entry in _unsettled:
-            _unsettled.remove(entry)
-
-    entry[2] = kept
-    _unsettled.append(entry)
-    transaction.on_commit(kept)
+    ref = getattr(message, "portal_ref", "")
+    if ref and connection.in_atomic_block:
+        _unsettled.append((timezone.now(), len(message.recipients()), ref[:64]))
 
 
 def _undone(now) -> dict:
-    """What ``_unsettled`` adds: never a record of the transaction still open here, which
-    the count finds itself (its ``kept`` still waits for the commit)."""
+    """What ``_unsettled`` adds: the emails with no record. Looked up, never left to a hook
+    after the commit: an earlier hook's fault would skip it."""
     from django.db import connection
 
-    _unsettled[:] = [e for e in _unsettled if e[0] >= now - MONTH]
-    waiting = [hook[1] for hook in connection.run_on_commit]
-    gone = [(at, n) for at, n, kept in _unsettled if kept not in waiting]
+    from comms.models import OutgoingEmail
+
+    waiting = [e for e in _unsettled if e[0] >= now - MONTH]
+    refs = [ref for _at, _n, ref in waiting]
+    kept = (
+        set(OutgoingEmail.objects.filter(ref__in=refs).values_list("ref", flat=True))
+        if refs
+        else set()
+    )
+    gone = [e for e in waiting if e[2] not in kept]
+    # A record of the transaction still open here can be undone yet.
+    _unsettled[:] = waiting if connection.in_atomic_block else gone
     return {
-        "day": sum(n for at, n in gone if at >= now - DAY),
-        "month": sum(n for _at, n in gone),
+        "day": sum(n for at, n, _ref in gone if at >= now - DAY),
+        "month": sum(n for _at, n, _ref in gone),
     }
 
 
@@ -286,7 +306,7 @@ def used(now=None) -> dict:
         found = OutgoingEmail.objects.filter(
             provider=smtp2go.PROVIDER, sent_at__gte=now - MONTH
         ).aggregate(month=Sum("recipients"), day=Sum("recipients", filter=today))
-    more = _undone(now)
+        more = _undone(now)
     return {
         "day": int(found["day"] or 0) + more["day"],
         "month": int(found["month"] or 0) + more["month"],

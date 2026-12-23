@@ -598,7 +598,21 @@ def test_a_kept_record_is_counted_once(aws, relay, django_capture_on_commit_call
     _refuse(aws)
     with django_capture_on_commit_callbacks(execute=True):
         _notice()
-    assert email_backup._unsettled == [] and email_backup.used() == {"day": 1, "month": 1}
+    assert email_backup.used() == {"day": 1, "month": 1}
+
+
+def test_a_lock_that_cannot_be_had_never_costs_the_email(aws, relay, monkeypatch):
+    from django.db import OperationalError
+
+    from core import locks
+
+    def refuse(*a):
+        raise OperationalError("lock timeout")
+
+    monkeypatch.setattr(locks, "lock", refuse)
+    _refuse(aws)
+    _notice()
+    assert len(relay.sent) == 1 and email_backup.current() is not None
 
 
 def test_the_stored_state_is_looked_at_and_written_in_one_turn(aws, relay, monkeypatch):

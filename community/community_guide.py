@@ -1088,7 +1088,7 @@ RULE_TOPICS = re.compile(
 
 def _board_questions(now: dict, prefix: str) -> dict:
     """Every live board question and wording of one kind, lower case, as saved (cut to
-    ``MAX_QUESTION``), with when it was last saved."""
+    ``MAX_QUESTION``), with the number of its saved copy."""
     out: dict = {}
     for e in now.values():
         if not e.key.startswith(prefix) or e.removed:
@@ -1096,8 +1096,24 @@ def _board_questions(now: dict, prefix: str) -> dict:
         for w in [e.question, *(e.wordings or "").splitlines()]:
             if w.strip():
                 key = w.strip().lower()
-                out[key] = max(out.get(key, e.saved_at), e.saved_at)
+                out[key] = max(out.get(key, 0), e.pk)
     return out
+
+
+def guidance_marks(used) -> str:
+    """What a question left unanswered keeps of the guidance in play: "Guidance for Acorn
+    (12, 15)", the numbers of the saved copies. No time: a question keeps its day only."""
+    numbers = ", ".join(str(it.entry.pk) for it in used)
+    return f"{GUIDANCE_MARK} ({numbers})"
+
+
+GUIDANCE_MARK = "Guidance for Acorn"
+
+
+def _marked(sources: str) -> set[int]:
+    if not (sources or "").startswith(GUIDANCE_MARK + " ("):
+        return set()
+    return {int(n) for n in re.findall(r"\d+", sources)}
 
 
 def _as_saved(text) -> str:
@@ -1130,8 +1146,8 @@ def gaps(today=None, limit: int = 20, since=None) -> list[Gap]:
     """Questions Acorn found nothing for in the kept questions (``assistant.keep_days``),
     grouped by meaning: by the blank ready-made topic that would answer them, else by their
     words. Groups whose topic is answered now are left out; most asked first. A question
-    the board gave guidance for is left out up to when that was saved: asked again since and
-    still unanswered, the guidance wasn't enough (catch-up #545). ``since``
+    the board gave guidance for is left out, unless that guidance as it stands was already in
+    play and still led to no answer (``guidance_marks``, catch-up #545). ``since``
     (a datetime) keeps only questions asked from then (Helper insights' period)."""
     from community import assistant_mine
     from community.models import AssistantQuestion
@@ -1145,19 +1161,19 @@ def gaps(today=None, limit: int = 20, since=None) -> list[Gap]:
     )
     if since is not None:
         asked = asked.filter(asked_at__gte=since)
-    rows = asked.values_list("text", "asked_at")
+    rows = asked.values_list("text", "sources")
     now = current()
     answered_qs = _board_questions(now, QA_PREFIX)
     guided_qs = _board_questions(now, GUIDANCE_PREFIX)
     groups: dict[str, dict] = {}
-    for text, asked_at in rows:
+    for text, sources in rows:
         text = (text or "").strip()
         # As saved: a question or wording is kept cut to MAX_QUESTION characters.
         saved = _as_saved(text)
         if not text or saved in answered_qs:
             continue
-        guided_at = guided_qs.get(saved)
-        if guided_at is not None and asked_at <= guided_at:
+        guided = guided_qs.get(saved)
+        if guided is not None and guided not in _marked(sources):
             continue
         # A question about the asker's own account ("When is my next payment") is the portal's
         # to answer from their records, never the guide's (owner 2026-12-21).
@@ -1175,8 +1191,9 @@ def gaps(today=None, limit: int = 20, since=None) -> list[Gap]:
             gk = f"t:{topic.key}"
         else:
             gk = "w:" + " ".join(sorted(words)[:3])
-        g = groups.setdefault(gk, {"topic": topic, "texts": {}, "guided": False})
-        g["guided"] = g["guided"] or guided_at is not None
+        g = groups.setdefault(gk, {"topic": topic, "texts": {}, "guided": set()})
+        if guided is not None:
+            g["guided"].add(text)
         g["texts"][text] = g["texts"].get(text, 0) + 1
     out = []
     for g in groups.values():
@@ -1189,7 +1206,7 @@ def gaps(today=None, limit: int = 20, since=None) -> list[Gap]:
                 wordings=[t for t, _ in ranked],
                 topic=g["topic"],
                 rule_like=bool(RULE_TOPICS.search(first)),
-                guided=g["guided"],
+                guided=first in g["guided"],
             )
         )
     out.sort(key=lambda g: (-g.count, g.question))
