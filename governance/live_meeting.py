@@ -1360,6 +1360,12 @@ def answer_phone_vote(vote_id, *, confirmed: bool, note: str = "", actor, reques
             .exists()
         ):
             raise LiveMeetingError("This is not a vote recorded for you.")
+        # The vote record's lock (vote_record.get_or_make): a dispute is either in the kept
+        # PDF or timed after it, never neither (#470). Also
+        # a double click: the second one is told it was answered.
+        result = BoardDecisionResult.objects.filter(decision=vote.decision).first()
+        if result is not None:
+            locks.lock(BoardDecisionResult, result.pk)
         if (
             PhoneVoteAnswer.objects.unscoped("answer phone vote: phone votes")
             .filter(vote=vote)

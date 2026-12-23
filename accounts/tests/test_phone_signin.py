@@ -588,6 +588,7 @@ def test_checks_twilio_has_not_approved_are_skipped_and_named():
 def _lookup_client(monkeypatch, settings, answers):
     settings.DEPLOYMENT_STAGE = "production"
     settings.ENVIRONMENT = "production"
+    monkeypatch.setattr(twilio_verify, "WHOLE_REFUSED_KEY", f"t-{time.monotonic_ns()}")
     asked = []
 
     def request(self, url, data=None):
@@ -650,6 +651,36 @@ def test_a_whole_lookup_refused_for_an_unapproved_package_asks_for_the_line_type
     # Any other refusal of the whole request still refuses, with no retry.
     client, asked = _lookup_client(monkeypatch, settings, [(403, {"code": 20003})])
     assert client.lookup(NUMBER).code == "checks_missing" and len(asked) == 1
+
+
+def test_a_lookup_refused_as_a_whole_is_not_asked_again_for_a_few_minutes(
+    monkeypatch, settings, django_capture_on_commit_callbacks
+):
+    """Catch-up #444: one call fewer inside the person's row lock. Each check is still
+    asked on its own, so one Twilio approves meanwhile is used at once."""
+    mobile = {"line_type_intelligence": {"type": "mobile", "error_code": None}}
+    refused = (403, {"code": 60606})
+    client, asked = _lookup_client(monkeypatch, settings, [refused, refused, (200, mobile)])
+    with django_capture_on_commit_callbacks(execute=True):
+        assert client.lookup(NUMBER).off == ("sim_swap",) and len(asked) == 3
+    swapped = {
+        **mobile,
+        "sim_swap": {"last_sim_swap": {"swapped_in_period": True}, "error_code": None},
+    }
+    answers = [(200, swapped)]
+    monkeypatch.setattr(
+        twilio_verify.TwilioVerify, "_request", lambda self, url, data=None: answers.pop(0)
+    )
+    assert client.lookup(NUMBER).code == "sim_swap" and answers == []
+    # Once the few minutes are over it is asked as a whole again; the kept row never
+    # expires by itself (reading an expired one deletes and locks it, BUG-001).
+    from django.core.cache import cache
+
+    assert cache.get(twilio_verify.WHOLE_REFUSED_KEY) > time.time()
+    cache.set(twilio_verify.WHOLE_REFUSED_KEY, time.time() - 1, timeout=None)
+    client, asked = _lookup_client(monkeypatch, settings, [(200, mobile)])
+    client.lookup(NUMBER)
+    assert len(asked) == 1
 
 
 def test_the_keys_test_reads_each_check_from_twilio(monkeypatch, settings):

@@ -63,6 +63,7 @@ def other_way_in(user_ids) -> set[int]:
     from allauth.mfa.models import Authenticator
 
     from accounts import new_methods, phone_signin
+    from comms import mailhold
 
     ids = set(user_ids)
     with system_access("password removal: other ways in"):
@@ -82,6 +83,9 @@ def other_way_in(user_ids) -> set[int]:
                 waiting[uid] = new_methods.waiting_ids(users[uid])
             if pk not in waiting[uid]:
                 kinds.setdefault(uid, set()).add(kind)
+        # An emailed code that the pre-launch hold keeps back is no way in (#431 EXP-003).
+        if codes_held():
+            with_email &= mailhold.allowed_user_ids()
     phones = phone_signin.working_user_ids(ids)
     out = set()
     for uid in ids:
@@ -91,6 +95,13 @@ def other_way_in(user_ids) -> set[int]:
         if passkey or after_code:
             out.add(uid)
     return out
+
+
+def codes_held() -> bool:
+    """Emailed sign-in codes don't reach homeowners now (the pre-launch hold)."""
+    from comms import mailhold
+
+    return mailhold.active() and not mailhold.signups_open()
 
 
 def overview(viewer) -> Overview:

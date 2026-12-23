@@ -72,6 +72,11 @@ def host(tmp_path):
         ),
         "systemctl": f'echo "systemctl $*" >> "{vm}/systemctl.log"\nexit 0\n',
         "flock": "exit 0\n",
+        # The server's own connection to Cloudflare; anything else runs as usual.
+        "timeout": (
+            f'case "$*" in *dev/tcp*) [ ! -f "{vm}/cloudflare_down" ] ;; '
+            '*) exec /usr/bin/timeout "$@" ;; esac\n'
+        ),
     }
     for name, body in scripts.items():
         p = bin_dir / name
@@ -90,8 +95,9 @@ def _cands(host: Path, **versions):
         (host / "cand" / name.replace("_", "-")).write_text(v + "\n")
 
 
-def _run(host: Path, cmd="run", now=NOW) -> subprocess.CompletedProcess:
+def _run(host: Path, cmd="run", now=NOW, env=None) -> subprocess.CompletedProcess:
     env = {
+        **(env or {}),
         "PATH": f"{host}/bin:/usr/bin:/bin",
         "HOST_UPDATES_TEST": "1",
         "HOST_UPDATES_APP_DIR": str(host / "app"),
@@ -531,3 +537,74 @@ def test_a_time_too_far_ahead_never_fails_the_page():
 
     assert updates_panel._when("999999999999") is None
     assert updates_panel._when("1798000000") is not None
+
+
+@needs_bash
+@pytest.mark.parametrize(
+    ("outage", "state"),
+    [(True, "running/unhealthy"), (True, "restarting/unhealthy"), (False, "running/unhealthy")],
+)
+def test_a_tunnel_outage_never_undoes_a_docker_update(host, outage, state):
+    """#419 EXP-002: the update stays while the server can't reach Cloudflare either; a
+    tunnel that stays away while it can is the update's doing, and it is undone."""
+    if outage:
+        (host / "cloudflare_down").touch()
+    _pkgs(host, **DOCKER)
+    _cands(host, docker_ce="5:29.2.0-1", docker_ce_cli="5:29.2.0-1")
+    docker = host / "bin" / "docker"
+    ps, inspect = '  *" ps -q "*)', '  *"inspect -f {{.State.Status}}/"*'
+    after = 'grep -q only-upgrade "$VM/apt.log" 2>/dev/null'
+    tunnel = (
+        '  *"ps -q cloudflared") echo cf ;;\n'
+        f'{inspect}" cf") if {after}; then echo {state}; '
+        "else echo running/healthy; fi ;;\n"
+    )
+    assert ps in docker.read_text()
+    docker.write_text(docker.read_text().replace(ps, tunnel + ps, 1))
+    result = _run(host)
+    undone = "allow-downgrades" in (host / "apt.log").read_text()
+    assert undone is not outage, result.stderr
+    # The tunnel was never checked, so the result says so and clears no mark (stand-in SIR-6001).
+    assert _state(host, "run").startswith("updated-unchecked ") is outage
+
+
+@needs_bash
+def test_a_paused_server_is_left_alone_and_says_so(host):
+    """#419 EXP-001."""
+    script = (POC / "host-updates.sh").read_text()
+    paused = host / "paused"
+    paused.touch()
+    _pkgs(host, **DOCKER)
+    _cands(host, docker_ce="5:29.2.0-1", docker_ce_cli="5:29.2.0-1")
+    result = _run(host, env={"HOST_UPDATES_PAUSED": str(paused)})
+    assert "not updating" in result.stdout and not (host / "apt.log").exists()
+    report = _run(host, "report", env={"HOST_UPDATES_PAUSED": str(paused)}).stdout
+    assert "timer=paused" in report
+    assert "/etc/hoa-portal/host-updates-paused" in (POC / "portal-agent.sh").read_text()
+    # The holds are read again before the containers are brought back (SIR-504), and the first
+    # install starts the "not run for over two weeks" clock (SIR-002).
+    assert script.index("  compose_now >/dev/null") < script.index('"${COMPOSE[@]}" up -d --wait')
+    assert '[ -s "$DIR/run" ] || record_run waiting' in script
+
+
+@pytest.mark.django_db
+def test_a_paused_weekly_update_is_a_problem_in_its_own_words():
+    from core import updates_panel
+
+    _report(hostpkg_engine={"timer": "paused"})
+    ok, words = updates_panel.check()
+    assert not ok and "is paused on the server" in words
+    # The run's own words are known, so the card never says "not known" (stand-in SIR-4904).
+    for run in ("waiting", "paused", "updated-unchecked"):
+        _report(hostpkg_engine={"timer": "enabled", "run": run, "run_at": str(NOW)})
+        assert updates_panel.panel()["run"] == run
+
+
+def test_a_restart_starts_the_newer_connector_already_installed():
+    """Stand-in SIR-6051: the health check says to restart the portal, which left the tunnel."""
+    script = (POC / "restart-portal.sh").read_text()
+    start = '"${COMPOSE[@]}" up -d --no-deps --pull never cloudflared'
+    assert script.index("restart web worker") < script.index(start)
+    assert script.index(start) < script.rindex("\ncloudflared_edge_only")
+    # A tunnel that didn't start is named in the last line, the task's result (SIR-513).
+    assert script.rstrip().endswith('the site answers.$TUNNEL_NOTE"')

@@ -209,12 +209,22 @@ def test_main_refreshes_the_test_template_after_each_merge():
 
     # Main keeps main's; a pull request reads main's, then its own, and keeps only its own.
     main_reads, main_keeps = caches(job["steps"])
-    assert main_reads[1]["restore-keys"] == "test-template-main-"
-    assert main_keeps[0] == "save" and main_keeps[1]["key"].startswith("test-template-main-")
+    assert main_reads[1]["restore-keys"] == "test-template-main2-"
+    assert main_keeps[0] == "save" and main_keeps[1]["key"].startswith("test-template-main2-")
     reads, own, keeps = caches(shard["steps"])
-    pull = "test-template-pr-${{ github.event.pull_request.number }}-"
-    assert reads[1]["restore-keys"] == "test-template-main-" and own[1]["restore-keys"] == pull
+    # A pull request's own is kept apart by the kind of runner (0.160.0 review EXP-001).
+    where = "contains(needs.changes.outputs.test_runner, 'hoa-local') && 'pc' || 'github'"
+    pull = "test-template-pr-${{ github.event.pull_request.number }}-${{ " + where + " }}-"
+    assert reads[1]["restore-keys"] == "test-template-main2-" and own[1]["restore-keys"] == pull
     assert keeps[0] == "save" and keeps[1]["key"].startswith(pull)
+    # Nothing a pull request's job can write on the PC goes into main's (EXP-002).
+    (build,) = [s for s in job["steps"] if s.get("name") == "Build the template"]
+    assert build["env"] == {
+        "HOA_TEST_TEMPLATE_STORE": "${{ runner.temp }}/template-store",
+        "HOA_TEST_TEMPLATE_STORE_WRITE": "1",
+    }
+    assert "cache: pip" not in text and "--no-cache-dir --require-hashes" in text
+    assert 'python -m venv "$RUNNER_TEMP/template-venv"' in text
     # The same database, roles and image, or the fingerprints would never match.
     assert job["env"].items() <= shard["env"].items()
     images = [

@@ -190,7 +190,7 @@
   where: [docs/claude/comms.md, docs/decisions.md D92]
   code: ["comms/smtp2go.py", "comms/delivery.py", "comms/bounces.py"]
 - id: CLM-048
-  claim: The one-command install fetches only a release tag, never main, reads the tunnel token without it reaching a command line or log, writes .env mode 600, never regenerates existing secrets, and the restart task only restarts web and worker with both compose files.
+  claim: The one-command install fetches only a release tag, never main, reads the tunnel token without it reaching a command line or log, writes .env mode 600, never regenerates existing secrets, and the restart task only restarts web and worker with both compose files and starts the tunnel connector when it is stopped or a newer one is installed.
   where: [docs/decisions.md D91, docs/decisions.md D94]
   code: ["infra/poc/install.sh", "infra/poc/lib.sh", "infra/poc/make-env.sh", "infra/poc/restart-portal.sh"]
 - id: CLM-049

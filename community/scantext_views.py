@@ -15,6 +15,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+from audit.services import record_event
 from community import docread, scantext
 from community.models import ScanLine, ScanPage, ScanReading
 from core import policy
@@ -32,11 +33,31 @@ def _listed_reading(pk: int) -> ScanReading:
     return reading
 
 
+VIEWED_KEY = "scan_pages_viewed"  # the reading last recorded in this session
+
+
+def _record_view(request, reading) -> None:
+    """The pictures are of a board document: on record like a view of it (#433 SEC-001), once
+    a session until another reading is opened: every line saved comes back to the page, and a
+    row for each would push other people's views out of the access history (SIR-511)."""
+    if request.session.get(VIEWED_KEY) == reading.pk:
+        return
+    record_event(
+        "setup.scan_pages_viewed",
+        actor=request.user,
+        request=request,
+        target=reading.document,
+        metadata={"reading": reading.pk},
+    )
+    request.session[VIEWED_KEY] = reading.pk
+
+
 @login_required
 def scan_check(request, pk):
     policy.require(request.user, scantext.PERMISSION)
     reading = _listed_reading(pk)
     current = scantext.reading_for(reading.document.current_version)
+    _record_view(request, reading)
     return render(
         request,
         "community/setup/scan_check.html",
@@ -99,9 +120,10 @@ def scan_page_picture(request, pk):
     """One page's picture, streamed after the checks above."""
     policy.require(request.user, scantext.PERMISSION)
     page = get_object_or_404(ScanPage, pk=pk)
-    _listed_reading(page.reading_id)
+    reading = _listed_reading(page.reading_id)
     if not page.image:
         raise Http404
+    _record_view(request, reading)  # opened by its own address, without the check page
     response = FileResponse(page.image.open("rb"), content_type="image/png")
     response["Cache-Control"] = "private, no-store"
     response["X-Content-Type-Options"] = "nosniff"

@@ -252,6 +252,13 @@ def test_passkey_canceled_is_rate_limited():
     assert AuditEvent.objects.filter(action="auth.passkey_canceled").count() == 20
 
 
+def test_passkey_canceled_has_a_limit_for_everyone_together():
+    """Catch-up #431 (EXP-001): each report is an audit row that is never removed."""
+    from django.conf import settings
+
+    assert "/d/key" in settings.ACCOUNT_RATE_LIMITS["passkey_canceled"]
+
+
 def test_the_sign_in_page_loads_the_cancel_counter():
     html = Client().get(reverse("account_login")).content.decode()
     if "passkey_login" in html:
@@ -279,6 +286,23 @@ def test_the_list_names_board_and_staff_and_counts_homeowners(admin):
     assert found.staff[0]["removable"]  # make_member enrolls an app; every login has an email
     assert found.owners == 1 and found.owners_removable == 0
     assert owner.pk not in [r["pk"] for r in found.staff]
+
+
+def test_a_held_emailed_code_is_no_way_in(admin):
+    """Catch-up #431 (EXP-003): during the pre-launch hold a homeowner gets no code."""
+    from unittest import mock
+
+    owner = make_member(lots=[LotFactory()])
+    with_key = make_member(lots=[LotFactory()], mfa=False)
+    _passkey(with_key)
+    ids = [owner.pk, with_key.pk]
+    assert password_purge.other_way_in(ids) == set(ids)
+    with (
+        mock.patch("comms.mailhold.active", return_value=True),
+        mock.patch("comms.mailhold.allowed_user_ids", return_value={admin.pk}),
+        mock.patch("comms.mailhold.signups_open", return_value=False),
+    ):
+        assert password_purge.other_way_in(ids) == {with_key.pk}
 
 
 def test_removing_needs_a_fresh_check(admin):

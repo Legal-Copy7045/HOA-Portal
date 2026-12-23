@@ -38,12 +38,13 @@ import tempfile
 from django.conf import settings
 from django.core.files.base import ContentFile
 from django.db import transaction
-from django.db.models import Prefetch, Q
+from django.db.models import Prefetch
 from django.utils import timezone
 
 from audit.services import record_event
 from community import scancompare
 from core import policy
+from core.leftover_files import removed_on_failure
 
 log = logging.getLogger(__name__)
 
@@ -143,7 +144,8 @@ def _due(source) -> bool:
     last = readings.order_by("-created_at", "-id").first()
     if last is None:
         return True
-    if readings.count() >= MAX_ATTEMPTS or _busy(source):
+    # The board's own "Read again" presses never use up the sweep's tries (#433 SIR-506).
+    if readings.filter(requested_by__isnull=True).count() >= MAX_ATTEMPTS or _busy(source):
         return False
     age = timezone.now() - last.created_at
     if last.state == m.ScanReading.State.FAILED:
@@ -305,6 +307,17 @@ def _earlier(reading):
     )
 
 
+def _filed_copy(version):
+    """The searchable copy any earlier reading of this scan filed (#433 SIR-002)."""
+    m = _models()
+    found = (
+        m.ScanReading.objects.filter(version=version, output_version__isnull=False)
+        .order_by("-created_at", "-id")
+        .first()
+    )
+    return found.output_version if found is not None else None
+
+
 def _read(reading, ocr, reader, image) -> int:
     from community import docread
     from core import ai
@@ -329,7 +342,7 @@ def _read(reading, ocr, reader, image) -> int:
     searchable = None
     if earlier is not None:
         first = [p.tesseract for p in earlier.page_rows.order_by("number")]
-        output = earlier.output_version
+        output = earlier.output_version or _filed_copy(version)
     else:
         first, searchable = ocr(data)
         output = None
@@ -402,7 +415,6 @@ def _second_reading(data: bytes, pages: int, reader) -> tuple[list[str | None], 
 
 def _store(reading, first, second, readers, note, data, searchable, output, image) -> int:
     m = _models()
-    earlier_checks = _earlier_checks(reading)
     plans = []
     to_check = 0
     for number, raw in enumerate(first, start=1):
@@ -413,7 +425,14 @@ def _store(reading, first, second, readers, note, data, searchable, output, imag
         to_check += len(runs)
         picture = image(data, number) if runs else None
         plans.append((number, text, other, runs, picture))
-    with transaction.atomic():
+    # The pictures and copy already stored go again when the reading isn't kept (#433 SIR-508).
+    with removed_on_failure() as written, transaction.atomic():
+        transaction.on_commit(written.clear)
+        # The scan's lock first, as in ``queue`` (never after the reading's row). A check takes
+        # it too: one made meanwhile is carried over or refused, never lost (#433 SIR-505).
+        from core import locks
+
+        locks.lock(reading.version)
         # A reading ended meanwhile (marked stale, or another finished) stores nothing
         # (release review SIR-502).
         from community.models_scantext import ScanReading
@@ -424,10 +443,12 @@ def _store(reading, first, second, readers, note, data, searchable, output, imag
             .exists()
         ):
             raise ScanTextError("This reading was ended before it finished.")
+        earlier_checks = _earlier_checks(reading)
         for number, text, other, runs, picture in plans:
             page = m.ScanPage(reading=reading, number=number, tesseract=text, gemini=other or "")
             if picture:
                 page.image.save("page.png", ContentFile(picture), save=False)
+                written.append(page.image)
             page.save()
             for run_ in runs:
                 line = m.ScanLine.objects.create(
@@ -440,6 +461,8 @@ def _store(reading, first, second, readers, note, data, searchable, output, imag
                 _carry_check(line, earlier_checks.get((number, run_.first, run_.count, text)))
         if output is None and searchable is not None:
             output = _file_searchable_copy(reading, searchable)
+            if output is not None:
+                written.append(output.file)
         m.ScanReading.objects.filter(pk=reading.pk).update(
             state=m.ScanReading.State.DONE,
             readers=readers,
@@ -656,14 +679,14 @@ def page_image(data: bytes, number: int) -> bytes | None:
 
 
 def reading_for(version):
-    """The newest finished reading with pages for this version (the scan,
-    or its searchable copy), or None."""
+    """The newest finished reading with pages of this version's scan (the version itself, or
+    the scan its searchable copy was made from: #433 SIR-002), or None."""
     if version is None:
         return None
     m = _models()
     return (
         m.ScanReading.objects.filter(state=m.ScanReading.State.DONE, pages__gt=0)
-        .filter(Q(version=version) | Q(output_version=version))
+        .filter(version=source_version(version))
         .order_by("-created_at", "-id")
         .first()
     )
@@ -795,8 +818,6 @@ def check_line(line, *, choice: str, typed: str = "", actor, request=None):
     policy.require(actor, PERMISSION)
     m = _models()
     reading = line.page.reading
-    if reading_for(reading.output_version or reading.version) != reading:
-        raise ScanTextError("A newer reading replaced this one. Use the newer list.")
     Choice = m.ScanLineCheck.Choice
     if choice == Choice.TESSERACT:
         text = line.tesseract
@@ -808,7 +829,12 @@ def check_line(line, *, choice: str, typed: str = "", actor, request=None):
             raise ScanTextError("Type the line as it reads on the page.")
     else:
         raise ScanTextError("Choose which reading is right, or type the line.")
+    from core import locks
+
     with transaction.atomic():
+        locks.lock(reading.version)  # waits for a reading being stored (#433 SIR-505)
+        if reading_for(reading.version) != reading:
+            raise ScanTextError("A newer reading replaced this one. Use the newer list.")
         check = m.ScanLineCheck.objects.create(line=line, choice=choice, text=text, by=actor)
         record_event(
             "setup.scan_line_checked",

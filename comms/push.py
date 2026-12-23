@@ -13,6 +13,7 @@ Sending happens in the worker (``comms.tasks.send_push``) through
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 from datetime import timedelta
@@ -138,6 +139,17 @@ def unsubscribe(*, user, endpoint: str = "", everywhere: bool = False, request=N
     return removed
 
 
+def device_marks(user) -> list[str]:
+    """A SHA-256 of each device address saved for this login, so its own profile
+    page can tell whether the browser it is open in is one of them: a browser
+    shared by two people holds one subscription, saved for only one of them, and
+    one made before a key change is saved for nobody (#441 F003, F005)."""
+    return [
+        hashlib.sha256(s.endpoint.encode()).hexdigest()
+        for s in PushSubscription.objects.for_user(user)
+    ]
+
+
 def device_count(user) -> int:
     return PushSubscription.objects.for_user(user).count()
 
@@ -209,7 +221,8 @@ def sender():
 def deliver(user_ids, *, title: str, path: str) -> dict[str, int]:
     """Send to every device of these logins (worker). Gone devices are removed."""
     counts = {"sent": 0, "failed": 0, "removed": 0}
-    if not configured() or _safe_path(path) != path:
+    # The board may have switched push off since this was queued (#441 F002).
+    if not available() or _safe_path(path) != path:
         return counts
     try:
         # A broken server key is the server's fault, not the devices': stop

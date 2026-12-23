@@ -3505,6 +3505,7 @@ _SPECS = [
         "pages",
         "to_check",
     ),
+    _spec("setup.scan_pages_viewed", "Scanned pages viewed", "reading"),
     _spec("setup.scan_line_checked", "Scanned text line checked", "reading", "line", "choice"),
     _spec(
         "setup.document_reading_done",

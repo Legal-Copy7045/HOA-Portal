@@ -201,6 +201,16 @@ def test_the_longest_tests_start_their_slices_after_the_affected_ones():
     assert one[:4] == slow[:4]
 
 
+def test_a_module_larger_than_a_slice_leaves_the_other_slices_where_they_start():
+    """Catch-up #448 SIR-505."""
+    items = [_item(f"{'big' if i < 90 else 'm'}.py::t{i}") for i in range(200)]
+    slow = ["m.py::t190", "m.py::t191"]
+    out = _ids(failfast.order(items, [], 4, ["big.py"], slow))
+    assert sorted(out) == sorted(_ids(items)) and len(out) == len(items)
+    starts = [out[s[0]] for s in _worksteal_slices(len(out), 4)]
+    assert set(slow) <= set(starts)
+
+
 def test_every_listed_slow_test_file_exists():
     lines = failfast.read_affected(ROOT / "core/tests/slow_tests.txt")
     assert 20 <= len(lines) <= 200

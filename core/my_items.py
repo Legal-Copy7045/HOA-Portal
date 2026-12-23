@@ -2155,9 +2155,17 @@ def _signin_items(user) -> list[Item]:
         out.append(
             Item(
                 "Sign-in and security",
-                "A new sign-in method is waiting",
-                "A passkey or app added after a code by phone works after 24 hours. If you "
-                "didn't add it, cancel it now",
+                "A new sign-in method is waiting"
+                if len(held) == 1
+                else f"{len(held)} new sign-in methods are waiting",
+                (
+                    "A passkey or app added after a code by phone works from "
+                    if len(held) == 1
+                    else "Passkeys or apps added after a code by phone: the first works from "
+                )
+                + f"{new_methods.when_words(min(h.active_from for h in held))}. If you didn't "
+                f"add {'it' if len(held) == 1 else 'them'}, cancel "
+                f"{'it' if len(held) == 1 else 'them'} now",
                 reverse("mfa_new_method"),
                 "warning",
             )
@@ -2168,8 +2176,8 @@ def _signin_items(user) -> list[Item]:
             Item(
                 "Sign-in and security",
                 "Your new passkey or app needs a second board member",
-                "Your role stays switched off until it has waited 24 hours and another board "
-                "member confirms it was you",
+                "Your role stays switched off until its wait is over and another board member "
+                "confirms it was you",
                 reverse("mfa_index"),
                 "warning",
             )
