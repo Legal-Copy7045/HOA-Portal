@@ -47,7 +47,7 @@ from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
 from community import acorn_lines, assistant_mine
-from core import policy
+from core import contact_numbers, policy
 
 log = logging.getLogger(__name__)
 
@@ -195,21 +195,6 @@ def used_up_words(user) -> str:
 
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
 PHONE = re.compile(r"(?<!\w)(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}(?!\w)")
-# From abroad: a leading + (or 00) and country code, then groups ("+44 (0)20 7946 0958").
-FOREIGN_PHONE = re.compile(
-    r"(?<![\w$.,+])(?:\+\s?|00[\s.-]?)(?=[1-9](?:[\s./()\u2010-\u2013-]{0,3}\d){7})"
-    r"[1-9]\d{0,3}(?:[\s./()\u2010-\u2013-]{1,3}\d{1,8})+(?!\d)"
-)
-# An account or card number of seven digits or more in groups, after a word that names it
-# ("Account 125 000 1234"); figures alone, dates and years are left (catch-up #514).
-GROUPED_NUMBER = re.compile(
-    r"\b(?:(?:account|acct|a/c|routing|aba|card|iban|policy|member(?:ship)?|customer|loan)\b\.?"
-    r"(?:\s*(?:number|no\b\.?|nr\b\.?|is|was|=|#|:|-))*)\s*"
-    r"(?!(?:19|20)\d\d[-\s\u2013./]+(?:19|20)\d\d\b|(?:19|20)\d\d[-./]\d\d?[-./]\d\d?\b"
-    r"|\d\d?[-./]\d\d?[-./](?:19|20)\d\d\b)"
-    r"(?=\d(?:[\s.\u2010-\u2013-]?\d){6})\d+(?:[\s.\u2010-\u2013-]\d+)+(?!\d)",
-    re.I,
-)
 # "lot 12", "lots 12 and 13", "my lot is 12", "unit no. 4" (whole-codebase review
 # 2026-12-18 M-2: "my lot is 12" and "lots 12 and 13" went to the AI).
 # Also "lot-12", "Lot12", "unit 7b", "lots 12-14", "the house numbered 22" (release 0.132.0
@@ -354,8 +339,6 @@ _BIG_HOUSE_NUMBER = (
 _NAME_WORD = r"(?:(?:St|Mt|Ft)\.|[A-Za-z][A-Za-z'\u2019-]*)"
 HASH_NUMBER = re.compile(r"#\s*\d+")
 SHORT_PHONE = re.compile(r"(?<!\w)\d{3}[\s.-]\d{4}(?!\w)")
-# Taken out before anything else reads the digits, here and in the drafts of motions.
-CONTACT_NUMBERS = (EMAIL, FOREIGN_PHONE, GROUPED_NUMBER, PHONE, SHORT_PHONE)
 MONEY = re.compile(r"\$\s?\d[\d,]*(?:\.\d{1,2})?")
 # Amounts written without "$": "250 dollars", "USD 400", "1,250.00" (review M-2).
 MONEY_WORDS = re.compile(
@@ -431,14 +414,20 @@ COMMON = frozenset(
 )
 
 
+def without_contacts(text: str) -> str:
+    """Emails, phone numbers and grouped account or card numbers out, before anything else
+    reads the digits (also in the drafts of motions)."""
+    text = contact_numbers.without(EMAIL.sub(REMOVED, text), REMOVED)
+    return SHORT_PHONE.sub(REMOVED, PHONE.sub(REMOVED, text))
+
+
 def scrub(text: str, register=None) -> str:
     """Text with personal details replaced by "[removed]": emails, phone
     numbers, house numbers with a street, "#12", lot numbers, amounts, long
     numbers, and every name and street on the register (whole names, then
     single first or last names)."""
     text = " ".join((text or "").split())
-    for pattern in CONTACT_NUMBERS:
-        text = pattern.sub(REMOVED, text)
+    text = without_contacts(text)
     text = MONEY.sub(REMOVED, text)
     text = _amounts_out(text)
     streets, names, words = register if register is not None else _register_words()

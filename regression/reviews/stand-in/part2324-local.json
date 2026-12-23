@@ -1,0 +1,195 @@
+{
+ "branch": "part2324-local",
+ "reviewed_commit": "26ac9d437ba309c24fabc59d7869a6c6080f51aa",
+ "reviewed_at": "2026-12-23 01:46 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "A co-owner whose 'yearly payment was not made' email failed is never emailed again when another owner's went",
+   "file": "payments/autopay.py",
+   "line": 1400,
+   "outcome": "fixed",
+   "note": "each address whose own email failed is tried again"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "The lapsed-payment email is retried every hour for a week with no cap, also after a failure where the email may have gone",
+   "file": "payments/autopay.py",
+   "line": 1398,
+   "outcome": "fixed",
+   "note": "once a day, only an address with a recorded failure"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "House addresses in words with a counted word in the street name still reach the AI for way, run, view, farms, and for house numbers two to nine",
+   "file": "community/assistant.py",
+   "line": 481,
+   "outcome": "fixed",
+   "note": "every counted word is kept out before court, hollow, ridge and place; the rest of the lower-case forms stay as before on purpose, since they are far more often counts"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The re-sent 'yearly payment was not made' email skips the autopay-status checks the first send makes",
+   "file": "payments/autopay.py",
+   "line": 1385,
+   "outcome": "fixed",
+   "note": "the resend passes every check of the first send"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A co-owner whose email failed is never emailed again when the other owner's went",
+   "file": "payments/autopay.py",
+   "line": 1400,
+   "outcome": "fixed",
+   "note": "each address whose own email failed is tried again"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Plain counts before 'court', 'hollow' or 'ridge' are now removed from questions to the assistant",
+   "file": "community/assistant.py",
+   "line": 497,
+   "outcome": "fixed",
+   "history": [
+    "fixed: per, use, each and similar words are no street name"
+   ],
+   "note": "the common verbs after a counted person (reserve, book, visit, play and others) are left alone"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Posting interest by button to a seller's closed account is not seen as the seller's own matter",
+   "file": "ledger/interest.py",
+   "line": 280,
+   "outcome": "fixed",
+   "history": [
+    "fixed: the account is asked too, not only the home"
+   ],
+   "note": "recorded on the account when the home is not theirs"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The second try's date is still hidden when the board approves more than ten days after the decline",
+   "file": "payments/autopay.py",
+   "line": 3039,
+   "outcome": "fixed",
+   "note": "uses _second_try_open like the retry itself"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The new 'autopay_lapsed' email tag is unknown to the send log's words and own-matter withholding",
+   "file": "payments/autopay.py",
+   "line": 1411,
+   "outcome": "fixed",
+   "note": "in ABOUT_WORDS and ABOUT_ITEMS"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Interest the sole board member posts on their own sold home's account is not recorded as approved alone",
+   "file": "ledger/interest.py",
+   "line": 280,
+   "outcome": "fixed",
+   "note": "recorded on the account when the home is not theirs"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "An owner whose email address is corrected after the failure is never told the yearly payment was not made",
+   "file": "payments/autopay.py",
+   "line": 1415,
+   "outcome": "fixed",
+   "note": "an address that takes the failed one's place is written to"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A board member who sold the home still sees the send record of their own 'yearly payment not made' email",
+   "file": "comms/testmail.py",
+   "line": 185,
+   "outcome": "fixed",
+   "note": "the alert itself is judged, with its date"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "Number patterns swallow the digits after a phone or account number, so a drafted motion can carry a wrong amount or lose its year",
+   "file": "community/assistant.py",
+   "line": 201,
+   "outcome": "fixed",
+   "note": "read group by group in core/contact_numbers.py, tested"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The 'iban' label never matches a real IBAN, so its account digits still reach the AI",
+   "file": "community/assistant.py",
+   "line": 206,
+   "outcome": "fixed",
+   "note": "read group by group in core/contact_numbers.py, tested"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A ledger account number followed by a year or date is taken for a private account number",
+   "file": "community/assistant.py",
+   "line": 207,
+   "outcome": "fixed",
+   "note": "read group by group in core/contact_numbers.py, tested"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "The foreign-number pattern also swallows the figure after the phone number, so an amount, year or date is lost or cut",
+   "file": "community/assistant.py",
+   "line": 199,
+   "outcome": "fixed",
+   "note": "read group by group in core/contact_numbers.py, tested"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "Books accounts with a year, and small changes with years, are taken for account or phone numbers",
+   "file": "community/assistant.py",
+   "line": 205,
+   "outcome": "fixed",
+   "note": "read group by group in core/contact_numbers.py, tested"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "Common ways to write a foreign, card or account number still reach the AI",
+   "file": "community/assistant.py",
+   "line": 205,
+   "outcome": "fixed",
+   "note": "read group by group in core/contact_numbers.py, tested"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "An account number whose first groups look like a date or two years is let through whole",
+   "file": "community/assistant.py",
+   "line": 208,
+   "outcome": "fixed",
+   "note": "read group by group in core/contact_numbers.py, tested"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "The sole board member is told to confirm and try again on a check that is already closed",
+   "file": "operations/vendor_checks.py",
+   "line": 322,
+   "outcome": "fixed",
+   "note": "the sole board member reads the check's own state"
+  }
+ ]
+}

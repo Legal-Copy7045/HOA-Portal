@@ -315,9 +315,11 @@ def _refused_own(actor, check: VendorCheck, action: str, request=None) -> None:
     """A step on a check that is no longer open: refused as an own matter first, so the
     attempt is in the audit log (#514). The sole board member's step is not taken, and so
     not recorded as approved alone."""
-    from core import conflicts
+    from core import conflicts, sole_board
     from operations.reimbursements import claim_for_invoice
 
+    if sole_board.applies(actor):
+        return
     if conflicts.own_matter(actor, claim_for_invoice(check.invoice) or check.invoice):
         _claim_refusal(actor, check, action, request)
 
