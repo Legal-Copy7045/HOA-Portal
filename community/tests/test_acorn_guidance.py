@@ -8,6 +8,7 @@ questions, and sent to the AI below its own rules. Gemini is faked throughout: n
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 from unittest import mock
 
 import pytest
@@ -344,6 +345,13 @@ def test_a_copied_note_the_ai_does_not_list_is_not_shown(on, owner):
             "When is bulk trash pickup?", owner, result | {"guidance": [other]}
         )
     assert answer.outcome == "not_found"
+
+
+def test_a_cited_rule_may_be_repeated_though_a_note_repeats_it_too():
+    rule = "No fence may be taller than six feet behind the rear line of the home."
+    note = [SimpleNamespace(text=f"Remind them: {rule}")]
+    assert assistant._repeats_a_note(rule, note)
+    assert not assistant._repeats_a_note(rule, note, [SimpleNamespace(text=rule)])
 
 
 def test_guidance_keeps_only_its_words(board):

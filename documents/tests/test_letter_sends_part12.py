@@ -319,8 +319,9 @@ def test_older_open_letters_never_drop_out(client, board, board2, monkeypatch):
     assert any(old.ref in i.title for i in items_for(board2))
     client.force_login(board)
     context = client.get(reverse("board_letters")).context
-    assert [r.letter.pk for r in context["open"]] == [old.pk]
-    assert {r.letter.pk for r in context["done"]} == {x.pk for x in ended}
+    row = {x.pk: reverse("board_letter", args=[x.pk]) for x in (old, *ended)}
+    assert [r["url"] for r in context["open"]] == [row[old.pk]]
+    assert {r["url"] for r in context["done"]} == {row[x.pk] for x in ended}
     assert BoardLetter.objects.count() == 4
 
 
