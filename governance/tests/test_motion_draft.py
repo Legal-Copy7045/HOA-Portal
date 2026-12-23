@@ -693,3 +693,118 @@ def test_the_draft_fills_the_box_and_undo_puts_it_back_in_a_real_browser():
         cwd=ROOT,
     )
     assert run.returncode == 0 and "OK" in run.stdout, run.stdout + run.stderr
+
+
+@pytest.mark.parametrize(
+    ("given", "clause", "same"),
+    [
+        ("a fee of 2.50 percent", "charge 2.5 percent", True),
+        ("a fee of 2.5 percent", "charge 2.50 percent", True),
+        ("a fee of 2.5 percent", "charge 25 percent", False),
+        ("the third bid", "accept the 3rd bid", True),
+        ("a third party", "extend it by 3 weeks", False),
+        ("due on the 1st of the month", "bill on the first of each month", True),
+        ("due on the 1st of each month", "bill on the first of each month", True),
+        ("due on the first of each month", "bill on the 1st of each month", True),
+        ("12 signs", "order a dozen signs", True),
+        ("a dozen signs", "order 12 signs", True),
+        ("12 signs", "order dozens of signs", False),
+        ("10 signs", "order a dozen signs", False),
+        ("half a dozen chairs", "order 6 chairs", True),
+        ("half a dozen chairs", "order 12 chairs", False),
+        ("see Section 5.1", "under Section 5.10", False),
+        ("see Section 4.10", "under Section 4.1", False),
+        ("see Section 4.10", "under Section 4.10", True),
+        ("half a dozen chairs", "order a dozen chairs", False),
+        ("a dozen chairs", "order half a dozen chairs", False),
+        ("two percent", "charge 2.00 percent", True),
+        ("a fee of 2.00%", "charge two percent", True),
+        ("Section 5.1, 2.50 percent", "charge 2.5 percent", True),
+        ("Bylaws 5.1", "under Sec. 5.10", False),
+        ("a half-dozen chairs", "order half a dozen chairs", True),
+        ("twenty first-class stamps", "buy 20 stamps", True),
+        ("work by the 3rd party", "bill on the 3rd of each month", False),
+        ("on the 3rd floor", "bill on the 3rd of each month", False),
+        ("the fifth bid", "pay by the 5th.", False),
+        ("the last bid", "bill on the last day of each month", False),
+        ("the last day of the month", "bill on the last day of each month", True),
+        ("a fee of 5.10 percent", "under Section 5.1", False),
+        ("see Section 5.1", "charge 5.10 percent", False),
+        ("due on the 15th DESCRIPTION: dues", "bill on the 15th of each month", True),
+        ("due on the 15th", "pay by the 15th and post it", True),
+        ("First, paint. Second, clean.", "finish by the 2nd.", False),
+        ("the first of the two bids", "bill on the 1st of each month", False),
+        ("the twenty-first bid", "order 20 signs", False),
+        ("the 21st bid", "accept the twenty-first bid", True),
+        ("the first aid kit", "bill on the 1st of each month", False),
+        ("a third party", "accept the 3rd bid", False),
+        ("the 3rd party", "extend it by 3 weeks", False),
+        ("the twenty-first bid", "accept the 21st bid", True),
+        ("the twenty-first bid", "accept the 1st bid", False),
+        ("due on the twenty-first of each month", "bill on the first of each month", False),
+        ("due on the twenty-first of each month", "bill on the 1st of each month", False),
+        ("due on the twenty-first of each month", "bill on the twenty-first of each month", True),
+    ],
+)
+def test_a_number_written_another_way_is_the_same_number(given, clause, same):
+    """#495 SIR-525."""
+    assert (
+        motion_draft._check(clause, given, {}) == (clause, False)
+        if same
+        else (motion_draft._check(clause, given, {})[1] is True)
+    )
+
+
+def test_a_refused_form_keeps_what_was_typed(client, live_w):  # noqa: F811
+    """#495 SIR-504: sent, edited or voted on with a blank, the page comes back with the words."""
+    board = live_w["board"][0]
+    item = agenda.add_item(title="Paint the fence", needs_decision=True, actor=board)
+    client.force_login(board)
+    url = reverse("agenda_item", args=[item.pk])
+    text = "The Board approves painting by [fill in: name]."
+    sent = client.post(url, {"action": "send", "path": "consent", "motion_text": text})
+    page = sent.content.decode()
+    assert sent.status_code == 400 and "Fill in the blanks" in page and text in page
+    edited = {"action": "edit", "title": " ", "kind": "other", "description": "Two coats, white."}
+    page = client.post(url, edited).content.decode()
+    assert "Two coats, white." in page and 'id="edit" open' in page
+    item.refresh_from_db()
+    assert item.title == "Paint the fence" and item.state == "proposed"
+    # An unsaved motion stays in the edit form, out of the box that is sent.
+    edited["motion_text"] = "The Board approves purple paint."
+    assert client.post(url, edited).content.decode().count("purple paint") == 1
+    # The item was withdrawn meanwhile: the form is gone, the words are still there to copy.
+    agenda.withdraw_item(item, actor=board)
+    page = client.post(url, edited | {"title": "Paint"}).content.decode()
+    assert 'data-testid="typed-words"' in page and "Two coats, white." in page
+
+
+def test_a_new_title_with_a_blank_is_refused_on_a_meeting(live_w):  # noqa: F811
+    """#507: the portal's own words carry the title into the motion."""
+    board = live_w["board"][0]
+    later = governance.create_meeting(
+        title="Next meeting",
+        kind="board",
+        location="Clubhouse",
+        starts_at=timezone.now() + datetime.timedelta(days=30),
+        actor=board,
+    )
+    item = agenda.add_item(
+        title="Paint the fence",
+        needs_decision=True,
+        meeting=later,
+        motion_text=motion_draft.default_text("Paint the fence"),
+        actor=board,
+    )
+    with pytest.raises(agenda.AgendaError, match="Fill in the blanks"):
+        agenda.update_item(
+            item,
+            title="Paint [fill in: what]",
+            description="",
+            motion_text=item.motion_text,
+            needs_decision=True,
+            private=False,
+            actor=board,
+        )
+    item.refresh_from_db()
+    assert item.title == "Paint the fence"

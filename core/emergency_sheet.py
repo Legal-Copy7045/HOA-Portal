@@ -41,10 +41,11 @@ from dataclasses import dataclass
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Subquery
 from django.utils import timezone
 
 from core import pdf
-from core.models import EmergencySheet, EmergencySheetEvent
+from core.models import ChainEpoch, EmergencySheet, EmergencySheetEvent
 
 Kind = EmergencySheetEvent.Kind
 
@@ -54,7 +55,7 @@ CHECK_DAYS = 180  # how often someone confirms the handwritten part
 REMIND_DAYS = 30  # the same reminder is emailed again after this long
 UNSTORED_GRACE = datetime.timedelta(days=1)  # before an unconfirmed print is emailed about
 
-APP_DIR = "/opt/hoa-portal"  # the installer's default (infra/poc/install.sh)
+DEFAULT_DIR = "/opt/hoa-portal"  # the installer's own (infra/poc/install.sh)
 COMPOSE = "sudo docker compose -f docker-compose.yml -f docker-compose.tunnel.yml"
 INSTALLER = "https://raw.githubusercontent.com/Legal-Copy7045/HOA-Portal/{tag}/infra/poc/install.sh"
 
@@ -203,7 +204,7 @@ def signin_command(email: str, actor: str) -> list[str]:
     """The console command that makes a one-time sign-in link, as the lines
     to type: each ends with a backslash, so they also work typed as one."""
     return [
-        f"cd {APP_DIR}",
+        f"cd {shlex.quote(settings.HOST_APP_DIR)}",
         f"{COMPOSE} \\",
         "  exec web python manage.py breakglass_signin_link \\",
         f"  --email {shlex.quote(email)} \\",
@@ -215,7 +216,11 @@ def signin_command(email: str, actor: str) -> list[str]:
 def install_command(tag: str, *, address: str = "", repair: bool = False) -> list[str]:
     """Repair this server, or set up a new one at ``address``."""
     options = "--repair" if repair else f"--hostname {_host(address)}"
-    end = f"  | sudo bash -s -- {options}"
+    folder = settings.HOST_APP_DIR
+    # Repairing somewhere else than the installer's own folder would make a second copy.
+    elsewhere = repair and folder != DEFAULT_DIR
+    where = f"APP_DIR={shlex.quote(folder)} " if elsewhere else ""
+    end = f"  | sudo {where}bash -s -- {options}"
     return ["curl -fsSL \\", f"  {INSTALLER.format(tag=tag)} \\", end]
 
 
@@ -279,7 +284,7 @@ def _steps(address: str, email: str, tag: str) -> list:
         step(
             "3. If it answers that two other board members can sign in, use A. If they can't sign "
             f"in or be reached either, type it again with {LOCKED_OUT} at the end. That is logged "
-            "and the whole board is emailed."
+            "and emailed to the whole board; tell them too."
         ),
         ("formhead", "C. The sysadmin is gone for good"),
         step(
@@ -337,14 +342,28 @@ def _kit_words(kit) -> str:
     )
 
 
-def parts() -> list[Part]:
-    """What the sheet says now, part by part (``status`` compares these)."""
+@dataclass(frozen=True)
+class Facts:
+    """What the sheet is made from, read once: its fingerprint and its PDF never differ."""
+
+    people: list
+    actor: str
+    kit: object
+    logins: list
+
+
+def read_facts() -> Facts:
     people = sysadmins()
-    actor = printed_actor(people)
-    kit = _kit()
+    return Facts(people, printed_actor(people), _kit(), accounts())
+
+
+def parts(facts: Facts | None = None) -> list[Part]:
+    """What the sheet says now, part by part (``status`` compares these)."""
+    facts = facts or read_facts()
+    people, actor, kit = facts.people, facts.actor, facts.kit
     # Ubuntu Pro is only the server's last report, which can miss a day: listed when it is
     # reported, never a reason to print again.
-    compared = [a for a in accounts() if a != ACCOUNTS["livepatch"]]
+    compared = [a for a in facts.logins if a != ACCOUNTS["livepatch"]]
     return [
         Part("address", "the portal's address", settings.PORTAL_BASE_URL),
         Part(
@@ -380,14 +399,14 @@ def _storage_notes() -> list:
     ]
 
 
-def render(number: str, printed_at, printed_by: str) -> bytes:
+def render(number: str, printed_at, printed_by: str, facts: Facts | None = None) -> bytes:
     """The sheet as PDF bytes: the steps on one side, the lines on the other."""
     from community.models import CommunityProfile
 
-    people = sysadmins()
+    facts = facts or read_facts()
+    people, actor, logins = facts.people, facts.actor, facts.logins
     if not people:
         raise SheetError("No sysadmin has a login that works, so the sheet can't be made.")
-    actor = printed_actor(people)
     if not actor:
         raise SheetError(
             "No sysadmin has used a passkey or an authenticator app yet, so the command on the "
@@ -416,11 +435,11 @@ def render(number: str, printed_at, printed_by: str) -> bytes:
     ]
     if any(style == "mono" and len(line) > LINE_CHARS for style, line in front):
         raise SheetError(
-            "A sign-in email or the portal's address is too long to print on one line. Give the "
-            "sysadmin a shorter sign-in email, then print again."
+            "A command is too long to print on one line. Give the sysadmin a shorter sign-in "
+            "email, or move the portal to a shorter address or a folder on the server with a "
+            f"shorter name (now {settings.HOST_APP_DIR}), then print again."
         )
 
-    logins = accounts()
     # Room to write on every line, and still one side of paper with every service on.
     line = 20.0 if len(logins) <= 16 else 16.0
 
@@ -437,7 +456,7 @@ def render(number: str, printed_at, printed_by: str) -> bytes:
         ("title", "Where everything is kept (fill in by hand)"),
         *_storage_notes(),
         ("formhead", "Recovery kit"),
-        ("para", pdf.plain(_kit_words(_kit()))),
+        ("para", pdf.plain(_kit_words(facts.kit))),
         ("signatures", cells(["The kit is kept", "Its passphrase is kept"])),
         ("formhead", "Logins"),
         ("signatures", cells([*logins, *2 * ["Can open this envelope (name, phone)"]])),
@@ -470,13 +489,14 @@ def print_sheet(actor, *, request=None) -> tuple[EmergencySheet, bytes]:
     with transaction.atomic():
         _print_lock()
         salt = secrets.token_hex(16)
+        facts = read_facts()
         sheet = EmergencySheet.objects.create(
             printed_by=actor,
             release=settings.APP_RELEASE,
             salt=salt,
-            facts={p.key: _fingerprint(p, salt) for p in parts()},
+            facts={p.key: _fingerprint(p, salt) for p in parts(facts)},
         )
-        data = render(sheet.number, sheet.printed_at, _name(actor))
+        data = render(sheet.number, sheet.printed_at, _name(actor), facts)
         record_event(
             "system.emergency_sheet_printed",
             actor=actor,
@@ -492,12 +512,20 @@ def _name(user) -> str:
     return person.display_name if person is not None else "a sysadmin"
 
 
-def status() -> dict:
+def status(*, ask_restored: bool = False) -> dict:
     """``state``: "none" (never printed), "unstored" (a right one is printed,
     nobody confirmed that it is in the envelope), "stale" (what is in the
     envelope, or was printed last, is no longer right), "check" (time to look
-    at the handwritten part) or "current"."""
-    latest = EmergencySheet.objects.select_related("printed_by").order_by("-pk").first()
+    at the handwritten part, or in the envelope after a restore: ``restored``)
+    or "current". ``ask_restored``: also say so when no sheet is known (one more query, so
+    not for My items, which every page of the board reads)."""
+    restores = ChainEpoch.objects.filter(reason="restore").order_by("-pk")
+    latest = (
+        EmergencySheet.objects.select_related("printed_by")
+        .annotate(restored_at=Subquery(restores.values("started_at")[:1]))
+        .order_by("-pk")
+        .first()
+    )
     out = {
         "state": "none",
         "latest": latest,
@@ -505,10 +533,15 @@ def status() -> dict:
         "checked": None,
         "changed": [],
         "check_due": None,
+        "restored": None,
+        "expected": latest.number if latest else "",  # what the envelope should hold
         "can_store": False,
     }
     if latest is None:
+        if ask_restored:
+            out["restored"] = restores.values_list("started_at", flat=True).first()
         return out
+    restored = latest.restored_at
     now = parts()
     confirmed = (
         EmergencySheetEvent.objects.filter(kind__in=(Kind.STORED, Kind.CHECKED))
@@ -523,28 +556,45 @@ def status() -> dict:
     out["can_store"] = latest_right and (envelope is None or envelope.pk != latest.pk)
     if envelope is not None:
         out["changed"] = changes(envelope, now)
+        if not out["changed"] and envelope.pk != latest.pk:
+            # A newer right one may have gone in without anyone confirming it.
+            out["expected"] = envelope.number + (
+                f" or no. {latest.number}" if out["can_store"] else ""
+            )
         out["check_due"] = confirmed.at + datetime.timedelta(days=CHECK_DAYS)
-        if not out["changed"]:
-            out["state"] = "check" if timezone.now() >= out["check_due"] else "current"
-            return out
-    if latest_right:
-        out["state"] = "unstored"
+    # The restored records may not know the sheet that is really in the envelope (#507), until
+    # someone looks, or a newer one is printed to go in it.
+    known = max(confirmed.at if confirmed else latest.printed_at, latest.printed_at)
+    if restored and restored > known:
+        out["restored"] = restored
+    newer = out["can_store"] and restored and not out["restored"]
+    if envelope is not None and not out["changed"] and not (newer and confirmed.at < restored):
+        due = timezone.now() >= out["check_due"]
+        out["state"] = "check" if due or out["restored"] else "current"
+    elif latest_right:
+        out["state"] = "check" if out["restored"] else "unstored"
     else:
         out["state"] = "stale"
         out["changed"] = out["changed"] or changes(latest, now)
     return out
 
 
-def _refuse_an_old_page(st: dict, sheet_pk: int) -> None:
+def _is(sheet, number: str) -> bool:
+    """The full number on the paper: a restored backup gives the same row ids out again, so
+    the id alone could name another print (#507)."""
+    return sheet is not None and sheet.number == (number or "").strip().upper()
+
+
+def _refuse_an_old_page(st: dict, number: str) -> None:
     """Pressed on a page opened before a newer sheet went into the envelope."""
     envelope = st["envelope"]
-    if envelope and not st["changed"] and not st["can_store"] and envelope.pk != sheet_pk:
+    if envelope and not st["changed"] and not st["can_store"] and not _is(envelope, number):
         raise SheetError(f"Sheet no. {envelope.number} is in the envelope now, and it is right.")
 
 
-def confirm(actor, sheet_pk: int, kind: str, *, request=None) -> EmergencySheetEvent:
+def confirm(actor, number: str, kind: str, *, request=None) -> EmergencySheetEvent:
     """Someone says the newest sheet is in the envelope (``stored``), or that
-    they opened it and it is all still right (``checked``)."""
+    they opened it and it is all still right (``checked``). ``number``: as printed."""
     from audit.services import record_event
     from core import policy
 
@@ -553,10 +603,10 @@ def confirm(actor, sheet_pk: int, kind: str, *, request=None) -> EmergencySheetE
         _print_lock()
         st = status()
         if kind == Kind.STORED:
-            if st["envelope"] and st["envelope"].pk == sheet_pk and not st["changed"]:
+            if _is(st["envelope"], number) and not st["changed"]:
                 return st["checked"]  # someone else has just confirmed it
-            _refuse_an_old_page(st, sheet_pk)
-            if st["latest"] is None or st["latest"].pk != sheet_pk or not st["can_store"]:
+            _refuse_an_old_page(st, number)
+            if not _is(st["latest"], number) or not st["can_store"]:
                 if st["latest"] is not None and st["can_store"]:
                     raise SheetError(
                         f"Sheet no. {st['latest'].number} is newer: put that one in the envelope."
@@ -564,8 +614,8 @@ def confirm(actor, sheet_pk: int, kind: str, *, request=None) -> EmergencySheetE
                 raise SheetError("Something on that sheet has changed since. Print a new one.")
             sheet = st["latest"]
         elif kind == Kind.CHECKED:
-            _refuse_an_old_page(st, sheet_pk)
-            if st["envelope"] is None or st["envelope"].pk != sheet_pk or st["changed"]:
+            _refuse_an_old_page(st, number)
+            if not _is(st["envelope"], number) or st["changed"]:
                 raise SheetError("The sheet in the envelope is out of date. Print a new one.")
             sheet = st["envelope"]
         else:
@@ -595,6 +645,13 @@ def words(st: dict) -> tuple[str, str]:
         return (
             f"Put emergency sheet no. {st['latest'].number} in the envelope",
             "Printed, but nobody has confirmed that it replaced the old one",
+        )
+    if st["state"] == "check" and st["restored"]:
+        after = f"The portal was restored from a backup on {when_words(st['restored'])}"
+        return (
+            "Check the emergency sheet in the envelope",
+            f"{after}. Open the envelope: if it isn't no. {st['expected']}, a sysadmin "
+            "prints a new one",
         )
     if st["state"] == "check":
         return (
@@ -657,27 +714,23 @@ def remind() -> int:
     # Only a sysadmin prints.
     asked = "Ask a sysadmin to print a new emergency sheet" if st["state"] == "stale" else title
     sent = 0
-    # Each group is noted apart: mail that one never got is tried again the next day, and
-    # never stops or repeats the other's.
+    # Each address is noted apart (hashed): mail that one never got is tried again the next
+    # day, and never stops or repeats anyone else's (#507).
     for group, to, ask in (
         ("sysadmins", admins, title),
         ("board", set(board_emails()) - admins, asked),
     ):
-        said = f"{group}\0{st['state']}\0{title}\0{why}"
-        reason = hashlib.sha256(said.encode()).hexdigest()
-        if not to or recent.filter(reason=reason).exists():
-            continue
-        went = mail_board(
-            to,
-            subject=ask,
-            body=(
-                f"{why}.\n\nThe emergency access sheet is the paper in the sealed envelope that "
-                "says how to get back into the portal. It has to be right on the day it is needed."
-                f"\n\n{ask}: {link}"
-            ),
-            urgent=True,
+        body = (
+            f"{why}.\n\nThe emergency access sheet is the paper in the sealed envelope that "
+            "says how to get back into the portal. It has to be right on the day it is needed."
+            f"\n\n{ask}: {link}"
         )
-        if went:
-            EmergencySheetEvent.objects.create(sheet=sheet, kind=Kind.REMINDED, reason=reason)
-        sent += went
+        for address in sorted(to):
+            said = f"{sheet.salt}\0{group}\0{address}\0{st['state']}\0{title}\0{why}"
+            reason = hashlib.sha256(said.encode()).hexdigest()
+            if recent.filter(reason=reason).exists():
+                continue
+            if mail_board({address}, subject=ask, body=body, urgent=True):
+                EmergencySheetEvent.objects.create(sheet=sheet, kind=Kind.REMINDED, reason=reason)
+                sent += 1
     return sent

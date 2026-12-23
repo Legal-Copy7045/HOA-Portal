@@ -588,6 +588,8 @@ def update_item(
 
         if (motion_text or "").strip() == default_text(locked.title):
             motion_text = default_text(title)  # the portal's own words follow a new title
+            if locked.meeting_id:  # a new title can bring a blank with it (#507)
+                refuse_blanks(motion_text)
         _items().filter(pk=item.pk).update(
             title=title,
             description=(description or "").strip()[:5000],
@@ -1120,14 +1122,21 @@ def _topic_follows(item, actor, *, considering=False, meeting=None) -> None:
     if req is None or req.state not in TOPIC_OPEN_STATES:
         return
     if meeting is not None:
-        TopicRequest.objects.unscoped("accept").filter(pk=req.pk).update(
-            state=TopicRequestState.ACCEPTED, decided_by=_user(actor), decided_at=timezone.now()
-        )
-        _tell_requester_accepted(req, meeting)
+        # Only while still open: the owner may have withdrawn it since it was read (#507).
+        if (
+            TopicRequest.objects.unscoped("accept")
+            .filter(pk=req.pk, state__in=TOPIC_OPEN_STATES)
+            .update(
+                state=TopicRequestState.ACCEPTED,
+                decided_by=_user(actor),
+                decided_at=timezone.now(),
+            )
+        ):
+            _tell_requester_accepted(req, meeting)
     elif considering and req.state == TopicRequestState.SUBMITTED:
-        TopicRequest.objects.unscoped("considering").filter(pk=req.pk).update(
-            state=TopicRequestState.CONSIDERING
-        )
+        TopicRequest.objects.unscoped("considering").filter(
+            pk=req.pk, state=TopicRequestState.SUBMITTED
+        ).update(state=TopicRequestState.CONSIDERING)
 
 
 def _topic_adopted(item, actor, label: str) -> None:
@@ -1138,7 +1147,7 @@ def _topic_adopted(item, actor, label: str) -> None:
     if req is None or req.state not in TOPIC_OPEN_STATES:
         return
     when = timezone.localdate()
-    TopicRequest.objects.unscoped("adopted").filter(pk=req.pk).update(
+    TopicRequest.objects.unscoped("adopted").filter(pk=req.pk, state__in=TOPIC_OPEN_STATES).update(
         state=TopicRequestState.ANSWERED,
         board_reply=f"The board adopted this on {_day(when)}" + (f" ({label})." if label else "."),
         decided_by=_user(actor),
