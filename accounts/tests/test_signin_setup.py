@@ -66,7 +66,7 @@ def test_invite_page_asks_for_no_password(client):
     token = _invite(PersonFactory(email="step1@example.com"), board)
     client.get(reverse("invite_landing", args=[token]))
     page = client.get(reverse("invite_accept")).content.decode()
-    assert 'aria-current="step"' in page and "Create your account" in page
+    assert 'aria-current="step"' in page and "Activate your account" in page
     assert 'name="password1"' not in page and "Choose a password" not in page
     assert 'data-testid="passwordless-continue"' in page
 
@@ -81,7 +81,7 @@ def test_step_two_recommends_a_passkey_and_hides_the_sidebar(new_owner):
     assert "What's this?" in page
     assert reverse("mfa_add_webauthn") in page and reverse("mfa_activate_totp") in page
     assert 'aria-current="step">Choose how you sign in' in page
-    assert 'Create your account<span class="sr-only"> (done)' in page
+    assert 'Activate your account<span class="sr-only"> (done)' in page
     assert SIDEBAR.decode() not in page
     assert "Two-Factor Authentication" not in page
     assert 'action="/accounts/logout/"' in page  # a way out without the sidebar

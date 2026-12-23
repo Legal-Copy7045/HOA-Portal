@@ -591,14 +591,14 @@ FEATURES: list[Feature] = [
         },
         default=False,
     ),
-    # Roll-out (0.55): printed invitation letters with a one-time sign-up code
+    # Roll-out (0.55): printed invitation letters with a one-time activation code
     # for owners with no email or a bouncing one (accounts/rollout.py).
     _f(
         "paper_invitations",
         "Printed invitation letters",
         "For owners with no email on record or whose email bounces: the board prints one "
-        "letter per home with a one-time sign-up code and a QR code, valid for the days set "
-        'under Invitations. An owner types the code at "Have an invite code?" on the '
+        "letter per home with a one-time activation code and a QR code, valid for the days set "
+        'under Invitations. An owner types the code at "Have an activation code?" on the '
         "sign-in page, picks their name, confirms an email address of their own with an "
         "emailed code and chooses a passkey, an authenticator app or a text code, as with "
         "any invitation.",
@@ -622,7 +622,7 @@ FEATURES: list[Feature] = [
         "home's amount due online without signing in, at the pay page the statement names: "
         "the page shows the home and the amount "
         "only, never history, and offers bank, debit or credit as usual. Autopay "
-        "and saved banks still need an account, and the page offers to make one (it lists "
+        "and saved banks still need an account, and the page offers to activate one (it lists "
         "the home's owners without a login by first name and last initial, with part of "
         "the email hidden behind dots when two read the same). A code "
         "works for the days set under Online payments, and stops when an owner signs up, "

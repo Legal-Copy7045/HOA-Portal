@@ -362,7 +362,7 @@ def test_owners_without_a_sign_in_get_the_invitation_route(base):
 
     board = make_member(board=True)
     features.set_feature("paper_invitations", False, actor=board)
-    assert "Ask the board for your invitation letter" in " ".join(
+    assert "Ask the board for your invitation" in " ".join(
         t for *_x, t, _s in pdf.prefer_email_block("letter").lines()
     )
     features.set_feature("paper_invitations", True, actor=board)
@@ -436,9 +436,17 @@ def test_signed_out_the_short_link_goes_to_sign_in_then_back(client, path):
 
 
 def test_the_sign_in_page_explains_signing_up_with_the_invitation_code(client):
+    from core import features
+
+    board = make_member(board=True)
+    features.set_feature("paper_invitations", False, actor=board)
     page = client.get(reverse("account_login") + "?next=/email").content.decode()
     assert 'data-testid="prefer-email-signin"' in page
-    assert reverse("invite_code") in page and "sign-up code" in page
+    # No printed letters: no code to have, and its page is a 404.
+    assert reverse("invite_code") not in page and "Ask the board for an invitation" in page
+    features.set_feature("paper_invitations", True, actor=board)
+    page = client.get(reverse("account_login") + "?next=/email").content.decode()
+    assert reverse("invite_code") in page and "personal activation code" in page
     plain = client.get(reverse("account_login")).content.decode()
     assert 'data-testid="prefer-email-signin"' not in plain
 

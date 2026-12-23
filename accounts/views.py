@@ -170,7 +170,7 @@ def invite_landing(request, token):
 @require_http_methods(["GET", "POST"])
 def invite_code(request):
     """Printed invitation letters (feature ``paper_invitations``; off: 404 by
-    the feature switch): type the letter's sign-up code. A sign-in step,
+    the feature switch): type the letter's activation code. A sign-in step,
     limited per client; every wrong or used code gets the same answer."""
     from accounts.rollout import normalize_code
 
@@ -340,11 +340,11 @@ def _paper_email_step(request, invitation):
             # instead of a code, so the step can never be completed with it.
             taken = User.objects.filter(email=email).exists()
             if taken:
-                subject = "Someone tried to use this address to sign up"
+                subject = "Someone tried to use this address to activate an account"
                 message = (
-                    "Someone signing up from a printed invitation letter entered this "
+                    "Someone activating an account from a printed invitation letter entered this "
                     "email address. It already belongs to an account, so we did not send a "
-                    "code and it can't be used for a new one. If it was you, sign in "
+                    "code and it can't be used for another one. If it was you, sign in "
                     "with your existing account instead. If it wasn't you, you can ignore "
                     "this email."
                 )
@@ -353,7 +353,7 @@ def _paper_email_step(request, invitation):
                 message = (
                     f"Your code to confirm this email address is {code}.\n\n"
                     f"It works for {EMAIL_CODE_MINUTES} minutes. It is only for "
-                    "checking this address while you sign up; it is not a password "
+                    "checking this address while you activate your account; it is not a password "
                     "and never a way to sign in. If you didn't ask for it, ignore "
                     "this email."
                 )

@@ -17,7 +17,7 @@
       {% if b.how == "email" or b.how == "queued" %}<div class="small"><a href="{{ rollout_url }}?status=waiting">See the invitation on Invitations</a></div>{% elif b.how == "letter" %}<div class="small"><a href="{{ rollout_url }}?status=paper">Invitations: owners with no email</a></div>{% elif b.how == "none" %}<div class="small"><a href="{% url 'person_detail' b.person.pk %}">Add their email</a></div>{% endif %}</div></li>
     {% empty %}<li class="muted">Nobody new: the same household carries on.</li>{% endfor %}</ul>
     {% if letter_ids and paper_on %}<form method="post" action="{% url 'rollout_letters' %}" data-testid="done-print" data-download>{% csrf_token %}{% for pid in letter_ids %}<input type="hidden" name="person" value="{{ pid }}">{% endfor %}
-      <p class="small muted">Each letter has the welcome letter, a one-time sign-up code and a QR code. It is made now and never stored; printing again replaces the code. Record it as mailed on Invitations once posted.</p>
+      <p class="small muted">Each letter has the welcome letter, a one-time activation code and a QR code. It is made now and never stored; printing again replaces the code. Record it as mailed on Invitations once posted.</p>
       <button type="submit">{% icon "printer" %} Print the invitation letter{{ letter_ids|length|pluralize }}</button></form>{% endif %}
   </section>
   {% if sellers %}<section class="card" data-testid="done-sellers"><h2>Previous owners</h2>

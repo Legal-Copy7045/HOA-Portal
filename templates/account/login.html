@@ -6,13 +6,13 @@
 {% block content %}
   {% signup_links as SIGNUP_LINKS %}{% if SIGNUP_LINKS.invite_code %}
     {# D-OWNER-SETUP: a permanent way in for an owner holding a letter (one code per home). #}
-    <a class="signin-entry" href="{% url 'invite_code' %}" data-testid="have-invite-code">{% icon "email" %}<span><strong>Have an invite code?</strong><br><span class="small muted">From your board letter</span></span></a>
+    <a class="signin-entry" href="{% url 'invite_code' %}" data-testid="have-invite-code">{% icon "email" %}<span><strong>Have an activation code?</strong><br><span class="small muted">From your board letter</span></span></a>
   {% endif %}
   <h1>Sign in</h1>
   {% url 'prefer_email' as prefer_email_url %}
   {% if prefer_email_url and request.GET.next == prefer_email_url %}
     {# Arrived by the short link on a mailed letter (owner 2026-12-02). #}
-    <div class="alert info" role="note" data-testid="prefer-email-signin">{% icon "info" %}<span>Sign in to choose how we contact you. <strong>No login yet?</strong> The invitation letter we mailed you has a personal sign-up code: <a href="{% url 'invite_code' %}">sign up with your code</a>, then choose email. No code? Ask the board for an invitation.</span></div>
+    <div class="alert info" role="note" data-testid="prefer-email-signin">{% icon "info" %}<span>Sign in to choose how we contact you. <strong>No login yet?</strong> {% if SIGNUP_LINKS.invite_code %}The invitation letter we mailed you has a personal activation code: <a href="{% url 'invite_code' %}">activate your account with it</a>, then choose email. No code? {% endif %}Ask the board for an invitation.</span></div>
   {% endif %}
   {% if PASSKEY_LOGIN_ENABLED %}
     {# No explanation under the button (owner 2026-12-20): whoever has a passkey knows it. #}

@@ -222,7 +222,7 @@ def test_happy_path_two_buyers_one_with_email_one_without(
     assert len(invite) == 1
     body = invite[0].body
     assert "Avery" in body and "Juniper" in body and "Sam Seller" not in body
-    assert "Create your Account" in invite[0].portal_buttons.values()
+    assert "Activate your Account" in invite[0].portal_buttons.values()
     assert _inv(avery).status == "pending"
     # Blake has no email: no invitation yet; a letter to print, or My items.
     assert _inv(blake) is None

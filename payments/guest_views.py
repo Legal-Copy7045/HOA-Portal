@@ -66,12 +66,12 @@ def pay_code_open(request, code):
         if request.GET.get("next") == "account":
             # Also when another owner of the home signed up since (SIR-2554).
             error = (
-                "This link doesn't work any more. To set up your account, ask the association "
-                "for an invitation, or ask an owner of your home who already has an account."
+                "This link doesn't work any more. To activate your account, ask the association "
+                "for an invitation, or ask an owner of your home whose account is active."
             )
         return render(request, ENTRY, {"error": error}, status=404)
     pay_codes.remember(request, row)
-    # The statement email's "Set up my account" link (owner 2026-12-22).
+    # The statement email's "Activate my account" link (owner 2026-12-22).
     if request.GET.get("next") == "account":
         return redirect("pay_guest_account")
     return redirect("pay_guest")
@@ -163,7 +163,7 @@ def pay_guest_return(request, pk):
 @never_cache
 @require_http_methods(["GET", "POST"])
 def pay_guest_account(request):
-    """ "Make my account": the home is known from the pay code, so "Which
+    """ "Activate my account": the home is known from the pay code, so "Which
     owner are you?" lists its owners on record who have no login yet."""
     _on_or_404(request)
     row = pay_codes.from_session(request)

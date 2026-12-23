@@ -289,7 +289,7 @@ def deliver_extension(send) -> None:
     """D-NOLOGIN (owner 2026-12-17, "Email only, no paper"): the owners
     without a login who chose email got the voting notice by email
     (``paper_voting.notice_email_targets``), so they hear of the extension
-    the same way, with how to sign up instead of a sign-in link. Homes that
+    the same way, with how to activate an account instead of a sign-in link. Homes that
     got the notice on paper are not written to again; homes whose opening
     notice is still being sent hear once it is done or given up (#311). Audit
     counts only. Sent by ``comms.after_commit`` (catch-up #283): an exception
@@ -432,8 +432,8 @@ def _extension_text(target, *, old, new, reason, contact) -> tuple[str, str]:
         f"Voting on {target.title} now closes {when(new)}{was}.\n\n"
         f"Why: {reason}\n\n"
         "Ballots already cast stay as they are. If your home has not voted yet, you can "
-        "vote until the new deadline on the owners' portal. To vote, sign up with the "
-        f"invitation code mailed with your welcome letter at {settings.PORTAL_BASE_URL}/. "
+        "vote until the new deadline on the owners' portal. To vote, activate your account with "
+        f"the activation code in your invitation letter at {settings.PORTAL_BASE_URL}/. "
         + "If you have no code or it no longer works, or you need help to vote, please "
         f"contact {contact} before voting closes."
         "\n\nYou are getting this email because you chose email for notices, "

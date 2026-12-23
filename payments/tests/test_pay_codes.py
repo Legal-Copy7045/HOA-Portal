@@ -327,7 +327,7 @@ def test_no_pay_code_on_statements_while_off(w):  # noqa: F811
         assert not StatementPayCode.objects.exists()
 
 
-# --- Make my account -----------------------------------------------------------------------
+# --- Activate my account -----------------------------------------------------------------------
 
 
 def _owner_without_login(lot, email=""):
@@ -383,7 +383,7 @@ def test_an_owner_with_no_email_is_never_signed_up_from_a_code(client, on):
     assert "Pick your name" in response.content.decode()
     from accounts import home_signup
 
-    with pytest.raises(home_signup.HomeSignupError, match="Ask the board for a sign-up letter"):
+    with pytest.raises(home_signup.HomeSignupError, match="Ask the board for an invitation"):
         home_signup.start_from_pay_code(on["lot"].pk, casey.pk, [casey.pk])
     assert not AuditEvent.objects.filter(action="pay_code.signup_started").exists()
     with system_access("t"):
@@ -416,7 +416,7 @@ def test_no_email_and_no_letters_asks_the_board(on):
     from accounts import home_signup
 
     casey = _owner_without_login(on["lot"])
-    with pytest.raises(home_signup.HomeSignupError, match="Ask the board for a sign-up letter"):
+    with pytest.raises(home_signup.HomeSignupError, match="Ask the board for an invitation"):
         home_signup.start_from_pay_code(on["lot"].pk, casey.pk, [casey.pk])
 
 
@@ -432,7 +432,7 @@ def test_five_sign_ups_a_day_per_home(client, on):
             c = Client()
             _open(c, _code(on))
             last = c.post(reverse("pay_guest_account"), {"owner": str(person.pk)})
-    assert "Several sign-ups" in last.content.decode()
+    assert "started several times" in last.content.decode()
     assert AuditEvent.objects.filter(action="pay_code.signup_started").count() == 5
 
 
@@ -947,10 +947,13 @@ def test_the_email_encourages_signing_up_with_its_own_link(client, on, monkeypat
     monkeypatch.setattr(pay_codes, "signup_owners", lambda lot_id: [on["owner"].person])
     _no_login(on)
     (payer, _second) = _email_send(on, monkeypatch)
-    assert "Set up your portal account" in payer.body and "An account is your choice" in payer.body
+    assert (
+        "Activate your portal account" in payer.body
+        and "Activating it is your choice" in payer.body
+    )
     pay, sign_up = re.findall(r"https?://\S+/pay/code/\S+", payer.body)
     assert sign_up == pay + pay_codes.SIGNUP_LINK
-    assert payer.portal_buttons == {pay: "Pay online", sign_up: "Set up my account"}
+    assert payer.portal_buttons == {pay: "Pay online", sign_up: "Activate my account"}
     page = client.get(sign_up)
     assert page.status_code == 302 and page.url == reverse("pay_guest_account")
     assert "Which owner are you?" in client.get(page.url).content.decode()
@@ -958,7 +961,7 @@ def test_the_email_encourages_signing_up_with_its_own_link(client, on, monkeypat
     assert "ask the association for an invitation" in payer.body
     pay_codes.cancel_all(on["board"], on["lot"])
     assert (
-        "To set up your account, ask the association" in client.get(sign_up).content.decode()
+        "To activate your account, ask the association" in client.get(sign_up).content.decode()
     )  # SIR-2554: not only "that code doesn't work"
 
 

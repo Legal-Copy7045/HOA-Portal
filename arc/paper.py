@@ -657,12 +657,12 @@ def form_paper_block(ref: ArcPaperReference, *, application: bool = False) -> di
     if application:
         online = (
             "Prefer the portal? Sign in and apply under Architectural requests instead; "
-            "no login yet? The board can send you an invitation with a one-time code."
+            "no login yet? The board can send you an invitation."
         )
     else:
         online = (
             f"Neighbors may answer online instead: sign in at {online_line()} "
-            "(no login yet? use the one-time code in your invitation letter, or ask the board)."
+            "(no login yet? use the activation code in your invitation letter, or ask the board)."
         )
     return {
         "reference": text,

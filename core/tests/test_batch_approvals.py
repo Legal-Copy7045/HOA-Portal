@@ -82,7 +82,9 @@ def test_one_submission_records_each_under_its_own_rules(client, w):
     assert response.status_code == 302
     review = client.get(response["Location"]).content.decode()
     assert "You are approving 1 and objecting to 1." in review
-    response = client.post(url, {"action": "confirm"})
+    response = client.post(
+        url, {"action": "confirm", "reviewed_list": client.session["decisions_batch"]["id"]}
+    )
     assert "reauthenticate" not in response["Location"]  # D168: no fresh check
     assert InvoiceApproval.objects.filter(invoice=w["invoice"], approver=w["b2"]).exists()
     assert disb.batch_state(w["batch"]).status == "declined"

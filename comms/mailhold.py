@@ -50,8 +50,8 @@ sign-ups with a second board member's agreement (approval rule
 ``mail_hold.signups_open``, ``comms/signups.py``). Then account mail passes
 the hold to anyone it is addressed to: the sign-in mail ``core.email``
 marks (``signin_mail``: sign-in and email codes, invitations and co-owner
-invites, "your account was set up", "this wasn't me", recovery links),
-phone sign-in codes and number confirmations, and the home sign-up letters
+invites, "your account was activated", "this wasn't me", recovery links),
+phone sign-in codes and number confirmations, and the home invitation letters
 (the invitation letters of ``accounts.rollout.mail_letters``) through the
 print-and-mail service. Statements, notices, announcements and everything
 else stay held. One board member or a sysadmin closes sign-ups at once.
@@ -613,13 +613,13 @@ def paper_refused(live: bool = True, mailing_id=None) -> bool:
     return not _home_letter_paper(mailing_id)
 
 
-# G2: the home sign-up letters while sign-ups are open.
+# G2: the home invitation letters while sign-ups are open.
 _home_letters: ContextVar[bool] = ContextVar("mailhold_home_letters", default=False)
 
 
 @contextlib.contextmanager
 def home_letters():
-    """Home sign-up letters are being sent inside the block
+    """Home invitation letters are being sent inside the block
     (``accounts.rollout.mail_letters``): the service may be used for them
     while sign-ups are open. The send itself is checked again by its
     mailing (``_home_letter_paper``)."""
@@ -634,7 +634,7 @@ HOME_LETTER_KIND = "invitation"  # comms.document_send's kind for a home letter
 
 
 def _home_letter_paper(mailing_id=None) -> bool:
-    """A home sign-up letter while sign-ups are open (G2): read from the
+    """A home invitation letter while sign-ups are open (G2): read from the
     mailing being sent (its document is an invitation letter), or, before
     any mailing exists, from ``home_letters``."""
     if not signups_open():

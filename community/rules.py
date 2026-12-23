@@ -1772,7 +1772,7 @@ REGISTRY: dict[str, RuleSpec] = {
         ),
         RuleSpec(
             "invitations.letter_days",
-            "Days a printed invitation letter's sign-up code stays valid",
+            "Days a printed invitation letter's activation code stays valid",
             DAYS,
             "30",
             "Invitations",
@@ -2353,7 +2353,7 @@ REGISTRY.update(
                 "payments charge nothing, no one-time payment is taken, and owners read that "
                 "nothing is due yet, with the first month the portal collects; they pay earlier "
                 "months the way they do today. Owners can still "
-                "make their accounts and save a payment method or set up automatic payments. "
+                "activate their accounts and save a payment method or set up automatic payments. "
                 "Blank: the portal takes payments as soon as a charge is posted.",
                 citation_required=True,
                 optional=True,

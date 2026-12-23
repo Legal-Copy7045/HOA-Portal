@@ -13,7 +13,7 @@ items asks for it until it is marked mailed or not sent.
 Amendment ballots (2026-12-18) are the exception: their letter carries a
 booklet and the home's coded paper ballot (``governance.amendment_paper``).
 For every other vote the portal has no paper ballots: the letter says how to vote online (the
-invitation code from their welcome letter, or a new invitation) and whom to
+activation code from their welcome letter, or a new invitation) and whom to
 contact for help voting, and lists the documents' titles. One batch per
 opening (the vote or election id is kept with the batch). Audit counts only;
 nothing here is logged, and no address leaves the batch.
@@ -166,10 +166,10 @@ def letter_text(target, *, by_email: bool = False, has_login: bool = False) -> t
         f"To vote, sign in at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If you "
         "can't sign in, or you need help to vote, please contact {contact} before voting closes."
         if has_login
-        else "To vote, sign up for the portal with the invitation code mailed with your "
-        f"welcome letter at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If you have no "
-        "code or it no longer works, or you need help to vote, please contact {contact} before "
-        "voting closes.",
+        else "To vote, activate your portal account with the activation code in "
+        f"your invitation letter at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If you "
+        "have no code or it no longer works, or you need help to vote, please contact {contact} "
+        "before voting closes.",
     ]
     if is_election and target.meeting_id and target.meeting:
         lines.append(
@@ -186,7 +186,7 @@ def letter_text(target, *, by_email: bool = False, has_login: bool = False) -> t
             + (
                 " (on the portal):\n"
                 if has_login
-                else " (on the portal once you have signed up):\n"
+                else " (on the portal once your account is active):\n"
             )
             + "\n".join(f"- {t}" for t in titles)
             + f"\n{settings.PORTAL_BASE_URL}{reverse(page, args=[target.pk])}"
@@ -396,7 +396,7 @@ def deliver_letters(send) -> None:
     audited (``comms.after_commit_send_failed``)."""
     model = _model_of(send)
     reached = _homes()[1]
-    # A home with a login is told its link's email failed, not to sign up.
+    # A home with a login is told its link's email failed, not to activate.
     for has_login in (False, True):
         lots = [lot for lot in send.lot_ids if (lot in reached) is has_login]
         if lots:
@@ -646,9 +646,9 @@ def amendment_letter_text(
         "surveys. If you can't sign in, or you need help to vote, please contact {contact} "
         "before voting closes."
         if has_login
-        else "To vote online instead, sign up for the portal with the invitation code mailed with "
-        f"your welcome letter at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If you "
-        "have no code or it no longer works, or you need help to vote, please contact "
+        else "To vote online instead, activate your portal account with the activation code "
+        f"in your invitation letter at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If "
+        "you have no code or it no longer works, or you need help to vote, please contact "
         "{contact} before voting closes.",
         f"{settings.PORTAL_BASE_URL}{reverse('amendment_ballot', args=[ballot.pk])}",
     ]

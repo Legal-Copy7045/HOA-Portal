@@ -22,7 +22,7 @@
 - feature: "Pay codes: a new start expires the code's earlier unpaid checkout (or stops if it was paid), the amount due is one snapshot and re-checked at Pay, checkouts carry the code's own account and today's account before a future-dated sale, limits under locks, failures emailed to the home's owners, return page on its own grant (catch-up #328, #331)"
   since: "0.159"
   match: ["^unit:payments/tests/test_pay_codes\\.py::test_(a_new_start_closes|an_earlier_checkout_already_paid|a_start_that_finds_a_newer|a_refused_start_never_closes|an_older_page_stripe_cannot_find|the_return_page_without_the_marker|a_pay_code_failure_email|a_pay_code_checkout_carries|a_future_dated_sale|signed_in_checkout_and_autopay|the_amount_due_reads|a_changed_amount|a_failed_pay_code_bank|the_return_page_outlives)", "^unit:payments/tests/test_stripe\\.py::test_the_portal_has_no_way_to_write_refunds"]
-- feature: "Pay codes, Make my account: short names, the real refusal, only started sign-ups count, never a board seat holder, a pending invitation re-checked under the person's lock (catch-up #328, #329, #331)"
+- feature: "Pay codes, Activate my account: short names, the real refusal, only started sign-ups count, never a board seat holder, a pending invitation re-checked under the person's lock (catch-up #328, #329, #331)"
   since: "0.159"
   match: ["^unit:payments/tests/test_pay_codes\\.py::test_(make_my_account_never_offers|a_board_seat_holder|a_refused_sign_up|a_pending_invitation_is_checked|a_short_name|make_my_account_lists)"]
 - feature: "Pay codes on statements: only the copy the print-and-mail service is sent makes a code, and pay_code.issued names the mailing and who printed it (catch-up #329, SIR-512)"

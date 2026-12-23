@@ -46,7 +46,9 @@ def test_one_confirmation_records_each_decision_separately(client, board):  # no
     page = client.get(response["Location"]).content.decode()
     assert "You are approving 1 and objecting to 1." in page
     # Not fresh: recorded all the same (D168).
-    response = client.post(url, {"action": "confirm"})
+    response = client.post(
+        url, {"action": "confirm", "reviewed_list": client.session["decisions_batch"]["id"]}
+    )
     assert "reauthenticate" not in response["Location"]
     votes = {v.decision_id: v for v in BoardVote.objects.unscoped("test").all()}
     assert set(votes) == {decisions[0].pk, decisions[1].pk}
