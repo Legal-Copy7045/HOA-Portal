@@ -345,12 +345,19 @@ SUBPAGES = {
     "inbox": ["requests"],
     # D124: a meeting's board agenda opens from the Board agenda.
     "board_agenda": ["agenda_item", "meeting_agenda"],
-    # D-LETTERS: a letter's page and its writing pages open from Board letters.
-    "board_letters": ["board_letter", "board_letter_new", "board_letter_edit"],
+    # D-LETTERS: a letter's page and its writing pages open from Board letters,
+    # and so do the Annual Board Letter's (D128), one type of board letter
+    # (D-LETTER-TYPES, owner 2026-12-22).
+    "board_letters": [
+        "board_letter",
+        "board_letter_new",
+        "board_letter_edit",
+        "presidents_letters",
+        "presidents_letter",
+        "presidents_letter_sign",
+    ],
     # D-ESIGN-ART: My signature opens from My profile.
     "my_profile": ["my_signature"],
-    # The Annual Board Letter (D128): a year's letter and its sign-off page.
-    "presidents_letters": ["presidents_letter", "presidents_letter_sign"],
     # D134: Decisions waiting for you opens from My items, the dashboard and
     # the board agenda; My items counts the same list.
     "my_items": ["decisions"],
@@ -670,24 +677,6 @@ SECTION_HUBS = {
                 "Letters, envelopes and labels for owners who get paper.",
                 False,
             ),
-            # Documents to sign (D121): envelopes, standing acknowledgements.
-            (
-                "Signatures",
-                "signatures",
-                "signature",
-                "esign.view",
-                "Documents to sign and standing acknowledgments.",
-                False,
-            ),
-            # D-LETTERS: letters to people and companies outside the owner list.
-            (
-                "Board letters",
-                "board_letters",
-                "email",
-                "letters.view",
-                "Write a letter, agree the wording, sign it here and mail it.",
-                False,
-            ),
         ],
     ),
     "publish_hub": (
@@ -745,14 +734,24 @@ SECTION_HUBS = {
                 "Resolutions the board has passed and the policies in force.",
                 True,
             ),
-            # The Annual Board Letter (D128): once a year, so not in the menu.
+            # D-LETTERS: letters to people and companies outside the owner list,
+            # and the Annual Board Letter to every owner (D-LETTER-TYPES).
             (
-                "Annual Board Letter",
-                "presidents_letters",
-                "feather",
-                "letter.manage",
-                "The yearly letter to owners after the year-end close.",
-                False,
+                "Board letters",
+                "board_letters",
+                "email",
+                "letters.view",
+                "Letters in the board's name, and the Annual Board Letter to every owner.",
+                True,
+            ),
+            # Documents to sign (D121): envelopes, standing acknowledgements.
+            (
+                "Signatures",
+                "signatures",
+                "signature",
+                "esign.view",
+                "Documents to sign and standing acknowledgments.",
+                True,
             ),
             # D140: the board checks each vendor review before it shows; the
             # manager reads the queue, never decides.
@@ -954,6 +953,10 @@ SECTIONS = [
             # Surveys tile is the same list filtered to surveys.
             ("Votes and surveys", "voting_manage", "vote", "vote.manage"),
             ("Announcements", "announcements?manage=1", "megaphone", "announcement.publish"),
+            # Letters and signing are what the board sends out, so they sit
+            # here and in the menu (owner 2026-12-22).
+            ("Board letters", "board_letters", "email", "letters.view"),
+            ("Signatures", "signatures", "signature", "esign.view"),
             ("Calendar", "calendar?manage=1", "calendar", "meeting.manage"),
             ("Documents", "documents?manage=1", "folder", "document.manage"),
             # Owner 2026-12-02: passed resolutions from Board Mode too (the

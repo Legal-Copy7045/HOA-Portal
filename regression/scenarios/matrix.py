@@ -2932,6 +2932,11 @@ _PRELAUNCH_ONLY = (
     "takes the same path either way (test_prelaunch_send)"
 )
 NOT_VARIANTS: dict[str, dict[str, str]] = {
+    # D-LETTER-TYPES: both types of board letter share one list.
+    "board.annual_letter_flow": {
+        "feature:esign": "only offers the other type of board letter beside New letter; the "
+        "annual letter's own steps are the same either way (governance/tests/test_letter_types.py)",
+    },
     # D-FEES: the check fee only adds one sentence to the check lines; its
     # wording is checked in ledger/tests/test_fees_and_fines.py.
     "payments.how_to_pay_variants": {

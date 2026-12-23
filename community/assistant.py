@@ -39,6 +39,7 @@ import hashlib
 import logging
 import re
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 
 from django.db import transaction
 from django.db.models import F, Q, Sum
@@ -1534,6 +1535,9 @@ class Answer:
     # D-ACORN-APPROVAL: the helper's own line over an answer that needs someone's approval
     # ("I love purple, but it's not for me to decide!"). Chosen by the portal, never the AI.
     lead: str = ""
+    # D-ACORN-GUIDANCE: the summary rests (in part) on the board's guidance for Acorn, which is
+    # never quoted; the answer says it comes from the board.
+    guided: bool = False
 
     @property
     def more_label(self) -> str:
@@ -1541,6 +1545,8 @@ class Answer:
             return "See more from the governing documents"
         if any(q.source == "community" for q in self.quotes):
             return "See more from the Community guide"
+        if self.guided and not self.quotes:
+            return "See more from what the board has told me"
         return "See more from the Help guide"
 
 
@@ -1973,7 +1979,9 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         # A clear question about their own records (D-ASSISTANT-QUICK): the portal answers it at
         # once, with no AI call and no question used. Anything it can't show here goes the
         # usual way, so the answer is the same as before, only quicker.
-        mine = assistant_mine.answer(quick, actor, request, raw)
+        mine = assistant_mine.answer(quick, actor, request, raw) or assistant_mine.no_home(
+            actor, quick
+        )
         if mine is not None:
             _record_question(
                 scrub_unknown_names(scrub(typed)),
@@ -1992,12 +2000,16 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
     clean = scrub(typed)
     audience = _audience(actor)
     passages = with_amendments(find(clean, scope=allowed(actor, request)))
+    guidance = _guidance_for(clean)
     answer = Answer(
         "not_found",
-        off_topic=not passages and not assistant_mine.personal(clean) and not on_topic(clean),
+        off_topic=not passages
+        and not guidance
+        and not assistant_mine.personal(clean)
+        and not on_topic(clean),
     )
     cited: list = []
-    if passages or assistant_mine.personal(clean):
+    if passages or guidance or assistant_mine.personal(clean):
         use = _take_one(actor)  # raises AssistantError at the person's limit
         # Labels, titles and settings are scrubbed too (Aikido 2026-12-17, PR
         # 211): a document title or a setting could hold a name or address.
@@ -2010,9 +2022,20 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
             }
             for i, p in enumerate(passages)
         ]
+        # The board's guidance for questions like this one (D-ACORN-GUIDANCE): scrubbed like a
+        # passage, sent after the passages and ranked below the rules.
+        notes = [
+            {"id": f"G{i + 1}", "text": scrub_passage(g.note, register)}
+            for i, g in enumerate(guidance)
+        ]
+        extra = {"guidance": notes} if notes else {}
         try:
             result = ai.answer_question(
-                scrub_unknown_names(clean), sent, pages_for(actor, request), thinking=thinking()
+                scrub_unknown_names(clean),
+                sent,
+                pages_for(actor, request),
+                thinking=thinking(),
+                **extra,
             )
         except ai.AIError:
             answer = Answer("failed")
@@ -2026,13 +2049,19 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                 newest = _amendments_of(p, passages)
                 if newest and newest[0] not in cited:
                     cited.append(newest[0])  # the newest amendment always shows
+            # The guidance notes the summary rests on: checked like passages, never quoted.
+            by_note = {n["id"]: SimpleNamespace(text=n["text"]) for n in notes}
+            note_ids = [i for i in result.get("guidance") or [] if isinstance(i, str)]
+            used = [by_note[i] for i in dict.fromkeys(note_ids) if i in by_note]
             # Checked against the passages as written, shown in American spelling (Aikido PR 240).
             summary = _sentences(str(result.get("summary") or ""))
             if (
                 result.get("found") is True
-                and cited
+                and (cited or used)
                 and summary
-                and supported(summary, cited, clean)
+                and supported(summary, [*cited, *used], clean)
+                # Every note sent, also one the AI didn't list (0.172.0 review BUG-002).
+                and not _repeats_a_note(summary, list(by_note.values()), cited)
             ):
                 summary = without_yes_or_no(summary)
                 answer = Answer(
@@ -2042,6 +2071,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                     note=_silent_note(raw, cited),
                     next_step=_next_step(str(result.get("next_step") or ""), actor, request),
                     lead=_not_my_call(raw, summary, request),
+                    guided=bool(used),
                 )
             else:
                 cited = []
@@ -2050,6 +2080,10 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
             intent = str(result.get("intent") or "none")
             if intent in assistant_mine.INTENTS and intent != "none":
                 mine = assistant_mine.answer(intent, actor, request, clean)
+                if mine is None and answer.outcome != "answered":
+                    # An account question from a login with no home's account: said plainly,
+                    # and never counted as a gap the guide could fill (owner 2026-12-21).
+                    mine = assistant_mine.no_home(actor, intent)
                 if mine is not None:
                     answer.outcome = "mine" if answer.outcome != "answered" else "answered"
                     answer.mine = mine
@@ -2069,6 +2103,17 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                         answer.follow_label = assistant_mine.FOLLOW_LABELS[related]
                 if answer.outcome == "answered" and assistant_mine.about_assessments(clean):
                     answer.budget = assistant_mine.budget_sets(actor, request)
+    if answer.outcome == "not_found" and answer.mine is None:
+        # An own-account question the documents say nothing about (most often "See more from
+        # the governing documents" under a quick answer): the portal's answer stands, and it is
+        # never counted as a gap the guide could fill (owner 2026-12-21).
+        kind = assistant_mine.quick_intent(raw)
+        if kind:
+            mine = assistant_mine.answer(kind, actor, request, raw) or assistant_mine.no_home(
+                actor, kind
+            )
+            if mine is not None:
+                answer.outcome, answer.mine, answer.cant_see = "mine", mine, False
     answer.documents_asked = documents
     answer.question_id = _record_question(
         scrub_unknown_names(clean), audience, answer.outcome, cited, actor=actor, request=request
@@ -2079,6 +2124,35 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
     # the moment it would name who asked a question the board reads without
     # names. The person's count (AssistantUse) holds no text.
     return answer
+
+
+GUIDANCE_RUN = 8  # words in a row shared with a note: a quote, not an answer
+
+
+def _runs(text: str) -> set[tuple]:
+    words = WORD.findall(text.lower())
+    return {tuple(words[i : i + GUIDANCE_RUN]) for i in range(len(words) - GUIDANCE_RUN + 1)}
+
+
+def _repeats_a_note(summary: str, notes: list, cited: list = ()) -> bool:
+    """The summary repeats the board's guidance word for word (``GUIDANCE_RUN`` words in a row):
+    guidance is never quoted to the person (D-ACORN-GUIDANCE, stand-in SIR-601). Words a
+    cited passage has too are the passage's, whatever a note repeats of it."""
+    said = _runs(summary)
+    for passage in cited:
+        said -= _runs(passage.text)
+    return any(said & _runs(note.text) for note in notes)
+
+
+def _guidance_for(question: str) -> list:
+    """The board's guidance for questions like this one (D-ACORN-GUIDANCE), or none."""
+    from community import community_guide
+
+    try:
+        return community_guide.guidance_for(question)
+    except Exception:  # the guide is extra help: a fault there never stops an answer
+        log.warning("assistant guidance lookup failed", exc_info=True)
+        return []
 
 
 def _take_one(actor):

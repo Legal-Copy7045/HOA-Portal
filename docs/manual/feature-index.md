@@ -113,7 +113,8 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Encourage stronger sign-in (nudge for phone-code homeowners) | Settings → Features; dashboard note and My items for the homeowner | stronger_signin (off) | board switches; homeowners on phone codes see it | [security](security.md#signing-in) |
 | Homes and owners, Sign-ups, Import homes and owners | BM → Association → Homes and owners | core | board (manager, auditor read) | [sysadmin-setup](sysadmin-setup.md#6-load-the-homes-and-owners-and-invite-a-second-board-member) |
 | Paper mail | BM → Association → Paper mail | core (USPS tracking optional) | board, manager | [board](board.md#paper-mail-d55) |
-| Signatures, Verify a signed document | BM → Association → Signatures | Electronic signatures | board send; signers sign; anyone verifies | [board](board.md#signatures-d121) |
+| Signatures, Verify a signed document | BM → Publish & decide → Signatures | Electronic signatures | board send; signers sign; anyone verifies | [board](board.md#signatures-d121) |
+| Board letters (write, agree the wording, sign, mail) | BM → Publish & decide → Board letters | Electronic signatures | board | [board](board.md#board-letters-d-letters) |
 | Work orders | BM → Property & vendors → Work orders | Work orders and vendors | board, manager | [manager](manager.md) |
 | Inspections & upkeep, Inspection records | BM → Property & vendors → Inspections & upkeep (a facilities volunteer: My committees) | Inspections & upkeep | board, manager record and set up; auditor reads; facilities committee records its plans; board closes findings | [board](board.md#inspections-and-upkeep-d-inspect) |
 | Vendors, Vendor onboarding | BM → Property & vendors → Vendors | Work orders and vendors / Vendor onboarding | board, manager; board approves | [finance](finance.md#other-finance-features) |
@@ -147,7 +148,7 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Anomaly checks | Finance overview → Anomaly checks | Financial anomaly checks | board decides | [finance](finance.md#anomaly-checks-d106) |
 | Historic data, start the books where the history ends | Finance overview → Historic data | Historic data | manager uploads; board imports | [finance](finance.md#historic-data-and-start-the-books-where-the-history-ends) |
 | Finance insights (year selector, operating working, imported lines) | Finance overview → Finance insights | Finance insights | board, manager, auditor | [finance](finance.md#finance-insights-d130) |
-| Annual Board Letter | Finance overview → Year end and tax → Annual Board Letter | core | board | [board](board.md#presidents-letter-d128) |
+| Annual Board Letter | Board letters → New letter → Annual Board Letter | core | board | [board](board.md#annual-board-letter-d128) |
 | Resale certificates | Finance overview → Resale certificates | Resale certificates | board, manager | [board](board.md#owner-requests-violations-and-tasks) |
 | System administration | BM → Server → System administration | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#9-system-status-and-the-health-checks) |
 | Site color scheme (what this site shows until people pick their own) | System administration → Site color scheme | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#9-system-status-and-the-health-checks) |

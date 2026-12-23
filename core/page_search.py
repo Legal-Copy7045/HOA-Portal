@@ -35,6 +35,9 @@ EXTRA = (
 )
 # Other words people use for a page.
 KEYWORDS = {
+    # Both types of board letter (D-LETTER-TYPES).
+    "board_letters": "annual board letter yearly year-end president letter to owners "
+    "write a letter company vendor",
     "server_tasks": "backup backups restore drill restart update install host security "
     "upkeep maintenance server vm",
     "keys_connections": "keys api key smtp smtp2go ses amazon aws email relay stripe teller usps "

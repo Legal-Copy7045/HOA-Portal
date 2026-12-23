@@ -163,7 +163,7 @@ def _errors():
 def _email():
     from django.core.cache import cache
 
-    from comms import email_api
+    from comms import email_api, email_backup
     from core.email import FAILURE_CACHE_KEY
 
     api = email_api.selected()
@@ -172,9 +172,12 @@ def _email():
     via = f" (through {api.LABEL})" if api is not None else ""
     failed = cache.get(FAILURE_CACHE_KEY)
     if not failed:
+        problem = email_backup.health_problem()
+        if problem:
+            return False, problem
         return True, f"No send failures in the last day{via}"
     when, kind = failed
-    words = api.FAILURE_WORDS.get(kind) if api is not None else ""
+    words = email_api.failure_words(kind)
     return (
         False,
         f"Sending failed at {when[:16].replace('T', ' ')} UTC: "
@@ -574,9 +577,11 @@ def clear(key: str) -> None:
     if key not in CLEARABLE:
         raise ValueError("That check cannot be cleared.")
     if key == "email":
+        from comms import email_backup
         from core.email import clear_failure
 
         clear_failure()
+        email_backup.clear()
     elif key == "jobs":
         from core import job_health
 

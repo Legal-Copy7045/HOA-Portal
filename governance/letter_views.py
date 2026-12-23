@@ -1,5 +1,8 @@
 """The Annual Board Letter pages (D128): board only (``letter.manage``).
 
+It is one type of board letter (D-LETTER-TYPES, owner 2026-12-22): the Board
+letters page lists it, and New letter there leads to the start page here.
+
 Owners read the published letter in Documents ("Annual letters") and on
 their dashboard; they never open these pages.
 """
@@ -14,7 +17,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from core import approval_rules, background, policy
+from core import approval_rules, background, features, policy
 from governance import letter_draft, letter_facts
 from governance import presidents_letter as service
 from governance.models_letter import (
@@ -74,29 +77,37 @@ def presidents_letters(request):
             return redirect("presidents_letter", pk=letter.pk)
     latest = letter_facts.latest_closed_year()
     skipped = service.skipped_years()
-    letters = list(PresidentsLetter.objects.unscoped("annual board letter: board letters").all())
-    for letter in letters:
-        letter.skip = skipped.get(letter.fiscal_year)
-    started = {letter.fiscal_year for letter in letters}
+    started = set(
+        PresidentsLetter.objects.unscoped("annual board letter: board letters").values_list(
+            "fiscal_year", flat=True
+        )
+    )
     return render(
         request,
         "governance/presidents_letters.html",
         {
-            "letters": letters,
-            # Not sending a year with no letter started (a started one shows its row).
-            "skipped_unstarted": [
-                s for y, s in sorted(skipped.items(), reverse=True) if y not in started
-            ],
+            "skipped": [s for _y, s in sorted(skipped.items(), reverse=True)],
+            "started": started,
             "skip_years": _skip_years(skipped),
             "skip_error": skip_error,
             "skip_reason": skip_reason,
             # A year marked as not sent is not offered until it is sent after all.
-            "years": [y for y in letter_facts.year_choices() if y not in skipped],
+            "years": [
+                {"year": y, "started": y in started}
+                for y in letter_facts.year_choices()
+                if y not in skipped
+            ],
+            "other_type": _other_type(request),
             "default_year": latest,
             "latest_closed": latest if latest is not None and service.year_closed(latest) else None,
             "error": error,
         },
     )
+
+
+def _other_type(request) -> bool:
+    """May this person also write a letter to a person or company here?"""
+    return features.enabled("esign", request) and policy.can(request.user, "letters.write")
 
 
 def _skip_years(skipped: dict) -> list[int]:

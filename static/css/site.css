@@ -3700,6 +3700,10 @@ table.facts-table tr.section-row h3 { margin: 0; }
 .hi-gaps > li { align-items: flex-start; }
 .hi-answer > summary { list-style: none; cursor: pointer; justify-self: start; }
 .hi-answer > summary::-webkit-details-marker { display: none; }
+/* Open, the toggle reads Close and steps back, so it never looks like a second action above the box (owner 2026-12-21). */
+.hi-answer .hi-opened, .hi-answer[open] .hi-closed { display: none; }
+.hi-answer[open] .hi-opened { display: inline; }
+.hi-answer[open] > summary.btn { background: var(--surface); color: var(--ink); border-color: var(--control-line); }
 .hi-answer form { max-width: 40rem; }
 .hi-answer textarea { width: 100%; max-width: none; }
 .hi-answer form button { width: auto; justify-self: start; }

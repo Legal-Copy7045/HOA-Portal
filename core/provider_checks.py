@@ -8,7 +8,8 @@ now, plus a few of their own:
 
 * outgoing mail: the SMTP2Go or Amazon SES API key, or the SMTP relay's sign-in; and,
   only when ``PROVIDER_CANARY_EMAIL`` is set on the server, one short email
-  a day to that address (never to a person's address on file);
+  a day to that address (never to a person's address on file); with Amazon SES,
+  the backup's SMTP2Go key too;
 * delivery and bounce reports: the SMTP2Go or Amazon SES report pull's last success, and
   the bounce mailbox's IMAP sign-in;
 * Stripe: the key (account and balance read) and the age of the last daily
@@ -209,6 +210,7 @@ def _canary() -> Outcome | None:
     """One short email a day to the server's canary address, if set."""
     from django.core.mail import send_mail
 
+    from comms import email_backup
     from core.models import Heartbeat
 
     address = (settings.PROVIDER_CANARY_EMAIL or "").strip()
@@ -219,19 +221,27 @@ def _canary() -> Outcome | None:
     if beat and now - beat.at < datetime.timedelta(hours=CANARY_EVERY_HOURS):
         return ok("Canary email sent in the last day.")
     try:
-        sent = send_mail(
-            f"[{short_name()}] Mail check",
-            "This is the portal's daily mail check. It needs no answer.\n",
-            None,
-            [address],
-            fail_silently=False,
-        )
+        with email_backup.chosen_only():
+            sent = send_mail(
+                f"[{short_name()}] Mail check",
+                "This is the portal's daily mail check. It needs no answer.\n",
+                None,
+                [address],
+                fail_silently=False,
+            )
     except Exception as exc:  # the type only: never the message
         return bad("canary", f"The canary email could not be sent ({type(exc).__name__}).")
     if not sent:
         return bad("canary", "The canary email was not accepted for sending.")
     Heartbeat.objects.update_or_create(name="provider_canary", defaults={"at": now})
     return ok("Canary email sent.")
+
+
+def _backup_on() -> bool:
+    """Amazon SES sends and SMTP2Go is its backup (D-EMAIL-BACKUP)."""
+    from comms import email_backup
+
+    return email_backup.ready()
 
 
 def _delivery_reports() -> Outcome:
@@ -472,6 +482,8 @@ class Provider:
 
 PROVIDERS = [
     Provider("mail", "Outgoing mail", lambda: _email_api_on() or _smtp_on(), _mail),
+    # A backup nobody tests is found broken on the day it is needed.
+    Provider("mail_backup", "Backup email (SMTP2Go)", _backup_on, lambda: _from_test("smtp2go")),
     Provider("delivery", "Delivery reports", _email_api_on, _delivery_reports),
     Provider("bounce", "Bounce mailbox", _bounce_on, lambda: _from_test("bounce")),
     Provider("stripe", "Stripe", _stripe_on, _stripe),

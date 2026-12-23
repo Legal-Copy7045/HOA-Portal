@@ -374,6 +374,9 @@ def _help_texts() -> list[dict]:
     return out
 
 
+SENDER = "DEFAULT_FROM_EMAIL"
+
+
 @sensitive_variables("values", "st")
 def _keys(left_out: KeysLeftOut) -> list[dict]:
     """The portal's own values of each service in :data:`KEY_SERVICES` that
@@ -386,7 +389,12 @@ def _keys(left_out: KeysLeftOut) -> list[dict]:
     for key in KEY_SERVICES:
         service = credentials.BY_KEY[key]
         names = [n for n in credentials.portal_names(key) if n not in service.implied]
-        if not names:
+        # The email services share the sender: it travels with the method that
+        # sends, and one left from a removed key is no key to export.
+        sending = bool(service.method) and credentials.sending_method() == service.method
+        if names and sending and SENDER in st.values and SENDER not in names:
+            names.append(SENDER)
+        if not names or (names == [SENDER] and not sending):
             continue
         values = {}
         usable = True
@@ -404,7 +412,6 @@ def _keys(left_out: KeysLeftOut) -> list[dict]:
         if not usable:
             left_out.services.append(service.label)
             continue
-        sending = bool(service.method) and credentials.sending_method() == service.method
         out.append({"service": key, "values": values, "use_for_sending": sending})
     return out
 
@@ -1146,7 +1153,7 @@ def _apply(payload: dict, *, actor, request) -> ImportResult:
         entries = []
     for entry in entries:
         service = credentials.BY_KEY[entry["service"]]
-        if credentials.portal_names(service.key):
+        if credentials.removable_names(service.key):
             result.keys_skipped.append(service.label)  # the one saved here is kept
             continue
         test = _test_key(service.key, dict(entry["values"]), actor=actor, request=request)
