@@ -65,7 +65,7 @@ def _signups_context(request) -> dict:
         "signups_waiting": delayed.state(waiting) if waiting is not None else None,
         "signups_can_open": board and policy.can(request.user, mailhold.OPEN),
         "signups_can_agree": bool(
-            waiting is not None and board and waiting.proposed_by_id != request.user.pk
+            waiting is not None and board and delayed.could_agree(waiting, request.user)
         ),
         "signups_can_close": policy.can(request.user, mailhold.CLOSE),
     }

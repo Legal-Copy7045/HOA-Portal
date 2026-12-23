@@ -468,12 +468,29 @@ def _decide(entry, outcome, note, actor, request, *, alone="") -> JournalDecisio
 def approve(entry: JournalEntry, *, note: str = "", actor, request=None) -> JournalDecision:
     """A board member other than the one who entered it approves."""
     require(actor, ACTION)
+    from core import approval_rules
+
+    alone = ""
     if entry.entered_by_id == getattr(actor, "pk", None):
-        raise JournalError("A different board member must approve an entry you entered.")
-    conflicts.refuse(
-        actor, entry, area="books", action="journal_approve", request=request, error=JournalError
-    )
-    return _decide(entry, Outcome.APPROVED, note, actor, request)
+        # As when it was entered: its approval rule may let one person finish it.
+        alone = approval_rules.finish_alone(
+            RULE,
+            actor,
+            request,
+            words="A different board member must approve an entry you entered.",
+            error=JournalError,
+            started_at=entry.entered_at,
+        )
+    if not alone:  # an entry's only own matter is who entered it, checked above
+        conflicts.refuse(
+            actor,
+            entry,
+            area="books",
+            action="journal_approve",
+            request=request,
+            error=JournalError,
+        )
+    return _decide(entry, Outcome.APPROVED, note, actor, request, alone=alone)
 
 
 def refuse(entry: JournalEntry, *, note: str, actor, request=None) -> JournalDecision:

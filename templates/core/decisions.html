@@ -49,6 +49,6 @@
     <ul class="list">{% for r in recused %}<li data-testid="recused-{{ r.kind }}"><div class="grow"><div class="title">{{ r.title }}</div><div class="small muted">{{ r.label }} · {{ r.reason }}</div></div><span class="badge">Recused</span></li>{% endfor %}</ul>
   </section>{% endif %}
   {% if mine %}<section class="card" data-testid="decisions-mine"><h2>Your proposals waiting for another board member</h2>
-    <ul class="list">{% for m in mine %}<li><span class="grow">{{ m.title }}</span><form method="post" action="{{ m.url }}" class="inline" data-confirm="{% if m.confirm %}{{ m.confirm }}{% else %}{{ m.button }} this? Nothing else is changed.{% endif %}">{% csrf_token %}<button type="submit" class="secondary small">{{ m.button }}</button></form></li>{% endfor %}</ul>
+    <ul class="list">{% for m in mine %}<li><span class="grow">{{ m.title }}</span>{% if m.finish_url %}<form method="post" action="{{ m.finish_url }}" class="inline" data-confirm="Finish this alone? It is recorded as approved alone and the board is told.">{% csrf_token %}<button type="submit" class="small" data-testid="own-proposal-finish">{{ m.finish }}</button></form>{% endif %}<form method="post" action="{{ m.url }}" class="inline" data-confirm="{% if m.confirm %}{{ m.confirm }}{% else %}{{ m.button }} this? Nothing else is changed.{% endif %}">{% csrf_token %}<button type="submit" class="secondary small">{{ m.button }}</button></form></li>{% endfor %}</ul>
   </section>{% endif %}
 {% endblock %}

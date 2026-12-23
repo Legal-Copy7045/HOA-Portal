@@ -105,6 +105,11 @@ def _threshold() -> int:
     return rule("capital.second_approval_cents") or 0
 
 
+def rule_amount(cents: int) -> int | None:
+    """The amount the approval rules weigh, None while no threshold is set."""
+    return abs(cents) if _threshold() else None
+
+
 def projects_for_reserve_component(component_id: int) -> int:
     """How many capital projects (any state) are linked to a reserve
     component: the reserve plan keeps such a component (archive, never
@@ -413,7 +418,7 @@ def approve(project: CapitalProject, *, actor, request=None) -> CapitalProject:
         # project no longer approves it alone below the amount, unless its
         # approval rule is set to one board member.
         proposer = project.created_by_id == actor.pk and approval_rules.needs_second(
-            RULE, abs(project.budget_cents) if _threshold() else None
+            RULE, rule_amount(project.budget_cents)
         )
         if proposer and not alone:
             raise ProjectError(
@@ -423,7 +428,7 @@ def approve(project: CapitalProject, *, actor, request=None) -> CapitalProject:
                     request=request,
                     started_at=project.created_at,
                     actor=actor,
-                    amount_cents=abs(project.budget_cents) if _threshold() else None,
+                    amount_cents=rule_amount(project.budget_cents),
                 )
             )
         # The row set to one board member: its creator approves alone, with a
@@ -433,7 +438,7 @@ def approve(project: CapitalProject, *, actor, request=None) -> CapitalProject:
             actor,
             request,
             is_starter=project.created_by_id == actor.pk and not alone,
-            amount_cents=abs(project.budget_cents) if _threshold() else None,
+            amount_cents=rule_amount(project.budget_cents),
             error=ProjectError,
             words="You created this project; a different board member must approve it.",
         )
@@ -618,9 +623,7 @@ def decide_change(co: ChangeOrder, *, decision: str, actor, note: str = "", requ
     if decision == ChangeOrderDecision.APPROVE:
         # Its approval rule's fresh check (D181; off unless the board sets it).
         approval_rules.require_fresh(CHANGE_RULE, request, error=ProjectError)
-    starter_ok = approval_rules.starter_may_approve(
-        CHANGE_RULE, abs(co.amount_cents) if _threshold() else None
-    )
+    starter_ok = approval_rules.starter_may_approve(CHANGE_RULE, rule_amount(co.amount_cents))
     alone = decision == ChangeOrderDecision.APPROVE and (
         approval_rules.fallback(CHANGE_RULE, actor, request, started_at=co.created_at)
     )
@@ -634,7 +637,7 @@ def decide_change(co: ChangeOrder, *, decision: str, actor, note: str = "", requ
                 actor=actor
                 if decision == ChangeOrderDecision.APPROVE and change_order_status(co) == "pending"
                 else None,
-                amount_cents=abs(co.amount_cents) if _threshold() else None,
+                amount_cents=rule_amount(co.amount_cents),
             )
         )
     by_rule = approval_rules.starter_alone(
@@ -644,7 +647,7 @@ def decide_change(co: ChangeOrder, *, decision: str, actor, note: str = "", requ
         is_starter=decision == ChangeOrderDecision.APPROVE
         and co.proposed_by_id == actor.pk
         and not alone,
-        amount_cents=abs(co.amount_cents) if _threshold() else None,
+        amount_cents=rule_amount(co.amount_cents),
         error=ProjectError,
         words="Another board member decides a change order you proposed.",
     )

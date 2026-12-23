@@ -10,7 +10,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from community.models import CommonArea
-from core import conflicts, phones, policy
+from core import approval_rules, conflicts, phones, policy
 from core.money import MoneyField
 from core.workflow import WorkflowError
 from documents import attachments
@@ -709,10 +709,19 @@ def invoice_detail(request, pk):
             "action_url_name": "invoice_action",
             # 0.91.0 (D204): put it on the board agenda, where the board decides it.
             "put_agenda": record_sources.put_offer(user, "invoice", inv),
+            # The one who entered it voids it instead, unless the rule lets one person decide.
+            "can_reject": inv.entered_by_id != user.pk
+            or approval_rules.starter_may_approve(services.INVOICE_RULE, inv.amount_cents),
             "can_approve": (
                 inv.state == "pending_approval"
                 and policy.can(user, "invoice.approve")
-                and inv.entered_by_id != user.pk
+                and approval_rules.decide_offered(
+                    services.INVOICE_RULE,
+                    user,
+                    inv.entered_by_id,
+                    started_at=inv.created_at,
+                    amount_cents=inv.amount_cents,
+                )
                 and not already
             ),
             "can_pay": (

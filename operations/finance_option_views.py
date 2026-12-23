@@ -11,7 +11,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 
 from community.models import CommonArea
-from core import policy
+from core import approval_rules, policy
 from core.money import MoneyField
 from documents import attachments
 from documents.services import DocumentError
@@ -208,14 +208,30 @@ def capital_project_detail(request, pk):
             messages.success(request, "Saved.")
         return redirect("capital_project_detail", pk=project.pk)
     links = cp.active_links(project)
+
+    def offered(key, starter_id, at, cents):
+        """Approve shows to whoever started it too, where the rule lets them finish
+        it alone (D-CHECK-ASKED)."""
+        return approval_rules.decide_offered(
+            key, user, starter_id, started_at=at, amount_cents=cp.rule_amount(cents)
+        )
+
     changes = [
-        (co, cp.change_order_status(co), list(co.decisions.all()))
+        (
+            co,
+            cp.change_order_status(co),
+            list(co.decisions.all()),
+            offered(cp.CHANGE_RULE, co.proposed_by_id, co.created_at, co.amount_cents),
+        )
         for co in project.change_orders.prefetch_related("decisions__by").select_related(
             "proposed_by"
         )
     ]
     approvals = list(cp.current_approvals(project).select_related("approver"))
     can_approve = policy.can(user, "capital_project.approve")
+    may_approve = can_approve and offered(
+        cp.RULE, project.created_by_id, project.created_at, project.budget_cents
+    )
     return render(
         request,
         "operations/capital_project_detail.html",
@@ -231,6 +247,7 @@ def capital_project_detail(request, pk):
             "can_manage": policy.can(user, "capital_project.manage")
             and project.state != "cancelled",
             "can_approve": can_approve,
+            "may_approve": may_approve,
             "approved_by_me": any(a.approver_id == user.pk for a in approvals),
             "edit_form": ProjectForm(
                 initial={

@@ -264,7 +264,9 @@ def test_every_row_with_a_fresh_setting_is_enforced_by_its_site():
         readers = [t for rel, t in files if f'"{key}"' in t and rel != "core/approval_rules.py"]
         assert readers, key
         assert any(
-            re.search(r"approval_rules\.(alone|require_fresh|fresh_on|is_fresh|propose)\(", t)
+            re.search(
+                r"approval_rules\.(alone|finish_alone|require_fresh|fresh_on|is_fresh|propose)\(", t
+            )
             or "_alone_ok(" in t
             or "_require_fresh(" in t
             # A live meeting's own steps (D-LIVE-SESSION, 0.106.0): the rule's check
@@ -298,12 +300,12 @@ def test_login_removal_one_board_member_after_a_7_day_notice(w, django_capture_o
     # During the notice the proposer cannot finish it; another board member can.
     with pytest.raises(suspension.SuspensionError, match="complete it yourself from"):
         suspension.decide_removal(proposal, decision="approve", actor=w["a"], request=fresh(w["a"]))
-    assert not suspension.proposer_may_approve(proposal)
+    assert not suspension.proposer_may_approve(proposal, w["a"])
     # The proposal does not lapse while the notice runs (7 days after it ends).
     assert suspension.lapse_after() == datetime.timedelta(days=14)
     # The notice ends: the proposer finishes it, with a fresh check.
     with time_machine.travel(timezone.now() + datetime.timedelta(hours=169)):
-        assert suspension.proposer_may_approve(proposal)
+        assert suspension.proposer_may_approve(proposal, w["a"])
         with pytest.raises(suspension.SuspensionError, match="confirm it's you"):
             suspension.decide_removal(
                 proposal, decision="approve", actor=w["a"], request=stale(w["a"])

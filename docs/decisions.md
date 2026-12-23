@@ -3947,6 +3947,14 @@ Owner 2026-12-19, after merging 0.139.0 with his admin bypass (its walk's `state
 
 **Why this way.** Pirate Weather sends the forecast blocks in the same call as the current conditions, so `core.weather.reading()` no longer excludes them and `community.weather_now.refresh()` keeps them beside the card's numbers (`weather_page` cache key): the page costs no extra read and never waits on the service (it reads the cache only; stale means "isn't available right now", never old weather). Each value from the service is checked for type and range; an alert's link is kept only when it is a plain https page on a .gov host. Charts are svg drawn at an even scale (labels in HTML or unstretched svg text) because the site's CSP refuses inline styles. Lengths follow the wind unit (km/h reads mm, cm and km).
 
+**The next hour reads in words (owner, 2026-12-23, "why is my weather view showing this").** The chart had no scale, its tallest bar always filled the height (a drizzle looked like a downpour) and the gray end, the minutes the last read doesn't reach, had no label. Now a sentence made from the bars says what is coming and when, counted from now (it replaces the service's own summary, which speaks from the read); the bars use a fixed scale, a third each for light, moderate and heavy; and a key names the gray part. Rain uses the National Weather Service's bands (0.10 and 0.30 inches an hour). The service grades snow by visibility, which the forecast doesn't give by minute, so snow uses the de-icing industry's water bands (1 and 2.5 mm an hour). Under 0.002 inches an hour counts as dry.
+
+**The current details in groups (owner, 2026-12-23, "This feels a bit janky").** The details ran in a four-column grid with uneven rows, an empty cell and the high and low touching the next column. They are now three named groups, one line a reading: rain and snow, wind and sky (gusts beside the wind), air. Feels like sits under the temperature. No reading was removed.
+
+**The rest of the page (owner, 2026-12-23, "have an look over the whole weather page").** The 48-hour chart prints the chance over its bars every three hours and names the day at midnight; the days say "85% chance", not a bare percentage; sun and moon fills its rows.
+
+**Types of precipitation (owner, 2026-12-23, "Is it possible to show the different types of precipitation on the graph?").** Pirate Weather gives a type for each minute and each hour: rain, snow, sleet, ice (freezing rain) or mixed (shown as a wintry mix). Both charts draw each type with its own pattern as well as its color, with a key of the types drawn, and the next hour's sentence says when the type changes for five minutes or more, that types taking turns are a wintry mix, when it turns heavy or eases, and what follows a pause. A minute without a type takes its hour's; a chance with no expected amount has no type and is drawn hollow, "type not given", never guessed.
+
 **Limits.** Information only; the page says forecasts can be wrong and to follow the National Weather Service. Desktop by design (the card that opens it is hidden on phones); the page itself still reads on a phone.
 
 ## D-WEATHER-RADAR. Radar on the weather page, alerts on the card, more details (owner, 2026-12-20/21)
@@ -4535,3 +4543,13 @@ themselves (initial setup mode, the sole board member) always gets the Approve
 button, also when their last passkey or app check is too old: pressing it asks
 for the check and then finishes the approval (D-CHECK-ASKED; the owner met the
 page with no button and no way to do the check, 2026-12-23).
+
+## D-CHECK-ASKED. An approval button never hides because the check is old (2026-12-23)
+
+**Found** by the owner in initial setup mode: the approval page of a vendor they had added themselves said "confirm it's you, then try again", with no button and no link to do the check. The page asked whether they could finish it alone *now*, which needs a passkey or app check done moments ago. D-CHECK-OFFER asks for the check when a button is pressed, but here there was no button to press.
+
+**What changed**: every approval rule's page was looked at as the person who started the step. Where the rule lets that person finish it alone (initial setup mode, the sole board member, a rule set to one person), the button now always shows; pressing it asks for the check and then finishes the step. "Your proposals" on Decisions gained the same button. Three services refused the starter outright although their rule lets them finish alone when proposing: approving a charge-back, approving a journal entry and confirming a Stripe difference. They now follow the rule, with the check (also where the rule's own "fresh check" is off), recorded as approved alone. A loan between funds had the same refusal by another way: whoever proposed it counted as party to it, so the rule's own "alone after a 24-hour notice" never worked; it does now. A charge-back on one's own home is still never one's own to approve. The refusal also asks for the check where it named only a notice's end or nothing: in setup mode while a rule's notice runs, and once a rule's "after N days" has passed.
+
+**Not changed**: who may approve. Outside those cases the starter still gets no button and the service still refuses. Nothing is done without the check. Reopening initial setup mode always takes two board members.
+
+**Guard**: `core/tests/test_check_asked.py` fails when a page newly compares the starter with the viewer, asks for a check while drawing a button, or an approval rule is added without naming its page.

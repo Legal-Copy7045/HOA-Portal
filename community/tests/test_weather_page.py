@@ -198,13 +198,13 @@ def test_the_page_shows_what_the_dataset_has(client):
         "Winter Weather Advisory",
         "Feels like",
         "NW 12 mph",
-        "gusts 24 mph",
+        "gusts 24",
         "88%",
         "1,012 mb",
         "1.5 mi",
-        "Snow so far today",
+        ">Snow<",
         "0.42 in",
-        "Light snow stopping in 40 min.",
+        "Light snow now, stopping in about 40 minutes.",
         "Snow until this evening.",
         "Next 8 days",
         "Snow 2.5 in",
@@ -225,7 +225,7 @@ def test_the_page_has_a_units_link_and_follows_the_persons_units(client):
     assert 'data-testid="weather-units-link"' in page
     assert reverse("my_profile") + "#units" in page
     assert "-3°" in page  # 27°F
-    assert "NW 19 km/h" in page and "gusts 39 km/h" in page
+    assert "NW 19 km/h" in page and "gusts 39" in page
     assert "11 mm" in page  # 0.42 in of rain and melt
     assert "2.4 km" in page  # 1.5 mi visibility
     assert " mph" not in page
@@ -426,7 +426,7 @@ def test_a_measured_zero_percent_is_shown():
     """#338: 0% humidity or cloud cover is a measurement, not a gap."""
     assert wp.percent(0.0) == "0%"
     assert wp.percent(None) == ""
-    facts = wp._facts({"humidity": 0.0, "cloud": 0.0}, None, "f", "mph", "")
+    facts = wp._facts({"humidity": 0.0, "cloud": 0.0}, None, "mph", "", "", "f")
     shown = {f["label"]: f["value"] for f in facts}
     assert shown["Humidity"] == "0%" and shown["Cloud cover"] == "0%"
 
@@ -447,8 +447,11 @@ def test_the_next_hour_starts_now_and_a_missing_minute_hides_it():
 def test_the_service_leaves_a_missing_minute_missing():
     data = _payload()
     del data["minutely"]["data"][3]["precipIntensity"]
+    data["minutely"]["data"][4]["precipType"] = "snow"
+    data["minutely"]["data"][5]["precipType"] = "none"
     out = weather._forecast(data)
     assert out["minutes"][3]["in_hr"] is None
+    assert [m["kind"] for m in out["minutes"][3:6]] == ["", "snow", "none"]
 
 
 def test_the_48_hour_chart_places_hours_by_their_time():
@@ -498,11 +501,11 @@ def test_after_midnight_yesterdays_day_and_rain_are_left_out():
         got = wp.page(_owner())
     assert got["reading"] is True
     labels = [f["label"] for f in got["facts"]]
-    assert not any("today" in label for label in labels)
+    assert not {"Rain or melted snow", "Snow"} & set(labels)
     assert len(got["days"]) == 7  # yesterday's row is gone
     with time_machine.travel(before + _dt.timedelta(minutes=1), tick=False):
         same_day = wp.page(_owner())
-    assert any("today" in f["label"] for f in same_day["facts"])
+    assert "Rain or melted snow" in [f["label"] for f in same_day["facts"]]
     assert len(same_day["days"]) == 8
 
 
@@ -585,7 +588,8 @@ def test_the_next_hour_says_how_much_of_it_is_known():
     dry = wp._minutes([{"in_hr": 0.0} for _ in range(61)], read_at)
     assert dry["left"] == 41 and dry["dry"]
     wet = wp._minutes([{"in_hr": 0.2} for _ in range(61)], read_at)
-    assert wet["w"] == 410 and wet["unknown_w"] == 190
+    assert len(wet["bars"]) == 41 and wet["unknown_w"] == 19 * wp.MIN_STEP
+    assert wet["unknown_x"] + wet["unknown_w"] == wet["right"]
 
 
 def test_a_trace_in_the_days_reads_as_words():
@@ -605,3 +609,255 @@ def test_a_later_look_shades_the_unknown_minutes_and_drops_the_old_summary(clien
         page = _page(client, _owner())
     assert 'class="wp-min-unknown"' in page
     assert "Light snow stopping in 40 min." not in page
+
+
+def _hour(*spells, kind="rain"):
+    return [{"in_hr": amount, "kind": kind} for count, amount in spells for _ in range(count)]
+
+
+@pytest.mark.parametrize(
+    ("rows", "words"),
+    [
+        (_hour((27, 0.0), (34, 0.05)), "Light rain in about 27 minutes."),
+        (_hour((27, 0.0), (10, 0.05), (24, 0.5)), "Light rain in about 27 minutes, turning heavy."),
+        (_hour((60, 0.2)), "Moderate rain now, for at least the next 60 minutes."),
+        (_hour((1, 0.0), (60, 0.2)), "Moderate rain in about 1 minute."),
+        (
+            _hour((20, 0.05), (10, 0.0), (31, 0.05)),
+            "Light rain now, stopping in about 20 minutes, then more later.",
+        ),
+        # A pause of a couple of minutes is still the same rain.
+        (
+            _hour((20, 0.05), (2, 0.0), (39, 0.05)),
+            "Light rain now, for at least the next 60 minutes.",
+        ),
+        # The same water is light as rain and heavy as snow.
+        (_hour((60, 0.2), kind="snow"), "Heavy snow now, for at least the next 60 minutes."),
+        (
+            _hour((10, 0.5), (50, 0.05)),
+            "Heavy rain now, easing to light, for at least the next 60 minutes.",
+        ),
+        # One wet minute more or less is no change of strength.
+        (
+            _hour((30, 0.05), (1, 0.2), (29, 0.05)),
+            "Light rain now, for at least the next 60 minutes.",
+        ),
+        # What comes after a pause is named when it is of another kind or heavier.
+        (
+            _hour((2, 0.05), (8, 0.0)) + _hour((50, 0.6), kind="ice"),
+            "Light rain now, stopping in about 2 minutes, "
+            "then heavy freezing rain in about 10 minutes.",
+        ),
+        # Ice with a minute of rain in every five is ice, from where it starts.
+        (
+            _hour((5, 0.05)) + (_hour((4, 0.05), kind="ice") + _hour((1, 0.05))) * 11,
+            "Light rain now, changing to freezing rain in about 5 minutes, "
+            "for at least the next 60 minutes.",
+        ),
+        (
+            _hour((59, 0.05)) + _hour((1, 0.05), kind="snow"),
+            "Light rain now, for at least the next 60 minutes.",
+        ),
+        (
+            (_hour((1, 0.05)) + _hour((1, 0.05), kind="sleet")) * 30,
+            "Light wintry mix now, for at least the next 60 minutes.",
+        ),
+        # Up and down again is a range, said of the type it belongs to.
+        (
+            _hour((20, 0.5), (20, 0.05), (20, 0.5)),
+            "Light to heavy rain now, for at least the next 60 minutes.",
+        ),
+        (
+            _hour((20, 0.5)) + _hour((40, 0.02), kind="snow"),
+            "Heavy rain now, changing to light snow in about 20 minutes, "
+            "for at least the next 60 minutes.",
+        ),
+        # What follows a pause is told in its own order.
+        (
+            _hour((5, 0.05), (10, 0.0), (10, 0.05)) + _hour((35, 0.2), kind="snow"),
+            "Light rain now, stopping in about 5 minutes, then light rain in about 15 minutes, "
+            "changing to heavy snow in about 25 minutes.",
+        ),
+        # A short heavy start is said: it is what falls now.
+        (
+            _hour((4, 0.5), (56, 0.05)),
+            "Heavy rain now, easing to light, for at least the next 60 minutes.",
+        ),
+        # Types that take turns later are named where they start.
+        (
+            _hour((40, 0.05))
+            + (_hour((2, 0.03), kind="snow") + _hour((2, 0.05), kind="sleet")) * 5,
+            "Light rain now, changing to wintry mix in about 40 minutes, "
+            "for at least the next 60 minutes.",
+        ),
+        (
+            (_hour((1, 0.05)) + _hour((2, 0.05), kind="sleet")) * 20,
+            "Light wintry mix now, for at least the next 60 minutes.",
+        ),
+        (
+            _hour((20, 0.05)) + (_hour((1, 0.05), kind="sleet") + _hour((2, 0.05))) * 14,
+            "Light rain now, changing to wintry mix in about 20 minutes, "
+            "for at least the next 60 minutes.",
+        ),
+        # A short shower that turns heavy before it stops.
+        (
+            _hour((3, 0.05), (2, 0.5), (55, 0.0)),
+            "Light rain now, turning heavy, stopping in about 5 minutes.",
+        ),
+        # A minute without a type says nothing while others do.
+        (
+            _hour((20, 0.05)) + _hour((40, 0.05), kind=""),
+            "Light rain now, for at least the next 60 minutes.",
+        ),
+    ],
+    ids=[
+        "later",
+        "turning",
+        "now",
+        "one",
+        "again",
+        "pause",
+        "snow",
+        "easing",
+        "blip",
+        "next",
+        "mostly",
+        "end",
+        "turns",
+        "range",
+        "own",
+        "after",
+        "start",
+        "mix",
+        "uneven",
+        "later-mix",
+        "shower",
+        "untyped",
+    ],
+)
+def test_the_next_hour_says_in_words_what_the_bars_show(rows, words):
+    assert wp._minutes(rows)["words"] == words
+
+
+def test_a_drizzle_is_never_drawn_like_a_downpour():
+    """The bars use a fixed scale: a third of the chart each for light, moderate and heavy."""
+    third = wp.MIN_PLOT_H / 3
+
+    def tallest(amount):
+        return max(b["h"] for b in wp._minutes(_hour((60, amount)))["bars"])
+
+    assert tallest(0.01) < third / 2
+    assert tallest(0.10) == third
+    assert tallest(0.30) == 2 * third
+    assert tallest(5.0) == wp.MIN_PLOT_H  # never past the top
+
+
+def test_too_little_to_notice_is_a_dry_hour():
+    assert wp._minutes(_hour((60, 0.001)))["dry"] is True
+
+
+def test_a_minute_that_does_not_say_takes_the_hours_kind():
+    rows = [{"in_hr": 0.2} for _ in range(60)]
+    assert wp._minutes(rows, kinds=["snow"] * 60)["words"].startswith("Heavy snow now")
+    assert wp._minutes(rows)["words"].startswith("Moderate rain or snow now")
+
+
+def test_a_minute_takes_the_type_of_the_hour_it_falls_in():
+    read = _dt.datetime(2026, 12, 21, 10, 50, tzinfo=timezone.get_current_timezone())
+    hours = [
+        {"at": read.replace(minute=0) + _dt.timedelta(hours=h), "kind": kind}
+        for h, kind in enumerate(("rain", "snow"))
+    ]
+    kinds = wp._hour_kinds(hours, read, 20)
+    assert kinds == ["rain"] * 10 + ["snow"] * 10
+
+
+def test_the_gray_end_is_named_only_when_there_is_one(client):
+    import time_machine
+
+    label = "Not known yet (the forecast is read every 15 minutes)"
+    _read()
+    with time_machine.travel(timezone.now() + _dt.timedelta(minutes=7), tick=False):
+        page = _page(client, _owner())
+    assert label in page and 'class="wp-min-unknown"' in page
+    for level in ("Light", "Moderate", "Heavy"):
+        assert f">{level}</text>" in page
+    _read()
+    assert label not in _page(client, _owner())
+
+
+def test_the_details_come_in_three_groups_and_every_reading_is_kept(client):
+    """Owner 2026-12-23: tidy the card, all the readings stay, the gusts beside the wind."""
+    _read()
+    page = _page(client, _owner())
+    card = page.split('data-testid="weather-now"')[1].split("</section>")[0]
+    places = [card.index(f">{g}</h2>") for g in ("Rain and snow today", "Wind and sky", "Air")]
+    assert places == sorted(places)
+    assert "Feels like 18°" in card and "NW 12 mph, gusts 24" in card
+    for label in (
+        "Rain or melted snow",
+        "Snow",
+        "Nearest storm",
+        "Visibility",
+        "Cloud cover",
+        "UV index",
+        "Humidity",
+        "Dew point",
+        "Pressure",
+    ):
+        assert card.count(f">{label}</span>") == 1
+
+
+def test_the_48_hours_name_each_new_day_and_the_chances():
+    tz = timezone.get_current_timezone()
+    start = _dt.datetime(2026, 12, 21, 21, tzinfo=tz)  # a Monday
+    rows = [
+        {
+            "at": start + _dt.timedelta(hours=h),
+            "temp_f": 40.0,
+            "chance": 0.42 if h == 0 else 0.0,
+            "icon": "cloudy",
+        }
+        for h in range(7)
+    ]
+    chart = wp._hours(rows, "f")
+    assert [t["t"] for t in chart["ticks"]] == ["9 PM", "Tue 12 AM", "3 AM"]
+    assert [t["at"] for t in chart["ticks"]] == ["start", "middle", "end"]  # none cut off
+    assert [c["t"] for c in chart["chances"]] == ["42%"]
+
+
+def test_each_type_has_its_own_pattern_and_the_key_names_only_those_drawn(client):
+    """Owner 2026-12-23: "Is it possible to show the different types of precipitation"."""
+    payload = _payload(snow=False)
+    kinds = ["rain"] * 10 + ["ice"] * 10 + ["sleet"] * 10 + ["snow"] * 10 + ["none"] * 21
+    for row, kind in zip(payload["minutely"]["data"], kinds, strict=True):
+        row["precipType"] = kind
+    for h, row in enumerate(payload["hourly"]["data"]):
+        row.update(precipType="mixed" if h < 4 else "none", precipProbability=0.5 if h < 8 else 0)
+    _read(payload)
+    page = _page(client, _owner())
+    hour = page.split('data-testid="weather-next-hour"')[1].split("</section>")[0]
+    for kind, name in (
+        ("rain", "Rain"),
+        ("ice", "Freezing rain"),
+        ("sleet", "Sleet"),
+        ("snow", "Snow"),
+    ):
+        assert hour.count(f'class="wp-k-{kind}"') == 11  # ten bars and the key
+        assert f"</svg> {name} " in hour
+    assert "Wintry mix" not in hour and "type not given" not in hour
+    changes = "changing to freezing rain in about 10 minutes, then sleet, then snow, stopping"
+    assert f"Light rain now, {changes} in about 40 minutes." in hour
+    days = page.split('data-testid="weather-48"')[1].split("</section>")[0]
+    assert days.count('class="wp-k-mixed"') == 5 and "</svg> Wintry mix " in days
+    # A chance with no amount has no type: drawn hollow and said so, never guessed.
+    assert days.count('class="wp-k-other"') == 5
+    assert "Rain or snow, type not given" in days
+    for kind in ("snow", "sleet", "ice", "mixed"):
+        assert page.count(f'id="wp-p-{kind}"') == 1
+
+
+def test_a_type_that_flickers_for_a_minute_is_not_a_change():
+    rows = _hour((20, 0.05), (2, 0.05), (39, 0.05))
+    rows[20]["kind"] = rows[21]["kind"] = "snow"
+    assert "changing" not in wp._minutes(rows)["words"]

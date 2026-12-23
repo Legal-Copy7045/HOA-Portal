@@ -1669,6 +1669,7 @@
 "ledger/chargeback_views.py":
   "chargeback_detail": {uses: 1, reason: "charge-back reversed?"}
 "ledger/chargebacks.py":
+  "_home": {uses: 1, reason: "own matter: the account a charge-back posts to"}
   "pending": {uses: 1, reason: "charge-backs waiting"}
   "propose": {uses: 2, reason: "charge-back: the home's account; own matter: charge-back account"}
   "recipients": {uses: 1, reason: "charge-back notice recipients"}

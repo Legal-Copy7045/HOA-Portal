@@ -15,7 +15,7 @@ from django.views.decorators.http import require_POST
 
 from comms import owner_comms
 from comms.models import CommunicationDecision, OwnerCommunication
-from core import policy
+from core import fresh_resume, policy
 from core.conflicts import OwnMatterError
 from core.scoping import system_access
 from documents.attachments import pdf_response
@@ -53,7 +53,10 @@ def owner_communication(request, pk):
             .order_by("decided_at", "id")
         )
     can_approve = policy.can(request.user, owner_comms.APPROVE)
-    refusal = owner_comms.approval_refusal(comm, request.user, request) if can_approve else None
+    refusal = None
+    if can_approve:
+        with fresh_resume.shown_only(request):
+            refusal = owner_comms.approval_refusal(comm, request.user, request, shown=True)
     email_subject, email_body = owner_comms.email_text(comm)
     from core import background
 

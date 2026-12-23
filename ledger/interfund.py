@@ -367,19 +367,18 @@ def approve(loan: InterfundLoan, *, note: str = "", actor, request=None) -> Inte
     if loan.proposed_by_id == getattr(actor, "pk", None):
         # Its approval rule (D181): by default the proposer alone after a
         # 24-hour notice any board member may decline, with a fresh check.
-        alone = approval_rules.alone(RULE, actor, request, started_at=loan.proposed_at)
-        if not alone:
-            raise LoanError(
-                approval_rules.refusal(
-                    RULE,
-                    "A different board member must approve a loan you proposed.",
-                    request=request,
-                    started_at=loan.proposed_at,
-                )
-            )
-    conflicts.refuse(
-        actor, loan, area="books", action="interfund_approve", request=request, error=LoanError
-    )
+        alone = approval_rules.finish_alone(
+            RULE,
+            actor,
+            request,
+            words="A different board member must approve a loan you proposed.",
+            error=LoanError,
+            started_at=loan.proposed_at,
+        )
+    if not alone:  # a loan's only own matter is who proposed it, checked above
+        conflicts.refuse(
+            actor, loan, area="books", action="interfund_approve", request=request, error=LoanError
+        )
     return _decide(loan, InterfundLoanDecision.APPROVED, note, actor, request, alone=alone)
 
 

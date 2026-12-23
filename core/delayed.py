@@ -162,6 +162,32 @@ def _alone(kind: str, actor, request, started_at=None) -> bool:
     return bool(approval_rules.fallback_setup_only(actor, request))
 
 
+def could_agree(action, user) -> bool:
+    """For a page: whether to show ``user`` Agree on a proposal waiting for
+    agreement (the page has checked the permission): anybody but its proposer,
+    and the proposer when they could finish it alone. The check is asked on the
+    click (D-CHECK-ASKED), so a lapsed one never hides the button."""
+    from core import approval_rules, setup_mode, sole_board
+
+    if action.proposed_by_id != getattr(user, "pk", None):
+        return True
+    key = handler(action.kind).rule_key or None
+    if key:
+        return approval_rules.could_fall_back(key, user, started_at=action.proposed_at)
+    return setup_mode.may_use_alone(user) or sole_board.applies(user)
+
+
+def may_agree(action, user) -> bool:
+    """``could_agree`` with the permissions ``agree`` asks, for a page that
+    lists proposals of every kind."""
+    own = handler(action.kind).agree_permission
+    return (
+        policy.can(user, "delayed.cancel")
+        and (not own or policy.can(user, own))
+        and could_agree(action, user)
+    )
+
+
 def _fresh(kind: str, request) -> bool:
     from core import approval_rules, fresh_mfa
 

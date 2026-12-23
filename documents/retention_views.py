@@ -36,7 +36,6 @@ def _requests():
 
 
 def _page(request, *, errors=None, reason=""):
-    from core import setup_mode
 
     return render(
         request,
@@ -46,7 +45,6 @@ def _page(request, *, errors=None, reason=""):
             "keep_forever": retention.keep_forever(),
             "preview": retention.preview(),
             "requests": _requests(),
-            "setup_mode_on": setup_mode.on(),
             "holds": retention.active_holds().select_related("document", "placed_by"),
             "disposals": DocumentDisposal.objects.select_related(
                 "version", "document", "proposed_by", "confirmed_by"

@@ -59,6 +59,23 @@ def _refuse_own(actor, obj, action, request):
     )
 
 
+def _home(cb) -> list:
+    """The home and the ownership account a charge-back posts to: what makes it
+    somebody's own matter, leaving out who proposed it."""
+    from community.models import Account
+    from ledger import accounts
+
+    with system_access("own matter: charge-back account"):
+        account = Account.objects.filter(
+            pk=cb.account_id or accounts.account_on(cb.lot_id, cb.charge_on)
+        ).first()
+    return [cb.lot, account] if account else [cb.lot]
+
+
+def own_home(user, cb) -> bool:
+    return any(conflicts.own_matter(user, x) for x in _home(cb))
+
+
 def _has_decision(cb) -> bool:
     try:
         cb.decision  # noqa: B018
@@ -225,14 +242,25 @@ def _approve(cb, note, actor, request, *, alone="") -> ChargeBackDecision:
 def approve(cb: ChargeBack, *, note: str = "", actor, request=None) -> ChargeBackDecision:
     """A board member other than the proposer, never on their own home."""
     require(actor, ACTION)
-    if cb.proposed_by_id == getattr(actor, "pk", None):
-        raise ChargeBackError("A different board member must approve a charge-back you proposed.")
-    _refuse_own(actor, cb, "chargeback_approve", request)
-    # The row's fresh check, when the board switched it on (CodeRabbit sweep).
     from core import approval_rules
 
+    alone = ""
+    if cb.proposed_by_id == getattr(actor, "pk", None):
+        # As when it was entered: its approval rule may let one person finish it.
+        alone = approval_rules.finish_alone(
+            RULE,
+            actor,
+            request,
+            words="A different board member must approve a charge-back you proposed.",
+            error=ChargeBackError,
+            started_at=cb.proposed_at,
+        )
+    # Whoever proposed it was checked above; their own home never.
+    for matter in _home(cb) if alone else [cb]:
+        _refuse_own(actor, matter, "chargeback_approve", request)
+    # The row's fresh check, when the board switched it on (CodeRabbit sweep).
     approval_rules.require_fresh(RULE, request, error=ChargeBackError)
-    return _approve(cb, note, actor, request)
+    return _approve(cb, note, actor, request, alone=alone)
 
 
 def refuse(cb: ChargeBack, *, note: str, actor, request=None) -> ChargeBackDecision:

@@ -1381,6 +1381,11 @@ def _sole_alone(actor, request) -> bool:
     return bool(sole_board.may_act_alone(actor, request))
 
 
+# The rule whose waiting days are over for this request's actor, who only lacks
+# the fresh check.
+_WAITED_ATTR = "_approval_rule_waited"
+# ``refusal`` without its ``actor`` (None there means the step is decided).
+_NOT_SAID = object()
 BASIS_RULE, BASIS_SETUP, BASIS_SOLE, BASIS_ESCALATED = "rule", "setup_mode", "sole_board", "after"
 
 
@@ -1401,15 +1406,14 @@ def fallback(key: str, actor, request, *, started_at=None) -> str:
         return BASIS_SETUP
     if FALLBACK_SOLE in e.settings and value(key, FALLBACK_SOLE) and _sole_alone(actor, request):
         return BASIS_SOLE
-    if (
-        _board(actor)
+    if _board(actor) and request is not None and _escalated(key, started_at):
         # Like setup mode and the sole board member: a fresh second factor in
         # this request (0.87.0 security review B5).
-        and request is not None
-        and _fresh_any(request)
-        and _escalated(key, started_at)
-    ):
-        return BASIS_ESCALATED
+        if _fresh_any(request):
+            return BASIS_ESCALATED
+        # Only the check is missing: ``refusal`` asks for it, also for the
+        # callers that don't pass it when the step started (D-CHECK-ASKED).
+        setattr(request, _WAITED_ATTR, key)
     return ""
 
 
@@ -1470,6 +1474,28 @@ def alone(key: str, actor, request, *, amount_cents=None, started_at=None) -> st
     return fallback(key, actor, request, started_at=started_at)
 
 
+def finish_alone(key: str, actor, request, *, words: str, error, started_at=None) -> str:
+    """The starter presses Approve on their own waiting step: the basis on which
+    the row lets them finish it alone, or ``error`` with ``refusal``'s words. The
+    check is always asked, also where the row says "one board member" with its own
+    check off (D181, as ``starter_alone``)."""
+    basis = alone(key, actor, request, started_at=started_at)
+    if not basis:
+        raise error(refusal(key, words, request=request, started_at=started_at))
+    if basis == BASIS_RULE and request is not None and not is_fresh(key, request):
+        from core import fresh_resume
+
+        raise error(
+            fresh_resume.offer(
+                f"{words.rstrip('.')}, or confirm it's you (passkey or authenticator app) to "
+                "complete it alone.",
+                request=request,
+                seconds=fresh_seconds(key, request),
+            )
+        )
+    return basis
+
+
 def starter_could_finish(key: str, actor, *, started_at=None, amount_cents=None) -> bool:
     """For a page: whether the one who started this step could complete it
     alone now, so it offers them the button (a fresh check, when needed, is
@@ -1480,6 +1506,17 @@ def starter_could_finish(key: str, actor, *, started_at=None, amount_cents=None)
     if starter_may_approve(key, amount_cents) and not notice_waiting(key, started_at, amount_cents):
         return True
     return could_fall_back(key, actor, started_at=started_at)
+
+
+def decide_offered(key: str, user, starter_id, *, started_at=None, amount_cents=None) -> bool:
+    """For a page: whether to show ``user`` the button that decides a step
+    ``starter_id`` started: always for anybody else (the page has checked the
+    permission and own matters), and for the starter when they could finish it
+    alone. A missing check never hides the button: pressing it asks for the
+    check and then finishes the step (D-CHECK-ASKED)."""
+    return starter_id != getattr(user, "pk", None) or starter_could_finish(
+        key, user, started_at=started_at, amount_cents=amount_cents
+    )
 
 
 def could_fall_back(key: str, actor, *, started_at=None) -> bool:
@@ -1676,14 +1713,15 @@ def refusal(
     started_at=None,
     amount_cents=None,
     starter=True,
-    actor=None,
+    actor=_NOT_SAID,
 ) -> str:
     """``words`` (why another person is needed), plus how the row's
     own value or fallbacks help when one could apply: the notice's end, the
     fresh check, setup mode. ``amount_cents``: the one the caller decided
     with. ``starter``: False for somebody the row's own value never lets
     finish alone (they approved already). ``actor``: offer them the check when
-    the row's escalation lets them finish alone after it (#547)."""
+    the row's escalation lets them finish alone after it (#547); None says the
+    step is decided, so no check could help."""
     from core import delayed, fresh_resume, setup_mode, sole_board
 
     # Many services call this without their request: the one being served.
@@ -1691,7 +1729,10 @@ def refusal(
     if starter and starter_may_approve(key, amount_cents):
         if notice_waiting(key, started_at, amount_cents):
             ends = notice_ends(key, started_at)
-            if ends is not None:
+            # Setup mode and the sole board member don't wait for the notice:
+            # they are asked for the check below (D-CHECK-ASKED).
+            now = could_fall_back(key, getattr(request, "user", None), started_at=started_at)
+            if ends is not None and not now:
                 return (
                     f"{words.rstrip('.')} now, or you can complete it yourself from "
                     f"{delayed.when(ends)} unless another board member declines it first."
@@ -1704,8 +1745,9 @@ def refusal(
                 seconds=fresh_seconds(key, request),
             )
     e = REGISTRY[key]
-    if (
-        actor is not None
+    waited = actor is not None and getattr(request, _WAITED_ATTR, None) == key
+    if waited or (
+        actor not in (None, _NOT_SAID)
         and request is not None
         and _board(actor)
         and _escalated(key, started_at)

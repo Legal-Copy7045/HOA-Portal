@@ -3743,28 +3743,38 @@ table.facts-table tr.section-row h3 { margin: 0; }
 .hi-heat .hi-l1 { opacity: .2; } .hi-heat .hi-l2 { opacity: .35; } .hi-heat .hi-l3 { opacity: .55; }
 .hi-heat .hi-l4 { opacity: .75; } .hi-heat .hi-l5 { opacity: 1; }
 /* D-WEATHER-PAGE: the weather page (desktop; owner 2026-12-19 "Maybe build a weather page if it's clicked on"). Charts are svg, their text drawn at an even scale. */
-.wp-now { justify-content: space-between; }
-.wp-now > .grid { flex: 1; min-width: 30rem; }
+.wp-now > .actions-row { flex: 0 0 14rem; }
+.wp-now > .grid { flex: 1; min-width: min(100%, 30rem); align-items: start; }
+.wp-now .facts-list { width: 92%; }
+.wp-now .facts-list > li > span:last-child { white-space: normal; text-align: right; }
 .wp-bigi { width: 84px; height: 84px; flex: none; }
 .wp-t { font-size: 3rem; font-weight: 700; line-height: 1; color: var(--ink); }
 .wp-c { font-size: 1.15rem; font-weight: 600; color: var(--ink); }
 .wp-fact b { display: block; color: var(--ink); }
 .wp-fact .small { color: var(--ink-2); }
-.wp-min { width: 100%; height: 72px; display: block; }
-.wp-minbars rect, .wp-pop rect { fill: var(--info); opacity: .7; }
-.wp-min-unknown { fill: var(--line); opacity: .35; }
-.wp-axis { justify-content: space-between; }
+.wp-defs { position: absolute; }
+.wp-swatch { width: 16px; height: 10px; vertical-align: middle; }
+.wp-mark { fill: var(--surface); }
+.wp-k-rain { fill: var(--info); }
+.wp-k-snow { fill: url(#wp-p-snow); } .wp-f-snow { fill: var(--chart-in); }
+.wp-k-sleet { fill: url(#wp-p-sleet); } .wp-f-sleet { fill: var(--muted); }
+.wp-k-ice { fill: url(#wp-p-ice); } .wp-f-ice { fill: var(--danger); }
+.wp-k-mixed { fill: url(#wp-p-mixed); } .wp-f-mixed { fill: var(--ink-2); }
+.wp-k-other { fill: none; stroke: var(--info); }
+.wp-min-unknown { fill: var(--line); opacity: .7; }
+.wp-level { stroke: var(--line); }
 .wp-48 { width: 100%; height: auto; display: block; }
 .wp-line { fill: none; stroke: var(--warning); stroke-width: 2.5; stroke-linejoin: round; }
 .wp-night { fill: var(--line); opacity: .35; }
 .wp-tl { font-size: 11px; font-weight: 600; fill: var(--ink-2); }
 .wp-tick { font-size: 11px; fill: var(--muted); }
+@media (max-width: 640px) { .wp-hour .wp-tick { font-size: 21px; } }
 .wp-key i { display: inline-block; width: .8rem; height: .5rem; border-radius: 2px; vertical-align: middle; }
 .wp-key .k1 { background: var(--warning); }
-.wp-key .k2 { background: var(--info); opacity: .7; }
 .wp-key .k3 { background: var(--line); }
 .wp-week { width: 100%; border-collapse: collapse; }
 .wp-week th, .wp-week td { vertical-align: middle; }
+.wp-week tr:last-child th { border-bottom: 0; }
 .wp-ic { width: 40px; }
 .wp-dayi { width: 30px; height: 30px; display: block; }
 .wp-pp { color: var(--info); font-size: .85rem; width: 8rem; }

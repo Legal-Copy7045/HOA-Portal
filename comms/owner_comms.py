@@ -574,8 +574,11 @@ def _alone_needed(st: Status, actor) -> bool:
     )
 
 
-def approval_refusal(comm: OwnerCommunication, actor, request=None) -> str | None:
-    """Why ``actor`` may not approve now (shown before any button), or None."""
+def approval_refusal(
+    comm: OwnerCommunication, actor, request=None, *, shown: bool = False
+) -> str | None:
+    """Why ``actor`` may not approve now, or None. ``shown``: for the page,
+    where somebody who only lacks the fresh check still gets the button."""
     from core import approval_rules, conflicts
 
     if not policy.can(actor, APPROVE):
@@ -602,7 +605,11 @@ def approval_refusal(comm: OwnerCommunication, actor, request=None) -> str | Non
                 "You have approved this pre-launch send; a different board member approves it too."
             )
         return None
-    alone = approval_rules.fallback(RULE, actor, request, started_at=comm.drafted_at)
+    alone = (
+        approval_rules.could_fall_back(RULE, actor, started_at=comm.drafted_at)
+        if shown
+        else approval_rules.fallback(RULE, actor, request, started_at=comm.drafted_at)
+    )
     if comm.drafted_by_id == actor.pk and approval_rules.needs_second(RULE) and not alone:
         who = "two other board members approve" if st.need > 1 else "another board member approves"
         return approval_rules.refusal(RULE, f"You drafted this notice; {who} it.")
