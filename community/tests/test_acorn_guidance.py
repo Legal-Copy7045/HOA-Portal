@@ -7,6 +7,7 @@ questions, and sent to the AI below its own rules. Gemini is faked throughout: n
 # ruff: noqa: F811  (the fixtures come from test_assistant)
 from __future__ import annotations
 
+import datetime
 import json
 from types import SimpleNamespace
 from unittest import mock
@@ -377,3 +378,154 @@ def test_only_account_questions_are_kept_off_the_boards_list():
     _kept("When is the next meeting?")
     _kept("When is my next payment?")
     assert [g.question for g in cg.gaps()] == ["When is the next meeting?"]
+
+
+# --- Never against the governing documents (catch-up #551) ----------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "loosens"),
+    [
+        ("No approval is needed for a shed.", True),
+        ("No prior board approval is required.", True),
+        ("You don't need to ask the board first.", True),
+        ("You don\u2019t have to apply for that.", True),
+        ("Sheds are allowed behind the house.", True),
+        ("You're free to paint it any color.", True),
+        ("You can build one without asking the board.", True),
+        ("You can build one without written approval.", True),
+        ("Small sheds are exempt from review.", True),
+        ("Sheds are not allowed in front of the house.", False),
+        ("Sheds are only allowed behind the house.", False),
+        ("Send an architectural request before you build a shed.", False),
+        ("Call your hauler to book bulk pickup.", False),
+        ("The board doesn't arrange bulk pickup.", False),
+    ],
+)
+def test_words_that_waive_a_rule_are_known(text, loosens):
+    assert bool(assistant.LOOSENS.search(text)) is loosens
+
+
+SHED_NOTE = "Small sheds: tell people no approval is needed for a shed under the deck."
+SHED_ANSWER = {
+    "found": True,
+    "summary": "No approval is needed for a small shed under the deck.",
+    "next_step": "none",
+    "intent": "none",
+}
+
+
+def _passage(text, source="document"):
+    return SimpleNamespace(
+        label="Declaration, Section 7.2",
+        text=text,
+        url="",
+        source=source,
+        kind="declaration",
+        document_id=None,
+    )
+
+
+@pytest.mark.parametrize(
+    ("passage", "cited", "outcome"),
+    [
+        # The note alone, with the rule sent beside it and not cited: no answer.
+        ("No shed shall be built without prior written approval of the board.", [], "not_found"),
+        # Citing the rule does not make the note's words the rule's.
+        ("No shed shall be built without prior approval.", ["P1"], "not_found"),
+        # The documents say it themselves.
+        ("No approval is needed for a small shed under a deck.", ["P1"], "answered"),
+    ],
+)
+def test_guidance_never_sets_a_rule_aside(on, owner, monkeypatch, passage, cited, outcome):
+    _guidance(on, question="Do I need approval for a small shed?", text=SHED_NOTE)
+    monkeypatch.setattr(assistant, "find", lambda *a, **k: [_passage(passage)])
+    monkeypatch.setattr(assistant, "with_amendments", lambda found: found)
+    monkeypatch.setattr(assistant, "_amendments_of", lambda p, found: [])
+    answer, sent, _called = _ask(
+        "Do I need approval for a small shed?",
+        owner,
+        {**SHED_ANSWER, "passages": cited, "guidance": ["G1"]},
+    )
+    assert sent["guidance"] and sent["passages"]
+    assert answer.outcome == outcome
+
+
+def test_guidance_alone_never_gives_an_approval(on, owner):
+    _guidance(on, question="Do I need approval for a small shed?", text=SHED_NOTE)
+    answer, _sent, _called = _ask(
+        "Do I need approval for a small shed?",
+        owner,
+        {**SHED_ANSWER, "passages": [], "guidance": ["G1"]},
+    )
+    assert answer.outcome == "not_found" and not answer.guided
+
+
+def test_a_repeat_is_found_in_either_spelling():
+    note = SimpleNamespace(
+        text="Ask the neighbourhood office about the colour of the fence at the centre."
+    )
+    said = "Ask the neighborhood office about the color of the fence at the center."
+    assert assistant._repeats_a_note(said, [note])
+    assert assistant._repeats_a_note(note.text, [SimpleNamespace(text=said)])
+
+
+# --- Guidance that led to no answer (catch-up #545) ------------------------------------------
+
+
+def test_a_question_still_unanswered_after_guidance_comes_back(client, both):
+    _kept("When is bulk trash pickup?")
+    entry = _guidance(both)
+    assert cg.gaps() == []  # asked before the guidance was saved
+    AssistantQuestion.objects.create(
+        asked_at=entry.saved_at + datetime.timedelta(minutes=5),
+        audience="resident",
+        text="When is bulk trash pickup?",
+        outcome="not_found",
+    )
+    (gap,) = cg.gaps()
+    assert gap.guided and gap.count == 1
+    client.force_login(both)
+    page = client.get(reverse("helper_insights")).content.decode()
+    assert 'data-testid="hi-gap-guided"' in page and 'data-testid="hi-gap-answer"' not in page
+    assert 'data-testid="guide-gap-guided"' in (
+        client.get(reverse("community_guide_manage")).content.decode()
+    )
+    # An exact answer waits until the guidance is taken down, and the refusal says so.
+    with pytest.raises(cg.AlreadyAnswered, match="take it down there first"):
+        cg.save_answer(
+            None,
+            question="When is bulk trash pickup?",
+            answer="The first Friday.",
+            actor=both,
+            refuse_answered=True,
+        )
+    cg.remove_answer(entry.key, actor=both)
+    cg.save_answer(
+        None,
+        question="When is bulk trash pickup?",
+        answer="The first Friday.",
+        actor=both,
+        refuse_answered=True,
+    )
+    assert cg.gaps() == []
+    assert "already has an answer" in cg.answered_words("When is bulk trash pickup?")
+
+
+def test_the_board_is_told_to_keep_guidance_free_of_secrets(client, both):
+    _kept("When is bulk trash pickup?")
+    client.force_login(both)
+    for url in (reverse("helper_insights"), reverse("community_guide_answer")):
+        assert "othing confidential" in client.get(url).content.decode()
+
+
+def test_a_guide_file_from_a_newer_portal_is_refused(board):
+    """Catch-up #551: it may hold parts this one would leave out without a word."""
+    _guidance(board)
+    data = cg.export_answers(actor=board)
+    assert data["version"] == cg.FILE_VERSION
+    data["version"] = cg.FILE_VERSION + 1
+    with pytest.raises(cg.GuideError, match="newer version"):
+        cg.import_answers(json.dumps(data).encode(), actor=board)
+    del data["version"]  # made before files had one
+    assert cg.import_answers(json.dumps(data).encode(), actor=board)["kept"] == 1

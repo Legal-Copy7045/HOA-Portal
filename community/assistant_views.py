@@ -475,10 +475,9 @@ def helper_insights_answer(request):
     )
     # Already answered (a second Save, or another board member first): never a second
     # live answer to one question (stand-in review SIR-003/502).
-    if form["question"].strip() and cg.is_answered(form["question"]):
-        messages.info(
-            request, "That question already has an answer or guidance in the Community guide."
-        )
+    already = cg.answered_words(form["question"]) if form["question"].strip() else ""
+    if already:
+        messages.info(request, already)
         return redirect(back + "#unanswered")
     try:
         cg.save_answer(

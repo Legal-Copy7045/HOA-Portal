@@ -1250,3 +1250,38 @@ def test_a_last_four_of_another_shape_is_left_blank_not_refused():
     assert books_config._export_last_four(" 4321 ") == "4321"
     for odd in ("", None, "321", "x4321", "43210", "ab12"):
         assert books_config._export_last_four(odd) == ""
+
+
+# --- The sender every email service shares (catch-up #551) -----------------------------------
+
+
+def test_the_sender_travels_when_its_keys_are_only_on_the_server(officer, settings, monkeypatch):
+    credentials.save(
+        officer,
+        "smtp2go",
+        {"SMTP2GO_API_KEY": SMTP2GO_KEY, "SMTP2GO_REGION": "us", "DEFAULT_FROM_EMAIL": SENDER},
+        request=_req(officer),
+    )
+    credentials.forget()
+    real = credentials.portal_names
+    monkeypatch.setattr(
+        credentials, "portal_names", lambda key: [] if key == "smtp2go" else real(key)
+    )
+    monkeypatch.setattr(credentials, "sending_method", lambda: credentials.BY_KEY["smtp2go"].method)
+    (entry,) = ct._keys(ct.KeysLeftOut())
+    assert entry == {
+        "service": "smtp2go",
+        "values": {"DEFAULT_FROM_EMAIL": SENDER},
+        "use_for_sending": True,
+    }
+
+
+def test_a_service_saved_for_later_never_changes_the_sender(officer):
+    found = _exported(officer)
+    payload = found["expected"]
+    (entry,) = [e for e in payload["keys"] if e["service"] == "smtp2go"]
+    entry["use_for_sending"] = False
+    ct._apply(payload, actor=officer, request=_req(officer))
+    credentials.forget()
+    values = credentials.snapshot().values
+    assert "SMTP2GO_API_KEY" in values and "DEFAULT_FROM_EMAIL" not in values

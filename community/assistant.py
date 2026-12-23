@@ -2053,7 +2053,8 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
             by_note = {n["id"]: SimpleNamespace(text=n["text"]) for n in notes}
             note_ids = [i for i in result.get("guidance") or [] if isinstance(i, str)]
             used = [by_note[i] for i in dict.fromkeys(note_ids) if i in by_note]
-            # Checked against the passages as written, shown in American spelling (Aikido PR 240).
+            # Checked against the passages as written, shown in American spelling (Aikido PR 240);
+            # a repeat of a note is looked for in both spellings (catch-up #551).
             summary = _sentences(str(result.get("summary") or ""))
             if (
                 result.get("found") is True
@@ -2062,6 +2063,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                 and supported(summary, [*cited, *used], clean)
                 # Every note sent, also one the AI didn't list (0.172.0 review BUG-002).
                 and not _repeats_a_note(summary, list(by_note.values()), cited)
+                and not (notes and _loosens(summary, cited))
             ):
                 summary = without_yes_or_no(summary)
                 answer = Answer(
@@ -2080,7 +2082,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
             intent = str(result.get("intent") or "none")
             if intent in assistant_mine.INTENTS and intent != "none":
                 mine = assistant_mine.answer(intent, actor, request, clean)
-                if mine is None and answer.outcome != "answered":
+                if mine is None and (answer.outcome != "answered" or answer.guided):
                     # An account question from a login with no home's account: said plainly,
                     # and never counted as a gap the guide could fill (owner 2026-12-21).
                     mine = assistant_mine.no_home(actor, intent)
@@ -2138,10 +2140,40 @@ def _repeats_a_note(summary: str, notes: list, cited: list = ()) -> bool:
     """The summary repeats the board's guidance word for word (``GUIDANCE_RUN`` words in a row):
     guidance is never quoted to the person (D-ACORN-GUIDANCE, stand-in SIR-601). Words a
     cited passage has too are the passage's, whatever a note repeats of it."""
-    said = _runs(summary)
+    said = _runs(american(summary))
     for passage in cited:
-        said -= _runs(passage.text)
-    return any(said & _runs(note.text) for note in notes)
+        said -= _runs(american(passage.text))
+    return any(said & _runs(american(note.text)) for note in notes)
+
+
+# A summary that waives something: "no approval is needed", "you don't have to apply",
+# "without asking the board", "sheds are allowed".
+_ASKED_FOR = r"(?:approvals?|permission|permits?|applications?|sign-?off|consent|review)"
+_NOT_NEEDED = (
+    r"\bno (?:\w+ ){0,2}" + _ASKED_FOR + r"\b"
+    r"|(?:\b(?:not|never|no longer|without)|n['\u2019]t) (?:\w+ ){0,3}?"
+    r"(?:need(?:ed|s|ing)?|requir\w*|necessary|have to|having to|must|apply|ask)\b"
+    r"|(?<!not )(?<!n't )(?<!n\u2019t )(?<!never )(?<!only )"
+    r"\b(?:allowed|permitted|exempt|free to|go ahead|(?:fine|okay|ok) to|"
+    r"approved(?! by| in writing))\b"
+)
+LOOSENS = re.compile(_NOT_NEEDED + r"|\bwithout (?:\w+ ){0,3}" + _ASKED_FOR + r"\b", re.I)
+# The same in a passage, less "without approval": there it is nearly always the rule itself
+# ("No fence shall be built without prior approval").
+EXEMPTS = re.compile(_NOT_NEEDED, re.I)
+OF_THE_DOCUMENTS = ("document", "setting")
+
+
+def _loosens(summary: str, cited: list) -> bool:
+    """With the board's guidance in play, the summary waives or permits something no cited
+    governing passage does (catch-up #551): a note is never a yes and never sets a rule aside
+    (D-ACORN-GUIDANCE), so there is no answer rather than a wrong one. Only the documents and
+    settings themselves count, never the note or the Help guides."""
+    if not LOOSENS.search(summary):
+        return False
+    return not any(
+        EXEMPTS.search(p.text) for p in cited if getattr(p, "source", "") in OF_THE_DOCUMENTS
+    )
 
 
 def _guidance_for(question: str) -> list:

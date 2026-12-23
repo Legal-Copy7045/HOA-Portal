@@ -4475,3 +4475,14 @@ From issue #527. No new page, setting, approval or migration.
 **How**: one box on Helper insights' Answer it with a choice, Exact answer (the default, as before) or Guidance for Acorn. Guidance is a Community guide board entry (`gd-<n>`, the same append-only rows, history and audit), matched to similar questions by its question and wordings, and sent to the AI after the passages under its own heading, ranked below every rule: it never overrides privacy (names, others' records), money (figures come from the portal only) or approvals (never a yes). The answer must still be supported by what it rests on, never quotes the note, and says it comes from the board. Owners never see guidance in the guide or its search.
 
 **Why not reuse answers**: an answer is shown to owners word for word and is a fact; guidance is an instruction ("point them to their hauler"), so it stays out of the owners' guide and Acorn's quotable library. Kept below the rules so a board member can't, by accident or not, make Acorn give figures, approvals or someone's details.
+
+## D-SWEEP-0172. What the reviews of 0.172.0 left (catch-up builder, 2026-12-23; #545, #551)
+
+No new page, setting, approval or migration.
+
+1. **Guidance never sets a rule aside:** the AI was only told so. Now an answer given with guidance that waives or permits something ("no approval is needed", "sheds are allowed") is shown only when a governing document or setting it cites says so itself. Otherwise Acorn has no answer and offers the board. The check goes by the words, so it can refuse a harmless answer; that is the safer mistake.
+2. **Short guidance can still be repeated:** a stricter check would refuse too many good answers, so the forms tell the board to put nothing confidential in guidance.
+3. **Guidance that leads to no answer:** the question comes back to the board's list once someone asks it again. An exact answer waits until the guidance is taken down, so Acorn never has both.
+4. **The backup's allowance** is still looked at before each email without reserving it. Several processes sending at the same moment can go over the share by one email each, and the part kept for sign-in email is far larger. Reserving would hold a lock while SMTP2Go is asked.
+5. **Copying the setup:** the sender goes into the file also when its service's keys are only on the server, and an email service saved for later never changes the sender in use.
+6. **Board letters with Electronic signatures off** (#551, points 10 and 11): nothing to change. The page, the menu entry and the New letter button ask for three permissions that are all the board's and nobody else's, so nobody sees one without the others.
