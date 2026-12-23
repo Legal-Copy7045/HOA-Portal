@@ -758,6 +758,9 @@ def test_a_phone_number_written_with_spaces_or_brackets_is_caught():
         "Costs rose +12 percent, then +3 percent",
         "Change: +4 250 and +1 100",
         "Account 6100: 12 bills",
+        "Compare the reserve account 2026-01-01 - 2026-06-30 with last year",
+        "account review 01-01-2026 - 06-30-2026",
+        "Reserve account 2025-26 - 2026-27",
     ):
         assert letter_facts.find_personal(text, terms) == [], text
 

@@ -1939,6 +1939,9 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         )
     if len(question) > 4 * MAX_QUESTION:
         question = raw  # mostly spaces
+    # Read twice: as typed, since a line break tells a label from its number, and by ``scrub``
+    # with single spaces ("4111  1111  1111  1111").
+    typed = " ".join(without_contacts(question).split())
     from community import acorn_looks
 
     if acorn_looks.asks_about_me(raw):
@@ -1959,7 +1962,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         mine = assistant_mine.answer(quick, actor, request, raw)
         if mine is not None:
             _record_question(
-                scrub_unknown_names(scrub(question)),
+                scrub_unknown_names(scrub(typed)),
                 _audience(actor),
                 "mine",
                 [],
@@ -1972,7 +1975,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
 
         raise AssistantError(acorn_lines.unavailable(helpers.visit(request).helper))
     ensure_library()
-    clean = scrub(question)  # as typed: a line break tells a label from its number
+    clean = scrub(typed)
     audience = _audience(actor)
     passages = with_amendments(find(clean, scope=allowed(actor, request)))
     answer = Answer(

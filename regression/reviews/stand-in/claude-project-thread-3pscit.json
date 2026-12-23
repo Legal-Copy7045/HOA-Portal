@@ -1,7 +1,7 @@
 {
- "branch": "part2324-local",
- "reviewed_commit": "c2242b0b2b39781b44f868ad39d0176543c01c9e",
- "reviewed_at": "2026-12-23 04:16 UTC",
+ "branch": "claude/project-thread-3pscit",
+ "reviewed_commit": "4e30b8d6dc350bc4e1cb10250d1c658261f704ef",
+ "reviewed_at": "2026-12-23 07:17 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -307,6 +307,110 @@
    "line": 41,
    "outcome": "fixed",
    "note": "Four-digit lists below a plural or 'by account number' heading stay; tests."
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "A seller who kept a payment plan and paid it off at closing is charged interest after the sale",
+   "file": "ledger/interest.py",
+   "line": 223,
+   "outcome": "open"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "The Annual Board Letter check no longer catches some grouped account numbers that 0.171.0 refused",
+   "file": "governance/letter_facts.py",
+   "line": 1299,
+   "outcome": "open"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "Grouped account numbers after a bank's name, a bracket or a dash are no longer kept from the AI in letter notes (caught in 0.171.0), nor in motions and questions",
+   "file": "core/contact_numbers.py",
+   "line": 28,
+   "outcome": "open"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "In a question to the assistant, line breaks are removed before the account-number check, so a number below a longer label still goes to the AI",
+   "file": "community/assistant.py",
+   "line": 1926,
+   "outcome": "open"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "The letter's privacy check lets through grouped account numbers that 0.171.0 refused",
+   "file": "core/contact_numbers.py",
+   "line": 35,
+   "outcome": "open"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "Document passages are cleaned line by line, so a number below its label or broken over two lines still goes to the AI",
+   "file": "community/assistant.py",
+   "line": 889,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-531",
+   "severity": "low",
+   "title": "A phone number with two spaces or a line break inside it now reaches the AI",
+   "file": "community/assistant.py",
+   "line": 429,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-532",
+   "severity": "low",
+   "title": "After 'The motion now has the new ones: check it and send it again', the box still holds the old motion, and sending it is refused",
+   "file": "governance/agenda_views.py",
+   "line": 494,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-533",
+   "severity": "low",
+   "title": "A refund request shows Approve, and My items asks for it, to a board member whom approving now refuses",
+   "file": "payments/refund_requests.py",
+   "line": 456,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-534",
+   "severity": "low",
+   "title": "A number typed with extra spaces reaches the AI",
+   "file": "community/assistant.py",
+   "line": 1975,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-535",
+   "severity": "low",
+   "title": "A plan approved after the posting day and ended since holds off that month's interest",
+   "file": "ledger/payment_plans.py",
+   "line": 557,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-536",
+   "severity": "low",
+   "title": "The motion is swapped for the new figures after any refusal",
+   "file": "governance/agenda_views.py",
+   "line": 448,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-537",
+   "severity": "low",
+   "title": "Two dates after the word account are refused as an account number",
+   "file": "governance/letter_facts.py",
+   "line": 1262,
+   "outcome": "open"
   }
  ]
 }

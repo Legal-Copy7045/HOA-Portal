@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-42199
+# highest issued: UNIT-42218
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -22778,3 +22778,4 @@ UNIT-42196: "payments/tests/test_payment_scenarios.py::test_a_payment_shown_in_a
 UNIT-42197: "payments/tests/test_stripe.py::test_every_checkout_is_in_us_dollars_whatever_the_stripe_account_says"
 UNIT-42198: "core/tests/test_contact_numbers.py::test_a_run_of_spaces_is_read_at_once"
 UNIT-42199: "governance/tests/test_meeting_fixes_1220.py::test_an_endless_topic_is_refused_before_anything_reads_it"
+UNIT-42218: "community/tests/test_assistant_b.py::test_a_question_is_read_as_typed_and_with_single_spaces"

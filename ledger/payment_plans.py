@@ -544,13 +544,14 @@ def plan_kept(
     (overdue interest, D80, is not charged while it does). ``account_id``:
     only a plan of that ownership account counts, so a seller's plan never
     covers the buyer's account after a sale (review BUG-004, 0.44.0). ``on``:
-    a plan that ended after that day still counts (0.171.1 review BUG-001)."""
+    a plan approved by then that ended later still counts (0.171.1 review BUG-001)."""
     plans = PaymentPlan.objects.filter(lot_id=lot_id)
     if account_id is not None:
         plans = plans.filter(account_id=account_id)
     for plan in plans:
         events = _events(plan)
-        if on is not None:
+        approved = events.get(PlanEventKind.APPROVED)
+        if on and approved and timezone.localdate(approved.created_at) <= on:
             events = {
                 kind: event
                 for kind, event in events.items()

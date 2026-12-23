@@ -70,6 +70,8 @@ def _ok(request, fn, done: str):
         result = fn()
     except agenda.AgendaError as exc:
         messages.error(request, str(exc))
+        # Its motion has new figures now, and the message says so.
+        request.motion_replaced = isinstance(exc, agenda.CheckMotion) or str(exc) == agenda.OLD_PAGE
         return None
     messages.success(request, done)
     return result if result is not None else True
@@ -445,7 +447,9 @@ def agenda_item(request, pk):
         # Refused: the page again, with what was typed (#495 SIR-504).
         item = _item_or_404(user, pk)
     typed = request.POST.copy() if request.method == "POST" else {}
-    if agenda._from_an_old_page(item, typed.get("motion_text", ""), item.motion_text):
+    if getattr(request, "motion_replaced", False) and agenda._from_an_old_page(
+        item, typed.get("motion_text", ""), item.motion_text
+    ):
         # The portal put new figures in it: those words would only be refused again.
         typed["motion_text"] = item.motion_text
     decision = agenda.latest_decision(item)

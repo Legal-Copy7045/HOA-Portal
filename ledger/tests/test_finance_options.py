@@ -226,7 +226,7 @@ def test_late_fees_and_earlier_interest_are_not_in_the_base_unless_the_rule_says
     assert rows[w["lot_a"].pk].principal_cents == 11500
 
 
-def test_minimum_balance_and_payment_plan_exclusions(w):
+def test_minimum_balance_and_payment_plan_exclusions(w, monkeypatch):
     _interest_setup()
     m = _last()
     case = ledger.open_case(lot=w["lot_b"], actor=w["board"])
@@ -244,10 +244,17 @@ def test_minimum_balance_and_payment_plan_exclusions(w):
     payment_plans.approve(plan, actor=w["board2"])
     lots = {c.lot.pk for c in interest.candidates(year=m.year, month=m.month)}
     assert lots == {w["lot_a"].pk}  # B keeps to a plan: no interest
-    # Paid off after the posting day: the plan stood that day (0.171.1 review BUG-001).
+    # Paid off after the posting day: a plan approved by then still held the interest off
+    # (0.171.1 review BUG-001); one approved and ended since did not.
     payment_plans._event(plan, payment_plans.PlanEventKind.COMPLETED, actor=SYSTEM)
     lots = {c.lot.pk for c in interest.candidates(year=m.year, month=m.month)}
-    assert lots == {w["lot_a"].pk}
+    assert lots == {w["lot_a"].pk, w["lot_b"].pk}
+    events = payment_plans._events(plan)
+    events["approved"].created_at -= datetime.timedelta(days=70)
+    with monkeypatch.context() as patch:
+        patch.setattr(payment_plans, "_events", lambda _plan: events)
+        lots = {c.lot.pk for c in interest.candidates(year=m.year, month=m.month)}
+        assert lots == {w["lot_a"].pk}
     _rule("interest.suspend_on_payment_plan", "false")
     lots = {c.lot.pk for c in interest.candidates(year=m.year, month=m.month)}
     assert lots == {w["lot_a"].pk, w["lot_b"].pk}

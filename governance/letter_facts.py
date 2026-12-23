@@ -1259,10 +1259,11 @@ _ACCOUNT = re.compile(
 )
 _YEAR = r"(?:19|20)\d{2}"
 _DASH = r"\s?[-\u2010-\u2015]\s?"
-_YEARS_OR_DATE = re.compile(
-    rf"{_YEAR}(?:\D+{_YEAR})*|{_YEAR}{_DASH}\d{{2}}{_DASH}\d{{2}}"
-    rf"|\d{{2}}{_DASH}\d{{2}}{_DASH}{_YEAR}"
+_WHEN = (
+    rf"(?:{_YEAR}{_DASH}\d{{2}}{_DASH}\d{{2}}|\d{{2}}{_DASH}\d{{2}}{_DASH}{_YEAR}"
+    rf"|{_YEAR}{_DASH}\d{{2}}|{_YEAR})"
 )
+_YEARS_OR_DATE = re.compile(rf"{_WHEN}(?:\D+{_WHEN})*")
 
 
 def personal_terms() -> dict[str, set[str]]:

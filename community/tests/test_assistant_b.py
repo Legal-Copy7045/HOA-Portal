@@ -746,6 +746,17 @@ def test_a_counted_thing_in_a_street_name_never_leaves(text):
         assert word not in sent, sent
 
 
+def test_a_question_is_read_as_typed_and_with_single_spaces(on, owner):
+    """0.171.1 review SIR-534, SEC-002."""
+    for number in ("card 4111  1111  1111  1111", "account 1234    5678    90"):
+        _answer, sent = _ask(f"When is my payment due, {number}, for the late fee?", owner)
+        assert "1111" not in sent["question"] and "5678" not in sent["question"]
+    below = (
+        "What late fee is due on the account number at First Bank of Lakeview Hill:\n1234 5678 90"
+    )
+    assert "5678" not in _ask(below, owner)[1]["question"]
+
+
 def test_numbers_from_abroad_and_grouped_account_numbers_never_leave():
     """#514: only the first group, or nothing, was taken out."""
     for text, digits in (
