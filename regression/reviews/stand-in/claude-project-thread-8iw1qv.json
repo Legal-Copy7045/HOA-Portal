@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-8iw1qv",
- "reviewed_commit": "dcecea5758e73b592a9864eb0d3e74d1e6135b1a",
- "reviewed_at": "2026-12-23 13:46 UTC",
+ "reviewed_commit": "8c82e64379ccf40b087534565732e5fe23d6281d",
+ "reviewed_at": "2026-12-23 15:01 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -137,6 +137,15 @@
    "file": "CHANGELOG.md",
    "line": 22,
    "outcome": "fixed"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "Search for the old name \"president's letter\" no longer finds Board letters",
+   "file": "core/page_search.py",
+   "line": 39,
+   "outcome": "not-real",
+   "note": "the old name has not been shown anywhere since 2026-12-07 and main never found it by search; president, president letter and annual board letter find the page"
   }
  ]
 }
