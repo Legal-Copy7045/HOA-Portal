@@ -1,5 +1,7 @@
 """Phone, account and card numbers written in groups, kept from the AI (#514)."""
 
+import time
+
 import pytest
 
 from core.contact_numbers import without
@@ -52,6 +54,18 @@ from core.contact_numbers import without
         ("Our reserve account is at Lakeview Bank\nNo. 1234 5678", "Our reserve [removed]"),
         ("Account number for 2026:\n- 1234 5678", "[removed]"),
         ("Dues for 2026\nAccount number 1234 5678", "Dues for 2026\n[removed]"),
+        ("Account number:\n(1234) 5678 90", "[removed]"),
+        ('Account number:\n"1234 5678 90"', '[removed]"'),
+        ("Account numbers:\n- 1234 5678 90\n- 2345 6789 01", "[removed]\n- [removed]"),
+        (
+            "Account number 1234 5678\n44 of 44 homes voted yes",
+            "[removed]\n44 of 44 homes voted yes",
+        ),
+        ("Account number 1234 5678\n10:30 am meeting", "[removed]\n10:30 am meeting"),
+        ("Account number 1234 5678\n100-150 homes", "[removed]\n100-150 homes"),
+        ("Account number 1234 5678\n10-12 homes", "[removed]\n10-12 homes"),
+        ("Account number 1234 5678\n100 to 150 homes", "[removed]\n100 to 150 homes"),
+        ("Account number 1234 5678\n12/31 is the date", "[removed]\n12/31 is the date"),
         # What stands next to the number stays whole.
         ("account 1234 5678\n1. Roof", "[removed]\n1. Roof"),
         ("account 125-000-1234 5,000 dollars to reserves", "[removed] 5,000 dollars to reserves"),
@@ -86,6 +100,11 @@ def test_a_grouped_number_is_taken_out_whole(text, left):
         "account 6100\n12 homes",
         "account number 6100\n12 homes",
         "account number 6100\n2027 budget",
+        "Account number 6100\n5300 bills were paid",
+        "Account no. 6100\n1200 due in May",
+        "Account numbers 6100\n5300\n4400",
+        "Account numbers in the budget:\n6100 5300 4400",
+        "Budget by account number\n6100 1200\n5300 4500",
         "Accounts past due:\n2024 12\n2025 10",
         "Accounts in the budget:\n6100 5300 4400",
         "Reserve account by quarter:\n1200 1300 1250 1400",
@@ -107,3 +126,11 @@ def test_a_grouped_number_is_taken_out_whole(text, left):
 )
 def test_figures_dates_and_years_stay(text):
     assert without(text) == text
+
+
+def test_a_run_of_spaces_is_read_at_once():
+    """No text a person can send keeps the server busy (part 24 review, SIR-501)."""
+    start = time.process_time()
+    without("account number" + " " * 45 + "\n\n\nthe loan no" + " " * 7900 + "x")
+    without("account number at" + " \n" * 5000 + "account no " * 2000)
+    assert time.process_time() - start < 2

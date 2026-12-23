@@ -112,6 +112,8 @@ def word(text: str, *, actor, request=None) -> str:
     from core import ai, ai_usage
 
     require(actor, "agenda.send", request=request)
+    if len(text or "") > 10 * TOPIC_LIMIT:  # before anything reads it
+        raise MotionWordsError(f"Keep it under {TOPIC_LIMIT} characters.")
     # Phone numbers and emails go first, while the line breaks still tell numbers apart: one
     # ending in 19xx/20xx must never be kept as a year (release review BUG-001).
     topic = " ".join(assistant.without_contacts(text or "").split())

@@ -12,7 +12,9 @@ import re
 
 _SEP = re.compile(r"[ \t\u00a0./()\u2010-\u2013-]{1,3}")
 _WRAP = re.compile(r"[ \t\u00a0\u2010-\u2013-]{0,3}\r?\n[ \t\u00a0]{0,20}(?=\d{3})")
-_WRAP_NUMBERED = re.compile(_WRAP.pattern.replace("{3}", "{2}"))  # "number 1234 56", "78 9012"
+_WRAP_NUMBERED = re.compile(
+    _WRAP.pattern.replace(r"\d{3}", r"\d{3}|\d\d[ -]\d\d")
+)  # "number 1234 56", "78 9012"
 _WRAPPED_LINE = 40  # a line this long may have been broken by its width
 _FOURS = re.compile(r"\d{4}(?:[ -]\d{4})+")
 _LAST_FOUR = re.compile(r"\d{4}(?![\d.,)-])")
@@ -36,16 +38,20 @@ _NAMED = re.compile(
 _WORD = r"(?:accounts?|accts?|a/c|routing|aba|cards?|iban|policy|loan)"
 _NUMBER_WORD = r"(?:numbers?\b|nos?\b\.?|nr\b\.?|#)"
 _LABEL = r"(?:(?:19|20)\d\d(?!\d)|[^\d$\r\n]){0,60}?"
-_LINES = r"[ \t]*(?:\r?\n[ \t\u00a0]*){1,3}(?:[-*\u2022][ \t]+)?"
+_LINES = r"[ \t]*+(?:\r?\n[ \t\u00a0]*+){1,3}+(?:[-*\u2022][ \t]++)?"
+# "Account numbers in the budget:" lists accounts of the books, of four digits each.
+_BOOKS = r"(?!\d{4}(?:[ \t]+\d{4})*[ \t]*(?:\r?\n|$))"
 _BELOW = re.compile(
-    rf"\b(?:{_WORD}\b\.?[ \t]*{_NUMBER_WORD}(?:{_LABEL}:)?{_LINES}"
+    rf"\b(?:(?<!\bby )(?:{_WORD}\b\.?[ \t]*+(?:number\b|no\b\.?|nr\b\.?|#)(?:{_LABEL}:)?{_LINES}"
+    rf"|{_WORD}\b\.?[ \t]*+(?:numbers|nos)\b\.?(?:{_LABEL}:)?{_LINES}{_BOOKS})"
     rf"|(?:account|acct|a/c|routing|aba|card|iban)\b\.?"
-    rf"(?:[ \t]+(?:at|with)\b{_LABEL})?[ \t]*:{_LINES}"
-    rf"|{_WORD}\b{_LABEL}{_LINES}(?:the[ \t]+)?(?:{_WORD}\b\.?[ \t]*)?(?={_NUMBER_WORD}))"
-    rf"(?:{_NUMBER_WORD}[ \t]*(?:is\b|[=:])?[ \t]*)?(?=\d)",
+    rf"(?:[ \t]++(?:at|with)\b{_LABEL})?[ \t]*+:{_LINES}"
+    rf"|{_WORD}\b{_LABEL}{_LINES}(?:the[ \t]++)?(?:{_WORD}\b\.?[ \t]*+)?(?={_NUMBER_WORD}))"
+    rf"(?:{_NUMBER_WORD}[ \t]*+(?:(?:is\b|[=:])[ \t]*+)?)?[(\"'\u201c]?(?=\d)",
     re.I,
 )
-_SAYS_NUMBER = re.compile(rf"\b{_NUMBER_WORD}", re.I)
+_NEXT_LISTED = re.compile(r"[)\"'\u201d]?[ \t]*+\r?\n[ \t]*+[-*\u2022][ \t]++[(\"'\u201c]?(?=\d)")
+_SAYS_NUMBER = re.compile(r"\b(?:number|nos?|nr)\b|#", re.I)
 # A year, a range of years or a date that stands on its own.
 _YEAR = r"(?:19|20)\d\d"
 _MONTH, _DAY = r"(?:1[0-2]|0?[1-9])", r"(?:[12]\d|3[01]|0?[1-9])"
@@ -68,6 +74,9 @@ _COUNT = re.compile(
     r"(?!(?:and|for|from|has|the|was|are|but|not|please|with|now|which|that|when|why)\b)"
     r"[a-z]{3,}"
 )
+# "44 of 44 homes", "10:30 am", and after one group "5300 bills": no part of a number above.
+_TALLY = re.compile(r"\d+(?:[ \t]+(?:of|to)\b|:\d)", re.I)
+_COUNT_ANY = re.compile(_COUNT.pattern.replace(r"\d{1,3}", r"\d+(?:[ -]\d+)?", 1))
 _AND = re.compile(r"[ \t]*(?:,|&|\band\b|\bor\b|\bto\b)[ \t]*(?=\d)")
 _HOUSE = re.compile(r"\d{1,5}[ \t]+[A-Z][a-z]")  # "14 Maple Court"
 # Card numbers (they start with 3 to 6, or 22 to 27) and IBANs need no word before them:
@@ -135,11 +144,14 @@ def _wrapped(
     if sep is None:
         return None
     here = sep.end()
-    if any(rx.match(text, here) for rx in (_DATE, _AMOUNT, _COUNT, _HOUSE, _RANGE)):
+    if any(rx.match(text, here) for rx in (_DATE, _AMOUNT, _COUNT, _HOUSE, _RANGE, _TALLY)):
         return None
     if not short:
         fours = _FOURS.fullmatch(text, start, at)
         return sep if fours and at - start == 14 and _LAST_FOUR.match(text, here) else None
+    shorter = re.match(r"\d{2,3}(?!\d)", text[here : here + 4])
+    if (count == 1 or shorter) and _COUNT_ANY.match(text, here):
+        return None  # "5300 bills", "100-150 homes"
     # After one group only, "account 6100" is a heading unless its line is full, or the
     # words say that it is a number ("account number 1234", "5678").
     full = at - (text.rfind("\n", 0, at) + 1) >= _WRAPPED_LINE
@@ -182,7 +194,10 @@ def spans(text: str) -> list[tuple[int, int]]:
             numbered = lead is not _ABROAD and bool(_SAYS_NUMBER.search(m[0]))
             while (end := _end(text, at, least, enough, most, numbered)) is not None:
                 found.append((start, end))
-                if lead is _ABROAD or (more := _AND.match(text, end)) is None:
+                more = None if lead is _ABROAD else _AND.match(text, end)
+                if more is None and lead is _BELOW:
+                    more = _NEXT_LISTED.match(text, end)
+                if more is None:
                     break
                 start = at = more.end()  # "from account 1234-5678-90 to 9876-5432-10"
     return sorted(found)

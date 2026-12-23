@@ -17,7 +17,7 @@
   match: ["^unit:payments/tests/test_go_live_autopay\\.py::test_(the_retry_date_is_shown_again|owners_whose_email_failed)", "^unit:payments/tests/test_pay_codes\\.py::test_a_newer_start_is_never_expired"]
 - feature: "Numbers kept from the AI: phone numbers from abroad and grouped account or card numbers, in letter notes, motion drafts and questions to the assistant (#514)"
   since: "0.171.1"
-  match: ["^unit:core/tests/test_contact_numbers\\.py::", "^unit:community/tests/test_assistant_b\\.py::test_numbers_from_abroad", "^unit:governance/tests/test_presidents_letter\\.py::test_a_phone_number_written_with"]
+  match: ["^unit:governance/tests/test_meeting_fixes_1220\\.py::test_an_endless_topic", "^unit:core/tests/test_contact_numbers\\.py::", "^unit:community/tests/test_assistant_b\\.py::test_numbers_from_abroad", "^unit:governance/tests/test_presidents_letter\\.py::test_a_phone_number_written_with"]
 - feature: "Vendor checks: a step on the own vendor's closed check is refused as an own matter, on record (#514)"
   since: "0.171.1"
   match: ["^unit:operations/tests/test_payouts\\.py::test_a_step_on_the_own_vendors_closed_check"]

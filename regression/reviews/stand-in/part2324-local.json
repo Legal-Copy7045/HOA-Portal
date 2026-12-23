@@ -1,7 +1,7 @@
 {
  "branch": "part2324-local",
- "reviewed_commit": "9be07363917f9d53972913d8bd845b410e1877f4",
- "reviewed_at": "2026-12-23 03:56 UTC",
+ "reviewed_commit": "c2242b0b2b39781b44f868ad39d0176543c01c9e",
+ "reviewed_at": "2026-12-23 04:16 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -262,6 +262,51 @@
    "line": 73,
    "outcome": "fixed",
    "note": "A card's last four, unlabelled cards and IBANs over two lines, no-break spaces and indentation"
+  },
+  {
+   "id": "SIR-526",
+   "severity": "medium",
+   "title": "The new pattern for a number below its label takes quadratic time on a run of spaces, and one caller has no length limit before it",
+   "file": "core/contact_numbers.py",
+   "line": 45,
+   "outcome": "fixed",
+   "note": "Possessive spaces; the topic's raw length is refused first; a test with the slow text, and 60,000 mixed texts of 8,000 characters took 16 ms at most."
+  },
+  {
+   "id": "SIR-527",
+   "severity": "low",
+   "title": "A number below its label still reaches the AI when it is in quotes or brackets, or is the second in a list",
+   "file": "core/contact_numbers.py",
+   "line": 39,
+   "outcome": "fixed",
+   "note": "Brackets, quotes and a bulleted list are read; tests."
+  },
+  {
+   "id": "SIR-528",
+   "severity": "low",
+   "title": "After 'account number', a time, a tally or a range at the start of the next line is now cut in two (SIR-524)",
+   "file": "core/contact_numbers.py",
+   "line": 15,
+   "outcome": "fixed",
+   "note": "Tallies, times, ranges and dates of the next line stay whole; tests."
+  },
+  {
+   "id": "SIR-529",
+   "severity": "low",
+   "title": "After 'account number 6100', the figure that starts the next line is now swallowed (SIR-524)",
+   "file": "core/contact_numbers.py",
+   "line": 146,
+   "outcome": "fixed",
+   "note": "After one group only, a figure followed by a word is not read on; tests."
+  },
+  {
+   "id": "SIR-530",
+   "severity": "low",
+   "title": "Books accounts below 'Account numbers' or 'by account number' are now taken for a bank account number",
+   "file": "core/contact_numbers.py",
+   "line": 41,
+   "outcome": "fixed",
+   "note": "Four-digit lists below a plural or 'by account number' heading stay; tests."
   }
  ]
 }
