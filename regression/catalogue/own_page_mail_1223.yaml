@@ -11,3 +11,11 @@
   since: "0.171.3"
   docs: docs/manual/board.md
   match: ["^unit:comms/tests/test_own_first_page\\.py::test_(only_the_statement|owners_cannot|a_statement_that_cannot|nothing_is_sent|the_check|a_drawn_logo|a_name_keeps|a_page_with_only|a_statement_held_in|a_held_statement|a_long_charge)"]
+- feature: "A statement on its own first page has a small Go paperless code beside the address in place of the email box (no account: an email to the board with the account number; else the email notices page), the full box when that can't be said, and the paper fee beside the amount due"
+  since: "0.171.5"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_statement_paperless\\.py::test_(a_home|a_former|the_full_box|other_copies|an_emailed|what_the_paper|the_box_is|a_long_home|only_a_box)", "^manual:a statement as PostGrid prints it"]
+- feature: "The pay box on a statement: the address and the pay code are its largest words, few words around them, the surcharge named on paper and its limit on the pay page"
+  since: "0.171.5"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_statement_paperless\\.py::test_(the_link|the_surcharge|a_long_address|steps_are)"]

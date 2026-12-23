@@ -315,6 +315,11 @@ class QrBlock:
             raise ValueError("Module size must be 1 to 4 points.")
 
     @property
+    def words(self) -> tuple[str, ...]:
+        """Everything printed beside the code, in reading order."""
+        return (*self.caption[:1], *(" ".join(s) for s in self.steps), *self.caption[1:])
+
+    @property
     def side(self) -> float:
         """Width and height in points, with the 4-module quiet zone."""
         return (len(self.modules) + 8) * self.module_pt

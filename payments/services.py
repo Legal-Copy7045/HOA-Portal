@@ -202,10 +202,11 @@ def fee_summary() -> str:
 
 
 def fees_short() -> str:
-    """The same rule in as few words as a printed statement needs; the page
-    where the owner pays states the rest and each total before paying."""
+    """The ways to pay and the same rule, in as few words as a printed
+    statement needs (owner 2026-12-23); the page where the owner pays states
+    the rest and each total before paying."""
     if not surcharge_applies():
-        return "No fee for any online payment."
+        return "Bank transfer, debit card or credit card. No fee for any online payment."
     return f"Bank transfer or debit card: no fee. Credit card: surcharge {surcharge_words()}."
 
 

@@ -282,7 +282,7 @@ def _pay_page_block():
     code: an owner without one is told whom to ask."""
     from core.qr import matrix
     from payments import pay_codes
-    from payments.services import ONLINE_METHODS, fee_summary
+    from payments.services import fees_short
 
     contact = pdf.board_contact()
     ask = f"No code? Contact {pdf.plain(contact)}." if contact else "No code? Ask the board."
@@ -290,10 +290,10 @@ def _pay_page_block():
         matrix(pay_codes.entry_url()),
         caption=(
             f"**Pay online{_online_from()}: no sign-in needed**",
-            f"Scan the code, or go to {pdf.short_address(pay_codes.entry_url())} and type "
-            f"the pay code from your latest statement or statement email. {ask}",
-            f"Pay {ONLINE_METHODS}. {fee_summary()}",
+            f"Type the pay code from your latest statement or statement email. {ask}",
+            fees_short(),
         ),
+        steps=(("Scan, or go to", pdf.short_address(pay_codes.entry_url())),),
     )
 
 
