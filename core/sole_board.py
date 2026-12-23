@@ -385,4 +385,13 @@ def banner(request) -> dict | None:
         return None
     from core import fresh_mfa
 
-    return {"text": BANNER, "fresh": fresh_mfa.is_fresh(request)}
+    fresh = fresh_mfa.is_fresh(request)
+    # Steps on their own home's matter are shown switched off until the check.
+    back = request.get_full_path() if request.method == "GET" else "/"
+    return {
+        "text": BANNER,
+        "fresh": fresh,
+        "confirm_url": ""
+        if fresh or fresh_mfa._switched(request)
+        else fresh_mfa.prompt_url(request, back),
+    }

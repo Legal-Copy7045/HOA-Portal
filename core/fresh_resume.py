@@ -29,6 +29,7 @@ import hmac
 import re
 import secrets
 import time
+from html import unescape
 
 from django.contrib import messages
 from django.shortcuts import redirect
@@ -52,6 +53,7 @@ GONE = "That change wasn't kept (it is kept for a few minutes only, once): make 
 _REFUSED_ATTR = "_fresh_check_refused"
 _SECONDS_ATTR = "_fresh_check_seconds"
 _SENT_ATTR = "_fresh_resume_sent"
+_OFFERED_ATTR = "_fresh_check_offered"
 
 
 def lifetime(request) -> int:
@@ -145,6 +147,50 @@ def clear_refused(request) -> None:
     getattr(request, "__dict__", {}).pop(_REFUSED_ATTR, None)
 
 
+def offer(words: str, *, request=None, seconds: int | None = None) -> str:
+    """A step was refused for want of a second person, and ``words`` say that a
+    fresh check lets this person complete it alone (setup mode, the sole board
+    member, a rule set to one board member). When those words are what the page
+    would show, the middleware asks for the check and finishes the step instead
+    (:func:`after_refusal`): nobody is told to confirm with no way to do it."""
+    from core import sole_board
+
+    request = request if request is not None else sole_board.current_request()
+    if request is not None:
+        with contextlib.suppress(AttributeError):
+            offers = [*getattr(request, "__dict__", {}).get(_OFFERED_ATTR, []), (words, seconds)]
+            setattr(request, _OFFERED_ATTR, offers)
+    return words
+
+
+def _message_list(request) -> list:
+    """This request's notes, also once a page has shown them."""
+    store = getattr(request, "_messages", None)
+    loaded = getattr(store, "_loaded_data", None) if getattr(store, "used", False) else None
+    return [*(loaded or []), *(getattr(store, "_queued_messages", None) or [])]
+
+
+def _offer_shown(request, response) -> tuple[str, int | None] | None:
+    """The offer the person is about to read as the refusal of a page's own
+    form, or None: a submission that did something (a success note), or one a
+    script sent, is left as it is."""
+    offers = getattr(request, "__dict__", {}).get(_OFFERED_ATTR)
+    if not offers or request.headers.get("Sec-Fetch-Mode", "navigate") != "navigate":
+        return None
+    if request.headers.get("HX-Request"):
+        return None
+    notes = _message_list(request)
+    if any(getattr(m, "level", 0) == messages.SUCCESS for m in notes):
+        return None
+    page = ""
+    if not response.streaming and response.get("Content-Type", "").startswith("text/html"):
+        page = unescape(response.content.decode(response.charset, "replace"))
+    for words, seconds in offers:
+        if words in page or any(words in str(getattr(m, "message", "")) for m in notes):
+            return words, seconds
+    return None
+
+
 def already_sent(request) -> bool:
     return bool(getattr(request, "__dict__", {}).get(_SENT_ATTR))
 
@@ -153,7 +199,7 @@ def _drop_message(request, words: str) -> None:
     store = getattr(request, "_messages", None)
     queued = getattr(store, "_queued_messages", None)
     if isinstance(queued, list):
-        queued[:] = [m for m in queued if str(getattr(m, "message", "")) != words]
+        queued[:] = [m for m in queued if words not in str(getattr(m, "message", ""))]
 
 
 def after_refusal(request, response):
@@ -162,7 +208,9 @@ def after_refusal(request, response):
     from core import fresh_mfa
     from core.middleware import _safe_back
 
-    words = refused(request)
+    words, seconds = refused(request), getattr(request, _SECONDS_ATTR, None)
+    if not words and request.method == "POST":
+        words, seconds = _offer_shown(request, response) or (None, None)
     if (
         not words
         or request.method != "POST"
@@ -171,7 +219,7 @@ def after_refusal(request, response):
         or not getattr(getattr(request, "user", None), "is_authenticated", False)
         or fresh_mfa._switched(request)
         # Refused for another reason: leave it.
-        or fresh_mfa.is_fresh(request, seconds=getattr(request, _SECONDS_ATTR, None))
+        or fresh_mfa.is_fresh(request, seconds=seconds)
     ):
         return response
     _drop_message(request, words)

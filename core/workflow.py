@@ -174,9 +174,11 @@ class Workflow:
             own = self._own_matter(obj, t, actor)
         if own:
             # Audited before the step's transaction, so the record stays (D65).
-            from core import conflicts
+            from core import conflicts, fresh_resume
 
             conflicts.audit_refusal(actor, obj, area=self.name, action=action, request=request)
+            if sole_board.applies(actor):
+                fresh_resume.offer(sole_board.fresh_needed_words(), request=request)
             raise WorkflowError(own)
         if t.note_required and not note.strip():
             raise WorkflowError("Please add a note explaining this step.")

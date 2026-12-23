@@ -243,11 +243,16 @@ def fresh_needed_words() -> str:
 def refusal(words: str) -> str:
     """``words`` (why a second person is needed), plus how setup mode or the
     sole board member rule (D177) helps when it applies."""
-    from core import sole_board
+    from core import fresh_resume, sole_board
 
-    if sole_board.asked_without_check(getattr(sole_board.current_request(), "user", None)):
-        return f"{words} {sole_board.fresh_needed_words()}"
-    return f"{words} {fresh_needed_words()}" if on() else words
+    user = getattr(sole_board.current_request(), "user", None)
+    if sole_board.asked_without_check(user):
+        return f"{words} {fresh_resume.offer(sole_board.fresh_needed_words())}"
+    # Never told to someone it can't help (the manager; a board member who did
+    # not reopen setup mode).
+    if on() and (user is None or may_use_alone(user)):
+        return f"{words} {fresh_resume.offer(fresh_needed_words())}"
+    return words
 
 
 def _target(obj) -> tuple[str, str]:

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-42199
+# highest issued: UNIT-42208
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -22546,3 +22546,12 @@ UNIT-42196: "payments/tests/test_payment_scenarios.py::test_a_payment_shown_in_a
 UNIT-42197: "payments/tests/test_stripe.py::test_every_checkout_is_in_us_dollars_whatever_the_stripe_account_says"
 UNIT-42198: "core/tests/test_contact_numbers.py::test_a_run_of_spaces_is_read_at_once"
 UNIT-42199: "governance/tests/test_meeting_fixes_1220.py::test_an_endless_topic_is_refused_before_anything_reads_it"
+UNIT-42200: "comms/tests/test_print_mail.py::test_without_expense_lines_the_page_says_where_to_add_one"
+UNIT-42201: "core/tests/test_fresh_resume.py::test_agreeing_ones_own_letter_in_setup_mode_asks_for_the_check_and_finishes"
+UNIT-42202: "core/tests/test_fresh_resume.py::test_a_second_persons_step_is_refused_as_before_when_nobody_may_act_alone"
+UNIT-42203: "core/tests/test_fresh_resume.py::test_a_step_a_script_sent_keeps_its_answer"
+UNIT-42204: "core/tests/test_fresh_resume.py::test_the_check_is_asked_only_when_the_offer_is_what_the_page_shows"
+UNIT-42205: "core/tests/test_fresh_resume.py::test_the_words_are_never_told_to_someone_they_cannot_help"
+UNIT-42206: "core/tests/test_fresh_resume.py::test_the_sole_board_member_is_led_to_the_check"
+UNIT-42207: "documents/tests/test_board_letters.py::test_without_expense_lines_the_letter_says_where_to_add_one"
+UNIT-42208: "documents/tests/test_board_letters.py::test_other_forms_that_need_an_expense_line_say_so_too"

@@ -1522,12 +1522,17 @@ def starter_alone(
     if not starter_may_approve(key, amount_cents):
         return ""
     if request is not None:
-        from core import fresh_mfa
+        from core import fresh_mfa, fresh_resume
 
-        if not fresh_mfa.is_fresh(request, seconds=fresh_seconds(key, request)):
+        seconds = fresh_seconds(key, request)
+        if not fresh_mfa.is_fresh(request, seconds=seconds):
             raise error(
-                f"{words.rstrip('.')}, or confirm it's you (passkey or authenticator app) to "
-                "complete it alone."
+                fresh_resume.offer(
+                    f"{words.rstrip('.')}, or confirm it's you (passkey or authenticator app) to "
+                    "complete it alone.",
+                    request=request,
+                    seconds=seconds,
+                )
             )
     basis = alone(key, actor, request, amount_cents=amount_cents, started_at=started_at)
     if basis != BASIS_RULE:
@@ -1659,7 +1664,7 @@ def refusal(key: str, words: str, *, request=None, started_at=None, amount_cents
     """``words`` (why another person is needed), plus how the row's
     own value or fallbacks help when one could apply: the notice's end, the
     fresh check, setup mode."""
-    from core import delayed, setup_mode
+    from core import delayed, fresh_resume, setup_mode
 
     if starter_may_approve(key, amount_cents):
         if notice_waiting(key, started_at, amount_cents):
@@ -1670,9 +1675,11 @@ def refusal(key: str, words: str, *, request=None, started_at=None, amount_cents
                     f"{delayed.when(ends)} unless another board member declines it first."
                 )
         elif _rule_fresh_missing(key, request):
-            return (
+            return fresh_resume.offer(
                 f"{words.rstrip('.')}, or confirm it's you (passkey or authenticator app) to "
-                "complete it alone."
+                "complete it alone.",
+                request=request,
+                seconds=fresh_seconds(key, request),
             )
     e = REGISTRY[key]
     if FALLBACK_SOLE in e.settings and value(key, FALLBACK_SOLE):
@@ -1683,7 +1690,8 @@ def refusal(key: str, words: str, *, request=None, started_at=None, amount_cents
                 sole_board.current_request(), "user", None
             )
             if sole_board.asked_without_check(user):
-                return f"{words} {sole_board.fresh_needed_words()}"
+                offered = fresh_resume.offer(sole_board.fresh_needed_words(), request=request)
+                return f"{words} {offered}"
         except ImportError:  # pragma: no cover - before D177
             pass
     if FALLBACK_SETUP in e.settings and value(key, FALLBACK_SETUP) and setup_mode.on():

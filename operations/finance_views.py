@@ -573,7 +573,7 @@ def invoices(request):
             "state": state,
             "states": ["draft", "pending_approval", "approved", "paid", "rejected", "void"],
             "can_enter": policy.can(request.user, "invoice.enter"),
-            "has_categories": ExpenseCategory.objects.exists(),
+            "has_categories": ExpenseCategory.objects.filter(active=True).exists(),
             "reserve_categories": _reserve_categories(),
         },
     )

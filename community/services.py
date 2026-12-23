@@ -147,7 +147,10 @@ def _refuse_self_grant(actor, person: Person, what: str, request=None, *, lot=No
             return
         words = f"You cannot record {what} for yourself; ask another board member."
         if what in SOLE_BOARD_SELF and sole_board.applies(actor):
-            words = f"{words} {sole_board.fresh_needed_words()}"
+            from core import fresh_resume
+
+            offered = fresh_resume.offer(sole_board.fresh_needed_words(), request=request)
+            words = f"{words} {offered}"
         raise CommunityError(words)
 
 

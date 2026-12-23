@@ -328,6 +328,34 @@ def test_postgrid_test_mode_takes_a_certified_letter_and_mails_nothing(
     assert bl.state(signed).status == bl.MAILED
 
 
+def test_without_expense_lines_the_letter_says_where_to_add_one(
+    client, board, signed, fake_postgrid
+):
+    """Steve 2026-12-23, a new portal: "I don't have an expense line to pick"."""
+    from ledger import chart
+
+    fresh(client, board)
+    page = client.get(reverse("board_letter", args=[signed.pk])).content.decode()
+    assert 'data-testid="no-expense-lines"' in page and 'data-testid="mail-service"' not in page
+    assert f'href="{reverse("chart_of_accounts")}"' in page
+    # What the note says to do brings the list back.
+    chart.add(
+        number="5310", name="Postage", kind="expense", fund="", for_expenses=True, actor=board
+    )
+    page = client.get(reverse("board_letter", args=[signed.pk])).content.decode()
+    assert 'data-testid="no-expense-lines"' not in page and 'data-testid="mail-service"' in page
+    assert "5310 Postage" in page
+
+
+@pytest.mark.parametrize("page", ["invoices", "reimbursement_new", "contracts"])
+def test_other_forms_that_need_an_expense_line_say_so_too(client, board, page):
+    fresh(client, board)
+    shown = client.get(reverse(page)).content.decode()
+    assert 'data-testid="no-expense-lines"' in shown
+    ops.save_category(code="5350", name="Postage", actor=board)
+    assert 'data-testid="no-expense-lines"' not in client.get(reverse(page)).content.decode()
+
+
 def test_a_live_letter_counts_in_the_monthly_postgrid_true_up(
     board, signed, fake_postgrid, settings
 ):

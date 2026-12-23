@@ -433,3 +433,132 @@ def test_every_service_with_a_rules_own_window_names_it_in_its_refusal():
         assert source.count("fresh_mfa.refusal(") == source.count("seconds=seconds") + source.count(
             "seconds=approval_rules.fresh_seconds(RULE),\n"
         ) + source.count("seconds=approval_rules.fresh_seconds(LOWER_RULE),\n"), module.__name__
+
+
+# --- A second person's step one person may complete alone (part 26) ------------------------
+
+
+@pytest.fixture
+def setup_on():
+    from core import setup_mode
+
+    setup_mode.start(reason="fresh install")
+
+
+def _letter(writer):
+    from documents import board_letters as bl
+    from documents.tests.test_board_letters import write
+
+    letter = write(writer, [writer])
+    return letter, reverse("board_letter", args=[letter.pk]), bl
+
+
+def _agree(client, letter, page, **extra):
+    return client.post(
+        reverse("board_letter_action", args=[letter.pk]),
+        {"action": "agree", "version": "1"},
+        HTTP_REFERER="http://testserver" + page,
+        **extra,
+    )
+
+
+def test_agreeing_ones_own_letter_in_setup_mode_asks_for_the_check_and_finishes(
+    client, board, setup_on
+):
+    """Steve 2026-12-23: "confirm it's you first, then try again" with no way to do it."""
+    make_member(board=True)
+    letter, page, bl = _letter(board)
+    _sign_in(client, board, age=3600)
+    url = _resume_url(_agree(client, letter, page))
+    assert not bl.state(letter).agreed
+    _pass_check(client)
+    html = client.get(url).content.decode()
+    assert "then try again" not in html  # the check was asked instead
+    done = _resubmit(client, html)
+    assert done.status_code == 302 and done["Location"] == page
+    assert bl.state(letter).agreed
+    assert "Wording agreed" in client.get(page).content.decode()
+
+
+def test_a_second_persons_step_is_refused_as_before_when_nobody_may_act_alone(client, board):
+    make_member(board=True)
+    letter, page, bl = _letter(board)
+    _sign_in(client, board, age=3600)
+    response = _agree(client, letter, page)
+    assert response.status_code == 302 and response["Location"] == page
+    shown = client.get(page).content.decode()
+    assert "Another board member agrees the wording you wrote." in shown
+    assert "then try again" not in shown and not bl.state(letter).agreed
+
+
+def test_a_step_a_script_sent_keeps_its_answer(client, board, setup_on):
+    make_member(board=True)
+    letter, page, bl = _letter(board)
+    _sign_in(client, board, age=3600)
+    for header in ({"HTTP_HX_REQUEST": "true"}, {"HTTP_SEC_FETCH_MODE": "cors"}):
+        assert _agree(client, letter, page, **header)["Location"] == page
+    assert not bl.state(letter).agreed and fresh_resume.SESSION_KEY not in client.session
+
+
+def _refused(rf, user, *, level=None, body="", status=200):
+    """A POST a service refused with an offer, answered with ``body``."""
+    from django.contrib.messages.storage.fallback import FallbackStorage
+    from django.http import HttpResponse
+
+    request = rf.post("/letters/", {"a": "1"})
+    request.user, request.session = user, Client().session
+    request._messages = FallbackStorage(request)
+    words = fresh_resume.offer("Confirm it's you first, then try again.", request=request)
+    if level is not None:
+        request._messages.add(level, "Saved.")
+    page = HttpResponse(body.replace("WORDS", words), status=status)
+    return fresh_resume.after_refusal(request, page)
+
+
+def test_the_check_is_asked_only_when_the_offer_is_what_the_page_shows(rf, board):
+    from django.contrib import messages
+
+    for status in (200, 400, 403):
+        shown = _refused(rf, board, body="<p>Another must. WORDS</p>", status=status)
+        assert shown.status_code == 302 and "next=" in shown["Location"]
+    escaped = "Confirm it&#x27;s you first, then try again."  # as a template writes it
+    assert _refused(rf, board, body=escaped).status_code == 302
+    # Refused for another reason, or the submission did something: never sent again.
+    assert _refused(rf, board, body="<p>Choose a date.</p>").status_code == 200
+    assert _refused(rf, board, body="WORDS", level=messages.SUCCESS).status_code == 200
+
+
+def test_the_words_are_never_told_to_someone_they_cannot_help(rf, board, setup_on):
+    """The manager, or a board member who did not reopen setup mode."""
+    from core import setup_mode, sole_board
+
+    make_member(board=True)
+    manager = make_member(roles=[Role.MANAGER])
+    for user, told in ((board, True), (manager, False)):
+        request = rf.post("/")
+        request.user, request.session = user, {}
+        with sole_board.serving(request):
+            words = setup_mode.refusal("Another board member decides.")
+        assert ("you can complete this alone" in words) is told
+
+
+def test_the_sole_board_member_is_led_to_the_check(client, board, rf, monkeypatch):
+    """The banner links to it, and a refused step on their own home's matter asks for it."""
+    from core import conflicts, sole_board
+
+    def banner():
+        page = client.get(reverse("sole_board")).content.decode()
+        return page.split("data-sole-board-banner", 1)[1].split("</div>", 1)[0]
+
+    _sign_in(client, board, age=3600)
+    assert "reauthenticate" in banner() and "to complete a step alone" in banner()
+    _pass_check(client)
+    assert "reauthenticate" not in banner()
+
+    request = rf.post("/")
+    request.user, request.session = board, {}
+    monkeypatch.setattr(conflicts, "is_own", lambda *a, **k: True)
+    with pytest.raises(conflicts.OwnMatterError), sole_board.serving(request):
+        conflicts.refuse(board, board, area="test", request=request)
+    offers = getattr(request, fresh_resume._OFFERED_ATTR)
+    assert offers == [(sole_board.fresh_needed_words(), None)]

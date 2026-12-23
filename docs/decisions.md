@@ -4314,3 +4314,13 @@ CodeRabbit's whole-repository review found places where an email or letter could
 - Every payment page the portal opens at Stripe switches Adaptive Pricing off (`adaptive_pricing[enabled]=false`). Left out, Stripe follows the account's own setting, and a payer abroad is offered their own currency at a rate that includes Stripe's 2 to 4% conversion fee, which the portal's pages never show.
 - A page opened before this and paid in another currency is still recorded right: Stripe keeps the session, the payment and the charge in dollars and gives what the payer saw apart (`presentment_details`). A payment whose own currency is not US dollars is never recorded; the board gets an alert.
 - Sessions that only save a payment method (automatic payments) take no money, and later charges are made in dollars, so they don't send it.
+
+## D-CHECK-OFFER. "Confirm it's you, then try again" does it (Steve 2026-12-23, catch-up part 26)
+
+- Steve agreed the wording of a Board letter alone in setup mode and was told to confirm with a passkey first, with no way to do it. Every step refused with those words now asks for the check at once and finishes the step after it: about 45 steps in setup mode, for a sole board member and for rules set to one board member. Nothing is allowed that was refused before; the step is checked again when it is sent.
+- Not for a submission that did something already, nor for one a script sent: those keep their answer.
+- The words are no longer told to somebody they can't help (the manager, or a board member who did not reopen setup mode). The sole board member's banner links to the check, because steps on their own home's matter are switched off until then.
+
+## D-NO-EXPENSE-LINES. A new portal's empty expense list (Steve 2026-12-23, catch-up part 26)
+
+- Board letters, Paper mail, invoices, expense claims and contracts say that there are no expense lines yet and send a board member to the Chart of accounts, others to a board member.

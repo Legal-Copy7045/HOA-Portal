@@ -470,6 +470,20 @@ def test_the_page_shows_the_send_form_then_the_status(w, client):
     assert 'data-testid="print-mail-pieces"' in page and "Send through PostGrid" not in page
 
 
+def test_without_expense_lines_the_page_says_where_to_add_one(w, client):
+    """Steve 2026-12-23, a new portal: "I don't have an expense line to pick"."""
+    _, _, mailing = _case_copy(w)
+    ops.update_category(w["postage"], name=w["postage"].name, active=False, actor=w["board"])
+    chart = reverse("chart_of_accounts")
+    for user, link in ((w["board"], True), (w["manager"], False)):
+        client.force_login(user)
+        page = client.get(reverse("paper_mail_detail", args=[mailing.pk])).content.decode()
+        note = page.split('data-testid="no-expense-lines"', 1)[1].split("</div>", 1)[0]
+        assert (f'href="{chart}"' in note) is link, user
+        assert ("Ask a board member" in note) is not link
+        assert "pm-category" not in page and "Send through PostGrid" not in page
+
+
 def test_feature_off_hides_the_section_and_404s_the_actions(w, client):
     _, _, mailing = _case_copy(w)
     features.set_feature("print_mail_service", False, actor=SYSTEM)
