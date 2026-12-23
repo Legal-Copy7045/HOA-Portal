@@ -25,7 +25,7 @@
   <p data-testid="guest-nothing-due">Nothing is due on this home's account right now. Thank you!</p>
   {% endif %}
   {% if can_sign_up %}
-  <section class="wizard-covered" data-testid="guest-make-account">{% icon "user" %}<div><strong>Activate your account</strong><p class="small">Set up automatic payments, see your statements and choose email instead of paper. It takes a couple of minutes.</p><a class="btn secondary" href="{% url 'pay_guest_account' %}">Activate my account</a></div></section>
+  <section class="wizard-covered" data-testid="guest-make-account">{% icon "user" %}<div><strong>Activate your account</strong><p class="small">{% if autopay_offered %}Set up automatic payments, see{% else %}See{% endif %} your statements and choose email instead of paper. It takes a couple of minutes.</p><a class="btn secondary" href="{% url 'pay_guest_account' %}">Activate my account</a></div></section>
   {% endif %}
   <div class="form-actions"><a class="btn secondary" href="{% url 'account_login' %}">Sign in instead</a></div>
 {% endblock %}

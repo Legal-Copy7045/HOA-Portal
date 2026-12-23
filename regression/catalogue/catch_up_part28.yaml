@@ -1,6 +1,6 @@
 - feature: "An account number after a bank's name, a bracket or a dash, or on a plain line of its own below another, never reaches the AI; a phone number typed with double spaces goes whole; equal budget figures stay (D-SWEEP-0171)"
   since: "0.171.5"
-  match: ["^unit:core/tests/test_contact_numbers\\.py::", "^unit:governance/tests/test_meeting_fixes_1220\\.py::test_a_phone_number_ending_like_a_year"]
+  match: ["^unit:core/tests/test_contact_numbers\\.py::", "^unit:governance/tests/test_meeting_fixes_1220\\.py::test_a_phone_number_ending_like_a_year", "^unit:community/tests/test_assistant_b\\.py::test_a_question_is_read_as_typed"]
 - feature: "A board member acting alone finishes a settlement or a change order they approved before a second approval was needed, and a second press that can't help is refused at once"
   since: "0.171.5"
   match: ["^unit:operations/tests/test_finance_options\\.py::test_(one_acting_alone_finishes|the_claim_page_offers_the_finish)"]
@@ -9,7 +9,7 @@
   match: ["^unit:comms/tests/test_sent_list\\.py::(test_a_letter_in_a_combined|test_a_letter_asking_for_an_email|test_newer_never_skips)", "^unit:comms/tests/test_bounces\\.py::test_two_emails_in_one_second", "^unit:comms/tests/test_board_notice\\.py::test_a_(retry_is_not_marked|late_first_try_is_marked)"]
 - feature: "The notice that a yearly payment was not made goes again to the person whose email failed, or to a payer whose email was never tried because the server stopped"
   since: "0.171.5"
-  match: ["^unit:payments/tests/test_go_live_autopay\\.py::test_a_lapsed_notice"]
+  match: ["^unit:payments/tests/test_go_live_autopay\\.py::(test_a_lapsed_notice|test_owners_whose_email_failed)"]
 - feature: "A Board letter's page says when the recipient's address is cut or doesn't line up with the envelope window"
   since: "0.171.5"
   match: ["^unit:core/tests/test_pdf_one_sheet\\.py::test_an_address_of_many_lines", "^unit:documents/tests/test_board_letters\\.py::test_a_letter_says_that_its_address"]

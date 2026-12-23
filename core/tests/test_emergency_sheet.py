@@ -699,6 +699,8 @@ def test_the_scripts_tell_the_portal_its_folder(tmp_path):
     assert told("/srv/port$al") == quoted
     env.write_text("A=1\nHOST_APP_DIR=/srv/port$al\n")  # as an earlier release wrote it
     assert told("/srv/port$al") == "A=1\nHOST_APP_DIR='/srv/port$al'\n"
+    # A last backslash would leave the quotes open and .env unreadable (#547).
+    assert told("/srv/port$al\\") == "A=1\nHOST_APP_DIR='/srv/port$al'\n"
     for script in ("start-portal.sh", "update-portal.sh"):
         assert 'ensure_app_dir .env "$APP_DIR"' in (ROOT / "infra/poc" / script).read_text()
 

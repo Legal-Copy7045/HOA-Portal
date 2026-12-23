@@ -601,8 +601,8 @@ def _remind(target) -> int:
             subject=f"[{short_name()}] Vote by {deadline}: {title}"[:200],
             body=(
                 f"Voting on {title} closes {deadline}, and {not_yet}."
-                "\n\nTo vote, use this link, which is for you alone. You will sign in and "
-                "confirm it is you before your ballot is recorded. The link works once, so "
+                "\n\nTo vote, use this link, which is for you alone. You will sign in "
+                "before you vote. The link works once, so "
                 f"please do not forward it.\n\n{link}\n\n"
                 f"You can also vote from the menu on our website until the deadline.\n\n-- \n"
                 f"{settings.SITE_NAME}"

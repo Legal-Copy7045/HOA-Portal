@@ -15,6 +15,6 @@
   {% if has_code %}<div class="form-actions"><a class="btn secondary" href="{% url 'pay_guest' %}">Back to the payment page</a></div>{% else %}<p class="small muted">To pay again, scan or type the code on your statement.</p>{% endif %}
   {% endif %}
   {% if can_sign_up and has_code %}
-  <section class="wizard-covered">{% icon "user" %}<div><strong>No more codes next time</strong><p class="small">Once your account is active you can set up automatic payments and get statements by email.</p><a class="btn secondary" href="{% url 'pay_guest_account' %}">Activate my account</a></div></section>
+  <section class="wizard-covered">{% icon "user" %}<div><strong>No more codes next time</strong><p class="small">Once your account is active you can {% if autopay_offered %}set up automatic payments{% else %}see your account{% endif %} and get statements by email.</p><a class="btn secondary" href="{% url 'pay_guest_account' %}">Activate my account</a></div></section>
   {% endif %}
 {% endblock %}

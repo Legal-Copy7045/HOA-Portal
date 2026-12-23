@@ -903,7 +903,8 @@ class FormerOwnerNotice(ScopedAppendOnlyModel):
     ledger/former_owners.py): the monthly statement email, the paper
     statement, or the first, second or final notice. Once per account per
     kind and period (``period`` is "YYYY-MM" for statements, "" for notices),
-    so a re-run or a double click never sends it twice. Counts and ids only;
+    so a re-run or a double click never sends it twice; a paper statement whose
+    letter was marked not sent may be made again (``attempt``). Counts and ids only;
     never an address. Board and finance pages only: the home's current
     owners never see it."""
 
@@ -924,6 +925,10 @@ class FormerOwnerNotice(ScopedAppendOnlyModel):
     amount_cents = models.BigIntegerField(default=0)
     emailed = models.PositiveIntegerField(default=0)
     mailing_id = models.PositiveBigIntegerField(null=True, blank=True)
+    # A paper statement made again after its letter was marked not sent (#538).
+    attempt = models.PositiveSmallIntegerField(default=0)
+    # Statement email: the people (ids) it did not reach, who get paper (#542).
+    missed = models.JSONField(default=list, blank=True)
     sent_on = models.DateField(default=timezone.localdate)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -938,7 +943,7 @@ class FormerOwnerNotice(ScopedAppendOnlyModel):
         ordering = ["created_at", "id"]
         constraints = [
             models.UniqueConstraint(
-                fields=["account", "kind", "period"], name="former_owner_notice_once"
+                fields=["account", "kind", "period", "attempt"], name="former_owner_notice_once"
             )
         ]
 

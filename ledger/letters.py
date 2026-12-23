@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import datetime
 import re
+from dataclasses import dataclass
 
 from django.utils import timezone
 
@@ -375,6 +376,7 @@ def statement_paragraphs(
     mode: str = OWNER_STATEMENT,
     paper_fee: tuple = (),
     pay_code: bool = False,
+    side: tuple = (),
 ) -> tuple[list, int]:
     """The statement page of the current owners' account (D33-acctfix-1: a
     former owner's entries and credit are never on it); returns (paragraphs,
@@ -482,6 +484,7 @@ def statement_paragraphs(
             else [
                 f"Account number **{pdf.plain(account_number)}**",
                 f"Home **{pdf.plain(_one_line(lot.legal_label))}**",
+                *side,
             ]
         ),
         later=f"{title} as of {_long(as_of)} | {street} | Account number {account_number}",
@@ -1036,6 +1039,101 @@ def period_statement_pdf(**kwargs) -> bytes:
     )
 
 
+@dataclass(frozen=True)
+class Mailed:
+    """A statement that goes in the mail by itself (#538): whom it is addressed
+    to, what is due (None: it says nothing of it, a yearly summary) and the lines
+    on how to pay."""
+
+    names: str
+    address: str
+    due: int | None = None
+    due_on: datetime.date | None = None  # the day that amount is of
+    pay: tuple = ()
+    side: tuple = ()
+    paper_fee: tuple = ()
+    current: bool = True  # the home's owners today: their email box fits the home
+    account: str = ""  # the account number, for the email the small box starts
+
+
+def _small_box(mailed: Mailed, lot: Lot):
+    """The "Go paperless" box beside the address, as on a batch's statement
+    (owner 2026-12-23); None where it isn't drawn: then the full box goes below."""
+    if pdf.current_layout() != pdf.STAMPED:
+        return None
+    return pdf.paperless_box(
+        "statement", lot=lot, account=mailed.account, ask_board=not mailed.current
+    )
+
+
+def _mailed_top(title: str, lot: Lot, mailed: Mailed, *side) -> list:
+    """The top of such a statement, in the layout in use."""
+    stamped = pdf.current_layout() == pdf.STAMPED
+    return pdf.letter_top(
+        paperless=_small_box(mailed, lot),
+        recipient=[
+            pdf.plain(mailed.names),
+            *[pdf.plain(x.strip()) for x in mailed.address.splitlines() if x.strip()],
+        ],
+        above=[
+            ("title", title),
+            *([] if stamped else [("space", ""), ("gap", ""), ("gap", "")]),
+        ],
+        side=[*side, f"Home **{pdf.plain(_one_line(lot.legal_label))}**", *mailed.side],
+        later=f"{title} | {_one_line(lot.street_address)}",
+    )
+
+
+def _mailed_box(mailed: Mailed, lot: Lot) -> list:
+    """The paper fee and, unless the small box is by the address, the full one."""
+    if _small_box(mailed, lot) is not None:
+        fee = pdf.plain(" ".join(mailed.paper_fee))
+        return [("note", f"**{fee}**")] if fee else []
+    return pdf.prefer_email_box(
+        "statement", mailed.paper_fee, lot=lot if mailed.current else None, qr=mailed.current
+    )
+
+
+def _mailed_summary(mailed: Mailed, lot: Lot) -> list:
+    """The amount due and how to pay, on the first page."""
+    due = mailed.due or 0
+    if due > 0:
+        words = f"Amount due: {format_cents(due)}"
+    elif due < 0:
+        words = f"You have a credit of {format_cents(-due)}. Nothing to pay."
+    else:
+        words = "Nothing to pay. Thank you."
+    return [
+        ("gap", ""),
+        ("box_start", ""),
+        ("big", words),
+        *([("normal", f"As of **{_long(mailed.due_on)}**")] if mailed.due_on else []),
+        ("box_end", ""),
+        ("subheading", "How to pay"),
+        *[("note", line) for line in mailed.pay],
+        *_mailed_box(mailed, lot),
+    ]
+
+
+def pay_lines(account_number: str) -> tuple:
+    """How to pay a current account, for a statement mailed by itself."""
+    from payments.services import check_lead, online_payments_enabled
+
+    profile = CommunityProfile.get()
+    online = online_payments_enabled()
+    lines = [_no_check_how_to_pay(profile)] if online or not _checks_accepted() else []
+    if _checks_accepted():
+        ask = balance_questions(profile)
+        where = ", ".join(line.strip() for line in ask["remit_lines"]) or profile.legal_name
+        lines.append(
+            f"{check_lead(online)}Make it payable to **{pdf.plain(ask['payable_to'])}**, write "
+            f"account **{pdf.plain(account_number)}** on it and mail it to {pdf.plain(where)}."
+        )
+    contact = profile.letter_contact.strip() or pdf.board_contact()
+    ask = f" Questions about this statement? Contact {pdf.plain(contact)}." if contact else ""
+    return (*lines, f"If you have already paid, thank you.{ask}")
+
+
 def period_statement_paragraphs(
     *,
     name: str,
@@ -1048,6 +1146,7 @@ def period_statement_paragraphs(
     note: str = "",
     heading: str = "",
     portal: bool = False,
+    mailed: Mailed | None = None,
 ) -> list:
     """An account statement for a period: the balance brought forward, the
     period's entries with a running balance, the balance at its end and whom
@@ -1055,21 +1154,28 @@ def period_statement_paragraphs(
     board, never a phone number). With ``totals`` (owner statements for a chosen period or year,
     0.55) a summary of the period comes first: charges by kind, payments,
     credits and reversals. ``statement`` is an ``OwnerStatement`` already
-    limited to the reader's own account and period."""
+    limited to the reader's own account and period. ``mailed``: the copy that
+    goes in the mail by itself, addressed, with the amount due and how to pay."""
     profile = CommunityProfile.get()
-    paras: list = [*_statement_letterhead(profile), ("gap", "")]
-    paras += [("title", heading or f"Account statement for {_short(start)} to {_short(end)}")]
-    if name:
-        paras.append(("normal", f"**{pdf.plain(name)}**"))
-    paras += [
-        (
-            "normal",
-            f"Account number **{pdf.plain(account_number)}**     "
-            f"Home **{pdf.plain(_one_line(lot.legal_label))}**",
-        ),
-    ]
+    title = heading or f"Account statement for {_short(start)} to {_short(end)}"
+    if mailed is not None:
+        number = f"Account number **{pdf.plain(account_number)}**"
+        paras: list = _mailed_top(title, lot, mailed, number)
+    else:
+        paras = [*_statement_letterhead(profile), ("gap", ""), ("title", title)]
+        if name:
+            paras.append(("normal", f"**{pdf.plain(name)}**"))
+        paras += [
+            (
+                "normal",
+                f"Account number **{pdf.plain(account_number)}**     "
+                f"Home **{pdf.plain(_one_line(lot.legal_label))}**",
+            ),
+        ]
     if note:
         paras.append(("note", pdf.plain(note)))
+    if mailed is not None:
+        paras += _mailed_summary(mailed, lot)
     if totals:
         paras += [
             ("gap", ""),
@@ -1134,6 +1240,8 @@ def period_statement_paragraphs(
     if not statement.entries:
         paras.append(("row", _g(_WHOLE, "", "No activity in this period.")))
     paras += [("gap", ""), ("normal", f"**Balance: {format_cents(statement.balance)}**")]
+    if mailed is not None:  # whom to ask and how to pay are on the first page
+        return paras
     from payments.services import check_lead, online_payments_enabled
 
     ask = balance_questions(profile)
@@ -1270,7 +1378,7 @@ def _summary_records(summary) -> list:
     return paras
 
 
-def yearly_summary_paragraphs(summary, *, name: str = "") -> list:
+def yearly_summary_paragraphs(summary, *, name: str = "", mailed: Mailed | None = None) -> list:
     """The yearly summary (D202) as laid-out paragraphs: the letterhead, then
     for each era its balances, totals by kind, other charges with their
     citations and payment plans; then the year's requests, violations and
@@ -1278,11 +1386,14 @@ def yearly_summary_paragraphs(summary, *, name: str = "") -> list:
     limited to what the reader may see."""
     profile = CommunityProfile.get()
     lot = summary.lot
-    paras: list = [*_statement_letterhead(profile), ("gap", "")]
-    paras.append(("title", f"Yearly summary for {summary.year}"))
-    if name:
-        paras.append(("normal", f"**{pdf.plain(name)}**"))
-    paras.append(("normal", f"Home **{pdf.plain(_one_line(lot.legal_label))}**"))
+    title = f"Yearly summary for {summary.year}"
+    if mailed is not None:  # goes in the mail by itself (#538)
+        paras: list = _mailed_top(title, lot, mailed)
+    else:
+        paras = [*_statement_letterhead(profile), ("gap", ""), ("title", title)]
+        if name:
+            paras.append(("normal", f"**{pdf.plain(name)}**"))
+        paras.append(("normal", f"Home **{pdf.plain(_one_line(lot.legal_label))}**"))
     if summary.board:
         paras.append(
             (
@@ -1313,6 +1424,8 @@ def yearly_summary_paragraphs(summary, *, name: str = "") -> list:
             f"Questions? Sign in at {pdf.portal_address()} and use Ask the board.",
         ),
     ]
+    if mailed is not None:
+        paras += _mailed_box(mailed, lot)
     return paras
 
 

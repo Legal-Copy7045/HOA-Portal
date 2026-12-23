@@ -392,7 +392,10 @@ def _keys(left_out: KeysLeftOut) -> list[dict]:
         # The email services share the sender: it travels with the method that
         # sends, and one left from a removed key is no key to export.
         sending = bool(service.method) and credentials.sending_method() == service.method
-        if names and sending and SENDER in st.values and SENDER not in names:
+        # Also when its keys are only in the server's settings (#551), never for a service
+        # that has none at all.
+        sends = sending and (names or credentials.method_configured(service.method))
+        if sends and SENDER in st.values and SENDER not in names:
             names.append(SENDER)
         if not names or (names == [SENDER] and not sending):
             continue
@@ -1156,14 +1159,23 @@ def _apply(payload: dict, *, actor, request) -> ImportResult:
         if credentials.removable_names(service.key):
             result.keys_skipped.append(service.label)  # the one saved here is kept
             continue
-        test = _test_key(service.key, dict(entry["values"]), actor=actor, request=request)
+        values = dict(entry["values"])
+        if service.method and not entry["use_for_sending"]:
+            # The email services share one sender: that of a service saved for later never
+            # replaces the one this portal already sends with (#551).
+            if credentials.method_configured(credentials.sending_method()):
+                values.pop(SENDER, None)
+            if not values:
+                result.keys_skipped.append(service.label)
+                continue
+        test = _test_key(service.key, values, actor=actor, request=request)
         if not test.ok:
             result.keys_failed.append(service.label)  # entered by hand, tested there
             continue
         change = credentials.save(
             actor,
             service.key,
-            dict(entry["values"]),
+            values,
             test=test,
             use_for_sending=entry["use_for_sending"],
             request=request,

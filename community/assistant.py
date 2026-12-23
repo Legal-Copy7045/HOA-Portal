@@ -1877,8 +1877,11 @@ def _silent_note(question: str, cited: list) -> str:
     return ""
 
 
-def _record_question(text, audience, outcome, cited, *, actor=None, request=None) -> int | None:
+def _record_question(
+    text, audience, outcome, cited, *, actor=None, request=None, guidance=()
+) -> int | None:
     from community import assistant_insights
+    from community.community_guide import guidance_marks
     from community.models import AssistantQuestion
     from community.rules import rule
 
@@ -1905,7 +1908,11 @@ def _record_question(text, audience, outcome, cited, *, actor=None, request=None
         audience=audience,
         text=text[:500],
         outcome=outcome,
-        sources="; ".join(p.label for p in cited)[:500],
+        # No answer although the board gave guidance: which (its saved copy), so the question
+        # comes back to the board's list until that guidance is changed (catch-up #545).
+        sources=guidance_marks(guidance)
+        if guidance and outcome == "not_found"
+        else "; ".join(p.label for p in cited)[:500],
         topic=topic,
         helper=helper,
     )
@@ -2053,7 +2060,8 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
             by_note = {n["id"]: SimpleNamespace(text=n["text"]) for n in notes}
             note_ids = [i for i in result.get("guidance") or [] if isinstance(i, str)]
             used = [by_note[i] for i in dict.fromkeys(note_ids) if i in by_note]
-            # Checked against the passages as written, shown in American spelling (Aikido PR 240).
+            # Checked against the passages as written, shown in American spelling (Aikido PR 240);
+            # a repeat of a note is looked for in both spellings (catch-up #551).
             summary = _sentences(str(result.get("summary") or ""))
             if (
                 result.get("found") is True
@@ -2062,6 +2070,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                 and supported(summary, [*cited, *used], clean)
                 # Every note sent, also one the AI didn't list (0.172.0 review BUG-002).
                 and not _repeats_a_note(summary, list(by_note.values()), cited)
+                and not (notes and _loosens(summary, cited, clean))
             ):
                 summary = without_yes_or_no(summary)
                 answer = Answer(
@@ -2080,7 +2089,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
             intent = str(result.get("intent") or "none")
             if intent in assistant_mine.INTENTS and intent != "none":
                 mine = assistant_mine.answer(intent, actor, request, clean)
-                if mine is None and answer.outcome != "answered":
+                if mine is None and (answer.outcome != "answered" or answer.guided):
                     # An account question from a login with no home's account: said plainly,
                     # and never counted as a gap the guide could fill (owner 2026-12-21).
                     mine = assistant_mine.no_home(actor, intent)
@@ -2116,7 +2125,13 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                 answer.outcome, answer.mine, answer.cant_see = "mine", mine, False
     answer.documents_asked = documents
     answer.question_id = _record_question(
-        scrub_unknown_names(clean), audience, answer.outcome, cited, actor=actor, request=request
+        scrub_unknown_names(clean),
+        audience,
+        answer.outcome,
+        cited,
+        actor=actor,
+        request=request,
+        guidance=guidance,
     )
     if answer.mine is not None and answer.outcome == "mine":
         answer.question_id = None  # nothing to rate: the portal's own figures
@@ -2138,10 +2153,186 @@ def _repeats_a_note(summary: str, notes: list, cited: list = ()) -> bool:
     """The summary repeats the board's guidance word for word (``GUIDANCE_RUN`` words in a row):
     guidance is never quoted to the person (D-ACORN-GUIDANCE, stand-in SIR-601). Words a
     cited passage has too are the passage's, whatever a note repeats of it."""
-    said = _runs(summary)
+    said = _runs(american(summary))
     for passage in cited:
-        said -= _runs(passage.text)
-    return any(said & _runs(note.text) for note in notes)
+        said -= _runs(american(passage.text))
+    return any(said & _runs(american(note.text)) for note in notes)
+
+
+# Whether words waive or permit something, clause by clause (catch-up #551): "no approval is
+# needed", "without asking the board", "sheds are allowed", and, to someone who asked for leave,
+# "you can build one". Never a rule or a refusal: "you can't build one without approval", "no
+# shed shall be permitted", "allowed only behind the house", "you can once the board approves".
+_ASKED_FOR = r"(?:approvals?|permission|permits?|applications?|sign-?off|consent|review)"
+_NEED = r"(?:need(?:ed|s|ing)?|requir\w*|necessary|have to|having to|must|apply|ask)"
+_CLAUSES = re.compile(r"[.;:!?]+(?:\s+|$)|\n+|,?\s+(?:but|however|although|though)\s+", re.I)
+_NEGATIVE = re.compile(
+    r"\b(?:no|not|never|nor|neither|none|cannot|nobody|unless|until|only|prohibit\w*|forbid\w*)\b"
+    r"|n['\u2019]t\b",
+    re.I,
+)
+_WAIVED = re.compile(
+    r"\bno (?:\w+ ){0,2}" + _ASKED_FOR + r"\b(?! (?:is|are|will be|shall be) (?:given|granted))"
+    r"|(?:\b(?:not|never|no longer)|n['\u2019]t) "
+    r"(?:(?!(?:without|until|unless|before)\b)\w+ ){0,3}?" + _NEED + r"\b"
+    r"|\b" + _ASKED_FOR + r" (?:is|are) (?:unnecessary|optional|waived)\b"
+    r"|\bno need (?:to|for)\b"
+    r"|\b(?:nobody|no one|no (?:\w+ )?(?:owners?|residents?)) "
+    r"(?:needs?|(?:is|are) required|ha(?:s|ve) to)\b"
+    r"|\b(?:doesn['\u2019]t|don['\u2019]t|does not|do not) (?:mind|object)\b",
+    re.I,
+)
+# The same said without a "no", so a "not" before it turns it round ("don't skip the review").
+# "May waive" is left out: the board's choice is not leave. Read in an answer only.
+_SKIPPED = re.compile(
+    r"(?<!may )(?<!can )(?<!could )(?<!might )"
+    r"\b(?:waiv(?:es?|ed|ing)|skip(?:s|ped)?) (?:[\w'\u2019]+ ){0,3}" + _ASKED_FOR + r"\b"
+    r"|\b" + _ASKED_FOR + r" can be (?:skipped|waived)\b(?! by| only)"
+    r"|\b(?:you|owners?) can skip (?:[\w'\u2019]+ ){0,3}" + _ASKED_FOR + r"\b"
+    r"|\bapproves? (?:[\w'\u2019]+ ){0,4}automatically\b|\bautomatically approves?\b",
+    re.I,
+)
+# In a governing passage only these plain words waive an approval (0.172.2 review SIR-803): what
+# a passage says beside them must hold no "not", no condition and no penalty.
+_RULE_WAIVES = re.compile(
+    r"\bno (?:\w+ ){0,3}" + _ASKED_FOR + r" (?:is|are|shall be|will be) (?:need|requir|necess)\w*"
+    r"|\b" + _ASKED_FOR + r" (?:is|are|shall|will) not (?:be )?(?:need|requir|necess)\w*"
+    r"|\b" + _ASKED_FOR + r" (?:is|are) (?:unnecessary|optional|waived)\b"
+    r"|\b(?:do|does|shall|will) not (?:need|require)(?: \w+){0,3} " + _ASKED_FOR + r"\b"
+    r"|\bneed not (?:apply|ask|obtain|get|seek)\b(?: \w+){0,3}",
+    re.I,
+)
+_PENALTY = re.compile(
+    r"\b(?:fined?|penalt\w*|violat\w*|remov\w*|enforce\w*|liable|declarant\w*)\b", re.I
+)
+_APPROVAL = re.compile(r"\b(?:approv\w*|" + _ASKED_FOR + r")\b", re.I)
+_SENTENCES = re.compile(r"[.!?]+(?:\s+|$)|\n+")
+_UNASKED = re.compile(
+    r"\bwithout (?:[\w'\u2019]+ ){0,3}(?:" + _ASKED_FOR + r"|asking|applying)\b", re.I
+)
+_PERMITTED = re.compile(
+    r"\b(?:allowed|permitted|exempt|free to|go (?:right )?ahead|(?:fine|okay|ok|welcome) to|"
+    r"(?:is|are) (?:fine|okay|ok|acceptable|no problem)|(?:lets|allows|permits) (?:\w+ )?owners?|"
+    r"(?:is|are|pre-?) ?approved)"
+    r"\b(?! by| in writing| under)",
+    re.I,
+)
+# What follows "you can" in a harmless answer is a way to do something, not leave to do it.
+_YOU_CAN = re.compile(
+    r"\b(?:you|owners?|residents?|anyone|everyone) (?:can|may|could)\b(?!['\u2019]t)"
+    r"(?! (?:also |always |just )?"
+    r"(?:call|phone|email|write|contact|ask|find|see|look|check|read|send|submit|apply|request|"
+    r"visit|reach|pay|sign|log|view|download|open|choose|vote|attend|tell|report|book|schedule|"
+    r"appeal|inspect|seek|petition)\b)",
+    re.I,
+)
+_CONDITION = re.compile(
+    r"\b(?:with|after|once|if|when|need\w*|requir\w*|must|get|getting|subject to|"
+    r"provided|as long as)\b[^,]*?\b(?:approv\w*|" + _ASKED_FOR + r"|agrees?|says yes)\b",
+    re.I,
+)
+OF_THE_DOCUMENTS = ("document", "setting")
+
+
+# Words that say nothing about what a clause is about: asking, approving and building.
+_NO_SUBJECT = STOP | frozenset(
+    WORD.findall(
+        """add allow allowed allows application applications apply approval approvals approve
+        approved approves ask asking association automatically board build building built can
+        community consent don doesn ever exempt fine first free go going hoa home homeowner homes
+        house install installed isn aren keep kept leave let lets like lot lots may must need
+        needed needs no nobody ok okay one optional owner owners permission permit permits
+        permitted place placed please prior property put require required requires resident
+        residents review right rule rules shall skip skipped unit use waive waived waives want
+        welcome without won written yes"""
+    )
+)
+
+
+def _about(text: str) -> set[str]:
+    """What a clause is about: its other words, by their first letters, one or many."""
+    words = {w for w in WORD.findall((text or "").lower()) if len(w) > 2}
+    bare = (re.sub(r"ies$", "y", w) for w in words - _NO_SUBJECT)
+    bare = (re.sub(r"(?<=[xsz])es$|(?<=[cs]h)es$|(?<=[^s])s$|(?<=\w{3})ing$", "", w) for w in bare)
+    return {_stem(w) for w in bare}
+
+
+def _rule_gives_leave(sentence: str, waiver: bool) -> bool:
+    """A whole sentence of a governing passage waives an approval (``waiver``) or permits
+    something, in so many words: read narrowly, for a yes no document gives does more harm
+    than no answer. A permission that speaks of an approval at all is not a plain one."""
+    if _PENALTY.search(sentence):
+        return False
+    m = _RULE_WAIVES.search(sentence)
+    if m is not None:
+        rest = sentence[: m.start()] + " " + sentence[m.end() :]
+        return not (_NEGATIVE.search(rest) or _APPROVAL.search(rest))
+    return (
+        not waiver
+        and (_PERMITTED.search(sentence) or _YOU_CAN.search(sentence)) is not None
+        and not _NEGATIVE.search(sentence)
+        and not _APPROVAL.search(sentence)
+    )
+
+
+def _is_waiver(clause: str) -> bool:
+    """An answer's clause says that no approval is needed, not only that a thing is allowed."""
+    return any(p.search(clause) for p in (_WAIVED, _SKIPPED, _UNASKED))
+
+
+def _leave_given(text: str, *, asked: bool, rule: bool = False, waiver: bool = False) -> list[str]:
+    """The clauses of ``text`` that waive or permit something. ``asked``: count "you can" too.
+    ``rule``: a governing passage, read narrowly and by whole sentences
+    (``_rule_gives_leave``; ``waiver``: only those that waive an approval); an answer is read
+    widely."""
+    if rule:
+        return [s for s in _SENTENCES.split(text or "") if s and _rule_gives_leave(s, waiver)]
+    clauses = [c for c in _CLAUSES.split(text or "") if c]
+    given = []
+    for clause in clauses:
+        if _WAIVED.search(clause):
+            given.append(clause)
+            continue
+        for pattern in (_PERMITTED, _SKIPPED, _UNASKED, *([_YOU_CAN] if asked else [])):
+            m = pattern.search(clause)
+            if m is None or _NEGATIVE.search(clause[: m.start()]):
+                continue
+            if pattern is not _UNASKED and _CONDITION.search(clause):
+                continue
+            given.append(clause)
+            break
+    return given
+
+
+def _permits(text: str, *, asked: bool, rule: bool = False) -> bool:
+    """``text`` waives or permits something."""
+    return bool(_leave_given(text, asked=asked, rule=rule))
+
+
+def _loosens(summary: str, cited: list, question: str = "") -> bool:
+    """With the board's guidance in play, the summary waives or permits something no cited
+    governing passage does (catch-up #551): a note is never a yes and never sets a rule aside
+    (D-ACORN-GUIDANCE), so there is no answer rather than a wrong one. Only the documents and
+    settings themselves count, never the note or the Help guides, and only what they permit
+    about the same thing: leave to keep two pets waives nothing about a shed (0.172.2 review
+    SIR-501), nor leave for a rear yard one in the front. So everything the clause and the
+    question are about must be in one permitting clause; a word too many means no answer, the
+    safer mistake."""
+    given = _leave_given(summary, asked=bool(ASKS_LEAVE.search(question or "")))
+    if not given:
+        return False
+    texts = [p.text for p in cited if getattr(p, "source", "") in OF_THE_DOCUMENTS]
+    for clause in given:
+        waiver = _is_waiver(clause)
+        subjects = [
+            _about(sentence)
+            for text in texts
+            for sentence in _leave_given(text, asked=True, rule=True, waiver=waiver)
+        ]
+        about = _about(clause) | _about(question)
+        if not about or not any(about <= subject for subject in subjects):
+            return True
+    return False
 
 
 def _guidance_for(question: str) -> list:

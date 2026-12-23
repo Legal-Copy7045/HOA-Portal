@@ -25,7 +25,9 @@ worker also asks SES for its account state every five minutes meanwhile
 a day and 1,000 a month. Email that can wait uses at most ``OTHER_DAY`` and
 ``OTHER_MONTH`` of them; the rest is for sign-in codes and links, which are
 always tried. Invitations can wait: a roll-out sends many at once. Counted
-over the last 24 hours and 31 days, whatever day SMTP2Go's month starts.
+over the last 24 hours and 31 days, whatever day SMTP2Go's month starts. Emails
+sent at the same moment by several processes can go over the share by one each
+(#551): the part kept for sign-in mail is far larger, so nothing is reserved.
 
 The state is in the cache (``KEY``): when SES began failing and a short code.
 The cache is a database table: inside a transaction the state is written once
@@ -136,18 +138,52 @@ def _stored() -> dict | None:
         return None
 
 
+@contextlib.contextmanager
+def _one_at_a_time():
+    """Between looking at the stored state and writing it: another process's newer
+    failure is never written over (catch-up #551)."""
+    from django.db import transaction
+
+    from core.locks import lock
+
+    with transaction.atomic():
+        lock("comms.email_backup", KEY)
+        yield
+
+
+def _in_turn(write) -> None:
+    """``write`` under the lock, or without it when the lock can't be had: this is called
+    right after a send, and its fault is never the send's own."""
+    from django.db import DatabaseError
+
+    try:
+        with _one_at_a_time():
+            write()
+    except DatabaseError as exc:
+        logger.warning("email_backup.no_lock", extra={"exc_type": type(exc).__name__})
+        write()
+
+
 def _share(state: dict) -> None:
     """Write a failure for every process, unless a newer one is there."""
-    there = _stored()
-    if there is None or there["retry_at"] <= state["retry_at"]:
-        _save(state)
+
+    def write():
+        there = _stored()
+        if there is None or there["retry_at"] <= state["retry_at"]:
+            _save(state)
+
+    _in_turn(write)
 
 
 def _over(state: dict) -> None:
     """SES took an email after ``state``: forget it, but not a newer failure."""
-    there = _stored()
-    if there is not None and there["failed_at"] <= state["failed_at"]:
-        _save(None)
+
+    def write():
+        there = _stored()
+        if there is not None and there["failed_at"] <= state["failed_at"]:
+            _save(None)
+
+    _in_turn(write)
 
 
 def clear() -> None:
@@ -198,23 +234,61 @@ def probe() -> str:
         answers = True
     except EmailApiError as exc:
         answers = exc.code not in EmailApiError.UNCLEAR  # a refusal is an answer
-    if current() != state:  # an email found out more meanwhile
-        return "changed"
-    now = timezone.now()
-    if not answers:
-        rest = max(state["retry_at"], min(now + REST, state["failed_at"] + LONGEST_REST))
-        _save({**state, "retry_at": rest, "answered_at": None})
-        return "down"
-    answered = state["answered_at"] or now
-    if now - answered >= SETTLED:
-        clear()
-        return "recovered"
-    _here.clear()
-    _save({**state, "retry_at": now, "answered_at": answered})
-    return "answering"
+    with _one_at_a_time():
+        if current() != state:  # an email found out more meanwhile
+            return "changed"
+        now = timezone.now()
+        if not answers:
+            rest = max(state["retry_at"], min(now + REST, state["failed_at"] + LONGEST_REST))
+            _save({**state, "retry_at": rest, "answered_at": None})
+            return "down"
+        answered = state["answered_at"] or now
+        if now - answered >= SETTLED:
+            clear()
+            return "recovered"
+        _here.clear()
+        _save({**state, "retry_at": now, "answered_at": answered})
+        return "answering"
 
 
 # --- The allowance --------------------------------------------------------------------------
+
+
+# Emails the backup took inside a transaction still open, (when, recipients, portal_ref): their
+# record goes with it when it is undone, but the email went and counts (catch-up #551). Kept by
+# this process, which sent them.
+_unsettled: list[tuple] = []
+
+
+def _count_if_undone(message) -> None:
+    from django.db import connection
+
+    ref = getattr(message, "portal_ref", "")
+    if ref and connection.in_atomic_block:
+        _unsettled.append((timezone.now(), len(message.recipients()), ref[:64]))
+
+
+def _undone(now) -> dict:
+    """What ``_unsettled`` adds: the emails with no record. Looked up, never left to a hook
+    after the commit: an earlier hook's fault would skip it."""
+    from django.db import connection
+
+    from comms.models import OutgoingEmail
+
+    waiting = [e for e in _unsettled if e[0] >= now - MONTH]
+    refs = [ref for _at, _n, ref in waiting]
+    kept = (
+        set(OutgoingEmail.objects.filter(ref__in=refs).values_list("ref", flat=True))
+        if refs
+        else set()
+    )
+    gone = [e for e in waiting if e[2] not in kept]
+    # A record of the transaction still open here can be undone yet.
+    _unsettled[:] = waiting if connection.in_atomic_block else gone
+    return {
+        "day": sum(n for at, n, _ref in gone if at >= now - DAY),
+        "month": sum(n for _at, n, _ref in gone),
+    }
 
 
 def used(now=None) -> dict:
@@ -232,7 +306,11 @@ def used(now=None) -> dict:
         found = OutgoingEmail.objects.filter(
             provider=smtp2go.PROVIDER, sent_at__gte=now - MONTH
         ).aggregate(month=Sum("recipients"), day=Sum("recipients", filter=today))
-    return {"day": int(found["day"] or 0), "month": int(found["month"] or 0)}
+        more = _undone(now)
+    return {
+        "day": int(found["day"] or 0) + more["day"],
+        "month": int(found["month"] or 0) + more["month"],
+    }
 
 
 def cannot_wait(message) -> bool:
@@ -297,6 +375,8 @@ def _send_one(message) -> None:
             logger.warning("email_backup.no_longer_needed")
         # At once, not after the batch: the next one counts what is left.
         _record_sent(message)
+        if not from_ses:
+            _count_if_undone(message)
         return
     raise problem
 
@@ -352,7 +432,7 @@ def _reason(code: str) -> str:
 
 def overview(now=None) -> dict | None:
     """The Email card's backup line; None unless Amazon SES is chosen."""
-    from comms import ses
+    from comms import delivery, ses
 
     if not ses.selected():
         return None
@@ -366,6 +446,7 @@ def overview(now=None) -> dict | None:
         "problem": _reason(state["code"]) if state else "",
         "day": count["day"],
         "month": count["month"],
+        "reports_problem": delivery.backup_reports_problem(),
         "plan_day": PLAN_DAY,
         "plan_month": PLAN_MONTH,
         "other_day": OTHER_DAY,

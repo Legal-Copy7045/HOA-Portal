@@ -4450,6 +4450,15 @@ From issue #527. No new page, setting, approval or migration.
 
 **Left as it is**: real sign-ups (volunteering, events, texts), the board's "Signed up" counts and "Open sign-ups" (they can follow), names in code, addresses and audit actions, and a welcome letter a board already saved in its own words.
 
+## D-STATEMENT-ALONE. A statement sent on its own is the letter (2026-12-23)
+
+**Asked**: every mailing on its own first page (0.171.3); a batch's statements already went without a covering letter (D-ONE-SHEET), but one home's statement and a former owner's still had a page before it saying "your statement is enclosed" (#538).
+
+1. **One home's statement and a former owner's monthly statement** go by themselves: the address, the amount due, how to pay and the email box are on the statement's own first page. A yearly summary carries the address and the email box and asks for no payment.
+2. **A letter still goes first** when the text is the message (delinquency and former owners' notices, a transfer's settlement), and when the board prints it here with the USPS tracking barcode, which only a letter has a place for.
+3. **A mailing prepared before this** keeps the letter it was prepared with.
+4. **A former owner's letter that never went** (canceled, discarded or refused) can be sent again; each try is its own append-only row (migration `ledger` 0087).
+
 ## D-LETTER-TYPES. The annual letter is one type of board letter (owner, 2026-12-22)
 
 **Owner's request** (Steve, 2026-12-22): "Make the annual letter just a type of Board Letter."
@@ -4503,3 +4512,26 @@ From issue #527. No new page, setting, approval or migration.
 **Left as it is**: contractors and everyone who works on site need the form, insurance and W-9 as before. Who approves is still the "Activate a vendor" approval rule: whoever sends the vendor counts as the sender, and the review page says the vendor has not answered the conflict-of-interest question or accepted the terms. The board can still ask for the form, or require a document for this kind of work.
 
 **Form 1099**: nobody is chased for an online service's W-9, but how it is taxed stays "not known", so the January 1099 list still shows it if it is paid enough other than by card. The preparer decides.
+
+## D-SWEEP-0172. What the reviews of 0.172.0 left (catch-up builder, 2026-12-23; #545, #551)
+
+No new page, setting, approval or migration.
+
+1. **Guidance never sets a rule aside:** the AI was only told so. Now an answer given with guidance that waives or permits something ("no approval is needed", "sheds are allowed") is shown only when a governing document or setting it cites says so itself, in plain words and about everything asked (leave to keep pets, or for a shed in the rear yard, waives nothing about a shed in the front). Otherwise Acorn has no answer and offers the board. The check goes by the words, so it can refuse a harmless answer; that is the safer mistake.
+2. **Short guidance can still be repeated:** a stricter check would refuse too many good answers, so the forms tell the board to put nothing confidential in guidance.
+3. **Guidance that leads to no answer:** the question comes back to the board's list once someone asks it again. An exact answer waits until the guidance is taken down, so Acorn never has both.
+4. **The backup's allowance** is still looked at before each email without reserving it. Several processes sending at the same moment can go over the share by one email each, and the part kept for sign-in email is far larger. Reserving would hold a lock while SMTP2Go is asked.
+5. **Copying the setup:** the sender goes into the file also when its service's keys are only on the server, and an email service saved for later never changes the sender in use.
+6. **Board letters with Electronic signatures off** (#551, points 10 and 11): nothing to change. The page, the menu entry and the New letter button ask for three permissions that are all the board's and nobody else's, so nobody sees one without the others.
+
+## D-VENDOR-APPROVAL. No vendor becomes active without the board's approval (2026-12-23)
+
+**Found** while building D-VENDOR-NO-FORM: Add a vendor with "Send the onboarding form" not ticked made the vendor active at once, by one person, although the "Activate a vendor" approval rule exists to stop a vendor being set up and paid by one person.
+
+**What changed**: while Vendor onboarding is on, such a vendor is added inactive. Its page, and a "Finish adding" item on My items, lead to the next step: send the form, or continue without it where the kind of work needs no documents. The board then approves it under the same rule. Vendors that are already active stay as they are. The entry the portal makes itself for its print and mail service (a fixed name) is still added active; its invoices need approval like any other. With Vendor onboarding off nothing changes.
+
+On the approval page, a board member who may approve a vendor they added
+themselves (initial setup mode, the sole board member) always gets the Approve
+button, also when their last passkey or app check is too old: pressing it asks
+for the check and then finishes the approval (D-CHECK-ASKED; the owner met the
+page with no button and no way to do the check, 2026-12-23).

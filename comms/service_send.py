@@ -63,6 +63,7 @@ logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 5  # comms.tasks.SEND_RETRY: about 25 s, 2 min, 10 min, 52 min apart
 RETRY_HOURS = 3  # a send still not through after this long stops (accepted letters canceled)
 STALLED_MINUTES = 10  # a send with nothing new for this long is queued again
+AGAIN = "again"  # a step: a letter the service refused is handed to it once more
 SHOWN_HOURS = 24  # how long the page shows a finished or failed send's panel
 
 
@@ -310,6 +311,14 @@ class Progress:
         self._sending: tuple[int, str] | None = None
         # Letters the service answered with a refusal: never taken.
         self._refused: set[tuple[int, str]] = set()
+        # ... by an earlier try, and not handed over since: checked again first.
+        self._again: set[tuple[int, str]] = set()
+        for s in steps:
+            if s.kind == Step.PAUSED and (s.result or {}).get("refused"):
+                self._again.add((s.group, s.copy))
+            elif s.kind == AGAIN:
+                self._again.discard((s.group, s.copy))
+        self._unknown -= self._again
 
     def key(self, piece) -> str:
         """This send's own key for the letter, or, when an earlier send never
@@ -318,10 +327,12 @@ class Progress:
         kept = self._earlier.get((piece.group, piece.copy))
         return kept["key"] if kept else _key(self.send.token, piece.group, piece.copy)
 
-    def asked_for(self, group: int) -> bool:
-        """Whether the service was ever handed this letter, by this send or an
-        earlier one that never got its answer."""
-        return any(g == group for g, _copy in (*self._started, *self._earlier))
+    def asked_for(self, group: int, copy: str | None = None) -> bool:
+        """Whether the service may have this letter (``copy``: that copy of it),
+        handed over by this send or an earlier one that never got its answer.
+        One it plainly refused it does not have."""
+        handed = (*(self._started - self._again), *self._earlier)
+        return any(g == group and copy in (None, c) for g, c in handed)
 
     def unresolved(self) -> list[dict]:
         """The letters handed to the service with no answer kept, by this
@@ -337,7 +348,7 @@ class Progress:
                 "since": self.send.requested_at.isoformat(),
                 "live": (g, c) not in self._test,
             }
-            for g, c in self._started - self._refused
+            for g, c in self._started - self._refused - self._again
         }
         left = {**own, **self._earlier}
         return [left[k] for k in sorted(left) if k not in self._accepted]
@@ -405,6 +416,9 @@ class Progress:
         """About to ask for this piece. ``live``: it would really be mailed."""
         self._sending = (piece.group, piece.copy)
         if (piece.group, piece.copy) in self._started:
+            if (piece.group, piece.copy) in self._again:  # now it may be taken
+                _add(send=self.send, kind=AGAIN, group=piece.group, copy=piece.copy)
+                self._again.discard((piece.group, piece.copy))
             return
         _add(
             send=self.send,
@@ -428,7 +442,8 @@ class Progress:
         handed without an answer kept here. A test letter is never mailed."""
         if self.send.provider in KEEPS_KEYS:
             return []
-        open_ = self._started - self._refused - self._test - set(self._accepted)
+        never = self._refused | self._again | self._test
+        open_ = self._started - never - set(self._accepted)
         return sorted({g + 1 for g, _c in open_})
 
     def accepted(self, piece, key: str, order_id: str) -> None:
@@ -461,9 +476,19 @@ class Progress:
         if not retry_ok or self.final or not transient:
             return
         name = print_mail.provider_name(self.send.provider)
+        refused = self._sending in self._refused
         _add(
             send=self.send,
             kind=Step.PAUSED,
+            **(
+                {
+                    "group": self._sending[0],
+                    "copy": self._sending[1],
+                    "result": {"refused": True},
+                }
+                if refused
+                else {}
+            ),
             message=(
                 f"{name} could not be reached ({exc.words}). The letters already accepted stay "
                 "with it; the portal tries again in a few minutes."

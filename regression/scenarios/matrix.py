@@ -6154,6 +6154,12 @@ DECISIONS["volunteer.run_kinds"] = D(
     ("manager", "auditor", "other_committee", "sole_owner", "anonymous"),
     "Same permission and people as volunteer.run",
     ("volunteer.run", "volunteer.view_all"),
+    equivalent=(
+        (
+            "grant:volunteer.run:sole_owner",
+            "As for volunteer.run: assigning also needs the activity's committee or a board seat, and the runner pages need volunteer.view_all, so the owner is refused either way (catch-up #548)",
+        ),
+    ),
 )
 # D-HELPER-INSIGHTS (owner 2026-12-18): Helper insights, the sysadmin's only.
 DECISIONS["sysadmin.helper_insights"] = D(

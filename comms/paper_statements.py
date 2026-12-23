@@ -555,36 +555,75 @@ def for_lot(lot_id: int, limit: int = 12) -> list[dict]:
             e.mailing_id: e
             for e in MailingEvent.objects.filter(mailing__in=[m.pk for m in mailings])
         }
-    return [
-        {
-            "mailing": m,
-            "label": label_of(m.statement_period),
-            "prepared_on": timezone.localdate(m.created_at),
-            "event": events.get(m.pk),
-            # The service sent the batch but not this home's letter (owner 2026-12-04).
-            "skipped": _skipped_for(m, int(lot_id)),
-            "by_hand": _held_mailed_on(m, int(lot_id)),
+        sent = _through_service(mailings)
+    out = []
+    for m in mailings:
+        skipped, by_hand = _left_behind(m, int(lot_id), sent.get(m.pk))
+        out.append(
+            {
+                "mailing": m,
+                "label": label_of(m.statement_period),
+                "prepared_on": timezone.localdate(m.created_at),
+                "event": events.get(m.pk),
+                # The service sent the batch but not every letter of this home
+                # (owner 2026-12-04), and nobody mailed what it left.
+                "skipped": skipped,
+                "by_hand": by_hand,
+            }
+        )
+    return out
+
+
+def _through_service(mailings: list[Mailing]) -> dict[int, tuple]:
+    """{mailing id: (the service's record, the combined mailing or None)} of the
+    batches a print-and-mail service took, alone or in a combined mailing."""
+    from comms.models import CombinedPart, ProviderMailing
+
+    ids = [m.pk for m in mailings]
+    inside = {
+        p.part_id: p.combined
+        for p in CombinedPart.objects.filter(part__in=ids).select_related("combined").order_by("pk")
+    }
+    rows = {
+        r.mailing_id: r
+        for r in ProviderMailing.objects.filter(
+            mailing__in=[*ids, *{c.pk for c in inside.values()}]
+        )
+    }
+    out = {}
+    for pk in ids:
+        combined = inside.get(pk) if pk not in rows else None
+        row = rows.get(combined.pk if combined is not None else pk)
+        if row is not None:
+            out[pk] = (row, combined)
+    return out
+
+
+def _left_behind(mailing: Mailing, lot_id: int, sent: tuple | None) -> tuple[bool, object]:
+    """(whether a letter of this home was left behind and nobody mailed it, the
+    day its last one was mailed by hand when all of them were)."""
+    from comms.models import HeldStatementMark, ProviderPiece
+
+    if sent is None:
+        return False, None
+    row, combined = sent
+    mine = {i for i, g in enumerate(mailing.groups or []) if int(g.get("lot") or 0) == lot_id}
+    if combined is not None:  # the envelopes its letters are in
+        mine = {
+            i
+            for i, envelope in enumerate(combined.groups or [])
+            if any(int(m) == mailing.pk and int(x) in mine for m, x in envelope.get("parts", []))
         }
-        for m in mailings
-    ]
-
-
-def _held_mailed_on(mailing: Mailing, lot_id: int) -> datetime.date | None:
-    """The day this home's held statement was marked mailed by hand (D-ONE-SHEET)."""
-    from comms.models import HeldStatementMark
-
     with system_access("paper statements for a home"):
-        mark = HeldStatementMark.objects.filter(
-            held__provider_mailing__mailing=mailing, held__lot_id=lot_id
-        ).first()
-    return timezone.localdate(mark.recorded_at) if mark else None
-
-
-def _skipped_for(mailing: Mailing, lot_id: int) -> bool:
-    from comms.models import ProviderMailing, ProviderPiece
-
-    with system_access("paper statements for a home"):
-        row = ProviderMailing.objects.filter(mailing=mailing).first()
-        if row is None:
-            return False
-        return not ProviderPiece.objects.filter(provider_mailing=row, lot_id=lot_id).exists()
+        taken = set(
+            ProviderPiece.objects.filter(provider_mailing=row).values_list("group", flat=True)
+        )
+        marks = {
+            m.held.group: timezone.localdate(m.recorded_at)
+            for m in HeldStatementMark.objects.filter(
+                held__provider_mailing=row, held__group__in=mine
+            ).select_related("held")
+        }
+    left = mine - taken - set(marks)
+    by_hand = max(marks.values()) if marks and set(marks) == mine else None
+    return bool(left), by_hand

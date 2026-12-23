@@ -8,9 +8,9 @@ login is emailed a link of their own. The link:
   shows nothing, even to another signed-in owner;
 * works once, and not after voting closes.
 
-Casting itself also needs a recent re-authentication (password or passkey),
-see governance views. Owners can always vote from the portal menu too: the
-link is a convenience bound to one person, never a credential on its own.
+Casting needs the signed-in session and nothing more (D168). Owners can
+always vote from the portal menu too: the link is a convenience bound to one
+person, never a credential on its own.
 """
 
 from __future__ import annotations
@@ -117,8 +117,8 @@ def _email(target, link: str) -> tuple[str, str]:
         f"Voting is open: {target.title}.\n\n"
         f"{_window_text(target)}"
         f"{vote_documents.email_lines(target)}"  # D120: titles and the page link
-        "To vote, use this link, which is for you alone. You will sign in and "
-        "confirm it is you before your ballot is recorded. "
+        "To vote, use this link, which is for you alone. You will sign in before "
+        "you vote. "
         "The link works once and cannot be used by anyone else, so please do "
         f"not forward it.\n\n{link}\n\n"
         "You can also vote from the menu on our website at any time while voting "

@@ -299,7 +299,7 @@ def test_export_holds_every_answer_in_the_import_format(board):
     gone = cg.save_answer(None, question="Old question?", answer="Old answer.", actor=board)
     cg.remove_answer(gone.key, actor=board)
     data = cg.export_answers(actor=board)
-    assert set(data) == {"topics", "answers", "switch_off"}
+    assert set(data) == {"version", "topics", "answers", "switch_off"}
     trash = data["topics"]["trash_day"]
     assert trash["values"] == {"Pickup day": "Tuesday", "Hauler": "Hillcrest Disposal"}
     assert trash["runner"] == "Lakeview Township"

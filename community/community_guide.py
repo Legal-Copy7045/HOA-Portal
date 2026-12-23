@@ -69,6 +69,11 @@ class GuideError(Exception):
     """A save the board needs to fix (shown on the form)."""
 
 
+# The answers file's own version (catch-up #551): 2 since it can hold guidance for Acorn. A
+# file from a newer portal may hold parts this one would leave out without a word.
+FILE_VERSION = 2
+
+
 class AlreadyAnswered(GuideError):
     """A new board question that a live board answer already has (Helper insights' Answer
     it, checked under the numbering lock so two quick saves never make two answers)."""
@@ -649,10 +654,9 @@ def save_answer(
         # One board answer at a time: a new one gets the next number.
         _answers_lock()
         if key is None:
-            if refuse_answered and is_answered(question):
-                raise AlreadyAnswered(
-                    "That question already has an answer or guidance in the Community guide."
-                )
+            already = answered_words(question) if refuse_answered else ""
+            if already:
+                raise AlreadyAnswered(already)
             key = _next_qa_key(GUIDANCE_PREFIX if guidance else QA_PREFIX)
             added = True
         else:
@@ -720,6 +724,12 @@ def import_answers(raw: bytes, *, actor, request=None) -> dict:
         raise GuideError("That isn't a guide answers file (JSON).") from None
     if not isinstance(data, dict):
         raise GuideError("That isn't a guide answers file.")
+    version = data.get("version", 1)
+    if not isinstance(version, int) or isinstance(version, bool) or version > FILE_VERSION:
+        raise GuideError(
+            "That file is from a newer version of the portal, which may hold parts this one "
+            "can't read. Update this portal first; nothing was imported."
+        )
     # 0.140.0 review BUG-003: a wrong shape is the form's error, never a server error.
     if not isinstance(data.get("topics") or {}, dict):
         raise GuideError('In a guide answers file, "topics" holds topics by their key.')
@@ -944,7 +954,12 @@ def export_answers(*, actor, request=None) -> dict:
         {"question": it.question, "guidance": it.note, "wordings": it.wordings}
         for it in guidance_items()
     ]
-    data = {"topics": out_topics, "answers": answers, "switch_off": switched_off}
+    data = {
+        "version": FILE_VERSION,
+        "topics": out_topics,
+        "answers": answers,
+        "switch_off": switched_off,
+    }
     if guidance:
         data["guidance"] = guidance
     from audit.services import record_event
@@ -1061,6 +1076,7 @@ class Gap:
     wordings: list
     topic: object = None  # a ready-made topic that would answer it (blank today)
     rule_like: bool = False  # about a rule, not a fact
+    guided: bool = False  # the board's guidance for it led to no answer
 
 
 RULE_TOPICS = re.compile(
@@ -1070,16 +1086,34 @@ RULE_TOPICS = re.compile(
 )
 
 
-def _answered_questions(now: dict) -> set[str]:
-    """Every live board question and wording, lower case, as saved (cut to ``MAX_QUESTION``):
-    exact answers and guidance alike (either takes the question off the board's list)."""
-    return {
-        w.strip().lower()
-        for e in now.values()
-        if e.key.startswith(BOARD_PREFIXES) and not e.removed
-        for w in [e.question, *(e.wordings or "").splitlines()]
-        if w.strip()
-    }
+def _board_questions(now: dict, prefix: str) -> dict:
+    """Every live board question and wording of one kind, lower case, as saved (cut to
+    ``MAX_QUESTION``), with the number of its saved copy."""
+    out: dict = {}
+    for e in now.values():
+        if not e.key.startswith(prefix) or e.removed:
+            continue
+        for w in [e.question, *(e.wordings or "").splitlines()]:
+            if w.strip():
+                key = w.strip().lower()
+                out[key] = max(out.get(key, 0), e.pk)
+    return out
+
+
+def guidance_marks(used) -> str:
+    """What a question left unanswered keeps of the guidance in play: "Guidance for Acorn
+    (12, 15)", the numbers of the saved copies. No time: a question keeps its day only."""
+    numbers = ", ".join(str(it.entry.pk) for it in used)
+    return f"{GUIDANCE_MARK} ({numbers})"
+
+
+GUIDANCE_MARK = "Guidance for Acorn"
+
+
+def _marked(sources: str) -> set[int]:
+    if not (sources or "").startswith(GUIDANCE_MARK + " ("):
+        return set()
+    return {int(n) for n in re.findall(r"\d+", sources)}
 
 
 def _as_saved(text) -> str:
@@ -1088,15 +1122,32 @@ def _as_saved(text) -> str:
     return (text or "").strip()[:MAX_QUESTION].strip().lower()
 
 
+def answered_words(text: str) -> str:
+    """Why a new answer to this question is refused, "" when nothing stands in its way: the
+    board's exact answer has it, or its guidance for Acorn, which is taken down or changed
+    first (catch-up #545), so that Acorn never has both."""
+    now, asked = current(), _as_saved(text)
+    if asked in _board_questions(now, QA_PREFIX):
+        return "That question already has an answer in the Community guide."
+    if asked in _board_questions(now, GUIDANCE_PREFIX):
+        return (
+            "The board already gave guidance for Acorn on that question. Change it in the "
+            "Community guide, or take it down there first and then add the exact answer."
+        )
+    return ""
+
+
 def is_answered(text: str) -> bool:
-    """A board question and answer already has this question or wording."""
-    return _as_saved(text) in _answered_questions(current())
+    """The board's exact answer or its guidance already has this question or wording."""
+    return bool(answered_words(text))
 
 
 def gaps(today=None, limit: int = 20, since=None) -> list[Gap]:
     """Questions Acorn found nothing for in the kept questions (``assistant.keep_days``),
     grouped by meaning: by the blank ready-made topic that would answer them, else by their
-    words. Groups whose topic is answered now are left out; most asked first. ``since``
+    words. Groups whose topic is answered now are left out; most asked first. A question
+    the board gave guidance for is left out, unless that guidance as it stands was already in
+    play and still led to no answer (``guidance_marks``, catch-up #545). ``since``
     (a datetime) keeps only questions asked from then (Helper insights' period)."""
     from community import assistant_mine
     from community.models import AssistantQuestion
@@ -1110,14 +1161,19 @@ def gaps(today=None, limit: int = 20, since=None) -> list[Gap]:
     )
     if since is not None:
         asked = asked.filter(asked_at__gte=since)
-    rows = asked.values_list("text", flat=True)
+    rows = asked.values_list("text", "sources")
     now = current()
-    answered_qs = _answered_questions(now)
+    answered_qs = _board_questions(now, QA_PREFIX)
+    guided_qs = _board_questions(now, GUIDANCE_PREFIX)
     groups: dict[str, dict] = {}
-    for text in rows:
+    for text, sources in rows:
         text = (text or "").strip()
         # As saved: a question or wording is kept cut to MAX_QUESTION characters.
-        if not text or _as_saved(text) in answered_qs:
+        saved = _as_saved(text)
+        if not text or saved in answered_qs:
+            continue
+        guided = guided_qs.get(saved)
+        if guided is not None and guided not in _marked(sources):
             continue
         # A question about the asker's own account ("When is my next payment") is the portal's
         # to answer from their records, never the guide's (owner 2026-12-21).
@@ -1135,7 +1191,9 @@ def gaps(today=None, limit: int = 20, since=None) -> list[Gap]:
             gk = f"t:{topic.key}"
         else:
             gk = "w:" + " ".join(sorted(words)[:3])
-        g = groups.setdefault(gk, {"topic": topic, "texts": {}})
+        g = groups.setdefault(gk, {"topic": topic, "texts": {}, "guided": set()})
+        if guided is not None:
+            g["guided"].add(text)
         g["texts"][text] = g["texts"].get(text, 0) + 1
     out = []
     for g in groups.values():
@@ -1148,6 +1206,7 @@ def gaps(today=None, limit: int = 20, since=None) -> list[Gap]:
                 wordings=[t for t, _ in ranked],
                 topic=g["topic"],
                 rule_like=bool(RULE_TOPICS.search(first)),
+                guided=first in g["guided"],
             )
         )
     out.sort(key=lambda g: (-g.count, g.question))

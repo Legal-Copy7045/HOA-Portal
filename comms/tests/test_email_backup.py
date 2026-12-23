@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime
 import json
 import urllib.error
+from unittest import mock
 
 import pytest
 from django.core import mail
@@ -68,6 +69,7 @@ def aws(settings, monkeypatch):
     settings.SMTP2GO_API_KEY = SMTP2GO_KEY
     settings.EMAIL_REDIRECT_ALL_TO = ""
     email_backup.clear()
+    email_backup._unsettled.clear()
     # A test's own transaction never commits: share the state at once, as after a commit.
     monkeypatch.setattr(email_backup, "_when_committed", lambda write: write())
     fake = FakeAws()
@@ -569,3 +571,77 @@ def test_the_setup_wizard_and_the_keys_page_name_the_backup(aws, relay, settings
 def test_an_owner_never_sees_the_backup(aws, relay, client):
     client.force_login(make_member(lots=[LotFactory()]))
     assert client.get(reverse("system_status")).status_code in (403, 404)
+
+
+# --- What the review of 0.172.0 left (catch-up #545, #551) ------------------------------------
+
+
+def test_an_email_of_an_undone_transaction_still_counts(aws, relay):
+    from django.db import transaction
+
+    _refuse(aws)
+
+    class Undone(Exception):
+        pass
+
+    with pytest.raises(Undone), transaction.atomic():
+        _notice()
+        assert email_backup.used()["day"] == 1  # once, not twice
+        raise Undone
+    assert len(relay.sent) == 1 and not OutgoingEmail.objects.exists()
+    assert email_backup.used() == {"day": 1, "month": 1}
+    later = timezone.now() + datetime.timedelta(days=2)
+    assert email_backup.used(later) == {"day": 0, "month": 1}
+
+
+def test_a_kept_record_is_counted_once(aws, relay, django_capture_on_commit_callbacks):
+    _refuse(aws)
+    with django_capture_on_commit_callbacks(execute=True):
+        _notice()
+    assert email_backup.used() == {"day": 1, "month": 1}
+
+
+def test_a_lock_that_cannot_be_had_never_costs_the_email(aws, relay, monkeypatch):
+    from django.db import OperationalError
+
+    from core import locks
+
+    def refuse(*a):
+        raise OperationalError("lock timeout")
+
+    monkeypatch.setattr(locks, "lock", refuse)
+    _refuse(aws)
+    _notice()
+    assert len(relay.sent) == 1 and email_backup.current() is not None
+
+
+def test_the_stored_state_is_looked_at_and_written_in_one_turn(aws, relay, monkeypatch):
+    from core import locks
+
+    taken = []
+    real = locks.lock
+    monkeypatch.setattr(locks, "lock", lambda *a: (taken.append(a), real(*a)))
+    _refuse(aws)
+    _notice()
+    assert taken == [("comms.email_backup", email_backup.KEY)]
+
+
+def test_the_email_card_says_when_the_backups_reports_cannot_be_read(aws, relay, client):
+    from comms import email_api
+
+    _refuse(aws)
+    _notice()  # so its reports are read
+    now = timezone.now()
+    failure = email_api.EmailApiError("auth", "refused")
+    with mock.patch.object(delivery, "_read_window", side_effect=failure):
+        delivery._pull_one("smtp2go", main=False, now=now)
+        delivery._pull_one("smtp2go", main=False, now=now + datetime.timedelta(minutes=5))
+    problem = delivery.backup_reports_problem()
+    assert problem == {"since": now, "words": smtp2go.FAILURE_WORDS["auth"]}
+    client.force_login(make_member(roles=[Role.SYSADMIN]))
+    page = ops_page(client, "system_status").content.decode()
+    assert 'data-testid="email-backup-reports"' in page
+    counts = {"stored": 0, "hard": 0}
+    with mock.patch.object(delivery, "_read_window", return_value=(counts, 0, 1)):
+        delivery._pull_one("smtp2go", main=False, now=now)
+    assert delivery.backup_reports_problem() is None

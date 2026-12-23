@@ -361,9 +361,47 @@ def pull(*, now=None) -> dict:
     return result
 
 
+def _tail_key(provider: str) -> str:
+    return f"email:reports_failed:{provider}"
+
+
+def _note_tail(provider: str, *, code: str, now) -> None:
+    """How the last read of the reports of a service that is not the chosen one went, for
+    the Email card's Backup line (#545 SIR-504). In the shared cache: read again every few
+    minutes, so a lost note is back with the next read."""
+    from django.core.cache import cache
+
+    try:
+        if not code:
+            cache.delete(_tail_key(provider))
+            return
+        before = cache.get(_tail_key(provider))
+        since = before["since"] if isinstance(before, dict) else now
+        cache.set(_tail_key(provider), {"since": since, "code": code[:20]}, 24 * 3600)
+    except Exception as exc:  # never the read's own failure
+        logger.warning("delivery.tail_not_noted", extra={"exc_type": type(exc).__name__})
+
+
+def backup_reports_problem() -> dict | None:
+    """{"since", "words"} while the backup's (SMTP2Go) delivery reports can't be read."""
+    from django.core.cache import cache
+
+    from comms import smtp2go
+
+    try:
+        found = cache.get(_tail_key(smtp2go.PROVIDER))
+    except Exception:
+        return None
+    if not isinstance(found, dict):
+        return None
+    words = smtp2go.FAILURE_WORDS.get(found["code"], "the request to SMTP2Go failed")
+    return {"since": found["since"], "words": words}
+
+
 def _pull_one(provider: str, *, main: bool, now) -> dict:
     """One provider's read. ``main``: the chosen provider, whose outcome the
-    health check and System status show; a tail read's failure is logged."""
+    health check and System status show; a tail read's failure is logged and
+    shown on the Email card's Backup line."""
     from comms import email_api
     from comms.models import EmailProviderState
 
@@ -385,6 +423,8 @@ def _pull_one(provider: str, *, main: bool, now) -> dict:
             state.last_pull_failure_at = now
             state.last_pull_failure = exc.code[:20]
             state.save(update_fields=["last_pull_failure_at", "last_pull_failure"])
+        else:
+            _note_tail(provider, code=exc.code, now=now)
         logger.warning(
             "delivery.pull_failed", extra={"code": exc.code, "provider": provider, "main": main}
         )
@@ -395,6 +435,8 @@ def _pull_one(provider: str, *, main: bool, now) -> dict:
         state.last_pull_failure = ""
         state.last_pulled = events
         state.save(update_fields=["last_pull_success_at", "last_pull_failure", "last_pulled"])
+    else:
+        _note_tail(provider, code="", now=now)
     if counts["hard"] >= BURST:
         from core import ops_timeline
 

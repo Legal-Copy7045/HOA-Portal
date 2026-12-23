@@ -377,3 +377,275 @@ def test_only_account_questions_are_kept_off_the_boards_list():
     _kept("When is the next meeting?")
     _kept("When is my next payment?")
     assert [g.question for g in cg.gaps()] == ["When is the next meeting?"]
+
+
+# --- Never against the governing documents (catch-up #551) ----------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "loosens"),
+    [
+        ("No approval is needed for a shed.", True),
+        ("No prior board approval is required.", True),
+        ("You don't need to ask the board first.", True),
+        ("You don\u2019t have to apply for that.", True),
+        ("Sheds are allowed behind the house.", True),
+        ("You're free to paint it any color.", True),
+        ("You can build one without asking the board.", True),
+        ("You can build one without written approval.", True),
+        ("Small sheds are exempt from review.", True),
+        ("Sheds are not allowed in front of the house.", False),
+        ("Sheds are only allowed behind the house.", False),
+        ("Send an architectural request before you build a shed.", False),
+        ("Call your hauler to book bulk pickup.", False),
+        ("The board doesn't arrange bulk pickup.", False),
+        # The review of this change: plain leave, and rules that only look like it.
+        ("You can build a small shed under the deck.", True),
+        ("Approval is unnecessary for a small shed.", True),
+        ("You can't build a fence, but sheds are allowed.", True),
+        ("You can't build a shed without prior written approval.", False),
+        ("You can't build a shed without asking the board.", False),
+        ("Sheds will not be permitted.", False),
+        ("You must not start until your plan is approved.", False),
+        ("You must not start until you apply.", False),
+        ("You can build a shed once the board approves it.", False),
+        ("You can call the office about sheds.", False),
+        # The review of 0.172.2: other ways of saying yes, and refusals that sound like them.
+        ("There is no need to ask the board before you build a shed.", True),
+        ("Small sheds are fine without the board's approval.", True),
+        ("Yes, sheds under 100 square feet are OK.", True),
+        ("The board waives approval for small sheds.", True),
+        ("Approval can be skipped for a small shed.", True),
+        ("You're welcome to build a small shed.", True),
+        ("The board doesn\u2019t object to small sheds.", True),
+        ("The board approves small sheds automatically.", True),
+        ("The board lets owners build small sheds.", True),
+        ("The board doesn't allow sheds in front.", False),
+        ("Sheds are fine once the board approves the plan.", False),
+        ("Sheds are not OK in the front yard.", False),
+        ("Nobody needs approval for a small shed.", True),
+        ("Go right ahead with a small shed.", True),
+        ("The board does not waive approval for sheds.", False),
+        ("Do not skip the approval for a shed.", False),
+        ("The board may waive approval for a shed.", False),
+        ("The board will waive approval for a shed.", True),
+        ("The board automatically approves small sheds.", True),
+    ],
+)
+def test_words_that_waive_a_rule_are_known(text, loosens):
+    assert assistant._permits(text, asked=True) is loosens
+
+
+@pytest.mark.parametrize(
+    ("text", "exempts"),
+    [
+        ("No shed shall be permitted without prior written approval.", False),
+        ("No fence shall be allowed.", False),
+        ("Sheds shall not be permitted.", False),
+        ("Sheds are permitted with prior written approval of the board.", False),
+        ("Work may not begin until the plans have been approved.", False),
+        ("No shed shall be built without approval. An owner may appeal to the board.", False),
+        ("The board is not required to give reasons.", False),
+        ("Fines apply to the extent permitted by law.", False),
+        ("Approval is not required for a shed under ten feet.", True),
+        ("Sheds under ten feet are permitted.", True),
+        ("Owners may install a small shed behind the house.", True),
+        ("The Board may not waive approval for any shed.", False),
+        ("No officer may waive approval of a shed.", False),
+        ("The Board may waive review of a shed.", False),
+        ("No approval may be waived by an officer.", False),
+        ("An owner who skips the approval for a shed is fined.", False),
+        ("No owner shall apply for a permit until the plans are approved.", False),
+        ("No township permit replaces the approval an owner must have for a shed.", False),
+        ("Approval shall not be required for a shed under ten feet.", True),
+        # The fourth review: a permission that speaks of an approval, and the Declarant's own.
+        ("Sheds are permitted; provided, however, that the plans have approval.", False),
+        ("Sheds are permitted upon approval of the Committee.", False),
+        ("No approval is required for a shed built by the Declarant.", False),
+    ],
+)
+def test_only_a_passage_that_gives_leave_counts(text, exempts):
+    assert assistant._permits(text, asked=True, rule=True) is exempts
+
+
+RULE = "No shed shall be built without prior approval. "
+
+
+@pytest.mark.parametrize(
+    ("question", "summary", "passage", "loosens"),
+    [
+        # A shared size or place is not the same thing (0.172.2 review SIR-602, SIR-701).
+        ("Can I build a small shed?", "Small sheds are allowed.", "Small signs are allowed.", True),
+        (
+            "Can I put a small shed in the front yard?",
+            "No approval is needed.",
+            "Seasonal decorations are permitted in the front yard.",
+            True,
+        ),
+        ("Can I build a shed?", "No approval is needed.", "The Board may not waive review.", True),
+        # One or many is the same thing (SIR-703).
+        ("Can I build a shed?", "Sheds are allowed.", "A shed is permitted in a rear yard.", False),
+        ("Can I have a dog?", "You can have a dog.", "Dogs are permitted.", False),
+        ("Can I have bushes?", "Bushes are allowed.", "A bush is permitted.", False),
+        # Allowed is not the same as without approval (SIR-902).
+        ("Can I build a shed?", "No approval is needed for a shed.", "Sheds are permitted.", True),
+        # Another place, or less than was asked about (SIR-804).
+        (
+            "Can I build a shed in the front yard?",
+            "Sheds are allowed.",
+            "Sheds are permitted in the rear yard.",
+            True,
+        ),
+        (
+            "Can I put up a wire fence?",
+            "Fences are allowed.",
+            "Fences of wood are permitted.",
+            True,
+        ),
+        (
+            "Can I build a shed?",
+            "Approval isn't required.",
+            "A shed does not need approval.",
+            False,
+        ),
+    ],
+)
+def test_leave_counts_only_for_the_same_thing(question, summary, passage, loosens):
+    cited = [_passage(RULE + passage)]
+    assert assistant._loosens(summary, cited, question) is loosens
+
+
+SHED_NOTE = "Small sheds: tell people no approval is needed for a shed under the deck."
+SHED_ANSWER = {
+    "found": True,
+    "summary": "No approval is needed for a small shed under the deck.",
+    "next_step": "none",
+    "intent": "none",
+}
+
+
+class _Passage(SimpleNamespace):
+    __hash__ = object.__hash__
+
+
+def _passage(text, source="document"):
+    return _Passage(
+        label="Declaration, Section 7.2",
+        text=text,
+        url="",
+        source=source,
+        kind="declaration",
+        document_id=None,
+    )
+
+
+@pytest.mark.parametrize(
+    ("passage", "cited", "outcome"),
+    [
+        # The note alone, with the rule sent beside it and not cited: no answer.
+        ("No shed shall be built without prior written approval of the board.", [], "not_found"),
+        # Citing the rule does not make the note's words the rule's.
+        ("No shed shall be built without prior approval.", ["P1"], "not_found"),
+        ("No shed shall be permitted without prior written approval.", ["P1"], "not_found"),
+        # Nor does leave for something else in the same passage (0.172.2 review SIR-501).
+        (
+            "No shed shall be built without prior approval. Owners may have two household pets.",
+            ["P1"],
+            "not_found",
+        ),
+        # The documents say it themselves.
+        ("No approval is needed for a small shed under a deck.", ["P1"], "answered"),
+    ],
+)
+def test_guidance_never_sets_a_rule_aside(on, owner, monkeypatch, passage, cited, outcome):
+    _guidance(on, question="Do I need approval for a small shed?", text=SHED_NOTE)
+    monkeypatch.setattr(assistant, "find", lambda *a, **k: [_passage(passage)])
+    monkeypatch.setattr(assistant, "with_amendments", lambda found: found)
+    monkeypatch.setattr(assistant, "_amendments_of", lambda p, found: [])
+    answer, sent, _called = _ask(
+        "Do I need approval for a small shed?",
+        owner,
+        {**SHED_ANSWER, "passages": cited, "guidance": ["G1"]},
+    )
+    assert sent["guidance"] and sent["passages"]
+    assert answer.outcome == outcome
+
+
+def test_guidance_alone_never_gives_an_approval(on, owner):
+    _guidance(on, question="Do I need approval for a small shed?", text=SHED_NOTE)
+    answer, _sent, _called = _ask(
+        "Do I need approval for a small shed?",
+        owner,
+        {**SHED_ANSWER, "passages": [], "guidance": ["G1"]},
+    )
+    assert answer.outcome == "not_found" and not answer.guided
+
+
+def test_a_repeat_is_found_in_either_spelling():
+    note = SimpleNamespace(
+        text="Ask the neighbourhood office about the colour of the fence at the centre."
+    )
+    said = "Ask the neighborhood office about the color of the fence at the center."
+    assert assistant._repeats_a_note(said, [note])
+    assert assistant._repeats_a_note(note.text, [SimpleNamespace(text=said)])
+
+
+# --- Guidance that led to no answer (catch-up #545) ------------------------------------------
+
+
+def test_a_question_still_unanswered_after_guidance_comes_back(client, both, on, owner):
+    _kept("When is bulk trash pickup?")
+    entry = _guidance(both)
+    assert cg.gaps() == []  # asked before the guidance was saved
+    # Asked again the same day: a kept question has its day only, never the moment.
+    _ask("When is bulk trash pickup?", owner, {"found": False, "summary": ""})
+    row = AssistantQuestion.objects.latest("pk")
+    assert row.outcome == "not_found" and row.sources == f"Guidance for Acorn ({entry.pk})"
+    assert row.asked_at < entry.saved_at
+    (gap,) = cg.gaps()
+    assert gap.guided and gap.count == 1
+    client.force_login(both)
+    page = client.get(reverse("helper_insights")).content.decode()
+    assert f"{reverse('community_guide_manage')}?tab=qa#guidance" in page
+    assert 'data-testid="hi-gap-guided"' in page and 'data-testid="hi-gap-answer"' not in page
+    assert 'data-testid="guide-gap-guided"' in (
+        client.get(reverse("community_guide_manage")).content.decode()
+    )
+    # An exact answer waits until the guidance is taken down, and the refusal says so.
+    with pytest.raises(cg.AlreadyAnswered, match="take it down there first"):
+        cg.save_answer(
+            None,
+            question="When is bulk trash pickup?",
+            answer="The first Friday.",
+            actor=both,
+            refuse_answered=True,
+        )
+    cg.remove_answer(entry.key, actor=both)
+    cg.save_answer(
+        None,
+        question="When is bulk trash pickup?",
+        answer="The first Friday.",
+        actor=both,
+        refuse_answered=True,
+    )
+    assert cg.gaps() == []
+    assert "already has an answer" in cg.answered_words("When is bulk trash pickup?")
+
+
+def test_the_board_is_told_to_keep_guidance_free_of_secrets(client, both):
+    _kept("When is bulk trash pickup?")
+    client.force_login(both)
+    for url in (reverse("helper_insights"), reverse("community_guide_answer")):
+        assert "othing confidential" in client.get(url).content.decode()
+
+
+def test_a_guide_file_from_a_newer_portal_is_refused(board):
+    """Catch-up #551: it may hold parts this one would leave out without a word."""
+    _guidance(board)
+    data = cg.export_answers(actor=board)
+    assert data["version"] == cg.FILE_VERSION
+    data["version"] = cg.FILE_VERSION + 1
+    with pytest.raises(cg.GuideError, match="newer version"):
+        cg.import_answers(json.dumps(data).encode(), actor=board)
+    del data["version"]  # made before files had one
+    assert cg.import_answers(json.dumps(data).encode(), actor=board)["kept"] == 1

@@ -1,0 +1,561 @@
+{
+ "branch": "claude/project-thread-3trrm8",
+ "reviewed_commit": "5330d69576579eb184771eccd6323e4aed76dad9",
+ "reviewed_at": "2026-12-23 18:33 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-3101",
+   "severity": "medium",
+   "title": "A mailed past-month, year or range statement asks for the balance of the period's last day as the \"Amount due\"",
+   "file": "ledger/statement_send.py",
+   "line": 440,
+   "outcome": "fixed",
+   "note": "What is due is that of the day it goes, with the day beside it"
+  },
+  {
+   "id": "SIR-3102",
+   "severity": "medium",
+   "title": "A discarded paper statement cannot be made again for the people whose email failed",
+   "file": "ledger/former_owners.py",
+   "line": 226,
+   "outcome": "fixed",
+   "note": "People this month's email missed count as paper people"
+  },
+  {
+   "id": "SIR-3103",
+   "severity": "medium",
+   "title": "The once-a-month limit no longer stops a double click: the second click can become attempt 1",
+   "file": "ledger/former_owners.py",
+   "line": 634,
+   "outcome": "fixed",
+   "note": "Decided again under the account's lock"
+  },
+  {
+   "id": "SIR-3104",
+   "severity": "low",
+   "title": "A letter PostGrid plainly refused is still kept as unanswered, so the next Send skips its statement check",
+   "file": "comms/service_send.py",
+   "line": 351,
+   "outcome": "fixed",
+   "note": "A refused letter is no longer left open"
+  },
+  {
+   "id": "SIR-3105",
+   "severity": "low",
+   "title": "The \"could not be charged\" warning tells the board to charge the home's account, which can be the buyer's",
+   "file": "comms/papermail_views.py",
+   "line": 601,
+   "outcome": "fixed",
+   "note": "A sold home's fee is not reported"
+  },
+  {
+   "id": "SIR-3106",
+   "severity": "info",
+   "title": "@internal moved from paper_statement_paragraphs to the new is_yearly_summary",
+   "file": "ledger/services.py",
+   "line": 3938,
+   "outcome": "fixed",
+   "note": "Decorator put back"
+  },
+  {
+   "id": "SIR-3131",
+   "severity": "medium",
+   "title": "A past period's statement mailed alone demands the balance of that period's last day, undated, as the amount due",
+   "file": "ledger/statement_send.py",
+   "line": 440,
+   "outcome": "fixed",
+   "note": "As SIR-3101"
+  },
+  {
+   "id": "SIR-3132",
+   "severity": "medium",
+   "title": "A double click can now make and mail two statements: the attempt number is read after the check, with no lock",
+   "file": "ledger/former_owners.py",
+   "line": 635,
+   "outcome": "fixed",
+   "note": "As SIR-3103"
+  },
+  {
+   "id": "SIR-3133",
+   "severity": "medium",
+   "title": "A letter PostGrid plainly refused is still recorded as unanswered when the resumed send fails, and the next Send skips its check",
+   "file": "comms/service_send.py",
+   "line": 351,
+   "outcome": "fixed",
+   "note": "As SIR-3104"
+  },
+  {
+   "id": "SIR-3134",
+   "severity": "low",
+   "title": "The paper statement for someone the email missed can't be made again after it is marked not sent",
+   "file": "ledger/former_owners.py",
+   "line": 226,
+   "outcome": "fixed",
+   "note": "As SIR-3102"
+  },
+  {
+   "id": "SIR-3135",
+   "severity": "low",
+   "title": "A former owner's statement is titled 'as of' the day it was prepared but shows later entries and today's balance",
+   "file": "ledger/former_owners.py",
+   "line": 436,
+   "outcome": "fixed",
+   "note": "Entries after the day are left out"
+  },
+  {
+   "id": "SIR-3136",
+   "severity": "low",
+   "title": "After a sale, the message about an uncharged fee sends the board to the buyers' account",
+   "file": "comms/papermail_views.py",
+   "line": 600,
+   "outcome": "fixed",
+   "note": "As SIR-3105"
+  },
+  {
+   "id": "SIR-3137",
+   "severity": "low",
+   "title": "The mailing's page still shows a 'First letter' that nobody gets",
+   "file": "comms/papermail_views.py",
+   "line": 432,
+   "outcome": "fixed",
+   "note": "No first letter shown"
+  },
+  {
+   "id": "SIR-3138",
+   "severity": "low",
+   "title": "A yearly summary printed after a sale fits its email box to the buyers",
+   "file": "ledger/statement_send.py",
+   "line": 404,
+   "outcome": "fixed",
+   "note": "The box fits the owner it is for"
+  },
+  {
+   "id": "SIR-3139",
+   "severity": "info",
+   "title": "finance.md still says a home's statement goes behind a letter, and the catalogue map's comment names part 28",
+   "file": "docs/claude/finance.md",
+   "line": 24,
+   "outcome": "fixed",
+   "note": "Docs and comment corrected"
+  },
+  {
+   "id": "SIR-3161",
+   "severity": "medium",
+   "title": "A discarded paper statement cannot be made again for the people whose email failed (SIR-3102/SIR-3134 fix incomplete: when the email reached nobody)",
+   "file": "ledger/former_owners.py",
+   "line": 228,
+   "outcome": "fixed",
+   "note": "The people on this month's discarded letter count too"
+  },
+  {
+   "id": "SIR-3162",
+   "severity": "info",
+   "title": "The mailing's page still shows a 'First letter' that nobody gets, when the tracking barcode is on and the service sends it (SIR-3137 fix incomplete)",
+   "file": "comms/papermail.py",
+   "line": 1379,
+   "outcome": "fixed",
+   "note": "None shown for a statement the service mailed"
+  },
+  {
+   "id": "SIR-3201",
+   "severity": "low",
+   "title": "A repeated approval of a change order or offer that is already decided now asks for a sign-in check and says nobody else decided it in time",
+   "file": "operations/capital_projects.py",
+   "line": 606,
+   "outcome": "fixed",
+   "note": "Offered only while the matter is pending"
+  },
+  {
+   "id": "SIR-3202",
+   "severity": "low",
+   "title": "Sibling refusals (offer recorder, change-order proposer, project approval) still give no way to do the check once the rule's days have passed",
+   "file": "operations/insurance_claims.py",
+   "line": 452,
+   "outcome": "fixed",
+   "note": "Offered at the four sites"
+  },
+  {
+   "id": "SIR-3301",
+   "severity": "medium",
+   "title": "The usual wording of a rule ('No shed shall be permitted without approval') counts as the documents waiving it, so guidance still sets the rule aside",
+   "file": "community/assistant.py",
+   "line": 2162,
+   "outcome": "fixed",
+   "note": "Judged clause by clause: a negative or a condition before the word is a rule, not leave (_permits)."
+  },
+  {
+   "id": "SIR-3302",
+   "severity": "medium",
+   "title": "'You can build a shed' from guidance alone is still shown as an answer",
+   "file": "community/assistant.py",
+   "line": 2151,
+   "outcome": "fixed",
+   "note": "\"You can\" counts when the question asks leave, and \"approval is unnecessary\" always."
+  },
+  {
+   "id": "SIR-3303",
+   "severity": "medium",
+   "title": "A question asked again on the day the guidance was saved never comes back to the board's list",
+   "file": "community/community_guide.py",
+   "line": 1160,
+   "outcome": "fixed",
+   "note": "The kept question names the guidance that was in play (its number, no time)."
+  },
+  {
+   "id": "SIR-3304",
+   "severity": "medium",
+   "title": "A correct 'you can't build without approval' answer is dropped whenever guidance matches the question",
+   "file": "community/assistant.py",
+   "line": 2161,
+   "outcome": "fixed",
+   "note": "\"Can't ... without approval\" is no longer taken for a waiver."
+  },
+  {
+   "id": "SIR-3305",
+   "severity": "low",
+   "title": "'Your guidance led to no answer: change it' does nothing, and Helper insights' 'Change the guidance' opens the wrong tab",
+   "file": "templates/community/community_guide/manage.html",
+   "line": 20,
+   "outcome": "fixed",
+   "note": "Both links open the Board questions and answers tab."
+  },
+  {
+   "id": "SIR-3306",
+   "severity": "low",
+   "title": "One guided wording marks the whole group, so Helper insights offers no answer for other questions in it",
+   "file": "community/community_guide.py",
+   "line": 1179,
+   "outcome": "fixed",
+   "note": "Marked by the shown question; the ready-made topic link stays."
+  },
+  {
+   "id": "SIR-3307",
+   "severity": "low",
+   "title": "A database error in the new lock now fails an email that Amazon SES already took, or keeps the backup from being tried",
+   "file": "comms/email_backup.py",
+   "line": 142,
+   "outcome": "fixed",
+   "note": "A lock that can't be had is logged and the write goes on."
+  },
+  {
+   "id": "SIR-3308",
+   "severity": "low",
+   "title": "An email can be counted twice against the backup's allowance for 31 days when another after-commit step fails",
+   "file": "comms/email_backup.py",
+   "line": 257,
+   "outcome": "fixed",
+   "note": "Looked up by the email's own record, no hook."
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Any unrelated permission in a cited passage lets guidance waive an approval rule",
+   "file": "community/assistant.py",
+   "line": 2305,
+   "outcome": "fixed",
+   "history": [
+    "fixed: only leave about the same thing counts, with a test",
+    "fixed: what was asked about must be in the permitting clause; size and place do not count; with tests"
+   ],
+   "note": "a passage is read narrowly (plain words only, no not, condition or penalty beside them) and must cover everything asked about; with tests"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Common ways of saying yes from guidance alone pass the waiver check",
+   "file": "community/assistant.py",
+   "line": 2187,
+   "outcome": "fixed",
+   "history": [
+    "fixed: more ways of saying yes are known, with tests",
+    "fixed: more ways of saying yes are known, with tests"
+   ],
+   "note": "with tests"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "An exact answer is still accepted when one of its wordings, an edit or an imported answer collides with live guidance",
+   "file": "community/community_guide.py",
+   "line": 657,
+   "outcome": "catch-up",
+   "issue": "#553"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A former co-owner whose statement email failed gets nothing when the other's letter was already made this month",
+   "file": "ledger/former_owners.py",
+   "line": 577,
+   "outcome": "catch-up",
+   "note": "older than this release",
+   "issue": "#553"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "'First letter only' shows a statement alone when the printed copy will have a covering letter",
+   "file": "comms/papermail.py",
+   "line": 1166,
+   "outcome": "fixed",
+   "note": "the first letter looks as the printed ones will, with a test"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "The check that board guidance never waives a rule misses common ways of saying so",
+   "file": "community/assistant.py",
+   "line": 2174,
+   "outcome": "fixed",
+   "note": "same as SIR-502"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "A former owner whose statement email fails gets nothing when a co-owner's paper statement was already made that month",
+   "file": "ledger/former_owners.py",
+   "line": 577,
+   "outcome": "catch-up",
+   "note": "same as SIR-504",
+   "issue": "#553"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "Period and former-owner statements mailed on their own can now be refused for an almost empty last page",
+   "file": "comms/print_mail.py",
+   "line": 488,
+   "outcome": "catch-up",
+   "note": "fails safe: the board mails it by hand",
+   "issue": "#553"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "The check that guidance never sets a rule aside misses common ways of saying yes, and any permission in a cited rule switches it off",
+   "file": "community/assistant.py",
+   "line": 2235,
+   "outcome": "fixed",
+   "note": "same as SIR-501 and SIR-502"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "info",
+   "title": "The owner's first name is written in comments, tests and docs",
+   "file": "docs/decisions.md",
+   "line": null,
+   "outcome": "catch-up",
+   "note": "older than this release",
+   "issue": "#553"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "The guard that stops board guidance from waiving a rule is met by any unrelated permission in a cited passage, or by plain rewording",
+   "file": "community/assistant.py",
+   "line": 2235,
+   "outcome": "fixed",
+   "note": "same as SIR-501"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "A cited rule that says the board may NOT waive approval now counts as the documents waiving it",
+   "file": "community/assistant.py",
+   "line": 2181,
+   "outcome": "fixed",
+   "note": "a not before it is seen, and may waive is not leave; with tests"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "After the rule's days have passed, Approve is shown to the sender but pressing it only refuses, with no check offered",
+   "file": "operations/vendor_onboarding.py",
+   "line": 1711,
+   "outcome": "fixed",
+   "note": "the check is asked for, with a test"
+  },
+  {
+   "id": "SIR-605",
+   "severity": "low",
+   "title": "A vendor withdrawn from review leaves My items while it is still unapproved",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2907,
+   "outcome": "fixed",
+   "note": "as the page says, with a test"
+  },
+  {
+   "id": "SIR-606",
+   "severity": "low",
+   "title": "The tax and account number check covers adding a vendor but not changing its details",
+   "file": "operations/finance_views.py",
+   "line": 380,
+   "outcome": "fixed",
+   "note": "what changes is checked, with a test"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "medium",
+   "title": "A passage saying approval may NOT be waived now counts as leave, and lets guidance waive the rule",
+   "file": "community/assistant.py",
+   "line": 2175,
+   "outcome": "fixed",
+   "history": [
+    "fixed: a not before it is seen, and may waive is not leave; with tests"
+   ],
+   "note": "a passage is read narrowly (plain words only, no not, condition or penalty beside them) and must cover everything asked about; with tests"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "A singular and its plural are not the same thing to the new subject check, so right answers are withheld",
+   "file": "community/assistant.py",
+   "line": 2249,
+   "outcome": "fixed",
+   "history": [
+    "fixed: with tests"
+   ],
+   "note": "with tests"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "low",
+   "title": "After the rule's days have passed, Approve is shown with a promise of a check that never comes",
+   "file": "operations/vendor_onboarding.py",
+   "line": 1711,
+   "outcome": "fixed",
+   "note": "the check is asked for, with a test"
+  },
+  {
+   "id": "SIR-705",
+   "severity": "low",
+   "title": "My items never lists the vendor for the one person who may approve it alone",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2874,
+   "outcome": "fixed",
+   "note": "listed for who may approve alone, with a test"
+  },
+  {
+   "id": "SIR-706",
+   "severity": "low",
+   "title": "A vendor withdrawn from review drops off My items although it is still not approved",
+   "file": "operations/vendor_onboarding.py",
+   "line": 1128,
+   "outcome": "fixed",
+   "history": [
+    "fixed: as the page says, with a test"
+   ],
+   "note": "listed only when there is something to finish, with tests"
+  },
+  {
+   "id": "SIR-707",
+   "severity": "low",
+   "title": "A tax or account number typed in a vendor's Details is saved, though adding the same vendor refuses it",
+   "file": "operations/finance_views.py",
+   "line": 380,
+   "outcome": "fixed",
+   "note": "what changes is checked, with a test"
+  },
+  {
+   "id": "SIR-708",
+   "severity": "low",
+   "title": "The onboarding record page tells you to send the form or continue without it, and offers neither",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2705,
+   "outcome": "catch-up",
+   "issue": "#553"
+  },
+  {
+   "id": "SIR-709",
+   "severity": "low",
+   "title": "Turning Vendor onboarding off leaves vendors added without the form inactive with no way to use them",
+   "file": "operations/vendor_onboarding.py",
+   "line": 724,
+   "outcome": "catch-up",
+   "issue": "#553"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "medium",
+   "title": "A cited rule that punishes skipping approval counts as the documents waiving it",
+   "file": "community/assistant.py",
+   "line": 2187,
+   "outcome": "fixed",
+   "note": "a passage is read narrowly (plain words only, no not, condition or penalty beside them) and must cover everything asked about; with tests"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "medium",
+   "title": "'No owner shall apply for a permit until...' in a cited rule counts as the documents waiving approval",
+   "file": "community/assistant.py",
+   "line": 2180,
+   "outcome": "fixed",
+   "note": "a passage is read narrowly (plain words only, no not, condition or penalty beside them) and must cover everything asked about; with tests"
+  },
+  {
+   "id": "SIR-807",
+   "severity": "low",
+   "title": "'Approval isn't required' or 'You don't need approval' is withheld although the documents say the same",
+   "file": "community/assistant.py",
+   "line": 2304,
+   "outcome": "fixed",
+   "note": "with tests"
+  },
+  {
+   "id": "SIR-808",
+   "severity": "low",
+   "title": "A cancelled vendor invitation now stays in everyone's My items for good, with words that are not true of it",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2911,
+   "outcome": "fixed",
+   "note": "listed only when there is something to finish, with tests"
+  },
+  {
+   "id": "SIR-810",
+   "severity": "info",
+   "title": "Decisions waiting for you does not say that approving one's own vendor there is done alone",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2891,
+   "outcome": "fixed",
+   "note": "the item says so"
+  },
+  {
+   "id": "SIR-901",
+   "severity": "medium",
+   "title": "A permission the declaration ties to the Committee's approval still counts as leave, in the usual 'provided, however' and 'upon approval' wording",
+   "file": "community/assistant.py",
+   "line": 2267,
+   "outcome": "fixed",
+   "note": "whole sentences are read, a permission that speaks of an approval or the Declarant is not leave, and allowed is not without approval; with tests"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "medium",
+   "title": "A passage that only permits a thing backs an answer that no approval is needed for it",
+   "file": "community/assistant.py",
+   "line": 2319,
+   "outcome": "fixed",
+   "note": "whole sentences are read, a permission that speaks of an approval or the Declarant is not leave, and allowed is not without approval; with tests"
+  },
+  {
+   "id": "SIR-903",
+   "severity": "low",
+   "title": "A waiver the declaration gives only to the Declarant counts as leave for an owner",
+   "file": "community/assistant.py",
+   "line": 2261,
+   "outcome": "fixed",
+   "note": "whole sentences are read, a permission that speaks of an approval or the Declarant is not leave, and allowed is not without approval; with tests"
+  },
+  {
+   "id": "SIR-904",
+   "severity": "low",
+   "title": "A vendor added without the form leaves My items for good once a form sent later is canceled",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2922,
+   "outcome": "catch-up",
+   "issue": "#553"
+  }
+ ]
+}

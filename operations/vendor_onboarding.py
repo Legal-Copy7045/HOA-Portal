@@ -679,6 +679,20 @@ def _user(actor):
     return None if actor is SYSTEM else actor
 
 
+def check_vendor_words(fields: dict, vendor=None) -> None:
+    """No tax or account number in what is typed about a vendor, however it is added (#548).
+    ``vendor``: one being changed; only what changes is checked."""
+    for key, label in (
+        ("name", "Name"),
+        ("contact_name", "Contact name"),
+        ("services", "Services"),
+        ("address", "Mailing address"),
+    ):
+        typed = fields.get(key) or ""
+        if vendor is None or typed != getattr(vendor, key):
+            check_free_text(label, typed)
+
+
 def add_vendor_and_invite(*, fields: dict, vendor_type: str, actor, request=None) -> Vendor:
     """ "Add vendor" with "Send the onboarding form" ticked (item 4, D79): the
     vendor is created inactive with its onboarding round and link (the worker
@@ -708,6 +722,40 @@ def add_vendor_and_invite(*, fields: dict, vendor_type: str, actor, request=None
             **extra,
         )
     return vendor
+
+
+def add_vendor_unapproved(*, fields: dict, vendor_type: str = "", actor, request=None) -> Vendor:
+    """Add vendor with "Send the onboarding form" not ticked: on the list, but
+    inactive until the board approves it (D-VENDOR-APPROVAL). Its page then
+    sends the form, or goes on without one where no document is needed."""
+    from operations import services
+
+    if vendor_type and vendor_type not in VendorType.values:
+        raise OnboardingError("Choose the type of work.")
+    with transaction.atomic():
+        vendor = services.save_vendor(  # requires vendor.manage
+            vendor=Vendor(active=False), actor=actor, request=request, **fields
+        )
+        VendorProfile.objects.create(
+            vendor=vendor,
+            status=ProfileStatus.INVITED,
+            vendor_type=vendor_type or VendorType.OTHER,
+            invited_by=_user(actor),
+        )
+    return vendor
+
+
+def not_sent_yet(vendor) -> bool:
+    """Added, but not waiting on the form or the board (never sent, or withdrawn)."""
+    profile = profile_of(vendor)
+    return (
+        profile is not None
+        and profile.approved_at is None
+        and profile.status == ProfileStatus.INVITED
+        and not OnboardingRound.objects.filter(
+            vendor_id=profile.vendor_id, status__in=OPEN_ROUND_STATES
+        ).exists()
+    )
 
 
 def add_vendor_without_form(*, fields: dict, vendor_type: str, actor, request=None) -> Vendor:
@@ -786,6 +834,7 @@ def submit_without_form(
         if profile is not None and profile.approved_at is not None:
             raise OnboardingError("This vendor is already approved.")
         for label, text in (
+            ("Name", vendor.name),
             ("Contact name", vendor.contact_name),
             ("Services", vendor.services),
             ("Mailing address", vendor.address),
@@ -1076,7 +1125,9 @@ def cancel_round(rnd: OnboardingRound, *, actor, request=None) -> None:
         )
         # Nothing waits for the board any more (a vendor sent without the form).
         VendorProfile.objects.filter(
-            vendor_id=rnd.vendor_id, approved_at__isnull=True, status=ProfileStatus.SUBMITTED
+            vendor_id=rnd.vendor_id,
+            approved_at__isnull=True,
+            status__in=(ProfileStatus.SUBMITTED, ProfileStatus.RETURNED),
         ).update(status=ProfileStatus.INVITED, status_changed_at=now)
 
 
@@ -1629,8 +1680,11 @@ def approvers(submission: OnboardingSubmission) -> set[int]:
     )
 
 
-def approval_refusal(rnd: OnboardingRound, actor, request=None) -> str | None:
-    """Why ``actor`` may not approve (shown before any button), or None. In
+def approval_refusal(
+    rnd: OnboardingRound, actor, request=None, *, shown: bool = False
+) -> str | None:
+    """Why ``actor`` may not approve, or None. ``shown``: for the page, where
+    somebody who only lacks the fresh check still gets the button. In
     initial setup mode (D112) a board member with a fresh second factor
     completes it alone, even after sending the link (its approval rule's
     fallbacks, D181)."""
@@ -1643,7 +1697,11 @@ def approval_refusal(rnd: OnboardingRound, actor, request=None) -> str | None:
     if (
         rnd.created_by_id == actor.pk
         and approval_rules.needs_second(RULE)
-        and not approval_rules.fallback(RULE, actor, request, started_at=rnd.created_at)
+        and not (
+            approval_rules.could_fall_back(RULE, actor, started_at=rnd.created_at)
+            if shown
+            else approval_rules.fallback(RULE, actor, request, started_at=rnd.created_at)
+        )
     ):
         who = (
             "two other board members approve"
@@ -1655,7 +1713,9 @@ def approval_refusal(rnd: OnboardingRound, actor, request=None) -> str | None:
             if without_form(latest_submission(rnd))
             else "You sent this vendor its onboarding link"
         )
-        return approval_rules.refusal(RULE, f"{did}; {who} it.")
+        return approval_rules.refusal(
+            RULE, f"{did}; {who} it.", started_at=rnd.created_at, actor=actor
+        )
     if person_conflicted(actor, rnd.vendor_id):
         return (
             "You are named in this vendor's conflict-of-interest disclosure: other board "
@@ -2648,6 +2708,8 @@ def _status_text(vendor) -> str:
         return "Active (added before vendor onboarding)" if vendor.active else "Inactive"
     if profile.approved_at and vendor.active:
         return "Active (approved by the board)"
+    if not_sent_yet(vendor):
+        return "Not approved yet: send the form, or continue without it if no documents are needed"
     return profile.get_status_display()
 
 
@@ -2806,6 +2868,9 @@ def w9_my_items(user, today: datetime.date | None = None) -> list:
 
 
 def my_items(user) -> list:
+    from django.db.models import Q
+
+    from core import approval_rules
     from core.dates import short_date
     from core.my_items import Item
 
@@ -2816,15 +2881,17 @@ def my_items(user) -> list:
         for rnd in OnboardingRound.objects.filter(status=RoundStatus.SUBMITTED).select_related(
             "vendor"
         ):
-            if approval_refusal(rnd, user):
+            if approval_refusal(rnd, user, shown=True):
                 continue
             submission = latest_submission(rnd)
             have = len(approvers(submission)) if submission else 0
+            own = rnd.created_by_id == user.pk and approval_rules.needs_second(RULE)
             out.append(
                 Item(
                     "Vendors",
                     f"Review vendor onboarding: {rnd.vendor.name}",
-                    f"{have} of {approvals_needed()} approvals · submitted "
+                    ("You sent this one: you would approve it alone · " if own else "")
+                    + f"{have} of {approvals_needed()} approvals · submitted "
                     f"{short_date(timezone.localdate(rnd.status_changed_at))}",
                     reverse("vendor_onboarding_review", args=[rnd.pk]),
                     "warning",
@@ -2845,6 +2912,27 @@ def my_items(user) -> list:
                     "Send a new link or cancel the request",
                     reverse("vendor_onboarding_review", args=[rnd.pk]),
                     "warning",
+                )
+            )
+        for profile in (
+            VendorProfile.objects.filter(approved_at__isnull=True, status=ProfileStatus.INVITED)
+            .exclude(vendor__onboarding_rounds__status__in=OPEN_ROUND_STATES)  # as not_sent_yet
+            # A form called off before the vendor sent it back leaves nothing to finish.
+            .filter(
+                Q(vendor__onboarding_rounds__isnull=True)
+                | Q(vendor__onboarding_rounds__submissions__isnull=False)
+            )
+            .distinct()
+            .select_related("vendor")
+            .order_by("vendor__name")
+        ):
+            out.append(
+                Item(
+                    "Vendors",
+                    f"Finish adding {profile.vendor.name}",
+                    "Not waiting for the board yet, so it can't be paid",
+                    reverse("vendor_detail", args=[profile.vendor_id]) + "#vendor-onboarding",
+                    "info",
                 )
             )
     if policy.can(user, "vendor.manage"):

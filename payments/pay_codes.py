@@ -46,6 +46,7 @@ from django.utils import timezone
 
 from audit.services import record_event
 from core import conflicts, policy
+from core.locks import one_snapshot
 from core.money import format_cents
 from core.scoping import internal, system_access
 from payments.models import CheckoutState, Method, PendingCheckout, StatementPayCode
@@ -419,21 +420,6 @@ def home_words(row: StatementPayCode) -> str:
     return lot.street_address or lot.label
 
 
-@contextlib.contextmanager
-def _one_snapshot():
-    """A REPEATABLE READ transaction, so several reads see one moment.
-    Inside a caller's transaction it changes nothing (that one decides)."""
-    from django.db import connection
-
-    if connection.in_atomic_block:
-        yield
-        return
-    with transaction.atomic():
-        with connection.cursor() as cursor:
-            cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-        yield
-
-
 def amount_due(row: StatementPayCode) -> tuple[int, list[int]]:
     """Every open charge of the home's account today, as one payment (no
     typed amount: a pay code can't put credit on the account)."""
@@ -449,7 +435,7 @@ def amount_due(row: StatementPayCode) -> tuple[int, list[int]]:
     # The balance, processing payments and open charges are read as one
     # snapshot, so a payment settling between reads can't make it over-ask
     # (catch-up #331).
-    with _one_snapshot():
+    with one_snapshot():
         # Bank payments still processing (one-time and autopay) are on their
         # way: never asked for again (release 0.146 review SIR-502).
         due = flow.payable_cents(row.lot_id) - bank_status.all_processing_cents(row.lot_id)

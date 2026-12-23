@@ -1,0 +1,21 @@
+- feature: "Someone who approved a settlement or a change order and may finish it alone once the rule's days have passed is asked for the sign-in check, not told they approved already"
+  since: "0.172.2"
+  match: ["^unit:operations/tests/test_finance_options\\.py::test_one_whose_wait_ended"]
+- feature: "A retried board email stays marked for everyone who was on the board when its list was made; the retry of a missed yearly payment's notice leaves out only the people it is held for and nobody whose ownership starts later"
+  since: "0.172.2"
+  match: ["^unit:comms/tests/test_board_notice\\.py::test_a_retry_after_a_late", "^unit:payments/tests/test_go_live_autopay\\.py::(test_only_whom_the_hold|test_a_lapsed_notice)"]
+- feature: "A very long portal address in a statement's pay box goes on to another line instead of being cut"
+  since: "0.172.2"
+  match: ["^unit:ledger/tests/test_statement_paperless\\.py::test_a_portal_address_wider"]
+- feature: "Board guidance for Acorn never waives a rule or gives an approval the governing documents don't; a question still unanswered after guidance comes back to the board, and an exact answer waits until the guidance is taken down"
+  since: "0.172.2"
+  match: ["^unit:community/tests/test_acorn_guidance\\.py::(test_words_that_waive|test_only_a_passage|test_guidance_never_sets|test_guidance_alone_never|test_a_repeat_is_found|test_a_question_still_unanswered|test_the_board_is_told_to_keep)"]
+- feature: "A Community guide file from a newer portal is refused instead of losing its newer parts without a word"
+  since: "0.172.2"
+  match: ["^unit:community/tests/test_acorn_guidance\\.py::test_a_guide_file_from_a_newer"]
+- feature: "The backup email service counts an email whose transaction was undone, keeps the newest failure, and the Email card says when its delivery reports can't be read"
+  since: "0.172.2"
+  match: ["^unit:comms/tests/test_email_backup\\.py::(test_an_email_of_an_undone|test_a_kept_record|test_the_stored_state|test_a_lock_that_cannot|test_the_email_card_says)"]
+- feature: "Copying the setup to another portal takes the email sender along, and never replaces the one in use with that of a service saved for later"
+  since: "0.172.2"
+  match: ["^unit:community/tests/test_config_transfer\\.py::(test_the_sender_travels|test_a_service_saved_for_later)"]

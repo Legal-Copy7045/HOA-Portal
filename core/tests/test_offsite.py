@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from django.core.management import CommandError, call_command
+from django.db import DataError, transaction
 from django.utils import timezone
 
 from core import health, offsite
@@ -143,6 +144,31 @@ def test_a_proof_of_another_bucket_or_a_check_that_could_not_tell_shows(
     call_command("check_offsite_lock", stdout=io.StringIO())
     proven, unproven = offsite.lock_proof()
     assert proven and not unproven
+
+
+@pytest.mark.django_db
+def test_a_proof_names_the_storage_that_was_checked(settings, bucket, monkeypatch):
+    """#542: the storage was changed while its check ran."""
+
+    def changed_meanwhile():
+        settings.BACKUP_S3_BUCKET = "another-bucket"
+        return True
+
+    first = settings.BACKUP_S3_BUCKET
+    monkeypatch.setattr(offsite, "lock_probe", changed_meanwhile)
+    call_command("check_offsite_lock", stdout=io.StringIO())
+    assert offsite.lock_proof()[0] is None
+    settings.BACKUP_S3_BUCKET = first
+    assert offsite.lock_proof()[0]
+
+
+@pytest.mark.django_db
+def test_the_proof_and_its_place_are_written_together(bucket, monkeypatch):
+    offsite.record_lock_check(True, offsite.lock_place())
+    before = set(Heartbeat.objects.values_list("name", "at"))
+    with pytest.raises(DataError), transaction.atomic():
+        offsite.record_lock_check(True, "x" * 41)  # longer than the column
+    assert set(Heartbeat.objects.values_list("name", "at")) == before
 
 
 def _ago(hours):

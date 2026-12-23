@@ -11,6 +11,44 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.172.2 — 2026-12-23
+
+One home's statement, sent on its own by mail, is now the letter itself, with no page before it saying it is enclosed. A vendor added without the vendor form waits for the board's approval, and faults left by the last releases are corrected.
+
+- Action needed: After installing and before the next live mailing, send one home's statement with a PostGrid test key and look at the preview: the address, the amount due and how to pay are on its first page.
+
+### Changed
+
+- One home's statement, or a former owner's, sent on its own has the address, the amount due, how to pay and the Go paperless box on its own first page. A statement for a past month or year asks for what is due on the day it goes, with that date beside it, and a yearly summary asks for no payment. Notices keep their letter, and so does a copy printed here with the USPS tracking barcode.
+- While Vendor onboarding is on, a vendor added without the onboarding form stays inactive until the board approves it. Vendors already active are not affected.
+- An answer the helper gives with the board's guidance never waives or permits something unless a governing document or setting it cites says so about the same thing. Otherwise the helper has no answer and offers the board.
+- A question still unanswered after the board's guidance comes back to the list on Helper insights, marked so. An exact answer to it is added once the guidance is taken down.
+- Someone who recorded or already approved a settlement, a change order or a project, and may finish it alone once the rule's days have passed, is asked for the sign-in check instead of being refused.
+- Voting emails say to sign in and no longer promise an identity check.
+
+### Fixed
+
+- A former owner's letter that was marked not sent can be made again, a double click makes one letter, and a failed letter no longer sends the emails again.
+- In initial setup mode, a vendor's approval page always shows Approve to a board member who may finish it alone, and asks for the passkey or authenticator check when it is pressed.
+- The check of a mailed statement covers both copies of a certified mailing and is made again when a refused letter is retried.
+- A home's statement history says which letters were held back, also in combined mailings. Marking a held statement as mailed says when its paper statement fee could not be charged.
+- The notice that a yearly automatic payment was not made is tried again unless it is held for that person, and never goes to someone whose ownership starts later.
+- The backup email service counts an email even when the work around it was undone, an older failure never replaces a newer one, and the Email card says when its delivery reports cannot be read.
+- Copying the setup takes the email sender along when its keys are only on the server, and a service saved for later never replaces the sender in use. A guide file from a newer portal is refused.
+- The pages after a payment by code offer automatic payments only while they are on.
+- The cash forecast reads all its figures at one moment.
+- Very long contact details and portal addresses are printed whole on statements.
+
+### Security
+
+- An address, name or list of services typed for a vendor is refused when it holds a tax ID or an account number, however the vendor is added or changed.
+- A portal folder whose name has a dollar sign or number sign and ends in a backslash is no longer written to the server's settings file, where it would leave a quote open.
+
+### Maintenance
+
+- The test runner pytest-xdist is updated to 3.9.0.
+- The runbook says what to check before going back to an older version once letters, live payments or pay codes are in use.
+
 ## 0.172.1 — 2026-12-23
 
 The board can click where each signature goes on an uploaded PDF. Volunteering gains two more types of activity: shifts on a set date, and a list of neighbors to ask when help is needed. Online services become vendors without insurance or a W-9.
@@ -115,8 +153,8 @@ Every letter and statement mailed through PostGrid starts on its own first page,
 
 ### Added
 
-- Before a statement is mailed through PostGrid, the portal reads the finished pages: nothing cut off or printed over, the whole address in its place, the amount due and how to pay on the first page, and no last page that is almost empty. A statement that fails is held back while the others go, and it waits on My items until someone prints it, looks at it and marks it as mailed by hand.
-- A collection letter, a combined mailing or a notice that every owner must get is stopped as a whole, with the reason, when one of its statements fails that check.
+- Before a statement is mailed through PostGrid, the portal reads the finished pages: nothing cut off or printed over, and, for a statement mailed on its own, the whole address in its place, the amount due and how to pay on the first page and no last page that is almost empty. A statement that fails is held back while the others go, and it waits on My items until someone prints it, looks at it and marks it as mailed by hand.
+- A collection letter, a notice that every owner must get, or a combined mailing that holds one of these is stopped as a whole, with the reason, when one of its statements fails that check.
 
 ### Changed
 

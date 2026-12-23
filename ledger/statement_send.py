@@ -18,8 +18,8 @@ On the board's home account page, "Send statement" (``lot_statement_send``):
   statement email: no login, or mail chosen for notices, statements and
   letters, D183). Former owners, tenants and other homes'
   people never.
-* **Mail**: a Paper mail letter with the statement enclosed (made again
-  from ids whenever it prints). Sent at once through the print-and-mail
+* **Mail**: the statement itself as a Paper mail letter, addressed (#538; made
+  again from ids whenever it prints). Sent at once through the print-and-mail
   service when it is ready (``comms.services.send_if_service_ready``: test
   mode mails nothing, a live key is refused on the test system); otherwise
   it waits in Paper mail to print and mail by hand.
@@ -370,15 +370,20 @@ def enclosure_spec(account: Account, key: str, as_of: datetime.date) -> dict:
         "period": key,
         "as_of": as_of.isoformat(),
         "people": _account_owner_ids(account, as_of),
+        "alone": True,  # no letter before it (#538)
+        # What is due is that of the day it goes, also on a past period's statement.
+        "due_on": timezone.localdate().isoformat(),
     }
 
 
-def enclosure_paragraphs(spec: dict):
+def enclosure_paragraphs(spec: dict, *, to: tuple[str, str] | None = None, side=(), paper_fee=()):
     """(paragraphs, margin) of the statement a mailed letter carries, made
     again from its ids. No envelope address: only the letter's first page
     sits in the window. Today's statement is the account statement as of the
     day it was sent; a past month, or an account closed since (the home was
-    sold), is the period statement of that account only."""
+    sold), is the period statement of that account only. ``to`` (names, address):
+    the statement goes by itself, addressed, with ``side`` lines beside the
+    address and the ``paper_fee`` lines in its box."""
     from ledger import letters, period_statements
 
     try:
@@ -386,6 +391,7 @@ def enclosure_paragraphs(spec: dict):
         key = str(spec.get("period") or CURRENT)
         as_of = datetime.date.fromisoformat(spec["as_of"])
         people = [int(x) for x in spec.get("people") or []]
+        due_on = max(as_of, datetime.date.fromisoformat(spec.get("due_on") or spec["as_of"]))
     except (KeyError, TypeError, ValueError):
         return None
     with system_access("paper mail: one home's statement"):
@@ -396,15 +402,34 @@ def enclosure_paragraphs(spec: dict):
     # 0.64.0 has none stored: the account's own owners then, never the
     # home's owners at print time.
     names = _names_of(people or _account_owner_ids(account, as_of))
-    if summary_year(key) is not None:
-        # The summary as of the day it was sent (later entries never change it).
-        return letters.yearly_summary_paragraphs(
-            _summary(account, key, today=as_of), name=names
-        ), letters.STATEMENT_MARGIN
     # The account open today, also while a sale recorded ahead already gives it
     # an end date (release 0.158 review BUG-004).
     current = current_account(account.lot)
-    if key == CURRENT and current is not None and current.pk == account.pk:
+    ours = current is not None and current.pk == account.pk
+    if summary_year(key) is not None:
+        # The summary as of the day it was sent (later entries never change it).
+        mailed = to and letters.Mailed(
+            *to,
+            side=tuple(side),
+            paper_fee=tuple(paper_fee),
+            current=ours,
+            account=account.number,
+        )
+        return letters.yearly_summary_paragraphs(
+            _summary(account, key, today=as_of), name=names, mailed=mailed or None
+        ), letters.STATEMENT_MARGIN
+    if key == CURRENT and ours and to:
+        paras, _amount = letters.statement_paragraphs(
+            account.lot,
+            as_of=as_of,
+            recipient=to,
+            mailed=True,
+            account=account.pk,
+            paper_fee=tuple(paper_fee),
+            side=tuple(side),
+        )
+        return paras, letters.STATEMENT_MARGIN
+    if key == CURRENT and ours:
         paras, _amount = letters.statement_paragraphs(
             account.lot, as_of=as_of, recipient=(names, "")
         )
@@ -419,6 +444,18 @@ def enclosure_paragraphs(spec: dict):
             return None
     with system_access("paper mail: one home's statement"):
         statement = period_statements.statement(account.lot_id, account.pk, period)
+        whole = period_statements.Period(account.opened_on, max(due_on, account.opened_on), "")
+        due = period_statements.statement(account.lot_id, account.pk, whole).balance if to else 0
+    mailed = to and letters.Mailed(
+        *to,
+        due=due,
+        due_on=due_on,
+        pay=letters.pay_lines(account.number) if ours else former_pay_lines(),
+        side=tuple(side),
+        paper_fee=tuple(paper_fee),
+        current=ours,
+        account=account.number,
+    )
     paras = letters.period_statement_paragraphs(
         name=names,
         lot=account.lot,
@@ -427,8 +464,15 @@ def enclosure_paragraphs(spec: dict):
         end=period.end,
         statement=statement,
         totals=True,
+        mailed=mailed or None,
     )
     return paras, letters.STATEMENT_MARGIN
+
+
+def former_pay_lines() -> tuple:
+    from ledger import former_owners
+
+    return former_owners.pay_lines()
 
 
 # --- Who gets it --------------------------------------------------------------------------
@@ -532,14 +576,14 @@ def _recent(account: Account) -> StatementSend | None:
 
 
 def _pages(account: Account, key: str, as_of: datetime.date) -> int:
-    """The mailed letter's pages: the cover letter and the statement."""
+    """The mailed statement's pages (it goes by itself, #538)."""
+    from comms.print_mail import letter_layout
     from core import pdf
 
-    found = enclosure_paragraphs(enclosure_spec(account, key, as_of))
-    if found is None:
-        return 1
-    paras, margin = found
-    return 1 + pdf.page_count(paras, margin=margin)
+    to = (_owner_names(account.lot_id), account.lot.street_address)
+    with letter_layout():
+        found = enclosure_paragraphs(enclosure_spec(account, key, as_of), to=to)
+        return 1 if found is None else pdf.part_pages(("flow", *found))
 
 
 def _given_account(lot, account: Account, actor) -> Account:

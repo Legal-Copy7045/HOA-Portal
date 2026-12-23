@@ -422,6 +422,7 @@ def approve(project: CapitalProject, *, actor, request=None) -> CapitalProject:
                     "You created this project; a different board member must approve it.",
                     request=request,
                     started_at=project.created_at,
+                    actor=actor,
                     amount_cents=abs(project.budget_cents) if _threshold() else None,
                 )
             )
@@ -442,7 +443,9 @@ def approve(project: CapitalProject, *, actor, request=None) -> CapitalProject:
                     RULE,
                     "You have already approved this project.",
                     request=request,
+                    started_at=project.created_at,
                     starter=False,
+                    actor=actor,
                 )
             )
         if not current_approvals(project).filter(approver=actor).exists():
@@ -607,7 +610,9 @@ def decide_change(co: ChangeOrder, *, decision: str, actor, note: str = "", requ
                 CHANGE_RULE,
                 "You have already decided this change order.",
                 request=request,
+                started_at=co.created_at,
                 starter=False,
+                actor=actor if change_order_status(co) == "pending" else None,
             )
         )
     if decision == ChangeOrderDecision.APPROVE:
@@ -626,6 +631,9 @@ def decide_change(co: ChangeOrder, *, decision: str, actor, note: str = "", requ
                 "Another board member decides a change order you proposed.",
                 request=request,
                 started_at=co.created_at,
+                actor=actor
+                if decision == ChangeOrderDecision.APPROVE and change_order_status(co) == "pending"
+                else None,
                 amount_cents=abs(co.amount_cents) if _threshold() else None,
             )
         )
