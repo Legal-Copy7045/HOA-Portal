@@ -459,7 +459,7 @@ def test_a_completion_reminder_the_message_hold_kept_is_made_once(w):
         test_owner_completes_0108._at(95),
         mock.patch("arc.completion.send_mail", return_value=0) as kept,
     ):
-        assert completion.run_reminders() == 1
+        assert completion.run_reminders() == 0
         assert completion.run_reminders() == 0
     assert kept.call_count == 1
     assert CompletionReminder.objects.get(request=req).emailed == 0

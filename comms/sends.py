@@ -181,7 +181,8 @@ def about_words(about: str) -> str:
     if area.startswith(DOCUMENT_ABOUT):
         return area.removeprefix(DOCUMENT_ABOUT).replace("_", " ").capitalize()
     words = ABOUT_WORDS.get(area, area.replace("_", " ").capitalize())
-    return f"{words} #{pk}" if pk else words
+    # That number is the send's, not the request's.
+    return f"{words} #{pk}" if pk and area != "arc_return" else words
 
 
 def _by(user) -> str:

@@ -4,6 +4,7 @@ started it, setting one aside, and switching Vendor onboarding off. Fictional da
 from __future__ import annotations
 
 import pytest
+from django.core.exceptions import PermissionDenied
 from django.test import Client
 from django.urls import reverse
 
@@ -63,7 +64,7 @@ def test_an_invitation_with_a_tax_or_account_number_is_refused(w, name, services
     page = _client(w["manager"]).post(
         reverse("vendor_onboarding_invite"), {**typed, "vendor_type": "contractor"}
     )
-    assert "don't type" in page.content.decode()
+    assert "please don" in page.content.decode()  # the reason, with the form
     assert not Vendor.objects.exists() and not VendorProfile.objects.exists()
 
 
@@ -173,7 +174,7 @@ def test_owners_cannot_set_a_vendor_aside(w):
     vendor = _added(w["manager"])
     drop = reverse("vendor_onboarding_vendor_action", args=[vendor.pk, "drop"])
     assert _client(w["owner"]).post(drop).status_code in (403, 404)
-    with pytest.raises(PermissionError):
+    with pytest.raises(PermissionDenied):
         vo.drop_vendor(vendor, actor=w["owner"])
     assert _finish(w["manager"])
 
