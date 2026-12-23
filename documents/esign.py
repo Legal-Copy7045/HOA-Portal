@@ -393,6 +393,21 @@ def _read(version: DocumentVersion) -> bytes:
         return fh.read()
 
 
+def check_file(file) -> int:
+    """The pages of an uploaded PDF, before it is filed in the library:
+    refused after that, a second try would file it twice."""
+    from documents import esign_pdf, validation
+
+    try:
+        validation.check_upload(file, allowed={"pdf"})
+        file.seek(0)
+        pages = esign_pdf.page_count(file.read())
+    except (validation.UploadRejected, esign_pdf.PdfProblem) as exc:
+        raise EsignError(str(exc)) from exc
+    file.seek(0)
+    return pages
+
+
 def _sendable(version: DocumentVersion) -> tuple[bytes, int]:
     from documents import esign_pdf, services
 
@@ -676,6 +691,7 @@ def send(
     supersedes=None,
     spots: list | None = None,
     spot_preset: str = "",
+    expected_version: int | None = None,
     request=None,
 ) -> SignatureEnvelope:
     """Send a document for signature. ``lines`` from the form (or resolved
@@ -683,7 +699,9 @@ def send(
     D-ESIGN-ART: where each signer's signature picture goes on the original,
     ``spots`` (one ``(page, x, y, w, h)`` or None per signer, in order: a
     letter made in the portal knows its signature lines) or ``spot_preset``
-    (``spots_for_preset``); neither: on the certificate page only."""
+    (``spots_for_preset``); neither: on the certificate page only.
+    ``expected_version``: the version the places were chosen on (D-ESIGN-PLACE);
+    refused when the document has a newer one."""
     from documents import services
 
     policy.require(actor, "esign.send")
@@ -711,15 +729,8 @@ def send(
     if file is not None:
         if (file.name or "").lower().rsplit(".", 1)[-1] != "pdf":
             raise EsignError("Upload a PDF.")
-        if spots is None and spot_preset:
-            # Refused before the upload is filed, or a second try files it twice.
-            # Its type and size are checked before it is read.
-            from documents import validation
-
-            try:
-                validation.check_upload(file, allowed={"pdf"})
-            except validation.UploadRejected as exc:
-                raise EsignError(str(exc)) from exc
+        check_file(file)
+        if spots is None and spot_preset:  # also refused before it is filed
             spots_for_preset(file.read(), spot_preset, len(signers))
             file.seek(0)
         try:
@@ -741,6 +752,11 @@ def send(
     version = document.current_version
     if version is None:
         raise EsignError("That document has no file yet.")
+    if expected_version is not None and version.pk != expected_version:
+        raise EsignError(
+            "The document has a newer version than the one being sent for signature: send the "
+            "document again."
+        )
     _data, pages = _sendable(version)
     title = title or document.title
     if spots is None and spot_preset:
@@ -769,6 +785,7 @@ def send(
             due_on=due_on,
             message=(message or "").strip()[:2000],
             share_with_owners=bool(share_with_owners),
+            spot_choice=spot_preset,
             supersedes=supersedes,
             seat=seat,
             standing=standing,
@@ -1122,10 +1139,15 @@ def replace_signer(
         before = _ready_ids(envelope)
         # A board letter prints each signer's name and office under their
         # line, so a replacement's picture would sit above someone else's
-        # name: it goes on the certificate only (a preset spot carries over).
+        # name: it goes on the certificate only. So does a place clicked on a
+        # page (D-ESIGN-PLACE), usually a line naming its signer, unless the
+        # same office signs there. A preset spot carries over.
+        from documents.esign_place import PLACE
         from documents.models import BoardLetterEvent
 
         keep_spot = not BoardLetterEvent.objects.filter(kind="sent", envelope=envelope).exists()
+        if envelope.spot_choice == PLACE and not use_office:
+            keep_spot = False
         new = SignerSlot.objects.unscoped("replace signer: signer slots").create(
             envelope=envelope,
             position=slot.position,
@@ -1248,7 +1270,7 @@ def send_reminders(now=None) -> int:
 def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", request=None):
     """A changed document: a new version in the library and a new envelope to
     the same signers. Signatures on the earlier version do not carry over."""
-    from documents import services
+    from documents import esign_place, services
 
     policy.require(actor, "esign.send")
     from documents.models import BoardLetterEvent
@@ -1267,12 +1289,9 @@ def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", r
         raise EsignError("This envelope was canceled: send the document again instead.")
     if file is None or (file.name or "").lower().rsplit(".", 1)[-1] != "pdf":
         raise EsignError("Upload the changed document as a PDF.")
-    signers = [
-        Signer(s.slot.person, s.slot.user, s.slot.chosen_as, s.slot.office, s.slot.committee)
-        for s in st.slots
-    ]
+    check_file(file)
     try:
-        services.add_version(
+        version = services.add_version(
             envelope.document,
             file=file,
             note=f"Changed for signing (replaces signing {envelope.ref})",
@@ -1281,36 +1300,53 @@ def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", r
         )
     except services.DocumentError as exc:
         raise EsignError(str(exc)) from exc
-    envelope.document.refresh_from_db()
-    _data, pages = _sendable(envelope.document.current_version)
-    if st.is_open:
-        cancel(
-            envelope,
+    if not services.downloadable(version):
+        raise EsignError(
+            "The changed file is in the library, but it has not passed its malware scan yet. Once "
+            "the library shows it as available, cancel this signing and send the document again."
+        )
+    data, pages = _sendable(version)
+    with transaction.atomic():  # canceled only when the new one is sent
+        envelope = _locked(envelope)
+        st = state(envelope)  # a signer may have been replaced meanwhile
+        if st.status == CANCELLED:
+            raise EsignError("This envelope was canceled: send the document again instead.")
+        signers = [
+            Signer(s.slot.person, s.slot.user, s.slot.chosen_as, s.slot.office, s.slot.committee)
+            for s in st.slots
+        ]
+        spots = esign_place.carried(envelope, [s.slot.spot for s in st.slots], data, pages)
+        if st.is_open:
+            cancel(
+                envelope,
+                actor=actor,
+                reason="A changed version of the document was sent as a new envelope.",
+                request=request,
+            )
+        return send(
             actor=actor,
-            reason="A changed version of the document was sent as a new envelope.",
+            title=envelope.title,
+            kind=envelope.kind,
+            signers=signers,
+            document=envelope.document,
+            order=envelope.order,
+            due_on=envelope.due_on
+            if envelope.due_on and envelope.due_on >= timezone.localdate()
+            else None,
+            message=envelope.message,
+            share_with_owners=envelope.share_with_owners,
+            supersedes=envelope,
+            spots=spots,
+            spot_preset=envelope.spot_choice,
+            expected_version=version.pk,
             request=request,
         )
-    return send(
-        actor=actor,
-        title=envelope.title,
-        kind=envelope.kind,
-        signers=signers,
-        document=envelope.document,
-        order=envelope.order,
-        due_on=envelope.due_on
-        if envelope.due_on and envelope.due_on >= timezone.localdate()
-        else None,
-        message=envelope.message,
-        share_with_owners=envelope.share_with_owners,
-        supersedes=envelope,
-        spots=[_carried(s.slot.spot, envelope.original_pages, pages) for s in st.slots],
-        request=request,
-    )
 
 
 def _carried(spot, pages_before: int, pages: int):
-    """A signature's place on a changed document: the same place on the same
-    page, or on the last page when it was there; none when the page is gone."""
+    """A place on a changed document, for an envelope sent before the choice was
+    recorded (always a preset's): still on the last page when it was there;
+    none when its page is gone. See ``esign_place.carried``."""
     if spot is None:
         return None
     page, *box = spot

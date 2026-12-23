@@ -11,6 +11,31 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.172.1 — 2026-12-23
+
+The board can click where each signature goes on an uploaded PDF. Volunteering gains two more types of activity: shifts on a set date, and a list of neighbors to ask when help is needed. Online services become vendors without insurance or a W-9.
+
+- Action needed: For an online service still waiting on the vendor form, open its page under Vendors, choose Continue without the form with the work type Online or software service, and approve it as the Approval rules page asks.
+
+### Added
+
+- Send for signature has one more choice, Where I click on the pages. The PDF opens page by page, and each signer's signature goes where the sender clicks; it can be dragged, moved with buttons or arrow keys, and removed. Nobody is asked to sign until Send is pressed.
+- A document whose signatures are not all placed yet waits under Not sent yet on Signatures. Only its sender sees it, and it is deleted after a week. An uploaded PDF is filed in the library, board only, when the sender goes on to the pages.
+- A new kind of work for vendors, Online or software service (no work on site), needs no insurance or W-9. Such a vendor, like a utility, is not sent the vendor form and goes straight to the board for approval. One already waiting on the form can be moved with Continue without the form on its page.
+- A new volunteer activity starts with its type: take turns, shifts on a set date, or help when needed.
+- Shifts have a day, a time and a number of people. Neighbors sign up while places are left, leave until 48 hours before, and get a reminder a week and a day ahead. A shift can belong to a calendar event, whose page then links to it.
+- For help when needed, neighbors join a list. The committee asks the list for help on a day, and each person answers I can help or Not this time. Such an activity can also ask by itself after heavy rain; this is off until it is set.
+- The committee records who helped on a shift or a request, with a note and photos. The people who helped see that record.
+
+### Changed
+
+- A changed version of a document sent for signature keeps each signature where it was placed. The earlier signing is canceled only once the new one is sent.
+- The vendor list says Not needed, in place of Not recorded or No, for insurance and a W-9 that a vendor's kind of work does not ask for.
+
+### Fixed
+
+- A PDF that cannot be read, or is too long, is refused before it is filed in the library.
+
 ## 0.172.0 — 2026-12-23
 
 When Amazon SES cannot take an email, SMTP2Go sends it, so sign-in codes still arrive. Board letters and Signatures are in the side menu, with the Annual Board Letter as one type of board letter, and the board can give the helper guidance for questions it could not answer.

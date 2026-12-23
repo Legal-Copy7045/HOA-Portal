@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% load portal volunteering_tags %}
+{% block title %}{{ activity.title }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'volunteer' %}">Volunteer</a></div>
+  <div class="page-head"><div><h1>{{ activity.title }}</h1>{% if activity.subtitle %}<p class="subtitle">{{ activity.subtitle }}</p>{% endif %}</div>
+    <div class="actions">{% if can_take_part and is_open and not on_list %}<form method="post" action="{% url 'volunteer_backup' activity.pk %}" class="inline">{% csrf_token %}<button type="submit">{% icon "helping-hand" %} Join the list</button></form>{% endif %}
+      {% if board_side %}<a class="btn secondary" href="{% url 'volunteer_manage' activity.pk %}">{% icon "rota" %} Committee view</a>{% endif %}</div></div>
+  {% volunteer_notice %}
+  {% include "operations/volunteering/_state_note.html" %}
+
+  <div class="split">
+    <div>
+      {% if calls or on_list %}<section class="card"><h2>Help wanted</h2>
+        {% if calls %}<ul class="list">{% for v in calls %}{% include "operations/volunteering/_call_row.html" %}{% endfor %}</ul>
+        {% else %}{% include "partials/empty.html" with icon="check-circle" title="Nothing needed right now" %}{% endif %}</section>{% endif %}
+      <section class="card"><h2>How it works</h2><p>Join the list if you don't mind being asked now and then. When something comes up, everyone on the list gets an email with what, where and when. Say I can help or Not this time. Once enough neighbors are coming, nobody else needs to answer.</p>
+        <p class="small muted">{{ helper_count }} on the list{% if on_list %}, and you're one of them{% endif %}.</p>
+        {% if on_list %}<form method="post" action="{% url 'volunteer_backup' activity.pk %}">{% csrf_token %}<input type="hidden" name="leave" value="1"><button type="submit" class="secondary">Leave the list</button></form>{% endif %}</section>
+    </div>
+    <aside>{% include "operations/volunteering/_job.html" %}</aside>
+  </div>
+{% endblock %}

@@ -63,8 +63,18 @@ def esign_daily(timestamp: int) -> int:
     their standing acknowledgements, and complete any fully signed envelope
     whose completion did not run."""
     from core.features import enabled
-    from documents import esign
+    from documents import esign, esign_place
 
+    esign_place.purge()  # also while the feature is off
     if not enabled("esign"):
         return 0
     return esign.complete_due() + esign.standing_sweep() + esign.send_reminders()
+
+
+@app.task(queue="default")
+def draw_signing_page(page_id: int) -> str:
+    """Draw one page of a PDF for the page where signatures are placed
+    (D-ESIGN-PLACE). Someone is waiting for it."""
+    from documents import esign_place
+
+    return esign_place.draw(page_id)

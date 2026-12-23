@@ -325,6 +325,10 @@ def cancel_event(event: Event, *, actor, request=None) -> Event:
         from community.reservations import flag_event_cancelled
 
         flag_event_cancelled(event, request=request)
+        from operations.volunteer_shifts import event_canceled
+
+        # The runners of its volunteer shifts are told (D-VOLUNTEER-KINDS).
+        transaction.on_commit(lambda: event_canceled(event))
     return event
 
 

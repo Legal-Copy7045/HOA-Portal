@@ -799,6 +799,19 @@ FIELDS: dict[str, dict[str, str]] = {
         "kind": K,
         "state": K,
     },
+    # A shift's label and a request for help are the committee's words too (D-VOLUNTEER-KINDS).
+    "operations.VolunteerShift": {"label": TEXT, "cancel_note": TEXT},
+    "operations.VolunteerShiftPlace": {},
+    "operations.VolunteerCall": {
+        "what": TEXT,
+        "details": TEXT,
+        "place": TEXT,
+        "state": K,
+        "close_note": TEXT,
+    },
+    "operations.VolunteerCallAnswer": {},
+    "operations.VolunteerWorkRecord": {"note": TEXT},
+    "operations.VolunteerWorkHelper": {},
     "operations.VolunteerTurnChange": {"action": K, "note": TEXT},
     "operations.VolunteerSwap": {"note": TEXT, "state": K},
     "operations.VolunteerDone": {"covered": TEXT, "height": K, "note": TEXT},
@@ -1468,6 +1481,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "order": K,
         "original_sha256": K,
         "ref": K,
+        "spot_choice": K,
         "title": TEXT,
     },
     "documents.SignatureEvent": {
@@ -1482,6 +1496,16 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     "documents.SignedDocument": {"seal_certificate_sha256": K, "sha256": K},
     "documents.SignerSlot": {"chosen_as": K, "office": K, "reason": TEXT},
+    # D-ESIGN-PLACE: a signing being prepared; the page pictures show the real
+    # document, so they are cleared (the page is drawn again when opened).
+    "documents.SigningDraft": {
+        "title": TEXT,
+        "kind": K,
+        "order": K,
+        "message": TEXT,
+        "lines": K,
+    },
+    "documents.SigningDraftPage": {"problem": K, "png": CLEAR},
     # D-ESIGN-ART: a signature picture is personal data: the picture is
     # cleared in the copy (the signing page then offers the styles again).
     "documents.AdoptedSignature": {"style": K, "name_text": NAME, "png": CLEAR, "sha256": HASH},

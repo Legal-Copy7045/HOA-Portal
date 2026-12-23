@@ -245,6 +245,8 @@ _RESET = {
         WorkOrderSend DeclarationsReading DisbursementRegisterSignature
         VolunteerActivity VolunteerTurn VolunteerTurnChange VolunteerSwap VolunteerDone
         VolunteerBackup VolunteerTermsAcceptance VolunteerNotice
+        VolunteerShift VolunteerShiftPlace VolunteerCall VolunteerCallAnswer
+        VolunteerWorkRecord VolunteerWorkHelper
         InspectionPlan Inspection InspectionRecord InspectionNote InspectionPhoto Finding
         RainReading InspectionReminderMark
     """,
@@ -256,6 +258,7 @@ _RESET = {
         RecordsRequestDocument
         LegalHoldRelease DisposalRequest DisposalRequestItem DisposalDecision DocumentDisposal
         RetentionScan DisposalCertificate
+        SigningDraft SigningDraftPage
         AdoptedSignature BoardLetter BoardLetterVersion BoardLetterEvent
     """,
     "governance": """

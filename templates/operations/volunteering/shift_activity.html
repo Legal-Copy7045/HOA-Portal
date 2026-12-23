@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load portal volunteering_tags %}
+{% block title %}{{ activity.title }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'volunteer' %}">Volunteer</a></div>
+  <div class="page-head"><div><h1>{{ activity.title }}</h1>{% if activity.subtitle %}<p class="subtitle">{{ activity.subtitle }}</p>{% endif %}</div>
+    {% if board_side %}<div class="actions"><a class="btn secondary" href="{% url 'volunteer_manage' activity.pk %}">{% icon "rota" %} Committee view</a></div>{% endif %}</div>
+  {% volunteer_notice %}
+  {% include "operations/volunteering/_state_note.html" %}
+
+  <div class="split">
+    <section class="card" id="shifts"><div class="card-head"><h2>Shifts</h2>{% if event %}<p class="small muted">Part of <a href="{% url 'event_detail' event.pk %}">{{ event.title }}</a></p>{% endif %}</div>
+      {% if rows %}<ul class="list volunteer-turns">{% for r in rows %}{% ifchanged r.shift.day %}<li class="list-group small muted">{{ r.shift.day|date:"l, F j" }}</li>{% endifchanged %}
+        <li class="{% if r.mine %}is-mine{% endif %}"><div class="grow"><div class="title">{{ r.shift.start_time|date:"g:i A" }} to {{ r.shift.end_time|date:"g:i A" }}{% if r.shift.label %} · {{ r.shift.label }}{% endif %}</div>
+          <div class="small muted">{{ r.taken }} of {{ r.shift.people_needed }} signed up{% if r.names %}: {{ r.names|join:", " }}{% elif r.mine %}: you're one of them{% endif %}</div>
+          {% if r.mine and r.mine.asked_off_at %}<div class="small text-danger">You said you can't make it. The people running it will take you off.</div>
+          {% elif r.can_leave %}<div class="small muted">You can leave until {{ r.leave_until|date:"D M j, g:i A" }}.</div>{% endif %}</div>
+          <span class="status tone-{{ r.tone }}">{% if r.mine %}You're in{% else %}{{ r.state_label }}{% endif %}</span>
+          {% if r.can_join %}<form method="post" action="{% url 'volunteer_shift_join' r.shift.pk %}" class="inline">{% csrf_token %}<button type="submit" class="small" aria-label="Sign up for {{ r.shift.day|date:'M j' }}, {{ r.shift.start_time|date:'g:i A' }}">Sign up</button></form>{% endif %}
+          {% if r.mine %}<a class="btn secondary small" href="{% url 'volunteer_shift_ics' r.shift.pk %}">{% icon "calendar" %} Add to my calendar</a>{% endif %}
+          {% if r.can_leave %}<form method="post" action="{% url 'volunteer_shift_leave' r.shift.pk %}" class="inline">{% csrf_token %}<button type="submit" class="secondary small">Leave</button></form>
+          {% elif r.can_ask_off %}<form method="post" action="{% url 'volunteer_shift_leave' r.shift.pk %}" class="inline">{% csrf_token %}<button type="submit" class="secondary small">I can't make it</button></form>{% endif %}</li>{% endfor %}</ul>
+      {% else %}{% include "partials/empty.html" with icon="calendar" title="No shifts ahead" %}{% endif %}
+      {% if earlier %}<h3>Earlier</h3><ul class="list">{% for r in earlier %}<li><div class="grow"><div class="small">{{ r.shift.day|date:"M j" }}, {{ r.shift.start_time|date:"g:i A" }}{% if r.shift.label %} · {{ r.shift.label }}{% endif %}</div></div><span class="status tone-{{ r.tone }}">{{ r.state_label }}</span></li>{% endfor %}</ul>{% endif %}
+    </section>
+    <aside>
+      {% include "operations/volunteering/_job.html" %}
+      <section class="card"><h2>Can't make your shift?</h2><p>Until {{ activity.back_out_hours }} hours before it starts you can leave, and your place opens again. After that, choose I can't make it: {% if activity.committee %}the committee{% else %}the board{% endif %} takes you off and finds someone else.</p></section>
+      {% if can_take_part and is_open %}<section class="card"><h2>Backup list</h2><p class="small">People on the backup list are asked first when a shift needs people. {{ backup_count }} on the list.</p>
+        <form method="post" action="{% url 'volunteer_backup' activity.pk %}">{% csrf_token %}{% if on_list %}<input type="hidden" name="leave" value="1"><button type="submit" class="secondary">Leave the backup list</button>{% else %}<button type="submit" class="secondary">Join the backup list</button>{% endif %}</form></section>{% endif %}
+    </aside>
+  </div>
+{% endblock %}

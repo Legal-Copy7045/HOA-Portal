@@ -1039,6 +1039,36 @@ p code { overflow-wrap: anywhere; }
 .signature-pad { margin-top: 10px; }
 .signature-pad canvas { width: 100%; max-width: 600px; aspect-ratio: 3 / 1; background: var(--paper, #fff); color: var(--paper-ink, #111827); border: 1px dashed var(--control-line); border-radius: var(--radius-sm); touch-action: none; display: block; }
 
+/* Placing signatures on a PDF's pages (D-ESIGN-PLACE): the signers beside the page
+   (above it on a phone). The page is a picture of paper, white in both color modes. */
+.place-layout { display: grid; grid-template-columns: minmax(0, 19rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.place-side { position: sticky; top: 1rem; min-width: 0; }
+.place-signers { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .5rem; }
+.place-signer { border: 1px solid var(--line); border-radius: var(--radius-sm); display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; padding: .5rem; }
+.place-signer.is-chosen { border-color: var(--green-700); box-shadow: 0 0 0 1px var(--green-700); }
+.place-pick { flex: 1 1 10rem; min-width: 0; display: flex; align-items: center; gap: .6rem; padding: .25rem; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; white-space: normal; }
+.place-pick > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.place-number { flex: none; width: 1.7rem; height: 1.7rem; border-radius: 50%; display: grid; place-items: center; background: var(--green-100); color: var(--ink); font-weight: 650; font-size: .9rem; }
+.place-pick .small { display: block; }
+.place-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .75rem; }
+.place-bar input { width: 4.5rem; }
+.place-bar label { margin: 0; }
+.place-nudge { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .75rem; }
+.place-stage { position: relative; background: #fff; color: #111827; border: 1px solid var(--control-line); cursor: crosshair; container-type: inline-size; }
+.place-stage img { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }
+.place-wait { margin: 0; padding: 4rem 1rem; text-align: center; color: #3c4842; cursor: default; }
+.place-box { position: absolute; margin: 0; padding: 0 .4cqw; min-width: 0; min-height: 0; display: flex; align-items: flex-end; gap: .6cqw; overflow: visible; border: 0; border-bottom: 2px solid #1f5a43; border-radius: 2px 2px 0 0; background: rgba(31, 90, 67, .16); color: #12392b; font-size: 1.9cqw; font-weight: 600; line-height: 1.3; white-space: nowrap; cursor: grab; touch-action: none; }
+/* Easy to catch with a finger: the box is a signature's real size, small on a phone. */
+.place-box::after { content: ""; position: absolute; inset: -14px -6px; }
+.place-box > span { overflow: hidden; text-overflow: ellipsis; }
+.place-box.is-chosen { background: rgba(31, 90, 67, .3); outline: 2px solid #1f5a43; }
+.place-box.is-clash { border-color: #b42318; background: rgba(180, 35, 24, .2); outline: 2px solid #b42318; }
+.place-ghost { opacity: .6; pointer-events: none; }
+@media (max-width: 900px) {
+  .place-layout { grid-template-columns: minmax(0, 1fr); }
+  .place-side { position: static; }
+}
+
 /* ========== Page-specific styles ==========
    Everything above is the shared design system: page frame, cards, grids, lists, buttons and
    button rows (.form-actions, .actions), forms (.field, .form-grid, .stack), panels, tables.

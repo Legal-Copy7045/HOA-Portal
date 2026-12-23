@@ -1,0 +1,9 @@
+{% load portal %}<div class="table-card"><div class="table-wrap"><table class="stack-sm">
+  <caption>Work done</caption>
+  <thead><tr><th>Date</th><th>What</th><th>Who</th><th>Time</th><th>Photos</th></tr></thead>
+  <tbody>{% for row in log %}<tr><td>{{ row.record.done_on|date:"M j, Y" }}</td>
+    <td>{% if row.record.call %}<a href="{% url 'volunteer_call' row.record.call_id %}">{{ row.record.call.what }}</a>{% else %}{{ row.record.shift.start_time|date:"g:i A" }} shift{% if row.record.shift.label %}: {{ row.record.shift.label }}{% endif %}{% endif %}{% if row.record.note %}<div class="small">{{ row.record.note|linebreaksbr }}</div>{% endif %}</td>
+    <td>{% for p in row.helpers %}{{ p.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+    <td>{% if row.record.minutes %}{{ row.record.minutes }} min{% else %}-{% endif %}</td>
+    <td>{% for ph in row.photos %}<a href="{% url 'volunteer_work_photo' row.record.pk ph.full %}">Photo {{ forloop.counter }}</a>{% if not forloop.last %}, {% endif %}{% empty %}-{% endfor %}</td></tr>
+  {% empty %}<tr><td colspan="5">{% include "partials/empty.html" with icon="check-circle" title="Nothing recorded yet" %}</td></tr>{% endfor %}</tbody></table></div></div>

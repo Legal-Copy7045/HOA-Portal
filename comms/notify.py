@@ -178,6 +178,7 @@ def send_update(
     reply_to: dict[str, str] | None = None,
     about: tuple[str, int] | None = None,
     buttons: dict[str, str] | None = None,
+    time_bound: bool = False,
 ) -> None:
     """Send now, after the current transaction commits, or hold for the digest.
     ``buttons``: the words of a link's button in the HTML part (url ->
@@ -186,7 +187,9 @@ def send_update(
     for a board digest (D133) are collected unless urgent. ``reply_to``:
     address -> that person's own reply address (``board+<code>@``, the
     association inbox, 0.70.0); ``about``: ``core.email.mail_about``'s area
-    and id, so a reply finds its item by the email's message ID."""
+    and id, so a reply finds its item by the email's message ID.
+    ``time_bound``: about today or the next days (a shift, a request for
+    help), so it never waits for the weekly summary."""
     if board:
         subject = board_subject(subject)
     emails = {e for e in emails if e}
@@ -203,7 +206,7 @@ def send_update(
 
     # Board and staff mail has its own digest and urgency rules (D133), checked
     # above: a weekly summary of updates never delays it.
-    digest = {} if board else _wants_digest(emails)
+    digest = {} if board or time_bound else _wants_digest(emails)
     for user in digest.values():
         DigestItem.objects.create(user=user, subject=subject[:200], link=link[:500])
     now = [e for e in sorted(emails) if e not in digest]
