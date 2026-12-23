@@ -69,6 +69,12 @@ ORDER_ID_RE = re.compile(r"^letter_[A-Za-z0-9]{4,80}$")
 # PostGrid's own name for an error ("invalid_pdf_error"): letters only, so it
 # can never carry an address; its message can, and is never kept.
 ERROR_TYPE_RE = re.compile(r"^[a-z]+(?:_[a-z]+){0,7}$")
+# "You cannot send from '...' because it failed to verify": which of the two.
+_REFUSED_SIDE = re.compile(r"\bcannot (?:send|mail)(?: \w+)? (from|to)\b")
+STRICTNESS = "address_strictness_error"
+# A care-of line with the street straight after it, or nothing: no name.
+_BARE_CARE_OF = re.compile(r"^(?:c/o|care of)\b[\s:,.]*(?:#?\d|$)", re.IGNORECASE)
+_CARE_OF = re.compile(r"^(?:c/o|care of)\s+\D", re.IGNORECASE)
 CONTACT_ID_RE = re.compile(r"^contact_[A-Za-z0-9]{4,80}$")
 MAX_RESPONSE = 2_000_000
 MAX_PDF = 20 * 1024 * 1024
@@ -101,7 +107,8 @@ FAILURE_WORDS = {
     "blocked by PostGrid",
     "address": "PostGrid could not use an address on this letter, and did not say which: check "
     "the mailing address and the association's return address",
-    "address_to": "PostGrid could not use the address this letter goes to: check it",
+    "address_to": "PostGrid could not use the address this letter goes to: check it where the "
+    "letter gets it (the letter itself, or the owner's mailing address)",
     "address_from": "PostGrid could not use the association's return address: check it on "
     "Letters and certificates",
     "rejected": "PostGrid refused the letter (see PostGrid's dashboard for the reason)",
@@ -290,9 +297,10 @@ def request(
         error = answer.get("error") if isinstance(answer, dict) else None
         kind = _error_type(error)
         text = json.dumps(error or "").lower()
+        side = _REFUSED_SIDE.search(text)
         # Not "contact support", an email address or an IP address.
         if re.search(r"(?<!email )(?<!ip )address", text) or "contact" in kind:
-            code = "address"
+            code = f"address_{side[1]}" if side else "address"
         elif "cancel" in text:
             code = "not_cancellable"
         else:
@@ -306,7 +314,9 @@ def request(
             "postgrid.request_failed",
             extra={"what": what, "status": status, "code": code, "error_type": kind},
         )
-        raise PostGridError(code, status, kind)
+        refused = PostGridError(code, status, kind)
+        refused.unconfirmed = kind == STRICTNESS
+        raise refused
     return answer
 
 
@@ -398,11 +408,20 @@ def _contact_body(address: Address) -> dict:
     }
     if address.line2:
         body["addressLine2"] = address.line2
-    if address.company:
-        body["companyName"] = address.name
-    else:
-        body["firstName"] = address.name
+    who, care_of = ("companyName", "firstName") if address.company else ("firstName", "companyName")
+    body[who] = address.name
+    if address.line2 and _CARE_OF.match(address.line1):
+        # "C/O a name" is no street: PostGrid looks the street line up.
+        body[care_of] = address.line1
+        body["addressLine1"] = address.line2
+        body.pop("addressLine2")
     return body
+
+
+def bare_care_of(address: Address) -> bool:
+    """A street line that starts with "C/O" and names nobody ("C/O 12 Main
+    St"): the postal database has no match for it, so it is refused."""
+    return bool(_BARE_CARE_OF.match(address.line1))
 
 
 def create_contact(address: Address) -> tuple[str, bool]:

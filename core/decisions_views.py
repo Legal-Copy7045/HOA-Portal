@@ -144,9 +144,15 @@ def decisions_page(request):
             done = sum(1 for o in outcomes if o.ok)
             if done:
                 messages.success(request, f"Recorded {done} decision{'s' if done != 1 else ''}.")
-            if done or fresh_mfa.is_fresh(request):
+            # What was refused is kept: when the refusal asks for the check, the
+            # same press is sent again after it.
+            left = [o.decision for o in outcomes if not o.ok]
+            if left:
+                request.session[SESSION_BATCH] = [
+                    [d.kind, d.target_id, d.choice, d.note] for d in left
+                ]
+            else:
                 request.session.pop(SESSION_BATCH, None)
-            # else kept: a refusal that asks for the check sends these again after it.
             for o in outcomes:
                 if not o.ok:
                     messages.error(request, o.message)

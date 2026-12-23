@@ -4330,3 +4330,4 @@ CodeRabbit's whole-repository review found places where an email or letter could
 
 - The first real letter was refused with "could not use an address on this letter". The refusal now says whether it is the address the letter goes to or the association's return address, whether the postal database has no match for it, and PostGrid's own name for the error. The error's message is never kept or logged: it can hold the address.
 - Words that only mention a contact ("contact support") or an email address no longer read as a refused address.
+- That letter's return address read "C/O" and a street with no name. Letters and certificates now warns about it, and nothing is sent until it is corrected. "C/O" with a name goes to PostGrid as a name, not as the street.

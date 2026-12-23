@@ -9,4 +9,4 @@
   match: ["^unit:ledger/tests/test_investments\\.py::test_the_recorder_may_withdraw"]
 - feature: "A letter PostGrid refuses for its address says which address, with PostGrid's name for the error and never the address (D-POSTGRID-WHY)"
   since: "0.171.1"
-  match: ["^unit:comms/tests/test_print_mail\\.py::test_the_refused_address_is_named"]
+  match: ["^unit:comms/tests/test_print_mail\\.py::(test_the_refused_address_is_named|test_a_care_of_line)"]

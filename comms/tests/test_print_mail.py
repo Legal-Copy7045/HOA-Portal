@@ -562,7 +562,17 @@ def test_a_letter_postgrid_may_have_taken_is_said_and_no_other(w, monkeypatch, p
     assert left == [] and not ProviderMailing.objects.unscoped("t").exists()
 
 
-REFUSED_ADDRESS = {"type": "address_strictness_error", "message": "Address 9 Faraway Road failed"}
+REFUSED_ADDRESS = {"type": "address_error", "message": "Address 9 Faraway Road failed"}
+# As PostGrid answered the first real letter (the address is made up).
+CANT_SEND_FROM = {
+    "type": "address_strictness_error",
+    "message": "You cannot send from 'C/O 9 FARAWAY ROAD' because it failed to verify with "
+    "error(s): ['generic: Incorrect Value: PO Box/Bag identifier']. Your address strictness "
+    "setting only allows sending from addresses we are able to verify or correct.",
+}
+CANT_SEND_TO = CANT_SEND_FROM | {
+    "message": CANT_SEND_FROM["message"].replace("send from", "send to")
+}
 
 
 @pytest.mark.parametrize(
@@ -572,6 +582,9 @@ REFUSED_ADDRESS = {"type": "address_strictness_error", "message": "Address 9 Far
         ("to", "letters", REFUSED_ADDRESS, "this letter goes to: check it (the postal", "return"),
         ("from", "letters", REFUSED_ADDRESS, "the association's return address", "goes to"),
         ("both", "letters", REFUSED_ADDRESS, "did not say which", "no match"),
+        # Its own words say which side, whatever the contacts said.
+        ("", "letters", CANT_SEND_FROM, "return address: check it on Letters and", "goes to"),
+        ("", "letters", CANT_SEND_TO, "this letter goes to: check it", "return address"),
         # PostGrid would not take the contact itself.
         ("to", "to", REFUSED_ADDRESS, "the address this letter goes to", "no match"),
         ("from", "from", REFUSED_ADDRESS, "the association's return address", "no match"),
@@ -624,3 +637,30 @@ def test_the_refused_address_is_named_and_never_shown(
     assert ("name for the error: " + kind in words) is bool(kind)
     shown = words + "".join(str(vars(r)) for r in caplog.records if r.name == "comms.postgrid")
     assert "Faraway" not in shown and "Main St" not in shown
+
+
+def test_a_care_of_line_without_a_name_is_stopped_before_it_is_sent(w, client):
+    """PostGrid refuses "C/O 12 Main St"; with a name it is sent as a name, not a street."""
+    profile = CommunityProfile.get()
+    for line, problem in (
+        ("C/O 9 Office Park", True),
+        ("c/o: 9 Office Park", True),
+        ("C/O\n9 Office Park", True),
+        ("C/O Dana Example\n9 Office Park", False),
+        ("9 Office Park", False),
+    ):
+        profile.letterhead = f"Example Farms HOA\n{line}\nAnytown, PA 19380"
+        profile.save()
+        assert bool(print_mail.return_problem()) is problem, line
+        client.force_login(w["board"])
+        page = client.get(reverse("letters_settings")).content.decode()
+        assert ("return-address-problem" in page) is problem, line
+
+    named = postgrid.parse_address(
+        "Example Farms HOA",
+        ["C/O Dana Example", "9 Office Park", "Anytown, PA 19380"],
+        company=True,
+    )
+    body = postgrid._contact_body(named)
+    assert body["addressLine1"] == "9 Office Park" and "addressLine2" not in body
+    assert body["companyName"] == "Example Farms HOA" and body["firstName"] == "C/O Dana Example"

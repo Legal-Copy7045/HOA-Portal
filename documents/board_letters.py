@@ -817,12 +817,9 @@ def mail_by_service(
     live = cfg.live
     if live and category is None:
         raise LetterError("Choose the expense line for the service's invoice.")
+    if problem := print_mail.return_problem():
+        raise LetterError(str(problem))
     sender = print_mail.sender_address()
-    if sender is None:
-        raise LetterError(
-            "The association's return address does not read as a US address "
-            "(Letters and certificates)."
-        )
     st = state(letter)
     if st.status != SIGNED:
         raise LetterError("Only a signed letter is mailed.")

@@ -2408,6 +2408,7 @@ def _owner_annual_accounting(request) -> list:
 
 @login_required
 def letters_settings(request):
+    from comms import print_mail
     from community import services as community
     from community.models import CommunityProfile
     from ledger import letters
@@ -2469,6 +2470,8 @@ def letters_settings(request):
         "ledger/letters_settings.html",
         {
             "profile": CommunityProfile.get(),
+            # "C/O" and no name: every service refuses it (D-POSTGRID-WHY).
+            "return_problem": print_mail.return_problem() if print_mail.sender_address() else None,
             "legal_name_note": pdf.legal_name_note(),
             "reserve_snapshot": _adopted_reserves(request),
             "templates": [letters.template(k) for k in LetterKind.values],

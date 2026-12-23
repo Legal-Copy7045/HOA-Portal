@@ -337,6 +337,28 @@ def _address_problem(letter: dict) -> str:
     )
 
 
+def return_problem():
+    """What is wrong with the return address, as a ``Need``, or None."""
+    from core.needs import Need
+
+    sender = sender_address()
+    if sender is None:
+        words = (
+            "The association's return address could not be read: on Letters and "
+            'certificates, put the street and the "City, ST 12345" line in the letterhead '
+            "or the remit-to address."
+        )
+    elif postgrid.bare_care_of(sender):
+        words = (
+            'The association\'s return address starts with "C/O" and no name, so the mail '
+            'service refuses it: on Letters and certificates, write "C/O" and the person\'s '
+            'name on a line of its own above the street, or take "C/O" out.'
+        )
+    else:
+        return None
+    return Need(words, "letters", anchor="field-letterhead")
+
+
 def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Plan:
     """What sending ``mailing`` through the service would mail and cost.
     ``render`` makes each letter's PDF to count its pages (otherwise one page
@@ -345,18 +367,8 @@ def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Pla
     out = Plan(certified=certified, partial_ok=partial_ok(mailing))
     letters = papermail.letters(mailing)
     out.letters = len(letters)
-    if sender_address() is None:
-        from core.needs import Need
-
-        out.problems.append(
-            Need(
-                "The association's return address could not be read: on Letters and "
-                'certificates, put the street and the "City, ST 12345" line in the letterhead '
-                "or the remit-to address.",
-                "letters",
-                anchor="field-letterhead",
-            )
-        )
+    if problem := return_problem():
+        out.problems.append(problem)
     for letter in letters:
         if _recipient(letter) is None:
             out.skipped.append(

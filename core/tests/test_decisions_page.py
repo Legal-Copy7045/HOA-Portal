@@ -174,7 +174,7 @@ def test_a_batch_that_recorded_nothing_asks_for_the_check_it_names(client, w, mo
 
     def refused(chosen, *, request, **kwargs):
         fresh_resume.offer(words, request=request)
-        return [SimpleNamespace(ok=False, message=words)]
+        return [SimpleNamespace(ok=False, message=words, decision=d) for d in chosen]
 
     url = reverse("decisions")
     client.force_login(w["b2"])
