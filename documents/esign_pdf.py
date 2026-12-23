@@ -25,7 +25,7 @@ FOOTER_SIZE = 7
 # A board letter's own footer (D-ONE-SHEET): how to check it, with the code; its
 # page number is the letter's, and the fingerprint is in the file's keywords.
 LETTER_RE = re.compile(r"enter\s+code\s*(S-[0-9A-Z]{10})")
-PAGE_RE = re.compile(r"Page (\d{1,4}) of (\d{1,4})")
+PAGE_RE = re.compile(r"^\s*Page (\d{1,4}) of (\d{1,4})\s*(?:$|To check this letter)", re.M)
 KEYWORDS_RE = re.compile(r"esign (S-[0-9A-Z]{10}) ([0-9a-f]{64})")
 FOOTER_RE = re.compile(
     r"Signing (S-[0-9A-Z]{10})\W+page (\d{1,4}) of (\d{1,4})\W+fingerprint ([0-9a-f]{12})"

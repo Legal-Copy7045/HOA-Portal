@@ -1951,7 +1951,7 @@ FUNCTIONS += (
         "(name, consent, fingerprint), decline/replace/cancel/remind, certified PDF; everyone else "
         "404, no session to sign-in; signature pictures and board letters (D-ESIGN-ART, "
         "D-LETTERS: board only, everyone else 404)",
-        ("esign.yaml", "esign_letters_1221.yaml"),
+        ("esign.yaml", "esign_letters_1221.yaml", "one_sheet_1223.yaml"),
         # variants: esign switch on/off (every page 404 when off)
         ALL,
     ),
@@ -1961,7 +1961,7 @@ FUNCTIONS += (
         "Verify a signed document: every signed-in persona checks a copy (nothing stored); a "
         "completed signing's code shows its signers to everyone who may verify; a changed copy "
         "is not genuine",
-        ("esign.yaml",),
+        ("esign.yaml", "one_sheet_1223.yaml"),
         ALL,
     ),
     F(

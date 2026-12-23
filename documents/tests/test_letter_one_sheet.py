@@ -68,6 +68,37 @@ def test_a_copy_of_the_letter_is_still_checked_page_by_page(envelope):
     assert seen.footers == [(envelope.ref, 1, 1, envelope.original_sha256[:12])]
 
 
+def test_page_numbers_in_the_letters_own_words_are_not_its_page(client, board, board2):  # noqa: F811
+    words = "As shown on Page 7 of 9 of the plan."
+    letter = write(board, [board2], body=words)
+    bl.agree(letter, actor=board2, version_number=1)
+    env = bl.send_for_signing(letter, actor=board)
+    sign_all(client, env, [board2])
+    assert [f[1:3] for f in esign_pdf.inspect(signed_bytes(env)).footers] == [(1, 1)]
+
+
+def test_a_letter_of_two_pages_is_checked_page_by_page(client, board, board2):  # noqa: F811
+    letter = write(board, [board2], body="\n\n".join(["The board writes again. " * 20] * 9))
+    bl.agree(letter, actor=board2, version_number=1)
+    env = bl.send_for_signing(letter, actor=board)
+    sign_all(client, env, [board2])
+    assert [f[1:3] for f in esign_pdf.inspect(signed_bytes(env)).footers] == [(1, 2), (2, 2)]
+
+
+def test_a_letter_saved_again_is_not_said_to_be_another_document(envelope, board):  # noqa: F811
+    from pypdf import PdfWriter
+
+    writer = PdfWriter()
+    for page in PdfReader(io.BytesIO(signed_bytes(envelope))).pages:
+        writer.add_page(page)
+    out = io.BytesIO()
+    writer.write(out)
+    found = esign.verify_copy(out.getvalue(), actor=board)
+    assert found.outcome == "tampered"
+    assert any("printed or saved again" in x for x in found.differences)
+    assert not any("not the fingerprint" in x for x in found.differences)
+
+
 def test_a_signer_the_letter_does_not_name_keeps_the_certificate_page(
     client,
     board,  # noqa: F811
@@ -114,6 +145,21 @@ def test_a_letter_signed_in_the_earlier_layout_keeps_postgrids_address_page(
     assert _field(_sent(fake_postgrid)[0], "addressPlacement") == "insert_blank_page"
 
 
+def test_a_letter_that_cannot_be_prepared_was_never_with_postgrid(
+    board,  # noqa: F811
+    signed,  # noqa: F811
+    fake_postgrid,  # noqa: F811
+    monkeypatch,
+):
+    def broken(data):
+        raise ValueError("unreadable")
+
+    monkeypatch.setattr("core.pdf_pages.clear_address_zone", broken)
+    with pytest.raises(bl.LetterError, match="could not be prepared"):
+        bl.mail_by_service(signed, actor=board, mail_class=bl.CERTIFIED)
+    assert not fake_postgrid.calls and bl.state(signed).unanswered is None
+
+
 def test_a_letter_on_its_own_page_costs_no_address_page():
     regular = ProviderPiece.REGULAR
     with_page = print_mail.price(2, regular, receipt=False)
@@ -138,7 +184,10 @@ def test_the_signing_record_is_for_the_board_and_the_signers(client, envelope, b
     client.force_login(board)
     response = client.get(url)
     assert response["Content-Type"] == "application/pdf"
-    assert envelope.original_sha256[:12] in "".join("".join(_text(response.content)).split())
+    text = " ".join(" ".join(_text(response.content)).split())
+    assert envelope.original_sha256[:12] in text.replace(" ", "")
+    assert "Signing record" in text and "the signed PDF (not this record)" in text
+    assert "This file is" not in text  # the record itself is not sealed
     event = AuditEvent.objects.filter(action="esign.document_opened").order_by("pk").last()
     assert event.metadata["which"] == "record"
     for who in (make_member(lots=[LotFactory()]), make_member(roles=[Role.MANAGER])):

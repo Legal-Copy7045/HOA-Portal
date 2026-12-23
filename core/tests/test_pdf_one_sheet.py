@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import io
 
 import pytest
@@ -98,9 +99,10 @@ def test_a_long_name_and_address_stay_inside_the_zone():
 @pytest.mark.parametrize("signers", [1, 5])
 def test_whatever_the_length_no_page_holds_only_signatures_or_a_stray_line(signers):
     several = 0
-    for n in range(1, 24):
+    lasts = (LINE, LINE * 2 + LINE[:30], LINE * 3)
+    for n, last in ((n, last) for n in range(1, 24) for last in lasts):
         with pdf.layout(pdf.STAMPED):
-            data = pdf.render(_letter(n, signers=signers), title="t")
+            data = pdf.render(_letter(n, signers=signers, last=last), title="t")
         pages = PdfReader(io.BytesIO(data)).pages
         several += len(pages) > 1
         for number, page in enumerate(pages, start=1):
@@ -125,6 +127,43 @@ def test_a_letter_a_few_lines_over_is_set_a_little_closer():
             assert pdf.page_count(letter) == 1
         assert pdf.tidy_step(_letter(fits)) is None  # one that fits is left alone
         assert pdf.page_count(letter) == 2  # and nothing stays closer afterward
+
+
+def test_the_space_after_a_paragraph_never_starts_a_page_for_the_signatures():
+    """The last line ends just above the foot of the page (SIR-503)."""
+    for extra in range(120):
+        with pdf.layout(pdf.STAMPED):
+            letter = _letter(9)
+        at = next(i for i, (s, _p) in enumerate(letter) if s == "para")
+        for filler in ([("rule", "")] * (extra // 10), [("itemgap", "")] * (extra % 10)):
+            letter[at:at] = filler
+        with pdf.layout(pdf.STAMPED):
+            pages = pdf._layout(pdf._lines(letter, 504), 54)
+        for page in pages:
+            assert any(s == "para" for s, _p, _y in page), extra
+
+
+def test_a_wide_logo_and_a_long_name_are_not_cut(monkeypatch):
+    size = 250
+    logo = pdf.LogoBlock(size * 4, size, b"\x00" * (size * 4 * size * 3))
+    real = pdf.letterhead
+
+    def with_logo(*args, **kwargs):
+        ((style, head),) = real(*args, **kwargs)
+        return [(style, dataclasses.replace(head, logo=logo))]
+
+    monkeypatch.setattr(pdf, "letterhead", with_logo)
+    with pdf.layout(pdf.STAMPED):
+        head = _letter(1)[0][1]
+    names, size = pdf._right_name(head)
+    assert " ".join(names) == "Hillcrest Farms Homeowners Association" and size >= 8
+
+
+def test_a_return_address_the_portal_cannot_read_is_printed_as_written(monkeypatch):
+    monkeypatch.setattr("comms.print_mail.sender_address", lambda: None)
+    with pdf.layout(pdf.STAMPED):
+        text = PdfReader(io.BytesIO(pdf.render(_letter(1), title="t"))).pages[0].extract_text()
+    assert "100 Example Road" in text
 
 
 COLS = [(12, "<"), (pdf.FLEX, "<"), (pdf.MONEY_W, ">")]

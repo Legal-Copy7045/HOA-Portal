@@ -812,9 +812,9 @@ PLAIN_ADDRESS_W = 3.6 * 72
 # covers what is under it (postgrid.readme.io, "Design Guidelines", US letter
 # 8.5 x 11, read 2026-12-23). So the letterhead and the date sit right of the
 # zone and the letter starts below it. The portal's own copy prints both
-# addresses in the zone, the recipient where Paper mail's window shows it, so
-# the same page can be printed and mailed by hand; ``comms.postgrid`` blanks
-# the zone on the copy it sends.
+# addresses in the zone, the recipient as near Paper mail's window as the zone
+# allows (``window_in_zone``), so the same page can be printed and mailed by hand;
+# ``comms.postgrid`` blanks the zone on the copy it sends.
 WINDOW, PLAIN, STAMPED = "window", "plain", "stamped"
 ZONE_RIGHT = 3.75 * 72 + 4  # nothing of ours but the addresses left of this...
 ZONE_BOTTOM = 2.85 * 72  # ...and above this (points from the top)
@@ -823,7 +823,8 @@ HEAD_LEFT = 3.95 * 72  # the letterhead's column
 _HEAD_LEAD = 16
 _RETURN_LEFT, _RETURN_TOP = 50.4, 22.0  # where PostGrid prints the return address
 _STAMP_SIZE, _STAMP_LEAD = 9, 12.75
-STAMPED_NAME_PT, STAMPED_LOGO_PT = 13, 40
+_STAMP_LEFT_MAX, _STAMP_TOP_MIN, _STAMP_TOP_MAX = 1.25 * 72, 1.7 * 72, 2.3 * 72  # the recipient
+STAMPED_NAME_PT, STAMPED_LOGO_PT, STAMPED_LOGO_W = 13, 40, 110
 LATER_HEAD_H = 22  # the room a later page's small heading takes
 
 
@@ -942,27 +943,28 @@ def _right_text(text: str, right: float, y: float, size: float) -> list[str]:
     return [*ops, "ET"]
 
 
-def _right_name(block: Letterhead) -> list[str]:
-    """The association's name beside the logo at the right: one line, or two
-    of about the same length."""
+def _right_name(block: Letterhead) -> tuple[list[str], float]:
+    """The association's name beside the logo at the right, and its size: one
+    line, or two of about the same length; smaller (down to 8 points) before
+    any of it is cut."""
     logo_w = block.logo_size()[0]
     room = PAGE_W - HOUSE_MARGIN - HEAD_LEFT - (logo_w + _LOGO_GAP if logo_w else 0)
-    name, size = safe_text(block.name), block.name_pt
+    name, size = safe_text(block.name).replace("**", ""), block.name_pt
     if not name:
-        return []
+        return [], size
     words = name.split(" ")
     if len(words) < 3 and text_width(name, size, True) <= room:
-        return [name]
+        return [name], size
     pairs = [(" ".join(words[:i]), " ".join(words[i:])) for i in range(1, len(words))]
-    if not pairs:
-        return [fit_text(name, size, room, True)]
-    best = min(pairs, key=lambda two: max(text_width(x, size, True) for x in two))
-    return [fit_text(x, size, room, True) for x in best]
+    best = min(pairs or [(name,)], key=lambda two: max(text_width(x, size, True) for x in two))
+    while size > 8 and max(text_width(x, size, True) for x in best) > room:
+        size -= 0.5
+    return [fit_text(x, size, room, True) for x in best], size
 
 
 def _right_head_height(block: Letterhead) -> float:
     """From the top of a right-hand letterhead to the foot of its last line."""
-    h = max(block.height_pt, len(_right_name(block)) * _HEAD_LEAD)
+    h = max(block.height_pt, len(_right_name(block)[0]) * _HEAD_LEAD)
     if block.contacts:
         h += 4 + len(block.contacts) * _RETURN_LEAD
     if block.lines:
@@ -977,12 +979,12 @@ def _right_letterhead_ops(block: Letterhead, image: str) -> list[str]:
     if block.logo is not None:
         bare = dataclasses.replace(block, name="", place=None, right=False)
         ops += _letterhead_ops(bare, right - lw, top - block.height_pt, lw, image)
-    names = _right_name(block)
+    names, name_pt = _right_name(block)
     head_h = max(block.height_pt, len(names) * _HEAD_LEAD)
     tx = right - (lw + _LOGO_GAP if lw else 0)
     y = top - head_h / 2 + len(names) * _HEAD_LEAD / 2 - _HEAD_LEAD * 0.75
     for name in names:
-        ops += _right_text(f"**{name.replace('**', '')}**", tx, y, block.name_pt)
+        ops += _right_text(f"**{name}**", tx, y, name_pt)
         y -= _HEAD_LEAD
     y = top - head_h
     if block.contacts:
@@ -1095,7 +1097,7 @@ def _stamped_address(lines: tuple, body_top: float) -> AddressBlock:
     mail's window when that is inside the zone, in smaller type or on more
     lines rather than cut. The letter goes on at ``body_top``."""
     window = _envelope_window()
-    left = min(max(float(window["left"]), _RETURN_LEFT), 1.25 * 72)
+    left = min(max(float(window["left"]), _RETURN_LEFT), _STAMP_LEFT_MAX)
     width = ZONE_RIGHT - 4 - left
     size = float(ADDRESS_SIZE)
     while size > SMALL_MIN + 1 and any(text_width(x, size) > width for x in lines):
@@ -1103,7 +1105,7 @@ def _stamped_address(lines: tuple, body_top: float) -> AddressBlock:
     wrapped = [w for x in lines for w in wrap_text(x, size, width)]
     if len(wrapped) > 6:
         wrapped = list(lines)
-    top = min(max(float(window["top"]), 1.7 * 72), 2.3 * 72)
+    top = min(max(float(window["top"]), _STAMP_TOP_MIN), _STAMP_TOP_MAX)
     top = min(top, ZONE_BOTTOM - len(wrapped) * ADDRESS_LEAD)
     zone_h = max(body_top - top - 4, 0)
     return AddressBlock(tuple(wrapped), left, top, width, zone_h=zone_h, size=size)
@@ -1118,11 +1120,18 @@ def _stamped_top(block: Letterhead, *, above, recipient, side) -> list:
     if sender is not None:
         street = [x for x in (sender.line1, sender.line2) if x]
         returns = (sender.name, *street, f"{sender.city}, {sender.state} {sender.zip}")
-    contacts = tuple(x for x in block.footer if x != block.name and _CONTACT_LINE.search(x))
+    rest = tuple(x for x in block.footer if x != block.name)
+    contacts = tuple(x for x in rest if _CONTACT_LINE.search(x))
+    if not returns:  # one the portal can't read as a US address: as it is written
+        returns = (block.name, *(x for x in rest if x not in contacts))
+    logo_h = STAMPED_LOGO_PT
+    if block.logo is not None:  # a wide logo leaves room for the name
+        wide = dataclasses.replace(block, height_pt=logo_h).logo_size()[0]
+        logo_h = max(logo_h * min(1, STAMPED_LOGO_W / wide), 8)
     head = Letterhead(
         block.name,
         block.logo,
-        STAMPED_LOGO_PT,
+        logo_h,
         STAMPED_NAME_PT,
         ("",),  # page numbers only: the return address is at the top already
         (PAGE_W - HOUSE_MARGIN, PAGE_H - TOP_EDGE + 2),
@@ -1137,6 +1146,14 @@ def _stamped_top(block: Letterhead, *, above, recipient, side) -> list:
     lines = override if override is not None else recipient
     clean = tuple(" ".join(str(x).split()) for x in lines if str(x or "").strip())[:6]
     return [("letterhead", head), ("address", _stamped_address(clean, top)), *above]
+
+
+def window_in_zone() -> bool:
+    """Whether Paper mail's envelope window shows the recipient where the
+    STAMPED layout prints it (a letter printed and mailed by hand)."""
+    window = _envelope_window()
+    left, top = float(window["left"]), float(window["top"])
+    return _RETURN_LEFT <= left <= _STAMP_LEFT_MAX and _STAMP_TOP_MIN <= top <= _STAMP_TOP_MAX
 
 
 def address_zone_cover() -> bytes:
@@ -1974,6 +1991,8 @@ def _layout(items: list, margin: float) -> list[list[tuple[str, object, float]]]
             # plain copy's recipient just flows.
             y = min(y, PAGE_H - payload.top)
         h = heights[i]
+        if tables and style in ("space", "gap") and y - h < floor:
+            continue  # never a page begun by the space after a paragraph
         if tables and style in ("subheading", "pagebreak", "box_start"):
             head = None
             if style == "subheading" and y - _table_start(items, heights, i) < floor and pages[-1]:

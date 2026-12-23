@@ -14,7 +14,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
 from audit.services import record_event
-from core import approval_rules, policy
+from core import approval_rules, pdf, policy
 from documents import board_letters as bl
 from documents import esign, letter_sheet
 from documents.models import SigningOrder
@@ -182,6 +182,7 @@ def board_letter(request, pk):
             "signers": signers,
             "pages": bl.pages(letter, st, signers),
             "certificate_page": envelope is not None and esign.has_certificate_page(st.signed),
+            "window_fits": pdf.window_in_zone(),
             "own_page": envelope is not None and letter_sheet.laid_out(envelope),
             "warnings": warnings,
             "can_write": policy.can(request.user, "letters.write"),

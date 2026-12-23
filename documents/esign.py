@@ -1321,20 +1321,25 @@ def _carried(spot, pages_before: int, pages: int):
 # --- Completion ---------------------------------------------------------------------------
 
 
-def _certificate(envelope: SignatureEnvelope, st: EnvelopeState, seal_sha: str) -> list:
-    from core.pdf import letterhead, plain
+def _certificate(
+    envelope: SignatureEnvelope, st: EnvelopeState, seal_sha: str, *, record: bool = False
+) -> list:
+    """The certificate of completion's pages; ``record``: the signing record
+    made later, which stands beside the signed PDF (``record_pdf``)."""
+    from core.pdf import letterhead, long_date, plain
 
     v = envelope.version
     p = [
         # House style (0.58.0); every page already carries the signing footer.
         *letterhead(footer=False),
-        ("title", "Certificate of completion"),
+        ("title", "Signing record" if record else "Certificate of completion"),
         ("normal", f"**Signing {envelope.ref}** · {settings.SITE_NAME}"),
         # D-VERIFY-PUBLIC: anyone holding the file checks it without signing in.
         (
             "small",
             f"Check this document at {settings.PORTAL_BASE_URL}/verify/ with the code "
-            f"{envelope.ref}, or by uploading this file.",
+            f"{envelope.ref}, or by uploading "
+            + ("the signed PDF (not this record)." if record else "this file."),
         ),
         ("gap", ""),
         ("normal", "Document: " + plain(envelope.title)),
@@ -1355,7 +1360,12 @@ def _certificate(envelope: SignatureEnvelope, st: EnvelopeState, seal_sha: str) 
     for n, s in enumerate((x for x in st.slots if x.status == SIGNED), start=1):
         e = s.signature
         p.append(
-            ("normal", f"{n}. **{plain(s.slot.person.display_name)}** · {plain(e.office_label)}")
+            (
+                "normal",
+                # Later, the name signed under, whatever the person is called now.
+                f"{n}. **{plain(e.typed_name if record else s.slot.person.display_name)}** · "
+                f"{plain(e.office_label)}",
+            )
         )
         picture = _picture(e)
         if picture is not None:
@@ -1393,6 +1403,19 @@ def _certificate(envelope: SignatureEnvelope, st: EnvelopeState, seal_sha: str) 
         ("subheading", "Consent to sign electronically"),
         *_consent_lines(st),
         ("gap", ""),
+    ]
+    if record:
+        return [
+            *p,
+            (
+                "small",
+                ("The signed PDF is sealed" if seal_sha else "The signed PDF is not sealed")
+                + f"; this record is not. Made from the portal's records on "
+                f"{long_date(timezone.localdate())}; names other than the signers' are as of "
+                "that day.",
+            ),
+        ]
+    p += [
         (
             "small",
             (
@@ -1519,7 +1542,9 @@ def record_pdf(signed: SignedDocument) -> bytes:
 
     envelope = signed.envelope
     with system_access("esign: the signing record"):
-        blocks = _certificate(envelope, state(envelope), signed.seal_certificate_sha256)
+        blocks = _certificate(
+            envelope, state(envelope), signed.seal_certificate_sha256, record=True
+        )
     return pdf.render(blocks, title=f"Signing record {envelope.ref}")
 
 
@@ -1962,8 +1987,13 @@ def _compare(data: bytes, seen) -> Verification:
             return out
         if not matches:
             out.differences.append(
-                "Its footers name this signing but not the fingerprint of the document that was "
-                "signed."
+                # A letter's footer has no fingerprint; its file does, until it is
+                # printed or saved again.
+                "It lost the file details that name the document that was signed, as a copy "
+                "does when it is printed or saved again."
+                if fingerprints == {""}
+                else "Its footers name this signing but not the fingerprint of the document "
+                "that was signed."
             )
         stored = _read(signed.version)
         if data.startswith(stored) and len(data) > len(stored):

@@ -49,6 +49,7 @@
       <div class="form-actions"><button type="submit" name="action" value="mail_service" data-testid="mail-service">Send through PostGrid</button></div></form>
     {% else %}<p class="small muted" data-testid="service-not-ready">Not available now: {{ service_why }}.</p>{% endif %}
     <h3>Printed and mailed by hand</h3>
+    {% if own_page and not window_fits %}<p class="small muted" data-testid="letter-window">Paper mail's envelope window is set lower or farther right than this letter's address, so check that it shows in your envelope, or use a label.</p>{% endif %}
     <form method="post" action="{% url 'board_letter_action' letter.pk %}">{% csrf_token %}
       <div class="grid grid-2"><div class="field"><label for="id_mailed_on">Mailed on</label><input type="date" id="id_mailed_on" name="mailed_on" value="{% now 'Y-m-d' %}"></div>
         <div class="field"><label for="id_hand_class">How</label><select id="id_hand_class" name="mail_class">{% for value, label in mail_classes %}<option value="{{ value }}"{% if st.version.certified_note and value == "certified" %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div></div>

@@ -101,6 +101,7 @@ FAILURE_WORDS = {
     "address": "PostGrid could not use an address on this letter: check the mailing address",
     "rejected": "PostGrid refused the letter (see PostGrid's dashboard for the reason)",
     "too_large": "the letter is too large to send",
+    "unreadable": "the letter could not be prepared for PostGrid; print it and mail it by hand",
     "rate_limited": "PostGrid asked the portal to slow down; try again in a minute",
     "server": "PostGrid's service answered with an error; try again shortly",
     "network": "PostGrid could not be reached (network or timeout); try again shortly",
@@ -460,7 +461,13 @@ def create_letter(
     if not address_page:
         from core import pdf_pages
 
-        pdf_bytes = pdf_pages.clear_address_zone(pdf_bytes)
+        try:
+            pdf_bytes = pdf_pages.clear_address_zone(pdf_bytes)
+        except Exception as exc:
+            logger.warning("postgrid: the address zone could not be cleared", exc_info=True)
+            refused = PostGridError("unreadable")
+            refused.maybe_taken = False  # nothing was asked of PostGrid
+            raise refused from exc
     if len(pdf_bytes) > MAX_PDF:
         raise PostGridError("too_large")
     from comms import mailhold
