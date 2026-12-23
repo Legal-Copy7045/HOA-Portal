@@ -151,9 +151,10 @@ du -sh "$DEST" | awk '{print "    size: "$1}'
 # read inside the worker, D-KEYS) or, as before, with BACKUP_S3_ in .env.
 if "${COMPOSE[@]}" exec -T worker python manage.py offsite_configured >/dev/null 2>&1; then
   echo "==> Copying off-site"
+  # KEEP goes first: a safety backup is never there without its mark.
   # APP_VERSION is a label only (which code made the backup), not covered
   # by the keyed checksum; the restore drill shows it sanitised.
-  for f in db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256 APP_VERSION MANIFEST.json; do
+  for f in KEEP db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256 APP_VERSION MANIFEST.json; do
     [ -f "$DEST/$f" ] || continue
     "${COMPOSE[@]}" exec -T worker python manage.py push_backup --name "$STAMP-$f" < "$DEST/$f"
   done

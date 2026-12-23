@@ -717,6 +717,7 @@
   "_register_words": {uses: 2, reason: "every street address and name on the register, read only to remove them from a question before it goes to the AI (never sent or shown)"}
 "community/batch_vendor_reviews.py":
   "_review": {uses: 1, reason: "batch decision: vendor review"}
+  "_version": {uses: 1, reason: "what the stored review and its papers are right now, compared with what the page showed"}
 "community/checklist.py":
   "_autopay_offer": {uses: 1, reason: "the signed-in owner's own homes (roles.owned_lot_ids, payable_lot_ids) read to offer or show automatic payments; no other home"}
   "_has_asked": {uses: 1, reason: "own checklist: has asked"}
@@ -855,7 +856,7 @@
   "schedule": {uses: 1, reason: "reservations: busy times"}
 "community/retention.py":
   "candidates": {uses: 1, reason: "retention: find former owners"}
-  "run": {uses: 1, reason: "retention: clear contact details"}
+  "run": {uses: 2, reason: "the retention run, daily or by a board member's Run now (retention.manage checked): locks the former owners due, then clears their contact details"}
 "community/scantext.py":
   "_file_searchable_copy": {uses: 1, reason: "the worker locks the listed governing document to file its searchable copy (no actor)"}
 "community/services.py":
@@ -2038,6 +2039,7 @@
   "_owner_lot": {uses: 1, reason: "yearly summary: the home fetched only after the roles show the reader's own current or former time with it"}
 "operations/batch_approvals.py":
   "_get": {uses: 1, reason: "batch decision: the target record by id, before its own service checks the actor"}
+  "_project_version": {uses: 1, reason: "the budget and resolution stored now, compared with what the page showed; only a mark of them leaves"}
 "operations/onboarding_views.py":
   "_render_review": {uses: 1, reason: "vendor conflict people"}
   "action": {uses: 1, reason: "vendor conflict link"}

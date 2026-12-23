@@ -4,7 +4,7 @@ a deletion; that is counted and left, never worked around."""
 
 from django.core.management.base import BaseCommand
 
-from core import backup_schedule, offsite
+from core import backup_points, backup_schedule, offsite
 
 
 class Command(BaseCommand):
@@ -15,11 +15,13 @@ class Command(BaseCommand):
             self.stdout.write("No off-site copy set up: nothing to remove.")
             return
         try:
-            stamps = offsite.stamps()
+            stamps, kept = offsite.stamps_and_kept()
         except offsite.OffsiteError as exc:
             self.stdout.write(f"Off-site list not read: {exc}")
             raise SystemExit(1) from exc
-        remove = backup_schedule.plan_for("offsite", stamps)
+        # Safety backups sent before the mark went with them (0.174) carry it on the server only.
+        kept |= {p.stamp for p in backup_points.inventory()["local"] if p.kept}
+        remove = backup_schedule.plan_for("offsite", stamps, kept)
         removed = refused = 0
         for stamp in remove:
             done, locked = offsite.remove_backup(stamp)

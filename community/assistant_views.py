@@ -8,6 +8,7 @@ accepted only for a question asked in this session.
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 
 from django.contrib.auth.decorators import login_required
@@ -75,9 +76,10 @@ def _remember(request, question, answer) -> int | None:
         return None
     if answer.outcome in ("about_me", "playful"):
         return None  # release 0.132.0 review BUG-005: nothing for the board in it
-    history = [h for h in request.session.get(HISTORY_KEY, []) if isinstance(h, dict)]
+    access = _access(request)
+    history = _kept_history(request, access)
     n = max([h.get("n", 0) for h in history] + [0]) + 1
-    history.append({"n": n, "q": question[:500], "a": _answer_text(answer)})
+    history.append({"n": n, "q": question[:500], "a": _answer_text(answer), "s": access})
     request.session[HISTORY_KEY] = history[-HISTORY_KEEP:]
     return n
 
@@ -203,6 +205,40 @@ CARRY_MAX = 60_000  # characters in all
 CARRY_FEATURES = ("vendor_reviews", "owner_budget")
 
 
+def _stable(value):
+    """``value`` with every set in order: a set of words prints in another order after
+    each restart of the portal."""
+    if isinstance(value, (set, frozenset)):
+        return sorted((_stable(v) for v in value), key=repr)
+    if dataclasses.is_dataclass(value):
+        return [(f.name, _stable(getattr(value, f.name))) for f in dataclasses.fields(value)]
+    if isinstance(value, dict):
+        return sorted(((repr(k), _stable(v)) for k, v in value.items()), key=repr)
+    if isinstance(value, (list, tuple)):
+        return [_stable(v) for v in value]
+    return value
+
+
+def _access(request) -> str:
+    """What the person may see right now, whichever helper answers: an exchange kept for
+    Send to the board is shown and sent only while this is unchanged."""
+    import hashlib
+
+    from core import features, navigation
+
+    parts = (
+        _stable(policy.roles_for(request.user)),
+        tuple(features.enabled(key, request) for key in CARRY_FEATURES),
+        _stable(navigation.mode_flips(request)),
+    )
+    return hashlib.sha256(repr(parts).encode()).hexdigest()
+
+
+def _kept_history(request, access: str) -> list[dict]:
+    rows = [h for h in request.session.get(HISTORY_KEY, []) if isinstance(h, dict)]
+    return [h for h in rows if h.get("s") == access]
+
+
 def _scope(request) -> str:
     """What the person may see right now (their roles: homes, accounts, offices, committees,
     a preview). A carried answer about their account is only replayed while this is unchanged
@@ -216,16 +252,9 @@ def _scope(request) -> str:
     import hashlib
 
     from community import helpers
-    from core import features, navigation
 
     v = helpers.visit(request)
-    parts = (
-        policy.roles_for(request.user),
-        tuple(features.enabled(key, request) for key in CARRY_FEATURES),
-        navigation.mode_flips(request),
-        v.key,
-        v.art,
-    )
+    parts = (_access(request), v.key, v.art)
     return hashlib.sha256(repr(parts).encode()).hexdigest()
 
 
@@ -355,7 +384,7 @@ def assistant_send(request, pk: int):
         # conversation was kept; it is dropped, never shown or sent.
         request.session.pop(HISTORY_KEY, None)
         raise Http404
-    history = [h for h in request.session.get(HISTORY_KEY, []) if isinstance(h, dict)]
+    history = _kept_history(request, _access(request))
     upto = [h for h in history if h.get("n", 0) <= n]
     if not upto or upto[-1].get("n") != n or not assistant.can_send_to_board(request.user):
         raise Http404

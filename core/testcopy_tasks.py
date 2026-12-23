@@ -50,6 +50,14 @@ class TestCopyRefused(Exception):
     """Shown to the person as is."""
 
 
+def _worker_published(field: str) -> bool:
+    """The worker published the public half of this server's own key: the
+    private seed is on the worker only, so the web server asks this instead."""
+    from core.models import TestCopyState
+
+    return bool(TestCopyState.objects.filter(pk=1).values_list(field, flat=True).first())
+
+
 def send_ready() -> str:
     """Why production cannot send a copy now, or ""."""
     from core import testcopy
@@ -60,7 +68,7 @@ def send_ready() -> str:
         return "No backup bucket is set up (the copy travels through it)."
     if not testcopy.configured_box_key():
         return "Paste the test box's public key on Keys and connections first."
-    if not settings.MASKCOPY_SIGNING_SEED:
+    if not _worker_published("production_public_key"):
         return "The server's copy-signing key is missing (made when the portal starts)."
     return ""
 
@@ -72,8 +80,8 @@ def refresh_ready() -> str:
         return "Only the test box (ENVIRONMENT=test) loads a production copy."
     if not _bucket():
         return "No backup bucket is set up (the copy travels through it)."
-    if not settings.TEST_COPY_SEED:
-        return "This test box's key is missing (made when the portal starts)."
+    if not _worker_published("box_public_key"):
+        return "This test box's key is not here yet: it appears within 15 minutes of a start."
     if not testcopy.configured_production_key():
         return "Set production's copy-signing key first (on Keys and connections)."
     if not (settings.TEST_EMAIL_INBOX or "").strip():
@@ -160,4 +168,6 @@ def finish_load(*, stamp: str, release: str = "", storage=None) -> dict:
         record_event(
             "testcopy.operator_link", channel=Channel.CLI, metadata={"person_id": person.pk}
         )
+    # The copy came with production's row: this box's own key shows at once.
+    testcopy.publish_keys_and_heartbeat()
     return {"files": files, "person_id": person.pk}

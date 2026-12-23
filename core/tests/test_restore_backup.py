@@ -350,7 +350,11 @@ def test_a_mail_failure_does_not_fail_the_task_or_its_audit(admin):
     with mock.patch("core.task_mail.send_mail", side_effect=OSError("smtp down")):
         assert host_tasks.record_finished() == 1
     task.refresh_from_db()
-    assert task.audited_at is not None and task.notified_at is not None
+    # Written in the audit log once; the email nobody got is tried again next time.
+    assert task.audited_at is not None and task.notified_at is None
+    host_tasks.record_finished()
+    task.refresh_from_db()
+    assert task.notified_at is not None
     assert AuditEvent.objects.filter(action="system.task_finished").count() == 1
     with mock.patch("core.task_mail.task_finished", side_effect=RuntimeError("boom")):
         _finished(admin)

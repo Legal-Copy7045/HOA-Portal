@@ -116,6 +116,9 @@ def seed(c) -> None:
     )
     ops.approve_contract(old, note="Approved (demo)", actor=pres)
     old.refresh_from_db()
+    if len(ops.contract_approvers(old)) < ops.contract_approvals_required(old):
+        ops.approve_contract(old, note="Approved (demo)", actor=treas)
+        old.refresh_from_db()
     ops.end_contract(old, ends_on=datetime.date(c.t.year - 1, 12, 31), actor=manager)
 
     # Invoices.
@@ -152,6 +155,8 @@ def seed(c) -> None:
     ops.INVOICE.apply(inv, "void", actor=manager, note="Entered twice (demo).")
     inv = invoice(pond, "PP-104", 30000, "5100")
     inv = ops.approve(inv, note="Approved (demo)", actor=pres)
+    if ops.approvals_required(inv) > 1:
+        inv = ops.approve(inv, note="Approved (demo)", actor=treas)
     ops.record_payment(
         inv, paid_on=c.t, method="check", amount_cents=10000, reference="1002", actor=manager
     )

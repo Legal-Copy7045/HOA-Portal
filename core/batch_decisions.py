@@ -63,6 +63,9 @@ class Kind:
     sensitive: bool = False
     # An objection must give its reason (False: the step takes no reason).
     needs_reason: bool = True
+    # ``version(target_id)`` names what the page shows now (a review's newest text): the
+    # handler takes it back as ``seen`` and refuses when it has changed since.
+    version: Callable[[int], str] | None = None
 
 
 KINDS: dict[str, Kind] = {}
@@ -82,6 +85,7 @@ class Decision:
     target_id: int
     choice: str  # approve | object
     note: str = ""
+    seen: str = ""  # the version on the page when it was chosen (Kind.version)
 
 
 @dataclass
@@ -105,6 +109,7 @@ def register(
     batch: bool = True,
     sensitive: bool = False,
     needs_reason: bool = True,
+    version: Callable[[int], str] | None = None,
 ) -> None:
     """``handler`` None: a kind decided only on its own page (``batch``
     False), listed on the page but never recorded by ``record_all``."""
@@ -118,6 +123,7 @@ def register(
         batch=batch and handler is not None,
         sensitive=sensitive,
         needs_reason=needs_reason,
+        version=version,
     )
 
 
@@ -157,6 +163,7 @@ def waiting(user, *, exclude=("board_consent",), items=None) -> list[dict]:
                 "batch": spec.batch,
                 "sensitive": spec.sensitive,
                 "needs_reason": spec.needs_reason,
+                "seen": spec.version(int(target)) if spec.version else "",
                 "action_label": item.action_label,
                 "action_url": item.action_url,
                 # WD-BOARD-008: the due date in each row.
@@ -245,7 +252,8 @@ def record_all(
             continue
         try:
             with transaction.atomic():
-                HANDLERS[d.kind](d.target_id, d.choice, d.note, actor, request)
+                seen = {"seen": d.seen} if d.seen and KINDS[d.kind].version else {}
+                HANDLERS[d.kind](d.target_id, d.choice, d.note, actor, request, **seen)
         except (ValueError, PermissionDenied, PermissionError) as exc:
             out.append(Outcome(d, False, str(exc) or "Not allowed."))
         else:

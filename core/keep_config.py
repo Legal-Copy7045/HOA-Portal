@@ -80,10 +80,8 @@ CONFIG_MODELS: tuple[tuple[str, str], ...] = (
     ("core.DelayedActionEvent", "security_and_setup_mode"),
     ("core.SecurityLevelChange", "security_and_setup_mode"),
     ("core.ApprovalRuleChange", "security_and_setup_mode"),
-    ("core.ApprovalRuleUse", "security_and_setup_mode"),
     ("core.BoardPermissionMatrix", "security_and_setup_mode"),
     ("core.SetupModeEvent", "security_and_setup_mode"),
-    ("core.SoloApproval", "security_and_setup_mode"),
     ("core.SoleBoardAcknowledgement", "security_and_setup_mode"),
     ("core.FeatureSetting", "features"),
     ("core.BackupSchedule", "server_settings"),
@@ -138,6 +136,9 @@ CONFIG_MODELS: tuple[tuple[str, str], ...] = (
     ("ledger.ReportingBasisDecision", "books_structure"),
     ("ledger.HistoricCategoryMap", "books_structure"),
     ("ledger.InsightAccountFlag", "books_structure"),
+    # Last: each is about a row of any table above, and is kept only with it.
+    ("core.ApprovalRuleUse", "security_and_setup_mode"),
+    ("core.SoloApproval", "security_and_setup_mode"),
 )
 # Fields of kept rows that belong to the old data's history: opening
 # balances and the books' start date (the opening balance date) go with the
@@ -520,7 +521,9 @@ def _rows(model, kept_users: set[int], exported: dict[str, set], keep: dict) -> 
         return rows
     elif label == "core.DelayedActionEvent":
         qs = qs.filter(action_id__in=exported["core.DelayedAction"])
-    elif label == "core.SoloApproval":
+    elif label in ("core.SoloApproval", "core.ApprovalRuleUse"):
+        # One about something that is not kept would count for a new record that
+        # happens to get the same number.
         rows = []
         for row in qs:
             ids = exported.get(_label_from_lower(row.target_type), set())

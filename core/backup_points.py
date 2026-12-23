@@ -185,7 +185,7 @@ def save_offsite(rows: list[dict] | None, error: str = "") -> None:
     data = status.backup_points if isinstance(status.backup_points, dict) else {}
     if rows is not None:
         data["offsite"] = [
-            {"stamp": p.stamp, "size_kb": p.size_kb, "version": p.version}
+            {"stamp": p.stamp, "size_kb": p.size_kb, "version": p.version, "kept": p.kept}
             for p in _points(rows, "offsite")
         ]
         data["offsite_at"] = timezone.now().isoformat()

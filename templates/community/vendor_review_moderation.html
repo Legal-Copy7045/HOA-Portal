@@ -26,8 +26,8 @@
             <button type="submit" class="secondary small">Decline photo</button></form></div>{% endif %}</li>{% endfor %}</ul>{% endif %}
       {% if c.own %}<div class="alert info" role="note">{% icon "info" %}<span>{{ c.own_note }}</span></div>
       {% elif can_moderate and c.text_waiting %}<div class="action-group">
-        <form method="post" action="{% url 'vendor_review_decide' c.review.pk 'approve' %}" class="inline">{% csrf_token %}<button type="submit">Approve</button></form>
-        <form method="post" action="{% url 'vendor_review_decide' c.review.pk 'decline' %}" class="decide-row">{% csrf_token %}
+        <form method="post" action="{% url 'vendor_review_decide' c.review.pk 'approve' %}" class="inline">{% csrf_token %}<input type="hidden" name="version" value="{{ c.rev.pk }}"><button type="submit">Approve</button></form>
+        <form method="post" action="{% url 'vendor_review_decide' c.review.pk 'decline' %}" class="decide-row">{% csrf_token %}<input type="hidden" name="version" value="{{ c.rev.pk }}">
           <div class="field"><label for="dr-{{ c.review.pk }}">Reason for declining (the writer sees it)</label>
           <input type="text" name="reason" id="dr-{{ c.review.pk }}" maxlength="{{ reason_max }}" required></div>
           <button type="submit" class="secondary">Decline</button></form></div>

@@ -535,13 +535,17 @@ def eligible_for_1099(vendor) -> bool | None:
     return eligible_for_1099_types(profile.entity_type, profile.vendor_type)
 
 
-def conflicted_person_ids(vendor_id: int) -> set[int]:
+def conflicted_person_ids(vendor_id: int, *, not_recorded_by=None) -> set[int]:
+    """Who is named in the vendor's conflict disclosure. ``not_recorded_by``: leave out
+    the links that user recorded."""
     latest: dict[int, bool] = {}
-    for person_id, removed in (
+    for person_id, removed, recorded_by in (
         VendorConflict.objects.unscoped("conflicted person ids: vendor conflicts")
         .filter(vendor_id=vendor_id)
-        .values_list("person_id", "removed")
+        .values_list("person_id", "removed", "recorded_by_id")
     ):
+        if not_recorded_by is not None and recorded_by == not_recorded_by.pk and not removed:
+            continue
         latest[person_id] = removed
     return {p for p, removed in latest.items() if not removed}
 
@@ -1724,16 +1728,18 @@ def added_by(rnd: OnboardingRound, user) -> bool:
     return bool(profile and profile.approved_at is None and profile.invited_by_id == user.pk)
 
 
-def _enough_others(rnd: OnboardingRound, user) -> bool:
+def _enough_others(rnd: OnboardingRound, user, *, own_links: bool = False) -> bool:
     """Enough board members can approve without ``user``, the sender and anyone named in the
-    vendor's disclosure. On a small board the one who added it must be able to (SIR-3607)."""
+    vendor's disclosure. On a small board the one who added it must be able to (SIR-3607).
+    A conflict only ``user`` recorded doesn't count, or they could rule the others out and
+    approve alone (#558); ``own_links`` counts it."""
     from core.policy_mfa import people_with_mfa
 
     able = policy.people_able_to("vendor.onboarding_approve")
     enrolled = people_with_mfa()  # a member who can't sign in for it yet doesn't count
     if enrolled is not None:
         able &= enrolled
-    able -= conflicted_person_ids(rnd.vendor_id)
+    able -= conflicted_person_ids(rnd.vendor_id, not_recorded_by=None if own_links else user)
     starters = {policy.roles_for(u).person_id for u in (user, rnd.created_by) if u is not None}
     return len(able - starters) >= approvals_needed()
 
@@ -1778,9 +1784,13 @@ def approval_refusal(
             if without_form(latest_submission(rnd))
             else "You sent this vendor its onboarding link"
         )
-        return approval_rules.refusal(
-            RULE, f"{did}; {who} it.", started_at=rnd.created_at, actor=actor
-        )
+        why = f"{did}; {who} it."
+        if rnd.created_by_id != actor.pk and not _enough_others(rnd, actor, own_links=True):
+            why += (
+                " A conflict only you recorded doesn't change that: the board member it names, "
+                "or another one, records it too."
+            )
+        return approval_rules.refusal(RULE, why, started_at=rnd.created_at, actor=actor)
     if person_conflicted(actor, rnd.vendor_id):
         return (
             "You are named in this vendor's conflict-of-interest disclosure: other board "

@@ -209,6 +209,18 @@ def active_holds():
     return LegalHold.objects.filter(release__isnull=True)
 
 
+def holds_shown(user) -> list[LegalHold]:
+    """The active holds for the Records retention page. Whoever runs retention sees
+    every hold; one on a document they may not open says so (``hidden``) in place of
+    its title, its reason and who placed it."""
+    holds = list(active_holds().select_related("document", "placed_by"))
+    wanted = {h.document_id for h in holds if h.document_id}
+    seen = set(Document.objects.for_user(user).filter(pk__in=wanted).values_list("pk", flat=True))
+    for h in holds:
+        h.hidden = bool(h.document_id) and h.document_id not in seen
+    return holds
+
+
 def _held(document: Document, holds: list[LegalHold]) -> bool:
     return any(h.document_id == document.pk or h.category == document.category for h in holds)
 

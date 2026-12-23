@@ -8,7 +8,20 @@ from core import batch_decisions
 from core.scoping import system_access
 
 
-def _review(target_id, choice, note, actor, request) -> None:
+def _version(target_id: int) -> str:
+    """The newest version of the review: what the page lists."""
+    from community.models import VendorReview
+
+    with system_access("batch decision: vendor review"):
+        latest = (
+            VendorReview.objects.filter(pk=target_id)
+            .values_list("latest_revision_id", flat=True)
+            .first()
+        )
+    return str(latest or "")
+
+
+def _review(target_id, choice, note, actor, request, seen="") -> None:
     from community import vendor_reviews
     from community.models import VendorReview
 
@@ -22,7 +35,14 @@ def _review(target_id, choice, note, actor, request) -> None:
         approve=choice == batch_decisions.APPROVE,
         reason=note,
         request=request,
+        seen=seen,
     )
 
 
-batch_decisions.register("vendor_review", _review, label="Vendor reviews", object_word="Decline")
+batch_decisions.register(
+    "vendor_review",
+    _review,
+    label="Vendor reviews",
+    object_word="Decline",
+    version=_version,
+)

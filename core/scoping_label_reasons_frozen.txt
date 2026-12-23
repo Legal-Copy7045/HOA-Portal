@@ -556,7 +556,6 @@ community/reservations.py :: flagged_for_staff :: 1
 community/reservations.py :: pending_for_staff :: 1
 community/reservations.py :: schedule :: 1
 community/retention.py :: candidates :: 1
-community/retention.py :: run :: 1
 community/services.py :: _account_for :: 1
 community/services.py :: _address_change_notice :: 1
 community/services.py :: _board_directory_details :: 1

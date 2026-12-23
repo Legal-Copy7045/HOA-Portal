@@ -15,6 +15,7 @@ data, which runs infra/poc/reseed-demo.sh through the server agent (D53).
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
 
 from community import demo
 from community.models import Lot
@@ -53,17 +54,20 @@ class Command(BaseCommand):
         with system_access("seed_demo"):
             if Lot.objects.exists():
                 raise CommandError("Lots already exist; seed_demo only fills an empty register.")
-        if kept_config:
-            with demo.kept_config():
-                result = demo.seed(dataset)
-            # A reseed: with Stripe in test mode, Stripe objects made before now
-            # are test data that is gone (D-STRIPE-CLOSE); never in live mode.
-            from payments.differences import record_test_reset
+        # All or nothing: a seed that stopped half way (the malware scanner away) would leave
+        # homes behind, and the next try refuses a register that is not empty.
+        with transaction.atomic():
+            if kept_config:
+                with demo.kept_config():
+                    result = demo.seed(dataset)
+                # A reseed: with Stripe in test mode, Stripe objects made before now
+                # are test data that is gone (D-STRIPE-CLOSE); never in live mode.
+                from payments.differences import record_test_reset
 
-            record_test_reset(dataset=dataset)
-        else:
-            result = demo.seed(dataset)
-        _record(dataset)
+                record_test_reset(dataset=dataset)
+            else:
+                result = demo.seed(dataset)
+            _record(dataset)
         self.stdout.write(self.style.SUCCESS(result.summary))
         if result.logins:
             self.stdout.write(

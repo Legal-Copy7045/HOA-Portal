@@ -45,7 +45,7 @@ def _page(request, *, errors=None, reason=""):
             "keep_forever": retention.keep_forever(),
             "preview": retention.preview(),
             "requests": _requests(),
-            "holds": retention.active_holds().select_related("document", "placed_by"),
+            "holds": retention.holds_shown(request.user),
             "disposals": DocumentDisposal.objects.select_related(
                 "version", "document", "proposed_by", "confirmed_by"
             )[:50],

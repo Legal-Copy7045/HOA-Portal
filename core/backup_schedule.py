@@ -126,11 +126,15 @@ def plan(
 
 
 def hold_since() -> datetime.date | None:
-    """The date the oldest active legal hold was placed, or None."""
+    """The date the oldest active legal hold was placed, or None: here or in UTC (the
+    backups' stamps), whichever is earlier, so none made since is ever missed."""
     from documents import retention
 
     placed = [h.placed_at for h in retention.active_holds()]
-    return timezone.localtime(min(placed)).date() if placed else None
+    if not placed:
+        return None
+    first = min(placed)
+    return min(timezone.localtime(first).date(), first.astimezone(datetime.UTC).date())
 
 
 def restore_active() -> bool:

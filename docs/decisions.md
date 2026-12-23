@@ -4556,6 +4556,17 @@ page with no button and no way to do the check, 2026-12-23).
 
 **Guard**: `core/tests/test_check_asked.py` fails when a page newly compares the starter with the viewer, asks for a check while drawing a button, or an approval rule is added without naming its page.
 
+## D-SWEEP-COMMUNITY. People, background work and the server side, from the CodeRabbit sweep (catch-up builder, 2026-12-22)
+
+The last areas of the whole-repository review. The corrections follow rules already decided (D-MERGE, D118, D132, D134, D140, D168). Six choices were made on recommendation (Steve, 2026-12-19: "if you have questions, take your recommendation and keep going"):
+
+1. **A choice counts for what the person saw.** Vendor reviews and capital projects on the batch page, vendor reviews on their own page, the register import and a planned sale refuse a choice when the item changed since the page opened, and show it again. Nothing is recorded for that item; the others go through.
+2. **Merging people keeps every ending already recorded.** A seat, role, office or home the duplicate had left stays left on the kept record, and an undo puts both back as they were.
+3. **A safety backup's off-site copy is kept until someone removes it by hand**, like the copy on the server. Retention counts never remove it.
+4. **A task's result nobody could be told is emailed again for a day**, every ten minutes. After that it stays on Task history only. A passed disaster recovery test is a routine update and is sent once.
+5. **A legal hold on a document some board members may not open** shows them that a hold exists and its date, not the title, the reason or who placed it. They can still release it: running retention is the board's job.
+6. **A conflict only the adder recorded** (0.173 review, #558) still bars the board member it names, but does not leave the one who added the vendor to approve it alone: the member it names, or another one, records it too.
+
 ## D-SWEEP-RECORDS. Architectural requests, documents, stored files and meetings, from the CodeRabbit sweep (catch-up builder, 2026-12-22)
 
 The corrections follow rules already decided (D44, D72, D121, D-LIVE). Six choices were made on recommendation (Steve, 2026-12-19: "if you have questions, take your recommendation and keep going"):

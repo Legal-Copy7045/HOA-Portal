@@ -339,7 +339,8 @@ def execute(run_id: int) -> str:
     return run.state
 
 
-def _finish(run, state, *, message: str = "", error: str = "", url: str = "") -> None:
+def _finish(run, state, *, message: str = "", error: str = "", url: str = "", rows=None) -> bool:
+    """``rows``: the run only as it was last seen (default: whatever it is now)."""
     from core.models import BackgroundRun
 
     now = timezone.now()
@@ -347,14 +348,17 @@ def _finish(run, state, *, message: str = "", error: str = "", url: str = "") ->
     run.result_url, run.finished_at, run.updated_at = url[:300], now, now
     if state == BackgroundRun.State.DONE and run.total:
         run.done = run.total
-    BackgroundRun.objects.filter(pk=run.pk).update(
-        state=run.state,
-        message=run.message,
-        error=run.error,
-        result_url=run.result_url,
-        finished_at=now,
-        updated_at=now,
-        done=run.done,
+    rows = BackgroundRun.objects.filter(pk=run.pk) if rows is None else rows
+    return bool(
+        rows.update(
+            state=run.state,
+            message=run.message,
+            error=run.error,
+            result_url=run.result_url,
+            finished_at=now,
+            updated_at=now,
+            done=run.done,
+        )
     )
 
 
@@ -376,12 +380,16 @@ def resume_stalled(now: datetime.datetime | None = None) -> int:
     )
     for run in list(stalled) + [r for r in lost if not _job_waiting(r)]:
         kind = KINDS.get(run.kind)
+        # Only while it is still as it was found: a worker may have finished it since.
+        as_seen = BackgroundRun.objects.filter(
+            pk=run.pk, state=run.state, updated_at=run.updated_at
+        )
         if kind is None or not kind.resumable or run.attempts >= MAX_ATTEMPTS:
-            _finish(run, BackgroundRun.State.FAILED, error=RESTART_FAILURE)
+            if not _finish(run, BackgroundRun.State.FAILED, error=RESTART_FAILURE, rows=as_seen):
+                continue
         else:
-            BackgroundRun.objects.filter(pk=run.pk).update(
-                state=BackgroundRun.State.QUEUED, updated_at=now
-            )
+            if not as_seen.update(state=BackgroundRun.State.QUEUED, updated_at=now):
+                continue
             transaction.on_commit(lambda pk=run.pk: _defer(pk))
         touched += 1
     return touched

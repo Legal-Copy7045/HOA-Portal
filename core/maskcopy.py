@@ -425,9 +425,17 @@ def placeholder(text: str) -> str:
 _CODE_RE = re.compile(r"^[a-z0-9_.:/-]{1,40}$")
 
 
+# Keys whose text a person wrote (an imported history's rows): replaced even when it is
+# shaped like a code, since "smith" is as much a name in lower case.
+_WRITTEN_KEYS = frozenset({"category_name", "description", "memo", "note", "payee", "source_ref"})
+
+
 def _json_scrub(value):
     if isinstance(value, dict):
-        return {k: _json_scrub(v) for k, v in value.items()}
+        return {
+            k: placeholder(v) if k in _WRITTEN_KEYS and isinstance(v, str) and v else _json_scrub(v)
+            for k, v in value.items()
+        }
     if isinstance(value, list):
         return [_json_scrub(v) for v in value]
     if isinstance(value, str) and value and not _CODE_RE.match(value):

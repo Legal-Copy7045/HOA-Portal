@@ -391,6 +391,16 @@ def test_a_comparison_too_large_to_finish_quickly_is_refused():
     assert quick([str(n) for n in range(5000)], [str(n) for n in range(5000)])
 
 
+def test_a_comparison_within_the_bounds_still_ends_in_time():
+    """#558: equal lines among changed ones took close to a minute within the bounds."""
+    a = [str(n % 50) for n in range(5000)]
+    b = [str(n % 50) if n % 2 else f"new {n}" for n in range(5000)]
+    assert doc_views._quick_to_compare(a, b)
+    with mock.patch.object(doc_views, "COMPARE_SECONDS", 0.2):
+        assert doc_views.side_by_side(a, b) is None
+    assert doc_views.side_by_side(["a", "b"], ["a", "c"])[1]["kind"] == "replace"
+
+
 def test_a_comparison_too_long_is_not_called_unreadable(client, access_world):
     from django.urls import reverse
 

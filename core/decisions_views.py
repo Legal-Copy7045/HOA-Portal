@@ -36,7 +36,7 @@ LIST_FIELD = "reviewed_list"
 def _keep(request, decisions_, list_id: str) -> None:
     request.session[SESSION_BATCH] = {
         "id": list_id,
-        "rows": [[d.kind, d.target_id, d.choice, d.note] for d in decisions_],
+        "rows": [[d.kind, d.target_id, d.choice, d.note, d.seen] for d in decisions_],
     }
 
 
@@ -79,6 +79,7 @@ def _chosen(request, consents, others) -> list:
                 row["target_id"],
                 choice,
                 request.POST.get(f"note_{row['key']}", "")[:500],
+                request.POST.get(f"seen_{row['key']}", "")[:40],
             )
         )
     for row in consents:
@@ -188,7 +189,7 @@ def decisions_page(request):
         by_key = {("board_consent", row["decision"].pk): row for row in _consents(user, None)}
         by_key.update({(o["kind"], o["target_id"]): o for o in everything})
         pending = []
-        for kind, target, choice, note in stored:
+        for kind, target, choice, note, *_seen in stored:
             row = by_key.get((kind, target))
             if row is None:
                 continue
@@ -197,7 +198,7 @@ def decisions_page(request):
             pending.append(
                 {"row": row, "title": title, "choice": choice, "note": note, "word": word}
             )
-        chosen = [batch_decisions.Decision(k, t, c, n) for k, t, c, n in stored]
+        chosen = [batch_decisions.Decision(*row) for row in stored]
         pending_summary = batch_decisions.summary(chosen)
         pending_sensitive = batch_decisions.needs_sensitive(chosen)
     batch_others = [r for r in others if r["batch"]]

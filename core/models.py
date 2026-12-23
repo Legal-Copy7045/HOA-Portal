@@ -1284,6 +1284,9 @@ class TestCopyState(models.Model):
     heartbeat_at = models.DateTimeField(null=True, blank=True)
     heartbeat_version = models.CharField(max_length=40, blank=True)
     heartbeat_since = models.DateTimeField(null=True, blank=True)
+    # Production: the test box's signed heartbeat as the worker last read it. The
+    # web server has no key to the bucket's writer, and checks the signature here.
+    box_heartbeat = models.TextField(blank=True)
 
     def __str__(self) -> str:
         return "test copy state"

@@ -203,6 +203,14 @@ def owner_era_q(roles, *, lot_path: str = "lot", created_field: str = "created_a
             condition |= models.Q(**lot, **{f"{created_field}__date__gt": since}) | models.Q(
                 **lot, **{f"{created_field}__date": since, f"{created_field}__gte": at}
             )
+    return condition | former_era_q(roles, lot_path=lot_path, created_field=created_field)
+
+
+def former_era_q(roles, *, lot_path: str = "lot", created_field: str = "created_at") -> models.Q:
+    """Rows from a former ownership period only, the sale days split at the
+    moment each transfer was recorded."""
+    condition = models.Q(pk__in=[])
+    moments = {(lot, day): at for lot, day, at in roles.era_moments}
     for lot_id, start, end in roles.former_periods:
         lot = {f"{lot_path}_id": lot_id}
         began = moments.get((lot_id, start))

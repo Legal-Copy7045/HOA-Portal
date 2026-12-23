@@ -1,4 +1,6 @@
 import datetime
+import difflib
+import time
 
 from django import forms
 from django.contrib import messages
@@ -403,6 +405,7 @@ COMPARE_MAX_BYTES = 512 * 1024
 # Comparing costs about lines x lines, and more when lines repeat: both are bounded.
 COMPARE_MAX_LINES = 5000
 COMPARE_MAX_MATCHES = 1_000_000
+COMPARE_SECONDS = 5  # equal lines spread through both versions take long within those bounds
 
 
 def comparable(version) -> bool:
@@ -423,8 +426,8 @@ def _text(version) -> list[str] | None:
 
 
 def _quick_to_compare(a: list[str], b: list[str]) -> bool:
-    """Whether difflib finishes in a moment: few enough lines, and few enough
-    pairs of equal ones where the versions differ."""
+    """Few enough lines, and few enough pairs of equal ones, that difflib finds each
+    longest match in a moment (``side_by_side`` bounds the whole)."""
     from collections import Counter
 
     if max(len(a), len(b)) > COMPARE_MAX_LINES:
@@ -433,14 +436,33 @@ def _quick_to_compare(a: list[str], b: list[str]) -> bool:
     return sum(n * in_b[line] for line, n in Counter(a).items()) <= COMPARE_MAX_MATCHES
 
 
-def side_by_side(a: list[str], b: list[str]) -> list[dict]:
-    """Rows of the old and new line with their numbers and the kind of
-    change, from difflib (the template escapes everything)."""
-    import difflib
+class _TooLong(Exception):
+    """The comparison did not finish within ``COMPARE_SECONDS``."""
 
+
+class _TimedMatcher(difflib.SequenceMatcher):
+    """Gives up after ``COMPARE_SECONDS``. difflib looks for one longest match at a time,
+    and ``_quick_to_compare`` bounds each of those."""
+
+    stop_at = float("inf")
+
+    def find_longest_match(self, *args, **kwargs):
+        if time.monotonic() > self.stop_at:
+            raise _TooLong
+        return super().find_longest_match(*args, **kwargs)
+
+
+def side_by_side(a: list[str], b: list[str]) -> list[dict] | None:
+    """Rows of the old and new line with their numbers and the kind of
+    change, from difflib (the template escapes everything). None when it takes too long."""
     rows = []
-    matcher = difflib.SequenceMatcher(a=a, b=b, autojunk=False)
-    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+    matcher = _TimedMatcher(a=a, b=b, autojunk=False)
+    matcher.stop_at = time.monotonic() + COMPARE_SECONDS
+    try:
+        changes = matcher.get_opcodes()
+    except _TooLong:
+        return None
+    for tag, i1, i2, j1, j2 in changes:
         old, new = a[i1:i2], b[j1:j2]
         for k in range(max(len(old), len(new))):
             rows.append(
@@ -483,6 +505,7 @@ def compare(request, pk):
     readable = old_text is not None and new_text is not None
     if readable and _quick_to_compare(old_text, new_text):
         rows = side_by_side(old_text, new_text)
+    if rows is not None:
         record_event(
             "document.compared",
             request=request,

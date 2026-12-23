@@ -365,7 +365,7 @@ def refuse_real_target(*, person_id=None, user_id=None, error=PermissionDenied) 
             return  # a register entry the demo seed made, without a login
     if user_id is None:
         return
-    if user_id == switch.real_user_id or not _is_persona_id(user_id):
+    if user_id == switch.real_user_id or not _is_persona_id(user_id) or _set_up_by_someone(user_id):
         raise error(REAL_TARGET_MESSAGE)
 
 
@@ -394,6 +394,18 @@ def _is_seeded_person(display_name: str, created_at) -> bool:
         return False
     seeded_at = DemoSeed.objects.aggregate(at=Max("seeded_at"))["at"]
     return seeded_at is not None and created_at is not None and created_at <= seeded_at
+
+
+def _set_up_by_someone(user_id: int) -> bool:
+    """A seeded login with a password or an authenticator is a person's own since
+    (``targets`` leaves it out too)."""
+    from allauth.mfa.models import Authenticator
+    from django.contrib.auth import get_user_model
+
+    user = get_user_model().objects.filter(pk=user_id).first()
+    return user is not None and (
+        user.has_usable_password() or Authenticator.objects.filter(user_id=user_id).exists()
+    )
 
 
 def _is_persona_id(user_id: int) -> bool:

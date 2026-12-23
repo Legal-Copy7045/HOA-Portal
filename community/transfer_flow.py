@@ -596,6 +596,14 @@ def complete(
         owners = _existing(data["existing"]) + new_people
         if len(owners) != len(data["existing"]) + len(new_people):
             raise TransferFlowError("Someone you chose is no longer in the portal: go back.")
+        # Refused here, before the sale is recorded, never halfway through the finish.
+        staying = {o.person_id for o in current}
+        _check_follow_ups(
+            actor,
+            invites=invite and any(buyer_how(p) == "email" for p in owners if p.pk not in staying),
+            choices=choices,
+            forwarding=forwarding,
+        )
         created = services.transfer_lot(
             lot,
             new_owners=owners,
@@ -734,6 +742,28 @@ def _email_on_record(email) -> bool:
             Person.objects.filter(email__iexact=email).exists()
             or User.objects.filter(email__iexact=email).exists()
         )
+
+
+def _check_follow_ups(actor, *, invites, choices, forwarding) -> None:
+    """The steps chosen for after the sale need their own permissions."""
+    if invites and not can(actor, "invite.send"):
+        raise TransferFlowError(
+            "The Board permissions don't let you send invitations: clear \u201cInvite the new "
+            "owners now\u201d and ask a board member who may to invite them."
+        )
+    kept = [(c or {}).get("address") for c in (choices or {}).values()]
+    kept += list((forwarding or {}).values())
+    if any((a or "").strip() for a in kept) and not can(actor, "person.manage"):
+        raise TransferFlowError(
+            "The Board permissions don't let you change a person's mailing address: leave the "
+            "forwarding address empty and ask a board member who may to record it."
+        )
+
+
+def out_of_date(data: dict) -> None:
+    """The sale or the new owners changed: a review opened before can't confirm this."""
+    if data.get("token"):
+        data["token"] = new_token()
 
 
 def _invite(lot, buyers, *, invite: bool, actor, request) -> list[dict]:
