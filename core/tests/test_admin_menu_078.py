@@ -107,9 +107,11 @@ def test_board_mode_tree(client, w):
     assert tree["Settings"] == ["→ Settings"]
     assert tree["Association"][-1] == "Committees"
     assert "Sysadmin activity log" not in tree["Association"]  # on the overview
-    assert tree["Publish & decide"][-5:] == [
+    assert tree["Publish & decide"][-7:] == [
         "Votes and surveys",
         "Announcements",
+        "Board letters",
+        "Signatures",
         "Calendar",
         "Documents",
         "Resolutions and policies",
