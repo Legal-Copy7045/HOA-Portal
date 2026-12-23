@@ -1,0 +1,58 @@
+side: board
+where: Board Mode
+---
+### Check that the portal is healthy
+for: system.view_status
+page: sysadmin_home
+words: health checks status server monitoring working down slow
+1. Open [[System administration]] (under Server).
+2. What needs you is at the top. Open an area to see its checks and what to do.
+
+### Back up the portal now
+for: system.run_task
+page: sysadmin_home
+words: backup back up now copy save data before update
+1. Open [[System administration]] (under Server) and open the backups area.
+2. Choose [[Back up now]] and confirm it's you.
+Backups also run every night by themselves.
+
+### Install a portal update
+for: system.run_task
+page: sysadmin_home
+words: update install release new version upgrade
+1. Open [[System administration]] (under Server) and open the updates area.
+2. Read what the new release changes, then install it and confirm it's you.
+The portal takes a backup first and is away for a few minutes.
+
+### Connect a service such as email, payments or mailing
+for: system.manage_keys
+page: keys_connections
+words: api key connect service postgrid stripe twilio gemini amazon ses email keys connection add
+1. Open [[Keys and connections]] (under Server) and open the service.
+2. Follow the steps on its page to get the key from the service, then enter it there.
+3. The portal tests it before saving. The board is told, and some changes wait for approval.
+Never send a key by email or in a message.
+
+### Declare and follow an incident
+for: incident.manage
+page: incidents
+words: incident outage breach problem declare security report
+1. Open [[Incidents]]. The sysadmin finds it on System administration.
+2. Declare it with a short title, how serious it is and what was noticed.
+3. Add each step to its timeline, and close it with the cause and what follows.
+
+### Send an error report to the maintainer
+for: system.view_status
+page: error_reports
+words: error report bug download json maintainer something went wrong
+1. Open [[System administration]] (under Server) and open the errors area.
+2. Choose [[Download (JSON)]], or the text version, and send the file.
+It holds no names, addresses or keys.
+
+### See how well the helper answers
+for: system.helper_insights
+page: helper_insights
+feature: help_assistant
+words: helper insights unanswered questions assistant usage cost tune
+1. Open [[System administration]] (under Server) and choose [[Helper insights]].
+2. Questions it couldn't answer come first. If you are also on the board, you can answer them there.

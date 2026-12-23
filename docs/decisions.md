@@ -4566,3 +4566,16 @@ The corrections follow rules already decided (D44, D72, D121, D-LIVE). Six choic
 4. **An annual meeting proposed too soon to give owners their notice moves** to the first meeting day that leaves enough time; a date typed for one already scheduled is refused.
 5. **A home with no mailing address does not hold up the others' letters.** It is left out and noted for the sysadmin.
 6. **While files move to the other store, uploads wait for the last short pass**, so a file added or deleted during the move is carried over.
+
+## D-ASSISTANT-HOWTO. The help assistant guides people through the portal (owner, 2026-12-23)
+
+**Owner's request** (Steve, 2026-12-23), after asking whether the helper knows how all the functionality works: "Yes, I want him to know how to use the portal so he can guide people."
+
+**How**: about 160 short how-tos written from the manuals (where to go, what to press, in what order). Asked how or where to do something, the helper shows the one that fits, word for word, with a button to its page.
+
+**Choices**:
+- *Short tasks, not the manuals themselves.* The manuals are long, mix steps with rules, reasons and server detail, and a cut piece of one reads badly as an answer. *Trade-off*: a second text to keep true, so tests fail when a step names a button no screen has, and when a new page, switch or feature has neither a how-to nor a reason.
+- *The AI never writes a step.* It picks the how-to and writes one line; the steps are the portal's own. A wrong pick shows the wrong task, never a made-up button.
+- *Each how-to has its own permission and switch*, checked before anything is searched, so an owner asking about the board's work is neither sent nor shown its steps. The switches are the live ones.
+- *Read from files, ranked in memory*: no table and no migration.
+- *Left out*: how the portal is built, security detail, scripts and commands. The auditor and a sysadmin with no board seat still can't ask the helper; that is unchanged.

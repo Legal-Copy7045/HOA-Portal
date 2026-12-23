@@ -48,6 +48,8 @@ def _answer_text(answer) -> str:
     lines = []
     if answer.summary:
         lines.append(answer.summary)
+    for steps in answer.steps:
+        lines.append(f"{steps.title}:\n{steps.text}")
     for q in answer.quotes:
         lines.append(f"{q.label}: {q.text}")
     for mine in (answer.mine, answer.budget):

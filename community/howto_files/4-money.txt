@@ -1,0 +1,397 @@
+side: board
+where: Board Mode
+---
+### Enter an invoice
+for: invoice.enter
+page: invoices
+words: invoice bill vendor enter new pay supplier upload submit
+1. Open [[Invoices]] (under Finance) and enter the vendor, amount, category and fund.
+2. Attach the invoice file and wait for its malware scan.
+3. Choose [[Submit]] so the board can approve it.
+
+### Approve an invoice
+for: invoice.approve
+page: invoices
+words: approve invoice bill payment authorize reject dual approval
+1. Open [[Invoices]] (under Finance) and open the one waiting for approval, or use Decisions waiting for you.
+2. Read [[Before you approve]]: the budget line, the contract and the estimate.
+3. Approve it, or reject it with a note. Over budget or over the contract, you must say why.
+A large invoice needs two board members. The amount is on Approval rules.
+
+### Pay an approved invoice
+for: invoice.record_payment
+page: invoices
+words: pay vendor record payment check paid bank transfer invoice
+1. Pay the vendor from the bank or by check. The portal doesn't move the money.
+2. Open [[Invoices]] (under Finance), open the approved invoice and record the payment.
+To print a check, use Checks from the Finance overview.
+
+### Print or record a check
+for: vendor_check.issue
+page: vendor_checks
+feature: vendor_checks
+words: check print register two signatures signer void cleared check number
+1. Open [[Checks]] from the Finance overview.
+2. Choose the approved invoices or claims to pay and print the checks on the association's check stock.
+3. Record them as issued with the check number, the date and, where asked, who signed.
+Mark each one cleared when the bank shows it.
+
+### Record payments received
+for: ledger.manage
+page: record_payments
+words: payment received check deposit owner paid by check enter record cash
+1. Open [[Owner accounts]] (under Finance) and choose [[Record payments]].
+2. Enter the home, amount, check number and date for each one. [[Add another row]] makes room for more.
+3. Choose [[Record these payments]].
+
+### See or correct a home's account
+for: finance.view
+page: ledger_home
+words: owner account balance charges ledger waive late fee reverse credit statement
+1. Open [[Owner accounts]] (under Finance) and open the home.
+2. The page lists every charge and payment. The actions menu on a line has what you may do with it, such as reversing a charge.
+Nothing is edited or deleted. A correction is a new entry, and never on your own home.
+
+### Post the monthly charge
+for: ledger.manage
+page: ledger_home
+words: monthly assessment dues post charge billing run automatically late fees
+1. Open [[Owner accounts]] (under Finance).
+2. The page shows the month waiting to be posted, if it isn't posted automatically. Check the amounts and post it.
+The amount comes from the adopted budget. To change it, adopt or restate a budget.
+
+### Send statements to owners
+for: statements.send
+page: paper_mail
+words: monthly statement mail email batch paper statements owners balance
+Statements go out once a month by themselves. Owners who chose email get theirs by email.
+1. For paper ones, open [[Paper mail]] from the Association overview and open the statements mailing.
+2. Print and mail it, or send it through the mail service, then mark it as mailed.
+Statements the portal held back show in My items, with what to check.
+
+### Follow up on overdue balances
+for: collections.manage
+page: collections
+words: collections unpaid behind owes hasn paid overdue late past due reminder letter delinquent notice lien attorney
+1. Open [[Collections]] (under Finance). Each overdue home shows its next step and date.
+2. Choose [[Send reminder]] or [[Prepare the letter]] when a step is due. The letter then waits on Paper mail.
+3. Referring an account to an attorney is the board's decision, on the case's page.
+Another board member handles your own home.
+
+### Set up a payment plan
+for: payment_plan.prepare
+page: collections
+feature: payment_plans
+words: payment plan installments owner can't pay arrangement overdue
+1. Open [[Collections]] (under Finance) and open the home's case.
+2. Prepare the plan: the charges, the number of installments and the dates.
+3. Another board member approves it, then the owner agrees to it on My account.
+
+### Record a returned check
+for: ledger.manage
+page: ledger_home
+words: bounced check nsf returned by the bank returned payment fee
+1. Open [[Owner accounts]] (under Finance) and open the home.
+2. Find the payment, open its actions and choose [[Check returned by the bank]].
+The payment is reversed and the owners are emailed. A returned-check fee is added only if the board has set one.
+
+### Refund an online payment
+for: payments.manage
+page: online_payments
+feature: online_payments
+words: refund overpaid online payment give back too much stripe
+1. Open [[Owner accounts]] (under Finance), open the home and find the payment.
+2. In its actions, choose [[Refund this payment]] and give the amount and the reason.
+3. A different board member approves it.
+4. Follow the steps on the request's page to make the refund at the payment service. The portal then records it by itself.
+
+### Pay an owner's credit back
+for: disbursement.propose
+page: disbursements
+feature: disbursements
+words: refund credit former owner surplus distribution check disbursement seller
+1. Open [[Disbursements]] from the Finance overview.
+2. Propose an owner refund, or a surplus distribution with its resolution.
+3. A board member who didn't propose it approves it.
+4. Write the check and choose [[Mark as issued]] with its number and date.
+
+### Prepare next year's budget
+for: budget.draft
+page: budgets
+words: budget draft next year lines assessment amount balance monthly dues increase
+1. Open [[Budgets]] from the Finance overview and choose [[Start next year's budget]].
+2. Start from this year's budget or actual spending, then edit the lines.
+3. Use [[Propose assessment amount]] to set the monthly amount per home. Whatever the operating costs don't need goes to the reserve.
+4. Use [[Balance to Zero]]. Only a balanced budget can be adopted.
+5. Choose [[Send for board approval]].
+
+### Adopt a budget and tell owners
+for: budget.adopt
+page: budgets
+words: adopt budget approve owners notice resolution assessment change monthly amount
+1. Open [[Budgets]] from the Finance overview and open the draft. Send the proposed budget notice if owners must see it first.
+2. Choose [[Send for board approval]]. The board normally decides it at a meeting owners may attend.
+3. Once it is adopted, the new monthly amount is scheduled by itself.
+4. Approve the drafted notice of the adopted budget so it goes to owners.
+
+### Change a budget during the year
+for: budget.manage
+page: budgets
+words: restate budget amend mid-year change line dues increase assessment
+1. Open [[Budgets]] from the Finance overview and open the adopted budget.
+2. Choose [[Restate budget (board resolution)]] and give the resolution, the effective month and the reason.
+3. Change the lines or the monthly amount. Months that have begun stay as they were.
+
+### Manage the reserve plan
+for: reserves.manage
+page: reserve_plan
+feature: reserves
+words: reserve reserves components replacement cost life percent funded reserve study stormwater street lights
+1. Open [[Reserve plan]] from the Finance overview.
+2. Add or change a component: what will need replacing, its cost, its life and the years left.
+3. Check the yearly contribution the plan works out and the percent funded.
+4. Choose [[Record as adopted]] when the board adopts the plan. Next year's budget can then use its contribution.
+
+### Import a reserve study
+for: reserves.import
+page: reserve_plan
+feature: reserves
+words: reserve study import spreadsheet components engineer csv upload
+1. Open [[Reserve plan]] from the Finance overview and choose [[Import a reserve study]].
+2. Download the template, copy the study's component list into it and upload it.
+3. Check what will be added or changed. A board member applies it.
+
+### Set the reserve target and move money to the reserve
+for: reserves.manage
+page: reserve_plan
+feature: reserves
+words: fund reserve target minimum sweep transfer contribution due to the reserve operating surplus credit
+1. Open [[Reserve plan]] from the Finance overview.
+2. Record the reserve target and the operating minimum with the board resolution.
+3. Each November the portal proposes one resolution: money above the operating minimum goes to the reserve up to its target, and the rest is credited to owners.
+4. After the board adopts it, make the transfer at the bank. The portal doesn't move the money.
+
+### Lend money between the funds
+for: interfund.propose
+page: interfund_loans
+words: loan between funds borrow from reserve operating repay
+1. Open [[Accounting]] (under Finance) and choose [[Loans between funds]].
+2. Propose the loan: the amount, what it is for, the resolution and the repayments.
+3. A different board member approves it.
+4. Make the transfer at the bank, then link the bank line in each account.
+
+### Levy a special assessment
+for: special_assessment.levy
+page: special_assessments
+feature: special_assessments
+words: special assessment one-time charge levy installments every home
+1. Open [[Special assessments]] from the Finance overview and start a new one.
+2. Give the purpose, the amount, the installments and the board resolution. Large ones need an owners' vote first.
+3. Levy it, then choose [[Draft the owner notice]]. Another board member approves the notice.
+
+### Get paid back for something you bought
+for: reimbursement.submit
+page: reimbursements
+feature: reimbursements
+words: reimbursement expense claim receipt paid myself out of pocket startup costs
+1. Open [[Reimbursements]] from the Finance overview or your committee's page.
+2. Enter what you bought, the amount and the date, and attach the receipt.
+3. Check [[Startup cost]] if you paid it before the association had a bank account.
+Another board member approves it and records the payment.
+
+### Import a bank statement
+for: bank_feed.import
+page: reconcile
+words: bank statement upload import csv ofx qfx pdf transactions
+1. Open [[Accounting]] (under Finance) and choose [[Reconcile a bank statement]].
+2. Choose [[Upload a statement]] and pick the account, the period and the file.
+3. Check the preview, then import it. Nothing is stored before that.
+
+### Match and code bank lines
+for: books.code
+page: books_close
+feature: books
+words: code categorize match bank lines transactions deposit unmatched rule category
+1. Open [[Month and year close]] from the Finance overview and open the month.
+2. For each line without a match, confirm the suggested match or choose its category.
+Bank categories and rules, on the Finance overview, code repeating lines by themselves.
+
+### Close the month
+for: books.close
+page: books_close
+feature: books
+words: month end close books exceptions reconcile year close lock
+1. Open [[Month and year close]] from the Finance overview and open the month.
+2. Work through each exception the page lists, such as an unmatched bank line or a missing balance.
+3. When every check passes, close the month. The portal also does this by itself when that is switched on.
+A closed month is locked. Corrections go in the open month.
+
+### See the financial statements
+for: statements.view
+page: financial_statements
+feature: financial_statements
+words: balance sheet income statement profit loss treasurer report financials monthly year-end
+1. Open [[Financial statements]] from the Finance overview.
+2. Pick the month or year. Download the PDF or the spreadsheet if you need a copy.
+The statements of each closed month are also filed in Documents for the board.
+
+### Prepare the tax return figures
+for: tax.view
+page: tax_worksheet
+words: tax 1120-h irs return 1099 accountant worksheet
+1. Open [[Tax worksheet]] from the Finance overview and pick the year.
+2. Check the tests at the top. Each figure is labeled with its line on Form 1120-H.
+3. Copy the figures to the form or send the PDF to your accountant. The portal files nothing.
+
+### Prepare a resale certificate
+for: resale.manage
+page: resales
+feature: resale
+words: resale certificate sale closing 5407 buyer issue title company correct
+1. Open [[Resale certificates]] from the Finance overview and open the request.
+2. Answer what is still missing. Each item has a link to where it is set.
+3. Check the draft, then choose [[Issue]]. That signs it as you.
+A mistake after that? Choose [[Correct this certificate]] on the same page.
+
+### See the fees owners can be charged
+for: finance.view
+page: fees_and_fines
+words: fees fines late fee returned check schedule amounts surcharge
+1. Open [[Fees and fines]] from the Finance overview.
+2. Each card shows the amount, when it applies and the rule behind it.
+To change one, open its setting from the card.
+
+### Look for unusual transactions
+for: anomaly.view
+page: anomalies
+feature: anomaly_checks
+words: anomaly fraud duplicate invoice unusual suspicious check double payment
+1. Open [[Anomaly checks]] from the Finance overview.
+2. Open each finding and look at the item behind it.
+3. The board dismisses it with a reason or opens a task.
+
+### Connect a bank account's feed
+for: bank_feed.connect
+page: bank_feed
+feature: bank_feeds
+words: bank feed simplefin connect sync link account automatic
+1. The sysadmin adds the connection on Keys and connections, and a board member approves it.
+2. Open [[Bank feed]] from the Finance overview and then [[Bank connections]].
+3. Read the account list and link each account by its last four digits.
+It then syncs every night. [[Sync now]] reads it at once.
+
+### Record who can sign at the bank
+for: signers.manage
+page: bank_signers
+words: bank signer change signature card new treasurer election
+1. Ask the bank to change the signers first.
+2. Open [[Bank signers]] from the Finance overview and choose [[Record a change]].
+3. Enter who was added or removed, the date and the board resolution.
+
+### Set up the bank accounts and funds
+for: books.setup
+page: books_accounts
+feature: books
+words: bank account add opening balance operating reserve fund start books
+1. Open [[Bank accounts and funds]] from the Finance overview.
+2. Add each account with its fund and its opening balance.
+3. Mark the main operating account.
+
+### Bring in figures from before the portal
+for: historic.upload
+page: historic_import
+feature: historic_import
+words: historic history import previous manager old records past years
+1. Open [[Historic data]] from the Finance overview and download the template.
+2. Fill it in, upload it and check the preview.
+3. The board matches the categories to the chart of accounts and imports it.
+
+### Give an auditor or accountant the records
+for: books.audit_export
+page: audit_exports
+words: audit export accountant year-end package journal download
+1. Open [[Audit export]] from the Finance overview.
+2. Pick the fiscal year or the dates and ask for the export. It is built in the background.
+3. Download it when it is ready. Every download is recorded.
+
+### See money at a glance
+for: finance.view
+page: finance_overview
+words: finance overview cash balance how much money reserve operating dashboard reports insights forecast
+1. Open [[Finance overview]] (under Finance).
+2. The fund balances are at the top. Each card below opens one part of the finances and shows what waits there.
+
+### Set up petty cash
+for: petty_cash.manage
+page: petty_cash
+feature: petty_cash
+words: petty cash float custodian receipts count replenish
+1. Open [[Accounting]] (under Finance) and choose [[Petty cash]].
+2. Name the custodian and the float.
+3. Record each receipt there. Someone other than the custodian counts the cash each month.
+
+### Print payment slips for owners who pay by check
+for: payment_slips.print
+page: payment_slips
+words: coupon book payment slips check mail print twelve
+1. Open [[Accounting]] (under Finance) and choose [[Payment slips]].
+2. Pick the year and one home or every home, then print the PDF.
+
+### Track a capital project
+for: capital_project.manage
+page: capital_projects
+feature: capital_projects
+words: capital project big project paving change order bids
+1. Open [[Capital projects]] from the Property & vendors overview and add the project with its budget.
+2. The board approves it, and any change order after that.
+Owners see a summary of the ones you share.
+
+### Record an insurance claim
+for: insurance.record
+page: insurance_claims
+feature: insurance_claims
+words: insurance claim damage settlement deductible adjuster
+1. Open [[Insurance claims]] from the Property & vendors overview and record what happened.
+2. Add the insurer's offer when it comes. The board accepts the settlement.
+3. Link the bank deposit when the money arrives.
+
+### Record a certificate of deposit or other investment
+for: investments.manage
+page: investments
+words: investment cd certificate of deposit treasury reserve interest maturity
+1. Open [[Investments]] from the Finance overview.
+2. Record the investment: where it is, the amount, the rate and when it matures.
+3. Another board member approves it where the page asks for that.
+
+### Load the opening balances
+for: ledger.credit_owner
+page: ledger_opening_import
+words: opening balances import csv hand-over start balance owed carried over previous manager
+1. Open [[Opening balances]] from the Finance overview.
+2. Choose the day the balances are true at the end of, pick the CSV file and choose [[Check the file]]. Nothing is posted yet.
+3. Enter the board resolution as the citation and choose [[Send for a second board member]].
+4. A different board member checks each home's line on the same page and chooses [[Agree and post the balances]].
+Neither of you posts your own home. Two other board members load that one.
+
+### Send opening statements
+for: statements.opening_send
+page: opening_statements
+words: opening statements first statement go-live day 0 carried over balance owners
+1. Open [[Opening statements]] from the Finance overview.
+2. Set Day 0, the day whose closing balance is carried over, and choose [[Show]].
+3. Check the preview, then choose [[Send opening statements]].
+
+### Check for double payments
+for: payments.double_check
+page: double_payments
+words: double payment twice paid duplicate two payments same month
+1. Open [[Possible double payments]] from the Finance overview.
+2. Look at each home listed. Add a note on what you found and choose [[Mark checked]].
+
+### See the cash-flow forecast
+for: finance.view
+page: cashflow
+feature: cashflow_forecast
+words: cash flow forecast twelve months run out money ahead projection what if
+1. Open [[Cash-flow forecast]] from the Finance overview.
+2. To try a change, fill in [[What if… (not saved)]] and choose [[Show]]. What you try is never saved.

@@ -1,0 +1,14 @@
+# The help assistant guides people through the portal (D-ASSISTANT-HOWTO, owner 2026-12-23).
+# `since` is set by the release that ships it (and the same version in regression/howto_map.yaml).
+- feature: "The help assistant guides people step by step: asked how or where to do something, it shows the how-to's own steps, word for word, with a button to the page; the AI picks the how-to and writes only the line above it; the person's own records fold under the steps; a line that doesn't hold up is replaced by the portal's own"
+  since: "0.176.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_howtos\\.py::test_(the_answer_shows|steps_show|their_own_records|can_i_still|the_steps_go|the_ai_is_told|a_question_)", "^manual:help assistant guides people through a task"]
+- feature: "Who gets which how-to: each by its own permission and switch; an owner is never sent a board or server how-to; a board member gets the board's in Board Mode only and is told to switch in the homeowner view"
+  since: "0.176.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_howtos\\.py::test_(an_owner_|the_board_gets|every_role|a_switched_off|a_board_member)", "^scenarios:.*help_assistant::test_each_persona_is_guided"]
+- feature: "New features reach the help assistant: a menu page, an optional switch or a catalogue feature with no how-to and no reason fails the tests, and so does a step naming a button no screen has"
+  since: "0.176.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_howtos\\.py::test_(every_|the_howtos_are_plain|a_new_feature)"]
