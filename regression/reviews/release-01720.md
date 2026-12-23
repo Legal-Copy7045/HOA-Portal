@@ -16,6 +16,10 @@ The review ran on 2026-12-23. Independent read-only reviewers (bugs, claims and 
 - **SIR-502 (low):** Send it after all says what happens to a letter that was already started.
 - **SEC-002, SEC-003 (info):** the setup guide and the assistant's reference match the code.
 
+## Second round (the fixes)
+
+Critical 0, high 0, medium 0, low 4, info 1 (two reported twice). The copy check of BUG-002 refused an answer that rests on a cited rule when a guidance note repeats that rule; the rule's own words are now allowed. The words of Send it after all and one line of the release notes are corrected.
+
 ## Left for a catch-up (#545)
 
 - **SIR-501, BUG-001 (low):** guidance that leads to no answer takes the question off the board's list.

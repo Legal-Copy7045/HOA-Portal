@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-8iw1qv",
- "reviewed_commit": "a412442bc77ef42b2b711c11fb7bd98532ca8328",
- "reviewed_at": "2026-12-23 13:35 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "dcecea5758e73b592a9864eb0d3e74d1e6135b1a",
+ "reviewed_at": "2026-12-23 13:46 UTC",
+ "reviewer": "stand-in",
  "status": "done",
  "findings": [
   {
@@ -21,7 +21,10 @@
    "title": "Send it after all promises that My items will ask to write the letter again, also for a year whose letter is already started",
    "file": "templates/governance/presidents_letters.html",
    "line": 31,
-   "outcome": "fixed"
+   "outcome": "fixed",
+   "history": [
+    "fixed:"
+   ]
   },
   {
    "id": "SIR-503",
@@ -110,6 +113,30 @@
    "outcome": "catch-up",
    "note": "unlisted notes are checked now; short notes copied whole are left for the catch-up",
    "issue": "#545"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "An answer resting only on the governing documents is thrown away when an unused guidance note contains the same words",
+   "file": "community/assistant.py",
+   "line": 2059,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "An answer resting on a cited rule is thrown away when a guidance note the AI did not use shares 8 words with that rule",
+   "file": "community/assistant.py",
+   "line": 2059,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "info",
+   "title": "The release notes still leave out one refusal the backup does not take over",
+   "file": "CHANGELOG.md",
+   "line": 22,
+   "outcome": "fixed"
   }
  ]
 }
