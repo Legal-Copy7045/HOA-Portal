@@ -210,6 +210,17 @@ def test_invoice_within_cap_is_preapproved_and_audited(w):
     assert AuditEvent.objects.filter(action="invoice.contract_preapproved").exists()
 
 
+def test_an_invoice_with_a_spending_warning_is_never_preapproved(w, monkeypatch):
+    from operations import spending
+
+    _approve(w)
+    monkeypatch.setattr(
+        spending, "approval_view", lambda invoice: {"warnings": [("over_budget", "Over budget")]}
+    )
+    inv = _invoice(w, 75000, datetime.date(2026, 3, 5), "A1")
+    assert inv.state == "pending_approval" and inv.contract_period == ""
+
+
 def test_over_cap_needs_normal_approvals(w):
     _approve(w)
     inv = _invoice(w, 80001, datetime.date(2026, 3, 5), "A1")

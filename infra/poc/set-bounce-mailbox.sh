@@ -113,7 +113,7 @@ undo() {
 }
 
 echo "==> Restarting the portal"
-bash "$APP_DIR/infra/poc/start-portal.sh" >/dev/null
+bash "$APP_DIR/infra/poc/start-portal.sh" >/dev/null || undo "The portal did not start with the new settings (above)."
 echo "==> Signing in to the mailbox (no message is read)"
 # Only the worker container has the password (EXP-003): check from there.
 if ! "${COMPOSE[@]}" exec -T worker python manage.py check_bounce_mailbox --server; then

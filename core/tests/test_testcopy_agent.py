@@ -64,7 +64,7 @@ def test_send_script_masks_a_copy_and_never_the_live_database():
 def test_refresh_script_runs_only_on_the_test_box_and_cleans_up():
     assert '"$(env_value ENVIRONMENT)" = test' in REFRESH
     assert "testcopy_fetch --stamp" in REFRESH and "empty-database.sql" in REFRESH
-    assert REFRESH.index('testcopy_fetch --stamp "') < REFRESH.index("/empty-database.sql")
+    assert REFRESH.index('testcopy_fetch --stamp "') < REFRESH.rindex("/empty-database.sql")
     assert "testcopy_finish --stamp" in REFRESH and "apply_db_grants" in REFRESH
     assert "shred -u" in REFRESH and "trap finish EXIT" in REFRESH
 
@@ -89,8 +89,8 @@ def test_a_refresh_keeps_the_test_boxs_automatic_installs_on():
     emptied and put back after the copy is loaded and migrated; only t/f and
     hex are kept, and the value goes in as a psql variable."""
     read = REFRESH.index("SELECT auto_install FROM core_updatestatus")
-    empty = REFRESH.index('<"$APP_DIR/infra/poc/empty-database.sql"')
-    grants = REFRESH.index("migrate manage apply_db_grants")
+    empty = REFRESH.rindex('<"$APP_DIR/infra/poc/empty-database.sql"')
+    grants = REFRESH.rindex("migrate manage apply_db_grants")
     put = REFRESH.index("UPDATE core_updatestatus SET auto_install = true")
     assert read < empty < grants < put
     assert "tr -cd 'tf'" in REFRESH and "tr -cd '0-9a-f'" in REFRESH

@@ -519,9 +519,13 @@ STEPS: list[Step] = [
         "mail), with only the last 4 digits of the vendor's number; a vendor without one gets "
         'a "Request W-9" item, and in January the 1099 list (card payments and corporations '
         "left out) is on the Tax worksheet. The 1099 threshold and the expense categories "
-        "reported on Form 1099-MISC instead of 1099-NEC are set here.",
+        "reported on Form 1099-MISC (rents, other income) instead of 1099-NEC are set here.",
         groups=("Vendors",),
-        keys=("accounting.1099_threshold_cents", "tax.1099_misc_categories"),
+        keys=(
+            "accounting.1099_threshold_cents",
+            "tax.1099_misc_categories",
+            "tax.1099_rent_categories",
+        ),
         features=("vendor_onboarding",),
         links=(
             ("Vendor requirements and terms", "vendor_requirements", "vendor.onboarding_configure"),

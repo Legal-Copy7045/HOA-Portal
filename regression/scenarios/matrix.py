@@ -3065,6 +3065,8 @@ NOT_VARIANTS: dict[str, dict[str, str]] = {
         "list (unit-tested in test_tax_form_choice)",
         "rule:tax.nonresidential_lots": "the Form 1120-H 85% test, not the 1099 list "
         "(unit-tested in test_tax_form_choice)",
+        "rule:tax.1099_rent_categories": "which expense codes count as rents on 1099-MISC "
+        "(unit-tested in test_1099_list)",
         "rule:tax.1099_misc_categories": "which expense codes count for 1099-MISC; saving it is "
         "walked in test_found_bugs_ops_vendors.py (fixed in 0.85.0)",
     },

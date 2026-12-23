@@ -334,6 +334,10 @@ class WorkOrderEstimate(AppendOnlyModel):
     order are compared with it."""
 
     work_order = models.ForeignKey(WorkOrder, on_delete=models.PROTECT, related_name="estimates")
+    # Whose quote it is (null: recorded before this was kept).
+    vendor = models.ForeignKey(
+        Vendor, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     amount_cents = models.PositiveBigIntegerField()
     note = models.CharField(max_length=500, blank=True)
     entered_by = models.ForeignKey(

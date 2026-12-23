@@ -262,3 +262,36 @@ def test_a_line_matched_meanwhile_is_refused_before_the_own_matter_step(w, monke
             s["line"], lot_id=owner["lot"].pk, account_id=owner["account"].pk, actor=w["board"]
         )
     assert asked == []
+
+
+def test_a_payment_already_recorded_is_deposited_never_credited_twice(w):
+    """CodeRabbit sweep, payments F008: the manager had recorded the payment but made no
+    deposit yet; confirming the bank line credited the owner a second time."""
+    owner = w["owners"][0]
+
+    def record(day):
+        return ledger_services.record_payment(
+            lot=owner["lot"],
+            amount_cents=4000,
+            received_on=datetime.date(2026, 10, day),
+            actor=w["manager"],
+        )
+
+    first = record(4)
+    s = next(x for x in _owner_suggestions(w) if x["hint"].why == "name")
+
+    def confirm():
+        return owner_hints.confirm(
+            s["line"], lot_id=owner["lot"].pk, account_id=owner["account"].pk, actor=w["board"]
+        )
+
+    second = record(5)
+    with pytest.raises(owner_hints.BankFeedError, match="2 payments of this amount"):
+        confirm()
+    ledger_services.reverse_entry(second, reason="Entered twice", actor=w["board"])
+    match = confirm()
+    with system_access("test"):
+        assert LedgerEntry.objects.filter(kind="payment", reversed_by=None).get() == first
+        from ledger.models import DepositItem
+
+        assert DepositItem.objects.get(batch_id=match.object_id).entry_id == first.pk

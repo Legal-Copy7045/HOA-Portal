@@ -20,11 +20,13 @@
 #      or second factor);
 #      Before step 3 this box's own Keys and connections are set aside (manage.py
 #      testcopy_credentials --export: sealed under a key derived from this box's
-#      CREDENTIALS_KEK into the root-only folder, never printed or sent) and put
-#      back after the load (--restore) before testcopy_finish, so the keys are
-#      set once in the browser; the loaded copy holds none of production's;
-#   5. the decrypted (masked) dump and the sealed keys file are deleted, whatever
-#      happened.
+#      CREDENTIALS_KEK into a root-only file, never printed or sent) with web
+#      stopped, so nothing is saved after it, and put back after the load
+#      (--restore) before testcopy_finish, so the keys are set once in the
+#      browser; the loaded copy holds none of production's;
+#   5. the decrypted (masked) dump is deleted, whatever happened; the sealed
+#      keys file only once the keys are back, so a refresh that stops halfway
+#      loses none of them: the next one puts them back.
 # On a failure after the database was emptied the test box stays empty and
 # stopped-then-started; run the refresh again (no live data is ever here).
 set -euo pipefail
@@ -64,6 +66,7 @@ remove_work() {
   fi
 }
 STOPPED=0
+EXPORTED=0  # 1 while the kept keys are also still in the database
 finish() {
   local rc=$?
   trap - ERR
@@ -71,11 +74,57 @@ finish() {
     echo "==> Restarting after a failure (exit $rc); the error is above"
     "${COMPOSE[@]}" start web worker >/dev/null 2>&1 || true
   fi
+  if [ "$EXPORTED" -eq 1 ]; then drop_kept_keys; fi
   remove_work
   exit "$rc"
 }
 trap finish EXIT
 trap 'exit 143' TERM INT
+
+# With an earlier refresh's kept keys on this server, the database lost them:
+# they go back before anything else, because the copy may be fetched with one
+# of them. A load that stopped halfway ($LOADING) leaves no usable tables, so
+# those are made again first (nothing here is live data).
+KEYS_KEEP="${KEYS_KEEP_FILE:-/root/.hoa-testcopy-keys.sealed}"
+LOADING="$KEYS_KEEP.loading"
+drop_kept_keys() { shred -u "$KEYS_KEEP" 2>/dev/null || rm -f "$KEYS_KEEP"; }
+worker_answers() {
+  for _ in $(seq 1 24); do
+    "${COMPOSE[@]}" exec -T worker python manage.py check --database default >/dev/null 2>&1 && return 0
+    sleep "${WORKER_POLL_SECONDS:-5}"
+  done
+  return 1
+}
+# Every step says "|| return 1": the caller's "||" switches set -e off in here.
+put_back_kept_keys() {
+  local held
+  held="$(psql_owner -c "SELECT to_regclass('public.core_credentialchange') IS NOT NULL" | tr -cd 'tf')" || return 1
+  [ -n "$held" ] || return 1
+  # Keys in the database were saved since (the masked copy has none), so the
+  # tables are whole whatever $LOADING says: never emptied here.
+  if [ "$held" = t ] && [ "$(psql_owner -c "SELECT count(*) FROM core_credentialchange" | tr -cd '0-9')" != 0 ]; then
+    rm -f "$LOADING"
+    return 0  # the export below keeps them, and the earlier file too
+  fi
+  if [ "$held" = f ] || [ -f "$LOADING" ]; then
+    echo "==> An earlier refresh stopped while it loaded the copy: making the tables again"
+    STOPPED=1
+    "${COMPOSE[@]}" stop web worker >/dev/null 2>&1 || return 1
+    psql_owner -v app="$APP_USER" >/dev/null <"$APP_DIR/infra/poc/empty-database.sql" || return 1
+    "${COMPOSE[@]}" run --rm -T --no-deps migrate >/dev/null || return 1
+    "${COMPOSE[@]}" run --rm -T --no-deps migrate manage apply_db_grants >/dev/null || return 1
+    rm -f "$LOADING"
+    "${COMPOSE[@]}" start web worker >/dev/null || return 1
+    STOPPED=0
+    worker_answers || return 1
+  fi
+  echo "==> Putting back the keys an earlier refresh kept on $(date -r "$KEYS_KEEP" '+%Y-%m-%d %H:%M')"
+  "${COMPOSE[@]}" exec -T worker python manage.py testcopy_credentials --restore <"$KEYS_KEEP" || return 1
+  drop_kept_keys  # in the database again, and exported anew below
+}
+if [ -f "$KEYS_KEEP" ]; then
+  put_back_kept_keys || { echo "Refusing: the keys kept by an earlier refresh could not be put back. They stay, sealed, on this server." >&2; exit 1; }
+fi
 
 echo "==> Finding the newest masked copy"
 STAMP="$("${COMPOSE[@]}" exec -T worker python manage.py testcopy_fetch --newest | LC_ALL=C tr -cd '0-9TZ-')"
@@ -87,12 +136,7 @@ chmod 600 "$WORK/copy.dump"
 "${COMPOSE[@]}" exec -T postgres pg_restore -l <"$WORK/copy.dump" >/dev/null \
   || { echo "Refusing: the copy does not read as a database dump." >&2; exit 1; }
 
-echo "==> Keeping this test box's own Keys and connections (sealed for transfer, never leaves this server)"
 umask 077
-"${COMPOSE[@]}" exec -T worker python manage.py testcopy_credentials --export >"$WORK/keys.sealed" \
-  || { echo "Refusing: this box's own keys could not be set aside; nothing was changed." >&2; exit 1; }
-chmod 600 "$WORK/keys.sealed"
-
 # D-AUTOINSTALL (owner 2026-12-11: releases keep installing on the test box,
 # a refresh included): this box's own "Install new releases automatically"
 # and the release its last install went for, put back after the load (the
@@ -122,7 +166,32 @@ fi
 
 echo "==> Stopping the portal"
 STOPPED=1
-"${COMPOSE[@]}" stop web worker >/dev/null 2>&1
+"${COMPOSE[@]}" stop web >/dev/null 2>&1
+echo "==> Keeping this test box's own Keys and connections (sealed for transfer, never leaves this server)"
+# With web stopped nobody can save another key after this. The file outlives a
+# refresh that stops halfway: a database that then holds no keys (the masked
+# copy has none) is never exported over the ones kept before.
+KEPT="$("${COMPOSE[@]}" exec -T worker python manage.py testcopy_credentials --export 2>&1 >"$WORK/keys.sealed")" \
+  || { printf '%s\n' "$KEPT" | tail -3 >&2; echo "Refusing: this box's own keys could not be set aside; the database was not touched." >&2; exit 1; }
+KEPT="$(sed -n 's/^Kept \([0-9]\{1,6\}\) setting(s).*/\1/p' <<<"$KEPT" | tail -1)"
+if [ -f "$KEYS_KEEP" ] && [ "${KEPT:-0}" -eq 0 ]; then
+  echo "    An earlier refresh stopped before it put the keys back: using what it kept on $(date -r "$KEYS_KEEP" '+%Y-%m-%d %H:%M')"
+else
+  if [ -f "$KEYS_KEEP" ]; then
+    # Keys were saved in the browser since: the earlier file may hold others.
+    EARLIER="$KEYS_KEEP.$(date -r "$KEYS_KEEP" +%Y%m%dT%H%M%S)"
+    mv -f "$KEYS_KEEP" "$EARLIER"
+    echo "    Keys saved since an earlier refresh stopped are used. That refresh's own stay, sealed, in $EARLIER; delete it once every key on Keys and connections is right."
+  fi
+  cp "$WORK/keys.sealed" "$KEYS_KEEP.new"
+  chmod 600 "$KEYS_KEEP.new"
+  sync "$KEYS_KEEP.new"
+  mv -f "$KEYS_KEEP.new" "$KEYS_KEEP"
+  EXPORTED=1
+fi
+"${COMPOSE[@]}" stop worker >/dev/null 2>&1
+touch "$LOADING"
+EXPORTED=0
 echo "==> Emptying the database (table by table)"
 psql_owner -v app="$APP_USER" >/dev/null <"$APP_DIR/infra/poc/empty-database.sql"
 echo "==> Loading the masked copy"
@@ -132,6 +201,7 @@ PGPASSWORD="$OWNER_PW" "${COMPOSE[@]}" exec -T -e PGPASSWORD postgres \
 echo "==> Bringing it up to the installed release and the runtime grants"
 "${COMPOSE[@]}" run --rm -T --no-deps migrate >/dev/null
 "${COMPOSE[@]}" run --rm -T --no-deps migrate manage apply_db_grants >/dev/null
+rm -f "$LOADING"
 if [ "$AUTO_ON" = t ]; then
   echo "==> Keeping automatic installs on for this test box"
   if ! psql_owner -v commit="$AUTO_COMMIT" >/dev/null <<'SQL'
@@ -156,7 +226,9 @@ for _ in $(seq 1 24); do
 done
 
 echo "==> Putting this test box's own Keys and connections back (sealed under its own CREDENTIALS_KEK)"
-"${COMPOSE[@]}" exec -T worker python manage.py testcopy_credentials --restore <"$WORK/keys.sealed"
+"${COMPOSE[@]}" exec -T worker python manage.py testcopy_credentials --restore <"$KEYS_KEEP" \
+  || { echo "ERROR: the keys could not be put back. They are kept, sealed, on this server; run the refresh again." >&2; exit 1; }
+drop_kept_keys
 
 echo "==> Placeholder files and the test operator's one-time sign-in link"
 "${COMPOSE[@]}" exec -T worker python manage.py testcopy_finish --stamp "$STAMP"

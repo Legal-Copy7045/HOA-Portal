@@ -36,7 +36,13 @@ def disbursement_register(request):
     month = _month(request)
     if request.method == "POST":
         try:
-            reg.sign(month, actor=request.user, note=request.POST.get("note", ""), request=request)
+            reg.sign(
+                month,
+                actor=request.user,
+                note=request.POST.get("note", ""),
+                shown=request.POST.get("shown", ""),
+                request=request,
+            )
         except reg.RegisterError as exc:
             messages.error(request, str(exc))
         else:

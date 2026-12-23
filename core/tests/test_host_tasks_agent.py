@@ -309,11 +309,13 @@ def test_agent_runs_tasks_after_the_update_logic_and_survives_a_missing_table():
     guard = TASKS.split("process_host_task() {", 1)[1]
     assert guard.index("SELECT 1 FROM core_hosttask LIMIT 1;") < guard.index("UPDATE core_hosttask")
     assert "|| return 0" in guard.split("SELECT 1 FROM core_hosttask", 1)[0]
-    # Each task's time limit stays inside the agent service's 30 minutes.
+    # Each task's time limit, with the way back of a restore, stays inside the
+    # agent service's 60 minutes.
     limits = [int(n) for n in re.findall(r"TASK_MINUTES=(\d+);", TASKS)]
-    assert limits and max(limits) < 30
+    grace = [int(n) for n in re.findall(r"TASK_GRACE_MINUTES=(\d+);", TASKS)]
+    assert limits and max(limits) + max(grace) < 60
     # The units are written by lib.sh install_agent_units since D136.
-    assert "TimeoutStartSec=30min" in (POC / "lib.sh").read_text()
+    assert "TimeoutStartSec=60min" in (POC / "lib.sh").read_text()
     assert 'install_agent_units "$APP_DIR"' in (POC / "start-portal.sh").read_text()
 
 

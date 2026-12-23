@@ -540,7 +540,7 @@ case "$args" in
   *" record_dr_test "*) cat > "$FAKE_DIR/result.json" ;;
   *" pull_backup --read-only --list "*)
     [ -n "${FAKE_NO_LIST:-}" ] && exit 1; echo 2026-11-29T0230Z ;;
-  *" pull_backup --read-only --size "*) echo 1024 ;;
+  *" pull_backup --read-only --size "*) echo "${FAKE_SIZE-1024}" ;;
   *" pull_backup --read-only --name "*) echo "fictional encrypted bytes" ;;
   *" info "*) echo "$FAKE_DIR" ;;
   *" ps -aq "*|*" volume ls "*) [ -n "${FAKE_LEFT:-}" ] && echo leftover ;;
@@ -563,7 +563,7 @@ def vm(tmp_path):
         "id": "#!/usr/bin/env bash\necho 0\n",
         "systemctl": '#!/usr/bin/env bash\n[ -n "${FAKE_BACKUP:-}" ] && exit 0; exit 3\n',
         "pgrep": "#!/usr/bin/env bash\nexit 1\n",
-        "flock": "#!/usr/bin/env bash\nexit 0\n",
+        "flock": '#!/usr/bin/env bash\n[ -z "${FAKE_LOCKED:-}" ]\n',
         "df": '#!/usr/bin/env bash\necho "Filesystem 1K-blocks Used Available Use% Mounted"\n'
         'echo "fake 100 1 ${FAKE_FREE_KB:-99999999} 1% /"\n',
     }
@@ -609,6 +609,22 @@ def test_script_refuses_while_a_backup_runs_and_still_tears_down(vm):
     assert out["outcome"] == "refused" and out["failed_step"] == "preflight"
     assert out["torn_down"] is True and "down -v" in log
     assert "pull_backup" not in log  # nothing fetched
+
+
+@needs_bash
+def test_a_second_test_never_removes_the_copy_of_the_one_running(vm):
+    """CodeRabbit sweep: the lock belongs to the other test, and so does the copy."""
+    result, log, out = _run_dr(vm, FAKE_LOCKED="1")
+    assert result.returncode != 0 and "Another disaster recovery test" in result.stderr
+    assert out["outcome"] == "refused" and "down -v" not in log
+
+
+@needs_bash
+@pytest.mark.parametrize("size", ["", "0", "unknown", "12 34x"])
+def test_a_backup_of_unknown_size_is_not_downloaded(vm, size):
+    _result, log, out = _run_dr(vm, FAKE_SIZE=size)
+    assert out["outcome"] == "refused" and out["failed_step"] == "disk_space"
+    assert "--name" not in log and out["torn_down"] is True
 
 
 @needs_bash

@@ -192,7 +192,12 @@ def _ahead_block() -> str:
 
 
 def _ahead(
-    *, running_current: bool, force: int = 0, ahead: bool = True, on_main: bool = True
+    *,
+    running_current: bool,
+    force: int = 0,
+    ahead: bool = True,
+    on_main: bool = True,
+    down: str = "",
 ) -> subprocess.CompletedProcess:
     """The decision from "is the checkout newer than the release" to the
     rebuild, with stand-ins: HEAD is ahead of the target (or not)."""
@@ -203,6 +208,7 @@ DOCS_ONLY_RE='^(docs/)'
 REF=""; FORCE={force}; OLD=abc1234; TARGET=v0.78.0; LABEL="release v0.78.0"; WANT=main
 running_is_current() {{ {"return 0" if running_current else "return 1"}; }}
 running_label() {{ echo "v0.77.0 (189dae11)"; }}
+portal_services_down() {{ printf '%s' "{down}"; }}
 docs_only_between() {{ return 1; }}
 g() {{
   case "$1" in
@@ -227,6 +233,13 @@ def test_a_checkout_newer_than_the_release_and_running_is_left_alone():
     done = _ahead(running_current=True)
     assert done.returncode == 4
     assert "REASON: newer-than-release" in done.stdout and "REBUILD" not in done.stdout
+
+
+def test_a_checkout_newer_than_the_release_with_a_service_down_is_rebuilt():
+    done = _ahead(running_current=True, down="the background worker")
+    assert done.returncode == 0, done.stderr
+    assert "not every service is running (the background worker)" in done.stdout
+    assert done.stdout.strip().endswith("REBUILD")
 
 
 def test_a_checkout_newer_than_the_release_but_not_running_is_rebuilt():

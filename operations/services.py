@@ -287,10 +287,27 @@ def create_work_order(
 
 
 def set_work_order_vendor(wo: WorkOrder, vendor: Vendor, *, actor, request=None) -> WorkOrder:
+    """Not once the board approved the present vendor's estimate: the approval
+    is of that vendor's price and quote, never another's."""
     require(actor, "workorder.manage")
-    WorkOrder.objects.filter(pk=wo.pk).update(vendor=vendor)
-    wo.vendor = vendor
-    record_event("work_order.vendor_set", actor=actor, request=request, target=wo)
+    from core.locks import lock
+    from operations.spending import approved_estimate
+
+    with transaction.atomic():
+        lock(WorkOrder, wo.pk)  # the estimate's approval takes it too
+        locked = WorkOrder.objects.select_for_update().get(pk=wo.pk)
+        if (
+            locked.vendor_id is not None
+            and locked.vendor_id != vendor.pk
+            and approved_estimate(locked) is not None
+        ):
+            raise OperationsError(
+                "The board approved this vendor's estimate for the work. To use another "
+                "vendor, cancel this work order and make a new one."
+            )
+        WorkOrder.objects.filter(pk=wo.pk).update(vendor=vendor)
+        wo.vendor = vendor
+        record_event("work_order.vendor_set", actor=actor, request=request, target=wo)
     return wo
 
 
@@ -372,6 +389,13 @@ def _contract_period(invoice) -> str:
         spent = contract_spent_cents(contract, exclude_invoice_id=invoice.pk)
         if spent + invoice.amount_cents > contract.total_cap_cents:
             return ""
+    # An invoice over the budget, or over the approved estimate by more than the
+    # rule's percent, needs a person's reason,
+    # so a person approves it.
+    from operations.spending import approval_view
+
+    if approval_view(invoice)["warnings"]:
+        return ""
     period = contract.period_for(invoice.invoice_date)
     taken = (
         Invoice.objects.filter(contract=contract, contract_period=period)

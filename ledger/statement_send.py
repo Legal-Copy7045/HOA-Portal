@@ -51,7 +51,6 @@ from dataclasses import dataclass, field
 
 from django.conf import settings
 from django.core.mail import EmailMessage, get_connection
-from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 
@@ -876,7 +875,15 @@ def send(
     if p.letters and not can(actor, "mail.print"):
         raise StatementSendError("Mailing the statement needs Paper mail access.")
     subject, body = _letter_words(p)
-    with transaction.atomic():
+    from ledger.accounts import no_sale_meanwhile
+
+    # No sale is recorded from here to the end of the send: the people chosen
+    # above and the statement drawn below are of one account (CodeRabbit sweep).
+    with no_sale_meanwhile(lot.pk):
+        if given is None and current_account(lot) != p.account:
+            raise StatementSendError(
+                "This home was sold a moment ago. Open the page again to see its owners now."
+            )
         lock("ledger_statement_send", p.account.pk)
         recent = _recent(p.account)
         if recent is not None and not again:

@@ -1213,7 +1213,7 @@ the line with the real error, not the restart that followed it.
 | Run the health checks | `manage.py health_check --alert` in the web container | 5 min |
 | Reseed with demo data | `infra/poc/reseed-demo.sh <dataset>` (only on the POC with demo data on; started from Settings → Demo data) | 25 min |
 | Restart the portal | `infra/poc/restart-portal.sh` (started from System administration → Restart the portal) | 5 min |
-| Restore from a backup | `infra/poc/restore-portal.sh --local\|--offsite <stamp>` (started from System administration → Restore from a backup) | 28 min |
+| Restore from a backup | `infra/poc/restore-portal.sh --local\|--offsite <stamp>` (started from System administration → Restore from a backup) | 30 min, then up to 25 to put the safety backup back |
 
 If the page says tasks will not run, the agent has not been seen for five
 minutes: check `systemctl status hoa-portal-agent.timer` and

@@ -2317,7 +2317,11 @@ def open_case(*, lot: Lot, notes: str = "", actor, request=None) -> CollectionCa
         raise LedgerError("This home already has an open collection case.")
     try:
         with transaction.atomic():
-            case = CollectionCase.objects.create(lot=lot, opened_by=actor, notes=notes)
+            from ledger.accounts import current_account_id
+
+            case = CollectionCase.objects.create(
+                lot=lot, account_id=current_account_id(lot.pk), opened_by=actor, notes=notes
+            )
     except IntegrityError as exc:
         raise LedgerError("This home already has an open collection case.") from exc
     record_event(

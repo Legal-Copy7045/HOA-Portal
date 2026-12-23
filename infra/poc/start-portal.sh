@@ -198,3 +198,13 @@ echo
 echo "Tunnel log (last lines; look for 'Registered tunnel connection'):"
 "${COMPOSE[@]}" logs --tail 5 --no-log-prefix cloudflared | grep -v -i token || true
 echo
+# The web site, its worker and the database have to run; the virus scanner may
+# still be fetching its signatures and the tunnel has its own check above.
+# Exit 14 tells update-portal.sh the start did not finish.
+# The worker has no health check, so it is looked at twice (portal_services_down).
+wait_services_ready "${START_READY_SECONDS:-180}" postgres web worker || true
+DOWN="$(portal_services_down)"
+if [ -n "$DOWN" ]; then
+  echo "ERROR: not running: $DOWN. See the status above and docker compose logs." >&2
+  exit 14
+fi

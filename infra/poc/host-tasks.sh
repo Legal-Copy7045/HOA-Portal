@@ -53,6 +53,7 @@ HOST_UPDATE_LOG="${HOA_UPDATE_LOG:-/var/log/hoa-portal-update.log}"
 host_task_command() {
   TASK_CMD=()
   TASK_MINUTES=0
+  TASK_GRACE_MINUTES=0  # after the limit, for a task that then puts things back
   TASK_NEEDS_DATASET=0
   TASK_NEEDS_BACKUP=0
   # D136: 1 = a board member's approval must be on record; sealed input
@@ -108,7 +109,7 @@ host_task_command() {
     restart_app)
       TASK_MINUTES=5; TASK_CMD=(bash "$APP_DIR/infra/poc/restart-portal.sh") ;;
     restore_backup)
-      TASK_MINUTES=28; TASK_NEEDS_BACKUP=1; TASK_CMD=(bash "$APP_DIR/infra/poc/restore-portal.sh") ;;
+      TASK_MINUTES=30; TASK_GRACE_MINUTES=25; TASK_NEEDS_BACKUP=1; TASK_CMD=(bash "$APP_DIR/infra/poc/restore-portal.sh") ;;
     # Server set-up from the browser (D136): fixed scripts, fixed actions. A
     # move stopped by its 28-minute limit (the agent's service allows 30) is
     # simply asked for again: files already copied and checked are kept.
@@ -512,7 +513,14 @@ host_task_clean() {
 host_task_summary() {
   local kind="$1" rc="$2" out="$3" stamp size where
   if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
-    echo "Stopped: it took longer than $TASK_MINUTES minutes."
+    local back=""
+    if [ "${TASK_GRACE_MINUTES:-0}" -gt 0 ]; then  # a restore: did the safety backup go back (D98)?
+      back="$(grep -E '^(NOT )?[Pp]ut back:' "$out" | tail -1 | host_task_clean || true)"
+      if [ -z "$back" ] && grep -q '^==> Stopping the portal' "$out"; then
+        back="The safety backup may not be back: restore it by hand (see the runbook)."
+      fi
+    fi
+    echo "Stopped: it took longer than $TASK_MINUTES minutes.${back:+ $back}" | cut -c1-480
     return 0
   fi
   {
@@ -724,7 +732,7 @@ SQL
   out="$(mktemp)"
   chmod 600 "$out"
   echo "=== $(date -u +%FT%TZ) server task #$id $kind" >>"$HOST_TASK_LOG"
-  HOA_TASK_WORK="$work" HOA_TASK_INPUT="$input" timeout --kill-after=30s "${HOST_TASK_LIMIT:-${TASK_MINUTES}m}" "${TASK_CMD[@]}" \
+  HOA_TASK_WORK="$work" HOA_TASK_INPUT="$input" timeout --kill-after="$((TASK_GRACE_MINUTES * 60 + 30))s" "${HOST_TASK_LIMIT:-${TASK_MINUTES}m}" "${TASK_CMD[@]}" \
     <"$input" >"$out" 2>&1 || rc=$?
   cat "$out" >>"$HOST_TASK_LOG"
   # D137: a test cut off (time limit) may have left its throwaway copy.

@@ -11,6 +11,48 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.169.0 — 2026-12-22
+
+Fixes to refunds, yearly automatic payments, collections after a sale, voting emails and vendor spending, and server scripts that leave a working portal when a step fails.
+
+- Action needed: After installing, if expense categories for rent are listed for Form 1099-MISC in the Community setup wizard (Books and close), move them to the new list for box 1 (rents). The older list is now box 3 (other income) only.
+
+### Added
+
+- Form 1099-MISC has a list of its own for rents (box 1), apart from other income (box 3). Every 1099 export keeps the two boxes apart.
+
+### Changed
+
+- A home whose voting link could not be emailed after three tries gets the voting letter by paper mail instead. This covers votes, elections and amendment ballots.
+- Once an estimate is approved, its work order stays with the vendor who quoted it. An estimate is approved only for that vendor.
+- An invoice over the budget, or over its work order's estimate by more than the percentage set in Community settings, is no longer approved in advance by its contract. It goes to the board.
+- A collection case stays with the owners it was opened for. After the home is sold, the referral packet shows the former owners' account, address and notices, never the buyers'.
+- The disbursement register is signed for exactly the list on the page. A payment recorded meanwhile is shown first.
+
+### Fixed
+
+- A refund that failed can be made again, and its share of the card surcharge goes back into the books on the day it failed.
+- A yearly automatic payment that the bank returned no longer covers any month, and the board's review also applies to part payments.
+- A yearly payment approved before the owner changed its month is not charged on its own. The months until the new one are charged monthly.
+- The dates shown for yearly automatic payments follow the board's answer.
+- A refused payment service key alerts the board and no longer counts as the payer's declined payment.
+- A bank deposit is matched to the payment already recorded and is never credited twice.
+- No statement goes to an owner whose home was sold while statements were being sent.
+- No collection notice is made for a case that has moved on, or for a home that keeps to its payment plan.
+- No voting link is sent once the vote it opens is closed.
+
+### Security
+
+- Changed database passwords, tunnel tokens and off-site backup keys go back to the old ones when a later step fails, and the settings file is never replaced by a copy that could not be written whole.
+- An update installs exactly the release that was checked, never one published while the update starts.
+
+### Maintenance
+
+- An update counts as installed only when the web site, the background worker and the database all run. Otherwise it is recorded as failed, and the next run finishes it.
+- A restore that does not start is undone from the safety backup, also after the time limit.
+- A second disaster recovery test leaves the running one's copy alone, and two backups never share a folder.
+- Refreshing the test system keeps its own keys safe when the refresh is interrupted.
+
 ## 0.168.0 — 2026-12-22
 
 Fixes to account recovery, the board agenda and its minutes, vendor checks, vendor onboarding and the day a home is sold. Links to System administration open the right page directly.

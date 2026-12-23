@@ -900,3 +900,32 @@ def test_moving_the_due_day_changes_no_enrolment(monkeypatch, due_day):
 
     assert owns(made - dt.timedelta(days=5)) and owns(made - dt.timedelta(days=40))
     assert not owns(made + dt.timedelta(days=1))  # declined on the 10th, set up again the 11th
+
+
+@pytest.mark.parametrize("status", [401, 403, 409])
+def test_a_refused_stripe_key_is_never_the_payers_decline(client, aw, monkeypatch, status):
+    """CodeRabbit sweep, payments F018: it paused automatic payments and emailed the payer."""
+    from payments import stripe_api
+    from payments.models import PaymentAlert
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    mail.outbox.clear()
+
+    def refused(*args, **kwargs):
+        raise stripe_api.StripeError(status)
+
+    with monkeypatch.context() as m:
+        m.setattr(stripe_api, "create_payment_intent", refused)
+        autopay.run()
+    with system_access("t"):
+        attempt = AutopayAttempt.objects.get()
+        alert = PaymentAlert.objects.get()
+    assert "Stripe refused automatic payment" in alert.detail
+    assert not _events(AutopayEventKind.FAILED) and not _events(AutopayEventKind.PAUSED)
+    assert autopay.state(attempt.account_id).status == autopay.ON
+    assert not [x for x in mail.outbox if aw["owner"].email in x.to]
+    # The key works again: the same payment is sent, once.
+    autopay.poll_attempts(timezone.now() + datetime.timedelta(minutes=11))
+    (payment,) = _payments()
+    assert payment.base_cents == MONTHLY

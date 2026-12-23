@@ -1,6 +1,7 @@
 """Automatic payments once a year and the board's review above the limit
 (decision D47). A fake stands in for api.stripe.com."""
 
+import dataclasses
 import datetime
 import html
 
@@ -20,13 +21,14 @@ from core.scoping import system_access
 from ledger import allocation, statement_email
 from ledger import services as ledger
 from ledger.models import LedgerEntry
-from payments import autopay, autopay_review
+from payments import autopay, autopay_review, sync
 from payments.models import (
     AutopayAttempt,
     AutopayEventKind,
     AutopayReview,
     AutopayReviewDecision,
     CheckoutState,
+    StripePayment,
 )
 from payments.tests.test_autopay import (
     MONTHLY,
@@ -750,3 +752,163 @@ def test_another_month_with_another_year_goes_back_to_the_cards(client, aw):
     assert response.status_code == 302 and f"month={late}" in response["Location"]
     with system_access("test: count set-ups"):
         assert AutopaySetup.objects.count() == before
+
+
+# --- CodeRabbit sweep, payments (part 6) ---------------------------------------------------------
+
+
+def test_a_returned_yearly_payment_covers_no_month(client, aw):
+    """The year stayed "paid" after the bank took the money back, so no month was charged."""
+    _limit(aw, 1_000_000)
+    _clear_other_charges(aw)
+    _enrol(client, aw, "us_bank_account")
+    autopay.run()
+    (attempt,) = _attempts()
+    account = attempt.account_id
+    assert autopay.covered_by_annual(account, attempt.covers_from)
+    assert autopay.annual_coverage_end(account) == attempt.covers_through
+    with system_access("t"):
+        payment = StripePayment.objects.get()
+    aw["fake"].charges[payment.charge_id]["status"] = "failed"  # returned later
+    sync.poll_recorded()
+    autopay.poll_attempts()
+    assert not autopay.covered_by_annual(account, attempt.covers_from)
+    assert autopay.annual_coverage_end(account) == ""
+
+
+def test_a_part_payment_never_gets_round_the_boards_review(client, aw):
+    community.set_rule(key="dues.monthly_cents", value="60000", citation="Decl. 8.1", actor=SYSTEM)
+    from payments.tests.test_autopay import _enrol as enrol_monthly
+
+    enrol_monthly(client, aw, "us_bank_account")
+    _post(aw, aw["due"].year, aw["due"].month)
+    autopay.run()
+    (review,) = _reviews()
+    _clear_other_charges(aw, extra=20_000)  # now 40,000: under the 50,000 limit
+    autopay.run()
+    assert not _intent_posts(aw["fake"])  # still waiting for the board
+    client.force_login(aw["board"])
+    client.post(reverse("autopay_review", args=[review.pk]), {"decision": "approve"})
+    autopay.run()
+    (call,) = _intent_posts(aw["fake"])
+    assert int(call["body"]["amount"]) == 40_000
+
+
+def test_an_approval_for_the_old_yearly_month_is_not_charged(client, aw):
+    _enrol(client, aw, "us_bank_account")
+    autopay.run()
+    (review,) = _reviews()
+    client.force_login(aw["board"])
+    client.post(reverse("autopay_review", args=[review.pk]), {"decision": "approve"})
+    assert autopay_review.status(review) == autopay_review.APPROVED
+    _switch(client, aw, _shift(aw["due"].replace(day=1), 2).month)
+    assert autopay.charge_approved() == 0
+    assert not _intent_posts(aw["fake"]) and not _attempts()
+
+
+@pytest.mark.parametrize("outcome", ["declined", "expired"])
+def test_a_declined_year_is_not_promised_again_for_another_month(client, aw, outcome):
+    """The board's answer is for the year: months until next year's are monthly."""
+    _enrol(client, aw, "us_bank_account")
+    autopay.run()
+    (review,) = _reviews()
+    with system_access("t"):
+        autopay_review._decide(review, outcome, user=aw["board"], reason="Test")
+        account = review.account
+        later = _shift(aw["due"].replace(day=1), 2)
+        st = dataclasses.replace(
+            autopay.state(account.pk), schedule_since=timezone.now(), annual_month=later.month
+        )
+        when = autopay.next_annual_date(account, st)
+        assert (when.year, when.month) == (int(review.period) + 1, later.month)
+        assert not autopay.covered_by_annual(account.pk, review.covers_from, st)
+
+
+def test_an_approved_year_covers_nothing_once_the_month_moved_or_the_bank_took_it_back(client, aw):
+    """The approval alone kept the months between from being charged monthly."""
+    _enrol(client, aw, "us_bank_account")
+    autopay.run()
+    (review,) = _reviews()
+    client.force_login(aw["board"])
+    client.post(reverse("autopay_review", args=[review.pk]), {"decision": "approve"})
+    account = review.account_id
+    assert autopay.covered_by_annual(account, review.covers_from)
+    with system_access("t"):
+        st = autopay.state(account)
+    moved = dataclasses.replace(st, schedule_since=timezone.now())
+    assert not autopay.covered_by_annual(account, review.covers_from, moved)
+    autopay.charge_approved()
+    with system_access("t"):
+        payment = StripePayment.objects.get()
+    aw["fake"].charges[payment.charge_id]["status"] = "failed"  # returned later
+    sync.poll_recorded()
+    assert not autopay.covered_by_annual(account, review.covers_from)
+
+
+def test_the_boards_answer_is_followed_by_the_dates_the_page_shows(client, aw):
+    """0.169 review SIR-6253: a year closed while it waited was promised for the new month."""
+    _enrol(client, aw, "us_bank_account")
+    autopay.run()
+    (review,) = _reviews()
+    new_month = _shift(aw["due"].replace(day=1), 2)
+    _switch(client, aw, new_month.month)
+    with system_access("t"):
+        assert autopay_review.status(review) == autopay_review.CLOSED
+        account = review.account
+        when = autopay.next_annual_date(account, autopay.state(account.pk))
+        assert (when.year, when.month) == (int(review.period) + 1, new_month.month)
+        assert not autopay.covered_by_annual(account.pk, review.covers_from)
+    _limit(aw, 1_000_000)  # nor made when a later limit would let it through
+    autopay.run()
+    assert not _intent_posts(aw["fake"])
+
+
+def test_an_approved_year_is_charged_under_a_limit_raised_since(client, aw):
+    """0.169 review SIR-6254: only an amount over both figures goes back to the board."""
+    _enrol(client, aw, "us_bank_account")
+    autopay.run()
+    (review,) = _reviews()
+    client.force_login(aw["board"])
+    client.post(reverse("autopay_review", args=[review.pk]), {"decision": "approve"})
+    _schedule_change_in_six_months(MONTHLY + 1_000)  # more than the board approved
+    autopay.charge_approved()
+    assert not _intent_posts(aw["fake"])
+    _limit(aw, 1_000_000)
+    assert autopay.charge_approved() == 1
+    (call,) = _intent_posts(aw["fake"])
+    assert int(call["body"]["amount"]) > review.total_cents
+
+
+def test_no_alert_for_a_year_that_waits_for_its_new_month(client, aw, monkeypatch):
+    """0.169 review SIR-6252: approved, then the payer chose a later month."""
+    _enrol(client, aw, "us_bank_account")
+    autopay.run()
+    (review,) = _reviews()
+    client.force_login(aw["board"])
+    client.post(reverse("autopay_review", args=[review.pk]), {"decision": "approve"})
+    told = []
+    monkeypatch.setattr(autopay, "_year_not_made", lambda row, *_args: told.append(row.pk))
+    later = timezone.now() + datetime.timedelta(days=autopay_review.APPROVED_CHARGE_DAYS + 1)
+    with system_access("t"):
+        autopay._tell_lapsed(later)
+        assert told == [review.pk]
+        _switch(client, aw, _shift(aw["due"].replace(day=1), 2).month)
+        autopay._tell_lapsed(later)
+    assert told == [review.pk]
+
+
+@pytest.mark.parametrize("outcome", ["declined", "expired"])
+def test_a_month_the_board_did_not_approve_is_not_shown_as_next(client, aw, outcome):
+    """0.169 review SIR-6255."""
+    community.set_rule(key="dues.monthly_cents", value="60000", citation="Decl. 8.1", actor=SYSTEM)
+    from payments.tests.test_autopay import _enrol as enrol_monthly
+
+    enrol_monthly(client, aw, "us_bank_account")
+    _post(aw, aw["due"].year, aw["due"].month)
+    autopay.run()
+    (review,) = _reviews()
+    with system_access("t"):
+        account = review.account
+        assert f"{autopay.next_charge(account)[0]:%Y-%m}" == review.period
+        autopay_review._decide(review, outcome, user=aw["board"], reason="Test")
+        assert f"{autopay.next_charge(account)[0]:%Y-%m}" > review.period

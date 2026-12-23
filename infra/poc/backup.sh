@@ -78,9 +78,19 @@ if [ ! -f "$KEY_FILE" ]; then
   echo ">>> Without it, these backups cannot be restored."
 fi
 
-STAMP="$(date -u +%Y-%m-%dT%H%MZ)"
-DEST="$BACKUP_ROOT/$STAMP"
-mkdir -p "$DEST"
+mkdir -p "$BACKUP_ROOT"
+# A folder of its own: two backups in one minute would share a name, and the
+# second would write over the first (even one marked to be kept).
+for _ in $(seq 1 30); do
+  STAMP="$(date -u +%Y-%m-%dT%H%MZ)"
+  DEST="$BACKUP_ROOT/$STAMP"
+  mkdir "$DEST" 2>/dev/null && break
+  [ -e "$DEST" ] || { echo "Could not make the backup folder $DEST." >&2; exit 1; }
+  echo "==> A backup of this minute is already there; waiting for the next minute"
+  DEST=""
+  sleep "${BACKUP_RETRY_SECONDS:-5}"
+done
+[ -n "$DEST" ] || { echo "Another backup keeps this minute's folder; nothing was written." >&2; exit 1; }
 chmod 700 "$BACKUP_ROOT" "$DEST"
 encrypt() { openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass "file:$KEY_FILE"; }
 
