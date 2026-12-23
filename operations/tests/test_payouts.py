@@ -514,6 +514,26 @@ def test_an_invoice_approval_needs_the_rules_fresh_check_when_it_is_on(w, monkey
     assert inv.state == "approved"
 
 
+def test_a_step_on_the_own_vendors_closed_check_is_on_record(w, monkeypatch):
+    """#514: the check's state was read first, so the attempt was not in the audit log."""
+    from core import conflicts
+
+    inv = _approved_invoice(w)
+    (check,) = vc.issue([inv.pk], first_number="5001", issued_on=TODAY, actor=w["manager"])
+    vc.void_check(check, reason="Lost in the mail", actor=w["board2"])
+    refused = AuditEvent.objects.filter(action="policy.own_matter_refused")
+    with pytest.raises(vc.VendorCheckError, match="cleared can be voided"):
+        vc.void_check(check, reason="Again", actor=w["board2"])
+    assert not refused.exists()
+    monkeypatch.setattr(conflicts, "is_own", lambda *_a, **_kw: True)
+    with pytest.raises(vc.VendorCheckError) as exc:
+        vc.void_check(check, reason="Again", actor=w["board2"])
+    assert str(exc.value) == vc.OWN_VENDOR and refused.count() == 1
+    with pytest.raises(vc.VendorCheckError):
+        vc.mark_cleared(check, on=TODAY, actor=w["manager"])
+    assert refused.count() == 2
+
+
 def test_a_refused_check_step_records_no_solo_approval(w, monkeypatch):
     """#456: with a sole board member the own-matter step is recorded, so it
     comes after every other check of the step."""

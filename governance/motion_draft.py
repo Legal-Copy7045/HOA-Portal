@@ -591,7 +591,7 @@ def draft(
     if not available():
         raise MotionWordsError("The AI isn't available right now. Write the motion yourself.")
     # Phone numbers and emails go first, as in motion_words.word (release review BUG-001).
-    for pattern in (assistant.EMAIL, assistant.PHONE, assistant.SHORT_PHONE):
+    for pattern in assistant.CONTACT_NUMBERS:
         source = pattern.sub("[removed]", source)
     protected, kept = _protect(source)
     given = assistant.scrub(protected)

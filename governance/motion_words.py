@@ -121,7 +121,7 @@ def word(text: str, *, actor, request=None) -> str:
         raise MotionWordsError("The AI isn't available right now. Write the motion yourself.")
     # Phone numbers and emails go first: a number ending in 19xx/20xx must never be kept
     # as a year (release review BUG-001).
-    for pattern in (assistant.EMAIL, assistant.PHONE, assistant.SHORT_PHONE):
+    for pattern in assistant.CONTACT_NUMBERS:
         topic = pattern.sub("[removed]", topic)
     protected, kept = _protect(topic)
     clean = assistant.scrub(protected)

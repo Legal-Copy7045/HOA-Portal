@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-39728
+# highest issued: UNIT-39730
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -22476,3 +22476,5 @@ UNIT-39715: "governance/tests/test_motion_draft.py::test_a_new_title_with_a_blan
 UNIT-39716: "core/tests/test_emergency_sheet.py::test_a_sheet_printed_after_a_restore_is_the_one_to_confirm"
 UNIT-39717: "core/tests/test_emergency_sheet.py::test_a_restore_from_before_the_envelope_was_confirmed"
 UNIT-39718: "core/tests/test_emergency_sheet.py::test_after_a_restore_a_newer_unconfirmed_sheet_counts_too"
+UNIT-39729: "community/tests/test_assistant_b.py::test_numbers_from_abroad_and_grouped_account_numbers_never_leave"
+UNIT-39730: "operations/tests/test_payouts.py::test_a_step_on_the_own_vendors_closed_check_is_on_record"

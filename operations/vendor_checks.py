@@ -311,6 +311,17 @@ def _claim_refusal(actor, check: VendorCheck, action: str, request=None) -> None
             raise VendorCheckError(str(exc)) from exc
 
 
+def _refused_own(actor, check: VendorCheck, action: str, request=None) -> None:
+    """A step on a check that is no longer open: refused as an own matter first, so the
+    attempt is in the audit log (#514). The sole board member's step is not taken, and so
+    not recorded as approved alone."""
+    from core import conflicts
+    from operations.reimbursements import claim_for_invoice
+
+    if conflicts.own_matter(actor, claim_for_invoice(check.invoice) or check.invoice):
+        _claim_refusal(actor, check, action, request)
+
+
 def _event_date(on, check: VendorCheck, what: str) -> datetime.date:
     on = on or timezone.localdate()
     if on > timezone.localdate():
@@ -326,6 +337,7 @@ def mark_cleared(check: VendorCheck, *, on=None, bank_transaction=None, actor, r
     if bank_transaction is not None and bank_transaction.amount_cents != -check.amount_cents:
         raise VendorCheckError("That bank line is not this check's amount.")
     if status(check) != "issued":
+        _refused_own(actor, check, "clear", request)
         raise VendorCheckError(NOT_CLEARABLE)
     # Last: a sole board member's step on their own matter is recorded here,
     # so a step refused above leaves no record (#456).
@@ -365,6 +377,7 @@ def void_check(check: VendorCheck, *, reason: str, actor, request=None):
     if not reason:
         raise VendorCheckError("Give the reason for voiding the check.")
     if status(check) != "issued":
+        _refused_own(actor, check, "void", request)
         raise VendorCheckError(NOT_VOIDABLE)
     _claim_refusal(actor, check, "void", request)  # last, as above
     today = timezone.localdate()

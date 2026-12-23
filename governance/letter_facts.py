@@ -1219,6 +1219,7 @@ _LONG_DIGITS = re.compile(r"\d{7,}")
 # A phone number written with spaces, dots, dashes or brackets ((610) 555-1234, (610)555-1234,
 # 610.555.1234, +1 610 555 1234), which a digit run alone misses (CodeRabbit sweep). A US area
 # code and exchange start with 2 to 9, so figures ("125 000 1234") are no phone number.
+# Numbers from abroad, and grouped ones after "account" and the like: the assistant's (#514).
 _PHONE = re.compile(
     r"(?<![\d$])(?:\+?1[\s.-]?)?"
     r"(?:\([2-9]\d{2}\)|\(?[2-9]\d{2}\)?[\s.-])\s?[2-9]\d{2}[\s.-]\d{4}(?!\d)"
@@ -1262,6 +1263,8 @@ def _words(text: str) -> str:
 def find_personal(text: str, terms: dict[str, set[str]] | None = None) -> list[str]:
     """Kinds of personal data in ``text``: "an email address", "a person's
     name", "a home's address", "an account or phone number"."""
+    from community.assistant import FOREIGN_PHONE, GROUPED_NUMBER
+
     terms = personal_terms() if terms is None else terms
     found = []
     folded = _words(text)
@@ -1273,7 +1276,7 @@ def find_personal(text: str, terms: dict[str, set[str]] | None = None) -> list[s
         found.append("a home's address")
     if (
         _LONG_DIGITS.search(text.replace(",", "").replace(".", " ")) and not _money_only(text)
-    ) or _PHONE.search(text):
+    ) or any(p.search(text) for p in (_PHONE, FOREIGN_PHONE, GROUPED_NUMBER)):
         found.append("an account or phone number")
     return found
 

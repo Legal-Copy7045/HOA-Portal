@@ -708,9 +708,30 @@ def test_a_phone_number_written_with_spaces_or_brackets_is_caught():
         "(610)555-1234",
         "610.555.1234",
         "+1 610 555 1234",
+        # From abroad, and account numbers written in groups (#514).
+        "Call +44 20 7946 0958",
+        "Call +44 (0)20 7946 0958",
+        "Call 0044 20 7946 0958",
+        "+49 30/1234567",
+        "Account 125 000 1234",
+        "acct. no. 12-3456-789",
+        "routing number: 031 000 503",
+        "the card is 4111 1111 1111 1111",
     ):
         assert letter_facts.find_personal(text, terms) == ["an account or phone number"], text
-    for text in ("Dues are $1,234,567.00", "Meeting on 2026-12-21", "Lot 12 of 44", "125 000 1234"):
+    for text in (
+        "Dues are $1,234,567.00",
+        "Meeting on 2026-12-21",
+        "Lot 12 of 44",
+        "125 000 1234",
+        "The reserve account 2026-12-31 balance",
+        "The operating account 2025-2026",
+        "The operating account 2025 2026 2027",
+        "Reserve account $125,000.00 and $43,000.00",
+        "Costs rose +12 percent, then +3 percent",
+        "Change: +4 250 and +1 100",
+        "Account 6100: 12 bills",
+    ):
         assert letter_facts.find_personal(text, terms) == [], text
 
 
