@@ -240,6 +240,30 @@ def test_the_certificate_is_a_limited_post_behind_the_feature_switch(client, env
     assert _certificate(client, envelope.ref).status_code == 404
 
 
+def test_the_certificate_address_never_reads_a_file(client, envelope):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    big = SimpleUploadedFile("copy.pdf", b"%PDF" + b"0" * (2 * 1024 * 1024))
+    response = client.post(
+        reverse("public_certificate"), {"code": envelope.ref, "copy": big}, follow=False
+    )
+    assert response["Content-Type"].startswith("text/html")
+    # Whatever it answers, the form for another check goes to the Verify page.
+    assert f'action="{reverse("public_verify")}"' in response.content.decode()
+    client.handler.enforce_csrf_checks = True
+    assert _certificate(client, envelope.ref).status_code == 403
+
+
+def test_a_copy_full_of_blank_lines_is_read_at_once():
+    import time
+
+    text = "\n" * 200_000 + "x enter code S-2222222222"
+    began = time.monotonic()
+    assert esign_pdf.PAGE_RE.findall(text) == []
+    assert time.monotonic() - began < 2
+    assert esign_pdf.PAGE_RE.findall("a\n  Page 2 of 3 \nTo check this letter") == [("2", "3")]
+
+
 def test_a_certificate_with_many_long_names_stays_readable():
     from django.utils import timezone
 

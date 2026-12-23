@@ -14,4 +14,4 @@
 - feature: "A certificate from the public Verify page: title, signers, offices and times, never the recipient; no match for unknown, unfinished or private signings; rate limited; behind the Electronic signatures switch"
   since: "0.171.2"
   docs: docs/decisions.md
-  match: ["^unit:documents/tests/test_letter_one_sheet\\.py::test_(verify_offers|no_certificate_for|the_certificate_is|a_certificate_with)", "^manual:certificate downloaded from the public"]
+  match: ["^unit:documents/tests/test_letter_one_sheet\\.py::test_(verify_offers|no_certificate_for|the_certificate_|a_certificate_with|a_copy_full)", "^manual:certificate downloaded from the public"]

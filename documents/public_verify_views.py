@@ -44,13 +44,23 @@ def public_verify(request):
 
 
 @never_cache
+@csrf_exempt  # checked inside, as public_verify
 @require_POST
 def public_certificate(request):
     """The certificate of a genuine signing, for its code (D-ONE-SHEET). A
     POST, so the code is never in an address or a log; the same per-client
-    limit and the same "no match" as the page."""
+    limit, before the body is read, and the same "no match" as the page."""
+    from core.uploads import limit_uploads
+
     if _limited(request):
         return render(request, PAGE, {"limited": True}, status=429)
+    if not limit_uploads(request, 0):  # a code only, never a file
+        return _page(request, error="Type the code from its footer.")
+    return _certificate(request)
+
+
+@csrf_protect
+def _certificate(request):
     code = request.POST.get("code", "")[:20]
     made = pv.certificate(code, request=request)
     if made is None:

@@ -470,10 +470,14 @@ def test_the_page_shows_the_send_form_then_the_status(w, client):
     assert 'data-testid="print-mail-pieces"' in page and "Send through PostGrid" not in page
 
 
-def test_without_expense_lines_the_page_says_where_to_add_one(w, client):
+def test_without_expense_lines_the_page_says_where_to_add_one(w, client, monkeypatch):
     """Steve 2026-12-23, a new portal: "I don't have an expense line to pick"."""
     _, _, mailing = _case_copy(w)
     ops.update_category(w["postage"], name=w["postage"].name, active=False, actor=w["board"])
+    client.force_login(w["board"])
+    page = client.get(reverse("paper_mail_detail", args=[mailing.pk])).content.decode()
+    assert "Send through PostGrid" in page and "pm-category" not in page  # test mode
+    monkeypatch.setattr(print_mail, "test_mode", lambda which=None: False)
     chart = reverse("chart_of_accounts")
     for user, link in ((w["board"], True), (w["manager"], False)):
         client.force_login(user)

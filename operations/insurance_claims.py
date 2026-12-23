@@ -415,7 +415,11 @@ def approve_offer(offer: SettlementOffer, *, actor, request=None) -> str:
         if recorder and not fallback:
             raise ClaimError(
                 approval_rules.refusal(
-                    RULE, "You recorded this offer; a different board member accepts it."
+                    RULE,
+                    "You recorded this offer; a different board member accepts it.",
+                    request=request,
+                    started_at=offer.created_at,
+                    amount_cents=offer.amount_cents if threshold else None,
                 )
             )
         by_rule = approval_rules.starter_alone(
@@ -432,7 +436,12 @@ def approve_offer(offer: SettlementOffer, *, actor, request=None) -> str:
                 SettlementApproval.objects.create(offer=offer, approver=actor)
         except IntegrityError as exc:
             raise ClaimError(
-                approval_rules.refusal(RULE, "You have already approved accepting this offer.")
+                approval_rules.refusal(
+                    RULE,
+                    "You have already approved accepting this offer.",
+                    request=request,
+                    starter=False,
+                )
             ) from exc
         count = offer.approvals.count()
         alone = (count < offer.required_approvals or recorder) and fallback

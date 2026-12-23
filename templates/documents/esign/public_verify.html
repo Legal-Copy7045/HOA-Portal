@@ -23,7 +23,7 @@
   {% elif error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
   {% if answer.genuine %}<h2>Check another</h2>{% endif %}
   <p>Check a PDF signed through {{ SITE_NAME|default:"the association's portal" }}. The file is checked in memory and never kept.</p>
-  <form method="post" enctype="multipart/form-data" novalidate>{% csrf_token %}
+  <form method="post" action="{% url 'public_verify' %}" enctype="multipart/form-data" novalidate>{% csrf_token %}
     <div class="field"><label for="id_copy">The signed PDF (up to {{ max_mb }} MB)</label><input type="file" id="id_copy" name="copy" accept="application/pdf,.pdf"></div>
     <div class="field"><label for="id_code">Or the code at the foot of the letter or document</label><input type="text" id="id_code" name="code" value="{{ code }}" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="S-…"></div>
     <div class="form-actions"><button type="submit" class="block{% if answer.code %} secondary{% endif %}" data-testid="verify-button">Check</button></div>

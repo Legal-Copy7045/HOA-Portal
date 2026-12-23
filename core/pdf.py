@@ -1095,7 +1095,8 @@ def address_block(lines, *, side=()) -> list:
 def _stamped_address(lines: tuple, body_top: float) -> AddressBlock:
     """The recipient inside the zone a print-and-mail service covers: at Paper
     mail's window when that is inside the zone, in smaller type or on more
-    lines rather than cut. The letter goes on at ``body_top``."""
+    lines rather than cut (six lines at most: past that it keeps its own lines,
+    cut). The letter goes on at ``body_top``."""
     window = _envelope_window()
     left = min(max(float(window["left"]), _RETURN_LEFT), _STAMP_LEFT_MAX)
     width = ZONE_RIGHT - 4 - left

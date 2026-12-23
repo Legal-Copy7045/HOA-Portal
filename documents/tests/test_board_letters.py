@@ -374,12 +374,18 @@ def test_postgrid_test_mode_takes_a_certified_letter_and_mails_nothing(
 
 
 def test_without_expense_lines_the_letter_says_where_to_add_one(
-    client, board, signed, fake_postgrid
+    client, board, signed, fake_postgrid, monkeypatch
 ):
     """Steve 2026-12-23, a new portal: "I don't have an expense line to pick"."""
+    from comms import print_mail
     from ledger import chart
 
     fresh(client, board)
+    # Test mode invoices nothing: the test letter can go without one.
+    page = client.get(reverse("board_letter", args=[signed.pk])).content.decode()
+    assert 'data-testid="no-expense-lines"' not in page and 'data-testid="mail-service"' in page
+    assert 'data-testid="test-no-line"' in page and 'id="id_category"' not in page
+    monkeypatch.setattr(print_mail, "test_mode", lambda which=None: False)
     page = client.get(reverse("board_letter", args=[signed.pk])).content.decode()
     assert 'data-testid="no-expense-lines"' in page and 'data-testid="mail-service"' not in page
     assert f'href="{reverse("chart_of_accounts")}"' in page

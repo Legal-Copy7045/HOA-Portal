@@ -1660,15 +1660,19 @@ def alone_ids(model, action: str | None = None) -> set[str]:
     return found | set(qs.values_list("target_id", flat=True))
 
 
-def refusal(key: str, words: str, *, request=None, started_at=None, amount_cents=None) -> str:
+def refusal(
+    key: str, words: str, *, request=None, started_at=None, amount_cents=None, starter=True
+) -> str:
     """``words`` (why another person is needed), plus how the row's
     own value or fallbacks help when one could apply: the notice's end, the
-    fresh check, setup mode."""
+    fresh check, setup mode. ``amount_cents``: the one the caller decided
+    with. ``starter``: False for somebody the row's own value never lets
+    finish alone (they approved already)."""
     from core import delayed, fresh_resume, setup_mode, sole_board
 
     # Many services call this without their request: the one being served.
     request = request or sole_board.current_request()
-    if starter_may_approve(key, amount_cents):
+    if starter and starter_may_approve(key, amount_cents):
         if notice_waiting(key, started_at, amount_cents):
             ends = notice_ends(key, started_at)
             if ends is not None:

@@ -282,6 +282,40 @@ def test_second_approval_needed_at_the_threshold(w):
         assert DisbursementBatch.objects.get(pk=batch.pk).required_approvals == 2
 
 
+def test_a_second_press_of_approve_is_never_sent_to_the_passkey_check(w, rf, monkeypatch):
+    """One board member below the amount, two from it: nothing a fresh check
+    could change for somebody who approved already, or a proposer above it."""
+    from core import approval_rules, fresh_resume, sole_board
+
+    community.set_rule(
+        key="disbursement.second_approval_cents", value="1000", citation="Res. (t)", actor=SYSTEM
+    )
+    monkeypatch.setattr(
+        approval_rules,
+        "starter_may_approve",
+        lambda key, amount_cents=None: amount_cents is None or amount_cents < 1000,
+    )
+    monkeypatch.setattr(approval_rules, "fresh_on", lambda *a, **k: True)
+    monkeypatch.setattr(approval_rules, "require_fresh", lambda *a, **k: None)
+    batch = disb.propose_refund(
+        account=_sold_with_credit(w, credit=5000),
+        amount_cents=1000,
+        forwarding_address="9 Elsewhere Rd",
+        actor=w["board_owner"],
+    )
+    disb.approve(batch, actor=w["board"])
+    for user, words in ((w["board"], "already approved"), (w["board_owner"], "You proposed")):
+        request = rf.post("/")
+        request.user, request.session = user, {}
+        with (
+            sole_board.serving(request),
+            pytest.raises(disb.DisbursementError, match=words) as refused,
+        ):
+            disb.approve(batch, actor=user, request=request)
+        assert "confirm it's you" not in str(refused.value)
+        assert not getattr(request, fresh_resume._OFFERED_ATTR, [])
+
+
 def test_recipients_may_approve_a_surplus_but_then_two_are_needed(w):
     batch = _surplus(w, total=1000)
     state = disb.approve(batch, actor=w["board_owner"])

@@ -418,7 +418,11 @@ def approve(project: CapitalProject, *, actor, request=None) -> CapitalProject:
         if proposer and not alone:
             raise ProjectError(
                 approval_rules.refusal(
-                    RULE, "You created this project; a different board member must approve it."
+                    RULE,
+                    "You created this project; a different board member must approve it.",
+                    request=request,
+                    started_at=project.created_at,
+                    amount_cents=abs(project.budget_cents) if _threshold() else None,
                 )
             )
         # The row set to one board member: its creator approves alone, with a
@@ -434,7 +438,12 @@ def approve(project: CapitalProject, *, actor, request=None) -> CapitalProject:
         )
         if current_approvals(project).filter(approver=actor).exists() and not alone:
             raise ProjectError(
-                approval_rules.refusal(RULE, "You have already approved this project.")
+                approval_rules.refusal(
+                    RULE,
+                    "You have already approved this project.",
+                    request=request,
+                    starter=False,
+                )
             )
         if not current_approvals(project).filter(approver=actor).exists():
             try:
@@ -600,7 +609,11 @@ def decide_change(co: ChangeOrder, *, decision: str, actor, note: str = "", requ
     if co.proposed_by_id == actor.pk and not alone and not starter_ok:
         raise ProjectError(
             approval_rules.refusal(
-                CHANGE_RULE, "Another board member decides a change order you proposed."
+                CHANGE_RULE,
+                "Another board member decides a change order you proposed.",
+                request=request,
+                started_at=co.created_at,
+                amount_cents=abs(co.amount_cents) if _threshold() else None,
             )
         )
     by_rule = approval_rules.starter_alone(

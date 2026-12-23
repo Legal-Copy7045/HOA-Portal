@@ -200,6 +200,7 @@ def board_letter(request, pk):
             "mail_classes": bl.MAIL_CLASSES,
             "service_ready": ready,
             "service_why": why,
+            "service_test": bool(print_mail.test_mode()),  # nothing is invoiced
             "categories": ExpenseCategory.objects.filter(active=True).order_by("code")
             if st.status == bl.SIGNED
             else [],
