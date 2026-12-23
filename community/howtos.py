@@ -32,6 +32,8 @@ from functools import cache
 from pathlib import Path
 
 from django.urls import NoReverseMatch, reverse
+from django.utils.html import escape
+from django.utils.safestring import mark_safe
 from django.utils.text import slugify
 
 from core import features, navigation, policy
@@ -154,6 +156,16 @@ def split(text: str) -> list[tuple[str, list[str]]]:
         else:
             out.append(("p", [line]))
     return out
+
+
+def marked(line: str) -> str:
+    """One line for the page, escaped, with its button and menu names in bold."""
+    return mark_safe(LABEL.sub(r"<strong>\1</strong>", escape(line)))  # noqa: S308 (escaped first)
+
+
+def board_side_name(user) -> str:
+    """What this login's working side is called ("Board Mode", "Committee Mode")."""
+    return f"{navigation.mode_name(policy.roles_for(user).groups)} Mode"
 
 
 def has_two_sides(user) -> bool:

@@ -1570,12 +1570,16 @@ class Steps:
 
     title: str
     text: str
+    body: str  # the text with its [[button names]]
     where: str  # "Board Mode": shown to a login with both sides
     button: tuple[str, str]  # (label, url)
 
     @property
     def blocks(self) -> list[tuple[str, list[str]]]:
-        return howtos.split(self.text)
+        return [
+            (kind, [howtos.marked(line) for line in lines])
+            for kind, lines in howtos.split(self.body)
+        ]
 
 
 @dataclass
@@ -1609,7 +1613,7 @@ class Answer:
     # D-ASSISTANT-HOWTO: the steps the answer rests on, the best one first (open, the rest fold);
     # ``board_mode``: a board member in the homeowner view asked for something done in Board Mode.
     steps: list[Steps] = field(default_factory=list)
-    board_mode: bool = False
+    board_mode: str = ""  # that side's name ("Board Mode")
 
     @property
     def more_label(self) -> str:
@@ -1904,7 +1908,10 @@ def _quote(p) -> Quote:
 
 def _steps(passage: HowToPassage, user) -> Steps:
     h = passage.howto
-    return Steps(h.title, h.text, h.where if howtos.has_two_sides(user) else "", howtos.button(h))
+    where = ""
+    if howtos.has_two_sides(user):
+        where = howtos.board_side_name(user) if h.side == "board" else h.where
+    return Steps(h.title, h.text, h.body, where, howtos.button(h))
 
 
 def pages_for(user, request=None) -> list[str]:
@@ -2229,8 +2236,9 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
             )
             if mine is not None:
                 answer.outcome, answer.mine, answer.cant_see = "mine", mine, False
-    if answer.outcome == "not_found" and answer.mine is None:
-        answer.board_mode = _on_the_other_side(clean, actor, request)
+    unanswered = answer.outcome == "not_found" and answer.mine is None
+    if unanswered and _on_the_other_side(clean, actor, request):
+        answer.board_mode = howtos.board_side_name(actor)
     answer.documents_asked = documents
     answer.question_id = _record_question(
         scrub_unknown_names(clean),

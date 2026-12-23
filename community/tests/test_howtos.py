@@ -347,11 +347,17 @@ def test_the_answer_shows_the_steps_word_for_word_with_a_button(helper, monkeypa
     howto = next(h for h in ALL if h.title == title)
     assert sent[0]["label"].startswith("How to: ")  # first, since it asks how
     assert 'data-testid="assistant-steps"' in text
+    text = text.replace("<strong>", "").replace("</strong>", "")  # button names are in bold
     for kind, lines in howtos.split(howto.text):
         for line in lines:
             assert (f"<li>{line}</li>" if kind == "ol" else line) in text
     assert f'href="{howto.url}"' in text and "Open Board agenda" in text
     assert "In Board Mode" in text
+
+
+def test_button_names_are_bold_and_the_rest_is_escaped():
+    line = howtos.marked("Choose [[Save & <b>go</b>]] <script>")
+    assert line == "Choose <strong>Save &amp; &lt;b&gt;go&lt;/b&gt;</strong> &lt;script&gt;"
 
 
 def test_steps_show_even_when_the_line_above_them_does_not_hold_up(helper, monkeypatch):

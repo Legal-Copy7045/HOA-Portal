@@ -23675,3 +23675,4 @@ UNIT-45144: "community/tests/test_howtos.py::test_every_switch_has_a_howto_or_a_
 UNIT-45145: "community/tests/test_howtos.py::test_every_new_feature_has_howtos_or_a_reason"
 UNIT-45146: "community/tests/test_howtos.py::test_a_new_feature_nobody_mapped_is_caught"
 UNIT-45147: "community/tests/test_howtos.py::test_the_ai_is_told_what_a_howto_is"
+UNIT-45148: "community/tests/test_howtos.py::test_button_names_are_bold_and_the_rest_is_escaped"
