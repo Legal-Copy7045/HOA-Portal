@@ -401,6 +401,7 @@ def cash_items(through: datetime.date) -> list[CashItem]:
     """Every cash-book item after the books' start through ``through``."""
     from ledger import accounting as acc
     from ledger.bankfeeds.matching import active_matches
+    from ledger.books.coding import coded_entries
     from ledger.books.models import GLEntry
     from ledger.models import (
         BankTransaction,
@@ -527,7 +528,11 @@ def cash_items(through: datetime.date) -> list[CashItem]:
     # cleared on the bank line it is linked to.
     from ledger import investments
 
-    out.extend(investments.cash_items(start, through))
+    taken = {match_line[key] for i in out if (key := (i.kind, i.object_id)) in match_line}
+    taken |= set(
+        coded_entries().filter(posted_on__lte=through).values_list("transaction_id", flat=True)
+    )
+    out.extend(investments.cash_items(start, through, taken))
     return out
 
 

@@ -371,12 +371,14 @@ def statement_pdf(account: Account, as_of: datetime.date, names: str) -> bytes:
     return period_statement_pdf(**_statement_args(account, as_of, names))
 
 
-def enclosure_spec(account: Account, as_of: datetime.date, people) -> dict:
+def enclosure_spec(account: Account, as_of: datetime.date, people, run: str = "") -> dict:
+    """``run``: the monthly run ("2026-12") that made the letter by itself."""
     return {
         "kind": "former_owner_statement",
         "account": account.pk,
         "as_of": as_of.isoformat(),
         "people": [int(p.pk) for p in people],
+        **({"run": run} if run else {}),
     }
 
 
@@ -419,8 +421,7 @@ def email_statements(*, year: int, month: int) -> int:
     sent_total = 0
     for account in due_accounts(today):
         s = standing(account, today)
-        addresses = sorted({e for _p, emails in s.emailed for e in emails})
-        if not addresses:
+        if not s.emailed:
             continue
         body = "\n\n".join(
             [
@@ -441,6 +442,12 @@ def email_statements(*, year: int, month: int) -> int:
             if FormerOwnerNotice.objects.filter(
                 account=account, kind=STATEMENT_EMAIL, period=period
             ).exists():
+                continue
+            # Whoever's statement went on paper this month gets no email too (#527).
+            on_paper = _posted_to(account, _period(today))
+            emailed = [(p, emails) for p, emails in s.emailed if p.pk not in on_paper]
+            addresses = sorted({e for _p, emails in emailed for e in emails})
+            if not addresses:
                 continue
             try:
                 data = statement_pdf(account, today, s.names)
@@ -469,14 +476,15 @@ def email_statements(*, year: int, month: int) -> int:
                     amount_cents=s.balance_cents,
                     emailed=len(reached),
                 )
+            missed = frozenset(p.pk for p, emails in emailed if not reached & set(emails))
+            if missed & {p.pk for p, _a in s.posted}:
+                # Their email did not go out: the month's statement goes on paper instead,
+                # recorded with the emails or not at all (#527).
+                try:
+                    take_step(account, STATEMENT, actor=SYSTEM, missed=missed, run=period)
+                except FormerOwnerError:
+                    logger.warning("ledger.former_statement_not_mailed", extra={"count": 1})
         sent = len(reached)
-        missed = frozenset(p.pk for p, emails in s.emailed if not reached & set(emails))
-        if missed & {p.pk for p, _a in s.posted}:
-            # Their email did not go out: the month's statement goes on paper instead.
-            try:
-                take_step(account, STATEMENT, actor=SYSTEM, missed=missed)
-            except FormerOwnerError:
-                logger.warning("ledger.former_statement_not_mailed", extra={"count": 1})
         record_event(
             "ledger.former_owner_statement_emailed",
             actor=None,
@@ -485,6 +493,23 @@ def email_statements(*, year: int, month: int) -> int:
         )
         sent_total += sent
     return sent_total
+
+
+def _posted_to(account: Account, period: str) -> set[int]:
+    """The people this month's paper statement of the account is addressed to:
+    nobody once the letter was marked not sent."""
+    from comms.models import Mailing, MailingEvent, MailingEventKind
+
+    row = _sent(account).get((STATEMENT, period))
+    if row is None or row.mailing_id is None:
+        return set()
+    with system_access("former owner statement letters"):
+        if MailingEvent.objects.filter(
+            mailing_id=row.mailing_id, kind=MailingEventKind.DISCARDED
+        ).exists():
+            return set()
+        groups = Mailing.objects.get(pk=row.mailing_id).groups
+    return {person for g in groups for person in g.get("people", [])}
 
 
 # --- One click: the paper statement or the next notice ------------------------------------------
@@ -501,11 +526,18 @@ class StepResult:
 
 
 def take_step(
-    account: Account, step: str, *, actor, request=None, missed: frozenset[int] = frozenset()
+    account: Account,
+    step: str,
+    *,
+    actor,
+    request=None,
+    missed: frozenset[int] = frozenset(),
+    run: str = "",
 ) -> StepResult:
     """Send the account's paper statement for this month, or its next due
     notice: the step the person clicked must still be due. ``missed``: people whose
-    statement email failed this month, who get the paper statement instead."""
+    statement email failed this month, who get the paper statement instead. ``run``:
+    the monthly run that makes it by itself."""
     from comms import papermail
     from community.services import _address_key, _names
     from core import conflicts
@@ -576,7 +608,7 @@ def take_step(
                     lot_id=account.lot_id,
                     groups=list(groups.values()),
                     request=request,
-                    enclosure=enclosure_spec(account, today, s.people),
+                    enclosure=enclosure_spec(account, today, s.people, run),
                     certified=certified,
                 )
                 mailing_id = mailing.pk
@@ -632,17 +664,22 @@ def mail_statements(*, year: int, month: int) -> int:
         if not s.statement_due:
             continue
         try:
-            result = take_step(account, STATEMENT, actor=SYSTEM)
+            result = take_step(account, STATEMENT, actor=SYSTEM, run=f"{year:04d}-{month:02d}")
         except FormerOwnerError:
             continue  # sent already this month, or nobody has an address
         made += bool(result.mailing_id)
     return made
 
 
-def statement_letters() -> list[tuple[int, list[int], int]]:
+def statement_letters(run: str = "") -> list[tuple[int, list[int], int]]:
     """(lot id, person ids, mailing id) of each paper statement the portal made this
-    month by itself, also one an earlier run made and could not record (SIR-6357)."""
+    month by itself, also one an earlier run made and could not record (SIR-6357).
+    ``run``: only those of that monthly run, and older letters that name none."""
+    from comms import papermail
     from comms.models import Mailing
+
+    def made_by(m) -> str:
+        return ((m.shared_values or {}).get(papermail.ENCLOSURE) or {}).get("run", "")
 
     with system_access("former owner statement letters"):
         rows = dict(
@@ -657,6 +694,7 @@ def statement_letters() -> list[tuple[int, list[int], int]]:
         return [
             (rows[m.pk], [person for g in m.groups for person in g.get("people", [])], m.pk)
             for m in mailings
+            if not run or made_by(m) in ("", run)
         ]
 
 

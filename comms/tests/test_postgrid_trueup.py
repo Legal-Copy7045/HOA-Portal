@@ -28,7 +28,7 @@ def _sent(w, settings):  # noqa: F811
     from comms import papermail, print_mail
 
     _live(w, settings)
-    # A one-page letter with nothing enclosed: $1.16 with the address page.
+    # A one-page letter with nothing enclosed: $1.06 with both addresses on it.
     mailing = papermail.create_mailing(
         actor=w["board"],
         defaults=papermail.source_defaults(),
@@ -46,35 +46,35 @@ def _this_month():
 
 def test_a_higher_bill_enters_the_difference_as_postgrids_invoice(w, settings):  # noqa: F811
     result = _sent(w, settings)
-    assert trueup.estimated_cents(_this_month()) == result.estimated_cents == 116
+    assert trueup.estimated_cents(_this_month()) == result.estimated_cents == 106
     row = trueup.record(month=_this_month(), bill_cents=200, actor=w["manager"])
-    assert row.difference_cents == 84 and row.estimated_cents == 116
+    assert row.difference_cents == 94 and row.estimated_cents == 106
     invoice = row.invoice
-    assert invoice.vendor.name == "PostGrid" and invoice.amount_cents == 84
+    assert invoice.vendor.name == "PostGrid" and invoice.amount_cents == 94
     assert invoice.number == f"PG-BILL-{_this_month():%Y-%m}" and invoice.state == "draft"
     ev = AuditEvent.objects.get(action="mailing.postgrid_trued_up")
-    assert ev.metadata["difference_cents"] == 84 and ev.metadata["invoice_id"] == invoice.pk
+    assert ev.metadata["difference_cents"] == 94 and ev.metadata["invoice_id"] == invoice.pk
 
 
 def test_a_lower_bill_posts_nothing(w, settings):  # noqa: F811
     _sent(w, settings)
     before = Invoice.objects.count()
     row = trueup.record(month=_this_month(), bill_cents=100, actor=w["board"])
-    assert row.difference_cents == -16 and row.invoice is None
+    assert row.difference_cents == -6 and row.invoice is None
     assert Invoice.objects.count() == before
 
 
 def test_once_per_month_until_corrected(w, settings):  # noqa: F811
     _sent(w, settings)
-    first = trueup.record(month=_this_month(), bill_cents=116, actor=w["board"])
+    first = trueup.record(month=_this_month(), bill_cents=106, actor=w["board"])
     with pytest.raises(trueup.TrueUpError):
         trueup.record(month=_this_month(), bill_cents=120, actor=w["board"])
     with pytest.raises(trueup.TrueUpError):
         trueup.reverse(first, reason="", actor=w["board"])
     reversal = trueup.reverse(first, reason="Typed the wrong total", actor=w["board"])
-    assert reversal.reverses == first and reversal.bill_cents == -116
+    assert reversal.reverses == first and reversal.bill_cents == -106
     again = trueup.record(month=_this_month(), bill_cents=130, actor=w["board"])
-    assert again.difference_cents == 14
+    assert again.difference_cents == 24
     with pytest.raises(trueup.TrueUpError):
         trueup.reverse(first, reason="Twice", actor=w["board"])
     assert PostGridTrueUp.objects.unscoped("t").count() == 3
@@ -125,10 +125,10 @@ def test_the_page_for_the_board_and_manager_only(w, settings, client):  # noqa: 
         client.force_login(w[who])
         # The page opens on last month (the usual bill); this month on request.
         page = client.get(url, {"month": f"{_this_month():%Y-%m}"}).content.decode()
-        assert 'data-testid="postgrid-estimate">$1.16<' in page
+        assert 'data-testid="postgrid-estimate">$1.06<' in page
     client.force_login(w["manager"])
     client.post(url, {"action": "record", "month": f"{_this_month():%Y-%m}", "bill": "2.00"})
-    assert PostGridTrueUp.objects.unscoped("t").get().difference_cents == 84
+    assert PostGridTrueUp.objects.unscoped("t").get().difference_cents == 94
     for user in (
         w["owner_a"],
         make_member(roles=[Role.AUDITOR]),
@@ -171,11 +171,11 @@ def test_a_lower_bill_prepares_an_adjusting_entry_waiting_for_a_second_member(w,
     assert entry is not None and row.journal_problem == ""
     assert adjustments.status(entry) == "waiting"
     assert entry.reason.startswith(f"PostGrid bill {_this_month():%Y-%m} lower than the estimates")
-    assert entry.basis == "accrual" and entry.total_cents == 16
+    assert entry.basis == "accrual" and entry.total_cents == 6
     lines = {
         (x.account, x.debit_cents, x.credit_cents) for x in JournalLine.objects.filter(entry=entry)
     }
-    assert lines == {(funds.PAYABLE_ACCOUNT, 16, 0), ("5350 Postage and printing", 0, 16)}
+    assert lines == {(funds.PAYABLE_ACCOUNT, 6, 0), ("5350 Postage and printing", 0, 6)}
     # The person who entered it cannot approve it; another board member does.
     with pytest.raises(adjustments.JournalError):
         adjustments.approve(entry, actor=w["board"])
@@ -232,7 +232,7 @@ def test_a_correction_waits_until_its_invoice_is_rejected_and_reentry_works(w, s
     trueup.reverse(first, reason="Wrong total", actor=w["board"])
     again = trueup.record(month=_this_month(), bill_cents=250, actor=w["board"])
     assert again.invoice.number == f"PG-BILL-{_this_month():%Y-%m}-2"
-    assert again.invoice.amount_cents == 134
+    assert again.invoice.amount_cents == 144
 
 
 def test_a_correction_waits_until_its_journal_entry_is_refused(w, settings):  # noqa: F811

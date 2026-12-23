@@ -111,7 +111,10 @@ def service(settings, monkeypatch, w):
     monkeypatch.setattr(postgrid, "transport", fake)
     features.set_feature("print_mail_service", True, actor=SYSTEM)
     ops.save_category(code="5350", name="Postage", actor=w["board"])
-    return fake
+    yield fake
+    # Whatever document a test here sent: the addresses go on its own first page
+    # (D-ONE-SHEET), so PostGrid adds none.
+    assert all(b"top_first_page" in call["data"] for call in fake.letters())
 
 
 # --- The page --------------------------------------------------------------------------------

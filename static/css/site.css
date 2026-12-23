@@ -157,13 +157,6 @@ details.nav-group:not(.panel) { margin: 1.1rem 0 0; }
 /* What each way of paying costs the HOA stands out a little (owner 2026-12-15): its own line under a rule, the amount in bold, in the ink colour. */
 .pay-method .hoa-cost { align-self: stretch; color: var(--ink-2); border-top: 1px solid var(--line-2); padding-top: .4rem; margin-top: .6rem; }
 .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-/* Two short cards share the left column beside one tall card (.tall), so none is mostly blank
-   (My profile, owner 2026-12-22). One column on a phone. */
-@media (min-width: 821px) {
-  .grid-tall { grid-template-rows: auto 1fr; }
-  .grid-tall > .tall { grid-column: 2; grid-row: 1 / span 2; }
-  .profile-grid.grid-tall > .card:last-child:nth-child(odd) { grid-column: 1; }
-}
 /* An odd last block takes the whole row, so nothing is blank beside it (My profile, Contact details). */
 .grid-fill > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 @media (max-width: 960px) { .grid-fill { grid-template-columns: minmax(0, 1fr); } }
@@ -383,7 +376,7 @@ input[type=file] { font: inherit; font-size: 1rem; padding: .45rem; border: 1px 
 .form-grid > .form-actions { grid-column: 1 / -1; align-self: start; }
 /* An action row followed by stat tiles or a grid never touches them (the
    dashboard's Record payments received sat on the tiles, D88). */
-.form-actions + .grid, .form-actions + .stat, .quick-row + .grid, .card > .form-actions + * { margin-top: 1rem; }
+.form-actions + .grid, .form-actions + .stat, .form-actions + .card, .quick-row + .grid, .card > .form-actions + * { margin-top: 1rem; }
 .form-actions + p { margin-top: .6rem; }
 /* A form's buttons never sit on the next section (owner 2026-12-12: the ARC vote form's
    "Record decision" sat on the "Give a private opinion first" panel below it). A block form whose

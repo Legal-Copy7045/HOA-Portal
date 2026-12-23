@@ -244,17 +244,17 @@ def test_live_send_enters_the_invoice_and_charges_the_owner_with_the_rule(w, set
     assert invoice.vendor.name == "PostGrid" and invoice.category == w["postage"]
     assert invoice.amount_cents == result.estimated_cents > 0
     assert invoice.state == "draft"  # goes through the normal approval
-    # The letter, its statement page and the service's address page: $1.06 + 2 x $0.10.
-    assert result.estimated_cents == 116 + 10
+    # The letter, with both addresses on it, and its statement page: $1.06 + $0.10.
+    assert result.estimated_cents == 116
     cost = CollectionMailingCost.objects.unscoped("t").get(letter=letter)
-    assert cost.amount_cents == 126 and cost.how == "service" and cost.citation == CITE
+    assert cost.amount_cents == 116 and cost.how == "service" and cost.citation == CITE
     # A collection cost (owner 2026-11-30), not an "other charge".
     assert cost.entry.kind == EntryKind.LEGAL_COST and CITE in cost.entry.description
     assert "Collection cost: mailing of first delinquency notice" in cost.entry.description
-    assert services.balance(w["lot_a"].pk) == before + 126
+    assert services.balance(w["lot_a"].pk) == before + 116
     assert MailingEvent.objects.unscoped("t").get(mailing=mailing).kind == "mailed"
     ev = AuditEvent.objects.get(action="collections.mailing_cost_charged")
-    assert ev.metadata["amount_cents"] == 126 and "owner" not in json.dumps(ev.metadata)
+    assert ev.metadata["amount_cents"] == 116 and "owner" not in json.dumps(ev.metadata)
 
 
 def test_without_the_rule_nothing_is_charged_and_the_reason_is_given(w, settings):
@@ -277,7 +277,7 @@ def test_a_final_notice_goes_certified_and_regular(w, settings):
     pieces = ProviderPiece.objects.unscoped("t").filter(provider_mailing=result.provider_mailing)
     assert sorted(p.mailing_class for p in pieces) == ["certified_return_receipt", "first_class"]
     # $1.16 regular + $1.16 + $9.85 certified with receipt.
-    assert result.estimated_cents == 2 * (116 + 10) + 985  # 2 pages: letter, statement
+    assert result.estimated_cents == 2 * 116 + 985  # 2 pages: letter, statement
 
 
 def test_a_mailing_is_sent_once_and_cannot_also_be_marked_by_hand(w):

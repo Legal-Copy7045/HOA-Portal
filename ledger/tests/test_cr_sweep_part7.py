@@ -559,9 +559,10 @@ def test_unpaid_invoices_leave_the_fund_that_pays_them_less_what_was_paid(w):  #
     _invoice(w, vendor, "A-2", 70000, fund="reserve", due=months[0])
     unpaid = cashflow.unpaid_invoices(months, timezone.localdate())
     assert unpaid == {"operating": [0, 40000, 0], "reserve": [70000, 0, 0]}
-    # Dated ahead, a payment is not in the opening cash yet: still to pay, on an
-    # invoice paid in full too. One paid by now owes nothing.
-    for number, days in (("A-3", 20), ("A-4", 0)):
+    # Dated ahead, a payment is not in the opening cash yet: it goes out in the month
+    # it is dated, not the month its invoice was due. One paid by now owes nothing.
+    ahead = (months[1] - timezone.localdate()).days
+    for number, days in (("A-3", ahead), ("A-4", 0)):
         inv = _invoice(w, vendor, number, 5000, due=months[2])
         InvoicePayment.objects.create(
             invoice=inv,
@@ -572,7 +573,7 @@ def test_unpaid_invoices_leave_the_fund_that_pays_them_less_what_was_paid(w):  #
         )
         Invoice.objects.filter(pk=inv.pk).update(state="paid")
     unpaid = cashflow.unpaid_invoices(months, timezone.localdate())
-    assert unpaid == {"operating": [0, 40000, 5000], "reserve": [70000, 0, 0]}
+    assert unpaid == {"operating": [0, 45000, 0], "reserve": [70000, 0, 0]}
 
 
 def test_the_reserves_invoices_come_out_of_its_plan_not_on_top():

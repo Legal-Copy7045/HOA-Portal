@@ -203,6 +203,7 @@ class Envelope:
     kept_address: str  # a forwarding address kept with the first letter
     items: list[Item] = field(default_factory=list)
     pages: int = 0  # with the blank backs between documents
+    address_page: bool = False  # the service adds a page for the addresses
 
     @property
     def count(self) -> int:
@@ -250,8 +251,9 @@ def _padded(pages: int, double_sided: bool) -> int:
     return pages + (pages % 2 if double_sided else 0)
 
 
-def _pages_for(mailing: Mailing, letters: list[dict]) -> dict[int, int]:
-    """{letter index: pages} as the service prints it. A mailing whose
+def _pages_for(mailing: Mailing, letters: list[dict]) -> dict[int, tuple[int, bool]]:
+    """{letter index: (pages, whether the service adds an address page when
+    this comes first)} as the service prints it. A mailing whose
     letters differ only in names and address (a notice or a letter) is
     counted once; statements and documents letter by letter."""
     from comms import papermail, print_mail
@@ -265,9 +267,13 @@ def _pages_for(mailing: Mailing, letters: list[dict]) -> dict[int, int]:
         MailingKind.LETTER,
     ) and not papermail.carries_enclosure(mailing)
     if uniform:
-        pages = print_mail.service_pdf(mailing, letters[0])[1]
-        return {x["index"]: pages for x in letters}
-    return {x["index"]: print_mail.service_pdf(mailing, x)[1] for x in letters}
+        first = _size(print_mail.service_letter(mailing, letters[0]))
+        return {x["index"]: first for x in letters}
+    return {x["index"]: _size(print_mail.service_letter(mailing, x)) for x in letters}
+
+
+def _size(made) -> tuple[int, bool]:
+    return made.pages, not made.own_page
 
 
 def plan(mailings, *, double_sided: bool | None = None) -> Combination:
@@ -282,7 +288,7 @@ def plan(mailings, *, double_sided: bool | None = None) -> Combination:
         reason = why_not(m)
         (refused.append((m, reason)) if reason else ok.append(m))
     ok = _ordered(ok)
-    by_key: dict[tuple, list[tuple[Mailing, dict, int]]] = {}
+    by_key: dict[tuple, list[tuple[Mailing, dict, int, bool]]] = {}
     order: list[tuple] = []
     letters_alone = 0
     cents_alone = 0
@@ -295,18 +301,21 @@ def plan(mailings, *, double_sided: bool | None = None) -> Combination:
             if key not in by_key:
                 by_key[key] = []
                 order.append(key)
-            n = pages[letter["index"]]
-            by_key[key].append((m, letter, n))
+            n, extra = pages[letter["index"]]
+            by_key[key].append((m, letter, n, extra))
             letters_alone += 1
-            cents_alone += print_mail.price(n, "regular", receipt=False)
+            cents_alone += print_mail.price(n, "regular", receipt=False, address_page=extra)
     envelopes: list[Envelope] = []
     for key in order:
         current = None
-        for m, letter, n in by_key[key]:
+        for m, letter, n, extra in by_key[key]:
             group = (m.groups or [])[letter["index"]]
             if current is not None:
                 total = _padded(current.pages, double_sided) + n
-                if print_mail.sheets(total, double_sided=double_sided) > MAX_SHEETS:
+                paper = print_mail.sheets(
+                    total, double_sided=double_sided, address_page=current.address_page
+                )
+                if paper > MAX_SHEETS:
                     current = None  # a second envelope to the same address
             if current is None:
                 current = Envelope(
@@ -315,13 +324,17 @@ def plan(mailings, *, double_sided: bool | None = None) -> Combination:
                     address=letter["address"],
                     people=list(group.get("people") or []),
                     kept_address=str(group.get("address") or ""),
+                    address_page=extra,
                 )
                 envelopes.append(current)
             else:
                 current.pages = _padded(current.pages, double_sided)
             current.items.append(Item(m, letter["index"], n))
             current.pages += n
-    cents_combined = sum(print_mail.price(e.pages, "regular", receipt=False) for e in envelopes)
+    cents_combined = sum(
+        print_mail.price(e.pages, "regular", receipt=False, address_page=e.address_page)
+        for e in envelopes
+    )
     return Combination(
         mailings=ok,
         refused=refused,

@@ -121,6 +121,11 @@ urlpatterns = [
         name="paper_mail_service_checked",
     ),
     path(
+        "paper-mail/<int:pk>/held-mailed/",
+        papermail_views.paper_mail_held_mailed,
+        name="paper_mail_held_mailed",
+    ),
+    path(
         "paper-mail/<int:pk>/checked/",
         papermail_views.paper_mail_piece_checked,
         name="paper_mail_piece_checked",

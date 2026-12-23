@@ -6,7 +6,7 @@ re-authentication page first (core.fresh_mfa, D93). That page said only
 "Confirm Access", so the task that was waiting was lost. Here the page's
 ``next`` address is matched against a fixed table of the pages that ask:
 the heading names the task ("Confirm it's you to restore from a backup") and
-Cancel goes back to where the task was started (Server tasks).
+Cancel goes back to the System administration page where the task is started.
 
 Only our own table decides the words and the Cancel address; the ``next``
 value is resolved, never echoed, so nothing from the address reaches the
@@ -15,47 +15,49 @@ page. The check itself is unchanged.
 
 from __future__ import annotations
 
-from django.urls import Resolver404, resolve, reverse
+from django.urls import Resolver404, resolve
 
-# URL name -> (what the person is about to do, where Cancel goes, what
-# happens next: WD-BOARD, 0.67.0 "Confirm it's you" names the change and the
+from core import sysadmin
+
+# URL name -> (what the person is about to do, the System administration area
+# Cancel goes to, what happens next: WD-BOARD, 0.67.0 "Confirm it's you" names the change and the
 # next step on its first line).
 PURPOSES: dict[str, tuple[str, str, str]] = {
     "backup_restore": (
         "restore from a backup",
-        "server_tasks",
+        "backups",
         "Next you choose the backup and type RESTORE; nothing is restored before that.",
     ),
     "file_store": (
         "remove the local copies of files",
-        "server_tasks",
+        "files",
         "Next the page says what is removed and you confirm; nothing is removed until you "
         "confirm and any approval it needs is given.",
     ),
     "recovery_kit": (
         "make a recovery kit",
-        "server_tasks",
+        "backups",
         "Next the page makes the kit for you to download once and keep in the password manager.",
     ),
     "recovery_kit_download": (
         "download the recovery kit",
-        "server_tasks",
+        "backups",
         "Next the download starts; keep the file in the password manager.",
     ),
     "recovery_kit_restore": (
         "restore from the recovery kit",
-        "server_tasks",
+        "backups",
         "Next you choose the kit file; nothing changes before you confirm.",
     ),
     "server_secret": (
         "change a server secret",
-        "server_tasks",
+        "secrets",
         "Next the page says what the change does and you type a word to confirm it. Nothing "
         "changes until you confirm there and any approval it needs is given.",
     ),
     "host_task_detail": (
         "answer a server task",
-        "server_tasks",
+        "history",
         "Next the task opens again where you left it.",
     ),
 }
@@ -92,5 +94,5 @@ def for_next(next_url: str | None) -> dict | None:
         "task": task,
         "title": task[:1].upper() + task[1:],
         "then": then,
-        "cancel_url": reverse(cancel),
+        "cancel_url": sysadmin.url(cancel),
     }

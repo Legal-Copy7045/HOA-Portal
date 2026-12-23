@@ -442,6 +442,23 @@ def test_closed_is_the_first_cure_dismissal_or_upholding_and_owners_count_from_n
     assert mine[late.pk]["opened"] == D(2026, 3, 5)
 
 
+def test_a_sale_recorded_later_keeps_the_sale_days_documents_and_what_was_noticed_since(w):
+    """#527: documents go by the day alone, as the buyer's Documents page does;
+    a violation by the day it was noticed, not the day it was reported."""
+    from core.policy import sale_day_split
+
+    lot, board = w["lot"], w["board"]
+    _document(lot, board, "Sale day survey", SALE)
+    v = _violation(lot, board, "Reported before, noticed after", D(2026, 2, 25), D(2026, 4, 9))
+    with system_access("t"):
+        assert sale_day_split(lot.pk, SALE) is not None
+        Violation.objects.filter(pk=v.pk).update(noticed_at=_at(D(2026, 3, 20)))
+        account = Account.objects.get(lot=lot, closed_on__isnull=True)
+    text = _texts(ys.current_era(lot, account, 2026))
+    assert "Sale day survey" in text and "Reported before, noticed after" in text
+    assert text == _texts(ys.for_owner(w["buyer"], lot, 2026))
+
+
 def test_the_bought_mark_on_jan_1_and_never_on_the_first_account():
     """B-7 (0.91.0 review)."""
     jan1 = ys.Era(None, D(2026, 1, 1), D(2026, 6, 15), D(2026, 1, 1), None)

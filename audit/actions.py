@@ -1686,6 +1686,7 @@ _SPECS = [
         "charge_on_accept",
         "skipped",  # letter indexes the service did not take (0.68.1)
     ),
+    _spec("mailing.held_statement_mailed", "Statement held back: mailed by hand", "held_id"),
     _spec("mailing.service_checked", "Returned service letter: address checked", "piece_id"),
     # D-PAPERFEE (owner 2026-12-17): the board's paper mail fee on an
     # optional letter, posted when the letter is recorded mailed (ids and

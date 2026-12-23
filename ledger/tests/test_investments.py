@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import datetime
 from collections import defaultdict
+from unittest import mock
 
 import pytest
 from django.urls import reverse
@@ -305,6 +306,52 @@ def test_linked_bank_lines_are_handled_and_the_account_reconciles(w):
     # Reversing the interest frees its bank line again.
     inv.reverse_event(interest, reason="Wrong holding", actor=w["board"])
     assert paid in unhandled_lines()
+
+
+@pytest.mark.parametrize("then", ["linked today", "linked that day", "coded today"])
+def test_a_month_keeps_its_cleared_entry_when_the_bank_line_goes_to_another(w, then):
+    """#527: the wrong entry was reversed and its bank line used again in a
+    later month; the month before still reconciles, seen from its own end."""
+    from ledger.books import coding, workbench
+
+    holding = _buy(w)
+    inv.decide_purchase(holding, approve=True, actor=w["board2"])
+    month_end = TODAY.replace(day=1) - datetime.timedelta(days=1)
+    day = month_end - datetime.timedelta(days=5)
+    line = _line(w["rs"], 17_500, day, "cd-int")
+    wrong = inv.record_interest(
+        holding, on=day, cents=17_500, reinvested=False, line=line, actor=w["board"]
+    )
+    from ledger.models import BankBalance
+
+    BankBalance.objects.create(
+        connection=w["rs"], as_of=month_end, balance_cents=8_000_000 + 17_500, source="ofx"
+    )
+    setup = funds.setup_for(w["rs"].pk)
+    key = f"{month_end:%Y-%m}"
+    before = workbench.build(setup, key)
+    # The month is closed: the reversal is dated today.
+    with mock.patch("ledger.books.periods.open_date", side_effect=lambda on: TODAY):
+        inv.reverse_event(wrong, reason="Wrong holding", actor=w["board"])
+        if then == "coded today":
+            coding.code_line(line, funds.active_categories()[0], actor=w["board"])
+    if then != "coded today":
+        inv.record_interest(
+            holding,
+            on=day if then == "linked that day" else TODAY,
+            cents=17_500,
+            reinvested=False,
+            line=line,
+            actor=w["board"],
+        )
+    after = workbench.build(setup, key)
+    assert after.unexplained == before.unexplained
+    if then != "linked that day":
+        assert [i.object_id for i in after.rec.outstanding] == [
+            i.object_id for i in before.rec.outstanding
+        ]
+    # Seen from today, with every later entry, it is the same difference.
+    assert journal.reconcile_account(setup, month_end).difference == before.rec.difference
 
 
 def test_a_bank_line_already_coded_cannot_be_linked(w):

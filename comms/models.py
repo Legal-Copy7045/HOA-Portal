@@ -1519,6 +1519,55 @@ class ProviderPieceEvent(ScopedAppendOnlyModel):
         return queryset.none()
 
 
+class HeldStatement(ScopedAppendOnlyModel):
+    """A paper statement the portal did not send with its batch: the check of
+    the finished PDF found something wrong with it (D-ONE-SHEET). ``reason``
+    says what, without names or amounts."""
+
+    provider_mailing = models.ForeignKey(
+        ProviderMailing, on_delete=models.PROTECT, related_name="+"
+    )
+    group = models.PositiveIntegerField()
+    lot = models.ForeignKey("community.Lot", on_delete=models.PROTECT, related_name="+")
+    reason = models.CharField(max_length=200)
+    recorded_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["recorded_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["provider_mailing", "group"], name="held_statement_once"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Held statement #{self.pk}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()
+
+
+class HeldStatementMark(ScopedAppendOnlyModel):
+    """Somebody printed a held statement and mailed it: it leaves My items."""
+
+    held = models.OneToOneField(HeldStatement, on_delete=models.PROTECT, related_name="+")
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["recorded_at", "id"]
+
+    def __str__(self) -> str:
+        return f"Held statement #{self.held_id} mailed by hand"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()
+
+
 class ServiceSend(ScopedAppendOnlyModel):
     """Send pressed on a mailing (owner 2026-12-04): the send waits for the
     background worker, which sends the letters one by one and records each as

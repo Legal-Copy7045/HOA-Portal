@@ -49,9 +49,18 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
 from community import demo
+from core import offsite
 
 FORMAT = 1
-HEARTBEATS = ("backup_local", "backup_offsite", "offsite_lock")
+HEARTBEATS = ("backup_local", "backup_offsite")
+
+
+def _kept_beat(name) -> bool:
+    """The backups' own beats, with every one of the off-site lock's (which
+    bucket the proof is of, whether the last check could tell)."""
+    return name in HEARTBEATS or str(name or "").startswith(offsite.LOCK_BEAT)
+
+
 TASK_FIELDS = (
     "id",
     "kind",
@@ -179,7 +188,7 @@ def export_data() -> dict:
         .values(*TASK_FIELDS)
     ]
     heartbeats = [
-        {"name": h.name, "at": _iso(h.at)} for h in Heartbeat.objects.filter(name__in=HEARTBEATS)
+        {"name": h.name, "at": _iso(h.at)} for h in Heartbeat.objects.all() if _kept_beat(h.name)
     ]
     return {
         "format": FORMAT,
@@ -288,7 +297,7 @@ def import_data(data: dict) -> tuple[int, int]:
             HostTask(**values).save(force_insert=True)
             tasks += 1
         for h in data.get("heartbeats") or []:
-            if h.get("name") in HEARTBEATS and h.get("at"):
+            if _kept_beat(h.get("name")) and h.get("at"):
                 Heartbeat.objects.update_or_create(name=h["name"], defaults={"at": _dt(h["at"])})
         _restore_cache(data.get("cache") or [])
         # New rows (demo logins, later tasks) continue after the kept ids.

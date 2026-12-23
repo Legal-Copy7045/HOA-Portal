@@ -1,0 +1,63 @@
+{
+ "branch": "part27-local",
+ "reviewed_commit": "f4f6135733b6f39f826e128947e3b4f8de1b9dcc",
+ "reviewed_at": "2026-12-23 07:22 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-2801",
+   "severity": "low",
+   "title": "The closed-month fix misses a bank line that was coded or matched, not linked to another investment entry",
+   "file": "ledger/investments.py",
+   "line": 1023,
+   "outcome": "fixed",
+   "note": "Lines coded or matched are read with the items through that day, not guessed; tested with a line coded later"
+  },
+  {
+   "id": "SIR-2802",
+   "severity": "low",
+   "title": "A paper statement marked Not sent still stops the former owner's statement email",
+   "file": "ledger/former_owners.py",
+   "line": 448,
+   "outcome": "fixed",
+   "note": "A letter marked not sent no longer counts as posted; tested"
+  },
+  {
+   "id": "SIR-2851",
+   "severity": "medium",
+   "title": "A closed month still loses its cleared investment entry when the freed bank line is coded instead of linked to another entry",
+   "file": "ledger/investments.py",
+   "line": 1023,
+   "outcome": "fixed",
+   "note": "Same as SIR-2801"
+  },
+  {
+   "id": "SIR-2852",
+   "severity": "low",
+   "title": "A paper statement marked Not sent still stops the statement email",
+   "file": "ledger/former_owners.py",
+   "line": 498,
+   "outcome": "fixed",
+   "note": "Same as SIR-2802"
+  },
+  {
+   "id": "SIR-2853",
+   "severity": "low",
+   "title": "A lock proof from before this release stays valid for a new bucket after a check that could not tell",
+   "file": "core/offsite.py",
+   "line": 69,
+   "outcome": "fixed",
+   "note": "The decision now says a proof without a bucket counts until a check gives an answer"
+  },
+  {
+   "id": "SIR-2854",
+   "severity": "low",
+   "title": "The stable ID of the parametrized investment test names a key no run produces",
+   "file": "regression/ids/unit.yaml",
+   "line": 22668,
+   "outcome": "fixed",
+   "note": "One ID per case, also for the four tests of 0.170 that CodeRabbit named"
+  }
+ ]
+}

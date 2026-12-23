@@ -1053,6 +1053,31 @@ def _letter_pages(mailing: Mailing, letter: dict, conf, profile, bars: str | Non
     return pages
 
 
+def _own_page_part(mailing: Mailing, letter: dict, profile) -> tuple:
+    """The letter as a ``core.pdf.render_parts`` part that starts on its own
+    first page (STAMPED, D-ONE-SHEET): the service prints both addresses there."""
+    from comms import paper_fee
+
+    values = letter_values(letter, mailing, profile)
+    signature = list((profile.letter_signature or "").splitlines()) or [
+        profile.legal_name,
+        "Board of Directors",
+    ]
+    paras = pdf.letter_opening(
+        recipient=[letter["owner_names"], *letter["address"].splitlines()],
+        date=_long(mailing.letter_date),
+        before_subject=["CERTIFIED AND REGULAR MAIL"] if certified(mailing) else (),
+        subject=pdf.plain(f"RE: {fill(mailing.subject, values)}"),
+        salutation=pdf.plain(f"Dear {values['salutation']}:"),
+    )
+    paras += pdf.paragraphs(pdf.plain(fill(mailing.body, values)))
+    paras += pdf.letter_closing([pdf.plain(x) for x in signature])
+    paras += pdf.prefer_email_box(
+        prefer_email_kind(mailing), paper_fee.letter_words(mailing, letter)
+    )
+    return ("flow", paras, pdf.HOUSE_MARGIN)
+
+
 def _continued(letter: dict, mailing: Mailing):
     """The small line at the top of a letter's next page."""
     return pdf.Text(
@@ -1192,6 +1217,8 @@ def _printing_for_mail(mailing: Mailing, only) -> bool:
     not take, printed to mail by hand)."""
     from comms import print_mail, service_send
 
+    if only and print_mail.held_to_print(mailing, only):
+        return True  # a held statement (D-ONE-SHEET): mailed by hand after the others
     if closing_event(mailing) is not None:
         return False
     if service_send.pending(mailing) is not None:
@@ -1249,9 +1276,10 @@ def one_letter_pdf(mailing: Mailing, letter: dict, *, final: bool = False) -> tu
 
 def _one_letter_pdf(mailing: Mailing, letter: dict, *, final: bool = False) -> tuple[bytes, int]:
     """(PDF, pages) of one letter alone, without the tracking barcode: what
-    the print-and-mail service prints (it adds its own address page and
-    barcode). A mailing with an enclosure: the letter, then the enclosure's
-    pages, in one piece. A document mailing: the document (``final``: the
+    the print-and-mail service prints (it adds the barcode and its own
+    address page, or prints the addresses on a letter laid out for that,
+    ``core.pdf.STAMPED``). A mailing with an enclosure: the letter, then the
+    enclosure's pages, in one piece. A document mailing: the document (``final``: the
     copy the service prints, not an estimate). A combined mailing: the
     envelope's documents one after another (D-COMBINE)."""
     if mailing.kind == MailingKind.COMBINED:
@@ -1264,6 +1292,18 @@ def _one_letter_pdf(mailing: Mailing, letter: dict, *, final: bool = False) -> t
             raise PaperMailError("This letter's document can no longer be made.")
         return data, _pdf_pages(data)
     conf, profile = settings(), _profile()
+    if pdf.current_layout() == pdf.STAMPED:
+        if mailing.kind == MailingKind.STATEMENT:
+            # The statement is the letter: no covering page (D-ONE-SHEET).
+            from comms import paper_statements
+
+            parts = [paper_statements.statement_part(mailing, letter, final=final)]
+        else:
+            parts = [_own_page_part(mailing, letter, profile)]
+            extra = letter_enclosure(mailing, letter, final=final)
+            parts += [] if extra is None else [extra]
+        data = pdf.render_parts(parts, title=f"Paper mail {mailing.pk}")
+        return data, sum(pdf.part_pages(part) for part in parts)
     pages = _letter_pages(mailing, letter, conf, profile, None)
     # A statement batch: the covering letter ("Your account statement is
     # enclosed"), then that home's statement; before 0.70.0 the service got

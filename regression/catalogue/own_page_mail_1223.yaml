@@ -1,0 +1,13 @@
+# Every mailing through PostGrid on its own first page, statements checked (D-ONE-SHEET), owner 2026-12-23. `match` runs over "<stage>:<check>".
+- feature: "Every mailing through PostGrid starts on its own first page: letters of any length, notices, collection letters and sent documents, with no address page sent or priced; a document that leaves the addresses no place keeps it"
+  since: "0.171.3"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_own_first_page\\.py::test_a_(letter|collection|sent_document|document_that)", "^manual:a statement as PostGrid prints it"]
+- feature: "A mailed statement goes by itself (no covering page), twelve months of activity or fewer to save a page, everything owed always listed, right at any length"
+  since: "0.171.3"
+  docs: docs/decisions.md
+  match: ["^unit:comms/tests/test_own_first_page\\.py::test_(a_statement_goes|a_statement_of_any|the_fullest)", "^unit:ledger/tests/test_statement_own_page\\.py::"]
+- feature: "Each finished statement is checked before it is sent; only one that is not right is held back, on My items until marked as mailed by hand"
+  since: "0.171.3"
+  docs: docs/manual/board.md
+  match: ["^unit:comms/tests/test_own_first_page\\.py::test_(only_the_statement|owners_cannot|a_statement_that_cannot|nothing_is_sent|the_check|a_drawn_logo|a_name_keeps|a_page_with_only|a_statement_held_in|a_held_statement|a_long_charge)"]

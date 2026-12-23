@@ -40,7 +40,7 @@ import datetime
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
 
-from django.db.models import Q, Sum
+from django.db.models import Sum
 from django.utils import timezone
 
 from audit import actions as audit_actions
@@ -369,25 +369,29 @@ def unpaid_invoices(
 ) -> dict[str, list[int]]:
     """What is still to pay on invoices approved or waiting for approval, by
     the fund that pays and the month due (overdue ones: the first month). A
-    payment dated after ``today`` is not in the opening cash yet, so it is still to pay."""
-    from operations.models import Invoice
+    payment dated after ``today`` is not in the opening cash yet: it goes out in
+    the month it is dated (0.170.0 review SIR-951)."""
+    from operations.models import Invoice, InvoicePayment
 
     out = {"operating": [0] * len(months), "reserve": [0] * len(months)}
     first, end = months[0], add_months(months[-1], 1)
     today = today or timezone.localdate()
-    for inv in Invoice.objects.filter(state__in=["approved", "pending_approval", "paid"]).annotate(
-        paid=Sum("payments__amount_cents", filter=Q(payments__paid_on__lte=today)),
-        to_come=Sum("payments__amount_cents", filter=Q(payments__paid_on__gt=today)),
+
+    def add(fund: str, on: datetime.date, cents: int) -> None:
+        if cents > 0 and on < end:
+            i = 0 if on < first else (on.year - first.year) * 12 + on.month - first.month
+            out["reserve" if fund == "reserve" else "operating"][i] += cents
+
+    states = ["approved", "pending_approval", "paid"]
+    for fund, on, cents in InvoicePayment.objects.filter(
+        invoice__state__in=states, paid_on__gt=today
+    ).values_list("invoice__fund", "paid_on", "amount_cents"):
+        add(fund, on, cents)
+    # A paid invoice owes nothing but the payments dated ahead.
+    for inv in Invoice.objects.filter(state__in=states[:2]).annotate(
+        paid=Sum("payments__amount_cents")
     ):
-        # A paid invoice owes nothing but the payments dated ahead.
-        left = inv.to_come or 0 if inv.state == "paid" else inv.amount_cents - (inv.paid or 0)
-        if left <= 0:
-            continue
-        due = inv.due_date or inv.invoice_date
-        if due >= end:
-            continue
-        i = 0 if due < first else (due.year - first.year) * 12 + due.month - first.month
-        out["reserve" if inv.fund == "reserve" else "operating"][i] += left
+        add(inv.fund, inv.due_date or inv.invoice_date, inv.amount_cents - (inv.paid or 0))
     return out
 
 
