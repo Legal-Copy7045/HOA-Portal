@@ -21,3 +21,7 @@ Critical 0, high 0, medium 0, low 4, all fixed: numbers with wide spaces in a qu
 ## Left for a catch-up (#530)
 
 - **SEC-001 (low, older):** some forms of a grouped account number still reach the AI in motion drafts and questions.
+
+## CodeRabbit (before the merge)
+
+Three major points, all fixed: a payment plan approved after the posting day is read as it stands today; a street named after a verb ("twelve reserve court") is taken out of a question; two role-by-role tests follow the emergency sheet's full number and the agenda's refusal page. Five minor points are left for a catch-up.
