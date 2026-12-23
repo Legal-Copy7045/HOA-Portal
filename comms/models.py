@@ -2812,6 +2812,14 @@ class AfterCommitSend(AppendOnlyModel):
     def __str__(self) -> str:
         return f"After-commit send #{self.pk} ({self.kind})"
 
+    @property
+    def target(self):
+        """The record the send is about (None once it is gone), so a list of
+        emails can check who may see it (``comms.sends``)."""
+        from django.apps import apps
+
+        return apps.get_model(self.target_type)._base_manager.filter(pk=self.target_id).first()
+
 
 class BoardNotice(models.Model):
     """A board email kept until it has gone (catch-up #290, CodeRabbit on PR 286):

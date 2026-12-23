@@ -54,6 +54,7 @@ ABOUT_WORDS = {
     "arc_ack": "ARC approval acknowledgment",
     "arc_signoff": "Neighbor acknowledgment request",
     "arc_request": "ARC request",
+    "arc_return": "ARC request",
     "thread.request": "Request",
     "thread.arc": "ARC request",
     "thread.violation": "Violation notice",

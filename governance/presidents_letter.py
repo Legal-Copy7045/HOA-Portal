@@ -38,11 +38,8 @@ from __future__ import annotations
 
 import datetime
 import hashlib
-<<<<<<< origin/claude/project-thread-gr2edl
-from dataclasses import dataclass
-=======
 import logging
->>>>>>> bundle/part19-local
+from dataclasses import dataclass
 
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile

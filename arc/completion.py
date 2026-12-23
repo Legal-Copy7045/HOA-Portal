@@ -100,20 +100,16 @@ def _email(req: ArcRequest, addresses: list[str]) -> int:
         f"{AUTO_COMPLETE_MONTHS} months of its approval is marked complete automatically."
         f"\n\n-- \n{settings.SITE_NAME}"
     )
-<<<<<<< origin/claude/project-thread-gr2edl
     from core.email import mail_about
 
-    with mail_about("arc_request", req.pk):
-        return sum(send_mail(subject, body, None, [a]) for a in addresses)
-=======
     sent = 0
     for address in addresses:
         try:
-            sent += send_mail(subject, body, None, [address])
+            with mail_about("arc_request", req.pk):
+                sent += send_mail(subject, body, None, [address])
         except Exception:  # one bad address never stops the rest
             logger.warning("arc.completion_reminder_email_failed", extra={"request_id": req.pk})
     return sent
->>>>>>> bundle/part19-local
 
 
 def _open_approved() -> list[ArcRequest]:

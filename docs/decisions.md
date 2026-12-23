@@ -4365,7 +4365,6 @@ CodeRabbit's whole-repository review (December 20 to 22, 2026) reported about fi
 3. **A former owner whose statement email fails gets that month's statement on paper** when they gave a mailing address; without one, the next month's statement carries the whole balance again.
 4. **An investment entry dated back is refused when the principal was not held on that day** and every day since, instead of leaving the holding below zero in between.
 
-<<<<<<< origin/claude/project-thread-gr2edl
 ## D-SWEEP-0171. What the reviews of 0.171.0 to 0.171.2 left (catch-up part 28, 2026-12-23; #523, #530, #533, #535, #537)
 
 - **Numbers and the AI.** Between the word "account" and a number there may now be a bank's name, a bracket or a dash, and a list of account numbers needs no bullets. Quarterly figures right after a bank's name are taken out too: a figure missing from a draft is put back by hand, a number that left can't be called back. The same goes for figures after capitals in brackets ("account (YTD)"), after a name with "1st" in it, and for a range written like a phone number ("350 - 400 - 2027").
@@ -4554,7 +4553,7 @@ page with no button and no way to do the check, 2026-12-23).
 **Not changed**: who may approve. Outside those cases the starter still gets no button and the service still refuses. Nothing is done without the check. Reopening initial setup mode always takes two board members.
 
 **Guard**: `core/tests/test_check_asked.py` fails when a page newly compares the starter with the viewer, asks for a check while drawing a button, or an approval rule is added without naming its page.
-=======
+
 ## D-SWEEP-RECORDS. Architectural requests, documents, stored files and meetings, from the CodeRabbit sweep (catch-up builder, 2026-12-22)
 
 The corrections follow rules already decided (D44, D72, D121, D-LIVE). Six choices were made on recommendation (Steve, 2026-12-19: "if you have questions, take your recommendation and keep going"):
@@ -4565,4 +4564,3 @@ The corrections follow rules already decided (D44, D72, D121, D-LIVE). Six choic
 4. **An annual meeting proposed too soon to give owners their notice moves** to the first meeting day that leaves enough time; a date typed for one already scheduled is refused.
 5. **A home with no mailing address does not hold up the others' letters.** It is left out and noted for the sysadmin.
 6. **While files move to the other store, uploads wait for the last short pass**, so a file added or deleted during the move is carried over.
->>>>>>> bundle/part19-local

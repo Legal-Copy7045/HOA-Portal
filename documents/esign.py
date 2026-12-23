@@ -1290,24 +1290,20 @@ def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", r
         raise EsignError("This envelope was canceled: send the document again instead.")
     if file is None or (file.name or "").lower().rsplit(".", 1)[-1] != "pdf":
         raise EsignError("Upload the changed document as a PDF.")
-<<<<<<< origin/claude/project-thread-gr2edl
     check_file(file)
-    try:
-        version = services.add_version(
-            envelope.document,
-            file=file,
-            note=f"Changed for signing (replaces signing {envelope.ref})",
-=======
-    signers = [
-        Signer(s.slot.person, s.slot.user, s.slot.chosen_as, s.slot.office, s.slot.committee)
-        for s in st.slots
-    ]
     # Together: when the new one can't be sent, the earlier one stays open and the
-    # changed file is not the library's current version.
+    # changed file is not the library's current version. Only a file still waiting
+    # for its malware scan stays in the library, so that it can be scanned.
     with removed_on_failure() as written, transaction.atomic():
         transaction.on_commit(written.clear)
+        envelope = _locked(envelope)
+        st = state(envelope)  # a signer may have been replaced meanwhile
+        if st.status == CANCELLED:
+            raise EsignError("This envelope was canceled: send the document again instead.")
+        if SignatureEnvelope.objects.filter(supersedes=envelope).exists():
+            raise EsignError("A newer version was already sent.")
         try:
-            added = services.add_version(
+            version = services.add_version(
                 envelope.document,
                 file=file,
                 note=f"Changed for signing (replaces signing {envelope.ref})",
@@ -1316,79 +1312,46 @@ def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", r
             )
         except services.DocumentError as exc:
             raise EsignError(str(exc)) from exc
-        written.append(added.file)
+        written.append(version.file)
         envelope.document.refresh_from_db()
-        _data, pages = _sendable(envelope.document.current_version)
-        if st.is_open:
-            cancel(
-                envelope,
+        if services.downloadable(version):
+            data, pages = _sendable(version)
+            signers = [
+                Signer(
+                    s.slot.person, s.slot.user, s.slot.chosen_as, s.slot.office, s.slot.committee
+                )
+                for s in st.slots
+            ]
+            spots = esign_place.carried(envelope, [s.slot.spot for s in st.slots], data, pages)
+            if st.is_open:
+                cancel(
+                    envelope,
+                    actor=actor,
+                    reason="A changed version of the document was sent as a new envelope.",
+                    request=request,
+                )
+            return send(
                 actor=actor,
-                reason="A changed version of the document was sent as a new envelope.",
+                title=envelope.title,
+                kind=envelope.kind,
+                signers=signers,
+                document=envelope.document,
+                order=envelope.order,
+                due_on=envelope.due_on
+                if envelope.due_on and envelope.due_on >= timezone.localdate()
+                else None,
+                message=envelope.message,
+                share_with_owners=envelope.share_with_owners,
+                supersedes=envelope,
+                spots=spots,
+                spot_preset=envelope.spot_choice,
+                expected_version=version.pk,
                 request=request,
             )
-        return send(
->>>>>>> bundle/part19-local
-            actor=actor,
-            title=envelope.title,
-            kind=envelope.kind,
-            signers=signers,
-            document=envelope.document,
-            order=envelope.order,
-            due_on=envelope.due_on
-            if envelope.due_on and envelope.due_on >= timezone.localdate()
-            else None,
-            message=envelope.message,
-            share_with_owners=envelope.share_with_owners,
-            supersedes=envelope,
-            spots=[_carried(s.slot.spot, envelope.original_pages, pages) for s in st.slots],
-            request=request,
-        )
-<<<<<<< origin/claude/project-thread-gr2edl
-    except services.DocumentError as exc:
-        raise EsignError(str(exc)) from exc
-    if not services.downloadable(version):
-        raise EsignError(
-            "The changed file is in the library, but it has not passed its malware scan yet. Once "
-            "the library shows it as available, cancel this signing and send the document again."
-        )
-    data, pages = _sendable(version)
-    with transaction.atomic():  # canceled only when the new one is sent
-        envelope = _locked(envelope)
-        st = state(envelope)  # a signer may have been replaced meanwhile
-        if st.status == CANCELLED:
-            raise EsignError("This envelope was canceled: send the document again instead.")
-        signers = [
-            Signer(s.slot.person, s.slot.user, s.slot.chosen_as, s.slot.office, s.slot.committee)
-            for s in st.slots
-        ]
-        spots = esign_place.carried(envelope, [s.slot.spot for s in st.slots], data, pages)
-        if st.is_open:
-            cancel(
-                envelope,
-                actor=actor,
-                reason="A changed version of the document was sent as a new envelope.",
-                request=request,
-            )
-        return send(
-            actor=actor,
-            title=envelope.title,
-            kind=envelope.kind,
-            signers=signers,
-            document=envelope.document,
-            order=envelope.order,
-            due_on=envelope.due_on
-            if envelope.due_on and envelope.due_on >= timezone.localdate()
-            else None,
-            message=envelope.message,
-            share_with_owners=envelope.share_with_owners,
-            supersedes=envelope,
-            spots=spots,
-            spot_preset=envelope.spot_choice,
-            expected_version=version.pk,
-            request=request,
-        )
-=======
->>>>>>> bundle/part19-local
+    raise EsignError(
+        "The changed file is in the library, but it has not passed its malware scan yet. Once "
+        "the library shows it as available, cancel this signing and send the document again."
+    )
 
 
 def _carried(spot, pages_before: int, pages: int):

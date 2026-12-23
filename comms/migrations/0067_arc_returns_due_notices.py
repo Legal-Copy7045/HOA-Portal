@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("comms", "0063_vote_links"),
+        ("comms", "0066_board_notice_addressed_at"),
     ]
 
     operations = [
