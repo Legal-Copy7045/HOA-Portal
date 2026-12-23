@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-yk3u6g",
  "reviewed_commit": "be89e60e42eaf4b62f6c8e98b61d9b11d1e06196",
- "reviewed_at": "2026-12-23 14:47 UTC",
+ "reviewed_at": "2026-12-23 15:09 UTC",
  "reviewer": "release-security-review",
  "status": "done",
  "findings": [
@@ -158,6 +158,177 @@
    "line": 624,
    "outcome": "fixed",
    "note": "fixed in the review fixes commit"
+  },
+  {
+   "id": "SEC-601",
+   "severity": "medium",
+   "title": "A vendor the board returned or declined can be re-sent without the form, and the approver is told nothing of it",
+   "file": "operations/vendor_onboarding.py",
+   "line": 757,
+   "outcome": "fixed",
+   "note": "fixed before the pull request, with a test"
+  },
+  {
+   "id": "SEC-602",
+   "severity": "medium",
+   "title": "Predates the delta: unchecking 'Send the onboarding form' makes an active, payable vendor of any type with no approval",
+   "file": "operations/finance_views.py",
+   "line": 274,
+   "outcome": "catch-up",
+   "issue": "#548"
+  },
+  {
+   "id": "SEC-603",
+   "severity": "low",
+   "title": "The manager can change an approved vendor's type of work with no board decision, dropping its W-9 and insurance requirements",
+   "file": "operations/vendor_onboarding.py",
+   "line": 1008,
+   "outcome": "catch-up",
+   "issue": "#548"
+  },
+  {
+   "id": "SEC-604",
+   "severity": "low",
+   "title": "After the board asks for the form instead, the form still requires no documents",
+   "file": "operations/vendor_onboarding.py",
+   "line": 1132,
+   "outcome": "catch-up",
+   "issue": "#548"
+  },
+  {
+   "id": "SEC-605",
+   "severity": "low",
+   "title": "The approver reads a frozen copy, but the approval activates the vendor record as it is now",
+   "file": "operations/vendor_onboarding.py",
+   "line": 1722,
+   "outcome": "catch-up",
+   "issue": "#548"
+  },
+  {
+   "id": "SEC-606",
+   "severity": "low",
+   "title": "The conflict-of-interest block is per vendor record, so adding the vendor again passes it",
+   "file": "operations/vendor_onboarding.py",
+   "line": 711,
+   "outcome": "catch-up",
+   "issue": "#548"
+  },
+  {
+   "id": "SEC-607",
+   "severity": "low",
+   "title": "Tax or account numbers typed on Add a vendor are not refused and are now copied into an append-only record",
+   "file": "operations/vendor_onboarding.py",
+   "line": 714,
+   "outcome": "fixed",
+   "note": "fixed before the pull request, with a test"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "The check address of a vendor approved without the form can never be added or corrected",
+   "file": "operations/finance_views.py",
+   "line": 73,
+   "outcome": "fixed",
+   "note": "fixed before the pull request, with a test"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "Adding a vendor with an address and the form raises a false payee-change alert",
+   "file": "operations/vendor_onboarding.py",
+   "line": 699,
+   "outcome": "fixed",
+   "note": "fixed before the pull request, with a test"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "An older vendor sent without the form is still chased while it waits, and the buttons refuse",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2646,
+   "outcome": "catch-up",
+   "issue": "#548"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "low",
+   "title": "After the board asks for the form, the vendor card hides the live link and calls ending it Withdraw from review",
+   "file": "operations/finance_views.py",
+   "line": 315,
+   "outcome": "fixed",
+   "note": "fixed before the pull request, with a test"
+  },
+  {
+   "id": "SIR-605",
+   "severity": "low",
+   "title": "Work orders and the anomaly check still ask an online service or utility for a W-9 and insurance",
+   "file": "operations/work_order_send.py",
+   "line": 484,
+   "outcome": "catch-up",
+   "issue": "#548"
+  },
+  {
+   "id": "SIR-606",
+   "severity": "low",
+   "title": "A helper the runner recorded can get a 404 on the request and its record",
+   "file": "operations/volunteer_calls.py",
+   "line": 96,
+   "outcome": "fixed",
+   "note": "fixed before the pull request, with a test"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "The corrected check address did not reach the vendor's record page and vendor file",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2551,
+   "outcome": "fixed",
+   "note": "fixed before the pull request, with a test"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "Saving a page opened before the approval erased the check address",
+   "file": "operations/finance_views.py",
+   "line": 362,
+   "outcome": "fixed",
+   "note": "fixed before the pull request, with a test"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "The email could say a vendor was sent the form when it never was",
+   "file": "operations/vendor_onboarding.py",
+   "line": 1573,
+   "outcome": "fixed",
+   "note": "fixed before the pull request, with a test"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "low",
+   "title": "Someone named in a vendor's conflict disclosure could change where its checks go",
+   "file": "operations/finance_views.py",
+   "line": 362,
+   "outcome": "fixed",
+   "note": "fixed before the pull request, with a test"
+  },
+  {
+   "id": "SIR-705",
+   "severity": "low",
+   "title": "A refused save showed an empty address box",
+   "file": "operations/finance_views.py",
+   "line": 352,
+   "outcome": "fixed",
+   "note": "fixed before the pull request, with a test"
+  },
+  {
+   "id": "SIR-706",
+   "severity": "info",
+   "title": "One person can change the check address of a vendor approved without the form, like its name and email",
+   "file": "operations/finance_views.py",
+   "line": 352,
+   "outcome": "catch-up",
+   "issue": "#548"
   }
  ]
 }

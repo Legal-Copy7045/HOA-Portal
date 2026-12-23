@@ -21,6 +21,17 @@ The review ran on 2026-12-23. Independent read-only reviewers (bugs, claims and 
 - **EXP-001 (low):** the signing page names the page the signature goes on.
 - **SIR-506, BUG-004, SEC-004, EXP-003 (info):** nothing is emailed about shifts while Volunteering is switched off.
 
+## Later rounds (the vendor fix, the corrections and the merge of 0.172.0)
+
+Three more rounds by fresh reviewers: critical 0, high 0, medium 3 (one older than this release), the rest low or info.
+
+- **SEC-601 (medium):** when the board returned or declined a vendor before, the approver and the email are told.
+- **SIR-601 (medium):** the address a vendor's checks go to can be added or corrected after an approval without the form; someone named in its conflict disclosure cannot change it (SIR-704).
+- **SEC-607, SIR-602, SIR-604, SIR-606, SIR-701, SIR-702, SIR-703, SIR-705 (low):** smaller corrections to the same pages, emails and records.
+
 ## Left for a catch-up (#548)
+
+- **SEC-602 (medium, older):** a vendor added with "Send the onboarding form" unchecked is active without the board approving the vendor; its invoices still need approval. The owner decides, because it changes a rule.
+- **SEC-603 to SEC-606, SIR-603, SIR-605, SIR-706 (low, info):** listed in the issue.
 
 - **BUG-003 (low, older):** a PDF of about 500 pages can be signed but not completed.
