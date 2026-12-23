@@ -498,6 +498,15 @@ def scrub(text: str, register=None) -> str:
         text,
         flags=re.I,
     )
+    # A verb right after the number is a street's name when the street kind ends the phrase
+    # ("like twelve reserve court?"); "two families book court?" is a count (0.171.1 CodeRabbit).
+    text = re.sub(
+        rf"\b(?!one\b){_HOUSE_NUMBER}\s+(?:use|share|reserve|book|visit|change|play|hold)\s+"
+        r"(?:court|ct|place|pl|hollow|ridge)(?=\s*(?:[.,;:!?)]|$))",
+        REMOVED,
+        text,
+        flags=re.I,
+    )
     # Two to nine before a singular street kind that ends the phrase ("a fence like two birch
     # court"): a count would say "courts" (SIR-1033). "two pickleball court lights" stays,
     # and so does "when did the two hearings take place?" (stand-in SIR-4507).

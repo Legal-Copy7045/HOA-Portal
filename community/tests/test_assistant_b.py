@@ -770,5 +770,13 @@ def test_numbers_from_abroad_and_grouped_account_numbers_never_leave():
         assert digits not in assistant.scrub(text, register=([], [], [])), text
     passage = assistant.scrub_passage("Account number:\n1234 5678 90", register=([], [], []))
     assert "5678" not in passage
-    for text in ("what changed in the rules of 2025 and 2026?", "is +2 weeks of notice enough?"):
+    for text in (
+        "what changed in the rules of 2025 and 2026?",
+        "is +2 weeks of notice enough?",
+        "can twelve members reserve court times?",
+        "may twelve share court lights?",
+    ):
         assert assistant.scrub(text, register=([], [], [])) == text
+    # A verb that is a street's name (0.171.1 CodeRabbit).
+    for text in ("a fence like twelve reserve court?", "a shed like two reserve court."):
+        assert "reserve" not in assistant.scrub(text, register=([], [], [])), text

@@ -244,6 +244,17 @@ def test_minimum_balance_and_payment_plan_exclusions(w, monkeypatch):
     payment_plans.approve(plan, actor=w["board2"])
     lots = {c.lot.pk for c in interest.candidates(year=m.year, month=m.month)}
     assert lots == {w["lot_a"].pk}  # B keeps to a plan: no interest
+    # Approved since the posting day and an installment missed by today: it is read as it
+    # stands today, so the interest is charged (0.171.1 CodeRabbit).
+    read = []
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            payment_plans,
+            "schedule",
+            lambda _plan, on=None: read.append(on) or [{"status": "upcoming" if on else "missed"}],
+        )
+        lots = {c.lot.pk for c in interest.candidates(year=m.year, month=m.month)}
+    assert lots == {w["lot_a"].pk, w["lot_b"].pk} and read == [None]
     # Paid off after the posting day: a plan approved by then still held the interest off
     # (0.171.1 review BUG-001); one approved and ended since did not.
     payment_plans._event(plan, payment_plans.PlanEventKind.COMPLETED, actor=SYSTEM)
