@@ -247,12 +247,12 @@
   "decision_letter": {uses: 1, reason: "decision letter"}
   "edit_request": {uses: 1, reason: "edit arc draft"}
   "intake_role.holders": {uses: 1, reason: "arc: who checks completeness"}
-  "is_recused": {uses: 2, reason: "SEC-002: a home's neighbors, to decide an ARC reviewer's recusal; recusal check"}
   "lapse_unresubmitted": {uses: 1, reason: "lapse sent-back requests"}
   "letter_shows_mailing_address": {uses: 1, reason: "decision letter: applicant"}
   "paper_application_for_email": {uses: 1, reason: "paper application prefill"}
   "permits_requested": {uses: 1, reason: "the permits named by the prevailing votes of a request already in scope"}
   "record_board_meeting_votes": {uses: 1, reason: "arc board meeting: locks the ARC request the board's adopted motion is about (the adoption is the authorization)"}
+  "recusal_lots": {uses: 2, reason: "SEC-002: a request's own, affected and neighboring homes, to decide an ARC reviewer's recusal; recusal check"}
   "recusal_reason": {uses: 1, reason: "recusal reason"}
   "refer_if_short": {uses: 2, reason: "arc referral"}
   "refer_short_requests": {uses: 2, reason: "arc referral sweep"}
@@ -485,6 +485,7 @@
   "prelaunch_mailing": {uses: 1, reason: "hold check finds the release of a paper mailing (system, no actor)"}
   "prelaunch_plan": {uses: 1, reason: "pre-launch send recipients: owners waiting for paper, to use their email on file"}
   "reached_by_paper": {uses: 1, reason: "How many of the owners an approved notice's email missed have a letter; counts only, for the worker's message"}
+  "recorded_elsewhere": {uses: 1, reason: "Whether a letter is already named on another communication, so the monthly run names it once; a yes or no, nothing shown"}
   "release_of": {uses: 1, reason: "owner communication release"}
   "status": {uses: 1, reason: "owner communication"}
 "comms/owner_comms_views.py":
@@ -1631,12 +1632,11 @@
   "record_on_transfer": {uses: 1, reason: "ledger service"}
 "ledger/carried_stage.py":
   "applying": {uses: 1, reason: "carried collection stage"}
-  "for_case": {uses: 1, reason: "carried stage for a case"}
   "history": {uses: 1, reason: "carried collection stage history"}
   "in_force": {uses: 1, reason: "carried collection stage"}
   "in_force_map": {uses: 1, reason: "carried collection stages"}
   "opening_rows": {uses: 1, reason: "opening balances"}
-  "record": {uses: 2, reason: "carried collection stage"}
+  "record": {uses: 1, reason: "carried collection stage"}
 "ledger/cashflow.py":
   "_billed_per_month": {uses: 1, reason: "cash-flow homes billed"}
   "_interest_income": {uses: 1, reason: "cash-flow interest"}
@@ -1673,6 +1673,7 @@
   "_reminded": {uses: 1, reason: "collection timeline"}
   "referral_packet_pdf": {uses: 4, reason: "The packet the board makes for the association's counsel: one case and only its own account's entries, owners and letters"}
   "reminder_emails": {uses: 1, reason: "reminder recipients"}
+  "send_courtesy_email": {uses: 1, reason: "Whether this home already had its reminder this month, before the daily run or a board member sends one"}
   "timeline": {uses: 1, reason: "collection timeline"}
   "timelines": {uses: 1, reason: "collection timeline"}
 "ledger/demo_anomalies.py":
@@ -1754,6 +1755,7 @@
   "former_owners": {uses: 1, reason: "former owners of a dormant account"}
   "notice_emails": {uses: 1, reason: "former owner: notices by email"}
   "standing": {uses: 1, reason: "former owner standing"}
+  "statement_letters": {uses: 1, reason: "The month's own statement letters to former owners, for the delivery record the board and manager read"}
   "take_step": {uses: 1, reason: "former owner notice"}
 "ledger/golive_views.py":
   "_own_left_out": {uses: 1, reason: "opening balances: labels of the board member's own homes in the file they checked (board page)"}
@@ -1781,6 +1783,7 @@
   "_position": {uses: 1, reason: "money position"}
   "current_budget": {uses: 1, reason: "money: current budget"}
   "latest_closed_statements": {uses: 1, reason: "money: closed statements"}
+  "open_position": {uses: 1, reason: "The association's own money per fund from the books today, for the forecast and the November sweep; totals only"}
 "ledger/notice_email.py":
   "account_recipients": {uses: 1, reason: "system, no actor: the owners on one refunded account's deed who chose email for notices (refund email after the poller records it)"}
   "collection_recipients": {uses: 1, reason: "every owner email on file for a collection letter copy"}

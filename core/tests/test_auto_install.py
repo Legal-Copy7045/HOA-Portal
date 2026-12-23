@@ -489,7 +489,12 @@ def _request(
     seen = tmp_path / "seen"
     seen.unlink(missing_ok=True)
     if age is not None and age > 0:
-        seen.write_text(f"{commit} {int(time.time()) - age}\n")
+        # The script reads the machine's clock, which core/tests/clock.py does
+        # not put back in the day's last half hour: read the same one here.
+        clock = subprocess.run(  # noqa: S603  # nosec B603
+            [BASH, "-c", "date +%s"], capture_output=True, text=True, timeout=600, check=True
+        )
+        seen.write_text(f"{commit} {int(clock.stdout) - age}\n")
     made = "return 1" if age is None else f"echo {commit}"
     script = f"""
 set -euo pipefail

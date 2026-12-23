@@ -518,7 +518,13 @@ def _current_owner_q(model, lot, since, owners):
     documents with a current file, added in their time or going with the home."""
     from django.db.models import Q
 
+    from core.policy import sale_day_split
+
     era = Q(lot_id=lot.pk, created_at__date__gte=since)
+    recorded = sale_day_split(lot.pk, since)
+    if recorded is not None:
+        # The sale day: only what came once the transfer was recorded, as their pages do.
+        era &= Q(created_at__gte=recorded) | Q(created_at__date__gt=since)
     label = model._meta.label
     if label == "arc.ArcRequest":
         return era | Q(lot_id=lot.pk, applicant_id__in=owners)

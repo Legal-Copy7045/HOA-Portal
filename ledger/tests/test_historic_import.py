@@ -606,3 +606,34 @@ def test_the_import_is_audited_with_counts_only(w):
 def test_system_imports_for_the_demo(w):
     batch = h.import_package(h.quarter(Q3), "2026-07", "2026-09", SYSTEM)
     assert batch.committed_by is None and _rows() == 18
+
+
+def _moved_to_august(w):
+    first = _corrected(w)
+    return HistoricCorrection.objects.create(
+        batch=first.batch,
+        file=first.file,
+        row_id=first.row_id,
+        current=first.current,
+        values={**first.values, "month": "2026-08"},
+    )
+
+
+def test_a_correction_that_moves_a_figure_is_stored_in_its_new_month(w):
+    correction = _moved_to_august(w)
+    services.decide(correction, accept=True, reason="Posted a month late", actor=w["board2"])
+    record = services.current_records()[("lines", correction.row_id)]
+    assert record.month == datetime.date(2026, 8, 1) and record.values["month"] == "2026-08"
+
+
+@pytest.mark.parametrize("closed", ["2026-07", "2026-08"])
+def test_a_correction_changes_neither_a_closed_month_it_leaves_nor_one_it_joins(w, closed):
+    from core.policy import SYSTEM
+    from ledger.books import periods
+
+    correction = _moved_to_august(w)
+    periods.close_period(
+        kind=periods.PeriodKind.MONTH, key=closed, summary={}, how="manual", actor=SYSTEM
+    )
+    with pytest.raises(services.HistoricError, match="closed periods"):
+        services.decide(correction, accept=True, reason="Report p.3", actor=w["board2"])

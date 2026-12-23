@@ -51,7 +51,7 @@ FUND = {
         _fund("operating", "Operating fund", 500000),
         _fund("reserve", "Reserve fund", 900000),
     ],
-    "funds_label": "From the books, Dec 1, 2026 (no month closed yet)",
+    "funds_label": "From the books, Dec 1, 2026 (not a closed month)",
 }
 
 

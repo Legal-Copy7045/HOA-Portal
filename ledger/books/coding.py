@@ -196,18 +196,18 @@ def code_line(
             rule=rule_obj,
             coded_by=_user(actor),
         )
-    record_event(
-        "books.line_coded",
-        actor=_user(actor),
-        request=request,
-        target=entry,
-        metadata={
-            "line_id": line.pk,
-            "category_id": category.pk,
-            "rule_id": rule_obj.pk if rule_obj else None,
-            "correction": bool(reference),
-        },
-    )
+        record_event(
+            "books.line_coded",
+            actor=_user(actor),
+            request=request,
+            target=entry,
+            metadata={
+                "line_id": line.pk,
+                "category_id": category.pk,
+                "rule_id": rule_obj.pk if rule_obj else None,
+                "correction": bool(reference),
+            },
+        )
     return entry
 
 
@@ -241,13 +241,13 @@ def uncode(entry: GLEntry, *, reason: str, actor, request=None) -> GLEntry:
             coded_by=_user(actor),
             reverses=entry,
         )
-    record_event(
-        "books.line_uncoded",
-        actor=_user(actor),
-        request=request,
-        target=reversal,
-        metadata={"line_id": entry.transaction_id, "entry_id": entry.pk},
-    )
+        record_event(
+            "books.line_uncoded",
+            actor=_user(actor),
+            request=request,
+            target=reversal,
+            metadata={"line_id": entry.transaction_id, "entry_id": entry.pk},
+        )
     return reversal
 
 
@@ -339,24 +339,25 @@ def save_rule(
         raise BooksError("The smallest amount is above the largest.")
     if category.kind == CategoryKind.TRANSFER and sign == LineSign.ANY:
         raise BooksError("A transfer rule must say money in or money out.")
-    r = CodingRule.objects.create(
-        name=(" ".join((name or "").split()) or contains)[:80],
-        contains=contains,
-        sign=sign,
-        connection=connection,
-        min_cents=min_cents,
-        max_cents=max_cents,
-        category=category,
-        priority=max(0, min(int(priority or 100), 999)),
-        created_by=_user(actor),
-    )
-    record_event(
-        "books.rule_saved",
-        actor=_user(actor),
-        request=request,
-        target=r,
-        metadata={"rule_id": r.pk, "category_id": category.pk, "sign": sign},
-    )
+    with transaction.atomic():
+        r = CodingRule.objects.create(
+            name=(" ".join((name or "").split()) or contains)[:80],
+            contains=contains,
+            sign=sign,
+            connection=connection,
+            min_cents=min_cents,
+            max_cents=max_cents,
+            category=category,
+            priority=max(0, min(int(priority or 100), 999)),
+            created_by=_user(actor),
+        )
+        record_event(
+            "books.rule_saved",
+            actor=_user(actor),
+            request=request,
+            target=r,
+            metadata={"rule_id": r.pk, "category_id": category.pk, "sign": sign},
+        )
     if apply_now:
         apply_rules()
     return r
@@ -366,17 +367,18 @@ def end_rule(r: CodingRule, *, actor, request=None) -> CodingRule:
     require(actor, "books.rules")
     if not r.active:
         raise BooksError("This rule has already ended.")
-    r.active = False
-    r.ended_by = _user(actor)
-    r.ended_at = timezone.now()
-    r.save()
-    record_event(
-        "books.rule_ended",
-        actor=_user(actor),
-        request=request,
-        target=r,
-        metadata={"rule_id": r.pk},
-    )
+    with transaction.atomic():
+        r.active = False
+        r.ended_by = _user(actor)
+        r.ended_at = timezone.now()
+        r.save()
+        record_event(
+            "books.rule_ended",
+            actor=_user(actor),
+            request=request,
+            target=r,
+            metadata={"rule_id": r.pk},
+        )
     return r
 
 

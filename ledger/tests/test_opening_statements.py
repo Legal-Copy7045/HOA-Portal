@@ -383,3 +383,40 @@ def test_emails_that_arrive_record_no_failure(w, django_capture_on_commit_callba
     assert len(mail.outbox) == 1
     assert not OpeningStatementEmailFailure.objects.unscoped("t").exists()
     assert opening_statements.status()["email_failed"] == 0
+
+
+def test_another_recipient_or_account_is_another_run(w):
+    """The preview's fingerprint keys the run: the same counts are not the same run."""
+
+    def key():
+        return opening_statements.fingerprint(opening_statements.plan(ago(5)))
+
+    first = key()
+    assert key() == first and "example.test" not in first
+    w["owner_a"].email = "new-address@example.test"
+    w["owner_a"].save()
+    moved = key()
+    assert moved != first and moved.rsplit("-", 1)[0] == first.rsplit("-", 1)[0]
+    with pytest.raises(opening_statements.OpeningStatementError, match="changed"):
+        opening_statements.send(day=ago(5), expect=first, actor=w["board"])
+
+
+def test_a_worker_stopped_before_its_list_is_saved_starts_again(w):
+    """The records and the list of what to email are saved together."""
+    from unittest import mock
+
+    from core.models import BackgroundRun
+    from ledger import background_kinds
+
+    p = opening_statements.plan(ago(5))
+    with mock.patch("core.background._defer"):
+        run, _new = opening_statements.queue_send(
+            day=ago(5), expect=opening_statements.fingerprint(p), actor=w["board"]
+        )
+    with (
+        mock.patch.object(BackgroundRun.objects, "filter", side_effect=RuntimeError("stopped")),
+        pytest.raises(RuntimeError),
+    ):
+        background_kinds.opening_statements_send(run, lambda **k: None)
+    assert not OpeningStatementSend.objects.unscoped("t").exists()
+    assert "send_ids" not in run.params

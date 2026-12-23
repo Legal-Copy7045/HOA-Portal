@@ -51,6 +51,7 @@
   <div class="split">
     <section class="card"><h2>Reserve fund activity</h2><ul class="list small">
       <li><span class="grow">Opening balance</span><span>{{ s.reserve.opening|cents }}</span></li>
+      {% if s.reserve.brought_in %}<li><span class="grow">Balance when the books started</span><span>{{ s.reserve.brought_in|cents }}</span></li>{% endif %}
       <li><span class="grow">Transfers in</span><span>{{ s.reserve.transfers_in|cents }}</span></li>
       <li><span class="grow">Interest and other income</span><span>{{ s.reserve.income|cents }}</span></li>
       <li><span class="grow">Spent from reserves</span><span>{{ s.reserve.expenses|cents }}</span></li>

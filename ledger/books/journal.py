@@ -126,15 +126,24 @@ class CashLocator:
 
     def entry(self, e) -> tuple[str, str]:
         """An owner payment (by its deposit) or a refund check entry."""
+        where = self._where(e)
+        return self.item(*where) if where else self._account(None)
+
+    def entry_connection(self, e):
+        """The bank account ``entry`` finds, for the reconciliation."""
+        where = self._where(e)
+        return self.connection(*where) if where else self._primary
+
+    def _where(self, e) -> tuple[str, int] | None:
         if e.reverses_id and ("returned", e.pk) in self.matched:
-            return self.item("returned", e.pk)
+            return "returned", e.pk
         base = e.reverses_id or e.pk
         for candidate in (base, self._root(base)):
             if candidate in self.check_of:
-                return self.item("check", self.check_of[candidate])
+                return "check", self.check_of[candidate]
             if candidate in self.deposit_of:
-                return self.item("deposit", self.deposit_of[candidate])
-        return self._account(None)
+                return "deposit", self.deposit_of[candidate]
+        return None
 
 
 def cash_locator() -> CashLocator:
@@ -463,7 +472,7 @@ def cash_items(through: datetime.date) -> list[CashItem]:
                 e.pk,
                 e.posted_on,
                 -e.amount_cents,
-                locate.connection("returned", e.pk),
+                locate.entry_connection(e),
                 bank_on("returned", e.pk),
             )
         )

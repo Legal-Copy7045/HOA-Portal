@@ -336,7 +336,7 @@ def test_cashflow_reads_the_budget_months(w):
     assert bv.monthly_operating_expense(months) == [150000, 50000]
     from ledger import cashflow
 
-    assert cashflow._operating_out(months) == [150000, 50000]
+    assert cashflow._operating_out(months, [0, 0]) == [150000, 50000]
 
 
 def test_budget_pages(client, w):

@@ -354,7 +354,7 @@ def _detail_context(request, batch, **forms_):
     can_approve = (
         state.status == "awaiting"
         and policy.can(user, "disbursement.approve")
-        and batch.proposed_by_id != user.pk
+        and (batch.proposed_by_id != user.pk or disb.proposer_could_finish(batch, user))
         and not any(d.approver_id == user.pk for d in state.approvals)
         and not own
     )

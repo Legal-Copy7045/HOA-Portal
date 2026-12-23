@@ -209,9 +209,9 @@ def covered_charges(case: CollectionCase) -> tuple[list, int, int | None]:
 
 def sold_since_opened(case: CollectionCase) -> bool:
     """Whether the home changed hands after the case was opened."""
-    from ledger.accounts import case_account_id, current_account_id
+    from comms import papermail
 
-    return case_account_id(case) != current_account_id(case.lot_id)
+    return papermail.case_account_closed(case)
 
 
 def even_installments(total_cents: int, count: int, first_due: datetime.date) -> list[tuple]:

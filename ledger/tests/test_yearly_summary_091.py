@@ -478,3 +478,28 @@ def test_the_page_does_not_grow_with_the_years_records(w, client, who, name):
     after = _count(client, url)
     assert after == before
     assert after <= {"board": 230, "buyer": 120}[who]
+
+
+def test_the_sale_days_own_requests_stay_with_whoever_made_them(w):
+    """The sent summary splits the sale day at the moment the transfer was recorded, as
+    the buyer's own pages do."""
+    lot, buyer = w["other"], make_member(email="cy@example.test")
+    today = D(2026, 6, 15)
+    with time_machine.travel(NOW - datetime.timedelta(hours=1), tick=False):
+        _arc(lot, w["neighbor"].person, "Seller porch", today)
+    _arc_at = ArcRequest.objects.unscoped("t").get(title="Seller porch").created_at
+    with (
+        time_machine.travel(NOW + datetime.timedelta(hours=1), tick=False),
+        mock.patch("community.tasks.notify_board.defer"),
+    ):
+        community.transfer_lot(
+            lot,
+            new_owners=[buyer.person],
+            transfer_date=today,
+            contribution={"method": "exempt", "exemption": "other", "exemption_reason": "Test"},
+            actor=SYSTEM,
+        )
+        with system_access("t"):
+            account = Account.objects.get(lot=lot, closed_on__isnull=True)
+        assert _arc_at.date() == account.opened_on
+        assert "Seller porch" not in _texts(ys.current_era(lot, account, 2026))

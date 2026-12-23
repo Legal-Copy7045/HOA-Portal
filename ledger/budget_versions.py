@@ -137,6 +137,23 @@ def _draft(budget: Budget) -> None:
     refuse_while_with_the_board(budget)
 
 
+def lock_draft(budget: Budget) -> None:
+    """The budget's row lock, and its status read again under it: adding,
+    changing and removing lines and adopting take turns, so no line changes
+    once the budget is adopted. Inside the caller's transaction."""
+    Budget.objects.select_for_update().get(pk=budget.pk)
+    budget.refresh_from_db()
+
+
+def _lock_line(line: BudgetLine) -> None:
+    """The line read again under its budget's lock: one removed meanwhile is
+    refused, never saved back."""
+    lock_draft(line.budget)
+    if not BudgetLine.objects.filter(pk=line.pk).exists():
+        raise BudgetError("This line was removed from the budget meanwhile.")
+    line.refresh_from_db()
+
+
 def refuse_while_with_the_board(budget: Budget) -> None:
     """A draft the board has been asked to adopt (a written consent open or
     on a meeting's agenda) is frozen: the board adopts exactly the figures it
@@ -270,6 +287,7 @@ def monthly_operating_expense(months: list[datetime.date]) -> list[int]:
 # --- Drafts ---------------------------------------------------------------------------------
 
 
+@transaction.atomic
 def save_line(
     line: BudgetLine,
     *,
@@ -285,6 +303,7 @@ def save_line(
     """Change a draft line: its name, its type and category (``kind`` given;
     never a role line's), and its year (spread evenly) or months."""
     require(actor, "budget.draft")
+    _lock_line(line)
     _draft(line.budget)
     if is_rest_line(line):
         # Owner 2026-12-15: one reserve contribution line, the rest of the
@@ -335,8 +354,10 @@ def save_line(
     return line
 
 
+@transaction.atomic
 def remove_line(line: BudgetLine, *, actor, request=None) -> None:
     require(actor, "budget.draft")
+    _lock_line(line)
     _draft(line.budget)
     budget, pk = line.budget, line.pk
     line.delete()
@@ -407,7 +428,7 @@ def needs_sync(budget: Budget, lines: list[BudgetLine] | None = None) -> bool:
     reserve = [x for x in lines if is_rest_line(x)]
     if sum(x.annual_cents for x in plan["assess"]) != plan["target"] or not plan["assess"]:
         return True
-    if len(reserve) > 1:
+    if len(reserve) > 1 or any(x.annual_cents < 0 for x in plan["assess"]):
         return True
     have = reserve[0].annual_cents if reserve else 0
     return have != plan["remainder"] or bool(reserve and reserve[0].name != RESERVE_NAME)
@@ -433,6 +454,13 @@ def sync_assessment(budget: Budget, *, actor, request=None, lowering: bool = Fal
     changed = False
     first = assess[0] if assess else None
     wanted_first = plan["target"] - sum(x.annual_cents for x in assess[1:])
+    if wanted_first < 0 or any(x.annual_cents < 0 for x in assess[1:]):
+        # The other assessment lines collect more than the amount does, or one an
+        # older release left is negative: one line holds it (never a negative income line).
+        for extra in assess[1:]:
+            extra.delete()
+            others.remove(extra)
+        assess, wanted_first, changed = assess[:1], plan["target"], True
     if first is None:
         first = BudgetLine(
             budget=budget,

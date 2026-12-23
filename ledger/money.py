@@ -138,7 +138,7 @@ class Position:
         if self.source == BOOKS:
             if self.closed:
                 return f"From the books, end of {self.as_of:%B %Y} (closed)"
-            return f"From the books, {_day(self.as_of)} (no month closed yet)"
+            return f"From the books, {_day(self.as_of)} (not a closed month)"
         reserve_on = self.funds["reserve"].as_of
         on = f"; reserve as of {_day(reserve_on)}" if reserve_on else ""
         return f"Typed, before the books started{on}"
@@ -164,6 +164,32 @@ def position(today: datetime.date | None = None) -> Position:
     return request_cache.remember(f"money.position:{today.isoformat()}", lambda: _position(today))
 
 
+@internal("money: the books today")
+def open_position(today: datetime.date) -> Position:
+    """The books today, not closed: what was posted since the last closed
+    month too (the cash-flow forecast's opening)."""
+    from ledger.books import close
+
+    return _books_position(today, close.fund_positions(today), False)
+
+
+def _books_position(as_of: datetime.date, positions: dict, closed: bool) -> Position:
+    inv = _investments(as_of)
+    funds = {
+        f: FundMoney(
+            f,
+            positions.get(f, {}).get("cash", 0),
+            inv.get(f, 0),
+            as_of,
+            # Operating keeps its cash figure; the reserve is its fund
+            # balance with what operating holds for it (F3).
+            positions.get(f, {}).get("between", 0) if f == "reserve" else 0,
+        )
+        for f in FUNDS
+    }
+    return Position(as_of, BOOKS, closed, funds)
+
+
 @internal("money position")
 def _position(today: datetime.date) -> Position:
     from ledger.books import close
@@ -172,23 +198,9 @@ def _position(today: datetime.date) -> Position:
         found = close.closed_fund_positions()
         if found is not None:
             as_of, positions = found
-            closed = True
         else:
-            as_of, positions, closed = today, close.fund_positions(today), False
-        inv = _investments(as_of)
-        funds = {
-            f: FundMoney(
-                f,
-                positions.get(f, {}).get("cash", 0),
-                inv.get(f, 0),
-                as_of,
-                # Operating keeps its cash figure; the reserve is its fund
-                # balance with what operating holds for it (F3).
-                positions.get(f, {}).get("between", 0) if f == "reserve" else 0,
-            )
-            for f in FUNDS
-        }
-        return Position(as_of, BOOKS, closed, funds)
+            return open_position(today)
+        return _books_position(as_of, positions, True)
     return _typed(today)
 
 

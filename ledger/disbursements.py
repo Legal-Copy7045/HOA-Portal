@@ -869,6 +869,21 @@ def _check_refund_credit(batch: DisbursementBatch, lines: list) -> None:
             )
 
 
+def proposer_could_finish(batch: DisbursementBatch, user) -> bool:
+    """For the page: the approval rules let the one who proposed it complete it
+    alone (the row set to one board member, setup mode, a sole board member);
+    never a surplus they receive a share of (D67)."""
+    from core import approval_rules
+
+    if batch.kind == DisbursementKind.SURPLUS:
+        person_id = roles_for(user).person_id
+        if person_id is not None and person_id in recipient_person_ids(batch):
+            return False
+    return approval_rules.starter_could_finish(
+        RULE, user, started_at=batch.created_at, amount_cents=batch.total_cents
+    )
+
+
 def approve(batch: DisbursementBatch, *, note: str = "", actor, request=None) -> BatchState:
     """One board member's approval. The last one needed posts the statement
     credits in the same transaction."""

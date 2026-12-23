@@ -156,6 +156,28 @@ def _facts(sheet) -> dict:
 # --- 1. Facts first -----------------------------------------------------------------------
 
 
+def test_the_reserve_a_year_brought_in_is_its_own_figure(w, monkeypatch):
+    """0.170.0 review BUG-002: books started inside the year said $0.00 at its start."""
+    from ledger.books import funds, statements
+
+    monkeypatch.setattr(funds, "books_start", lambda: datetime.date(FY, 6, 30))
+    figures = dict.fromkeys(("opening", "transfers_in", "income", "expenses"), 0)
+    figures |= {"brought_in": 5_000_000, "closing": 5_000_000}
+    monkeypatch.setattr(statements, "reserve_activity", lambda *a, **k: figures)
+    items = {i["key"]: i for i in letter_facts.reserves(letter_facts.Years.of(FY))}
+    assert letter_facts.unavailable(items["reserve_start"])
+    assert items["reserve_brought_in"]["value"] == "$50,000.00"
+    assert letter_facts.day(funds.books_start()) in items["reserve_brought_in"]["label"]
+    # Nothing held on that day is a figure too, and never the year's start (SIR-655).
+    figures |= {"brought_in": 0, "closing": 0}
+    items = {i["key"]: i for i in letter_facts.reserves(letter_facts.Years.of(FY))}
+    assert letter_facts.unavailable(items["reserve_start"])
+    assert items["reserve_brought_in"]["value"] == "$0.00"
+    # Beside imported months the figure says that it holds them already (SIR-654).
+    (item,) = letter_facts._reserve_brought_in(letter_facts.Years.of(FY), figures, imported=True)
+    assert "is already in it" in item["label"]
+
+
 def test_facts_sheet_values_from_the_books_exact_cents(w):
     sheet = letter_facts.build(FY)
     f = _facts(sheet)
@@ -712,6 +734,49 @@ def test_a_phone_number_written_with_spaces_or_brackets_is_caught():
         assert letter_facts.find_personal(text, terms) == ["an account or phone number"], text
     for text in ("Dues are $1,234,567.00", "Meeting on 2026-12-21", "Lot 12 of 44", "125 000 1234"):
         assert letter_facts.find_personal(text, terms) == [], text
+
+
+def test_a_number_from_abroad_and_a_grouped_account_number_are_caught_and_figures_are_not():
+    """Catch-up #514: a plus sign and country code, or a word such as account before digits
+    in groups, says what the number is; plain figures, years and dates stay allowed."""
+    terms = {"names": set(), "addresses": set(), "emails": set()}
+    for text in (
+        "Call +44 20 7946 0958",
+        "+49 (0)30 901820",
+        "(+33) 1 42 68 53 00",
+        "Account 1234 5678",
+        "Acct. no. 12-3456-789",
+        "routing number 031 000 053",
+        "Card 4000 0012 3456 7899",
+        "Account:\n1234 5678",
+        "Account number:\r\n\r\n1234 5678",
+        "accounts 1234 5678",
+        "Account 1234 \u2013 5678",
+    ):
+        assert letter_facts.find_personal(text, terms) == ["an account or phone number"], text
+    for text in (
+        "The reserve account 2026-2027 plan",
+        "Operating account on 2026-12-31",
+        "Reserve account $12,500 in 2026",
+        "Reserve account 2026 125,000 total",
+        "Account 4010 for 2026",
+        "Accounts past due:\n2024 12\n2025 10",
+        "Reserve account on 2026 \u2013 12 \u2013 31",
+        "Up by +12 percent, +1,250 in all",
+        "Mowed 120 450 300 square feet",
+    ):
+        assert letter_facts.find_personal(text, terms) == [], text
+    sheet = {
+        "sections": [
+            {
+                "items": [
+                    {"label": "Resolutions", "value": ["Close account 1234 5678", "Paint the sign"]}
+                ]
+            }
+        ]
+    }
+    assert letter_facts.redact(sheet, terms) == 1
+    assert sheet["sections"][0]["items"][0]["value"] == ["Paint the sign"]
 
 
 def test_facts_sheet_buttons_are_one_action_row_and_fields_share_an_edge(client, w):

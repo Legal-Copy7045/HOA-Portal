@@ -170,11 +170,10 @@ def with_attorney(lot_id: int, today: datetime.date | None = None) -> bool:
 def for_case(case) -> CarriedCollectionStage | None:
     """The carried stage that counts for a collection case: only on today's
     owners' account (a seller's case never borrows it)."""
-    from ledger.accounts import case_account_id, current_account_id
+    from comms import papermail
 
-    with system_access("carried stage for a case"):
-        if case_account_id(case) != current_account_id(case.lot_id):
-            return None
+    if papermail.case_account_closed(case):
+        return None
     return applying(case.lot_id)
 
 
@@ -201,6 +200,7 @@ def record(
     re-import changes nothing)."""
     from core import conflicts
     from ledger.accounts import current_account_id
+    from ledger.books.funds import books_start
 
     require(actor, "collections.carry_over")
     conflicts.refuse(
@@ -224,10 +224,21 @@ def record(
         lock(CarriedCollectionStage, lot.pk)
         with system_access("carried collection stage"):
             current = CarriedCollectionStage.objects.filter(lot_id=lot.pk).order_by("-id").first()
-        if current is not None and (
-            current.stage == stage
+            account_id = current_account_id(lot.pk)
+        if (
+            current is not None
+            and current.stage == stage
             and current.last_notice_on == last_notice_on
             and current.citation == citation
+            # Recorded for owners who have since sold, or before the books' day
+            # zero moved, it no longer applies (``applying``): recorded again. A
+            # re-import never puts the sellers' stage on the buyers, but does move
+            # a stage to the new day zero (SIR-6354).
+            and (
+                source == "import"
+                if current.account_id != account_id
+                else current.as_of == day_zero() or books_start() is None  # no day zero yet
+            )
         ):
             return None
         if current is not None and not reason:
@@ -235,8 +246,6 @@ def record(
                 reason = "Changed by a register import"
             else:
                 raise CarriedStageError("Say why the recorded stage is corrected.")
-        with system_access("carried collection stage"):
-            account_id = current_account_id(lot.pk)
         rec = CarriedCollectionStage.objects.create(
             lot=lot,
             account_id=account_id,

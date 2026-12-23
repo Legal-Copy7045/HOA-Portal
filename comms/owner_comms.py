@@ -993,6 +993,16 @@ def release_routine(
         )
 
 
+def recorded_elsewhere(comm: OwnerCommunication, mailing_id: int) -> bool:
+    """Whether another communication already names this mailing as its own."""
+    with system_access("owner communication deliveries"):
+        return (
+            CommunicationDelivery.objects.filter(mailing_id=mailing_id)
+            .exclude(communication=comm)
+            .exists()
+        )
+
+
 def add_delivery(comm: OwnerCommunication, *, lot_id: int, person_ids, mailing_id, reason: str):
     """A further paper letter of a sent communication that its source made
     itself (a former owner's statement): recorded on its page, once."""

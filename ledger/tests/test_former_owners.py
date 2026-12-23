@@ -284,3 +284,62 @@ def test_own_matters_are_refused(w, client):
     page.force_login(w["board2"])
     html = page.get(reverse("collections")).content.decode()
     assert 'data-testid="former-owners"' in html and "former owner" in html
+
+
+def test_a_month_whose_email_failed_is_sent_by_the_next_run(w, monkeypatch):
+    """CodeRabbit sweep: the notice was kept before anything went out."""
+    from django.core.mail import EmailMessage
+
+    _consent(w["seller_person"])
+
+    def fails(self, *a, **k):
+        raise OSError("mail server away")
+
+    with monkeypatch.context() as m:
+        m.setattr(EmailMessage, "send", fails)
+        assert former_owners.email_statements(year=TODAY.year, month=TODAY.month) == 0
+    with system_access("test"):
+        assert not FormerOwnerNotice.objects.filter(kind="statement_email").exists()
+    mail.outbox = []
+    assert former_owners.email_statements(year=TODAY.year, month=TODAY.month) == 1
+    assert [m.to for m in mail.outbox] == [[w["seller"].email]]
+    assert former_owners.email_statements(year=TODAY.year, month=TODAY.month) == 0
+
+
+def test_a_failed_statement_email_goes_on_paper_when_there_is_an_address(w, monkeypatch):
+    from django.core.mail import EmailMessage
+
+    _consent(w["seller_person"])
+    _kept(w["seller_person"])
+
+    def fails(self, *a, **k):
+        raise OSError("mail server away")
+
+    monkeypatch.setattr(EmailMessage, "send", fails)
+    for _run in (1, 2):  # once a month, however often it runs
+        former_owners.email_statements(year=TODAY.year, month=TODAY.month)
+        with system_access("test"):
+            (notice,) = FormerOwnerNotice.objects.all()
+        assert notice.kind == "statement" and notice.mailing_id
+    assert Mailing.objects.unscoped("test").count() == 1
+    # What the month's delivery record names, also when a later run writes it (SIR-6357).
+    letter = (w["closed"].lot_id, [w["seller_person"].pk], notice.mailing_id)
+    assert former_owners.statement_letters() == [letter]
+
+
+def test_a_notice_without_a_mailing_address_stays_due(w, client):
+    """The posted letter is the official notice: an email alone never counts as it."""
+    _policy()
+    _consent(w["seller_person"])
+    mail.outbox = []
+    with pytest.raises(former_owners.FormerOwnerError, match="must be mailed"):
+        former_owners.take_step(w["closed"], "first", actor=w["board"])
+    assert not mail.outbox and former_owners.standing(w["closed"]).next_key == "first"
+    # Neither My items nor Collections offers the refused step (SIR-6356).
+    [title] = [t for t in _items(w["board"]) if "12 Juniper Court" in t]
+    assert title.startswith("Add a mailing address for Sam Seller")
+    client.force_login(w["board"])
+    page = client.get(reverse("collections")).content.decode()
+    assert "Add a mailing address for Sam Seller" in page and "former-notice" not in page
+    with system_access("test"):
+        assert not FormerOwnerNotice.objects.exists()

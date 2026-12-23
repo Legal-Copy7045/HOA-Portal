@@ -28,7 +28,7 @@ import datetime
 from dataclasses import dataclass
 
 from django.conf import settings
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
@@ -419,10 +419,36 @@ def reminder_email(lot: Lot, owed: int, today) -> tuple[str, str]:
     return subject, body
 
 
+def send_courtesy_email(lot: Lot, emails, owed: int, today) -> int:
+    """The month's reminder for a home, recorded only once the mail service
+    took it for at least one owner (or the pre-launch hold keeps it): one that
+    failed is tried again, and the record of the failure is kept (SIR-6301). Two
+    at once wait for each other. How many of the addresses it took."""
+    from django.core.mail import send_mail
+
+    from comms import mailhold
+    from core.locks import lock
+
+    subject, body = reminder_email(lot, owed, today)
+    period = today.strftime("%Y-%m")
+    with transaction.atomic():
+        lock(CourtesyReminder, lot.pk)
+        with system_access("courtesy reminder: sent this month"):
+            if CourtesyReminder.objects.filter(lot=lot, period=period).exists():
+                raise CollectionPolicyError("A reminder already went to this home this month.")
+        taken = 0
+        for email in sorted(emails):
+            sent = send_mail(subject, body, None, [email], fail_silently=True)
+            taken += bool(sent or mailhold.held_on_purpose(email))
+        if not taken:
+            return 0
+        CourtesyReminder.objects.create(lot=lot, period=period, amount_cents=owed)
+    return taken
+
+
 def send_reminder(lot: Lot, *, actor, request=None) -> int:
     """The reminder email for one home now: the courtesy email's words, once
     a month (the same record, so the automatic day never repeats it)."""
-    from comms.notify import send_now
     from ledger import go_live
     from ledger.services import past_due
 
@@ -446,23 +472,19 @@ def send_reminder(lot: Lot, *, actor, request=None) -> int:
         raise CollectionPolicyError(
             "No owner of this home has a login with an email; send the first notice by mail."
         )
-    try:
-        with transaction.atomic():
-            CourtesyReminder.objects.create(
-                lot=lot, period=today.strftime("%Y-%m"), amount_cents=owed
-            )
-    except IntegrityError as exc:
-        raise CollectionPolicyError("A reminder already went to this home this month.") from exc
-    subject, body = reminder_email(lot, owed, today)
-    send_now(emails, subject=subject, body=body)
+    taken = send_courtesy_email(lot, emails, owed, today)
+    if not taken:
+        raise CollectionPolicyError(
+            "The mail service did not take the reminder, so it is not recorded: try again later."
+        )
     record_event(
         "collections.reminder_sent",
         actor=actor,
         request=request,
         target=lot,
-        metadata={"lot_id": lot.pk, "count": len(emails)},
+        metadata={"lot_id": lot.pk, "count": taken},
     )
-    return len(emails)
+    return taken
 
 
 # --- My items ----------------------------------------------------------------------------------

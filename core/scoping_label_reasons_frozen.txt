@@ -945,7 +945,6 @@ ledger/capital_contribution.py :: for_lot :: 1
 ledger/capital_contribution.py :: fund_of_entries :: 1
 ledger/capital_contribution.py :: record_on_transfer :: 1
 ledger/carried_stage.py :: applying :: 1
-ledger/carried_stage.py :: for_case :: 1
 ledger/carried_stage.py :: history :: 1
 ledger/carried_stage.py :: in_force :: 1
 ledger/carried_stage.py :: in_force_map :: 1
