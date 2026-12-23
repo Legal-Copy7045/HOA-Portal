@@ -279,26 +279,26 @@ def _someone_left_since(row: StatementPayCode) -> bool:
         "end_date__gt": timezone.localdate(row.created_at),
         "end_date__lte": timezone.localdate(),
     }
-    gone = set()
+    gone: set[tuple[int, datetime.date]] = set()
     for model in (Ownership, AccountContact):
         gone |= set(
             model.objects.filter(**left)
             .exclude(end_date=F("start_date"))
             # A duplicate record merged into another counts as the one kept: it
             # left only when that one did (SIR-2001, SIR-2051).
-            .values_list(Coalesce("person__merged_into_id", "person_id"), flat=True)
+            .values_list(Coalesce("person__merged_into_id", "person_id"), "end_date")
         )
-    # Someone recorded again on the same account (a spouse added) did not leave.
-    return bool(
-        gone
-        - {
-            person_id
-            for model in (Ownership, AccountContact)
-            for person_id in model.objects.active()
+    # Someone recorded again on the same account (a spouse added) did not leave;
+    # one who came back on a later day did (#474).
+    here: dict[int, datetime.date] = {}
+    for model in (Ownership, AccountContact):
+        for person_id, start in (
+            model.objects.active()
             .filter(account_id=row.account_id)
-            .values_list("person_id", flat=True)
-        }
-    )
+            .values_list("person_id", "start_date")
+        ):
+            here[person_id] = min(start, here.get(person_id, start))
+    return any(here.get(person_id, datetime.date.max) > end for person_id, end in gone)
 
 
 def _live(account_id):

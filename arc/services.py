@@ -1235,6 +1235,8 @@ def _ask_neighbors_again(req: ArcRequest) -> int:
         .update(
             state=SignoffState.PENDING,
             sent_at=None,
+            last_emailed_at=None,
+            ask_round=models.F("ask_round") + 1,
             token_hash="",  # nosec B106 - clearing an old link's hash, not a password
         )
     )
@@ -1420,8 +1422,18 @@ APPEAL_OUTCOMES = (ArcState.APPROVED, ArcState.APPROVED_WITH_CONDITIONS, ArcStat
 class Pending:
     """A vote recorded; the decision waits for more matching votes."""
 
-    def __init__(self, outcome: str, have: int, need: int, conditions_differ: bool = False):
+    def __init__(
+        self,
+        outcome: str,
+        have: int,
+        need: int,
+        conditions_differ: bool = False,
+        applied: bool = False,
+    ):
         self.outcome, self.have, self.need = outcome, have, need
+        # The votes agreed and the request went back to the owner (for changes or the township
+        # permit): done, though there is no Decision.
+        self.applied = applied
         # BUG-001: someone chose the same outcome with different conditions.
         self.conditions_differ = conditions_differ
 
@@ -2197,6 +2209,7 @@ def decide_appeal(
     *,
     outcome: str,
     reasons: str,
+    conditions: str = "",
     citation: str = "",
     at_meeting: str = "",
     actor,
@@ -2209,13 +2222,15 @@ def decide_appeal(
     if outcome not in APPEAL_OUTCOMES:
         raise ArcError("Choose the outcome of the appeal.")
     require(actor, "arc.appeal_decide")
-    citation = _check_common(outcome, reasons, "", citation, appeal=True)
+    if outcome != ArcState.APPROVED_WITH_CONDITIONS:
+        conditions = ""
+    citation = _check_common(outcome, reasons, conditions, citation, appeal=True)
     return _vote(
         req,
         stage=VoteStage.APPEAL,
         outcome=outcome,
         reasons=reasons,
-        conditions="",
+        conditions=conditions,
         citation=citation,
         affects_neighbors=False,
         at_meeting=at_meeting,
@@ -2260,11 +2275,10 @@ def record_board_meeting_votes(
         # while a required township permit is not on file.
         _require_permit_on_file(locked, outcome, appeal=stage == VoteStage.APPEAL)
         eligible = eligible_ids(locked, stage)
-        already = set(
-            DecisionVote.objects.filter(
-                request=locked, stage=stage, round=locked.review_round
-            ).values_list("voter_id", flat=True)
-        )
+        this = DecisionVote(outcome=outcome, conditions=conditions or "")
+        # Someone who already voted the same way is not recorded twice; a member who changed
+        # their mind at the meeting is recorded with the vote they cast there.
+        already = {v.voter_id for v in votes_now(locked, stage) if votes_match(v, this)}
         recorded = 0
         for uid in sorted({int(v) for v in voter_ids}):
             if uid not in eligible or uid in already:
@@ -2288,7 +2302,6 @@ def record_board_meeting_votes(
             target=locked,
             metadata={"stage": stage, "outcome": outcome, "votes": recorded},
         )
-        this = DecisionVote(outcome=outcome, conditions=conditions or "")
         matching = [
             v for v in votes_now(locked, stage) if votes_match(v, this) and v.voter_id in eligible
         ]
@@ -2531,12 +2544,13 @@ def _apply_agreed(req, stage, matching, need, *, actor, request=None):
     req = ARC.apply(req, action, actor=applier, note=reasons, request=request)
     if outcome == SEND_BACK:
         ArcRequest.objects.unscoped("send back").filter(pk=req.pk).update(neighbors_again=neighbors)
-        return Pending(outcome, len(matching), need)  # no decision letter: not a decision
+        # no decision letter: not a decision
+        return Pending(outcome, len(matching), need, applied=True)
     if outcome == ArcState.APPROVED_PENDING_PERMIT and stage == VoteStage.REVIEW:
         # Owner 2026-12-14: waiting for the township permit is not an
         # approval: no decision, letter or appeal; the owner is asked for the
         # permit(s) and the committee approves once one member has checked it.
-        return Pending(outcome, len(matching), need)
+        return Pending(outcome, len(matching), need, applied=True)
     return _record_decision(
         req,
         outcome=outcome,
@@ -3058,8 +3072,23 @@ def active_project_types():
 
 def permit_rules() -> dict[str, ArcProjectType]:
     """Every kind (retired too: old requests still name them) that has a
-    township permit rule, by name."""
-    return {t.name: t for t in ArcProjectType.objects.exclude(permit_rule="")}
+    township permit rule, by name; a renamed kind also by the names it had,
+    unless another kind (with a rule or not) has that name now."""
+    kinds = list(ArcProjectType.objects.all())
+    now = {t.name for t in kinds}
+    ruled = [t for t in kinds if t.permit_rule]
+    return {
+        **{old: t for t in ruled for old in t.former_names if old not in now},
+        **{t.name: t for t in ruled},
+    }
+
+
+def project_type_named(name: str) -> ArcProjectType | None:
+    """The kind an older or newer request names: by its name, else by one it had."""
+    return (
+        ArcProjectType.objects.filter(name=name).first()
+        or ArcProjectType.objects.filter(former_names__contains=[name]).first()
+    )
 
 
 def permit_summary(req: ArcRequest, rules=None) -> permits.Summary:
@@ -3164,6 +3193,10 @@ def save_project_type(
             if project_type is None:
                 project_type = ArcProjectType.objects.create(**fields)
             else:
+                project_type = ArcProjectType.objects.select_for_update().get(pk=project_type.pk)
+                if project_type.name != name:
+                    old = [n for n in project_type.former_names if n != name]
+                    fields["former_names"] = [*old, project_type.name]
                 ArcProjectType.objects.filter(pk=project_type.pk).update(**fields)
                 project_type.refresh_from_db()
     except IntegrityError as exc:

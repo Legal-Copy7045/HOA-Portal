@@ -2041,8 +2041,10 @@ _SPECS = [
         "Live meeting: published minutes sent to owners",
         "meeting_id",
         "minutes_id",
-        "emailed",
+        "emailed",  # before 0.173: how many it was about to email
+        "to_email",
         "letters",
+        "no_address",
     ),
     _spec("resolution.recorded", "Resolution or policy recorded", "number", "kind", "supersedes"),
     _spec("records_request.submitted", "Records request submitted", "due_on"),

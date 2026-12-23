@@ -175,12 +175,15 @@ echo "Restore drill passed for $SRC (made at ${STAMP:-unknown}, version ${VERSIO
 # checksum does not count: it proves the restore, not the key.
 if [ ${#VERIFY_ARGS[@]} -eq 0 ]; then
   LIVE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
-  if [ -z "$("${LIVE[@]}" ps -q --status running web 2>/dev/null || true)" ]; then
+  # A failed question is not "stopped" (#474): it is asked for again.
+  WEB="$("${LIVE[@]}" ps -q --status running web)" \
+    || { echo "ERROR: The drill passed but the live portal's state could not be read, so it is not recorded: run it again." >&2; exit 1; }
+  if [ -z "$WEB" ]; then
     echo "The portal isn't running, so this drill isn't recorded there: run it again once it is." >&2
   else
     # Not recorded is a failed task, or Backups health would go stale behind a
     # drill that looked done (#456).
     "${LIVE[@]}" exec -T web python manage.py backup_heartbeat --kind restore_drill \
-      || { echo "The drill passed but could not be recorded on the live portal: run it again." >&2; exit 1; }
+      || { echo "ERROR: The drill passed but could not be recorded on the live portal: run it again." >&2; exit 1; }
   fi
 fi

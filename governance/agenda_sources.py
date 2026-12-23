@@ -570,6 +570,8 @@ def _arc_adopted(req, resolution, actor, request) -> str:
         actor=actor,
         request=request,
     )
+    if not result and getattr(result, "applied", False):
+        return f"ARC request #{req.pk} sent back to the owner"
     if not result:
         raise ValueError(
             f"Recorded on the ARC request; it needs {result.need} matching votes "

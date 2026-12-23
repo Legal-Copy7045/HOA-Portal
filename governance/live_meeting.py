@@ -1001,6 +1001,12 @@ def open_vote(meeting, *, actor, request=None, text_prefix: str = "") -> BoardDe
             sent_by=actor,
         )
         agenda._set_state(item, AgendaState.VOTING)
+        # Taken up again after it was tabled at this meeting: no longer tabled.
+        from governance.models import LiveItemWork, LiveOutcome
+
+        LiveItemWork.objects.filter(meeting=meeting, item=item, outcome=LiveOutcome.TABLED).update(
+            outcome=""
+        )
         _touch(live)
         _audit(
             "meeting.vote_opened",

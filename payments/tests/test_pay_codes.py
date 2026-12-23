@@ -826,6 +826,27 @@ def test_a_leaving_planned_ahead_ends_the_codes_on_its_day(on):
     assert pay_codes.find(raw) is None
 
 
+def test_a_code_stays_ended_when_the_person_comes_back(on):
+    """#474: they left on a planned day and joined the same account again later."""
+    from community.models import AccountContact
+
+    today = timezone.localdate()
+    contact = _contact(on)
+    _no_login(on)
+    raw = pay_codes.issue(on["lot"])
+    with system_access("t"):
+        StatementPayCode.objects.update(created_at=timezone.now() - datetime.timedelta(days=9))
+        AccountContact.objects.filter(pk=contact.pk).update(end_date=days_ago(4))
+    assert pay_codes.find(raw) is None
+    again = {"person": contact.person, "account": contact.account, "kind": contact.kind}
+    with system_access("t"):
+        back = AccountContact.objects.create(**again, start_date=today)
+    assert pay_codes.find(raw) is None
+    with system_access("t"):  # recorded again from the day they left: they never did
+        AccountContact.objects.filter(pk=back.pk).update(start_date=days_ago(4))
+    assert pay_codes.find(raw) is not None
+
+
 def test_the_board_cancels_a_homes_codes(client, on):
     _no_login(on)
     raw = pay_codes.issue(on["lot"])

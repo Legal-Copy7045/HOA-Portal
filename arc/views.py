@@ -341,6 +341,11 @@ class AppealForm(forms.Form):
             (ArcState.DENIED, "Deny"),
         ]
     )
+    conditions = forms.CharField(
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="Needed to approve with conditions: the owner reads them in the letter.",
+    )
     reasons = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}))
     citation = forms.CharField(
         max_length=200, required=False, help_text="Governing section, e.g. Declaration §9.3"

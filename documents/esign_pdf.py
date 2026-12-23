@@ -43,9 +43,10 @@ def _reader(data: bytes):
     return PdfReader(io.BytesIO(data), strict=False)
 
 
-def page_count(data: bytes) -> int:
+def page_count(data: bytes, limit: int | None = MAX_PAGES) -> int:
     """Pages of a PDF to send. Refuses an unreadable, encrypted, empty or
-    over-long file."""
+    over-long file (``limit=None``: any length, for the portal's own signed
+    copy)."""
     try:
         reader = _reader(data)
         if reader.is_encrypted:
@@ -60,8 +61,8 @@ def page_count(data: bytes) -> int:
         raise PdfProblem("The file could not be read as a PDF.") from exc
     if n < 1:
         raise PdfProblem("The PDF has no pages.")
-    if n > MAX_PAGES:
-        raise PdfProblem(f"The PDF has more than {MAX_PAGES} pages.")
+    if limit is not None and n > limit:
+        raise PdfProblem(f"The PDF has more than {limit} pages.")
     return n
 
 

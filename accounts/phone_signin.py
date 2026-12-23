@@ -483,7 +483,12 @@ def _send(
     )
 
 
-def _check(user, number: str, code: str, *, request, purpose: str) -> bool:
+def _check(
+    user, number: str, code: str, *, request, purpose: str, answered: list | None = None
+) -> bool:
+    """Whether Verify accepts the code. ``answered`` collects the send the code
+    came with, read under the same lock: a send made a moment later from another
+    device is never taken for it (#474)."""
     code = "".join((code or "").split())
     ip_hash = _ip_hash(request)
     now = timezone.now()
@@ -519,6 +524,8 @@ def _check(user, number: str, code: str, *, request, purpose: str) -> bool:
                     user,
                     ip_hash,
                 )
+            if ok and not refused and answered is not None:
+                answered.extend(_last_sent().filter(user=user)[:1])
     if refused:
         raise _refuse(user, request, refused, purpose)
     if not ok:
@@ -640,11 +647,18 @@ def check_reconfirm_code(user, code: str, *, request) -> bool:
         reason = signin_refusal(user, row)
         if reason:
             raise _refuse(user, request, reason, "reconfirm")
-        ok = _check(user, row.usable_number(), code, request=request, purpose="reconfirm")
-        answered = _last_sent().filter(user=user).first() if ok else None
+        answered: list = []
+        ok = _check(
+            user,
+            row.usable_number(),
+            code,
+            request=request,
+            purpose="reconfirm",
+            answered=answered,
+        )
     if ok:
         request.session[RECONFIRM_KEY] = time.time()
-        request.session[ANSWERED_KEY] = answered.pk if answered is not None else None
+        request.session[ANSWERED_KEY] = answered[0].pk if answered else None
         record_event(
             "phone_signin.reconfirmed", request=request, actor=user, target=user, metadata={}
         )

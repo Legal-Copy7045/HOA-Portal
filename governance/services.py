@@ -659,12 +659,23 @@ def minutes_approval(meeting):
     )
 
 
-def approve_minutes(meeting, *, approved_on=None, note="", version_id=None, actor, request=None):
+def approve_minutes(
+    meeting,
+    *,
+    approved_on=None,
+    note="",
+    version_id=None,
+    live_majority=False,
+    actor,
+    request=None,
+):
     """Record that the board approved the meeting's attached minutes: the
     version the board member read (``version_id``, from the form), refused
     if another version has been published since (fixres BUG-006); internal
-    callers may leave it out for the current version. A board decision: the
-    manager may attach drafts but not approve them (SEC-003). Append-only
+    callers may leave it out for the current version. Minutes written at a
+    live meeting are approved by the board's majority there, so only their
+    own publishing step (``live_majority``) records their first approval. A
+    board decision: the manager may attach drafts but not approve them (SEC-003). Append-only
     and audited."""
     from governance.models import MinutesApproval
 
@@ -674,6 +685,14 @@ def approve_minutes(meeting, *, approved_on=None, note="", version_id=None, acto
     from governance import live_meeting
 
     live_meeting.refuse_minutes_with_disputes(meeting, GovernanceError)
+    if not live_majority:
+        from governance.models import LiveMinutes
+
+        if LiveMinutes.objects.filter(meeting=meeting, published_at__isnull=True).exists():
+            raise GovernanceError(
+                "These minutes were written at a live meeting: each board member approves "
+                "them on the meeting's minutes page, and a majority publishes them."
+            )
     with transaction.atomic():
         current = Meeting.objects.select_for_update().get(pk=meeting.pk)
         if not current.minutes_document_id:
@@ -1422,18 +1441,24 @@ def open_vote(vote: Vote, *, opens_at=None, closes_at=None, actor, request=None)
             homes_not_counted=owned_homes.uncounted_homes(),
             rules_citation=f"Quorum: {q_cite or 'no citation'}; pass: {p_cite or 'no citation'}",
         )
-    Vote.objects.filter(pk=vote.pk).update(**fields)
-    record_event(
-        "vote.opened",
-        actor=actor,
-        request=request,
-        target=vote,
-        metadata={"kind": vote.kind, "open_days": _open_days(fields)},
-    )
-    vote.refresh_from_db()
     from governance import vote_documents
 
-    vote_documents.freeze(vote)  # D120: what voters see is fixed now
+    # Together: a vote never opens without the documents it lists.
+    with transaction.atomic():
+        if not Vote.objects.filter(pk=vote.pk, status=VoteStatus.DRAFT).update(**fields):
+            raise GovernanceError("Only a draft vote can be opened.")
+        record_event(
+            "vote.opened",
+            actor=actor,
+            request=request,
+            target=vote,
+            metadata={"kind": vote.kind, "open_days": _open_days(fields)},
+        )
+        vote.refresh_from_db()
+        try:
+            vote_documents.freeze(vote)  # D120: what voters see is fixed now
+        except vote_documents.VoteDocumentError as exc:
+            raise GovernanceError(str(exc)) from exc
     if vote.kind == VoteKind.FORMAL and not statute_rules.on_amendment_ballot(vote):
         # A question of an amendment ballot: the ballot sends one email per
         # owner and one letter per home for all its questions (amendments.py).

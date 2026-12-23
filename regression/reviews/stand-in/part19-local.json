@@ -1,0 +1,207 @@
+{
+ "branch": "part19-fix",
+ "reviewed_commit": "c66b71af20d967ae38088dadd244e17c500d24f6",
+ "reviewed_at": "2026-12-22 19:48 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-6401",
+   "severity": "medium",
+   "title": "A vote opened without the ARC outcome can no longer be given one, so the adopted decision is never applied",
+   "file": "governance/live_chair.py",
+   "line": 218,
+   "outcome": "fixed",
+   "note": "An outcome left blank can be said once after the vote opened"
+  },
+  {
+   "id": "SIR-6402",
+   "severity": "low",
+   "title": "Approved minutes and ARC return emails are given up on after about 25 to 40 minutes, not hours",
+   "file": "comms/after_commit.py",
+   "line": 43,
+   "outcome": "fixed",
+   "note": "24 tries for minutes and request emails"
+  },
+  {
+   "id": "SIR-6403",
+   "severity": "low",
+   "title": "'Name another reviewer before voting opens' cannot be done",
+   "file": "governance/statute_rules.py",
+   "line": 428,
+   "outcome": "fixed",
+   "note": "The message says the vote is made again with another reviewer"
+  },
+  {
+   "id": "SIR-6404",
+   "severity": "low",
+   "title": "A spare file copy that fails to delete is never tried again",
+   "file": "core/file_store.py",
+   "line": 152,
+   "outcome": "fixed",
+   "note": "The nightly retention scan removes the spare copy too"
+  },
+  {
+   "id": "SIR-6405",
+   "severity": "medium",
+   "title": "Opening a Bylaws amendment vote asks for another reviewer, but no code path can name one",
+   "file": "governance/statute_rules.py",
+   "line": 428,
+   "outcome": "fixed",
+   "note": "As SIR-6403"
+  },
+  {
+   "id": "SIR-6406",
+   "severity": "medium",
+   "title": "Failed minutes and 'changes requested' emails are given up after about 25 to 40 minutes, not 'sent again for hours'",
+   "file": "comms/after_commit.py",
+   "line": 43,
+   "outcome": "fixed",
+   "note": "As SIR-6402"
+  },
+  {
+   "id": "SIR-6407",
+   "severity": "low",
+   "title": "A deadline extension of an open Bylaws amendment vote is refused with advice that cannot be followed",
+   "file": "governance/window.py",
+   "line": 214,
+   "outcome": "fixed",
+   "note": "Independence is checked at opening, not at an extension"
+  },
+  {
+   "id": "SIR-6408",
+   "severity": "low",
+   "title": "Neighbors asked again before the upgrade stay in round 1 and still break the nightly deadline job",
+   "file": "arc/migrations/0026_neighbors_asked_again.py",
+   "line": 54,
+   "outcome": "fixed",
+   "note": "The migration puts neighbors asked again in round 2"
+  },
+  {
+   "id": "SIR-6409",
+   "severity": "low",
+   "title": "The clean-up of a file whose record failed no longer works with PortalStorage",
+   "file": "documents/attachments.py",
+   "line": 121,
+   "outcome": "fixed",
+   "note": "removed_on_failure around the transaction"
+  },
+  {
+   "id": "SIR-6410",
+   "severity": "low",
+   "title": "An upload refused because voting has just opened leaves its file in the store",
+   "file": "governance/vote_documents.py",
+   "line": 172,
+   "outcome": "fixed",
+   "note": "removed_on_failure around the transaction"
+  },
+  {
+   "id": "SIR-6411",
+   "severity": "low",
+   "title": "A motion that failed and was then tabled reads 'Not approved' instead of 'Tabled'",
+   "file": "governance/live_chair.py",
+   "line": 145,
+   "outcome": "fixed",
+   "note": "Tabled shows unless the item was adopted or recorded"
+  },
+  {
+   "id": "SIR-6412",
+   "severity": "low",
+   "title": "'Mark minutes approved' is still offered for a live meeting's unpublished minutes, where it is always refused",
+   "file": "governance/views.py",
+   "line": 403,
+   "outcome": "fixed",
+   "note": "No approve form while the live minutes wait"
+  },
+  {
+   "id": "SIR-6413",
+   "severity": "low",
+   "title": "The accepted-candidate check is not repeated once the election is locked",
+   "file": "governance/elections.py",
+   "line": 636,
+   "outcome": "fixed",
+   "note": "Checked again under the lock"
+  },
+  {
+   "id": "SIR-6414",
+   "severity": "low",
+   "title": "A home left out of the minutes' letters is noted nowhere",
+   "file": "governance/live_minutes.py",
+   "line": 1143,
+   "outcome": "fixed",
+   "note": "Logged and counted in the audit record; the Annual Board Letter leaves such homes out too"
+  },
+  {
+   "id": "SIR-6415",
+   "severity": "low",
+   "title": "The audit record says the minutes were emailed before any email is tried",
+   "file": "governance/live_minutes.py",
+   "line": 1131,
+   "outcome": "fixed",
+   "note": "Named to_email: how many it is about to email"
+  },
+  {
+   "id": "SIR-6416",
+   "severity": "low",
+   "title": "A disposed file's spare copy in the other store is never tried again",
+   "file": "documents/retention.py",
+   "line": 741,
+   "outcome": "fixed",
+   "note": "As SIR-6404"
+  },
+  {
+   "id": "SIR-6417",
+   "severity": "low",
+   "title": "A file that opens but cannot be read still stops the whole rescan",
+   "file": "documents/management/commands/rescan_files.py",
+   "line": 111,
+   "outcome": "fixed",
+   "note": "The scan is inside the try"
+  },
+  {
+   "id": "SIR-6418",
+   "severity": "low",
+   "title": "A changed document that cannot be sent still becomes the document's current version",
+   "file": "documents/esign.py",
+   "line": 1286,
+   "outcome": "fixed",
+   "note": "One transaction; the file goes when it fails"
+  },
+  {
+   "id": "SIR-6419",
+   "severity": "low",
+   "title": "The letter's change check compares with the row read at the POST, not with the page the person saw",
+   "file": "governance/presidents_letter.py",
+   "line": 185,
+   "outcome": "fixed",
+   "note": "Every form carries when the letter was last changed"
+  },
+  {
+   "id": "SIR-6420",
+   "severity": "low",
+   "title": "Proposals from a removed form still show a Confirm button that is always refused",
+   "file": "arc/signoff_views.py",
+   "line": 93,
+   "outcome": "fixed",
+   "note": "Forms and proposals of a removed file are left out"
+  },
+  {
+   "id": "SIR-6421",
+   "severity": "low",
+   "title": "After a project type is renamed, older requests lose its rule citation in the board packet",
+   "file": "governance/packet_sections.py",
+   "line": 519,
+   "outcome": "fixed",
+   "note": "Looked up by former names too"
+  },
+  {
+   "id": "SIR-6422",
+   "severity": "low",
+   "title": "Two readable versions with too many lines or matches are reported as possibly unreadable",
+   "file": "documents/views.py",
+   "line": 483,
+   "outcome": "fixed",
+   "note": "Its own sentence"
+  }
+ ]
+}

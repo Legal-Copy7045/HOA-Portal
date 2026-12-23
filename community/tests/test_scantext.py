@@ -750,6 +750,7 @@ def test_opening_the_check_page_is_on_record_with_ids_only(client, board, ai_key
     assert client.get(reverse("setup_scan_check", args=[reading.pk])).status_code == 200
     event = AuditEvent.objects.get(action="setup.scan_pages_viewed")
     assert event.metadata == {"reading": reading.pk} and event.actor_id == board.pk
+<<<<<<< origin/claude/project-thread-gr2edl
     history = client.get(reverse("document_access", args=[document.pk]))
     assert event in history.context["events"]
     assert "Looked at the scanned pages" in history.content.decode()
@@ -763,3 +764,36 @@ def test_opening_the_check_page_is_on_record_with_ids_only(client, board, ai_key
     client.force_login(board)
     assert client.get(url).status_code == 200 and client.get(url).status_code == 200
     assert AuditEvent.objects.filter(action="setup.scan_pages_viewed").count() == 2
+=======
+
+
+def test_a_program_the_reader_starts_cannot_read_the_workers_keys():
+    """#432 EXP-001: the same user's other processes could read /proc/<worker>/environ."""
+    import ctypes
+    import os
+    import subprocess
+
+    pid = os.fork()
+    if pid == 0:  # a process of its own: what is set here stays set
+        code = 9
+        try:
+            if os.getuid() == 0:  # root reads everything; the container's user is not root
+                os.setgid(65534)
+                os.setuid(65534)
+            ctypes.CDLL(None).prctl(scantext.PR_SET_DUMPABLE, 1, 0, 0, 0)
+            look = ["cat", f"/proc/{os.getpid()}/environ"]
+            quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "check": False}
+            before = subprocess.run(look, **quiet).returncode  # noqa: S603
+            scantext._shut_out_children()
+            after = subprocess.run(look, **quiet).returncode  # noqa: S603
+            code = 0 if before == 0 and after != 0 else 1
+        finally:
+            os._exit(code)
+    assert os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) == 0
+
+
+def test_the_reader_is_the_one_stopped_when_memory_runs_out(tmp_path):
+    """#432 EXP-002: the worker and its other jobs stay."""
+    done = scantext._run(["cat", "/proc/self/oom_score_adj"], cwd=str(tmp_path), timeout=10)
+    assert done.stdout.strip() == b"1000"
+>>>>>>> bundle/part19-local

@@ -552,8 +552,7 @@ def send_reminders(today: datetime.date | None = None) -> int:
     email (one email per run, one reminder per item and threshold)."""
     from django.conf import settings
 
-    from comms.notify import mail_board
-    from community.services import board_emails
+    from comms import board_notice
     from core.dates import short_date
 
     today = today or timezone.localdate()
@@ -593,13 +592,13 @@ def send_reminders(today: datetime.date | None = None) -> int:
             except IntegrityError:
                 continue  # another worker sent it a moment ago
         record_event("renewals.reminders_sent", actor=None, metadata={"items": len(fresh)})
-    mail_board(
-        board_emails(),
-        subject=_subject(fresh),
-        body=body,
-        area="Renewals",
-        due=min(r.deadline for r, _t in fresh),
-    )
+        # Kept with the reminder's record, and tried again until it goes.
+        board_notice.record(
+            _subject(fresh),
+            body,
+            area="Renewals",
+            due=min(r.deadline for r, _t in fresh),
+        )
     return len(fresh)
 
 

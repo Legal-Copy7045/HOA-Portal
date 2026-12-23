@@ -27,6 +27,7 @@ documents step). Logs and audit events carry ids and counts, never the text.
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import io
 import logging
@@ -578,7 +579,27 @@ def tools_ready() -> bool:
     return bool(shutil.which("ocrmypdf")) and bool(shutil.which("tesseract"))
 
 
+PR_SET_DUMPABLE = 4  # linux/prctl.h
+
+
+def _shut_out_children() -> None:
+    """The reader's programs run as the worker's own user, so one a crafted PDF took
+    over could read the worker's keys from ``/proc``. A process marked not dumpable
+    keeps its environment and memory from every other process of that user; a program
+    it starts gets the clean environment below (#432 EXP-001)."""
+    import ctypes
+
+    with contextlib.suppress(OSError, AttributeError):
+        ctypes.CDLL(None, use_errno=True).prctl(PR_SET_DUMPABLE, 0, 0, 0, 0)
+
+
 def _run(args: list[str], *, cwd: str, timeout: int) -> subprocess.CompletedProcess:
+    _shut_out_children()
+    # When memory runs out, the reader is stopped and the reading fails, never the
+    # worker with its other jobs (#432 EXP-002).
+    choom = shutil.which("choom")
+    if choom:
+        args = [choom, "-n", "1000", "--", *args]
     env = {
         "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
         "TMPDIR": cwd,

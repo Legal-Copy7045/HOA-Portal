@@ -165,12 +165,18 @@ def request_session(election: Election, candidate: Candidate, *, actor, request=
             error=StatuteError,
             message=elections.NOMINEES_REFUSAL,
         )
-    if election.state != ElectionState.NOMINATIONS:
-        raise StatuteError("Voting has opened: ask before voting opens.")
-    if candidate.withdrawn or not candidate.accepted:
-        raise StatuteError("Only a candidate who has accepted the nomination can ask.")
     try:
         with transaction.atomic():
+            # The same lock as opening the voting: a request is either seen by it or
+            # refused because voting has opened, never taken and missed.
+            state = (Election.objects.select_for_update().values_list("state", flat=True)).get(
+                pk=election.pk
+            )
+            if state != ElectionState.NOMINATIONS:
+                raise StatuteError("Voting has opened: ask before voting opens.")
+            candidate.refresh_from_db(fields=["withdrawn", "accepted"])
+            if candidate.withdrawn or not candidate.accepted:
+                raise StatuteError("Only a candidate who has accepted the nomination can ask.")
             row = CandidateSessionRequest.objects.create(
                 election=election, candidate=candidate, recorded_by=actor
             )
@@ -395,7 +401,9 @@ def check_amendment_meeting(
         )
 
 
-def check_amendment_vote(vote: Vote, closes_at: datetime.datetime | None) -> None:
+def check_amendment_vote(
+    vote: Vote, closes_at: datetime.datetime | None, *, opening: bool = True
+) -> None:
     """Before a Bylaws amendment vote opens: it belongs to a scheduled
     owners' meeting, that meeting's notice went out at least 14 days before
     it, and absentee (online) ballots close no later than the meeting
@@ -410,10 +418,19 @@ def check_amendment_vote(vote: Vote, closes_at: datetime.datetime | None) -> Non
         )
     else:
         check_amendment_meeting(vote.meeting, closes_at)
-    if reviewer(vote) is None:
+    named = reviewer(vote)
+    if named is None:
         raise StatuteError(
             "Name the independent reviewer who receives the absentee ballots before voting "
             f"opens ({AMENDMENT_CITATION})."
+        )
+    # Independent on the day voting opens too, not only on the day they were named. (Once it
+    # is open a longer deadline changes nothing about them; certifying checks again.)
+    why = _not_independent(named.person) if opening else ""
+    if why:
+        raise StatuteError(
+            f"{why} {named.person.display_name} was named for this vote, and a vote's reviewer "
+            "can't be replaced: make the vote again and name another owner."
         )
 
 

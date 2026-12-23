@@ -203,6 +203,8 @@
   "recorded": {uses: 2, reason: "SEC-002: the homes' neighbor list for the board's Home neighbors upload (board only, audited); neighbors import: recorded"}
   "write": {uses: 1, reason: "neighbors import: write"}
 "arc/notify.py":
+  "_send_return": {uses: 1, reason: "only the addresses this request's return email already reached, so a second try skips them"}
+  "_still_wanted": {uses: 1, reason: "the request's own state on the worker: whether its return email is still wanted"}
   "decision_email": {uses: 1, reason: "ARC decision email: approval wording"}
   "send_changes_requested_email": {uses: 1, reason: "ARC changes requested email"}
   "send_decision_email": {uses: 1, reason: "ARC decision email"}
@@ -273,6 +275,7 @@
 "arc/signoffs.py":
   "_lapse_all": {uses: 1, reason: "acknowledgement lapse"}
   "_owners_of": {uses: 1, reason: "signoff owners"}
+  "_run_deadline": {uses: 1, reason: "acknowledgement deadlines, one request at a time so one failure stops no other"}
   "_withdraw_waiting": {uses: 1, reason: "withdraw signoff"}
   "add_signoff_lot": {uses: 1, reason: "add signoff lot"}
   "application_form_pdf": {uses: 3, reason: "SEC-002: one ARC request's neighboring homes, for its sign-off forms and asks (request opened in scope first); blank application form; blank application neighbors"}
@@ -286,7 +289,7 @@
   "prepare_signoffs": {uses: 1, reason: "prepare signoffs"}
   "recorded_answers": {uses: 1, reason: "signoff answers"}
   "respond": {uses: 1, reason: "record signoff"}
-  "run_deadlines": {uses: 2, reason: "acknowledgement deadlines"}
+  "run_deadlines": {uses: 1, reason: "acknowledgement deadlines"}
   "run_reading": {uses: 2, reason: "scan reading"}
   "send_signoffs": {uses: 1, reason: "send signoffs"}
   "set_neighbors": {uses: 3, reason: "SEC-002: one ARC request's neighboring homes, for its sign-off forms and asks (request opened in scope first); set neighbors"}
@@ -1363,6 +1366,7 @@
   "refuse_not_present_after_voting": {uses: 2, reason: "Whether this member voted at this meeting, asked before marking them not present; the caller has checked who may run the meeting"}
 "governance/live_minutes.py":
   "_approvers": {uses: 1, reason: "SEC-002: live ballots and minutes approvals of one meeting, for its minutes review"}
+  "_email_minutes": {uses: 1, reason: "only the addresses these minutes already reached, so a second try skips them"}
   "_publish": {uses: 2, reason: "live minutes: the meeting's minutes document and its notices, after a board majority approved on their own devices"}
   "_refile_draft": {uses: 1, reason: "live minutes: the draft filed for the next meeting and its executive part, refiled after the chair's edit"}
   "_vote_line": {uses: 2, reason: "SEC-002: live ballots and minutes approvals of one meeting, for its minutes review"}

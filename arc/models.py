@@ -419,6 +419,9 @@ class ArcProjectType(models.Model):
     ARC guidelines, cited here."""
 
     name = models.CharField(max_length=60, unique=True)
+    # Names it had before: requests keep the name they were made with, and the
+    # permit rule goes on applying to them (``arc.services.permit_rules``).
+    former_names = models.JSONField(default=list, blank=True)
     guidance = models.TextField(
         blank=True, help_text="What to include: drawings, materials, colors, a plot plan..."
     )
@@ -611,7 +614,13 @@ class SignoffRequest(ScopedModel):
     )
     token_hash = models.CharField(max_length=64, blank=True)
     token_expires_at = models.DateTimeField(null=True, blank=True)
+    # When this neighbor was first asked, in this round: the time to answer counts from here.
     sent_at = models.DateTimeField(null=True, blank=True)
+    # The latest email from Send a reminder (the wait between two); never moves the deadline.
+    last_emailed_at = models.DateTimeField(null=True, blank=True)
+    # Counts the times they were asked afresh after the project changed: each round has its
+    # own reminders and its own "no response".
+    ask_round = models.PositiveSmallIntegerField(default=1)
     # From the lot's neighbor list, or added by the board: the homeowner
     # cannot remove it; the board can.
     locked = models.BooleanField(default=False)
@@ -785,6 +794,7 @@ class SignoffReminder(AppendOnlyModel):
     neighbor with a login, else a paper reminder for the staff to mail."""
 
     signoff = models.ForeignKey(SignoffRequest, on_delete=models.PROTECT, related_name="reminders")
+    ask_round = models.PositiveSmallIntegerField(default=1)  # SignoffRequest.ask_round
     number = models.PositiveSmallIntegerField()  # 1: the first reminder, 2: the last
     channel = models.CharField(max_length=8)  # email | paper
     sent_at = models.DateTimeField(default=timezone.now)
@@ -792,7 +802,9 @@ class SignoffReminder(AppendOnlyModel):
     class Meta:
         ordering = ["sent_at", "id"]
         constraints = [
-            models.UniqueConstraint(fields=["signoff", "number"], name="one_reminder_each"),
+            models.UniqueConstraint(
+                fields=["signoff", "ask_round", "number"], name="one_reminder_each"
+            ),
         ]
 
     def __str__(self) -> str:
@@ -803,10 +815,16 @@ class SignoffLapse(AppendOnlyModel):
     """The deadline passed without an answer (0.48.0): recorded as "no
     response after N reminders", neither an approval nor an objection."""
 
-    signoff = models.OneToOneField(SignoffRequest, on_delete=models.PROTECT, related_name="lapse")
+    signoff = models.ForeignKey(SignoffRequest, on_delete=models.PROTECT, related_name="lapses")
+    ask_round = models.PositiveSmallIntegerField(default=1)  # SignoffRequest.ask_round
     reminders = models.PositiveSmallIntegerField()
     deadline = models.DateField()
     recorded_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["signoff", "ask_round"], name="one_lapse_each_round"),
+        ]
 
     def __str__(self) -> str:
         return f"acknowledgment lapse #{self.pk}"

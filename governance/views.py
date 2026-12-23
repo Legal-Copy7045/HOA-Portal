@@ -331,11 +331,15 @@ def render_meeting(
     user = request.user
     can_manage = policy.can(user, "meeting.manage")
     approval = services.minutes_approval(meeting)
+    from governance.models import LiveMinutes
+
     can_approve = (
         policy.can(user, "minutes.adopt")
         and meeting.minutes_document_id
         and meeting.status == MeetingStatus.HELD
         and approval is None
+        # Minutes of a live meeting are approved on their own page, by a majority.
+        and not LiveMinutes.objects.filter(meeting=meeting, published_at__isnull=True).exists()
     )
     minutes_version = None
     if can_approve:

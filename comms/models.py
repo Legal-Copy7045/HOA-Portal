@@ -2778,6 +2778,9 @@ class AfterCommitSend(AppendOnlyModel):
     VOTE_EXTENSION = "vote_extension"
     RECOVERY_STARTED = "recovery_started"
     VOTE_LINKS = "vote_links"
+    ARC_CHANGES = "arc_changes"
+    ARC_PERMIT = "arc_permit"
+    MINUTES = "minutes"
     KINDS = [
         (VOTE_NOTICE, "Voting notice email to owners without a login"),
         (VOTE_LETTERS, "Voting notice letters for homes its email did not reach"),
@@ -2785,11 +2788,15 @@ class AfterCommitSend(AppendOnlyModel):
         (VOTE_EXTENSION, "Voting extension email to owners without a login"),
         (RECOVERY_STARTED, "Account recovery alert to the person and the board"),
         (VOTE_LINKS, "Personal voting links to owners with a login"),
+        (ARC_CHANGES, "Changes requested on an architectural request"),
+        (ARC_PERMIT, "Township permit needed for an architectural request"),
+        (MINUTES, "Approved minutes of a live meeting to every owner"),
     ]
 
     kind = models.CharField(max_length=24, choices=KINDS)
     # What it is for: "governance.vote", "governance.election",
-    # "community.account" or "accounts.accountrecovery".
+    # "community.account", "accounts.accountrecovery", "arc.arcrequest"
+    # or "governance.liveminutes".
     target_type = models.CharField(max_length=64)
     target_id = models.PositiveBigIntegerField()
     lot_ids = models.JSONField(default=list, blank=True)  # the homes it is for (lot ids)
@@ -2820,6 +2827,7 @@ class BoardNotice(models.Model):
     body = models.TextField(blank=True)
     link = models.CharField(max_length=500, blank=True)
     area = models.CharField(max_length=60, blank=True)
+    due_on = models.DateField(null=True, blank=True)  # within two days: never held for a digest
     created_at = models.DateTimeField(default=timezone.now)
     tries = models.PositiveSmallIntegerField(default=0)
     # The board addresses still to send to once the first try has held the digest copies

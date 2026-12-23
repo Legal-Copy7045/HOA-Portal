@@ -4169,7 +4169,7 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 - Who: the board (`community.manage_rules`), like the rest of the step; the manager uploads in the library but checks nothing. The check list (`/board/community-setup/documents/scans/<id>/`) and page pictures are refused to everyone else and not found for a document taken off the list; pictures are streamed private, no-store, nosniff, sandboxed.
 - Records: `ScanReading` keeps its progress only; `ScanPage`, `ScanLine` and `ScanLineCheck` are append-only (model, trigger, grants). Audit events (`setup.scan_text_requested`, `setup.scan_text_done`, `setup.scan_line_checked`) and logs carry ids, counts and the choice, never the text.
 
-**Trade-offs.** The searchable copy's hidden layer is Tesseract's text as read (owners' PDF search), not the checked text; the portal's own use is checked text only. Ghostscript and Tesseract run on board-uploaded, malware-scanned files only, in the worker (read-only filesystem, no capabilities, `/tmp` in memory), with fixed arguments, `-dSAFER`, no shell and time limits. Changing the Dockerfile sends that release's tests to GitHub's runners (a pinned file) and adds the packages to the image scan. Residual risk (release 0.153.0 review): the worker that runs them also holds the server's key-encryption key and backup keys, so a Ghostscript escape in a file the board or manager listed could reach them; moving OCR to a separate container with no secrets and no network is queued before go-live. Files over 300 pages are refused before OCR.
+**Trade-offs.** The searchable copy's hidden layer is Tesseract's text as read (owners' PDF search), not the checked text; the portal's own use is checked text only. Ghostscript and Tesseract run on board-uploaded, malware-scanned files only, in the worker (read-only filesystem, no capabilities, `/tmp` in memory), with fixed arguments, `-dSAFER`, no shell and time limits. Changing the Dockerfile sends that release's tests to GitHub's runners (a pinned file) and adds the packages to the image scan. Residual risk (release 0.153.0 review): the worker that runs them also holds the server's key-encryption key and backup keys, so a Ghostscript escape in a file the board or manager listed could reach them; moving OCR to a separate container with no secrets and no network is queued before go-live. Files over 300 pages are refused before OCR. Since 0.173 (#432) the programs run with a clean environment, the worker closes its own environment and memory to other processes of its user, and out of memory stops the reader, not the worker. What is left: a program a crafted PDF took over could still reach the network from the worker's container; a container of its own without a network would close that.
 ## D-SIGNIN-EASY. Fewer sign-in steps for owners, passwordless for everyone, sign-in insights (owner, 2026-12-21)
 
 **Why.** The owner: "I want the user security experience to be as frictionless as possible, balanced with security for the purpose of this application - it's a HOA portal, not a nuclear facility"; owners sign in about once a month to pay ("30 days might not help"); "can we do anything to make the initial sign up of the sysadmin be passwordless too?"; "I'd also like to get some insights into failed logins to see if it's friction or attacks"; "can we also see who has passwords set (not what they are) and have a purge button?"
@@ -4365,6 +4365,7 @@ CodeRabbit's whole-repository review (December 20 to 22, 2026) reported about fi
 3. **A former owner whose statement email fails gets that month's statement on paper** when they gave a mailing address; without one, the next month's statement carries the whole balance again.
 4. **An investment entry dated back is refused when the principal was not held on that day** and every day since, instead of leaving the holding below zero in between.
 
+<<<<<<< origin/claude/project-thread-gr2edl
 ## D-SWEEP-0171. What the reviews of 0.171.0 to 0.171.2 left (catch-up part 28, 2026-12-23; #523, #530, #533, #535, #537)
 
 - **Numbers and the AI.** Between the word "account" and a number there may now be a bank's name, a bracket or a dash, and a list of account numbers needs no bullets. Quarterly figures right after a bank's name are taken out too: a figure missing from a draft is put back by hand, a number that left can't be called back. The same goes for figures after capitals in brackets ("account (YTD)"), after a name with "1st" in it, and for a range written like a phone number ("350 - 400 - 2027").
@@ -4553,3 +4554,15 @@ page with no button and no way to do the check, 2026-12-23).
 **Not changed**: who may approve. Outside those cases the starter still gets no button and the service still refuses. Nothing is done without the check. Reopening initial setup mode always takes two board members.
 
 **Guard**: `core/tests/test_check_asked.py` fails when a page newly compares the starter with the viewer, asks for a check while drawing a button, or an approval rule is added without naming its page.
+=======
+## D-SWEEP-RECORDS. Architectural requests, documents, stored files and meetings, from the CodeRabbit sweep (catch-up builder, 2026-12-22)
+
+The corrections follow rules already decided (D44, D72, D121, D-LIVE). Six choices were made on recommendation (Steve, 2026-12-19: "if you have questions, take your recommendation and keep going"):
+
+1. **Neighbors asked again after the project changed start a new round**: their own reminders and their own deadline. The first round's answers stay on record. A reminder sent by hand never gives more time.
+2. **The motion a vote is on cannot be changed once the vote opens**, nor the outcome it stands for. The board withdraws the vote and opens another.
+3. **Approved minutes and "changes requested" emails that fail are sent again for hours**, and only to the addresses that did not get them. The letters are made once.
+4. **An annual meeting proposed too soon to give owners their notice moves** to the first meeting day that leaves enough time; a date typed for one already scheduled is refused.
+5. **A home with no mailing address does not hold up the others' letters.** It is left out and noted for the sysadmin.
+6. **While files move to the other store, uploads wait for the last short pass**, so a file added or deleted during the move is carried over.
+>>>>>>> bundle/part19-local

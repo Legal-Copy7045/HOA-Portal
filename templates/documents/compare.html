@@ -9,7 +9,7 @@
     <label for="cmp-a">From</label><select id="cmp-a" name="a">{% for v in versions %}<option value="{{ v.number }}"{% if v.number == old.number %} selected{% endif %}>Version {{ v.number }}</option>{% endfor %}</select>
     <label for="cmp-b">To</label><select id="cmp-b" name="b">{% for v in versions %}<option value="{{ v.number }}"{% if v.number == new.number %} selected{% endif %}>Version {{ v.number }}</option>{% endfor %}</select>
     <button type="submit" class="secondary">Compare</button></form>
-  {% if rows is None %}<div class="alert warning" role="status">{% icon "alert" %}<span>One of these versions can't be read: it is waiting for a clean malware scan, was disposed of, or is too large to compare.</span></div>
+  {% if rows is None %}<div class="alert warning" role="status">{% icon "alert" %}<span>{% if too_long %}These two versions are too long, or repeat the same lines too often, to compare here. Open each one to read it.{% else %}One of these versions can't be read: it is waiting for a clean malware scan, was disposed of, or is too large to compare.{% endif %}</span></div>
   {% else %}
     <p class="small muted">{% if changed %}{{ changed }} line{{ changed|pluralize }} changed, added or removed.{% else %}The two versions are the same.{% endif %}</p>
     <div class="table-card"><div class="table-wrap">{# data-wide: two versions side by side, line for line (D72) #}<table data-wide class="diff">

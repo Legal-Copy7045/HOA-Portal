@@ -1054,6 +1054,7 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     "arc.ArcProjectType": {
         "name": K,
+        "former_names": K,
         "guidance": K,
         "citation": K,
         "permit_rule": K,

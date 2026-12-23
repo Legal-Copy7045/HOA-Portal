@@ -12,6 +12,7 @@ completed. Emails carry a link only.
 from __future__ import annotations
 
 import datetime
+import logging
 
 from dateutil.relativedelta import relativedelta
 from django.conf import settings
@@ -25,6 +26,8 @@ from core.policy import SYSTEM
 from core.scoping import system_access
 from core.site_name import short_name
 from core.workflow import WorkflowError
+
+logger = logging.getLogger(__name__)
 
 REMIND_MONTHS = 3
 AUTO_COMPLETE_MONTHS = 18
@@ -97,10 +100,20 @@ def _email(req: ArcRequest, addresses: list[str]) -> int:
         f"{AUTO_COMPLETE_MONTHS} months of its approval is marked complete automatically."
         f"\n\n-- \n{settings.SITE_NAME}"
     )
+<<<<<<< origin/claude/project-thread-gr2edl
     from core.email import mail_about
 
     with mail_about("arc_request", req.pk):
         return sum(send_mail(subject, body, None, [a]) for a in addresses)
+=======
+    sent = 0
+    for address in addresses:
+        try:
+            sent += send_mail(subject, body, None, [address])
+        except Exception:  # one bad address never stops the rest
+            logger.warning("arc.completion_reminder_email_failed", extra={"request_id": req.pk})
+    return sent
+>>>>>>> bundle/part19-local
 
 
 def _open_approved() -> list[ArcRequest]:
@@ -114,16 +127,22 @@ def run_reminders(today: datetime.date | None = None) -> int:
     today = today or timezone.localdate()
     sent = 0
     for req in _open_approved():
-        due = next_reminder_on(req)
-        if due is None or due > today:
+        try:
+            due = next_reminder_on(req)
+            if due is None or due > today:
+                continue
+            addresses = _addresses(req)
+            emailed = _email(req, addresses) if addresses else 0
+            if addresses and not emailed:
+                continue  # nothing went: tried again on the next run
+            with system_access("arc completion reminder"):
+                CompletionReminder.objects.create(request=req, emailed=emailed)
+            record_event(
+                "arc.completion_reminded", actor=None, target=req, metadata={"emailed": emailed}
+            )
+        except Exception:  # one request's failure never stops the rest
+            logger.exception("arc.completion_reminder_failed", extra={"request_id": req.pk})
             continue
-        addresses = _addresses(req)
-        emailed = _email(req, addresses) if addresses else 0
-        with system_access("arc completion reminder"):
-            CompletionReminder.objects.create(request=req, emailed=emailed)
-        record_event(
-            "arc.completion_reminded", actor=None, target=req, metadata={"emailed": emailed}
-        )
         sent += emailed
     return sent
 

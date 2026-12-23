@@ -47,13 +47,17 @@ KEEP_TRYING = datetime.timedelta(days=2)
 KEEP_ROWS = datetime.timedelta(days=30)
 
 
-def record(subject: str, body: str, *, link: str = "", area: str = "Approvals") -> BoardNotice:
-    """Keep the notice in the caller's transaction, and try it once that commits."""
+def record(
+    subject: str, body: str, *, link: str = "", area: str = "Approvals", due=None
+) -> BoardNotice:
+    """Keep the notice in the caller's transaction, and try it once that commits.
+    ``due``: a day close by goes at once, also to a member who chose a digest."""
     notice = BoardNotice.objects.create(
         subject=subject[:200],
         body=body,
         link=link[:500],
         area=(area or "")[:60],
+        due_on=due,
         next_try_at=timezone.now() + FIRST_WAIT,
     )
     notice_id = notice.pk
@@ -119,7 +123,11 @@ def _addresses(notice: BoardNotice) -> list[str]:
     # The digest holds and the address list go together, or neither does (#325).
     with transaction.atomic():
         emails -= hold_for_board_digest(
-            emails, subject=notice.subject, body=notice.body, area=notice.area
+            emails,
+            subject=notice.subject,
+            body=notice.body,
+            area=notice.area,
+            due=notice.due_on,
         )
         to = sorted(emails)
         notice.addressed_at = timezone.now()

@@ -40,7 +40,13 @@ KEEP_TRYING = datetime.timedelta(days=2)
 # About six hours of sweeps: a mail outage of an hour must not end a recovery that can't be
 # finished until its alert has gone, and six leave most of its wait to stop one
 # (stand-in SIR-6156).
-LONG_TRIES = {AfterCommitSend.RECOVERY_STARTED: 24}
+LONG_TRIES = {
+    AfterCommitSend.RECOVERY_STARTED: 24,
+    # What someone waits for: approved minutes, a request sent back, a permit asked for.
+    AfterCommitSend.MINUTES: 24,
+    AfterCommitSend.ARC_CHANGES: 24,
+    AfterCommitSend.ARC_PERMIT: 24,
+}
 
 HANDLERS = {
     AfterCommitSend.VOTE_NOTICE: "governance.paper_voting.deliver_notice",
@@ -49,6 +55,9 @@ HANDLERS = {
     AfterCommitSend.VOTE_EXTENSION: "governance.window.deliver_extension",
     AfterCommitSend.RECOVERY_STARTED: "accounts.recovery.deliver_started",
     AfterCommitSend.VOTE_LINKS: "governance.ballot_links.deliver",
+    AfterCommitSend.ARC_CHANGES: "arc.notify.deliver_changes_requested",
+    AfterCommitSend.ARC_PERMIT: "arc.notify.deliver_permit_requested",
+    AfterCommitSend.MINUTES: "governance.live_minutes.deliver_minutes",
 }
 
 
@@ -99,6 +108,9 @@ OUTSIDE_TRANSACTION = frozenset(
         AfterCommitSend.VOTE_EXTENSION,
         AfterCommitSend.RECOVERY_STARTED,
         AfterCommitSend.VOTE_LINKS,
+        AfterCommitSend.ARC_CHANGES,
+        AfterCommitSend.ARC_PERMIT,
+        AfterCommitSend.MINUTES,
     }
 )
 

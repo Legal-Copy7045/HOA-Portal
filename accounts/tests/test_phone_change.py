@@ -156,6 +156,28 @@ def test_within_the_minute_the_number_waits_filled_in(client, owner, fake, monke
     assert fake.sent[-1] == (OTHER, "sms")
 
 
+def test_the_send_a_code_answered_is_read_with_the_code(client, owner, fake, monkeypatch):
+    """#474: a send from another device just after the check is never taken for it."""
+    with system_access("t"):
+        PhoneCodeEvent.objects.filter(user=owner).delete()
+    _ask(client)
+    with system_access("t"):
+        mine = PhoneCodeEvent.objects.get(user=owner, kind=PhoneCodeEventKind.SENT)
+    real = phone_signin._check
+
+    def checked_then_another_send(user, *args, **kwargs):
+        ok = real(user, *args, **kwargs)
+        with system_access("t"):
+            PhoneCodeEvent.objects.create(
+                user=user, kind=PhoneCodeEventKind.SENT, at=timezone.now()
+            )
+        return ok
+
+    monkeypatch.setattr(phone_signin, "_check", checked_then_another_send)
+    client.post(reverse(RECHECK), {"action": "verify", "code": CODE, "next": "/me/"})
+    assert client.session[phone_signin.ANSWERED_KEY] == mine.pk
+
+
 def test_a_wrong_code_sends_nothing_to_the_new_number(client, owner, fake):
     _ask(client)
     _cool_down()
