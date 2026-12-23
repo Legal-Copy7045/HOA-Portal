@@ -562,3 +562,75 @@ def test_the_sole_board_member_is_led_to_the_check(client, board, rf, monkeypatc
         conflicts.refuse(board, board, area="test", request=request)
     offers = getattr(request, fresh_resume._OFFERED_ATTR)
     assert offers == [(sole_board.fresh_needed_words(), None)]
+    monkeypatch.undo()
+    _sign_in(client, board, age=3600)
+    check = client.get(reverse("mfa_reauthenticate")).content.decode()
+    assert "data-sole-board-banner" in check and "to complete a step alone" not in check
+
+
+def test_a_refusal_page_and_words_only_shown_are_told_apart(rf, board):
+    """A "no access" page answering an offered step asks for the check; words
+    drawn beside the buttons of a page that says something else do not."""
+    from django.contrib.messages.storage.fallback import FallbackStorage
+    from django.http import HttpResponse
+
+    words = "Confirm it's you first, then try again."
+
+    def request():
+        request = rf.post("/letters/", {"a": "1"})
+        request.user, request.session = board, Client().session
+        request._messages = FallbackStorage(request)
+        return request
+
+    for denied, asked in ((False, 403), (True, 302)):
+        sent = request()
+        fresh_resume.offer(words, request=sent, denied=denied)
+        page = HttpResponse("No access.", status=403)
+        assert fresh_resume.after_refusal(sent, page).status_code == asked
+
+    sent = request()
+    with fresh_resume.shown_only(sent):
+        fresh_resume.offer(words, request=sent)
+    page = HttpResponse(f"Give a reason. {words}")
+    assert fresh_resume.after_refusal(sent, page).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("data", "why", "says"),
+    [
+        ({"discard": "1", "run_key": "r1"}, "", ""),
+        ({"note": "x", "api_key": "k"}, "secret", "Enter the key again"),
+        ({"note": "x", "file": "upload"}, "file", "choose the file"),
+        ({"note": "x" * 70_000}, "long", "too long to keep"),
+    ],
+)
+def test_the_note_after_the_check_says_what_to_do_again(rf, board, data, why, says):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    if data.get("file"):
+        data = data | {"file": SimpleUploadedFile("a.pdf", b"%PDF-1.4")}
+    request = rf.post("/", data)
+    request.user, request.session = board, {}
+    record = fresh_resume.keep(request, "/")
+    assert record["why"] == why and record["stripped"] is bool(why)
+    if why:
+        assert says in fresh_resume.reenter_note(record)
+    else:
+        assert dict(record["fields"]) == {"discard": ["1"], "run_key": ["r1"]}
+
+
+def test_a_rule_set_to_one_board_member_offers_the_check_to_the_request_being_served(
+    rf, board, monkeypatch
+):
+    """Many services word the refusal without passing their request on."""
+    from core import approval_rules, sole_board
+
+    monkeypatch.setattr(approval_rules, "starter_may_approve", lambda *a, **k: True)
+    monkeypatch.setattr(approval_rules, "notice_waiting", lambda *a, **k: False)
+    monkeypatch.setattr(approval_rules, "fresh_on", lambda *a, **k: True)
+    request = rf.post("/")
+    request.user, request.session = board, {}
+    with sole_board.serving(request):
+        words = approval_rules.refusal("ledger.writeoff", "Another board member approves it.")
+    assert "confirm it's you" in words
+    assert getattr(request, fresh_resume._OFFERED_ATTR)[0][0] == words

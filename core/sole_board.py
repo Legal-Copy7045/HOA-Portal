@@ -388,10 +388,12 @@ def banner(request) -> dict | None:
     fresh = fresh_mfa.is_fresh(request)
     # Steps on their own home's matter are shown switched off until the check.
     back = request.get_full_path() if request.method == "GET" else "/"
+    match = getattr(request, "resolver_match", None)  # no link back to the check itself
+    asking = str(getattr(match, "url_name", "")).startswith("mfa_reauthenticate")
     return {
         "text": BANNER,
         "fresh": fresh,
         "confirm_url": ""
-        if fresh or fresh_mfa._switched(request)
+        if fresh or asking or fresh_mfa._switched(request)
         else fresh_mfa.prompt_url(request, back),
     }

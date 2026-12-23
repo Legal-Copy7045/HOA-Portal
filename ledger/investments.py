@@ -575,18 +575,19 @@ def decide_purchase(
     inv: Investment, *, approve: bool, note: str = "", actor, request=None
 ) -> InvestmentDecision:
     """A board member other than the one who recorded it approves or
-    declines a purchase. Approving posts it. Reserve money is always two
-    people at every security level (D111); in initial setup mode (D112) the
-    recorder may approve alone with a fresh second factor."""
+    declines a purchase; the one who recorded it may withdraw
+    it. Approving posts it. Reserve money is always two people at every
+    security level (D111); in initial setup mode (D112) the recorder may
+    approve alone with a fresh second factor."""
     from core import approval_rules
 
     require(actor, "investments.approve")
     alone = ""
-    if inv.recorded_by_id == getattr(actor, "pk", None):
+    if approve and inv.recorded_by_id == getattr(actor, "pk", None):
         # Operating money goes by the setting beside the amount, as
         # needs_second does; reserve money by "Who approves" (CodeRabbit sweep).
         amount = None if inv.fund == Fund.RESERVE else inv.principal_cents
-        alone = approve and approval_rules.alone(
+        alone = approval_rules.alone(
             RULE, actor, request, amount_cents=amount, started_at=inv.recorded_at
         )
         if not alone:
@@ -594,7 +595,7 @@ def decide_purchase(
                 approval_rules.refusal(
                     RULE,
                     "Another board member must approve a purchase you recorded.",
-                    request=request if approve else None,
+                    request=request,
                     started_at=inv.recorded_at,
                     amount_cents=amount,
                 )

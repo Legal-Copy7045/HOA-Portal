@@ -141,9 +141,12 @@ def decisions_page(request):
             except batch_decisions.BatchError as exc:
                 messages.error(request, str(exc))
                 return redirect(_here(filter_key))
-            request.session.pop(SESSION_BATCH, None)
             done = sum(1 for o in outcomes if o.ok)
-            messages.success(request, f"Recorded {done} decision{'s' if done != 1 else ''}.")
+            if done:
+                messages.success(request, f"Recorded {done} decision{'s' if done != 1 else ''}.")
+            if done or fresh_mfa.is_fresh(request):
+                request.session.pop(SESSION_BATCH, None)
+            # else kept: a refusal that asks for the check sends these again after it.
             for o in outcomes:
                 if not o.ok:
                     messages.error(request, o.message)

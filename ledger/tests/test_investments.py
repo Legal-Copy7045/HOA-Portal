@@ -125,6 +125,14 @@ def test_a_declined_purchase_posts_nothing(w):
     assert not InvestmentEvent.objects.exists()
 
 
+def test_the_recorder_may_withdraw_their_own_purchase(w):
+    """The page has always offered it; only an approval needs somebody else."""
+    holding = _buy(w)
+    inv.decide_purchase(holding, approve=False, note="Wrong amount", actor=w["board"])
+    assert inv.status(holding) == inv.DECLINED
+    assert not InvestmentEvent.objects.exists()
+
+
 def test_reserve_purchases_are_an_always_two_floor():
 
     assert (

@@ -380,7 +380,7 @@ def refuse(
     audit_refusal(actor, obj, area=area, action=action, request=request)
     words = message or note_for(obj, actor)
     if sole_board.applies(actor):
-        offered = fresh_resume.offer(sole_board.fresh_needed_words(), request=request)
+        offered = fresh_resume.offer(sole_board.fresh_needed_words(), request=request, denied=True)
         words = f"{words} {offered}" if message else words
     raise (error or OwnMatterError)(words)
 

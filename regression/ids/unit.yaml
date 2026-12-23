@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-42208
+# highest issued: UNIT-42213
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -22555,3 +22555,8 @@ UNIT-42205: "core/tests/test_fresh_resume.py::test_the_words_are_never_told_to_s
 UNIT-42206: "core/tests/test_fresh_resume.py::test_the_sole_board_member_is_led_to_the_check"
 UNIT-42207: "documents/tests/test_board_letters.py::test_without_expense_lines_the_letter_says_where_to_add_one"
 UNIT-42208: "documents/tests/test_board_letters.py::test_other_forms_that_need_an_expense_line_say_so_too"
+UNIT-42209: "core/tests/test_decisions_page.py::test_a_batch_that_recorded_nothing_asks_for_the_check_it_names"
+UNIT-42210: "core/tests/test_fresh_resume.py::test_a_refusal_page_and_words_only_shown_are_told_apart"
+UNIT-42211: "core/tests/test_fresh_resume.py::test_the_note_after_the_check_says_what_to_do_again"
+UNIT-42212: "core/tests/test_fresh_resume.py::test_a_rule_set_to_one_board_member_offers_the_check_to_the_request_being_served"
+UNIT-42213: "ledger/tests/test_investments.py::test_the_recorder_may_withdraw_their_own_purchase"

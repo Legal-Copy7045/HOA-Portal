@@ -1664,8 +1664,10 @@ def refusal(key: str, words: str, *, request=None, started_at=None, amount_cents
     """``words`` (why another person is needed), plus how the row's
     own value or fallbacks help when one could apply: the notice's end, the
     fresh check, setup mode."""
-    from core import delayed, fresh_resume, setup_mode
+    from core import delayed, fresh_resume, setup_mode, sole_board
 
+    # Many services call this without their request: the one being served.
+    request = request or sole_board.current_request()
     if starter_may_approve(key, amount_cents):
         if notice_waiting(key, started_at, amount_cents):
             ends = notice_ends(key, started_at)
@@ -1682,18 +1684,13 @@ def refusal(key: str, words: str, *, request=None, started_at=None, amount_cents
                 seconds=fresh_seconds(key, request),
             )
     e = REGISTRY[key]
-    if FALLBACK_SOLE in e.settings and value(key, FALLBACK_SOLE):
-        try:
-            from core import sole_board
-
-            user = getattr(request, "user", None) or getattr(
-                sole_board.current_request(), "user", None
-            )
-            if sole_board.asked_without_check(user):
-                offered = fresh_resume.offer(sole_board.fresh_needed_words(), request=request)
-                return f"{words} {offered}"
-        except ImportError:  # pragma: no cover - before D177
-            pass
+    if (
+        FALLBACK_SOLE in e.settings
+        and value(key, FALLBACK_SOLE)
+        and sole_board.asked_without_check(getattr(request, "user", None))
+    ):
+        offered = fresh_resume.offer(sole_board.fresh_needed_words(), request=request)
+        return f"{words} {offered}"
     if FALLBACK_SETUP in e.settings and value(key, FALLBACK_SETUP) and setup_mode.on():
         return setup_mode.refusal(words)
     return words

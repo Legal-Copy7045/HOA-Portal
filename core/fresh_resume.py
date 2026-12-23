@@ -41,19 +41,28 @@ MAX_SECONDS = 10 * 60
 MAX_FIELDS = 300
 MAX_CHARS = 64 * 1024
 SECRET_NAME = re.compile(
-    r"password|secret|token|key|code|otp|passphrase|card|account_number|routing", re.IGNORECASE
+    r"password|secret|token|key|code|otp|passphrase|(?<!dis)card|account_number|routing",
+    re.IGNORECASE,
 )
+# Named like a secret, but only a one-time mark that a run is sent once.
+SAFE_NAMES = {"run_key"}
 NEVER_KEPT = {"csrfmiddlewaretoken"}
 # Form plumbing, kept and posted again but not listed on the page.
 UNLISTED = {"action", "check", "next", "confirm", "decision", "all", "step"}
 REENTER = (
     "Confirmed. Enter the key again and save: for your safety it isn't kept while you confirm."
 )
+FILE_AGAIN = (
+    "Confirmed. Nothing was saved yet: choose the file and send it again, because a file isn't "
+    "kept while you confirm."
+)
+AGAIN = "Confirmed. Nothing was saved yet: make the change again, because it was too long to keep."
 GONE = "That change wasn't kept (it is kept for a few minutes only, once): make it again."
 _REFUSED_ATTR = "_fresh_check_refused"
 _SECONDS_ATTR = "_fresh_check_seconds"
 _SENT_ATTR = "_fresh_resume_sent"
 _OFFERED_ATTR = "_fresh_check_offered"
+_DENIED_ATTR = "_fresh_check_denied"
 
 
 def lifetime(request) -> int:
@@ -76,7 +85,7 @@ def _secret_names(request) -> set[str] | None:
 def _is_secret(name: str, secret_names: set[str] | None, safe: set[str]) -> bool:
     if secret_names is None or name in secret_names:
         return True
-    return name not in safe and bool(SECRET_NAME.search(name))
+    return name not in safe and name not in SAFE_NAMES and bool(SECRET_NAME.search(name))
 
 
 def keep(request, back: str | None) -> dict | None:
@@ -95,14 +104,15 @@ def keep(request, back: str | None) -> dict | None:
     secret_names = _secret_names(request)
     safe = set(getattr(request, "fresh_safe_fields", ()) or ())
     fields: list[list] = []
-    stripped = any(f for f in request.FILES.values())
+    has_file = any(f for f in request.FILES.values())
+    secret = False
     size = 0
     for name in request.POST:
         if name in NEVER_KEPT:
             continue
         values = [str(v) for v in request.POST.getlist(name)]
         if _is_secret(name, secret_names, safe):
-            stripped = stripped or any(v.strip() for v in values)
+            secret = secret or any(v.strip() for v in values)
             continue
         size += len(name) + sum(len(v) for v in values)
         fields.append([name, values])
@@ -113,7 +123,8 @@ def keep(request, back: str | None) -> dict | None:
         "path": request.get_full_path(),
         "back": back or "",
         "fields": [] if too_big else fields,
-        "stripped": bool(stripped or too_big),
+        "stripped": bool(secret or has_file or too_big),
+        "why": "secret" if secret else "file" if has_file else "long" if too_big else "",
         "created": time.time(),
         "ttl": lifetime(request),
     }
@@ -137,6 +148,11 @@ def mark_refused(request, words: str, *, seconds: int | None = None) -> str:
     return words
 
 
+def reenter_note(record: dict) -> str:
+    """What to do again after the check, by what could not be kept."""
+    return {"file": FILE_AGAIN, "long": AGAIN}.get(record.get("why"), REENTER)
+
+
 def refused(request) -> str | None:
     return getattr(request, "__dict__", {}).get(_REFUSED_ATTR)
 
@@ -147,12 +163,13 @@ def clear_refused(request) -> None:
     getattr(request, "__dict__", {}).pop(_REFUSED_ATTR, None)
 
 
-def offer(words: str, *, request=None, seconds: int | None = None) -> str:
+def offer(words: str, *, request=None, seconds: int | None = None, denied: bool = False) -> str:
     """A step was refused for want of a second person, and ``words`` say that a
     fresh check lets this person complete it alone (setup mode, the sole board
     member, a rule set to one board member). When those words are what the page
     would show, the middleware asks for the check and finishes the step instead
-    (:func:`after_refusal`): nobody is told to confirm with no way to do it."""
+    (:func:`after_refusal`): nobody is told to confirm with no way to do it.
+    ``denied``: the refusal ends in the "no access" page unless a view catches it."""
     from core import sole_board
 
     request = request if request is not None else sole_board.current_request()
@@ -160,7 +177,21 @@ def offer(words: str, *, request=None, seconds: int | None = None) -> str:
         with contextlib.suppress(AttributeError):
             offers = [*getattr(request, "__dict__", {}).get(_OFFERED_ATTR, []), (words, seconds)]
             setattr(request, _OFFERED_ATTR, offers)
+            if denied:
+                setattr(request, _DENIED_ATTR, True)
     return words
+
+
+@contextlib.contextmanager
+def shown_only(request):
+    """The words are drawn on a page (why a button is missing), not the answer
+    to what was sent: no check is asked for them."""
+    before = list(getattr(request, "__dict__", {}).get(_OFFERED_ATTR, []))
+    try:
+        yield
+    finally:
+        with contextlib.suppress(AttributeError):
+            setattr(request, _OFFERED_ATTR, before)
 
 
 def _message_list(request) -> list:
@@ -182,6 +213,8 @@ def _offer_shown(request, response) -> tuple[str, int | None] | None:
     notes = _message_list(request)
     if any(getattr(m, "level", 0) == messages.SUCCESS for m in notes):
         return None
+    if response.status_code == 403 and getattr(request, _DENIED_ATTR, False):
+        return offers[-1]  # the refusal page has no room for the words
     page = ""
     if not response.streaming and response.get("Content-Type", "").startswith("text/html"):
         page = unescape(response.content.decode(response.charset, "replace"))
