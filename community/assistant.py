@@ -426,8 +426,7 @@ def scrub(text: str, register=None) -> str:
     numbers, house numbers with a street, "#12", lot numbers, amounts, long
     numbers, and every name and street on the register (whole names, then
     single first or last names)."""
-    text = " ".join((text or "").split())
-    text = without_contacts(text)
+    text = " ".join(without_contacts(text or "").split())
     text = MONEY.sub(REMOVED, text)
     text = _amounts_out(text)
     streets, names, words = register if register is not None else _register_words()

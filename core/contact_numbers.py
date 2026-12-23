@@ -18,24 +18,38 @@ _NAMED = re.compile(
     r"\b(?:accounts?|accts?|a/c|routing|aba|cards?|visa|mastercard|amex|iban|policy|"
     r"member(?:ship)?|customer|loan)\b\.?"
     r"(?:[ \t]*(?:numbers?\b|nos?\b\.?|nr\b\.?|is\b|are\b|was\b|ending\b|in\b|with\b|[=#:,-])){0,5}"
-    r"[ \t]*(?=\d)",
+    r"(?:(?:[ \t]+[a-z'&]+){1,4}?(?:[ \t]+is\b|:))?"  # "account at First Bank is"
+    r"[ \t]*[(\"'\u201c]?(?=\d)",
     re.I,
 )
 # A year, a range of years or a date that stands on its own.
 _YEAR = r"(?:19|20)\d\d"
+_MONTH, _DAY = r"(?:1[0-2]|0?[1-9])", r"(?:[12]\d|3[01]|0?[1-9])"
+_DAY_DATE = (
+    rf"(?:{_YEAR}[-./]{_MONTH}[-./]{_DAY}|{_MONTH}[-./]{_DAY}[-./]{_YEAR}"
+    rf"|{_MONTH}/{_DAY}/\d\d(?!\d))"
+)
 _DATE = re.compile(
-    rf"(?:{_YEAR}[-./](?:0?[1-9]|1[0-2])[-./](?:0?[1-9]|[12]\d|3[01])"
-    rf"|(?:0?[1-9]|1[0-2])[-./](?:0?[1-9]|[12]\d|3[01])[-./]{_YEAR}"
+    rf"(?:{_DAY_DATE}(?:[-\u2013]{_DAY_DATE})?"
     rf"|{_YEAR}[-/\u2013](?:{_YEAR}|\d\d)|{_YEAR})(?![-./\u2010-\u2013]?\d)"
 )
 # "1,250", "45.50", "250 dollars", "12%": an amount, not a group.
 _AMOUNT = re.compile(
     r"\d{1,3}(?:,\d{3})+|\d+\.\d\d(?![\d.])|\d+[ \t]*(?:%|percent\b|dollars?\b|usd\b|bucks\b)", re.I
 )
+_BALANCE = re.compile(r"\d+\.\d\d(?![.-]?\d)")  # "account: 45210.55"
+# "125 homes" after "account 6100" or a whole number is a count of its own.
+_COUNT = re.compile(
+    r"\d{1,3}[ \t]+"
+    r"(?!(?:and|for|from|has|the|was|are|but|not|please|with|now|which|that|when|why)\b)"
+    r"[a-z]{3,}"
+)
+_AND = re.compile(r"[ \t]*(?:,|&|\band\b|\bor\b|\bto\b)[ \t]*(?=\d)")
 _HOUSE = re.compile(r"\d{1,5}[ \t]+[A-Z][a-z]")  # "14 Maple Court"
-# Card numbers and IBANs need no word before them.
+# Card numbers (they start with 3 to 6, or 22 to 27) and IBANs need no word before them:
+# their check digit tells them from a row of figures.
 _CARD = re.compile(
-    r"(?<![\d$.,-])(?:\d{4}([ -])\d{4}\1\d{4}\1\d{4}|\d{4}[ -]\d{6}[ -]\d{5})(?![\d-])"
+    r"(?<![\d$.,-])(?=[3-6]|2[2-7])(?:\d{4}([ -])\d{4}\1\d{4}\1\d{4}|\d{4}[ -]\d{6}[ -]\d{5})(?![\d-])"
 )
 _IBAN = re.compile(r"\b[A-Z]{2}\d\d(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b")
 
@@ -44,6 +58,8 @@ def _end(text: str, start: int, least: int, enough: int, most: int) -> int | Non
     """Where the number that starts at ``start`` ends, or None when it is not one: at
     ``least`` that many digits in two groups or more, ``most`` at the utmost. A year after
     ``enough`` digits is no part of it."""
+    if _BALANCE.match(text, start):
+        return None
     at, digits, count, end, plain = start, 0, 0, start, 0
     while True:
         here = at
@@ -57,7 +73,9 @@ def _end(text: str, start: int, least: int, enough: int, most: int) -> int | Non
             break
         date = _DATE.match(text, here)
         if count and (
-            _AMOUNT.match(text, here) or (digits >= enough and (date or _HOUSE.match(text, here)))
+            _AMOUNT.match(text, here)
+            or (digits >= enough and (date or _HOUSE.match(text, here)))
+            or ((digits >= enough or (count == 1 and digits >= 4)) and _COUNT.match(text, here))
         ):
             break
         stop = date.end() if date else group.end()
@@ -74,24 +92,40 @@ def _end(text: str, start: int, least: int, enough: int, most: int) -> int | Non
     return end if size >= least and parts > 1 else None
 
 
+def _luhn(number: str) -> bool:
+    total = 0
+    for i, digit in enumerate(reversed(re.sub(r"\D", "", number))):
+        n = int(digit) * (1 + i % 2)
+        total += n - 9 if n > 9 else n
+    return total % 10 == 0
+
+
+def _iban_end(m: re.Match) -> int | None:
+    """Where the IBAN that starts here ends (its check digits tell), or None."""
+    parts = m[0].split(" ")
+    while parts:
+        whole = "".join(parts)
+        if len(whole) < 15:
+            return None
+        if int("".join(str(int(c, 36)) for c in whole[4:] + whole[:4])) % 97 == 1:
+            return m.start() + len(" ".join(parts))
+        parts.pop()
+    return None
+
+
 def spans(text: str) -> list[tuple[int, int]]:
     """Where such numbers stand in the text."""
-    found = [
-        m.span()
-        for m in _CARD.finditer(text)
-        if not all(re.fullmatch(_YEAR, g) for g in re.split(r"[ -]", m[0]))
-    ]
-    found += [
-        m.span()
-        for m in _IBAN.finditer(text)
-        if len(m[0].replace(" ", "")) >= 15 and sum(c.isdigit() for c in m[0]) >= 8
-    ]
+    found = [m.span() for m in _CARD.finditer(text) if _luhn(m[0])]
+    found += [(m.start(), end) for m in _IBAN.finditer(text) if (end := _iban_end(m))]
     # An international number has 15 digits at most; a card 19, and some accounts more.
     for lead, least, enough, most in ((_ABROAD, 8, 12, 15), (_NAMED, 7, 10, 24)):
         for m in lead.finditer(text):
-            end = _end(text, m.end(), least, enough, most)
-            if end is not None:
-                found.append((m.start(), end))
+            start, at = m.start(), m.end()
+            while (end := _end(text, at, least, enough, most)) is not None:
+                found.append((start, end))
+                if lead is not _NAMED or (more := _AND.match(text, end)) is None:
+                    break
+                start = at = more.end()  # "from account 1234-5678-90 to 9876-5432-10"
     return sorted(found)
 
 

@@ -24,10 +24,14 @@ from core.contact_numbers import without
         ("policy 12-34-2056-789", "[removed]"),
         ("account number 2012-2034-5678", "[removed]"),
         ("my IBAN is GB29 NWBK 6016 1331 9268 19 ok", "my IBAN is [removed] ok"),
+        ("our account at First Bank is 1234 5678 9012", "our [removed]"),
+        ("the account (1234 5678 9012)", "the [removed])"),
+        ("from account 1234-5678-90 to 9876-5432-10", "from [removed] to [removed]"),
         # What stands next to the number stays whole.
         ("account 125-000-1234 5,000 dollars to reserves", "[removed] 5,000 dollars to reserves"),
         ("+44 20 7946 0958\n2027 budget", "[removed]\n2027 budget"),
         ("+44 20 7946 0958 14 Maple Court", "[removed] 14 Maple Court"),
+        ("+44 20 7946 0958 2 times", "[removed] 2 times"),
         ("account 125 000 1234 2027 budget", "[removed] 2027 budget"),
     ],
 )
@@ -52,6 +56,14 @@ def test_a_grouped_number_is_taken_out_whole(text, left):
         "account 6100\n2027 budget is $4,000",
         "account 6100 1,250 dollars",
         "2023 2024 2025 2026",
+        "Transfer to account 6100 7/1/26",
+        "the insurance policy 7/1/26 - 7/1/27",
+        "policy 07/01/2026-07/01/2027 premium $9,000",
+        "Reserve account: 125000.00 in 2026",
+        "Snow costs by quarter 1200 1300 1250 1400",
+        "FY26 1200 1300 1250",
+        "Charge to account 6100 125 homes at $40",
+        "a loan of 125000 for 10 years, a loan 125000 10 years",
     ],
 )
 def test_figures_dates_and_years_stay(text):

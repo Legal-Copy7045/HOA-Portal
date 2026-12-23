@@ -1,7 +1,7 @@
 {
  "branch": "part2324-local",
- "reviewed_commit": "26ac9d437ba309c24fabc59d7869a6c6080f51aa",
- "reviewed_at": "2026-12-23 01:46 UTC",
+ "reviewed_commit": "33577c209d757cc112ca7acb15e7c5ded05479f7",
+ "reviewed_at": "2026-12-23 01:51 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -190,6 +190,51 @@
    "line": 322,
    "outcome": "fixed",
    "note": "the sole board member reads the check's own state"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "low",
+   "title": "A date with a two-digit year, or two dates joined by a dash, after 'account' or 'policy' is taken for an account number",
+   "file": "core/contact_numbers.py",
+   "line": 26,
+   "outcome": "fixed",
+   "note": "in core/contact_numbers.py, each example is a test"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "A plain amount with cents right after 'account', 'loan' or 'policy' is taken for an account number",
+   "file": "core/contact_numbers.py",
+   "line": 67,
+   "outcome": "fixed",
+   "note": "in core/contact_numbers.py, each example is a test"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "low",
+   "title": "Four figures of four digits in a row are taken for a card number, and 'FY26' with figures for an IBAN",
+   "file": "core/contact_numbers.py",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "in core/contact_numbers.py, each example is a test"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "The figure after a phone or account number is still swallowed when it is a plain count (SIR-513, SIR-514)",
+   "file": "core/contact_numbers.py",
+   "line": 71,
+   "outcome": "fixed",
+   "note": "in core/contact_numbers.py, each example is a test"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "The second of two account numbers, and a number a few words or a bracket after 'account', still reach the AI (SIR-515)",
+   "file": "core/contact_numbers.py",
+   "line": 17,
+   "outcome": "fixed",
+   "note": "in core/contact_numbers.py, each example is a test"
   }
  ]
 }
