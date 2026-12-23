@@ -40,3 +40,7 @@ A pass over the merge with 0.168.0's final version and the last corrections: cri
 - **SIR-701:** a sale date corrected later moves the line between the sellers' and the buyers' reminders in the referral packet.
 - **SIR-702:** a former owners' statement still prints the Pay online code and the automatic payment line.
 - **SIR-703, SIR-704:** the other set-up scripts do not keep and name the copy of the old settings, and nothing says when to delete a kept copy.
+
+## Fourth round
+
+A pass over the fixes for the first full CI run (a shell condition, a link in the 1099 checklist, an alert's wording and a test helper) found nothing.
