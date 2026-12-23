@@ -12,7 +12,7 @@
   <ul class="wizard-owners">
     {% for o in co_owners %}<li data-testid="co-owner">
       <strong>{{ o.name }}</strong>
-      {% if o.has_login %}<span class="badge tone-success">Has an account</span>
+      {% if o.has_login %}<span class="badge tone-success">Account active</span>
       {% elif o.invited %}<span class="badge">Invited</span>
       {% elif o.board_invites %}<p class="small muted" data-testid="co-owner-board-invites">The board invites {{ o.name }} itself. <a href="#missing">Tell the board</a> if they need an invitation.</p>
       {% else %}

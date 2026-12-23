@@ -12,7 +12,7 @@
   {% url 'prefer_email' as prefer_email_url %}
   {% if prefer_email_url and request.GET.next == prefer_email_url %}
     {# Arrived by the short link on a mailed letter (owner 2026-12-02). #}
-    <div class="alert info" role="note" data-testid="prefer-email-signin">{% icon "info" %}<span>Sign in to choose how we contact you. <strong>No login yet?</strong> The invitation letter we mailed you has a personal activation code: <a href="{% url 'invite_code' %}">activate your account with it</a>, then choose email. No code? Ask the board for an invitation.</span></div>
+    <div class="alert info" role="note" data-testid="prefer-email-signin">{% icon "info" %}<span>Sign in to choose how we contact you. <strong>No login yet?</strong> {% if SIGNUP_LINKS.invite_code %}The invitation letter we mailed you has a personal activation code: <a href="{% url 'invite_code' %}">activate your account with it</a>, then choose email. No code? {% endif %}Ask the board for an invitation.</span></div>
   {% endif %}
   {% if PASSKEY_LOGIN_ENABLED %}
     {# No explanation under the button (owner 2026-12-20): whoever has a passkey knows it. #}

@@ -622,7 +622,7 @@ FEATURES: list[Feature] = [
         "home's amount due online without signing in, at the pay page the statement names: "
         "the page shows the home and the amount "
         "only, never history, and offers bank, debit or credit as usual. Autopay "
-        "and saved banks still need an account, and the page offers to make one (it lists "
+        "and saved banks still need an account, and the page offers to activate one (it lists "
         "the home's owners without a login by first name and last initial, with part of "
         "the email hidden behind dots when two read the same). A code "
         "works for the days set under Online payments, and stops when an owner signs up, "

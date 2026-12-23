@@ -162,7 +162,7 @@ def test_the_invitation_route_is_offered_second_while_letters_are_on(codes_on):
     with _login(False):
         box = pdf.prefer_email_block("statement", lot=codes_on["lot"])
     words = _box_words(box)
-    assert words.index(CONTACT) < words.index("home letter's code")
+    assert words.index(CONTACT) < words.index("invitation letter's code")
     ops = pdf._prefer_email_ops(box, pdf.MARGIN, 400, pdf.PAGE_W - 2 * pdf.MARGIN)
     assert "..." not in "\n".join(ops)  # every line fits
 

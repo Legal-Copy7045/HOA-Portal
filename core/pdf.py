@@ -1477,7 +1477,8 @@ class PreferEmailBox:
                     (
                         "/F1",
                         _PE_SMALL,
-                        f"Or activate your account with your home letter's code at {self.invite}.",
+                        "Or activate your account with your invitation letter's code at "
+                        f"{self.invite}.",
                         12,
                     )
                 )
@@ -1491,7 +1492,7 @@ class PreferEmailBox:
         signup = (
             f"No sign-in yet? Use your invitation letter's code at {self.invite},"
             if self.invite
-            else "No sign-in yet? Ask the board for your invitation letter,"
+            else "No sign-in yet? Ask the board for your invitation,"
         )
         out += [
             ("/F1", _PE_SMALL, signup, 12),
@@ -1512,14 +1513,14 @@ class PreferEmailBox:
                 ]
             if self.invite:
                 words.append(
-                    f"Or activate your account with your home letter's code at {self.invite}."
+                    f"Or activate your account with your invitation letter's code at {self.invite}."
                 )
         else:
             words = [f"To switch, sign in and choose email notices at {self.address}."]
             words.append(
                 f"No sign-in yet? Use your invitation letter's code at {self.invite} first."
                 if self.invite
-                else "No sign-in yet? Ask the board for your invitation letter first."
+                else "No sign-in yet? Ask the board for your invitation first."
             )
         return [("/F1", _PE_SMALL, line, 11.5) for line in words]
 

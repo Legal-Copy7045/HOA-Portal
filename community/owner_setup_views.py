@@ -341,7 +341,7 @@ def _act_home(request, action):
             messages.error(request, str(exc))
         else:
             messages.success(
-                request, "Invitation sent. They'll get an email to set up their account."
+                request, "Invitation sent. They'll get an email to activate their account."
             )
         return redirect("owner_setup_step", step=wiz.HOME)
     if action == "ask_board":
