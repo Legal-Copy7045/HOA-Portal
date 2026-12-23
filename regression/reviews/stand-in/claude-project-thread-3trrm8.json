@@ -1,7 +1,7 @@
 {
- "branch": "release-0172-2",
- "reviewed_commit": "05df478f4b0ddd6a3b3b7062beab9db18a4ae5e9",
- "reviewed_at": "2026-12-23 16:36 UTC",
+ "branch": "claude/project-thread-3trrm8",
+ "reviewed_commit": "27af49acc70d038590fce9e854065dee1ba1c250",
+ "reviewed_at": "2026-12-23 17:49 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -247,6 +247,109 @@
    "line": 257,
    "outcome": "fixed",
    "note": "Looked up by the email's own record, no hook."
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Any unrelated permission in a cited passage lets guidance waive an approval rule",
+   "file": "community/assistant.py",
+   "line": 2235,
+   "outcome": "fixed",
+   "note": "only leave about the same thing counts, with a test"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Common ways of saying yes from guidance alone pass the waiver check",
+   "file": "community/assistant.py",
+   "line": 2192,
+   "outcome": "fixed",
+   "note": "more ways of saying yes are known, with tests"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "An exact answer is still accepted when one of its wordings, an edit or an imported answer collides with live guidance",
+   "file": "community/community_guide.py",
+   "line": 657,
+   "outcome": "catch-up",
+   "issue": "#553"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A former co-owner whose statement email failed gets nothing when the other's letter was already made this month",
+   "file": "ledger/former_owners.py",
+   "line": 577,
+   "outcome": "catch-up",
+   "note": "older than this release",
+   "issue": "#553"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "'First letter only' shows a statement alone when the printed copy will have a covering letter",
+   "file": "comms/papermail.py",
+   "line": 1166,
+   "outcome": "fixed",
+   "note": "the first letter looks as the printed ones will, with a test"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "The check that board guidance never waives a rule misses common ways of saying so",
+   "file": "community/assistant.py",
+   "line": 2174,
+   "outcome": "fixed",
+   "note": "same as SIR-502"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "A former owner whose statement email fails gets nothing when a co-owner's paper statement was already made that month",
+   "file": "ledger/former_owners.py",
+   "line": 577,
+   "outcome": "catch-up",
+   "note": "same as SIR-504",
+   "issue": "#553"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "Period and former-owner statements mailed on their own can now be refused for an almost empty last page",
+   "file": "comms/print_mail.py",
+   "line": 488,
+   "outcome": "catch-up",
+   "note": "fails safe: the board mails it by hand",
+   "issue": "#553"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "The check that guidance never sets a rule aside misses common ways of saying yes, and any permission in a cited rule switches it off",
+   "file": "community/assistant.py",
+   "line": 2235,
+   "outcome": "fixed",
+   "note": "same as SIR-501 and SIR-502"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "info",
+   "title": "The owner's first name is written in comments, tests and docs",
+   "file": "docs/decisions.md",
+   "line": null,
+   "outcome": "catch-up",
+   "note": "older than this release",
+   "issue": "#553"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "The guard that stops board guidance from waiving a rule is met by any unrelated permission in a cited passage, or by plain rewording",
+   "file": "community/assistant.py",
+   "line": 2235,
+   "outcome": "fixed",
+   "note": "same as SIR-501"
   }
  ]
 }
