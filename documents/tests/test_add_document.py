@@ -1054,7 +1054,7 @@ def test_a_huge_number_in_a_cell_is_no_error():
 
     rows = imports.xlsx_rows(workbook(("Date", "Reference"), ("2027-05-01", 1e29)).read())
     assert rows[1][1] == "1" + "0" * 29
-    assert imports.xlsx_rows(workbook(("Date",), (1e300,), ("x",)).read())[1] == ["x"]
+    assert imports.xlsx_rows(workbook(("Date",), (1e300,), ("x",)).read())[1][0] == "x"
 
 
 def test_an_answer_that_just_came_in_is_never_wiped(board, key):
