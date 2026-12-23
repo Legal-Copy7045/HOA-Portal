@@ -148,6 +148,26 @@ def test_an_undo_restores_a_home_ending_only_the_duplicate_had(people):
         assert back.end_date == until  # was open: they stayed an owner
 
 
+def test_an_undo_after_the_recorded_ending_keeps_that_day(people, monkeypatch):
+    w, today = people, timezone.localdate()
+    dup, keeper, until = _get(_twin().pk), w["keeper"], today + 10 * DAY
+    with system_access("t"):
+        for person, end in ((dup, until), (keeper, None)):
+            Ownership.objects.create(
+                person=person,
+                lot=w["other_lot"],
+                account=w["other_lot"].accounts.first(),
+                start_date=today - 60 * DAY,
+                end_date=end,
+            )
+    merge = _merge(dup, keeper, w)
+    monkeypatch.setattr(merges, "today", lambda: today + 20 * DAY)
+    with system_access("t"):
+        merges._move_back(merge, w["board"])
+        back = Ownership.objects.filter(person=dup, lot=w["other_lot"]).latest("pk")
+    assert (back.start_date, back.end_date) == (today, until)
+
+
 def test_a_role_that_lasts_longer_on_the_duplicate_goes_on_after_the_keepers(people):
     w, today = people, timezone.localdate()
     dup, keeper, sooner = _get(_twin().pk), w["keeper"], today + 10 * DAY
@@ -342,6 +362,14 @@ def test_a_refused_confirm_shows_again_what_was_ticked(client, home):
             url, {"action": "confirm", "confirm_token": token, "invite": "1"}, follow=True
         )
     assert page.context["invite_ticked"]
+    assert not page.context["tell_ticked"]  # it was not in what was sent either
+    already = mock.patch.object(
+        transfer_flow, "complete", side_effect=transfer_flow.AlreadyConfirmed("Done.")
+    )
+    draft = client.session[transfer_flow.SESSION_PREFIX + str(w["lot"].pk)]
+    with already:  # a second press: the session is left to the one that recorded it
+        client.post(url, {"action": "confirm", "confirm_token": "used", "tell": "1"})
+    assert client.session[transfer_flow.SESSION_PREFIX + str(w["lot"].pk)] == draft
 
 
 @pytest.mark.parametrize(

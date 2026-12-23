@@ -696,6 +696,7 @@ def _move_back(merge: PersonMerge, actor) -> list[dict]:
         if kind == "ownership":
             o = Ownership.objects.get(pk=old)
             still, planned = True, None
+            begins = max(o.end_date or on, o.start_date)  # the day the merge ended it
             if new:
                 row = Ownership.objects.get(pk=new)
                 still = row.end_date is None or row.end_date > on
@@ -708,7 +709,7 @@ def _move_back(merge: PersonMerge, actor) -> list[dict]:
                 still = row is not None
                 # Beside the co-owner they were: a sale on record ends both.
                 # So does the ending the duplicate's own record already had.
-                ends = [row.end_date if row else None, _until(item, max(on, o.start_date))]
+                ends = [row.end_date if row else None, _until(item, begins)]
                 planned = min((d for d in ends if d), default=None)
             if still:
                 restored = _create(
@@ -717,7 +718,7 @@ def _move_back(merge: PersonMerge, actor) -> list[dict]:
                     lot_id=o.lot_id,
                     account_id=o.account_id,
                     ownership_type=o.ownership_type,
-                    start_date=max(o.end_date or on, o.start_date),
+                    start_date=begins,
                     end_date=planned,
                     recorded_by=by,
                 )

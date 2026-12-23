@@ -13,12 +13,12 @@ is described in `docs/claude/development.md` (Release notes).
 
 ## 0.174.0 — 2026-12-23
 
-Decisions are recorded only on what the page showed, merging two records of one person keeps every date, and safety backups stay off-site until someone removes them. Corrections to forms, background work and the server side follow.
+Decisions are recorded only on what the page showed, merging two records of one person keeps the endings already recorded, and the clean-up of old backups leaves safety backups alone. Corrections to forms, background work and the server side follow.
 
 ### Changed
 
 - A vendor review, a capital project on the Decisions page, the register import and a planned sale refuse a choice when the item changed since the page opened, and show it again. The other choices on the page still go through.
-- The off-site copy of a safety backup, made before a restore, is kept until someone removes it by hand, like the copy on the server.
+- The off-site copy of a safety backup, made before a restore, is no longer removed by the portal's clean-up. A deletion rule set on the bucket itself still applies.
 - When no email about a finished server task could be sent, the portal tries again every ten minutes for a day.
 - A planned sale says before it is recorded when the person may not send invitations or record a forwarding address.
 - Loading the demo data either finishes or leaves nothing behind.
@@ -41,7 +41,7 @@ Decisions are recorded only on what the page showed, merging two records of one 
 - A legal hold and the signatures page never name a document to a board member who may not open it.
 - Checking a signed document reads the file in memory only, and refuses one that is too large before reading it.
 - A helper conversation is offered for sending to the board only while the person's access is the same as when it was held.
-- The masked copy for the test server also replaces names and notes written in lower case.
+- The masked copy for the test server also replaces names and notes written in lower case in imported history and in vendor forms.
 - Clearing former owners' contact details looks again at each person before clearing, so someone who has just come back keeps theirs.
 
 ## 0.173.0 — 2026-12-23

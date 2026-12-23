@@ -14,7 +14,7 @@
   match: ["^unit:core/tests/test_forms_browser\\.py::"]
 - feature: "Off-site copies: a safety backup is never removed by the counts, and a bucket with versions loses the stored ones; the test-first rule works without web reading the bucket (CodeRabbit sweep)"
   since: "0.174.0"
-  match: ["^unit:core/tests/test_offsite_prune_lock\\.py::test_(a_bucket_with_versions|a_safety_backup_is_kept)", "^unit:core/tests/test_testcopy\\.py::test_the_web_server_judges"]
+  match: ["^unit:core/tests/test_offsite_prune_lock\\.py::test_(a_bucket_with_versions|a_safety_backup_is_kept|the_page_and_the_list)", "^unit:core/tests/test_testcopy\\.py::test_the_web_server_judges"]
 - feature: "Acorn: a kept conversation is offered only while the person's access is the same; a demo seed that stops half way leaves nothing (CodeRabbit sweep)"
   since: "0.174.0"
   match: ["^unit:community/tests/test_assistant_send\\.py::test_a_conversation_from_other_access", "^unit:community/tests/test_demo_blank\\.py::test_a_seed_that_stops"]

@@ -305,4 +305,8 @@ def test_a_conversation_from_other_access_is_neither_shown_nor_sent(client, on, 
     assert "front wall of the house" in shown
     with mock.patch("community.assistant_views._access", return_value="other access"):
         page = client.get(reverse("assistant_send", args=[1]), follow=True)
-    assert "front wall of the house" not in page.content.decode()
+        assert "front wall of the house" not in page.content.decode()
+        # The next answer gets a number of its own: a form opened before never sends it.
+        _post_question(client)
+        assert client.get(reverse("assistant_send", args=[1])).status_code == 404
+        assert client.get(reverse("assistant_send", args=[2])).status_code == 200

@@ -361,7 +361,9 @@ def will_keep() -> dict:
     for where in ("local", "offsite"):
         points = list(inv[where])
         stamps = [p.stamp for p in points]
-        kept_marked = frozenset(p.stamp for p in points if p.kept)
+        # An off-site copy made before 0.174 carries its mark on the server only.
+        marked = points if where == "local" else [*points, *inv["local"]]
+        kept_marked = frozenset(p.stamp for p in marked if p.kept)
         keep, remove = plan(
             stamps,
             counts(where),

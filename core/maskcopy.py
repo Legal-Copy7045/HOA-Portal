@@ -427,7 +427,15 @@ _CODE_RE = re.compile(r"^[a-z0-9_.:/-]{1,40}$")
 
 # Keys whose text a person wrote (an imported history's rows): replaced even when it is
 # shaped like a code, since "smith" is as much a name in lower case.
-_WRITTEN_KEYS = frozenset({"category_name", "description", "memo", "note", "payee", "source_ref"})
+_WRITTEN_KEYS = frozenset(
+    {
+        *("category_name", "description", "memo", "note", "payee", "source_ref"),
+        # A vendor's onboarding form (operations.vendor_onboarding.TEXT_FIELDS).
+        *("legal_name", "dba", "entity_other", "contact_name", "contact_phone", "remit_address"),
+        *("services", "coi_gl_carrier", "coi_auto_carrier", "workers_comp_carrier"),
+        *("hic_registration", "licence_text", "conflict_details"),
+    }
+)
 
 
 def _json_scrub(value):

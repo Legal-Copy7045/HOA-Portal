@@ -41,6 +41,7 @@ def _context(request, **extra) -> dict:
 # the answers shown, never stored anywhere else.
 HISTORY_KEY = "assistant_history"
 HISTORY_KEEP = 6
+LAST_KEY = "assistant_last_number"
 
 
 def _answer_text(answer) -> str:
@@ -78,7 +79,13 @@ def _remember(request, question, answer) -> int | None:
         return None  # release 0.132.0 review BUG-005: nothing for the board in it
     access = _access(request)
     history = _kept_history(request, access)
-    n = max([h.get("n", 0) for h in history] + [0]) + 1
+    # Counted over every exchange, also one from other access: a number is never used
+    # twice, or a Send form opened before would carry another conversation.
+    n = 1 + max(
+        [h.get("n", 0) for h in request.session.get(HISTORY_KEY, []) if isinstance(h, dict)]
+        + [request.session.get(LAST_KEY, 0)]
+    )
+    request.session[LAST_KEY] = n
     history.append({"n": n, "q": question[:500], "a": _answer_text(answer), "s": access})
     request.session[HISTORY_KEY] = history[-HISTORY_KEEP:]
     return n

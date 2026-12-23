@@ -124,7 +124,9 @@ def _points(rows, where: str) -> list[BackupPoint]:
         out[stamp] = BackupPoint(
             where, stamp, size_kb, _clean_version(row.get("version")), row.get("kept") is True
         )
-    return sorted(out.values(), key=lambda p: p.stamp, reverse=True)[:MAX_POINTS]
+    newest = sorted(out.values(), key=lambda p: p.stamp, reverse=True)
+    # A safety backup stays listed however old: the clean-up reads its mark here.
+    return newest[:MAX_POINTS] + [p for p in newest[MAX_POINTS:] if p.kept]
 
 
 def _stored() -> dict:

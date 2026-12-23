@@ -245,6 +245,14 @@ def test_the_web_server_judges_the_soak_by_the_report_the_worker_read(db, monkey
     monkeypatch.setattr(testcopy, "_client", lambda: Client())
     assert testcopy.publish_keys_and_heartbeat()["read"] is True
 
+    class Huge(Client):
+        def download_fileobj(self, bucket, key, out):
+            for _ in range(3):
+                out.write(b"x" * 2000)
+
+    monkeypatch.setattr(testcopy, "_client", lambda: Huge())
+    assert testcopy.publish_keys_and_heartbeat()["read"] is False  # the last one is kept
+
     def no_key():
         raise AssertionError("the web server has no key to the bucket")
 

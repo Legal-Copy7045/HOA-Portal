@@ -451,8 +451,20 @@ def write_heartbeat(now=None) -> bool:
     return True
 
 
+HEARTBEAT_MAX_BYTES = 4096
+
+
+class _Small(io.BytesIO):
+    """Refuses more than a heartbeat holds: the test box writes the object."""
+
+    def write(self, data):
+        if self.tell() + len(data) > HEARTBEAT_MAX_BYTES:
+            raise ValueError("too large for a heartbeat")
+        return super().write(data)
+
+
 def fetch_heartbeat() -> bytes:
-    buf = io.BytesIO()
+    buf = _Small()
     try:
         _client().download_fileobj(_bucket(), BUCKET_PREFIX + HEARTBEAT_NAME, buf)
     except Exception as exc:
@@ -470,7 +482,7 @@ def keep_heartbeat() -> bool:
 
     if environment.is_test() or not soak_hours() or not _bucket() or not configured_box_key():
         return False
-    raw = fetch_heartbeat()[:4096]
+    raw = fetch_heartbeat()
     TestCopyState.objects.filter(pk=1).update(box_heartbeat=raw.decode("ascii", "ignore"))
     return True
 

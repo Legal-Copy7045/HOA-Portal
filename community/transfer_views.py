@@ -274,14 +274,21 @@ def lot_transfer_review(request, pk):
         choices, problems = transfer_flow.read_choices(
             request.POST, transfer_flow.plan(lot, data)["sellers"], lot, tell=tell
         )
-        # Shown again as ticked when it is refused (plain values, nothing recorded).
-        data["seller_choices"] = {
-            str(pid): {k: c[k] for k in ("email", "post", "skip", "forward")}
-            for pid, c in choices.items()
-        }
-        data["no_invite"] = request.POST.get("invite") != "1"
-        transfer_flow.save_draft(request, lot, data)
+
+        def show_as_ticked():
+            """For the review shown again when this is refused (plain values, nothing
+            recorded). Never for one recorded: its draft is gone (0.174 review)."""
+            data["seller_choices"] = {
+                str(pid): {k: c[k] for k in ("email", "post", "skip", "forward")}
+                for pid, c in choices.items()
+            }
+            data["no_invite"] = request.POST.get("invite") != "1"
+            data["no_tell"] = not tell
+            data["agent_copy"] = request.POST.get("agent_copy") == "1"
+            transfer_flow.save_draft(request, lot, data)
+
         if problems:
+            show_as_ticked()
             for problem in problems:
                 messages.error(request, problem)
             return redirect("lot_transfer_review", pk=lot.pk)
@@ -293,6 +300,7 @@ def lot_transfer_review(request, pk):
             from core import fresh_mfa
 
             if not fresh_mfa.is_fresh(request):
+                show_as_ticked()
                 messages.info(
                     request,
                     "Keeping a forwarding address changes someone's mailing address: confirm "
@@ -317,6 +325,7 @@ def lot_transfer_review(request, pk):
             # Recorded by a request that raced this one: leave the session to it.
             return redirect("lot_transfer_done", pk=lot.pk)
         except (CommunityError, transfer_flow.TransferFlowError) as exc:
+            show_as_ticked()
             messages.error(request, str(exc))
             return redirect("lot_transfer_review", pk=lot.pk)
         transfer_flow.clear(request, lot)
@@ -341,6 +350,8 @@ def lot_transfer_review(request, pk):
         {
             "plan": plan,
             "invite_ticked": not data.get("no_invite") and policy.can(request.user, "invite.send"),
+            "tell_ticked": not data.get("no_tell"),
+            "agent_copy_ticked": bool(data.get("agent_copy")),
             "confirm_token": data["token"],
             # D194 follow-up: choose which home documents go to the new owner.
             "show_home_docs": can_docs,

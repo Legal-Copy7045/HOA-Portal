@@ -187,3 +187,23 @@ def test_a_safety_backup_marked_only_on_the_server_is_kept_too(monkeypatch):
     )
     call_command("prune_offsite_backups")
     assert seen == {"kept": {old}}
+
+
+def test_the_page_and_the_list_know_every_safety_backup(db):
+    """0.174 review: one older than the sixty listed lost its mark, and the schedule page
+    announced removing the off-site copy the clean-up keeps."""
+    from core import backup_points, backup_schedule
+    from core.models import UpdateStatus
+
+    old = "2025-01-01T0230Z"
+    newer = [f"2026-{m:02d}-{d:02d}T0230Z" for m in (1, 2, 3) for d in range(1, 26)]
+    rows = [{"stamp": s, "size_kb": 1, "version": ""} for s in [old, *newer]]
+    status = UpdateStatus.get()
+    status.backup_points = {
+        "local": [{**r, "kept": r["stamp"] == old} for r in rows],
+        "offsite": rows[:1] + rows[-40:],
+    }
+    status.save()
+    assert [p.stamp for p in backup_points.inventory()["local"] if p.kept] == [old]
+    planned = backup_schedule.will_keep()["offsite"]
+    assert old in planned["keep"] and old not in planned["remove"]

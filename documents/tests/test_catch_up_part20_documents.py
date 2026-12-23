@@ -112,3 +112,9 @@ def test_the_masked_copy_replaces_written_text_in_lower_case():
     out = maskcopy._json_scrub({"rows": [row]})["rows"][0]
     assert "smith" not in out["description"] and "jones" not in out["source_ref"]
     assert (out["fund"], out["amount"]) == ("operating", 100)
+    from operations.vendor_onboarding import TEXT_FIELDS
+
+    form = dict.fromkeys(TEXT_FIELDS, "smith") | {"entity_type": "llc"}
+    out = maskcopy._json_scrub(form)
+    assert out.pop("entity_type") == "llc"  # a code, not something typed
+    assert "smith" not in out.values()
