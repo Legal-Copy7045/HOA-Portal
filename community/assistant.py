@@ -2056,7 +2056,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                 and summary
                 and supported(summary, [*cited, *used], clean)
                 # Every note sent, also one the AI didn't list (0.172.0 review BUG-002).
-                and not _repeats_a_note(summary, list(by_note.values()))
+                and not _repeats_a_note(summary, list(by_note.values()), cited)
             ):
                 summary = without_yes_or_no(summary)
                 answer = Answer(
@@ -2124,17 +2124,19 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
 GUIDANCE_RUN = 8  # words in a row shared with a note: a quote, not an answer
 
 
-def _repeats_a_note(summary: str, notes: list) -> bool:
+def _runs(text: str) -> set[tuple]:
+    words = WORD.findall(text.lower())
+    return {tuple(words[i : i + GUIDANCE_RUN]) for i in range(len(words) - GUIDANCE_RUN + 1)}
+
+
+def _repeats_a_note(summary: str, notes: list, cited: list = ()) -> bool:
     """The summary repeats the board's guidance word for word (``GUIDANCE_RUN`` words in a row):
-    guidance is never quoted to the person (D-ACORN-GUIDANCE, stand-in SIR-601)."""
-    said = WORD.findall(summary.lower())
-    runs = {tuple(said[i : i + GUIDANCE_RUN]) for i in range(max(0, len(said) - GUIDANCE_RUN + 1))}
-    for note in notes:
-        words = WORD.findall(note.text.lower())
-        for i in range(max(0, len(words) - GUIDANCE_RUN + 1)):
-            if tuple(words[i : i + GUIDANCE_RUN]) in runs:
-                return True
-    return False
+    guidance is never quoted to the person (D-ACORN-GUIDANCE, stand-in SIR-601). Words a
+    cited passage has too are the passage's, whatever a note repeats of it."""
+    said = _runs(summary)
+    for passage in cited:
+        said -= _runs(passage.text)
+    return any(said & _runs(note.text) for note in notes)
 
 
 def _guidance_for(question: str) -> list:

@@ -19,7 +19,7 @@ When Amazon SES cannot take an email, SMTP2Go sends it, so sign-in codes still a
 
 ### Added
 
-- With Amazon SES sending and an SMTP2Go key saved, SMTP2Go is the backup. It sends what Amazon SES refuses or cannot be reached for, except a message refused for its content or size, and the portal goes back to Amazon SES by itself once it answers. When it is unclear whether Amazon SES took an email, only sign-in email is sent again.
+- With Amazon SES sending and an SMTP2Go key saved, SMTP2Go is the backup. It sends what Amazon SES refuses or cannot be reached for, except a message refused for its content or size, and the portal goes back to Amazon SES by itself once it answers. When it is unclear whether Amazon SES took an email, or it asks to slow down, only sign-in email is sent through SMTP2Go.
 - Email that can wait, invitations included, uses at most 100 a day and 700 a month of SMTP2Go's free allowance. The rest is kept for sign-in email.
 - System administration says whether the backup is ready or in use, since when and why, and how much was sent through it. The Outgoing email check fails while it is in use, and a test email never passes because of it.
 - An unanswered question on Helper insights, or a new entry in the Community guide, can be given guidance instead of an exact answer. The helper follows the guidance in its own words, below its rules on privacy, money and approvals. The guidance is not listed for owners.
