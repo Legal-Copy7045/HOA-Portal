@@ -3471,7 +3471,8 @@ def test_b_board_member_approves_one_objects_to_one_and_skips_one_in_one_confirm
     assert "You are approving 1 and objecting to 1." in summary
     assert _b_count(BoardVote, person=world[who].person) == 0  # nothing until confirmed
     effects.mark()
-    assert c.post(reverse("decisions"), {"action": "confirm"}).status_code == 302
+    confirm = {"action": "confirm", "reviewed_list": c.session["decisions_batch"]["id"]}
+    assert c.post(reverse("decisions"), confirm).status_code == 302
     with system_access("persona: votes"):
         votes = {
             v.decision_id: v
@@ -3532,7 +3533,10 @@ def test_b_variant_a_batch_records_whether_a_fresh_check_was_there(
         session.save()
     choices = {f"choice_{x.pk}": "approve" for x in b_three_consents}
     c.post(reverse("decisions"), {"action": "review", **choices})
-    response = c.post(reverse("decisions"), {"action": "confirm"})
+    response = c.post(
+        reverse("decisions"),
+        {"action": "confirm", "reviewed_list": c.session["decisions_batch"]["id"]},
+    )
     assert "reauthenticate" not in response["Location"]  # D168: never asked again
     with system_access("persona: votes"):
         flags = set(

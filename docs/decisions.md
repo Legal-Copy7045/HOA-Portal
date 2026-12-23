@@ -4368,7 +4368,7 @@ CodeRabbit's whole-repository review (December 20 to 22, 2026) reported about fi
 ## D-CHECK-OFFER. "Confirm it's you, then try again" does it (Steve 2026-12-23, catch-up part 26)
 
 - Steve agreed the wording of a Board letter alone in setup mode and was told to confirm with a passkey first, with no way to do it. Every step refused with those words now asks for the check at once and finishes the step after it: about 45 steps in setup mode, for a sole board member and for rules set to one board member. Nothing is allowed that was refused before; the step is checked again when it is sent.
-- After the check, a step that had a file attached says to choose the file again; a batch of decisions that recorded nothing is sent again. The board member who recorded an investment purchase may withdraw it, as its button always said.
+- After the check, a step that had a file attached says to choose the file again; a batch of decisions that recorded nothing is sent again. It is sent again only for the list it was pressed on (#537): when another tab has replaced that list meanwhile, nothing is recorded and the page shows the new list to check and record. The board member who recorded an investment purchase may withdraw it, as its button always said.
 - Not for a submission that did something already, nor for one a script sent: those keep their answer.
 - The words are no longer told to somebody they can't help (the manager, or a board member who did not reopen setup mode). The sole board member's banner links to the check, because steps on their own home's matter are switched off until then.
 
