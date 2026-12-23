@@ -1,0 +1,189 @@
+{
+ "branch": "claude/project-thread-qr54kl",
+ "reviewed_commit": "d1df9ee0bdce14a60eadbf6abedaf0d08c5d88c5",
+ "reviewed_at": "2026-12-23 14:44 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "Continuing without the form drops a conflict of interest (and tax type) the vendor already disclosed",
+   "file": "operations/vendor_onboarding.py",
+   "line": 751,
+   "outcome": "fixed",
+   "note": "Fixed before the pull request; see operations/tests/test_vendor_no_form.py"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "An older active vendor is reclassified as needing no W-9 before, and even without, the board's approval",
+   "file": "operations/vendor_onboarding.py",
+   "line": 757,
+   "outcome": "fixed",
+   "note": "Fixed before the pull request; see operations/tests/test_vendor_no_form.py"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Approval overwrites newer contact details with the copy taken when the vendor was sent for approval",
+   "file": "operations/vendor_onboarding.py",
+   "line": 777,
+   "outcome": "fixed",
+   "note": "Fixed before the pull request; see operations/tests/test_vendor_no_form.py"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "Invite a vendor still demands an email address for a vendor that needs no form",
+   "file": "operations/onboarding_views.py",
+   "line": 539,
+   "outcome": "fixed",
+   "note": "Invite a vendor always sends the form again, as its button says; the decision text was corrected"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "A form the vendor submits at the same moment is canceled instead of refused",
+   "file": "operations/vendor_onboarding.py",
+   "line": 751,
+   "outcome": "fixed",
+   "note": "Fixed before the pull request; see operations/tests/test_vendor_no_form.py"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "W-9 reminders ignore the board's own W-9 requirement for online services",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2586,
+   "outcome": "fixed",
+   "note": "Fixed before the pull request; see operations/tests/test_vendor_no_form.py"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Continue without the form drops a conflict of interest the vendor already disclosed, and the review page says the question was never answered",
+   "file": "operations/vendor_onboarding.py",
+   "line": 751,
+   "outcome": "fixed",
+   "note": "Fixed before the pull request; see operations/tests/test_vendor_no_form.py"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "The January 1099 list's Request link for an online service leads to a page with no W-9 section, and a received W-9 can't be recorded",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2586,
+   "outcome": "fixed",
+   "note": "Fixed before the pull request; see operations/tests/test_vendor_no_form.py"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "Approval overwrites the vendor's record with the copy taken when it was sent, undoing corrections made while it waited",
+   "file": "operations/vendor_onboarding.py",
+   "line": 785,
+   "outcome": "fixed",
+   "note": "Fixed before the pull request; see operations/tests/test_vendor_no_form.py"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Continue without the form can cancel a form the vendor has just submitted",
+   "file": "operations/vendor_onboarding.py",
+   "line": 754,
+   "outcome": "fixed",
+   "note": "Fixed before the pull request; see operations/tests/test_vendor_no_form.py"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A document requirement added while a no-form vendor waits is not checked at approval, and the page contradicts itself",
+   "file": "operations/vendor_onboarding.py",
+   "line": 739,
+   "outcome": "fixed",
+   "note": "Fixed before the pull request; see operations/tests/test_vendor_no_form.py"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The W-9 exemption is fixed to the online type, while skipping the form follows the board's requirements table",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2586,
+   "outcome": "fixed",
+   "note": "Fixed before the pull request; see operations/tests/test_vendor_no_form.py"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Invite a vendor still demands an email address and promises a link, contrary to the decision",
+   "file": "operations/onboarding_views.py",
+   "line": 582,
+   "outcome": "fixed",
+   "note": "Invite a vendor always sends the form again, as its button says; the decision text was corrected"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "For a vendor waiting without a form the card says 'No link yet' and offers 'Expire the link', which cancels the board's review",
+   "file": "templates/operations/onboarding/_vendor_card.html",
+   "line": 8,
+   "outcome": "fixed",
+   "note": "Fixed before the pull request; see operations/tests/test_vendor_no_form.py"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The no-form box preselects 'online' even for a utility, changing its work type by accident",
+   "file": "templates/operations/onboarding/_vendor_card.html",
+   "line": 22,
+   "outcome": "fixed",
+   "note": "Fixed before the pull request; see operations/tests/test_vendor_no_form.py"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The vendor file PDF says 'Conflict of interest disclosed: No' for a vendor that was never asked",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2469,
+   "outcome": "fixed",
+   "note": "Fixed before the pull request; see operations/tests/test_vendor_no_form.py"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "After the board asks for the form, the page shows the association's own details as what the vendor has entered",
+   "file": "operations/onboarding_views.py",
+   "line": 727,
+   "outcome": "fixed",
+   "note": "Fixed before the pull request; see operations/tests/test_vendor_no_form.py"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "The sender of a no-form vendor is still told 'You sent this vendor its onboarding link'",
+   "file": "operations/vendor_onboarding.py",
+   "line": 1608,
+   "outcome": "fixed",
+   "note": "Fixed before the pull request; see operations/tests/test_vendor_no_form.py"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "An older active vendor sent without the form is relabeled at once, and declining doesn't undo it",
+   "file": "operations/vendor_onboarding.py",
+   "line": 751,
+   "outcome": "fixed",
+   "note": "Fixed before the pull request; see operations/tests/test_vendor_no_form.py"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "A vendor approved without the form has no remit-to address and no page to add one",
+   "file": "operations/vendor_onboarding.py",
+   "line": 785,
+   "outcome": "fixed",
+   "note": "Fixed before the pull request; see operations/tests/test_vendor_no_form.py"
+  }
+ ]
+}

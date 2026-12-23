@@ -70,6 +70,12 @@ class AddVendorForm(VendorForm):
         choices=[("", "Choose..."), *VendorType.choices],
         help_text="Decides which documents the form asks for. Needed to send the form.",
     )
+    address = forms.CharField(
+        label="Mailing address (for checks)",
+        max_length=500,
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 2}),
+    )
 
     def __init__(self, *args, offer_onboarding: bool = True, key_ready: bool = True, **kwargs):
         super().__init__(*args, **kwargs)
@@ -305,12 +311,17 @@ def _onboarding_card(request, vendor) -> dict:
         "onboarding": {
             "status": vo.status_text(vendor),
             "round": open_round,
-            "link": vo.link_state(open_round),
+            "link": None
+            if open_round and vo.without_form(vo.latest_submission(open_round))
+            else vo.link_state(open_round),
             "can_invite": policy.can(request.user, "vendor.onboarding_invite"),
             "key_ready": vendor_crypto.configured(),
             "may_send": open_round is None and not (profile and profile.approved_at),
             "vendor_types": VendorType.choices,
             "current_type": profile.vendor_type if profile else "",
+            "no_form_type": profile.vendor_type
+            if profile and vo.needs_no_documents(profile.vendor_type)
+            else VendorType.ONLINE,
             "no_form_types": vo.no_form_types()
             if not (profile and profile.approved_at)
             and (open_round is None or open_round.status in VENDOR_EDITABLE_STATES)

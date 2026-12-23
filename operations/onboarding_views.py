@@ -578,28 +578,12 @@ def invite(request):
     policy.require(request.user, "vendor.onboarding_invite")
     form = InviteForm(request.POST)
     if form.is_valid():
-        data = form.cleaned_data
-        direct = vo.needs_no_documents(data["vendor_type"])
         try:
-            if direct:
-                fields = {k: data[k] for k in ("name", "email", "services")}
-                vendor = vo.add_vendor_without_form(
-                    fields=fields,
-                    vendor_type=data["vendor_type"],
-                    actor=request.user,
-                    request=request,
-                )
-            else:
-                vendor = vo.invite_vendor(actor=request.user, request=request, **data)
+            vendor = vo.invite_vendor(actor=request.user, request=request, **form.cleaned_data)
         except vo.OnboardingError as exc:
             form.add_error(None, str(exc))
         else:
-            messages.success(
-                request,
-                "Vendor added. It needs no documents, only the board's approval."
-                if direct
-                else f"Onboarding link sent to {vendor.email}.",
-            )
+            messages.success(request, f"Onboarding link sent to {vendor.email}.")
             rnd = vendor.onboarding_rounds.first()
             return redirect("vendor_onboarding_review", pk=rnd.pk)
     return _render_list(request, form, status=400)
@@ -657,6 +641,9 @@ def _render_review(request, rnd, *, reason_form=None, status=200):
     answers = (submission.answers if submission and rnd.status != RoundStatus.DRAFT else None) or (
         rnd.answers or {}
     )
+    direct = vo.without_form(submission)
+    if direct and rnd.status == RoundStatus.RETURNED:
+        answers, direct = rnd.answers or {}, False  # the vendor's own from here on
     profile = vo.profile_of(rnd.vendor)
     files = []
     snap_ids = {f["id"] for f in (submission.files if submission else [])}
@@ -685,7 +672,7 @@ def _render_review(request, rnd, *, reason_form=None, status=200):
         conflict_people = list(Person.objects.filter(pk__in=conflicted))
         all_people = list(Person.objects.order_by("display_name").only("pk", "display_name"))
     entity = answers.get("entity_type", "")
-    vtype = profile.vendor_type if profile else VendorType.OTHER
+    vtype = answers.get("vendor_type") if direct else vo.round_vendor_type(rnd)
     return render(
         request,
         "operations/onboarding/review.html",
@@ -724,7 +711,8 @@ def _render_review(request, rnd, *, reason_form=None, status=200):
             "reason_form": reason_form or ReasonForm(),
             "key_ready": vendor_crypto.configured(),
             "submitted": rnd.status == RoundStatus.SUBMITTED,
-            "without_form": vo.without_form(submission) and rnd.status != RoundStatus.RETURNED,
+            "without_form": direct,
+            "work_type": dict(VendorType.choices).get(vtype, ""),
             "may_skip_form": rnd.status in (RoundStatus.DRAFT, RoundStatus.RETURNED)
             and not (profile and profile.approved_at)
             and bool(vo.no_form_types()),
@@ -760,7 +748,9 @@ def action(request, pk, action):
                 request,
                 "Returned: the vendor gets a new link with your reason."
                 if action == "return"
-                else "Declined. The vendor stays inactive.",
+                else "Declined. The vendor stays inactive."
+                if not vo.is_active(rnd.vendor)
+                else "Declined. The vendor stays active, as it was before.",
             )
         elif action == "resend":
             vo.resend_link(rnd, actor=request.user, request=request)
@@ -898,7 +888,13 @@ def _render_vendor(request, vendor, error="", status=200, w9_form=None):
             "active": vo.is_active(vendor),
             # Vendor tax forms (0.55).
             "tin_masked": vo.masked_tin_for(vendor, request.user),
-            "needs_w9": vo.needs_w9(vendor),
+            # Shown for a vendor nobody chases too: the 1099 list links here.
+            "needs_w9": vo.needs_w9(vendor)
+            or (
+                profile is not None
+                and not vo.w9_on_file(vendor)
+                and vo.eligible_for_1099(vendor) is None
+            ),
             "w9_requested": vo.w9_requested(vendor),
             "w9_form": w9_form or W9RecordForm(),
             "may_record_w9": bool(profile is None or profile.approved_at),
@@ -925,6 +921,7 @@ def vendor_action(request, pk, action):
             rnd = vo.submit_without_form(
                 vendor,
                 vendor_type=request.POST.get("vendor_type", ""),
+                address=request.POST.get("address", ""),
                 actor=request.user,
                 request=request,
             )

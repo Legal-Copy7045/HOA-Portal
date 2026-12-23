@@ -116,13 +116,22 @@ def test_it_works_without_an_email_or_the_document_key(w, settings):
     assert Vendor.objects.get(name=NEW["name"]).onboarding_rounds.get().status == "submitted"
 
 
-def test_the_invite_box_on_vendor_onboarding_does_the_same(w):
-    _client(w["manager"]).post(
-        reverse("vendor_onboarding_invite"),
-        {**NEW, "email": "vendor@example.test", "vendor_type": VendorType.ONLINE},
-    )
-    rnd = Vendor.objects.get(name=NEW["name"]).onboarding_rounds.get()
-    assert rnd.status == RoundStatus.SUBMITTED and not rnd.links.exists()
+def test_what_the_vendor_already_disclosed_is_never_dropped(w):
+    vendor = _stuck(w)
+    rnd = vendor.onboarding_rounds.get()
+    vo.save_answers(rnd, {"conflict": "yes", "conflict_details": "Related to a neighbor (demo)"})
+    with pytest.raises(vo.OnboardingError, match="conflict of interest"):
+        vo.submit_without_form(vendor, vendor_type=VendorType.ONLINE, actor=w["manager"])
+    # Taxed as a person: the 1099 needs a W-9, whatever the kind of work asks.
+    vo.save_answers(rnd, {"conflict": "no", "entity_type": "individual"})
+    with pytest.raises(vo.OnboardingError, match="W-9"):
+        vo.submit_without_form(vendor, vendor_type=VendorType.ONLINE, actor=w["manager"])
+    rnd.refresh_from_db()
+    assert rnd.status == RoundStatus.DRAFT  # refused: nothing was canceled
+    vo.save_answers(rnd, {"entity_type": "c_corp"})
+    new = vo.submit_without_form(vendor, vendor_type=VendorType.ONLINE, actor=w["manager"])
+    _approve(new, w)
+    assert vo.eligible_for_1099(vendor) is False
 
 
 def test_the_board_approves_and_the_vendor_can_be_paid(w):
@@ -198,7 +207,13 @@ def test_nothing_changes_once_the_board_is_reviewing_or_has_approved(w):
 def test_a_vendor_added_without_onboarding_stays_active_meanwhile(w):
     vendor = Vendor.objects.create(name="Older Web Host (demo)")
     rnd = vo.submit_without_form(vendor, vendor_type=VendorType.ONLINE, actor=w["manager"])
-    assert vo.is_active(vendor)
+    # Until the board approves nothing about it changes: still active, still asked for a W-9.
+    assert vo.is_active(vendor) and vo.profile_of(vendor) is None and vo.needs_w9(vendor)
+    vo.decline(rnd, reason="Wrong type of work", actor=w["b1"])
+    assert vo.is_active(vendor) and vo.profile_of(vendor) is None
+    rnd = vo.submit_without_form(vendor, vendor_type=VendorType.ONLINE, actor=w["manager"])
+    page = _client(w["b1"]).get(reverse("vendor_onboarding_review", args=[rnd.pk]))
+    assert b"Online or software service" in page.content
     _approve(rnd, w)
     titles = [i.title for i in vo.my_items(w["manager"])]
     assert not any("Older Web Host" in t for t in titles)
@@ -257,3 +272,52 @@ def test_the_audit_log_names_the_step_without_personal_data(w):
     assert event.metadata["vendor_type"] == VendorType.ONLINE
     assert vendor.name not in str(event.metadata)
     assert event.occurred_at.date() >= datetime.date(2026, 1, 1)
+
+
+def test_approval_keeps_corrections_made_while_it_waited(w):
+    vendor = _add(w)
+    Vendor.objects.filter(pk=vendor.pk).update(services="Corrected", phone="6105550123")
+    _approve(vendor.onboarding_rounds.get(), w)
+    vendor.refresh_from_db()
+    assert (vendor.services, vendor.phone) == ("Corrected", "6105550123")
+
+
+def test_the_mailing_address_for_checks_is_approved_with_the_vendor(w):
+    vendor = _stuck(w)
+    rnd = vo.submit_without_form(
+        vendor, vendor_type=VendorType.ONLINE, address="1 Demo Lane", actor=w["manager"]
+    )
+    vendor.refresh_from_db()
+    assert vendor.address == ""
+    _approve(rnd, w)
+    vendor.refresh_from_db()
+    assert vendor.address == "1 Demo Lane"
+
+
+def test_a_document_required_meanwhile_stops_the_approval(w):
+    rnd = _add(w).onboarding_rounds.get()
+    vo.set_requirement(
+        vendor_type=VendorType.ONLINE,
+        item="w9",
+        required=True,
+        citation="Resolution 1 (demo)",
+        actor=w["b1"],
+    )
+    with pytest.raises(vo.OnboardingError, match="needs documents"):
+        vo.approve(rnd, actor=w["b1"], request=fresh_request(w["b1"]))
+
+
+def test_withdrawing_it_and_the_w9_page(w):
+    vendor = _add(w)
+    client = _client(w["manager"])
+    page = client.get(reverse("vendor_detail", args=[vendor.pk])).content.decode()
+    assert "Withdraw from review" in page and "No link yet" not in page
+    _approve(vendor.onboarding_rounds.get(), w)
+    # The January 1099 list's "Request" link lands on this section.
+    page = client.get(reverse("vendor_onboarding_vendor", args=[vendor.pk])).content.decode()
+    assert 'id="w9"' in page and "Record it" in page
+    other = vo.add_vendor_without_form(
+        fields={"name": "Text Cloud (demo)"}, vendor_type=VendorType.ONLINE, actor=w["manager"]
+    )
+    vo.cancel_round(other.onboarding_rounds.get(), actor=w["manager"])
+    assert vo.profile_of(other).status == ProfileStatus.INVITED
