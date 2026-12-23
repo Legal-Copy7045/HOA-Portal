@@ -37,6 +37,7 @@ Email sent through Amazon no longer has its links rewritten to follow clicks. Fi
 - A board letter that is refused for signing leaves no file behind. When the malware scanner does not answer, the page says that nothing was sent.
 - Finish setting up counts only the steps that are not optional.
 - A Docker update is no longer undone when the server can't reach Cloudflare; the result says that the tunnel could not be checked. A weekly update that has never run is reported as late.
+- When a meeting's votes are entered on the Record votes form, a member who was present but did not vote counts for the quorum only, as in the guided meeting and as the printed rule says. Before, a motion could be recorded as failed for that reason.
 - A dispute of a vote recorded by phone is either in the PDF record of the decision or noted after it.
 - Figures in a board letter's facts are no longer taken for phone numbers.
 - A wrong clock on the server no longer stops the page Updates and restarts from opening.

@@ -22449,4 +22449,5 @@ UNIT-39465: "ledger/tests/test_owner_deposit_hints.py::test_a_line_matched_meanw
 UNIT-39466: "operations/tests/test_payouts.py::test_a_refused_check_step_records_no_solo_approval"
 UNIT-39467: "accounts/tests/test_new_methods.py::test_my_items_gives_the_first_start_of_several_waiting_methods"
 UNIT-39468: "core/tests/test_server_updates.py::test_a_restart_starts_the_newer_connector_already_installed"
+UNIT-39317: "governance/tests/test_vote_record.py::test_present_without_voting_counts_for_the_quorum_only"
 UNIT-39072: "core/tests/test_long_pages_068.py::test_the_link_under_the_sign_in_card_is_white_on_the_picture"
