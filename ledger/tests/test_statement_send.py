@@ -182,6 +182,19 @@ def test_former_owners_never_get_it(w):
     assert _letter_names(_plan(w, "mail")) == ["Bo Buyer"]
 
 
+def test_a_sale_recorded_while_it_is_being_sent_stops_it(w, monkeypatch):
+    """The people are chosen, then the home is sold: the sellers never get the
+    buyers' statement (CodeRabbit sweep)."""
+    planned = _plan(w, "email")
+    assert planned.emails
+    buyer = PersonFactory(display_name="Bo Buyer")
+    community.transfer_lot(lot=w["lot"], new_owners=[buyer], transfer_date=TODAY(), actor=SYSTEM)
+    monkeypatch.setattr(statement_send, "plan", lambda lot, **kw: planned)
+    with pytest.raises(statement_send.StatementSendError, match="sold a moment ago"):
+        statement_send.send(w["lot"], channel="email", period="current", actor=w["board"])
+    assert not mail.outbox and not StatementSend.objects.unscoped("t").exists()
+
+
 # --- Sending ---------------------------------------------------------------------------------
 
 

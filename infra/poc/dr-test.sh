@@ -53,6 +53,10 @@ dr_teardown() {
 }
 
 if [ "${1:-}" = "--teardown" ]; then
+  # The agent tidies up after any test that failed, one refused by the lock
+  # too: while another test holds it, the copy there is that test's.
+  exec 9>"$DR_LOCK" || { echo "ERROR: the test's lock file could not be opened." >&2; exit 1; }
+  flock -n 9 || { echo "Left alone: a disaster recovery test is running and removes its own copy."; exit 0; }
   if dr_teardown; then echo "Done: no disaster recovery test copy is left."; exit 0; fi
   echo "ERROR: the disaster recovery test copy could not be removed." >&2; exit 1
 fi
@@ -62,7 +66,7 @@ TASK_ID="${1:-}"
 WORK="${HOA_TASK_WORK:-}"
 [ -n "$WORK" ] && [ -d "$WORK" ] || { WORK="$(mktemp -d)"; chmod 700 "$WORK"; }
 CHECKS="$WORK/dr-checks"; ( umask 077; : >"$CHECKS" )
-OUTCOME="failed" FAILED_STEP="" REASON="" STAMP="" T0="" T1="" TORN="" DL=""
+OUTCOME="failed" FAILED_STEP="" REASON="" STAMP="" T0="" T1="" TORN="" DL="" LOCKED=0
 
 # check <name> <ok 0|1> <words>: one line of the result (name|ok|words).
 check() {
@@ -92,7 +96,7 @@ for line in open(checks_file, encoding="ascii", errors="replace"):
         if name not in checks or ok == "0":
             checks[name] = {"ok": ok == "1", "detail": words}
 out = {"outcome": outcome, "failed_step": step, "reason": reason, "stamp": stamp,
-       "checks": checks, "torn_down": torn == "1"}
+       "checks": checks, "torn_down": None if torn == "" else torn == "1"}
 if t0.isdigit() and t1.isdigit():
     out["restore_seconds"] = int(t1) - int(t0)
 print(json.dumps(out))
@@ -103,8 +107,9 @@ finish() {
   local rc=$?
   trap - EXIT
   set +e
-  echo "==> Removing the throwaway copy"
-  if dr_teardown; then TORN=1; check teardown 1 "copy and its volumes removed"
+  if [ "$LOCKED" -eq 0 ]; then
+    : # refused before the lock was ours: the copy there is another test's
+  elif echo "==> Removing the throwaway copy"; dr_teardown; then TORN=1; check teardown 1 "copy and its volumes removed"
   else TORN=0; check teardown 0 "the copy could not be removed: run the test again or dr-test.sh --teardown"
     if [ "$OUTCOME" = passed ]; then OUTCOME=failed FAILED_STEP=teardown REASON="The throwaway copy could not be removed."; fi
   fi
@@ -127,6 +132,7 @@ STEP=preflight
 echo "==> Checking nothing else is running"
 exec 9>"$DR_LOCK" || stop refused preflight "The test's lock file could not be opened."
 flock -n 9 || stop refused preflight "Another disaster recovery test is running."
+LOCKED=1
 if systemctl is-active --quiet hoa-backup.service 2>/dev/null; then
   stop refused preflight "A backup is running; the test starts again later."
 fi
@@ -142,8 +148,12 @@ REMOTE="$(printf '%s\n' "$LISTED" | offsite_pick "$NOW")" \
 check preflight 1 "nothing else running; read-only key lists the bucket"
 
 STEP=disk_space
-SIZE_KB="$("${LIVE[@]}" exec -T worker python manage.py pull_backup --read-only --size "$REMOTE" 2>/dev/null | tr -cd '0-9')"
-[ -n "$SIZE_KB" ] || SIZE_KB=0
+# An unknown size is never taken for an empty backup: the download shares the
+# live portal's disk.
+SIZE_KB="$("${LIVE[@]}" exec -T worker python manage.py pull_backup --read-only --size "$REMOTE" 2>/dev/null)" || SIZE_KB=""
+SIZE_KB="$(printf '%s' "$SIZE_KB" | tr -d '[:space:]')"
+[[ "$SIZE_KB" =~ ^[1-9][0-9]{0,11}$ ]] \
+  || stop refused disk_space "The backup's size could not be read from the off-site bucket, so the disk space it needs is not known. Nothing was downloaded; run the test again."
 NEED_KB=$(( SIZE_KB * DR_SPACE_FACTOR + DR_SPARE_KB ))
 DOCKER_ROOT="$(docker info -f '{{.DockerRootDir}}' 2>/dev/null)"; [ -d "$DOCKER_ROOT" ] || DOCKER_ROOT=/var/lib/docker
 FREE_KB="$(df -Pk "$DOCKER_ROOT" "$DR_DOWNLOAD_ROOT" 2>/dev/null | awk 'NR > 1 { print $4 }' | sort -n | head -1)"

@@ -899,6 +899,12 @@ GUIDES["tax.1099_misc_categories"] = Guide(
     "1099-MISC). Filed through IRIS or on paper; the preparer confirms.",
     "Blank (all services): tax preparer's advice, 2027.",
 )
+GUIDES["tax.1099_rent_categories"] = Guide(
+    BOARD,
+    "Federal, not the Act: the IRS Instructions for Forms 1099-MISC and 1099-NEC put rents in "
+    "box 1 of Form 1099-MISC. The preparer confirms.",
+    "Blank (no rents paid): tax preparer's advice, 2027.",
+)
 
 # --- Finance gaps (D75-D78) ------------------------------------------------------------
 GUIDES["special_assessment.equal_shares"] = Guide(

@@ -5,8 +5,8 @@ name: Aikido recheck
 # the same for CodeRabbit's conversations, and for CodeRabbit's review finishing. Reviewers often write after
 # CI has finished, so whenever a review comment or review changes on a ready pull request, this
 # re-runs the job ci-result of the pull request's latest finished CI run, which reads the conversations
-# again. Nothing else is re-run: the other jobs' results are kept. A run in progress is left alone (its
-# ci-result reads them at its end). Drafts and forks: nothing. About 10 seconds, GITHUB_TOKEN only.
+# again. Nothing else is re-run: the other jobs' results are kept. A run whose ci-result has not finished
+# is left alone (it reads them at its end). Drafts and forks: nothing. About 10 seconds, GITHUB_TOKEN only.
 # Resolving a conversation alone is no workflow event (GitHub has no pull_request_review_thread
 # trigger; 0.140.0): answer it with a reply, or the next CI run reads it.
 on:
@@ -65,16 +65,23 @@ jobs:
           run=$(latest)
           if [ -z "$run" ]; then echo "No CI run for this commit yet: its ci-result will read the conversations."; exit 0; fi
           read -r id status attempt <<< "$run"
-          # An earlier re-run of ci-result (attempt 2 or later) may have read the conversations before this
-          # change: wait for it (it takes seconds), then re-run again. A first attempt still running reads
-          # them at its end.
-          for _ in $(seq 1 12); do
+          # A run whose ci-result has not finished reads the conversations at its end. One whose ci-result has
+          # finished (flaky-record runs after it, or a re-run is ending) read them before this change: wait
+          # for the run to end, as a job of a running run cannot be re-run, then re-run ci-result.
+          result() {
+            gh api "repos/$REPO/actions/runs/$id/jobs?per_page=100" \
+              --jq '.jobs[] | select(.name == "ci-result") | .status' | head -1
+          }
+          for _ in $(seq 1 120); do
             [ "$status" = completed ] && break
-            if [ "$attempt" = 1 ]; then echo "CI is still running: its ci-result will read the conversations."; exit 0; fi
+            if [ "$attempt" = 1 ] && [ "$(result)" != completed ]; then
+              echo "CI is still running: its ci-result will read the conversations."
+              exit 0
+            fi
             sleep 15
             read -r id status attempt <<< "$(latest)"
           done
-          if [ "$status" != completed ]; then echo "ci-result's re-run is still going after 3 minutes."; exit 1; fi
+          if [ "$status" != completed ]; then echo "The CI run is still going 30 minutes after its ci-result."; exit 1; fi
           job=$(gh api "repos/$REPO/actions/runs/$id/jobs?per_page=100" --jq '.jobs[] | select(.name == "ci-result") | .id' | head -1)
           if [ -z "$job" ]; then echo "No ci-result job in run $id."; exit 0; fi
           gh api -X POST "repos/$REPO/actions/jobs/$job/rerun" >/dev/null

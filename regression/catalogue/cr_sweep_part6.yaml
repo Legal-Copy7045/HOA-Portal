@@ -1,0 +1,41 @@
+# CodeRabbit whole-repo sweep fixes, part 6 (2026-12-22): automatic payments, refunds, statements,
+# collections, tax forms and vendor spending. `since` is set by the release that ships it.
+- feature: "A home whose voting-link email fails gets a letter (CodeRabbit sweep)"
+  since: "0.169"
+  match: ["^unit:governance/tests/test_voting_notices\\.py::(test_a_link_held_before_launch_is_kept_and_not_sent_again|test_a_failed_link_gets_a_letter_though_a_co_owner_has_no_login|test_a_home_whose_voting_link_cannot_be_sent_gets_a_letter|test_one_owner_reached_is_enough_and_a_closed_vote_sends_nothing)"]
+- feature: "1099s: rents (box 1) and other income (box 3) keep their own box in every export (CodeRabbit sweep)"
+  since: "0.169"
+  match: ["^unit:ledger/tests/test_1099_list\\.py::(test_rents_and_other_income_keep_their_own_box_in_every_export)"]
+- feature: "A collection case stays with the owners it was opened for, and no notice is made once it moved on (CodeRabbit sweep)"
+  since: "0.169"
+  match: ["^unit:ledger/tests/test_collection_policy\\.py::(test_a_sellers_case_never_writes_to_the_home_they_sold|test_a_case_on_no_account_shows_no_owners_statement|test_after_a_sale_the_packet_is_the_sellers_and_never_the_buyers|test_no_notice_is_made_once_the_case_moved_on)"]
+- feature: "A bank deposit is matched to the payment already recorded, never credited twice (CodeRabbit sweep)"
+  since: "0.169"
+  match: ["^unit:ledger/tests/test_owner_deposit_hints\\.py::(test_a_payment_already_recorded_is_deposited_never_credited_twice)"]
+- feature: "The monthly statement email never crosses a sale (CodeRabbit sweep)"
+  since: "0.169"
+  match: ["^unit:ledger/tests/test_statement_email\\.py::(test_an_account_sold_since_the_run_began_gets_nothing)"]
+- feature: "Send statement stops when the home is sold meanwhile (CodeRabbit sweep)"
+  since: "0.169"
+  match: ["^unit:ledger/tests/test_statement_send\\.py::(test_a_sale_recorded_while_it_is_being_sent_stops_it)"]
+- feature: "A contract never pre-approves an invoice with a spending warning (CodeRabbit sweep)"
+  since: "0.169"
+  match: ["^unit:operations/tests/test_contracts\\.py::(test_an_invoice_with_a_spending_warning_is_never_preapproved)"]
+- feature: "The disbursement register is signed for exactly the list shown (CodeRabbit sweep)"
+  since: "0.169"
+  match: ["^unit:operations/tests/test_disbursement_register\\.py::(test_the_signature_covers_only_the_list_the_page_showed)"]
+- feature: "An approved estimate keeps the work order with its vendor (CodeRabbit sweep)"
+  since: "0.169"
+  match: ["^unit:operations/tests/test_invoice_spending\\.py::(test_a_quote_needs_the_work_orders_vendor|test_a_quote_is_never_approved_for_another_vendor|test_an_approved_estimate_keeps_the_work_with_its_vendor)"]
+- feature: "A refused Stripe key is the association's problem, never a payer's decline (CodeRabbit sweep)"
+  since: "0.169"
+  match: ["^unit:payments/tests/test_autopay\\.py::(test_a_refused_stripe_key_is_never_the_payers_decline)"]
+- feature: "Yearly automatic payments: returned payments, reviews and old approvals (CodeRabbit sweep)"
+  since: "0.169"
+  match: ["^unit:payments/tests/test_autopay_annual\\.py::(test_a_declined_year_is_not_promised_again_for_another_month|test_an_approved_year_covers_nothing_once_the_month_moved_or_the_bank_took_it_back|test_a_returned_yearly_payment_covers_no_month|test_a_part_payment_never_gets_round_the_boards_review|test_an_approval_for_the_old_yearly_month_is_not_charged)"]
+- feature: "A refund that failed can be made again and its surcharge goes back in the books (CodeRabbit sweep)"
+  since: "0.169"
+  match: ["^unit:payments/tests/test_refund_requests\\.py::(test_a_refund_made_again_is_split_knowing_the_first_one_failed|test_a_later_failure_never_moves_an_earlier_refunds_surcharge|test_a_refund_that_failed_can_be_made_again|test_a_failed_refunds_surcharge_is_put_back_in_the_books)"]
+- feature: "Yearly automatic payments after the board's answer: the next date shown, a limit raised since, no false alert; a quote stays with the vendor shown; no link to a closed vote (0.169 review)"
+  since: "0.169"
+  match: ["^unit:payments/tests/test_autopay_annual\\.py::(test_the_boards_answer_is_followed|test_an_approved_year_is_charged_under|test_no_alert_for_a_year_that_waits|test_a_month_the_board_did_not_approve)", "^unit:operations/tests/test_invoice_spending\\.py::test_a_quote_entered_for_the_vendor_shown", "^unit:governance/tests/test_voting_notices\\.py::test_no_link_is_sent_once"]

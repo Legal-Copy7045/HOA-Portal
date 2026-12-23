@@ -106,7 +106,9 @@ else
     source "$APP_DIR/infra/poc/lib.sh"
   else
     # A fresh clone: lib.sh from the newest release, then its checkout_release.
-    NEWEST="$(git -c safe.directory="$APP_DIR" -C "$APP_DIR" tag --list 'v*' \
+    # Only a release tag on main counts, as in install.sh: this code runs as root.
+    sudo -u "$APP_USER" git -C "$APP_DIR" fetch --quiet --tags origin main
+    NEWEST="$(git -c safe.directory="$APP_DIR" -C "$APP_DIR" tag --merged origin/main --list 'v*' \
       | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)" || NEWEST=""
     [ -n "$NEWEST" ] || { echo "GitHub has no release of the portal yet." >&2; exit 1; }
     # shellcheck source=/dev/null

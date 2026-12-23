@@ -366,9 +366,15 @@ def _watch(payment: StripePayment) -> None:
     if charge.get("status") == "failed":
         _returned(payment)
     last4 = refund_receipts.last4_of(charge)
-    for refund in stripe_api.list_refunds(payment.charge_id).get("data") or []:
-        if not isinstance(refund, dict):
-            continue
+    # Oldest first (Stripe lists the newest first), and what is known of the ones
+    # already seen before any new one is stored: a refund made again after one
+    # failed is split knowing that failure (``services.refund_portions``).
+    refunds = [
+        r
+        for r in reversed(stripe_api.list_refunds(payment.charge_id).get("data") or [])
+        if isinstance(r, dict)
+    ]
+    for refund in refunds:
         # The status of a refund already seen, for its receipt (D-REFUND-RECEIPT);
         # one that failed after it was recorded becomes a board item.
         try:
@@ -380,6 +386,7 @@ def _watch(payment: StripePayment) -> None:
                 "payments.refund_status_failed",
                 extra={"payment": payment.pk, "error": type(exc).__name__},
             )
+    for refund in refunds:
         if refund.get("status") not in ("succeeded", "pending"):
             continue
         # A pending refund is never recorded by itself (release 0.137.0, Aikido): it

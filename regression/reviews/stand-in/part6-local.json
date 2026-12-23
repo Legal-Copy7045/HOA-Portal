@@ -1,0 +1,270 @@
+{
+ "branch": "part6-local",
+ "reviewed_commit": "28b8773998584f49277a96888b901849758c89fe",
+ "reviewed_at": "2026-12-22 09:11 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "Changing the yearly month after the board's approval leaves months that are never charged",
+   "file": "payments/autopay.py",
+   "line": 1990,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "A returned yearly payment still covers its months when the board had reviewed it",
+   "file": "payments/autopay.py",
+   "line": 1151,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "medium",
+   "title": "After a sale, the referral packet gives counsel the sold home as the former owners' mailing address",
+   "file": "ledger/collection_policy.py",
+   "line": 533,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "medium",
+   "title": "The sellers' collection case can still send its next notice to the buyers",
+   "file": "ledger/accounting.py",
+   "line": 1528,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "medium",
+   "title": "A home with both a login owner and an emailed owner gets no voting notice when both emails fail",
+   "file": "governance/paper_voting.py",
+   "line": 381,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "An approval given for the old yearly month is used for the new month without asking the board again",
+   "file": "payments/autopay.py",
+   "line": 1399,
+   "outcome": "not-real",
+   "note": "The approval is of that year's amount and is bounded by it: a larger total waits for the board again (_grown). Documented in finance.md"
+  },
+  {
+   "id": "SIR-007",
+   "severity": "low",
+   "title": "A failed refund changes the surcharge share already booked for a later refund of the same payment",
+   "file": "payments/services.py",
+   "line": 493,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A voting link held by the pre-launch message hold is treated as a failed send: its link is deleted, kept copies pile up and letters are made",
+   "file": "governance/ballot_links.py",
+   "line": 177,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A returned yearly payment that the board had reviewed still holds its twelve months",
+   "file": "payments/autopay.py",
+   "line": 1152,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "After the payer moves the yearly month, the old approval is skipped but still holds its months, and it also answers for the new month",
+   "file": "payments/autopay.py",
+   "line": 1990,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "When one refund fails, the surcharge split of later refunds of the same payment changes in months already booked",
+   "file": "payments/services.py",
+   "line": 493,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "medium",
+   "title": "The next notice on a sold home's case is still made for, and emailed to, the buyers",
+   "file": "ledger/accounting.py",
+   "line": 1528,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A former owners' referral packet gives the sold home as their mailing address",
+   "file": "ledger/collection_policy.py",
+   "line": 533,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A case with no account prints today's owners' statement and every account's ledger in the packet",
+   "file": "ledger/collection_policy.py",
+   "line": 613,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A home whose voting link and co-owner's notice email both fail gets no letter",
+   "file": "governance/paper_voting.py",
+   "line": 381,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A link whose email never left counts as sent when the worker stops between the two",
+   "file": "governance/ballot_links.py",
+   "line": 149,
+   "outcome": "fixed",
+   "note": "Corrected in the commit after this review; no test of its own"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The link send is not kept in the same transaction as the opening",
+   "file": "governance/ballot_links.py",
+   "line": 91,
+   "outcome": "fixed",
+   "note": "The docstring now says what the code does: a send record, tried until it is sent"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The letter to a home with a login still says the documents are there 'once you have signed up'",
+   "file": "governance/paper_voting.py",
+   "line": 185,
+   "outcome": "fixed",
+   "note": "Corrected in the commit after this review; no test of its own"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A vendor changed after the quote is recorded but before it is approved leaves the approval on the wrong vendor",
+   "file": "operations/services.py",
+   "line": 293,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "The invoice page gives the wrong reason when a spending warning stopped the pre-approval",
+   "file": "templates/operations/invoice_detail.html",
+   "line": 50,
+   "outcome": "fixed",
+   "note": "Corrected in the commit after this review; no test of its own"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "Rent codes already saved in the 1099-MISC list move to box 3 in the IRIS file",
+   "file": "ledger/books/tax.py",
+   "line": 583,
+   "outcome": "fixed",
+   "note": "Corrected in the commit after this review; no test of its own"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "medium",
+   "title": "A refund made again after one failed can be split as if the failed one still stood",
+   "file": "payments/services.py",
+   "line": 490,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "A vendor changed after the quote is recorded but before it is approved leaves the approval on the wrong vendor (fix incomplete when the quote was recorded before a vendor was set)",
+   "file": "operations/spending.py",
+   "line": 322,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "medium",
+   "title": "A refund made again before the poller has seen the first one fail is split for good as if both stood",
+   "file": "payments/services.py",
+   "line": 490,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "medium",
+   "title": "The sold home's case still offers a paper copy of its sent notices, addressed to the buyers (SIR-505's fix is incomplete)",
+   "file": "comms/papermail.py",
+   "line": 559,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "The case page still offers the next notice the service now refuses, and the refusal suggests a referral that may not be possible",
+   "file": "ledger/accounting.py",
+   "line": 1522,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "low",
+   "title": "A declined or expired yearly review blocks the new yearly month and the months after it are charged monthly, while the page promises the yearly payment",
+   "file": "payments/autopay.py",
+   "line": 1169,
+   "outcome": "fixed",
+   "note": "The board's answer is for the year: the page now shows next year's payment and says the months between are monthly"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "The work order page and My items still offer Approve on an estimate the vendor check refuses",
+   "file": "operations/spending.py",
+   "line": 322,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "A quote recorded while the work order has no vendor is approved for whichever vendor is set later",
+   "file": "operations/spending.py",
+   "line": 246,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  }
+ ]
+}

@@ -131,12 +131,16 @@ def stopped_by_sale(account_id) -> set[int]:
 
 @internal("autopay review stopped years")
 def stopped_years(account_id) -> set[str]:
-    """The years a sale stopped the yearly payment of: paid month by month."""
-    return set(
-        AutopayReview.objects.filter(pk__in=stopped_by_sale(account_id)).values_list(
-            "period", flat=True
-        )
+    """The years whose yearly payment a sale stopped, or the payer's change of
+    schedule closed while it waited for the board: paid month by month. A year is
+    put to the board once, so it is not promised for the new month (SIR-6253)."""
+    closed = AutopayReview.objects.filter(
+        account_id=account_id, schedule=AutopaySchedule.ANNUAL, decision__outcome=CLOSED
     )
+    stopped = AutopayReview.objects.filter(pk__in=stopped_by_sale(account_id))
+    return {
+        period for rows in (closed, stopped) for period in rows.values_list("period", flat=True)
+    }
 
 
 @internal("autopay review hold")
@@ -189,6 +193,16 @@ def hold(
         },
     )
     return review
+
+
+@internal("autopay review standing")
+def standing(account, period: str) -> AutopayReview | None:
+    """The review of this charge, unless a schedule change closed it."""
+    return (
+        AutopayReview.objects.filter(account=account, period=period)
+        .exclude(decision__outcome=CLOSED)
+        .first()
+    )
 
 
 @internal("autopay review waiting")

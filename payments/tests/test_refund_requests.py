@@ -775,3 +775,85 @@ def test_the_new_owners_never_read_the_sellers_payment(r, django_capture_on_comm
     sent = {m.to[0]: m.body for m in mail.outbox}
     assert "$51.50" in sent[r["owner"].email]
     assert "$50.00" in sent[buyer.email] and "$51.50" not in sent[buyer.email]
+
+
+def test_a_refund_that_failed_can_be_made_again(r):
+    """CodeRabbit sweep, payments F025: it went on counting as refunded."""
+    from payments import refund_receipts
+    from payments.models import EventKind, RefundState, StripeEvent
+    from payments.services import refund_portions
+
+    full = refund_requests.limits(r["payment"])["left_cents"]
+    _refund_at_stripe(r, 10_000)
+    sync.poll_recent_refunds()
+    assert refund_requests.limits(r["payment"])["left_cents"] == 0
+    with system_access("t"):
+        event = StripeEvent.objects.get(kind=EventKind.REFUND_SEEN)
+        refund_receipts.note_status(r["payment"], event.stripe_id, RefundState.FAILED, "6789")
+        assert refund_portions(r["payment"]) == []
+    assert refund_requests.limits(r["payment"])["left_cents"] == full == 10_000
+
+
+def test_a_failed_refunds_surcharge_is_put_back_in_the_books(client, w):
+    """On the day it failed, never by changing the day it was seen."""
+    from payments import refund_receipts
+    from payments.models import EventKind, RefundState, StripeEvent
+    from payments.services import journal_items
+
+    _paid(client, w, "credit", funding="credit")
+    payment = _payment()
+    assert payment.surcharge_cents
+    w["fake"].refunds[payment.charge_id] = [
+        {"id": "re_test_fail1", "amount": payment.total_cents, "status": "pending"}
+    ]
+    sync.poll_recent_refunds()
+    today = timezone.localdate()
+
+    def refunds():
+        return [x[2] for x in journal_items(today, today)["surcharge_refunds"]]
+
+    assert refunds() == [payment.surcharge_cents]
+    with system_access("t"):
+        event = StripeEvent.objects.get(kind=EventKind.REFUND_SEEN)
+        refund_receipts.note_status(payment, event.stripe_id, RefundState.FAILED, "4242")
+    assert refunds() == [payment.surcharge_cents, -payment.surcharge_cents]
+
+
+def test_a_later_failure_never_moves_an_earlier_refunds_surcharge(client, w):
+    """The surcharge part of a refund already in the books was worked out again."""
+    from payments import refund_receipts
+    from payments.models import RefundState
+    from payments.services import refund_portions
+
+    _paid(client, w, "credit", funding="credit")
+    payment = _payment()
+    third = payment.total_cents // 3
+    rows = [{"id": "re_test_a", "amount": third, "status": "succeeded"}]
+    w["fake"].refunds[payment.charge_id] = rows
+    sync.poll_recent_refunds()
+    rows.append({"id": "re_test_b", "amount": payment.total_cents - third, "status": "succeeded"})
+    sync.poll_recent_refunds()
+    with system_access("t"):
+        before = {ev.stripe_id: part for ev, part, _base in refund_portions(payment)}
+        refund_receipts.note_status(payment, "re_test_a", RefundState.FAILED, "4242")
+        after = {ev.stripe_id: part for ev, part, _base in refund_portions(payment)}
+    assert sum(before.values()) == payment.surcharge_cents
+    assert after == {"re_test_b": before["re_test_b"]}
+
+
+def test_a_refund_made_again_is_split_knowing_the_first_one_failed(client, w):
+    """Both arrive in one check, listed newest first, as Stripe does."""
+    from payments.services import refund_portions
+
+    _paid(client, w, "credit", funding="credit")
+    payment = _payment()
+    first = {"id": "re_test_a", "amount": payment.total_cents, "status": "succeeded"}
+    w["fake"].refunds[payment.charge_id] = [first]
+    sync.poll_recent_refunds()
+    again = {"id": "re_test_b", "amount": payment.total_cents, "status": "succeeded"}
+    w["fake"].refunds[payment.charge_id] = [again, {**first, "status": "failed"}]
+    sync.poll_recent_refunds()
+    with system_access("t"):
+        [(event, part, base)] = refund_portions(payment)
+    assert event.stripe_id == "re_test_b"
+    assert (part, base) == (payment.surcharge_cents, payment.total_cents - payment.surcharge_cents)

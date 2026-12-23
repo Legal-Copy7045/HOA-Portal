@@ -222,17 +222,45 @@ def has_clean_quote(work_order) -> bool:
     return any(scan_allows_download(current_scan(a)) for a in _quote_files(work_order))
 
 
-def record_estimate(work_order, *, amount_cents: int, quote, note: str = "", actor, request=None):
+def record_estimate(
+    work_order,
+    *,
+    amount_cents: int,
+    quote,
+    note: str = "",
+    vendor_id: int | None = None,
+    actor,
+    request=None,
+):
     """The vendor's quote for a work order: its amount and the quote file
     (checked and scanned like every upload). A revised quote is a new
-    estimate that needs its own approval."""
+    estimate that needs its own approval. ``vendor_id``: the vendor the page
+    showed; refused when the work order has another one by now (SIR-6258)."""
+    from core.locks import lock
+    from operations.models import WorkOrder
+
+    require(actor, "workorder.manage")
+    with transaction.atomic():
+        lock(WorkOrder, work_order.pk)  # a change of vendor takes it too
+        work_order.refresh_from_db()
+        if vendor_id is not None and vendor_id != work_order.vendor_id:
+            raise SpendingError(
+                "The work order's vendor changed while you filled this in: check whose quote it is."
+            )
+        return _record_estimate(work_order, amount_cents, quote, note, actor, request)
+
+
+def _record_estimate(work_order, amount_cents: int, quote, note: str, actor, request):
     from documents.attachments import attach
     from documents.services import DocumentError
     from operations.models import WorkOrderEstimate
 
-    require(actor, "workorder.manage")
     if work_order.state in ("closed", "cancelled"):
         raise SpendingError("This work order is closed: no new estimate.")
+    if work_order.vendor_id is None:
+        raise SpendingError(
+            "Choose the work order's vendor first: a quote is approved for the vendor who gave it."
+        )
     if not isinstance(amount_cents, int) or amount_cents <= 0:
         raise SpendingError("Enter the quoted amount.")
     if quote is None:
@@ -243,6 +271,7 @@ def record_estimate(work_order, *, amount_cents: int, quote, note: str = "", act
         raise SpendingError(f"The quote was not accepted: {exc}") from exc
     estimate = WorkOrderEstimate.objects.create(
         work_order=work_order,
+        vendor_id=work_order.vendor_id,
         amount_cents=amount_cents,
         note=" ".join((note or "").split())[:500],
         entered_by=actor,
@@ -257,6 +286,17 @@ def record_estimate(work_order, *, amount_cents: int, quote, note: str = "", act
     return estimate
 
 
+VENDOR_CHANGED = (
+    "The work order's vendor changed after this quote was recorded: record the new "
+    "vendor's quote first."
+)
+
+
+def _vendor_changed(estimate) -> bool:
+    """An estimate recorded before its vendor was kept names none."""
+    return estimate.vendor_id is not None and estimate.vendor_id != estimate.work_order.vendor_id
+
+
 def estimate_block_reason(estimate, actor) -> str | None:
     """Why ``actor`` may not approve this estimate now, or None (for the
     page; the service checks again)."""
@@ -268,6 +308,8 @@ def estimate_block_reason(estimate, actor) -> str | None:
         return "You approved this estimate."
     if conflicts.own_matter(actor, estimate):
         return conflicts.note_for(estimate, actor)
+    if _vendor_changed(estimate):
+        return VENDOR_CHANGED
     from core import approval_rules
 
     # Never a button the service refuses (owner report 2026-12-12): the one
@@ -318,6 +360,8 @@ def approve_estimate(estimate, *, note: str = "", actor, request=None):
             raise SpendingError("This work order is closed.")
         if latest_estimate(wo).pk != estimate.pk:
             raise SpendingError("A newer estimate replaced this one: approve that one instead.")
+        if _vendor_changed(estimate):
+            raise SpendingError(VENDOR_CHANGED)
         if not has_clean_quote(wo):
             raise SpendingError(
                 "No quote file has passed the malware scan yet: approve once one has."

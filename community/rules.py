@@ -1454,12 +1454,20 @@ REGISTRY: dict[str, RuleSpec] = {
         ),
         RuleSpec(
             "tax.1099_misc_categories",
-            "Expense category codes reported on Form 1099-MISC instead of 1099-NEC",
+            "Expense category codes reported on Form 1099-MISC, box 3 (other income)",
             TEXT,
             "",
             "Books and close",
-            "For example rent paid for a meeting room. Separated by spaces; blank: all on "
-            "1099-NEC (services).",
+            "For example prizes and awards. Rents have their own list. Separated by spaces; "
+            "blank: all on 1099-NEC (services).",
+        ),
+        RuleSpec(
+            "tax.1099_rent_categories",
+            "Expense category codes reported on Form 1099-MISC, box 1 (rents)",
+            TEXT,
+            "",
+            "Books and close",
+            "For example rent paid for a meeting room. Separated by spaces; blank: none.",
         ),
         RuleSpec(
             "tax.federal_form",
@@ -3711,6 +3719,7 @@ OPERATIONAL_KEYS: frozenset[str] = frozenset(
         "books.rule_suggest_after",
         "tax.nonqualifying_accounts",
         "tax.1099_misc_categories",
+        "tax.1099_rent_categories",
         # Budget preparation: rounding of the proposed amount.
         "budget.assessment_rounding_cents",
         # Vendors: the onboarding link and the insurance the board expects.

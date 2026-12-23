@@ -731,7 +731,8 @@ def test_update_script_and_agent_follow_release_tags():
     agent = (POC / "portal-agent.sh").read_text()
     assert "g tag --merged origin/main --list 'v*' | pick_release_tag" in agent
     assert 'g rev-list --count "$RUN_BASE..$TARGET"' in agent
-    assert '[ "${TRACK:-$BRANCH}" = "main" ] || UPDATE_ARGS=(--ref "${TRACK:-$BRANCH}")' in agent
+    assert 'UPDATE_ARGS=(--ref "${TRACK:-$BRANCH}")' in agent
+    assert 'UPDATE_ARGS=(--release-commit "$INSTALL_COMMIT")' in agent
 
 
 def test_no_script_installs_from_dev_stdin():

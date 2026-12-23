@@ -1,0 +1,90 @@
+{
+ "branch": "next169-rel",
+ "reviewed_commit": "53821fae0f0800ec804aa746dfa76ebe231f9451",
+ "reviewed_at": "2026-12-22 18:14 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-6201",
+   "severity": "low",
+   "title": "A yearly payment whose waiting review was closed by a month change is still promised for the new month, but is never asked of the board nor charged",
+   "file": "payments/autopay.py",
+   "line": 2904,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6251",
+   "severity": "medium",
+   "title": "A returned yearly payment still holds its months while the same payment method is on file; two new tests fail",
+   "file": "payments/autopay.py",
+   "line": 1175,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6252",
+   "severity": "medium",
+   "title": "After the payer moves the yearly month, they are told the approved year was not made, and it is charged later anyway",
+   "file": "payments/autopay.py",
+   "line": 1341,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6253",
+   "severity": "medium",
+   "title": "A yearly review closed by a month change is never asked again, but the page keeps promising the yearly payment",
+   "file": "payments/autopay.py",
+   "line": 2905,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6254",
+   "severity": "low",
+   "title": "An approved charge is refused when it grew but is under the raised limit, while the page promises a second try",
+   "file": "payments/autopay.py",
+   "line": 1726,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6255",
+   "severity": "low",
+   "title": "A month the board declined is still shown as the next automatic payment",
+   "file": "payments/autopay.py",
+   "line": 2793,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6256",
+   "severity": "low",
+   "title": "The case page offers the next notice on a home with a payment plan, and the service now refuses it",
+   "file": "ledger/views.py",
+   "line": 1372,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6257",
+   "severity": "low",
+   "title": "A retried voting-link email for an amendment ballot goes out after its questions were closed",
+   "file": "governance/ballot_links.py",
+   "line": 150,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6258",
+   "severity": "low",
+   "title": "A quote is saved for whichever vendor the work order has at submit time, not the one the person saw",
+   "file": "operations/spending.py",
+   "line": 250,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  }
+ ]
+}

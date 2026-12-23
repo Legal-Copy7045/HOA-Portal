@@ -1242,7 +1242,6 @@
   "certified": {uses: 1, reason: "amendment ballot: the teller's certificate rows (counts only)"}
   "certify": {uses: 2, reason: "amendment ballot: the teller certifies the count; ballots read to tally per question (totals only)"}
   "of_vote": {uses: 1, reason: "amendment ballot: which amendment ballot a question's Vote belongs to (ids only)"}
-  "send_links": {uses: 1, reason: "amendment ballot: the homes' owners to email the ballot link at opening (system send, audit counts only)"}
   "turnout": {uses: 2, reason: "amendment ballot: turnout counts the board sees before certification (numbers only, D-AMEND card 4)"}
 "governance/attendance_log.py":
   "_last": {uses: 1, reason: "SEC-002: one meeting's attendance events and pings for its attendance log (the caller opened the meeting in scope; an owner's own status filters by their person)"}
@@ -1261,8 +1260,9 @@
 "governance/background_kinds.py":
   "letter_draft": {uses: 1, reason: "SEC-002: the Annual Board Letter draft for the background job that writes it"}
 "governance/ballot_links.py":
-  "issue": {uses: 1, reason: "ballot links"}
-  "new_link": {uses: 1, reason: "ballot link"}
+  "_keep": {uses: 1, reason: "Stores one owner's own ballot link (its hash only) once the mail service took the email"}
+  "_voters": {uses: 1, reason: "Current owners with a login, to email each their own ballot link when a vote opens; run by the worker, nothing shown"}
+  "deliver": {uses: 2, reason: "The vote a send record names and who already has a link for it; run by the worker, nothing shown"}
   "resolve": {uses: 1, reason: "ballot link"}
 "governance/checkin.py":
   "_counted": {uses: 1, reason: "SEC-002: one meeting's check-ins and arrivals for the live meeting and its attendance list (meeting opened in scope first)"}
@@ -1512,6 +1512,7 @@
   "for_new_entry": {uses: 1, reason: "ledger accounts"}
   "lot_accounts": {uses: 1, reason: "ledger accounts"}
   "moves_after_change": {uses: 1, reason: "ledger accounts"}
+  "no_sale_meanwhile": {uses: 1, reason: "Locks the home's row until a statement is made and sent, after the caller's permission check; returns nothing"}
 "ledger/allocation.py":
   "_number": {uses: 1, reason: "charge number"}
   "after_post": {uses: 1, reason: "allocation"}
@@ -1665,10 +1666,11 @@
   "charge": {uses: 1, reason: "collection mailing cost"}
   "existing": {uses: 1, reason: "collection mailing cost"}
 "ledger/collection_policy.py":
+  "_former_owners_address": {uses: 1, reason: "The mailing address of the case's own former owners, for the referral packet the board makes; never another home's"}
   "_letter": {uses: 1, reason: "timeline letter"}
   "_letters": {uses: 1, reason: "collection timeline"}
   "_reminded": {uses: 1, reason: "collection timeline"}
-  "referral_packet_pdf": {uses: 3, reason: "referral packet"}
+  "referral_packet_pdf": {uses: 4, reason: "The packet the board makes for the association's counsel: one case and only its own account's entries, owners and letters"}
   "reminder_emails": {uses: 1, reason: "reminder recipients"}
   "timeline": {uses: 1, reason: "collection timeline"}
   "timelines": {uses: 1, reason: "collection timeline"}
@@ -1768,7 +1770,7 @@
 "ledger/letters.py":
   "_account_owners": {uses: 1, reason: "resale certificate: the sellers on the account being certified"}
   "_recipients": {uses: 1, reason: "letter recipients"}
-  "statement_paragraphs": {uses: 1, reason: "statement entries"}
+  "statement_paragraphs": {uses: 2, reason: "One account's entries for its own statement; the caller already checked who may open it"}
 "ledger/models.py":
   "ResaleRequest.by_number_label": {uses: 3, reason: "Verify: the certificate a PDF names by lot and sequence, read under Verify's system access like an id"}
   "ResaleRequest.fill_numbers": {uses: 2, reason: "lot numbers and certificate order for rows already read through scope; ids only"}
@@ -1944,7 +1946,7 @@
 "ledger/statement_email.py":
   "deliver_mail_fallback": {uses: 1, reason: "statement mailed after a failed email (system after-commit send, that account only)"}
   "recipients": {uses: 1, reason: "statement email recipients"}
-  "send_for_account": {uses: 1, reason: "statement email marker"}
+  "send_for_account": {uses: 2, reason: "The one account a statement email is for and its sent mark, kept from changing hands while it is sent; run for the board's send or the owner's own"}
   "send_monthly_statements": {uses: 1, reason: "statement emails"}
   "status_line": {uses: 1, reason: "statement email charge"}
 "ledger/statement_send.py":
@@ -2154,6 +2156,7 @@
   "expire_due": {uses: 1, reason: "autopay review expiry"}
   "hold": {uses: 1, reason: "autopay review hold"}
   "pays_for": {uses: 1, reason: "autopay review payers"}
+  "standing": {uses: 1, reason: "The board's review that stands for one home's automatic payment, read by the charge run; nothing shown"}
   "status": {uses: 1, reason: "autopay review status"}
   "stopped_by_sale": {uses: 1, reason: "one account's own approved reviews, ids only"}
   "stopped_years": {uses: 1, reason: "one account's own stopped years, no person"}
@@ -2236,12 +2239,12 @@
   "start": {uses: 2, reason: "rate limit; saved bank debit"}
   "submit": {uses: 1, reason: "saved bank submit"}
 "payments/services.py":
+  "_all_portions": {uses: 3, reason: "The refunds of one payment and the part each covers, for the books and the caller that already read the payment"}
   "end_sold_accounts": {uses: 1, reason: "nightly job: homes whose sale day has come, to end the seller's automatic payments; ids only"}
   "journal_items": {uses: 1, reason: "accounting"}
   "online_entry_ids": {uses: 1, reason: "accounting"}
   "owner_payment_text": {uses: 1, reason: "owner payment words"}
   "record_refund": {uses: 3, reason: "record refund"}
-  "refund_portions": {uses: 2, reason: "refunds"}
 "payments/sync.py":
   "_email_board_and_sysadmins": {uses: 1, reason: "reconciliation alert"}
   "close_before_first_charge": {uses: 1, reason: "poller: payment pages opened before the first portal charge day, closed at the processor; ids only"}

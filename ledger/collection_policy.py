@@ -102,12 +102,14 @@ class Timeline:
         return bool(self.next_key and self.due_on and self.due_on <= timezone.localdate())
 
 
-def _past_due(lot_id: int, today: datetime.date) -> tuple[int, datetime.date | None]:
+def _past_due(
+    lot_id: int, today: datetime.date, *, account=CURRENT
+) -> tuple[int, datetime.date | None]:
     """What is past due and since when, leaving out the opening balances the
     go-live grace period holds (ledger/go_live.py)."""
     from ledger import allocation, go_live
 
-    charges, _credit = allocation.open_items_as_of(lot_id, today, account=CURRENT)
+    charges, _credit = allocation.open_items_as_of(lot_id, today, account=account)
     held_before = go_live.held_before(today)
     late = [
         (on, cents)
@@ -172,7 +174,7 @@ STATE_WORDS = {
 }
 
 
-def _sellers_case(case) -> bool:
+def is_sellers_case(case) -> bool:
     """Is this open case on an account other than today's owners' (a sale)?"""
     from comms import papermail
 
@@ -204,13 +206,13 @@ def timeline(
     rec = carried_stage.applying(
         lot.pk, today, **({} if carried is _UNSET else {"record": carried})
     )
-    if rec is not None and case is not None and _sellers_case(case):
+    if rec is not None and case is not None and is_sellers_case(case):
         rec = None
     t.carried = rec
     if rec is not None and rec.stage == "attorney":
         t.status, t.with_attorney = carried_stage.ATTORNEY_STATUS, True
         return t  # no reminder, notice or step from the portal
-    if case is not None and owed > 0 and _sellers_case(case):
+    if case is not None and owed > 0 and is_sellers_case(case):
         # BUG-005 (0.55.0 full check): the open case is the previous owners'
         # (a sale left it with their account). Its letters never count toward
         # the current owners' notices, and no step is offered until it closes.
@@ -513,12 +515,26 @@ PACKET_LABEL = "Legal: referral packet"
 _SENT = [(12, "<"), (None, "<"), (12, ">")]
 
 
+def _former_owners_address(account_id, lot) -> str:
+    """The first mailing address on file of the account's owners, never the
+    home they sold ("" when there is none)."""
+    from community.models import Account
+    from community.services import former_owner_address
+    from ledger.disbursements import payee_owners
+
+    with system_access("referral packet: the former owners' address"):
+        account = Account.objects.filter(pk=account_id).first()
+        people = payee_owners(account) if account is not None else []
+        found = (former_owner_address(person, lot) for person in people)
+        return next((address for address in found if address), "")
+
+
 def referral_packet_pdf(case: CollectionCase) -> bytes:
     """What counsel needs, as one PDF: a cover page (the home, the owners, the
     amount past due, the policy and the notices sent with their dates and
-    amounts), then the statement of account and the whole ledger of today's
-    owners' account."""
-    from community.models import CommunityProfile
+    amounts), then the statement of account and the whole ledger, all of the
+    account the case concerns: after a sale the sellers', never the buyers'."""
+    from community.models import Account, CommunityProfile
     from core import pdf
     from ledger import letters
     from ledger.go_live import past_due_not_held
@@ -528,23 +544,40 @@ def referral_packet_pdf(case: CollectionCase) -> bytes:
     profile = CommunityProfile.get()
     lot = case.lot
     names, _salutation, address, account_number = letters._recipients(lot)
+    from ledger.accounts import account_q, case_account_id
+
+    account_id = case_account_id(case)
+    sold_on = None
+    if is_sellers_case(case):
+        names = letters._account_owners(account_id, lot)[0]
+        address = _former_owners_address(account_id, lot)
+        with system_access("referral packet: the case's account"):
+            account = Account.objects.filter(pk=account_id).first()
+        if account is not None:
+            account_number, sold_on = account.number, account.closed_on
+    today = timezone.localdate()
     # A balance held at go-live is named apart, also when it is all there is (SIR-514,
     # SIR-521).
-    owed = past_due_not_held(lot.pk, account=CURRENT)
-    held = past_due(lot.pk, account=CURRENT) - owed
-    t = timeline(lot, case=case)
+    owed = past_due_not_held(lot.pk, account=account_id)
+    held = past_due(lot.pk, account=account_id) - owed
+    since = _past_due(lot.pk, today, account=account_id)[1]
     paras: list = [*letters._statement_letterhead(profile), ("gap", "")]
     paras += [
         ("title", "Referral packet for counsel"),
         ("normal", f"Prepared {timezone.localdate():%B %-d, %Y} · collection case #{case.pk}"),
         ("gap", ""),
         ("normal", f"Owners: **{pdf.plain(names)}**"),
-        ("normal", f"Mailing address: **{pdf.plain(' '.join(address.splitlines()))}**"),
+        (
+            "normal",
+            f"Mailing address: **{pdf.plain(' '.join(address.splitlines()))}**"
+            if address
+            else "Mailing address: none on file for the former owners (never the home they sold).",
+        ),
         ("normal", f"Home: **{pdf.plain(lot.legal_label)}** · account **{account_number}**"),
         (
             "normal",
             f"Amount past due: **{format_cents(owed)}** · balance "
-            f"**{format_cents(balance(lot.pk, account=CURRENT))}**",
+            f"**{format_cents(balance(lot.pk, account=account_id))}**",
         ),
     ]
     if held > 0:
@@ -555,9 +588,20 @@ def referral_packet_pdf(case: CollectionCase) -> bytes:
                 f"**{format_cents(held)}**.",
             )
         )
-    if t.since:
+    if sold_on is not None:
         paras.append(
-            ("normal", f"Oldest unpaid charge due {t.since:%B %-d, %Y} ({t.days_past_due} days).")
+            (
+                "normal",
+                f"The home was sold on {sold_on:%B %-d, %Y}; this is about the "
+                "former owners' account.",
+            )
+        )
+    if since:
+        paras.append(
+            (
+                "normal",
+                f"Oldest unpaid charge due {since:%B %-d, %Y} ({(today - since).days} days).",
+            )
         )
     paras += [("gap", ""), ("subheading", "Collection policy")]
     for step in steps():
@@ -583,8 +627,10 @@ def referral_packet_pdf(case: CollectionCase) -> bytes:
     if not sent:
         paras.append(("row", "None recorded."))
     reminders = CourtesyReminder.objects.unscoped("referral packet").filter(lot=lot)
-    if t.since:
-        reminders = reminders.filter(sent_at__date__gte=t.since)
+    if since:
+        reminders = reminders.filter(sent_at__date__gte=since)
+    if sold_on is not None:
+        reminders = reminders.filter(sent_at__date__lt=sold_on)  # later ones are the buyers'
     for r in reminders:
         paras.append(
             (
@@ -599,14 +645,17 @@ def referral_packet_pdf(case: CollectionCase) -> bytes:
                 ),
             )
         )
-    statement, _bal = letters.statement_paragraphs(lot)
-    paras += [("pagebreak", ""), *statement, ("pagebreak", ""), ("subheading", "Ledger")]
-    from ledger.accounts import current_account_id
-
-    account_id = current_account_id(lot.pk)
-    entries = LedgerEntry.objects.unscoped("referral packet").filter(lot=lot)
-    if account_id:
-        entries = entries.filter(account_id=account_id)
+    if account_id is not None:  # charges on no owner's account have no statement
+        statement, _bal = letters.statement_paragraphs(
+            lot, account=account_id, recipient=(names, address)
+        )
+        paras += [("pagebreak", ""), *statement]
+    paras += [("pagebreak", ""), ("subheading", "Ledger")]
+    entries = (
+        LedgerEntry.objects.unscoped("referral packet")
+        .filter(lot=lot)
+        .filter(account_q(lot.pk, account_id))
+    )
     running = 0
     ledger = [(12, "<"), (pdf.FLEX, "<"), (pdf.MONEY_W, ">"), (pdf.MONEY_W, ">")]
     paras.append(("rowhead", pdf.grid(["Date", "Entry", "Amount", "Balance"], ledger)))

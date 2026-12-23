@@ -415,10 +415,20 @@ def journal_items(start, end) -> dict[str, list[tuple]]:
         day = timezone.localdate(p.recorded_at)
         if p.surcharge_cents and start <= day <= end:
             out["surcharges"].append((day, f"S{p.pk}", p.surcharge_cents, p.lot))
-    for ev, surcharge_part, _base in refund_portions():
+    for ev, surcharge_part, _base, failed in _all_portions():
+        if not surcharge_part:
+            continue
         day = timezone.localdate(ev.seen_at)
-        if surcharge_part and start <= day <= end:
+        if start <= day <= end:
             out["surcharge_refunds"].append((day, f"E{ev.pk}", surcharge_part, ev.payment.lot))
+        if failed is not None:
+            # The money never went back: put back the day Stripe said so, never by
+            # changing the day it was first seen (its month may be closed).
+            day = timezone.localdate(failed.seen_at)
+            if start <= day <= end:
+                out["surcharge_refunds"].append(
+                    (day, f"E{ev.pk}F", -surcharge_part, ev.payment.lot)
+                )
     for bt in StripeBalanceTransaction.objects.exclude(fee_cents=0):
         day = timezone.localdate(bt.created)
         if start <= day <= end:
@@ -445,8 +455,24 @@ def refund_portions(payment=None) -> list[tuple]:
     surcharge has been refunded, and all of it once R reaches T. Each refund
     takes the difference, so the parts always add up and never exceed S. The
     one exception is the debit-card safety net: a refund of exactly the
-    surcharge, owed because a non-credit card paid one, is all surcharge."""
-    from payments.models import AlertKind, EventKind, PaymentAlert, StripeEvent
+    surcharge, owed because a non-credit card paid one, is all surcharge.
+
+    A refund that failed or was canceled is left out: nothing went back. A
+    pending one counts."""
+    return [(ev, part, base) for ev, part, base, failed in _all_portions(payment) if not failed]
+
+
+def _all_portions(payment=None) -> list[tuple]:
+    """``refund_portions`` with the refunds that failed: (event, surcharge
+    part, payment part, the status row that says it failed or None)."""
+    from payments.models import (
+        AlertKind,
+        EventKind,
+        PaymentAlert,
+        StripeEvent,
+        StripeRefundStatus,
+    )
+    from payments.refund_receipts import NOT_SENT
 
     surcharge_due = set(
         PaymentAlert.objects.unscoped("refunds")
@@ -461,11 +487,29 @@ def refund_portions(payment=None) -> list[tuple]:
     )
     if payment is not None:
         events = events.filter(payment=payment)
+    # The row that first said a refund failed (failed and canceled are final).
+    failures: dict = {}
+    for row in (
+        StripeRefundStatus.objects.unscoped("refunds")
+        .filter(event__in=events.order_by(), status__in=NOT_SENT)
+        .order_by("seen_at", "id")
+    ):
+        failures.setdefault(row.event_id, row)
     out = []
-    totals: dict[int, list[int]] = {}
+    earlier: dict[int, list[tuple]] = {}
     for ev in events:
         p = ev.payment
-        refunded, surcharge_refunded = totals.setdefault(p.pk, [0, 0])
+        before = earlier.setdefault(p.pk, [])
+        # Split once and for all: a refund counts for the ones after it unless it
+        # had already failed when they were made. A later failure never changes
+        # a part that is in the books.
+        stood = [
+            (amount, part)
+            for amount, part, failure in before
+            if failure is None or failure.seen_at > ev.seen_at
+        ]
+        refunded = sum(amount for amount, _part in stood)
+        surcharge_refunded = sum(part for _amount, part in stood)
         amount = ev.amount_cents
         if (
             p.payment_intent_id in surcharge_due
@@ -475,8 +519,9 @@ def refund_portions(payment=None) -> list[tuple]:
             part = amount
         else:
             part = surcharge_share(p, refunded, surcharge_refunded, amount)
-        totals[p.pk] = [refunded + amount, surcharge_refunded + part]
-        out.append((ev, part, amount - part))
+        failed = failures.get(ev.pk)
+        before.append((amount, part, failed))
+        out.append((ev, part, amount - part, failed))
     return out
 
 

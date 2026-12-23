@@ -44,11 +44,12 @@ BACKUP="$(env_backup .env stripe)"
 env_update .env PAYMENTS_PROVIDER stripe STRIPE_SECRET_KEY "$KEY"
 unset KEY
 echo "==> Restarting the portal"
-bash "$APP_DIR/infra/poc/start-portal.sh" >/dev/null
+STARTED=1
+bash "$APP_DIR/infra/poc/start-portal.sh" >/dev/null || STARTED=0
 echo "==> Checking the key with Stripe (read-only)"
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
 image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
-if ! "${COMPOSE[@]}" exec -T web python manage.py check_stripe --server; then
+if [ "$STARTED" -eq 0 ] || ! "${COMPOSE[@]}" exec -T web python manage.py check_stripe --server; then
   env_restore_keys .env "$BACKUP" "${KEYS[@]}"
   env_discard_backup "$BACKUP"
   echo "The check failed (above). The previous Stripe settings are back in .env (nothing else in it was changed); restarting." >&2

@@ -159,31 +159,77 @@ ALTER ROLE CURRENT_USER PASSWORD :'v';
 SQL
 }
 
+# put_back_db_roles: both roles' old passwords (rotate_db_password's own
+# variables). When one will not go back, the new passwords stay in a root-only
+# file on the server: without them nothing could sign in to the database.
+put_back_db_roles() {
+  local ok=1
+  set_role_password "$app" "$app_new" "$app_old" || ok=0
+  set_role_password "$owner" "$owner_new" "$owner_old" || ok=0
+  if [ "$ok" -eq 1 ]; then
+    shred -u "$pending" 2>/dev/null || rm -f "$pending"
+    return 0
+  fi
+  echo "ERROR: a database role still has its new password. Both new passwords are kept on the server, readable by root only, in $pending." >&2
+  return 1
+}
+
+# finish_earlier_db_rotation: an earlier run left $pending, so a role may still
+# have the password only that file holds. Both roles get .env's password again
+# (rotate_db_password's own variables); the file goes only once both have it.
+finish_earlier_db_rotation() {
+  local app_kept owner_kept
+  app_kept="$(env_get "$pending" HOA_APP_DB_PASSWORD || true)"
+  owner_kept="$(env_get "$pending" HOA_OWNER_DB_PASSWORD || true)"
+  echo "==> An earlier change of these passwords did not finish: putting both roles right first"
+  set_role_password "$app" "$app_old" "$app_old" 2>/dev/null \
+    || { [ -n "$app_kept" ] && set_role_password "$app" "$app_kept" "$app_old"; } || return 1
+  set_role_password "$owner" "$owner_old" "$owner_old" 2>/dev/null \
+    || { [ -n "$owner_kept" ] && set_role_password "$owner" "$owner_kept" "$owner_old"; } || return 1
+  shred -u "$pending" 2>/dev/null || rm -f "$pending"
+}
+
 rotate_db_password() {
-  local app owner app_old owner_old app_new owner_new
+  local app owner app_old owner_old app_new owner_new pending="$STATE_DIR/db-passwords-not-finished"
   app="$(value HOA_APP_DB_USER)"; owner="$(value HOA_OWNER_DB_USER)"
   app_old="$(value HOA_APP_DB_PASSWORD)"; owner_old="$(value HOA_OWNER_DB_PASSWORD)"
   [[ "$app" =~ ^[a-z_][a-z0-9_]{0,40}$ && "$owner" =~ ^[a-z_][a-z0-9_]{0,40}$ ]] \
     || { echo "Refusing: unexpected database role names in .env." >&2; exit 1; }
   [ -n "$app_old" ] && [ -n "$owner_old" ] || { echo "Refusing: a database password is missing in .env." >&2; exit 1; }
   app_new="$(openssl rand -hex 24)"; owner_new="$(openssl rand -hex 24)"
+  if [ -f "$pending" ] && ! finish_earlier_db_rotation; then
+    echo "Refusing: an earlier change of these passwords did not finish and could not be put right. Its passwords are kept on the server, readable by root only, in $pending; nothing changed." >&2
+    exit 1
+  fi
   ENV_COPY="$(env_backup "$ENV_FILE" rotate-db-password)"
+  # On disk before either role changes, so a stop in between loses nothing.
+  mkdir -p "$STATE_DIR"
+  ( umask 077; printf 'HOA_APP_DB_PASSWORD=%s\nHOA_OWNER_DB_PASSWORD=%s\n' "$app_new" "$owner_new" >"$pending" ) \
+    || { rm -f "$pending"; echo "Refusing: the server's disk could not be written to; nothing changed." >&2; exit 1; }
   echo "==> New passwords for the two database roles"
-  set_role_password "$app" "$app_old" "$app_new"
+  if ! set_role_password "$app" "$app_old" "$app_new"; then
+    rm -f "$pending"
+    echo "ERROR: the app role's password could not be changed; nothing changed." >&2; exit 1
+  fi
   if ! set_role_password "$owner" "$owner_old" "$owner_new"; then
-    set_role_password "$app" "$app_new" "$app_old" || true
+    if set_role_password "$app" "$app_new" "$app_old"; then rm -f "$pending"
+    else echo "ERROR: the app role still has its new password, kept on the server, readable by root only, in $pending." >&2; exit 1; fi
     echo "ERROR: the owner role's password could not be changed; nothing changed." >&2; exit 1
   fi
-  env_update "$ENV_FILE" HOA_APP_DB_PASSWORD "$app_new" HOA_OWNER_DB_PASSWORD "$owner_new"
+  if ! env_update "$ENV_FILE" HOA_APP_DB_PASSWORD "$app_new" HOA_OWNER_DB_PASSWORD "$owner_new"; then
+    echo "ERROR: the new passwords could not be saved; the old ones are put back." >&2
+    put_back_db_roles || true
+    exit 1
+  fi
   echo "==> Restarting the web server and the worker with them"
   if ! recreate_app || ! "${COMPOSE[@]}" exec -T web python manage.py check_db_role >/dev/null 2>&1; then
     echo "ERROR: the portal did not come back; the old passwords are put back." >&2
-    set_role_password "$app" "$app_new" "$app_old" || true
-    set_role_password "$owner" "$owner_new" "$owner_old" || true
+    put_back_db_roles || true
     env_restore_keys "$ENV_FILE" "$ENV_COPY" HOA_APP_DB_PASSWORD HOA_OWNER_DB_PASSWORD
     recreate_app || true
     exit 1
   fi
+  shred -u "$pending" 2>/dev/null || rm -f "$pending"
   unset app_new owner_new app_old owner_old
   echo "Done: the database roles have new passwords."
 }
@@ -253,9 +299,10 @@ replace_tunnel_token() {
   env_update "$ENV_FILE" TUNNEL_TOKEN "$token"
   unset token
   echo "==> Restarting the tunnel with the new token"
-  "${COMPOSE[@]}" up -d --no-deps --force-recreate cloudflared
-  cloudflared_edge_only
-  if ! tunnel_connected; then
+  # A recreate that fails may already have stopped the old connector: the same
+  # way back as a token that does not connect.
+  if ! "${COMPOSE[@]}" up -d --no-deps --force-recreate cloudflared \
+     || ! cloudflared_edge_only || ! tunnel_connected; then
     echo "ERROR: the tunnel did not connect with the new token; the old one is put back." >&2
     env_restore_keys "$ENV_FILE" "$ENV_COPY" TUNNEL_TOKEN
     "${COMPOSE[@]}" up -d --no-deps --force-recreate cloudflared || true

@@ -176,6 +176,36 @@ def test_iris_rows_carry_the_tin_type_and_w9_name_but_no_tin(w):
     assert (row[4], row[5], row[6]) == ("EIN", "", "Iris (demo) LLC")
 
 
+def test_rents_and_other_income_keep_their_own_box_in_every_export(w):
+    v = _vendor("Two boxes (demo)")
+    _pay(w, v, 250000)  # services
+    for code, cents in (("6100", 120000), ("6200", 30000)):
+        cat = ExpenseCategory.objects.create(code=code, name=f"Category {code}")
+        _pay({**w, "cat": cat}, v, cents)
+    for key, value in (
+        ("tax.1099_rent_categories", "6100"),
+        ("tax.1099_misc_categories", "6100 6200"),  # a code on both lists is rent
+    ):
+        community.set_rule(
+            key=key, value=value, citation="Tax preparer's advice (demo)", actor=w["board"]
+        )
+    row = tax.vendor_1099s(YEAR)[0]
+    assert (row["nec_cents"], row["rent_cents"], row["other_cents"]) == (250000, 120000, 30000)
+    data = tax.filing_csv(YEAR, actor=w["board"]).decode()
+    header, line = list(csv.reader(io.StringIO(data)))
+    filed = dict(zip(header, line, strict=True))
+    assert filed["1099-MISC Box 1 Rents"] == "1200.00"
+    assert filed["1099-MISC Box 3 Other Income"] == "300.00"
+    iris = [dict(zip(tax.IRIS_HEADER, r, strict=True)) for r in tax.iris_rows(YEAR)]
+    assert [(r["Form Type"], r["Box 1 Amount"], r["Box 3 Amount"]) for r in iris] == [
+        ("1099-NEC", "2500.00", ""),
+        ("1099-MISC", "1200.00", "300.00"),
+    ]
+    text = "\n".join(str(t) for _style, t in tax.recipient_paragraphs(YEAR))
+    assert "Box 1 Rents: $1,200.00" in text
+    assert "Box 3 Other income (or the box your preparer names): $300.00" in text
+
+
 @pytest.mark.parametrize(
     ("typed", "parts"),
     [

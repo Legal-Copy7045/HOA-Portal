@@ -13,21 +13,27 @@ SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
 APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")/../.." && pwd)"
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
 
+# setting <key>: its last value in .env without quotes or spaces; nothing when
+# .env has no line for it.
+[ -r "$APP_DIR/.env" ] || { echo "Cannot read $APP_DIR/.env (run with sudo)." >&2; exit 1; }
+setting() { { grep -E "^$1=" "$APP_DIR/.env" || true; } | tail -1 | cut -d= -f2- | tr -d '"'"'"' '; }
+
 TO="${1:-}"
 if [ -z "$TO" ]; then
-  TO="$(grep -E '^EMAIL_REDIRECT_ALL_TO=' "$APP_DIR/.env" | tail -1 | cut -d= -f2- | tr -d '"'"'"' ')"
+  TO="$(setting EMAIL_REDIRECT_ALL_TO)"
 fi
 if [ -z "$TO" ]; then
   echo "Give an address: sudo bash $SCRIPT_PATH you@example.com" >&2
   exit 2
 fi
 
-PROVIDER="$(grep -E '^EMAIL_PROVIDER=' "$APP_DIR/.env" | tail -1 | cut -d= -f2- | tr -d '"'"'"' ' | tr 'A-Z' 'a-z')"
+PROVIDER="$(setting EMAIL_PROVIDER | tr 'A-Z' 'a-z')"
+PROVIDER="${PROVIDER:-smtp}"  # docker-compose.yml's own default
 if [ "$PROVIDER" = "smtp2go" ]; then
-  echo "Relay: SMTP2Go HTTP API (region $(grep -E '^SMTP2GO_REGION=' "$APP_DIR/.env" | tail -1 | cut -d= -f2- || true))"
+  echo "Relay: SMTP2Go HTTP API (region $(setting SMTP2GO_REGION))"
 else
-  echo "Mail server: $(grep -E '^EMAIL_HOST=' "$APP_DIR/.env" | tail -1 | cut -d= -f2-)" \
-       "port $(grep -E '^EMAIL_PORT=' "$APP_DIR/.env" | tail -1 | cut -d= -f2-)"
+  echo "Mail server: $(setting EMAIL_HOST)" \
+       "port $(setting EMAIL_PORT)"
 fi
 echo "Sending a test email to $TO ..."
 if "${COMPOSE[@]}" exec -T web python manage.py sendtestemail "$TO"; then

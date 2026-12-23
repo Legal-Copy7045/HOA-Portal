@@ -255,30 +255,38 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
     """Email this month's statement to the account's people, once. Returns
     how many emails were sent (0 when it was sent before or nobody wants it)."""
     from ledger import services
+    from ledger.accounts import current_account_id, no_sale_meanwhile
     from payments import pay_codes
 
     term = term or charge_term()
     period = f"{year:04d}-{month:02d}"
-    people = recipients(account)
-    if not people:
-        return 0
-    with system_access("statement email marker"):
-        if StatementEmail.objects.filter(account=account, period=period).exists():
+    # One moment for who gets it and what it says: a sale recorded between the
+    # two would send one owner's balance to the other (CodeRabbit sweep).
+    with no_sale_meanwhile(account.lot_id):
+        with system_access("statement email account"):
+            account = Account.objects.select_related("lot").get(pk=account.pk)
+        if account.pk != current_account_id(account.lot_id):
+            return 0  # sold since the run began: former owners get their own statement
+        people = recipients(account)
+        if not people:
             return 0
-        try:
-            with transaction.atomic():
-                StatementEmail.objects.create(
-                    account=account, period=period, recipients=len(people)
-                )
-        except IntegrityError:
-            return 0  # another run got here first
-    owed = services.balance(account.lot_id, account=account.pk)
-    line = status_line(account, year=year, month=month, term=term)
-    pay_url = _pay_url(account) if owed > 0 else ""
-    pdf = services.statement_pdf(account.lot)
-    # Never to someone who may only view the account.
-    gets_code = any(p.may_pay and not p.has_login for p in people)
-    code_lines = _code_lines(account) if owed > 0 and gets_code else []
+        with system_access("statement email marker"):
+            if StatementEmail.objects.filter(account=account, period=period).exists():
+                return 0
+            try:
+                with transaction.atomic():
+                    StatementEmail.objects.create(
+                        account=account, period=period, recipients=len(people)
+                    )
+            except IntegrityError:
+                return 0  # another run got here first
+        owed = services.balance(account.lot_id, account=account.pk)
+        line = status_line(account, year=year, month=month, term=term)
+        pay_url = _pay_url(account) if owed > 0 else ""
+        pdf = services.statement_pdf(account.lot)
+        # Never to someone who may only view the account.
+        gets_code = any(p.may_pay and not p.has_login for p in people)
+        code_lines = _code_lines(account) if owed > 0 and gets_code else []
     v = term.variants()
     subject = f"[{short_name()}] Your {datetime.date(year, month, 1):%B} {v['term']} statement"
     sent = failed = no_login_failed = 0

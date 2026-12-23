@@ -578,13 +578,15 @@ def test_the_quiet_minutes_count_from_when_the_agent_first_saw_the_release(tmp_p
 
 
 def test_a_newer_release_tried_by_the_install_is_recorded_as_tried():
-    """0.97.0 review BUG-001: update-portal.sh installs the newest tag when it
-    runs; after the install's own check that release is recorded as tried."""
+    """0.97.0 review BUG-001: the agent passes on the release it checked (the
+    newest tag then); after the install's own check that release is recorded as tried."""
     block = AGENT.split('elif [ "$STATE" = "requested" ]; then\n  UPDATED=1', 1)[1]
     # Read right after update-portal.sh, before the check fetches again (0.98.0
     # review BUG-006): a tag made meanwhile is not marked tried unseen.
     install = block.index('infra/poc/update-portal.sh" "${UPDATE_ARGS[@]}"')
-    tried = block.index('TRIED="$(g rev-parse --short "$(update_target)^{commit}"')
+    tried = block.index(
+        'TRIED="$(g rev-parse --short "${INSTALL_COMMIT:-$(update_target)}^{commit}"'
+    )
     check = block.index("\n  check\n")
     assert install < tried < check
     after_check = block[check:].split("\nfi\n", 2)

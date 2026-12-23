@@ -191,6 +191,8 @@ class EstimateForm(forms.Form):
         required=False,
         label="Quote number or reference (printed on the work order)",
     )
+    # The vendor the page showed: the quote is never put on another's name.
+    vendor_id = forms.IntegerField(required=False, widget=forms.HiddenInput)
 
 
 class PaymentForm(forms.Form):
@@ -375,7 +377,11 @@ def work_order_detail(request, pk):
     wo = get_object_or_404(WorkOrder, pk=pk)
     if request.method == "POST":
         vendor = get_object_or_404(Vendor, pk=request.POST.get("vendor"))
-        services.set_work_order_vendor(wo, vendor, actor=request.user, request=request)
+        try:
+            services.set_work_order_vendor(wo, vendor, actor=request.user, request=request)
+        except services.OperationsError as exc:
+            messages.error(request, str(exc))
+            return redirect("work_order_detail", pk=wo.pk)
         # "Assign and send to vendor" (owner 2026-11-30): the send's own form
         # opens next, ready to send.
         if request.POST.get("then") == "send":
@@ -429,7 +435,7 @@ def _estimate_context(request, wo) -> dict:
         "estimate_block": block
         if unapproved is not None and policy.can(request.user, "invoice.approve")
         else "",
-        "estimate_form": EstimateForm(),
+        "estimate_form": EstimateForm(initial={"vendor_id": wo.vendor_id}),
     }
 
 

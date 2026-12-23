@@ -137,6 +137,17 @@ def test_a_payment_after_signing_shows_the_register_changed(w):
     assert DisbursementRegisterSignature.objects.filter(month=MONTH).count() == 2
 
 
+def test_the_signature_covers_only_the_list_the_page_showed(w):
+    _pay(w, 12_500)
+    shown = register.register(MONTH, actor=w["treasurer"])["digest"]
+    _pay(w, 90_000, day=9)
+    with pytest.raises(register.RegisterError, match="changed while this page was open"):
+        register.sign(MONTH, actor=w["treasurer"], shown=shown)
+    assert not DisbursementRegisterSignature.objects.exists()
+    now = register.register(MONTH, actor=w["treasurer"])["digest"]
+    assert register.sign(MONTH, actor=w["treasurer"], shown=now).payments == 2
+
+
 def test_an_empty_month_is_not_signed(w):
     with pytest.raises(register.RegisterError, match="nothing to sign"):
         register.sign(MONTH, actor=w["treasurer"])
@@ -173,7 +184,12 @@ def test_the_page(client, w):
     assert b'data-testid="register-sign"' not in page.content
     client.force_login(w["treasurer"])
     assert b'data-testid="register-sign"' in client.get(url).content
-    assert client.post(reverse("treasurer_register"), {"month": MONTH}).status_code == 302
+    client.post(reverse("treasurer_register"), {"month": MONTH})  # says not what it showed
+    assert not DisbursementRegisterSignature.objects.filter(month=MONTH).exists()
+    shown = register.register(MONTH, actor=w["treasurer"])["digest"]
+    assert f'name="shown" value="{shown}"' in client.get(url).content.decode()
+    posted = client.post(reverse("treasurer_register"), {"month": MONTH, "shown": shown})
+    assert posted.status_code == 302
     assert DisbursementRegisterSignature.objects.filter(month=MONTH).exists()
     assert client.get(reverse("treasurer_register") + "?month=bad").status_code == 404
 

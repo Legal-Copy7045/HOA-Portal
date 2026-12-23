@@ -406,7 +406,14 @@ def statement_paragraphs(
         names, address = recipient
     # ``account``: one ownership account (a resale certificate's, pinned when
     # it was requested, review C-1); else the account open today.
-    account = account or current_account_id(lot.pk)
+    current = current_account_id(lot.pk)
+    account = account or current
+    if account != current:
+        with system_access("statement: the account's number"):
+            account_number = (
+                Account.objects.filter(pk=account).values_list("number", flat=True).first()
+                or account_number
+            )
     if certificate:
         names, address = _account_owners(account, lot)
     with system_access("statement entries"):

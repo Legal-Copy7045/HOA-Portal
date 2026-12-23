@@ -131,13 +131,19 @@ def existing(target):
         )
 
 
-def letter_text(target, *, by_email: bool = False) -> tuple[str, str]:
+EMAIL_FAILED = (
+    "We could not deliver the email with your voting link, so this letter comes by mail. Please "
+    "check the email address on your profile."
+)
+
+
+def letter_text(target, *, by_email: bool = False, has_login: bool = False) -> tuple[str, str]:
     """Subject and body (Paper mail fills {association} and {contact};
     ``email_notices`` fills them for the email)."""
     from governance import vote_documents, window
 
     if isinstance(target, AmendmentBallot):
-        return amendment_letter_text(target, by_email=by_email)
+        return amendment_letter_text(target, by_email=by_email, has_login=has_login)
 
     is_election = isinstance(target, Election)
     opens_at, closes_at = window.window(target)
@@ -152,10 +158,15 @@ def letter_text(target, *, by_email: bool = False) -> tuple[str, str]:
             "You chose email for notices, so this notice comes by email; you have no portal "
             "login yet."
             if by_email
+            else EMAIL_FAILED
+            if has_login
             else "Your home has no portal login with an email address yet, so this letter "
             "comes by mail."
         ),
-        "To vote, sign up for the portal with the invitation code mailed with your "
+        f"To vote, sign in at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If you "
+        "can't sign in, or you need help to vote, please contact {contact} before voting closes."
+        if has_login
+        else "To vote, sign up for the portal with the invitation code mailed with your "
         f"welcome letter at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If you have no "
         "code or it no longer works, or you need help to vote, please contact {contact} before "
         "voting closes.",
@@ -170,8 +181,13 @@ def letter_text(target, *, by_email: bool = False) -> tuple[str, str]:
     if titles:
         page = "election_detail" if is_election else "vote_detail"
         lines.append(
-            "Documents for this " + ("election" if is_election else "vote") + " (on the "
-            "portal once you have signed up):\n"
+            "Documents for this "
+            + ("election" if is_election else "vote")
+            + (
+                " (on the portal):\n"
+                if has_login
+                else " (on the portal once you have signed up):\n"
+            )
             + "\n".join(f"- {t}" for t in titles)
             + f"\n{settings.PORTAL_BASE_URL}{reverse(page, args=[target.pk])}"
         )
@@ -334,9 +350,19 @@ def deliver_notice(send) -> None:
     from comms import after_commit
     from comms.models import AfterCommitSend
 
-    # A retried notice (its done attempt never saved: this runs outside a transaction,
-    # catch-up #296) never posts a second letter to a home an earlier try already handed
-    # to a letters send (release 0.145 review SIR-504).
+    failed = _not_handed_on(send, failed)
+    if not failed:
+        return
+    after_commit.record(AfterCommitSend.VOTE_LETTERS, target=target, lot_ids=failed)
+
+
+def _not_handed_on(send, lot_ids) -> list[int]:
+    """The homes no letters send has yet. A retried notice (its done attempt
+    never saved: this runs outside a transaction, catch-up #296) never posts a
+    second letter to a home an earlier try already handed to a letters send
+    (release 0.145 review SIR-504)."""
+    from comms.models import AfterCommitSend
+
     handed = {
         int(x)
         for ids in AfterCommitSend.objects.filter(
@@ -347,10 +373,20 @@ def deliver_notice(send) -> None:
         ).values_list("lot_ids", flat=True)
         for x in (ids or [])
     }
-    failed = [lot for lot in failed if lot not in handed]
-    if not failed:
-        return
-    after_commit.record(AfterCommitSend.VOTE_LETTERS, target=target, lot_ids=failed)
+    return sorted(set(lot_ids) - handed)
+
+
+def letters_for_unsent_links(target, send, lot_ids) -> None:
+    """Homes whose owners' voting-link emails could not be sent
+    (``ballot_links.deliver``) get the letter, unless the opening's paper batch
+    has them. Also a home where an owner without a login was sent the notice by
+    email: that email may have failed too, and left the home to this one."""
+    from comms import after_commit
+    from comms.models import AfterCommitSend
+
+    left = _not_handed_on(send, set(lot_ids) - lots_sent_letters(target))
+    if left:
+        after_commit.record(AfterCommitSend.VOTE_LETTERS, target=target, lot_ids=left)
 
 
 def deliver_letters(send) -> None:
@@ -359,7 +395,12 @@ def deliver_letters(send) -> None:
     they cannot be made, so they are tried again; the last failure is
     audited (``comms.after_commit_send_failed``)."""
     model = _model_of(send)
-    _paper_after_failed_email((model, send.target_id), list(send.lot_ids))
+    reached = _homes()[1]
+    # A home with a login is told its link's email failed, not to sign up.
+    for has_login in (False, True):
+        lots = [lot for lot in send.lot_ids if (lot in reached) is has_login]
+        if lots:
+            _paper_after_failed_email((model, send.target_id), lots, has_login=has_login)
 
 
 def lots_letters_trying(target) -> set[int]:
@@ -511,7 +552,7 @@ def _send_each(
     return failed
 
 
-def _paper_after_failed_email(target_ref, lot_ids: list[int]) -> int:
+def _paper_after_failed_email(target_ref, lot_ids: list[int], *, has_login: bool = False) -> int:
     """The homes whose voting notice email failed get the letter after all:
     a Paper mail batch of their own for this opening, which My items asks
     the board to send like any voting batch. Audit counts only."""
@@ -527,7 +568,7 @@ def _paper_after_failed_email(target_ref, lot_ids: list[int]) -> int:
     groups = _groups(sorted(lot_ids))
     if not groups:
         return 0
-    subject, body = letter_text(target)
+    subject, body = letter_text(target, has_login=has_login)
     with transaction.atomic():
         mailing = papermail.create_mailing(
             actor=SYSTEM,
@@ -550,7 +591,9 @@ def _paper_after_failed_email(target_ref, lot_ids: list[int]) -> int:
     return mailing.homes_count
 
 
-def amendment_letter_text(ballot, *, by_email: bool = False) -> tuple[str, str]:
+def amendment_letter_text(
+    ballot, *, by_email: bool = False, has_login: bool = False
+) -> tuple[str, str]:
     """The cover letter of an amendment ballot (owner 2026-12-18: "a letter
     that accompanies the ballot which states the purpose of the
     amendments"): the purpose in the board's words, each amendment with its
@@ -580,6 +623,9 @@ def amendment_letter_text(ballot, *, by_email: bool = False) -> tuple[str, str]:
             "You chose email for notices, so this notice comes by email; you have no portal "
             "login yet. Your home's booklet and paper ballot are attached as a PDF."
             if by_email
+            else EMAIL_FAILED
+            + " A booklet of the amendments and your home's paper ballot are enclosed."
+            if has_login
             else "Your home has no portal login with an email address yet, so this letter "
             "comes by mail, with a booklet of the amendments and your home's paper ballot."
         ),
@@ -596,7 +642,11 @@ def amendment_letter_text(ballot, *, by_email: bool = False) -> tuple[str, str]:
         "mail it, as the ballot says. The first ballot received for your home counts; a later "
         "one is kept but not counted. Only the independent teller checks and counts paper "
         "ballots; for the most privacy, send the photo through the QR code.",
-        "To vote online instead, sign up for the portal with the invitation code mailed with "
+        f"To vote online instead, sign in at {settings.PORTAL_BASE_URL}/ and open Votes and "
+        "surveys. If you can't sign in, or you need help to vote, please contact {contact} "
+        "before voting closes."
+        if has_login
+        else "To vote online instead, sign up for the portal with the invitation code mailed with "
         f"your welcome letter at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If you "
         "have no code or it no longer works, or you need help to vote, please contact "
         "{contact} before voting closes.",

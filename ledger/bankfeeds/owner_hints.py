@@ -195,6 +195,28 @@ def _deposit_for(line, account_id: int):
     return None
 
 
+def _payment_for(line, account_id: int):
+    """The payment of the line's amount already recorded on ``account_id`` near
+    its date and not deposited yet: its receipt is this line, never a second
+    credit. More than one: a person says which."""
+    from ledger import accounting as acc
+    from ledger.bankfeeds import matching
+
+    found = [
+        e
+        for e in acc.undeposited_payments()
+        if e.account_id == account_id
+        and -e.amount_cents == line.amount_cents
+        and abs((line.posted_on - e.posted_on).days) <= matching.DEPOSIT_DAYS
+    ]
+    if len(found) > 1:
+        raise BankFeedError(
+            f"{len(found)} payments of this amount are already recorded on this account and "
+            "not deposited yet. Put the right one in a deposit first, then match this line."
+        )
+    return found[0] if found else None
+
+
 def confirm(line, *, lot_id: int, account_id: int, actor, request=None):
     """A board member confirms an owner suggestion (one click). Returns the
     ``BankMatch``."""
@@ -235,17 +257,20 @@ def confirm(line, *, lot_id: int, account_id: int, actor, request=None):
         if existing is not None:
             deposit_id, recorded = existing.object_id, False
         else:
-            with system_access("bank matching: owner payment"):
-                lot = Lot.objects.get(pk=lot_id)
-            entry = ledger.record_payment(
-                lot=lot,
-                amount_cents=line.amount_cents,
-                received_on=line.posted_on,
-                method="bank",
-                account_id=account_id,
-                actor=actor,
-                request=request,
-            )
+            entry = _payment_for(line, account_id)
+            recorded = entry is None
+            if entry is None:
+                with system_access("bank matching: owner payment"):
+                    lot = Lot.objects.get(pk=lot_id)
+                entry = ledger.record_payment(
+                    lot=lot,
+                    amount_cents=line.amount_cents,
+                    received_on=line.posted_on,
+                    method="bank",
+                    account_id=account_id,
+                    actor=actor,
+                    request=request,
+                )
             deposit = acc.create_deposit(
                 entry_ids=[entry.pk],
                 deposited_on=line.posted_on,
@@ -253,7 +278,7 @@ def confirm(line, *, lot_id: int, account_id: int, actor, request=None):
                 actor=actor,
                 request=request,
             )
-            deposit_id, recorded = deposit.pk, True
+            deposit_id = deposit.pk
         match = BankMatch.objects.create(
             transaction=line, kind="deposit", object_id=deposit_id, confirmed_by=actor
         )

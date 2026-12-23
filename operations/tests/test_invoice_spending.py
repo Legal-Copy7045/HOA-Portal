@@ -319,6 +319,43 @@ def test_estimate_is_recorded_with_the_quote_and_approved_by_another_board_membe
         WorkOrderEstimateApproval.objects.filter(estimate=estimate).delete()
 
 
+def test_an_approved_estimate_keeps_the_work_with_its_vendor(w):
+    wo = _work_order(w)
+    other = services.save_vendor(name="Another Pump Co (demo)", actor=w["b1"])
+    services.set_work_order_vendor(wo, other, actor=w["manager"])
+    services.set_work_order_vendor(wo, w["vendor"], actor=w["manager"])
+    estimate = spending.record_estimate(
+        wo, amount_cents=50000, quote=sample_pdf(), actor=w["manager"]
+    )
+    spending.approve_estimate(estimate, actor=w["b1"])
+    with pytest.raises(services.OperationsError, match="approved this vendor's estimate"):
+        services.set_work_order_vendor(wo, other, actor=w["manager"])
+    wo.refresh_from_db()
+    assert wo.vendor == w["vendor"]
+    services.set_work_order_vendor(wo, w["vendor"], actor=w["manager"])  # the same one is fine
+
+
+def test_a_quote_needs_the_work_orders_vendor(w):
+    wo = services.create_work_order(title="No vendor yet (test)", actor=w["manager"])
+    with pytest.raises(spending.SpendingError, match="vendor first"):
+        spending.record_estimate(wo, amount_cents=50000, quote=sample_pdf(), actor=w["manager"])
+
+
+def test_a_quote_is_never_approved_for_another_vendor(w):
+    wo = _work_order(w)
+    other = services.save_vendor(name="Another Pump Co (demo)", actor=w["b1"])
+    estimate = spending.record_estimate(
+        wo, amount_cents=50000, quote=sample_pdf(), actor=w["manager"]
+    )
+    services.set_work_order_vendor(wo, other, actor=w["manager"])
+    estimate.refresh_from_db()
+    # Neither the page nor My items offers an Approve the service refuses.
+    assert "vendor changed" in spending.estimate_block_reason(estimate, w["b1"])
+    with pytest.raises(spending.SpendingError, match="vendor changed"):
+        spending.approve_estimate(estimate, actor=w["b1"])
+    assert spending.approved_estimate(wo) is None
+
+
 def test_the_board_member_who_entered_an_estimate_does_not_approve_it(w):
     wo = _work_order(w)
     estimate = spending.record_estimate(wo, amount_cents=50000, quote=sample_pdf(), actor=w["b1"])
@@ -542,3 +579,20 @@ def test_the_entrant_of_an_estimate_sees_waiting_not_a_button(w, client):
     assert "approve_estimate" not in page
     with mock.patch.object(setup_mode, "on", return_value=True):
         assert spending.estimate_block_reason(estimate, w["b1"]) is None
+
+
+def test_a_quote_entered_for_the_vendor_shown_is_not_put_on_another(w, client):
+    """0.169 review SIR-6258: the vendor changed while the quote was being filled in."""
+    wo = _work_order(w)
+    client.force_login(w["manager"])
+    page = client.get(reverse("work_order_detail", args=[wo.pk])).content.decode()
+    assert f'name="vendor_id" value="{w["vendor"].pk}"' in page
+    other = services.save_vendor(name="Another Pump Co (demo)", actor=w["b1"])
+    services.set_work_order_vendor(wo, other, actor=w["manager"])
+    url = reverse("work_order_action", args=[wo.pk, "estimate"])
+    sent = {"amount_cents": "500.00", "quote": sample_pdf(), "vendor_id": w["vendor"].pk}
+    response = client.post(url, sent, follow=True)
+    assert "vendor changed while you filled this in" in response.content.decode()
+    assert not WorkOrderEstimate.objects.filter(work_order=wo).exists()
+    client.post(url, {**sent, "quote": sample_pdf(), "vendor_id": other.pk})
+    assert WorkOrderEstimate.objects.get(work_order=wo).vendor_id == other.pk

@@ -139,11 +139,17 @@ start_portal() {
 finish() {
   local rc=$?
   trap - ERR
+  # The time limit's signal comes once: it must not stop the way back, for
+  # which the agent leaves 25 more minutes (host-tasks.sh TASK_GRACE_MINUTES).
+  trap '' TERM INT
   if [ "$STOPPED" -eq 1 ]; then
     # After this marker only the rollback and restart lines follow: the
     # server task's summary takes the real error above it (D98).
     echo "==> Restarting after a failure (exit $rc); the error is above"
-    if [ -n "$SAFETY" ] && load_backup "$BACKUP_ROOT/$SAFETY"; then
+    # A start that failed may have left either one running.
+    "${COMPOSE[@]}" stop web worker >/dev/null 2>&1 || true
+    # Twice at most: the signal may have ended the first one's docker command.
+    if [ -n "$SAFETY" ] && { load_backup "$BACKUP_ROOT/$SAFETY" || load_backup "$BACKUP_ROOT/$SAFETY"; }; then
       echo "Put back: the safety backup $SAFETY (the portal as it was before the restore)."
     else
       echo "NOT put back: restore the safety backup ${SAFETY:-?} by hand (restore-portal.sh --local ${SAFETY:-<stamp>}); see docs/runbook.md."
@@ -222,7 +228,9 @@ STOPPED=1
 load_backup "$SRC" || { echo "ERROR: loading the backup $STAMP failed." >&2; exit 1; }
 
 echo "==> Starting the portal"
-STOPPED=0
+# STOPPED stays 1 until the portal answers: a restore that does not start is
+# put back to the safety backup too.
 start_portal || { echo "ERROR: the portal did not answer after the restore; see docker compose logs web." >&2; exit 1; }
+STOPPED=0
 "${COMPOSE[@]}" exec -T web python manage.py backup_heartbeat --kind local >/dev/null 2>&1 || true
 echo "Restored the backup of $STAMP (release ${LABEL}, $([ "$WHERE" = local ] && echo "on the server" || echo "off-site copy")). Safety backup of the state before: $SAFETY (kept). Everyone signs in again."

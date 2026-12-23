@@ -751,59 +751,37 @@ def open_ballot(ballot: AmendmentBallot, *, closes_at=None, actor, request=None)
         )
     # After the commit: a failure here never undoes the opening; a home no
     # email reaches still gets its letter (paper_voting.prepare).
-    from governance import paper_voting
+    from governance import ballot_links, paper_voting
 
-    sent = send_links(ballot)
+    sent = ballot_links.issue(ballot)
     paper_voting.prepare(ballot, actor=actor)
     return ballot, sent
 
 
-def send_links(ballot: AmendmentBallot) -> int:
-    """One email per current owner with an active login: a personal,
-    single-use, signed-in link (D24) to the whole ballot."""
-    from comms.notify import send_now
-    from community.models import Ownership
+def link_email(ballot: AmendmentBallot, link: str) -> tuple[str, str]:
+    """Subject and words of the email with an owner's personal, single-use,
+    signed-in link (D24) to the whole ballot (``ballot_links.deliver``)."""
     from core.site_name import short_name
-    from governance import ballot_links, window
+    from governance import window
 
     rows = amendments(ballot)
-    first = rows[0].vote
     listing = "\n".join(f"{a.position}. {a.label}: {a.kind_title}" for a in rows)
-    sent = 0
-    with system_access("amendment ballot links"):
-        owners = Ownership.objects.active().select_related("person__user").order_by("person_id")
-        people = {o.person_id: o.person for o in owners}
-    for person in people.values():
-        user = person.user
-        if user is None or not user.is_active or not user.email:
-            continue
-        link = ballot_links.new_link(first, person.pk)
-        send_now(
-            {user.email},
-            subject=f"[{short_name()}] Vote on proposed amendments: {ballot.title}"[:200],
-            body=(
-                f"The board proposes amendments to our governing documents: {ballot.title}.\n\n"
-                f"{ballot.purpose}\n\n"
-                f"There are {len(rows)} amendment{'s' if len(rows) != 1 else ''}, each voted on "
-                f"separately:\n{listing}\n\n"
-                f"Vote by {window.when(ballot.closes_at)}. Ballots before the meeting "
-                f"({ballot.meeting.title}, {window.when(ballot.meeting.starts_at)}) count as "
-                "absentee ballots.\n\n"
-                "To vote, use this link, which is for you alone. You will sign in before your "
-                "ballot is recorded. The link works once and cannot be used by anyone else, so "
-                f"please do not forward it.\n\n{link}\n\n"
-                "You can also vote from Votes and surveys on our website while voting is open."
-                f"\n\n-- \n{settings.SITE_NAME}"
-            ),
-        )
-        sent += 1
-    record_event(
-        "vote.links_sent",
-        actor=None,
-        target=ballot,
-        metadata={"count": sent, "kind": "amendment_ballot"},
+    return (
+        f"[{short_name()}] Vote on proposed amendments: {ballot.title}"[:200],
+        f"The board proposes amendments to our governing documents: {ballot.title}.\n\n"
+        f"{ballot.purpose}\n\n"
+        f"There {'are' if len(rows) != 1 else 'is'} {len(rows)} "
+        f"amendment{'s' if len(rows) != 1 else ''}, each voted on "
+        f"separately:\n{listing}\n\n"
+        f"Vote by {window.when(ballot.closes_at)}. Ballots before the meeting "
+        f"({ballot.meeting.title}, {window.when(ballot.meeting.starts_at)}) count as "
+        "absentee ballots.\n\n"
+        "To vote, use this link, which is for you alone. You will sign in before your "
+        "ballot is recorded. The link works once and cannot be used by anyone else, so "
+        f"please do not forward it.\n\n{link}\n\n"
+        "You can also vote from Votes and surveys on our website while voting is open."
+        f"\n\n-- \n{settings.SITE_NAME}",
     )
-    return sent
 
 
 # --- Voting -------------------------------------------------------------------------------
