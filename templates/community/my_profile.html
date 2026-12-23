@@ -38,7 +38,7 @@
   </section>
   {% endif %}
   {% if person %}
-  <div class="profile-grid{% if show_notices and form.hide_details or show_notices and forms.resident_directory %} grid-tall{% endif %}">
+  <div class="profile-grid">
     {# 1. About me: name, home, role, sign-in email; one action: Change my name (one's own; the board approves) #}
     <section class="card" id="about" data-testid="about-me">
       <h2>About me</h2>
@@ -57,7 +57,7 @@
 
     {% if show_notices %}
     {# 2. How we reach you: the one delivery choice for notices, statements and letters #}
-    <section class="card reach tall" id="reach">
+    <section class="card reach" id="reach">
       <h2>How we reach you</h2>
         <div class="reach-section" id="notices" data-testid="delivery-choice">
           <h3>Notices, statements and letters</h3>
