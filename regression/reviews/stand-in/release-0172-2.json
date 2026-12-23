@@ -1,7 +1,7 @@
 {
- "branch": "part29-0171-6",
- "reviewed_commit": "2aa2231a831bc53659b5787c7008b6486e49f8d3",
- "reviewed_at": "2026-12-23 13:46 UTC",
+ "branch": "release-0172-2",
+ "reviewed_commit": "613e741b585d71ba4d2f8c3e5a5df7a41b930ba6",
+ "reviewed_at": "2026-12-23 14:46 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -157,6 +157,24 @@
    "line": 1379,
    "outcome": "fixed",
    "note": "None shown for a statement the service mailed"
+  },
+  {
+   "id": "SIR-3201",
+   "severity": "low",
+   "title": "A repeated approval of a change order or offer that is already decided now asks for a sign-in check and says nobody else decided it in time",
+   "file": "operations/capital_projects.py",
+   "line": 606,
+   "outcome": "fixed",
+   "note": "Offered only while the matter is pending"
+  },
+  {
+   "id": "SIR-3202",
+   "severity": "low",
+   "title": "Sibling refusals (offer recorder, change-order proposer, project approval) still give no way to do the check once the rule's days have passed",
+   "file": "operations/insurance_claims.py",
+   "line": 452,
+   "outcome": "fixed",
+   "note": "Offered at the four sites"
   }
  ]
 }
