@@ -10,7 +10,7 @@
   {% if skip %}
     <p class="small muted">Not being sent this year: nothing to approve or sign.</p>
   {% elif error_action == "save" %}
-    <p class="small muted">Your text on this page is not saved. <a href="{% url 'presidents_letter' letter.pk %}">Open the letter as it is now</a> to send, approve or sign it.</p>
+    <p class="small muted">Your text on this page is not saved. <a href="{% url 'presidents_letter' letter.pk %}">Open the letter as it is now</a>.</p>
   {% elif letter.state == "drafting" and letter.body %}
     <form method="post" action="{% url 'presidents_letter_action' letter.pk 'send' %}" data-confirm="Send this text to the board? A board member other than you approves it; any change afterwards needs a new approval.">{% csrf_token %}<input type="hidden" name="seen" value="{{ letter.updated_at.isoformat }}">
       <button type="submit">Send for board approval</button></form>

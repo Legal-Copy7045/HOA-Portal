@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-uex7rx",
- "reviewed_commit": "dc062fdd4bb35316b543a22a849f87655a20fcdb",
- "reviewed_at": "2026-12-23 20:29 UTC",
+ "reviewed_commit": "ba3cfeed2a91272e8d02d03df73a111856c2c7cf",
+ "reviewed_at": "2026-12-23 20:30 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -142,6 +142,15 @@
    "line": 459,
    "outcome": "fixed",
    "note": "Withdrawing is named only while the vote is open"
+  },
+  {
+   "id": "SIR-611",
+   "severity": "low",
+   "title": "After a Save refused because the letter was published or its facts were computed again, the page tells the person to send, approve or sign it, and their text has no editor",
+   "file": "templates/governance/_letter_approval.html",
+   "line": 12,
+   "outcome": "fixed",
+   "note": "The page only says to open the letter as it is now"
   }
  ]
 }
