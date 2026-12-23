@@ -171,12 +171,20 @@ class ActivityForm(forms.Form):
         for key, (label, help_text) in KIND_WORDS.get(kind, {}).items():
             self.fields[key].label = label or self.fields[key].label
             self.fields[key].help_text = help_text or self.fields[key].help_text
+        hidden = None
         self.events = svc.linkable_events(user) if kind == ActivityKind.SHIFTS else []
         if activity is not None and activity.event_id and activity.event not in self.events:
             self.events.insert(0, activity.event)  # already named, now past or canceled
+            # Changed since to a committee's own: kept, but not named to a runner
+            # who can't open it.
+            readable = type(activity.event).objects.for_user(user)
+            if not readable.filter(pk=activity.event_id).exists():
+                hidden = activity.event_id
         if "event" in self.fields:
             self.fields["event"].choices = [("", "None")] + [
                 (str(e.pk), f"{timezone.localtime(e.starts_at):%b %-d, %Y}: {e.title}")
+                if e.pk != hidden
+                else (str(e.pk), "An event you can't open")
                 for e in self.events
             ]
         self.committees = svc.runnable_committees(user)

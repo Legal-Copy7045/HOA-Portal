@@ -1141,3 +1141,191 @@ def test_leaving_a_shift_one_was_never_on_is_not_found(shift, owner, neighbor, c
     client.force_login(owner)
     assert client.post(reverse("volunteer_shift_leave", args=[shift.pk])).status_code == 404
     assert len(shifts.people_on(shift)) == 1
+
+
+# --- 0.172.1 release review ------------------------------------------------------------------
+
+
+def _loses_login(user):
+    user.is_active = False
+    user.save(update_fields=["is_active"])
+
+
+def test_a_place_of_someone_who_can_no_longer_volunteer_is_open(
+    cleanup, chair, owner, neighbor, client
+):
+    s = _shift(cleanup, chair, people=1)
+    vol.set_state(cleanup, state="open", actor=chair)
+    _ready(owner, neighbor)
+    shifts.join(s, actor=owner)
+    assert shifts.shift_rows(cleanup, chair)[0]["state"] == "full"
+    _loses_login(owner)
+    row = shifts.shift_rows(cleanup, chair)[0]
+    assert (row["state"], row["left"], row["taken"]) == ("open", 1, 0)
+    assert row["gone"] == {_person(owner).pk}
+    assert shifts.summary([cleanup])[cleanup.pk]["left"] == 1
+    client.force_login(chair)
+    for name, pk in (("volunteer_manage", cleanup.pk), ("volunteer_shift_edit", s.pk)):
+        page = client.get(reverse(name, args=[pk])).content.decode()
+        assert "no longer volunteers" in page.lower()
+    shifts.join(s, actor=neighbor)
+    assert shifts.shift_rows(cleanup, chair)[0]["state"] == "full"
+
+
+def test_whoever_came_to_a_full_shift_is_added_and_recorded(
+    cleanup, chair, owner, neighbor, client
+):
+    s = _shift(cleanup, chair, people=1)
+    vol.set_state(cleanup, state="open", actor=chair)
+    _ready(owner, neighbor)
+    shifts.join(s, actor=owner)
+    with pytest.raises(vol.VolunteerError, match="full"):
+        shifts.add_person(s, person=_person(neighbor), actor=chair)
+    client.force_login(chair)
+    url = reverse("volunteer_shift_edit", args=[s.pk])
+    assert "Add someone" not in client.get(url).content.decode()
+    with time_machine.travel(_at(DAY, 10), tick=False):
+        client.force_login(chair)
+        assert "Add someone" in client.get(url).content.decode()
+        shifts.add_person(s, person=_person(neighbor), actor=chair)
+        both = {_person(owner).pk, _person(neighbor).pk}
+        record = work.file_record(shift=s, helper_ids=both, actor=chair)
+    with system_access("test"):
+        rows = VolunteerWorkHelper.objects.filter(record=record)
+        assert set(rows.values_list("person_id", flat=True)) == both
+
+
+def test_the_backup_list_is_asked_only_for_a_shift_one_can_take(
+    cleanup, chair, owner, neighbor, django_capture_on_commit_callbacks
+):
+    first = _shift(cleanup, chair)
+    second = _shift(cleanup, chair, start=10, end=12)
+    vol.set_state(cleanup, state="open", actor=chair)
+    cleanup.refresh_from_db()
+    _on_list(cleanup, owner, neighbor)
+    shifts.join(first, actor=owner)
+    mail.outbox.clear()
+    second.refresh_from_db()
+    with django_capture_on_commit_callbacks(execute=True):
+        assert shifts._tell_backups(second)
+    assert _subjects_to(owner) == []  # on the other shift at that time
+    assert any("needs people" in s for s in _subjects_to(neighbor))
+
+
+def test_the_runners_read_that_a_place_is_still_held(shift, owner, chair):
+    _ready(owner)
+    shifts.join(shift, actor=owner)
+    day = DAY - datetime.timedelta(days=1)
+    with time_machine.travel(_at(day, 7), tick=False):
+        shifts.leave(shift, actor=owner)
+        mail.outbox.clear()
+        _daily(day)
+    short = [m for m in mail.outbox if "Still short" in m.subject]
+    assert short and "still holds a place" in short[0].body
+
+
+def test_the_runners_record_someone_on_the_list_who_never_answered(
+    helpers_list, owner, neighbor, chair, client
+):
+    _on_list(helpers_list, owner, neighbor)
+    call = _ask(helpers_list, chair)
+    calls.answer(call, come=True, actor=owner)
+    came = _person(neighbor)
+    with time_machine.travel(_at(call.needed_on, 18), tick=False):
+        client.force_login(chair)
+        page = client.get(reverse("volunteer_call", args=[call.pk])).content.decode()
+        assert f'value="{came.pk}">' in page  # listed, not checked
+        client.force_login(owner)
+        page = client.get(reverse("volunteer_call", args=[call.pk])).content.decode()
+        assert f'value="{came.pk}"' not in page
+        with pytest.raises(vol.VolunteerError, match="who helped"):
+            work.file_record(call=call, helper_ids=[came.pk], done_on=call.needed_on, actor=owner)
+        record = work.file_record(
+            call=call, helper_ids=[came.pk], done_on=call.needed_on, actor=chair
+        )
+    with system_access("test"):
+        assert VolunteerWorkHelper.objects.get(record=record).person_id == came.pk
+
+
+def test_joining_the_list_does_not_open_the_closed_requests_from_before(
+    helpers_list, owner, neighbor, chair
+):
+    _on_list(helpers_list, owner)
+    with time_machine.travel(timezone.now() - datetime.timedelta(minutes=5), tick=False):
+        old, waiting = _ask(helpers_list, chair), _ask(helpers_list, chair)
+    calls.cancel(old, actor=chair)
+    _on_list(helpers_list, neighbor)
+    assert calls.call_for(neighbor, waiting.pk)
+    with pytest.raises(Http404):
+        calls.call_for(neighbor, old.pk)
+    calls.cancel(waiting, actor=chair)
+    newer = _ask(helpers_list, chair)
+    calls.cancel(newer, actor=chair)
+    assert calls.call_for(neighbor, newer.pk)
+
+
+def test_a_helper_who_may_not_see_names_does_not_record_for_others(
+    helpers_list, owner, neighbor, chair, monkeypatch
+):
+    _on_list(helpers_list, owner, neighbor)
+    call = _ask(helpers_list, chair, helpers_needed=2)
+    calls.answer(call, come=True, actor=owner)
+    calls.answer(call, come=True, actor=neighbor)
+    with time_machine.travel(_at(call.needed_on, 18), tick=False):
+        assert calls.may_record(owner, call, calls.coming(call))
+        monkeypatch.setattr(vol, "accepted", lambda user: None)  # newer terms adopted
+        assert not calls.may_record(owner, call, calls.coming(call))
+
+
+def test_canceling_a_committees_event_tells_the_runners_too(
+    cleanup, chair, grounds, board, django_capture_on_commit_callbacks
+):
+    from comms import social
+
+    event = Event.objects.create(
+        title="Community day",
+        starts_at=_at(DAY, 9),
+        audience="members",
+        created_by=board,
+        hosted_by=grounds,
+    )
+    vol.edit_activity(cleanup, values={"event": event}, actor=chair)
+    _shift(cleanup, chair)
+    vol.set_state(cleanup, state="open", actor=chair)
+    mail.outbox.clear()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(social, "can_manage_event", lambda *a: True)
+        with django_capture_on_commit_callbacks(execute=True):
+            social.cancel_event(event, actor=board)
+    told = [m for m in mail.outbox if "Event canceled" in m.subject]
+    assert told and all("Community day" not in m.body for m in told)
+
+
+def test_a_canceled_event_says_nothing_with_volunteering_off(
+    cleanup, chair, board, django_capture_on_commit_callbacks
+):
+    event = Event.objects.create(
+        title="Community day", starts_at=_at(DAY, 9), audience="members", created_by=board
+    )
+    vol.edit_activity(cleanup, values={"event": event}, actor=chair)
+    _shift(cleanup, chair)
+    vol.set_state(cleanup, state="open", actor=chair)
+    FeatureSetting.objects.filter(key="volunteering").update(enabled=False)
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        shifts.event_canceled(event)
+    assert mail.outbox == []
+
+
+def test_an_event_made_private_since_is_not_named_to_the_runners(cleanup, chair, board, client):
+    event = Event.objects.create(
+        title="Community day", starts_at=_at(DAY, 9), audience="members", created_by=board
+    )
+    vol.edit_activity(cleanup, values={"event": event}, actor=chair)
+    _shift(cleanup, chair)
+    Event.objects.filter(pk=event.pk).update(audience="board", cancelled=True)
+    client.force_login(chair)
+    edit = client.get(reverse("volunteer_edit", args=[cleanup.pk])).content.decode()
+    assert "An event you can&#x27;t open" in edit and "Community day" not in edit
+    page = client.get(reverse("volunteer_manage", args=[cleanup.pk])).content.decode()
+    assert "The calendar event was canceled" in page and "Community day" not in page

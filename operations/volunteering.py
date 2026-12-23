@@ -728,15 +728,21 @@ def names_for(user, activity) -> bool:
     )
 
 
-def on_backup_list(user, activity) -> bool:
+def on_list_since(user, activity):
+    """When ``user`` joined the activity's list; None when not on it."""
     pid = person_id(user)
     if pid is None:
-        return False
+        return None
     return (
         VolunteerBackup.objects.for_user(user)
         .filter(activity=activity, person_id=pid, left_at__isnull=True)
-        .exists()
+        .values_list("joined_at", flat=True)
+        .first()
     )
+
+
+def on_backup_list(user, activity) -> bool:
+    return on_list_since(user, activity) is not None
 
 
 def done_log(activity) -> list[VolunteerDone]:

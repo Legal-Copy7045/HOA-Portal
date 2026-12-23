@@ -115,6 +115,12 @@ def people_on(shift) -> list[VolunteerShiftPlace]:
     return _on([shift.pk]).get(shift.pk, [])
 
 
+def _filling(places) -> list[VolunteerShiftPlace]:
+    """The places taken by people who still take part: someone who sold or lost
+    their login is not coming, so their place is open to someone else."""
+    return [p for p in places if vol._person_takes_part(p.person)]
+
+
 def summary(activities) -> dict[int, dict]:
     """For lists: the coming shifts of each activity and their places."""
     now = timezone.now()
@@ -131,9 +137,10 @@ def summary(activities) -> dict[int, dict]:
         row = out.setdefault(
             s.activity_id, {"shifts": 0, "taken": 0, "needed": 0, "left": 0, "first": s.day}
         )
-        row["left"] += max(s.people_needed - len(on.get(s.pk, [])), 0)
+        taken = len(_filling(on.get(s.pk, [])))
+        row["left"] += max(s.people_needed - taken, 0)
         row["shifts"] += 1
-        row["taken"] += len(on.get(s.pk, []))
+        row["taken"] += taken
         row["needed"] += s.people_needed
         row["first"] = min(row["first"], s.day)
     return out
@@ -155,8 +162,10 @@ def shift_rows(activity, user) -> list[dict]:
     for s in rows:
         places = on.get(s.pk, [])
         mine = next((p for p in places if pid is not None and p.person_id == pid), None)
-        left = max(s.people_needed - len(places), 0)
         started = starts_at(s) <= now
+        # Ahead, only who can still come; afterwards, everyone who was down for it.
+        here = places if started or s.canceled_at else _filling(places)
+        left = max(s.people_needed - len(here), 0)
         record = records.get(s.pk)
         if s.canceled_at:
             state = "canceled"
@@ -174,10 +183,9 @@ def shift_rows(activity, user) -> list[dict]:
                 "shift": s,
                 "state": state,
                 "places": places if board_side else [],
-                "names": [vol.shown_name(p.person, pid, board_side) for p in places]
-                if names
-                else [],
-                "taken": len(places),
+                "gone": {p.person_id for p in places} - {p.person_id for p in here},
+                "names": [vol.shown_name(p.person, pid, board_side) for p in here] if names else [],
+                "taken": len(here),
                 "left": left,
                 "mine": mine,
                 "record": record,
@@ -282,7 +290,7 @@ def edit_shift(shift, *, values: dict, actor, request=None) -> VolunteerShift:
         if starts_at(shift) <= timezone.now():
             raise VolunteerError("This shift has started, so it can't change.")
         on = people_on(shift)
-        clean = _clean(values, on=len(on))
+        clean = _clean(values, on=len(_filling(on)))
         changed = [k for k in SHIFT_FIELDS if getattr(shift, k) != clean[k]]
         before = when(shift)
         moved = bool({"day", "start_time", "end_time"} & set(changed))
@@ -393,6 +401,17 @@ def _refuse_over_share(shift, pid, *, own: bool) -> None:
         )
 
 
+def _would_refuse(shift, pid) -> bool:
+    """Whether ``join`` would refuse this person: another shift at that time,
+    or their fair share."""
+    try:
+        _refuse_clash(shift, pid, own=True)
+        _refuse_over_share(shift, pid, own=True)
+    except VolunteerError:
+        return True
+    return False
+
+
 def join(shift, *, actor, request=None) -> VolunteerShiftPlace:
     """Take a place on a coming shift of an open activity."""
     pid = vol._ready_volunteer(actor)
@@ -405,7 +424,7 @@ def join(shift, *, actor, request=None) -> VolunteerShiftPlace:
             raise VolunteerError("This shift has started.")
         _person_lock(shift.activity_id, pid)
         _refuse_clash(shift, pid, own=True)
-        if len(people_on(shift)) >= shift.people_needed:
+        if len(_filling(people_on(shift))) >= shift.people_needed:
             raise VolunteerError("Someone took the last place a moment ago. Choose another shift.")
         _refuse_over_share(shift, pid, own=True)
         place = VolunteerShiftPlace.objects.create(shift=shift, person_id=pid, added_by=actor)
@@ -479,7 +498,9 @@ def add_person(shift, *, person, actor, request=None) -> VolunteerShiftPlace:
         _person_lock(shift.activity_id, person.pk)
         own = person.pk == vol.person_id(actor)
         _refuse_clash(shift, person.pk, own=own)
-        if len(people_on(shift)) >= shift.people_needed:
+        # Once it started, whoever came is added, more than asked for included.
+        most = MAX_PEOPLE if starts_at(shift) <= timezone.now() else shift.people_needed
+        if len(_filling(people_on(shift))) >= most:
             raise VolunteerError("This shift is full. Change how many people it needs first.")
         if own:  # a runner is a volunteer like any other
             _refuse_over_share(shift, person.pk, own=True)
@@ -591,17 +612,21 @@ def _tell_runners_asked_off(shift) -> None:
 
 
 def _tell_backups(shift, *, but=None, once_a_day=False) -> bool:
-    """Ask the backup list, less the people already on the shift and the one
-    who just left it (``but``)."""
+    """Ask the backup list, less the people already on the shift, the one who
+    just left it (``but``) and anyone who could not sign up for it."""
     if shift.activity.state != ActivityState.OPEN:
         return False
-    on = {p.person_id for p in people_on(shift)}
-    if len(on) >= shift.people_needed:
+    places = people_on(shift)
+    on = {p.person_id for p in places}
+    if len(_filling(places)) >= shift.people_needed:
         return False
     emails = vol._emails_of(
         b.person_id
         for b in vol.backups(shift.activity)
-        if b.person_id not in on and b.person_id != but and vol._person_takes_part(b.person)
+        if b.person_id not in on
+        and b.person_id != but
+        and vol._person_takes_part(b.person)
+        and not _would_refuse(shift, b.person_id)
     )
     if not emails:
         return False
@@ -623,7 +648,12 @@ def _tell_backups(shift, *, but=None, once_a_day=False) -> bool:
 
 def event_canceled(event) -> None:
     """The calendar event was canceled: its shifts go on until the runners
-    decide, so they are told."""
+    decide, so they are told. Its name is left out: a committee's own event may
+    be one they can't open."""
+    from core import features
+
+    if not features.enabled("volunteering"):
+        return
     for activity in VolunteerActivity.objects.filter(
         event=event, state__in=(ActivityState.OPEN, ActivityState.CLOSED)
     ).select_related("committee"):
@@ -633,8 +663,8 @@ def event_canceled(event) -> None:
         vol._send(
             vol.runner_emails(activity),
             f"Event canceled: check the shifts of {activity.title}",
-            f"The event {event.title} was canceled. Its volunteer shifts are still on and "
-            "people may be signed up. Cancel or move them if they were for the event.",
+            "The calendar event these shifts belong to was canceled. The shifts are still on "
+            "and people may be signed up. Cancel or move them if they were for the event.",
             url,
             {url: "See the shifts"},
             time_bound=True,
@@ -694,11 +724,17 @@ def send_reminders(today) -> int:
             and vol._once(a, None, f"shift_short:{key}")
         ):
             asked = _tell_backups(s)
+            held = any(p.asked_off_at is not None for p in on.get(s.pk, []))
             vol._send(
                 vol.runner_emails(a),
                 f"Still short of people: {a.title}",
                 f"{when(s)}{_label(s)} has {len(people)} of {s.people_needed} people. "
                 + ("The backup list was asked. " if asked else "")
+                + (
+                    "Someone who can't make it still holds a place: take them off to open it. "
+                    if held
+                    else ""
+                )
                 + "If nobody signs up, a committee member covers it.",
                 vol.link("volunteer_manage", a.pk),
                 time_bound=True,

@@ -3,11 +3,11 @@
 {% block title %}{{ activity.title }} · Volunteering · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'volunteer_board' %}">Volunteering</a></div>
-  <div class="page-head"><div><h1>{{ activity.title }}</h1><p class="subtitle">{% status activity.state activity.get_state_display %} · shifts · run by {% if activity.committee %}the {{ activity.committee.name }}{% else %}the board{% endif %}{% if event %} · part of <a href="{% url 'event_detail' event.pk %}">{{ event.title }}</a>{% endif %}</p></div>
+  <div class="page-head"><div><h1>{{ activity.title }}</h1><p class="subtitle">{% status activity.state activity.get_state_display %} · shifts · run by {% if activity.committee %}the {{ activity.committee.name }}{% else %}the board{% endif %}{% if event and not event.cancelled %} · part of <a href="{% url 'event_detail' event.pk %}">{{ event.title }}</a>{% endif %}</p></div>
     <div class="actions">{% include "operations/volunteering/_kind_actions.html" %}</div></div>
   {% volunteer_notice %}
   {% if activity.state == "draft" %}<div class="alert info" role="note">{% icon "info" %}<p>A draft. Add the shifts, then open it for sign-up.</p></div>{% endif %}
-  {% if activity.event.cancelled and needed %}<div class="alert warning" role="note">{% icon "alert" %}<p><strong>{{ activity.event.title }} was canceled.</strong> These shifts are still on. Cancel or move them if they were for the event.</p></div>{% endif %}
+  {% if activity.event.cancelled and needed %}<div class="alert warning" role="note">{% icon "alert" %}<p><strong>{% if event %}{{ event.title }}{% else %}The calendar event{% endif %} was canceled.</strong> These shifts are still on. Cancel or move them if they were for the event.</p></div>{% endif %}
   {% for r in to_record %}<div class="alert warning" role="note">{% icon "alert" %}<p><strong>{{ r.shift.day|date:"M j" }}, {{ r.shift.start_time|date:"g:i A" }}:</strong> record who came and what was done.{% if runs %} <a href="{% url 'volunteer_shift_edit' r.shift.pk %}#record">Record it</a>{% endif %}</p></div>{% endfor %}
   <div class="grid grid-3">
     <div class="stat {% if short %}tone-warning{% endif %}"><div class="label">Signed up ahead</div><div class="value">{{ taken }} of {{ needed }}</div></div>
@@ -22,7 +22,7 @@
       <thead><tr><th>Shift</th><th>Volunteers</th><th>State</th>{% if runs %}<th>Change</th>{% endif %}</tr></thead>
       <tbody>{% for r in rows %}<tr>
         <td>{{ r.shift.day|date:"D M j" }}, {{ r.shift.start_time|date:"g:i A" }} to {{ r.shift.end_time|date:"g:i A" }}{% if r.shift.label %}<div class="small muted">{{ r.shift.label }}</div>{% endif %}</td>
-        <td>{{ r.taken }} of {{ r.shift.people_needed }}{% if r.places %}<div class="small">{% for p in r.places %}{{ p.person.display_name }}{% if p.asked_off_at %} <span class="text-danger">(can't make it)</span>{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}</td>
+        <td>{{ r.taken }} of {{ r.shift.people_needed }}{% if r.places %}<div class="small">{% for p in r.places %}{{ p.person.display_name }}{% if p.asked_off_at %} <span class="text-danger">(can't make it)</span>{% elif p.person_id in r.gone %} <span class="text-danger">(no longer volunteers)</span>{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}</td>
         <td><span class="status tone-{{ r.tone }}">{{ r.state_label }}</span>{% if r.shift.cancel_note %}<div class="small muted">{{ r.shift.cancel_note }}</div>{% endif %}</td>
         {% if runs %}<td>{% if r.ahead %}<a class="btn secondary small" href="{% url 'volunteer_shift_edit' r.shift.pk %}">Change</a>{% elif r.can_record %}<a class="btn small" href="{% url 'volunteer_shift_edit' r.shift.pk %}#record">Record</a>{% endif %}</td>{% endif %}
       </tr>{% empty %}<tr><td colspan="4">{% include "partials/empty.html" with icon="calendar" title="No shifts yet" %}</td></tr>{% endfor %}</tbody></table></div></div>

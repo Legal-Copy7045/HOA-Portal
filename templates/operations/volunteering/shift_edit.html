@@ -17,10 +17,10 @@
     </div>
     <aside>
       <section class="card" id="people"><h2>Who's on it</h2>
-        {% if row.places %}<ul class="list">{% for p in row.places %}<li><div class="grow">{{ p.person.display_name }}{% if p.asked_off_at %}<div class="small text-danger">Can't make it</div>{% endif %}</div>
+        {% if row.places %}<ul class="list">{% for p in row.places %}<li><div class="grow">{{ p.person.display_name }}{% if p.asked_off_at %}<div class="small text-danger">Can't make it</div>{% elif p.person_id in row.gone %}<div class="small text-danger">No longer volunteers</div>{% endif %}</div>
           {% if row.ahead or row.can_record %}<form method="post" action="{% url 'volunteer_shift_person' shift.pk %}" class="inline">{% csrf_token %}<input type="hidden" name="off" value="{{ p.person_id }}"><button type="submit" class="secondary small" aria-label="Take {{ p.person.display_name }} off">Take off</button></form>{% endif %}</li>{% endfor %}</ul>
         {% else %}<p class="small muted">Nobody yet.</p>{% endif %}
-        {% if row.left and people and row.ahead or row.left and people and row.can_record %}<form method="post" action="{% url 'volunteer_shift_person' shift.pk %}" class="form-grid">{% csrf_token %}<label for="person">Add someone</label>
+        {% if people and row.can_record or people and row.ahead and row.left %}<form method="post" action="{% url 'volunteer_shift_person' shift.pk %}" class="form-grid">{% csrf_token %}<label for="person">Add someone</label>
           <select name="person" id="person" required><option value="">Choose</option>{% for p in people %}<option value="{{ p.pk }}">{{ p.display_name }}</option>{% endfor %}</select>
           <p class="small muted">Only neighbors who accepted the volunteer terms are listed.</p><div class="form-actions"><button type="submit" class="secondary">Add</button></div></form>{% endif %}</section>
       {% if row.ahead or row.can_record %}<section class="card"><h2>Cancel the shift</h2>

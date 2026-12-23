@@ -107,7 +107,7 @@ def _event(user, activity):
 
     if not activity.event_id:
         return None
-    return Event.objects.for_user(user).filter(pk=activity.event_id, cancelled=False).first()
+    return Event.objects.for_user(user).filter(pk=activity.event_id).first()
 
 
 def _shift_rows(activity, user) -> list[dict]:
@@ -126,10 +126,11 @@ def activity_page(request, activity):
     if activity.kind == ActivityKind.SHIFTS:
         rows = _shift_rows(activity, user)
         ahead = [r for r in rows if r["state"] in ("open", "full", "now")]
+        event = _event(user, activity)
         context |= {
             "rows": ahead,
             "earlier": [r for r in rows if r not in ahead],
-            "event": _event(user, activity),
+            "event": event if event is not None and not event.cancelled else None,
             "backup_count": len(svc.backups(activity)),
         }
         return render(request, "operations/volunteering/shift_activity.html", context)
@@ -427,6 +428,21 @@ def volunteer_work_photo(request, pk, file_id):
 # --- Help when needed --------------------------------------------------------------------------
 
 
+def _helper_choices(call, user, view, pid) -> list[tuple]:
+    """(id, name, checked): who said they were coming; for the runners also the
+    rest of the list, since someone may have come without answering."""
+    yes = [a.person for a in calls_svc.coming(call)]
+    out = [(p.pk, svc.shown_name(p, pid, view["board_side"]), True) for p in yes]
+    if svc.runs(user, call.activity):
+        known = {p.pk for p in yes} | {pid}
+        out += [
+            (p.pk, p.display_name, False)
+            for p in calls_svc.helpers(call.activity)
+            if p.pk not in known
+        ]
+    return out
+
+
 @login_required
 @require_GET
 def volunteer_call(request, pk):
@@ -453,12 +469,7 @@ def volunteer_call(request, pk):
             "work": work,
             "when": calls_svc.when(call),
             "runs": svc.runs(user, call.activity),
-            "choices": [
-                (a.person_id, svc.shown_name(a.person, pid, view["board_side"]), True)
-                for a in calls_svc.coming(call)
-            ]
-            if view["can_record"]
-            else [],
+            "choices": _helper_choices(call, user, view, pid) if view["can_record"] else [],
             "offer_me": svc.runs(user, call.activity) and not view["i_come"],
             "today": timezone.localdate(),
         },

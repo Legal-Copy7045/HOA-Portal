@@ -2080,6 +2080,15 @@
   "_deadlines": {uses: 4, reason: "SEC-002: Tasks and deadlines pages, behind task.manage and compliance.manage"}
   "task_close": {uses: 1, reason: "SEC-002: Tasks and deadlines pages, behind task.manage and compliance.manage"}
   "tasks": {uses: 2, reason: "SEC-002: Tasks and deadlines pages, behind task.manage and compliance.manage"}
+"operations/volunteer_calls.py":
+  "_answers": {uses: 1, reason: "the answers to one request for help the reader may open (or the daily run); names follow the activity's names rule"}
+"operations/volunteer_shifts.py":
+  "_on": {uses: 1, reason: "who is on each shift of a visible activity; names follow the activity's names rule, neighbors get the count"}
+  "_others": {uses: 1, reason: "one person's shifts of the same activity, to keep them off two at one time; their own when they sign up"}
+  "_own_place": {uses: 1, reason: "whether the person leaving was on this shift before, so a second press gets a message and anyone else a 404"}
+  "_refuse_over_share": {uses: 1, reason: "counts one person's shifts in one activity, for the fair-share limit; a number only"}
+"operations/volunteer_work.py":
+  "_helpers_of": {uses: 1, reason: "who helped, on records shown to the board side, the helpers and the people the request went to"}
 "operations/volunteering.py":
   "_emails_of": {uses: 1, reason: "email addresses of the volunteers, backups or committee members a notice goes to; the worker and services have no reader"}
   "_end_other_swaps": {uses: 1, reason: "closes other waiting requests on two turns just swapped; the caller already checked the actor under the turn locks"}
@@ -2111,15 +2120,6 @@
   "volunteers": {uses: 1, reason: "turn counts per volunteer for the board side only (volunteer_manage checks sees_board_side)"}
   "waiting_offers": {uses: 1, reason: "open swap requests on a visible activity, for the Offered chip; who asked is not shown to neighbors"}
   "withdraw_swap": {uses: 1, reason: "row-locks the swap being withdrawn; only its asker may withdraw (checked right after)"}
-"operations/volunteer_calls.py":
-  "_answers": {uses: 1, reason: "the answers to one request for help the reader may open (or the daily run); names follow the activity's names rule"}
-"operations/volunteer_shifts.py":
-  "_on": {uses: 1, reason: "who is on each shift of a visible activity; names follow the activity's names rule, neighbors get the count"}
-  "_others": {uses: 1, reason: "one person's shifts of the same activity, to keep them off two at one time; their own when they sign up"}
-  "_own_place": {uses: 1, reason: "whether the person leaving was on this shift before, so a second press gets a message and anyone else a 404"}
-  "_refuse_over_share": {uses: 1, reason: "counts one person's shifts in one activity, for the fair-share limit; a number only"}
-"operations/volunteer_work.py":
-  "_helpers_of": {uses: 1, reason: "who helped, on records shown to the board side, the helpers and the people the request went to"}
 "operations/volunteering_views.py":
   "volunteer_terms_adopt": {uses: 1, reason: "how many people accepted the terms in force, a count for the board's terms page"}
 "operations/work_order_send.py":

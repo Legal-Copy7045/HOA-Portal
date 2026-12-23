@@ -10,7 +10,8 @@ help" or "Not this time", and once enough are coming nobody else is taken on.
 * What a request says can name a home, so only the list, the people who
   answered and the board side read it; other neighbors see only that the list
   exists and how many are on it.
-* A helper may change their answer until the work is recorded: requests come
+* A helper may change their answer until the day has passed or the work is
+  recorded: requests come
   at short notice, so there is no back-out deadline. The people running it are
   told at once when someone who was coming no longer is.
 * Still short the day before: the helpers who have not answered are asked
@@ -81,7 +82,9 @@ def coming(call, answers=None) -> list[VolunteerCallAnswer]:
 
 
 def may_read(user, call, *, board_side: bool | None = None) -> bool:
-    """The list, whoever answered, and the board side read what a call says."""
+    """The list, whoever answered, and the board side read what a call says.
+    Joining the list opens the requests still waiting, not the closed ones from
+    before: what they say can name a home."""
     if board_side is None:
         board_side = vol.sees_board_side(user, call.activity)
     if board_side:
@@ -89,7 +92,8 @@ def may_read(user, call, *, board_side: bool | None = None) -> bool:
     pid = vol.person_id(user)
     if pid is None or not vol.can_take_part(user):
         return False
-    if vol.on_backup_list(user, call.activity):
+    joined = vol.on_list_since(user, call.activity)
+    if joined is not None and (call.state == CallState.OPEN or call.created_at >= joined):
         return True
     return VolunteerCallAnswer.objects.for_user(user).filter(call=call, person_id=pid).exists()
 
@@ -152,7 +156,9 @@ def may_record(user, call, yes) -> bool:
     if call.needed_on > timezone.localdate():
         return False
     pid = vol.person_id(user)
-    return any(a.person_id == pid for a in yes) and (call.activity.show_names or len(yes) == 1)
+    return any(a.person_id == pid for a in yes) and (
+        vol.names_for(user, call.activity) or len(yes) == 1
+    )
 
 
 def calls(activity, *, live: bool) -> list[VolunteerCall]:

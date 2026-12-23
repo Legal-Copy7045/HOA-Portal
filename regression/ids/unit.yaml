@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-43094
+# highest issued: UNIT-43104
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -23132,3 +23132,13 @@ UNIT-43091: "core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_
 UNIT-43092: "core/tests/test_url_matrix.py::test_community_detail_pages_require_sign_in_and_hide_board_content[volunteer_shift_join]"
 UNIT-43093: "operations/tests/test_volunteer_kinds.py::test_the_volunteer_page_says_when_one_is_already_on_the_list"
 UNIT-43094: "operations/tests/test_volunteer_kinds.py::test_leaving_a_shift_one_was_never_on_is_not_found"
+UNIT-43095: "operations/tests/test_volunteer_kinds.py::test_a_place_of_someone_who_can_no_longer_volunteer_is_open"
+UNIT-43096: "operations/tests/test_volunteer_kinds.py::test_whoever_came_to_a_full_shift_is_added_and_recorded"
+UNIT-43097: "operations/tests/test_volunteer_kinds.py::test_the_backup_list_is_asked_only_for_a_shift_one_can_take"
+UNIT-43098: "operations/tests/test_volunteer_kinds.py::test_the_runners_read_that_a_place_is_still_held"
+UNIT-43099: "operations/tests/test_volunteer_kinds.py::test_the_runners_record_someone_on_the_list_who_never_answered"
+UNIT-43100: "operations/tests/test_volunteer_kinds.py::test_joining_the_list_does_not_open_the_closed_requests_from_before"
+UNIT-43101: "operations/tests/test_volunteer_kinds.py::test_a_helper_who_may_not_see_names_does_not_record_for_others"
+UNIT-43102: "operations/tests/test_volunteer_kinds.py::test_canceling_a_committees_event_tells_the_runners_too"
+UNIT-43103: "operations/tests/test_volunteer_kinds.py::test_a_canceled_event_says_nothing_with_volunteering_off"
+UNIT-43104: "operations/tests/test_volunteer_kinds.py::test_an_event_made_private_since_is_not_named_to_the_runners"

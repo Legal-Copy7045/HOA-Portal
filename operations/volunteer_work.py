@@ -3,7 +3,7 @@
 Append-only, like a turn's done record: the day, who helped, the time spent,
 a note and photos (checked, scanned and re-encoded, so their location is
 gone). A shift is recorded by the people running it, who know who came; a
-call by them or by a helper who said they were coming. A runner who did the
+call by them (anyone on the list) or by a helper who said they were coming. A runner who did the
 work themselves adds themselves ("the committee covers it").
 """
 
@@ -150,7 +150,10 @@ def file_record(
                     raise VolunteerError("Choose the day it was done (not a future day).")
                 if done_on < timezone.localdate(call.created_at):
                     raise VolunteerError("That day is before the request.")
-                allowed = {a.person_id for a in volunteer_calls.coming(call)}
+                due = {a.person_id for a in volunteer_calls.coming(call)}
+                allowed = set(due)
+                if vol.runs(actor, activity):  # also who came without answering
+                    allowed |= {p.pk for p in volunteer_calls.helpers(activity)}
             helped = {int(i) for i in helper_ids} & allowed
             me = vol.person_id(actor)
             if include_me and me is not None:
@@ -172,7 +175,7 @@ def file_record(
                 VolunteerWorkHelper.objects.create(record=record, person_id=person_id)
             if call is not None:
                 volunteer_calls.close(call, CallState.DONE, actor)
-                others = sorted(allowed - helped)
+                others = sorted(due - helped)
                 if others and call.needed_on >= today:
                     transaction.on_commit(lambda: volunteer_calls.tell_done_early(call, others))
             _store(record, prepared, actor=actor, stored=stored)
