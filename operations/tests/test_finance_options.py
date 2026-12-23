@@ -441,9 +441,18 @@ def test_the_claim_page_offers_the_finish_to_one_acting_alone(w, client):
     def mine():
         return [i for i in ic.my_items(me) if i.url.startswith(url) and "settlement" in i.url]
 
-    assert b"Accept settlement" not in client.get(url).content and not mine()
+    project = _project(w, budget=100000)
+    cp.ask_approval(project, resolution_ref="R-1", actor=w["manager"])
+    cp.approve(project, actor=me)
+    change = cp.propose_change(project, amount_cents=600000, reason="Stone", actor=w["manager"])
+    assert cp.decide_change(change, decision="approve", actor=me, request=stale(me)) == "pending"
+
+    def orders():
+        return [i for i in cp.my_items(me) if "#changes" in i.url]
+
+    assert b"Accept settlement" not in client.get(url).content and not mine() and not orders()
     with mock.patch.object(setup_mode, "on", return_value=True):
-        assert b"Accept settlement" in client.get(url).content and mine()
+        assert b"Accept settlement" in client.get(url).content and mine() and orders()
         client.post(url, {"do": "approve_offer", "offer": offer.pk})
         assert ic.offer_status(offer) == "accepted" and offer.approvals.count() == 1
         assert b"Accept settlement" not in client.get(url).content and not mine()

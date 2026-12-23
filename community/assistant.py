@@ -196,7 +196,7 @@ def used_up_words(user) -> str:
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
 # Between the groups: one space, dot or dash, or a dash with spaces or a line break around it
 # ("(610) 555 - 0134"; 0.171.5 review).
-_PHONE_GAP = r"(?:[ \t]{0,3}[.\u2010-\u2015-](?:[ \t]{0,3}\r?\n)?[ \t]{0,3}|\s)?"
+_PHONE_GAP = r"(?:[ \t]{0,3}[\u2010-\u2015-](?:[ \t]{0,3}\r?\n)?[ \t]{0,3}|[\s.])?"
 PHONE = re.compile(
     rf"(?<!\w)(\+?1{_PHONE_GAP})?\(?\d{{3}}\)?{_PHONE_GAP}\d{{3}}{_PHONE_GAP}\d{{4}}(?!\w)"
 )

@@ -763,6 +763,7 @@ def unlink(row: CapitalProjectLink, *, actor, request=None) -> CapitalProjectLin
 def my_items(user) -> list:
     from django.urls import reverse
 
+    from core import approval_rules
     from core.my_items import Item
 
     if not can(user, "capital_project.approve"):
@@ -793,9 +794,12 @@ def my_items(user) -> list:
         .select_related("project")
         .prefetch_related("decisions")
     ):
-        if change_order_status(co) != "pending" or any(
+        if change_order_status(co) != "pending":
+            continue
+        # Theirs again when they may finish alone what they approved (0.171.5 review).
+        if any(
             d.by_id == user.pk for d in co.decisions.all()
-        ):
+        ) and not approval_rules.could_fall_back(CHANGE_RULE, user, started_at=co.created_at):
             continue
         sign = "+" if co.amount_cents > 0 else "-"
         out.append(

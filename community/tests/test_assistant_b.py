@@ -776,6 +776,7 @@ def test_numbers_from_abroad_and_grouped_account_numbers_never_leave():
     for text in (
         "what changed in the rules of 2025 and 2026?",
         "is +2 weeks of notice enough?",
+        "what is 350 - 400. 2027 budget?",
         "can twelve members reserve court times?",
         "may twelve share court lights?",
     ):

@@ -80,6 +80,7 @@ from core.contact_numbers import without
         ("account at Lakeview Bank, N.A. 1234 5678 90", "[removed]"),
         ("account at 1st Hillcrest Bank 1234-5678-90 was", "[removed] was"),
         ("the account (LCB) 1234 5678 9012", "the [removed]"),
+        ("account (1st Hillcrest Bank) 1234 5678 90", "[removed]"),
         ("Account numbers:\n1234 5678 90\n2345 6789 01", "[removed]\n[removed]"),
         (
             "Account numbers:\n1234 5678 90\n\n2345 6789 01\nThanks",
@@ -144,6 +145,8 @@ def test_a_grouped_number_is_taken_out_whole(text, left):
         "Reserve account savings 1200 1300 1250 1400",
         "Move money from the operating account to savings 5000 5200 5400 by quarter",
         "loan from the bank 5000 5200 5400",
+        "the loan (HOA) 2500 3000 4000",
+        "account (YTD) 1200 1300 1400",
         "Reserve account at year end 1200 1300 1250 1400",
         "Transfer to the bank 1200 1300 1250",
         "Reserve account - savings goal $125,000.00",

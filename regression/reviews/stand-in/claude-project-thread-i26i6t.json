@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-i26i6t",
- "reviewed_commit": "e7ef9f70e652669bc2fe75b5ea24c01fdebb8d80",
- "reviewed_at": "2026-12-23 12:30 UTC",
+ "reviewed_commit": "f34e90ef52d5368015d88419d626691f33ff91a0",
+ "reviewed_at": "2026-12-23 12:40 UTC",
  "reviewer": "release-security-review",
  "status": "done",
  "findings": [
@@ -173,16 +173,21 @@
    "title": "Ballot emails promise an identity check that voting does not ask for",
    "file": "governance/ballot_links.py",
    "line": 121,
-   "outcome": "open"
+   "outcome": "catch-up",
+   "note": "Older than this release; words only",
+   "issue": "#543"
   },
   {
    "id": "EXP-001",
    "severity": "low",
    "title": "An account number after \"PNC Bank, N.A.\", \"1st Bank\" or \"(PNC)\" still goes to the AI service",
    "file": "core/contact_numbers.py",
-   "line": 34,
+   "line": 38,
    "outcome": "fixed",
-   "note": "N.A. and similar endings, 1st/5th names and capitals alone in brackets; tests added"
+   "history": [
+    "fixed: N.A. and similar endings, 1st/5th names and capitals alone in brackets; tests added"
+   ],
+   "note": "N.A. and similar endings, names starting 1st or 5th anywhere, capitals alone in brackets; tests added"
   },
   {
    "id": "SIR-601",
@@ -210,6 +215,43 @@
    "line": 351,
    "outcome": "fixed",
    "note": "The manual names former owners and when the full box stays"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "A range or sentence end before a year is now taken for a phone number",
+   "file": "community/assistant.py",
+   "line": 199,
+   "outcome": "fixed",
+   "note": "Spaces only around a dash, never a dot; tests added"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "Any two to five capitals in a bracket after account, loan or policy now make the figures after it an account number",
+   "file": "core/contact_numbers.py",
+   "line": 44,
+   "outcome": "fixed",
+   "note": "HOA, YTD, MTD, GL, USD and FY are no bank's name; tests added"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "low",
+   "title": "A change order that one acting alone can finish is still missing from My items",
+   "file": "operations/capital_projects.py",
+   "line": 796,
+   "outcome": "fixed",
+   "note": "My items keeps the change order for one who may finish it alone; test added"
+  },
+  {
+   "id": "SIR-705",
+   "severity": "info",
+   "title": "A late first try leaves out of its audience a new member who gets it in their digest",
+   "file": "comms/board_notice.py",
+   "line": 146,
+   "outcome": "catch-up",
+   "note": "Only when the first try is late and the member who joined since reads a digest",
+   "issue": "#543"
   }
  ]
 }
