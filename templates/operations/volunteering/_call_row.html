@@ -1,0 +1,5 @@
+{# One open request for help (v = volunteer_calls.call_view). #}
+<li class="{% if v.i_come %}is-mine{% endif %}"><div class="grow"><div class="title"><a href="{% url 'volunteer_call' v.call.pk %}">{{ v.call.what }}</a></div>
+  <div class="small muted">{{ v.call.needed_on|date:"D M j" }}{% if v.call.needed_time %}, {{ v.call.needed_time|date:"g:i A" }}{% endif %}{% if v.call.place %} · {{ v.call.place }}{% endif %} · {{ v.coming }} of {{ v.call.helpers_needed }} coming</div></div>
+  {% if v.i_come %}<span class="status tone-success">You're coming</span>{% elif v.left %}<span class="status tone-warning">{{ v.left }} more needed</span>{% else %}<span class="status tone-success">Enough helpers</span>{% endif %}
+  <a class="btn {% if not v.can_say_yes or v.mine %}secondary {% endif %}small" href="{% url 'volunteer_call' v.call.pk %}">{% if v.can_say_yes and not v.mine %}Answer{% else %}Open{% endif %}</a></li>

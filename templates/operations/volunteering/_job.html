@@ -1,0 +1,2 @@
+{% if activity.job_points %}<section class="card prose"><h2>What the job is</h2><ul>{% for p in activity.job_points %}<li>{{ p }}</li>{% endfor %}</ul>
+  <p class="small muted">Written by {% if activity.committee %}the {{ activity.committee.name }}{% else %}the board{% endif %}.</p></section>{% endif %}

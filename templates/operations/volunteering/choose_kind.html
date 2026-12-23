@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% load portal volunteering_tags %}
+{% block title %}New volunteer activity · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'volunteer_board' %}">Volunteering</a></div>
+  <div class="page-head"><div><h1>New volunteer activity</h1><p class="subtitle">Choose how neighbors share the work. This can't change later.</p></div></div>
+  {% volunteer_notice %}
+  <section class="card"><h2>What type of activity is it?</h2>
+    <ul class="list">
+      <li><div class="grow"><div class="title">Take turns</div><div class="small muted">One person at a time, through a season. For example: mowing, one neighbor a week.</div></div><a class="btn small" href="?kind=turns" aria-label="Choose Take turns">Choose</a></li>
+      <li><div class="grow"><div class="title">Shifts on a set date</div><div class="small muted">Several people at set times. For example: a clean-up day with a morning and an afternoon shift.</div></div><a class="btn small" href="?kind=shifts" aria-label="Choose Shifts on a set date">Choose</a></li>
+      <li><div class="grow"><div class="title">Help when needed</div><div class="small muted">A list of neighbors you ask when something comes up. For example: clearing storm drains after heavy rain.</div></div><a class="btn small" href="?kind=on_call" aria-label="Choose Help when needed">Choose</a></li>
+    </ul>
+    <p class="small muted">Planning a party? Use the calendar event's own volunteer list for things to bring or do.</p></section>
+{% endblock %}

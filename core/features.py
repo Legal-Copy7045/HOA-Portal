@@ -862,10 +862,10 @@ FEATURES.append(
     _f(
         "volunteering",
         "Volunteering",
-        "Neighbors share a job by taking turns (lawn care first): a committee writes what the "
-        "job is, volunteers pick a turn, back out or swap, and mark it done with a photo; "
-        "reminders, a backup list, and the committee covers any gap. Volunteers accept the "
-        "volunteer terms first.",
+        "Neighbors share a job by taking turns (lawn care first), sign up for shifts on a set "
+        "date, or join a list to be asked when help is needed. A committee writes what the job "
+        "is and covers any gap; reminders, a backup list, and a record of the work with photos. "
+        "Volunteers accept the volunteer terms first.",
         {
             "volunteer",
             "volunteer_terms",
@@ -889,6 +889,21 @@ FEATURES.append(
             "volunteer_edit",
             "volunteer_state",
             "volunteer_assign",
+            # Shifts on a set date and help when needed (D-VOLUNTEER-KINDS)
+            "volunteer_shift_join",
+            "volunteer_shift_leave",
+            "volunteer_shift_ics",
+            "volunteer_shift_new",
+            "volunteer_shift_edit",
+            "volunteer_shift_cancel",
+            "volunteer_shift_person",
+            "volunteer_shift_record",
+            "volunteer_call",
+            "volunteer_call_answer",
+            "volunteer_call_done",
+            "volunteer_call_cancel",
+            "volunteer_ask",
+            "volunteer_work_photo",
         },
         default=False,
     )

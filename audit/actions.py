@@ -2600,6 +2600,69 @@ _SPECS = [
     ),
     _spec("volunteer.backup_joined", "Joined a volunteer backup list", "activity_id"),
     _spec("volunteer.backup_left", "Left a volunteer backup list", "activity_id"),
+    # Shifts on a set date and help when needed (D-VOLUNTEER-KINDS).
+    _spec(
+        "volunteer.shift_added",
+        "Volunteer shift added",
+        "activity_id",
+        "shift_id",
+        "people_needed",
+    ),
+    _spec(
+        "volunteer.shift_changed", "Volunteer shift changed", "activity_id", "shift_id", "fields"
+    ),
+    _spec(
+        "volunteer.shift_canceled", "Volunteer shift canceled", "activity_id", "shift_id", "people"
+    ),
+    _spec("volunteer.shift_joined", "Signed up for a volunteer shift", "activity_id", "shift_id"),
+    _spec("volunteer.shift_left", "Left a volunteer shift", "activity_id", "shift_id"),
+    _spec(
+        "volunteer.shift_asked_off",
+        "Said they can't make a volunteer shift",
+        "activity_id",
+        "shift_id",
+    ),
+    _spec(
+        "volunteer.shift_person_added",
+        "Committee put someone on a volunteer shift",
+        "activity_id",
+        "shift_id",
+    ),
+    _spec(
+        "volunteer.shift_person_removed",
+        "Committee took someone off a volunteer shift",
+        "activity_id",
+        "shift_id",
+    ),
+    _spec(
+        "volunteer.call_opened",
+        "Volunteers asked for help",
+        "activity_id",
+        "call_id",
+        "helpers_needed",
+        "asked",
+        "after_rain",
+    ),
+    _spec(
+        "volunteer.call_answered",
+        "Volunteer answered a request for help",
+        "activity_id",
+        "call_id",
+        "coming",
+    ),
+    _spec(
+        "volunteer.call_canceled", "Request for help canceled", "activity_id", "call_id", "people"
+    ),
+    _spec(
+        "volunteer.work_recorded",
+        "Volunteer work recorded",
+        "activity_id",
+        "record_id",
+        "shift_id",
+        "call_id",
+        "helpers",
+        "photos",
+    ),
     _spec("access_review.viewed", "Access review page viewed", "logins", "flagged"),
     # Sign-in methods list (owner 2026-12-07): method types and counts per
     # login, downloaded as CSV by the board; how many rows only.

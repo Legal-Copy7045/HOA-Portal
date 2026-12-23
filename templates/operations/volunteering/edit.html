@@ -3,8 +3,8 @@
 {% block title %}{% if activity %}Change {{ activity.title }}{% else %}New volunteer activity{% endif %} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'volunteer_board' %}">Volunteering</a>{% if activity %} / <a href="{% url 'volunteer_manage' activity.pk %}">{{ activity.title }}</a>{% endif %}</div>
-  <div class="page-head"><div><h1>{% if activity %}Change {{ activity.title }}{% else %}New volunteer activity{% endif %}</h1><p class="subtitle">You write the title, subtitle and what the job is: volunteers read them before they sign up. It stays a draft until you open it.</p></div></div>
+  <div class="page-head"><div><h1>{% if activity %}Change {{ activity.title }}{% else %}New volunteer activity{% endif %}</h1><p class="subtitle">{% if kind_name %}{{ kind_name }}. {% endif %}You write the title, subtitle and what the job is: volunteers read them before they sign up. It stays a draft until you open it.</p></div></div>
   {% volunteer_notice %}
-  <section class="card"><form method="post" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" with form=form %}{{ form }}
+  <section class="card"><form method="post" class="form-grid">{% csrf_token %}{% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}{% include "partials/form_errors.html" with form=form %}{{ form }}
     <div class="form-actions"><button type="submit">Save</button>{% if activity %}<a class="btn secondary" href="{% url 'volunteer_manage' activity.pk %}">Cancel</a>{% else %}<a class="btn secondary" href="{% url 'volunteer_board' %}">Cancel</a>{% endif %}</div></form></section>
 {% endblock %}

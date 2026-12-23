@@ -22,6 +22,8 @@
 
   {% if e.description %}<section class="card"><div class="prose">{{ e.description|linebreaks }}</div></section>{% endif %}
 
+  {% for a in volunteer_shifts %}<div class="alert info" role="note" data-testid="event-shifts">{% icon "helping-hand" %}<p><strong>Volunteers wanted:</strong> {{ a.title }}. <a href="{% url 'volunteer_activity' a.pk %}">Pick a shift</a></p></div>{% endfor %}
+
   {% if e.rsvp_enabled %}
   <section class="card" id="rsvp">
     <div class="card-head"><h2{% clarity_unmask %}>RSVP</h2>

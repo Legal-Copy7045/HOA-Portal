@@ -5,6 +5,7 @@ from operations import inspection_views as iv
 from operations import onboarding_views as ov
 from operations import register_views, views
 from operations import request_views as rv
+from operations import volunteer_kinds_views as kv
 from operations import volunteering_views as vv
 
 urlpatterns = [
@@ -224,4 +225,51 @@ urlpatterns += [
     path("board/volunteering/<int:pk>/edit/", vv.volunteer_edit, name="volunteer_edit"),
     path("board/volunteering/<int:pk>/state/", vv.volunteer_state, name="volunteer_state"),
     path("board/volunteering/turns/<int:pk>/assign/", vv.volunteer_assign, name="volunteer_assign"),
+    # Shifts on a set date and help when needed (D-VOLUNTEER-KINDS, owner 2026-12-22).
+    path("volunteer/shifts/<int:pk>/join/", kv.volunteer_shift_join, name="volunteer_shift_join"),
+    path(
+        "volunteer/shifts/<int:pk>/leave/", kv.volunteer_shift_leave, name="volunteer_shift_leave"
+    ),
+    path(
+        "volunteer/shifts/<int:pk>/calendar.ics", kv.volunteer_shift_ics, name="volunteer_shift_ics"
+    ),
+    path("volunteer/calls/<int:pk>/", kv.volunteer_call, name="volunteer_call"),
+    path(
+        "volunteer/calls/<int:pk>/answer/", kv.volunteer_call_answer, name="volunteer_call_answer"
+    ),
+    path("volunteer/calls/<int:pk>/done/", kv.volunteer_call_done, name="volunteer_call_done"),
+    path(
+        "volunteer/work/<int:pk>/photos/<int:file_id>/",
+        kv.volunteer_work_photo,
+        name="volunteer_work_photo",
+    ),
+    path(
+        "board/volunteering/<int:pk>/shifts/new/",
+        kv.volunteer_shift_new,
+        name="volunteer_shift_new",
+    ),
+    path(
+        "board/volunteering/shifts/<int:pk>/", kv.volunteer_shift_edit, name="volunteer_shift_edit"
+    ),
+    path(
+        "board/volunteering/shifts/<int:pk>/cancel/",
+        kv.volunteer_shift_cancel,
+        name="volunteer_shift_cancel",
+    ),
+    path(
+        "board/volunteering/shifts/<int:pk>/person/",
+        kv.volunteer_shift_person,
+        name="volunteer_shift_person",
+    ),
+    path(
+        "board/volunteering/shifts/<int:pk>/record/",
+        kv.volunteer_shift_record,
+        name="volunteer_shift_record",
+    ),
+    path("board/volunteering/<int:pk>/ask/", kv.volunteer_ask, name="volunteer_ask"),
+    path(
+        "board/volunteering/calls/<int:pk>/cancel/",
+        kv.volunteer_call_cancel,
+        name="volunteer_call_cancel",
+    ),
 ]
