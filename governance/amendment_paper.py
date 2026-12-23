@@ -47,6 +47,7 @@ import secrets
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
@@ -362,25 +363,33 @@ def from_inbox(email) -> AmendmentPaperScan | None:
 
     found = _references_in(email.subject, "subject") + _references_in(email.text, "text")
     files = inbox.released_files(email)
-    if not found and files:
+    if files:
+        # Every file is read, also when a reference was found already: an email with
+        # two homes' ballots stays in the Inbox, never filed on the first one's home.
+        unread = len(files) > MAX_FILES
         for att in files[:MAX_FILES]:
             try:
                 if att.size > paper_qr.MAX_BYTES:
+                    unread = True
                     continue
                 with att.file.open("rb") as handle:
                     data = handle.read(paper_qr.MAX_BYTES + 1)
-                for text in paper_qr.qr_texts(data, att.content_type):
+                texts, whole = paper_qr.read_texts(data, att.content_type)
+                unread = unread or not whole
+                for text in texts:
                     found += _references_in(text, "qr")
             except Exception as exc:  # one unreadable file: try the next
+                unread = True
                 logger.info(
                     "amendment.paper_file_unreadable", extra={"exc_type": type(exc).__name__}
                 )
                 continue
-            if found:
-                break
     if not found:
         return None
-    refs = {ref.pk: (ref, where) for ref, where in found if ref is not None}
+    refs: dict = {}
+    for ref, where in found:
+        if ref is not None:
+            refs.setdefault(ref.pk, (ref, where))
     if len(refs) != 1:
         record_event(
             "amendment.paper_unmatched",
@@ -393,6 +402,14 @@ def from_inbox(email) -> AmendmentPaperScan | None:
         )
         return None
     ref, where = next(iter(refs.values()))
+    if len(files) > 1 and unread:
+        # A file nobody read may be another home's ballot: a person looks.
+        record_event(
+            "amendment.paper_unmatched",
+            actor=None,
+            metadata={"email_id": email.pk, "reason": "unread_file", "references": 1},
+        )
+        return None
     if not files:
         record_event(
             "amendment.paper_unmatched",
@@ -804,7 +821,11 @@ def _lock_unchecked(scan: AmendmentPaperScan) -> None:
             raise PaperBallotError("This paper ballot has already been checked.")
         earlier = (
             AmendmentPaperScan.objects.filter(ballot_id=scan.ballot_id, lot_id=scan.lot_id)
-            .filter(received_at__lt=scan.received_at)
+            # The order ``scans()`` shows: two mailed the same day go by their number.
+            .filter(
+                Q(received_at__lt=scan.received_at)
+                | Q(received_at=scan.received_at, pk__lt=scan.pk)
+            )
             .exclude(pk__in=AmendmentPaperCheck.objects.values("scan_id"))
             .exists()
         )

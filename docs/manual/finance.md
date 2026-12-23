@@ -95,7 +95,7 @@ Invoices of a vendor that is not approved or inactive (vendor onboarding) cannot
 
 **Where:** Finance overview → **Checks** (feature Checks, on). Print checks for approved invoices and reimbursements on the association's pre-printed check stock, keep the check register, void (board) and mark cleared. Check numbers are unique across all association checks. **Check printing** (Disbursements → Check printing): print the alignment page at 100%, adjust each field in hundredths of an inch, print one real check on a voided blank first. The portal never stores the bank's account or routing numbers.
 
-**Two signatures** (0.55.0): when the board sets the rule `checks.two_signatures_cents` (Community settings → Books and close, with its citation), each check at or above it prints "TWO SIGNATURES REQUIRED" and the list says "Two signatures required". Recording such checks as issued asks **Signed by** and **Second signer**: two different people from **Bank signers**. Below the amount, naming who signed is optional. Nobody signs a check that pays them. The register shows who signed each check.
+**Two signatures** (0.55.0): when the board sets the rule `checks.two_signatures_cents` (Community settings → Books and close, with its citation), each check at or above it prints "TWO SIGNATURES REQUIRED" and the list says "Two signatures required". A check is recorded only for the amount it was printed for: if the invoice or claim changed since, print it again. Recording such checks as issued asks **Signed by** and **Second signer**: two different people from **Bank signers**. Below the amount, naming who signed is optional. Nobody signs a check that pays them. The register shows who signed each check.
 
 ## Bank signers and duties (0.55.0)
 

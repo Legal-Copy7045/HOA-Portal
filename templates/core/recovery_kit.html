@@ -2,7 +2,7 @@
 {% load portal %}
 {% block title %}Recovery kit · System administration · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% url 'server_tasks' %}">System administration</a> / Recovery kit</div>
+  <div class="crumbs"><a href="{% sysadmin_url %}">System administration</a> / Recovery kit</div>
   <div class="page-head"><div><h1>Recovery kit</h1>
     <p class="subtitle">What a new server needs to open the backups if this one is lost: the backup encryption key, its signing key, the key-encryption key and the off-site bucket's name, endpoint and read-only key (never the key the server writes backups with), with the recovery steps. The server puts it together and encrypts it with your passphrase; the portal only ever holds the encrypted file, once.</p></div>
     <div class="actions"><a class="btn secondary" href="{% url 'emergency_sheet' %}">{% icon "file" %} Emergency sheet</a></div></div>

@@ -1,0 +1,59 @@
+# CodeRabbit whole-repo sweep fixes, part 5 (2026-12-22): sign-in security, no-login pages, meetings,
+# vendor checks and onboarding. `since` is set by the release that ships it.
+- feature: "Recovery, suspension and new sign-in methods: checks repeat under a lock and an unheard recovery never finishes (CodeRabbit sweep)"
+  since: "0.168"
+  match: ["^unit:accounts/tests/test_new_methods\\.py::(test_adding_and_removing_a_method_take_turns_on_the_login)"]
+- feature: "A login recovery finishes only after its notice went to a working address (CodeRabbit sweep)"
+  since: "0.168"
+  match: ["^unit:accounts/tests/test_recovery\\.py::(test_a_recovery_nobody_was_told_about_is_never_finished|test_one_working_address_is_enough_and_a_canceled_recovery_sends_nothing)"]
+- feature: "A break-glass lock outlives a suspension (CodeRabbit sweep)"
+  since: "0.168"
+  match: ["^unit:accounts/tests/test_suspension\\.py::(test_a_break_glass_lock_during_a_suspension_outlives_it|test_the_approver_count_is_made_again_under_one_lock)"]
+- feature: "The activity log's Who list leaves out people behind withheld events (CodeRabbit sweep)"
+  since: "0.168"
+  match: ["^unit:audit/tests/test_activity_log\\.py::(test_the_who_list_names_nobody_behind_a_withheld_event)"]
+- feature: "Nobody marks a letter about their own matter as mailed (CodeRabbit sweep)"
+  since: "0.168"
+  match: ["^unit:comms/tests/test_document_send\\.py::(test_nobody_marks_a_letter_about_their_own_matter_mailed)"]
+- feature: "Replacing the server's key for stored keys is safe against unreadable, new and kept items (CodeRabbit sweep)"
+  since: "0.168"
+  match: ["^unit:core/tests/test_kek_rotation\\.py::(test_a_message_held_during_the_rotation_fails_the_check|test_a_replaced_unreadable_key_never_stops_the_rotation|test_no_key_is_saved_while_the_server_replaces_its_own|test_a_failed_rotation_lets_keys_be_saved_again|test_kept_messages_stop_the_rotation)"]
+- feature: "A health alert whose email failed is sent again (CodeRabbit sweep)"
+  since: "0.168"
+  match: ["^unit:core/tests/test_monitoring\\.py::(test_a_health_alert_whose_email_failed_is_sent_again)"]
+- feature: "The day of a sale: the seller's morning stays the seller's (CodeRabbit sweep)"
+  since: "0.168"
+  match: ["^unit:core/tests/test_sale_day_era_0109\\.py::(test_the_morning_is_the_sellers_also_before_the_buyer_is_recorded|test_after_a_resale_the_former_owner_still_never_sees_their_sellers_morning|test_a_letter_about_the_morning_of_a_sale_names_the_seller)"]
+- feature: "An agenda item decided meanwhile is not changed, and the same votes make one decision (CodeRabbit sweep)"
+  since: "0.168"
+  match: ["^unit:governance/tests/test_agenda_own_matter_0118\\.py::(test_an_item_adopted_meanwhile_is_not_withdrawn_taken_off_or_brought_forward|test_the_same_votes_sent_twice_make_one_decision)"]
+- feature: "Scanned amendment ballots: every file is read and matched in order (CodeRabbit sweep)"
+  since: "0.168"
+  match: ["^unit:governance/tests/test_amendment_paper\\.py::(test_an_email_with_a_file_nobody_could_read_stays_in_the_inbox|test_two_ballots_mailed_the_same_day_are_checked_in_their_order|test_an_email_with_two_homes_ballots_stays_in_the_inbox)"]
+- feature: "A recused member sees only the title in the draft minutes and never closes an action item of their own matter (CodeRabbit sweep)"
+  since: "0.168"
+  match: ["^unit:governance/tests/test_live_recusal_0118\\.py::(test_the_sole_board_members_own_action_item_stays_listed_and_is_recorded|test_the_meeting_pages_draft_minutes_show_a_recused_member_the_title_only|test_an_action_item_of_a_members_own_matter_is_another_members)"]
+- feature: "A budget motion goes out with the budget's current figures (CodeRabbit sweep)"
+  since: "0.168"
+  match: ["^unit:ledger/tests/test_budget_integration_048\\.py::(test_a_refused_send_keeps_neither_the_words_nor_the_figures|test_a_reworded_motion_keeps_its_words_and_its_figures|test_an_item_brought_forward_has_the_budgets_figures_in_its_motion|test_a_motion_never_goes_out_with_figures_the_budget_no_longer_has|test_a_motion_the_board_reworded_is_sent_as_written)"]
+- feature: "Vendor checks: the printed amount, reconciled statements and bank lines are checked (CodeRabbit sweep)"
+  since: "0.168"
+  match: ["^unit:operations/tests/test_payouts\\.py::(test_a_check_is_never_recorded_for_another_amount_than_it_was_printed|test_a_check_on_a_reconciled_statement_is_cleared_and_never_voided|test_only_a_live_bank_line_from_after_the_check_clears_it|test_one_bank_line_clears_one_check_of_either_kind)"]
+- feature: "Vendor onboarding: emails retried, W-9s replaced on approval, files removed for good (CodeRabbit sweep)"
+  since: "0.168"
+  match: ["^unit:operations/tests/test_vendor_onboarding\\.py::(test_an_invitation_whose_email_failed_is_sent_on_the_next_try|test_a_w9_waiting_for_approval_replaces_nothing|test_an_approved_w9_ends_the_one_before|test_a_disposed_document_the_store_kept_is_removed_the_next_day|test_a_key_change_stopped_halfway_is_read_and_put_back)"]
+- feature: "The demo vendor seeds under any approval rule (CodeRabbit sweep)"
+  since: "0.168"
+  match: ["^unit:operations/tests/test_vendor_onboarding_demo\\.py::(test_the_demo_seeds_when_one_approval_is_enough)"]
+- feature: "The vendor form's terms box counts only for the terms shown (CodeRabbit sweep)"
+  since: "0.168"
+  match: ["^unit:operations/tests/test_vendor_onboarding_public\\.py::(test_the_terms_box_counts_only_for_the_terms_the_page_showed)"]
+- feature: "Cloudflare set-up keeps other rulesets and working records, and a rollback it cannot read stops first (CodeRabbit sweep)"
+  since: "0.168"
+  match: ["^unit:core/tests/test_cloudflare_cutover\\.py::(test_a_removal_whose_answer_is_lost_puts_the_records_back|test_records_removed_first_come_back_when_the_connection_drops|test_one_old_record_that_cannot_come_back_does_not_stop_the_others|test_a_portal_host_is_in_place_only_when_its_own_rule_answers_every_path|test_a_failed_record_write_never_removes_the_working_records|test_records_removed_first_come_back_when_the_new_one_is_refused|test_a_rollback_keeps_the_tunnels_hosts_until_dns_is_back|test_another_managed_ruleset_in_the_phase_is_kept)"]
+- feature: "The question about a motion in the board's own words is asked once, also for several items, a new meeting and a live meeting; recovery alerts are tried for hours; a step whose own actor was suspended meanwhile does nothing (0.168 review)"
+  since: "0.168"
+  match: ["^unit:ledger/tests/test_budget_integration_048\\.py::test_(the_question_about_reworded|a_motion_from_before_the_figures)", "^unit:accounts/tests/test_recovery\\.py::test_a_recovery_alert_is_tried", "^unit:accounts/tests/test_suspension\\.py::test_a_step_that_waited"]
+- feature: "Shared executive notes withheld in the live minutes, no withdrawal during an open live vote, a home resold the same day, a Cloudflare rollback that keeps the name answering and a plan that lists what it removes (0.168 review)"
+  since: "0.168"
+  match: ["^unit:governance/tests/test_live_recusal_0118\\.py::test_the_live_minutes_keep_the_shared_executive_notes_from_a_recused_member", "^unit:governance/tests/test_agenda_own_matter_0118\\.py::test_an_item_is_not_withdrawn_while_its_live_vote_is_open", "^unit:core/tests/test_sale_day_era_0109\\.py::test_a_home_resold_the_same_day_never_shows_the_first_sellers_morning", "^unit:core/tests/test_cloudflare_cutover\\.py::test_a_rollback_whose_record_write_fails_keeps_the_name_answering", "^unit:core/tests/test_cloudflare_cutover\\.py::test_the_plan_lists_the_portal_hosts_rules_it_removes", "^unit:governance/tests/test_live_recusal_0118\\.py::test_a_whole_executive_sessions_action_items", "^unit:core/tests/test_cloudflare_cutover\\.py::test_a_rule_with_only_a_path", "^unit:ledger/tests/test_budget_integration_048\\.py::test_a_page_opened_before_a_list_send"]

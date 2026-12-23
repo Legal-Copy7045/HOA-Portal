@@ -1335,10 +1335,9 @@ def mark_cleared(
         _lock(_CHECK_LOCK, 0)
         if check_status(check) != "issued":
             raise DisbursementError("Only an issued check can be marked cleared.")
-        if (
-            bank_transaction is not None
-            and DisbursementCheckEvent.objects.filter(bank_transaction=bank_transaction).exists()
-        ):
+        from ledger import check_numbers
+
+        if bank_transaction is not None and check_numbers.bank_line_used(bank_transaction):
             raise DisbursementError("That bank line already cleared another check.")
         event = DisbursementCheckEvent.objects.create(
             check_record=check,

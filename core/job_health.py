@@ -78,6 +78,7 @@ WORDS = {
     "volunteer_reminders": "Volunteer turn reminders and gap alerts",
     "inspection_reminders": "Inspection reminders",
     "rain_watch": "Rain watch (after-storm inspections)",
+    "vendor_disposals": "Removing disposed vendor documents from the file store",
     "contact_retention": "Clearing contact details of people who left",
     "login_background_renditions": "Making smaller copies of the sign-in background",
     "prune_site_use": "Deleting old site use counts and search words",
@@ -86,7 +87,8 @@ WORDS = {
     "close_due_votes": "Closing votes at their deadline",
     "vote_deadline_reminders": "Voting deadline reminders",
     "after_commit_sends": (
-        "Retrying voting notices, statement letters and board notices a send missed"
+        "Retrying voting notices, statement letters, board notices and account recovery "
+        "alerts a send missed"
     ),
     "usps_tracking": "Reading USPS mail scans",
     "rewrap_credentials": "Giving the web server its copies of the saved keys it needs",

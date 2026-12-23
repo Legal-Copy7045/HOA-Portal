@@ -781,13 +781,11 @@ governance/agenda.py :: _person.read :: 1
 governance/agenda.py :: _subject :: 1
 governance/agenda.py :: _topic_follows :: 2
 governance/agenda.py :: accept_topic :: 1
-governance/agenda.py :: agree_reply :: 2
 governance/agenda.py :: close_due :: 1
 governance/agenda.py :: decline_topic :: 1
 governance/agenda.py :: request_topic :: 3
 governance/agenda.py :: serving_people :: 1
 governance/agenda.py :: topic_request_for_item :: 1
-governance/agenda.py :: withdraw_item :: 3
 governance/agenda.py :: withdraw_topic :: 1
 governance/agenda_sources.py :: _case :: 1
 governance/agenda_sources.py :: _referrals :: 1
