@@ -47,8 +47,11 @@ def capital_contribution_detail(request, pk):
             "entries": entries,
             "can_decide": status == "awaiting"
             and policy.can(request.user, "capital_contribution.decide")
+            and approval_rules.decide_offered(
+                cc.RULE, request.user, c.recorded_by_id, started_at=c.created_at
+            )
             and not own["own_matter"],
-            "recorded_by_you": c.recorded_by_id == request.user.pk,
+            "recorded_by_you": status == "awaiting" and c.recorded_by_id == request.user.pk,
             "alone_possible": approval_rules.starter_could_finish(
                 cc.RULE, request.user, started_at=c.created_at
             ),

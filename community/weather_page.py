@@ -196,32 +196,66 @@ def _bar_height(in_hr: float, kind: str) -> float:
     return round(max(1.5, (level + share) * MIN_PLOT_H / 3), 1)
 
 
-LASTS = 5  # minutes a pause, a new type or a new strength holds before the words say so
+LASTS = 5  # minutes a pause or a new type holds before the words say so
 
 
-def _stretches(values: list) -> list[tuple]:
-    """(value, first minute, minutes) for each value that holds for LASTS minutes or more.
-    A flicker is smoothed away: each minute reads as most of the five around it, and a run
-    still too short belongs to the one before it."""
-    smooth = []
+def _smooth(values: list) -> list:
+    """Each minute reads as most of the five around it, so one odd minute is no change."""
+    out = []
     for i, own in enumerate(values):
         near = values[max(0, i - 2) : i + 3]
-        smooth.append(max(near, key=lambda v: (near.count(v), v == own)))
-    runs: list[list] = []
-    for i, value in enumerate(smooth):
-        if runs and runs[-1][0] == value:
-            runs[-1][2] += 1
+        out.append(max(near, key=lambda v: (near.count(v), v == own)))
+    return out
+
+
+def _runs(values: list) -> list[tuple]:
+    """(value, first, count) for each run of the same value."""
+    out: list[list] = []
+    for i, value in enumerate(values):
+        if out and out[-1][0] == value:
+            out[-1][2] += 1
         else:
-            runs.append([value, i, 1])
-    kept: list[list] = []
-    for value, first, count in runs:
-        if count >= LASTS and not (kept and kept[-1][0] == value):
-            kept.append([value, first if kept else 0, count])
-        elif kept:
-            kept[-1][2] += count
-    if not kept:  # nothing holds: what there is most of
-        return [(max(smooth, key=smooth.count), 0, len(smooth))]
-    return [tuple(k) for k in kept]
+            out.append([value, i, 1])
+    return [tuple(r) for r in out]
+
+
+def _types(kinds: list[str]) -> list[tuple[str, int]]:
+    """(type, first minute) for each type that holds for LASTS minutes or more. Types that
+    take turns faster than that are a wintry mix; a shorter flicker belongs to what is
+    before it (what falls first is always named)."""
+    out: list[str] = []
+    short: list[str] = []
+
+    def settle():
+        if len(set(short)) > 1 and len(short) >= LASTS:
+            out.extend(["mixed"] * len(short))
+        elif out:
+            out.extend([out[-1]] * len(short))
+        else:
+            out.extend([max(short, key=short.count)] * len(short))
+        short.clear()
+
+    for kind, _, count in _runs(_smooth(kinds)):
+        if count < LASTS:
+            short.extend([kind] * count)
+            continue
+        if short:
+            settle()
+        out.extend([kind] * count)
+    if short:
+        settle()
+    return [(kind, first) for kind, first, _ in _runs(out)]
+
+
+def _strength(levels: list[int]) -> tuple[str, str]:
+    """How hard it falls, and how that changes: ("light", ", turning heavy"),
+    ("heavy", ", easing to light"), or ("light to heavy", "") when it goes up and down."""
+    held = [n for n, _, _ in _runs(_smooth(levels))]
+    if held == sorted(held):
+        return LEVELS[held[0]], f", turning {LEVELS[held[-1]]}" if len(held) > 1 else ""
+    if held == sorted(held, reverse=True):
+        return LEVELS[held[0]], f", easing to {LEVELS[held[-1]]}"
+    return f"{LEVELS[min(held)]} to {LEVELS[max(held)]}", ""
 
 
 def _spells(rows: list[dict]) -> list[tuple[int, int]]:
@@ -238,65 +272,55 @@ def _spells(rows: list[dict]) -> list[tuple[int, int]]:
     return [(first, end) for first, end in out]
 
 
+def _spell(rows: list[dict], first: int, end: int) -> list[tuple]:
+    """(type, strength, how it changes, first minute) for each type of one rain, in order."""
+    wet = [i for i in range(first, end) if rows[i]["in_hr"] >= WET_IN_HR]
+    # A minute without a type says nothing when others do.
+    typed = [i for i in wet if rows[i]["kind"] in TYPES] or wet
+    types = _types([rows[i]["kind"] for i in typed])
+    starts = [first] + [typed[at] for _, at in types[1:]] + [end]
+    out = []
+    for n, (kind, _) in enumerate(types):
+        mine = [i for i in wet if starts[n] <= i < starts[n + 1]]
+        levels = [_level(rows[i]["in_hr"], rows[i]["kind"]) for i in mine]
+        out.append((kind, *_strength(levels), starts[n]))
+    return out
+
+
 def _minutes_words(rows: list[dict]) -> str:
-    """What the bars say, counted from now: "Light rain in about 27 minutes, turning
-    heavy." Only called when some minute is wet."""
+    """What the bars say, in the order it happens, counted from now: "Light rain in about
+    27 minutes, turning heavy." Only called when some minute is wet."""
 
     def minutes(n: int) -> str:
         return f"{n} minute{'' if n == 1 else 's'}"
 
-    def read(first: int, end: int):
-        """The spell's wet minutes, its types (a minute without one says nothing when
-        others do) and its strengths."""
-        wet = [i for i in range(first, end) if rows[i]["in_hr"] >= WET_IN_HR]
-        typed = [i for i in wet if rows[i]["kind"] in TYPES] or wet
-        types = [(k, typed[at]) for k, at, _ in _stretches([rows[i]["kind"] for i in typed])]
-        levels = [
-            (n, wet[at])
-            for n, at, _ in _stretches([_level(rows[i]["in_hr"], rows[i]["kind"]) for i in wet])
-        ]
-        return typed, types, levels
-
-    def named(kind: str) -> str:
-        return TYPES.get(kind, "rain or snow")
+    def told(spell: list[tuple]) -> str:
+        (kind, strength, change, at), *rest = spell
+        when = f"in about {minutes(at)}" if at else "now"
+        words = f"{strength} {TYPES.get(kind, 'rain or snow')} {when}{change}"
+        for n, (kind, strong, change, at) in enumerate(rest):
+            same = strong == strength and not spell[n][2]
+            what = TYPES.get(kind, "rain or snow") if same else f"{strong} {TYPES.get(kind)}"
+            words += f", then {what}" if n else f", changing to {what} in about {minutes(at)}"
+            words += change
+            strength = strong
+        return words
 
     spells = _spells(rows)
-    start, stop = spells[0]
-    typed, types, levels = read(start, stop)
-    kind, level = types[0][0], levels[0][0]
-    what = f"{LEVELS[level].capitalize()} {named(kind)}"
-    # Types that take turns too fast to hold are named together.
-    seen = [rows[i]["kind"] for i in typed]
-    also = [k for k in TYPES if seen.count(k) >= LASTS and k not in {t for t, _ in types}]
-    if also:
-        what += f" mixed with {' and '.join(named(k) for k in also)}"
-    words = f"{what} now" if start == 0 else f"{what} in about {minutes(start)}"
-    if len(types) > 1:
-        words += f", changing to {named(types[1][0])} in about {minutes(types[1][1])}"
-        words += "".join(f", then {named(k)}" for k, _ in types[2:])
-    heaviest = max(n for n, _ in levels)
-    if heaviest > level:
-        words += f", turning {LEVELS[heaviest]}"
-    elif levels[-1][0] < level:
-        at = next(i for n, i in levels if n < level)
-        words += f", easing to {LEVELS[levels[-1][0]]}"
-        # Two steps down: the time is only said for a single step.
-        words += f" in about {minutes(at)}" if len(levels) == 2 else ""
-    if stop < len(rows):
-        words += f", stopping in about {minutes(stop)}"
-        for first, end in spells[1:]:
-            _, types, levels = read(first, end)
-            later = max(n for n, _ in levels)
-            if later > heaviest or types[0][0] != kind:
-                what = f"{LEVELS[later]} {named(types[0][0])}"
-                words += f", then {what} in about {minutes(first)}"
-                break
-        else:
-            if len(spells) > 1:
+    read = [_spell(rows, *s) for s in spells]
+    words = told(read[0])
+    if spells[0][1] < len(rows):
+        words += f", stopping in about {minutes(spells[0][1])}"
+        before = read[0]
+        for spell in read[1:]:
+            if [s[:3] for s in spell] != [s[:3] for s in before]:
+                words += f", then {told(spell)}"
+            elif not words.endswith("then more later"):
                 words += ", then more later"
-    elif start == 0:
+            before = spell
+    elif spells[0][0] == 0:
         words += f", for at least the next {minutes(len(rows))}"
-    return words + "."
+    return f"{words[0].upper()}{words[1:]}."
 
 
 def _named_kind(kind, otherwise: str) -> str:

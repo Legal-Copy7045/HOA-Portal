@@ -635,8 +635,7 @@ def _hour(*spells, kind="rain"):
         (_hour((60, 0.2), kind="snow"), "Heavy snow now, for at least the next 60 minutes."),
         (
             _hour((10, 0.5), (50, 0.05)),
-            "Heavy rain now, easing to light in about 10 minutes, "
-            "for at least the next 60 minutes.",
+            "Heavy rain now, easing to light, for at least the next 60 minutes.",
         ),
         # One wet minute more or less is no change of strength.
         (
@@ -661,7 +660,35 @@ def _hour(*spells, kind="rain"):
         ),
         (
             (_hour((1, 0.05)) + _hour((1, 0.05), kind="sleet")) * 30,
-            "Light rain mixed with sleet now, for at least the next 60 minutes.",
+            "Light wintry mix now, for at least the next 60 minutes.",
+        ),
+        # Up and down again is a range, said of the type it belongs to.
+        (
+            _hour((20, 0.5), (20, 0.05), (20, 0.5)),
+            "Light to heavy rain now, for at least the next 60 minutes.",
+        ),
+        (
+            _hour((20, 0.5)) + _hour((40, 0.02), kind="snow"),
+            "Heavy rain now, changing to light snow in about 20 minutes, "
+            "for at least the next 60 minutes.",
+        ),
+        # What follows a pause is told in its own order.
+        (
+            _hour((5, 0.05), (10, 0.0), (10, 0.05)) + _hour((35, 0.2), kind="snow"),
+            "Light rain now, stopping in about 5 minutes, then light rain in about 15 minutes, "
+            "changing to heavy snow in about 25 minutes.",
+        ),
+        # A short heavy start is said: it is what falls now.
+        (
+            _hour((4, 0.5), (56, 0.05)),
+            "Heavy rain now, easing to light, for at least the next 60 minutes.",
+        ),
+        # Types that take turns later are named where they start.
+        (
+            _hour((40, 0.05))
+            + (_hour((2, 0.03), kind="snow") + _hour((2, 0.05), kind="sleet")) * 5,
+            "Light rain now, changing to wintry mix in about 40 minutes, "
+            "for at least the next 60 minutes.",
         ),
         # A minute without a type says nothing while others do.
         (
@@ -683,6 +710,11 @@ def _hour(*spells, kind="rain"):
         "mostly",
         "end",
         "turns",
+        "range",
+        "own",
+        "after",
+        "start",
+        "mix",
         "untyped",
     ],
 )

@@ -709,6 +709,9 @@ def invoice_detail(request, pk):
             "action_url_name": "invoice_action",
             # 0.91.0 (D204): put it on the board agenda, where the board decides it.
             "put_agenda": record_sources.put_offer(user, "invoice", inv),
+            # The one who entered it voids it instead, unless the rule lets one person decide.
+            "can_reject": inv.entered_by_id != user.pk
+            or approval_rules.starter_may_approve(services.INVOICE_RULE, inv.amount_cents),
             "can_approve": (
                 inv.state == "pending_approval"
                 and policy.can(user, "invoice.approve")

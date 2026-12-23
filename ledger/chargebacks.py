@@ -60,13 +60,15 @@ def _refuse_own(actor, obj, action, request):
 
 
 def _home(cb) -> list:
-    """The home and the ownership account a charge-back is on: what makes it
+    """The home and the ownership account a charge-back posts to: what makes it
     somebody's own matter, leaving out who proposed it."""
     from community.models import Account
     from ledger import accounts
 
     with system_access("own matter: charge-back account"):
-        account = Account.objects.filter(pk=accounts.account_on(cb.lot_id, cb.charge_on)).first()
+        account = Account.objects.filter(
+            pk=cb.account_id or accounts.account_on(cb.lot_id, cb.charge_on)
+        ).first()
     return [cb.lot, account] if account else [cb.lot]
 
 
@@ -245,16 +247,14 @@ def approve(cb: ChargeBack, *, note: str = "", actor, request=None) -> ChargeBac
     alone = ""
     if cb.proposed_by_id == getattr(actor, "pk", None):
         # As when it was entered: its approval rule may let one person finish it.
-        alone = approval_rules.alone(RULE, actor, request, started_at=cb.proposed_at)
-        if not alone:
-            raise ChargeBackError(
-                approval_rules.refusal(
-                    RULE,
-                    "A different board member must approve a charge-back you proposed.",
-                    request=request,
-                    started_at=cb.proposed_at,
-                )
-            )
+        alone = approval_rules.finish_alone(
+            RULE,
+            actor,
+            request,
+            words="A different board member must approve a charge-back you proposed.",
+            error=ChargeBackError,
+            started_at=cb.proposed_at,
+        )
     # Whoever proposed it was checked above; their own home never.
     for matter in _home(cb) if alone else [cb]:
         _refuse_own(actor, matter, "chargeback_approve", request)

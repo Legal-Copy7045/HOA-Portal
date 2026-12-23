@@ -23,17 +23,19 @@ from core import approval_rules, setup_mode
 from core.models import SetupModeEvent
 from core.scoping import system_access
 from core.tests.test_fresh_resume import _pass_check, _resubmit, _resume_url, _sign_in
+from ledger.tests.test_capital_contribution import w as contribution_world  # noqa: F401
 from ledger.tests.test_charge_reversals import w as reversal_world  # noqa: F401
 from ledger.tests.test_chargebacks import w as chargeback_world  # noqa: F401
 from ledger.tests.test_finance_gaps import w as plan_world  # noqa: F401
 from ledger.tests.test_finextras import w as loan_world  # noqa: F401
 from ledger.tests.test_journal_entries import w as journal_world  # noqa: F401
+from operations.tests.test_finance_options import w as project_world  # noqa: F401
 from operations.tests.test_invoices import w as invoice_world  # noqa: F401
 from payments.tests.test_stripe import fake, w  # noqa: F401
 from payments.tests.test_stripe_differences import d as difference_world  # noqa: F401
 
 ROOT = Path(__file__).resolve().parents[2]
-USER = r"(?:request\.)?(?:user|viewer)(?:\.pk)?\b"
+USER = r"(?:request\.)?(?:user|viewer|me)(?:\.pk)?\b"
 STARTER = re.compile(
     rf"\b\w*by(?:_id)?\s*(?:!=|==)\s*{USER}|\b(?:actor|by)_id\s*(?:!=|==)\s*{USER}"
 )
@@ -54,7 +56,7 @@ REVIEWED: dict[str, tuple[int, str]] = {
     "governance/letter_views.py": (1, "or the sender when they could finish it alone"),
     "ledger/books/views.py": (3, "words for the one who asked; the templates offer the button"),
     "ledger/books/views_journal.py": (2, "the one who entered it withdraws, others refuse"),
-    "ledger/capital_contribution_views.py": (1, "words beside a button that shows for both"),
+    "ledger/capital_contribution_views.py": (1, "words beside the buttons"),
     "ledger/chargeback_views.py": (1, "the proposer withdraws"),
     "ledger/disbursement_views.py": (2, "or the proposer when they could finish it alone; words"),
     "ledger/finance_gaps_views.py": (1, "words for the one who prepared a plan"),
@@ -62,7 +64,10 @@ REVIEWED: dict[str, tuple[int, str]] = {
     "ledger/views.py": (1, "the one who asked withdraws"),
     "ledger/views_finextras.py": (1, "the one who asked withdraws a loan"),
     "ledger/writeoff_views.py": (2, "beside proposer_alone, which offers the button"),
-    "operations/finance_views.py": (1, "the one who entered a contract, who may finish it alone"),
+    "operations/finance_views.py": (
+        2,
+        "who entered a contract may finish it alone; who entered an invoice gets no Reject",
+    ),
     "operations/onboarding_views.py": (1, "words beside the Approve button"),
     "operations/payout_views.py": (1, "the one who claimed withdraws"),
     "operations/request_views.py": (2, "an owner's own request"),
@@ -80,6 +85,7 @@ REVIEWED: dict[str, tuple[int, str]] = {
     "templates/governance/consent_detail.html": (1, "the one who opened a consent withdraws it"),
     "templates/ledger/books/accounts.html": (2, "or own_ok, which offers the button"),
     "templates/ledger/books/close.html": (2, "or own_ok, which offers the button"),
+    "templates/operations/capital_project_detail.html": (2, "the proposer gets no Decline"),
 }
 
 
@@ -387,9 +393,60 @@ def _signups(get):
     return a, reverse("mail_hold"), "Agree", lambda: MailHold.objects.get().signups_open
 
 
+def _project(get):
+    from operations import capital_projects
+    from operations.tests.test_finance_options import _project as project
+
+    world = get("project_world")
+    row = project(world, actor=world["board"])
+    capital_projects.ask_approval(row, resolution_ref="R-1 (test)", actor=world["board"])
+
+    def done():
+        row.refresh_from_db()
+        return row.state == "approved"
+
+    return world["board"], reverse("capital_project_detail", args=[row.pk]), "Approve", done
+
+
+def _change_order(get):
+    from operations import capital_projects
+    from operations.tests.test_finance_options import _project as project
+
+    world = get("project_world")
+    row = project(world)
+    capital_projects.ask_approval(row, resolution_ref="R-1 (test)", actor=world["manager"])
+    capital_projects.approve(row, actor=world["board"])
+    row.refresh_from_db()
+    change = capital_projects.propose_change(
+        row, amount_cents=20000, reason="More stone", actor=world["board"]
+    )
+    return (
+        world["board"],
+        reverse("capital_project_detail", args=[row.pk]),
+        "Approve",
+        lambda: capital_projects.change_order_status(change) == "approved",
+    )
+
+
+def _contribution(get):
+    from ledger import capital_contribution
+    from ledger.tests.test_capital_contribution import _contribution as contribution
+    from ledger.tests.test_capital_contribution import _exempt
+
+    world = get("contribution_world")
+    _old, new, _buyer = _exempt(world)
+    row = contribution(new)
+    return (
+        world["board"],
+        reverse("capital_contribution_detail", args=[row.pk]),
+        "Approve exemption",
+        lambda: capital_contribution.status(row) != "awaiting",
+    )
+
+
 CASES = [
     _chargeback, _journal, _difference, _invoice, _loan, _plan, _reversal,
-    _suspended, _removal, _merge, _seat, _signups,
+    _suspended, _removal, _merge, _seat, _signups, _project, _change_order, _contribution,
 ]  # fmt: skip
 
 
@@ -528,3 +585,31 @@ def test_setup_mode_never_reaches_a_charge_back_on_ones_own_home(request, two_pe
     assert _form(client.get(page).content.decode(), words) is None
     client.post(page, {"action": "approve"}, HTTP_REFERER=f"http://testserver{page}")
     assert not done()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("case", [_chargeback, _journal, _difference], ids=["cb", "je", "sd"])
+def test_a_rule_set_to_one_person_still_asks_for_the_check(request, two_people, case):
+    """The rule's own "fresh check" is off here: finishing one's own step alone asks
+    for it all the same."""
+    key = {_chargeback: "ledger.chargeback", _journal: "books.adjustment"}.get(
+        case, "stripe.difference_close"
+    )
+    starter, page, words, done = case(request.getfixturevalue)
+    approval_rules._record(key, approval_rules.APPROVERS, "one", actor=None, how="test")
+    assert not approval_rules.fresh_on(key)
+    client = Client()
+    _sign_in(client, starter, age=3600)
+    _press(client, page, words, done)
+
+
+@pytest.mark.django_db
+def test_who_entered_an_invoice_is_never_offered_a_refused_reject(request, two_people):
+    starter, page, _words, _done = _invoice(request.getfixturevalue)
+    world = request.getfixturevalue("invoice_world")
+    setup_mode.start(reason="fresh install")
+    client = Client()
+    _sign_in(client, starter, age=0)
+    assert _form(client.get(page).content.decode(), "Reject") is None
+    _sign_in(client, world["b2"], age=0)
+    assert _form(client.get(page).content.decode(), "Reject") is not None

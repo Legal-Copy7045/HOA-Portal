@@ -1472,6 +1472,28 @@ def alone(key: str, actor, request, *, amount_cents=None, started_at=None) -> st
     return fallback(key, actor, request, started_at=started_at)
 
 
+def finish_alone(key: str, actor, request, *, words: str, error, started_at=None) -> str:
+    """The starter presses Approve on their own waiting step: the basis on which
+    the row lets them finish it alone, or ``error`` with ``refusal``'s words. The
+    check is always asked, also where the row says "one board member" with its own
+    check off (D181, as ``starter_alone``)."""
+    basis = alone(key, actor, request, started_at=started_at)
+    if not basis:
+        raise error(refusal(key, words, request=request, started_at=started_at))
+    if basis == BASIS_RULE and request is not None and not is_fresh(key, request):
+        from core import fresh_resume
+
+        raise error(
+            fresh_resume.offer(
+                f"{words.rstrip('.')}, or confirm it's you (passkey or authenticator app) to "
+                "complete it alone.",
+                request=request,
+                seconds=fresh_seconds(key, request),
+            )
+        )
+    return basis
+
+
 def starter_could_finish(key: str, actor, *, started_at=None, amount_cents=None) -> bool:
     """For a page: whether the one who started this step could complete it
     alone now, so it offers them the button (a fresh check, when needed, is

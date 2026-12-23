@@ -473,16 +473,14 @@ def approve(entry: JournalEntry, *, note: str = "", actor, request=None) -> Jour
     alone = ""
     if entry.entered_by_id == getattr(actor, "pk", None):
         # As when it was entered: its approval rule may let one person finish it.
-        alone = approval_rules.alone(RULE, actor, request, started_at=entry.entered_at)
-        if not alone:
-            raise JournalError(
-                approval_rules.refusal(
-                    RULE,
-                    "A different board member must approve an entry you entered.",
-                    request=request,
-                    started_at=entry.entered_at,
-                )
-            )
+        alone = approval_rules.finish_alone(
+            RULE,
+            actor,
+            request,
+            words="A different board member must approve an entry you entered.",
+            error=JournalError,
+            started_at=entry.entered_at,
+        )
     if not alone:  # an entry's only own matter is who entered it, checked above
         conflicts.refuse(
             actor,

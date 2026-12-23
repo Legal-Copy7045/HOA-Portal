@@ -488,16 +488,14 @@ def confirm(closure: StripeDifferenceClosure, *, actor, request=None, note: str 
     alone = ""
     if closure.proposed_by_id == getattr(actor, "pk", None):
         # As when it was proposed: its approval rule may let one person finish it.
-        alone = approval_rules.alone(RULE, actor, request, started_at=closure.created_at)
-        if not alone:
-            raise DifferenceError(
-                approval_rules.refusal(
-                    RULE,
-                    "A different board member must confirm closing a difference you proposed.",
-                    request=request,
-                    started_at=closure.created_at,
-                )
-            )
+        alone = approval_rules.finish_alone(
+            RULE,
+            actor,
+            request,
+            words="A different board member must confirm closing a difference you proposed.",
+            error=DifferenceError,
+            started_at=closure.created_at,
+        )
     conflicts.refuse(
         actor,
         closure,

@@ -15,7 +15,7 @@ from django.views.decorators.http import require_POST
 
 from comms import owner_comms
 from comms.models import CommunicationDecision, OwnerCommunication
-from core import fresh_resume, policy
+from core import approval_rules, fresh_resume, policy
 from core.conflicts import OwnMatterError
 from core.scoping import system_access
 from documents.attachments import pdf_response
@@ -72,6 +72,11 @@ def owner_communication(request, pk):
             "status": st,
             "decisions": decisions,
             "can_approve": st.state == owner_comms.WAITING and can_approve and refusal is None,
+            # Someone who may finish it alone sends it with this approval.
+            "could_finish": not owner_comms.is_prelaunch(comm)
+            and approval_rules.could_fall_back(
+                owner_comms.RULE, request.user, started_at=comm.drafted_at
+            ),
             "refusal": refusal if st.state == owner_comms.WAITING else None,
             "can_withdraw": st.state == owner_comms.WAITING and bool(st.approvers) and can_approve,
             "can_cancel": st.state == owner_comms.WAITING

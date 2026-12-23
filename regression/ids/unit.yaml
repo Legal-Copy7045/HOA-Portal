@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-43753
+# highest issued: UNIT-43768
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -23459,3 +23459,18 @@ UNIT-43750: "community/tests/test_weather_page.py::test_the_next_hour_says_in_wo
 UNIT-43751: "community/tests/test_weather_page.py::test_the_next_hour_says_in_words_what_the_bars_show[turns]"
 UNIT-43752: "community/tests/test_weather_page.py::test_the_next_hour_says_in_words_what_the_bars_show[untyped]"
 UNIT-43753: "community/tests/test_weather_page.py::test_a_minute_takes_the_type_of_the_hour_it_falls_in"
+UNIT-43754: "community/tests/test_weather_page.py::test_the_next_hour_says_in_words_what_the_bars_show[range]"
+UNIT-43755: "community/tests/test_weather_page.py::test_the_next_hour_says_in_words_what_the_bars_show[own]"
+UNIT-43756: "community/tests/test_weather_page.py::test_the_next_hour_says_in_words_what_the_bars_show[after]"
+UNIT-43757: "community/tests/test_weather_page.py::test_the_next_hour_says_in_words_what_the_bars_show[start]"
+UNIT-43758: "community/tests/test_weather_page.py::test_the_next_hour_says_in_words_what_the_bars_show[mix]"
+UNIT-43759: "core/tests/test_check_asked.py::test_the_starter_presses_the_button_and_is_asked_for_the_check[project]"
+UNIT-43760: "core/tests/test_check_asked.py::test_the_service_refuses_the_starter_outside_setup_mode[project]"
+UNIT-43761: "core/tests/test_check_asked.py::test_the_starter_presses_the_button_and_is_asked_for_the_check[change_order]"
+UNIT-43762: "core/tests/test_check_asked.py::test_the_service_refuses_the_starter_outside_setup_mode[change_order]"
+UNIT-43763: "core/tests/test_check_asked.py::test_the_starter_presses_the_button_and_is_asked_for_the_check[contribution]"
+UNIT-43764: "core/tests/test_check_asked.py::test_the_service_refuses_the_starter_outside_setup_mode[contribution]"
+UNIT-43765: "core/tests/test_check_asked.py::test_a_rule_set_to_one_person_still_asks_for_the_check[cb]"
+UNIT-43766: "core/tests/test_check_asked.py::test_a_rule_set_to_one_person_still_asks_for_the_check[je]"
+UNIT-43767: "core/tests/test_check_asked.py::test_a_rule_set_to_one_person_still_asks_for_the_check[sd]"
+UNIT-43768: "core/tests/test_check_asked.py::test_who_entered_an_invoice_is_never_offered_a_refused_reject"
