@@ -32,3 +32,11 @@ Critical 0, high 0, medium 0, low 5, all fixed.
 - **SIR-652:** a former owners' statement still said their credit pays the home's coming charges.
 - **SIR-653:** the referral packet left out reminders sent to the sellers between the sale and its recording.
 - **SIR-654:** the off-site set-up spoke of an earlier bucket when there was none.
+
+## Third round
+
+A pass over the merge with 0.168.0's final version and the last corrections: critical 0, high 0, medium 0, low 3, info 1, all queued in #516. Nothing of 0.168.0 was lost in the merge.
+
+- **SIR-701:** a sale date corrected later moves the line between the sellers' and the buyers' reminders in the referral packet.
+- **SIR-702:** a former owners' statement still prints the Pay online code and the automatic payment line.
+- **SIR-703, SIR-704:** the other set-up scripts do not keep and name the copy of the old settings, and nothing says when to delete a kept copy.
