@@ -445,8 +445,12 @@ SHED_ANSWER = {
 }
 
 
+class _Passage(SimpleNamespace):
+    __hash__ = object.__hash__
+
+
 def _passage(text, source="document"):
-    return SimpleNamespace(
+    return _Passage(
         label="Declaration, Section 7.2",
         text=text,
         url="",

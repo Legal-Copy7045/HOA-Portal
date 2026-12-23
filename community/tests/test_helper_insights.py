@@ -562,5 +562,8 @@ def test_the_already_answered_check_is_repeated_under_the_lock(both):
         reverse("community_guide_answer"),
         {"question": "Where is the dog park?", "answer": "Elsewhere.", "section": "qa"},
     )
-    assert got.status_code == 400 and "already has an answer or guidance" in got.content.decode()
+    assert (
+        got.status_code == 400
+        and "already has an answer in the Community guide" in got.content.decode()
+    )
     assert GuideEntry.objects.filter(question__iexact="where is the dog park?").count() == 1

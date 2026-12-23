@@ -392,8 +392,10 @@ def _keys(left_out: KeysLeftOut) -> list[dict]:
         # The email services share the sender: it travels with the method that
         # sends, and one left from a removed key is no key to export.
         sending = bool(service.method) and credentials.sending_method() == service.method
-        # Also when its keys are only in the server's settings (#551).
-        if sending and SENDER in st.values and SENDER not in names:
+        # Also when its keys are only in the server's settings (#551), never for a service
+        # that has none at all.
+        sends = sending and (names or credentials.method_configured(service.method))
+        if sends and SENDER in st.values and SENDER not in names:
             names.append(SENDER)
         if not names or (names == [SENDER] and not sending):
             continue
