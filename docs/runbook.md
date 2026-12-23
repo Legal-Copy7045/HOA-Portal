@@ -432,7 +432,12 @@ The result is on Updates and restarts → Server software; the Server updates
 health check fails while the last run had to go back or failed, the weekly
 run has not run for 15 days, or Ubuntu's automatic updates have not run for
 3 days. By hand: `sudo bash infra/poc/host-updates.sh run`; state in
-`/var/lib/hoa-portal/host-updates/`.
+`/var/lib/hoa-portal/host-updates/`. To pause the weekly run (for example
+while Docker has a known fault): `sudo touch /etc/hoa-portal/host-updates-paused`;
+System administration shows it as paused until the file is removed. When
+the tunnel does not come back after an update and the server itself can't reach
+Cloudflare either, it is an outage: the update stays (the result says the tunnel could
+not be checked), and `image-guard.sh` looks after the connection. When the server can reach Cloudflare, the update is undone.
 
 Planned upgrades, not weekly ones: Django 6.2 LTS (by April 2028), Postgres
 17 (16 ends November 2028, a dump and restore), the Ubuntu release, Python
@@ -458,6 +463,17 @@ dc exec web python manage.py breakglass_end_ownership --ownership 123 --actor yo
 ```bash
 dc exec web python manage.py breakglass_end_role --assignment 45 --actor you@example.org --reason "auditor engagement finished"
 ```
+
+Lost every way to sign in, and no two other board members can approve a reset
+(the same command is on the printed emergency sheet, D-EMERGENCY-SHEET):
+
+```bash
+dc exec web python manage.py breakglass_signin_link --email you@example.org --actor you@example.org --reason "Lost every way to sign in"
+```
+
+It refuses while two other board members have a passkey or app on file. When they can't
+sign in or be reached either, add `--board-locked-out` at the end: the audit record and
+the email to the whole board say that it was used.
 
 Suspected compromised login (deactivates and signs out everywhere):
 

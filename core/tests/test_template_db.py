@@ -153,6 +153,20 @@ def test_the_container_tools_get_the_password_from_the_environment_only(tmp_path
     assert not any(store.password and store.password in part for part in command)
 
 
+def test_a_dump_the_other_runner_removed_never_stops_a_run(tmp_path, monkeypatch):
+    """Catch-up #419 (SIR-509): two runners on one PC share the store."""
+    from types import SimpleNamespace
+
+    store = template_db.Store(tmp_path, SimpleNamespace(settings_dict=connection.settings_dict))
+    kept = tmp_path / "a.dump"
+    kept.write_bytes(b"x")
+    gone = tmp_path / "gone.dump"
+    folder = SimpleNamespace(glob=lambda _pattern: [kept, gone])
+    monkeypatch.setattr(store, "folder", folder)
+    store.prune(keep=kept)
+    assert kept.exists()
+
+
 def test_the_store_keeps_the_newest_dumps(tmp_path):
     store = template_db.Store(tmp_path, connection)
     for i in range(5):

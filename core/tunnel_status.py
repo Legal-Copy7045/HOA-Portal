@@ -53,7 +53,7 @@ def months_between(older: str, newer: str) -> int:
 
 def _when(value) -> datetime.datetime | None:
     raw = str(value or "")
-    if not raw.isdigit() or len(raw) > 12:
+    if not raw.isdigit() or int(raw[:13]) > 4_102_444_800:  # 2100: a wrong clock (#419 BUG-001)
         return None
     return datetime.datetime.fromtimestamp(int(raw), tz=datetime.UTC)
 
@@ -128,7 +128,23 @@ def summary(now: datetime.datetime | None = None) -> dict | None:
         "latest_at": _when(g.get("latest_at")),
         "stale": stale,
         "agent_recent": agent_recent,
+        "release_waiting": bool(status.behind),
     }
+
+
+def _way_forward(info: dict) -> str:
+    """What brings a newer connector: starting the one already installed, installing the
+    release on offer, or a release nobody has made yet (#419 SIR-507)."""
+    if _key(info["pinned"]) > _key(info["running"]):
+        return (
+            f"Version {info['pinned']} is installed but not running: restart the portal from "
+            "System administration -> Updates and restarts."
+        )
+    if info["release_waiting"]:
+        return (
+            "Install the newest portal release from System administration -> Updates and restarts."
+        )
+    return "It comes with a newer portal release: ask whoever maintains the portal for one."
 
 
 def problem(info: dict) -> str | None:
@@ -158,9 +174,8 @@ def problem(info: dict) -> str | None:
         return (
             f"cloudflared {info['running']} is {info['behind_months']} months older than "
             f"{max((info['latest'], info['pinned']), key=_key)}; Cloudflare stops supporting a "
-            "version a year after a newer one. Install the newest portal release from "
-            "System administration -> Updates and restarts."
-        )
+            "version a year after a newer one. "
+        ) + _way_forward(info)
     return None
 
 

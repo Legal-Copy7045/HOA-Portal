@@ -63,6 +63,16 @@ def test_a_board_call_cites_the_general_powers():
     assert rule_with_citation("collections.min_balance_cents")[1] == "Board resolution 2027-01-15"
 
 
+def test_a_clause_with_markup_shows_as_text_in_the_help(client):
+    """Catch-up #441: the clause is typed by a person; the step's page escapes it, once."""
+    board = make_member(board=True)
+    services.set_rule(key="board.general_powers", value="Bylaws <b>3.2</b> & 4", actor=board)
+    client.force_login(board)
+    html = client.get(reverse("setup_step", args=["collections"])).content.decode()
+    assert "Bylaws &lt;b&gt;3.2&lt;/b&gt; &amp; 4" in html
+    assert "Bylaws <b>" not in html and "&amp;lt;" not in html
+
+
 def test_law_fixed_settings_cite_the_statute():
     _value, cite = rule_with_citation("accounting.1099_threshold_cents")
     assert "26 U.S.C. § 6041" in cite

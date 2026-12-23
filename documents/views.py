@@ -362,7 +362,7 @@ def home_documents_save(request, pk):
     return redirect(target)
 
 
-ACCESS_ACTIONS = ("document.viewed", "document.downloaded")
+ACCESS_ACTIONS = ("document.viewed", "document.downloaded", "setup.scan_pages_viewed")
 ACCESS_LIMIT = 500
 
 

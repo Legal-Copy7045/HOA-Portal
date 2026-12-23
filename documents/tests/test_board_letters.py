@@ -689,3 +689,43 @@ def test_a_signature_block_is_never_split_across_pages():
     assert [s.key for s in spots] == [1, 2, 3, 4, 5]
     rows_by_page = {s.page for s in spots[:3]}, {s.page for s in spots[3:]}
     assert all(len(p) == 1 for p in rows_by_page)
+
+
+def test_a_refused_signing_leaves_no_stored_letter(board, board2):
+    """Catch-up #428: the rows roll back, and the PDF already stored is removed with them."""
+    from unittest import mock
+
+    from documents.models import DocumentVersion
+
+    letter = agreed_letter(board, board2)
+    before = DocumentVersion.objects.count()
+    stored = []
+    real = DocumentVersion.file.field.storage
+
+    def refuse(*args, **kwargs):
+        name = kwargs["document"].current_version.file.name
+        assert real.exists(name)
+        stored.append(name)
+        raise esign.EsignError("A signer has no email address.")
+
+    with (
+        mock.patch("documents.esign.send", side_effect=refuse),
+        pytest.raises(bl.LetterError, match="no email address"),
+    ):
+        bl.send_for_signing(letter, actor=board)
+    assert stored and not real.exists(stored[0])
+    assert DocumentVersion.objects.count() == before
+    assert bl.state(letter).status == bl.AGREED
+
+
+def test_an_unanswered_scan_says_nothing_was_sent(board, board2):
+    """Stand-in SIR-4911: never "wait for the library", since the file is gone again."""
+    from unittest import mock
+
+    letter = agreed_letter(board, board2)
+    with (
+        mock.patch("documents.services.downloadable", return_value=False),
+        pytest.raises(bl.LetterError, match="was not sent for signing"),
+    ):
+        bl.send_for_signing(letter, actor=board)
+    assert bl.state(letter).status == bl.AGREED

@@ -82,10 +82,13 @@ def test_skipped_steps_stay_waiting_on_the_card(client, w):
     page = client.get(_step_url("signin")).content.decode()
     assert f'href="{_step_url("contact")}"' in page  # Skip for now: a plain link
     client.get(_step_url("contact"))  # skipped signin
-    assert not next(s for s in checklist.steps(w["owner"]) if s.key == "signin").done
+    signin = next(s for s in checklist.steps(w["owner"]) if s.key == "signin")
+    assert not signin.done
     home = client.get(reverse("home")).content.decode()
-    # Stand-in SIR-1104: this owner already has one method, so the step is a backup.
-    assert "Finish setting up" in home and "a backup sign-in" in home
+    # This owner already has one method, so the step is a backup (SIR-1104) and optional:
+    # it isn't among what the card counts and names (#431 BUG-004).
+    assert signin.optional and signin.title.startswith("Add a backup")
+    assert "Finish setting up" in home and "a backup sign-in" not in home
     # The flow starts again at the first step still waiting.
     assert client.get(FLOW)["Location"] == _step_url("signin")
 

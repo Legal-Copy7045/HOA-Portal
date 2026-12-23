@@ -246,3 +246,19 @@ def test_a_board_member_never_confirms_a_match_on_their_own_account(w):
             actor=co_owner_on_board,
         )
     assert not AuditEvent.objects.filter(action="bank_feed.owner_match_confirmed").exists()
+
+
+def test_a_line_matched_meanwhile_is_refused_before_the_own_matter_step(w, monkeypatch):
+    """#456: a sole board member's solo approval is recorded by that step."""
+    from ledger.bankfeeds import matching
+
+    s = next(x for x in _owner_suggestions(w) if x["hint"].why == "address")
+    owner = w["owners"][6]
+    asked = []
+    monkeypatch.setattr(ledger_services, "_refuse_own", lambda *args, **kwargs: asked.append(1))
+    monkeypatch.setattr(matching, "_taken", lambda: ({s["line"].pk}, set()))
+    with pytest.raises(BankFeedError, match="already matched"):
+        owner_hints.confirm(
+            s["line"], lot_id=owner["lot"].pk, account_id=owner["account"].pk, actor=w["board"]
+        )
+    assert asked == []

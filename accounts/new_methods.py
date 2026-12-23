@@ -159,7 +159,8 @@ def remembered_session(request, user) -> bool:
     an owner's remembered device (the emailed code only) and no active passkey or
     app was used since. A passkey or app added from it waits like one added from a
     phone-code session. :func:`phone_session` (which e-signing reads) also counts it
-    when the login has no working passkey or app, its second step being a text code."""
+    when the marker recorded at sign-in is "phone": the step the device stood in for
+    was a text code then, whatever the login has now (#416 SIR-914)."""
     from accounts.owner_session import TRUSTED_KEY
 
     session = getattr(request, "session", None)
@@ -258,6 +259,12 @@ def tell_reset(sender, request, user, **kwargs) -> None:
     _tell(user, None, "made for")
 
 
+def hours_words(wait: datetime.timedelta) -> str:
+    """ "24 hours", "1 hour"."""
+    n = max(1, round(wait.total_seconds() / 3600))
+    return f"{n} hour{'s' if n != 1 else ''}"
+
+
 def _tell(user, authenticator, words: str, *, held: bool = False) -> None:
     from django.conf import settings
     from django.urls import reverse
@@ -285,10 +292,10 @@ def _tell(user, authenticator, words: str, *, held: bool = False) -> None:
                 f"{' (the old codes no longer work)' if authenticator is None else ''}.\n\n"
                 + (
                     "It was added right after a sign-in with only the emailed code, so it "
-                    f"starts working in {int(wait().total_seconds() // 3600)} hours. Until then, "
+                    f"starts working in {hours_words(wait())}. Until then, "
                     "sign in as before. To cancel it, open: "
                     f"{settings.PORTAL_BASE_URL}{reverse('mfa_new_method')}\n\n"
-                    if held
+                    if held and wait()  # no wait set: nothing to wait for or cancel (SIR-901)
                     else ""
                 )
                 + "If this was you, there is nothing to do.\n\n"
@@ -364,7 +371,7 @@ def inherit(user, authenticator, *, request=None):
     return row
 
 
-def _when(at) -> str:
+def when_words(at) -> str:
     return timezone.localtime(at).strftime("%B %-d at %-I:%M %p")
 
 
@@ -376,18 +383,24 @@ def notify(user, row) -> None:
     from accounts.phone_signin import notify_change
 
     kind = "an authenticator app" if row.kind == "totp" else "a passkey"
+    # The wait this method really got (the approval rule may be changed later; SIR-911).
+    held_for = max(row.active_from - row.created_at, datetime.timedelta(0))
     link = f"{settings.PORTAL_BASE_URL}{reverse('mfa_new_method')}"
     notify_change(
         user,
         "authenticator",
         extra_text=(
-            f"It can be used from {_when(row.active_from)}. Until then it does nothing.\n\n"
+            f"It can be used from {when_words(row.active_from)}. Until then it does nothing.\n\n"
             f"If it wasn't you, cancel it now: sign in the way you do now and open\n{link}\n"
             "(Sign-in and security, New sign-in method, Cancel it), then contact the board.\n\n"
+            if held_for
+            else "It works from now on.\n\nIf it wasn't you, contact the board right away.\n\n"
         ),
         what_words=(
-            f"{kind} was added to your sign-in (it works after 24 hours; if it wasn't you, "
-            "cancel it on Sign-in and security, New sign-in method)"
+            f"{kind} was added to your sign-in (it works after {hours_words(held_for)}; if it "
+            "wasn't you, cancel it on Sign-in and security, New sign-in method)"
+            if held_for
+            else f"{kind} was added to your sign-in"
         ),
     )
 

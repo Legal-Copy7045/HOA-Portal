@@ -672,7 +672,14 @@ def test_nine_months_behind_the_newest_fails(running, latest, ok):
     assert result[0] is ok
     if not ok:
         assert "Cloudflare stops supporting" in result[1]
-        assert "System administration -> Updates and restarts" in result[1]
+        # Nothing newer to install yet: the release itself needs a newer one (#419 SIR-507).
+        assert "Updates and restarts" not in result[1] and "maintains the portal" in result[1]
+        from core.models import UpdateStatus
+
+        UpdateStatus.objects.filter(pk=1).update(behind=1)
+        assert "Install the newest portal release" in health._tunnel_software()[1]
+        _report_row(running=running, pinned=latest, latest=latest)
+        assert "installed but not running: restart" in health._tunnel_software()[1]
 
 
 @pytest.mark.django_db

@@ -383,7 +383,12 @@ def new_method(request):
             )
         return redirect("mfa_new_method")
     rows = new_methods.pending_for(request.user)
-    return render(request, "accounts/new_method.html", {"rows": rows})
+    wait = new_methods.wait()
+    return render(
+        request,
+        "accounts/new_method.html",
+        {"rows": rows, "wait": new_methods.hours_words(wait) if wait else ""},
+    )
 
 
 @login_required

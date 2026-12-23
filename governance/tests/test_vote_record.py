@@ -24,6 +24,7 @@ from documents import public_verify as pv
 from documents.models import Document
 from governance import agenda, vote_record
 from governance.models import BoardDecisionRecord, BoardDecisionResult, BoardVote
+from governance.tests.test_board_agenda import _budget, _item_for, _meeting, _started, _votes
 
 pytestmark = pytest.mark.django_db
 
@@ -222,6 +223,34 @@ def test_a_vote_disputed_after_the_record_was_made_is_not_named_publicly(client,
     # The board sees it beside the kept file, and in full signed in.
     assert "vote-record-disputed" in client.get(page).content.decode()
     assert "disputed the vote" in vote_record.facts(decision.result).disputes
+
+
+def test_an_answer_and_the_record_wait_for_each_other(client, board, monkeypatch):
+    """#470: an answer timed before the record but saved after its disputes were read was
+    in neither the PDF nor the page's note. Both take the result's lock, the answer before
+    its time is set."""
+    from core import locks
+    from governance import live_meeting
+    from governance.models import BoardDecisionResult, PhoneVoteAnswer
+
+    item, decision, vote = _phone_decision(board)
+    result = BoardDecisionResult.objects.get(decision=decision)
+    taken = []
+    real = locks.lock
+
+    def lock(model, *keys, **kwargs):
+        answers = PhoneVoteAnswer.objects.unscoped("t").filter(vote=vote).count()
+        taken.append((getattr(model, "__name__", ""), keys, answers))
+        return real(model, *keys, **kwargs)
+
+    monkeypatch.setattr(live_meeting.locks, "lock", lock)
+    monkeypatch.setattr(vote_record, "lock", lock)
+    voter = next(u for u in board if agenda._person(u) == vote.person)
+    live_meeting.answer_phone_vote(vote.pk, confirmed=True, actor=voter)
+    assert ("BoardDecisionResult", (result.pk,), 0) in taken
+    taken.clear()
+    _download(client, board[0], item)
+    assert ("BoardDecisionResult", (result.pk,), 1) in taken
 
 
 def test_the_record_is_append_only(client, board):
@@ -476,3 +505,22 @@ def governance_meeting(by):
     )
     meeting.refresh_from_db()
     return meeting
+
+
+@pytest.mark.parametrize(
+    ("silent", "outcome"), [("novote", "adopted"), ("object", "failed"), ("abstain", "failed")]
+)
+def test_present_without_voting_counts_for_the_quorum_only(board, silent, outcome):
+    """#510: the rule printed is a majority of those present and voting."""
+    _budget(board[0])
+    meeting = _meeting(board[0])
+    item = _item_for("budget")
+    agenda.send(item, path="meeting", actor=board[0])
+    _started(meeting)
+    item.refresh_from_db()
+    votes = _votes(item)
+    others = dict.fromkeys(list(votes)[1:], silent)
+    agenda.record_meeting_votes(item, votes=votes | others, actor=board[1])
+    result = BoardDecisionResult.objects.get(decision__item=item)
+    assert result.outcome == outcome
+    assert "present and voting" in result.decision.rule_citation

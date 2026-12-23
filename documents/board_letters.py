@@ -47,6 +47,7 @@ from django.utils import timezone
 
 from audit.services import record_event
 from core import approval_rules, pdf, policy
+from core.leftover_files import removed_on_failure
 from core.locks import lock
 from documents.board_letter_models import BOARD_LETTER_END
 from documents.models import (
@@ -596,7 +597,9 @@ def send_for_signing(
     if due_on is not None and due_on < timezone.localdate():
         # Checked before the letter's PDF is stored (esign.send checks it too).
         raise LetterError("The due date is in the past.")
-    with transaction.atomic():
+    # The letter's PDF goes again when it isn't sent (#428).
+    with removed_on_failure() as written, transaction.atomic():
+        transaction.on_commit(written.clear)
         lock(BoardLetter, letter.pk)
         st = state(letter)
         if st.status != AGREED:
@@ -632,6 +635,12 @@ def send_for_signing(
                 actor=actor,
                 request=request,
             )
+            written.append(document.current_version.file)
+            if not services.downloadable(document.current_version):
+                raise LetterError(
+                    "The malware scanner did not answer, so the letter was not sent for signing. "
+                    "Try again in a few minutes."
+                )
             envelope = esign.send(
                 actor=actor,
                 title=f"Letter {letter.ref}: {version.subject}"[:200],

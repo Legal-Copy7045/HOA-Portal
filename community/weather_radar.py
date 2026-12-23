@@ -38,8 +38,8 @@ RADAR_URL = "https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows"
 MAP_URL = "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/{service}/MapServer/{layer}/query"
 HOSTS = ("opengeo.ncep.noaa.gov", "tigerweb.geo.census.gov")
 FULL_RADAR = "https://radar.weather.gov/"
-CACHE_KEY = "weather_radar"  # the place and draw time (small: the page reads it)
-PICTURE_KEY = "weather_radar_pictures"  # the two loops (only the picture's own address reads it)
+CACHE_KEY = "weather_radar_drawn"  # the place and draw time (small: the page reads it)
+PICTURE_KEY = "weather_radar_picture"  # one loop a theme (only the picture's own address reads it)
 MAP_KEY = "weather_radar_map"  # the drawn base map, per place (30 days)
 MAP_SECONDS = 30 * 24 * 3600
 W, H = 900, 600
@@ -56,6 +56,14 @@ MAX_POINTS = 400_000
 EVERY_MINUTES = 15
 STALE_MINUTES = 25
 THEMES = ("light", "dark")
+
+
+def picture_key(theme: str) -> str:
+    """Each theme's loop on its own: a visitor's request loads only the one it shows
+    (#419 EXP-004)."""
+    return f"{PICTURE_KEY}_{theme}"
+
+
 # The radar mosaic's area (the lower 48 states, with a margin).
 CONUS = (23.0, 51.0, -126.0, -65.0)
 
@@ -478,7 +486,7 @@ def refresh() -> bool:
 
     loc = place()
     if loc is None:
-        cache.delete_many([CACHE_KEY, PICTURE_KEY])
+        cache.delete_many([CACHE_KEY, *map(picture_key, THEMES)])
         return False
     started = timezone.now()  # the draw's time is when it began (stand-in SIR-506)
     deadline = time.monotonic() + DRAW_SECONDS
@@ -500,8 +508,9 @@ def refresh() -> bool:
     keep = STALE_MINUTES * 60
     meta = {"place": place_key(loc), "read_at": read_at}
     # The pictures carry their own place and time, so the picture's address never depends on
-    # which of the two entries was saved first (stand-in SIR-509).
-    cache.set(PICTURE_KEY, {**pictures, **meta}, timeout=keep)
+    # which of the entries was saved first (stand-in SIR-509).
+    for theme in THEMES:
+        cache.set(picture_key(theme), {"picture": pictures[theme], **meta}, timeout=keep)
     cache.set(CACHE_KEY, meta, timeout=keep)
     return True
 
@@ -548,7 +557,7 @@ def picture(theme: str) -> bytes | None:
 
     if theme not in THEMES:
         return None
-    kept = cache.get(PICTURE_KEY)
-    if not isinstance(kept, dict) or not isinstance(kept.get(theme), bytes):
+    kept = cache.get(picture_key(theme))
+    if not isinstance(kept, dict) or not isinstance(kept.get("picture"), bytes):
         return None
-    return kept[theme] if _fresh(kept) is not None else None
+    return kept["picture"] if _fresh(kept) is not None else None

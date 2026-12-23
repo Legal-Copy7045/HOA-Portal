@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Restarts the portal's web server and background worker (System status ->
+# Restarts the portal's web server and background worker, and starts the tunnel
+# connector when it is stopped or a newer one is installed (System status ->
 # Restart the portal, decision D91). Run by the VM agent as the restart_app
 # server task (infra/poc/host-tasks.sh); safe to run by hand:
 #
@@ -9,8 +10,10 @@
 # (`docker compose restart`): nothing is rebuilt, migrated or pulled. Only a
 # web container that lost the tunnel's edge network (recreated by hand with
 # one compose file) is recreated from both files. Afterwards cloudflared is
-# put back on the edge network only (security review E3/E9). Postgres, the
-# file store, the scanner and the tunnel keep running.
+# put back on the edge network only (security review E3/E9). A tunnel connector
+# whose installed version is newer than the running one is started again from it
+# (stand-in SIR-6051); otherwise the tunnel keeps running, as do Postgres, the
+# file store and the scanner.
 set -euo pipefail
 trap 'echo "ERROR: restart-portal.sh stopped at line $LINENO (exit $?)." >&2' ERR
 
@@ -49,11 +52,14 @@ for _ in $(seq 1 36); do
   sleep 5
 done
 
+TUNNEL_NOTE=""   # in the last line: System administration shows that one
+"${COMPOSE[@]}" up -d --no-deps --pull never cloudflared >/dev/null \
+  || TUNNEL_NOTE=" The tunnel connector could not be started: people may not reach the site."
 cloudflared_edge_only
 egress_firewall_refresh   # web may have been recreated (D101)
 
 if [ "$STATE" != "healthy" ]; then
-  echo "Restarted, but the web server is not answering yet (${STATE:-unknown}); see docker compose logs web." >&2
+  echo "Restarted, but the web server is not answering yet (${STATE:-unknown}); see docker compose logs web.$TUNNEL_NOTE" >&2
   exit 1
 fi
-echo "Restarted the web server and the background worker; the site answers."
+echo "Restarted the web server and the background worker; the site answers.$TUNNEL_NOTE"

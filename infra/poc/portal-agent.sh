@@ -155,8 +155,10 @@ done <<<"$GUARD_LINES"
 # Falco (host-updates.sh, guarded weekly) and Ubuntu's automatic security
 # updates, as hostpkg_<component>. Values reduced to safe characters.
 # The weekly timer puts itself back within a minute if it went missing
-# (start-portal.sh installs it; only where Docker comes from Docker's packages).
+# (start-portal.sh installs it; only where Docker comes from Docker's packages),
+# unless a person paused the updates with /etc/hoa-portal/host-updates-paused (#419 EXP-001).
 if [ -n "$(dpkg-query -W -f='${Version}' docker-ce 2>/dev/null || true)" ] \
+   && [ ! -e /etc/hoa-portal/host-updates-paused ] \
    && ! systemctl is-enabled --quiet hoa-host-updates.timer 2>/dev/null; then
   bash "$APP_DIR/infra/poc/host-updates.sh" install-timer >>"$LOG" 2>&1 || true
 fi

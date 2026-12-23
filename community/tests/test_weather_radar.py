@@ -20,7 +20,7 @@ from unittest import mock
 from urllib.parse import urlsplit
 
 import pytest
-from django.core.cache import cache
+from django.core.cache import cache, caches
 from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
@@ -133,7 +133,7 @@ def _clean(settings):
         weather_now.CACHE_KEY,
         weather_now.PAGE_KEY,
         weather_radar.CACHE_KEY,
-        weather_radar.PICTURE_KEY,
+        *map(weather_radar.picture_key, weather_radar.THEMES),
         weather_radar.MAP_KEY,
         weather_radar.MAP_RETRY_KEY,
     )
@@ -375,14 +375,14 @@ def test_no_radar_outside_the_us_or_without_a_location():
 def test_an_old_loop_or_another_place_is_never_shown():
     _read()
     kept = cache.get(weather_radar.CACHE_KEY)
-    pics = cache.get(weather_radar.PICTURE_KEY)
+    pics = cache.get(weather_radar.picture_key("light"))
     old = timezone.now() - _dt.timedelta(minutes=weather_radar.STALE_MINUTES + 1)
     cache.set(weather_radar.CACHE_KEY, {**kept, "read_at": old.isoformat()}, 3600)
-    cache.set(weather_radar.PICTURE_KEY, {**pics, "read_at": old.isoformat()}, 3600)
+    cache.set(weather_radar.picture_key("light"), {**pics, "read_at": old.isoformat()}, 3600)
     assert weather_radar.current() is None
     assert weather_radar.picture("light") is None
     cache.set(weather_radar.CACHE_KEY, kept, 3600)
-    cache.set(weather_radar.PICTURE_KEY, pics, 3600)
+    cache.set(weather_radar.picture_key("light"), pics, 3600)
     assert weather_radar.current() is not None
     assert weather_radar.picture("light") is not None
     _set("weather.location", "39.95, -75.17")  # the board moved the location
@@ -609,3 +609,18 @@ def test_the_default_icon_set_carries_thunderstorm(client):
     _read(payload)
     card = weather_now.widget(_owner())
     assert card["words"] == "Thunderstorm" and card["tone"] == "storm"
+
+
+def test_a_request_loads_only_its_own_themes_loop():
+    """Catch-up #419 (EXP-004): each loop is a megabyte or more."""
+    _read()
+    asked = []
+    backend = type(caches["default"])
+    real = backend.get
+    with mock.patch.object(
+        backend, "get", lambda self, k, *a, **kw: asked.append(k) or real(self, k, *a, **kw)
+    ):
+        weather_radar.picture("dark")
+    assert weather_radar.picture_key("dark") in asked
+    assert weather_radar.picture_key("light") not in asked
+    assert weather_radar.picture("light") != weather_radar.picture("dark")

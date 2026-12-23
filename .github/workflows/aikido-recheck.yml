@@ -42,16 +42,22 @@ jobs:
     timeout-minutes: 180  # owner 2026-12-04: no job limit under 3 hours; the step takes ~10 s
     permissions:
       actions: write  # re-run the job ci-result
+      pull-requests: read  # the pull request's head commit now
     steps:
       - name: Re-run ci-result
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number || github.event.check_run.pull_requests[0].number }}
           SHA: ${{ github.event.pull_request.head.sha || github.event.check_run.head_sha }}
         run: |
           set -euo pipefail
           # Give a burst of comments (one review, several conversations) a moment to land together.
           sleep 20
+          # A review of an older commit that ends after a push: re-running that commit's ci-result would
+          # cancel the new commit's CI (one concurrency group per pull request; catch-up #442).
+          head=$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)
+          if [ "$head" != "$SHA" ]; then echo "The pull request has a newer commit: its own CI reads the conversations."; exit 0; fi
           latest() {
             gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$SHA&per_page=1" \
               --jq '.workflow_runs[0] | select(.) | "\(.id) \(.status) \(.run_attempt)"'

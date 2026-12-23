@@ -284,6 +284,10 @@ def status(check: VendorCheck) -> str:
     return event.kind if event else "issued"
 
 
+NOT_CLEARABLE = "Only an issued check can be marked cleared."
+NOT_VOIDABLE = "Only an issued check that has not cleared can be voided."
+
+
 def _claim_refusal(actor, check: VendorCheck, action: str, request=None) -> None:
     from operations.reimbursements import claim_for_invoice, refuse_payment
 
@@ -318,14 +322,18 @@ def _event_date(on, check: VendorCheck, what: str) -> datetime.date:
 
 def mark_cleared(check: VendorCheck, *, on=None, bank_transaction=None, actor, request=None):
     require(actor, "vendor_check.issue")
-    _claim_refusal(actor, check, "clear", request)
     on = _event_date(on, check, "cleared")
     if bank_transaction is not None and bank_transaction.amount_cents != -check.amount_cents:
         raise VendorCheckError("That bank line is not this check's amount.")
+    if status(check) != "issued":
+        raise VendorCheckError(NOT_CLEARABLE)
+    # Last: a sole board member's step on their own matter is recorded here,
+    # so a step refused above leaves no record (#456).
+    _claim_refusal(actor, check, "clear", request)
     with transaction.atomic():
         check_numbers.lock()
         if status(check) != "issued":
-            raise VendorCheckError("Only an issued check can be marked cleared.")
+            raise VendorCheckError(NOT_CLEARABLE)
         event = VendorCheckEvent.objects.create(
             check_record=check,
             kind=VendorCheckEventKind.CLEARED,
@@ -353,15 +361,17 @@ def void_check(check: VendorCheck, *, reason: str, actor, request=None):
     from operations.services import INVOICE
 
     require(actor, "vendor_check.void")
-    _claim_refusal(actor, check, "void", request)
     reason = _clean(reason, 150)
     if not reason:
         raise VendorCheckError("Give the reason for voiding the check.")
+    if status(check) != "issued":
+        raise VendorCheckError(NOT_VOIDABLE)
+    _claim_refusal(actor, check, "void", request)  # last, as above
     today = timezone.localdate()
     with transaction.atomic():
         check_numbers.lock()
         if status(check) != "issued":
-            raise VendorCheckError("Only an issued check that has not cleared can be voided.")
+            raise VendorCheckError(NOT_VOIDABLE)
         reversal = InvoicePayment.objects.create(
             invoice=check.invoice,
             paid_on=today,

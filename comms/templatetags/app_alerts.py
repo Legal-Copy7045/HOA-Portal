@@ -20,6 +20,7 @@ def app_alerts_panel(context):
     out["push_devices"] = push.device_count(user)
     if out["push_on"]:
         out["vapid_public_key"] = push.public_key()
+        out["push_marks"] = " ".join(push.device_marks(user))
     return out
 
 
