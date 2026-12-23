@@ -1446,7 +1446,7 @@ def owner_tasks(user, *, request=None) -> list[dict]:
             "title": "Update my phone and email",
             "sub": "How the association reaches you",
             "sub_short": "How we reach you",
-            "url": reverse("my_profile") + "#reach",
+            "url": reverse("my_profile") + "#contact",
             "icon": "user",
         }
     )

@@ -1047,6 +1047,8 @@
   "held_mail_addresses": {uses: 3, reason: "role mail guard"}
   "notice_due": {uses: 1, reason: "role mail notice"}
   "uses_phone_codes": {uses: 1, reason: "elevation guard"}
+"core/emergency_sheet.py":
+  "sysadmins": {uses: 1, reason: "printed emergency sheet: the sysadmins' names and sign-in emails, printed by a sysadmin and compared by the daily reminder (no actor)"}
 "core/growth.py":
   "files_total": {uses: 1, reason: "uploaded file sizes"}
 "core/keep_config.py":
@@ -1155,6 +1157,7 @@
   "_doc_hashes": {uses: 1, reason: "agenda: document hashes"}
   "_items": {uses: 1, reason: "board agenda service"}
   "_lock_sendable": {uses: 1, reason: "Locks and re-reads the agenda item being sent for a consent or to a meeting, after the caller's permission and own-matter checks (Aikido #22)"}
+  "_lock_topic": {uses: 1, reason: "Locks the item of an owner's topic while it is accepted, declined, withdrawn or answered, after the caller's permission and own-matter checks"}
   "_person.read": {uses: 1, reason: "agenda: person of actor"}
   "_subject": {uses: 1, reason: "agenda: topic request of item"}
   "_topic_adopted": {uses: 1, reason: "closes the owner topic request linked to the agenda item the board just adopted (system step after the board decision; the owner is not the actor)"}

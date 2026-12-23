@@ -172,6 +172,7 @@ def _retention(meeting, user) -> list[Suggestion]:
 
 
 def _topics(meeting, user) -> list[Suggestion]:
+    from governance import agenda
     from governance.models import TopicRequest
     from governance.models_agenda import TOPIC_OPEN_STATES
 
@@ -186,6 +187,8 @@ def _topics(meeting, user) -> list[Suggestion]:
         item = req.agenda_item
         if item.meeting_id is not None or conflicts.is_own(user, req):
             continue
+        if item.state not in agenda.SENDABLE_STATES:
+            continue  # out for written consent, or decided
         out.append(
             Suggestion(
                 f"topic:{req.pk}",

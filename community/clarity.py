@@ -120,6 +120,7 @@ EXCLUDED_NAMES = frozenset(
         "system_status",
         "sysadmin_home",  # D-SYSADMIN: System status's figures moved here
         "sysadmin_area",
+        "emergency_sheet",
         "system_update_review",
         "provider_checks",
         "ops_timeline",

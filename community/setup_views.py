@@ -695,10 +695,11 @@ def _sms_ready() -> bool:
 def _browser_ops_status() -> dict:
     """D136: the recovery kit's state, the channels to the server, the
     agent's key (for typed secrets); names and states only."""
-    from core import agent_seal, browser_ops, recovery_kit
+    from core import agent_seal, browser_ops, emergency_sheet, recovery_kit
 
     try:
         return {
+            "sheet": emergency_sheet.status(),
             "kit": recovery_kit.status(),
             "channels": browser_ops.server_channels(),
             "seal_ready": agent_seal.available(),

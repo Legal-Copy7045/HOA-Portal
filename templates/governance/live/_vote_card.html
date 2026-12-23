@@ -1,6 +1,6 @@
 {% load portal %}{# The open vote (0.90.0, D195): first in the page for a member (the one thing they must act on; coordinator 2026-12-10, no CSS reordering), in the middle column for the chair. While open: how many have voted, never the choices. #}
     <section class="card stack live-ask" data-testid="live-vote-card"><p class="eyebrow">{% if is_chair %}Vote open{% else %}The chair asks for your vote{% endif %}</p>
-      {% if not recused or is_chair %}<p class="live-motion" data-testid="live-motion-text">{{ decision.text }}</p>{% endif %}
+      {% if not recused or is_chair %}<p class="live-motion" data-testid="live-motion-text">{{ decision.text|linebreaksbr }}</p>{% endif %}
       {% if recused %}<p class="alert info" data-testid="live-recused">You're recused: this is your own matter. You don't vote on it.</p>
       {% elif may_vote %}<form method="post" action="{% url 'meeting_live_action' m.pk 'cast' %}" class="live-choices" data-testid="live-vote">{% csrf_token %}<input type="hidden" name="decision" value="{{ decision.pk }}">{% for value, word in choices.items %}<button type="submit" name="choice" value="{{ value }}" class="{% if word != my_choice %}secondary{% endif %}"{% if word == my_choice %} aria-pressed="true"{% endif %}>{{ word }}</button>{% endfor %}</form>
         <p class="small muted">{% if my_choice %}Your vote: <strong data-testid="live-my-choice">{{ my_choice }}</strong>. {% endif %}Your vote is recorded by name in the minutes. You can change it until the chair closes the vote.</p>

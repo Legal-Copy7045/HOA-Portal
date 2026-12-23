@@ -14,6 +14,7 @@ from unittest import mock
 import pytest
 from django.conf import settings as dj_settings
 from django.core import mail
+from django.template.loader import render_to_string
 from django.urls import reverse
 
 from accounts.models import User
@@ -360,17 +361,43 @@ def test_the_loader_hides_the_title_and_the_page_before_first():
 def test_the_pages_that_describe_clarity_say_what_is_covered(client):
     _set()
     policy = html.unescape(_page(client.get(reverse("privacy_policy"))))
-    assert "some of the pages for setting up an account" in policy
+    part = policy.split('id="page-recordings"')[1].split("</section>")[0]
+    for words in (
+        "activate their account",
+        "you agree to this recording",
+        "What is hidden",
+        "What is never recorded",
+        "type or see a code, password or passkey",
+    ):
+        assert words in part
+    assert "sign up" not in part and "sign-up" not in part
     assert "before you sign in" not in policy
-    assert "after you sign in." not in policy.split("## Cookies")[-1].split("service sets")[-1][:80]
+    assert (
+        "after you sign in."
+        not in policy.split("## Cookies")[-1].split("service named there sets")[-1][:80]
+    )
     client.force_login(make_member(board=True, lots=[LotFactory()]))
     page = html.unescape(_page(client.get(reverse("clarity_settings"))))
-    assert "It covers setting up an account" in page
+    assert "It covers activating and setting up an account" in page
     assert "never loaded before sign-in" not in page
     page = html.unescape(_page(client.get(reverse("help"))))
-    assert "some of the pages for setting up an account included" in page
+    assert "some of the pages for activating and setting up an account included" in page
     page = html.unescape(_page(client.get(reverse("setup_step", args=["site_use"]))))
-    assert "It covers setting up an account" in page
+    assert "It covers activating and setting up an account" in page
+
+
+def test_page_recordings_stay_in_a_boards_own_policy_and_go_when_off(client):
+    """Steve 2026-12-23: the agreement is in the policy whoever wrote the rest."""
+    from community import privacy_policy
+
+    part, address = 'id="page-recordings"', reverse("privacy_policy")
+    assert part not in _page(client.get(address))
+    _set()
+    privacy_policy.save("Our own words.", actor=make_member(board=True, lots=[LotFactory()]))
+    page = _page(client.get(address))
+    assert "Our own words." in page and part in page
+    note = render_to_string("partials/clarity_note.html", {"clarity_id": "abcd1234"})
+    assert f'href="{address}#page-recordings"' in note and "you agree to this" in note
 
 
 def test_a_boards_own_policy_is_flagged_on_the_settings_page(client):
