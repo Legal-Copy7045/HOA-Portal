@@ -557,7 +557,7 @@ def test_unpaid_invoices_leave_the_fund_that_pays_them_less_what_was_paid(w):  #
         recorded_by=w["board"],
     )
     _invoice(w, vendor, "A-2", 70000, fund="reserve", due=months[0])
-    unpaid = cashflow.unpaid_invoices(months)
+    unpaid = cashflow.unpaid_invoices(months, timezone.localdate())
     assert unpaid == {"operating": [0, 40000, 0], "reserve": [70000, 0, 0]}
     # Dated ahead, a payment is not in the opening cash yet: still to pay, on an
     # invoice paid in full too. One paid by now owes nothing.
@@ -571,7 +571,7 @@ def test_unpaid_invoices_leave_the_fund_that_pays_them_less_what_was_paid(w):  #
             recorded_by=w["board"],
         )
         Invoice.objects.filter(pk=inv.pk).update(state="paid")
-    unpaid = cashflow.unpaid_invoices(months)
+    unpaid = cashflow.unpaid_invoices(months, timezone.localdate())
     assert unpaid == {"operating": [0, 40000, 5000], "reserve": [70000, 0, 0]}
 
 
@@ -602,7 +602,9 @@ def test_a_contract_period_already_invoiced_is_counted_once(w):  # noqa: F811
     before = cashflow._operating_out(months, [0, 0, 0])
     assert before[0] == 100000
     _invoice(w, vendor, "C-1", 100000, due=months[0], contract=contract)
-    after = cashflow._operating_out(months, cashflow.unpaid_invoices(months)["operating"])
+    after = cashflow._operating_out(
+        months, cashflow.unpaid_invoices(months, timezone.localdate())["operating"]
+    )
     assert after == before
     # An extra takes off only itself, one accepted as the month's takes it all (SIR-6303).
     _invoice(w, vendor, "C-2", 30000, due=months[1], contract=contract)
