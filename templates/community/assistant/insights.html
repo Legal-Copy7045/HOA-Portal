@@ -16,14 +16,17 @@
         {% if g.wordings|length > 1 %}<div class="small muted">Also asked as: {% for w in g.wordings|slice:"1:4" %}“{{ w }}”{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
         {% if g.rule_like %}<div class="small muted" data-testid="hi-gap-rule">This sounds like a rule: the governing documents (or the next Rules draft) should answer it, not the guide.</div>
         {% elif u.can_answer %}{% if g.topic %}<div class="small muted">The Community guide's ready-made topic “{{ g.topic.title }}” may cover it: <a href="{% url 'community_guide_edit' g.topic.key %}" data-testid="hi-gap-fill">fill that in</a>, or answer it here.</div>{% endif %}
-          <details class="hi-answer stack" data-testid="hi-gap-answer"><summary class="btn small">Answer it</summary>
+          <details class="hi-answer stack" data-testid="hi-gap-answer"><summary class="btn small"><span class="hi-closed">Answer it</span><span class="hi-opened">Close</span></summary>
           <form method="post" action="{% url 'helper_insights_answer' %}" class="stack">{% csrf_token %}
             <input type="hidden" name="question" value="{{ g.question }}"><input type="hidden" name="days" value="{{ window.days }}">{% with kept=g.wordings|slice:"1:13" %}<input type="hidden" name="wordings" value="{% for w in kept %}{{ w }}{% if not forloop.last %}&#10;{% endif %}{% endfor %}">
             {% if kept %}<p class="small muted" data-testid="hi-gap-wordings">Also saved as: {% for w in kept %}“{{ w }}”{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}{% endwith %}
-            <label for="hi-answer-{{ forloop.counter }}">Your answer</label>
+            <fieldset class="choices" data-testid="hi-gap-kind"><legend class="small">What to save</legend>
+              <label class="choice"><input type="radio" name="kind" value="answer" checked> <span class="choice-body"><strong>Exact answer</strong> <span class="statement small">Acorn gives these words.</span></span></label>
+              <label class="choice"><input type="radio" name="kind" value="guidance" data-testid="hi-gap-kind-guidance"> <span class="choice-body"><strong>Guidance for Acorn</strong> <span class="statement small">Tell Acorn how to handle it, for example where to point people. He answers in his own words and never quotes it; his rules on privacy, money and approvals always win.</span></span></label></fieldset>
+            <label for="hi-answer-{{ forloop.counter }}">Your answer or guidance</label>
             <textarea id="hi-answer-{{ forloop.counter }}" name="answer" rows="3" maxlength="2000" required></textarea>
             <p class="small muted">Saved to the Community guide's board questions and answers, with each way it was asked. Change or take it down there at any time.</p>
-            <button type="submit" class="primary small" data-testid="hi-gap-save">Save answer</button>
+            <button type="submit" class="primary small" data-testid="hi-gap-save">Save</button>
           </form></details>{% endif %}</div>
     </li>{% endfor %}</ul>
     {% elif u.by_topic %}<ul class="list hi-legend" data-testid="hi-unanswered-topics">{% for t in u.by_topic %}<li><span class="grow">{{ t.label }}</span><strong>{{ t.count }}</strong></li>{% endfor %}</ul>{% endif %}

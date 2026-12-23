@@ -1,26 +1,30 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}{% if item %}Edit a question and answer{% else %}Add a question and answer{% endif %} · {{ SHORT_NAME }}{% endblock %}
+{% block title %}{% if item.is_guidance %}Edit guidance for Acorn{% elif item %}Edit a question and answer{% else %}Add a question and answer{% endif %} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="page-head"><div><p class="small muted"><a href="{% url 'community_guide_manage' %}">Community guide</a></p><h1>{% if item %}Edit a question and answer{% else %}Add a question and answer{% endif %}</h1>
-    <p class="subtitle">{% if form.count %}Acorn was asked this {{ form.count }} time{{ form.count|pluralize }} and couldn't answer. {% endif %}Acorn answers it from the moment you save.</p></div></div>
+  <div class="page-head"><div><p class="small muted"><a href="{% url 'community_guide_manage' %}">Community guide</a></p><h1>{% if item.is_guidance %}Edit guidance for Acorn{% elif item %}Edit a question and answer{% else %}Add a question and answer{% endif %}</h1>
+    <p class="subtitle">{% if form.count %}Acorn was asked this {{ form.count }} time{{ form.count|pluralize }} and couldn't answer. {% endif %}{% if item.is_guidance %}Acorn follows it for questions like this from the moment you save. Owners never see it.{% else %}Acorn answers it from the moment you save.{% endif %}</p></div></div>
   {% if match %}<div class="alert info" data-testid="guide-answer-match">{% icon "info" %}<span>This matches a ready-made topic: <strong>{{ match.title }}</strong>. Filling it in puts the answer where owners look for it. <a href="{% url 'community_guide_edit' match.key %}">Fill in {{ match.title }}</a>, or write a separate answer below.</span></div>{% endif %}
   <form method="post"{% if form_action %} action="{{ form_action }}"{% endif %} class="card" data-testid="guide-answer-form">{% csrf_token %}
     {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
     <input type="hidden" name="count" value="{{ form.count }}">
+    {% if item %}<input type="hidden" name="kind" value="{{ form.kind }}">
+    {% else %}<fieldset class="choices" data-testid="guide-answer-kind"><legend>What to save</legend>
+      <label class="choice"><input type="radio" name="kind" value="answer"{% if form.kind != "guidance" %} checked{% endif %}> <span class="choice-body"><strong>Exact answer</strong> <span class="statement small">Owners see it in the guide and Acorn gives these words.</span></span></label>
+      <label class="choice"><input type="radio" name="kind" value="guidance"{% if form.kind == "guidance" %} checked{% endif %} data-testid="guide-answer-kind-guidance"> <span class="choice-body"><strong>Guidance for Acorn</strong> <span class="statement small">Tell Acorn how to handle it, for example where to point people. He answers in his own words and never quotes it; his rules on privacy, money and approvals always win. Owners never see it in the guide.</span></span></label></fieldset>{% endif %}
     <div class="field"><label for="a-q">Question</label><input id="a-q" name="question" value="{{ form.question }}" maxlength="200" required></div>
     <div class="field"><label for="a-w">Other ways people ask it <span class="muted">(one per line)</span></label>
       <textarea id="a-w" name="wordings" rows="3" aria-describedby="a-w-help">{{ form.wordings }}</textarea>
       <p class="help" id="a-w-help">Acorn treats these as the same question. Remove any that don't fit.</p></div>
-    <div class="field"><label for="a-a">Answer</label><textarea id="a-a" name="answer" rows="5" maxlength="2000" required aria-describedby="a-a-help">{{ form.answer }}</textarea>
-      <p class="help" id="a-a-help">Facts only, no rules. Offices and businesses only, never a neighbor's own phone or email.</p></div>
-    <div class="field"><label for="a-s">Section</label><select id="a-s" name="section">{% for s in sections %}<option value="{{ s.key }}"{% if form.section == s.key %} selected{% endif %}>{{ s.title }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="a-a">{% if item.is_guidance %}Guidance for Acorn{% elif item %}Answer{% else %}Answer or guidance{% endif %}</label><textarea id="a-a" name="answer" rows="5" maxlength="2000" required aria-describedby="a-a-help">{{ form.answer }}</textarea>
+      <p class="help" id="a-a-help">Facts only, no rules. Offices and businesses only, never a neighbor's own phone or email.{% if not item or item.is_guidance %} Guidance can say what to point people to (for example "Point them to the township's bulk pickup page and say the board doesn't arrange it").{% endif %}</p></div>
+    {% if not item.is_guidance %}<div class="field"><label for="a-s">Section</label><select id="a-s" name="section">{% for s in sections %}<option value="{{ s.key }}"{% if form.section == s.key %} selected{% endif %}>{{ s.title }}</option>{% endfor %}</select></div>
     <div class="field"><label for="a-r">Who runs it <span class="muted">(optional, for example the township or the school district)</span></label><input id="a-r" name="runner" value="{{ form.runner }}" maxlength="100"></div>
     <div class="field"><label for="a-l">Official website <span class="muted">(optional; Acorn shows it but never opens it)</span></label><input id="a-l" name="link" value="{{ form.link }}" maxlength="300" inputmode="url"></div>
-    <div class="field"><label for="a-c">Check again every</label><select id="a-c" name="check_months">{% for m in check_choices %}<option value="{{ m }}"{% if form.check_months == m|stringformat:"s" %} selected{% endif %}>{{ m }} month{{ m|pluralize }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="a-c">Check again every</label><select id="a-c" name="check_months">{% for m in check_choices %}<option value="{{ m }}"{% if form.check_months == m|stringformat:"s" %} selected{% endif %}>{{ m }} month{{ m|pluralize }}</option>{% endfor %}</select></div>{% endif %}
     <div class="form-actions"><button type="submit" name="action" value="save" data-testid="guide-answer-save">Save and teach Acorn</button> <a class="btn secondary" href="{% url 'community_guide_manage' %}">Cancel</a></div>
     <p class="small muted">Any board member can save. Every version is kept with who saved it.</p>
   </form>
-  {% if item %}<form method="post" class="card">{% csrf_token %}<h2>Take it down</h2><p class="small muted">Owners and Acorn stop seeing it. Its history is kept.</p><button type="submit" name="action" value="remove" class="secondary danger" data-testid="guide-answer-remove">Take down</button></form>{% endif %}
+  {% if item %}<form method="post" class="card">{% csrf_token %}<h2>Take it down</h2><p class="small muted">{% if item.is_guidance %}Acorn stops following it.{% else %}Owners and Acorn stop seeing it.{% endif %} Its history is kept.</p><button type="submit" name="action" value="remove" class="secondary danger" data-testid="guide-answer-remove">Take down</button></form>{% endif %}
   {% if history %}<section class="card"><h2>History</h2><ul class="list small">{% for h in history %}<li><span class="grow">{{ h.saved_at|short_date }} · {% if h.saved_by %}{% actor_label h.saved_by %}{% else %}System{% endif %}</span><span class="muted">{% if h.removed %}taken down{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
 {% endblock %}

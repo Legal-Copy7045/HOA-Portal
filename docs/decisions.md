@@ -4446,3 +4446,11 @@ From issue #527. No new page, setting, approval or migration.
 **The allowance**: SMTP2Go's free plan is 200 emails a day and 1,000 a month. Half the day and 300 of the month are kept for sign-in mail. Invitations count as email that can wait, since a roll-out sends many at once. The figures are fixed in the code; a paid SMTP2Go plan would need them raised.
 
 **Trade-offs**: in a long SES outage a mailing larger than the share does not all go through the backup; the rest fails and is recorded, as any failed email was before. Only SES has a backup, not the other way round.
+
+## D-ACORN-GUIDANCE. The board can give Acorn guidance instead of an exact answer (owner, 2026-12-21)
+
+**Owner's request** (Steve, 2026-12-21): "I'd also like the unanswered questions to be able to get guidance to help direct Gemini, rather than absolute answers."
+
+**How**: one box on Helper insights' Answer it with a choice, Exact answer (the default, as before) or Guidance for Acorn. Guidance is a Community guide board entry (`gd-<n>`, the same append-only rows, history and audit), matched to similar questions by its question and wordings, and sent to the AI after the passages under its own heading, ranked below every rule: it never overrides privacy (names, others' records), money (figures come from the portal only) or approvals (never a yes). The answer must still be supported by what it rests on, never quotes the note, and says it comes from the board. Owners never see guidance in the guide or its search.
+
+**Why not reuse answers**: an answer is shown to owners word for word and is a fact; guidance is an instruction ("point them to their hauler"), so it stays out of the owners' guide and Acorn's quotable library. Kept below the rules so a board member can't, by accident or not, make Acorn give figures, approvals or someone's details.
