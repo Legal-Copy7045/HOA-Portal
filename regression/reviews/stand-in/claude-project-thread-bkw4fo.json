@@ -1,0 +1,54 @@
+{
+ "branch": "claude/project-thread-bkw4fo",
+ "reviewed_commit": "900f81fbd910f942791de01a3eadd31b31a62ffd",
+ "reviewed_at": "2026-12-23 22:49 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The new catalogue file is not registered, so the catalogue guard fails",
+   "file": "regression/catalogue/no_counsel_asides.yaml",
+   "line": 3,
+   "outcome": "fixed",
+   "note": "f2f2a91"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A resolution citation cut just before the reminder is shown with a dangling '(...otherwise;'",
+   "file": "community/pa_law.py",
+   "line": 1420,
+   "outcome": "fixed",
+   "note": "f2f2a91"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Search still matches the hidden reminder and returns results that do not contain the words",
+   "file": "governance/search.py",
+   "line": 46,
+   "outcome": "fixed",
+   "note": "f2f2a91"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Catalogue entries still describe the counsel reminders this change removes",
+   "file": "regression/catalogue/disbursements.yaml",
+   "line": 29,
+   "outcome": "fixed",
+   "note": "f2f2a91"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The wording guard does not see text in HTML attributes",
+   "file": "community/tests/test_no_counsel_asides.py",
+   "line": 71,
+   "outcome": "fixed",
+   "note": "f2f2a91"
+  }
+ ]
+}
