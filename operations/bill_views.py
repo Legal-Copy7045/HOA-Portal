@@ -92,7 +92,6 @@ def bill_check(request, pk):
     if initial.get("amount_cents"):
         initial["amount_cents"] = f"{initial['amount_cents'] / 100:.2f}"
     form = InvoiceForm(request.POST or None, initial=initial)
-    form.fields["contract"].help_text = "An uploaded bill still goes to the board."
     _mark(form, got)
     values = _values(form, got)
     found = bills.warnings(reading, user=request.user, **values) if values else []

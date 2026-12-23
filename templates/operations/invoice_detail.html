@@ -47,7 +47,7 @@
       {% elif claim and obj.state == "approved" %}
         <section class="card"><p class="small">{% icon "wallet" %} This invoice pays <a href="{% url 'reimbursement_detail' claim.pk %}">expense reimbursement claim #{{ claim.pk }}</a>: pay it from the claim.</p></section>
       {% endif %}
-      {% if obj.contract %}<section class="card"><p class="small">{% icon "book" %} Under contract <a href="{% url 'contract_detail' obj.contract_id %}">{{ obj.contract.title }}</a>{% if obj.contract_period and obj.required_approvals %}: for {{ obj.contract_period }}, within the contract. It came from an uploaded bill, so the board approves it{% elif obj.contract_period %}: pre-approved for {{ obj.contract_period }}{% elif obj.state != "draft" %}: outside the contract's cap, total or period, so it needs the usual approvals{% endif %}.</p></section>{% endif %}
+      {% if obj.contract %}<section class="card"><p class="small">{% icon "book" %} Under contract <a href="{% url 'contract_detail' obj.contract_id %}">{{ obj.contract.title }}</a>{% if obj.contract_period %}: pre-approved for {{ obj.contract_period }}{% elif obj.state != "draft" %}: outside the contract's cap, total or period, so it needs the usual approvals{% endif %}.</p></section>{% endif %}
       <details class="panel" data-testid="invoice-more"{% if not can_approve %} open{% endif %}><summary>More: in the books{% if actions %}, other steps{% endif %}</summary><div class="panel-body">
       <section data-testid="invoice-books" aria-labelledby="invoice-books-h">
         <h2 id="invoice-books-h">In the books</h2>

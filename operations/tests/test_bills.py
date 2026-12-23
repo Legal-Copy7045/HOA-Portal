@@ -889,40 +889,53 @@ def test_the_board_sees_a_confirmed_warning_and_must_say_why(client, w, reader):
     assert inv.state == "approved"
 
 
-def test_an_uploaded_bill_always_goes_to_the_board(w, reader):
-    contract = services.create_contract(
-        vendor=w["vendor"], title="Mowing", category=w["cat"], schedule="monthly",
-        amount_cap_cents=200_000, starts_on=DAY.replace(day=1), citation="2026-01",
-        actor=w["manager"],
-    )  # fmt: skip
-    services.approve_contract(contract, note="Minutes of June 1", actor=w["board"])
-    contract.refresh_from_db()
-    assert contract.state == "active"
-    reading = bills.upload(bill_pdf(), actor=w["manager"])
-    fields = _fields(w, contract=contract)
-    inv = bills.confirm(reading, confirmed={}, actor=w["manager"], **fields)
-    services.INVOICE.apply(inv, "submit", actor=w["manager"])
-    inv.refresh_from_db()
-    reading.refresh_from_db()
-    assert reading.flags == "" and inv.state == "pending_approval"
-    assert inv.contract_period  # so a second one for the month is not pre-approved
-    twice = services.create_invoice(
-        actor=w["manager"], **_fields(w, contract=contract, number="PL-207a")
-    )
-    attach_sample_invoice(twice, w["manager"])
-    services.INVOICE.apply(twice, "submit", actor=w["manager"])
-    twice.refresh_from_db()
-    assert twice.state == "pending_approval"
-    # Typed in by hand as the month's first, the contract still pre-approves it.
-    for one in (inv, twice):
-        services.INVOICE.apply(one, "void", actor=w["board"], note="Entered twice")
-    by_hand = services.create_invoice(
-        actor=w["manager"], **_fields(w, contract=contract, number="PL-208")
-    )
-    attach_sample_invoice(by_hand, w["manager"])
-    services.INVOICE.apply(by_hand, "submit", actor=w["manager"])
-    by_hand.refresh_from_db()
-    assert by_hand.state == "approved"
+def test_an_uploaded_bill_is_approved_like_a_typed_in_invoice(w, reader):
+    def new_contract(title):
+        contract = services.create_contract(
+            vendor=w["vendor"], title=title, category=w["cat"], schedule="monthly",
+            amount_cap_cents=200_000, starts_on=DAY.replace(day=1), citation="2026-01",
+            actor=w["manager"],
+        )  # fmt: skip
+        services.approve_contract(contract, note="Minutes of June 1", actor=w["board"])
+        contract.refresh_from_db()
+        assert contract.state == "active"
+        return contract
+
+    def uploaded(number, **over):
+        reading = bills.upload(bill_pdf(), actor=w["manager"])
+        fields = _fields(w, number=number, **over)
+        found = bills.warnings(
+            reading, user=w["manager"],
+            **{k: fields[k] for k in ("vendor", "number", "amount_cents", "invoice_date")},
+        )  # fmt: skip
+        ticks = {g: bills.token(found, g) for g in (bills.PAYMENT, bills.DUPLICATE)}
+        return bills.confirm(reading, confirmed=ticks, actor=w["manager"], **fields)
+
+    def typed(number, **over):
+        inv = services.create_invoice(actor=w["manager"], **_fields(w, number=number, **over))
+        attach_sample_invoice(inv, w["manager"])
+        return inv
+
+    for enter in (uploaded, typed):
+        name = enter.__name__
+        contract = new_contract(name)
+        # The month's first within the contract is pre-approved; a second one, one
+        # over the cap and one outside any contract go to the board.
+        states = []
+        for n, over in enumerate(
+            (
+                {"contract": contract},
+                {"contract": contract},
+                {"contract": contract, "amount_cents": 200_001},
+                {},
+            )
+        ):
+            inv = enter(f"{name}-{n}", **over)
+            assert inv.state == "draft"
+            services.INVOICE.apply(inv, "submit", actor=w["manager"])
+            inv.refresh_from_db()
+            states.append((inv.state, inv.required_approvals == 0, bool(inv.contract_period)))
+        assert states == [("approved", True, True)] + [("pending_approval", False, False)] * 3, name
 
 
 def test_setting_a_bill_aside_keeps_its_file(client, w, reader):

@@ -17,9 +17,9 @@ draft invoice goes to the board for approval, for any vendor's bill.
 4. ``confirm``: one transaction makes the draft invoice through
    ``operations.services.create_invoice`` and files the bill on it. Nothing is
    submitted, approved or paid here. The confirmed warnings are kept
-   (``flags``) and shown to the board before it approves. An invoice made
-   from an uploaded bill always goes to the board: a contract never
-   pre-approves it.
+   (``flags``) and shown to the board before it approves. From then on it
+   is an invoice like one typed in: the same approvals, and a contract
+   pre-approves it on the same terms (owner 2026-12-22).
 
 Logs and audit carry ids, states, field names and warning keys, never a value
 from the bill.
@@ -581,8 +581,8 @@ def _suggest_books(vendor, bill: BillRead, initial: dict, why: dict) -> None:
     if len(contracts) == 1:
         initial["contract"] = contracts[0].pk
         why["contract"] = (
-            "This vendor's only active contract. Clear it if the bill is for other work. An "
-            "uploaded bill still goes to the board."
+            "This vendor's only active contract: within its cap and the first for its period, the "
+            "invoice is pre-approved. Clear it if the bill is for other work."
         )
     if category is not None:
         initial["category"], initial["fund"] = category.pk, fund
@@ -930,13 +930,6 @@ def set_aside(reading: BillReading, *, actor, request=None) -> BillReading:
 
 def reading_of(invoice) -> BillReading | None:
     return BillReading.objects.select_related("confirmed_by").filter(invoice=invoice).first()
-
-
-def from_bill(invoice) -> bool:
-    """Whether the invoice was made from an uploaded bill. A contract never
-    pre-approves one: its author is an outsider and the portal can't see every
-    trick (a new bank account with no word about it), so the board looks."""
-    return BillReading.objects.filter(invoice=invoice).exists()
 
 
 def approver_warnings(invoice) -> list[tuple[str, str]]:

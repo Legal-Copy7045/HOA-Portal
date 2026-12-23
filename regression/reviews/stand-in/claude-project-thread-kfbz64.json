@@ -219,7 +219,7 @@
    "file": "operations/bills.py",
    "line": 819,
    "outcome": "fixed",
-   "note": "always to the board, which is told the bill was not read"
+   "note": "the person must confirm the bill was not read, and the board is told so when it approves; under a contract that pre-approves the invoice only the person confirms (owner 2026-12-22: same rules as a typed-in invoice)"
   },
   {
    "id": "SEC-005",

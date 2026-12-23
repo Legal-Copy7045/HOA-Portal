@@ -22519,7 +22519,7 @@ UNIT-41165: "operations/tests/test_bills.py::test_a_refused_file_leaves_no_invoi
 UNIT-41166: "operations/tests/test_bills.py::test_the_page_asks_again_when_a_warning_is_not_confirmed"
 UNIT-41167: "operations/tests/test_bills.py::test_names_on_a_bill_are_never_markup"
 UNIT-41168: "operations/tests/test_bills.py::test_the_board_sees_a_confirmed_warning_and_must_say_why"
-UNIT-41169: "operations/tests/test_bills.py::test_an_uploaded_bill_always_goes_to_the_board"
+UNIT-41169: "operations/tests/test_bills.py::test_an_uploaded_bill_is_approved_like_a_typed_in_invoice"
 UNIT-41170: "operations/tests/test_bills.py::test_setting_a_bill_aside_keeps_its_file"
 UNIT-41171: "operations/tests/test_bills.py::test_the_database_refuses_a_bill_both_entered_and_set_aside"
 UNIT-41172: "operations/tests/test_bills.py::test_only_those_who_enter_invoices"
