@@ -10,7 +10,7 @@ from core.append_only import append_only_trigger_operations
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("comms", "0063_vote_links"),
+        ("comms", "0064_sent_email_detail"),
         ("community", "0064_text_choices"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
