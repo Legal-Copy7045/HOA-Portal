@@ -1,7 +1,7 @@
 {
  "branch": "release-0172-2",
- "reviewed_commit": "613e741b585d71ba4d2f8c3e5a5df7a41b930ba6",
- "reviewed_at": "2026-12-23 14:46 UTC",
+ "reviewed_commit": "05df478f4b0ddd6a3b3b7062beab9db18a4ae5e9",
+ "reviewed_at": "2026-12-23 16:36 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -175,6 +175,78 @@
    "line": 452,
    "outcome": "fixed",
    "note": "Offered at the four sites"
+  },
+  {
+   "id": "SIR-3301",
+   "severity": "medium",
+   "title": "The usual wording of a rule ('No shed shall be permitted without approval') counts as the documents waiving it, so guidance still sets the rule aside",
+   "file": "community/assistant.py",
+   "line": 2162,
+   "outcome": "fixed",
+   "note": "Judged clause by clause: a negative or a condition before the word is a rule, not leave (_permits)."
+  },
+  {
+   "id": "SIR-3302",
+   "severity": "medium",
+   "title": "'You can build a shed' from guidance alone is still shown as an answer",
+   "file": "community/assistant.py",
+   "line": 2151,
+   "outcome": "fixed",
+   "note": "\"You can\" counts when the question asks leave, and \"approval is unnecessary\" always."
+  },
+  {
+   "id": "SIR-3303",
+   "severity": "medium",
+   "title": "A question asked again on the day the guidance was saved never comes back to the board's list",
+   "file": "community/community_guide.py",
+   "line": 1160,
+   "outcome": "fixed",
+   "note": "The kept question names the guidance that was in play (its number, no time)."
+  },
+  {
+   "id": "SIR-3304",
+   "severity": "medium",
+   "title": "A correct 'you can't build without approval' answer is dropped whenever guidance matches the question",
+   "file": "community/assistant.py",
+   "line": 2161,
+   "outcome": "fixed",
+   "note": "\"Can't ... without approval\" is no longer taken for a waiver."
+  },
+  {
+   "id": "SIR-3305",
+   "severity": "low",
+   "title": "'Your guidance led to no answer: change it' does nothing, and Helper insights' 'Change the guidance' opens the wrong tab",
+   "file": "templates/community/community_guide/manage.html",
+   "line": 20,
+   "outcome": "fixed",
+   "note": "Both links open the Board questions and answers tab."
+  },
+  {
+   "id": "SIR-3306",
+   "severity": "low",
+   "title": "One guided wording marks the whole group, so Helper insights offers no answer for other questions in it",
+   "file": "community/community_guide.py",
+   "line": 1179,
+   "outcome": "fixed",
+   "note": "Marked by the shown question; the ready-made topic link stays."
+  },
+  {
+   "id": "SIR-3307",
+   "severity": "low",
+   "title": "A database error in the new lock now fails an email that Amazon SES already took, or keeps the backup from being tried",
+   "file": "comms/email_backup.py",
+   "line": 142,
+   "outcome": "fixed",
+   "note": "A lock that can't be had is logged and the write goes on."
+  },
+  {
+   "id": "SIR-3308",
+   "severity": "low",
+   "title": "An email can be counted twice against the backup's allowance for 31 days when another after-commit step fails",
+   "file": "comms/email_backup.py",
+   "line": 257,
+   "outcome": "fixed",
+   "note": "Looked up by the email's own record, no hook."
   }
  ]
 }
