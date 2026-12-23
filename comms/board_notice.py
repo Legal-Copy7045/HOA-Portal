@@ -137,10 +137,11 @@ def _send_each(notice: BoardNotice, addresses: list[str]) -> list[str]:
 
     from comms import mailhold
     from comms.notify import board_subject
-    from core.email import BOARD, mail_kind
+    from community.services import board_emails
+    from core.email import BOARD, mail_audience, mail_kind
 
     failed = []
-    with mail_kind(BOARD):
+    with mail_kind(BOARD), mail_audience(board_emails()):
         for n, address in enumerate(addresses):
             # Who is still to be sent to is kept with the claim, so a try that stops part
             # way never emails the ones already sent (stand-in SIR-504).

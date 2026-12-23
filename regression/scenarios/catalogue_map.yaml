@@ -88,6 +88,7 @@ not_persona:
   backup_signin_060.yaml: server_or_deployment
   browser_ops_136.yaml: server_or_deployment
   clarity_mask_079.yaml: server_or_deployment
+  clarity_signup.yaml: server_or_deployment
   cloudflare_edge.yaml: server_or_deployment
   config_transfer_065.yaml: server_or_deployment
   decisions_keys_d134.yaml: server_or_deployment

@@ -2,7 +2,7 @@
 {% load portal %}
 {% block step_title %}Pick your helper{% endblock %}
 {% block step %}
-  <h1>Pick your helper</h1>
+  <h1><span{% clarity_unmask %}>Pick your helper</span></h1>
   <p>Your helper answers questions about the portal and the community. Pick whichever you like; the answers are the same.</p>
   {% include "community/assistant/acorn_defs.html" %}
 {% endblock %}

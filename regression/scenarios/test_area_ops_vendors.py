@@ -1684,6 +1684,43 @@ def test_the_auditor_starts_on_a_read_only_page_with_their_three_links(world, as
         assert gone not in html
 
 
+SEES_SENT = (*P.BOARD, "manager", "auditor")
+
+
+@pytest.mark.scenario("dashboards.activity")
+@pytest.mark.parametrize(
+    "who",
+    [*SEES_SENT, "arc_reviewer", "sole_owner", "tenant", "view_only", "former_owner", "sysadmin"],
+)
+def test_who_was_emailed_and_what_about_is_listed_for_the_board(world, as_, effects, settings, who):
+    """D-SENT-LIST: a notice to an owner is listed with its subject (not for the auditor) and
+    the owner's name; a board notification's subject only for those it went to; owners never open the list."""
+    from django.core.mail import send_mail
+
+    from comms.notify import mail_board
+    from core.email import signin_mail
+
+    settings.EMAIL_BACKEND = "core.email.RedirectingBackend"
+    owner = world["sole_owner"].email
+    send_mail("Pond path closed (persona)", "The text", None, [owner])
+    mail_board([world["president"].email], subject="Lien on a home (persona)", body="x")
+    with signin_mail():
+        send_mail("Your code is 482913", "x", None, [owner])
+    response = as_(who).get(reverse("sends"))
+    if who not in SEES_SENT:
+        assert response.status_code == 403
+        assert effects.audit("list.exported") == []
+        assert as_(who).get(reverse("sends") + "?export=csv").status_code == 403
+        assert effects.audit("list.exported") == []  # nothing left the portal
+        return
+    html = response.content.decode()
+    # An email that names no record: the auditor sees that it went, not its subject.
+    assert ("Pond path closed (persona)" in html) is (who != "auditor")
+    assert world["sole_owner"].person.display_name in html
+    assert owner not in html and "The text" not in html and "482913" not in html
+    assert ("Lien on a home (persona)" in html) is (who == "president")
+
+
 # --- The board digest (dashboard_digest_effort_049.yaml) -----------------------------------
 
 

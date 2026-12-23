@@ -70,10 +70,10 @@ def _active_email(user) -> str:
 
 def _send(recipients, subject: str, body: str) -> int:
     """One message per address; never raises."""
-    from core.email import BOARD, mail_kind
+    from core.email import BOARD, mail_audience, mail_kind
 
     sent = 0
-    with mail_kind(BOARD):
+    with mail_kind(BOARD), mail_audience(recipients):
         for address in sorted({a for a in recipients if a}):
             try:
                 sent += send_mail(subject, body, None, [address], fail_silently=False)

@@ -721,8 +721,11 @@ def alert(results: list[Result], *, now=None) -> int:
     )
     subject = f"[{short_name()}] Health: {news[0].split(':')[0].strip()}"
     sent = 0
-    for address in recipients:
-        sent += send_mail(subject, body, None, [address], fail_silently=True)
+    from core.email import mail_audience
+
+    with mail_audience(recipients):  # D-SENT-LIST
+        for address in recipients:
+            sent += send_mail(subject, body, None, [address], fail_silently=True)
     if recipients and not sent:
         for state in states:
             if state.failing:

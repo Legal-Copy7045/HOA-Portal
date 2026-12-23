@@ -567,13 +567,14 @@ def _send_each(emails, subject: str, body: str, *, board: bool = False) -> bool:
     from django.core.mail import send_mail
 
     from comms.notify import board_subject
-    from core.email import EmailUnavailable, signin_mail
+    from core.email import EmailUnavailable, mail_audience, signin_mail
 
     subject = f"[{short_name()}] {subject}"
     emails = sorted({e for e in emails if e})
     accepted = 0
     # Recovery links and notices are sign-in mail (EXP-005); the board's copy is not.
-    with signin_mail(not board):
+    # Every board member's list shows the alert as sent to them (D-SENT-LIST).
+    with signin_mail(not board), mail_audience(emails if board else ()):
         for email in emails:
             try:
                 # 0 when the message hold or the elevation guard kept it: not told.

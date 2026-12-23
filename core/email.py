@@ -19,7 +19,8 @@ reports them through its API).
 Every message handed to the relay is recorded as an ``OutgoingEmail`` (the
 token, the relay's message id, the kind, ``with mail_about("arc_decision",
 pk):`` and the recipient's keyed hash; never the address or text), so its
-delivery can be shown later (comms/delivery.py).
+delivery can be shown later (comms/delivery.py). Its subject and shortened
+addresses are kept apart, for a limited time (D-SENT-LIST, comms/sent_detail.py).
 """
 
 from __future__ import annotations
@@ -67,6 +68,40 @@ def signin_mail(on: bool = True):
 
 def is_signin_mail() -> bool:
     return _signin.get()
+
+
+# D-SENT-LIST: mail about someone's own login ("your password was changed"):
+# its subject is never kept for the board's list of sent email.
+_private: ContextVar[bool] = ContextVar("portal_private_mail", default=False)
+# Everyone a board or staff email was meant for, those on a digest included.
+# On the list of sent email its subject shows only to them.
+_audience: ContextVar[tuple[str, ...]] = ContextVar("portal_mail_audience", default=())
+
+
+@contextlib.contextmanager
+def private_mail(on: bool = True):
+    """Mark the emails sent inside the block as private to the person: the
+    list of sent email never keeps their subject."""
+    token = _private.set(bool(on))
+    try:
+        yield
+    finally:
+        _private.reset(token)
+
+
+def is_private_mail() -> bool:
+    return _private.get()
+
+
+@contextlib.contextmanager
+def mail_audience(addresses):
+    """Everyone the emails sent inside the block were meant for (one message
+    goes to each), before anyone's copy was held for a digest."""
+    token = _audience.set(tuple(sorted({a for a in addresses if a})))
+    try:
+        yield
+    finally:
+        _audience.reset(token)
 
 
 @contextlib.contextmanager
@@ -193,6 +228,11 @@ def tag(message):
     tagged.portal_kind = kind
     tagged.portal_about = _about.get()
     tagged.portal_intended = list(message.recipients())
+    # D-SENT-LIST: for the list of sent email, as the caller wrote it (before
+    # a test system's or the redirect's own words are added).
+    tagged.portal_subject = str(message.subject or "")
+    tagged.portal_private = _signin.get() or _private.get() or kind == ACCOUNT
+    tagged.portal_audience = _audience.get()
     # D178: what the caller built, before its HTML and bounce token, so a
     # message the pre-launch message hold keeps can be sent again as it was.
     tagged.portal_original = message

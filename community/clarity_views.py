@@ -4,7 +4,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
 
-from community import clarity
+from community import clarity, privacy_policy
 from core import policy
 
 
@@ -37,5 +37,6 @@ def clarity_settings(request):
             "project_id": project_id,
             "masking": clarity.masking(),
             "masking_choices": clarity.MASKING_CHOICES,
+            "own_policy": privacy_policy.body() != privacy_policy.STANDARD,
         },
     )

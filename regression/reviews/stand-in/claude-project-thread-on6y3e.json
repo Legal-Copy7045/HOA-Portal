@@ -1,0 +1,125 @@
+{
+ "branch": "claude/project-thread-on6y3e",
+ "reviewed_commit": "9b4c760d9f8c93d0114305a2d8032ab208e47b07",
+ "reviewed_at": "2026-12-23 03:01 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "The auditor reads subjects of unmarked emails about records the auditor may not open, including who wrote an anonymous vendor review",
+   "file": "community/vendor_reviews.py",
+   "line": 651,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Documents sent by email carry no mail_about, so a recused member sees the ARC decision letter's row in full",
+   "file": "comms/document_send.py",
+   "line": 339,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "medium",
+   "title": "Email and phone links are hidden only when tapped: the address in the page's own markup still goes to Microsoft",
+   "file": "static/js/clarity.js",
+   "line": 29,
+   "outcome": "not-real",
+   "note": "Run against Microsoft's published clarity-js 0.8.78: the masked parts of a page send no link address, only parts marked for unmasking do, and no personal link is in one."
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "An event's private online-meeting link is sent to Microsoft when tapped",
+   "file": "static/js/clarity.js",
+   "line": 36,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "Any use of the Filter form pins a later name or subject search to the seven days it was showing",
+   "file": "templates/comms/sends.html",
+   "line": 28,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "The 'project went to the committee' email now counts as an acknowledgment request on the ARC page",
+   "file": "arc/signoffs.py",
+   "line": 1433,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "info",
+   "title": "Replies to 'Your home has voted' are not recognized as replies to a voting email",
+   "file": "governance/services.py",
+   "line": 1655,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "Emailed collection notices and payment plans are withheld from every viewer once the home is sold, as 'A matter you are recused from'",
+   "file": "comms/sends.py",
+   "line": 478,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The paper branch fails open where the email branch fails closed: a document letter whose matter can't be loaded is shown to a recused member",
+   "file": "comms/sends.py",
+   "line": 498,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-901",
+   "severity": "low",
+   "title": "Emailed collection and payment-plan notices vanish from everyone's list once the home is sold",
+   "file": "comms/sends.py",
+   "line": 480,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "low",
+   "title": "Paper letters in a combined mailing, and collection-case letters, still skip the recusal check",
+   "file": "comms/sends.py",
+   "line": 499,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-903",
+   "severity": "info",
+   "title": "Each 'please give us an email address' letter on the list rebuilds the whole owner sign-up table",
+   "file": "comms/sends.py",
+   "line": 498,
+   "outcome": "catch-up",
+   "issue": "#523"
+  },
+  {
+   "id": "SIR-904",
+   "severity": "low",
+   "title": "A combined mailing with one letter about a viewer's own matter hides every home's envelope of that mailing from them",
+   "file": "comms/sends.py",
+   "line": 470,
+   "outcome": "catch-up",
+   "issue": "#523"
+  },
+  {
+   "id": "SIR-905",
+   "severity": "info",
+   "title": "The recusal check before sending or marking a mailing still uses the lookup that finds nothing after a sale (older than this commit)",
+   "file": "comms/print_mail.py",
+   "line": 529,
+   "outcome": "catch-up",
+   "issue": "#523"
+  }
+ ]
+}

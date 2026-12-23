@@ -11,6 +11,30 @@
     {{ policy_html }}
   </section>
 
+  {# D-CLARITY-SIGNUP (Steve 2026-12-23): a part of its own, outside the wording a board can rewrite, so it is always here while Clarity is on. #}
+  {% if clarity_on %}<section class="card prose" id="page-recordings" data-testid="privacy-recordings">
+    <h2>Page recordings</h2>
+    {% if clarity_since %}<p class="small muted" data-testid="recordings-since">In use since {{ clarity_since|date:"F j, Y" }}.</p>{% endif %}
+    <p>We use a Microsoft service called <strong>Clarity</strong> to record how people use some of our pages, so we can make them easier. This includes the pages where owners activate their account and set it up. Each of those pages says so.</p>
+    <p><strong>By using the pages for activating and setting up your account, you agree to this recording.</strong> If you don't agree, please stop there and contact us before you go on.</p>
+    <h3>What is recorded</h3>
+    <ul>
+      <li>Where people tap, click and scroll, which button or option they choose, and which pages they go through.</li>
+      <li>Technical details, such as the type of phone or computer, the browser and the network address.</li>
+      <li>Page addresses. Some carry the portal's own number for a home or record, never a name.</li>
+      <li>When setting up an account: choosing which owner you are, activating the account (with the page where you type your email address), choosing how to sign in, your home and its other owners, how to reach you, how to pay, your helper, and the welcome and getting-started pages.</li>
+      <li>After you sign in: some other pages.</li>
+    </ul>
+    <h3>What is hidden</h3>
+    <p>{% if clarity_wording %}What you type, and details about people, homes and money, are hidden before anything leaves your browser. Microsoft sees only the portal's own wording, such as headings and buttons.{% else %}All text on the page and everything you type is hidden before anything leaves your browser.{% endif %}</p>
+    <h3>What is never recorded</h3>
+    <ul>
+      <li>Any page where you type or see a code, password or passkey.</li>
+      <li>The pages where you sign in, make a payment, cast a ballot or open the document library.</li>
+    </ul>
+    <p>Clarity sets its own cookies on the pages it records, which can be before you first sign in. We partner with Microsoft Clarity to capture this through behavioral metrics, heatmaps and session replay. We ask Microsoft to store nothing for advertising, but how it uses what it collects follows its <a href="https://www.microsoft.com/privacy/privacystatement" rel="noopener noreferrer">privacy statement</a>.</p>
+  </section>{% endif %}
+
   <section class="card" id="today" data-testid="privacy-today">
     <h2>In use today</h2>
     <p class="small muted">This list comes from the portal's own settings, so it is always current.</p>
@@ -18,7 +42,7 @@
     <ul>
       {% for name, receives in services %}<li><strong>{{ name }}</strong>: {{ receives }}</li>
       {% endfor %}
-      {% if clarity_on %}<li data-testid="privacy-clarity"><strong>Microsoft Clarity</strong>: how signed-in people use some pages (where they click, tap and scroll), so we can improve them. {% if clarity_wording %}What you type and details about people, homes and money are hidden before anything leaves your browser.{% else %}All text on the page and everything you type is hidden before anything leaves your browser.{% endif %} It never runs before you sign in, or on sign-in, payment, voting or document pages. We partner with Microsoft Clarity to capture this through behavioral metrics, heatmaps and session replay. We ask Microsoft to store nothing for advertising, but how it uses what it collects follows its <a href="https://www.microsoft.com/privacy/privacystatement" rel="noopener noreferrer">privacy statement</a>.</li>{% endif %}
+      {% if clarity_on %}<li data-testid="privacy-clarity"><strong>Microsoft Clarity</strong>: recordings of how some pages are used. See <a href="#page-recordings">Page recordings</a>.</li>{% endif %}
     </ul>
     <h3>How long some things are kept</h3>
     <ul>

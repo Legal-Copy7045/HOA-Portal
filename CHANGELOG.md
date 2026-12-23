@@ -11,6 +11,31 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.171.0 — 2026-12-23
+
+Microsoft Clarity no longer receives page titles that name a home or a person, and can record the pages where homeowners set up their account. The board can preview a mailed announcement before publishing it, and can see who was emailed, what about and when.
+
+- Action needed: After installing, a board that saved its own privacy policy checks its Cookies part (Privacy policy, Edit), so that it agrees with the new Page recordings part.
+
+### Added
+
+- While Microsoft Clarity is on, it also covers the pages where a homeowner sets up their account: Which owner are you?, Create your account, How would you like to sign in? and the setup steps. Each page says so and links to the privacy policy.
+- The privacy policy has a part called Page recordings while Microsoft Clarity is on: what is recorded, what is hidden and what is never recorded. It shows whether the wording is the standard one or the board's own.
+- Publishing an announcement with Also mail this to paper homes checked offers Preview the letter (PDF). It opens the letters as they would be mailed, and publishes, sends and records nothing.
+- Sends and deliveries shows each email's subject and who it went to, by name and shortened address. It can be searched by name or subject over 90 days, and a person's page links to the emails sent to them. Emails sent before this release show their kind only.
+
+### Changed
+
+- The CSV export of Sends and deliveries has a Subject and an Address column.
+- Email subjects and recipients are kept for two years and then removed. The text of an email and the whole address are not kept, and the record that it was sent stays.
+- The letter PDF on an announcement's page has the same letters as the mailing itself: a home with an owner reached by email gets none.
+
+### Security
+
+- Microsoft Clarity is no longer sent page titles, the address of the previous page, a fingerprint of what is typed, the address behind a tapped email or phone link, or more than the site's name of a tapped link to another site, such as an online meeting. Its own masking leaves these out.
+- Microsoft Clarity never loads where a code, password, passkey or recovery code is entered or shown, nor on the account pages of board members, staff or anyone who held such a role in the last 30 days until they reach the setup steps.
+- The list of sent email shows no subject for messages about someone's own sign-in, and withholds emails about an item the reader may not open or is recused from. The auditor sees fewer subjects than the board. Searches and exports follow the same rule.
+
 ## 0.170.0 — 2026-12-23
 
 Corrections to the books, budgets, the cash-flow forecast, former owners' statements and investments.

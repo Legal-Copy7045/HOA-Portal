@@ -31,7 +31,7 @@ TOPIC = "privacy_policy"
 PERMISSION = "help.edit"
 MAX_TEXT = 20000
 # The day the standard wording last changed.
-STANDARD_DATE = datetime.date(2026, 12, 22)
+STANDARD_DATE = datetime.date(2026, 12, 23)
 
 STANDARD = (Path(__file__).parent / "privacy_policy_standard.txt").read_text(encoding="utf-8")
 
@@ -134,8 +134,8 @@ def _bank_feed_on() -> bool:
 
 def services() -> list[tuple[str, str]]:
     """(name, what it receives) for each outside service that receives personal
-    details and is switched on today. Microsoft Clarity's entry, which carries
-    links, is in the template."""
+    details and is switched on today. Microsoft Clarity has a part of its own, Page
+    recordings, in the template."""
     from accounts import phone_signin
     from comms import inbox_reader, print_mail, push, sms
     from community import assistant

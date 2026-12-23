@@ -630,7 +630,7 @@ SECTION_HUBS = {
                 "sends",
                 "send",
                 "comms.view_deliveries",
-                "Every email and letter sent, with the service's reference and delivery.",
+                "Who was emailed or mailed, what about, when, and whether it was delivered.",
                 False,
             ),
             # 0.78.0: setting committees up (new, settings, members, retire) is

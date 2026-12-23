@@ -1257,6 +1257,38 @@ class EmailSendFailure(ScopedAppendOnlyModel):
         return queryset.none()
 
 
+class SentEmailDetail(ScopedModel):
+    """What the board's list of sent email shows about one email besides its
+    delivery record (D-SENT-LIST, owner 2026-12-22: "can I see ... the emails
+    send and who they went to?"): the subject, and who it went to (the person,
+    with a shortened address such as "j•••@example.com", never the whole one).
+    Kept apart from the append-only ``OutgoingEmail`` / ``EmailSendFailure``
+    (matched by ``ref``) so it can be removed after ``sent_detail.KEEP_DAYS``.
+    Never the text. A private email (sign-in mail, a notice about someone's
+    own login) has no subject here."""
+
+    ref = models.CharField(max_length=64, unique=True)
+    subject = models.CharField(max_length=200, blank=True)
+    private = models.BooleanField(default=False)
+    # [[person id or null, shortened address], ...], at most 50.
+    recipients = models.JSONField(default=list)
+    # A board or staff notification: its subject shows only to those it was
+    # meant for (keyed hashes of their addresses, space-separated).
+    board = models.BooleanField(default=False)
+    audience = models.TextField(blank=True)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Sent email detail #{self.pk}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()  # shown through comms.sends only
+
+
 class DeliveryEventKind(models.TextChoices):
     DELIVERED = "delivered", "Delivered"
     HARD = "hard", "Bounced (the address does not accept mail)"
