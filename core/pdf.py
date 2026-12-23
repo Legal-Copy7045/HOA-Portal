@@ -1842,10 +1842,10 @@ def paperless_box(
     """The "Go paperless" box for a mailed statement's own first page (owner
     2026-12-23), in place of the prefer-email box, or None when it can't do
     that box's work: then the letter keeps the full one. A home where nobody
-    has signed up writes to the board (no account needed, D-NOLOGIN): the code
+    has activated an account writes to the board (no account needed, D-NOLOGIN): the code
     starts that email, with the account number as its subject. Any other home
     is led to the short link, as by the full box. ``ask_board``: write to the
-    board whoever signed up (a former owner has nothing to choose there)."""
+    board whoever has an account (a former owner has nothing to choose there)."""
     if not prefers_email(kind):
         return None
     from urllib.parse import quote
