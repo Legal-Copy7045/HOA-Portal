@@ -438,9 +438,15 @@ def _matter(req):
 
 
 def may_approve(user, req: ChargeReversalRequest) -> bool:
+    """For the account's page and My items: the button is shown (the proposer
+    too, where the approval rule lets them finish it alone)."""
+    from core import approval_rules
+
     return (
         can(user, _approve_permission(req), matter=_matter(req), since=req.proposed_at)
-        and req.proposed_by_id != user.pk
+        and approval_rules.decide_offered(
+            RULE, user, req.proposed_by_id, started_at=req.proposed_at
+        )
         and not _own_matter(user, req)
     )
 
@@ -453,7 +459,8 @@ def board_items(user) -> list:
         return []
     out = []
     for req in pending():
-        if not may_approve(user, req):
+        # Never the one who proposed it: they finish it on the account's page.
+        if req.proposed_by_id == user.pk or not may_approve(user, req):
             continue
         link = url("lot_ledger", args=[req.lot_id]) + "#reversal-requests"
         if req.is_credit:

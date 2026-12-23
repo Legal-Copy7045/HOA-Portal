@@ -319,6 +319,8 @@ def page(user) -> dict:
     run = StripeReconciliation.objects.first()
     waiting = {(c.code, c.stripe_id): c for c in _pending().filter(livemode=livemode)}
     may_propose = can(user, PROPOSE)
+    from core import approval_rules
+
     may_confirm = can(user, CONFIRM)
     rows = []
     for p in open_problems(run):
@@ -333,7 +335,9 @@ def page(user) -> dict:
                 proposal is not None
                 and may_confirm
                 and not own
-                and proposal.proposed_by_id != user.pk
+                and approval_rules.decide_offered(
+                    RULE, user, proposal.proposed_by_id, started_at=proposal.created_at
+                )
             ),
             can_withdraw=bool(proposal is not None and proposal.proposed_by_id == user.pk),
         )
@@ -479,10 +483,21 @@ def _decide(closure, outcome, note, actor, request, *, alone=""):
 def confirm(closure: StripeDifferenceClosure, *, actor, request=None, note: str = ""):
     """A board member other than the proposer, never on their own home."""
     require(actor, CONFIRM)
+    from core import approval_rules
+
+    alone = ""
     if closure.proposed_by_id == getattr(actor, "pk", None):
-        raise DifferenceError(
-            "A different board member must confirm closing a difference you proposed."
-        )
+        # As when it was proposed: its approval rule may let one person finish it.
+        alone = approval_rules.alone(RULE, actor, request, started_at=closure.created_at)
+        if not alone:
+            raise DifferenceError(
+                approval_rules.refusal(
+                    RULE,
+                    "A different board member must confirm closing a difference you proposed.",
+                    request=request,
+                    started_at=closure.created_at,
+                )
+            )
     conflicts.refuse(
         actor,
         closure,
@@ -491,7 +506,9 @@ def confirm(closure: StripeDifferenceClosure, *, actor, request=None, note: str 
         request=request,
         error=DifferenceError,
     )
-    return _decide(closure, ClosureOutcome.CONFIRMED, _clean(note, NOTE_MAX), actor, request)
+    return _decide(
+        closure, ClosureOutcome.CONFIRMED, _clean(note, NOTE_MAX), actor, request, alone=alone
+    )
 
 
 def refuse(closure: StripeDifferenceClosure, *, note: str, actor, request=None):

@@ -1198,7 +1198,7 @@ def _waiting_changes(request) -> dict:
     notice (0.60, core.rule_guard), and a longer confirm window waiting
     (D111), by rule key: shown on the rule's row with Agree and Cancel."""
     from community.rules import REGISTRY, value_display
-    from core import delayed, rule_guard, security_level, setup_mode
+    from core import delayed, rule_guard, security_level
 
     found = {}
     for action in delayed.open_actions(rule_guard.KIND) + delayed.open_actions(
@@ -1216,7 +1216,7 @@ def _waiting_changes(request) -> dict:
             "state": st,
             "shown": value_display(spec, value) if value else "the default",
             "can_agree": st.state == delayed.WAITING_AGREEMENT
-            and (action.proposed_by_id != request.user.pk or setup_mode.on()),
+            and delayed.could_agree(action, request.user),
         }
     # Approval amounts are approval rules (D181): a waiting loosening of one
     # shows on its governing rule's row too.
@@ -1239,7 +1239,7 @@ def _waiting_changes(request) -> dict:
                 if value not in (None, "")
                 else "the default",
                 "can_agree": st.state == delayed.WAITING_AGREEMENT
-                and (action.proposed_by_id != request.user.pk or setup_mode.on()),
+                and delayed.could_agree(action, request.user),
             }
     return found
 

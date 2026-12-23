@@ -24,7 +24,7 @@ from django.views.decorators.http import require_POST
 
 from comms import social
 from comms.models import Event
-from core import policy
+from core import approval_rules, policy
 from governance import committee_settings as cs
 from governance.models import (
     SENDER_NAME_MAX,
@@ -551,7 +551,13 @@ def committee_page_extra(request, committee, *, setup: bool = False) -> dict:
         else None,
         "sender_proposal": proposal,
         "can_propose": cs.can_propose(user, committee) and proposal is None,
-        "can_decide_proposal": bool(proposal and can_manage and proposal.proposed_by_id != user.pk),
+        "can_decide_proposal": bool(
+            proposal
+            and can_manage
+            and approval_rules.decide_offered(
+                cs.SENDER_RULE, user, proposal.proposed_by_id, started_at=proposal.proposed_at
+            )
+        ),
         "can_view_spending": cs.can_view_spending(user, committee),
         "sender_max": SENDER_NAME_MAX,
     }

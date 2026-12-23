@@ -16,8 +16,8 @@
   {% if status == "awaiting" %}<section class="card" data-testid="investment-decide"><h2>Waiting for a second board member</h2>
     <p>{{ inv.principal_cents|cents }} of {{ fund_label|lower }} money{% if inv.connection %}, from {{ inv.connection.display_name }}{% endif %}. Nothing is posted until a board member other than the one who recorded it approves.</p>
     {% if can_decide %}<form method="post" class="inline-form">{% csrf_token %}<div><label for="dn">Note</label><input id="dn" name="note" maxlength="500"></div>
-      {% if not own_record or setup_alone %}<button type="submit" name="action" value="approve">Approve{% if own_record %} alone (setup mode){% endif %}</button>{% endif %}<button type="submit" name="action" value="decline" class="danger">{% if own_record %}Withdraw{% else %}Decline{% endif %}</button></form>
-      {% if own_record and not setup_alone %}<p class="small muted">You recorded this purchase: another board member approves it.</p>{% endif %}{% endif %}
+      {% if not own_record or finish_alone %}<button type="submit" name="action" value="approve">Approve{% if own_record %} alone{% endif %}</button>{% endif %}<button type="submit" name="action" value="decline" class="danger">{% if own_record %}Withdraw{% else %}Decline{% endif %}</button></form>
+      {% if own_record and not finish_alone %}<p class="small muted">You recorded this purchase: another board member approves it.</p>{% endif %}{% endif %}
   </section>{% elif decision and not decision.approved %}<p class="status tone-danger">Declined {{ decision.decided_at|date:"M j, Y" }}{% if decision.note %}: {{ decision.note }}{% endif %}</p>{% endif %}
   <section class="card" data-testid="investment-history"><h2>History</h2>
     {% if rows %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Date</th><th>What</th><th class="num">Principal</th><th class="num">Interest</th><th class="num">Bank</th><th>Bank line</th></tr></thead><tbody>

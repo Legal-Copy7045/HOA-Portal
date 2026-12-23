@@ -232,6 +232,6 @@ def board_context(request) -> dict | None:
         "waiting": delayed.state(waiting) if waiting is not None else None,
         "can_act": board,
         "can_agree": bool(
-            waiting is not None and board and waiting.proposed_by_id != request.user.pk
+            waiting is not None and board and delayed.could_agree(waiting, request.user)
         ),
     }

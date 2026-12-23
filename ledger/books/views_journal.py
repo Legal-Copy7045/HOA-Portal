@@ -14,7 +14,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
-from core import policy, setup_mode
+from core import approval_rules, policy, setup_mode
 from core.money import parse_cents
 from ledger.books import adjustments
 from ledger.books.models import Fund
@@ -191,7 +191,9 @@ def journal_entry(request, pk):
             "files": _files(entry),
             "can_approve": waiting
             and policy.can(user, adjustments.ACTION)
-            and entry.entered_by_id != user.pk,
+            and approval_rules.decide_offered(
+                adjustments.RULE, user, entry.entered_by_id, started_at=entry.entered_at
+            ),
             "can_withdraw": waiting
             and entry.entered_by_id == user.pk
             and policy.can(user, "books.journal_enter"),

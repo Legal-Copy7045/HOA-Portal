@@ -95,7 +95,13 @@ def suspended_logins(request):
         r.self_approve = (
             board
             and r.state.proposal.by_id == request.user.pk
-            and suspension.proposer_may_approve(r.state.proposal)
+            and suspension.proposer_may_approve(r.state.proposal, request.user)
+        )
+    for r in data["suspended"]:
+        r.self_confirm = (
+            board
+            and r.state.waiting_confirmation
+            and suspension.suspender_may_confirm(r.state.suspension, request.user)
         )
     if policy.can(request.user, suspension.LIFT):
         for r in data["suspended"]:

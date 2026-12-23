@@ -377,9 +377,10 @@ def approve(loan: InterfundLoan, *, note: str = "", actor, request=None) -> Inte
                     started_at=loan.proposed_at,
                 )
             )
-    conflicts.refuse(
-        actor, loan, area="books", action="interfund_approve", request=request, error=LoanError
-    )
+    if not alone:  # a loan's only own matter is who proposed it, checked above
+        conflicts.refuse(
+            actor, loan, area="books", action="interfund_approve", request=request, error=LoanError
+        )
     return _decide(loan, InterfundLoanDecision.APPROVED, note, actor, request, alone=alone)
 
 

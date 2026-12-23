@@ -1,0 +1,99 @@
+{
+ "branch": "local/approve-button",
+ "reviewed_commit": "67ba9a35aac9abd38701a774b258c288f1634923",
+ "reviewed_at": "2026-12-23 18:25 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "In setup mode the starter's Approve button is a dead end while a rule's notice runs: the lapsed check is never asked for",
+   "file": "core/approval_rules.py",
+   "line": 1487,
+   "outcome": "fixed",
+   "note": "See D-CHECK-ASKED and core/tests/test_check_asked.py"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Confirm disposal is offered to the proposer during the notice, then always refused",
+   "file": "templates/documents/records_retention.html",
+   "line": 17,
+   "outcome": "fixed",
+   "note": "See D-CHECK-ASKED and core/tests/test_check_asked.py"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "The proposer's own charge reversal now lands in their My items and Decisions as waiting for them",
+   "file": "ledger/charge_reversals.py",
+   "line": 447,
+   "outcome": "fixed",
+   "note": "See D-CHECK-ASKED and core/tests/test_check_asked.py"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "After the rule's waiting days the starter now gets the button, but pressing it with an old check never asks for the check",
+   "file": "core/approval_rules.py",
+   "line": 1513,
+   "outcome": "fixed",
+   "note": "See D-CHECK-ASKED and core/tests/test_check_asked.py"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "The new catalogue file is not mapped, so the catalogue guard test fails",
+   "file": "regression/catalogue/check_asked.yaml",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "See D-CHECK-ASKED and core/tests/test_check_asked.py"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The proposer of a disposal gets 'Confirm disposal' during the 7-day notice, and the service always refuses it",
+   "file": "templates/documents/records_retention.html",
+   "line": 17,
+   "outcome": "fixed",
+   "note": "See D-CHECK-ASKED and core/tests/test_check_asked.py"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A charge reversal's proposer now finds their own proposal in My items and 'Decisions waiting for you'",
+   "file": "ledger/charge_reversals.py",
+   "line": 462,
+   "outcome": "fixed",
+   "note": "See D-CHECK-ASKED and core/tests/test_check_asked.py"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A proposer who may finish alone loses Withdraw and gets Refuse with a required reason",
+   "file": "templates/ledger/lot.html",
+   "line": 32,
+   "outcome": "fixed",
+   "note": "See D-CHECK-ASKED and core/tests/test_check_asked.py"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "'Your proposals' offers Approve on a sign-in reset that the contact-change rule refuses",
+   "file": "core/decisions.py",
+   "line": 352,
+   "outcome": "fixed",
+   "note": "See D-CHECK-ASKED and core/tests/test_check_asked.py"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "info",
+   "title": "During a notice, setup mode shows the button beside words that say to wait",
+   "file": "templates/ledger/books/close.html",
+   "line": 44,
+   "outcome": "fixed",
+   "note": "See D-CHECK-ASKED and core/tests/test_check_asked.py"
+  }
+ ]
+}

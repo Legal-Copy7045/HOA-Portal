@@ -4535,3 +4535,13 @@ themselves (initial setup mode, the sole board member) always gets the Approve
 button, also when their last passkey or app check is too old: pressing it asks
 for the check and then finishes the approval (D-CHECK-ASKED; the owner met the
 page with no button and no way to do the check, 2026-12-23).
+
+## D-CHECK-ASKED. An approval button never hides because the check is old (2026-12-23)
+
+**Found** by the owner in initial setup mode: the approval page of a vendor they had added themselves said "confirm it's you, then try again", with no button and no link to do the check. The page asked whether they could finish it alone *now*, which needs a passkey or app check done moments ago. D-CHECK-OFFER asks for the check when a button is pressed, but here there was no button to press.
+
+**What changed**: every approval rule's page was looked at as the person who started the step. Where the rule lets that person finish it alone (initial setup mode, the sole board member, a rule set to one person), the button now always shows; pressing it asks for the check and then finishes the step. "Your proposals" on Decisions gained the same button. Three services refused the starter outright although their rule lets them finish alone when proposing: approving a charge-back, approving a journal entry and confirming a Stripe difference. They now follow the rule, with the check, recorded as approved alone. A loan between funds had the same refusal by another way: whoever proposed it counted as party to it, so the rule's own "alone after a 24-hour notice" never worked; it does now. A charge-back on one's own home is still never one's own to approve. The refusal also asks for the check where it named only a notice's end or nothing: in setup mode while a rule's notice runs, and once a rule's "after N days" has passed.
+
+**Not changed**: who may approve. Outside those cases the starter still gets no button and the service still refuses. Nothing is done without the check. Reopening initial setup mode always takes two board members.
+
+**Guard**: `core/tests/test_check_asked.py` fails when a page newly compares the starter with the viewer, asks for a check while drawing a button, or an approval rule is added without naming its page.

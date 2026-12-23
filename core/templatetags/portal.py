@@ -1098,6 +1098,25 @@ def starter_could_finish(context, key: str, started_at, amount_cents=None) -> bo
     )
 
 
+@register.simple_tag(takes_context=True)
+def decide_offered(context, key: str, starter_id, started_at=None) -> bool:
+    """{% decide_offered "agenda.reply" reply.proposed_by_id reply.created_at as ok %}:
+    show the signed-in person the deciding button (``approval_rules.decide_offered``)."""
+    from core import approval_rules
+
+    user = getattr(context.get("request"), "user", None)
+    return approval_rules.decide_offered(key, user, starter_id, started_at=started_at)
+
+
+@register.simple_tag(takes_context=True)
+def could_agree(context, action) -> bool:
+    """{% could_agree pending as ok %}: show the signed-in board member Agree on a
+    waiting ``core.delayed`` proposal (``delayed.could_agree``)."""
+    from core import delayed
+
+    return delayed.could_agree(action, getattr(context.get("request"), "user", None))
+
+
 @register.simple_tag
 def notice_words(key: str, started_at) -> str:
     """Who may finish a step under its approval rule (D181), for the one who
