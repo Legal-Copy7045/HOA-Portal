@@ -1,8 +1,8 @@
 {
- "branch": "next168-rel",
- "reviewed_commit": "38d32b72bf34a7372c10d9d973c12a15c43f6923",
- "reviewed_at": "2026-12-22 18:11 UTC",
- "reviewer": "stand-in",
+ "branch": "claude/project-thread-gysts5",
+ "reviewed_commit": "09aa51fa64ebcb16dc37cee78b3c2283cfef7f6e",
+ "reviewed_at": "2026-12-23 00:17 UTC",
+ "reviewer": "release-security-review",
  "status": "done",
  "findings": [
   {
@@ -94,6 +94,89 @@
    "line": 609,
    "outcome": "fixed",
    "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A stale page still sends the old figures: the motion the portal just replaced is taken as the board's own words",
+   "file": "governance/agenda.py",
+   "line": 1153,
+   "outcome": "fixed",
+   "note": "The words replaced from an older page are refused, with a test"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Agreeing a reply to an owner's topic can deadlock with any other change of the same item (error page)",
+   "file": "governance/agenda.py",
+   "line": 857,
+   "outcome": "fixed",
+   "note": "agree_reply takes the item's lock first, as the others do"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "An item can still be withdrawn while its vote is open at the live meeting, and closing the vote then adopts the withdrawn item",
+   "file": "governance/agenda.py",
+   "line": 951,
+   "outcome": "fixed",
+   "note": "Withdraw is refused while the vote is open at the live meeting, with a test"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The portal still emails a finish link for a recovery it will refuse, and says 'can't be finished' while the alert is still being tried",
+   "file": "accounts/recovery.py",
+   "line": 661,
+   "outcome": "catch-up",
+   "note": "The still-trying message is fixed; the early check of the finish link is left",
+   "issue": "#512"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The cutover removes a portal host's path rules from the tunnel without showing it in the plan",
+   "file": "infra/cloudflare/apply.py",
+   "line": 1133,
+   "outcome": "fixed",
+   "note": "The plan lists each tunnel rule that goes"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "A recused member still reads the chair's executive session notes on the live minutes page",
+   "file": "governance/live_minutes.py",
+   "line": 439,
+   "outcome": "fixed",
+   "note": "The shared executive notes and actions are withheld from a recused reader, with a test"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "A recused member can take the chair and so read and replace the executive notes about their own matter, also after the meeting",
+   "file": "governance/agenda.py",
+   "line": 2843,
+   "outcome": "catch-up",
+   "note": "The chair exception is the owner's choice",
+   "issue": "#512"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "A home bought and resold on the same day still shows the middle owner the first seller's records from that morning",
+   "file": "core/scoping.py",
+   "line": 221,
+   "outcome": "fixed",
+   "note": "The sale-day branch keeps only what came after the purchase was recorded, with a test"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "The Cloudflare rollback can leave the portal's names without any DNS record when a write fails",
+   "file": "infra/cloudflare/apply.py",
+   "line": 1304,
+   "outcome": "fixed",
+   "note": "The rollback goes name by name and puts the old records back on a failure, with a test"
   }
  ]
 }
