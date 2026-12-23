@@ -558,7 +558,7 @@ def _contract(item, ctx):
 def _insurance(item, ctx):
     """D205: the policies in force, any minimums the board noted with how
     the policies compare (advisory, owner 2026-12-13), a lapse (§ 5312(c))
-    and one short "what the law says" line with the question for counsel.
+    and one short "what the law says" line.
     The board's packet only: an owner's copy gets the due date and authority
     (as any calendar topic)."""
     if ctx.owner:
@@ -607,7 +607,7 @@ def _insurance(item, ctx):
                     if looks
                     else ""
                 )
-                + f". Question for counsel: {insurance.COUNSEL_QUESTION}"
+                + "."
             ),
         )
     )

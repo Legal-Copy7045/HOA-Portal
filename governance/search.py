@@ -35,6 +35,7 @@ def meetings(user, q):
 
 @register("resolutions", "Resolutions and policies", url_name="resolutions")
 def resolutions(user, q):
+    from community.pa_law import plain_citation
     from governance.models import Resolution
 
     if not policy.can(user, "resolution.view"):
@@ -59,7 +60,7 @@ def resolutions(user, q):
                 title=f"{r.number} {r.title}",
                 # Superseded ones are on the page's "show all" view.
                 url=reverse("resolutions") + ("?all=1" if superseded else ""),
-                snippet=snippet(q, r.text, r.citation),
+                snippet=snippet(q, r.text, plain_citation(r.citation)),
                 date=r.adopted_on,
                 detail=r.get_kind_display() + (" · superseded" if superseded else ""),
             )

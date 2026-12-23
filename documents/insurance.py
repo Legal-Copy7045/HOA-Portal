@@ -548,7 +548,6 @@ SILENT = (
     "Declaration, the Bylaws, the board or a lender set minimums, you can note them and the "
     "portal will point out any policy below them."
 )
-COUNSEL_QUESTION = "Does § 5312 apply to this community, given when it was created?"
 # A required coverage the Act asks for with none in force: § 5312(c) asks for
 # notice to every owner whenever it is not maintained, lapsed or never bought.
 NOT_MAINTAINED = (

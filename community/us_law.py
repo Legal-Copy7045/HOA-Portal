@@ -17,11 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-CAVEAT = "Have the association's counsel confirm how this applies to your community."
-FOOTER = (
-    "General information, not legal advice. Your association's attorney should confirm how "
-    "these apply to your Declaration."
-)
+FOOTER = "General information, not legal advice."
 
 
 @dataclass(frozen=True)
@@ -30,7 +26,7 @@ class LawNote:
     title: str  # the law's short name
     summary: str  # what it says, in plain words
     meaning: str  # what it means for the choice on this page
-    caveat: str = CAVEAT
+    caveat: str = ""  # who confirms it, where that is a real step (the tax preparer)
 
 
 FHA = "42 U.S.C. § 3604(f)(3)"
@@ -190,7 +186,7 @@ STEP_LAW: dict[str, list[LawNote]] = {
             "Credit card surcharge",
             "Surcharges are allowed on credit cards only, capped, and disclosed before payment; "
             "Pennsylvania does not prohibit surcharging.",
-            "Keep the surcharge at or under 3% and credit cards only; your processor and counsel "
+            "Keep the surcharge at or under 3% and credit cards only; your processor "
             "should confirm.",
         ),
     ],
@@ -202,7 +198,7 @@ STEP_LAW: dict[str, list[LawNote]] = {
             "disclosure, consent in a way that shows they can open them, and may withdraw "
             "consent and ask for paper.",
             "That is why official notices go by email only to owners who agreed; keep asking "
-            "for consent unless counsel says otherwise.",
+            "for consent.",
         ),
         LawNote(
             "73 P.S. § 2260.101 et seq.",
@@ -278,7 +274,7 @@ STEP_LAW: dict[str, list[LawNote]] = {
             "ADA and private facilities",
             "The ADA generally does not cover private community facilities that are not open "
             "to the public.",
-            "If areas are rented to outsiders, counsel should confirm whether that changes.",
+            "Renting areas to outsiders may change that.",
         ),
     ],
     "governance": [
@@ -306,8 +302,7 @@ STEP_LAW: dict[str, list[LawNote]] = {
             "Pennsylvania Loan Interest and Protection Law (usury)",
             "Sets a 6% legal rate and limits interest on loans; whether it reaches interest on "
             "unpaid assessments is not settled for every case.",
-            "Stay at or below the Declaration's rate, never compound, and ask counsel before "
-            "choosing a rate above 6%.",
+            "Stay at or below the Declaration's rate and never compound.",
         ),
         LawNote(
             "15 U.S.C. § 1692 et seq.; 73 P.S. § 2270.1 et seq.",
@@ -386,7 +381,7 @@ STEP_LAW: dict[str, list[LawNote]] = {
             "The portal asks every vendor how it is taxed and keeps the W-9 encrypted; the "
             "1099 list follows that answer. The tax preparer confirms which vendors and the "
             "current IRS threshold.",
-            "Have the association's counsel or tax preparer confirm how this applies.",
+            "Have the association's tax preparer confirm how this applies.",
         ),
         LawNote(
             "IRS record-keeping guidance (Publication 583; Publication 15 for employment taxes)",
@@ -395,15 +390,14 @@ STEP_LAW: dict[str, list[LawNote]] = {
             "tax records at least 4.",
             "The W-9 retention rule defaults to 4 years after the last 1099 year; the tax "
             "preparer should confirm.",
-            "Have the association's counsel or tax preparer confirm how this applies.",
+            "Have the association's tax preparer confirm how this applies.",
         ),
         LawNote(
             "73 P.S. § 517.1 et seq.",
             "Pennsylvania Home Improvement Consumer Protection Act",
             "Contractors doing home improvement work in Pennsylvania register with the Attorney "
             "General and carry liability insurance.",
-            "The registration number is asked of home improvement contractors; whether work on "
-            "common areas is home improvement under the Act is a question for counsel.",
+            "The registration number is asked of home improvement contractors.",
         ),
         LawNote(
             "77 P.S. § 1 et seq.",
@@ -433,7 +427,7 @@ NO_SPECIFIC_LAW: dict[str, str] = {
     "documents": "No specific law governs how the portal reads your documents. The documents "
     "themselves are what the law points to: the Uniform Planned Community Act (68 Pa.C.S. "
     "Chapter 52) says what a declaration contains and how it is amended, and each later step "
-    "notes the section behind its settings. Ask counsel which recorded amendments are in force.",
+    "notes the section behind its settings. Check which recorded amendments are in force.",
     "branding": "No specific law governs the sign-in picture.",
     "requests": "No specific law sets response times for owner questions; these are board "
     "service targets.",
@@ -447,7 +441,7 @@ NO_SPECIFIC_LAW: dict[str, str] = {
     "site_use": "No specific planned community law covers counting how the portal is used. "
     "Microsoft Clarity sends page use to Microsoft under Microsoft's terms; general privacy "
     "and consumer protection laws still apply, which is why the Help page says so while it "
-    "is on. Ask the association's counsel if in doubt.",
+    "is on.",
     "monitoring": "No specific law sets how early the server's disk warning comes; it is an "
     "operations choice.",
     "committees": "No specific law sets how a committee runs community events or names its "
@@ -463,9 +457,8 @@ NO_SPECIFIC_LAW: dict[str, str] = {
     # D-VOLUNTEER: owners taking turns at a shared job.
     "volunteering": "No specific planned community law governs volunteer turns. Pennsylvania's "
     "volunteer protection law (42 Pa.C.S. § 8332.4) covers volunteers of tax-exempt "
-    "501(c)(3), (4) and (6) groups, so ask counsel whether it reaches an association filing "
-    "Form 1120-H, and ask the insurer whether volunteers are covered before the first turn. "
-    "The volunteer terms each volunteer accepts are a draft until counsel reviews them.",
+    "501(c)(3), (4) and (6) groups, so it may not reach an association filing Form 1120-H. "
+    "Ask the insurer whether volunteers are covered before the first turn.",
     "history": "No specific law governs bringing in figures from before the portal; they are "
     "kept as unaudited history, never as the association's books.",
 }

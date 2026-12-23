@@ -146,7 +146,7 @@ def test_majority_needs_a_bylaws_citation():
 
 def test_defaults_unanimous_seven_days_and_open_meeting_items():
     mode, citation = agenda.consent_rule()
-    assert mode == "unanimous" and "5727" in citation and "counsel" in citation
+    assert mode == "unanimous" and "5727" in citation and "counsel" not in citation
     assert rule("board.consent_days") == 7
     assert agenda.open_meeting_kinds() == {"budget", "special_assessment"}
     with pytest.raises(ValueError):

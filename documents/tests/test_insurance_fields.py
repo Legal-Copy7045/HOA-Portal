@@ -363,7 +363,7 @@ def test_the_silent_declaration_raises_no_flags_and_setup_is_complete(client, bo
     assert "Note a minimum" in body
     assert 'data-testid="insurance-law"' in body  # the Act, in one disclosure
     text = html.unescape(body)
-    assert insurance.COUNSEL_QUESTION in text
+    assert "counsel" not in text.lower()
     for line in insurance.INFO_LINES:  # (a), (f), (g) twice, (j): as the Act words them
         assert line in text
 
@@ -1047,7 +1047,7 @@ def test_the_packets_insurance_section_flags_gaps_for_the_board_only(board):
     assert "GAP" not in text and "TO DO" not in text and "Not met" not in text
     assert "Below the minimum you noted" in text and "General liability aggregate" in text
     assert "Declaration §11 (test)" in text and "Package (several coverages)" in text
-    assert insurance.COUNSEL_QUESTION in text
+    assert "counsel" not in text.lower()
     # An owner's copy: the date and authority only, no policy or gap.
     _summary, owner = details(item, _ctx(board, owner=True))
     owner_text = "\n".join(str(p[1]) for p in owner)

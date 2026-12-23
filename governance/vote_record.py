@@ -45,6 +45,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from audit.services import record_event
+from community.pa_law import CONSENT_NOTE, plain_citation
 from core import capacity, pdf, policy
 from core.locks import lock
 from core.policy import SYSTEM
@@ -385,9 +386,8 @@ def facts(result: BoardDecisionResult, *, made_at=None) -> Facts:
         decided_on=decided_on,
         motion=decision.text,
         rule_words=rule,
-        # Without the settings page's reminder to the board ("... check with
-        # counsel"), which is no part of the rule.
-        citation=re.sub(r"\s*\([^()]*check with counsel\)", "", decision.rule_citation).strip(),
+        # The section alone: the rule's own words are printed before it.
+        citation=plain_citation(decision.rule_citation).replace(f", {CONSENT_NOTE}", "").strip(),
         count=count,
         votes=lines,
         documents=docs,

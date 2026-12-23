@@ -4553,3 +4553,30 @@ page with no button and no way to do the check, 2026-12-23).
 **Not changed**: who may approve. Outside those cases the starter still gets no button and the service still refuses. Nothing is done without the check. Reopening initial setup mode always takes two board members.
 
 **Guard**: `core/tests/test_check_asked.py` fails when a page newly compares the starter with the viewer, asks for a check while drawing a button, or an approval rule is added without naming its page.
+
+## D-NO-COUNSEL-ASIDE. Pages no longer say "check with counsel" (owner, 2026-12-23)
+
+**Owner**: "Can we remove the 'check with counsel' comments actually on the pages?" The example was a written consent's rule: "(15 Pa.C.S. § 5727 (unanimous unless the Bylaws provide otherwise; check with counsel))".
+
+**What changed**: the reminders are gone from the settings guidance, the setup wizard's "What the law says" panels, the written consent card, the adjourned meeting, resale certificate, fees, disbursement, insurance and vendor requirement pages, the board packet and the Help guides. The law reference and the rule stay. Decisions and resolutions recorded with the old words are shown without them (`pa_law.plain_citation`); the records themselves are not changed. "Not legal advice" stays once, on the settings pages and the wizard panels.
+
+**What stays**: steps a lawyer really takes part in: a collection case with the attorney, a lien release, the breach assessment, volunteer terms before they are adopted, an amendment that may change an owner's rights, the surcharge wording at go-live.
+
+**Guard**: `community/tests/test_no_counsel_asides.py` fails when a page, setting or Help guide says it again; real steps are listed there by their words.
+
+**Questions still open for a lawyer** (they were only reminders on pages; kept here so they aren't lost):
+
+1. Does § 5312 (insurance) apply to this community, given when it was created? (also D205 and its manual check)
+2. Does the resale certificate match the official text of § 5407 (also its manual check), and does any legal limit apply to its fee?
+3. May reserve funds be treated as surplus, and may a surplus be paid in cash rather than credited (§ 5313, Declaration § 8.10)?
+4. Does Pennsylvania's 6% legal rate (41 P.S. § 101 et seq.) limit interest on unpaid assessments?
+5. Which notices does an owner's consent to email cover, is the consent wording right, and does notice to one owner of a home count for all?
+6. May late fees, collection costs, mailing costs, returned check, paper statement and check payment fees be charged as set, and are the collection policy, its letters and the payment plan agreement right?
+7. Do the Bylaws allow a board decision without a meeting by less than unanimous consent, which decisions need an open board meeting, and what may be discussed in executive session?
+8. May those who attend be a quorum after two adjourned meetings (§ 5309(a)(2)) under the recorded documents?
+9. A vote to end the community: the Declaration says three-quarters, the Act at least 80% (§ 5220).
+10. Limits, vote and notice for a special assessment; a shortest voting period for ballots; how long records must be kept.
+11. How a lien ranks against a mortgage (§ 5315(b)), before one is enforced.
+12. Does the volunteer protection law (42 Pa.C.S. § 8332.4) reach an association that files Form 1120-H?
+13. Is work on common areas "home improvement" under 73 P.S. § 517.1, and does renting areas to outsiders bring in the ADA?
+14. Which recorded amendments are in force, and do the federal and state law notes fit this Declaration?
