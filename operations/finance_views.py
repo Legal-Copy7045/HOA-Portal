@@ -350,13 +350,14 @@ def vendor_detail(request, pk):
     _view_finance(request)
     vendor = get_object_or_404(Vendor, pk=pk)
     form_class = DirectVendorForm if vo.approved_without_form(vendor) else VendorForm
+    typed = request.POST.copy() if request.method == "POST" else None
+    if typed is not None and "address" not in typed:  # page opened before the approval
+        typed["address"] = vendor.address
     form = form_class(
-        request.POST or None, initial={f: getattr(vendor, f) for f in form_class.base_fields}
+        typed or None, initial={f: getattr(vendor, f) for f in form_class.base_fields}
     )
     if request.method == "POST" and form.is_valid():
         data = dict(form.cleaned_data)
-        if "address" not in request.POST:  # opened before the approval: nothing typed
-            data.pop("address", None)
         try:
             if "address" in data and data["address"] != vendor.address:
                 vo.check_address_change(

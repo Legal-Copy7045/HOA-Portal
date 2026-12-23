@@ -366,6 +366,8 @@ def test_the_check_address_can_be_corrected_only_when_no_form_was_sent(w):
     record = client.get(reverse("vendor_onboarding_vendor", args=[vendor.pk]))
     assert "9 Demo Lane" in record.content.decode()
     # A page opened before the approval sends no address: nothing is erased.
+    again = client.post(url, {"name": ""})  # refused: the box still holds it
+    assert "9 Demo Lane" in str(again.context["form"]["address"])
     client.post(url, {"name": NEW["name"]})
     vendor.refresh_from_db()
     assert vendor.address == "9 Demo Lane"
