@@ -11,6 +11,48 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.173.0 — 2026-12-23
+
+Emails and letters that fail are sent again, and only to those who did not get them. What a vote is about is fixed once it opens, and corrections to architectural requests, signatures, stored files and vendor approvals follow.
+
+### Added
+
+- A vendor nobody is waiting on can be set aside with Not adding this vendor on its page. It stays on the list, inactive, and can be sent the form later.
+- An appeal of an architectural decision can be approved with conditions.
+
+### Changed
+
+- Neighbors asked again after a project changed get their own reminders and their own deadline. A reminder sent by hand never gives more time.
+- The motion a vote is on, and the outcome it stands for, can't be changed once the vote opens. The board withdraws the vote and opens another.
+- An annual meeting proposed too soon to give owners their notice moves to the first meeting day that leaves enough time. A date typed for one already scheduled is refused.
+- Whoever added a vendor does not approve it, also when someone else sent it on, as long as enough other board members can. The rule's exceptions stay the same.
+- Switching Vendor onboarding off says how many vendors are not approved yet, and their pages say why they can't be paid.
+- The helper permits a size, a count or a time limit only when the governing document it cites gives the same figure.
+
+### Fixed
+
+- Approved minutes, a request sent back for changes, a township permit asked for, renewal reminders and completion reminders are emailed again when they fail, and only to the addresses that did not get them.
+- A home without a mailing address no longer holds up the annual letter or the minutes for the other homes.
+- When a changed document can't be sent for signature, the earlier signing stays open and the library keeps its current version.
+- A signed copy of a document of the greatest length allowed is made with its certificate pages.
+- A form taken off an architectural request is no longer read or confirmed, and a renamed project type keeps its permit rule for older requests.
+- A committee member who changed their vote at the board meeting is counted with the new vote.
+- An insurance policy that excludes a kind of cover shows that cover as missing.
+- A step on the Annual Board Letter from a page opened before someone else's change is refused instead of overwriting it.
+- Files added or deleted while the file store is moved are carried over, and a deleted file leaves no copy behind.
+- A vote never opens on a document that was disposed of under the retention schedule, or once its last candidate has withdrawn.
+
+### Security
+
+- The programs that read scanned documents can no longer see the server's keys held by the background worker.
+- A pay code stays ended when the person who left a home's account comes back to it, and a phone sign-in check counts only for the code it answered.
+- Inviting a vendor refuses a tax ID or an account number in its name or services, like the other ways of adding one.
+- The database permissions that protect permanent records hold under any search path.
+
+### Maintenance
+
+- The reference documents describe placing signatures and the kinds of volunteering.
+
 ## 0.172.3 — 2026-12-23
 
 Approval pages in initial setup mode no longer lose their Approve button when the last sign-in check is too old, and the weather page says what the next hour brings and shows rain, snow, sleet and ice apart.

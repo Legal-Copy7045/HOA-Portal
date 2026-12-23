@@ -1,17 +1,17 @@
 # Catch-up part 19 (2026-12-22): the CodeRabbit whole-repo sweep's requests, documents, file store and
 # meetings, and older leftovers. `since` is set by the release that ships it.
 - feature: "Architectural requests: neighbors asked again get a new round, a form taken off is not read, an appeal can carry conditions, the owner's email is tried again (CodeRabbit sweep)"
-  since: "0.173"
+  since: "0.173.0"
   match: ["^unit:arc/tests/test_catch_up_part19\\.py::"]
 - feature: "Signed papers, insurance, renewals and retention: failed emails are tried again, exclusions win, disposal and votes wait for each other (CodeRabbit sweep)"
-  since: "0.173"
+  since: "0.173.0"
   match: ["^unit:documents/tests/test_catch_up_part19_documents\\.py::"]
 - feature: "Moving the file store: files added or deleted meanwhile are carried over, and no copy is left behind (CodeRabbit sweep)"
-  since: "0.173"
+  since: "0.173.0"
   match: ["^unit:core/tests/test_file_store_move\\.py::test_(a_file_saved_or_deleted|the_move_back_carries|a_file_deleted_while|uploads_wait|a_database_that_cannot|a_process_not_restarted|a_deleted_file_leaves)"]
 - feature: "Meetings and votes: what a vote is on is fixed once it opens, minutes reach every owner, the annual meeting leaves time for its notice, letters that fit (CodeRabbit sweep)"
-  since: "0.173"
+  since: "0.173.0"
   match: ["^unit:governance/tests/test_catch_up_part19_governance\\.py::", "^unit:governance/tests/test_live_meeting_090\\.py::test_(a_request_the_meeting_sends_back|an_arc_vote_at_the_meeting)"]
 - feature: "Pay codes and phone codes: the send a code answers, codes after a return; database grants under another search path; a program that reads scans cannot see the worker's keys (#474, #422, #431, #432)"
-  since: "0.173"
+  since: "0.173.0"
   match: ["^unit:accounts/tests/test_phone_change\\.py::test_the_send_a_code_answered", "^unit:community/tests/test_scantext\\.py::test_(a_program_the_reader|the_reader_is_the_one)", "^unit:core/tests/test_db_roles\\.py::test_the_revokes_hold", "^unit:payments/tests/test_pay_codes\\.py::test_a_code_stays_ended"]
