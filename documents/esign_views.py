@@ -303,6 +303,28 @@ def signature_signed(request, pk):
 
 
 @login_required
+def signature_record(request, pk):
+    """The full signing record of a completed signing (the board, and the
+    envelope's signers), made when asked for (D-ONE-SHEET)."""
+    envelope = get_object_or_404(SignatureEnvelope, pk=pk)
+    if not esign.may_open(request.user, envelope):
+        raise Http404
+    signed = get_object_or_404(SignedDocument, envelope=envelope)
+    record_event(
+        "esign.document_opened",
+        actor=request.user,
+        request=request,
+        target=envelope,
+        metadata={"envelope_id": envelope.pk, "which": "record"},
+    )
+    response = HttpResponse(esign.record_pdf(signed), content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="{envelope.ref}-record.pdf"'
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@login_required
 def signature_sign(request, pk):
     """The signer's own page: read, consent, type the name and sign (the
     signed-in session is enough, D168); or decline."""

@@ -16,8 +16,10 @@ Logic", "Tracking", "Carrier Tracking"; www.postgrid.com/pricing-print-mail):
 * A letter from a PDF: ``POST /letters`` as ``multipart/form-data`` with
   ``to`` and ``from`` (contact ids), the ``pdf`` file, ``mailingClass``
   (``first_class``; ``certified``; ``certified_return_receipt``),
-  ``addressPlacement`` (``insert_blank_page``: PostGrid adds an address page,
-  so the portal's own layout never has to match their window), ``color``,
+  ``addressPlacement`` (``top_first_page``: PostGrid prints both addresses on
+  the letter's first page, which ``core.pdf``'s STAMPED layout leaves room
+  for, D-ONE-SHEET; ``insert_blank_page``: PostGrid adds an address page, for
+  a letter not laid out that way), ``color``,
   ``doubleSided``, ``description`` and ``metadata``. An ``Idempotency-Key``
   header makes a retry within 24 hours return the first answer without a
   second order: the portal uses one key per piece, so a piece is never mailed
@@ -446,11 +448,19 @@ def create_letter(
     idempotency_key: str,
     description: str,
     metadata: dict[str, str],
+    address_page: bool = True,
 ) -> Order:
     """One letter from a PDF. ``idempotency_key`` is the piece's own key:
-    sending again returns the first order, never a second one."""
+    sending again returns the first order, never a second one. ``address_page``:
+    False for a letter whose first page leaves the address zone to PostGrid
+    (``core.pdf.STAMPED``); the portal's own copy shows the addresses there, so
+    they are covered first."""
     if mailing_class not in MAILING_CLASSES:
         raise ValueError("mailing class")
+    if not address_page:
+        from core import pdf_pages
+
+        pdf_bytes = pdf_pages.clear_address_zone(pdf_bytes)
     if len(pdf_bytes) > MAX_PDF:
         raise PostGridError("too_large")
     from comms import mailhold
@@ -469,7 +479,7 @@ def create_letter(
         "to": to_id,
         "from": from_id,
         "mailingClass": mailing_class,
-        "addressPlacement": "insert_blank_page",
+        "addressPlacement": "insert_blank_page" if address_page else "top_first_page",
         "color": "false",
         "doubleSided": "true" if double_sided else "false",
         "description": _line(description, 200),

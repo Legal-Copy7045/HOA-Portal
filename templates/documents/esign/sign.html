@@ -18,7 +18,7 @@
       <label class="checkbox"><input type="checkbox" name="consent" required> {{ consent_label }}</label>
       <div class="field"><label for="id_typed_name">Your full name</label><input id="id_typed_name" name="typed_name" maxlength="150" required placeholder="{{ slot.person.display_name }}"><p class="hint">As the portal has it: {{ slot.person.display_name }}.</p></div>
       {% include "documents/esign/_picture_choice.html" with with_none=True with_save=True %}
-      <p class="small muted">{% if picture_spot %}Your signature picture goes where the board placed it in the document, and on the certificate page.{% else %}Your signature picture goes on the certificate page at the end of the signed copy.{% endif %}</p>
+      <p class="small muted">{% if picture_spot %}Your signature picture goes where the board placed it in the document.{% else %}Your signature picture goes on the certificate page at the end of the signed copy.{% endif %}</p>
       <p data-testid="signing-as">You are signing as: <strong>{{ signing_as }}</strong></p>
       <div class="form-actions"><button type="submit" name="action" value="sign">Sign</button></div>
     </form>

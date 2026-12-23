@@ -1433,13 +1433,22 @@ def complete(envelope: SignatureEnvelope) -> SignedDocument | None:
             raise EsignError("The stored original no longer matches its fingerprint.")
         cert = esign_seal.configured()
         seal_sha = cert.sha256 if cert else ""
+        from documents import letter_sheet
+
+        stamps, extra = _stamps(st), {}
+        alone = False
+        if letter_sheet.laid_out(envelope):  # D-ONE-SHEET: the letter says it itself
+            stamps, notes = letter_sheet.marks(st)
+            extra = {"notes": notes, "check": letter_sheet.check_line(envelope.ref)}
+            alone = letter_sheet.stands_alone(envelope, st)
         data = esign_pdf.build(
             original,
-            _certificate(envelope, st, seal_sha),
+            [] if alone else _certificate(envelope, st, seal_sha),
             ref=envelope.ref,
             fingerprint=envelope.original_sha256,
             title=envelope.title,
-            stamps=_stamps(st),
+            stamps=stamps,
+            **extra,
         )
         pages = esign_pdf.page_count(data)
         sealed = False
@@ -1495,6 +1504,23 @@ def complete(envelope: SignatureEnvelope) -> SignedDocument | None:
             )
         )
     return signed
+
+
+def has_certificate_page(signed: SignedDocument) -> bool:
+    """False for a board letter on its own page (D-ONE-SHEET)."""
+    return signed.pages > signed.envelope.original_pages
+
+
+def record_pdf(signed: SignedDocument) -> bytes:
+    """The full signing record of a completed signing, made when asked for
+    from its append-only rows (D-ONE-SHEET: a board letter carries no
+    certificate page)."""
+    from core import pdf
+
+    envelope = signed.envelope
+    with system_access("esign: the signing record"):
+        blocks = _certificate(envelope, state(envelope), signed.seal_certificate_sha256)
+    return pdf.render(blocks, title=f"Signing record {envelope.ref}")
 
 
 def complete_due() -> int:
