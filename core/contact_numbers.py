@@ -49,7 +49,8 @@ _HOUSE = re.compile(r"\d{1,5}[ \t]+[A-Z][a-z]")  # "14 Maple Court"
 # Card numbers (they start with 3 to 6, or 22 to 27) and IBANs need no word before them:
 # their check digit tells them from a row of figures.
 _CARD = re.compile(
-    r"(?<![\d$.,-])(?=[3-6]|2[2-7])(?:\d{4}([ -])\d{4}\1\d{4}\1\d{4}|\d{4}[ -]\d{6}[ -]\d{5})(?![\d-])"
+    r"(?<![\d$.,-])(?=[3-6]|2[2-7])"
+    r"(?:\d{4}([ -])\d{4}\1\d{4}\1\d{4}|\d{4}[ -]\d{6}[ -]\d{5})(?![\d-])"
 )
 _IBAN = re.compile(r"\b[A-Z]{2}\d\d(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b")
 
