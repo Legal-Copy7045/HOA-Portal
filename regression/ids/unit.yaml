@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-41012
+# highest issued: UNIT-42636
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -22612,3 +22612,11 @@ UNIT-42625: "documents/tests/test_letter_one_sheet.py::test_no_certificate_for_a
 UNIT-42626: "documents/tests/test_letter_one_sheet.py::test_the_certificate_is_a_limited_post_behind_the_feature_switch"
 UNIT-42627: "documents/tests/test_letter_one_sheet.py::test_a_certificate_with_many_long_names_stays_readable"
 UNIT-42628: "documents/tests/test_letter_one_sheet.py::test_the_sent_copy_is_the_signed_letter_with_the_addresses_covered"
+UNIT-42629: "core/tests/test_pdf_one_sheet.py::test_the_space_after_a_paragraph_never_starts_a_page_for_the_signatures"
+UNIT-42630: "core/tests/test_pdf_one_sheet.py::test_a_wide_logo_and_a_long_name_are_not_cut"
+UNIT-42631: "core/tests/test_pdf_one_sheet.py::test_a_return_address_the_portal_cannot_read_is_printed_as_written"
+UNIT-42632: "core/tests/test_pdf_one_sheet.py::test_the_copy_sent_to_postgrid_carries_no_broken_seal"
+UNIT-42633: "documents/tests/test_letter_one_sheet.py::test_page_numbers_in_the_letters_own_words_are_not_its_page"
+UNIT-42634: "documents/tests/test_letter_one_sheet.py::test_a_letter_of_two_pages_is_checked_page_by_page"
+UNIT-42635: "documents/tests/test_letter_one_sheet.py::test_a_letter_saved_again_is_not_said_to_be_another_document"
+UNIT-42636: "documents/tests/test_letter_one_sheet.py::test_a_letter_that_cannot_be_prepared_was_never_with_postgrid"
