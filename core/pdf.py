@@ -1954,6 +1954,13 @@ def _layout(items: list, margin: float) -> list[list[tuple[str, object, float]]]
             # What follows, up to and with the first signature, is not split
             # over two pages (a letter's closing and its signature lines).
             ends = [j for j in range(i + 1, len(items)) if items[j][0].startswith("signature")]
+            if tables and ends:
+                # All of a letter's signatures together, when a page can hold them.
+                last = ends[0]
+                while last + 1 < len(items) and items[last + 1][0] == "signature_row":
+                    last += 1
+                if sum(heights[i + 1 : last + 1]) < (top - floor) * 0.8:
+                    ends = [last]
             if ends and y - sum(heights[i + 1 : ends[0] + 1]) < floor and pages[-1]:
                 # A few lines of the letter go with them (D-ONE-SHEET): never
                 # a page with only a signature on it.
@@ -2057,16 +2064,21 @@ def _carry_table(page: list, items: list, i: int, head: str) -> list:
 
 def _carry_with_signature(page: list) -> list:
     """The end of the last paragraph on ``page`` (two lines, or all of a
-    paragraph of three or fewer), to go with a closing and its signatures."""
-    space = 0
-    while space < len(page) and page[-1 - space][0] in ("space", "gap", "keep"):
-        space += 1
-    run = 0
-    while space + run < len(page) and page[-1 - space - run][0] == "para":
-        run += 1
-    if not run:
-        return []
-    return _take(page, space + (run if run <= 3 else 2))
+    paragraph of three or fewer; with a paragraph of one line, the end of the
+    one before it too), to go with a closing and its signatures."""
+    count, lines = 0, 0
+    while lines < 2:
+        space = count
+        while space < len(page) and page[-1 - space][0] in ("space", "gap", "keep"):
+            space += 1
+        run = 0
+        while space + run < len(page) and page[-1 - space - run][0] == "para":
+            run += 1
+        if not run:
+            break
+        taken = run if run <= 3 else 2
+        count, lines = space + taken, lines + taken
+    return _take(page, count)
 
 
 def _put_back(page: list, carried: list, width: float, y: float) -> float:

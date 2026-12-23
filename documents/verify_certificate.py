@@ -102,6 +102,13 @@ class _Page:
         self.ops += ["q", f"{_rgb(color)} rg", "BT", f"{font} {size:g} Tf"]
         self.ops += [f"{x:.2f} {y:.2f} Td", f"({pdf.escape(words)}) Tj", "ET", "Q"]
 
+    def cell(self, x, y, text, font, width):
+        """One line in a column: smaller type before anything of a name is cut."""
+        size = 12.0
+        while size > 7 and _width(text, font, size) > width:
+            size -= 0.5
+        self.text(x, y, _fit(text, font, size, width), font, size)
+
     def frame(self, inset, width, color):
         self.ops += ["q", f"{_rgb(color)} RG", f"{width:g} w"]
         self.ops += [f"{inset:g} {inset:g} {W - 2 * inset:g} {H - 2 * inset:g} re", "S", "Q"]
@@ -187,8 +194,8 @@ def make(*, title: str, ref: str, signers: list, made_on=None) -> bytes:
         page.line(left, right, y)
         for who, office, at in chunk:
             base = y - rows_h * 0.66
-            page.text(cols[0], base, _fit(who, SERIF_BOLD, 12, 168), SERIF_BOLD, 12)
-            page.text(cols[1], base, _fit(office, SERIF, 12, 153), SERIF, 12)
+            page.cell(cols[0], base, who, SERIF_BOLD, 168)
+            page.cell(cols[1], base, office, SERIF, 153)
             page.text(cols[2], base, _when(at), SERIF, 12)
             y -= rows_h
             page.line(left, right, y)
