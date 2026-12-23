@@ -739,6 +739,11 @@ def test_a_phone_number_written_with_spaces_or_brackets_is_caught():
         "acct. no. 12-3456-789",
         "routing number: 031 000 503",
         "the card is 4111 1111 1111 1111",
+        # A bank's name, a bracket or a dash before the number (0.171.1 review EXP-001).
+        "Our account at First Bank 1234 5678 90 was closed",
+        "account (First Bank) 1234 5678 90",
+        "account at Lakeview Bank\n1234 5678 90",
+        "account 1234\u20145678",
     ):
         assert letter_facts.find_personal(text, terms) == ["an account or phone number"], text
     for text in (

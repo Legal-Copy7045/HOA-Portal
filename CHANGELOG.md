@@ -27,7 +27,7 @@ Online payments are always in US dollars, more account and phone numbers are kep
 
 - Owners whose email about a yearly automatic payment that was not made could not be sent are emailed again a day later, for up to a week.
 - The date of the second try of an automatic payment shows again once the board has approved it.
-- A month's interest goes to the accounts open on the day it is posted, also when the home was sold since.
+- A month's interest goes to the accounts open on the day it is posted, also when the home was sold since. A payment plan kept on that day still holds the interest off, even if it was paid off later in the month.
 - The Collections page and the referral packet take the amount past due, the amount held for the go-live period and their dates from one reading.
 - Starting a payment with a pay code closes only the payment pages opened before it.
 - A refused step on the Board agenda (Send, Edit or Record votes) keeps the words already typed.
@@ -36,7 +36,7 @@ Online payments are always in US dollars, more account and phone numbers are kep
 
 ### Security
 
-- Phone numbers from abroad, and account, card and other numbers written in groups, over two lines or on the line below their label, are kept from the AI in letter drafts, motion drafts and questions to the assistant.
+- More phone numbers from abroad, and more account and card numbers written in groups, over two lines or on the line below their label, are kept from the AI in letter drafts, motion drafts and questions to the assistant.
 - A board member can't ask for or approve a refund of a payment that became their own while the step was under way.
 - A step on a check to a board member's own business that was already cleared or voided is refused and recorded.
 

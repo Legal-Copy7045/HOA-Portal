@@ -418,6 +418,10 @@ def without_contacts(text: str) -> str:
     """Emails, phone numbers and grouped account or card numbers out, before anything else
     reads the digits (also in the drafts of motions)."""
     text = contact_numbers.without(EMAIL.sub(REMOVED, text), REMOVED)
+    return _phones_out(text)
+
+
+def _phones_out(text: str) -> str:
     return SHORT_PHONE.sub(REMOVED, PHONE.sub(REMOVED, text))
 
 
@@ -426,7 +430,8 @@ def scrub(text: str, register=None) -> str:
     numbers, house numbers with a street, "#12", lot numbers, amounts, long
     numbers, and every name and street on the register (whole names, then
     single first or last names)."""
-    text = " ".join(without_contacts(text or "").split())
+    # Phone numbers again once the spaces are single: "610  555  0134" (0.171.1 review).
+    text = _phones_out(" ".join(without_contacts(text or "").split()))
     text = MONEY.sub(REMOVED, text)
     text = _amounts_out(text)
     streets, names, words = register if register is not None else _register_words()
@@ -886,7 +891,9 @@ def scrub_passage(text: str, register=None) -> str:
     """A document passage with the register's names, addresses, emails and
     phone numbers removed (signature pages, exhibits): it may go to the AI."""
     register = register if register is not None else _register_words()
-    lines = [scrub(line, register) for line in (text or "").split("\n")]
+    # Over the lines first: a number below its label, or broken over two lines (EXP-002).
+    text = contact_numbers.without(text or "", REMOVED)
+    lines = [scrub(line, register) for line in text.split("\n")]
     return "\n".join(lines)
 
 
@@ -1930,6 +1937,8 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         raise AssistantError(
             f"That's a long one! Could you keep it under {MAX_QUESTION} characters?"
         )
+    if len(question) > 4 * MAX_QUESTION:
+        question = raw  # mostly spaces
     from community import acorn_looks
 
     if acorn_looks.asks_about_me(raw):
@@ -1950,7 +1959,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         mine = assistant_mine.answer(quick, actor, request, raw)
         if mine is not None:
             _record_question(
-                scrub_unknown_names(scrub(raw)),
+                scrub_unknown_names(scrub(question)),
                 _audience(actor),
                 "mine",
                 [],
@@ -1963,7 +1972,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
 
         raise AssistantError(acorn_lines.unavailable(helpers.visit(request).helper))
     ensure_library()
-    clean = scrub(raw)
+    clean = scrub(question)  # as typed: a line break tells a label from its number
     audience = _audience(actor)
     passages = with_amendments(find(clean, scope=allowed(actor, request)))
     answer = Answer(

@@ -323,6 +323,11 @@ def own_payment(user, payment: StripePayment) -> bool:
     return any(conflicts.own_matter(user, thing) for thing in _matters(payment))
 
 
+def _own_or_passed(user, req) -> bool:
+    """As ``_approve`` reads it: also an account the payment only passed through."""
+    return _own(user, req) or own_payment(user, req.payment)
+
+
 def _refuse_own(actor, req_or_payment, action, request):
     """Own matters: ``_matters`` of a payment, or the request itself."""
     obj = req_or_payment
@@ -845,7 +850,7 @@ def describe(req, user=None) -> dict:
     rows = steps(req)
     state = status(req, rows)
     approved = approved_at(req, rows)
-    own = _own(user, req) if user is not None else False
+    own = user is not None and _own_or_passed(user, req)
     mine = user is not None and req.proposed_by_id == user.pk
     return {
         "req": req,
@@ -936,7 +941,7 @@ def board_items(user) -> list:
     with system_access("refund request: My items"):
         rows = list(
             RefundRequest.objects.exclude(steps__kind__in=REFUND_FINAL)
-            .select_related("lot")
+            .select_related("lot", "payment__lot")
             .distinct()
         )
         if not rows:
@@ -951,7 +956,7 @@ def board_items(user) -> list:
         state = status(req, rows_)
         link = reverse("refund_request", args=[req.pk])
         if state == WAITING:
-            if not may_approve or req.proposed_by_id == user.pk or _own(user, req):
+            if not may_approve or req.proposed_by_id == user.pk or _own_or_passed(user, req):
                 continue
             if not can(user, APPROVE, matter=req, since=req.proposed_at):
                 continue

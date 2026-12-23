@@ -908,3 +908,6 @@ def test_nobody_approves_a_payment_that_became_their_own_meanwhile(r, monkeypatc
     with pytest.raises(RefundRequestError):
         refund_requests.approve(req, actor=r["board"])
     assert refund_requests.status(req) == "waiting"
+    # Nor is it asked of them (0.171.1 review SIR-533).
+    assert not refund_requests.describe(req, r["board"])["can_approve"]
+    assert not [i for i in refund_requests.board_items(r["board"]) if "refund for" in i.title]

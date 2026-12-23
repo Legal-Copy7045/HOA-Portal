@@ -753,7 +753,11 @@ def test_numbers_from_abroad_and_grouped_account_numbers_never_leave():
         ("why is my account 125 000 1234 late?", "1234"),
         ("my acct number is 12-3456-789", "789"),
         ("the card is 4111 1111 1111 1111", "1111"),
+        ("call 610  555  0134 now", "0134"),  # 0.171.1 review SIR-531
+        ("call 610 555\r\n0134 now", "0134"),
     ):
         assert digits not in assistant.scrub(text, register=([], [], [])), text
+    passage = assistant.scrub_passage("Account number:\n1234 5678 90", register=([], [], []))
+    assert "5678" not in passage
     for text in ("what changed in the rules of 2025 and 2026?", "is +2 weeks of notice enough?"):
         assert assistant.scrub(text, register=([], [], [])) == text

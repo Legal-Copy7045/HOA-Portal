@@ -773,6 +773,13 @@ def test_a_refused_form_keeps_what_was_typed(client, live_w):  # noqa: F811
     # An unsaved motion stays in the edit form, out of the box that is sent.
     edited["motion_text"] = "The Board approves purple paint."
     assert client.post(url, edited).content.decode().count("purple paint") == 1
+    # The portal put new figures in the motion: the box has those, not the refused old words.
+    agenda._note_replaced(item, "The Board approves $100.", "The Board approves $200.")
+    item.motion_text = "The Board approves $200."
+    item.save(update_fields=["motion_text"])
+    old = {"motion_text": "The Board approves $100.", "title": item.title}
+    page = client.post(url, edited | {"needs_decision": "on"} | old).content.decode()
+    assert "The Board approves $200." in page and "The Board approves $100." not in page
     # The item was withdrawn meanwhile: the form is gone, the words are still there to copy.
     agenda.withdraw_item(item, actor=board)
     page = client.post(url, edited | {"title": "Paint"}).content.decode()

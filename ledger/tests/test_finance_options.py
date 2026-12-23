@@ -244,6 +244,10 @@ def test_minimum_balance_and_payment_plan_exclusions(w):
     payment_plans.approve(plan, actor=w["board2"])
     lots = {c.lot.pk for c in interest.candidates(year=m.year, month=m.month)}
     assert lots == {w["lot_a"].pk}  # B keeps to a plan: no interest
+    # Paid off after the posting day: the plan stood that day (0.171.1 review BUG-001).
+    payment_plans._event(plan, payment_plans.PlanEventKind.COMPLETED, actor=SYSTEM)
+    lots = {c.lot.pk for c in interest.candidates(year=m.year, month=m.month)}
+    assert lots == {w["lot_a"].pk}
     _rule("interest.suspend_on_payment_plan", "false")
     lots = {c.lot.pk for c in interest.candidates(year=m.year, month=m.month)}
     assert lots == {w["lot_a"].pk, w["lot_b"].pk}

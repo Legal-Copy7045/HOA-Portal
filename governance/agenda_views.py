@@ -444,7 +444,10 @@ def agenda_item(request, pk):
             return done
         # Refused: the page again, with what was typed (#495 SIR-504).
         item = _item_or_404(user, pk)
-    typed = request.POST if request.method == "POST" else {}
+    typed = request.POST.copy() if request.method == "POST" else {}
+    if agenda._from_an_old_page(item, typed.get("motion_text", ""), item.motion_text):
+        # The portal put new figures in it: those words would only be refused again.
+        typed["motion_text"] = item.motion_text
     decision = agenda.latest_decision(item)
     open_consent = agenda._open_consent(item)
     me = agenda._person(user)
