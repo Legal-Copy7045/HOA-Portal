@@ -578,12 +578,28 @@ def invite(request):
     policy.require(request.user, "vendor.onboarding_invite")
     form = InviteForm(request.POST)
     if form.is_valid():
+        data = form.cleaned_data
+        direct = vo.needs_no_documents(data["vendor_type"])
         try:
-            vendor = vo.invite_vendor(actor=request.user, request=request, **form.cleaned_data)
+            if direct:
+                fields = {k: data[k] for k in ("name", "email", "services")}
+                vendor = vo.add_vendor_without_form(
+                    fields=fields,
+                    vendor_type=data["vendor_type"],
+                    actor=request.user,
+                    request=request,
+                )
+            else:
+                vendor = vo.invite_vendor(actor=request.user, request=request, **data)
         except vo.OnboardingError as exc:
             form.add_error(None, str(exc))
         else:
-            messages.success(request, f"Onboarding link sent to {vendor.email}.")
+            messages.success(
+                request,
+                "Vendor added. It needs no documents, only the board's approval."
+                if direct
+                else f"Onboarding link sent to {vendor.email}.",
+            )
             rnd = vendor.onboarding_rounds.first()
             return redirect("vendor_onboarding_review", pk=rnd.pk)
     return _render_list(request, form, status=400)
@@ -708,6 +724,10 @@ def _render_review(request, rnd, *, reason_form=None, status=200):
             "reason_form": reason_form or ReasonForm(),
             "key_ready": vendor_crypto.configured(),
             "submitted": rnd.status == RoundStatus.SUBMITTED,
+            "without_form": vo.without_form(submission) and rnd.status != RoundStatus.RETURNED,
+            "may_skip_form": rnd.status in (RoundStatus.DRAFT, RoundStatus.RETURNED)
+            and not (profile and profile.approved_at)
+            and bool(vo.no_form_types()),
             "editable": rnd.status in (RoundStatus.DRAFT, RoundStatus.RETURNED),
             "open": rnd.status in OPEN_ROUND_STATES,
         },
@@ -901,6 +921,15 @@ def vendor_action(request, pk, action):
             rnd = vo.request_w9(vendor, actor=request.user, request=request)
             messages.success(request, f"W-9 request emailed to {vendor.email}.")
             return redirect("vendor_onboarding_vendor", pk=vendor.pk)
+        elif action == "complete" and request.POST.get("without_form"):
+            rnd = vo.submit_without_form(
+                vendor,
+                vendor_type=request.POST.get("vendor_type", ""),
+                actor=request.user,
+                request=request,
+            )
+            messages.success(request, "Sent to the board for approval. No form is needed.")
+            return redirect("vendor_onboarding_review", pk=rnd.pk)
         elif action == "complete":
             rnd = vo.complete_onboarding(
                 vendor,

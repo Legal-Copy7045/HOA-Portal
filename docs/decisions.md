@@ -4422,3 +4422,13 @@ From issue #527. No new page, setting, approval or migration.
 **What changed**: what owners read says "activate your account" and "activation code" (the letter is the "invitation letter"): the invitation and activation pages, the sign-in page, the pay-by-code pages, the paper ballot's photo page, the architectural forms, the box about email on mailed letters, the invitation emails, the printed letter and its QR code, "Your account was activated", emailed statements, and the voting letters and emails to homes without a login. This replaces the welcome letter's "Create your Account" button (owner, 2026-12-01). The board's pages use the same names for the letter, its code and the button. The setup steps after it still say "set up".
 
 **Left as it is**: real sign-ups (volunteering, events, texts), the board's "Signed up" counts and "Open sign-ups" (they can follow), names in code, addresses and audit actions, and a welcome letter a board already saved in its own words.
+
+## D-VENDOR-NO-FORM. Online services become vendors without insurance or a W-9 (owner, 2026-12-23)
+
+**Asked**: "postgrid was added as a vendor, but it's showing as in-draft as there's no insurance and W-9. I need to be able to add vendors without that information for these types of services."
+
+**What changed**: a new kind of work, "Online or software service (no work on site)", needs no documents by default. A vendor whose kind of work needs no document (this one and "Utility or government body", read from the board's Vendor requirements table) is not sent the vendor form: Add a vendor and Invite a vendor send it straight to the board for approval, without an email address or the vendor document key. "Continue without the form" on the vendor's page does the same for a vendor already waiting on the form, whose link then ends. The vendor list says "Not needed" instead of "Not recorded" or "No".
+
+**Left as it is**: contractors and everyone who works on site need the form, insurance and W-9 as before. Who approves is still the "Activate a vendor" approval rule: whoever sends the vendor counts as the sender, and the review page says the vendor has not answered the conflict-of-interest question or accepted the terms. The board can still ask for the form, or require a document for this kind of work.
+
+**Form 1099**: nobody is chased for an online service's W-9, but how it is taxed stays "not known", so the January 1099 list still shows it if it is paid enough other than by card. The preparer decides.

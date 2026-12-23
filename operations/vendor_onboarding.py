@@ -151,6 +151,11 @@ for _spec in (
         frozenset({"round_id", "submission_id"}),
     ),
     ActionSpec(
+        "vendor.onboarding_without_form",
+        "Vendor sent for approval without the form",
+        frozenset({"round_id", "submission_id", "vendor_type"}),
+    ),
+    ActionSpec(
         "vendor.onboarding_decided",
         "Vendor onboarding decision",
         frozenset({"submission_id", "decision", "have", "need"}),
@@ -277,6 +282,9 @@ DEFAULT_REQUIREMENTS: dict[str, frozenset[str]] = {
     VendorType.ATTORNEY: frozenset({"w9", "licence"}),
     VendorType.SUPPLIER: frozenset({"w9"}),
     VendorType.UTILITY: frozenset(),
+    # Printing and mailing, texting, hosting (owner 2026-12-23): nobody comes on
+    # site and these companies don't fill in a customer's form.
+    VendorType.ONLINE: frozenset(),
     VendorType.OTHER: frozenset({"w9", "coi_gl"}),
 }
 DEFAULT_CITATIONS: dict[str, str] = {
@@ -373,6 +381,29 @@ def required_items(vendor_type: str, entity_type: str = "") -> list[str]:
             required = True  # a 1099 needs the W-9, whatever the table says
         if required:
             out.append(key)
+    return out
+
+
+def needs_no_documents(vendor_type: str) -> bool:
+    """This kind of work asks for no document at all (the board's table), so
+    the vendor can go to the board without the form (D-VENDOR-NO-FORM)."""
+    return vendor_type in VendorType.values and not required_items(vendor_type)
+
+
+def no_form_types() -> list[tuple[str, str]]:
+    return [(value, label) for value, label in VendorType.choices if needs_no_documents(value)]
+
+
+def not_needed(profiles) -> dict[int, set[str]]:
+    """Vendor id to the documents its kind of work does not ask for, for the
+    vendor list. Vendors older than onboarding are not in it."""
+    cache: dict[tuple[str, str], set[str]] = {}
+    out = {}
+    for p in profiles:
+        key = (p.vendor_type, p.entity_type)
+        if key not in cache:
+            cache[key] = set(ITEMS) - set(required_items(*key))
+        out[p.vendor_id] = cache[key]
     return out
 
 
@@ -675,6 +706,104 @@ def add_vendor_and_invite(*, fields: dict, vendor_type: str, actor, request=None
             **extra,
         )
     return vendor
+
+
+def add_vendor_without_form(*, fields: dict, vendor_type: str, actor, request=None) -> Vendor:
+    """Add a vendor whose kind of work needs no documents: created inactive and
+    sent straight to the board for approval, with no email to the vendor."""
+    from operations import services
+
+    require(actor, "vendor.onboarding_invite")
+    with transaction.atomic():
+        vendor = services.save_vendor(
+            vendor=Vendor(active=False), actor=actor, request=request, **fields
+        )
+        VendorProfile.objects.create(
+            vendor=vendor,
+            status=ProfileStatus.INVITED,
+            vendor_type=vendor_type,
+            invited_by=_user(actor),
+        )
+        submit_without_form(vendor, vendor_type=vendor_type, actor=actor, request=request)
+    return vendor
+
+
+def submit_without_form(vendor, *, vendor_type: str, actor, request=None) -> OnboardingRound:
+    """Send a vendor to the board without the vendor form (D-VENDOR-NO-FORM),
+    only for a kind of work that needs no documents. The approval rule is the
+    same as for a submitted form, and whoever does this counts as the sender.
+    A form still waiting for the vendor is canceled and its link ends."""
+    require(actor, "vendor.onboarding_invite")
+    if vendor_type not in VendorType.values:
+        raise OnboardingError("Choose the type of work.")
+    required = required_items(vendor_type)
+    if required:
+        raise OnboardingError(
+            "This type of work needs documents, so send the vendor the form: "
+            + "; ".join(ITEMS[k].label for k in required)
+            + "."
+        )
+    with transaction.atomic():
+        vendor = Vendor.objects.select_for_update().get(pk=_vendor(vendor).pk)
+        profile = profile_of(vendor)
+        if profile is not None and profile.approved_at is not None:
+            raise OnboardingError("This vendor is already approved.")
+        for rnd in OnboardingRound.objects.filter(vendor=vendor, status__in=OPEN_ROUND_STATES):
+            if rnd.status not in VENDOR_EDITABLE_STATES:
+                raise OnboardingError("This vendor is already waiting for the board's review.")
+            cancel_round(rnd, actor=actor, request=request)
+        now = timezone.now()
+        if profile is None:
+            VendorProfile.objects.create(
+                vendor=vendor,
+                status=ProfileStatus.ACTIVE if vendor.active else ProfileStatus.SUBMITTED,
+                vendor_type=vendor_type,
+                approved_at=vendor.created_at if vendor.active else None,
+                coi_expires_on=vendor.insurance_expires_on,
+                invited_by=_user(actor),
+            )
+        else:
+            VendorProfile.objects.filter(pk=profile.pk).update(
+                vendor_type=vendor_type, status=ProfileStatus.SUBMITTED, status_changed_at=now
+            )
+        rnd = OnboardingRound.objects.create(
+            vendor=vendor,
+            mode=RoundMode.FULL,
+            created_by=actor,
+            status=RoundStatus.SUBMITTED,
+            status_changed_at=now,
+        )
+        submission = OnboardingSubmission.objects.create(
+            round=rnd,
+            number=1,
+            answers={
+                "without_form": True,
+                "legal_name": vendor.name,
+                "contact_name": vendor.contact_name,
+                "contact_email": vendor.email,
+                "contact_phone": vendor.phone,
+                "remit_address": vendor.address,
+                "services": vendor.services,
+            },
+        )
+        record_event(
+            "vendor.onboarding_without_form",
+            actor=_user(actor),
+            request=request,
+            target=vendor,
+            metadata={
+                "round_id": rnd.pk,
+                "submission_id": submission.pk,
+                "vendor_type": vendor_type,
+            },
+        )
+        _tell_board_submitted(rnd, submission)
+    return rnd
+
+
+def without_form(submission: OnboardingSubmission | None) -> bool:
+    """Sent to the board by the association, not filled in by the vendor."""
+    return bool(submission is not None and (submission.answers or {}).get("without_form"))
 
 
 # Longer than every try of the email task (operations.tasks.LINK_RETRY).
@@ -1351,6 +1480,20 @@ def _tell_board_submitted(rnd, submission) -> None:
 
     url = settings.PORTAL_BASE_URL + reverse("vendor_onboarding_review", args=[rnd.pk])
     name = single_line(rnd.vendor.name)
+    if without_form(submission):
+        send_now(
+            board_emails(),
+            subject=f"{name} is waiting for approval as a vendor"[:200],
+            body=(
+                f"{name} was added as a vendor. Its type of work needs no documents, so it was "
+                f"not sent the vendor form. To finish, {_approvers_words()}.\n\n"
+                f"What to do: check that the type of work is right, then approve or decline "
+                f"it:\n{url}\n"
+            ),
+            board=True,
+            area="Vendors",
+        )
+        return
     send_now(
         board_emails(),
         subject=f"{name} sent in its vendor form for your review"[:200],
@@ -1401,7 +1544,12 @@ def approval_refusal(rnd: OnboardingRound, actor, request=None) -> str | None:
             if approvals_needed() > 1
             else "another board member approves"
         )
-        return approval_rules.refusal(RULE, f"You sent this vendor its onboarding link; {who} it.")
+        did = (
+            "You sent this vendor for approval"
+            if without_form(latest_submission(rnd))
+            else "You sent this vendor its onboarding link"
+        )
+        return approval_rules.refusal(RULE, f"{did}; {who} it.")
     if person_conflicted(actor, rnd.vendor_id):
         return (
             "You are named in this vendor's conflict-of-interest disclosure: other board "
@@ -1581,7 +1729,8 @@ def _activate(rnd, submission, *, request=None) -> None:
         metadata={"round_id": rnd.pk, "payee_changed": payee_changed},
     )
     _tell_inviter_activated(rnd, vendor)
-    _tell_vendor_activated(rnd, vendor)
+    if not without_form(submission):  # it never had a form, so there is nothing to tell it
+        _tell_vendor_activated(rnd, vendor)
 
 
 def _tell_vendor_activated(rnd, vendor) -> None:
@@ -1635,7 +1784,7 @@ def _tell_inviter_activated(rnd, vendor) -> None:
         [user.email],
         subject=f"{name} is now an active vendor"[:200],
         body=(
-            f"The board approved {name}'s vendor form; it is now an active vendor and can "
+            f"The board approved {name}; it is now an active vendor and can "
             f"be used and paid.\n\n{url}\n"
         ),
         board=True,
@@ -1655,6 +1804,8 @@ def return_to_vendor(rnd: OnboardingRound, *, reason: str, actor, request=None) 
         rnd = OnboardingRound.objects.select_for_update().get(pk=rnd.pk)
         if rnd.status != RoundStatus.SUBMITTED:
             raise OnboardingError("Only a submitted onboarding can be returned.")
+        if not rnd.vendor.email:
+            raise OnboardingError("Add the vendor's email address first.")
         submission = latest_submission(rnd)
         OnboardingDecision.objects.create(
             submission=submission, decision=Decision.RETURN, decided_by=actor, reason=reason[:2000]
@@ -2351,7 +2502,7 @@ def _status_text(vendor) -> str:
     if profile is None:
         return "Active (added before vendor onboarding)" if vendor.active else "Inactive"
     if profile.approved_at and vendor.active:
-        return "Active (approved by two board members)"
+        return "Active (approved by the board)"
     return profile.get_status_display()
 
 
@@ -2427,7 +2578,13 @@ def needs_w9(vendor) -> bool:
     vendor = _vendor(vendor)
     if _reimbursement_payee(vendor) or w9_on_file(vendor):
         return False
-    return eligible_for_1099(vendor) is not False
+    eligible = eligible_for_1099(vendor)
+    if eligible is None:
+        # An online service is not chased for a W-9. How it is taxed stays "not
+        # known", so the January 1099 list still shows it once it is paid enough.
+        profile = profile_of(vendor)
+        return profile is None or profile.vendor_type != VendorType.ONLINE
+    return eligible
 
 
 W9_WARNING_STATES = ("pending_approval", "approved", "paid")

@@ -33,3 +33,7 @@
   since: "0.91.0"
   docs: docs/decisions.md
   match: ["^unit:operations/tests/test_vendor_onboarding_public\\.py::test_(a_post_from_the_sites_own_origin|a_post_with_origin_null|the_token_link_keeps|opening_the_link_swaps)", "^unit:core/tests/test_referrer_policy_guard\\.py::"]
+- feature: "Vendors without the form (D-VENDOR-NO-FORM): a kind of work that needs no documents (an online service, a utility) goes straight to the board for approval with no form, insurance or W-9, under the same approval rule; a vendor waiting on the form can be moved; contractors cannot; the January 1099 list still counts it"
+  since: "0.172.0"
+  docs: docs/decisions.md
+  match: ["^unit:operations/tests/test_vendor_no_form\\.py::test_"]

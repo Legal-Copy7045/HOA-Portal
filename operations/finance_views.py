@@ -29,7 +29,12 @@ from operations.models import (
     Vendor,
     WorkOrder,
 )
-from operations.onboarding_models import OPEN_ROUND_STATES, VendorType
+from operations.onboarding_models import (
+    OPEN_ROUND_STATES,
+    VENDOR_EDITABLE_STATES,
+    VendorProfile,
+    VendorType,
+)
 
 
 def _date(**kw):
@@ -69,6 +74,12 @@ class AddVendorForm(VendorForm):
     def __init__(self, *args, offer_onboarding: bool = True, key_ready: bool = True, **kwargs):
         super().__init__(*args, **kwargs)
         self.key_ready = key_ready
+        if offer_onboarding and (easy := vo.no_form_types()):
+            self.fields["vendor_type"].help_text += (
+                " No form is sent, and no insurance or W-9 is needed, for: "
+                + "; ".join(label for _value, label in easy)
+                + ". The board approves these directly."
+            )
         if not offer_onboarding:
             del self.fields["send_onboarding_form"]
             del self.fields["vendor_type"]
@@ -82,6 +93,8 @@ class AddVendorForm(VendorForm):
 
     def clean(self):
         data = super().clean()
+        if vo.needs_no_documents(data.get("vendor_type") or ""):
+            data["send_onboarding_form"] = False  # nothing to ask for: to the board directly
         if data.get("send_onboarding_form"):
             if not data.get("email"):
                 self.add_error("email", "Add the vendor's email so the form can be sent.")
@@ -243,6 +256,14 @@ def vendors(request):
                     request,
                     f"Vendor added and the onboarding form is on its way to {vendor.email}.",
                 )
+            elif vo.needs_no_documents(vendor_type):
+                vendor = vo.add_vendor_without_form(
+                    fields=data, vendor_type=vendor_type, actor=request.user, request=request
+                )
+                messages.success(
+                    request, "Vendor added. It needs no documents, only the board's approval."
+                )
+                return redirect("vendor_onboarding_review", pk=vendor.onboarding_rounds.get().pk)
             else:
                 vendor = services.save_vendor(actor=request.user, request=request, **data)
             return redirect("vendor_detail", pk=vendor.pk)
@@ -250,11 +271,15 @@ def vendors(request):
             form.add_error(None, str(exc))
     # Invalid: the page is shown again with what was typed and the errors.
     soon = timezone.localdate() + timezone.timedelta(days=30)
+    rows = list(Vendor.objects.all())
+    spared = vo.not_needed(VendorProfile.objects.all())
+    for v in rows:
+        v.not_needed = spared.get(v.pk, ())
     return render(
         request,
         "operations/vendors.html",
         {
-            "vendors": Vendor.objects.all(),
+            "vendors": rows,
             "form": form,
             "soon": soon,
             "today": timezone.localdate(),
@@ -286,6 +311,10 @@ def _onboarding_card(request, vendor) -> dict:
             "may_send": open_round is None and not (profile and profile.approved_at),
             "vendor_types": VendorType.choices,
             "current_type": profile.vendor_type if profile else "",
+            "no_form_types": vo.no_form_types()
+            if not (profile and profile.approved_at)
+            and (open_round is None or open_round.status in VENDOR_EDITABLE_STATES)
+            else [],
             "needs_w9": vo.needs_w9(vendor),
         }
     }

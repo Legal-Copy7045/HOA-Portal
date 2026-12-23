@@ -17,4 +17,9 @@
       {% else %}<p class="small muted">Add the vendor's email address (Details) to send the onboarding form.</p>{% endif %}
     {% else %}<p class="small muted">The server's vendor document key is not set up, so the form can't be sent yet. A sysadmin makes it on System administration, {% place "keys_service" "vendor_key" %}.</p>{% endif %}
   {% else %}<p class="small"><a href="{% url 'vendor_onboarding_vendor' vendor.pk %}">Onboarding record</a></p>{% endif %}
+  {% if onboarding.can_invite and onboarding.no_form_types %}<form method="post" action="{% url 'vendor_onboarding_vendor_action' vendor.pk 'complete' %}" id="no-form" data-testid="vendor-no-form">{% csrf_token %}<input type="hidden" name="without_form" value="1">
+    <label for="nf-type">No insurance or W-9 needed?</label>
+    <select id="nf-type" name="vendor_type">{% for v, l in onboarding.no_form_types %}<option value="{{ v }}"{% if v == "online" %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    <p class="small muted">Sends the vendor to the board for approval without the form.{% if onboarding.round %} The link already sent stops working.{% endif %}</p>
+    <div class="form-actions"><button type="submit" class="secondary">Continue without the form</button></div></form>{% endif %}
 </section>{% endif %}
