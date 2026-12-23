@@ -143,12 +143,16 @@ def test_one_confirmation_records_each_through_its_own_service(client, w):
     assert response.status_code == 302
     review = client.get(response["Location"]).content.decode()
     assert "You are approving 2 and objecting to 1." in review
-    response = client.post(url, {"action": "confirm"})
+    response = client.post(
+        url, {"action": "confirm", "reviewed_list": client.session["decisions_batch"]["id"]}
+    )
     assert "reauthenticate" in response["Location"]  # not fresh: nothing recorded
     with system_access("t"):
         assert BoardSeatNomination.objects.get(pk=w["seat"].pk).outcome == ""
     _fresh(client)
-    client.post(url, {"action": "confirm"})
+    client.post(
+        url, {"action": "confirm", "reviewed_list": client.session["decisions_batch"]["id"]}
+    )
     with system_access("t"):
         assert BoardSeatNomination.objects.get(pk=w["seat"].pk).outcome == "approved"
         assert SysadminNomination.objects.get(pk=w["nomination"].pk).outcome == "declined"
@@ -162,6 +166,45 @@ def test_one_confirmation_records_each_through_its_own_service(client, w):
         assert AuditEvent.objects.filter(action=action).exists(), action
     batch = AuditEvent.objects.get(action="decisions.batch_submitted")
     assert batch.metadata["recorded"] == 3
+
+
+def _outcome(nomination):
+    with system_access("t"):
+        return type(nomination).objects.get(pk=nomination.pk).outcome
+
+
+@pytest.mark.parametrize("sent", ["the first list's", "none"])
+def test_one_confirmation_is_for_the_list_it_was_pressed_on(client, w, sent):
+    """#537: a list confirmed without a recent check was sent again after it, and
+    recorded whatever another tab had put in its place meanwhile."""
+    from core import fresh_resume
+
+    url = reverse("decisions")
+    client.force_login(w["b2"])
+    first = {f"choice_sysadmin_nomination_{w['nomination'].pk}": "approve"}
+    review = client.post(url, {"action": "review", **first})["Location"]
+    page = client.get(review).content.decode()
+    press = {"action": "confirm", "reviewed_list": client.session["decisions_batch"]["id"]}
+    assert f'name="reviewed_list" value="{press["reviewed_list"]}"' in page
+    assert "reauthenticate" in client.post(url, press)["Location"]
+    record = client.session[fresh_resume.SESSION_KEY]
+    # The press is kept whole across the check, and the page lists no odd word.
+    assert dict(record["fields"]) == {k: [v] for k, v in press.items()}
+    assert not record["stripped"] and fresh_resume.labels(record) == ([], 0)
+    # Another tab: a different list, reviewed and not confirmed.
+    client.post(url, {"action": "review", f"choice_seat_nomination_{w['seat'].pk}": "approve"})
+    _fresh(client)
+    if sent == "none":
+        press.pop("reviewed_list")
+    response = client.post(url, press, follow=True)
+    text = response.content.decode()
+    assert "Nothing was recorded" in text and "Check your decisions" in text
+    assert _outcome(w["seat"]) == "" and _outcome(w["nomination"]) == ""
+    assert not AuditEvent.objects.filter(action="decisions.batch_submitted").exists()
+    # Its own press records it.
+    now = client.session["decisions_batch"]["id"]
+    client.post(url, {"action": "confirm", "reviewed_list": now})
+    assert _outcome(w["seat"]) == "approved" and _outcome(w["nomination"]) == ""
 
 
 def test_a_batch_that_recorded_nothing_asks_for_the_check_it_names(client, w, monkeypatch):
@@ -181,7 +224,9 @@ def test_a_batch_that_recorded_nothing_asks_for_the_check_it_names(client, w, mo
     client.post(url, {"action": "review", f"choice_seat_nomination_{w['seat'].pk}": "approve"})
     monkeypatch.setattr(batch_decisions, "needs_sensitive", lambda chosen: False)
     monkeypatch.setattr(batch_decisions, "record_all", refused)
-    response = client.post(url, {"action": "confirm"})
+    response = client.post(
+        url, {"action": "confirm", "reviewed_list": client.session["decisions_batch"]["id"]}
+    )
     assert "reauthenticate" in response["Location"]
     assert client.session["decisions_batch"] and client.session[fresh_resume.SESSION_KEY]
 
