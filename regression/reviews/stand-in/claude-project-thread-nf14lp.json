@@ -1,0 +1,129 @@
+{
+ "branch": "claude/project-thread-nf14lp",
+ "reviewed_commit": "9f7248f0f0a55b9353abb09dc1bebf46811213bf",
+ "reviewed_at": "2026-12-23 22:00 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "Undoing a merge after the duplicate's recorded ending has passed records the wrong ending date for the home",
+   "file": "community/merges.py",
+   "line": 711,
+   "outcome": "fixed",
+   "note": "the restored row keeps the recorded day"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A double press of Confirm can overwrite the first request's session and lose the sale's finish page",
+   "file": "community/transfer_views.py",
+   "line": 283,
+   "outcome": "fixed",
+   "note": "the draft is saved only when the review is shown again"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Lower-case names in vendor form answers still pass the masker unchanged",
+   "file": "core/maskcopy.py",
+   "line": 430,
+   "outcome": "fixed",
+   "note": "the vendor form's written fields are replaced; the wider rule is #560"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "An off-site removal that fails part way is never tried again",
+   "file": "core/offsite.py",
+   "line": 389,
+   "outcome": "catch-up",
+   "note": "low, older than this release",
+   "issue": "#560"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Lower-case names in vendor form answers still reach the test server unmasked",
+   "file": "core/maskcopy.py",
+   "line": 430,
+   "outcome": "fixed",
+   "note": "the vendor form's written fields are replaced; the wider rule is #560"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A refused Confirm ticks 'Tell the previous owners' again after the board unticked it",
+   "file": "community/transfer_views.py",
+   "line": 282,
+   "outcome": "fixed",
+   "note": "the boxes come back as ticked"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A second Confirm press can write the finished sale's draft back into the session",
+   "file": "community/transfer_views.py",
+   "line": 282,
+   "outcome": "fixed",
+   "note": "the draft is saved only when the review is shown again"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Undoing a merge can stretch an ownership past the end already recorded for it",
+   "file": "community/merges.py",
+   "line": 711,
+   "outcome": "fixed",
+   "note": "the restored row keeps the recorded day"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A keeper's seat or role that has not started yet makes the merge drop the current one",
+   "file": "community/merges.py",
+   "line": 443,
+   "outcome": "catch-up",
+   "note": "low, older than this release",
+   "issue": "#560"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "'Send this question to the board' can open a different question after access changes",
+   "file": "community/assistant_views.py",
+   "line": 80,
+   "outcome": "fixed",
+   "note": "a number is never used twice"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Keep or Hide also closes reports the moderator never saw",
+   "file": "community/vendor_review_views.py",
+   "line": 588,
+   "outcome": "catch-up",
+   "note": "low, older than this release",
+   "issue": "#560"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Backup schedule page plans to remove an older safety backup that the pruner keeps",
+   "file": "core/backup_schedule.py",
+   "line": 364,
+   "outcome": "fixed",
+   "note": "both use the server's marks"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "Server-side safety marks beyond the newest 60 backups are not seen by the off-site pruner",
+   "file": "core/management/commands/prune_offsite_backups.py",
+   "line": 23,
+   "outcome": "fixed",
+   "note": "a marked backup stays listed"
+  }
+ ]
+}
