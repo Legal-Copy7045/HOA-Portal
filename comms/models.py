@@ -2538,7 +2538,7 @@ class MailHold(models.Model):
     )
     # G1/G2 (go-live plan, owner 2026-12-21): sign-ups open while the hold is
     # on. Account mail (sign-in codes, invitations, "your account was set
-    # up", "this wasn't me") and the home sign-up letters pass the hold;
+    # up", "this wasn't me") and the home invitation letters pass the hold;
     # everything else stays held. Opened by a board member with a second
     # board member's agreement (approval rule ``mail_hold.signups_open``).
     signups_open = models.BooleanField(default=False)

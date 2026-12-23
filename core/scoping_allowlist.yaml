@@ -442,7 +442,7 @@
   "_folder_context": {uses: 1, reason: "inbox list files: a subquery of email ids that narrows the reader's own scoped rows"}
 "comms/mailhold.py":
   "_allowed_people": {uses: 1, reason: "mail hold: who may still receive"}
-  "_home_letter_paper": {uses: 1, reason: "mail hold: whether the mailing being sent is a home sign-up letter (its document kind only)"}
+  "_home_letter_paper": {uses: 1, reason: "mail hold: whether the mailing being sent is a home invitation letter (its document kind only)"}
   "_read_allowed": {uses: 2, reason: "mail hold: who may still receive; mail hold: board numbers"}
   "_read_waiting": {uses: 1, reason: "Register addresses of current board members and sysadmins with no login yet, so their own invitation passes the message hold; compared in memory, never shown"}
 "comms/mailhold_release.py":
@@ -2205,7 +2205,7 @@
   "issue": {uses: 1, reason: "pay code: a new code for the home a mailed statement is for (statement rendering, no actor)"}
   "own_checkout": {uses: 1, reason: "pay code: a checkout started with this session's own code only"}
   "revoke": {uses: 1, reason: "cancels one account's own codes; the board step checks payments.manage first (cancel_all)"}
-  "signup_owners": {uses: 1, reason: "pay code: the owners of the code's one home who have no login yet, for Make my account (names only on the page)"}
+  "signup_owners": {uses: 1, reason: "pay code: the owners of the code's one home who have no login yet, for Activate my account (names only on the page)"}
   "start": {uses: 3, reason: "pay code: counts the code's own starts this hour and records its checkout (no person, no user)"}
   "working_count": {uses: 1, reason: "a count for the board's home account page, after payments.manage"}
 "payments/receipts.py":

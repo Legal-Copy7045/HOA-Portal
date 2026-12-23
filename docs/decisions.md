@@ -4339,3 +4339,11 @@ CodeRabbit's whole-repository review (December 20 to 22, 2026) reported about fi
 2. **A former owner's delinquency notice needs a mailing address.** The posted letter is the official notice and the email a copy (D44); an email alone was counted as the notice and moved the account to the next step.
 3. **A former owner whose statement email fails gets that month's statement on paper** when they gave a mailing address; without one, the next month's statement carries the whole balance again.
 4. **An investment entry dated back is refused when the principal was not held on that day** and every day since, instead of leaving the holding below zero in between.
+
+## D-ACTIVATE. Owners activate an account; they don't sign up (owner, 2026-12-23)
+
+**Asked**: "There's no sign up, it's activating an account that already exists."
+
+**What changed**: what owners read says "activate your account" and "activation code" (the letter is the "invitation letter"): the invitation and activation pages, the sign-in page, the pay-by-code pages, the paper ballot's photo page, the architectural forms, the box about email on mailed letters, the invitation emails, the printed letter and its QR code, "Your account was activated", emailed statements, and the voting letters and emails to homes without a login. This replaces the welcome letter's "Create your Account" button (owner, 2026-12-01). The board's pages use the same names for the letter, its code and the button. The setup steps after it still say "set up".
+
+**Left as it is**: real sign-ups (volunteering, events, texts), the board's "Signed up" counts and "Open sign-ups" (they can follow), names in code, addresses and audit actions, and a welcome letter a board already saved in its own words.

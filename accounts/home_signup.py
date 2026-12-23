@@ -17,7 +17,7 @@ me" lock (D-OWNER-SETUP, owner 2026-12-19).
   opening the emailed link, and the board is told when it is used. Limited
   per owner and per day. A co-owner the board has not recorded is a request
   to the board, never an invitation.
-* **"Your account was set up".** Each new login is emailed a notice with a
+* **"Your account was activated".** Each new login is emailed a notice with a
   "This wasn't me" link that locks it at once (a suspension the board lifts;
   ``accounts.suspension``), and the board is told.
 
@@ -558,7 +558,7 @@ def ask_board_to_add_owner(user, *, words: str, request=None) -> None:
     )
 
 
-# --- "Your account was set up" and "This wasn't me" -----------------------------------
+# --- "Your account was activated" and "This wasn't me" -----------------------------------
 
 
 def not_me_token(user) -> str:
@@ -593,7 +593,7 @@ def user_for_not_me(token: str):
 
 
 def queue_set_up_notice(user) -> None:
-    """Queue "Your account was set up" to the new login's address once the
+    """Queue "Your account was activated" to the new login's address once the
     sign-up commits (a retried job, so a mail outage doesn't lose it)."""
     from accounts.tasks import send_signup_notice
 
@@ -618,17 +618,17 @@ def send_set_up_notice(user, *, to: list[str], quiet: bool = False) -> None:
 
     url = not_me_url(user)
     body = (
-        f"An account for the {settings.SITE_NAME} owner portal was just set up with this "
+        f"An account for the {settings.SITE_NAME} owner portal was just activated with this "
         "email address.\n\n"
         "If this was you, there's nothing to do.\n\n"
         "If it wasn't you, open this link to lock the account at once; the board will be "
-        f"told and will help you set it up again:\n{url}\n\n"
+        f"told and will help you activate it again:\n{url}\n\n"
         f"The link works for {NOT_ME_DAYS} days."
     )
     try:
         with signin_mail():
             send_mail(
-                subject=f"Your {settings.SITE_NAME} account was set up",
+                subject=f"Your {settings.SITE_NAME} account was activated",
                 message=body,
                 from_email=None,
                 recipient_list=to,
@@ -715,13 +715,13 @@ def lock_not_me(token: str, *, request=None) -> bool | None:
     return done
 
 
-# --- "Make my account" from a statement's pay code (D-PAY-CODE) -------------------------
+# --- "Activate my account" from a statement's pay code (D-PAY-CODE) -------------------------
 
 PAY_CODE_SIGNUPS_PER_DAY = 5
 
 
 class PayCodeSignup:
-    """What "Make my account" did: ``emailed``, the address on file (shown
+    """What "Activate my account" did: ``emailed``, the address on file (shown
     masked) the invitation went to."""
 
     def __init__(self, *, emailed: str = ""):
@@ -729,13 +729,13 @@ class PayCodeSignup:
 
 
 def start_from_pay_code(lot_id: int, person_id: int, allowed_ids, *, request=None):
-    """The owner picked their name on the pay page's "Make my account". Only
+    """The owner picked their name on the pay page's "Activate my account". Only
     owners on record of the pay code's home with no login and an email on file
     (``allowed_ids``): the usual emailed invitation to that address, never
     shown in full. Whoever holds a statement never chooses an address (release
     0.146 review SIR-001/EXP-001: statements are printed by the board and the
     manager, so a code holder could otherwise sign an owner up as themselves);
-    an owner with no email on file asks the board for a sign-up letter."""
+    an owner with no email on file asks the board for an invitation letter."""
     from community.models import Person
 
     if int(person_id) not in {int(i) for i in allowed_ids}:
@@ -749,7 +749,7 @@ def start_from_pay_code(lot_id: int, person_id: int, allowed_ids, *, request=Non
     on_file = normalize_email_address(person.email or "")
     if not on_file:
         raise HomeSignupError(
-            "We don't have an email address for you yet. Ask the board for a sign-up letter."
+            "We don't have an email address for you yet. Ask the board for an invitation letter."
         )
     # The home's day count, the invitation and its record are one step under
     # the home's lock, so parallel requests can't pass the limit, and only a
@@ -770,7 +770,9 @@ def _start_from_pay_code_locked(lot_id: int, person, *, request=None) -> None:
             action="pay_code.signup_started", occurred_at__gte=since, metadata__lot_id=lot_id
         ).count()
     if started >= PAY_CODE_SIGNUPS_PER_DAY:
-        raise HomeSignupError("Several sign-ups were started for this home today. Try tomorrow.")
+        raise HomeSignupError(
+            "Account activation was started several times for this home today. Try tomorrow."
+        )
     # A new invitation cancels the pending ones: whoever holds a statement
     # must never cancel the owner's own letter or email (release 0.146 review
     # SIR-002). The pending one still works. Checked under the person's lock

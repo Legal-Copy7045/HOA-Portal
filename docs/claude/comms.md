@@ -70,11 +70,11 @@ Owner 2026-12-04: every letter carries what its text says is enclosed or attache
 | Opening statement (`ledger/opening_statements.py`) | Email: "Your statement is attached (PDF)" | Paper batch statement | Covering letter + statement | Refused | PDF attached |
 | Meeting notice (Paper mail `meeting`) | Nothing (agenda on the portal, sign-in required) | Letter | Letter | Letter | Link only |
 | Budget notice (Paper mail `budget`) | Nothing (details on the portal) | Letter | Letter | Letter | Link only |
-| Paper voting notice (`governance/paper_voting.py`) | Nothing (no paper ballots or proxy forms; the sign-up code was "mailed with your welcome letter", wording fixed 0.70) | Letter | Letter | Letter | Ballot email: links only |
+| Paper voting notice (`governance/paper_voting.py`) | Nothing (no paper ballots or proxy forms; the activation code was "mailed with your welcome letter", wording fixed 0.70) | Letter | Letter | Letter | Ballot email: links only |
 | Annual Board Letter, resolution summary, address-change letter | Nothing | Letter | Letter | Letter | Links only |
 | Resale certificate (`ledger/services.resale_certificate`) | Items 6 and 7 and the account "attached hereto" | One PDF with the account, statements and budget pages | Not mailed | Not mailed | Not emailed |
 | Payment plan agreement (`letters.payment_plan_pdf`) | Nothing (sign and return this page) | PDF | Not mailed | Not mailed | No |
-| Invitation letter + welcome letter (`accounts/rollout.py`) | Page 2: the sign-up code (same PDF) | One PDF, both pages | Not sent by a service | Not sent | After-sale welcome email attaches its PDF |
+| Invitation letter + welcome letter (`accounts/rollout.py`) | Page 2: the activation code (same PDF) | One PDF, both pages | Not sent by a service | Not sent | After-sale welcome email attaches its PDF |
 | ARC decision letter, neighbor sign-off form (`arc/`) | Form: files uploaded in the portal are "already on file" (was "already attached", fixed 0.70) | PDF | Not mailed | Not mailed | Decision email links to the letter |
 | Violation notice (`compliance/services.notice_letter`) | Nothing | PDF | Not mailed | Not mailed | No |
 | Work order / request for quote (`operations/work_order_send.py`) | Files "attached to the email" | Download: "sent with the emailed copy" (fixed 0.70) | Not mailed | Not mailed | PDF and files attached; a file that could not be read is "ask us for a copy" (fixed 0.70) |

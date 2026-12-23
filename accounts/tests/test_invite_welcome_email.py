@@ -1,5 +1,5 @@
 """The emailed invitation is the welcome letter (owner 2026-12-08, B084; D157
-amended): the owner's name, home and dues, a "Create your Account" button in
+amended): the owner's name, home and dues, an "Activate your Account" button in
 the HTML part and the plain link in the text part, once each; a short neutral
 invitation for anyone with no home of record; the reminder unchanged."""
 
@@ -75,7 +75,7 @@ def test_the_owner_gets_the_welcome_letter_with_name_home_dues_and_one_link(boar
     assert text.startswith("Dear Test Homeowner,\n\n")
     assert "welcome home to 124 Makebelieve Creek Drive!" in text
     assert "a monthly assessment of $40.00, due on day 1 of each month" in text
-    assert "You can now set up your Homeowner Account on our portal:" in text
+    assert "You can now activate your Homeowner Account on our portal:" in text
     assert "This link works once and expires on " in text
     assert "Next you choose how you sign in; no password needed." in text
     assert text.rstrip().endswith("Oak Creek Farms HOA")
@@ -96,10 +96,10 @@ def test_the_html_part_has_the_button_once(board):
     match = LINK_RE.search(message.body)
     link, token = match.group(0), match.group(1)
     assert html.count(f'href="{link}"') == 1
-    assert ">Create your Account</a>" in html
+    assert ">Activate your Account</a>" in html
     assert "Open the link" not in html
     # The button is a table-based link (it works in every mail program).
-    button = html.index(">Create your Account</a>")
+    button = html.index(">Activate your Account</a>")
     assert "<table" in html[button - 600 : button]
     assert "Dear Test Homeowner," in html
     assert "This link works once and expires on" in html
@@ -117,11 +117,11 @@ def test_a_board_wording_without_signup_still_gets_the_button(board):
     message = _send(person, board)
     text = message.body
     assert message.subject == "Hello Wording Owner"
-    lead = text.index("You can now set up your Homeowner Account on our portal:")
+    lead = text.index("You can now activate your Homeowner Account on our portal:")
     assert text.index(f"Welcome to {lot.street_address}.") < lead
     assert lead < text.index("/invite/") < text.index("Warm regards from the board.")
     assert len(LINK_RE.findall(text)) == 1
-    assert ">Create your Account</a>" in _html(message)
+    assert ">Activate your Account</a>" in _html(message)
 
 
 def test_a_board_wording_with_signup_mid_letter(board):
@@ -159,14 +159,14 @@ def test_a_household_member_gets_the_household_letter_without_dues(board):
     assert text.startswith("Dear Hana Household,")
     assert f"welcome home to {lot.street_address}!" in text
     assert "shares news, events and meetings" in text
-    assert "You can now set up your account on our portal:" in text
+    assert "You can now activate your account on our portal:" in text
     assert "Homeowner Account" not in text
     for part in (text, html):
         assert "$" not in part and "40.00" not in part
         for word in ("assessment", "dues", "autopay", "pay "):
             assert word not in part.lower()
     assert len(LINK_RE.findall(text)) == 1
-    assert ">Create your Account</a>" in html
+    assert ">Activate your Account</a>" in html
     assert text.index("/invite/") < text.index("We look forward to meeting you.")
 
 
@@ -175,7 +175,7 @@ def test_a_tenant_gets_the_household_letter_and_a_view_only_contact_does_not(boa
     assert f"welcome home to {lot.street_address}!" in _send(tenant, board).body
     viewer, lot2 = _household("Vic Viewer", "vic@example.org", kind="view_only")
     message = _send(viewer, board)
-    assert message.subject == "Welcome to Oak Creek Farms HOA: set up your portal account"
+    assert message.subject == "Welcome to Oak Creek Farms HOA: activate your portal account"
     assert lot2.street_address not in message.body
 
 
@@ -185,7 +185,7 @@ def test_someone_with_no_home_gets_the_plain_invitation(board):
     )
     message = _send(person, board)
     text, html = message.body, _html(message)
-    assert message.subject == "Welcome to Oak Creek Farms HOA: set up your portal account"
+    assert message.subject == "Welcome to Oak Creek Farms HOA: activate your portal account"
     assert text.startswith("Dear Nadia Nohome,\n\n")
     assert "Welcome to Oak Creek Farms Homeowners Association!" in text
     assert "has set up an account for you" not in text
@@ -195,7 +195,7 @@ def test_someone_with_no_home_gets_the_plain_invitation(board):
     assert "We never ask for your password by email." in text
     assert "$40.00" not in text and "Homeowner Account" not in text
     assert len(LINK_RE.findall(text)) == 1
-    assert ">Create your account</a>" in html
+    assert ">Activate your account</a>" in html
     assert "You were sent this email because you have been added as a member of" in html
 
 
@@ -243,7 +243,7 @@ def test_a_former_owner_is_not_sent_the_letter(board):
         Ownership.objects.filter(person=person).update(end_date=days_ago(10))
     message = _send(person, board)
     assert lot.street_address not in message.body and "$40.00" not in message.body
-    assert message.subject == "Welcome to Oak Creek Farms HOA: set up your portal account"
+    assert message.subject == "Welcome to Oak Creek Farms HOA: activate your portal account"
 
 
 def test_the_reminder_is_short_and_says_how_to_check_it(board):
@@ -258,7 +258,7 @@ def test_the_reminder_is_short_and_says_how_to_check_it(board):
     assert "ignore this email" not in text
     assert lot.street_address not in text and "$40.00" not in text
     assert len(LINK_RE.findall(text)) == 1
-    assert ">Create your account</a>" in _html(message)
+    assert ">Activate your account</a>" in _html(message)
     assert len(text) < 1200
 
 
@@ -319,13 +319,13 @@ def test_the_rollout_preview_is_the_letter_with_sample_details():
     assert preview["subject"] == "Welcome to the neighborhood!"
     assert preview["body"].startswith("Dear Pat Example,")
     assert "[a personal link, made when it is sent]" in preview["body"]
-    assert "You can now set up your Homeowner Account" in preview["body"]
+    assert "You can now activate your Homeowner Account" in preview["body"]
     household = rollout.preview(version="household")["body"]
-    assert "You can now set up your account on our portal:" in household
+    assert "You can now activate your account on our portal:" in household
     assert "$40.00" not in household
     assert (
         rollout.preview(version="no_home")["subject"]
-        == "Welcome to Oak Creek Farms HOA: set up your portal account"
+        == "Welcome to Oak Creek Farms HOA: activate your portal account"
     )
 
 

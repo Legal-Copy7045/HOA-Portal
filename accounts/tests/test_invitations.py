@@ -138,7 +138,7 @@ def test_only_the_token_hash_is_stored_and_the_email_is_the_welcome_letter(board
     assert message.subject == "Welcome to the neighborhood!"
     body = message.body
     assert "Dear Fictional Owner Name," in body and "12 Imaginary Way" in body
-    assert "You can now set up your Homeowner Account on our portal:" in body
+    assert "You can now activate your Homeowner Account on our portal:" in body
     assert body.count(token) == 1
     assert "the Welcome page" not in body
     # Never in the audit record.

@@ -3,7 +3,7 @@ plan, owner 2026-12-21; comms/signups.py, comms/mailhold.py).
 
 A board member asks and a different board member agrees; then account mail
 (sign-in mail, phone sign-in codes, number confirmations) and the home
-sign-up letters pass the hold, and everything else stays held. Closing is
+invitation letters pass the hold, and everything else stays held. Closing is
 one board member's or a sysadmin's, at once; holding mail again closes
 sign-ups too."""
 
