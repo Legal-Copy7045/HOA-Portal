@@ -23117,7 +23117,7 @@ UNIT-42344: "community/tests/test_config_transfer.py::test_the_sender_travels_wh
 UNIT-42345: "community/tests/test_config_transfer.py::test_a_service_saved_for_later_never_changes_the_sender"
 UNIT-42346: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[No prior board approval is required.-True]"
 UNIT-42347: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[You don't need to ask the board first.-True]"
-UNIT-42348: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[You don\u2019t have to apply for that.-True]"
+UNIT-42348: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[You don\\u2019t have to apply for that.-True]"
 UNIT-42349: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[Sheds are allowed behind the house.-True]"
 UNIT-42350: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[You're free to paint it any color.-True]"
 UNIT-42351: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[You can build one without asking the board.-True]"
