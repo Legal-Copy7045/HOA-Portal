@@ -63,6 +63,11 @@ def bill_upload(request):
     return redirect(bills.check_url(reading))
 
 
+def ticked(request) -> dict:
+    """The confirmation boxes a person checked (group -> its token)."""
+    return {g: request.POST.get(f"confirm_{g}", "") for g in (bills.PAYMENT, bills.DUPLICATE)}
+
+
 def _mark(form, got: dict) -> None:
     """Say on each field where its value came from. A field's help text is
     shown as markup (templates/django/forms/field.html), and these sentences
@@ -96,11 +101,10 @@ def bill_check(request, pk):
     values = _values(form, got)
     found = bills.warnings(reading, user=request.user, **values) if values else []
     if request.method == "POST" and form.is_valid():
-        ticked = {g: request.POST.get(f"confirm_{g}", "") for g in (bills.PAYMENT, bills.DUPLICATE)}
         try:
             invoice = bills.confirm(
                 reading,
-                confirmed=ticked,
+                confirmed=ticked(request),
                 actor=request.user,
                 request=request,
                 **form.cleaned_data,
@@ -126,15 +130,7 @@ def bill_check(request, pk):
             "file": att if bills.can_open(att) else None,
             "is_photo": bills.can_open(att) and att.content_type.startswith("image/"),
             "form": form,
-            "cautions": [
-                {
-                    "group": group,
-                    "rows": [w for w in found if w.group == group],
-                    "token": bills.token(found, group),
-                }
-                for group in (bills.PAYMENT, bills.DUPLICATE)
-                if any(w.group == group for w in found)
-            ],
+            "cautions": bills.grouped(found),
             "notes": bills.notes(reading),
             "taken": bills.same_number(values["vendor"], values["number"]),
             "vendor_missing": reading.state == "read" and "vendor" not in got["initial"],

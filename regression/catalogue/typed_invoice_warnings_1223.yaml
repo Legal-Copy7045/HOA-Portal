@@ -1,0 +1,6 @@
+# The upload's warnings on an invoice typed in by hand (D-BILL-READ), owner 2026-12-22. `match` runs over "<stage>:<check>".
+
+- feature: "Enter an invoice by hand: a possible duplicate, a cost the portal books by itself and a vendor record changed lately must be confirmed before the draft is saved; the approving board member sees them and must write a note; a number used before is refused"
+  since: "0.179.0"
+  docs: docs/decisions.md
+  match: ["^unit:operations/tests/test_bills\\.py::test_(a_typed|the_board_sees_what_was_confirmed|only_those_who_enter_invoices_type)"]

@@ -236,6 +236,10 @@ class Invoice(models.Model):
     )
     covers_from = models.DateField(null=True, blank=True)
     covers_months = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Typed in by hand (D-BILL-READ): the keys of the warnings the person who
+    # entered it confirmed (operations.bills), shown to the board before it
+    # approves. An uploaded bill keeps its own on its BillReading.
+    entry_flags = models.CharField(max_length=200, blank=True, editable=False)
 
     class Meta:
         ordering = ["-invoice_date", "-id"]

@@ -2282,6 +2282,7 @@ _SPECS = [
         "reading_id",
         "warnings",
     ),
+    _spec("invoice.warnings_confirmed", "Invoice typed in after confirming warnings", "warnings"),
     _spec("invoice.bill_set_aside", "Uploaded bill set aside, not entered"),
     _spec("invoice.approval_given", "Invoice approval given", "have", "need", "warnings"),
     _spec("invoice.payment_recorded", "Invoice payment recorded", "amount_cents", "method"),

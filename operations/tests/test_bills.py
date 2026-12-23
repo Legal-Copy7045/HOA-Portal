@@ -998,3 +998,95 @@ def test_waiting_bills_are_in_my_items_until_dealt_with(w, reader):
     assert titles(w["owner"]) == titles(w["auditor"]) == []
     bills.set_aside(reading, actor=w["board"])
     assert titles(w["manager"]) == []
+
+
+# --- Typed in by hand: the same warnings ----------------------------------------------------------
+
+
+def _typed(w, **over):
+    f = _fields(w, **over)
+    keys = ("vendor", "number", "amount_cents", "invoice_date")
+    return bills.typed_warnings(user=w["board"], **{k: f[k] for k in keys})
+
+
+def _post(w, **over):
+    return {
+        "vendor": w["vendor"].pk,
+        "number": "PL-207",
+        "invoice_date": DAY.isoformat(),
+        "amount_cents": "1250.00",
+        "category": w["cat"].pk,
+        "fund": "operating",
+        **over,
+    }
+
+
+def test_a_typed_invoice_without_a_warning_saves_at_once(client, w):
+    client.force_login(w["manager"])
+    client.post(reverse("invoices"), _post(w))
+    inv = Invoice.objects.get()
+    assert inv.state == "draft" and inv.entry_flags == ""
+    assert not AuditEvent.objects.filter(action="invoice.warnings_confirmed").exists()
+
+
+def test_a_typed_duplicate_asks_before_saving(client, w):
+    first = _invoice(w, "PL-206", 125_000, DAY - datetime.timedelta(days=5))
+    client.force_login(w["manager"])
+    page = client.post(reverse("invoices"), _post(w)).content.decode()
+    assert Invoice.objects.count() == 1
+    # The form comes back at its own section, where the warning is.
+    assert 'id="by-hand" open' in page and 'action="#by-hand"' in page
+    assert "caution-duplicate" in page and reverse("invoice_detail", args=[first.pk]) in page
+    assert 'value="PL-207"' in page and "caution-payment" not in page
+    # A box checked for other warnings counts for nothing.
+    client.post(reverse("invoices"), _post(w, confirm_duplicate="0" * 24))
+    assert Invoice.objects.count() == 1
+    client.post(reverse("invoices"), _post(w, confirm_duplicate=_ticks(_typed(w))["duplicate"]))
+    inv = Invoice.objects.get(number="PL-207")
+    assert inv.entry_flags == "duplicate"
+    event = AuditEvent.objects.get(action="invoice.warnings_confirmed")
+    assert event.metadata == {"warnings": "duplicate"}
+
+
+def test_a_typed_invoice_of_a_vendor_changed_lately_asks_before_saving(w):
+    services.save_vendor(
+        vendor=w["vendor"], actor=w["manager"], name=LAWNS, address="PO Box 7, Elsewhere, PA 19999"
+    )
+    found = _typed(w)
+    assert [(c.key, c.group) for c in found] == [("vendor_changed", bills.PAYMENT)]
+    with pytest.raises(bills.BillError):
+        bills.enter_by_hand(confirmed={}, actor=w["manager"], **_fields(w))
+    inv = bills.enter_by_hand(confirmed=_ticks(found), actor=w["manager"], **_fields(w))
+    assert inv.entry_flags == "vendor_changed"
+
+
+def test_the_board_sees_what_was_confirmed_on_a_typed_invoice(client, w):
+    _invoice(w, "PL-206", 125_000, DAY)
+    inv = bills.enter_by_hand(confirmed=_ticks(_typed(w)), actor=w["manager"], **_fields(w))
+    attach_sample_invoice(inv, w["manager"])
+    services.INVOICE.apply(inv, "submit", actor=w["manager"])
+    inv.refresh_from_db()
+    assert "bill_duplicate" in spending.warning_keys(inv)
+    client.force_login(w["board"])
+    page = client.get(reverse("invoice_detail", args=[inv.pk])).content.decode()
+    assert "looked like one already entered" in page and "when entering the invoice" in page
+    with pytest.raises(services.OperationsError):
+        services.approve(inv, actor=w["board"])
+    services.approve(inv, note="Two visits that week", actor=w["board"])
+
+
+def test_a_typed_number_used_before_is_refused_not_confirmed(client, w):
+    _invoice(w, "PL-207", 125_000, DAY)
+    client.force_login(w["manager"])
+    page = client.post(reverse("invoices"), _post(w)).content.decode()
+    assert "already has an invoice with that number" in page and "caution-" not in page
+    assert Invoice.objects.count() == 1
+
+
+@pytest.mark.parametrize("who", ["owner", "auditor"])
+def test_only_those_who_enter_invoices_type_one_in(client, w, who):
+    with pytest.raises(PermissionDenied):
+        bills.enter_by_hand(confirmed={}, actor=w[who], **_fields(w))
+    client.force_login(w[who])
+    assert client.post(reverse("invoices"), _post(w)).status_code == 403
+    assert not Invoice.objects.exists()

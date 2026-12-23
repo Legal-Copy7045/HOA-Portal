@@ -520,11 +520,20 @@ def work_order_pdf(request, pk):
 def invoices(request):
     _view_finance(request)
     form = InvoiceForm(request.POST or None)
+    cautions = []
     if request.method == "POST" and form.is_valid():
         try:
-            inv = services.create_invoice(actor=request.user, request=request, **form.cleaned_data)
-        except services.OperationsError as exc:
+            inv = bills.enter_by_hand(
+                confirmed=bill_views.ticked(request),
+                actor=request.user,
+                request=request,
+                **form.cleaned_data,
+            )
+        except (bills.BillError, services.OperationsError) as exc:
             form.add_error(None, str(exc))
+            keys = ("vendor", "number", "amount_cents", "invoice_date")
+            values = {k: form.cleaned_data[k] for k in keys}
+            cautions = bills.grouped(bills.typed_warnings(user=request.user, **values))
         else:
             messages.success(
                 request,
@@ -570,6 +579,7 @@ def invoices(request):
             "tools": tools,
             "can_export": True,
             "form": form,
+            "cautions": cautions,
             "state": state,
             "states": ["draft", "pending_approval", "approved", "paid", "rejected", "void"],
             "can_enter": policy.can(request.user, "invoice.enter"),

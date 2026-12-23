@@ -4297,6 +4297,8 @@ CodeRabbit's whole-repository review found places where an email or letter could
 
 **The same rules as a typed-in invoice**: once a person has checked and saved it, the invoice needs the same approvals, and a contract pre-approves it on the same terms (owner, 2026-12-22: "I don't think an uploaded and read document should differ to a typed in document"). An earlier draft sent every uploaded bill to the board. Trade-off: when a contract pre-approves the invoice, the only person who sees a payment warning before approval is the one who confirmed it; it stays on the invoice.
 
+**Typed-in invoices get the warnings too** (owner, 2026-12-22, "Yes" to adding them): the duplicate checks, the costs the portal books by itself and a vendor record changed lately stop the save until confirmed, and the approving board member sees them and writes why (`Invoice.entry_flags`). The payee and address comparisons need the bill itself, so they stay with the upload. Invoices the portal enters itself (mailings, expense claims) ask nothing.
+
 **What is kept**: the file, the values read and who confirmed or set it aside. Not an account, card or tax number: digits that look like one are dropped, and only "bank details are printed on it" is kept. The portal therefore cannot tell whether a printed bank account differs from last time, and says so on the page.
 
 **Only new charges**: a balance brought forward was already entered with its own bill, so it is shown and never added. When a bill's figures do not add up, the amount is left empty for the person.

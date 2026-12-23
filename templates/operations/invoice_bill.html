@@ -17,15 +17,7 @@
     <div>
       <form method="post" class="card" id="bill-form">{% csrf_token %}
         {% include "partials/form_errors.html" %}
-        {% if cautions %}<div class="stack">{% for c in cautions %}<fieldset class="alert danger bill-caution" data-testid="caution-{{ c.group }}">
-          <legend class="sr-only">{% if c.group == "payment" %}Check who and where to pay{% else %}Check for a duplicate{% endif %}</legend>
-          {% icon "alert" %}<div>
-            <strong>{% if c.group == "payment" %}Check who and where to pay{% else %}This may already be entered{% endif %}</strong>
-            <ul>{% for w in c.rows %}<li>{{ w.text }}{% if w.url %} <a href="{{ w.url }}" target="_blank" rel="noopener">{{ w.link }}</a>{% endif %}</li>{% endfor %}</ul>
-            {% if c.group == "payment" %}<p class="small">Fake bills often change only this. Call the vendor on a number you already have, not one printed on the bill.</p>{% endif %}
-            <label class="choice"><input type="checkbox" name="confirm_{{ c.group }}" value="{{ c.token }}"> <span>{% if c.group == "payment" %}I checked this with the vendor, on a number we already had.{% else %}I checked: this is a different bill.{% endif %}</span></label>
-          </div>
-        </fieldset>{% endfor %}</div>{% endif %}
+        {% include "operations/_bill_cautions.html" %}
         <div class="form-grid">{{ form }}<div class="form-actions"><button type="submit">Save as draft invoice</button></div></div>
       </form>
     </div>

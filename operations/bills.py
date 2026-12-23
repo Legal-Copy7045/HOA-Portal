@@ -714,12 +714,12 @@ def _payment_warnings(bill: BillRead, vendor) -> list[Caution]:
 STRIPE = ("Stripe", "Stripe Payments", "Stripe Payments Company")
 
 
-def _service_warning(bill: BillRead, vendor) -> list[Caution]:
+def _service_warning(vendor, printed_name: str = "") -> list[Caution]:
     """Costs the portal books by itself: the print-and-mail services'
     mailings and the card processor's fees."""
     from comms.print_mail import POSTGRID, PROVIDER_NAMES
 
-    names = [bill.vendor_name, vendor.name]
+    names = [printed_name, vendor.name]
     if any(same_name(n, PROVIDER_NAMES[POSTGRID]) for n in names):
         return [
             Caution(
@@ -758,7 +758,7 @@ def warnings(
     out: list[Caution] = []
     if vendor is not None:
         out = _payment_warnings(bill, vendor) + _vendor_changed(vendor)
-        out += _service_warning(bill, vendor)
+        out += _service_warning(vendor, bill.vendor_name)
     if reading.state in (BillState.FAILED, BillState.NOT_SCANNED):
         # Whoever wrote the file can make reading it fail. (AI switched off is
         # the association's own choice, the same as typing an invoice in.)
@@ -889,10 +889,7 @@ def confirm(reading: BillReading, *, confirmed: dict, actor, request=None, **fie
             invoice_date=fields["invoice_date"],
             user=actor,
         )
-        for group in (PAYMENT, DUPLICATE):
-            need = token(found, group)
-            if need and confirmed.get(group) != need:
-                raise BillError("Read the warnings and check the box for each before saving.")
+        _must_be_confirmed(found, confirmed)
         invoice = services.create_invoice(actor=actor, request=request, **fields)
         try:
             attach(invoice, upload_copy, actor=actor, label=LABEL, request=request)
@@ -910,6 +907,78 @@ def confirm(reading: BillReading, *, confirmed: dict, actor, request=None, **fie
             metadata={"reading_id": reading.pk, "warnings": reading.flags},
         )
     return invoice
+
+
+def _must_be_confirmed(found: list[Caution], confirmed: dict) -> None:
+    for group in (PAYMENT, DUPLICATE):
+        need = token(found, group)
+        if need and confirmed.get(group) != need:
+            raise BillError("Read the warnings and check the box for each before saving.")
+
+
+# --- Typed in by hand -----------------------------------------------------------------------------
+
+
+def typed_warnings(*, vendor, number: str, amount_cents, invoice_date, user) -> list[Caution]:
+    """What applies to an invoice typed in by hand too (owner 2026-12-22): it
+    looks already entered, or the vendor's record was changed lately. Nobody
+    types the address a bill prints, so that is only compared on an upload."""
+    if vendor is None or same_number(vendor, number):
+        return []  # a number used before is refused outright
+    out = _vendor_changed(vendor) + _service_warning(vendor)
+    for dup in possible_duplicates(
+        vendor=vendor,
+        number=number,
+        amount_cents=amount_cents,
+        invoice_date=invoice_date,
+        user=user,
+    ):
+        out.append(Caution("duplicate", DUPLICATE, dup.text, dup.url, "Open it"))
+    return out
+
+
+def enter_by_hand(*, confirmed: dict, actor, request=None, **fields) -> Invoice:
+    """A draft invoice typed in by a person. Refused when a warning that
+    applies now was not among those they confirmed, as for a bill."""
+    from core.locks import lock
+    from operations import services
+
+    require(actor, "invoice.enter")
+    with transaction.atomic():
+        lock(BillReading, 0)  # one entry at a time, uploaded or typed (see confirm)
+        found = typed_warnings(
+            vendor=fields["vendor"],
+            number=fields["number"],
+            amount_cents=fields["amount_cents"],
+            invoice_date=fields["invoice_date"],
+            user=actor,
+        )
+        _must_be_confirmed(found, confirmed)
+        invoice = services.create_invoice(actor=actor, request=request, **fields)
+        if found:
+            invoice.entry_flags = ",".join(sorted({w.key for w in found}))
+            invoice.save(update_fields=["entry_flags"])
+            record_event(
+                "invoice.warnings_confirmed",
+                actor=actor,
+                request=request,
+                target=invoice,
+                metadata={"warnings": invoice.entry_flags},
+            )
+    return invoice
+
+
+def grouped(found: list[Caution]) -> list[dict]:
+    """The warnings as the page shows them: one box to check per group."""
+    return [
+        {
+            "group": group,
+            "rows": [w for w in found if w.group == group],
+            "token": token(found, group),
+        }
+        for group in (PAYMENT, DUPLICATE)
+        if any(w.group == group for w in found)
+    ]
 
 
 def set_aside(reading: BillReading, *, actor, request=None) -> BillReading:
@@ -937,12 +1006,16 @@ def approver_warnings(invoice) -> list[tuple[str, str]]:
     from core.people import display_name
 
     reading = reading_of(invoice)
-    if reading is None or not reading.flags:
+    if reading is None:
+        flags, by, what = invoice.entry_flags, invoice.entered_by, "invoice"
+    else:
+        flags, by, what = reading.flags, reading.confirmed_by, "bill"
+    if not flags:
         return []
-    who = display_name(reading.confirmed_by)
+    who = display_name(by)
     return [
-        (f"bill_{key}", f"{APPROVER_WORDS[key]} {who} confirmed it when entering the bill.")
-        for key in reading.flags.split(",")
+        (f"bill_{key}", f"{APPROVER_WORDS[key]} {who} confirmed it when entering the {what}.")
+        for key in flags.split(",")
         if key in APPROVER_WORDS
     ]
 
