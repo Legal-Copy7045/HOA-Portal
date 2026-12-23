@@ -579,7 +579,7 @@ CANT_SEND_TO = CANT_SEND_FROM | {
     ("failed", "refused", "error", "says", "never"),
     [
         # A letter to an address the postal database doesn't have.
-        ("to", "letters", REFUSED_ADDRESS, "this letter goes to: check it (the postal", "return"),
+        ("to", "letters", REFUSED_ADDRESS, "no match for it", "return"),
         ("from", "letters", REFUSED_ADDRESS, "the association's return address", "goes to"),
         ("both", "letters", REFUSED_ADDRESS, "did not say which", "no match"),
         # Its own words say which side, whatever the contacts said.
@@ -646,6 +646,9 @@ def test_a_care_of_line_without_a_name_is_stopped_before_it_is_sent(w, client):
         ("C/O 9 Office Park", True),
         ("c/o: 9 Office Park", True),
         ("C/O\n9 Office Park", True),
+        ("C/O PO Box 9", True),
+        ("C/O 1st Choice Management\n9 Office Park", False),
+        ("C/O 3 Rivers Management\n9 Office Park", False),
         ("C/O Dana Example\n9 Office Park", False),
         ("9 Office Park", False),
     ):
@@ -663,4 +666,8 @@ def test_a_care_of_line_without_a_name_is_stopped_before_it_is_sent(w, client):
     )
     body = postgrid._contact_body(named)
     assert body["addressLine1"] == "9 Office Park" and "addressLine2" not in body
+    kept = postgrid.parse_address(
+        "Dana", ["C/O Lee Example, 9 Office Park", "Suite 4", "Anytown, PA 19380"]
+    )
+    assert postgrid._contact_body(kept)["addressLine2"] == "Suite 4"  # its street stays
     assert body["companyName"] == "Example Farms HOA" and body["firstName"] == "C/O Dana Example"

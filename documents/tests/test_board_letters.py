@@ -304,6 +304,10 @@ def test_only_someone_who_sees_board_letters_is_led_to_one(client, board, board2
     assert bl.next_step(envelope, board)["letter"] == letter
     assert bl.next_step(envelope, make_member(roles=[Role.MANAGER])) is None
     assert bl.next_step(envelope, make_member()) is None
+    slot = SignerSlot.objects.unscoped("test").get(envelope=envelope)
+    esign.decline(slot, actor=board2, reason="Wrong date")
+    declined = bl.next_step(envelope, board)
+    assert declined["words"] == "a signer declined" and not declined["waiting"]
 
 
 def test_a_hand_mailing_is_never_dated_before_the_signing(board, signed):

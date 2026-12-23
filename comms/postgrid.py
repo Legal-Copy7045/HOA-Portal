@@ -72,9 +72,8 @@ ERROR_TYPE_RE = re.compile(r"^[a-z]+(?:_[a-z]+){0,7}$")
 # "You cannot send from '...' because it failed to verify": which of the two.
 _REFUSED_SIDE = re.compile(r"\bcannot (?:send|mail)(?: \w+)? (from|to)\b")
 STRICTNESS = "address_strictness_error"
-# A care-of line with the street straight after it, or nothing: no name.
-_BARE_CARE_OF = re.compile(r"^(?:c/o|care of)\b[\s:,.]*(?:#?\d|$)", re.IGNORECASE)
-_CARE_OF = re.compile(r"^(?:c/o|care of)\s+\D", re.IGNORECASE)
+_CARE_OF = re.compile(r"^(?:c/o|care of)\b[\s:,.]*", re.IGNORECASE)
+_STREET = re.compile(r"#?\d+[a-z]?\s|p\.?\s?o\.?\s?box\b", re.IGNORECASE)
 CONTACT_ID_RE = re.compile(r"^contact_[A-Za-z0-9]{4,80}$")
 MAX_RESPONSE = 2_000_000
 MAX_PDF = 20 * 1024 * 1024
@@ -410,7 +409,7 @@ def _contact_body(address: Address) -> dict:
         body["addressLine2"] = address.line2
     who, care_of = ("companyName", "firstName") if address.company else ("firstName", "companyName")
     body[who] = address.name
-    if address.line2 and _CARE_OF.match(address.line1):
+    if _care_of(address) and _STREET.match(address.line2):
         # "C/O a name" is no street: PostGrid looks the street line up.
         body[care_of] = address.line1
         body["addressLine1"] = address.line2
@@ -418,10 +417,20 @@ def _contact_body(address: Address) -> dict:
     return body
 
 
+def _care_of(address: Address) -> str:
+    """Whoever a first line starting with "C/O" names, else ""."""
+    match = _CARE_OF.match(address.line1)
+    return address.line1[match.end() :] if match else ""
+
+
 def bare_care_of(address: Address) -> bool:
     """A street line that starts with "C/O" and names nobody ("C/O 12 Main
-    St"): the postal database has no match for it, so it is refused."""
-    return bool(_BARE_CARE_OF.match(address.line1))
+    St"): the postal database has no match for it, so it is refused. With the
+    street on the next line, what follows "C/O" is a name ("C/O 1st Choice")."""
+    if not _CARE_OF.match(address.line1):
+        return False
+    after = _care_of(address)
+    return not after or bool(_STREET.match(after) and not _STREET.match(address.line2))
 
 
 def create_contact(address: Address) -> tuple[str, bool]:

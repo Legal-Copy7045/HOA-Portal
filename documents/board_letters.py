@@ -1233,13 +1233,13 @@ def next_step(envelope: SignatureEnvelope, user) -> dict | None:
     return {
         "letter": sent.letter,
         "mail": st.status == SIGNED and policy.can(user, "mail.print"),
-        "words": st.words,
+        "words": "a signer declined" if st.envelope_status == esign.DECLINED else st.words,
         "waiting": [
             s.slot.person.display_name
             for s in esign.state(envelope).slots
             if s.status != esign.SIGNED
         ]
-        if st.status == SIGNING
+        if st.status == SIGNING and st.envelope_status != esign.DECLINED
         else [],
     }
 

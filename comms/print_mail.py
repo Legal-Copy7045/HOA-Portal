@@ -343,20 +343,22 @@ def return_problem():
 
     sender = sender_address()
     if sender is None:
-        words = (
+        return Need(
             "The association's return address could not be read: on Letters and "
             'certificates, put the street and the "City, ST 12345" line in the letterhead '
-            "or the remit-to address."
+            "or the remit-to address.",
+            "letters",
+            anchor="field-letterhead",
         )
-    elif postgrid.bare_care_of(sender):
-        words = (
-            'The association\'s return address starts with "C/O" and no name, so the mail '
-            'service refuses it: on Letters and certificates, write "C/O" and the person\'s '
-            'name on a line of its own above the street, or take "C/O" out.'
+    if postgrid.bare_care_of(sender):
+        return Need(
+            'The association\'s return address starts with "C/O" and no name, which a '
+            'print-and-mail service refuses: on Letters and certificates, write "C/O" and the '
+            'person\'s name on a line of its own above the street, or take "C/O" out.',
+            "letters",
+            anchor="field-letterhead",
         )
-    else:
-        return None
-    return Need(words, "letters", anchor="field-letterhead")
+    return None
 
 
 def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Plan:

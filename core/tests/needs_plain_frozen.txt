@@ -26,6 +26,7 @@ comms/inbox_reader.py | re-enter the password on Keys and connections (Associati
 comms/inbox_reader.py | test the connection again on Keys and connections (Association inbox)
 comms/inbox_tags.py | ” is archived: unarchive it in Community settings.
 comms/papermail_views.py | Chosen on Print and mail service.
+comms/postgrid.py | PostGrid could not use the association's return address: check it on L
 comms/postgrid.py | PostGrid refused the API key (wrong or revoked): make a new key in Pos
 comms/postgrid.py | no PostGrid API key is set: a sysadmin enters it on Keys and connectio
 comms/postgrid.py | the saved key does not look like a PostGrid API key (test_sk_... or li

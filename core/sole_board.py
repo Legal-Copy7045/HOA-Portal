@@ -38,7 +38,9 @@ from __future__ import annotations
 import contextlib
 import contextvars
 import datetime
+from urllib.parse import urlencode
 
+from django.urls import reverse
 from django.utils import timezone
 
 from core import policy
@@ -395,5 +397,5 @@ def banner(request) -> dict | None:
         "fresh": fresh,
         "confirm_url": ""
         if fresh or asking or fresh_mfa._switched(request)
-        else fresh_mfa.prompt_url(request, back),
+        else f"{reverse('sole_board')}?{urlencode({'confirm': back})}",
     }

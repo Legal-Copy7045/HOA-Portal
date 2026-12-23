@@ -551,9 +551,14 @@ def test_the_sole_board_member_is_led_to_the_check(client, board, rf, monkeypatc
         return page.split("data-sole-board-banner", 1)[1].split("</div>", 1)[0]
 
     _sign_in(client, board, age=3600)
-    assert "reauthenticate" in banner() and "to complete a step alone" in banner()
+    assert "to complete a step alone" in banner()
+    link = unescape(re.search(r'href="([^"]*confirm=[^"]*)"', banner())[1])
+    asked = client.get(link)
+    assert "reauthenticate" in asked["Location"] and "next=" in asked["Location"]
+    away = client.get(reverse("sole_board"), {"confirm": "https://example.com/x"})
+    assert "example.com" not in away["Location"]
     _pass_check(client)
-    assert "reauthenticate" not in banner()
+    assert "to complete a step alone" not in banner()
 
     request = rf.post("/")
     request.user, request.session = board, {}
