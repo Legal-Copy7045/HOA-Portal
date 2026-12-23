@@ -142,22 +142,25 @@ def _report_mismatch(purpose: str) -> None:
         metadata={"purpose": purpose[:40]},
     )
     sent = 0
-    for address in sysadmin_emails():
-        try:
-            sent += send_mail(
-                f"[{short_name()}] Host security: the agent key in the database was changed",
-                "The background worker was asked to hand a saved key to the server's agent, "
-                "but the agent key in the portal's database is not the key the agent itself "
-                "wrote on the server. Nothing was handed over.\n\n"
-                "Only the server's agent writes that key; a different one may mean code "
-                "running in the web server changed it. Treat this as a possible security "
-                "incident: see the runbook's Host security section and the incident timeline on "
-                f"System administration.\n\n-- \n{settings.SITE_NAME}",
-                None,
-                [address],
-            )
-        except Exception:  # counted below; no address or error text in the log
-            logger.warning("agent_seal.mismatch_mail_failed")
+    from core.email import mail_audience
+
+    with mail_audience(sysadmin_emails()):  # D-SENT-LIST
+        for address in sysadmin_emails():
+            try:
+                sent += send_mail(
+                    f"[{short_name()}] Host security: the agent key in the database was changed",
+                    "The background worker was asked to hand a saved key to the server's agent, "
+                    "but the agent key in the portal's database is not the key the agent itself "
+                    "wrote on the server. Nothing was handed over.\n\n"
+                    "Only the server's agent writes that key; a different one may mean code "
+                    "running in the web server changed it. Treat this as a possible security "
+                    "incident: see the runbook's Host security section and the incident timeline "
+                    f"on System administration.\n\n-- \n{settings.SITE_NAME}",
+                    None,
+                    [address],
+                )
+            except Exception:  # counted below; no address or error text in the log
+                logger.warning("agent_seal.mismatch_mail_failed")
     ops_timeline.record(
         "host",
         "Agent key mismatch: the key in the database is not the one the agent wrote on the "

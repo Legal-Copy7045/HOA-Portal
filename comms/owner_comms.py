@@ -851,6 +851,54 @@ def _paper_only_for_plan(groups: list[dict], plan: list[dict]) -> list[dict]:
     return out
 
 
+def _release_plan(prelaunch: bool) -> tuple[list[dict], bool, str]:
+    """(who gets it how, whether the one-owner rule applied, its citation)
+    for a notice released now."""
+    from community.services import owner_notice_plan
+
+    plan = prelaunch_plan() if prelaunch else owner_notice_plan()
+    one_owner, citation = one_owner_rule()
+    return (_covered(plan) if one_owner else plan), one_owner, citation
+
+
+def _paper_groups(plan: list[dict], prelaunch: bool) -> list[dict]:
+    """The paper letters of a release with this plan, one per group."""
+    from comms import papermail
+
+    covered = {lot_id for row in plan if row["channel"] == "none" for lot_id in row["lot_ids"]}
+    groups = papermail.who_gets_paper()
+    if covered:
+        groups = [g for g in groups if g["lot"].pk not in covered]
+    if prelaunch:
+        groups = _paper_only_for_plan(groups, plan)
+    return groups
+
+
+def preview_letters(
+    *, actor, subject: str, body: str, prelaunch: bool = False, defaults: dict | None = None
+) -> bytes:
+    """The PDF of the paper letters a notice with this text would send if it
+    were released now: the same homes, layout and words as the mailing the
+    release makes. Nothing is recorded or sent. Board and manager."""
+    from comms import papermail
+
+    require(actor, "mail.print")
+    plan, _one_owner, _citation = _release_plan(prelaunch)
+    try:
+        data, _pages = papermail.preview_pdf(
+            actor=actor,
+            defaults=defaults or papermail.source_defaults(),
+            subject=subject,
+            body=body,
+            everyone=False,
+            lot_id=None,
+            groups=_paper_groups(plan, prelaunch),
+        )
+    except papermail.PaperMailError as exc:
+        raise CommunicationError(str(exc)) from exc
+    return data
+
+
 def _release(
     comm, *, actor, request=None, mailing=None, paper: bool = True, plan=None
 ) -> CommunicationRelease:
@@ -862,25 +910,20 @@ def _release(
     ``owner_notice_plan`` gives them; statements follow each owner's
     statement choice, not notice consent)."""
     from comms import papermail
-    from community.services import owner_notice_plan
 
     if release_of(comm) is not None:
         raise CommunicationError("This notice was already sent.")
-    if plan is None:
-        plan = prelaunch_plan() if is_prelaunch(comm) else owner_notice_plan()
     # Owner 2026-12-07: a home another owner gets by email needs no letter
     # when the board's rule says one owner by email is enough.
-    one_owner, citation = one_owner_rule()
-    if one_owner:
-        plan = _covered(plan)
-    covered = {lot_id for row in plan if row["channel"] == "none" for lot_id in row["lot_ids"]}
+    if plan is None:
+        plan, one_owner, citation = _release_plan(is_prelaunch(comm))
+    else:
+        one_owner, citation = one_owner_rule()
+        if one_owner:
+            plan = _covered(plan)
     who = SYSTEM if actor is None or actor is SYSTEM else actor
     if mailing is None and paper:
-        groups = papermail.who_gets_paper()
-        if covered:
-            groups = [g for g in groups if g["lot"].pk not in covered]
-        if is_prelaunch(comm):
-            groups = _paper_only_for_plan(groups, plan)
+        groups = _paper_groups(plan, is_prelaunch(comm))
         if groups:
             subject, body = letter_text(comm)
             try:

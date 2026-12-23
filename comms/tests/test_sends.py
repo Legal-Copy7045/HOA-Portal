@@ -257,8 +257,8 @@ def test_sends_about_a_matter_you_are_recused_from_are_masked(
     req.refresh_from_db()
     with _as(other), django_capture_on_commit_callbacks(execute=True):
         signoffs.send_signoffs(req, actor=other)
-    (mine,) = sends.withhold_recused(applicant, _rows())
-    (theirs,) = sends.withhold_recused(other, _rows())
+    (mine,) = sends.withhold(applicant, _rows())
+    (theirs,) = sends.withhold(other, _rows())
     assert theirs.reference == "1abcDE-000001-zz" and theirs.about_key
     assert mine.about == "A matter you are recused from"
     assert not mine.reference and not mine.by and not mine.about_key
@@ -339,7 +339,7 @@ def test_owner_notices_and_their_letters_about_your_home_are_masked():
             for ch, key in (("email", f"owner_comm:{comm.pk}"), ("mail", f"mailing:{mailing.pk}"))
         ]
 
-    for row in sends.withhold_recused(mine, rows()):
+    for row in sends.withhold(mine, rows()):
         assert row.about == "A matter you are recused from" and not row.reference
-    for row in sends.withhold_recused(other, rows()):
+    for row in sends.withhold(other, rows()):
         assert row.reference == "ref" and row.about_key

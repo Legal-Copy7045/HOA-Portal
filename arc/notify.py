@@ -389,9 +389,12 @@ def send_permit_requested_email(request_id: int) -> int:
         "please do not start the work.\n\nWhat to do: sign in, upload the permit(s) the "
         f"committee asked for and press Submit all Permits:\n{link}\n\n-- \n{settings.SITE_NAME}"
     )
+    from core.email import mail_about
+
     sent = 0
-    for address in addresses:
-        sent += send_mail(subject, body, None, [address])
+    with mail_about("arc_request", req.pk):
+        for address in addresses:
+            sent += send_mail(subject, body, None, [address])
     return sent
 
 
@@ -434,7 +437,10 @@ def send_changes_requested_email(request_id: int) -> int:
         "you resubmit.\n\nWhat to do: sign in, read the committee's comments, update the "
         f"request and send it back:\n{link}\n\n-- \n{settings.SITE_NAME}"
     )
+    from core.email import mail_about
+
     sent = 0
-    for address in addresses:
-        sent += send_mail(subject, body, None, [address])
+    with mail_about("arc_request", req.pk):
+        for address in addresses:
+            sent += send_mail(subject, body, None, [address])
     return sent

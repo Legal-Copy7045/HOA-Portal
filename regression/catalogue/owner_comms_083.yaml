@@ -22,6 +22,10 @@
   since: "0.83.0"
   docs: docs/claude/comms.md
   match: ["^unit:comms/tests/test_owner_comms_083.py::test_(an_announcement_also_mailed|an_unticked_announcement|a_mailed_announcement|the_announcement_pdf)"]
+- feature: "Announcements: with 'Also mail this to paper homes' (or the pre-launch send) checked, 'Preview the letter (PDF)' opens the letters in a new tab before submitting: the same homes, words and layout as the mailing a release would make, the one-owner rule and pre-launch recipients included; it publishes, drafts, sends and records nothing; refusals say why and keep the text; board and manager only (owner 2026-12-22)"
+  since: "0.171.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_announcement_preview.py::", "^scenarios:scenarios: owner_comms_083::test_the_letter_can_be_previewed_before_submitting"]
 - feature: "Monthly statements on paper go out from the statement run as a routine owner communication (no approval): the period's batch for the paper homes with a balance owed (every paper home with the Notices setting 'Mail statements to every paper home') and former owners who still owe and chose paper, once a month, queued on Paper mail with the reminders; the print-and-mail service send stays a board click (0.83.0)"
   since: "0.83.0"
   docs: docs/claude/finance.md

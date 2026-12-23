@@ -234,6 +234,9 @@ def _email_content(message) -> dict:
         "attachments": _attachments(original),
         "kind": getattr(message, "portal_kind", "") or "other",
         "about": getattr(message, "portal_about", "") or "",
+        # D-SENT-LIST: what the list of sent email may show once it is sent.
+        "private": bool(getattr(message, "portal_private", True)),
+        "audience": list(getattr(message, "portal_audience", ()) or ()),
     }
 
 
@@ -765,7 +768,12 @@ def _send_email(content: dict) -> bool:
         message.attach(item["name"], base64.b64decode(item["data"]), item["mimetype"])
     about = content.get("about") or ""
     area, _, pk = about.partition(":")
-    with core_email.mail_kind(content["kind"]):
+    with (
+        core_email.mail_kind(content["kind"]),
+        # One held before this was kept counts as private (D-SENT-LIST).
+        core_email.private_mail(content.get("private", True)),
+        core_email.mail_audience(content.get("audience") or ()),
+    ):
         if area and pk:
             with core_email.mail_about(area, pk):
                 return bool(message.send())

@@ -608,7 +608,7 @@ FUNCTIONS: tuple[Function, ...] = (
     F(
         "announcement.mailed",
         "Notices",
-        "0.83.0: a mailed announcement: the email has the full text and a link, no attachment; paper homes get the letter; the portal offers a PDF",
+        "0.83.0: a mailed announcement: the email has the full text and a link, no attachment; paper homes get the letter; the portal offers a PDF, and the writer can preview the letters first",
         ("owner_comms_083.yaml", "streamline_community.yaml"),
         (
             "sole_owner",
@@ -1281,7 +1281,7 @@ FUNCTIONS += (
         "dashboards.activity",
         "Dashboards",
         "What happened per role; the auditor's read-only start",
-        ("dashboard_plain.yaml", "dashboards_069.yaml"),
+        ("dashboard_plain.yaml", "dashboards_069.yaml", "sent_list_1222.yaml"),
         ALL,
     ),
     F(

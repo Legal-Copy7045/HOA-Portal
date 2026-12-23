@@ -331,6 +331,7 @@
   "chosen_way": {uses: 1, reason: "document send: notice choice"}
   "mail_groups": {uses: 1, reason: "document send: postal address"}
   "mailed_since": {uses: 1, reason: "whether this document was already mailed (within a window), checked before a send so a reviewer or a repeat press cannot mail it twice; ids only"}
+  "record_of": {uses: 1, reason: "Whose matter a document already sent is about, read only to check the viewer's recusal; the row loses its details when it is theirs"}
   "render_letter": {uses: 1, reason: "paper mail: a sent document"}
 "comms/inbox.py":
   "code_record": {uses: 1, reason: "inbox reply code lookup"}
@@ -576,6 +577,10 @@
   "_send_matter": {uses: 1, reason: "Reads the matter a send was about (an owner notice, a mailing's notice, an ARC or meeting record) only to check the viewer's recusal; recused rows lose their recipient, sender and reference (Aikido #55)"}
   "emails": {uses: 1, reason: "Sends and deliveries lists every email the relay took or refused, association-wide; the page and the daily reconciliation are gated by comms.view_deliveries or run by the worker"}
   "letters": {uses: 1, reason: "Sends and deliveries lists every paper mailing piece with its print service status, association-wide, behind comms.view_deliveries or for the worker's daily reconciliation"}
+"comms/sent_detail.py":
+  "by_ref": {uses: 1, reason: "Sends and deliveries: subjects and recipients by the email's token; comms.sends.withhold then decides per viewer, behind comms.view_deliveries"}
+  "purge": {uses: 1, reason: "the daily job removes subjects and recipients older than two years"}
+  "record": {uses: 1, reason: "keeps a sent email's subject and recipients as it goes out, whoever causes it; nothing is shown"}
 "comms/service_send.py":
   "_checked": {uses: 1, reason: "Whether someone already looked up the mailing's own failed send; yes or no only, for the send that follows it"}
   "_last_failure": {uses: 1, reason: "The mailing's own last failed send, for the send that follows it under the same permission check; nothing shown"}

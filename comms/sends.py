@@ -22,10 +22,17 @@ to reconcile the send on the portal with the third party."
   open differences (``payments.differences``), with a link to Online
   payments, where each difference is explained and closed.
 
-Addresses, subjects and texts are never stored, so they are never shown. The
-page is the board's, the manager's and the auditor's (``comms.view_deliveries``).
-Every day ``reconcile`` counts what is still unconfirmed and records it in
-the audit log (``comms.sends_reconciled``).
+* **Subject and recipients** (D-SENT-LIST, owner 2026-12-22, ``comms.sent_detail``):
+  each email's subject and who it went to, by name and shortened address, for
+  two years. Never the text or a whole address.
+
+``withhold`` decides what one viewer sees of each row: nothing but the time,
+kind and state of a send about a matter they are recused from or an item they
+can't open; no subject for mail about someone's own login, or for a board
+notification that was not meant for them. Search and filters run after it, so
+they never find what it hides. The page is the board's, the manager's and the
+auditor's (``comms.view_deliveries``). Every day ``reconcile`` counts what is
+still unconfirmed and records it in the audit log (``comms.sends_reconciled``).
 """
 
 from __future__ import annotations
@@ -46,6 +53,16 @@ ABOUT_WORDS = {
     "arc_decision": "ARC decision",
     "arc_ack": "ARC approval acknowledgment",
     "arc_signoff": "Neighbor acknowledgment request",
+    "arc_request": "ARC request",
+    "thread.request": "Request",
+    "thread.arc": "ARC request",
+    "thread.violation": "Violation notice",
+    "thread.work_order": "Work order",
+    "thread.committee_topic": "Committee discussion",
+    "thread.committee_mail": "Committee conversation",
+    "vote_reminder": "Voting reminder",
+    "vote_cast": "Ballot received",
+    "agenda_topic": "Board meeting topic request",
     "meeting_notice": "Meeting notice",
     "work_order": "Work order",
     "owner_comm": "Owner notice",
@@ -53,7 +70,32 @@ ABOUT_WORDS = {
     "live_minutes": "Meeting minutes",
     "presidents_letter": "Annual Board Letter",
     "autopay_lapsed": "Yearly automatic payment not made",
+    "arc_signoff_closed": "Neighbor acknowledgment closed",
 }
+DOCUMENT_ABOUT = "document."  # comms.document_send.ABOUT_PREFIX: a document sent by email
+
+# Emails that tell who has or has not voted: only for those who may see turnout.
+# An owner's agenda topic can be private to the owner and the board.
+ABOUT_PERMISSION = {
+    "vote_reminder": "vote.turnout",
+    "vote_cast": "vote.turnout",
+    "agenda_topic": "agenda.view",
+}
+# Records some readers of this page (the auditor) can't open: they still see
+# that it was sent, to whom and whether it arrived, but not its subject. An email
+# to a person that names no record ("") counts as one they can't open: its subject
+# may say what the auditor can't see elsewhere (who wrote an unsigned vendor review).
+SUBJECT_PERMISSION = {
+    "": "owner_comms.view",
+    "work_order": "workorder.manage",
+    "owner_comm": "owner_comms.view",
+}
+NO_SUBJECT_CLOSED = "Subject not shown: you can't open this item"
+NO_SUBJECT_PRIVATE = "Subject not kept: it is about someone's own login"
+NO_SUBJECT_BOARD = "Subject not shown: this board notification was not sent to you"
+NO_SUBJECT_OLD = "Subject not on record"
+RECUSED_WORDS = "A matter you are recused from"
+CLOSED_WORDS = "An item you can't open"
 
 CONFIRMED, WAITING, UNCONFIRMED, FAILED, UNTRACKED, TEST = (
     "confirmed",
@@ -95,6 +137,14 @@ class Send:
     reported_at: datetime.datetime | None = None
     about_key: str = ""
     extra: dict = field(default_factory=dict)
+    subject: str = ""
+    # Why there is no subject to show, in words.
+    no_subject: str = ""
+    # Each recipient's name (when known) and shortened address.
+    recipients: list = field(default_factory=list)
+    person_ids: frozenset = frozenset()
+    # A board notification: the keyed hashes of those it was meant for.
+    audience: frozenset | None = None
 
     @property
     def tone(self) -> str:
@@ -127,6 +177,8 @@ def about_words(about: str) -> str:
     area, _sep, pk = (about or "").partition(":")
     if not area:
         return ""
+    if area.startswith(DOCUMENT_ABOUT):
+        return area.removeprefix(DOCUMENT_ABOUT).replace("_", " ").capitalize()
     words = ABOUT_WORDS.get(area, area.replace("_", " ").capitalize())
     return f"{words} #{pk}" if pk else words
 
@@ -184,7 +236,14 @@ def emails(
         for d in EmailDelivery.objects.filter(outgoing__in=rows).order_by("occurred_at"):
             reports.setdefault(d.outgoing_id, []).append(d)
         failures = list(failed.select_related("sent_by"))
-    names = _people([r.person_id for r in rows] + [f.person_id for f in failures])
+    from comms import sent_detail
+
+    details = sent_detail.by_ref([r.ref for r in rows] + [f.ref for f in failures])
+    names = _people(
+        [r.person_id for r in rows]
+        + [f.person_id for f in failures]
+        + [pk for d in details.values() for pk, _address in d.recipients]
+    )
     out = []
     for row in rows:
         mine = reports.get(row.pk, [])
@@ -205,7 +264,7 @@ def emails(
         elif "soft" in kinds:
             state, label = WAITING, "Bounced for now: the service is trying again"
         else:
-            state, label = WAITING, "Sent, waiting for the delivery report"
+            state, label = WAITING, "Sent: waiting for the delivery report"
         out.append(
             Send(
                 channel="email",
@@ -220,6 +279,7 @@ def emails(
                 state=state,
                 label=label,
                 reported_at=mine[-1].occurred_at if mine else None,
+                **_detail(details.get(row.ref), row, names),
             )
         )
     for f in failures:
@@ -238,9 +298,29 @@ def emails(
                 label=SMTP_PARTIAL_WORDS
                 if f.reason == SMTP_PARTIAL
                 else f"Not sent: the service refused it ({f.reason or 'no reason given'})",
+                **_detail(details.get(f.ref), f, names),
             )
         )
     return out
+
+
+def _detail(detail, row, names: dict) -> dict:
+    """The subject and recipients of one email, as ``Send`` fields."""
+    known = {row.person_id} - {None}
+    if detail is None:  # sent before the subject was kept, held, or past its time
+        return {"no_subject": NO_SUBJECT_OLD, "person_ids": frozenset(known)}
+    recipients = [
+        {"name": names.get(pk, ""), "address": address} for pk, address in detail.recipients
+    ]
+    return {
+        "subject": detail.subject,
+        "no_subject": NO_SUBJECT_PRIVATE
+        if detail.private
+        else ("" if detail.subject else NO_SUBJECT_OLD),
+        "recipients": recipients,
+        "person_ids": frozenset(known | {pk for pk, _address in detail.recipients if pk}),
+        "audience": frozenset(detail.audience.split()) if detail.board else None,
+    }
 
 
 def _to(name: str | None, count: int) -> str:
@@ -251,6 +331,7 @@ def _to(name: str | None, count: int) -> str:
 
 def letters(start: datetime.datetime, end: datetime.datetime, now=None) -> list[Send]:
     from comms.models import Mailing, ProviderMailing, ProviderPiece, ProviderPieceEvent
+    from community.models import Lot
 
     now = now or timezone.now()
     with system_access("sends: letters"):
@@ -268,6 +349,7 @@ def letters(start: datetime.datetime, end: datetime.datetime, now=None) -> list[
                 "pk", "kind"
             )
         )
+        homes = {lot.pk: lot.label for lot in Lot.objects.filter(pk__in={p.lot_id for p in pieces})}
     by_id = {m.pk: m for m in mailings}
     from comms.models import MailingKind
 
@@ -296,7 +378,7 @@ def letters(start: datetime.datetime, end: datetime.datetime, now=None) -> list[
                 + (" (certified copy)" if piece.copy == piece.CERTIFIED else ""),
                 about=f"Mailing #{pm.mailing_id}",
                 about_key=f"mailing:{pm.mailing_id}",
-                to=f"Home #{piece.lot_id}",
+                to=homes.get(piece.lot_id) or f"Home #{piece.lot_id}",
                 by=_by(pm.sent_by),
                 service=pm.provider.capitalize() if pm.provider else "Mail service",
                 reference=piece.order_id,
@@ -386,10 +468,36 @@ def flagged_count(now=None) -> int:
     )
 
 
+def _mailing_matters(mailing) -> list:
+    """What the letters of a mailing are about: the document, the owner notice
+    or the collection case it carries, and those of every part of a combined
+    mailing (as ``print_mail.refuse_own`` checks before sending)."""
+    from comms import combine, document_send, owner_comms, papermail, print_mail
+
+    out = []
+    for part in combine.parts(mailing) if combine.is_combined(mailing) else [mailing]:
+        spec = papermail.document_spec(part)
+        letter = print_mail.case_letter(part)
+        out += [
+            document_send.record_of(spec) if spec else owner_comms.for_mailing(part),
+            letter.case if letter else None,
+        ]
+    return [matter for matter in out if matter is not None]
+
+
 def _send_matter(area: str, pk: str, about_items, apps):
-    """The matter a send's ``area:pk`` key names, or None. Owner notices
+    """The matter a send's ``area:pk`` key names (a list for a mailing), or
+    None. Owner notices
     (``owner_comm``) and their paper letters (``mailing``, through the
-    communication the mailing carries) count too (Aikido #55)."""
+    communication or the document the mailing carries) count too (Aikido #55)."""
+    if area.startswith(DOCUMENT_ABOUT):
+        from comms import document_send
+
+        kind = area.removeprefix(DOCUMENT_ABOUT)
+        matter = document_send.record_of({"kind": kind, "key": pk})
+        if matter is None:
+            raise LookupError("a document that can no longer be checked")
+        return matter
     if not pk.isdigit():
         return None
     with system_access("sends: is the viewer recused from this matter"):
@@ -398,11 +506,10 @@ def _send_matter(area: str, pk: str, about_items, apps):
 
             return OwnerCommunication.objects.filter(pk=int(pk)).first()
         if area == "mailing":
-            from comms import owner_comms
             from comms.models import Mailing
 
             mailing = Mailing.objects.filter(pk=int(pk)).first()
-            return owner_comms.for_mailing(mailing) if mailing is not None else None
+            return _mailing_matters(mailing) if mailing is not None else None
         item = about_items.get(area)
         if not item:
             return None
@@ -413,40 +520,100 @@ def _send_matter(area: str, pk: str, about_items, apps):
         return obj
 
 
-def withhold_recused(user, rows: list[Send]) -> list[Send]:
-    """Sends about a matter this viewer is recused from (an ARC request by
-    its applicant, affected and neighboring homes; any other D65 own matter)
-    keep their time, channel and state only: no recipient, sender, record or
-    reference (0.109.0 review EXP-005). The ARC panel hides them the same way."""
+def _clear(row: Send, words: str) -> None:
+    row.about = words
+    row.to = row.by = row.reference = row.subject = row.no_subject = row.about_key = ""
+    row.recipients, row.person_ids, row.audience = [], frozenset(), None
+
+
+def _thread_judgement(user, kind: str, pk: str) -> str:
+    """An email about a thread: whether this viewer may open the item, through
+    the thread's own scoping (a request private to its household, a committee's
+    conversation), and is not recused from it."""
+    from django.http import Http404
+
+    from arc.services import is_recused
+    from comms import threads
+
+    try:
+        obj = threads.subject_for(kind, int(pk), user)
+    except Http404:
+        return CLOSED_WORDS
+    if kind == "arc":
+        return RECUSED_WORDS if is_recused(user, obj) else ""
+    return RECUSED_WORDS if threads._recused(kind, obj, user) else ""
+
+
+def withhold(user, rows: list[Send]) -> list[Send]:
+    """What this viewer sees of each send. One about a matter they are recused
+    from (an ARC request by its applicant, affected and neighboring homes; any
+    other D65 own matter) or an item they can't open keeps its time, channel
+    and state only: no recipient, subject, sender, record or reference
+    (0.109.0 review EXP-005). The ARC panel hides them the same way. A board
+    notification not meant for them keeps everything but its subject, unless
+    its item was checked here."""
     from django.apps import apps
 
     from arc.models import ArcRequest
     from arc.services import is_recused
+    from comms.bounces import address_hash
+    from comms.inbox import THREAD_ABOUT_PREFIX
     from comms.testmail import ABOUT_ITEMS
-    from core import conflicts
+    from core import conflicts, policy
 
-    cache: dict[str, bool] = {}
+    # key -> (words when withheld else "", whether an item was found and checked)
+    cache: dict[str, tuple[str, bool]] = {}
 
-    def recused(key: str) -> bool:
+    def judge(key: str) -> tuple[str, bool]:
         if key in cache:
             return cache[key]
         area, _sep, pk = key.partition(":")
-        out = False
+        out = ("", False)
         try:
-            obj = _send_matter(area, pk, ABOUT_ITEMS, apps)
-            if obj is not None:
-                if isinstance(obj, ArcRequest):
-                    out = is_recused(user, obj)
-                else:
-                    out = conflicts.own_matter(user, obj)
+            if area in ABOUT_PERMISSION and not policy.can(user, ABOUT_PERMISSION[area]):
+                out = (CLOSED_WORDS, True)
+            elif area.startswith(THREAD_ABOUT_PREFIX):
+                kind = area.removeprefix(THREAD_ABOUT_PREFIX)
+                out = (_thread_judgement(user, kind, pk), True)
+            else:
+                found = _send_matter(area, pk, ABOUT_ITEMS, apps)
+                matters = found if isinstance(found, list) else [found]
+                for obj in [m for m in matters if m is not None]:
+                    if isinstance(obj, ArcRequest):
+                        own = is_recused(user, obj)
+                    else:
+                        own = conflicts.own_matter(user, obj)
+                    out = (RECUSED_WORDS if own else "", True)
+                    if own:
+                        break
         except Exception:  # fail closed (Aikido #55): a matter we can't judge is withheld
-            out = True
+            out = (RECUSED_WORDS, True)
         cache[key] = out
         return out
 
+    mine = address_hash(user.email) if user.email else ""
     for r in rows:
-        if r.about_key and recused(r.about_key):
-            r.about = "A matter you are recused from"
-            r.to = r.by = r.reference = ""
-            r.about_key = ""
+        words, checked = judge(r.about_key) if r.about_key else ("", False)
+        if words:
+            _clear(r, words)
+            continue
+        area = r.about_key.partition(":")[0]
+        # A board notification without a record is judged by its audience below.
+        needed = SUBJECT_PERMISSION.get(area) if area or r.audience is None else None
+        if needed and r.subject and not policy.can(user, needed):
+            r.subject, r.no_subject = "", NO_SUBJECT_CLOSED
+        elif r.audience is not None and not checked and r.subject and mine not in r.audience:
+            r.subject, r.no_subject = "", NO_SUBJECT_BOARD
     return rows
+
+
+def matching(rows: list[Send], words: str) -> list[Send]:
+    """The rows (already through ``withhold``) whose subject, recipient, item
+    or reference holds every word of a search."""
+    wanted = words.lower().split()
+
+    def text(r: Send) -> str:
+        people = " ".join(f"{p['name']} {p['address']}" for p in r.recipients)
+        return " ".join([r.subject, r.what, r.about, r.to, people, r.reference]).lower()
+
+    return [r for r in rows if all(w in text(r) for w in wanted)]

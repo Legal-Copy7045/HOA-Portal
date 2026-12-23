@@ -97,7 +97,10 @@ def _email(req: ArcRequest, addresses: list[str]) -> int:
         f"{AUTO_COMPLETE_MONTHS} months of its approval is marked complete automatically."
         f"\n\n-- \n{settings.SITE_NAME}"
     )
-    return sum(send_mail(subject, body, None, [a]) for a in addresses)
+    from core.email import mail_about
+
+    with mail_about("arc_request", req.pk):
+        return sum(send_mail(subject, body, None, [a]) for a in addresses)
 
 
 def _open_approved() -> list[ArcRequest]:

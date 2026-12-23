@@ -207,6 +207,7 @@ def announcements(request):
     )
     if request.method == "POST":
         policy.require(request.user, "announcement.publish")
+        previewing = request.POST.get("step") == "preview_pdf"
         if form.is_valid():
             data = dict(form.cleaned_data)
             send_text = data.pop("send_text", False)
@@ -222,7 +223,10 @@ def announcements(request):
                 )
             elif volunteer_activity is not None:
                 data["volunteer_activity"] = volunteer_activity
-            if data.pop("also_mail", False) or prelaunch:
+            mailed = data.pop("also_mail", False) or prelaunch
+            if previewing:
+                return _announcement_letter_preview(request, form, data, mailed, prelaunch)
+            if mailed:
                 try:
                     comm = services.draft_mailed_announcement(
                         actor=request.user, request=request, prelaunch=prelaunch, **data
@@ -254,6 +258,32 @@ def announcements(request):
     return _announcements_page(request, form)
 
 
+def _announcement_letter_preview(request, form, data, mailed: bool, prelaunch: bool):
+    """Preview the letter (PDF), owner 2026-12-22: the letters this would
+    mail, opened in a new tab before anything is submitted. It publishes,
+    drafts and records nothing, whatever else is on the form."""
+    from documents.attachments import pdf_response
+
+    if not mailed:
+        form.add_error(None, "Check the box to mail this announcement, then preview the letter.")
+        return _announcements_page(request, form)
+    try:
+        pdf = services.preview_mailed_announcement(
+            title=data["title"],
+            body=data["body"],
+            audience=data["audience"],
+            expires_at=data.get("expires_at"),
+            prelaunch=prelaunch,
+            actor=request.user,
+        )
+    except services.CommsError as exc:
+        form.add_error(None, str(exc))
+        return _announcements_page(request, form)
+    response = pdf_response(pdf, "announcement-letter-preview.pdf")
+    response["Content-Disposition"] = 'inline; filename="announcement-letter-preview.pdf"'
+    return response
+
+
 def _volunteer_activities(request):
     """Open volunteer activities an announcement may link to (feature on)."""
     from core import features
@@ -281,6 +311,8 @@ def _announcements_page(request, form):
             "now": now,
             "form": form,
             "can_publish": policy.can(request.user, "announcement.publish"),
+            "can_preview_letter": "also_mail" in form.fields
+            and policy.can(request.user, "mail.print"),
             "open_form": bool(form.errors) or bool(request.GET.get("volunteer")),
         },
     )

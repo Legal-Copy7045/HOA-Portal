@@ -1652,6 +1652,7 @@ def tell_co_owners(
             "home voted is not shown here.\n\n"
             f"{link}\n\n-- \n{settings.SITE_NAME}"
         ),
+        about=("vote_cast", target.pk),
     )
     record_event(
         "vote.co_owners_told",

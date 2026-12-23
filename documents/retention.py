@@ -130,6 +130,11 @@ OTHER_KINDS = [
         "Cleared after the Contact retention rule (Privacy and retention step).",
     ),
     (
+        "Subjects and recipients on Sends and deliveries",
+        "Removed after two years. That an email was sent, and whether it was delivered, is kept "
+        "for good without its subject.",
+    ),
+    (
         "Server error counts, provider test results, job history",
         "Operations data with no personal information, removed after their own periods "
         "(server errors after RETENTION_DAYS, provider tests after 90 days, finished jobs "

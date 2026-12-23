@@ -176,6 +176,52 @@ def _register_statements() -> None:
 ANNOUNCEMENT_KIND = "announcement"  # comms CommunicationKind
 
 
+def _mailed_announcement_text(
+    *, title: str, body: str, audience: str, prelaunch: bool, actor
+) -> tuple[str, str]:
+    """(subject, body) of an announcement that is also mailed, checked: the
+    draft and its preview refuse the same things and carry the same words."""
+    from comms import mailhold
+
+    require(actor, "announcement.publish")
+    if prelaunch and not mailhold.active():
+        raise CommsError(
+            "A pre-launch send is only for while the pre-launch message hold is on; "
+            "send it as a usual announcement."
+        )
+    if audience != Audience.MEMBERS:
+        raise CommsError("Only an announcement to members is mailed.")
+    if not single_line(title) or not body.strip():
+        raise CommsError("An announcement needs a title and a message.")
+    return single_line(title)[:200], body.strip()
+
+
+def preview_mailed_announcement(
+    *,
+    title: str,
+    body: str,
+    audience: str = Audience.MEMBERS,
+    expires_at=None,
+    prelaunch: bool = False,
+    actor,
+) -> bytes:
+    """The PDF of the letters :func:`draft_mailed_announcement` would mail
+    once approved, to read before submitting (owner 2026-12-22). Nothing is
+    drafted, published, sent or recorded."""
+    from comms import owner_comms
+
+    subject, body = _mailed_announcement_text(
+        title=title, body=body, audience=audience, prelaunch=prelaunch, actor=actor
+    )
+    _expiry(expires_at)  # refused here too, not first on Publish
+    try:
+        return owner_comms.preview_letters(
+            actor=actor, subject=subject, body=body, prelaunch=prelaunch
+        )
+    except owner_comms.CommunicationError as exc:
+        raise CommsError(str(exc)) from exc
+
+
 def draft_mailed_announcement(
     *,
     title: str,
@@ -199,24 +245,17 @@ def draft_mailed_announcement(
     message hold is on; two board members other than the writer approve it,
     each with a fresh check, and it then goes past the hold by email to every
     owner with an address on file and on paper to the rest."""
-    from comms import mailhold, owner_comms
+    from comms import owner_comms
 
-    require(actor, "announcement.publish")
-    if prelaunch and not mailhold.active():
-        raise CommsError(
-            "A pre-launch send is only for while the pre-launch message hold is on; "
-            "send it as a usual announcement."
-        )
-    if audience != Audience.MEMBERS:
-        raise CommsError("Only an announcement to members is mailed.")
-    if not single_line(title) or not body.strip():
-        raise CommsError("An announcement needs a title and a message.")
+    subject, body = _mailed_announcement_text(
+        title=title, body=body, audience=audience, prelaunch=prelaunch, actor=actor
+    )
     expires = _expiry(expires_at)
     try:
         return owner_comms.draft(
             kind=ANNOUNCEMENT_KIND,
-            subject=single_line(title)[:200],
-            body=body.strip(),
+            subject=subject,
+            body=body,
             options={
                 "urgent": bool(urgent),
                 "expires_at": expires.isoformat() if expires else "",

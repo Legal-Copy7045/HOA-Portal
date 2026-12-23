@@ -1325,7 +1325,9 @@ def send_reminders(on=None) -> int:
                 _mark_held(mark, new)
         held = (held_before | set(new)) & set(board_digest_modes(held_before | set(new)))
         direct = {e for e in to - held if e}
-        went = mail_board(direct, subject=subject, body=body, area="Inspections", due=due.when)
+        went = mail_board(
+            direct, subject=subject, body=body, area="Inspections", due=due.when, audience=to
+        )
         if went or not direct:
             try:
                 with transaction.atomic():

@@ -11,6 +11,60 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.171.1 — 2026-12-23
+
+Online payments are always in US dollars, more account and phone numbers are kept from the AI, and the emergency sheet, refunds, interest and the Board agenda are corrected.
+
+- Action needed: After installing, print the emergency access sheet again once and replace the copy in the envelope. Its words changed, and the portal shows the older sheet as out of date.
+
+### Changed
+
+- Every online payment page is in US dollars only. A payer abroad is no longer offered another currency at a rate that includes a conversion fee.
+- The emergency sheet names the folder the portal is installed in and is confirmed by its full printed number. After a restore from a backup, the portal asks someone to open the envelope and check the sheet.
+- An owner can ask to change their name, and the board can approve it, until the closing day of a recorded sale.
+
+### Fixed
+
+- Owners whose email about a yearly automatic payment that was not made could not be sent are emailed again a day later, for up to a week.
+- The date of the second try of an automatic payment shows again once the board has approved it.
+- A month's interest goes to the accounts open on the day it is posted, also when the home was sold since.
+- The Collections page and the referral packet take the amount past due, the amount held for the go-live period and their dates from one reading.
+- Starting a payment with a pay code closes only the payment pages opened before it.
+- A refused step on the Board agenda (Send, Edit or Record votes) keeps the words already typed.
+- Motion drafts compare rates by value, so 2.50 percent and 2.5 percent are the same, and no longer take "a third party" for a number.
+- The Cloudflare setup tool treats a reply that is cut off or unclear as a refusal, so it still puts the earlier records back.
+
+### Security
+
+- Phone numbers from abroad, and account, card and other numbers written in groups, over two lines or on the line below their label, are kept from the AI in letter drafts, motion drafts and questions to the assistant.
+- A board member can't ask for or approve a refund of a payment that became their own while the step was under way.
+- A step on a check to a board member's own business that was already cleared or voided is refused and recorded.
+
+## 0.171.0 — 2026-12-23
+
+Microsoft Clarity no longer receives page titles that name a home or a person, and can record the pages where homeowners set up their account. The board can preview a mailed announcement before publishing it, and can see who was emailed, what about and when.
+
+- Action needed: After installing, a board that saved its own privacy policy checks its Cookies part (Privacy policy, Edit), so that it agrees with the new Page recordings part.
+
+### Added
+
+- While Microsoft Clarity is on, it also covers the pages where a homeowner sets up their account: Which owner are you?, Create your account, How would you like to sign in? and the setup steps. Each page says so and links to the privacy policy.
+- The privacy policy has a part called Page recordings while Microsoft Clarity is on: what is recorded, what is hidden and what is never recorded. It shows whether the wording is the standard one or the board's own.
+- Publishing an announcement with Also mail this to paper homes checked offers Preview the letter (PDF). It opens the letters as they would be mailed, and publishes, sends and records nothing.
+- Sends and deliveries shows each email's subject and who it went to, by name and shortened address. It can be searched by name or subject over 90 days, and a person's page links to the emails sent to them. Emails sent before this release show their kind only.
+
+### Changed
+
+- The CSV export of Sends and deliveries has a Subject and an Address column.
+- Email subjects and recipients are kept for two years and then removed. The text of an email and the whole address are not kept, and the record that it was sent stays.
+- The letter PDF on an announcement's page has the same letters as the mailing itself: a home with an owner reached by email gets none.
+
+### Security
+
+- Microsoft Clarity is no longer sent page titles, the address of the previous page, a fingerprint of what is typed, the address behind a tapped email or phone link, or more than the site's name of a tapped link to another site, such as an online meeting. Its own masking leaves these out.
+- Microsoft Clarity never loads where a code, password, passkey or recovery code is entered or shown, nor on the account pages of board members, staff or anyone who held such a role in the last 30 days until they reach the setup steps.
+- The list of sent email shows no subject for messages about someone's own sign-in, and withholds emails about an item the reader may not open or is recused from. The auditor sees fewer subjects than the board. Searches and exports follow the same rule.
+
 ## 0.170.0 — 2026-12-23
 
 Corrections to the books, budgets, the cash-flow forecast, former owners' statements and investments.
