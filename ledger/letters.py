@@ -1239,11 +1239,14 @@ def notice_pdf(lot: Lot, kind: str) -> bytes:
     """A delinquency notice with the account statement attached (page 2)."""
     if kind not in (LetterKind.FIRST, LetterKind.SECOND, LetterKind.FINAL):
         raise ValueError("Unknown notice.")
+    from ledger import go_live
+    from ledger.accounts import CURRENT
+
     profile = CommunityProfile.get()
     # The statement behind the letter never sits in the window: plain (D180).
     with pdf.plain_layout():
         statement, _balance = statement_paragraphs(lot)
-    values = _values(lot, _past_due(lot))
+    values = _values(lot, go_live.amount_to_ask(lot.pk, account=CURRENT))
     tpl = template(kind)
     names, salutation, address, _account = _recipients(lot)
     letter = pdf.letter_opening(
@@ -1778,7 +1781,8 @@ def _capital_contribution_lines(f) -> list:
 
     t = f.capital_contribution
     if t is None:
-        return []
+        later = f.capital_contribution_later
+        return [("form", f"Capital contribution: {later}")] if later else []
     exempt = ", ".join(label.lower() for _k, label in t.exemptions)
     return [
         (

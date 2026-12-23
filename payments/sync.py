@@ -237,17 +237,26 @@ def _returned(payment: StripePayment) -> None:
             return
         # A payment moved to another account lives on as its copy: the move's own
         # reversal is not the return's (stand-in SIR-503, as catch-up #326).
-        live = ledger.live_copy(payment.entry)
-        done = live is None
-        if not done:
+        # One moved again just before the reversal is looked up again, never left to the
+        # board as if part of it were refunded (catch-up #464).
+        done, tried = False, None
+        for _attempt in range(3):
+            live = ledger.live_copy(payment.entry)
+            if live is None:
+                done = True
+                break
+            if live.pk == tried:
+                break  # it hasn't moved: the refusal stands
+            tried = live.pk
             try:
                 with transaction.atomic():
                     ledger.reverse_entry(
                         live, reason="Bank payment returned (Stripe)", actor=SYSTEM
                     )
                 done = True
+                break
             except ledger.LedgerError:
-                done = False
+                continue
         amount = format_cents(payment.base_cents)
         if done:
             detail = (

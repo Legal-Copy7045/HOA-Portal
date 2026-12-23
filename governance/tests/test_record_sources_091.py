@@ -573,3 +573,35 @@ def test_put_offers_reads_a_fixed_number_of_queries(w):
     with CaptureQueriesContext(connection) as more:
         assert c.get(reverse("violation_detail", args=[v.pk])).status_code == 200
     assert len(more) == len(alone)
+
+
+def test_a_vote_adopting_an_invoice_is_recorded_once_when_a_fresh_check_is_wanted(w, monkeypatch):
+    """#446 SIR-592: closing the vote never leads to the passkey prompt (and the
+    closed vote posted again); the invoice waits for Apply again, which asks."""
+    from core import fresh_mfa, fresh_resume
+
+    inv = _invoice(w, 10000)
+    item = _put(w, "invoice", inv)
+    m, clients = _live(w, item)
+    seen = []
+
+    def refuse(request, *, error, **kwargs):
+        seen.append(request)
+        raise error(fresh_mfa.refusal(request))
+
+    real = ops.approve
+
+    def approve(*args, request=None, **kwargs):
+        refuse(request, error=ops.OperationsError)
+
+    monkeypatch.setattr(ops, "approve", approve)
+    _vote_through(m, clients, item)
+    assert seen and fresh_resume.refused(seen[0]) is None
+    item.refresh_from_db()
+    inv.refresh_from_db()
+    assert item.state == AgendaState.ADOPTED and "Not yet applied" in item.outcome_note
+    assert inv.state == "pending_approval"
+    monkeypatch.setattr(ops, "approve", real)
+    agenda.apply_again(item, actor=w["board"][0])
+    inv.refresh_from_db()
+    assert inv.state == "approved"

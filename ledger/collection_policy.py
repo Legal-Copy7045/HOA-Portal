@@ -229,9 +229,10 @@ def timeline(
 
         held = go_live.held_cents(lot.pk, today, account=CURRENT)
         if held > 0:
-            w = go_live.window()
             t.past_due_cents, t.paused = held, True
-            t.status = f"Paused: go-live grace period until {w[1]:%B} {w[1].day}, {w[1].year}"
+            t.status = go_live.paused_words(
+                today, go_live.soonest_held(lot.pk, today, account=CURRENT)
+            )
             return t
     if owed <= 0 or not policy or not active():
         return t
@@ -428,9 +429,11 @@ def send_reminder(lot: Lot, *, actor, request=None) -> int:
         raise CollectionPolicyError("This account is not past due.")
     if go_live.past_due_not_held(lot.pk, today, account=CURRENT) <= 0:
         raise CollectionPolicyError(
-            f"Nothing past due is due a reminder: {go_live.notice_words(today)}. "
-            "No reminder until it ends."
+            "Nothing past due is due a reminder: "
+            f"{go_live.notice_words(lot.pk, today, account=CURRENT)}. "
+            "No reminder until then."
         )
+    owed = go_live.amount_to_ask(lot.pk, today, account=CURRENT)
     from ledger import carried_stage
 
     if carried_stage.with_attorney(lot.pk, today):
@@ -518,13 +521,17 @@ def referral_packet_pdf(case: CollectionCase) -> bytes:
     from community.models import CommunityProfile
     from core import pdf
     from ledger import letters
+    from ledger.go_live import past_due_not_held
     from ledger.models import LedgerEntry
     from ledger.services import balance, past_due
 
     profile = CommunityProfile.get()
     lot = case.lot
     names, _salutation, address, account_number = letters._recipients(lot)
-    owed = past_due(lot.pk, account=CURRENT)
+    # A balance held at go-live is named apart, also when it is all there is (SIR-514,
+    # SIR-521).
+    owed = past_due_not_held(lot.pk, account=CURRENT)
+    held = past_due(lot.pk, account=CURRENT) - owed
     t = timeline(lot, case=case)
     paras: list = [*letters._statement_letterhead(profile), ("gap", "")]
     paras += [
@@ -540,6 +547,14 @@ def referral_packet_pdf(case: CollectionCase) -> bytes:
             f"**{format_cents(balance(lot.pk, account=CURRENT))}**",
         ),
     ]
+    if held > 0:
+        paras.append(
+            (
+                "normal",
+                "Held for the go-live period, and not in the amount past due: "
+                f"**{format_cents(held)}**.",
+            )
+        )
     if t.since:
         paras.append(
             ("normal", f"Oldest unpaid charge due {t.since:%B %-d, %Y} ({t.days_past_due} days).")

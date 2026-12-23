@@ -110,6 +110,18 @@ def test_the_code_answers_for_a_completed_signing_only(
     assert b'data-testid="verify-no-match"' in page.content
 
 
+def test_the_code_of_an_executive_sessions_document_is_no_match(
+    client, completed, library_doc, monkeypatch
+):
+    """Catch-up #466 (SEC-003): a code alone never tells its title and signers; the file does."""
+    monkeypatch.setattr("documents.models.executive_session_document_ids", lambda: [library_doc.pk])
+    page = client.post(reverse("public_verify"), {"code": completed.ref})
+    assert b'data-testid="verify-no-match"' in page.content
+    assert completed.title.encode() not in page.content
+    data = signed_bytes(completed)
+    assert b'data-testid="verify-genuine"' in _upload(client, data).content
+
+
 def test_nothing_is_stored_and_no_file_is_returned(client, completed):
     before = SignedDocument.objects.count()
     page = _upload(client, signed_bytes(completed))

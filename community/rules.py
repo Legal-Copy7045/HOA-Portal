@@ -3261,6 +3261,21 @@ def rule(key: str):
     return _parse(REGISTRY[key], raw)
 
 
+def rule_at(key: str, at) -> object:
+    """The rule's value (parsed) as it stood at the moment ``at``, from its history:
+    for a row that keeps the terms it was made under. Before the board recorded one
+    it is the default; a value kept without its history (a reseeded server) counts
+    as it is now."""
+    from community.models import GoverningRule
+
+    spec = REGISTRY[key]
+    kept = GoverningRule.history.filter(key=key)
+    row = kept.filter(history_date__lte=at).order_by("-history_date", "-history_id").first()
+    if row is None and not kept.exists():
+        return rule(key)
+    return _parse(spec, row.value if row and row.value != "" else default_of(spec))
+
+
 def rule_with_citation(key: str) -> tuple[object, str]:
     raw, citation, _origin = _resolve(key)
     return _parse(REGISTRY[key], raw), citation

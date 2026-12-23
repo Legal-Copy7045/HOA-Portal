@@ -1403,9 +1403,10 @@ def guide(key: str) -> Guide | None:
 NPCL = "15 Pa.C.S."
 GROUP_NOTES["Board decisions"] = (
     f"How the board acts is set by the Bylaws and the Pennsylvania Nonprofit Corporation Law "
-    f"({NPCL}). At a meeting, the board acts by a majority of the directors present once a "
-    f"quorum is present; without a meeting, the board may act by written consent, which the "
-    f"law requires of every director in office unless the Bylaws provide otherwise "
+    f"({NPCL}). At a meeting, the board acts by a majority of the directors present "
+    f"and voting once a quorum is present; without a meeting, the board may act by written "
+    f"consent, which the law requires of every director in office unless the Bylaws provide "
+    f"otherwise "
     f"({NPCL} § 5727). The Uniform Planned Community Act ({ACT} § 5302, § 5303) gives the "
     f"executive board its powers; it has no open-meetings (Sunshine) law for private "
     f"associations, so whether owners may attend board meetings and what may be discussed "

@@ -38,6 +38,7 @@ CLOCK = re.compile(r"localdate\(\)|timezone\.now\(\)|localtime\(\)")
 CALENDAR = re.compile(
     r"\.month\b|\.year\b|replace\(day|monthrange|month_end|month_start|weekday\(\)"
     r"|isoweekday|relativedelta|add_months"
+    r"|go_live\.paused_words"  # writes the end of a pause as month, day, year
 )
 FREEZERS = ("fixed_day", "time_machine")
 

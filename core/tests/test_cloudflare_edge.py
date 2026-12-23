@@ -205,10 +205,21 @@ def test_the_free_plan_limits_hold():
         ["--zone", "z", "--portal-host", "p.example.org", "--country-allow", "US,CA"]
     )
     custom = cf_apply.desired_custom_rules(policy, ["p.example.org"], args.countries)
-    assert len(custom) <= 5
+    assert len(custom) == 4
+    whole = cf_apply.desired_custom_rules(
+        policy, ["p.example.org"], args.countries, production=True
+    )
+    assert len(whole) == 5  # the Free plan's most
     rl = cf_apply.desired_rate_limit(policy, ["p.example.org"])
     assert rl["ratelimit"]["period"] == 10 and rl["ratelimit"]["mitigation_timeout"] == 10
-    for path in ("/accounts/login/", "/invite/", "/vendor-form/", "/sign-in-help/", "/pay/"):
+    for path in (
+        "/accounts/login/",
+        "/invite/",
+        "/vendor-form/",
+        "/sign-in-help/",
+        "/pay/",
+        "/verify/",
+    ):
         assert json.dumps(path) in rl["expression"]
     # The country rule is off unless countries are given.
     assert len(cf_apply.desired_custom_rules(policy, ["p.example.org"], [])) == len(custom) - 1
@@ -226,6 +237,7 @@ COUNTRY_PATHS = (
     "/sign-in-help/",
     "/vendor-form/",
     "/pay/",
+    "/verify/",
 )
 
 
@@ -760,7 +772,23 @@ def test_the_apex_run_matches_the_live_zone_and_then_finds_no_drift(capsys):
         '(http.host in {"example.org" "www.example.org"}) '
         "and cf.waf.credential_check.password_leaked"
     )
-    assert len(fake.rules[custom]) == 4  # Free plan: at most 5
+    assert len(fake.rules[custom]) == 5  # Free plan: at most 5
+    # The Claude connector's two rules, as made by hand on 2026-12-21 (#469).
+    (*_rest, connector) = fake.rules[custom]
+    assert connector["description"] == "hoa-portal: Claude connector only from Anthropic"
+    assert connector["action"] == "block"
+    assert connector["expression"] == (
+        '(http.host eq "example.org") and '
+        '(http.request.uri.path in {"/mcp" "/oauth/token" "/oauth/revoke"}) and '
+        "not (ip.src in {160.79.104.0/21 153.61.208.0/20})"
+    )
+    (config,) = fake.rules["http_config_settings"]
+    assert config["action"] == "set_config" and config["action_parameters"] == {"bic": False}
+    assert config["expression"] == (
+        '(http.host eq "example.org") and '
+        '(http.request.uri.path in {"/mcp" "/oauth/token" "/oauth/revoke"} or '
+        'starts_with(http.request.uri.path, "/.well-known/oauth-"))'
+    )
     assert fake.leaked is True
     assert fake.ai_bots == "block" and fake.fight_mode is False
     # The rate limit and the cache rule stay on the portal and its alias only.
@@ -925,3 +953,36 @@ def test_the_manual_lists_every_permission_the_plan_can_ask_for():
     for perm in perms:
         base = perm.split(" (")[0].replace("DNS: Read", "DNS: Edit")
         assert base in manual, perm
+
+
+def test_no_other_run_removes_the_connectors_rules(capsys):
+    """#469: they start with the tool's own prefix, so a run that doesn't make
+    them would have deleted them. The production run finds nothing to change."""
+    fake = FakeCloudflare()
+    assert cf_apply.main([*APEX_RUN, "--apply"], transport=fake) == 0
+    fake.calls.clear()
+    assert cf_apply.main([*APEX_RUN, "--check"], transport=fake) == 0
+    assert fake.writes() == []
+    other = [a for a in APEX_RUN if a != "--production"]
+    capsys.readouterr()
+    assert cf_apply.main([*other, "--apply"], transport=fake) == 0
+    said = capsys.readouterr().out
+    assert "remove: hoa-portal: Claude connector" not in said
+    assert f"left alone: {CONNECTOR} (made by the production run)" in said
+    assert _rule(fake, "http_request_firewall_custom", CONNECTOR)["action"] == "block"
+    assert len(fake.rules["http_config_settings"]) == 1
+    # It stays last, where the production run writes it (stand-in SIR-4508).
+    assert fake.rules["http_request_firewall_custom"][-1]["description"] == CONNECTOR
+
+
+def test_a_change_of_order_alone_is_said(capsys):
+    """Stand-in SIR-4508: never "CHANGE" with no line saying what differs."""
+    fake = FakeCloudflare()
+    assert cf_apply.main([*APEX_RUN, "--apply"], transport=fake) == 0
+    fake.rules["http_request_firewall_custom"].reverse()
+    capsys.readouterr()
+    assert cf_apply.main([*APEX_RUN, "--check"], transport=fake) == 1
+    assert "order changed" in capsys.readouterr().out
+
+
+CONNECTOR = "hoa-portal: Claude connector only from Anthropic"

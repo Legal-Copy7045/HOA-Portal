@@ -70,7 +70,8 @@ def _tag(value) -> str:
 
 def _when(value) -> datetime.datetime | None:
     raw = str(value or "")
-    if not raw.isdigit() or len(raw) > 12:
+    # Up to the year 2100: a longer number would fail the whole page (#419 BUG-001).
+    if not raw.isdigit() or len(raw) > 12 or int(raw) > 4_102_444_800:
         return None
     return datetime.datetime.fromtimestamp(int(raw), tz=datetime.UTC)
 
@@ -147,13 +148,11 @@ def _host_row(key, name, how, h: dict, now) -> dict:
     # Needs a person until a later run really checked the server (updated, or
     # found everything current): busy or skipped runs never clear it.
     attention = str(h.get("attention") or "")
-    if attention in ("rolled-back", "failed") and result == attention:
+    attention = attention if attention in ATTENTION_WORDS else ""
+    if attention and result == attention:
         problem = change
-    elif attention == "failed":
-        problem = "An update failed and could not be undone"
-    elif attention == "rolled-back":
-        problem = "An update did not work and was undone"
     return {
+        "attention": attention,
         "key": key,
         "name": name,
         "software": "",
@@ -169,6 +168,13 @@ def _host_row(key, name, how, h: dict, now) -> dict:
         "run_at": run_at,
         "timer": str(h.get("timer") or ""),
     }
+
+
+# When the report doesn't say which part of the server the failed run was on.
+ATTENTION_WORDS = {
+    "failed": "An update failed and could not be undone",
+    "rolled-back": "An update did not work and was undone",
+}
 
 
 def panel(now: datetime.datetime | None = None, states: dict | None = None) -> dict | None:
@@ -211,15 +217,26 @@ def panel(now: datetime.datetime | None = None, states: dict | None = None) -> d
             rows.append(row)
             run, run_at = row["run"] or run, row["run_at"] or run_at
             timer = timer or row["timer"]
+    # The run's attention is on every part's report: only the part that failed shows it, or
+    # the first one when none says so (#419 SIR-502, BUG-002).
+    flagged = [r for r in rows if r.get("attention")]
+    if flagged and not any(r["problem"] for r in flagged):
+        first = flagged[0]
+        first.update(problem=ATTENTION_WORDS[first["attention"]], tone="danger", word="Problem")
     ubuntu = states.get("hostpkg_ubuntu")
     ubuntu_row = None
     if isinstance(ubuntu, dict):
         last = _when(ubuntu.get("at"))
         security = str(ubuntu.get("security") or "")
         pending = str(ubuntu.get("pending") or "")
+        # The agent's figure is every update waiting, the security ones too (#419 SIR-503).
+        counted = pending.isdigit() and security.isdigit()
+        others = int(pending) - int(security) if counted else 0
         problem = ""
         if last and now - last > datetime.timedelta(days=UBUNTU_LATE_DAYS):
             problem = f"Automatic security updates have not run for {(now - last).days} days"
+        elif last is None:
+            problem = "No record of automatic security updates running here"  # #419 SIR-001
         ubuntu_row = {
             "key": "ubuntu",
             "name": "Ubuntu security updates",
@@ -233,8 +250,8 @@ def panel(now: datetime.datetime | None = None, states: dict | None = None) -> d
                 else ("Nothing waiting" if security == "0" else "")
             )
             + (
-                f" ({pending} other update{'s' if pending != '1' else ''} not installed)"
-                if pending.isdigit() and security.isdigit() and int(pending) > int(security)
+                f" ({others} other update{'s' if others != 1 else ''} not installed)"
+                if others > 0
                 else ""
             ),
             "change_at": last,

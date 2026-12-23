@@ -580,3 +580,67 @@ def test_a_moved_payments_alert_concerns_the_account_it_moved_to(client, w):  # 
 
     lots, accounts = differences._ties(payment.payment_intent_id)
     assert lots == {payment.lot_id} and {before, copy.account_id} <= accounts
+
+
+def test_a_moved_payments_refund_receipt_leaves_out_the_receipt_number(client, w):  # noqa: F811
+    """Catch-up #462 (SIR-1003): the account it moved to has no receipt with that number."""
+    payment, ch_id = _paid(client, w)
+    _buyer, _copy = _moved_to_the_buyer(w, payment)
+    w["fake"].refunds[ch_id] = [{"id": "re_test001003", "amount": 2_060, "status": "succeeded"}]
+    sync.poll_recorded()
+    with system_access("t"):
+        alert = PaymentAlert.objects.get(kind=AlertKind.REFUND)
+    pay_services.record_refund(alert, actor=w["board"])
+    with system_access("t"):
+        event = StripeEvent.objects.get(stripe_id="re_test001003")
+        text = pdf_text(refund_receipts.receipt_pdf(event, refund_receipts.recorded_entry(event)))
+    assert "Part of the payment" in text
+    assert payment.receipt_number not in text
+    # Nor the payer's own total, method or surcharge (release 0.166 review SEC-004).
+    assert "$103.00" not in text and "redit card" not in text and "$20.60" not in text
+
+
+def test_a_reversal_that_answers_a_dispute_is_no_failed_refund(client, w):  # noqa: F811
+    """Catch-up #462 (SIR-953): a refund failed, then the card holder's bank took the money
+    back: reversing the payment for the dispute raises no "Refund did not go through" item."""
+    from django.utils import timezone
+
+    from payments.models import EventKind
+
+    payment, ch_id = _paid(client, w)
+    w["fake"].refunds[ch_id] = [{"id": "re_test000953", "amount": 10_300, "status": "pending"}]
+    sync.poll_recorded()
+    with system_access("t"):
+        StripeEvent.objects.create(
+            payment=payment,
+            kind=EventKind.DISPUTE_SEEN,
+            stripe_id="dp_test000953",
+            amount_cents=10_300,
+            seen_at=timezone.now(),
+        )
+    ledger.reverse_entry(payment.entry, reason="Dispute lost", actor=w["board"])
+    with system_access("t"):
+        refund_receipts.note_status(payment, "re_test000953", RefundState.FAILED)
+        assert refund_receipts.payment_reversal(payment) is not None
+    assert _failed_alerts() == []
+
+
+def test_a_bank_return_looks_again_when_the_payment_has_just_moved(client, w, monkeypatch):  # noqa: F811
+    """Catch-up #464: the copy read first was moved a moment later; the return reverses the
+    one the payment is on now, instead of leaving it to the board."""
+    from ledger.models import LedgerEntry
+
+    payment, _ch_id = _paid(client, w, "bank")
+    _buyer, copy = _moved_to_the_buyer(w, payment)
+    real, seen = ledger.live_copy, []
+
+    def stale(entry):
+        seen.append(entry.pk)
+        return payment.entry if len(seen) == 1 else real(entry)
+
+    monkeypatch.setattr(ledger, "live_copy", stale)
+    with system_access("t"):
+        sync._returned(payment)
+        assert LedgerEntry.objects.filter(reverses=copy).count() == 1
+        assert AuditEvent.objects.filter(action="payments.returned").count() == 1
+        assert not AuditEvent.objects.filter(action="payments.return_needs_board").exists()

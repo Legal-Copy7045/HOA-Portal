@@ -1,10 +1,13 @@
 """Pay from a saved bank (D-SAVED-BANK). A fake stands in for
 api.stripe.com: nothing here reaches the network, and no key is real."""
 
+import datetime
+
 import pytest
 from django.core import mail
 from django.core.exceptions import PermissionDenied
 from django.urls import reverse
+from django.utils import timezone
 
 from audit.models import AuditEvent
 from community import services as community
@@ -528,3 +531,19 @@ def test_paying_from_or_removing_it_waits_out_a_recovery_lock(client, w, monkeyp
         saved_bank.remove(w["owner"], w["lot"])
     assert not _intent_posts(w["fake"])
     assert [e.kind for e in _events()] == [SavedBankKind.SAVED]
+
+
+def test_no_bank_is_saved_once_a_sale_is_recorded_ahead(client, w):
+    """Catch-up #462 (SIR-958): the seller's payment goes ahead; saving is not offered, and
+    a page opened before the sale was recorded saves nothing."""
+    from payments import saved_bank
+
+    assert saved_bank.for_payer(w["owner"], w["lot"])["can_save"] is True
+    with system_access("t"):
+        account = _account(w["lot"])
+        account.closed_on = timezone.localdate() + datetime.timedelta(days=20)
+        account.save()
+    assert saved_bank.for_payer(w["owner"], w["lot"])["can_save"] is False
+    checkout = _start(client, w)
+    assert checkout.save_bank is False
+    assert "customer" not in w["fake"].sessions[checkout.session_id]["_body"]

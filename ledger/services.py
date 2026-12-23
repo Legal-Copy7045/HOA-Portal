@@ -3655,11 +3655,12 @@ def paper_letter_values(lot: Lot, *, account: int | None = None) -> dict:
     """{amount} and {days} for one home's delinquency wording (D55): the
     amount past due on ``account`` (default the current one) and the notice
     period."""
-    from ledger import letters
+    from ledger import go_live, letters
 
     days = rule("collections.notice_days") or 10
+    asked = go_live.amount_to_ask(lot.pk, account=account or CURRENT)
     return {
-        "amount": format_cents(max(past_due(lot.pk, None, account=account or CURRENT), 0)),
+        "amount": format_cents(max(asked, 0)),
         "days": letters._days_text(int(days)),
     }
 

@@ -1433,6 +1433,7 @@ def send_courtesy_reminders(*, today=None) -> int:
             }
             if not emails:
                 continue
+            owed = go_live.amount_to_ask(lot.pk, today, account=CURRENT)
             CourtesyReminder.objects.create(lot=lot, period=period, amount_cents=owed)
             from ledger.collection_policy import reminder_email
 
@@ -1531,9 +1532,11 @@ def generate_case_letter(case: CollectionCase, *, actor, request=None) -> tuple[
 
         if go_live.past_due_not_held(case.lot_id, account=CURRENT) <= 0:
             raise AccountingError(
-                f"Nothing past due is due a notice: {go_live.notice_words()}. "
+                "Nothing past due is due a notice: "
+                f"{go_live.notice_words(case.lot_id, account=CURRENT)}. "
                 "No new notice until then."
             )
+        owed = go_live.amount_to_ask(case.lot_id, account=CURRENT)  # as the letter says
         data = letters.notice_pdf(case.lot, kind)
         # A copy by email to the owners who accepted email notice (D153)
         # and, for collection letters only, to every other owner's email on

@@ -52,6 +52,7 @@ PERM_CACHE = "Zone → Cache Rules: Edit"
 # The dashboard label (older tokens call it "Dynamic URL Redirects"); not checked against
 # Cloudflare's docs from here (their site was not reachable when this was written).
 PERM_REDIRECT = "Zone → Single Redirect: Edit"
+PERM_CONFIG = "Zone → Config Rules: Edit"
 PERM_ACCESS = "Account → Access: Apps and Policies: Edit"
 PERM_ZONE_READ = "Zone → Zone: Read"
 PERM_TUNNEL = "Account → Cloudflare Tunnel: Edit"
@@ -155,6 +156,10 @@ def host_expr(hosts: list[str]) -> str:
     return "http.host in {" + " ".join(json.dumps(h) for h in hosts) + "}"
 
 
+def one_host_expr(host: str) -> str:
+    return f"http.host eq {json.dumps(host)}"
+
+
 def load_policy(args) -> dict:
     policy = json.loads(POLICY.read_text())
     if args.ssl_full:
@@ -170,10 +175,13 @@ def desired_custom_rules(
     countries: list[str],
     old: list[str] | tuple = (),
     challenge: list[str] | tuple = (),
+    production: bool = False,
 ) -> list[dict]:
     """Each rule names the hosts its ``hosts`` key asks for (policy.json
     ``_custom_rules_hosts``): ``site`` the portal, aliases and dev hosts;
-    ``site+old`` adds the old addresses; ``all`` adds the challenge-only hosts too."""
+    ``site+old`` adds the old addresses; ``all`` adds the challenge-only hosts too;
+    ``portal`` the portal host alone. A rule marked ``production`` is made only by
+    the production run."""
     sets = {
         "site": list(hosts),
         "site+old": [*hosts, *old],
@@ -183,7 +191,12 @@ def desired_custom_rules(
     for rule in policy["custom_rules"]:
         if rule.get("optional") and not countries:
             continue
-        expr = rule["expression"].replace("{hosts}", host_expr(sets[rule.get("hosts", "site")]))
+        if rule.get("production") and not production:
+            continue
+        named = rule.get("hosts", "site")
+        expr = rule["expression"].replace(
+            "{hosts}", one_host_expr(hosts[0]) if named == "portal" else host_expr(sets[named])
+        )
         expr = expr.replace("{{countries}}", "{" + " ".join(json.dumps(c) for c in countries) + "}")
         rules.append(
             {
@@ -216,6 +229,19 @@ def desired_rate_limit(policy: dict, hosts: list[str], production: bool = False)
             "requests_per_period": rl["requests_per_period"],
             "mitigation_timeout": rl["mitigation_timeout"],
         },
+    }
+
+
+def desired_config_rule(policy: dict, portal: str) -> dict:
+    """The one configuration rule: the Claude connector's addresses skip the
+    browser integrity check (production run only)."""
+    rule = policy["config_rule"]
+    return {
+        "description": rule["description"],
+        "action": "set_config",
+        "action_parameters": dict(rule["action_parameters"]),
+        "expression": rule["expression"].replace("{hosts}", one_host_expr(portal)),
+        "enabled": True,
     }
 
 
@@ -285,9 +311,12 @@ def _comparable(rule: dict) -> dict:
     return out
 
 
-def ruleset_item(cf, zone_id, name, phase, permission, wanted: list[dict]) -> Item:
+def ruleset_item(
+    cf, zone_id, name, phase, permission, wanted: list[dict], *, leave: tuple = ()
+) -> Item:
     """One phase's entry point: our rules (description "hoa-portal: ...") are made to
-    match ``wanted``; anyone else's rules in the phase are kept as they are."""
+    match ``wanted``; anyone else's rules in the phase are kept as they are, and so are
+    ours named in ``leave`` (made by another kind of run: said, never removed, #469)."""
     item = Item(name, permission)
     path = f"/zones/{zone_id}/rulesets/phases/{phase}/entrypoint"
     try:
@@ -300,11 +329,21 @@ def ruleset_item(cf, zone_id, name, phase, permission, wanted: list[dict]) -> It
             raise
         current = {}
     rules = current.get("rules") or []
-    ours = [r for r in rules if str(r.get("description", "")).startswith(PREFIX)]
-    others = [r for r in rules if not str(r.get("description", "")).startswith(PREFIX)]
+
+    def mine(rule) -> bool:
+        words = str(rule.get("description", ""))
+        return words.startswith(PREFIX) and words not in leave
+
+    ours = [r for r in rules if mine(r)]
+    others = [r for r in rules if not mine(r)]
+    left = [r for r in others if str(r.get("description", "")) in leave]
+    others = [r for r in others if r not in left]
     if phase == "http_request_firewall_managed":
         ours = [r for r in rules if r.get("action") == "execute"]
         others = [r for r in rules if r.get("action") != "execute"]
+        left = []
+    for r in left:
+        item.lines.append(f"left alone: {r['description']} (made by the production run)")
     have = [_comparable(r) for r in ours]
     want = [_comparable(r) for r in wanted]
     if have == want:
@@ -322,15 +361,20 @@ def ruleset_item(cf, zone_id, name, phase, permission, wanted: list[dict]) -> It
             r for r in want if r.get("description") == d
         ]:
             item.lines.append(f"update: {d}")
+    if len(have) == len(want) and all(r in want for r in have):
+        item.lines.append("order changed")
     if others:
         item.lines.append(f"kept unchanged: {len(others)} rule(s) not made by this tool")
 
     def apply():
         keep = [
             {k: v for k, v in r.items() if k not in ("id", "version", "last_updated", "ref")}
-            for r in others
+            for r in others + left
         ]
-        cf.call("PUT", path, {"rules": keep + copy.deepcopy(wanted)})
+        # Others' rules first, ours next, and the production run's last, where that run
+        # writes them: a later check finds nothing to change (stand-in SIR-4508).
+        at = len(others)
+        cf.call("PUT", path, {"rules": keep[:at] + copy.deepcopy(wanted) + keep[at:]})
 
     item.apply = apply
     return item
@@ -868,7 +912,17 @@ def build_plan(cf: Client, args) -> list[Item]:
             "WAF: custom rules",
             "http_request_firewall_custom",
             PERM_WAF,
-            desired_custom_rules(policy, hosts, args.countries, args.old_host, args.challenge_host),
+            desired_custom_rules(
+                policy,
+                hosts,
+                args.countries,
+                args.old_host,
+                args.challenge_host,
+                args.production,
+            ),
+            leave=()
+            if args.production
+            else tuple(r["description"] for r in policy["custom_rules"] if r.get("production")),
         ),
         leaked_credentials_item(cf, zone_id),
         *([script_monitor_item(cf, zone_id)] if policy.get("script_monitor") else []),
@@ -909,6 +963,16 @@ def build_plan(cf: Client, args) -> list[Item]:
             )
         )
     if args.production:
+        plan.append(
+            ruleset_item(
+                cf,
+                zone_id,
+                "Configuration: the Claude connector skips the browser check",
+                "http_config_settings",
+                PERM_CONFIG,
+                [desired_config_rule(policy, args.portal_host)],
+            )
+        )
         plan.append(bot_fight_item(cf, zone_id))
         plan.append(ai_bots_item(cf, zone_id, policy["production"]["ai_bots_protection"]))
     plan += access_items(cf, account_id, args, policy)

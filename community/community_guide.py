@@ -399,6 +399,23 @@ def _record(entry, action: str, actor, request, **meta) -> None:
     )
 
 
+def _topics_lock() -> None:
+    """One change to the topics at a time, held until it commits: an import never
+    switches off, or fills over, a topic someone saves meanwhile (catch-up #464).
+    Taken before the answers' lock (``_answers_lock``), never after it."""
+    from community.models import GuideEntry
+    from core.locks import lock
+
+    lock(GuideEntry, "topics")
+
+
+def _answers_lock() -> None:
+    from community.models import GuideEntry
+    from core.locks import lock
+
+    lock(GuideEntry, QA_PREFIX)
+
+
 def save_topic(
     key: str,
     *,
@@ -428,11 +445,12 @@ def save_topic(
     _check_personal(note)
     runner = _clean(runner, 100, "who runs it")
     link = clean_link(link)
-    before = current().get(key)
-    if not clean and not note and before is None:
-        raise GuideError("Fill in at least one box, or switch the topic off.")
     today = timezone.localdate()
     with transaction.atomic():
+        _topics_lock()
+        before = current().get(key)
+        if not clean and not note and before is None:
+            raise GuideError("Fill in at least one box, or switch the topic off.")
         entry = GuideEntry.objects.create(
             key=key,
             section=topic.section,
@@ -473,10 +491,12 @@ def _copy(before, actor, **changes):
 def mark_checked(key: str, *, actor, request=None):
     """ "Still right": the same answer, checked today."""
     policy.require(actor, EDIT)
-    before = current().get(key)
-    if before is None or not filled(before):
-        raise GuideError("There's nothing to mark checked yet.")
     with transaction.atomic():
+        _topics_lock()
+        _answers_lock()
+        before = current().get(key)
+        if before is None or not filled(before):
+            raise GuideError("There's nothing to mark checked yet.")
         entry = _copy(before, actor, checked_on=timezone.localdate())
         _record(entry, "community_guide.checked", actor, request)
     return entry
@@ -490,10 +510,11 @@ def switch(key: str, *, off: bool, actor, request=None):
     topic = catalogue.BY_KEY.get(key)
     if topic is None or topic not in topics():
         raise GuideError("Unknown topic.")
-    before = current().get(key)
-    if before is not None and before.switched_off == off:
-        raise GuideError("Nothing changed.")
     with transaction.atomic():
+        _topics_lock()
+        before = current().get(key)
+        if before is not None and before.switched_off == off:
+            raise GuideError("Nothing changed.")
         if before is None:
             entry = GuideEntry.objects.create(
                 key=key,
@@ -567,11 +588,9 @@ def save_answer(
     runner = _clean(runner, 100, "who runs it")
     link = clean_link(link)
     with transaction.atomic():
+        # One board answer at a time: a new one gets the next number.
+        _answers_lock()
         if key is None:
-            # One board answer at a time gets the next number.
-            from core.locks import lock
-
-            lock(GuideEntry, QA_PREFIX)
             if refuse_answered and is_answered(question):
                 raise AlreadyAnswered("That question is already answered in the Community guide.")
             key = _next_qa_key()
@@ -599,10 +618,11 @@ def save_answer(
 
 def remove_answer(key: str, *, actor, request=None):
     policy.require(actor, EDIT)
-    before = current().get(key)
-    if not key.startswith(QA_PREFIX) or before is None or before.removed:
-        raise GuideError("Unknown question.")
     with transaction.atomic():
+        _answers_lock()
+        before = current().get(key)
+        if not key.startswith(QA_PREFIX) or before is None or before.removed:
+            raise GuideError("Unknown question.")
         entry = _copy(before, actor, removed=True)
         _record(entry, "community_guide.removed", actor, request)
     return entry
@@ -641,10 +661,13 @@ def import_answers(raw: bytes, *, actor, request=None) -> dict:
     for part in ("answers", "switch_off"):
         if not isinstance(data.get(part) or [], list):
             raise GuideError(f'In a guide answers file, "{part}" is a list.')
-    now = current()
     done = {"filled": 0, "kept": 0, "added": 0, "off": 0, "skipped": 0}
     filled_now: set[str] = set()
     with transaction.atomic():
+        # What the guide holds now, read once nobody else can change it (catch-up #464).
+        _topics_lock()
+        _answers_lock()
+        now = current()
         for key, spec in (data.get("topics") or {}).items():
             topic = catalogue.BY_KEY.get(str(key))
             if topic is None or topic not in topics() or not isinstance(spec, dict):
@@ -973,7 +996,13 @@ def gaps(today=None, limit: int = 20, since=None) -> list[Gap]:
     (a datetime) keeps only questions asked from then (Helper insights' period)."""
     from community.models import AssistantQuestion
 
-    asked = AssistantQuestion.objects.filter(outcome="not_found")
+    # Never one past its keeping time that the daily purge hasn't removed yet (#412).
+    from community.rules import rule
+
+    keep = int(rule("assistant.keep_days") or 0)
+    asked = AssistantQuestion.objects.filter(
+        outcome="not_found", asked_at__gte=timezone.now() - datetime.timedelta(days=keep)
+    )
     if since is not None:
         asked = asked.filter(asked_at__gte=since)
     rows = asked.values_list("text", flat=True)

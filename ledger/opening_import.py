@@ -232,6 +232,7 @@ def check(data: bytes, *, as_of: datetime.date | None) -> Check:
         {lot.label for lot in lots.values() if lot.pk not in seen and lot.pk not in loaded}
     )
     if as_of is not None:
+        _warn_no_account(out, as_of)
         from ledger.books.funds import books_start
 
         start = books_start()
@@ -241,6 +242,28 @@ def check(data: bytes, *, as_of: datetime.date | None) -> Check:
                 "the balances will count in the portal's own books, not as opening balances."
             )
     return out
+
+
+def _warn_no_account(out: Check, as_of: datetime.date) -> None:
+    """A balance dated before any owner's account covers the day is posted to none, so
+    no owner sees it (catch-up #440 BUG-002)."""
+    from ledger.accounts import account_on
+
+    homes = [
+        r.label
+        for r in out.rows
+        if r.lot_id
+        and not r.problem
+        and not r.skipped
+        and (r.owed_cents or r.prepaid_cents)
+        and account_on(r.lot_id, as_of) is None
+    ]
+    if homes:
+        out.warnings.append(
+            f"No owner account covers {as_of:%B} {as_of.day}, {as_of.year} for: "
+            f"{', '.join(homes)}. The balance would show on no owner's account: check the "
+            "owners' start dates in Homes, or use a later as-of day."
+        )
 
 
 def _looks_like_money(cells) -> bool:

@@ -441,12 +441,13 @@ def test_the_board_is_told_when_a_text_would_wake_people(client, w, fake, sms_on
 
 @pytest.mark.parametrize(
     "case,reminded",
-    [("declined", 1), ("expired", 1), ("", 0), ("approved", 0), ("lapsed", 1), ("new_month", 0)],
+    [("declined", 1), ("expired", 1), ("", 0), ("approved", 0), ("lapsed", 0), ("new_month", 0)],
 )
 def test_a_yearly_payment_the_board_did_not_approve_is_reminded(
     w, fake, sms_on, dues, monkeypatch, case, reminded
 ):
-    """BUG-001, SIR-508, SIR-509: automatic payments read as on, but nobody pays those months."""
+    """BUG-001, SIR-508, SIR-509: automatic payments read as on, but nobody pays those months.
+    An approval never charged in time leaves them to the monthly charges (0.166)."""
     from ledger.accounts import current_account_id
     from payments import autopay
     from payments.models import AutopayReview, AutopayReviewDecision
@@ -477,7 +478,7 @@ def test_a_yearly_payment_the_board_did_not_approve_is_reminded(
         )
         if outcome:
             AutopayReviewDecision.objects.create(review=review, outcome=outcome, reason="t")
-        assert autopay.covered_by_annual(review.account_id, "2026-07", on) is True
+        assert autopay.covered_by_annual(review.account_id, "2026-07", on) is (case != "lapsed")
     assert texts.queue_dues_reminders(FIXED_DAY) == reminded
 
 

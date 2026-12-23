@@ -6,6 +6,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from reports import registry
 
 MONTHS = [(2026, 1), (2026, 2)]
@@ -92,3 +94,13 @@ def test_a_generated_name_never_takes_another_lines_own_name(monkeypatch):
     monkeypatch.setattr(registry, "_budget", lambda fy: object())
     names = [r[0] for r in registry.budget_spread(2026)[1]]
     assert names.count("Landscaping (Expense)") == names.count("Landscaping (Expense) 2") == 3
+
+
+def test_the_summary_comes_from_the_rows_it_heads(monkeypatch):
+    """Catch-up #464: a line added after the table was read is in neither."""
+    _patch(monkeypatch)
+    head, rows = registry.budget_spread(2026)
+    monkeypatch.setattr(registry, "_spread_rows", lambda budget: pytest.fail("read twice"))
+    summary = dict(registry._spread_summary(head, rows, {"fiscal_year": 2026}))
+    assert summary["Lines"] == "3"
+    assert summary["Budgeted expenses"] == registry.money(1000)
