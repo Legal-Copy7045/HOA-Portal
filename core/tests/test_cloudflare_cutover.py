@@ -440,3 +440,14 @@ def test_the_plan_lists_the_portal_hosts_rules_it_removes(tmp_path, capsys):
     assert cutover(fake, rollback=tmp_path / "rb.json") in (0, 1, 2)
     assert "remove: example.org ^/files -> http://files:9000" in capsys.readouterr().out
     assert fake.writes() == []
+
+
+def test_a_rule_with_only_a_path_stays_on_the_tunnel(tmp_path, capsys):
+    """0.168.0 SIR-516: it went, for every name on the tunnel, without a word in the plan."""
+    fake = FakeZone()
+    files = {"path": "^/files", "service": "http://files:9000"}
+    fake.config["ingress"].insert(0, files)
+    assert cutover(fake, "--apply", rollback=tmp_path / "rb.json") == 0
+    assert "^/files -> http://files:9000" in capsys.readouterr().out
+    rules = fake.config["ingress"]
+    assert files in rules[:-1] and not rules[-1].get("hostname")

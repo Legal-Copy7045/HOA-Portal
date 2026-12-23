@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-gysts5",
- "reviewed_commit": "09aa51fa64ebcb16dc37cee78b3c2283cfef7f6e",
- "reviewed_at": "2026-12-23 00:17 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "115b5f5d474583dac2cb1485ba7d9216cb01686b",
+ "reviewed_at": "2026-12-23 01:13 UTC",
+ "reviewer": "stand-in",
  "status": "done",
  "findings": [
   {
@@ -100,9 +100,12 @@
    "severity": "medium",
    "title": "A stale page still sends the old figures: the motion the portal just replaced is taken as the board's own words",
    "file": "governance/agenda.py",
-   "line": 1153,
+   "line": 1213,
    "outcome": "fixed",
-   "note": "The words replaced from an older page are refused, with a test"
+   "history": [
+    "fixed: The words replaced from an older page are refused, with a test"
+   ],
+   "note": "A send from the list marks the old words too, and recorded votes refuse them; with a test"
   },
   {
    "id": "SIR-502",
@@ -118,9 +121,12 @@
    "severity": "low",
    "title": "An item can still be withdrawn while its vote is open at the live meeting, and closing the vote then adopts the withdrawn item",
    "file": "governance/agenda.py",
-   "line": 951,
+   "line": 3639,
    "outcome": "fixed",
-   "note": "Withdraw is refused while the vote is open at the live meeting, with a test"
+   "history": [
+    "fixed: Withdraw is refused while the vote is open at the live meeting, with a test"
+   ],
+   "note": "An owner's topic is not closed during an open live vote either, with a test"
   },
   {
    "id": "SIR-504",
@@ -137,9 +143,12 @@
    "severity": "low",
    "title": "The cutover removes a portal host's path rules from the tunnel without showing it in the plan",
    "file": "infra/cloudflare/apply.py",
-   "line": 1133,
+   "line": 1158,
    "outcome": "fixed",
-   "note": "The plan lists each tunnel rule that goes"
+   "history": [
+    "fixed: The plan lists each tunnel rule that goes"
+   ],
+   "note": "A rule with only a path stays on the tunnel and is in the plan, with a test"
   },
   {
    "id": "EXP-001",
@@ -177,6 +186,98 @@
    "line": 1304,
    "outcome": "fixed",
    "note": "The rollback goes name by name and puts the old records back on a failure, with a test"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A recused member still reads the chair's executive session action items when the whole meeting is an executive session, or the own matter was a written consent",
+   "file": "governance/live_minutes.py",
+   "line": 1218,
+   "outcome": "fixed",
+   "note": "A whole executive session and own written consents are covered, with a test"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "The sole board member can neither read nor write the executive session notes when a private item is their own matter",
+   "file": "governance/live_minutes.py",
+   "line": 1200,
+   "outcome": "fixed",
+   "note": "The sole board member reads all of it"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "On a home bought and resold on the same day, the middle owner sees none of their own records, and the last buyer later sees the middle owner's",
+   "file": "core/scoping.py",
+   "line": 209,
+   "outcome": "catch-up",
+   "note": "One moment per day for a home sold twice; the first seller's morning stays hidden",
+   "issue": "#512"
+  },
+  {
+   "id": "SIR-007",
+   "severity": "info",
+   "title": "The portal's own current wording can be refused as 'an old page' for 30 days",
+   "file": "governance/agenda.py",
+   "line": 591,
+   "outcome": "fixed",
+   "note": "The record's current wording is accepted"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "medium",
+   "title": "A stale page still sends the old figures when the item was put on a meeting from a list (SIR-501's fix is incomplete)",
+   "file": "governance/agenda.py",
+   "line": 1213,
+   "outcome": "fixed",
+   "note": "As SIR-501"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "Words marked as replaced stay refused for 30 days although they are the right motion again",
+   "file": "governance/agenda.py",
+   "line": 1743,
+   "outcome": "fixed",
+   "note": "The mark is cleared when the words are right again"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "An executive session meeting's loose action items are still shown to a recused member (EXP-001's fix is incomplete)",
+   "file": "governance/live_minutes.py",
+   "line": 1178,
+   "outcome": "fixed",
+   "note": "As SIR-003"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "A paragraph of the executive notes that starts like an agenda item turns the withholding off again",
+   "file": "governance/live_minutes.py",
+   "line": 1213,
+   "outcome": "fixed",
+   "note": "Once in the shared notes the hiding never ends, with a test"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "The middle owner of a home resold on the same day sees nothing of their own day, and nobody else does",
+   "file": "core/scoping.py",
+   "line": 224,
+   "outcome": "catch-up",
+   "note": "As SIR-005",
+   "issue": "#512"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "The cutover still removes tunnel rules without a hostname that the plan does not list (SIR-505's fix is incomplete)",
+   "file": "infra/cloudflare/apply.py",
+   "line": 1155,
+   "outcome": "fixed",
+   "note": "As SIR-505"
   }
  ]
 }

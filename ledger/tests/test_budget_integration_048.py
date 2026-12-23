@@ -364,3 +364,23 @@ def test_a_motion_from_before_the_figures_were_kept_is_asked_about(w):
     item.refresh_from_db()
     with pytest.raises(agenda.AgendaError, match="Check it, then do this again"):
         agenda.send(item, path="consent", actor=chair)
+
+
+def test_a_page_opened_before_a_list_send_never_brings_the_old_figures_back(w):
+    """0.168.0 SIR-511: a send from the list replaced the motion without a mark."""
+    chair = w["board"][0]
+    bv.balance_to_zero(w["budget"], actor=w["manager"])
+    item = _item()
+    old = item.motion_text
+    _new_figures(w, 123_400)
+    agenda.send_many_to_meeting([item.pk], _board_meeting(w), actor=chair)
+    item.refresh_from_db()
+    new = item.motion_text
+    assert new != old
+    with pytest.raises(agenda.AgendaError, match="after this page was opened"):
+        _reword(item, old, chair)
+    # Words that are right again are not an old page's (SIR-512).
+    assert agenda._from_an_old_page(item, old, new)
+    agenda._note_replaced(item, new, old)
+    assert not agenda._from_an_old_page(item, old, "other")
+    assert not agenda._from_an_old_page(item, new, "other")

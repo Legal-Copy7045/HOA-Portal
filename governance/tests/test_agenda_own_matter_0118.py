@@ -271,6 +271,7 @@ def test_the_same_votes_sent_twice_make_one_decision(board):
 def test_an_item_is_not_withdrawn_while_its_live_vote_is_open(board):
     """0.168.0 SIR-503: closing the vote then adopted the withdrawn item."""
     from governance import live_meeting
+    from governance.models import TopicRequestState
 
     item = _policy_item(board)
     meeting = _started(_meeting(board[0]))
@@ -282,4 +283,9 @@ def test_an_item_is_not_withdrawn_while_its_live_vote_is_open(board):
         pytest.raises(agenda.AgendaError, match="open at the live meeting"),
     ):
         agenda.withdraw_item(item, actor=board[0])
+    with (  # an owner's topic closes the same way
+        mock.patch.object(live_meeting, "open_decision", return_value=open_vote),
+        pytest.raises(agenda.AgendaError, match="open at the live meeting"),
+    ):
+        agenda._lock_topic(mock.Mock(agenda_item=item, state=TopicRequestState.CONSIDERING))
     assert agenda.withdraw_item(item, actor=board[0]).state == "withdrawn"

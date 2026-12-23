@@ -276,3 +276,28 @@ def test_the_live_minutes_keep_the_shared_executive_notes_from_a_recused_member(
     for secret in (NOTE, "Second part.", "Call the attorney"):
         assert secret in text and secret not in mine
     assert live_minutes.text_for(m, b[2], text, private=True) == text
+    # A paragraph that reads like another item's heading, or a heading the chair rewrote.
+    again = text.replace("Second part.", "2. Fictional contract talks\n\nSecond part.")
+    assert "Second part." not in live_minutes.text_for(m, b[1], again, private=True)
+    gone = text.replace("General (executive session)", "Notes")
+    assert live_minutes.text_for(m, b[1], gone, private=True) == live_minutes.WITHHELD_ALL
+
+
+def test_a_whole_executive_sessions_action_items_are_kept_from_a_recused_member(w):
+    """0.168.0 SIR-513: there they stand under the plain "Action items:"."""
+    from governance.models import MeetingKind
+
+    b = w["board"]
+    m, _c = _running(w)
+    _item(m, b[0], title=TITLE, private=True, lot=w["lots"][1])  # b[1]'s own home
+    _item(m, b[0], title="Fictional contract talks", private=True)
+    type(m).objects.filter(pk=m.pk).update(kind=MeetingKind.EXECUTIVE)
+    m.refresh_from_db()
+    text = (
+        f"1. {TITLE}\n{NOTE}\n\n2. Fictional contract talks\nAgreed.\n\n"
+        "Action items:\n- Call the attorney\n\nAdjourned 8:00 PM."
+    )
+    mine = live_minutes.text_for(m, b[1], text)
+    assert "Agreed." in mine and mine.endswith("Adjourned 8:00 PM.")
+    assert NOTE not in mine and "Call the attorney" not in mine
+    assert live_minutes.text_for(m, b[2], text) == text

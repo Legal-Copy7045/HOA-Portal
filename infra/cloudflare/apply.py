@@ -1130,7 +1130,10 @@ def cutover_plan(cf, args, policy, fetch=default_fetch):
     ingress = list(conf.get("ingress") or [])
     state["ingress"] = copy.deepcopy(conf)
     named = [r for r in ingress if r.get("hostname")]
-    catch_all = [r for r in ingress if not r.get("hostname")] or [{"service": "http_status:404"}]
+    # Rules for every name: the catch-all last, and any with only a path before it.
+    catch_all = [r for r in ingress if not r.get("hostname") and not r.get("path")]
+    catch_all = catch_all[-1:] or [{"service": "http_status:404"}]
+    paths = [r for r in ingress if not r.get("hostname") and r.get("path")]
     # The first rule that matches a request is the one used: a portal host is
     # in place only when that rule is its own, for every path, to the portal.
     in_place = {}
@@ -1147,7 +1150,10 @@ def cutover_plan(cf, args, policy, fetch=default_fetch):
             own.setdefault(r["hostname"], r)  # with any settings it has
     # The portal's own hosts first, before a wildcard that would take them.
     new_named = [own.get(host, {"hostname": host, "service": service}) for host in hosts]
-    new_named += [r for r in named if r["hostname"] not in hosts]
+    # Every other rule stays, in its order.
+    new_named += [
+        r for r in ingress if r in paths or (r.get("hostname") and r["hostname"] not in hosts)
+    ]
     for host in hosts:
         if in_place[host]:
             ingress_item.lines.append(f"{host} -> {service} (already)")
@@ -1160,7 +1166,11 @@ def cutover_plan(cf, args, policy, fetch=default_fetch):
             if id(r) not in kept and (r.get("path") or r.get("service") != service):
                 where = r["hostname"] + (f" {r['path']}" if r.get("path") else "")
                 ingress_item.lines.append(f"remove: {where} -> {r.get('service')}")
-        new_conf = {**conf, "ingress": new_named + catch_all[-1:]}
+        for r in paths:
+            ingress_item.lines.append(
+                f"kept, but no longer for the names above: {r['path']} -> {r.get('service')}"
+            )
+        new_conf = {**conf, "ingress": new_named + catch_all}
 
         def apply_ingress():
             cf.call("PUT", conf_path, {"config": new_conf})

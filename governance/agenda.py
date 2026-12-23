@@ -943,9 +943,19 @@ def _locked(item) -> AgendaItem:
     return AgendaItem.objects.unscoped("lock").select_for_update(of=("self",)).get(pk=item.pk)
 
 
-def withdraw_item(item, *, actor, request=None) -> AgendaItem:
+def _refuse_open_live_vote(now) -> None:
+    """Under the item's lock: closing the vote would adopt an item that was
+    withdrawn, declined or answered meanwhile (0.168.0 review SIR-503)."""
     from governance import live_meeting
 
+    live_open = live_meeting.open_decision(now.meeting) if now.meeting_id else None
+    if live_open is not None and live_open.item_id == now.pk:
+        raise AgendaError(
+            "A vote on this item is open at the live meeting: the chair closes it first."
+        )
+
+
+def withdraw_item(item, *, actor, request=None) -> AgendaItem:
     require(actor, "agenda.send")
     _refuse_own(actor, item, "withdraw", request)  # D65, Aikido #7
     if item.state not in OPEN_STATES or item.state == AgendaState.ADOPTED:
@@ -955,12 +965,7 @@ def withdraw_item(item, *, actor, request=None) -> AgendaItem:
         if now.state not in OPEN_STATES or now.state == AgendaState.ADOPTED:
             # The last signature adopted it while this waited for the lock.
             raise AgendaError("This item is already closed.")
-        live_open = live_meeting.open_decision(now.meeting) if now.meeting_id else None
-        if live_open is not None and live_open.item_id == item.pk:
-            # Closing the vote would adopt the withdrawn item (0.168.0 review SIR-503).
-            raise AgendaError(
-                "A vote on this item is open at the live meeting: the chair closes it first."
-            )
+        _refuse_open_live_vote(now)
         _end_consent(item, actor)
         _set_state(item, AgendaState.WITHDRAWN, "Withdrawn by the board")
         req = TopicRequest.objects.unscoped("topic of item").filter(agenda_item=item).first()
@@ -1164,27 +1169,34 @@ def _replaced_key(item, text: str) -> str:
     return f"agenda-motion-replaced:{item.pk}:{words}"
 
 
-def _note_replaced(item, old: str) -> None:
-    """The portal put a motion with new figures in place of ``old``: a page
+def _note_replaced(item, old: str, new: str) -> None:
+    """The portal put ``new``, with new figures, in place of ``old``: a page
     opened before still has the old words, and posting them is no rewording
     (0.168.0 review SIR-501)."""
     from django.core.cache import cache
 
-    cache.set(_replaced_key(item, old), True, REPLACED_SECONDS)
+    if old.strip()[:5000] != new.strip()[:5000]:
+        cache.set(_replaced_key(item, old), True, REPLACED_SECONDS)
+        cache.delete(_replaced_key(item, new))
 
 
 def _from_an_old_page(item, text: str, stored: str) -> bool:
     from django.core.cache import cache
 
     text = text.strip()[:5000]
-    return text != stored.strip()[:5000] and bool(cache.get(_replaced_key(item, text)))
+    if text == stored.strip()[:5000] or not cache.get(_replaced_key(item, text)):
+        return False
+    # The figures may have gone back since: the record's own wording now is right.
+    source, obj = agenda_sources.source_for(item), agenda_sources.source_object(item)
+    current = source.motion(obj) if source is not None and obj is not None else ""
+    return text != (current or "").strip()[:5000]
 
 
 def _take_new_figures(item, old: str, current: str, mark: str) -> None:
     _items().filter(pk=item.pk, state=AgendaState.PROPOSED).update(
         motion_text=current, source_fingerprint=mark
     )
-    _note_replaced(item, old)
+    _note_replaced(item, old, current)
 
 
 def _motion_for(item, posted: str, mark: str, current: str) -> str:
@@ -1195,7 +1207,7 @@ def _motion_for(item, posted: str, mark: str, current: str) -> str:
     they are asked to check it first (``_ask_about_own_words``)."""
     text = (posted or draft_motion(item)).strip()[:5000]
     current = (current or "").strip()[:5000]
-    if text != current and _from_an_old_page(item, text, item.motion_text):
+    if _from_an_old_page(item, text, item.motion_text):
         raise AgendaError(OLD_PAGE)
     if text != item.motion_text.strip()[:5000] or text == current:
         return text
@@ -1210,7 +1222,9 @@ def _motion_for(item, posted: str, mark: str, current: str) -> str:
             f"motion and send it again. It would now read: {current}"
         )
     if not posted:
-        return current  # nobody was shown the old wording
+        # The sender was shown no wording, but another page may still have the old one.
+        _note_replaced(item, item.motion_text, current)
+        return current
     raise CheckMotion(
         "The figures behind this item changed after its motion was written. The motion now has "
         "the new ones: check it and send it again.",
@@ -1740,7 +1754,7 @@ def bring_forward(item, meeting, *, actor, request=None) -> AgendaItem:
         motion = now.motion_text
         if current and not now.motion_reworded and _figures_moved(now, mark):
             motion = current  # written for figures the record no longer has
-            _note_replaced(item, now.motion_text)
+            _note_replaced(item, now.motion_text, current)
         earlier = now.meeting
         when = _day(timezone.localdate(meeting.starts_at))
         note = f"Brought forward from the floor at the meeting of {when}"
@@ -2162,6 +2176,8 @@ def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, req
     text = (motion_text or draft_motion(item)).strip()[:5000]
     refuse_owner_vote_words(text)
     refuse_blanks(text)
+    if _from_an_old_page(item, text, item.motion_text):
+        raise AgendaError(OLD_PAGE)
     eligible, excluded = voters(item)
     choices = {}
     for person in eligible:
@@ -3539,10 +3555,11 @@ def _tell_requester_accepted(req, meeting) -> None:
 def _lock_topic(req) -> None:
     """Inside the transaction: the item's lock, always taken before the request changes,
     then the request as it is now, so two answers at once never both count."""
-    _locked(req.agenda_item)
+    now = _locked(req.agenda_item)
     req.refresh_from_db()
     if req.state not in TOPIC_OPEN_STATES:
         raise AgendaError("This request has already been answered.")
+    _refuse_open_live_vote(now)
 
 
 def accept_topic(

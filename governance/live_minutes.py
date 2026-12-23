@@ -37,7 +37,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from audit.services import record_event
-from core import locks
+from core import locks, sole_board
 from core.policy import SYSTEM, can, require
 from core.scoping import system_access
 from governance import agenda
@@ -1175,7 +1175,9 @@ _SECTION_STARTS = (
 # The chair's executive session notes and action items are about every private
 # item at once: withheld whole from a reader recused from any of them, as
 # ``agenda.private_notes_withheld`` has it (0.168.0 review EXP-001).
+# A meeting that is an executive session has them under the plain headings.
 _SHARED_EXECUTIVE = re.compile(r"^(General|Action items) \(executive session\):")
+_SHARED_WHOLE = re.compile(r"^(General|Action items):")
 
 
 def text_for(meeting, user, text: str, *, private: bool = False) -> str:
@@ -1183,8 +1185,9 @@ def text_for(meeting, user, text: str, *, private: bool = False) -> str:
     item that is their own matter (D65) keeps its heading, with
     ``RECUSED_LINE`` instead of its block (Aikido #12, owner 2026-12-16,
     the packet's rule D197). When an own item's heading can't be found (the
-    chair rewrote it), nothing is shown (fail closed)."""
-    if not text:
+    chair rewrote it), nothing is shown (fail closed). The sole board member
+    decides alone and reads it all (D177)."""
+    if not text or sole_board.applies(user):
         return text
     # The items the minutes list: the one agenda's, with those tabled to a
     # later meeting kept under the numbers it ended with (Aikido, 0.131).
@@ -1198,31 +1201,45 @@ def text_for(meeting, user, text: str, *, private: bool = False) -> str:
 
         here |= {a.item_id for a in live_chair.meeting_actions(meeting) if a.private and a.item_id}
     own = [i for i in items if i.pk in here and agenda.is_own_item(user, i)]
-    if not own:
+    pattern = _SHARED_EXECUTIVE if private else _SHARED_WHOLE if whole_executive else None
+    if not own and (pattern is None or not agenda.private_notes_withheld(meeting, user)):
         return text
     heads = {
         i.pk: re.compile(rf"^{agenda.PRIVATE_MARK}?\d+\. {re.escape(i.title)}(?: \(.*\))?$")
         for i in items
     }
     own_ids = {i.pk for i in own}
-    out, found, hiding = [], set(), False
-    for block in text.split("\n\n"):
+    out, found, hiding, in_shared = [], set(), False, set()
+    blocks = text.split("\n\n")
+    for n, block in enumerate(blocks, 1):
         head = block.split("\n", 1)[0]
         hit = next((pk for pk, rx in heads.items() if rx.match(head)), None)
+        shared = pattern.match(head) if pattern is not None else None
+        if shared:
+            # They end the assembled text, and are free text: a paragraph that reads
+            # like an item's heading never ends the hiding.
+            in_shared.add(shared[1])
+            out.append(shared[0] + "\n" + RECUSED_LINE)
+            continue
+        if in_shared:
+            if hit in own_ids:
+                found.add(hit)
+            if n == len(blocks) and _SECTION_STARTS[-1].match(head):
+                out.append(block)
+            continue
         if hit is not None:
             hiding = hit in own_ids
             if hiding:
                 found.add(hit)
                 out.append(head + "\n" + RECUSED_LINE)
                 continue
-        elif private and (shared := _SHARED_EXECUTIVE.match(head)):
-            hiding = True
-            out.append(shared[0] + "\n" + RECUSED_LINE)
-            continue
         elif hiding and any(rx.match(head) for rx in _SECTION_STARTS):
             hiding = False
         if not hiding:
             out.append(block)
+    live_row = live.live_of(meeting)
+    if private and "General" not in in_shared and live_row is not None and live_row.private_notes:
+        return WITHHELD_ALL  # the chair rewrote that heading
     if found != own_ids:
         return WITHHELD_ALL
     return "\n\n".join(out)
