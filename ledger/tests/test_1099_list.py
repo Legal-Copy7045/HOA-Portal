@@ -241,8 +241,16 @@ def test_the_january_checklist(w, client):
         titles = [i.title for i in items_for(w["board"])]
     assert f"Forms 1099 for {YEAR + 1}: due January 31" in titles
     client.force_login(w["board"])
+    # A list from before rents had their own: the step links to where they go.
+    community.set_rule(
+        key="tax.1099_misc_categories",
+        value="6200",
+        citation="Tax preparer's advice (demo)",
+        actor=w["board"],
+    )
     page = client.get(reverse("tax_worksheet")).content.decode()
     assert "checklist-1099" in page and "1099 list CSV" in page
+    assert "move it to the rents list" in page and "#rule-tax.1099_rent_categories" in page
     response = client.get(reverse("tax_download") + f"?year={YEAR}&format=1099_csv")
     assert response.status_code == 200 and response["Content-Type"].startswith("text/csv")
     for who, status in (("manager", 403), ("owner", 403), ("auditor", 200)):

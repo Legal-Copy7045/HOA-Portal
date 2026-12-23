@@ -53,7 +53,7 @@ Corrections to the books, budgets, the cash-flow forecast, former owners' statem
 
 - The walkthrough report links its pictures to the run they came from, and a new layout rule never stops a release.
 
-## 0.169.0 — 2026-12-23
+## 0.169.0 — 2026-12-22
 
 Fixes to refunds, yearly automatic payments, collections after a sale, voting emails and vendor spending, and server scripts that leave a working portal when a step fails.
 

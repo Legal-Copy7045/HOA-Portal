@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-9g664v",
- "reviewed_commit": "fef468a8c89f35bd4301183fa8bf2270859603d9",
- "reviewed_at": "2026-12-23 01:19 UTC",
+ "reviewed_commit": "2705f3b9198a18d275d5937746be35d721e4dfc0",
+ "reviewed_at": "2026-12-23 03:13 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -286,6 +286,42 @@
    "line": 77,
    "outcome": "fixed",
    "note": "Only checked again when there were earlier settings"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "After a sale's date is corrected later, the sellers' referral packet lists the buyers' reminder emails (SIR-653 fix goes too far)",
+   "file": "ledger/collection_policy.py",
+   "line": 638,
+   "outcome": "catch-up",
+   "issue": "#516"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "A former owners' statement still tells them to pay online and set up autopay, which the portal refuses them (EXP-002 and SIR-652 fix incomplete)",
+   "file": "ledger/letters.py",
+   "line": 686,
+   "outcome": "catch-up",
+   "issue": "#516"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "The other set-up scripts still lose the old settings when .env cannot be put back (SIR-504 and SIR-651 fix covers two scripts only)",
+   "file": "infra/poc/set-bounce-mailbox.sh",
+   "line": 109,
+   "outcome": "catch-up",
+   "issue": "#516"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "info",
+   "title": "A kept .env copy stays for good: nothing says to delete it once .env is right again",
+   "file": "infra/poc/lib.sh",
+   "line": 269,
+   "outcome": "catch-up",
+   "issue": "#516"
   }
  ]
 }
