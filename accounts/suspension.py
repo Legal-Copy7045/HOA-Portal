@@ -933,14 +933,26 @@ def propose_removal(subject: User, *, actor, reason: str, note: str = "", reques
     return row
 
 
-def proposer_may_approve(proposal) -> bool:
+def proposer_may_approve(proposal, proposer) -> bool:
     """The proposer may approve their own removal proposal now: the rule
-    lets the starter approve and its notice has ended (no request: the
-    fresh check is asked when they press Approve)."""
+    lets the starter approve and its notice has ended, or a fallback applies
+    (the fresh check is asked when they press Approve)."""
     from core import approval_rules
 
-    return approval_rules.starter_may_approve(REMOVE_RULE) and not approval_rules.notice_waiting(
-        REMOVE_RULE, proposal.at
+    return approval_rules.starter_could_finish(REMOVE_RULE, proposer, started_at=proposal.at)
+
+
+def suspender_may_confirm(event, suspender) -> bool:
+    """Whoever made this emergency suspension may confirm it alone, once the
+    fresh check asked on the click is done (D-CHECK-ASKED)."""
+    from core import approval_rules
+
+    return (
+        event.by_id == suspender.pk
+        and policy.can(suspender, CONFIRM, second=True)
+        and approval_rules.starter_could_finish(CONFIRM_RULE, suspender)
+        and not party_refusal(suspender, event.subject)
+        and not last_approver_refusal(event.subject)
     )
 
 

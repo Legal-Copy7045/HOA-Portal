@@ -14,7 +14,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from community.models import Lot
-from core import conflicts, policy
+from core import approval_rules, conflicts, policy
 from core.money import parse_cents
 from ledger import chargebacks
 from ledger.models_adjustments import ChargeBack, CitationKind, Outcome
@@ -152,7 +152,8 @@ def chargeback_detail(request, pk):
         return redirect("chargeback_detail", pk=cb.pk)
     state = chargebacks.status(cb)
     waiting = state == "waiting"
-    own = conflicts.own_matter(user, cb)
+    is_proposer = cb.proposed_by_id == user.pk
+    own = chargebacks.own_home(user, cb) if is_proposer else conflicts.own_matter(user, cb)
     entry = cb.decision.entry if state == Outcome.APPROVED else None
     reversed_ = False
     if entry is not None:
@@ -163,7 +164,6 @@ def chargeback_detail(request, pk):
             .filter(reverses_id=entry.pk)
             .exists()
         )
-    is_proposer = cb.proposed_by_id == user.pk
     may_decide = policy.can(user, chargebacks.ACTION) and not own
     return render(
         request,
@@ -175,9 +175,13 @@ def chargeback_detail(request, pk):
             "entry": entry,
             "reversed": reversed_,
             "files": _files(cb) if policy.can(user, FILE_PERMISSION) else [],
-            "own_matter": own and not is_proposer,
+            "own_matter": own,
             "own_note": conflicts.note_for(cb, user),
-            "can_approve": waiting and may_decide and not is_proposer,
+            "can_approve": waiting
+            and may_decide
+            and approval_rules.decide_offered(
+                chargebacks.RULE, user, cb.proposed_by_id, started_at=cb.proposed_at
+            ),
             "can_refuse": waiting and may_decide and not is_proposer,
             "can_withdraw": waiting and is_proposer,
             "can_reverse": entry is not None and not reversed_ and may_decide,

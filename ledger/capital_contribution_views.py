@@ -8,7 +8,7 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from core import conflicts, policy, setup_mode
+from core import approval_rules, conflicts, policy
 from ledger import capital_contribution as cc
 from ledger.models import CapitalContribution, CapitalContributionEntry
 
@@ -49,7 +49,9 @@ def capital_contribution_detail(request, pk):
             and policy.can(request.user, "capital_contribution.decide")
             and not own["own_matter"],
             "recorded_by_you": c.recorded_by_id == request.user.pk,
-            "alone_possible": setup_mode.on(),
+            "alone_possible": approval_rules.starter_could_finish(
+                cc.RULE, request.user, started_at=c.created_at
+            ),
         },
     )
 

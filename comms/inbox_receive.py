@@ -998,11 +998,11 @@ def approve_purge(proposal: InboxAction, actor, *, request=None) -> InboxAction:
         ).first()
     if proposal is None:
         raise inbox.InboxError("Not found.")
-    if proposal.actor_id == actor.pk:
-        raise inbox.InboxError("Another board member approves this purge.")
     pending = purge_pending_for(proposal)
     if pending is None:
         raise inbox.InboxError("This purge was already decided or has lapsed.")
+    if proposal.actor_id == actor.pk and not delayed.could_agree(pending, actor):
+        raise inbox.InboxError("Another board member approves this purge.")
     try:
         delayed.agree(pending, actor=actor, request=request)
     except delayed.DelayedError as exc:

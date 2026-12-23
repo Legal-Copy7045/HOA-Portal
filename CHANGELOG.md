@@ -23,7 +23,7 @@ Approval pages in initial setup mode no longer lose their Approve button when th
 
 ### Fixed
 
-- APPROVALS
+- In initial setup mode, every approval page shows Approve to a board member who may finish the step alone, and asks for the passkey or authenticator check when it is pressed. This covers 25 more steps, among them invoices, reimbursements, journal entries, loans between funds, charge-backs, removing a login and owner notices.
 
 ## 0.172.2 — 2026-12-23
 

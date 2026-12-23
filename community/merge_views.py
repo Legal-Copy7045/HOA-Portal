@@ -13,7 +13,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from community import merges
 from community.models import MergeAction, Person, PersonMerge, PersonMergeProposal
-from core import policy
+from core import approval_rules, policy
 
 PICKER_LIMIT = 20
 
@@ -119,6 +119,12 @@ def person_merge_proposal(request, pk):
             "proposal": proposal,
             "plan": plan,
             "mine": proposal.proposed_by_id == request.user.pk,
+            "may_approve": approval_rules.decide_offered(
+                merges.RULE,
+                request.user,
+                proposal.proposed_by_id,
+                started_at=proposal.proposed_at,
+            ),
             "refusal": merges.party_refusal(
                 request.user,
                 proposal.duplicate,

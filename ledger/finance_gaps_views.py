@@ -15,7 +15,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from community.rules import rule, rule_with_citation
-from core import conflicts, policy
+from core import approval_rules, conflicts, policy
 from core.money import MoneyField, format_cents
 from core.scoping import system_access
 from core.workflow import WorkflowError
@@ -355,7 +355,9 @@ def payment_plan_detail(request, pk):
             **own,
             "can_decide": info["status"] == "proposed"
             and policy.can(user, "payment_plan.approve")
-            and plan.prepared_by_id != user.pk
+            and approval_rules.decide_offered(
+                payment_plans.RULE, user, plan.prepared_by_id, started_at=plan.created_at
+            )
             and not own["own_matter"],
             "preparer": plan.prepared_by_id == user.pk,
             "can_cancel": info["status"] in ("proposed", "active")

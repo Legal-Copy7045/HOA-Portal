@@ -1381,6 +1381,9 @@ def _sole_alone(actor, request) -> bool:
     return bool(sole_board.may_act_alone(actor, request))
 
 
+# The rule whose waiting days are over for this request's actor, who only lacks
+# the fresh check.
+_WAITED_ATTR = "_approval_rule_waited"
 BASIS_RULE, BASIS_SETUP, BASIS_SOLE, BASIS_ESCALATED = "rule", "setup_mode", "sole_board", "after"
 
 
@@ -1401,15 +1404,14 @@ def fallback(key: str, actor, request, *, started_at=None) -> str:
         return BASIS_SETUP
     if FALLBACK_SOLE in e.settings and value(key, FALLBACK_SOLE) and _sole_alone(actor, request):
         return BASIS_SOLE
-    if (
-        _board(actor)
+    if _board(actor) and request is not None and _escalated(key, started_at):
         # Like setup mode and the sole board member: a fresh second factor in
         # this request (0.87.0 security review B5).
-        and request is not None
-        and _fresh_any(request)
-        and _escalated(key, started_at)
-    ):
-        return BASIS_ESCALATED
+        if _fresh_any(request):
+            return BASIS_ESCALATED
+        # Only the check is missing: ``refusal`` asks for it, also for the
+        # callers that don't pass it when the step started (D-CHECK-ASKED).
+        setattr(request, _WAITED_ATTR, key)
     return ""
 
 
@@ -1480,6 +1482,17 @@ def starter_could_finish(key: str, actor, *, started_at=None, amount_cents=None)
     if starter_may_approve(key, amount_cents) and not notice_waiting(key, started_at, amount_cents):
         return True
     return could_fall_back(key, actor, started_at=started_at)
+
+
+def decide_offered(key: str, user, starter_id, *, started_at=None, amount_cents=None) -> bool:
+    """For a page: whether to show ``user`` the button that decides a step
+    ``starter_id`` started: always for anybody else (the page has checked the
+    permission and own matters), and for the starter when they could finish it
+    alone. A missing check never hides the button: pressing it asks for the
+    check and then finishes the step (D-CHECK-ASKED)."""
+    return starter_id != getattr(user, "pk", None) or starter_could_finish(
+        key, user, started_at=started_at, amount_cents=amount_cents
+    )
 
 
 def could_fall_back(key: str, actor, *, started_at=None) -> bool:
@@ -1691,7 +1704,10 @@ def refusal(
     if starter and starter_may_approve(key, amount_cents):
         if notice_waiting(key, started_at, amount_cents):
             ends = notice_ends(key, started_at)
-            if ends is not None:
+            # Setup mode and the sole board member don't wait for the notice:
+            # they are asked for the check below (D-CHECK-ASKED).
+            now = could_fall_back(key, getattr(request, "user", None), started_at=started_at)
+            if ends is not None and not now:
                 return (
                     f"{words.rstrip('.')} now, or you can complete it yourself from "
                     f"{delayed.when(ends)} unless another board member declines it first."
@@ -1704,7 +1720,7 @@ def refusal(
                 seconds=fresh_seconds(key, request),
             )
     e = REGISTRY[key]
-    if (
+    if getattr(request, _WAITED_ATTR, None) == key or (
         actor is not None
         and request is not None
         and _board(actor)

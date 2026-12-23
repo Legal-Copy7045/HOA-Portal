@@ -201,7 +201,7 @@ def _opening_page(request, *, result=None, error: str = "", status: int = 200):
             "can_agree": bool(
                 waiting is not None
                 and policy.roles_for(request.user).has(policy.BOARD)
-                and waiting.proposed_by_id != request.user.pk
+                and delayed.could_agree(waiting, request.user)
             ),
             "waiting_lines": (
                 opening_import.waiting_lines(waiting, request.user) if waiting is not None else []

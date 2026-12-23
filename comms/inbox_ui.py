@@ -664,7 +664,7 @@ def pending_addresses(user) -> list[dict]:
                 "email_id": proposal.email_id,
                 "mine": action.proposed_by_id == user.pk,
                 "may_decide": policy.can(user, "inbox.save_address_approve")
-                and action.proposed_by_id != user.pk,
+                and delayed.could_agree(action, user),
                 "by": delayed.name(action.proposed_by),
                 "at": action.proposed_at,
             }
@@ -1416,7 +1416,8 @@ def _purge_pending(user) -> list[dict]:
                 "months": r.months,
                 "by": delayed.name(r.actor),
                 "lapses": delayed.expires_at(pending),
-                "may_decide": policy.can(user, "inbox.purge_approve") and r.actor_id != user.pk,
+                "may_decide": policy.can(user, "inbox.purge_approve")
+                and delayed.could_agree(pending, user),
             }
         )
     return out
