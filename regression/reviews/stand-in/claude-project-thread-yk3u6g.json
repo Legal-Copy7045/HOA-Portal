@@ -1,0 +1,163 @@
+{
+ "branch": "claude/project-thread-yk3u6g",
+ "reviewed_commit": "be89e60e42eaf4b62f6c8e98b61d9b11d1e06196",
+ "reviewed_at": "2026-12-23 14:47 UTC",
+ "reviewer": "release-security-review",
+ "status": "done",
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "Canceling a Social committee event does not tell the runners of its volunteer shifts",
+   "file": "comms/social.py",
+   "line": 305,
+   "outcome": "fixed",
+   "note": "fixed in the review fixes commit"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "A volunteer who can no longer take part keeps a shift place, so nobody can fill it while the runners are told to wait for sign-ups",
+   "file": "operations/volunteer_shifts.py",
+   "line": 408,
+   "outcome": "fixed",
+   "note": "fixed in the review fixes commit"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "A PDF of 500 pages (or just under) can be sent and signed but its signing never completes",
+   "file": "documents/esign.py",
+   "line": 1512,
+   "outcome": "catch-up",
+   "note": "older than this release: only a PDF of about 500 pages",
+   "issue": "#548"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "info",
+   "title": "Canceling an event still emails volunteer runners while Volunteering is switched off",
+   "file": "comms/services.py",
+   "line": 568,
+   "outcome": "fixed",
+   "note": "fixed in the review fixes commit"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "A committee-only event's title is shown to another committee's runners",
+   "file": "operations/volunteering_views.py",
+   "line": 176,
+   "outcome": "fixed",
+   "note": "fixed in the review fixes commit"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "The record form names other helpers to someone who has not accepted the newest terms",
+   "file": "operations/volunteer_kinds_views.py",
+   "line": 456,
+   "outcome": "fixed",
+   "note": "fixed in the review fixes commit"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "low",
+   "title": "Canceling a Social committee event does not tell the runners of its shifts",
+   "file": "comms/social.py",
+   "line": 305,
+   "outcome": "fixed",
+   "note": "fixed in the review fixes commit"
+  },
+  {
+   "id": "SEC-004",
+   "severity": "info",
+   "title": "Canceling an event emails shift runners even when volunteering is switched off",
+   "file": "operations/volunteer_shifts.py",
+   "line": 624,
+   "outcome": "fixed",
+   "note": "fixed in the review fixes commit"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "A signer is not told which page or line their signature picture will be printed on",
+   "file": "templates/documents/esign/sign.html",
+   "line": 21,
+   "outcome": "fixed",
+   "note": "fixed in the review fixes commit"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "Joining a helpers' list opens every past request of that activity, including places and details that can name a home",
+   "file": "operations/volunteer_calls.py",
+   "line": 83,
+   "outcome": "fixed",
+   "note": "fixed in the review fixes commit"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "info",
+   "title": "Canceling a calendar event still emails volunteer runners when the volunteering feature is off",
+   "file": "operations/volunteer_shifts.py",
+   "line": 624,
+   "outcome": "fixed",
+   "note": "fixed in the review fixes commit"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Canceling an event through its Social committee never tells the runners of its volunteer shifts",
+   "file": "comms/social.py",
+   "line": 305,
+   "outcome": "fixed",
+   "note": "fixed in the review fixes commit"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "Someone who came to a full shift without signing up can never be added or recorded",
+   "file": "operations/volunteer_shifts.py",
+   "line": 482,
+   "outcome": "fixed",
+   "note": "fixed in the review fixes commit"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A place held by someone who can no longer volunteer, or who said they can't come, keeps the shift Full while the emails call it short",
+   "file": "operations/volunteer_shifts.py",
+   "line": 408,
+   "outcome": "fixed",
+   "note": "fixed in the review fixes commit"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The backup list is asked to sign up for a shift some of them will be refused",
+   "file": "operations/volunteer_shifts.py",
+   "line": 593,
+   "outcome": "fixed",
+   "note": "fixed in the review fixes commit"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Someone who helped with a request without pressing I can help can't be put on its record",
+   "file": "operations/volunteer_work.py",
+   "line": 153,
+   "outcome": "fixed",
+   "note": "fixed in the review fixes commit"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Canceling an event emails volunteer runners links to pages that are switched off",
+   "file": "operations/volunteer_shifts.py",
+   "line": 624,
+   "outcome": "fixed",
+   "note": "fixed in the review fixes commit"
+  }
+ ]
+}
