@@ -315,9 +315,9 @@ def test_the_button_shows_only_while_the_ai_can_be_used(live_w):
     item = agenda.add_item(title="Snow removal", kind="other", actor=b[0])
     url = reverse("agenda_item", args=[item.pk])
     with mock.patch("core.ai_usage.usable", return_value=True):
-        assert 'data-testid="word-motion-motion"' in _client(b[0]).get(url).content.decode()
+        assert 'data-testid="draft-motion-motion"' in _client(b[0]).get(url).content.decode()
     with mock.patch("core.ai_usage.usable", return_value=False):
-        assert 'data-testid="word-motion-motion"' not in _client(b[0]).get(url).content.decode()
+        assert 'data-testid="draft-motion-motion"' not in _client(b[0]).get(url).content.decode()
     assert AgendaItem.objects.unscoped("test").filter(pk=item.pk).exists()
 
 

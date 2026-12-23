@@ -413,6 +413,7 @@ SUBPAGES = {
         "backup_restore",
         "backup_schedule",
         "backup_now",
+        "emergency_sheet",
         "testers",
         "server_update_log",
     ],
@@ -420,7 +421,13 @@ SUBPAGES = {
     # (WT-007; since D-SYSADMIN on Task history, which Server tasks opens for
     # the board). 0.78.0: the log is on the Association overview.
     # D-SYSADMIN: the board reads the history and its areas from here.
-    "sysadmin_activity": ["server_tasks", "sysadmin_area", "incidents", "incident_detail"],
+    "sysadmin_activity": [
+        "server_tasks",
+        "sysadmin_area",
+        "emergency_sheet",
+        "incidents",
+        "incident_detail",
+    ],
     # Keys and connections' own pages (a sysadmin's menu entry since 0.56.0).
     "keys_connections": ["keys_service", "keys_change", "keys_bank_connections"],
     # Board Mode's voting tools (D116): the lists and detail pages of each kind.

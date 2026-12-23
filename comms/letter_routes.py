@@ -110,6 +110,10 @@ GENERATORS: dict[str, tuple[str, str]] = {
         "payment slips with no addressee, printed by the owner or the board",
     ),
     "comms/event_pdf.py:_cover": (NOT_MAILED, "a report"),
+    "core/emergency_sheet.py:render": (
+        NOT_MAILED,
+        "the emergency access sheet: a sysadmin prints it and seals it in an envelope",
+    ),
     "core/report_pdf.py:_cover": (NOT_MAILED, "a report"),
     "core/report_pdf.py:render": (NOT_MAILED, "a report"),
     "documents/esign.py:_certificate": (NOT_MAILED, "a signing certificate"),

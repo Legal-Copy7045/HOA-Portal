@@ -66,3 +66,4 @@
   {% if proxies_held %}<section class="card"><h2>Proxies you hold</h2><p class="small">{% for p in proxies_held %}{{ p.lot.label }}{% if not forloop.last %}; {% endif %}{% endfor %}</p></section>{% endif %}
   {% related_emails "meeting" m %}
 {% endblock %}
+{% block extra_body %}{% if can_prepare %}<script src="{% static 'js/draft-motion.js' %}"></script>{% endif %}{% endblock %}

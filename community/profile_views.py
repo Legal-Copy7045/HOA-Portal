@@ -27,7 +27,7 @@ def _described(field_name: str) -> dict:
 
 class ProfileForm(djforms.Form):
     """Directory and routine-update choices (the contact details have their
-    own forms in the "How we reach you" card, D44)."""
+    own forms in the "Contact details" card, D44)."""
 
     # 0.108 (owner 2026-12-14): the choice reads as hiding, since property
     # ownership is public; ticked means not listed (``in_directory`` False).

@@ -48,6 +48,7 @@ HOUSE_STYLE = {
     "comms/papermail.py": "Paper mail letters (placed: letterhead, window, footer)",
     # Documents: letterhead and footer.
     "arc/form_pdf.py": "alteration request form",
+    "core/emergency_sheet.py": "the emergency access sheet (D-EMERGENCY-SHEET)",
     "core/report_pdf.py": "report PDFs (cover letterhead, own page header and footer, D122)",
     "documents/esign.py": "certificate of completion (signing footer of its own)",
     "governance/agenda.py": "agenda and minutes",

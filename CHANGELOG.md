@@ -11,6 +11,36 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.165.0 — 2026-12-22
+
+The portal can draft an agenda item's motion or full resolution with the AI, and it prints an emergency access sheet that says how to get back in when nobody can sign in. My profile no longer leaves an empty space beside open contact details.
+
+- Action needed: After installing, a sysadmin opens System administration, Backups and recovery, Emergency sheet, and prints it. Fill in by hand where each login is kept, seal it in an envelope that a second board member can reach, and confirm on the page that it is there.
+
+### Added
+
+- Draft a motion and Draft a full resolution, under the motion box of an agenda item, for the board and the manager. The draft comes from the item's title, description and the words in the box, in plain English, and can be edited or undone. Nothing is saved or sent until a person does it.
+- The portal checks each draft for numbers, dates and named laws or governing documents the item did not give, and leaves a blank to fill in there. A person still reads the draft before it is used.
+- Emergency sheet: one printed sheet, both sides, with the steps and commands for getting back into the portal and lines to write where each login is kept. It never holds a password.
+- The portal says when the printed sheet no longer matches: on System administration, in My items and by email, naming what changed, until a new sheet is confirmed in the envelope. Every six months it asks for a check of the handwritten part.
+
+### Changed
+
+- The motion box on an agenda item uses the full width of the form, and the topic tags sit in columns.
+- Word it as a motion is offered on the live meeting page only; agenda items have the two draft buttons instead.
+- My profile shows contact details in a card of their own across the page.
+
+### Fixed
+
+- The Privacy policy link under the sign-in card is white, so it can be read on the background picture.
+- An owner's topic that is out for written consent can no longer be put on a meeting as well, and when it is declined, withdrawn or answered, the written consent ends with it. A topic whose written consent failed or lapsed can be voted on at the meeting it is put on.
+
+### Security
+
+- A motion with a blank still to fill in can't be sent for written consent, put on a meeting or voted on.
+- Names, addresses, emails and phone numbers on the register are taken out before an item goes to the AI. For a private item only the words in the motion box are sent.
+- When the whole board is locked out, a one-time sign-in link can be made from the server's console without two board members. It is logged, and the whole board is emailed.
+
 ## 0.164.0 — 2026-12-22
 
 Letters and notices are not mailed twice after an unclear answer from the mail service, not shown as sent when they were not, and not addressed to the wrong owner. Printed letters say the day online payment starts.

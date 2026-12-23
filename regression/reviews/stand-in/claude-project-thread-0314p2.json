@@ -1,0 +1,307 @@
+{
+ "branch": "claude/project-thread-0314p2",
+ "reviewed_commit": "d7965a5903e1887887cd38b00fe31d67d3c08fdc",
+ "reviewed_at": "2026-12-22 22:49 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "A private item's earlier title still goes to the AI after the item was renamed and saved",
+   "file": "governance/motion_draft.py",
+   "line": 341,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "An invented amount in words or an invented month can pass the drafting check without a blank",
+   "file": "governance/motion_draft.py",
+   "line": 198,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "An owner's topic with a blank in its motion can still be put on a meeting",
+   "file": "governance/agenda.py",
+   "line": 3291,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A tabled item with a blank moves to the next meeting's agenda with the blank",
+   "file": "governance/live_chair.py",
+   "line": 650,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "update_item checks for blanks against the meeting as it was before the lock",
+   "file": "governance/agenda.py",
+   "line": 571,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A motion refused for a blank loses everything typed when the draft buttons are not shown",
+   "file": "governance/agenda_views.py",
+   "line": 621,
+   "outcome": "catch-up",
+   "issue": "#495"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "An invented 'by May' or 'by March' passes the check when the item uses the ordinary word",
+   "file": "governance/motion_draft.py",
+   "line": 255,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Fractions, 'dozen' and 'year end' are not checked as numbers or dates",
+   "file": "governance/motion_draft.py",
+   "line": 62,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A statement that starts with a verb-like noun is garbled as 'The Board resolves to repair costs are paid ...'",
+   "file": "governance/motion_draft.py",
+   "line": 298,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "With five or more sysadmins the emergency sheet runs onto a third page",
+   "file": "core/emergency_sheet.py",
+   "line": 400,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "A resolution action with a second verb after a comma or 'and also' is half reworded into broken English",
+   "file": "governance/motion_draft.py",
+   "line": 295,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "The draft check lets some numbers, deadlines and authorities the item never gave through",
+   "file": "governance/motion_draft.py",
+   "line": 79,
+   "outcome": "fixed",
+   "history": [
+    "fixed: Fixed before the second round"
+   ]
+  },
+  {
+   "id": "SEC-002",
+   "severity": "info",
+   "title": "A blank without its closing bracket is not seen as a blank",
+   "file": "governance/agenda.py",
+   "line": 1917,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "The sheet has whoever holds it act under a sysadmin's name, and the board's email doesn't say so",
+   "file": "core/emergency_sheet.py",
+   "line": 270,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "medium",
+   "title": "An owner's topic out for written consent can still be put on a meeting",
+   "file": "governance/agenda.py",
+   "line": 3301,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "The review-fixes commit takes the emergency sheet and Contact details text out of the docs",
+   "file": "docs/claude/operations.md",
+   "line": 13,
+   "outcome": "catch-up",
+   "issue": "#495"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "21 days written as 'twenty-one days' becomes 'twenty-[fill in: number] days'",
+   "file": "governance/motion_draft.py",
+   "line": 90,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "low",
+   "title": "'On behalf of' in the item lets an invented 'half' through",
+   "file": "governance/motion_draft.py",
+   "line": 314,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "low",
+   "title": "An invented 'for a year' or 'within a month' passes the draft check",
+   "file": "governance/motion_draft.py",
+   "line": 82,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "low",
+   "title": "A number or day the board gave is blanked when the AI writes it another way",
+   "file": "governance/motion_draft.py",
+   "line": 101,
+   "outcome": "catch-up",
+   "issue": "#495"
+  },
+  {
+   "id": "SIR-526",
+   "severity": "low",
+   "title": "A change to a sysadmin the sheet no longer names still makes the sheet out of date",
+   "file": "core/emergency_sheet.py",
+   "line": 346,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-527",
+   "severity": "low",
+   "title": "The chair is told a tabled item goes to the next meeting when its blank keeps it back",
+   "file": "governance/live_chair.py",
+   "line": 652,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-040",
+   "severity": "low",
+   "title": "An invented 'one year' passes when the word before it ends in 'ty' (warranty, property, penalty)",
+   "file": "governance/motion_draft.py",
+   "line": 99,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-042",
+   "severity": "low",
+   "title": "A term the board gave as 'a year' is blanked when the AI writes 'one year'",
+   "file": "governance/motion_draft.py",
+   "line": 310,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-043",
+   "severity": "low",
+   "title": "An owner's topic out for written consent can still be put on a meeting: a decline or withdrawal at the same moment still crosses the accept",
+   "file": "governance/agenda.py",
+   "line": 3328,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-540",
+   "severity": "medium",
+   "title": "An owner's topic whose written consent lapsed or failed can be put on a meeting but not voted on there",
+   "file": "governance/agenda.py",
+   "line": 3308,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-541",
+   "severity": "low",
+   "title": "Answering a topic two ways at once still ends in a deadlock or a declined topic on a meeting (SIR-520 fix incomplete)",
+   "file": "governance/agenda.py",
+   "line": 3295,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-542",
+   "severity": "low",
+   "title": "'For one year' is blanked when the board wrote 'for a year'",
+   "file": "governance/motion_draft.py",
+   "line": 308,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-543",
+   "severity": "low",
+   "title": "An invented 'one year' passes after a word ending in 'ty', such as warranty or property",
+   "file": "governance/motion_draft.py",
+   "line": 99,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-544",
+   "severity": "low",
+   "title": "'For a month-to-month lease' becomes 'for [fill in: date]-to-month lease'",
+   "file": "governance/motion_draft.py",
+   "line": 91,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-060",
+   "severity": "medium",
+   "title": "Declining a topic that is out for written consent leaves the consent open, so the board can adopt what it told the owner it declined (SIR-043/SIR-541 fix incomplete)",
+   "file": "governance/agenda.py",
+   "line": 3350,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-061",
+   "severity": "low",
+   "title": "The new agenda note gives the wrong day for an evening meeting",
+   "file": "governance/agenda.py",
+   "line": 3323,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-062",
+   "severity": "low",
+   "title": "Agreeing a reply at the same moment as a decline or accept still counts both answers (SIR-541 fix incomplete)",
+   "file": "governance/agenda.py",
+   "line": 846,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-063",
+   "severity": "low",
+   "title": "'Double' as a plain description is now blanked: 'Install double doors' becomes 'Install [fill in: number] doors'",
+   "file": "governance/motion_draft.py",
+   "line": 82,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-064",
+   "severity": "low",
+   "title": "An invented 'one year' or 'one month' now passes when the item says 'a year-end ...' or 'a month-to-month ...', and an invented 'a year-long contract' passes too",
+   "file": "governance/motion_draft.py",
+   "line": 312,
+   "outcome": "fixed"
+  }
+ ]
+}

@@ -308,6 +308,66 @@ def _recovery_kit_download(request, pk):
     return response
 
 
+# --- The printed emergency access sheet (D-EMERGENCY-SHEET) -----------------------------
+
+
+@login_required
+def emergency_sheet(request):
+    """Is the paper in the envelope still right? A sysadmin prints a new one;
+    a sysadmin or a board member confirms it is there, or still right."""
+    from core import emergency_sheet as sheets
+
+    policy.require(request.user, "system.view_tasks")
+    if request.method == "POST":
+        number = request.POST.get("sheet", "")
+        try:
+            sheets.confirm(
+                request.user,
+                int(number) if number.isascii() and number.isdigit() and len(number) <= 18 else 0,
+                request.POST.get("kind", ""),
+                request=request,
+            )
+        except sheets.SheetError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, "Recorded. Thank you.")
+        return redirect("emergency_sheet")
+    return render(
+        request,
+        "core/emergency_sheet.html",
+        {
+            "st": sheets.status(),
+            "can_print": policy.can(request.user, "system.run_task"),
+            "can_confirm": policy.can(request.user, "system.confirm_emergency_sheet"),
+            "kit": kits.status(),
+            "check_months": sheets.CHECK_DAYS // 30,
+            "events": sheets.EmergencySheetEvent.objects.exclude(
+                kind=sheets.Kind.REMINDED
+            ).select_related("sheet", "by")[:10],
+        },
+    )
+
+
+@login_required
+def emergency_sheet_print(request):
+    """POST only: a new numbered sheet as a PDF. Nothing on it is a secret,
+    and the file is not kept."""
+    from core import emergency_sheet as sheets
+
+    policy.require(request.user, "system.run_task")
+    if request.method != "POST":
+        return redirect("emergency_sheet")
+    try:
+        sheet, data = sheets.print_sheet(request.user, request=request)
+    except sheets.SheetError as exc:
+        messages.error(request, str(exc))
+        return redirect("emergency_sheet")
+    response = HttpResponse(data, content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="emergency-sheet-{sheet.number}.pdf"'
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
 class KitRestoreForm(forms.Form):
     kit = forms.FileField(label="Recovery kit file")
     passphrase = forms.CharField(
