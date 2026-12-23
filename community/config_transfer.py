@@ -1162,8 +1162,9 @@ def _apply(payload: dict, *, actor, request) -> ImportResult:
         values = dict(entry["values"])
         if service.method and not entry["use_for_sending"]:
             # The email services share one sender: that of a service saved for later never
-            # replaces the one in use here (#551).
-            values.pop(SENDER, None)
+            # replaces the one this portal already sends with (#551).
+            if credentials.method_configured(credentials.sending_method()):
+                values.pop(SENDER, None)
             if not values:
                 result.keys_skipped.append(service.label)
                 continue

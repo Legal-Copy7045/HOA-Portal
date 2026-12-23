@@ -1276,11 +1276,13 @@ def test_the_sender_travels_when_its_keys_are_only_on_the_server(officer, settin
     }
 
 
-def test_a_service_saved_for_later_never_changes_the_sender(officer):
+def test_a_service_saved_for_later_never_changes_the_sender(officer, monkeypatch):
     found = _exported(officer)
     payload = found["expected"]
     (entry,) = [e for e in payload["keys"] if e["service"] == "smtp2go"]
-    entry["use_for_sending"] = False
+    assert entry["values"]["DEFAULT_FROM_EMAIL"] == SENDER and not entry["use_for_sending"]
+    # This portal already sends email, with its own sender.
+    monkeypatch.setattr(credentials, "method_configured", lambda method: True)
     ct._apply(payload, actor=officer, request=_req(officer))
     credentials.forget()
     values = credentials.snapshot().values
