@@ -24,6 +24,7 @@ from documents import public_verify as pv
 from documents.models import Document
 from governance import agenda, vote_record
 from governance.models import BoardDecisionRecord, BoardDecisionResult, BoardVote
+from governance.tests.test_board_agenda import _budget, _item_for, _meeting, _started, _votes
 
 pytestmark = pytest.mark.django_db
 
@@ -504,3 +505,22 @@ def governance_meeting(by):
     )
     meeting.refresh_from_db()
     return meeting
+
+
+@pytest.mark.parametrize(
+    ("silent", "outcome"), [("novote", "adopted"), ("object", "failed"), ("abstain", "failed")]
+)
+def test_present_without_voting_counts_for_the_quorum_only(board, silent, outcome):
+    """#510: the rule printed is a majority of those present and voting."""
+    _budget(board[0])
+    meeting = _meeting(board[0])
+    item = _item_for("budget")
+    agenda.send(item, path="meeting", actor=board[0])
+    _started(meeting)
+    item.refresh_from_db()
+    votes = _votes(item)
+    others = dict.fromkeys(list(votes)[1:], silent)
+    agenda.record_meeting_votes(item, votes=votes | others, actor=board[1])
+    result = BoardDecisionResult.objects.get(decision__item=item)
+    assert result.outcome == outcome
+    assert "present and voting" in result.decision.rule_citation

@@ -2230,9 +2230,10 @@ def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, req
                 "excluded": t["excluded"],
             },
         )
-        outcome = (
-            DecisionOutcome.ADOPTED if t["approvals"] * 2 > present else DecisionOutcome.FAILED
-        )
+        # Of the votes cast, as ``live_meeting.close_vote``: present without voting counts
+        # for the quorum only (MEETING_RULE).
+        cast = t["approvals"] + t["objections"] + t["abstentions"]
+        outcome = DecisionOutcome.ADOPTED if t["approvals"] * 2 > cast else DecisionOutcome.FAILED
         _close(decision, outcome, "meeting", actor, request)
     item.refresh_from_db()
     return item

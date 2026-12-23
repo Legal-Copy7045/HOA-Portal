@@ -464,6 +464,17 @@ dc exec web python manage.py breakglass_end_ownership --ownership 123 --actor yo
 dc exec web python manage.py breakglass_end_role --assignment 45 --actor you@example.org --reason "auditor engagement finished"
 ```
 
+Lost every way to sign in, and no two other board members can approve a reset
+(the same command is on the printed emergency sheet, D-EMERGENCY-SHEET):
+
+```bash
+dc exec web python manage.py breakglass_signin_link --email you@example.org --actor you@example.org --reason "Lost every way to sign in"
+```
+
+It refuses while two other board members have a passkey or app on file. When they can't
+sign in or be reached either, add `--board-locked-out` at the end: the audit record and
+the email to the whole board say that it was used.
+
 Suspected compromised login (deactivates and signs out everywhere):
 
 ```bash
