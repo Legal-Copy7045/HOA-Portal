@@ -197,6 +197,16 @@ def test_a_statement_with_the_tracking_barcode_keeps_the_letter_that_carries_it(
     assert "is enclosed" in pdf_text(papermail.letters_pdf(mailing, duplex=False)[0])
 
 
+def test_the_first_letter_alone_looks_as_the_printed_ones_will(w):
+    # 0.172.2 review SIR-505: shown before any barcode is made.
+    mailing = _sent_statement(w)
+    first = papermail.letters_pdf(mailing, duplex=False, first_only=True)[0]
+    assert "is enclosed" not in pdf_text(first)
+    papermail.save_settings(actor=w["board"], mailer_id="123456", imb_enabled=True)
+    first = papermail.letters_pdf(mailing, duplex=False, first_only=True)[0]
+    assert "is enclosed" in pdf_text(first)
+
+
 def test_a_certified_statement_says_so(w):
     mailing = _sent_statement(w, mail_class="certified")
     text = pdf_text(print_mail.service_letter(mailing, papermail.letters(mailing)[0]).pdf)

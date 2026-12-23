@@ -410,6 +410,19 @@ def test_only_account_questions_are_kept_off_the_boards_list():
         ("You must not start until you apply.", False),
         ("You can build a shed once the board approves it.", False),
         ("You can call the office about sheds.", False),
+        # The review of 0.172.2: other ways of saying yes, and refusals that sound like them.
+        ("There is no need to ask the board before you build a shed.", True),
+        ("Small sheds are fine without the board's approval.", True),
+        ("Yes, sheds under 100 square feet are OK.", True),
+        ("The board waives approval for small sheds.", True),
+        ("Approval can be skipped for a small shed.", True),
+        ("You're welcome to build a small shed.", True),
+        ("The board doesn\u2019t object to small sheds.", True),
+        ("The board approves small sheds automatically.", True),
+        ("The board lets owners build small sheds.", True),
+        ("The board doesn't allow sheds in front.", False),
+        ("Sheds are fine once the board approves the plan.", False),
+        ("Sheds are not OK in the front yard.", False),
     ],
 )
 def test_words_that_waive_a_rule_are_known(text, loosens):
@@ -468,6 +481,12 @@ def _passage(text, source="document"):
         # Citing the rule does not make the note's words the rule's.
         ("No shed shall be built without prior approval.", ["P1"], "not_found"),
         ("No shed shall be permitted without prior written approval.", ["P1"], "not_found"),
+        # Nor does leave for something else in the same passage (0.172.2 review SIR-501).
+        (
+            "No shed shall be built without prior approval. Owners may have two household pets.",
+            ["P1"],
+            "not_found",
+        ),
         # The documents say it themselves.
         ("No approval is needed for a small shed under a deck.", ["P1"], "answered"),
     ],

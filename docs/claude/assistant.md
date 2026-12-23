@@ -650,7 +650,7 @@ direct Gemini, rather than absolute answers."
   note can come back whole, so the forms say to put nothing confidential in it). A summary that
   waives or permits something ("no approval is needed", "sheds are allowed", "you can" to someone asking leave; `_permits`,
   clause by clause) is shown
-  only when a cited document or setting says so itself (`_loosens`, #551): a note is
+  only when a cited document or setting says so itself, about the same thing (`_loosens`, #551): a note is
   never a yes. Guidance
   saves no section, runner or website. Only `ACCOUNT_ONLY` quick questions leave the gap lists.
 

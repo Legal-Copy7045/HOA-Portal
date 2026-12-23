@@ -1162,8 +1162,10 @@ def letters_pdf(
         total = 0
         for letter in letters:
             bar = bars.get(letter["index"])
-            # Only a letter has a place for the tracking barcode.
-            alone = _alone_part(mailing, letter) if statement_alone(mailing) and not bar else None
+            # Only a letter has a place for the tracking barcode; the first letter shown by
+            # itself has no barcode yet, and looks as the printed ones will (SIR-505).
+            by_itself = goes_alone(mailing) if first_only else statement_alone(mailing) and not bar
+            alone = _alone_part(mailing, letter) if by_itself else None
             if alone is not None:
                 parts.append(alone)
                 count, extra = pdf.part_pages(alone), None

@@ -2175,7 +2175,12 @@ _WAIVED = re.compile(
     r"\bno (?:\w+ ){0,2}" + _ASKED_FOR + r"\b(?! (?:is|are|will be|shall be) (?:given|granted))"
     r"|(?:\b(?:not|never|no longer)|n['\u2019]t) "
     r"(?:(?!(?:without|until|unless|before)\b)\w+ ){0,3}?" + _NEED + r"\b"
-    r"|\b" + _ASKED_FOR + r" (?:is|are) (?:unnecessary|optional|waived)\b",
+    r"|\b" + _ASKED_FOR + r" (?:is|are) (?:unnecessary|optional|waived)\b"
+    r"|\bno need (?:to|for)\b"
+    r"|\b" + _ASKED_FOR + r" can be (?:skipped|waived)\b"
+    r"|\b(?:waiv(?:es?|ed|ing)|skip(?:s|ped)?) (?:[\w'\u2019]+ ){0,3}" + _ASKED_FOR + r"\b"
+    r"|\b(?:doesn['\u2019]t|don['\u2019]t|does not|do not) (?:mind|object)\b"
+    r"|\bapproves? (?:[\w'\u2019]+ ){0,4}automatically\b",
     re.I,
 )
 _WAIVES_LEAVE = re.compile(
@@ -2183,13 +2188,17 @@ _WAIVES_LEAVE = re.compile(
     + _ASKED_FOR
     + r"|apply)\b.*?\b(?:"
     + _NEED
-    + r"|unnecessary|optional|waived)\b"
+    + r"|unnecessary|optional|waived|skipped)\b"
+    r"|\bwaiv\w*\b.*?\b" + _ASKED_FOR + r"\b"
     r"|\b" + _NEED + r"\b.*?\b(?:approv\w*|" + _ASKED_FOR + r"|apply|ask)\b",
     re.I,
 )
-_UNASKED = re.compile(r"\bwithout (?:\w+ ){0,3}(?:" + _ASKED_FOR + r"|asking|applying)\b", re.I)
+_UNASKED = re.compile(
+    r"\bwithout (?:[\w'\u2019]+ ){0,3}(?:" + _ASKED_FOR + r"|asking|applying)\b", re.I
+)
 _PERMITTED = re.compile(
-    r"\b(?:allowed|permitted|exempt|free to|go ahead|(?:fine|okay|ok) to|"
+    r"\b(?:allowed|permitted|exempt|free to|go ahead|(?:fine|okay|ok|welcome) to|"
+    r"(?:is|are) (?:fine|okay|ok|acceptable|no problem)|(?:lets|allows|permits) (?:\w+ )?owners?|"
     r"(?:is|are|pre-?) ?approved)"
     r"\b(?! by| in writing| under)",
     re.I,
@@ -2211,16 +2220,38 @@ _CONDITION = re.compile(
 OF_THE_DOCUMENTS = ("document", "setting")
 
 
-def _permits(text: str, *, asked: bool, rule: bool = False) -> bool:
-    """A clause of ``text`` waives or permits something. ``asked``: count "you can" too.
+# Words that say nothing about what a clause is about.
+_NO_SUBJECT = STOP | frozenset(
+    WORD.findall(
+        """allow allowed allows application applications apply approval approvals approve approved
+    approves ask asking association automatically board build building built can community
+    consent ever exempt fine first free go hoa home homeowner homes house install keep leave
+    lot lots may must need needed no ok okay one optional owner owners permission permit
+    permits permitted place prior property put required requires resident residents review rule
+    rules shall unit use welcome without written yes"""
+    )
+)
+
+
+def _about(text: str) -> set[str]:
+    """What a clause is about: its other words, by their first letters."""
+    return {
+        _stem(w) for w in WORD.findall((text or "").lower()) if len(w) > 2 and w not in _NO_SUBJECT
+    }
+
+
+def _leave_given(text: str, *, asked: bool, rule: bool = False) -> list[str]:
+    """The clauses of ``text`` that waive or permit something. ``asked``: count "you can" too.
     ``rule``: a governing passage, where "without approval" is never leave by itself."""
+    given = []
     for clause in _CLAUSES.split(text or ""):
         if not clause:
             continue
         # In a passage only the need of an approval itself: "The board is not required to give
         # reasons" waives nothing.
         if _WAIVED.search(clause) and (not rule or _WAIVES_LEAVE.search(clause)):
-            return True
+            given.append(clause)
+            continue
         found = [_PERMITTED, *([_YOU_CAN] if asked or rule else []), *([] if rule else [_UNASKED])]
         for pattern in found:
             m = pattern.search(clause)
@@ -2228,22 +2259,37 @@ def _permits(text: str, *, asked: bool, rule: bool = False) -> bool:
                 continue
             if pattern is not _UNASKED and _CONDITION.search(clause):
                 continue
-            return True
-    return False
+            given.append(clause)
+            break
+    return given
+
+
+def _permits(text: str, *, asked: bool, rule: bool = False) -> bool:
+    """``text`` waives or permits something."""
+    return bool(_leave_given(text, asked=asked, rule=rule))
 
 
 def _loosens(summary: str, cited: list, question: str = "") -> bool:
     """With the board's guidance in play, the summary waives or permits something no cited
     governing passage does (catch-up #551): a note is never a yes and never sets a rule aside
     (D-ACORN-GUIDANCE), so there is no answer rather than a wrong one. Only the documents and
-    settings themselves count, never the note or the Help guides."""
-    if not _permits(summary, asked=bool(ASKS_LEAVE.search(question or ""))):
+    settings themselves count, never the note or the Help guides, and only what they permit
+    about the same thing: leave to keep two pets waives nothing about a shed (0.172.2 review
+    SIR-501). Each clause is compared by its own words, or the question's when it has none."""
+    given = _leave_given(summary, asked=bool(ASKS_LEAVE.search(question or "")))
+    if not given:
         return False
-    return not any(
-        _permits(p.text, asked=True, rule=True)
+    subjects = [
+        _about(clause)
         for p in cited
         if getattr(p, "source", "") in OF_THE_DOCUMENTS
-    )
+        for clause in _leave_given(p.text, asked=True, rule=True)
+    ]
+    for clause in given:
+        about = _about(clause) or _about(question)
+        if not any(about & subject for subject in subjects):
+            return True
+    return False
 
 
 def _guidance_for(question: str) -> list:
