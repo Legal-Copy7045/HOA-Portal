@@ -134,9 +134,16 @@ def held_back(user) -> bool:
         if state[1] and len(state) > 2:
             return not strong_used(state[2], user)
         return not state[1]
-    # No session of theirs (the worker, or another person's request): only a
-    # passkey or app they have actually used lifts it.
-    return not strong_used_ever(user)
+    return held_back_outside_session(user)
+
+
+def held_back_outside_session(user) -> bool:
+    """The same with no session of theirs (the worker, the server's console,
+    another person's request): only a passkey or app they have actually used
+    lifts it."""
+    if not _guarded(user):
+        return False
+    return not (lifting_authenticator(user) and strong_used_ever(user))
 
 
 def strong_used_ever(user) -> bool:

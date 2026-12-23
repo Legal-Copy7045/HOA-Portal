@@ -25,6 +25,7 @@ EXTRA = (
     ("Error reports", "error_reports", "system.view_status"),
     ("Keys and connections", "keys_connections", "system.manage_keys"),
     ("Restore from a backup", "backup_restore", "system.run_task"),
+    ("Emergency sheet", "emergency_sheet", "system.view_tasks"),
     ("Restart the portal", "system_restart", "system.run_task"),
     ("Incident timeline", "ops_timeline", "system.view_status"),
     # The first tiles of Help, no longer menu entries (owner, 2026-11-30).
@@ -45,6 +46,7 @@ KEYWORDS = {
     "administration dashboard graphs trends memory disk",
     "error_reports": "errors error log logs debug bugs problems traceback support export",
     "backup_restore": "backup restore",
+    "emergency_sheet": "emergency access envelope breakglass break glass locked out lockout print",
     "system_restart": "restart reboot",
     "owner_budget": "budget reserves reserve money where our money stands finances charts "
     "spending percent funded",

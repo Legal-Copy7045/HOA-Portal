@@ -40,7 +40,8 @@ NOW = datetime.datetime(2026, 11, 18, 15, 0, tzinfo=datetime.UTC)
 # 0.152.0 board +2: My items' Set up payments entry costs 2 queries per request,
 # never per letter (215 with D-LETTERS above).
 # 0.164.0 both +1: whether a failed send may have left a letter with the service.
-BUDGET = {"board": 216, "manager": 97}
+# 0.165.0 board +1: My items reads the newest printed emergency sheet (D-EMERGENCY-SHEET).
+BUDGET = {"board": 217, "manager": 97}
 
 
 @pytest.fixture(autouse=True)

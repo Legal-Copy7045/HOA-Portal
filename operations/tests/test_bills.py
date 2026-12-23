@@ -708,6 +708,7 @@ def test_a_number_used_before_is_named(client, w, reader):
     client.force_login(w["board"])
     page = client.get(reverse("invoice_bill", args=[reading.pk])).content.decode()
     assert "bill-number-taken" in page and "a number can be used once" in page
+    assert ">Void<" in page.split("bill-number-taken")[1][:600]
 
 
 def test_an_address_the_board_approved_is_known_next_time(w, reader):

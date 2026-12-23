@@ -524,6 +524,8 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
         {
             "system.view_status": "See server status",
             "system.view_tasks": "See the history of server tasks",
+            "system.confirm_emergency_sheet": "Confirm the printed emergency sheet is in its "
+            "envelope and still right",
             "system.helper_insights": "See helper usage counts (Helper insights)",
             "system.signin_insights": "See failed sign-in counts (Sign-in insights)",
             "system.password_purge": "See who has a password and remove passwords",

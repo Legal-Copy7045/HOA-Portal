@@ -984,6 +984,7 @@ def open_vote(meeting, *, actor, request=None, text_prefix: str = "") -> BoardDe
         # with them would read as sent to owners when none was (Aikido, 0.133).
         try:
             agenda.refuse_owner_vote_words(motion)
+            agenda.refuse_blanks(motion)
         except agenda.AgendaError as exc:
             raise LiveMeetingError(str(exc)) from exc
         decision = BoardDecision.objects.create(

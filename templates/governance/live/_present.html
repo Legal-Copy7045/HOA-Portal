@@ -5,7 +5,7 @@
   <ol class="present-agenda" data-testid="present-agenda">{% for r in p.items %}<li class="{% if r.n == p.current_n %}is-current{% endif %}"><span class="n">{{ r.n }}.</span> {{ r.title }}{% if r.state and r.state != "Now" %} <span class="present-state-chip">· {{ r.state }}</span>{% endif %}</li>{% endfor %}{% if p.executive_line %}<li class="{% if p.now_executive %}is-current{% endif %}">{{ p.executive_line }}</li>{% endif %}</ol>
   <section class="present-now" data-testid="present-now">
     {% if p.now_executive %}<p class="present-exec">{{ p.executive_line }}</p>
-    {% elif p.motion %}<h2>Motion</h2><p class="present-motion">{{ p.motion }}</p>
+    {% elif p.motion %}<h2>Motion</h2><p class="present-motion">{{ p.motion|linebreaksbr }}</p>
       {% if p.vote_progress %}<p class="present-counts" data-testid="present-tally">Voting: {{ p.vote_progress.voted }} of {{ p.vote_progress.of }} voted</p>{% endif %}
       {% if p.result %}<p class="present-result {% if p.result.adopted %}ok{% else %}no{% endif %}" data-testid="present-result">{{ p.result.outcome }}: for {{ p.result.approvals }}, against {{ p.result.objections }}, abstaining {{ p.result.abstentions }}{% if p.result.resolution %} · Resolution {{ p.result.resolution }}{% endif %}</p>
         {# data-wide: two short columns (member, vote) fit the screen share #}<table class="present-tally" data-wide><tbody>{% for row in p.result.rows %}<tr><td>{{ row.name }}</td><td>{{ row.choice }}</td></tr>{% endfor %}</tbody></table>{% endif %}

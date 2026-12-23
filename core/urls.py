@@ -114,6 +114,13 @@ urlpatterns = [
         ops_views.recovery_kit_restore,
         name="recovery_kit_restore",
     ),
+    # D-EMERGENCY-SHEET: the printed way back in, and whether the paper is still right.
+    path("ops/emergency-sheet/", ops_views.emergency_sheet, name="emergency_sheet"),
+    path(
+        "ops/emergency-sheet/print/",
+        ops_views.emergency_sheet_print,
+        name="emergency_sheet_print",
+    ),
     path("ops/tasks/file-store/", ops_views.file_store_page, name="file_store"),
     path("ops/status/repair/", ops_views.system_repair, name="system_repair"),
     path("ops/tasks/restart-server/", ops_views.server_reboot, name="server_reboot"),

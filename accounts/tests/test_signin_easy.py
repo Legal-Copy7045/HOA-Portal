@@ -341,6 +341,38 @@ def test_the_command_only_while_the_board_cannot_reset():
         )
 
 
+def test_the_locked_out_board_option_is_logged_and_the_board_told(
+    django_capture_on_commit_callbacks,
+):
+    """Owner 2026-12-22 (D-EMERGENCY-SHEET): passkeys on file may be lost ones."""
+    admin = make_member(board=True, roles=[Role.SYSADMIN])
+    others = [make_member(board=True), make_member(board=True)]
+    how = {"email": admin.email, "actor": admin.email, "reason": "nobody on the board can sign in"}
+
+    def run(**extra):
+        mail.outbox.clear()
+        with django_capture_on_commit_callbacks(execute=True):
+            call_command("breakglass_signin_link", **how, **extra, stdout=io.StringIO())
+        event = AuditEvent.objects.filter(action="signin.console_link_issued").latest("pk")
+        told = {m.to[0]: m.body for m in mail.outbox if "Whoever ran it said" in m.body}
+        name = admin.person.display_name
+        assert any(f"in the name of {name}." in m.body for m in mail.outbox)
+        return event.metadata["board_skipped"], told
+
+    with pytest.raises(CommandError, match="--board-locked-out"):
+        run()
+    assert not AuditEvent.objects.filter(action="signin.console_link_issued").exists()
+    assert Authenticator.objects.filter(user=admin).exists()  # a refusal changes nothing
+    skipped, told = run(board_locked_out=True)
+    ran = AuditEvent.objects.filter(action="sysadmin.breakglass").latest("pk")
+    assert ran.actor_id == admin.pk and ran.metadata["target_id"] == str(admin.pk)
+    assert skipped is True
+    assert {u.email for u in others} <= set(told)
+    # Typed when the gate would not have stopped it: nothing was skipped, nothing is claimed.
+    Authenticator.objects.filter(user=others[0]).delete()
+    assert run(board_locked_out=True) == (False, {})
+
+
 def test_a_signed_in_browser_cannot_use_a_console_link():
     admin = make_member(roles=[Role.SYSADMIN])
     path = console_link.issue(admin.email)
