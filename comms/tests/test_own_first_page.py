@@ -437,6 +437,9 @@ def test_a_drawn_logo_with_its_own_words_never_holds_a_statement(w, monkeypatch)
 
 def test_a_name_keeps_its_letters_or_the_statement_is_held(w):
     assert pdf.safe_text("\u0141ukasz Nguy\u1ec5n \u4e2d") == "Lukasz Nguyen ?"
+    assert pdf.safe_text("Nguye\u0302\u0303n \u0152uvre") == "Nguyen OEuvre"
+    cols = [(pdf.FLEX, "<"), (13, ">")]
+    assert len(pdf.grid(["Nguye\u0302\u0303n", "$5.00"], cols)) == pdf.ROW_CHARS
 
     def held(name):
         with pdf.layout(pdf.STAMPED):
@@ -469,7 +472,7 @@ def test_a_statement_held_in_a_test_send_is_never_marked_or_charged(w, monkeypat
     client.force_login(w["board"])
     url = reverse("paper_mail_held_mailed", args=[mailing.pk])
     page = client.post(url, {"held": held.pk}, follow=True).content.decode()
-    assert "This was a test send" in page
+    assert "This was a test send" in page and "a test send mails nothing" in page
     with system_access("t"):
         assert not charged and not HeldStatementMark.objects.exists()
 

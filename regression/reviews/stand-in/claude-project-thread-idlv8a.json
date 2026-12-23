@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-idlv8a",
- "reviewed_commit": "1d176c859186126f770998a55302daccf26667a4",
- "reviewed_at": "2026-12-23 09:55 UTC",
+ "reviewed_commit": "eb7132a6e18e3104f9b64d184099b8fc75587274",
+ "reviewed_at": "2026-12-23 09:58 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -134,6 +134,30 @@
    "line": 81,
    "outcome": "fixed",
    "note": "112dbfa3"
+  },
+  {
+   "id": "SIR-551",
+   "severity": "low",
+   "title": "After a test send, the mailing page still says to print the held statements and mail them by hand, which the code now refuses to record",
+   "file": "templates/comms/_paper_service.html",
+   "line": 22,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-552",
+   "severity": "low",
+   "title": "A name typed with separate accent marks shifts the amounts of its table row",
+   "file": "core/pdf.py",
+   "line": 248,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-553",
+   "severity": "info",
+   "title": "\u0152 and \u0153 still print as a question mark and hold the statement, though the fonts have them",
+   "file": "core/pdf.py",
+   "line": 235,
+   "outcome": "open"
   }
  ]
 }

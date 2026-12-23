@@ -149,10 +149,18 @@ def row_chars(margin: float = 54) -> int:
 ROW_CHARS = row_chars(54)
 
 
+def _composed(text) -> str:
+    """One character for each letter that prints: an accent typed apart joins
+    its letter, so a table row counts what stands on the page."""
+    text = unicodedata.normalize("NFC", str(text or ""))
+    text = text.replace("\u0152", "OE").replace("\u0153", "oe")
+    return "".join(c for c in text if not unicodedata.combining(c))
+
+
 def fit_cell(text, width: int) -> str:
     """``text`` in ``width`` characters: whitespace collapsed (a leading
     indent kept), cut at a word where it can with an ellipsis."""
-    raw = str(text or "")
+    raw = _composed(text)
     body = " ".join(raw.split())
     indent = " " * (len(raw) - len(raw.lstrip(" "))) if body else ""
     text = indent + body
@@ -204,7 +212,7 @@ def grid_rows(cells, cols, *, chars: int = ROW_CHARS, max_lines: int = 4) -> lis
     flex = next((i for i, (w, _a) in enumerate(cols) if w is FLEX), None)
     if flex is None:
         return [_grid_line(cells, cols, widths)]
-    words = " ".join(str(cells[flex] or "").split())
+    words = " ".join(_composed(cells[flex]).split())
     lines = textwrap.wrap(words, widths[flex]) or [""]
     if len(lines) > max_lines:
         rest = fit_cell(" ".join(lines[max_lines - 1 :]), widths[flex])
@@ -245,7 +253,7 @@ def _printable(c: str) -> str:
 
 
 def _fold_text(text: str) -> str:
-    return "".join(_printable(c) for c in unicodedata.normalize("NFC", text))
+    return "".join(_printable(c) for c in _composed(text))
 
 
 def _escape(text: str) -> str:
