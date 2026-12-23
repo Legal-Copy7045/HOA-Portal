@@ -125,9 +125,12 @@ class Client:
             raise ValueError("path")
         data = None if body is None else json.dumps(body).encode()
         status, payload = self._transport(method, API + path, self._headers, data)
+        # Done only when Cloudflare says so: a reply of another shape is a refusal like any
+        # other, so every "put it back" step still runs (#522).
         payload = payload if isinstance(payload, dict) else {}
-        if status >= 400 or not payload.get("success", status < 400):
-            errors = payload.get("errors") or []
+        if status >= 400 or payload.get("success") is not True:
+            errors = payload.get("errors")
+            errors = errors if isinstance(errors, list) else []
             raise ApiError(
                 status,
                 [e.get("code") for e in errors if isinstance(e, dict)],

@@ -1,7 +1,7 @@
 {
  "branch": "part2324-local",
- "reviewed_commit": "33577c209d757cc112ca7acb15e7c5ded05479f7",
- "reviewed_at": "2026-12-23 01:51 UTC",
+ "reviewed_commit": "6e61bb8d38f47d5ead76aa3ac06f5fa8a7335d64",
+ "reviewed_at": "2026-12-23 02:50 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -235,6 +235,33 @@
    "line": 17,
    "outcome": "fixed",
    "note": "in core/contact_numbers.py, each example is a test"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "low",
+   "title": "A 2xx Cloudflare reply that is not a JSON object now counts as success, so the old DNS records are not put back",
+   "file": "infra/cloudflare/apply.py",
+   "line": 128,
+   "outcome": "fixed",
+   "note": "Done only when Cloudflare answers success true; any other shape is an ApiError, so the old records come back"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "low",
+   "title": "A plain figure at the start of the next line is now swallowed or cut in two after an account number",
+   "file": "core/contact_numbers.py",
+   "line": 108,
+   "outcome": "fixed",
+   "note": "A number crosses a line break only when the next line starts with three digits or more that are no date, amount, count, range or list number; after one group only when the line is full"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "low",
+   "title": "A card or account number broken after ten digits, or a card without a label, still reaches the AI in part or whole",
+   "file": "core/contact_numbers.py",
+   "line": 73,
+   "outcome": "fixed",
+   "note": "A card's last four, unlabelled cards and IBANs over two lines, no-break spaces and indentation"
   }
  ]
 }

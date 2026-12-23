@@ -474,3 +474,20 @@ def test_a_cut_off_error_reply_is_a_refusal_like_any_other(monkeypatch):
     asked.clear()
     cf_apply._put_back(cf_apply.Client(TOKEN), "/zones/z/dns_records", "www", records)
     assert asked == ["POST", "POST"]  # both are tried
+
+
+@pytest.mark.parametrize("reply", [[], None, {}, {"success": False, "errors": True}])
+def test_a_reply_of_another_shape_is_never_taken_for_done(tmp_path, reply):
+    """Stand-in SIR-001: the old record was gone and the script said "Applied"."""
+    fake = FakeZone()
+    before = portal_records(fake)
+    lost = []
+
+    def transport(method, url, headers, body):
+        if method == "POST" and "/dns_records" in url and not lost:
+            lost.append(url)
+            return 200, reply
+        return fake(method, url, headers, body)
+
+    assert cutover(transport, "--apply", rollback=tmp_path / "rb.json") == 1
+    assert lost and portal_records(fake) == before

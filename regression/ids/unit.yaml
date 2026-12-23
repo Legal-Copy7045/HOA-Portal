@@ -22541,3 +22541,4 @@ UNIT-41009: "governance/tests/test_live_recusal_0118.py::test_a_whole_executive_
 UNIT-41010: "core/tests/test_cloudflare_cutover.py::test_a_rule_with_only_a_path_stays_on_the_tunnel"
 UNIT-41011: "ledger/tests/test_budget_integration_048.py::test_a_page_opened_before_a_list_send_never_brings_the_old_figures_back"
 UNIT-39733: "core/tests/test_cloudflare_cutover.py::test_a_cut_off_error_reply_is_a_refusal_like_any_other"
+UNIT-39734: "core/tests/test_cloudflare_cutover.py::test_a_reply_of_another_shape_is_never_taken_for_done"
