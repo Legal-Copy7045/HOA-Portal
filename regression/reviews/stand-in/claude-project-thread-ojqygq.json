@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-ojqygq",
- "reviewed_commit": "e3c05a6b886c97abfb93b6ec70124a350fcdeb9e",
- "reviewed_at": "2026-12-22 22:46 UTC",
+ "reviewed_commit": "8ccb34ef719dca39479b6ee1447d898ea54c592f",
+ "reviewed_at": "2026-12-23 00:14 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -206,6 +206,45 @@
    "line": 812,
    "outcome": "fixed",
    "note": "The manual's row says so now"
+  },
+  {
+   "id": "SIR-531",
+   "severity": "low",
+   "title": "The board's result email and the item's result line never count members who were present without voting, so an adopted motion can look as if it had no quorum",
+   "file": "governance/agenda.py",
+   "line": 2193,
+   "outcome": "catch-up",
+   "note": "Low; queued for catch-up.",
+   "issue": "#503"
+  },
+  {
+   "id": "SIR-532",
+   "severity": "low",
+   "title": "Recording a meeting's votes does not repeat the state and open-live-vote checks after taking the item's lock",
+   "file": "governance/agenda.py",
+   "line": 1993,
+   "outcome": "catch-up",
+   "note": "Low; queued for catch-up.",
+   "issue": "#503"
+  },
+  {
+   "id": "SIR-533",
+   "severity": "low",
+   "title": "The audit row for recorded votes leaves out the members present without voting, the number that now decides the outcome",
+   "file": "governance/agenda.py",
+   "line": 2028,
+   "outcome": "catch-up",
+   "note": "Low; queued for catch-up.",
+   "issue": "#503"
+  },
+  {
+   "id": "SIR-534",
+   "severity": "info",
+   "title": "The new test's stable ID has no parameter suffix, so it matches none of the three cases the suite reports",
+   "file": "regression/ids/unit.yaml",
+   "line": 22452,
+   "outcome": "fixed",
+   "note": "One ID for each of the three cases."
   }
  ]
 }
