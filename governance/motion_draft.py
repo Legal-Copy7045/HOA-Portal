@@ -243,11 +243,104 @@ def default_text(title: str) -> str:
     return f"Resolved, that the board approves: {title}."
 
 
+_ORDINAL_WORDS = [
+    "first",
+    "second",
+    "third",
+    "fourth",
+    "fifth",
+    "sixth",
+    "seventh",
+    "eighth",
+    "ninth",
+    "tenth",
+]
+ORDINALS = {word: str(n) for n, word in enumerate(_ORDINAL_WORDS, 1)} | {
+    "eleventh": "11",
+    "twelfth": "12",
+    "fifteenth": "15",
+    "twentieth": "20",
+    "thirtieth": "30",
+}
+# The word after it, never the label of the next box ("DESCRIPTION:").
+_NEXT = r"(?:\s+(?!(?-i:[A-Z]{3,}:))([\w'-]+))?"
+# "twenty-first" with its hyphen: "twenty first aid kits" are twenty.
+ORDINAL_WORD = re.compile(rf"\b(?:({'|'.join(_TENS)})-)?({'|'.join(ORDINALS)})\b{_NEXT}", re.I)
+ORDINAL_DIGITS = re.compile(rf"\b(\d+)(?:st|nd|rd|th)\b{_NEXT}", re.I)
+ORDINAL_END = re.compile(r"(?:st|nd|rd|th)\b", re.I)
+_EACH_PERIOD = r"\s+(?:day\s+)?of\s+(?:the|each|every)\s+(?:[\w-]+\s+)?(?:month|quarter|year)\b"
+EACH_PERIOD = re.compile(rf"(?:st|nd|rd|th){_EACH_PERIOD}", re.I)
+A_DOZEN = re.compile(r"\b(?:(half[\s-]+(?:an?\s+)?)|(?:an?|one)\s+)dozen\b", re.I)
+PERCENT = re.compile(r"\s*(?:%|per\s?cent\b)", re.I)
+
+
+def _percent(m) -> str:
+    """The rate itself, "2.5" for 2.50 percent, 2.5% and so on (#495); "" for any other number,
+    since Section 5.10 is not Section 5.1."""
+    if not PERCENT.match(m.string, m.end()):
+        return ""
+    value = m.group(0).replace(",", "")
+    if not value[0].isdigit():
+        return _word_value(value)
+    return value.rstrip("0").rstrip(".") if value.count(".") == 1 else value
+
+
+def _percents(text: str) -> set[str]:
+    return {_percent(m) for p in (DIGITS, NUMBER_WORDS) for m in p.finditer(text)} - {""}
+
+
 def _numbers(text: str) -> set[str]:
-    found = {m.group(0).replace(",", "") for m in DIGITS.finditer(text)}
+    """The numbers said. "3rd" is a place in a row, not a 3 (``_ordinal_given``)."""
+    found = {
+        m.group(0).replace(",", "")
+        for m in DIGITS.finditer(text)
+        if not ORDINAL_END.match(text, m.end())
+    }
     for m in NUMBER_WORDS.finditer(text):
-        found.add(_word_value(m.group(0)))
+        if not _begins_ordinal(m):
+            found.add(_word_value(m.group(0)))
+    for m in A_DOZEN.finditer(text):
+        found.add("6" if m.group(1) else "12")
     return found
+
+
+def _begins_ordinal(m):
+    """The "twenty" of "twenty-first": the match of the whole place in a row."""
+    whole = ORDINAL_WORD.match(m.string, m.start())
+    return whole if whole and whole[1] and whole.end(2) > m.end() else None
+
+
+def _place(m) -> str:
+    """ "twenty-first": 21."""
+    n = ORDINALS[m[2].lower()]
+    return str(WORD_VALUES[m[1].lower()] + int(n)) if m[1] and len(n) == 1 else n
+
+
+def _monthly_day(place: str, given: str) -> bool:
+    """The board said this day of each month (or of the month), or "on the 15th" alone."""
+    said = [rf"{place}(?:st|nd|rd|th)"]
+    for word, n in ORDINALS.items():
+        if n == place:
+            said.append(rf"(?<!ty-){word}")
+        elif len(place) == 2 and len(n) == 1 and place[1] == n and place[0] != "1":
+            said.append(rf"{_TENS[int(place[0]) - 2]}-{word}")
+    if re.search(rf"\b(?:{'|'.join(said)}){_EACH_PERIOD}", given, re.I):
+        return True
+    return any(
+        m[1] == place
+        and re.search(r"\b(?:on|by|before|after|until|from)\s+the\s+$", given[: m.start()], re.I)
+        and (m[2] or "").lower() in ("", "and", "or")  # never "by the 3rd party"
+        for m in ORDINAL_DIGITS.finditer(given)
+    )
+
+
+def _ordinal_given(place: str, after: str, given: str) -> bool:
+    """The board said this place in a row: in digits, or in words before the same word ("the
+    third bid" is the 3rd bid; "first" and "second" alone are everyday words)."""
+    return any(m[1] == place for m in ORDINAL_DIGITS.finditer(given)) or any(
+        _place(m) == place and after and (m[3] or "").lower() == after.lower()
+        for m in ORDINAL_WORD.finditer(given)
+    )
 
 
 def _word_value(words: str) -> str:
@@ -280,7 +373,7 @@ def _named(name: str, given: str) -> bool:
 def _check(clause: str, given: str, kept: dict) -> tuple[str, bool]:
     """(the clause with a blank for everything the board did not give, whether there was any)."""
     plain = _same(re.sub(r"\[removed\]|KEPT\d+", " ", given))
-    numbers = _numbers(plain)
+    numbers, percents = _numbers(plain), _percents(plain)
     # A day or month held back is one the board gave ("March 15, 2027" and "in March").
     days = f"{plain} {' '.join(kept.values())}"
     added = False
@@ -303,10 +396,22 @@ def _check(clause: str, given: str, kept: dict) -> tuple[str, bool]:
         return blank(lead + AUTHORITY_BLANK)
 
     def digits(m):
-        return m.group(0) if m.group(0).replace(",", "") in numbers else blank(NUMBER_BLANK)
+        if not ORDINAL_END.match(m.string, m.end()):
+            known = m.group(0).replace(",", "") in numbers or _percent(m) in percents
+        elif EACH_PERIOD.match(m.string, m.end()):
+            known = _monthly_day(m.group(0), days)
+        else:
+            place = ORDINAL_DIGITS.match(m.string, m.start())
+            known = place and _ordinal_given(place[1], place[2] or "", plain)
+        return m.group(0) if known else blank(NUMBER_BLANK)
 
     def number_words(m):
-        return m.group(0) if _word_value(m.group(0)) in numbers else blank(NUMBER_BLANK)
+        whole = _begins_ordinal(m)
+        if whole:
+            known = _ordinal_given(_place(whole), whole[3] or "", plain)
+        else:
+            known = _word_value(m.group(0)) in numbers or _percent(m) in percents
+        return m.group(0) if known else blank(NUMBER_BLANK)
 
     def unit_given(unit):
         """The board said one of it: "one year", "a year" or "1-year"."""
@@ -325,7 +430,11 @@ def _check(clause: str, given: str, kept: dict) -> tuple[str, bool]:
         if word in ("May", "March"):  # also everyday words: the month has its capital
             known = re.search(rf"\b(?:{word}|{word.upper()})\b", days)
         elif word[0].islower():  # "the first of each month", never "first aid"
-            known = re.search(rf"\b{word}\s+(?:day\s+)?of\s+(?:the|each|every)\b", days, re.I)
+            whole = [w for w in ORDINAL_WORD.finditer(m.string) if w.start(2) == m.start()]
+            if whole:
+                known = _monthly_day(_place(whole[0]), days)
+            else:  # "the last day of each month"
+                known = re.search(rf"\b{word}{_EACH_PERIOD}", days, re.I)
         else:
             known = re.search(rf"\b{word.rstrip('s')}", days, re.I)
         return word if known else blank(DATE_BLANK)
@@ -339,6 +448,9 @@ def _check(clause: str, given: str, kept: dict) -> tuple[str, bool]:
             # "Double the fee" and "doubles the fee" say the same.
             said = re.sub(r"^(doubl|tripl)\w+$", r"\1(?:es?|ed|ing)", said, flags=re.I)
             known = re.search(rf"(?<!\w){said}(?!\w)", plain, re.I)
+            dozen = [d for d in A_DOZEN.finditer(m.string) if d.end() == m.end()]
+            if dozen and said.lower() == "dozen":
+                known = ("6" if dozen[0].group(1) else "12") in numbers
             return m.group(0) if known else blank(words)
 
         return check

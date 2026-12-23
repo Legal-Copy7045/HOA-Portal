@@ -1,0 +1,11 @@
+# Catch-up part 23 (2026-12-22): what the reviews of 0.165 left (#495, #507). `since` is set by
+# the release that ships it.
+- feature: "Emergency sheet: it names the folder the portal is really in, is confirmed by its full printed number, asks for a look in the envelope after a restore, and a reminder an address never got is sent again to that address alone (#507)"
+  since: "0.177"
+  match: ["^unit:core/tests/test_emergency_sheet\\.py::test_(a_portal_in_another|the_scripts_tell|one_address_that|a_sheet_printed_after|a_restore_from|after_a_restore_a_newer|the_row_number|a_kit_saved|after_a_restore)"]
+- feature: "Board agenda: a refused form keeps what was typed, a new title brings no blank onto a meeting, a withdrawn topic stays withdrawn (#495, #507)"
+  since: "0.177"
+  match: ["^unit:governance/tests/test_motion_draft\\.py::test_(a_refused_form|a_new_title_with)", "^unit:governance/tests/test_board_agenda\\.py::test_a_topic_withdrawn"]
+- feature: "Draft a motion: a number the board gave, written another way (2.50 and 2.5, third and 3rd, a dozen and 12), is no blank (#495)"
+  since: "0.177"
+  match: ["^unit:governance/tests/test_motion_draft\\.py::test_a_number_written_another_way"]
