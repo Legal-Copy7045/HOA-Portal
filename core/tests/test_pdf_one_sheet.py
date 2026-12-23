@@ -243,3 +243,22 @@ def test_the_copy_sent_to_postgrid_carries_no_broken_seal():
     sent = PdfReader(io.BytesIO(pdf_pages.clear_address_zone(out.getvalue())))
     assert "/Perms" not in sent.root_object and "/AcroForm" not in sent.root_object
     assert not sent.pages[0].annotations
+
+
+def test_an_address_of_many_lines_is_cut_only_when_it_must_be_and_says_so():
+    """#533 BUG-002, #537: what doesn't fit is said on the letter's page."""
+    short = ["Casey Morgan", "12 Lakeview Drive", "Anytown, PA 19380"]
+    assert pdf.window_in_zone(short) and not pdf.address_cut(short)
+    assert pdf.window_in_zone([*short, "United States"])  # four lines: moved by a hair
+    # Six lines end inside the zone, so they start above the envelope's window.
+    six = ["Casey Morgan", "Hillcrest Garden Club", "Building C", "Suite 4", *short[1:]]
+    assert not pdf.window_in_zone(six) and not pdf.address_cut(six)
+    long = "Example Property Management Company of Upper Hillcrest Meadow Lane"
+    five = [long, long, "Building C", *short[1:]]
+    block, cut = pdf._stamped_fit(tuple(five), pdf.STAMPED_BODY_TOP)
+    assert cut and pdf.address_cut(five) and len(block.lines) == 6
+    assert " ".join(block.lines) == " ".join(five)
+    # One of the two long lines is on two lines, whole.
+    wide = [x for x in block.lines if pdf.text_width(x, block.size) > block.width]
+    assert wide == [long]
+    assert pdf.address_cut(["Casey" * 20, *short[1:]])  # a single word too long

@@ -247,11 +247,11 @@ def lot_transfer_owners(request, pk):
 @login_required
 @require_http_methods(["GET", "POST"])
 def lot_transfer_review(request, pk):
+    request.fresh_safe_fields = {"confirm_token"}  # kept through a fresh check, also _lot's (#537)
     lot, refused = _lot(request, pk)
     if refused:
         return refused
     token = request.POST.get("confirm_token", "") if request.method == "POST" else ""
-    request.fresh_safe_fields = {"confirm_token"}  # kept through a fresh check
     if token and request.POST.get("action") == "confirm":
         # A second post of a Confirm already recorded (BUG-005): the finish
         # page of the first, with nothing recorded again.

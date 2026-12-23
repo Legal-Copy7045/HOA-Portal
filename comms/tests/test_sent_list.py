@@ -16,9 +16,16 @@ from django.utils import timezone
 from comms import mailhold, notify, sends, sent_detail
 from comms.models import OutgoingEmail, SentEmailDetail
 from comms.tests.test_sends import _rows, fake  # noqa: F401
+from community import services as community
 from community.models import Role
-from community.tests.factories import LotFactory, days_ago, make_member
+from community.tests.factories import (
+    LotFactory,
+    PersonFactory,
+    days_ago,
+    make_member,
+)
 from core import email as portal_email
+from core.policy import SYSTEM
 from core.scoping import system_access
 
 pytestmark = pytest.mark.django_db
@@ -470,6 +477,17 @@ def test_a_filter_leaves_the_dates_empty_until_someone_chooses_them(client):
     assert f'id="sd-from" type="date" name="from" value="{day}"' in page
 
 
+@pytest.mark.parametrize("name", ["sends", "sysadmin_activity", "activity_log"])
+def test_newer_never_skips_days_after_a_long_range(client, name):
+    """#523: it moved on by the whole range, then showed only a week."""
+    client.force_login(make_member(board=True))
+    today = timezone.localdate()
+    start, end = (today - datetime.timedelta(days=n) for n in (90, 60))
+    first = client.get(reverse(name) + f"?from={start}&to={end}")
+    newer = client.get(reverse(name) + first.context["newer_url"])
+    assert newer.context["start"] == end + datetime.timedelta(days=1)
+
+
 def _own_words(user, area, pk):
     blank = dict.fromkeys(["to", "by", "service", "reference", "state", "label"], "")
     row = sends.Send("mail", timezone.now(), "Letter", "Letter", about_key=f"{area}:{pk}", **blank)
@@ -497,6 +515,9 @@ def test_a_letter_in_a_combined_mailing_is_checked_like_one_sent_alone():
 
     case, mine, other = _violation_notice()
     document_send.send("violation_notice", str(case.pk), channel="mail", actor=other)
+    community.record_ownership(  # a home that only gets the letter
+        person=PersonFactory(email=""), lot=LotFactory(), start_date=days_ago(30), actor=SYSTEM
+    )
     with system_access("t"):
         notice = Mailing.objects.get()
     letter = papermail.create_mailing(
@@ -509,9 +530,41 @@ def test_a_letter_in_a_combined_mailing_is_checked_like_one_sent_alone():
         certified=False,
     )
     both = combine.create([notice, letter], actor=other)
+    assert len(both.groups) == 2
     assert _own_words(mine, "mailing", both.pk) == sends.RECUSED_WORDS
     assert _own_words(other, "mailing", both.pk) == "Letter"
     assert _own_words(mine, "mailing", letter.pk) == "Letter"
+    # Each envelope by what it carries, not the whole mailing (#523).
+    with system_access("t"):
+        both.refresh_from_db()
+    words = [_own_words(mine, "mailing", f"{both.pk}-{n}") for n in range(len(both.groups))]
+    carries = [any(p[0] == notice.pk for p in group["parts"]) for group in both.groups]
+    assert True in carries and False in carries
+    assert words == [sends.RECUSED_WORDS if own else "Letter" for own in carries]
+    assert _own_words(mine, "mailing", f"{both.pk}-99") == sends.RECUSED_WORDS  # can't be judged
+
+
+def test_a_letter_asking_for_an_email_looks_up_its_one_owner():
+    """#523: the whole sign-up table was made again for each such letter."""
+    from accounts import services as accounts
+    from comms import document_send
+    from community.models import Person
+
+    people = [PersonFactory(user=None, email="") for _ in range(3)]
+    for person in people:
+        community.record_ownership(
+            person=person, lot=LotFactory(), start_date=days_ago(30), actor=SYSTEM
+        )
+    asked = people[1]
+    assert [r["person"].pk for r in accounts.onboarding_rows(asked.pk)] == [asked.pk]
+    assert accounts.email_request_row(asked.pk)["person"].pk == asked.pk
+    # Their address came since: nothing more is sent, and whose letter it was is still known.
+    with system_access("t"):
+        Person.objects.filter(pk=asked.pk).update(email="asked@example.com")
+    assert accounts.email_request_row(asked.pk) is None
+    spec = {"kind": "email_request", "key": str(asked.pk)}
+    assert document_send.matter_of(spec) is None
+    assert document_send.record_of(spec).pk == asked.pk
 
 
 def test_a_collection_letter_on_paper_is_withheld_on_your_own_matter():

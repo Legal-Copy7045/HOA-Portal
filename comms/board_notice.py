@@ -141,7 +141,10 @@ def _send_each(notice: BoardNotice, addresses: list[str]) -> list[str]:
     from core.email import BOARD, mail_audience, mail_kind
 
     failed = []
-    with mail_kind(BOARD), mail_audience(board_emails()):
+    # Those it was for: someone who joined the board since is not one of them (#523),
+    # unless a late first try sends to them too.
+    audience = sorted({*board_emails(since=notice.created_at), *addresses})
+    with mail_kind(BOARD), mail_audience(audience):
         for n, address in enumerate(addresses):
             # Who is still to be sent to is kept with the claim, so a try that stops part
             # way never emails the ones already sent (stand-in SIR-504).

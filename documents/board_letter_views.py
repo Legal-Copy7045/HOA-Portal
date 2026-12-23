@@ -168,6 +168,7 @@ def board_letter(request, pk):
     from operations.models import ExpenseCategory
 
     envelope = st.envelope if st.status == bl.SIGNED else None
+    recipient = bl.recipient_lines(st.version)
     return render(
         request,
         "documents/letters/detail.html",
@@ -182,7 +183,8 @@ def board_letter(request, pk):
             "signers": signers,
             "pages": bl.pages(letter, st, signers),
             "certificate_page": envelope is not None and esign.has_certificate_page(st.signed),
-            "window_fits": pdf.window_in_zone(),
+            "window_fits": pdf.window_in_zone(recipient),
+            "address_cut": pdf.address_cut(recipient),
             "own_page": envelope is not None and letter_sheet.laid_out(envelope),
             "warnings": warnings,
             "can_write": policy.can(request.user, "letters.write"),

@@ -42,11 +42,13 @@ _NAMED_SECRET = re.compile(
     + _VALUE,
     re.I,
 )
+_CAPITAL_NAME = r"(?=[A-Z0-9_]*(?:KEY|TOKEN|PASSW|PASS|PWD|PW|SECRET|CREDENTIAL|AUTH|ACCESS))"  # nosec B105
 # NAME value with only a space between, for names in capitals
 # (POSTGRES_PASSWORD hunter2, export DB_APP_PASSWORD hunter2) (0.80.0 R-2).
 _NAMED_SECRET_SPACED = re.compile(
-    r"(?<![A-Za-z0-9])(?=[A-Z0-9_]*(?:KEY|TOKEN|PASSW|PASS|PWD|PW|SECRET|CREDENTIAL|AUTH|ACCESS))"
-    r"([A-Z0-9_]+\s+)" + _VALUE  # a name of any length (#527)
+    r"(?<![A-Za-z0-9])" + _CAPITAL_NAME + r"([A-Z0-9_]+\s+)"  # a name of any length (#527)
+    # Names in a row: which value is whose can't be told, so the rest of the line goes (#537).
+    r"(?:(?:" + _CAPITAL_NAME + r"[A-Z0-9_]+\s+)+\S.*|" + _VALUE + r")"
 )
 # Keys recognised by their prefix, whatever their body is made of.
 _KNOWN_KEY = re.compile(
