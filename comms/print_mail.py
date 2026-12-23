@@ -495,7 +495,8 @@ def statement_problem(mailing: Mailing, letter: dict, made: ServiceLetter | None
     the very copy about to be mailed."""
     from core import pdf_check
 
-    made = made or service_letter(mailing, letter)
+    if made is None:
+        made = service_letter(mailing, letter)
     alone = _statement_alone(mailing, letter)
     try:
         return pdf_check.statement_problem(
