@@ -21,3 +21,6 @@ The review ran on 2026-12-23. Independent read-only reviewers (bugs, claims and 
 - **SIR-603, SEC-002 (low):** the only board member still has to do the check first for a matter of their own. It refuses safely.
 - **SIR-903 (low, older):** proposing alone under a rule set to one person doesn't ask for the check while the rule's own check is off.
 - **SIR-506 (low, not verified):** each minute's own probability is not used.
+- **SIR-1005..1007 (low, mostly older):** a few steps that are already decided can still ask for the check before saying so. Nothing is approved wrongly.
+- **SIR-1008 (low):** a closed project still shows Approve on a waiting change order; pressing it is refused.
+- **BUG-005 (low):** one stray minute of sleet can announce a wintry mix too early on the weather page.

@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-gr2edl",
- "reviewed_commit": "d0199b53c1a1a0dd2013c015433d66178a5b50d0",
- "reviewed_at": "2026-12-23 19:38 UTC",
+ "reviewed_commit": "5fec8550a1013ec459c7868a63b50247c50bdadc",
+ "reviewed_at": "2026-12-23 20:08 UTC",
  "reviewer": "release-security-review",
  "status": "done",
  "findings": [
@@ -349,6 +349,51 @@
    "line": 156,
    "outcome": "catch-up",
    "note": "Fails closed",
+   "issue": "#556"
+  },
+  {
+   "id": "SIR-1005",
+   "severity": "low",
+   "title": "With actor=None (step decided), refusal still offers the check to the only board member and in setup mode",
+   "file": "core/approval_rules.py",
+   "line": 1748,
+   "outcome": "catch-up",
+   "issue": "#556"
+  },
+  {
+   "id": "SIR-1006",
+   "severity": "low",
+   "title": "Several services ask for the check before looking at whether the step is already decided",
+   "file": "ledger/writeoffs.py",
+   "line": 574,
+   "outcome": "catch-up",
+   "issue": "#556"
+  },
+  {
+   "id": "SIR-1007",
+   "severity": "info",
+   "title": "The waited marker names only the rule, so it can carry over to another step in the same list",
+   "file": "core/approval_rules.py",
+   "line": 1416,
+   "outcome": "catch-up",
+   "issue": "#556"
+  },
+  {
+   "id": "SIR-1008",
+   "severity": "low",
+   "title": "A closed project still shows Approve and Decline on a pending change order",
+   "file": "templates/operations/capital_project_detail.html",
+   "line": 28,
+   "outcome": "catch-up",
+   "issue": "#556"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "One stray minute can make the sentence date a wintry mix too early",
+   "file": "community/weather_page.py",
+   "line": 254,
+   "outcome": "catch-up",
    "issue": "#556"
   }
  ]
