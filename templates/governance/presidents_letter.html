@@ -47,7 +47,7 @@
       <section class="card" id="editor"><h2>The letter</h2>
         {% if letter.draft_source %}<p class="small muted">{{ letter.get_draft_source_display }}{% if letter.drafted_at %}, {{ letter.drafted_at|short_date }}{% endif %}. Check every sentence: you sign it, not the AI.</p>{% endif %}
         {% if editable %}
-        <form method="post" action="{% url 'presidents_letter_action' letter.pk 'save' %}" class="form-grid"{% if letter.state == "board_review" or letter.state == "approved" %} data-confirm="Saving a change takes the letter back to drafting: it must be approved again."{% endif %}>{% csrf_token %}<input type="hidden" name="seen" value="{{ letter.updated_at.isoformat }}">
+        <form method="post" action="{% url 'presidents_letter_action' letter.pk 'save' %}" class="form-grid"{% if letter.state == "board_review" or letter.state == "approved" %} data-confirm="Saving a change takes the letter back to drafting: it must be approved again."{% endif %}>{% csrf_token %}<input type="hidden" name="seen" value="{% if typed_on %}{{ typed_on }}{% else %}{{ letter.updated_at.isoformat }}{% endif %}">
           <div class="field"><label for="title">Title</label><input id="title" name="title" maxlength="200" value="{{ letter.title }}"></div>
           <div class="field"><label for="body">Text</label><textarea id="body" name="body" rows="24" class="mono-input">{{ letter.body }}</textarea>
             <p class="help">Plain text. A line starting <code>## </code> is a heading ({{ headings|join:", " }}); a line starting <code>- </code> is a list item; a blank line starts a new paragraph. The signature is added when it is signed.</p></div>

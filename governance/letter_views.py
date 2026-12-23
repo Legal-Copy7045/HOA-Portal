@@ -321,6 +321,10 @@ def presidents_letter_action(request, pk, action):
         if action == "save":  # keep what was typed
             letter.title, letter.body = post.get("title", ""), post.get("body", "")
         ctx = _context(request, letter, error=str(exc), error_action=action)
+        if action == "save" and str(exc) == service.CHANGED_MESSAGE:
+            # The typed text still belongs to the older letter: pressing Save again is
+            # refused too, never written over the other person's.
+            ctx["typed_on"] = post.get("seen") or "older"
         if action == "draft":
             ctx["posted_notes"] = post.get("notes", "")
         if action == "skip":

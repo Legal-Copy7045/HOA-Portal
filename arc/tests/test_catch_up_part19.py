@@ -5,6 +5,8 @@ board meeting counts; a renamed project type keeps its permit rule; the emails t
 request are tried again."""
 
 import datetime
+from decimal import Decimal
+from types import SimpleNamespace
 from unittest import mock
 
 import pytest
@@ -197,6 +199,10 @@ def test_neighbors_asked_again_before_the_release_start_in_their_second_round(ne
         )
         step(apps, None)
         assert {r.ask_round for r in _rows(neighbors["req"])} == {2}
+        # Reminded, then the project changed, and the new request has not gone out yet.
+        SignoffRequest.objects.filter(pk=right.pk).update(sent_at=None, ask_round=1)
+        step(apps, None)
+        assert {r.ask_round for r in _rows(neighbors["req"])} == {2}
 
 
 # --- Decisions ----------------------------------------------------------------------------------
@@ -300,6 +306,21 @@ def test_a_renamed_type_keeps_its_permit_rule_for_older_requests(w):
     # Back to an earlier name: it is not a former one any more.
     kind = _type(w, "Outbuilding", kind, permit_rule="always")
     assert kind.former_names == ["Garden shed", "Small building"]
+
+
+def test_a_renamed_types_size_and_tagged_permit_still_count(w):
+    ruled = {"permit_rule": "above_size", "permit_threshold": Decimal("144")}
+    ruled["permit_unit"] = "sq ft"
+    kind = _type(w, "Garden shed", **ruled)
+    req = ArcRequest(lot=w["lot"], title="Shed", project_types=["Garden shed"])
+    req.project_sizes = {"Garden shed": "100"}
+    _type(w, "Outbuilding", kind, **ruled)
+    assert not services.permit_required_kinds(req)  # its size is read under its old name
+    req.project_sizes = {"Garden shed": "200"}
+    assert services.permit_required_kinds(req) == ["Garden shed"]
+    permit = SimpleNamespace(label=services.permit_label("Garden shed"))
+    assert services.permit_gap(req, files=[permit]) == []
+    assert services.project_type_named("Outbuilding").name == "Outbuilding"
 
 
 # --- Emails -------------------------------------------------------------------------------------
@@ -427,6 +448,21 @@ def test_a_completion_reminder_that_failed_is_tried_again(w):
             assert completion.run_reminders() == 1
             assert completion.run_reminders() == 0  # nobody gets it twice
     assert [m.to for m in mail.outbox] == [[w["owner"].email]]
+
+
+def test_a_completion_reminder_the_message_hold_kept_is_made_once(w):
+    req = test_two_votes_send_back.in_review(w)
+    for who in ("r1", "r2"):
+        test_two_votes_send_back._approve(req, w[who])
+    # The hold keeps the email: accepted for nobody, without an error.
+    with (
+        test_owner_completes_0108._at(95),
+        mock.patch("arc.completion.send_mail", return_value=0) as kept,
+    ):
+        assert completion.run_reminders() == 1
+        assert completion.run_reminders() == 0
+    assert kept.call_count == 1
+    assert CompletionReminder.objects.get(request=req).emailed == 0
 
 
 def test_what_someone_waits_for_is_tried_for_a_day():

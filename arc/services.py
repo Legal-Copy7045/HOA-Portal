@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import datetime
 
 from django.db import models, transaction
@@ -3073,14 +3074,22 @@ def active_project_types():
 def permit_rules() -> dict[str, ArcProjectType]:
     """Every kind (retired too: old requests still name them) that has a
     township permit rule, by name; a renamed kind also by the names it had,
-    unless another kind (with a rule or not) has that name now."""
+    unless another kind (with a rule or not) has that name now. The rule under a
+    former name carries that name, the one the request, its sizes and its permits have."""
     kinds = list(ArcProjectType.objects.all())
     now = {t.name for t in kinds}
     ruled = [t for t in kinds if t.permit_rule]
     return {
-        **{old: t for t in ruled for old in t.former_names if old not in now},
+        **{old: _named(t, old) for t in ruled for old in t.former_names if old not in now},
         **{t.name: t for t in ruled},
     }
+
+
+def _named(kind: ArcProjectType, name: str) -> ArcProjectType:
+    """A copy to read the rule from, never saved."""
+    out = copy.copy(kind)
+    out.name = name
+    return out
 
 
 def project_type_named(name: str) -> ArcProjectType | None:

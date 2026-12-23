@@ -8,7 +8,12 @@ def second_round(apps, schema_editor):
     """Neighbors who had lapsed or been reminded, and were asked again before this release, are
     in their second round: left in the first, their next lapse or reminder would be refused."""
     pending = apps.get_model("arc", "SignoffRequest").objects.filter(state="pending")
-    again = models.Q(lapses__isnull=False) | models.Q(reminders__sent_at__lt=models.F("sent_at"))
+    again = (
+        models.Q(lapses__isnull=False)
+        | models.Q(reminders__sent_at__lt=models.F("sent_at"))
+        # Reminded, then the project changed, and not sent out again yet.
+        | models.Q(sent_at__isnull=True, reminders__isnull=False)
+    )
     pks = list(pending.filter(again).values_list("pk", flat=True))
     pending.filter(pk__in=pks).update(ask_round=2)
 

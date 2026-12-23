@@ -26,6 +26,20 @@ class DocumentError(ValueError):
     pass
 
 
+class InfectedUpload(DocumentError):
+    """The malware scanner flagged the file: nothing is stored, and it is audited."""
+
+
+def record_infected(document, *, actor, request=None) -> None:
+    record_event(
+        "document.upload_blocked",
+        actor=actor,
+        request=request,
+        target=document,
+        metadata={"reason": "malware"},
+    )
+
+
 def _safe_name(name: str, ext: str) -> str:
     return safe_filename(name, ext)
 
@@ -50,14 +64,8 @@ def _store_version(
     outcome = scan(uploaded)
     result, scanner = outcome
     if result == ScanResult.INFECTED:
-        record_event(
-            "document.upload_blocked",
-            actor=actor,
-            request=request,
-            target=document,
-            metadata={"reason": "malware"},
-        )
-        raise DocumentError("The file was flagged by the malware scanner and was not stored.")
+        record_infected(document, actor=actor, request=request)
+        raise InfectedUpload("The file was flagged by the malware scanner and was not stored.")
     with transaction.atomic(), system_access("store document version"):
         number = (
             DocumentVersion.objects.filter(document=document).aggregate(n=Max("number"))["n"] or 0

@@ -6,6 +6,7 @@ or an election was opened on can't change behind it."""
 from __future__ import annotations
 
 import datetime
+import re
 
 import pytest
 from django.core import mail
@@ -79,6 +80,20 @@ def test_the_outcome_a_motion_decides_is_fixed_once_its_vote_opens(
     # Notes are still kept while the vote is open.
     live_chair.save_item(m, item.pk, notes="Counted twice.", actor=w["board"][0])
     assert LiveItemWork.objects.get(item=item).notes == "Counted twice."
+
+
+@pytest.mark.parametrize("state", ["voting", "adopted", "failed"])
+def test_a_motion_is_never_reworded_after_its_vote(meeting_world, state):
+    w = meeting_world
+    m, c = live._running(w)
+    item = live._item(m, w["board"][0])
+    live._post(c[0], m, "item", item=item.pk)
+    live_meeting.amend_motion(m, "To mow twice a month.", actor=w["board"][0])
+    AgendaItem.objects.unscoped("t").filter(pk=item.pk).update(state=state)
+    with pytest.raises(live_meeting.LiveMeetingError, match="its motion can't change now"):
+        live_meeting.amend_motion(m, "To mow weekly.", actor=w["board"][0])
+    item.refresh_from_db()
+    assert item.motion_text == "To mow twice a month."
 
 
 def test_an_outcome_left_blank_can_still_be_said_once_after_the_vote_opened(
@@ -397,13 +412,18 @@ def test_documents_never_change_from_a_page_opened_before_voting(documents_world
 # --- The Annual Board Letter ---------------------------------------------------------------
 
 
-def test_a_step_from_an_older_copy_of_the_letter_is_refused(letter_w):
-    w = letter_w
-    letter = presidents_letter.start(2025, actor=w["pres"])
+def _written(letter, w):
     presidents_letter.approve_facts(letter, actor=w["pres"])
     presidents_letter.draft(
         letter, tone="warm", length_words=600, notes="", use_ai=False, actor=w["pres"]
     )
+    letter.refresh_from_db()
+    return letter
+
+
+def test_a_step_from_an_older_copy_of_the_letter_is_refused(letter_w):
+    w = letter_w
+    letter = _written(presidents_letter.start(2025, actor=w["pres"]), w)
     mine = PresidentsLetter.objects.unscoped("t").get(pk=letter.pk)
     theirs = PresidentsLetter.objects.unscoped("t").get(pk=letter.pk)
     presidents_letter.save_text(theirs, title="Another title", body=theirs.body, actor=w["other"])
@@ -433,6 +453,52 @@ def test_a_board_page_opened_before_an_edit_approves_and_signs_nothing(client, l
     client.post(reverse("presidents_letter_sign", args=[letter.pk]), {"seen": seen})
     letter.refresh_from_db()
     assert letter.state == "published"
+
+
+def test_every_form_on_the_letter_carries_what_the_page_showed(client, letter_w):
+    from django.urls import reverse
+
+    w = letter_w
+    shown: set[str] = set()
+
+    def look(user):
+        letter.refresh_from_db()
+        client.force_login(user)
+        page = client.get(reverse("presidents_letter", args=[letter.pk])).content.decode()
+        root = re.escape(reverse("presidents_letter", args=[letter.pk]))
+        for action, form in re.findall(rf'<form[^>]*"{root}(\w+)/"[^>]*>(.*?)</form>', page, re.S):
+            assert f'name="seen" value="{letter.updated_at.isoformat()}"' in form, action
+            shown.add(action)
+
+    letter = presidents_letter.start(2025, actor=w["pres"])
+    look(w["pres"])
+    _written(letter, w)
+    look(w["pres"])
+    presidents_letter.choose_signer(letter, person_id=w["pres"].person.pk, actor=w["pres"])
+    presidents_letter.send_for_approval(letter, actor=w["pres"])
+    look(w["other"])
+    assert {"facts", "save", "signer", "send", "decide"} <= shown
+
+
+def test_saving_again_after_a_refused_save_never_overwrites(client, letter_w):
+    from django.urls import reverse
+
+    w = letter_w
+    letter = _written(presidents_letter.start(2025, actor=w["pres"]), w)
+    old = letter.updated_at.isoformat()
+    theirs = PresidentsLetter.objects.unscoped("t").get(pk=letter.pk)
+    presidents_letter.save_text(theirs, title="Another title", body=theirs.body, actor=w["other"])
+    client.force_login(w["pres"])
+    save = reverse("presidents_letter_action", args=[letter.pk, "save"])
+    typed = {"title": "My title", "body": letter.body, "seen": old}
+    for _ in range(2):  # the second time with what the page now carries
+        html = client.post(save, typed, follow=True).content.decode()
+        assert "Someone else changed this letter" in html and "My title" in html
+        form = html[html.index(f'action="{save}"') :]
+        typed["seen"] = re.search(r'name="seen" value="([^"]*)"', form)[1]
+        assert typed["seen"] == old
+    letter.refresh_from_db()
+    assert letter.title == "Another title"
 
 
 # --- The daily summary on paper ------------------------------------------------------------

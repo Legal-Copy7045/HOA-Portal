@@ -288,17 +288,19 @@ def _someone_left_since(row: StatementPayCode) -> bool:
             # left only when that one did (SIR-2001, SIR-2051).
             .values_list(Coalesce("person__merged_into_id", "person_id"), "end_date")
         )
-    # Someone recorded again on the same account (a spouse added) did not leave;
-    # one who came back on a later day did (#474).
-    here: dict[int, datetime.date] = {}
+    # Someone recorded again on the same account (a spouse added) did not leave, however
+    # often; one who came back on a later day did (#474). So each last day needs another
+    # record that goes on past it.
+    spells: dict[int, list] = {}
     for model in (Ownership, AccountContact):
-        for person_id, start in (
-            model.objects.active()
-            .filter(account_id=row.account_id)
-            .values_list("person_id", "start_date")
+        for person_id, start, end in model.objects.filter(account_id=row.account_id).values_list(
+            Coalesce("person__merged_into_id", "person_id"), "start_date", "end_date"
         ):
-            here[person_id] = min(start, here.get(person_id, start))
-    return any(here.get(person_id, datetime.date.max) > end for person_id, end in gone)
+            spells.setdefault(person_id, []).append((start, end or datetime.date.max))
+    return any(
+        not any(start <= last < end for start, end in spells.get(person_id, ()))
+        for person_id, last in gone
+    )
 
 
 def _live(account_id):

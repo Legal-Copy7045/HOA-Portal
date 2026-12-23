@@ -845,6 +845,10 @@ def test_a_code_stays_ended_when_the_person_comes_back(on):
     with system_access("t"):  # recorded again from the day they left: they never did
         AccountContact.objects.filter(pk=back.pk).update(start_date=days_ago(4))
     assert pay_codes.find(raw) is not None
+    with system_access("t"):  # and once more, the household recorded a second time
+        AccountContact.objects.filter(pk=back.pk).update(end_date=days_ago(2))
+        AccountContact.objects.create(**again, start_date=days_ago(2))
+    assert pay_codes.find(raw) is not None
 
 
 def test_the_board_cancels_a_homes_codes(client, on):

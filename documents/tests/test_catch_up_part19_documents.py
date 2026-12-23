@@ -11,10 +11,11 @@ import pytest
 from django.core import mail
 from django.utils import timezone
 
+from audit.models import AuditEvent
 from community.tests.factories import LotFactory, make_member
 from documents import esign, esign_pdf, insurance, renewals, retention, services
 from documents import views as doc_views
-from documents.models import DocumentDisposal, VersionScan
+from documents.models import DocumentDisposal, ScanResult, VersionScan
 from documents.tests import (
     test_access_history,
     test_esign,
@@ -87,6 +88,20 @@ def test_a_changed_file_that_cannot_be_sent_is_not_kept(board, signer1, library_
     library_doc.refresh_from_db()
     assert library_doc.current_version == before
     assert added and not added[0].file.storage.exists(added[0].file.name)
+
+
+def test_an_infected_changed_file_is_still_in_the_audit_log(board, signer1, library_doc):
+    envelope = test_esign.send(board, library_doc, [signer1])
+    changed = test_esign.real_pdf(text="Changed")
+    with (
+        mock.patch.object(services, "scan", return_value=(ScanResult.INFECTED, "test")),
+        pytest.raises(esign.EsignError, match="malware"),
+    ):
+        esign.new_version(envelope, actor=board, file=changed)
+    blocked = AuditEvent.objects.filter(action="document.upload_blocked")
+    assert blocked.get().metadata["reason"] == "malware"
+    assert library_doc.versions.count() == 1
+    assert esign.state(envelope).status == esign.OPEN
 
 
 def test_an_attachment_refused_by_the_database_leaves_no_file(board):

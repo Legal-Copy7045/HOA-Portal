@@ -443,9 +443,9 @@ def bring_forward_many(meeting, choices, *, actor, request=None) -> list:
 # --- Put to an owner vote -----------------------------------------------------------------------
 
 
-def _refuse_once_voted(item) -> None:
+def _refuse_once_voted(item, what: str = "the outcome it decides") -> None:
     """The members vote on the motion with its outcome: once the vote opens the
-    outcome stays as they were asked (catch-up 0.173). The running meeting's row
+    motion and the outcome stay as they were asked (catch-up 0.173). The running meeting's row
     is locked by the caller, as it is when a vote opens."""
     state = agenda._items().values_list("state", flat=True).get(pk=item.pk)
     if state in (
@@ -455,7 +455,7 @@ def _refuse_once_voted(item) -> None:
         AgendaState.FAILED,
     ):
         raise LiveMeetingError(
-            "The vote on this item has opened: the outcome it decides can't change now. "
+            f"The vote on this item has opened: {what} can't change now. "
             "Withdraw the vote first if it is wrong."
         )
 

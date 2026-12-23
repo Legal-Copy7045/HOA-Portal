@@ -930,6 +930,9 @@ def amend_motion(meeting, text, *, actor, request=None) -> AgendaItem:
             raise LiveMeetingError("Choose the item first.")
         if open_decision(meeting) is not None:
             raise LiveMeetingError("The vote is open: the motion can no longer change.")
+        from governance import live_chair
+
+        live_chair._refuse_once_voted(item, "its motion")
         agenda._refuse_own(actor, item, "live_amend", request)
         agenda._items().filter(pk=item.pk).update(motion_text=text, motion_reworded=True)
         _touch(live)

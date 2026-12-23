@@ -85,7 +85,7 @@ def _addresses(req: ArcRequest) -> list[str]:
         return person_addresses(req.applicant) if owns else []
 
 
-def _email(req: ArcRequest, addresses: list[str]) -> int:
+def _email(req: ArcRequest, addresses: list[str]) -> tuple[int, int]:
     from core.text import single_line
 
     link = settings.PORTAL_BASE_URL + reverse("arc_detail", args=[req.pk])
@@ -102,14 +102,15 @@ def _email(req: ArcRequest, addresses: list[str]) -> int:
     )
     from core.email import mail_about
 
-    sent = 0
+    sent = failed = 0
     for address in addresses:
         try:
             with mail_about("arc_request", req.pk):
                 sent += send_mail(subject, body, None, [address])
         except Exception:  # one bad address never stops the rest
+            failed += 1
             logger.warning("arc.completion_reminder_email_failed", extra={"request_id": req.pk})
-    return sent
+    return sent, failed
 
 
 def _open_approved() -> list[ArcRequest]:
@@ -128,9 +129,11 @@ def run_reminders(today: datetime.date | None = None) -> int:
             if due is None or due > today:
                 continue
             addresses = _addresses(req)
-            emailed = _email(req, addresses) if addresses else 0
-            if addresses and not emailed:
-                continue  # nothing went: tried again on the next run
+            emailed, failed = _email(req, addresses)
+            if failed and not emailed:
+                # Nothing went: tried again on the next run. One the message hold kept did
+                # not fail: it waits there, and is not made again every day.
+                continue
             with system_access("arc completion reminder"):
                 CompletionReminder.objects.create(request=req, emailed=emailed)
             record_event(
