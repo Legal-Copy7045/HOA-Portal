@@ -23,6 +23,13 @@ MM_PER_IN = 25.4
 KM_PER_MI = 1.609344
 CHART_W, CHART_H = 960, 150  # the 48-hour chart's drawing size (scaled evenly, never stretched)
 MIN_LEFT, MIN_STEP, MIN_TOP, MIN_PLOT_H = 108, 13.5, 6, 72  # the next hour's chart, same width
+TYPES = {
+    "rain": "rain",
+    "snow": "snow",
+    "sleet": "sleet",
+    "ice": "freezing rain",
+    "mixed": "wintry mix",
+}
 LEVELS = ("light", "moderate", "heavy")
 # Where light and moderate end, in inches an hour of water. Rain: the National Weather
 # Service's bands. Snow is graded by how far one can see, not by water, so these are the
@@ -127,7 +134,19 @@ def percent(value) -> str:
 
 
 def _kind_words(kind: str) -> str:
-    return {"snow": "snow", "sleet": "sleet", "ice": "freezing rain"}.get(kind, "rain")
+    return TYPES.get(kind, "rain")
+
+
+def _type(kind: str) -> str:
+    """The chart's class for a type; "other" when the service doesn't name one."""
+    return kind if kind in TYPES else "other"
+
+
+def _key(kinds) -> list[dict]:
+    """The chart's key: only the types it draws, always in the same order."""
+    drawn = {_type(k) for k in kinds}
+    names = {**TYPES, "other": "rain or snow, type not given"}
+    return [{"kind": k, "name": n.capitalize()} for k, n in names.items() if k in drawn]
 
 
 RAIN, SKY, AIR = "Rain and snow today", "Wind and sky", "Air"
@@ -184,6 +203,9 @@ def _minutes_words(rows: list[dict]) -> str:
     def minutes(n: int) -> str:
         return f"{n} minute{'' if n == 1 else 's'}"
 
+    def named(r: dict) -> str:
+        return TYPES.get(r["kind"], "rain or snow")
+
     wet = [r["in_hr"] >= WET_IN_HR for r in rows]
     start = wet.index(True)
     # A short pause is still the same rain: it has stopped after five dry minutes, or
@@ -193,8 +215,19 @@ def _minutes_words(rows: list[dict]) -> str:
     )
     spell = [r for r, w in zip(rows[start:stop], wet[start:stop], strict=True) if w]
     levels = [_level(r["in_hr"], r["kind"]) for r in spell]
-    what = f"{LEVELS[levels[0]].capitalize()} {_kind_words(spell[0]['kind'])}"
+    what = f"{LEVELS[levels[0]].capitalize()} {named(spell[0])}"
     words = f"{what} now" if start == 0 else f"{what} in about {minutes(start)}"
+    # A new type counts once it lasts five minutes (or to the end of the rain).
+    end = stop if stop is not None else len(rows)
+    last, changes = spell[0]["kind"], []
+    for i in range(start, end):
+        ahead = {r["kind"] for r in rows[i : min(i + 5, end)] if r["in_hr"] >= WET_IN_HR}
+        if wet[i] and rows[i]["kind"] != last and len(ahead) == 1:
+            last = rows[i]["kind"]
+            changes.append((named(rows[i]), i))
+    if changes:
+        words += f", changing to {changes[0][0]} in about {minutes(changes[0][1])}"
+        words += "".join(f", then {name}" for name, _ in changes[1:])
     if max(levels) > levels[0]:
         words += f", turning {LEVELS[max(levels)]}"
     if stop is not None:
@@ -204,6 +237,11 @@ def _minutes_words(rows: list[dict]) -> str:
     elif start == 0:
         words += f", for at least the next {minutes(len(rows))}"
     return words + "."
+
+
+def _named_kind(kind, otherwise: str) -> str:
+    """The minute's own type, or this hour's; "none" (no amount expected) names nothing."""
+    return next((k for k in (kind, otherwise) if k in TYPES), "")
 
 
 def _minutes(rows: list[dict], read_at=None, kind: str = "") -> dict | None:
@@ -218,7 +256,7 @@ def _minutes(rows: list[dict], read_at=None, kind: str = "") -> dict | None:
     rows = rows[:60]
     if len(rows) < 30 or any(r.get("in_hr") is None for r in rows):
         return None
-    rows = [{"in_hr": r["in_hr"], "kind": r.get("kind") or kind} for r in rows]
+    rows = [{"in_hr": r["in_hr"], "kind": _named_kind(r.get("kind"), kind)} for r in rows]
     # The chart draws only the minutes the read still knows (from now);
     # the unknown end of the hour is shaded, never drawn dry (stand-in SIR-538).
     left = len(rows)
@@ -229,13 +267,21 @@ def _minutes(rows: list[dict], read_at=None, kind: str = "") -> dict | None:
     for i, r in enumerate(rows):
         if r["in_hr"] >= WET_IN_HR:
             h = _bar_height(r["in_hr"], r["kind"])
-            bars.append({"x": MIN_LEFT + i * MIN_STEP + 1, "y": round(bottom - h, 1), "h": h})
+            bars.append(
+                {
+                    "x": MIN_LEFT + i * MIN_STEP + 1,
+                    "y": round(bottom - h, 1),
+                    "h": h,
+                    "kind": _type(r["kind"]),
+                }
+            )
     band = MIN_PLOT_H // 3
     return {
         "dry": False,
         "left": left,
         "words": _minutes_words(rows),
         "bars": bars,
+        "types": _key(b["kind"] for b in bars),
         "bar_w": MIN_STEP - 3,
         "unknown_x": MIN_LEFT + left * MIN_STEP,
         "unknown_w": (60 - left) * MIN_STEP,
@@ -305,6 +351,7 @@ def _hours(rows: list[dict], temp_unit: str, days: list[dict] | None = None) -> 
             "x": round(x(i) - 6, 1),
             "y": round(140 - r["chance"] * 30, 1),
             "h": round(r["chance"] * 30, 1),
+            "kind": _type(r.get("kind") or ""),
         }
         for i, r in enumerate(rows)
         if r["chance"] >= 0.05
@@ -335,6 +382,7 @@ def _hours(rows: list[dict], temp_unit: str, days: list[dict] | None = None) -> 
         "h": CHART_H + 20,
         "points": points,
         "bars": bars,
+        "types": _key(b["kind"] for b in bars),
         "labels": labels,
         "ticks": ticks,
         "chances": chances,

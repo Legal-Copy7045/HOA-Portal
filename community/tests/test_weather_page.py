@@ -451,7 +451,7 @@ def test_the_service_leaves_a_missing_minute_missing():
     data["minutely"]["data"][5]["precipType"] = "none"
     out = weather._forecast(data)
     assert out["minutes"][3]["in_hr"] is None
-    assert [m["kind"] for m in out["minutes"][3:6]] == ["", "snow", ""]
+    assert [m["kind"] for m in out["minutes"][3:6]] == ["", "snow", "none"]
 
 
 def test_the_48_hour_chart_places_hours_by_their_time():
@@ -660,7 +660,7 @@ def test_too_little_to_notice_is_a_dry_hour():
 def test_a_minute_that_does_not_say_takes_the_hours_kind():
     rows = [{"in_hr": 0.2} for _ in range(60)]
     assert wp._minutes(rows, kind="snow")["words"].startswith("Heavy snow now")
-    assert wp._minutes(rows)["words"].startswith("Moderate rain now")
+    assert wp._minutes(rows)["words"].startswith("Moderate rain or snow now")
 
 
 def test_the_gray_end_is_named_only_when_there_is_one(client):
@@ -714,3 +714,40 @@ def test_the_48_hours_name_each_new_day_and_the_chances():
     chart = wp._hours(rows, "f")
     assert [t["t"] for t in chart["ticks"]] == ["9 PM", "Tue 12 AM", "3 AM"]
     assert [c["t"] for c in chart["chances"]] == ["42%"]
+
+
+def test_each_type_has_its_own_pattern_and_the_key_names_only_those_drawn(client):
+    """Owner 2026-12-23: "Is it possible to show the different types of precipitation"."""
+    payload = _payload(snow=False)
+    kinds = ["rain"] * 10 + ["ice"] * 10 + ["sleet"] * 10 + ["snow"] * 10 + ["none"] * 21
+    for row, kind in zip(payload["minutely"]["data"], kinds, strict=True):
+        row["precipType"] = kind
+    for h, row in enumerate(payload["hourly"]["data"]):
+        row.update(precipType="mixed" if h < 4 else "none", precipProbability=0.5 if h < 8 else 0)
+    _read(payload)
+    page = _page(client, _owner())
+    hour = page.split('data-testid="weather-next-hour"')[1].split("</section>")[0]
+    for kind, name in (
+        ("rain", "Rain"),
+        ("ice", "Freezing rain"),
+        ("sleet", "Sleet"),
+        ("snow", "Snow"),
+    ):
+        assert hour.count(f'class="wp-k-{kind}"') == 11  # ten bars and the key
+        assert f"</svg> {name} " in hour
+    assert "Wintry mix" not in hour and "type not given" not in hour
+    changes = "changing to freezing rain in about 10 minutes, then sleet, then snow, stopping"
+    assert f"Light rain now, {changes} in about 40 minutes." in hour
+    days = page.split('data-testid="weather-48"')[1].split("</section>")[0]
+    assert days.count('class="wp-k-mixed"') == 5 and "</svg> Wintry mix " in days
+    # A chance with no amount has no type: drawn hollow and said so, never guessed.
+    assert days.count('class="wp-k-other"') == 5
+    assert "Rain or snow, type not given" in days
+    for kind in ("snow", "sleet", "ice", "mixed"):
+        assert page.count(f'id="wp-p-{kind}"') == 1
+
+
+def test_a_type_that_flickers_for_a_minute_is_not_a_change():
+    rows = _hour((20, 0.05), (2, 0.05), (39, 0.05))
+    rows[20]["kind"] = rows[21]["kind"] = "snow"
+    assert "changing" not in wp._minutes(rows)["words"]

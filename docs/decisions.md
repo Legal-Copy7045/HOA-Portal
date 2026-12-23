@@ -3953,6 +3953,8 @@ Owner 2026-12-19, after merging 0.139.0 with his admin bypass (its walk's `state
 
 **The rest of the page (owner, 2026-12-23, "have an look over the whole weather page").** The 48-hour chart prints the chance over its bars every three hours and names the day at midnight; the days say "85% chance", not a bare percentage; sun and moon fills its rows.
 
+**Types of precipitation (owner, 2026-12-23, "Is it possible to show the different types of precipitation on the graph?").** Pirate Weather gives a type for each minute and each hour: rain, snow, sleet, ice (freezing rain) or mixed (shown as a wintry mix). Both charts draw each type with its own pattern as well as its color, with a key of the types drawn, and the next hour's sentence says when the type changes for five minutes or more. A minute without a type takes its hour's; a chance with no expected amount has no type and is drawn hollow, "type not given", never guessed.
+
 **Limits.** Information only; the page says forecasts can be wrong and to follow the National Weather Service. Desktop by design (the card that opens it is hidden on phones); the page itself still reads on a phone.
 
 ## D-WEATHER-RADAR. Radar on the weather page, alerts on the card, more details (owner, 2026-12-20/21)

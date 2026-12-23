@@ -51,3 +51,6 @@
 - feature: "Weather page: the 48-hour chart names each new day and prints the chance of rain or snow over its bars (owner 2026-12-23)"
   since: "0.173"
   match: ["^unit:community/tests/test_weather_page\\.py::test_the_48_hours_name_each_new_day"]
+- feature: "Weather page: both charts show rain, snow, sleet, freezing rain and a wintry mix, each with its own pattern and color, a key of those drawn, and a change of type in the sentence (owner 2026-12-23)"
+  since: "0.173"
+  match: ["^unit:community/tests/test_weather_page\\.py::test_(each_type_has_its_own|a_type_that_flickers)"]

@@ -25,15 +25,23 @@
       </div>
     </section>
 
+    {# The types' patterns, used by both charts and their keys. #}
+    <svg class="wp-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs>
+      <pattern id="wp-p-snow" width="5" height="5" patternUnits="userSpaceOnUse"><rect class="wp-f-snow" width="5" height="5"/><circle class="wp-mark" cx="2.5" cy="2.5" r="1"/></pattern>
+      <pattern id="wp-p-sleet" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="wp-f-sleet" width="5" height="5"/><rect class="wp-mark" width="1.6" height="5"/></pattern>
+      <pattern id="wp-p-ice" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="wp-f-ice" width="5" height="5"/><rect class="wp-mark" width="1.1" height="5"/><rect class="wp-mark" width="5" height="1.1"/></pattern>
+      <pattern id="wp-p-mixed" width="5" height="5" patternUnits="userSpaceOnUse"><rect class="wp-f-mixed" width="5" height="5"/><rect class="wp-mark" width="5" height="1.6"/></pattern>
+    </defs></svg>
+
     {% if minutes %}
     <section class="card" data-testid="weather-next-hour">
-      <div class="card-head"><h2>Next hour</h2>{% if not minutes.dry %}<span class="small muted wp-key"><i class="k2"></i> Rain or snow{% if minutes.left < 60 %} &nbsp; <i class="k3"></i> Not known yet (the forecast is read every {{ every }} minutes){% endif %}</span>{% endif %}</div>
+      <div class="card-head"><h2>Next hour</h2>{% if not minutes.dry %}<span class="small muted wp-key">{% include "partials/weather_types.html" with types=minutes.types %}{% if minutes.left < 60 %}<i class="k3"></i> Not known yet (the forecast is read every {{ every }} minutes){% endif %}</span>{% endif %}</div>
       {% if minutes.dry %}<p class="muted">No rain or snow expected in the next {% if minutes.left >= 60 %}hour{% else %}{{ minutes.left }} minutes{% endif %}.</p>{% else %}
       <p data-testid="weather-next-hour-words">{{ minutes.words }}</p>
       <svg class="wp-48 wp-hour" viewBox="0 0 {{ minutes.w }} {{ minutes.h }}" role="img" aria-label="How hard it rains or snows over the next hour. {{ minutes.words }}">
         {% if minutes.left < 60 %}<rect class="wp-min-unknown" x="{{ minutes.unknown_x }}" y="{{ minutes.top }}" width="{{ minutes.unknown_w }}" height="{{ minutes.plot_h }}"/>{% endif %}
         {% for l in minutes.levels %}<line class="wp-level" x1="{{ minutes.x }}" x2="{{ minutes.right }}" y1="{{ l.y }}" y2="{{ l.y }}"/><text class="wp-tick" x="{{ minutes.label_x }}" y="{{ l.text_y }}" text-anchor="end">{{ l.t }}</text>{% endfor %}
-        <g class="wp-pop">{% for b in minutes.bars %}<rect x="{{ b.x }}" y="{{ b.y }}" width="{{ minutes.bar_w }}" height="{{ b.h }}" rx="1.5"/>{% endfor %}</g>
+        <g>{% for b in minutes.bars %}<rect class="wp-k-{{ b.kind }}" x="{{ b.x }}" y="{{ b.y }}" width="{{ minutes.bar_w }}" height="{{ b.h }}" rx="1.5"/>{% endfor %}</g>
         {% for t in minutes.ticks %}<text class="wp-tick" x="{{ t.x }}" y="{{ minutes.tick_y }}" text-anchor="middle">{{ t.t }}</text>{% endfor %}
       </svg>
       {% endif %}
@@ -53,11 +61,11 @@
 
     {% if hours %}
     <section class="card" data-testid="weather-48">
-      <div class="card-head"><h2>Next 48 hours</h2><span class="small muted wp-key"><i class="k1"></i> Temperature &nbsp; <i class="k2"></i> Chance of rain or snow &nbsp; <i class="k3"></i> Night</span></div>
+      <div class="card-head"><h2>Next 48 hours</h2><span class="small muted wp-key"><i class="k1"></i> Temperature &nbsp; {% if hours.types %}Chance of: {% include "partials/weather_types.html" with types=hours.types %}{% endif %}<i class="k3"></i> Night</span></div>
       {% if hours_summary %}<p class="small muted">{{ hours_summary }}</p>{% endif %}
       <svg class="wp-48" viewBox="0 0 {{ hours.w }} {{ hours.h }}" role="img" aria-label="Temperature and chance of rain or snow for the next 48 hours">
         {% for n in hours.night %}<rect class="wp-night" x="{{ n.x }}" y="4" width="{{ n.w }}" height="140"/>{% endfor %}
-        <g class="wp-pop">{% for b in hours.bars %}<rect x="{{ b.x }}" y="{{ b.y }}" width="12" height="{{ b.h }}" rx="2"/>{% endfor %}</g>
+        <g>{% for b in hours.bars %}<rect class="wp-k-{{ b.kind }}" x="{{ b.x }}" y="{{ b.y }}" width="12" height="{{ b.h }}" rx="2"/>{% endfor %}</g>
         <polyline class="wp-line" points="{{ hours.points }}"/>
         {% for l in hours.labels %}<text class="wp-tl" x="{{ l.x }}" y="{{ l.y }}" text-anchor="middle">{{ l.t }}</text>{% endfor %}
         {% for c in hours.chances %}<text class="wp-tick" x="{{ c.x }}" y="{{ c.y }}" text-anchor="middle">{{ c.t }}</text>{% endfor %}
