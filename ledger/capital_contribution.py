@@ -447,15 +447,15 @@ def decide(
         raise ContributionError("Say why the exemption is declined.")
     alone = ""
     if c.recorded_by_id == actor.pk:
-        alone = approval_rules.alone(RULE, actor, request, started_at=c.created_at)
-        if not alone:
-            raise ContributionError(
-                approval_rules.refusal(
-                    RULE,
-                    "You recorded this transfer; another board member decides the exemption "
-                    "(two people).",
-                )
-            )
+        alone = approval_rules.finish_alone(
+            RULE,
+            actor,
+            request,
+            words="You recorded this transfer; another board member decides the exemption "
+            "(two people).",
+            error=ContributionError,
+            started_at=c.created_at,
+        )
     with transaction.atomic():
         locks.lock(CapitalContribution, c.pk)
         if c.method != ContributionMethod.EXEMPT or status(c) != "awaiting":

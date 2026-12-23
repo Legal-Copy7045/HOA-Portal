@@ -33,6 +33,11 @@ def capital_contribution_detail(request, pk):
         .select_related("entry")
         .order_by("id")
     ]
+    may_decide = (
+        status == "awaiting"
+        and policy.can(request.user, "capital_contribution.decide")
+        and not own["own_matter"]
+    )
     return render(
         request,
         "ledger/capital_contribution_detail.html",
@@ -45,13 +50,11 @@ def capital_contribution_detail(request, pk):
             "exemption_words": dict(cc.REGISTRY[cc.EXEMPTIONS_RULE].choices).get(c.exemption, ""),
             "decision": getattr(c, "decision", None) if status != "awaiting" else None,
             "entries": entries,
-            "can_decide": status == "awaiting"
-            and policy.can(request.user, "capital_contribution.decide")
+            "can_decide": may_decide
             and approval_rules.decide_offered(
                 cc.RULE, request.user, c.recorded_by_id, started_at=c.created_at
-            )
-            and not own["own_matter"],
-            "recorded_by_you": status == "awaiting" and c.recorded_by_id == request.user.pk,
+            ),
+            "recorded_by_you": may_decide and c.recorded_by_id == request.user.pk,
             "alone_possible": approval_rules.starter_could_finish(
                 cc.RULE, request.user, started_at=c.created_at
             ),

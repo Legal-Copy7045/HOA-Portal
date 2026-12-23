@@ -244,13 +244,21 @@ def _types(kinds: list[str]) -> list[tuple[str, int]]:
         out.extend([kind] * count)
     if short:
         settle()
-    return [(kind, first) for kind, first, _ in _runs(out)]
+    held = []
+    for kind, first, count in _runs(out):
+        # Mostly one type, but another one keeps coming back: a mix as well.
+        other = count - kinds[first : first + count].count(kind)
+        held.extend(["mixed" if other >= max(LASTS, count / 4) else kind] * count)
+    return [(kind, first) for kind, first, _ in _runs(held)]
 
 
 def _strength(levels: list[int]) -> tuple[str, str]:
     """How hard it falls, and how that changes: ("light", ", turning heavy"),
     ("heavy", ", easing to light"), or ("light to heavy", "") when it goes up and down."""
-    held = [n for n, _, _ in _runs(_smooth(levels))]
+    runs = _runs(_smooth(levels))
+    if len(runs) > 1 and runs[-1][2] < 3:  # the last minute or two is no change yet
+        runs.pop()
+    held = [n for n, _, _ in runs]
     if held == sorted(held):
         return LEVELS[held[0]], f", turning {LEVELS[held[-1]]}" if len(held) > 1 else ""
     if held == sorted(held, reverse=True):

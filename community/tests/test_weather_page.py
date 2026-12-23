@@ -690,6 +690,10 @@ def _hour(*spells, kind="rain"):
             "Light rain now, changing to wintry mix in about 40 minutes, "
             "for at least the next 60 minutes.",
         ),
+        (
+            (_hour((1, 0.05)) + _hour((2, 0.05), kind="sleet")) * 20,
+            "Light wintry mix now, for at least the next 60 minutes.",
+        ),
         # A minute without a type says nothing while others do.
         (
             _hour((20, 0.05)) + _hour((40, 0.05), kind=""),
@@ -715,6 +719,7 @@ def _hour(*spells, kind="rain"):
         "after",
         "start",
         "mix",
+        "uneven",
         "untyped",
     ],
 )
