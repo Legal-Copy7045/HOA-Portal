@@ -10,7 +10,7 @@ from django.conf import settings
 
 OLD = re.compile(
     r"creat(e|ing) (your|an) account|(make|making) (your|my|an) account|sign(ing)?[- ]up|signed up"
-    r"|invite code|set(ting)? up (an|their own) account",
+    r"|invite code|set(ting)? up (an|their|their own) account",
     re.IGNORECASE,
 )
 FOLDERS = ("templates/account", "templates/payments/guest", "templates/community/owner_setup")
@@ -34,8 +34,10 @@ def test_the_pages_owners_activate_on_never_say_sign_up():
 
 def test_letters_and_forms_to_a_home_without_a_login_say_activate():
     from arc import paper
+    from community import owner_setup_views
     from core import pdf
+    from governance import paper_voting, window
 
-    for module in (paper, pdf):
+    for module in (paper, pdf, owner_setup_views, paper_voting, window):
         text = Path(module.__file__).read_text(encoding="utf-8")
         assert OLD.search(text) is None and "activat" in text, module.__name__

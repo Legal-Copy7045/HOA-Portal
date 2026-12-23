@@ -166,10 +166,10 @@ def letter_text(target, *, by_email: bool = False, has_login: bool = False) -> t
         f"To vote, sign in at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If you "
         "can't sign in, or you need help to vote, please contact {contact} before voting closes."
         if has_login
-        else "To vote, activate your portal account with the code mailed with your "
-        f"welcome letter at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If you have no "
-        "code or it no longer works, or you need help to vote, please contact {contact} before "
-        "voting closes.",
+        else "To vote, activate your portal account with the activation code in "
+        f"your invitation letter at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If you "
+        "have no code or it no longer works, or you need help to vote, please contact {contact} "
+        "before voting closes.",
     ]
     if is_election and target.meeting_id and target.meeting:
         lines.append(
@@ -396,7 +396,7 @@ def deliver_letters(send) -> None:
     audited (``comms.after_commit_send_failed``)."""
     model = _model_of(send)
     reached = _homes()[1]
-    # A home with a login is told its link's email failed, not to sign up.
+    # A home with a login is told its link's email failed, not to activate.
     for has_login in (False, True):
         lots = [lot for lot in send.lot_ids if (lot in reached) is has_login]
         if lots:
@@ -646,9 +646,9 @@ def amendment_letter_text(
         "surveys. If you can't sign in, or you need help to vote, please contact {contact} "
         "before voting closes."
         if has_login
-        else "To vote online instead, activate your portal account with the code mailed with "
-        f"your welcome letter at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If you "
-        "have no code or it no longer works, or you need help to vote, please contact "
+        else "To vote online instead, activate your portal account with the activation code "
+        f"in your invitation letter at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If "
+        "you have no code or it no longer works, or you need help to vote, please contact "
         "{contact} before voting closes.",
         f"{settings.PORTAL_BASE_URL}{reverse('amendment_ballot', args=[ballot.pk])}",
     ]

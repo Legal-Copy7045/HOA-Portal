@@ -749,7 +749,7 @@ def start_from_pay_code(lot_id: int, person_id: int, allowed_ids, *, request=Non
     on_file = normalize_email_address(person.email or "")
     if not on_file:
         raise HomeSignupError(
-            "We don't have an email address for you yet. Ask the board for an invitation letter."
+            "We don't have an email address for you yet. Ask the board for an invitation."
         )
     # The home's day count, the invitation and its record are one step under
     # the home's lock, so parallel requests can't pass the limit, and only a

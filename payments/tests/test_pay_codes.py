@@ -383,7 +383,7 @@ def test_an_owner_with_no_email_is_never_signed_up_from_a_code(client, on):
     assert "Pick your name" in response.content.decode()
     from accounts import home_signup
 
-    with pytest.raises(home_signup.HomeSignupError, match="Ask the board for an invitation letter"):
+    with pytest.raises(home_signup.HomeSignupError, match="Ask the board for an invitation"):
         home_signup.start_from_pay_code(on["lot"].pk, casey.pk, [casey.pk])
     assert not AuditEvent.objects.filter(action="pay_code.signup_started").exists()
     with system_access("t"):
@@ -416,7 +416,7 @@ def test_no_email_and_no_letters_asks_the_board(on):
     from accounts import home_signup
 
     casey = _owner_without_login(on["lot"])
-    with pytest.raises(home_signup.HomeSignupError, match="Ask the board for an invitation letter"):
+    with pytest.raises(home_signup.HomeSignupError, match="Ask the board for an invitation"):
         home_signup.start_from_pay_code(on["lot"].pk, casey.pk, [casey.pk])
 
 

@@ -362,7 +362,7 @@ def test_owners_without_a_sign_in_get_the_invitation_route(base):
 
     board = make_member(board=True)
     features.set_feature("paper_invitations", False, actor=board)
-    assert "Ask the board for your invitation letter" in " ".join(
+    assert "Ask the board for your invitation" in " ".join(
         t for *_x, t, _s in pdf.prefer_email_block("letter").lines()
     )
     features.set_feature("paper_invitations", True, actor=board)
