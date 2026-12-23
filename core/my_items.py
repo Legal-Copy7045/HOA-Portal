@@ -131,7 +131,6 @@ MY_ITEMS_PERMISSIONS = (
 AREA_NAV = {
     "Resolutions and policies": "resolutions",
     "Board agenda": "board_agenda",
-    "Annual Board Letter": "presidents_letters",
     "Board letters": "board_letters",
     "Invoices": "invoices",
     # Decisions waiting for you (D134) is not in the sidebar: My items' total.
@@ -176,7 +175,6 @@ AREA_NAV = {
 AREA_ICONS = {
     "Resolutions and policies": "pencil",
     "Board agenda": "list",
-    "Annual Board Letter": "feather",
     "My home": "home",
     "Owner requests": "message",
     "Second approvals": "check-circle",
@@ -221,7 +219,7 @@ AREAS = [
     "Second approvals",
     "Board agenda",
     "Resolutions and policies",
-    "Annual Board Letter",
+    "Board letters",
     "Invoices",
     "Homes and owners",
     "Common area bookings",
@@ -242,7 +240,6 @@ AREAS = [
     "People",
     "Paper mail",
     "Signatures",
-    "Board letters",
     "Review moderation",
     "Committees",
     "Incidents",

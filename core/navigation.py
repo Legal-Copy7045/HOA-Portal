@@ -345,12 +345,19 @@ SUBPAGES = {
     "inbox": ["requests"],
     # D124: a meeting's board agenda opens from the Board agenda.
     "board_agenda": ["agenda_item", "meeting_agenda"],
-    # D-LETTERS: a letter's page and its writing pages open from Board letters.
-    "board_letters": ["board_letter", "board_letter_new", "board_letter_edit"],
+    # D-LETTERS: a letter's page and its writing pages open from Board letters,
+    # and so do the Annual Board Letter's (D128), one type of board letter
+    # (D-LETTER-TYPES, owner 2026-12-22).
+    "board_letters": [
+        "board_letter",
+        "board_letter_new",
+        "board_letter_edit",
+        "presidents_letters",
+        "presidents_letter",
+        "presidents_letter_sign",
+    ],
     # D-ESIGN-ART: My signature opens from My profile.
     "my_profile": ["my_signature"],
-    # The Annual Board Letter (D128): a year's letter and its sign-off page.
-    "presidents_letters": ["presidents_letter", "presidents_letter_sign"],
     # D134: Decisions waiting for you opens from My items, the dashboard and
     # the board agenda; My items counts the same list.
     "my_items": ["decisions"],
@@ -727,22 +734,14 @@ SECTION_HUBS = {
                 "Resolutions the board has passed and the policies in force.",
                 True,
             ),
-            # The Annual Board Letter (D128): once a year, so not in the menu.
-            (
-                "Annual Board Letter",
-                "presidents_letters",
-                "feather",
-                "letter.manage",
-                "The yearly letter to owners after the year-end close.",
-                False,
-            ),
-            # D-LETTERS: letters to people and companies outside the owner list.
+            # D-LETTERS: letters to people and companies outside the owner list,
+            # and the Annual Board Letter to every owner (D-LETTER-TYPES).
             (
                 "Board letters",
                 "board_letters",
                 "email",
                 "letters.view",
-                "Write a letter, agree the wording, sign it here and mail it.",
+                "Letters in the board's name, and the Annual Board Letter to every owner.",
                 True,
             ),
             # Documents to sign (D121): envelopes, standing acknowledgements.

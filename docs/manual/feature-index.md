@@ -148,7 +148,7 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Anomaly checks | Finance overview → Anomaly checks | Financial anomaly checks | board decides | [finance](finance.md#anomaly-checks-d106) |
 | Historic data, start the books where the history ends | Finance overview → Historic data | Historic data | manager uploads; board imports | [finance](finance.md#historic-data-and-start-the-books-where-the-history-ends) |
 | Finance insights (year selector, operating working, imported lines) | Finance overview → Finance insights | Finance insights | board, manager, auditor | [finance](finance.md#finance-insights-d130) |
-| Annual Board Letter | Finance overview → Year end and tax → Annual Board Letter | core | board | [board](board.md#presidents-letter-d128) |
+| Annual Board Letter | Board letters → New letter → Annual Board Letter | core | board | [board](board.md#annual-board-letter-d128) |
 | Resale certificates | Finance overview → Resale certificates | Resale certificates | board, manager | [board](board.md#owner-requests-violations-and-tasks) |
 | System administration | BM → Server → System administration | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#9-system-status-and-the-health-checks) |
 | Site color scheme (what this site shows until people pick their own) | System administration → Site color scheme | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#9-system-status-and-the-health-checks) |

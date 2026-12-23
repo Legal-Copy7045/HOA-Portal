@@ -4424,3 +4424,13 @@ From issue #527. No new page, setting, approval or migration.
 **What changed**: what owners read says "activate your account" and "activation code" (the letter is the "invitation letter"): the invitation and activation pages, the sign-in page, the pay-by-code pages, the paper ballot's photo page, the architectural forms, the box about email on mailed letters, the invitation emails, the printed letter and its QR code, "Your account was activated", emailed statements, and the voting letters and emails to homes without a login. This replaces the welcome letter's "Create your Account" button (owner, 2026-12-01). The board's pages use the same names for the letter, its code and the button. The setup steps after it still say "set up".
 
 **Left as it is**: real sign-ups (volunteering, events, texts), the board's "Signed up" counts and "Open sign-ups" (they can follow), names in code, addresses and audit actions, and a welcome letter a board already saved in its own words.
+
+## D-LETTER-TYPES. The annual letter is one type of board letter (owner, 2026-12-22)
+
+**Owner's request** (Steve, 2026-12-22): "Make the annual letter just a type of Board Letter."
+
+**How**: Board letters lists both types, letters to a person or company (D-LETTERS) and the Annual Board Letter (D128), with a Type column; finished ones (mailed, put aside, published, a year not being sent) are under Finished letters. New letter opens a letter to a person or company, with Annual Board Letter beside it at the top. The annual letter's own tile on Publish & decide is gone, and its My items are in the Board letters group. Its address is unchanged, so old links and reminders still open it.
+
+**What stays**: the annual letter's own steps and records: the facts sheet, the check of every number, approval of the exact text, the signer's sign-off, publishing to every owner, and skipping a year with a reason (D-LETTER-SKIP). They differ from a letter to one address, so nothing was moved between tables. Each type keeps its permission (`letter.manage`, `letters.*`; both the board only), so nobody gains or loses access.
+
+**Trade-offs**: with Electronic signatures switched off, the Board letters page stays, with the annual letter only, because that letter never needed the feature. The annual letter is still signed in its own way (the signer's name and office), not with signature pictures.

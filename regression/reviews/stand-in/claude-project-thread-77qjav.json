@@ -1,0 +1,90 @@
+{
+ "branch": "claude/project-thread-77qjav",
+ "reviewed_commit": "f5e58f83341f0522a20064fd2778020323c4eb99",
+ "reviewed_at": "2026-12-22 19:46 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Page search no longer finds the Annual Board Letter by its name",
+   "file": "core/navigation.py",
+   "line": 749,
+   "outcome": "fixed",
+   "note": "fixed in the review fixes commit"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "The portal's page search no longer finds the Annual Board Letter",
+   "file": "core/navigation.py",
+   "line": 689,
+   "outcome": "fixed",
+   "note": "fixed in the review fixes commit"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A started letter that was then skipped is filed in the list by its last edit, not by when the board skipped it",
+   "file": "governance/presidents_letter.py",
+   "line": 1251,
+   "outcome": "fixed",
+   "note": "fixed in the review fixes commit"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The Annual Board Letter start page no longer shows a started year that is skipped, though its comment says it does",
+   "file": "governance/letter_views.py",
+   "line": 89,
+   "outcome": "fixed",
+   "note": "fixed in the review fixes commit"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The manual and the decision say Board letters is in the menu; it is only a tile on the Association overview",
+   "file": "docs/manual/board.md",
+   "line": 238,
+   "outcome": "fixed",
+   "note": "fixed in the review fixes commit"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "docs/claude/ui-navigation.md still places the Annual Board Letter on the Publish & decide overview",
+   "file": "docs/claude/ui-navigation.md",
+   "line": 22,
+   "outcome": "fixed",
+   "note": "fixed in the review fixes commit"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The feature index row this branch rewrote links to an anchor that does not exist",
+   "file": "docs/manual/feature-index.md",
+   "line": 150,
+   "outcome": "fixed",
+   "note": "fixed in the review fixes commit"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "info",
+   "title": "The Board letters tile promises letters to people and companies when Electronic signatures is off",
+   "file": "core/navigation.py",
+   "line": 689,
+   "outcome": "fixed",
+   "note": "fixed in the review fixes commit"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "info",
+   "title": "The new catalogue entry says since 0.172 while the portal is at 0.161.0",
+   "file": "regression/catalogue/esign_letters_1221.yaml",
+   "line": 31,
+   "outcome": "not-real",
+   "note": "The planned release; the release thread sets the real number, as for every builder pull request."
+  }
+ ]
+}

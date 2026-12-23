@@ -2614,3 +2614,7 @@
   check: "Signed out, on an iPhone, an Android phone and a desktop: open <portal>/verify/, type the code from a signed letter's footer and press Download certificate (PDF). A one-page certificate with the logo, the letter's title and number, each signer's name, office and time, and the code; everything readable in Adobe and the phone's viewer; the recipient is not on it (MAN-1522, D-ONE-SHEET)."
   steps: "Test site; a signed Board letter; an iPhone, an Android phone and a desktop, signed out."
   last: "not done yet"
+- key: "both types of board letter on a phone and a desktop"
+  check: "As a board member: Board letters lists a letter to a company and the year's Annual Board Letter, each with its type, and each opens its own page; New letter shows To a person or company and Annual Board Letter at the top and both fit the screen; a year marked as not being sent is under Finished letters and its line leads to Send it after all; an old bookmark of the Annual Board Letter page still opens (MAN-1489)."
+  steps: "Test site; a board login; one draft letter, one annual letter and one skipped year; desktop and phone."
+  last: "not done yet"

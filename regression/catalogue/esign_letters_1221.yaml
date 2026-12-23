@@ -27,3 +27,7 @@
   since: "0.154"
   docs: docs/decisions.md
   match: ["^unit:documents/tests/test_public_verify\\.py::", "^manual:public verify page from outside the portal"]
+- feature: "The Annual Board Letter is one type of board letter (D-LETTER-TYPES): one list with both types and the years not being sent, New letter offers both, one My items group; each type keeps its own steps and permission (the board only), and the annual letter stays when Electronic signatures is off"
+  since: "0.172"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_letter_types\\.py::", "^manual:both types of board letter on a phone and a desktop"]
