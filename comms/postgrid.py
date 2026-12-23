@@ -66,6 +66,9 @@ API_PREFIX = "/print-mail/v1/"
 KEY_HEADER = "X-API-Key"
 KEY_RE = re.compile(r"^(test|live)_sk_[A-Za-z0-9]{8,120}$")
 ORDER_ID_RE = re.compile(r"^letter_[A-Za-z0-9]{4,80}$")
+# PostGrid's own name for an error ("invalid_pdf_error"): letters only, so it
+# can never carry an address; its message can, and is never kept.
+ERROR_TYPE_RE = re.compile(r"^[a-z]+(?:_[a-z]+){0,7}$")
 CONTACT_ID_RE = re.compile(r"^contact_[A-Za-z0-9]{4,80}$")
 MAX_RESPONSE = 2_000_000
 MAX_PDF = 20 * 1024 * 1024
@@ -96,7 +99,11 @@ FAILURE_WORDS = {
     "forbidden": "PostGrid turned the request away before checking the key (HTTP 403): "
     "try again in a few minutes; if it keeps happening, the server's address may be "
     "blocked by PostGrid",
-    "address": "PostGrid could not use an address on this letter: check the mailing address",
+    "address": "PostGrid could not use an address on this letter, and did not say which: check "
+    "the mailing address and the association's return address",
+    "address_to": "PostGrid could not use the address this letter goes to: check it",
+    "address_from": "PostGrid could not use the association's return address: check it on "
+    "Letters and certificates",
     "rejected": "PostGrid refused the letter (see PostGrid's dashboard for the reason)",
     "too_large": "the letter is too large to send",
     "rate_limited": "PostGrid asked the portal to slow down; try again in a minute",
@@ -112,6 +119,10 @@ FAILURE_WORDS = {
         "member opens mail to the community"
     ),
 }
+UNCONFIRMED = (
+    " (the postal database has no match for it; if it is right, as for a new home, Address "
+    "strictness in PostGrid's own settings decides whether it is mailed)"
+)
 TRANSIENT = {"rate_limited", "server", "network"}
 KEY_GONE = {"not_configured", "bad_key", "live_refused", "auth"}
 # After these PostGrid may have the letter; "too many requests" is a plain refusal.
@@ -122,10 +133,12 @@ class PostGridError(Exception):
     """A request that did not work: a short code and the HTTP status (0 = none).
     Never carries the key, a body, a name or an address."""
 
-    def __init__(self, code: str, status: int = 0):
+    def __init__(self, code: str, status: int = 0, error_type: str = ""):
         super().__init__(f"PostGrid request failed ({code}, HTTP {status})")
         self.code = code
         self.status = status
+        self.error_type = error_type
+        self.unconfirmed = False  # the postal database has no match for the address
         # PostGrid may have accepted the letter although nothing here has its
         # number: no answer, an answer that can't be read, or the other mode's.
         self.maybe_taken = code in LOST_ANSWER
@@ -136,7 +149,12 @@ class PostGridError(Exception):
 
     @property
     def words(self) -> str:
-        return FAILURE_WORDS.get(self.code, "the request to PostGrid failed")
+        words = FAILURE_WORDS.get(self.code, "the request to PostGrid failed")
+        if self.unconfirmed:
+            words += UNCONFIRMED
+        if self.error_type and self.code in ("rejected", "address", "address_to", "address_from"):
+            words += f". PostGrid's name for the error: {self.error_type}"
+        return words
 
 
 @dataclass(frozen=True)
@@ -213,6 +231,12 @@ def _allowed(url: str) -> bool:
     )
 
 
+def _error_type(error) -> str:
+    """The error's ``type`` when it reads as one, else ""."""
+    kind = error.get("type") if isinstance(error, dict) else None
+    return kind if isinstance(kind, str) and len(kind) <= 60 and ERROR_TYPE_RE.match(kind) else ""
+
+
 def request(
     method: str,
     path: str,
@@ -223,7 +247,8 @@ def request(
     idempotency_key: str = "",
 ) -> dict:
     """One call to ``/print-mail/v1/<path>``; returns the answer object.
-    Raises PostGridError with a short code. Logs the status and code only."""
+    Raises PostGridError with a short code. Logs the status, the code and
+    PostGrid's name for the error only."""
     cfg = config()
     if not cfg.configured:
         raise PostGridError(cfg.code or "not_configured")
@@ -248,7 +273,7 @@ def request(
         answer = json.loads(raw or b"{}")
     except (ValueError, UnicodeDecodeError):
         answer = None
-    code = ""
+    code = kind = ""
     if status == 401:
         code = "auth"
     elif status == 403:
@@ -263,8 +288,10 @@ def request(
         code = "server"
     elif status >= 400:
         error = answer.get("error") if isinstance(answer, dict) else None
+        kind = _error_type(error)
         text = json.dumps(error or "").lower()
-        if "address" in text or "contact" in text:
+        # Not "contact support", an email address or an IP address.
+        if re.search(r"(?<!email )(?<!ip )address", text) or "contact" in kind:
             code = "address"
         elif "cancel" in text:
             code = "not_cancellable"
@@ -276,9 +303,10 @@ def request(
         code = "mode"
     if code:
         logger.warning(
-            "postgrid.request_failed", extra={"what": what, "status": status, "code": code}
+            "postgrid.request_failed",
+            extra={"what": what, "status": status, "code": code, "error_type": kind},
         )
-        raise PostGridError(code, status)
+        raise PostGridError(code, status, kind)
     return answer
 
 
@@ -377,7 +405,9 @@ def _contact_body(address: Address) -> dict:
     return body
 
 
-def create_contact(address: Address) -> str:
+def create_contact(address: Address) -> tuple[str, bool]:
+    """The contact's id, and whether the postal database has no match for its
+    address (``addressStatus`` "failed"; checked with a live key only)."""
     answer = request(
         "POST",
         "contacts",
@@ -388,7 +418,7 @@ def create_contact(address: Address) -> str:
     contact_id = str(answer.get("id") or "")
     if not CONTACT_ID_RE.match(contact_id):
         raise PostGridError("protocol")
-    return contact_id
+    return contact_id, str(answer.get("addressStatus") or "").lower() == "failed"
 
 
 def _multipart(fields: dict[str, str], pdf_bytes: bytes) -> tuple[bytes, str]:
@@ -459,11 +489,15 @@ def create_letter(
     mailhold.refuse_paper(
         live=config().live, service="postgrid", error=lambda: PostGridError("mail_held")
     )
+    party = "address_to"
     try:
-        to_id = create_contact(to)
-        from_id = create_contact(sender)
+        to_id, to_failed = create_contact(to)
+        party = "address_from"
+        from_id, from_failed = create_contact(sender)
     except PostGridError as exc:
         exc.maybe_taken = False  # no letter was asked for yet
+        if exc.code == "address":
+            exc.code = party
         raise
     fields = {
         "to": to_id,
@@ -477,14 +511,20 @@ def create_letter(
     for key, value in metadata.items():
         fields[f"metadata[{key}]"] = _line(value, 60)
     body, content_type = _multipart(fields, pdf_bytes)
-    answer = request(
-        "POST",
-        "letters",
-        what="letter",
-        body=body,
-        content_type=content_type,
-        idempotency_key=idempotency_key,
-    )
+    try:
+        answer = request(
+            "POST",
+            "letters",
+            what="letter",
+            body=body,
+            content_type=content_type,
+            idempotency_key=idempotency_key,
+        )
+    except PostGridError as exc:
+        if exc.code == "address" and to_failed != from_failed:
+            exc.code = "address_to" if to_failed else "address_from"
+            exc.unconfirmed = True
+        raise
     return _order(answer)
 
 

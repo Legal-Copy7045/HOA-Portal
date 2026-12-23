@@ -4325,3 +4325,8 @@ CodeRabbit's whole-repository review found places where an email or letter could
 ## D-NO-EXPENSE-LINES. A new portal's empty expense list (Steve 2026-12-23, catch-up part 26)
 
 - Board letters, Paper mail, invoices, expense claims and contracts say that there are no expense lines yet and send a board member to the Chart of accounts, others to a board member.
+
+## D-POSTGRID-WHY. Which address PostGrid refused (Steve 2026-12-23, catch-up part 26)
+
+- The first real letter was refused with "could not use an address on this letter". The refusal now says whether it is the address the letter goes to or the association's return address, whether the postal database has no match for it, and PostGrid's own name for the error. The error's message is never kept or logged: it can hold the address.
+- Words that only mention a contact ("contact support") or an email address no longer read as a refused address.

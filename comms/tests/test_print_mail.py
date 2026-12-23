@@ -560,3 +560,67 @@ def test_a_letter_postgrid_may_have_taken_is_said_and_no_other(w, monkeypatch, p
         print_mail.send(mailing, actor=w["board"], category=w["postage"])
     assert ("look at PostGrid's dashboard" in str(exc.value)) is look
     assert left == [] and not ProviderMailing.objects.unscoped("t").exists()
+
+
+REFUSED_ADDRESS = {"type": "address_strictness_error", "message": "Address 9 Faraway Road failed"}
+
+
+@pytest.mark.parametrize(
+    ("failed", "refused", "error", "says", "never"),
+    [
+        # A letter to an address the postal database doesn't have.
+        ("to", "letters", REFUSED_ADDRESS, "this letter goes to: check it (the postal", "return"),
+        ("from", "letters", REFUSED_ADDRESS, "the association's return address", "goes to"),
+        ("both", "letters", REFUSED_ADDRESS, "did not say which", "no match"),
+        # PostGrid would not take the contact itself.
+        ("to", "to", REFUSED_ADDRESS, "the address this letter goes to", "no match"),
+        ("from", "from", REFUSED_ADDRESS, "the association's return address", "no match"),
+        # Another reason that only mentions a contact or an email address.
+        (
+            "",
+            "letters",
+            {"type": "x_error", "message": "Contact support"},
+            "refused the letter",
+            "",
+        ),
+        ("", "letters", {"type": "Main St 9", "message": "Email address?"}, "the letter (see", ""),
+    ],
+)
+def test_the_refused_address_is_named_and_never_shown(
+    w, monkeypatch, caplog, failed, refused, error, says, never
+):
+    """Steve 2026-12-23: the first real letter was refused with "could not use an address"."""
+    mailing = papermail.create_mailing(
+        actor=w["board"],
+        defaults=papermail.source_defaults(),
+        subject="Pool opening",
+        body="The pool opens Saturday.",
+        everyone=True,
+        lot_id=None,
+    )
+    real, contacts = postgrid.transport, []
+
+    def transport(method, url, *args, **kwargs):
+        here = "letters"
+        if url.endswith("/contacts"):
+            contacts.append(url)
+            here = "to" if len(contacts) == 1 else "from"
+        if here == refused:
+            return 422, json.dumps({"error": error}).encode()
+        status, raw = real(method, url, *args, **kwargs)
+        if here != "letters":
+            bad = failed in (here, "both")
+            raw = json.dumps(
+                json.loads(raw) | {"addressStatus": "failed" if bad else "verified"}
+            ).encode()
+        return status, raw
+
+    monkeypatch.setattr(postgrid, "transport", transport)
+    with pytest.raises(print_mail.PrintMailError) as exc:
+        print_mail.send(mailing, actor=w["board"], category=w["postage"])
+    words = str(exc.value)
+    assert says in words and (not never or never not in words)
+    kind = error["type"] if error["type"].endswith("_error") else ""
+    assert ("name for the error: " + kind in words) is bool(kind)
+    shown = words + "".join(str(vars(r)) for r in caplog.records if r.name == "comms.postgrid")
+    assert "Faraway" not in shown and "Main St" not in shown
