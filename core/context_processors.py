@@ -128,6 +128,7 @@ BACKGROUND_SIGNED_IN = frozenset(
         "pay_guest_account",
         # D-VERIFY-PUBLIC: the no-sign-in Verify page.
         "public_verify",
+        "public_certificate",
         # D-TEXT-CHOICES: the no-sign-in texting terms and privacy page.
         "text_terms",
         # D-PRIVACY-POLICY: the no-sign-in privacy policy.

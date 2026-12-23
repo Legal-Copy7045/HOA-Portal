@@ -17,11 +17,12 @@ is agreed"):
    setup mode or as the sole board member the writer agrees alone, recorded
    as such). An edit after that is a new version that needs agreeing again.
 3. **Send for signing** (``esign.send``): only the agreed wording. The PDF
-   (letterhead, the address at the envelope window, the date, subject, body,
-   closing and one signature line per signer) is filed in the library (board
-   only) and sent as an envelope; each signer's line is that signer's
-   signature place. The rest is D121: consent, typed name, certificate page,
-   SHA-256, the signed copy filed.
+   (letterhead, both addresses where the print-and-mail service prints them,
+   the date, subject, body, closing and one signature line per signer)
+   is filed in the library (board only) and sent as an envelope; each signer's line is that signer's
+   signature place. The rest is D121: consent, typed name, SHA-256, the
+   signed copy filed. The letter itself says who signed and when, and how to
+   check it, so no certificate page follows (D-ONE-SHEET).
 4. **Mail** (``mail.print``) the signed copy: through the print-and-mail
    service (PostGrid; First-Class, or Certified with or without a return
    receipt plus First-Class; the pre-launch hold and a test system refuse a
@@ -532,6 +533,15 @@ def render(version: BoardLetterVersion, signers: list, *, on: datetime.date):
     from community.models import CommunityProfile
 
     profile = CommunityProfile.get()
+    # D-ONE-SHEET: laid out so a print-and-mail service puts both addresses on
+    # the letter itself, with room under each signature for when it was signed.
+    with pdf.layout(pdf.STAMPED):
+        p = _paragraphs(version, signers, on, profile)
+        with pdf.tightened(pdf.tidy_step(p)):
+            return pdf.render_with_spots(p, title=pdf.plain(version.subject))
+
+
+def _paragraphs(version: BoardLetterVersion, signers: list, on: datetime.date, profile) -> list:
     p = pdf.letter_opening(
         recipient=[version.recipient_name, *address_lines(version.recipient_address)],
         date=on,
@@ -539,6 +549,7 @@ def render(version: BoardLetterVersion, signers: list, *, on: datetime.date):
         salutation=pdf.plain(version.salutation),
         before_subject=[CERTIFIED_LINE] if version.certified_note else (),
         name=profile.legal_name or None,
+        later=f"{pdf.plain(version.recipient_name)} | {pdf.long_date(on)}",
     )
     p += pdf.paragraphs(pdf.plain(version.body))
     p += [("keep", ""), ("normal", pdf.plain(version.closing)), ("gap", ""), ("gap", "")]
@@ -550,6 +561,7 @@ def render(version: BoardLetterVersion, signers: list, *, on: datetime.date):
                 box=pdf.SignatureBox(key=n, width=150, height=24),
                 name=pdf.plain(s.person.display_name),
                 line=pdf.plain(_signer_line(s)),
+                stamp=True,
             )
             for n, s in enumerate(signers, start=1)
         ]
@@ -557,7 +569,7 @@ def render(version: BoardLetterVersion, signers: list, *, on: datetime.date):
     else:  # a preview before anyone is named
         box = pdf.SignatureBox(key=1, width=150, height=24)
         p += [("signature", box), ("normal", "Board of Directors")]
-    return pdf.render_with_spots(p, title=pdf.plain(version.subject))
+    return p
 
 
 def resolve_signers(version: BoardLetterVersion):
@@ -577,6 +589,18 @@ def preview_pdf(letter: BoardLetter, user) -> bytes:
     signers, _warnings = resolve_signers(version)
     data, _spots = render(version, signers, on=timezone.localdate())
     return data
+
+
+def pages(letter: BoardLetter, st: LetterState, signers: list) -> int:
+    """How many pages the letter prints on (0: not known, or not asked for)."""
+    if st.status == SIGNED:
+        return st.signed.pages
+    if st.status != AGREED or not signers:
+        return 0
+    from documents import esign_pdf
+
+    data, _spots = render(st.version, signers, on=timezone.localdate())
+    return esign_pdf.page_count(data)
 
 
 def send_for_signing(
@@ -835,9 +859,13 @@ def mail_by_service(
         live=live, service="postgrid", error=lambda: LetterError(mailhold.PAPER_REFUSED)
     )
     data = signed_bytes(st)
-    from documents import esign_pdf
+    from documents import esign_pdf, letter_sheet
 
     pages = esign_pdf.page_count(data)
+    # D-ONE-SHEET: on a letter laid out for it, PostGrid prints the addresses on
+    # the first page; an earlier one still needs PostGrid's own address page.
+    address_page = not letter_sheet.laid_out(st.envelope)
+    double_sided = pages > 1 and print_mail.double_sided_default()
     certified = mail_class != FIRST_CLASS
     receipt = mail_class == CERTIFIED_RECEIPT
     copies = (
@@ -884,7 +912,8 @@ def mail_by_service(
                         sender=sender,
                         pdf_bytes=data,
                         mailing_class=mailing_class,
-                        double_sided=False,
+                        double_sided=double_sided,
+                        address_page=address_page,
                         idempotency_key=uuid.uuid4().hex,
                         description=f"Board letter {letter.ref} ({copy})",
                         metadata={"board_letter": str(letter.pk), "copy": copy},
@@ -895,7 +924,9 @@ def mail_by_service(
                         other = postgrid.PostGridError("mode")
                         other.maybe_taken = False  # its number is known
                         raise other
-                    estimated += print_mail.price(pages, copy, receipt=receipt)
+                    estimated += print_mail.price(
+                        pages, copy, receipt=receipt, address_page=address_page
+                    )
                 return _record_service_send(
                     letter,
                     st,

@@ -5,7 +5,7 @@
   <div class="crumbs"><a href="{% url 'signatures' %}">Signatures</a> / Signing {{ envelope.ref }}</div>
   <div class="page-head"><div><h1>{{ envelope.title }}</h1>
     <div class="meta"><span>Signing {{ envelope.ref }}</span><span>{{ envelope.get_kind_display }}</span><span>{{ envelope.get_order_display }}</span>{% if envelope.due_on %}<span>Due {{ envelope.due_on|date:"M j, Y" }}</span>{% endif %}<span class="status tone-{% if st.status == 'completed' %}success{% elif st.status == 'declined' %}warning{% elif st.status == 'cancelled' %}neutral{% else %}info{% endif %}" data-testid="envelope-status">{{ st.words }}</span></div></div>
-    <div class="actions"><a class="btn secondary" href="{% url 'signature_original' envelope.pk %}" target="_blank" rel="noopener">Open the document</a>{% if signed %}<a class="btn" href="{% url 'signature_signed' envelope.pk %}">{% icon "download" %} Signed PDF</a>{% endif %}</div></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'signature_original' envelope.pk %}" target="_blank" rel="noopener">Open the document</a>{% if signed %}<a class="btn" href="{% url 'signature_signed' envelope.pk %}">{% icon "download" %} Signed PDF</a><a class="btn secondary" href="{% url 'signature_record' envelope.pk %}" data-testid="signing-record">{% icon "download" %} Signing record (PDF)</a>{% endif %}</div></div>
 
   {% if letter_next.mail %}{% include "documents/esign/_letter_next.html" %}{% endif %}
 
@@ -14,7 +14,7 @@
     <p class="small">Fingerprint (SHA-256 of the exact file signers see): <code>{{ envelope.original_sha256 }}</code></p>
     {% if envelope.supersedes %}<p class="small">Replaces signing <a href="{% url 'signature_detail' envelope.supersedes.pk %}">{{ envelope.supersedes.ref }}</a> (an earlier version: its signatures did not carry over).</p>{% endif %}
     {% if successor %}<p class="small">A changed version was sent as signing <a href="{% url 'signature_detail' successor.pk %}">{{ successor.ref }}</a>.</p>{% endif %}
-    {% if signed %}<p class="small" data-testid="signed-file">Signed PDF: <a href="{% url 'document_detail' signed.document.pk %}">{{ signed.document.title }}</a> · {{ signed.pages }} pages · {% if signed.sealed %}sealed{% else %}not sealed{% endif %} · SHA-256 <code>{{ signed.sha256 }}</code></p>{% endif %}
+    {% if signed %}<p class="small" data-testid="signed-file">Signed PDF: <a href="{% url 'document_detail' signed.document.pk %}">{{ signed.document.title }}</a> · {{ signed.pages }} page{{ signed.pages|pluralize }} · {% if signed.sealed %}sealed{% else %}not sealed{% endif %} · SHA-256 <code>{{ signed.sha256 }}</code></p>{% endif %}
     {% if envelope.message %}<p class="small muted">Message to signers: {{ envelope.message }}</p>{% endif %}
   </section>
 

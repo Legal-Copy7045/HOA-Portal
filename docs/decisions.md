@@ -4108,7 +4108,7 @@ The owner chose (on the owner setup prototype, 2026-12-19): paper statements car
 
 **How**: Association → Board letters (board only; owners and the manager 404). A letter is append-only versions (recipient, address, subject, greeting, body, closing, certified line, signers by name or office). Other board members comment and agree the newest version; the writer agreeing alone follows Approval rules `board_letters.agree` (another board member by default; setup mode and the sole board member fallbacks apply). Editing makes a new version and clears agreement. Only an agreed version can be sent for signing, through Electronic signatures with a spot above each signer. Once all have signed the board mails the signed copy through PostGrid (First-Class, certified, or certified with return receipt; the pre-launch mail hold applies, and test keys never mail) or downloads it, mails it by hand and records the date. Each step is an append-only event, audited with ids and codes only.
 
-**Trade-offs**: only PostGrid is offered for board letters (others: print and mail by hand); the mailed copy includes the certificate page, which shows the recipient how it was signed.
+**Trade-offs**: only PostGrid is offered for board letters (others: print and mail by hand). The certificate page went with the mailed copy until D-ONE-SHEET.
 
 ## D-VERIFY-PUBLIC. Verify a signed document without signing in (owner, 2026-12-21)
 
@@ -4335,3 +4335,26 @@ CodeRabbit's whole-repository review found places where an email or letter could
 ## D-LETTER-NEXT. After signing, back to the letter (Steve 2026-12-23, catch-up part 26)
 
 - Whoever signs a Board letter sees the next step on the signing page: "Mail the signed letter" once everyone has signed, otherwise who is still to sign and a way back to the letter. The signing's own page leads to the mailing too. An unmailed signed letter was already on My items for those who may mail it.
+
+- **Updates** install the release the agent checked (`update-portal.sh --release-commit`): one tagged while the update starts waits for its own test-first hours and quiet time. An update is "installed" only when the web site, the background worker and the database all run; otherwise it is recorded as failed, and Restart the portal or the next install finishes it. A worker that keeps restarting does not count as running. The virus scanner may still be starting.
+- **Restore from a backup:** when the restored portal does not answer, the safety backup is put back, as the page and the runbook say; the 30-minute limit leaves 25 more for that.
+- **Secrets:** changed database passwords, tunnel tokens and off-site keys go back to the old ones whenever a later step fails. If a database role will not go back, the new passwords stay in a root-only file on the server, and the next change puts both roles right with it first. `.env` is never replaced by a copy that could not be written whole, and a secret written as `KEY = value` or `export KEY=value` stops the start instead of being replaced.
+- **Off-site backups:** settings that fail their check are kept only when there were none before, or those could not write to their bucket either.
+- **Test box refresh:** its own keys are set aside with web stopped and kept, sealed, until they are back; a refresh run again puts them back before it fetches the copy.
+- **Disaster recovery test:** one refused because another is running leaves that one's copy alone, the agent's clean-up too; a backup of unknown size is not downloaded. Two backups never share a folder.
+- **Cloudflare script:** other rulesets and working DNS records are kept, and a rollback that cannot read everything stops before changing anything.
+- **Development clean-up:** drops only test and builder databases on this machine and keeps commits that no branch holds.
+
+## D-ONE-SHEET. A mailed letter starts on its own first page, with nothing added (owner, 2026-12-23)
+
+**Owner's request** (Steve, 2026-12-23): "I just want to get away from a whole second page getting potentially mailed out for something not that necessary", with "digitally signed - time/date stamp" under the signature, a line in the footer on how to verify it, and "a full certificate document that is produced when someone verifies the document online". PostGrid's own address sheet goes too. He approved the mockups and asked that nothing overflow "onto second pages in an undignified manner".
+
+**The signed letter**: the signature, "Digitally signed" with the date and time under it, and one footer line with the Verify address and the code. No certificate page follows. The letter's fingerprint is in the file's keywords, so the signed-in Verify page still says what differs in a changed copy. The full signing record is made when a board member or a signer asks for it on the signing's page, from the same append-only rows. A letter keeps its certificate page when a signer is not named on it (a replacement), and so does one sent for signing before this.
+
+**The address**: PostGrid prints both addresses on page one (`addressPlacement` `top_first_page`) in a zone it covers, 3.25 by 2.6 inches near the top left. `core.pdf`'s STAMPED layout keeps everything else out of that zone: the name and logo at the right margin, the date under them, the letter below. The portal's copy shows the addresses there; the copy sent has the zone blanked. A letter signed in the earlier layout still gets PostGrid's address page.
+
+**Long letters**: a letter a few lines over is set slightly closer when that saves a page (10.5 point type to 10, then 9.5, never smaller). Otherwise the closing and all signatures move together with some of the letter's text, no paragraph leaves one line behind, tables repeat their heads and keep an entry whole, and later pages have a small heading and page number. The page count is shown before a letter goes for signing. Letters over one page print on both sides, as Paper mail is set.
+
+**The certificate** (`/verify/certificate/`): a genuine signing's code gives a one-page certificate with the title, each signer's name, office and time of signing, and the code. A POST, so the code is in no address or log; the same limit and the same "no match" as Verify, an executive session's documents included.
+
+**Trade-offs**: the time of each signature is now public to whoever holds the code; the letter itself shows it. The certificate names no recipient and shows no signature picture, and says that only the file check proves an unchanged copy. A sent copy is not byte for byte the sealed file, because its address zone is blanked; it is only printed. PostGrid's zone was read from its published guide, so one test-mode letter must be looked at before the first live one.

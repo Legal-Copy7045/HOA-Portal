@@ -19,7 +19,7 @@
   </section>
   {% elif st.status == "agreed" %}
   <section class="card" data-testid="letter-send"><h2>Send for signing</h2>
-    <p>{{ st.agreed.actor.person.display_name|default:"A board member" }} agreed version {{ st.version.number }} on {{ st.agreed.at|date:"M j, Y" }}{% if st.agreed.alone %} (alone: {{ alone_words }}){% endif %}. Each signer signs in the portal with their typed name; their signature picture goes on their line of the letter.</p>
+    <p>{{ st.agreed.actor.person.display_name|default:"A board member" }} agreed version {{ st.version.number }} on {{ st.agreed.at|date:"M j, Y" }}{% if st.agreed.alone %} (alone: {{ alone_words }}){% endif %}. Each signer signs in the portal with their typed name; their signature picture goes on their line of the letter, with the date and time under it.{% if pages %} The letter is <strong data-testid="letter-pages">{{ pages }} page{{ pages|pluralize }}</strong> long.{% endif %}</p>
     {% if warnings %}<div class="alert warning" role="alert">{% icon "alert" %}<div><strong>Check the signers:</strong><ul>{% for w in warnings %}<li>{{ w }}</li>{% endfor %}</ul></div></div>{% endif %}
     <p>Signers: {% for s in signers %}<strong>{{ s.person.display_name }}</strong>{% if not forloop.last %}, {% endif %}{% empty %}nobody yet{% endfor %}.</p>
     {% if can_send %}<form method="post" action="{% url 'board_letter_action' letter.pk %}">{% csrf_token %}
@@ -34,7 +34,8 @@
   {% if st.envelope_status == "declined" %}<div class="alert warning" role="status" data-testid="letter-declined">{% icon "alert" %}<span>A signer declined. On <a href="{% url 'signature_detail' st.envelope.pk %}">the signing's page</a>, replace them or cancel the signing; once it is canceled, change the wording here to make a new version.</span></div>{% endif %}
   {% elif st.status == "signed" %}
   <section class="card" id="mail" data-testid="letter-mail"><h2>Mail the signed letter</h2>
-    <p>Signed by everyone ({{ st.signed.created_at|date:"M j, Y" }}). The signed copy is the letter with the signatures and its certificate page (<a href="{% url 'signature_detail' st.envelope.pk %}">signing {{ st.envelope.ref }}</a>).</p>
+    <p>Signed by everyone ({{ st.signed.created_at|date:"M j, Y" }}). The signed copy is {{ pages }} page{{ pages|pluralize }}{% if certificate_page %}, the last with the signing certificate{% endif %}. The full signing record is on <a href="{% url 'signature_detail' st.envelope.pk %}">signing {{ st.envelope.ref }}</a>.</p>
+    {% if can_mail and service_ready %}<p class="small muted" data-testid="letter-addresses">{% if own_page %}PostGrid prints both addresses on the letter's first page, so no separate address page is mailed.{% else %}This letter was signed in the earlier layout, so PostGrid adds a page for the addresses.{% endif %}</p>{% endif %}
     {% for t in test_sends %}<p class="small muted" data-testid="letter-test-send">Tried in PostGrid's test mode on {{ t.at|date:"M j, Y" }} ({{ t.mail_class_words }}, order {{ t.provider_orders }}): nothing was mailed.</p>{% endfor %}
     {% if st.uncanceled %}<div class="alert warning" role="status" data-testid="letter-uncanceled">{% icon "alert" %}<span>A send failed and PostGrid has not confirmed canceling {{ st.uncanceled|join:", " }}, so the letter may still be mailed. Cancel it on PostGrid's dashboard{% if not st.unanswered %}, then send again: the portal checks with PostGrid first{% endif %}. If it was mailed, mark the letter as mailed below; don't mail it a second time.</span></div>{% endif %}
     {% if st.sending_now %}<div class="alert info" role="status" data-testid="letter-sending">{% icon "clock" %}<span>The letter is being sent through PostGrid now. Open this page again in a few minutes.</span></div>
@@ -49,6 +50,7 @@
       <div class="form-actions"><button type="submit" name="action" value="mail_service" data-testid="mail-service">Send through PostGrid</button></div></form>
     {% else %}<p class="small muted" data-testid="service-not-ready">Not available now: {{ service_why }}.</p>{% endif %}
     <h3>Printed and mailed by hand</h3>
+    {% if own_page and not window_fits %}<p class="small muted" data-testid="letter-window">Paper mail's envelope window is set lower or farther right than this letter's address, so check that it shows in your envelope, or use a label.</p>{% endif %}
     <form method="post" action="{% url 'board_letter_action' letter.pk %}">{% csrf_token %}
       <div class="grid grid-2"><div class="field"><label for="id_mailed_on">Mailed on</label><input type="date" id="id_mailed_on" name="mailed_on" value="{% now 'Y-m-d' %}"></div>
         <div class="field"><label for="id_hand_class">How</label><select id="id_hand_class" name="mail_class">{% for value, label in mail_classes %}<option value="{{ value }}"{% if st.version.certified_note and value == "certified" %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div></div>

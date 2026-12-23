@@ -221,14 +221,16 @@ def sheets(pages: int, *, double_sided: bool, address_page: bool = True) -> int:
 # --- Prices -------------------------------------------------------------------------------
 
 
-def price(pages: int, copy: str, *, receipt: bool) -> int:
+def price(pages: int, copy: str, *, receipt: bool, address_page: bool = True) -> int:
     """Cents for one piece of ``pages`` pages (plus the service's address
-    page), from the board's price rules."""
+    page, unless the addresses go on the letter itself), from the board's price
+    rules."""
     from community.rules import rule
 
     letter = int(rule("print_mail.letter_cents") or 0)
     extra = int(rule("print_mail.extra_page_cents") or 0)
-    cents = letter + extra * max(pages, 1)  # pages after the address page
+    # The first sheet is the service's address page, or the letter's own first page.
+    cents = letter + extra * (max(pages, 1) - (0 if address_page else 1))
     if copy == ProviderPiece.CERTIFIED:
         key = "print_mail.certified_receipt_cents" if receipt else "print_mail.certified_cents"
         cents += int(rule(key) or 0)

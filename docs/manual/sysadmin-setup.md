@@ -440,7 +440,7 @@ Urgent alerts, dues reminders and payment messages as texts to owners who confir
 
 ### 5.11 Document seal certificate (D121)
 
-Seals every signed PDF so PDF readers show it has not changed. Without it, signed documents still complete with their certificate page, footers and fingerprints, but are not sealed.
+Seals every signed PDF so PDF readers show it has not changed. Without it, signed documents still complete with their footers, fingerprints and signing record, but are not sealed.
 
 - **Make a self-signed certificate**: made from the server's random source; a test seals a sample first. To have Adobe Reader show it as trusted, add the certificate to its trusted certificates once, comparing the SHA-256 fingerprint shown.
 - or **Upload a CA-issued certificate**: a PKCS#12 file (.p12 or .pfx) with the certificate, private key and issuer certificates, and its **File password** (used once, not kept).
