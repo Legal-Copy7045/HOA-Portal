@@ -266,6 +266,7 @@ def vendors(request):
         send = data.pop("send_onboarding_form", False)
         vendor_type = data.pop("vendor_type", "")
         try:
+            vo.check_vendor_words(data)
             if send:
                 vendor = vo.add_vendor_and_invite(
                     fields=data, vendor_type=vendor_type, actor=request.user, request=request

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-43226
+# highest issued: UNIT-43254
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -23349,3 +23349,7 @@ UNIT-42380: "community/tests/test_acorn_guidance.py::test_only_a_passage_that_gi
 UNIT-42381: "community/tests/test_acorn_guidance.py::test_only_a_passage_that_gives_leave_counts[Owners may install a small shed behind the house.-True]"
 UNIT-42382: "community/tests/test_acorn_guidance.py::test_guidance_never_sets_a_rule_aside[No shed shall be permitted without prior written approval.-cited2-not_found]"
 UNIT-42383: "comms/tests/test_email_backup.py::test_a_lock_that_cannot_be_had_never_costs_the_email"
+UNIT-43251: "operations/tests/test_vendor_add_onboarding.py::test_no_tax_or_account_number_however_a_vendor_is_added[form]"
+UNIT-43252: "operations/tests/test_vendor_add_onboarding.py::test_no_tax_or_account_number_however_a_vendor_is_added[online]"
+UNIT-43253: "operations/tests/test_vendor_add_onboarding.py::test_no_tax_or_account_number_however_a_vendor_is_added[contractor]"
+UNIT-43254: "operations/tests/test_vendor_add_onboarding.py::test_an_older_vendors_name_is_checked_before_it_is_copied"

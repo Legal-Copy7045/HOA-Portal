@@ -679,6 +679,17 @@ def _user(actor):
     return None if actor is SYSTEM else actor
 
 
+def check_vendor_words(fields: dict) -> None:
+    """No tax or account number in what is typed about a vendor, however it is added (#548)."""
+    for key, label in (
+        ("name", "Name"),
+        ("contact_name", "Contact name"),
+        ("services", "Services"),
+        ("address", "Mailing address"),
+    ):
+        check_free_text(label, fields.get(key) or "")
+
+
 def add_vendor_and_invite(*, fields: dict, vendor_type: str, actor, request=None) -> Vendor:
     """ "Add vendor" with "Send the onboarding form" ticked (item 4, D79): the
     vendor is created inactive with its onboarding round and link (the worker
@@ -786,6 +797,7 @@ def submit_without_form(
         if profile is not None and profile.approved_at is not None:
             raise OnboardingError("This vendor is already approved.")
         for label, text in (
+            ("Name", vendor.name),
             ("Contact name", vendor.contact_name),
             ("Services", vendor.services),
             ("Mailing address", vendor.address),

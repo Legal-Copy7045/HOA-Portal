@@ -194,3 +194,26 @@ def test_the_onboarding_card_is_wide_on_a_desktop_and_full_width_on_a_phone():
     assert card and 700 <= int(card.group(1)) <= 900
     assert re.search(r"min-width: 760px\) \{ \.vf-grid \{ grid-template-columns: repeat\(2", css)
     assert re.search(r"max-width: 700px\) \{ \.vendor-form \.auth-card \{ max-width: none; \}", css)
+
+
+@pytest.mark.parametrize("way", ["form", "online", "contractor"])
+def test_no_tax_or_account_number_however_a_vendor_is_added(w, way):
+    """Catch-up #548 (items 13 and 14)."""
+    extra = {
+        "form": {"send_onboarding_form": "on", "vendor_type": "contractor"},
+        "online": {"vendor_type": "online"},
+        "contractor": {"vendor_type": "contractor"},
+    }[way]
+    client = Client()
+    client.force_login(w["manager"])
+    for field in ("name", "address", "contact_name", "services"):
+        for typed, words in (("12-3456789", "tax ID"), ("1234 5678 9012", "account numbers")):
+            page = _post(client, **{**extra, field: f"Pond {typed}"})
+            assert page.status_code == 200 and words in page.content.decode(), field
+    assert not Vendor.objects.exists()
+
+
+def test_an_older_vendors_name_is_checked_before_it_is_copied(w):
+    vendor = Vendor.objects.create(name="Pond 12-3456789", active=True)
+    with pytest.raises(vo.OnboardingError, match="tax ID"):
+        vo.submit_without_form(vendor, vendor_type="online", actor=w["manager"])
