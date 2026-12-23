@@ -2244,7 +2244,7 @@ def tidied(paragraphs: list, *, margin: float = HOUSE_MARGIN):
     copy, and one whose spacing is already chosen, stays as it is."""
     paragraphs = list(paragraphs)
     here = next((p for s, p in paragraphs if s == "letterhead"), None)
-    if _TIGHT.get() is not None or here is None or not here.right:
+    if _TIGHT.get() is not None or here is None or not getattr(here, "right", False):
         return contextlib.nullcontext()
     tables = any(style == "rowhead" for style, _p in paragraphs)
     steps = STATEMENT_STEPS if tables else _TIGHT_STEPS
