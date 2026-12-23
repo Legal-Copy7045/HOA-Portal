@@ -28,6 +28,8 @@
       <ul class="list" data-testid="consent-signers">{% for s in signers %}<li><span class="grow">{{ s.name }}{% if s.you %} (you){% endif %}</span><span class="badge{% if s.state == "signed" %} tone-success{% elif s.state != "excluded" %} tone-warning{% endif %}">{{ s.words }}</span></li>{% endfor %}</ul>
     </div>
   </div></section>{% endif %}
+  {% if typed.action == "edit" and not editable or typed.action == "send" and not sendable or typed.action == "send" and blocked or typed.action == "record_votes" and not vote_now %}{% if typed_words %}<section class="card" data-testid="typed-words"><h2>What you typed (not saved)</h2><p class="help">The item has changed, so that form is closed. Copy anything you still need.</p>
+    {% for words in typed_words %}<p>{{ words|linebreaksbr }}</p>{% endfor %}</section>{% endif %}{% endif %}
   {% comment %}The draft form, history and emails continue the wide column under the item (.split-flow, owner
     2026-12-11), so a tall Board actions panel leaves no empty hole beside a short item; on a phone they follow the actions.{% endcomment %}
   <div class="split split-flow">
@@ -54,11 +56,11 @@
         {% if can_send and sendable and not blocked %}
           <form method="post" class="stack" id="send" data-testid="send-for-approval">{% csrf_token %}<input type="hidden" name="action" value="send">
             <h4>Send for board approval</h4>
-            <label for="motion">Resolution text</label><textarea id="motion" name="motion_text" rows="5">{{ form.motion_text.value|default:"" }}</textarea>{% include "governance/_draft_motion.html" with target="motion" %}
+            <label for="motion">Resolution text</label><textarea id="motion" name="motion_text" rows="5">{{ motions.send|default:"" }}</textarea>{% include "governance/_draft_motion.html" with target="motion" %}
             <fieldset><legend class="field-label">How the board decides</legend>
-              {% if consent_offered %}<label class="choice"><input type="radio" name="path" value="consent" checked> Decide by written consent (no meeting): open {{ consent_days }} days ({% if consent_rule.0 == "majority" %}a majority of the serving board members{% else %}unanimous{% endif %})</label>{% endif %}
-              <label class="choice"><input type="radio" name="path" value="meeting"{% if not consent_offered %} checked{% endif %}> Put it on {% if next_meeting %}the next meeting's agenda ({{ next_meeting.starts_at|date:"M j" }}){% else %}a meeting's agenda{% endif %}</label>
-              {% if meetings %}<label for="send-meeting" class="small">Meeting</label><select id="send-meeting" name="meeting">{% for mt in meetings %}<option value="{{ mt.pk }}"{% if mt == next_meeting %} selected{% endif %}>{{ mt.title }}, {{ mt.starts_at|date:"M j, Y" }}</option>{% endfor %}</select>{% else %}<p class="small" data-testid="no-upcoming-meeting">No upcoming board meeting: the meeting must start later than now. <a href="{% url 'calendar' %}?type=meetings">Schedule one.</a></p>{% endif %}
+              {% if consent_offered %}<label class="choice"><input type="radio" name="path" value="consent"{% if typed.path != "meeting" %} checked{% endif %}> Decide by written consent (no meeting): open {{ consent_days }} days ({% if consent_rule.0 == "majority" %}a majority of the serving board members{% else %}unanimous{% endif %})</label>{% endif %}
+              <label class="choice"><input type="radio" name="path" value="meeting"{% if not consent_offered or typed.path == "meeting" %} checked{% endif %}> Put it on {% if next_meeting %}the next meeting's agenda ({{ next_meeting.starts_at|date:"M j" }}){% else %}a meeting's agenda{% endif %}</label>
+              {% if meetings %}<label for="send-meeting" class="small">Meeting</label><select id="send-meeting" name="meeting">{% for mt in meetings %}<option value="{{ mt.pk }}"{% if typed_meeting == mt.pk or not typed_meeting and mt == next_meeting %} selected{% endif %}>{{ mt.title }}, {{ mt.starts_at|date:"M j, Y" }}</option>{% endfor %}</select>{% else %}<p class="small" data-testid="no-upcoming-meeting">No upcoming board meeting: the meeting must start later than now. <a href="{% url 'calendar' %}?type=meetings">Schedule one.</a></p>{% endif %}
               {% if skipped_meetings %}<p class="small muted" data-testid="skipped-meetings">Not offered: {% for s in skipped_meetings %}{{ s.meeting.title }}, {{ s.meeting.starts_at|date:"M j, g:i A" }} ({{ s.why }}){% if not forloop.last %}; {% endif %}{% endfor %}.</p>{% endif %}
             </fieldset>
             {% if open_meeting_kind %}<p class="help" data-testid="open-meeting-only">{{ kind_label }} is decided only at a meeting owners may attend (governing rule), so written consent is not offered.</p>{% endif %}
@@ -68,8 +70,8 @@
         {% endif %}
         {% if vote_now and can_decide %}<form method="post" class="stack" id="record-votes" data-testid="record-votes" data-confirm="Record these votes? They are kept permanently.">{% csrf_token %}<input type="hidden" name="action" value="record_votes">
           <h4>Record the vote at the meeting</h4>
-          <label for="motion-meeting">Motion as voted</label><textarea id="motion-meeting" name="motion_text" rows="4">{{ form.motion_text.value|default:"" }}</textarea>
-          {% for p in eligible %}<input type="hidden" name="people" value="{{ p.pk }}"><label for="vote-{{ p.pk }}" class="small">{{ p.display_name }}</label><select id="vote-{{ p.pk }}" name="vote_{{ p.pk }}"><option value="">(choose)</option>{% for value, label in choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>{% endfor %}
+          <label for="motion-meeting">Motion as voted</label><textarea id="motion-meeting" name="motion_text" rows="4">{{ motions.record_votes|default:"" }}</textarea>
+          {% for p in eligible %}<input type="hidden" name="people" value="{{ p.pk }}"><label for="vote-{{ p.pk }}" class="small">{{ p.display_name }}</label><select id="vote-{{ p.pk }}" name="vote_{{ p.pk }}"><option value="">(choose)</option>{% for value, label in choices %}<option value="{{ value }}"{% if value == p.typed_vote %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% endfor %}
           {% for p in excluded %}<p class="small muted">{{ p.display_name }}: abstains (own matter), not counted.</p>{% endfor %}
           <div><button type="submit">{% for_board "Record the votes" %}</button></div></form>{% endif %}
         {% if item.state == "adopted" and can_decide %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="apply"><button type="submit" class="secondary">Apply it to its source again</button></form>{% endif %}
@@ -90,10 +92,10 @@
       </div></details>{% endif %}
     </aside>
     <div class="split-after">
-      {% if can_prepare and editable %}<details class="panel" id="edit"><summary>{% icon "pencil" %} Edit the draft</summary><div class="panel-body">
+      {% if can_prepare and editable %}<details class="panel" id="edit"{% if typed.action == "edit" %} open{% endif %}><summary>{% icon "pencil" %} Edit the draft</summary><div class="panel-body">
         <form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="edit">
           {% include "governance/_item_fields.html" %}
-          {% if documents_choices %}<div class="field wide"><label for="edit-docs">Add documents from the library</label><select id="edit-docs" name="documents" multiple size="5" data-picker-noun="document" data-placeholder="Type part of a title">{% for d in documents_choices %}<option value="{{ d.pk }}" data-hint="{% firstof d.folder.name d.get_category_display %} · added {{ d.created_at|date:'M j, Y' }}">{{ d.title }}</option>{% endfor %}</select></div>{% endif %}
+          {% if documents_choices %}<div class="field wide"><label for="edit-docs">Add documents from the library</label><select id="edit-docs" name="documents" multiple size="5" data-picker-noun="document" data-placeholder="Type part of a title">{% for d in documents_choices %}<option value="{{ d.pk }}"{% if d.pk in typed_documents %} selected{% endif %} data-hint="{% firstof d.folder.name d.get_category_display %} · added {{ d.created_at|date:'M j, Y' }}">{{ d.title }}</option>{% endfor %}</select></div>{% endif %}
           {% if item.private_locked %}<p class="help form-note">This item is about a named owner or home: it stays private.</p>{% endif %}
           <div class="form-actions"><button type="submit">Save</button></div></form></div></details>{% endif %}
       {% if decisions %}<section class="card"><h2>History</h2><ul class="list small">{% for d in decisions %}<li><span class="grow">{{ d.get_path_display }}, sent {{ d.created_at|date:"M j, Y" }}{% if d.closes_at %}, open until {{ d.closes_at|date:"M j, Y" }}{% endif %}</span><span>{% if d.result %}{{ d.result.get_outcome_display }}{% else %}Open{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}

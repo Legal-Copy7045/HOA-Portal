@@ -1716,3 +1716,67 @@ def test_a_contact_whose_access_ends_with_the_sale_hears_of_it(aw):
             end_date=today - datetime.timedelta(days=5)
         )
     assert casey.email not in autopay.payer_emails(account.pk, casey, still_pays=True)
+
+
+def test_the_retry_date_is_shown_again_once_the_board_approved_it(client, aw, monkeypatch):
+    """#510: the review of the second try hid the date for good."""
+    import dataclasses
+
+    from core.scoping import system_access
+
+    st, yearly = _declined_year(client, aw, monkeypatch)
+    failure = autopay.AutopayEvent.objects.unscoped("t").get(attempt=yearly, kind="failed")
+    st = dataclasses.replace(st, last_failure=failure)
+    monkeypatch.setattr(autopay, "_still_to_pay", lambda _attempt, _st: 100)
+    monkeypatch.setattr(autopay.fees, "surcharge", lambda base, method: 0)
+    with system_access("t"):
+        _second_try_review(yearly, outcome="approved")
+        assert autopay._retry_on(st) is not None
+
+
+def test_owners_whose_email_failed_are_emailed_again(
+    client, aw, monkeypatch, django_capture_on_commit_callbacks, settings
+):
+    """#510: the board's alert counted as proof that the owners were emailed."""
+    from django.core import mail
+
+    from core.scoping import system_access
+
+    settings.EMAIL_BACKEND = "core.email.RedirectingBackend"  # which records each send
+    locmem = "django.core.mail.backends.locmem.EmailBackend"
+    settings.EMAIL_TRANSPORT_BACKEND = locmem
+    _declined_year(client, aw, monkeypatch)
+    later = timezone.now() + datetime.timedelta(days=11)
+    monkeypatch.setattr(autopay, "LAPSED_EMAIL_DAYS", 30)  # the alert is dated by the real clock
+    payers = {"first@example.com"}
+    monkeypatch.setattr(autopay, "payer_emails", lambda *_a, **_kw: set(payers))
+
+    def told(hours, *, down=False):
+        mail.outbox.clear()
+        _at(monkeypatch, later + datetime.timedelta(hours=hours))
+        settings.EMAIL_TRANSPORT_BACKEND = (
+            "accounts.tests.test_login_polish.BrokenTransport" if down else locmem
+        )
+        with system_access("t"), django_capture_on_commit_callbacks(execute=True):
+            autopay._tell_lapsed(later)
+        return [m.to for m in mail.outbox if "yearly automatic payment was not" in m.subject]
+
+    # The one owner's email fails, and again a day later; never every hour.
+    assert told(0, down=True) == []
+    assert _alerts_named("year-not-retried-")
+    assert told(1) == []
+    assert told(25, down=True) == [] and told(26) == []
+    payers.add("second@example.com")  # was never due one: only a failed email is sent again
+    on = autopay.state(None)
+    with monkeypatch.context() as off:
+        import dataclasses
+
+        stopped = dataclasses.replace(on, status=autopay.OFF)
+        off.setattr(autopay, "state", lambda _account: stopped)
+        assert told(50) == []  # automatic payments were switched off since
+    assert told(51) == [["first@example.com"]]
+    assert told(80) == []  # it went
+    # An address corrected after its email failed is written to in its place.
+    payers.clear()
+    payers.add("third@example.com")
+    assert told(110) == [["third@example.com"]]

@@ -47,7 +47,7 @@ from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
 from community import acorn_lines, assistant_mine
-from core import policy
+from core import contact_numbers, policy
 
 log = logging.getLogger(__name__)
 
@@ -316,11 +316,14 @@ _PLAIN_STREET_WORDS = (
 _EVERYDAY_STREET_WORDS = r"court|ct|way|place|pl|run|hollow|ridge|view|farms?"
 # Words that follow a count of ten or more, not a house number ("a twelve foot run of
 # fence", "twenty may run"): no address in lower case without a lead-in.
-_COUNTED_WORD = (
-    r"feet|foot|inch(?:es)?|yards?|miles?|acres?|people|men|women|children|kids|dogs|cats|cars?|"
-    r"parking|years?|months?|weeks?|days?|hours?|minutes?|times?|percent|members|owners|"
-    r"that|who|which|may|can|will|could|should|must|would|still|also|board|"
-    r"residents|homes|houses|lots|units|families|households|neighbou?rs|volunteers|candidates|"
+_COUNT_UNIT = (
+    r"feet|foot|inch(?:es)?|yards?|miles?|acres?|"
+    r"parking|years?|months?|weeks?|days?|hours?|minutes?|times?|percent|"
+    r"per|each|every|use|share|reserve|book|visit|change|play|hold|need|want|have|get|"
+    r"that|who|which|may|can|will|could|should|must|would|still|also|board"
+)
+_COUNTED_WORD = _COUNT_UNIT + (
+    r"|people|men|women|children|kids|dogs|cats|cars?|members|owners|residents|homes|houses|lots|units|families|households|neighbou?rs|volunteers|candidates|"
     r"directors|homeowners|tenants|renters|guests|visitors|votes|signatures|pets|trees|steps"
 )
 # A number is never a street's name here ("can one hundred twenty run"; SIR-1041).
@@ -411,15 +414,19 @@ COMMON = frozenset(
 )
 
 
+def without_contacts(text: str) -> str:
+    """Emails, phone numbers and grouped account or card numbers out, before anything else
+    reads the digits (also in the drafts of motions)."""
+    text = contact_numbers.without(EMAIL.sub(REMOVED, text), REMOVED)
+    return SHORT_PHONE.sub(REMOVED, PHONE.sub(REMOVED, text))
+
+
 def scrub(text: str, register=None) -> str:
     """Text with personal details replaced by "[removed]": emails, phone
     numbers, house numbers with a street, "#12", lot numbers, amounts, long
     numbers, and every name and street on the register (whole names, then
     single first or last names)."""
-    text = " ".join((text or "").split())
-    text = EMAIL.sub(REMOVED, text)
-    text = PHONE.sub(REMOVED, text)
-    text = SHORT_PHONE.sub(REMOVED, text)
+    text = " ".join(without_contacts(text or "").split())
     text = MONEY.sub(REMOVED, text)
     text = _amounts_out(text)
     streets, names, words = register if register is not None else _register_words()
@@ -476,12 +483,22 @@ def scrub(text: str, register=None) -> str:
         text,
         flags=re.I,
     )
+    # A counted thing may also be a street's name ("twelve tall trees court"): with a street
+    # kind that is never a verb, it is an address (catch-up #511).
+    text = re.sub(
+        rf"\b{_BIG_HOUSE_NUMBER}\s+"
+        rf"(?:(?!(?:{_NOT_A_STREET_NAME}|{_COUNT_UNIT}|{_NUMBER_PART})\b){_NAME_WORD}\s+)"
+        r"{1,2}(?:(?:court|ct|hollow|ridge)\b\.?|(?:place|pl)(?=\s*(?:[.,;:!?)]|$)))",
+        REMOVED,
+        text,
+        flags=re.I,
+    )
     # Two to nine before a singular street kind that ends the phrase ("a fence like two birch
     # court"): a count would say "courts" (SIR-1033). "two pickleball court lights" stays,
     # and so does "when did the two hearings take place?" (stand-in SIR-4507).
     text = re.sub(
         rf"\b(?!one\b)(?:{_DIGITS})\s+"
-        rf"(?:(?!(?:{_NOT_A_STREET_NAME}|{_COUNTED_WORD}|{_NUMBER_PART})\b){_NAME_WORD}\s+)"
+        rf"(?:(?!(?:{_NOT_A_STREET_NAME}|{_COUNT_UNIT}|{_NUMBER_PART})\b){_NAME_WORD}\s+)"
         r"{1,2}(?:court|ct|place|pl|hollow|ridge)(?=\s*(?:[.,;:!?)]|$))",
         REMOVED,
         text,

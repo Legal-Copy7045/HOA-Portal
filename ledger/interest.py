@@ -220,7 +220,7 @@ def candidates(*, year: int, month: int, policy: Policy | None = None) -> list[C
                 "account_id", flat=True
             )
         )
-        open_accounts = set(Account.objects.active().values_list("pk", flat=True))
+        open_accounts = set(Account.objects.active(on).values_list("pk", flat=True))
         lot_ids = set(
             LedgerEntry.objects.filter(kind=EntryKind.ASSESSMENT).values_list("lot_id", flat=True)
         )
@@ -245,6 +245,8 @@ def post_interest(*, year: int, month: int, actor, request=None) -> int:
     """Post this month's interest (once per account). SYSTEM is the monthly
     task; a board member may post by button. A board member's own home is
     left for another board member or the task (own matters, D65)."""
+    from community.models import Account
+
     if actor is SYSTEM:
         if not features.enabled(FEATURE):
             return 0
@@ -262,13 +264,21 @@ def post_interest(*, year: int, month: int, actor, request=None) -> int:
         raise InterestError(f"This month's interest is posted on {on:%B} {on.day}, not before.")
     period = f"{year:04d}-{month:02d}"
     created, total, own = 0, 0, 0
-    for row in candidates(year=year, month=month, policy=policy):
-        if actor is not SYSTEM and conflicts.own_matter(actor, row.lot):
+    rows = candidates(year=year, month=month, policy=policy)
+    with system_access("interest: whose accounts"):
+        accounts = Account.objects.in_bulk([row.account_id for row in rows])
+    for row in rows:
+        # The account too: it may be a seller's by now (#510).
+        if actor is not SYSTEM and (
+            conflicts.own_matter(actor, row.lot)
+            or conflicts.own_matter(actor, accounts[row.account_id])
+        ):
             own += 1
             continue
         try:
             with transaction.atomic():
-                conflicts.record_own_step(actor, row.lot, area="interest", action="post")
+                own_part = row.lot if conflicts.is_own(actor, row.lot) else accounts[row.account_id]
+                conflicts.record_own_step(actor, own_part, area="interest", action="post")
                 LedgerEntry.objects.create(
                     lot=row.lot,
                     account_id=row.account_id,

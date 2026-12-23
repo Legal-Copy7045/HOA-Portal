@@ -1764,6 +1764,7 @@
   "collections_at": {uses: 1, reason: "insights: collection totals"}
 "ledger/interest.py":
   "candidates": {uses: 1, reason: "interest candidates"}
+  "post_interest": {uses: 1, reason: "the accounts the month's interest is posted to, to leave out the board member's own"}
   "recent_postings": {uses: 1, reason: "interest list"}
 "ledger/legal.py":
   "events": {uses: 1, reason: "legal timeline"}

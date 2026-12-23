@@ -700,7 +700,7 @@ def _browser_ops_status() -> dict:
 
     try:
         return {
-            "sheet": emergency_sheet.status(),
+            "sheet": emergency_sheet.status(ask_restored=True),
             "kit": recovery_kit.status(),
             "channels": browser_ops.server_channels(),
             "seal_ready": agent_seal.available(),

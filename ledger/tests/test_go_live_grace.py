@@ -500,3 +500,24 @@ def test_a_charge_posted_today_is_not_counted_as_held_past_due(w):
     _charge(w["held"], 4500, D(2026, 11, 1), "November dues")
     assert go_live.held_cents(w["held"].pk, D(2026, 11, 1)) == 0
     assert go_live.held_cents(w["held"].pk, D(2026, 11, 2)) == 4500
+
+
+def test_held_amount_and_day_come_from_one_reading(all_today, monkeypatch):
+    """#510: a payment between two readings left an amount without its day."""
+    from ledger import allocation
+
+    w = all_today
+    _grace(TODAY - datetime.timedelta(days=5), TODAY + datetime.timedelta(days=30))
+    _all()
+    lot = w["held"].pk
+    read, real = [], allocation.state_as_of
+    monkeypatch.setattr(
+        allocation, "state_as_of", lambda *a, **kw: read.append(1) or real(*a, **kw)
+    )
+    held, soonest = go_live.held_now(lot, TODAY)
+    assert held > 0 and soonest is not None and len(read) == 1
+    owed, kept, _since = go_live.past_due_parts(lot)
+    assert len(read) == 2
+    assert (held, soonest) == (go_live.held_cents(lot, TODAY), go_live.soonest_held(lot, TODAY))
+    assert owed == go_live.past_due_not_held(lot, TODAY) and kept == held
+    assert owed + kept == services.past_due(lot, TODAY)

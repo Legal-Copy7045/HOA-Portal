@@ -319,6 +319,11 @@ def test_scrub_removes_lot_and_house_numbers_written_as_words():
         "Are there two tennis courts?",
         "When did the two hearings take place?",
         "When did the twelve hearings take place?",
+        "did all twelve signatures take place?",
+        "Do the rules allow twelve guests per court?",
+        "may twelve members use the court",
+        "can two families book court?",
+        "can twenty more guests run in the field",
         "can we have one parking place?",
         # Stand-in SIR-513/519: a sentence end is never crossed.
         "We have 3 cars. Drive slowly please",
@@ -722,3 +727,33 @@ def test_setting_passages_use_the_communitys_word_for_the_charge():
     assert any("reminders" in p["label"] for p in passages)
     raw = [p["label"] for p in passages if "{term" in (p["label"] + p["text"]).lower()]
     assert raw == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I live near twelve tall trees court",
+        "a fence like twelve trees court please",
+        "the shed at twelve old steps ridge.",
+        "a shed like fourteen happy children place.",
+        "a fence like two tall trees court.",
+    ],
+)
+def test_a_counted_thing_in_a_street_name_never_leaves(text):
+    """#511: "trees" after a count is a count, but not before "court"."""
+    sent = assistant.scrub(text, register=([], [], []))
+    for word in ("twelve", "fourteen", "trees", "steps", "children"):
+        assert word not in sent, sent
+
+
+def test_numbers_from_abroad_and_grouped_account_numbers_never_leave():
+    """#514: only the first group, or nothing, was taken out."""
+    for text, digits in (
+        ("call me on +44 20 7946 0958 please", "0958"),
+        ("why is my account 125 000 1234 late?", "1234"),
+        ("my acct number is 12-3456-789", "789"),
+        ("the card is 4111 1111 1111 1111", "1111"),
+    ):
+        assert digits not in assistant.scrub(text, register=([], [], [])), text
+    for text in ("what changed in the rules of 2025 and 2026?", "is +2 weeks of notice enough?"):
+        assert assistant.scrub(text, register=([], [], [])) == text

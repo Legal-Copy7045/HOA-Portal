@@ -44,6 +44,7 @@ image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 # no newline would glue the new setting onto that line (e.g. a password).
 # shellcheck source=infra/poc/lib.sh
 source "$APP_DIR/infra/poc/lib.sh"
+ensure_app_dir .env "$APP_DIR"
 add_setting() {
   local key="$1" value="$2"
   if ! grep -q "^${key}=" .env; then

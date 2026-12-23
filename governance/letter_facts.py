@@ -44,6 +44,7 @@ from dataclasses import dataclass
 
 from django.utils import timezone
 
+from core import contact_numbers
 from core.money import format_cents
 from core.scoping import system_access
 
@@ -1241,25 +1242,10 @@ _LONG_DIGITS = re.compile(r"\d{7,}")
 # A phone number written with spaces, dots, dashes or brackets ((610) 555-1234, (610)555-1234,
 # 610.555.1234, +1 610 555 1234), which a digit run alone misses (CodeRabbit sweep). A US area
 # code and exchange start with 2 to 9, so figures ("125 000 1234") are no phone number.
+# Numbers from abroad, and grouped ones after "account" and the like: core.contact_numbers (#514).
 _PHONE = re.compile(
     r"(?<![\d$])(?:\+?1[\s.-]?)?"
     r"(?:\([2-9]\d{2}\)|\(?[2-9]\d{2}\)?[\s.-])\s?[2-9]\d{2}[\s.-]\d{4}(?!\d)"
-)
-# A phone number from abroad says so with its plus sign and country code (+44 20 7946 0958).
-_PHONE_ABROAD = re.compile(r"(?<![\w+])\+\s?[1-9]\d{0,2}(?:[\s().-]{0,3}\d){6,12}(?!\d)")
-# Digits in groups count as an account number only after a word that says so: figures are
-# written in groups too. The number is on one line, the word above it or before it. A dollar sign
-# in between, or a figure's comma or decimals, means money.
-_ACCOUNT = re.compile(
-    r"\b(?:accounts?|accts?|a/c|routing|aba|iban|cards?)\b[^\d$]{0,30}"
-    r"(?P<number>\d{2,}(?:(?:[^\S\r\n]?[-\u2010-\u2015][^\S\r\n]?|[^\S\r\n])\d{2,})+)(?!\d|[.,]\d|%)",
-    re.I,
-)
-_YEAR = r"(?:19|20)\d{2}"
-_DASH = r"\s?[-\u2010-\u2015]\s?"
-_YEARS_OR_DATE = re.compile(
-    rf"{_YEAR}(?:\D+{_YEAR})*|{_YEAR}{_DASH}\d{{2}}{_DASH}\d{{2}}"
-    rf"|\d{{2}}{_DASH}\d{{2}}{_DASH}{_YEAR}"
 )
 
 
@@ -1309,20 +1295,11 @@ def find_personal(text: str, terms: dict[str, set[str]] | None = None) -> list[s
         found.append("a person's name")
     if any(f" {_words(a).strip()} " in folded for a in terms["addresses"]):
         found.append("a home's address")
-    if (
-        _LONG_DIGITS.search(text.replace(",", "").replace(".", " ")) and not _money_only(text)
-    ) or any((_PHONE.search(text), _PHONE_ABROAD.search(text), _grouped_account(text))):
+    if (_LONG_DIGITS.search(text.replace(",", "").replace(".", " ")) and not _money_only(text)) or (
+        _PHONE.search(text) or contact_numbers.spans(text)
+    ):
         found.append("an account or phone number")
     return found
-
-
-def _grouped_account(text: str) -> bool:
-    """An account, routing or card number written in groups ("Account 1234 5678"); years and
-    dates after such a word ("reserve account 2026-2027") are not one."""
-    return any(
-        sum(c.isdigit() for c in m["number"]) >= 7 and not _YEARS_OR_DATE.fullmatch(m["number"])
-        for m in _ACCOUNT.finditer(text)
-    )
 
 
 def _money_only(text: str) -> bool:
