@@ -466,7 +466,8 @@ def test_every_form_on_the_letter_carries_what_the_page_showed(client, letter_w)
         client.force_login(user)
         page = client.get(reverse("presidents_letter", args=[letter.pk])).content.decode()
         root = re.escape(reverse("presidents_letter", args=[letter.pk]))
-        for action, form in re.findall(rf'<form[^>]*"{root}do/(\w+)/"[^>]*>(.*?)</form>', page, re.S):
+        forms = rf'<form[^>]*"{root}do/(\w+)/"[^>]*>(.*?)</form>'
+        for action, form in re.findall(forms, page, re.S):
             assert f'name="seen" value="{letter.updated_at.isoformat()}"' in form, action
             shown.add(action)
 
@@ -498,7 +499,8 @@ def test_saving_again_after_a_refused_save_never_overwrites(client, letter_w):
         typed["seen"] = re.search(r'name="seen" value="([^"]*)"', form)[1]
         assert typed["seen"] == old
         # Nothing on this page sends or approves the text that is not the one shown.
-        assert f"/{letter.pk}/do/send/" not in html and "Your text on this page is not saved" in html
+        assert f"/{letter.pk}/do/send/" not in html
+        assert "Your text on this page is not saved" in html
     letter.refresh_from_db()
     assert letter.title == "Another title"
 
