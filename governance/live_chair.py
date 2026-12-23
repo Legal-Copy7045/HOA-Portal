@@ -454,10 +454,10 @@ def _refuse_once_voted(item, what: str = "the outcome it decides") -> None:
         AgendaState.RECORDED,
         AgendaState.FAILED,
     ):
-        raise LiveMeetingError(
-            f"The vote on this item has opened: {what} can't change now. "
-            "Withdraw the vote first if it is wrong."
-        )
+        said = f"The vote on this item has opened: {what} can't change now."
+        if state == AgendaState.VOTING:
+            said += " Withdraw the vote first if it is wrong."
+        raise LiveMeetingError(said)
 
 
 def owner_vote_days() -> int:

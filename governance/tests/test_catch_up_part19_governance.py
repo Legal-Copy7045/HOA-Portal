@@ -497,6 +497,8 @@ def test_saving_again_after_a_refused_save_never_overwrites(client, letter_w):
         form = html[html.index(f'action="{save}"') :]
         typed["seen"] = re.search(r'name="seen" value="([^"]*)"', form)[1]
         assert typed["seen"] == old
+        # Nothing on this page sends or approves the text that is not the one shown.
+        assert f"/{letter.pk}/send/" not in html and "Your text on this page is not saved" in html
     letter.refresh_from_db()
     assert letter.title == "Another title"
 

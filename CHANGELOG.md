@@ -23,7 +23,7 @@ Emails and letters that fail are sent again, and only to those who did not get t
 ### Changed
 
 - Neighbors asked again after a project changed get their own reminders and their own deadline. A reminder sent by hand never gives more time.
-- The motion of a vote at a meeting, and the outcome it stands for, can't be changed once the vote opens or after it. The board withdraws the vote and opens another.
+- The motion of a vote at a meeting, and the outcome it stands for, can't be changed once the vote opens or after it. While it is open, the board can withdraw it and open another.
 - An annual meeting proposed too soon to give owners their notice moves to the first meeting day that leaves enough time. A date typed for one already scheduled is refused.
 - Whoever added a vendor does not approve it, also when someone else sent it on, as long as enough other board members can. The rule's exceptions stay the same.
 - Switching Vendor onboarding off says how many vendors are not approved yet, and their pages say why they can't be paid.
