@@ -1312,6 +1312,7 @@ def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", r
             )
             written.append(version.file)
             envelope.document.refresh_from_db()
+            st = state(envelope)  # and once more after the upload, the slow part
             if services.downloadable(version):
                 data, pages = _sendable(version)
                 signers = [
