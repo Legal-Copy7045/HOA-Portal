@@ -77,6 +77,9 @@ from core.contact_numbers import without
         ("account - Hillcrest Credit Union - 1234 5678 90", "[removed]"),
         ("account \u2013 1234 5678 90", "[removed]"),
         ("Account number \u2014 1234 5678 90", "[removed]"),
+        ("account at Lakeview Bank, N.A. 1234 5678 90", "[removed]"),
+        ("account at 1st Hillcrest Bank 1234-5678-90 was", "[removed] was"),
+        ("the account (LCB) 1234 5678 9012", "the [removed]"),
         ("Account numbers:\n1234 5678 90\n2345 6789 01", "[removed]\n[removed]"),
         (
             "Account numbers:\n1234 5678 90\n\n2345 6789 01\nThanks",

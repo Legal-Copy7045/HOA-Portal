@@ -30,7 +30,7 @@ Mailed statements have a small "Go paperless" code beside the address, and How t
 
 ### Fixed
 
-- Someone who may act alone can finish an insurance settlement or a change order that they approved when it still needed a second approval. A second approval that cannot count is refused before any sign-in check.
+- Someone who may act alone can finish an insurance settlement or a change order that they approved when it still needed a second approval; the claim's page and My items offer the step. A second approval that cannot count is refused before any sign-in check.
 - The notice that a yearly automatic payment was not made is sent again only to the people it never reached.
 - A board member transferring their own home returns to the confirmation after the sign-in check.
 - Sends and deliveries: an envelope of a combined mailing is hidden from a board member only for what that envelope holds, two emails sent in the same second have their own references, and a board notification sent again is not shown as meant for someone who joined the board since. Newer no longer skips days there or on the two activity pages.
@@ -39,7 +39,7 @@ Mailed statements have a small "Go paperless" code beside the address, and How t
 
 ### Security
 
-- Account numbers written after a bank's name, a bracket or a dash, or listed on lines of their own, and phone numbers typed with extra spaces or over two lines, are removed before a text goes to the AI service.
+- Account numbers written after a bank's name, a bracket or a dash, or listed on lines of their own, and phone numbers typed with extra spaces, spaces around their dashes or over two lines, are removed before a text goes to the AI service.
 - The update log hides the rest of a line that names several secrets in a row.
 - A portal folder with a dollar sign or number sign in its name is written so that Docker Compose reads the whole name.
 

@@ -382,6 +382,18 @@ def record_offer(
     return offer
 
 
+def may_accept(offer: SettlementOffer, user) -> bool:
+    """For the claim's page and My items: whether a press of Accept settlement
+    could count: not approved by them yet, or theirs to finish alone (#533)."""
+    from core import approval_rules
+
+    if not offer.approvals.filter(approver=user).exists():
+        return True
+    return offer_status(offer) == "pending" and approval_rules.could_fall_back(
+        RULE, user, started_at=offer.created_at
+    )
+
+
 def _refuse_twice(offer: SettlementOffer, actor, request) -> bool:
     """Whether ``actor`` approved this offer before and may now finish it alone; refused
     when they may not."""
@@ -660,7 +672,7 @@ def my_items(user) -> list:
             claim__state__in=[ClaimState.REPORTED, ClaimState.UNDER_REVIEW]
         ).select_related("claim"):
             latest = offer.claim.offers.order_by("-created_at", "-id").first()
-            if latest.pk != offer.pk or offer.approvals.filter(approver=user).exists():
+            if latest.pk != offer.pk or not may_accept(offer, user):
                 continue
             out.append(
                 Item(

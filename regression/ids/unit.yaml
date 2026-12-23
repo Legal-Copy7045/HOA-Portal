@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-42721
+# highest issued: UNIT-42725
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -22941,3 +22941,7 @@ UNIT-42718: "ledger/tests/test_statement_paperless.py::test_steps_are_pairs_of_w
 UNIT-42719: "ledger/tests/test_statement_paperless.py::test_steps_are_pairs_of_words[steps2]"
 UNIT-42720: "ledger/tests/test_statement_paperless.py::test_steps_are_pairs_of_words[steps3]"
 UNIT-42721: "ledger/tests/test_statement_paperless.py::test_an_unusual_address_is_whole_or_not_there"
+UNIT-42722: "comms/tests/test_board_notice.py::test_a_late_first_try_is_marked_for_everyone_it_goes_to"
+UNIT-42723: "operations/tests/test_finance_options.py::test_the_claim_page_offers_the_finish_to_one_acting_alone"
+UNIT-42724: "governance/tests/test_meeting_fixes_1220.py::test_a_phone_number_ending_like_a_year_never_reaches_the_ai[spaced_dashes]"
+UNIT-42725: "governance/tests/test_meeting_fixes_1220.py::test_a_phone_number_ending_like_a_year_never_reaches_the_ai[en_dashes]"

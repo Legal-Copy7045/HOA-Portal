@@ -421,3 +421,29 @@ def test_one_acting_alone_finishes_what_needed_a_second_approval(w):
     assert offer.approvals.count() == 1 and change.decisions.count() == 1
     alone = AuditEvent.objects.filter(action="setup_mode.approved_alone")
     assert {e.metadata["action"] for e in alone} == {"insurance.accept", "capital.change_order"}
+
+
+def test_the_claim_page_offers_the_finish_to_one_acting_alone(w, client):
+    """0.171.5 review: the page and My items left out whoever had approved already."""
+    from unittest import mock
+
+    from core import setup_mode
+    from core.tests.test_setup_mode import _mfa, stale
+
+    _on("insurance_claims")
+    claim = _claim(w)
+    offer = ic.record_offer(claim, amount_cents=900000, actor=w["manager"])
+    me = w["board"]
+    assert ic.approve_offer(offer, actor=me, request=stale(me)) == "pending"
+    _mfa(client, me)
+    url = reverse("insurance_claim_detail", args=[claim.pk])
+
+    def mine():
+        return [i for i in ic.my_items(me) if i.url.startswith(url) and "settlement" in i.url]
+
+    assert b"Accept settlement" not in client.get(url).content and not mine()
+    with mock.patch.object(setup_mode, "on", return_value=True):
+        assert b"Accept settlement" in client.get(url).content and mine()
+        client.post(url, {"do": "approve_offer", "offer": offer.pk})
+        assert ic.offer_status(offer) == "accepted" and offer.approvals.count() == 1
+        assert b"Accept settlement" not in client.get(url).content and not mine()

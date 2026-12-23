@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-i26i6t",
- "reviewed_commit": "fc0300e2009042a174c1b738586ad40fc3a24cbf",
- "reviewed_at": "2026-12-23 11:47 UTC",
- "reviewer": "stand-in",
+ "reviewed_commit": "e7ef9f70e652669bc2fe75b5ea24c01fdebb8d80",
+ "reviewed_at": "2026-12-23 12:30 UTC",
+ "reviewer": "release-security-review",
  "status": "done",
  "findings": [
   {
@@ -139,6 +139,77 @@
    "line": 1841,
    "outcome": "fixed",
    "note": "A former owner's code writes to the board; test changed"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "A phone number typed with spaces around its dashes still reaches the AI from a motion topic",
+   "file": "governance/motion_words.py",
+   "line": 122,
+   "outcome": "fixed",
+   "note": "PHONE takes a dash with spaces or a line break around it, on every path; tests added"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "Phone numbers typed with spaces around the dash still reach the AI service",
+   "file": "community/assistant.py",
+   "line": 197,
+   "outcome": "fixed",
+   "note": "The same pattern, used by every caller, and letter_facts' own; tests added"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "New decision text names the owner in the public repository",
+   "file": "docs/decisions.md",
+   "line": 4095,
+   "outcome": "fixed",
+   "note": "Both lines say the owner"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "info",
+   "title": "Ballot emails promise an identity check that voting does not ask for",
+   "file": "governance/ballot_links.py",
+   "line": 121,
+   "outcome": "open"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "An account number after \"PNC Bank, N.A.\", \"1st Bank\" or \"(PNC)\" still goes to the AI service",
+   "file": "core/contact_numbers.py",
+   "line": 34,
+   "outcome": "fixed",
+   "note": "N.A. and similar endings, 1st/5th names and capitals alone in brackets; tests added"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "The board member who may now finish a settlement alone has no Accept settlement button",
+   "file": "templates/operations/insurance_claim_detail.html",
+   "line": 21,
+   "outcome": "fixed",
+   "note": "Page and My items use insurance_claims.may_accept (approval_rules.could_fall_back); page test added"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "A first try made late still emails a board member who joined since, but records them as not meant to get it",
+   "file": "comms/board_notice.py",
+   "line": 145,
+   "outcome": "fixed",
+   "note": "The audience includes everyone a late first try sends to; test added"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "The board manual says the Go paperless code takes everyone with an account to the email notices page, but a former owner's writes to the board",
+   "file": "docs/manual/board.md",
+   "line": 351,
+   "outcome": "fixed",
+   "note": "The manual names former owners and when the full box stays"
   }
  ]
 }

@@ -1245,7 +1245,8 @@ _LONG_DIGITS = re.compile(r"\d{7,}")
 # Other numbers from abroad, cards and accounts: core.contact_numbers (#514).
 _PHONE = re.compile(
     r"(?<![\d$])(?:\+?1[\s.-]?)?"
-    r"(?:\([2-9]\d{2}\)|\(?[2-9]\d{2}\)?[\s.-])\s?[2-9]\d{2}[\s.-]\d{4}(?!\d)"
+    r"(?:\([2-9]\d{2}\)|\(?[2-9]\d{2}\)?(?:\s?[.\u2010-\u2015-]|\s))\s?"
+    r"[2-9]\d{2}(?:\s?[.\u2010-\u2015-]\s?|\s)\d{4}(?!\d)"
 )
 # A phone number from abroad says so with its plus sign and country code (+44 20 7946 0958).
 _PHONE_ABROAD = re.compile(r"(?<![\w+])\+\s?[1-9]\d{0,2}(?:[\s().-]{0,3}\d){6,12}(?!\d)")

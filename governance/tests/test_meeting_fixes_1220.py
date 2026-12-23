@@ -465,8 +465,18 @@ def test_the_voting_page_reads_like_the_booklet(amend_w, client):
         "610 \t555\u00a0 2019",
         "610  555 \n 2019",
         "610-555-\n2019",
+        "610 - 555 - 2019",
+        "610 \u2013 555 \u2013 2019",
     ],
-    ids=["dashes", "two_spaces", "tabs", "line_break", "dash_and_break"],
+    ids=[
+        "dashes",
+        "two_spaces",
+        "tabs",
+        "line_break",
+        "dash_and_break",
+        "spaced_dashes",
+        "en_dashes",
+    ],
 )
 def test_a_phone_number_ending_like_a_year_never_reaches_the_ai(live_w, typed):
     b = live_w["board"]
