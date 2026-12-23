@@ -23490,3 +23490,5 @@ UNIT-45010: "community/tests/test_no_counsel_asides.py::test_a_citation_recorded
 UNIT-45011: "community/tests/test_no_counsel_asides.py::test_a_citation_recorded_earlier_reads_without_the_reminder[bylaws]"
 UNIT-45012: "community/tests/test_no_counsel_asides.py::test_a_citation_recorded_earlier_reads_without_the_reminder[empty]"
 UNIT-45013: "community/tests/test_no_counsel_asides.py::test_a_citation_recorded_earlier_reads_without_the_reminder[none]"
+UNIT-45014: "community/tests/test_no_counsel_asides.py::test_a_citation_recorded_earlier_reads_without_the_reminder[cut-at-the-semicolon]"
+UNIT-45015: "governance/tests/test_board_agenda.py::test_an_earlier_consent_is_shown_without_the_counsel_reminder"

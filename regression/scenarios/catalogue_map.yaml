@@ -190,5 +190,6 @@ not_persona:
   walkthrough_phone_067.yaml: tooling
   walkthrough_words_068.yaml: tooling
   weekly_full_check.yaml: tooling
+  no_counsel_asides.yaml: layout_or_wording
   where_you_are_068.yaml: layout_or_wording
 baseline_b083: []

@@ -68,6 +68,9 @@ def _texts():
                 yield rel.as_posix(), text
     for path in sorted((base / "templates").rglob("*.*")):
         text = re.sub(r"\{#.*?#\}", "", path.read_text(encoding="utf-8"))
+        # Words in a tag count too: a placeholder, a title, a question asked before sending.
+        for words in re.findall(r"=\"([^\"]*)\"", text):
+            yield path.relative_to(base).as_posix(), re.sub(r"\{%.*?%\}", " ", words)
         text = re.sub(r"\{%.*?%\}|<[^>]+>", " ", text)
         for line in text.splitlines():
             yield path.relative_to(base).as_posix(), line
@@ -124,12 +127,22 @@ def test_the_written_consent_rule_keeps_its_section_and_words():
         ),
         # Cut at the field's length, inside the reminder.
         (OLD[:-8], NEW),
+        (OLD[: OLD.index(" check with")], NEW),
         (NEW, NEW),
         ("Bylaws §3.9 (action without a meeting)", "Bylaws §3.9 (action without a meeting)"),
         ("", ""),
         (None, ""),
     ],
-    ids=["old", "in-a-resolution", "cut-short", "new", "bylaws", "empty", "none"],
+    ids=[
+        "old",
+        "in-a-resolution",
+        "cut-short",
+        "cut-at-the-semicolon",
+        "new",
+        "bylaws",
+        "empty",
+        "none",
+    ],
 )
 def test_a_citation_recorded_earlier_reads_without_the_reminder(recorded, shown):
     assert pa_law.plain_citation(recorded) == shown
