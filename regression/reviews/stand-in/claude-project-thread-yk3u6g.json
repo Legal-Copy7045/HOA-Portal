@@ -175,7 +175,8 @@
    "file": "operations/finance_views.py",
    "line": 274,
    "outcome": "catch-up",
-   "issue": "#548"
+   "issue": "#548",
+   "note": "Edge case: only a signed-in board member or the manager can do it, each invoice of the vendor still needs its own approval, and it is older than this release; the owner decides because it changes a rule."
   },
   {
    "id": "SEC-603",
