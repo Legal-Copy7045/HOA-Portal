@@ -1,0 +1,117 @@
+{
+ "branch": "claude/project-thread-l3l3s2",
+ "reviewed_commit": "5977d63125aeb0a25c380a5c836fb6803b01902d",
+ "reviewed_at": "2026-12-23 22:44 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "The published board line of a live meeting uses the board at publication, not on the meeting day",
+   "file": "governance/agenda.py",
+   "line": 2990,
+   "outcome": "fixed",
+   "note": "the board of the meeting day is listed (attendance(on=)), with a test across an election"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "An absent member recused on one public item is not marked absent",
+   "file": "governance/agenda.py",
+   "line": 2993,
+   "outcome": "fixed",
+   "note": "votes decide who was absent; recusal only fills in people with no vote"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The published board line is built from today's board, not the board on the day of the meeting",
+   "file": "governance/agenda.py",
+   "line": 2990,
+   "outcome": "fixed",
+   "note": "the board of the meeting day is listed (attendance(on=)), with a test across an election"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A new test always fails: BoardSeat has no start_date field",
+   "file": "governance/tests/test_minutes_offices.py",
+   "line": 140,
+   "outcome": "fixed",
+   "note": "term_start"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The archive page's board line ignores the chair's corrections in the approved minutes",
+   "file": "governance/agenda.py",
+   "line": 3076,
+   "outcome": "fixed",
+   "note": "no board line beside approved live minutes"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A member recused on one item but absent from the meeting is published as present",
+   "file": "governance/agenda.py",
+   "line": 2993,
+   "outcome": "fixed",
+   "note": "votes decide who was absent; recusal only fills in people with no vote"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A live page started but not used marks the whole board absent beside their recorded votes",
+   "file": "governance/agenda.py",
+   "line": 2989,
+   "outcome": "fixed",
+   "note": "votes count as present; attendance used only when someone checked in"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "An office or seat handed over on the meeting day drops the outgoing officer's title",
+   "file": "core/capacity.py",
+   "line": 186,
+   "outcome": "not-real",
+   "note": "same day rule as the vote record and every board list: an end date is the first day without the office; stated in D-MINUTES-OFFICES"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The manual promises a board line that agenda minutes often do not have",
+   "file": "docs/manual/board.md",
+   "line": 95,
+   "outcome": "fixed",
+   "note": "manual says when the line appears"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A board member who joined in the portal prints with an empty time",
+   "file": "governance/live_minutes.py",
+   "line": 260,
+   "outcome": "fixed",
+   "note": "joined in the portal, with the time"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Late-assembled live minutes count the quorum on today's board",
+   "file": "governance/live_minutes.py",
+   "line": 247,
+   "outcome": "fixed",
+   "note": "quorum of the board of the meeting day"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A live page started but not used marks non-voters absent",
+   "file": "governance/agenda.py",
+   "line": 2992,
+   "outcome": "fixed",
+   "note": "absent only after a meeting ended on its live page"
+  }
+ ]
+}

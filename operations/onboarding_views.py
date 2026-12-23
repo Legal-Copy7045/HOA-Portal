@@ -1063,7 +1063,6 @@ def requirements(request):
             "w9_revision": vo.CURRENT_W9_REVISION,
             "citation_1099": vo.CITATION_1099,
             "preparer_caveat": vo.PREPARER_CAVEAT,
-            "counsel_caveat": vo.COUNSEL_CAVEAT,
         },
         status=400 if error else 200,
     )

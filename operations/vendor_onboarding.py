@@ -108,10 +108,6 @@ PREPARER_CAVEAT = (
     "Orientation only, not tax advice: the association's tax preparer should confirm which "
     "vendors get a Form 1099 and the current IRS thresholds and forms."
 )
-COUNSEL_CAVEAT = (
-    "Orientation only, not legal advice: the association's counsel should confirm what the "
-    "Declaration, the board's contracts policy and Pennsylvania law require of vendors."
-)
 # The IRS revision of Form W-9 vendors confirm they used. Check irs.gov when
 # the IRS publishes a new one (the preparer should confirm).
 CURRENT_W9_REVISION = "Rev. March 2024"

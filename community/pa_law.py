@@ -14,6 +14,7 @@ counsel before relying on any of it.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 ACT = "68 Pa.C.S."
@@ -21,7 +22,7 @@ ACT = "68 Pa.C.S."
 DISCLAIMER = (
     "Summaries of the Pennsylvania Uniform Planned Community Act (68 Pa.C.S. Chapter 54) "
     "for orientation only, not legal advice. Your Declaration and Bylaws may set stricter "
-    "rules; confirm with the association's counsel."
+    "rules."
 )
 
 # Where a value usually comes from.
@@ -95,7 +96,7 @@ GROUP_NOTES: dict[str, str] = {
     "Online payments": (
         "The Act does not regulate how owners pay. Card networks allow surcharges on credit "
         "cards only, capped at 3% and disclosed before payment; bank and debit card payments "
-        "carry no fee. Counsel should confirm the wording before live payments."
+        "carry no fee."
     ),
     "Privacy": (
         "The Act does not say how long an association keeps owners' contact details. Records "
@@ -106,15 +107,15 @@ GROUP_NOTES: dict[str, str] = {
         "Pennsylvania law generally lets an association give notice by electronic means to an "
         "owner who has agreed to receive it that way. See the notice provisions of the Uniform "
         f"Planned Community Act ({ACT} Chapter 54) and of the Nonprofit Corporation Law "
-        "(15 Pa.C.S.); have counsel confirm the consent wording and which notices it covers. "
+        "(15 Pa.C.S.). "
         "Owners who have not agreed get paper notices."
     ),
     "Disbursements": (
         f"Unless the Declaration says otherwise, any surplus the association has after paying "
         f"common expenses and funding reserves is paid to the owners in proportion to their "
         f"common expense liability or credited to them to reduce their future assessments "
-        f'({ACT} § 5313, "Surplus funds"). Counsel should confirm what the Declaration says '
-        f"and whether reserve funds count as surplus at all. Many Declarations credit the "
+        f'({ACT} § 5313, "Surplus funds"). Check what the '
+        f"Declaration says. Many Declarations credit the "
         f"surplus to each owner who paid a share of the common expenses, in proportion to the "
         f"share paid, and apply it to the next assessments until it is used up; that gives no "
         f"basis for paying it in cash. Whether a credit stays with the home or follows the owner "
@@ -132,14 +133,13 @@ GROUP_NOTES: dict[str, str] = {
         f"({ACT} § 5302(a)) and allocates them among the lots as the Declaration says "
         f"(§ 5314); unpaid installments are a lien on the lot like any assessment (§ 5315). "
         f"Many Declarations require the owners' approval of a special assessment above an "
-        f"amount, or of capital improvements. Counsel should confirm the Declaration's "
-        f"limits, the vote needed and the notice before the board levies."
+        f"amount, or of capital improvements. Check the Declaration's limits, the vote needed "
+        f"and the notice before the board levies."
     ),
     "Payment plans": (
         f"The Act does not regulate payment plans; agreeing one is part of collecting "
         f"assessments ({ACT} § 5302(a)) and does not release the lien (§ 5315). Waiving late "
-        f"fees while a plan is kept is a board collection policy. Counsel should confirm the "
-        f"agreement's wording."
+        f"fees while a plan is kept is a board collection policy."
     ),
     "Reimbursements": (
         "The Act does not regulate how the association repays expenses a volunteer paid; "
@@ -163,8 +163,8 @@ GROUP_NOTES: dict[str, str] = {
         f"policy and internal controls. The association keeps its financial records ({ACT} "
         "§ 5316), which include what supports payments to vendors. Federal tax rules (Form W-9, "
         "Form 1099) and Pennsylvania's Home Improvement Consumer Protection Act and Workers' "
-        "Compensation Act are summarized under What the law says; the tax preparer and counsel "
-        "should confirm them."
+        "Compensation Act are summarized under What the law says; the tax preparer "
+        "should confirm the tax rules."
     ),
     "Owner requests": (
         "The Act sets no response times for owner questions. These are service targets the "
@@ -194,7 +194,7 @@ GROUP_NOTES: dict[str, str] = {
         f"board meetings and the membership register (15 Pa.C.S. § 5508). The Acts set no "
         f"number of years: the defaults (governing documents, minutes and the home records "
         f"forever, financial records 7 years, contracts 7 years after they end) are common "
-        f"practice. Counsel should confirm the schedule before anything is disposed of."
+        f"practice."
     ),
 }
 
@@ -298,22 +298,20 @@ GUIDES: dict[str, Guide] = {
         DECLARATION,
         f"The association may charge for late payment of assessments ({ACT} § 5302(a)(11)), "
         "and late charges form part of its lien (§ 5315). The Act sets no amount. The portal "
-        "never applies them automatically until counsel has reviewed them.",
+        "never applies them automatically unless the board switches that on.",
         "$25.00 per late month: collection policy adopted by Board resolution under "
         "Declaration §6.5.",
     ),
     "late_fee.auto_apply": Guide(
         BOARD,
         f"The Act allows charges for late payment ({ACT} § 5302(a)(11)) but says nothing about "
-        "automation. Have counsel confirm the amount, grace period and notice before switching "
-        "it on.",
-        "Off until counsel has reviewed: Board resolution 2027-02 (collection policy).",
+        "automation. Settle the amount, grace period and notice before switching it on.",
+        "Off: Board resolution 2027-02 (collection policy).",
     ),
     "collections.notice_days": Guide(
         BOARD,
         f"The Act does not set a notice period for collection letters; the association's "
-        f"lien for unpaid assessments arises under {ACT} § 5315. Counsel should review the "
-        "collection policy and letters.",
+        f"lien for unpaid assessments arises under {ACT} § 5315.",
         "10 days: collection policy, Board resolution 2027-02.",
     ),
     "collections.courtesy_reminder_day": Guide(
@@ -509,9 +507,9 @@ GUIDES: dict[str, Guide] = {
     ),
     "resale.fee_cents": Guide(
         BOARD,
-        f"The association prepares the certificate information ({ACT} § 5407). Ask counsel "
-        "whether any statutory limit applies to the fee before setting it.",
-        "Fee set by Board resolution 2027-04 (after counsel review).",
+        f"The association prepares the certificate information ({ACT} § 5407). Check "
+        "whether a statutory limit applies to the fee before setting it.",
+        "Fee set by Board resolution 2027-04.",
     ),
     "resale.deadline_days": Guide(
         DECLARATION,
@@ -545,7 +543,7 @@ GUIDES["vote.min_open_days"] = Guide(
     "The Act does not set how long owners must have to vote when ballots are cast outside "
     f"a meeting; the meeting notice period ({ACT} § 5308) applies to votes taken at a "
     "meeting. The Bylaws (or the Nonprofit Corporation Law, 15 Pa.C.S., for votes by "
-    "ballot) may set a period: have counsel confirm it.",
+    "ballot) may set a period.",
     "7 days: Bylaws voting article, or Board resolution adopting electronic voting.",
 )
 GUIDES["vote.allow_early_close"] = Guide(
@@ -576,10 +574,8 @@ GUIDES["payments.credit_card_surcharge_bp"] = Guide(
     BOARD,
     "Not covered by the Act. Card-network rules allow a surcharge on credit cards only (never "
     "debit or prepaid), no more than the cost of acceptance and at most 3%, disclosed before "
-    "payment, after registering with Visa and Mastercard 30 days ahead. Counsel should confirm "
-    "the disclosure wording.",
-    "3% (not more than the processor's credit card cost): Board resolution 2027-09, "
-    "after counsel review.",
+    "payment, after registering with Visa and Mastercard 30 days ahead.",
+    "3% (not more than the processor's credit card cost): Board resolution 2027-09.",
 )
 
 # Owner 2026-12-04 (D-B076-COSTS): the association's processing costs.
@@ -618,16 +614,16 @@ GUIDES["notices.electronic_consent_required"] = Guide(
     BYLAWS,
     "Pennsylvania law generally permits notice by electronic means to an owner who has "
     f"consented to it (Uniform Planned Community Act, {ACT} Chapter 54, and the Nonprofit "
-    "Corporation Law, 15 Pa.C.S.: have counsel confirm the provisions and the wording). "
+    "Corporation Law, 15 Pa.C.S.). "
     "Without consent, notices go by mail.",
-    "On: owners choose email or mail at sign-up; Bylaws notice article, as confirmed by counsel.",
+    "On: owners choose email or mail at sign-up; Bylaws notice article.",
 )
 
 GUIDES["notices.one_owner_by_email_is_enough"] = Guide(
     DECLARATION,
     "Whether notice to one owner of a home counts as notice to all its owners is set by the "
     "Declaration or the Bylaws (many say notice to any co-owner is notice to all); the Act "
-    f"({ACT} Chapter 54) does not say so by itself. Have counsel confirm the section.",
+    f"({ACT} Chapter 54) does not say so by itself.",
     "Off: every owner gets their own notice. On only with the Declaration's notice section "
     "as the citation.",
 )
@@ -749,8 +745,7 @@ GUIDES["disbursement.surplus_by_share_paid"] = Guide(
     f"assessments ({ACT} § 5313). Many Declarations have their own surplus section that "
     f"credits the excess to each owner who paid a share of the common expenses, in proportion "
     f"to what they paid; a surplus is what is left after the actual common expenses and the "
-    f"board's reserves. Counsel should confirm the Declaration's allocation and whether reserve "
-    f"funds may be treated as surplus.",
+    f"board's reserves.",
     "On: Declaration §8.10 (surplus credited to each owner who paid a share of the common "
     "expenses, in proportion to the share paid); §8.4 and §8.14 (equal assessment per lot).",
 )
@@ -771,7 +766,7 @@ GUIDES["disbursement.surplus_cash_allowed"] = Guide(
     f"The Act allows either a payment or a credit against future assessments unless the "
     f"Declaration provides otherwise ({ACT} § 5313). If the Declaration says the surplus "
     f'"shall be credited" and applied to the next assessments, a cash payment has no basis in '
-    f"it: leave this off unless counsel advises otherwise, and record the reason in the board "
+    f"it: leave this off. If the board does switch it on, record the reason in the board "
     f"resolution.",
     "Off: Declaration §8.10 (credited and applied to the next monthly assessments until "
     "exhausted).",
@@ -1139,8 +1134,8 @@ GROUP_NOTES["Interest on overdue balances"] = (
     "no interest rate: interest may be charged only if the Declaration (or Bylaws) provides for "
     "it, at the rate it states. Pennsylvania's usury law (Loan Interest and Protection Law, 41 "
     "P.S. § 101 et seq., 6% legal rate) is written for loans; whether it reaches assessment "
-    "interest is a question for counsel, so many associations stay at or below the "
-    "Declaration's rate and never compound. Confirm with counsel before switching it on."
+    "interest is not settled, so many associations stay at or below the Declaration's rate "
+    "and never compound."
 )
 GROUP_NOTES["Collections legal"] = (
     f"The association's lien for assessments arises automatically when an assessment is due "
@@ -1150,7 +1145,7 @@ GROUP_NOTES["Collections legal"] = (
     f"for them (§ 5315). The lien is extinguished unless proceedings are begun within three years "
     f"after the assessments become due (§ 5315(d)). Counsel collecting the debt is subject to the "
     f"federal Fair Debt Collection Practices Act and the Pennsylvania Fair Credit Extension "
-    f"Uniformity Act. The association's attorney should confirm every step."
+    f"Uniformity Act."
 )
 GROUP_NOTES["Cash-flow forecast"] = (
     "No law governs the forecast; it is a planning tool for the board. The Act requires the "
@@ -1172,21 +1167,21 @@ GROUP_NOTES["Insurance claims"] = (
     f"vote not to rebuild (§ 5312(h)). The part of a loss not covered because of a deductible, "
     f"and any loss the association self-insures, is levied by the board under § 5314(c) "
     f"(§ 5312(j)). The policy sets the claim deadlines (notice, proof of loss, suit "
-    f"limitation); the board should read them with the agent or counsel."
+    f"limitation); the board should read them with the agent."
 )
 
 GUIDES["interest.annual_rate_bp"] = Guide(
     DECLARATION,
     "The Act sets no rate; interest forms part of the lien (§ 5315) only where the Declaration "
-    "provides for it. Pennsylvania's usury law (41 P.S. § 101 et seq.) is aimed at loans; ask "
-    "counsel whether it limits assessment interest before choosing a rate above 6%.",
+    "provides for it. Pennsylvania's usury law (41 P.S. § 101 et seq.) is aimed at loans; "
+    "whether it limits assessment interest above 6% is not settled.",
     "10% a year: Declaration §6.6 (interest on unpaid assessments).",
 )
 GUIDES["interest.max_annual_rate_bp"] = Guide(
     DECLARATION,
-    "Not set by the Act. A ceiling from the Declaration, or one the board chooses on counsel's "
-    "advice, stops a typing mistake from charging more than allowed.",
-    "15% a year: Declaration §6.6 (the highest rate permitted by law, as confirmed by counsel).",
+    "Not set by the Act. A ceiling from the Declaration, or one the board chooses, "
+    "stops a typing mistake from charging more than allowed.",
+    "15% a year: Declaration §6.6 (the highest rate permitted by law).",
 )
 GUIDES["interest.grace_days"] = Guide(
     DECLARATION,
@@ -1220,7 +1215,7 @@ GUIDES["legal.costs_chargeable"] = Guide(
     DECLARATION,
     f"Costs and reasonable attorney fees of collecting are part of the lien and recoverable when "
     f"the Declaration provides for them ({ACT} § 5315). Without such a clause they generally stay "
-    f"with the association; counsel should confirm before any is charged.",
+    f"with the association.",
     "Yes: Declaration §6.7 (costs of collection, including reasonable attorney fees).",
 )
 GUIDES["cashflow.collection_rate_percent"] = Guide(
@@ -1280,8 +1275,8 @@ GUIDES["vendor.min_general_liability_cents"] = Guide(
     BOARD,
     "Not set by the Act. Check the Declaration's insurance article and the association's own "
     "policy; Pennsylvania's Home Improvement Consumer Protection Act requires registered home "
-    "improvement contractors to carry liability insurance (73 P.S. § 517.1 et seq.). Counsel and "
-    "the association's insurance agent should confirm the amount.",
+    "improvement contractors to carry liability insurance (73 P.S. § 517.1 et seq.). The "
+    "association's insurance agent should confirm the amount.",
     "$1,000,000 per occurrence: Board vendor policy, resolution 2027-02.",
 )
 GUIDES["vendor.min_auto_liability_cents"] = Guide(
@@ -1416,17 +1411,29 @@ GROUP_NOTES["Board decisions"] = (
     f"({NPCL} § 5727). The Uniform Planned Community Act ({ACT} § 5302, § 5303) gives the "
     f"executive board its powers; it has no open-meetings (Sunshine) law for private "
     f"associations, so whether owners may attend board meetings and what may be discussed "
-    f"in executive session is for the Bylaws and the board's own policy. Check with counsel."
+    f"in executive session is for the Bylaws and the board's own policy."
 )
+# What the fallback citation adds to the section number.
+CONSENT_NOTE = "unanimous unless the Bylaws provide otherwise"
+# Records made before D-NO-COUNSEL-ASIDE hold the older wording, with a reminder to
+# the board; a citation cut at its field's length may end inside the reminder.
+_OLD_CONSENT_NOTE = re.compile(rf" \({CONSENT_NOTE};[a-z ]*(?:\)|$)")
+
+
+def plain_citation(text: str) -> str:
+    """A recorded citation as people read it: without the old "check with
+    counsel" reminder. The record itself is never changed."""
+    return _OLD_CONSENT_NOTE.sub(f", {CONSENT_NOTE}", text or "")
+
+
 GUIDES["board.action_without_meeting"] = Guide(
     BYLAWS,
     f"Unless the Bylaws provide otherwise, action without a meeting needs the written consent "
     f"of every director in office ({NPCL} § 5727). Choose majority only if the Bylaws allow "
-    f"less than unanimous consent, and cite the section. Check with counsel.",
+    f"less than unanimous consent, and cite the section.",
     "unanimous: 15 Pa.C.S. § 5727; or majority: Bylaws §3.9 (action without a meeting).",
     fallback="unanimous",
-    fallback_citation=f"{NPCL} § 5727 (unanimous unless the Bylaws provide otherwise; check "
-    "with counsel)",
+    fallback_citation=f"{NPCL} § 5727, {CONSENT_NOTE}",
 )
 GUIDES["board.consent_days"] = Guide(
     BOARD,
@@ -1440,7 +1447,7 @@ GUIDES["board.open_meeting_items"] = Guide(
     f"The Act has the executive board adopt budgets and levy assessments ({ACT} § 5302(a)) "
     "but does not say they must be decided at a meeting owners may attend. Many Bylaws and "
     "board policies reserve the annual budget and special assessments for an open board "
-    "meeting. Check with counsel.",
+    "meeting.",
     "budget, special_assessment: Bylaws §4.3 (open board meetings).",
 )
 GUIDES["board.executive_session_topics"] = Guide(
@@ -1448,7 +1455,7 @@ GUIDES["board.executive_session_topics"] = Guide(
     "Pennsylvania's Sunshine Act covers public agencies, not private associations, and the "
     f"Act ({ACT}) does not list executive session topics. Bylaws and board policies usually "
     "allow personnel matters, a named owner's delinquency or violations, litigation and "
-    "counsel's advice, and contract negotiations. Check with counsel.",
+    "counsel's advice, and contract negotiations.",
     "personnel, collections, legal, contracts, violations: Bylaws §4.4 (executive session).",
 )
 
@@ -1457,8 +1464,8 @@ GUIDES["board.executive_session_topics"] = Guide(
 GROUP_NOTES["Governance calendar"] = (
     "Not set by the Act: the portal puts these recurring governance topics on the board "
     "agenda ahead of their due dates, from your governing rules and the portal's own "
-    "deadlines. Change how far ahead, or switch a topic off with 0. Check due dates with "
-    "counsel and your tax preparer."
+    "deadlines. Change how far ahead, or switch a topic off with 0. Check tax due dates "
+    "with your tax preparer."
 )
 _GOVCAL_LAW = {
     "budget_preparation": (
@@ -1715,7 +1722,7 @@ GROUP_NOTES["Collection policy"] = (
     f"only where the Declaration provides for them (§ 5315). Counsel or an agent collecting for "
     f"the association follows the federal Fair Debt Collection Practices Act, and the "
     f"Pennsylvania Fair Credit Extension Uniformity Act also reaches a creditor's own collection "
-    f"conduct. The association's attorney should confirm the policy and its letters."
+    f"conduct."
 )
 for _key, _example in (
     ("collections.reminder_days", "15 days: collection policy, Board resolution 2027-02."),
@@ -1734,15 +1741,14 @@ for _key, _example in (
     GUIDES[_key] = Guide(
         BOARD,
         f"The Act sets no collection timeline; the lien arises under {ACT} § 5315. Apply the "
-        "board's adopted policy to every owner alike, and have counsel review it.",
+        "board's adopted policy to every owner alike.",
         _example,
     )
 GUIDES["collections.returned_check_fee_cents"] = Guide(
     DECLARATION,
     f"The association may impose charges for late payment and other charges the Declaration "
     f"provides ({ACT} § 5302(a)(11)), and such charges form part of its lien (§ 5315). "
-    "Pennsylvania also limits service charges on dishonored checks; have counsel confirm "
-    "the amount.",
+    "Pennsylvania also limits service charges on dishonored checks.",
     "$35.00 per returned check: Declaration §6.5 and the collection policy, Board resolution "
     "2027-02.",
 )
@@ -1777,7 +1783,7 @@ GUIDES["notices.paper_fee_cents"] = Guide(
     "(Declaration § 8.5). Charged only on statements owners ask to get by mail every month "
     "(the Act requires none, § 5316 only on request); required notices (§ 5303(b), § 5308, "
     "Declaration § 8.8, § 8.9) never carry it. List it on resale certificates as another "
-    "fee (§ 5407(a)(3)). Have counsel confirm before charging real owners.",
+    "fee (§ 5407(a)(3)).",
     "$2.00: Board resolution 2027-02 adopting the paper statement fee.",
 )
 GUIDES["payments.check_fee_cents"] = Guide(
@@ -1787,7 +1793,7 @@ GUIDES["payments.check_fee_cents"] = Guide(
     "An optional convenience fee for paying by check is a board choice, charged only while "
     "checks are accepted and told to owners wherever paying by check is explained; such fees "
     "are subordinate to a first mortgage (Declaration § 8.5). List it on resale certificates "
-    "as another fee (§ 5407(a)(3)). Have counsel confirm before charging real owners.",
+    "as another fee (§ 5407(a)(3)).",
     "$2.00: Board resolution 2027-02 adopting the check payment fee.",
 )
 GUIDES["notices.paper_fee_from"] = Guide(
@@ -1836,8 +1842,7 @@ GUIDES["collections.mailing_costs_chargeable"] = Guide(
     f"The association may impose charges for late payment and the costs of collection only as "
     f"the Declaration provides ({ACT} § 5302(a)(10)-(12)); such charges form part of its lien "
     f"(§ 5315). Charge the notices' mailing cost only if the Declaration or the board's "
-    "collection policy under it allows it, and apply it to every owner alike; have counsel "
-    "confirm.",
+    "collection policy under it allows it, and apply it to every owner alike.",
     "Yes: Declaration §6.5 (costs of collection) and the collection policy, Board resolution "
     "2027-02.",
 )

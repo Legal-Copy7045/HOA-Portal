@@ -304,6 +304,9 @@ def owner_setup_step(request, step):
         context.update(_practice_tag(request, p))
     else:
         context.update(_STEP_CONTEXT[step](request))
+        from analytics.recorder import note_setup
+
+        note_setup(request, step, passed=False)
     if context.get("text_pending"):  # the box for the texted code shows
         clarity.keep_off(request)
     return render(request, f"community/owner_setup/{step}.html", context)

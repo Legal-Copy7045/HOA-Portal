@@ -424,6 +424,15 @@ def list_messages(messages) -> dict:
 
 
 @register.filter
+def plain_citation(value) -> str:
+    """A recorded citation without the old reminder to ask a lawyer
+    (community/pa_law.py)."""
+    from community import pa_law
+
+    return pa_law.plain_citation(str(value or ""))
+
+
+@register.filter
 def phone(value) -> str:
     """A stored phone number for people: (215) 555-0100 (core/phones.py)."""
     from core import phones

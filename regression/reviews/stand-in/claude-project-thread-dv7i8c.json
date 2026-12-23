@@ -1,0 +1,207 @@
+{
+ "branch": "claude/project-thread-dv7i8c",
+ "reviewed_commit": "2ddcea44ad9920196a515d7097b15bd433c5351a",
+ "reviewed_at": "2026-12-22 22:27 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "A test portal holding live keys is counted as 'the same' when the live portal has live keys too",
+   "file": "community/settings_compare.py",
+   "line": 1095,
+   "outcome": "fixed",
+   "note": "Fixed in community/settings_compare.py with tests"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "Settings that are not collected, or only counted, make different portals read as the same",
+   "file": "community/settings_compare.py",
+   "line": 445,
+   "outcome": "fixed",
+   "note": "Fixed in community/settings_compare.py with tests"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Coordinates and lot numbers go into the plain settings file as readable values",
+   "file": "community/settings_compare.py",
+   "line": 271,
+   "outcome": "fixed",
+   "note": "Fixed in community/settings_compare.py with tests"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "A lone surrogate in an uploaded file passes the checks and crashes the page",
+   "file": "community/settings_compare.py",
+   "line": 853,
+   "outcome": "fixed",
+   "note": "Fixed in community/settings_compare.py with tests"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "Two common areas with the same name overwrite each other in the comparison",
+   "file": "community/settings_compare.py",
+   "line": 440,
+   "outcome": "fixed",
+   "note": "Fixed in community/settings_compare.py with tests"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The monthly assessment is compared from the rule row, not the amount in effect",
+   "file": "community/settings_compare.py",
+   "line": 269,
+   "outcome": "fixed",
+   "note": "Fixed in community/settings_compare.py with tests"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "Booking fees, deposits and citations are never compared",
+   "file": "community/settings_compare.py",
+   "line": 447,
+   "outcome": "fixed",
+   "note": "Fixed in community/settings_compare.py with tests"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "Resale certificate settings are silently left out while CommunityProfile is marked covered",
+   "file": "community/settings_compare.py",
+   "line": 336,
+   "outcome": "fixed",
+   "note": "Fixed in community/settings_compare.py with tests"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "'Every email sent to one address instead' reads Off on the test box",
+   "file": "community/settings_compare.py",
+   "line": 130,
+   "outcome": "fixed",
+   "note": "Fixed in community/settings_compare.py with tests"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A removed logo or sign-in picture still reads Set",
+   "file": "community/settings_compare.py",
+   "line": 327,
+   "outcome": "fixed",
+   "note": "Fixed in community/settings_compare.py with tests"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A rule cleared on purpose is shown as its default",
+   "file": "community/settings_compare.py",
+   "line": 269,
+   "outcome": "fixed",
+   "note": "Fixed in community/settings_compare.py with tests"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Letters still on the portal's own wording read as 'Not there' or 'Blank'",
+   "file": "community/settings_compare.py",
+   "line": 354,
+   "outcome": "fixed",
+   "note": "Fixed in community/settings_compare.py with tests"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The household welcome letter is not compared",
+   "file": "community/settings_compare.py",
+   "line": 360,
+   "outcome": "fixed",
+   "note": "Fixed in community/settings_compare.py with tests"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "Filing rules, saved replies and Community guide answers are compared by number only",
+   "file": "community/settings_compare.py",
+   "line": 495,
+   "outcome": "fixed",
+   "note": "Fixed in community/settings_compare.py with tests"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "An edited settings file can cause a 500: server version not checked",
+   "file": "community/settings_compare.py",
+   "line": 1043,
+   "outcome": "fixed",
+   "note": "Fixed in community/settings_compare.py with tests"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "A lone surrogate in a file passes the checks and breaks the page",
+   "file": "community/settings_compare.py",
+   "line": 853,
+   "outcome": "fixed",
+   "note": "Fixed in community/settings_compare.py with tests"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A portal whose release reads 'unknown' makes a file every portal refuses",
+   "file": "community/settings_compare.py",
+   "line": 901,
+   "outcome": "fixed",
+   "note": "Fixed in community/settings_compare.py with tests"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "The USPS test environment and the forced board seat rule are flagged as needing a look",
+   "file": "community/settings_compare.py",
+   "line": 990,
+   "outcome": "fixed",
+   "note": "Fixed in community/settings_compare.py with tests"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "'Open ... to change this portal's' leads to pages that do not change what is listed",
+   "file": "community/settings_compare.py",
+   "line": 609,
+   "outcome": "fixed",
+   "note": "Fixed in community/settings_compare.py with tests"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "A section the comparer may not see is dropped without being named",
+   "file": "docs/manual/board.md",
+   "line": 301,
+   "outcome": "fixed",
+   "note": "Fixed in community/settings_compare.py with tests"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "'What the file holds' lists sections the person's file will not have",
+   "file": "community/config_views.py",
+   "line": 292,
+   "outcome": "fixed",
+   "note": "Fixed in community/settings_compare.py with tests"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "info",
+   "title": "A chart of about 1,000 accounts or more makes a file the portal refuses",
+   "file": "community/settings_compare.py",
+   "line": 58,
+   "outcome": "fixed",
+   "note": "Fixed in community/settings_compare.py with tests"
+  }
+ ]
+}

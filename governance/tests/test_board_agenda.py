@@ -146,7 +146,7 @@ def test_majority_needs_a_bylaws_citation():
 
 def test_defaults_unanimous_seven_days_and_open_meeting_items():
     mode, citation = agenda.consent_rule()
-    assert mode == "unanimous" and "5727" in citation and "counsel" in citation
+    assert mode == "unanimous" and "5727" in citation and "counsel" not in citation
     assert rule("board.consent_days") == 7
     assert agenda.open_meeting_kinds() == {"budget", "special_assessment"}
     with pytest.raises(ValueError):
@@ -353,6 +353,30 @@ def test_unanimous_objection_lapses_and_moves_to_the_next_meeting(board):
     assert "Lapsed" in item.outcome_note
     assert BoardDecisionResult.objects.get(decision=decision).outcome == "lapsed"
     assert not Resolution.objects.exists()
+
+
+def test_an_earlier_consent_is_shown_without_the_counsel_reminder(client, board, monkeypatch):
+    # D-NO-COUNSEL-ASIDE: records made before keep their words; pages leave the reminder out.
+    old = "15 Pa.C.S. § 5727 (unanimous unless the Bylaws provide otherwise; check with counsel)"
+    new = "15 Pa.C.S. § 5727, unanimous unless the Bylaws provide otherwise"
+    monkeypatch.setattr(agenda, "consent_rule", lambda: ("unanimous", old))
+    item = agenda.add_item(
+        title="Adopt a pond policy", kind="policy", needs_decision=True, actor=board[0]
+    )
+    decision = agenda.send(item, path="consent", actor=board[0])
+    client.force_login(board[0])
+    page = client.get(reverse("agenda_item", args=[item.pk])).content.decode()
+    assert new in page and "check with counsel" not in page
+    for member in board:
+        agenda.sign(decision, approve=True, fresh=True, actor=member)
+    resolution = Resolution.objects.get()
+    assert old in resolution.citation  # the record is as it was made
+    page = client.get(reverse("resolutions")).content.decode()
+    assert new in page and "check with counsel" not in page
+    from governance import search
+
+    assert search.resolutions(board[0], "counsel") == []
+    assert len(search.resolutions(board[0], "5727")) == 1
 
 
 def test_missing_signature_at_the_deadline_lapses(board):

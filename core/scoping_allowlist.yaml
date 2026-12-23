@@ -179,6 +179,13 @@
 "accounts/views.py":
   "_setting_up_for": {uses: 1, reason: "sign-up: the name and home of the invitation the visitor holds in this session"}
   "invite_accept": {uses: 1, reason: "invitation sign-up: the pending invitation this session holds"}
+"analytics/setup_funnel.py":
+  "_covered": {uses: 1, reason: "Totals only for the board's Site use page (analytics.view, checked in report): homes paid automatically; no name, id or home leaves the module"}
+  "_owners": {uses: 1, reason: "Totals only for the board's Site use page (analytics.view, checked in report): setup totals; no name, id or home leaves the module"}
+  "_pay": {uses: 1, reason: "Totals only for the board's Site use page (analytics.view, checked in report): automatic payment set-ups; no name, id or home leaves the module"}
+  "_reach": {uses: 1, reason: "Totals only for the board's Site use page (analytics.view, checked in report): delivery choice made; no name, id or home leaves the module"}
+  "_reminder": {uses: 1, reason: "Totals only for the board's Site use page (analytics.view, checked in report): reminder totals; no name, id or home leaves the module"}
+  "_signups": {uses: 1, reason: "Totals only for the board's Site use page (analytics.view, checked in report): sign-up totals; no name, id or home leaves the module"}
 "arc/approval_notice.py":
   "_name": {uses: 1, reason: "ARC approval: who acknowledged"}
   "_ownerships": {uses: 1, reason: "ARC approval: owners"}
@@ -1033,6 +1040,7 @@
   "_read_holders": {uses: 1, reason: "board permissions: who holds each office"}
 "core/capacity.py":
   "board_member": {uses: 1, reason: "signing capacity: offices"}
+  "board_offices": {uses: 1, reason: "The office or seat (public facts) each named person held on a day, for minutes and vote records; ids come from the caller"}
   "for_home": {uses: 1, reason: "signing capacity"}
   "homes_for": {uses: 1, reason: "signing capacity: homes"}
   "person_of": {uses: 1, reason: "signing capacity: person"}
@@ -1179,6 +1187,7 @@
   "set_transfers_with_lot": {uses: 1, reason: "document goes with the home"}
   "version_for": {uses: 1, reason: "former owner's version up to the end of their own period"}
 "governance/agenda.py":
+  "_board_named": {uses: 2, reason: "Names of the board members at a meeting, for its published minutes: public votes and the attendance only, after agenda.publish or agenda.view"}
   "_doc_hashes": {uses: 1, reason: "agenda: document hashes"}
   "_items": {uses: 1, reason: "board agenda service"}
   "_locked": {uses: 1, reason: "Locks and re-reads the agenda item being changed or sent, after the caller's permission and own-matter checks (Aikido #22)"}

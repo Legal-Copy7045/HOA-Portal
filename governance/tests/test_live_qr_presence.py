@@ -109,7 +109,7 @@ def test_the_minutes_list_a_qr_member_as_present(w):
     text = LiveMinutes.objects.get(meeting=m).text
     name = b[1].person.display_name
     present = next(line for line in text.splitlines() if line.startswith("Present (board)"))
-    assert f"{name} (QR code," in present
+    assert f"{name}, Director (QR code," in present
     absent = [line for line in text.splitlines() if line.startswith("Absent (board)")]
     assert not absent or name not in absent[0]
     assert "Quorum: 2 of 3" in text

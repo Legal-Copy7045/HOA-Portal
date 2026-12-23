@@ -5,6 +5,8 @@
   <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}Site use</nav>
   <div class="page-head"><div><h1>Site use</h1><p class="subtitle">Which pages people open and where they go next, counted by page, role and phone or computer. Daily totals only: never who or an address, kept {{ keep_months }} months; search words are kept {{ search.word_keep_days }} days, without who searched. Any number under 3 reads "{{ fewer }}".</p></div></div>
 
+  {% include "analytics/_setup_funnel.html" %}
+
   <section class="card" data-testid="site-use-filters">
     <form method="get" class="inline-form">
       <div><label for="su-from">From</label><input id="su-from" type="date" name="from" value="{{ filters.start|date:'Y-m-d' }}"></div>
@@ -28,6 +30,12 @@
       <ul class="list">{% for d in devices %}<li><div class="grow">{{ d.label }}</div><strong>{{ d.n }}</strong></li>{% endfor %}</ul>
     </section></aside>
   </div>
+
+  {% if funnel.visits %}<section class="card" data-testid="setup-visits"><h2>{% icon "chart" %} Setup steps on a phone and on a computer</h2>
+    <p class="small muted">Visits in these dates that opened a setup step, and how many ended there. One owner may visit more than once.</p>
+    {# data-wide: a short table of counts that scrolls inside its card on a phone #}<div class="table-wrap"><table data-wide><thead><tr><th scope="col">Step</th><th scope="col">Phone: opened</th><th scope="col">Ended there</th><th scope="col">Share</th><th scope="col">Computer or tablet: opened</th><th scope="col">Ended there</th><th scope="col">Share</th></tr></thead>
+    <tbody>{% for v in funnel.visits %}<tr><th scope="row">{{ v.label }}</th>{% for c in v.cells %}<td>{{ c.opened }}</td><td>{{ c.left }}</td><td>{{ c.share }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+  </section>{% endif %}
 
   <section class="card" data-testid="site-use-top"><h2>{% icon "list" %} Top pages</h2>
     {% if top_pages %}{# data-wide: a short table of counts that scrolls inside its card on a phone #}<div class="table-wrap"><table data-wide><thead><tr><th scope="col">Page</th><th scope="col">Opened</th>{% for r in roles_seen %}<th scope="col">{{ r }}</th>{% endfor %}</tr></thead>

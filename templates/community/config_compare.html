@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Compare portals · Settings · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'settings_hub' %}">Settings</a> / Compare portals</div>
+  <div class="page-head"><div><h1>Compare portals</h1>
+    <p class="subtitle">See what is set differently on another portal, such as the test one. It changes nothing on either portal, and the two never connect to each other.</p></div></div>
+  {% if result %}
+  <section class="card" data-testid="compare-result"><h2>{% if result.look %}{{ result.look }} setting{{ result.look|pluralize }} to look at{% else %}Nothing to look at{% endif %}</h2>
+    <p>{{ result.expected }} difference{{ result.expected|pluralize }} {{ result.expected|pluralize:"is,are" }} expected, and {{ result.same }} setting{{ result.same|pluralize }} {{ result.same|pluralize:"is,are" }} the same.</p>
+    <dl class="kv">
+      <dt>This portal</dt><dd>{{ result.here.address }}, release {{ result.here.version }}{% if result.live == "here" %} (live){% endif %}</dd>
+      <dt>Other portal</dt><dd>{{ result.there.address }}, release {{ result.there.version }}{% if result.live == "there" %} (live){% endif %}, saved {{ result.there.made_at|date:"M j, Y g:i A" }}</dd>
+    </dl>
+    {% if result.here.address == result.there.address %}<p class="small" data-testid="compare-same-portal">This file was saved on this portal, so only changes made here since then show.</p>{% endif %}
+    {% if not result.live %}<p class="small" data-testid="compare-no-live">The portal can't tell which of the two is live, so more differences than usual need a look. Say which one is live below and compare again.</p>{% endif %}
+    {% for s in result.not_compared %}<p class="small" data-testid="compare-left-out"><strong>{{ s.section.title }}</strong> was not compared. {{ s.problem }}</p>{% endfor %}
+  </section>
+  {% for s in result.to_look_at %}
+  <section class="card" data-testid="compare-look-{{ s.section.key }}"><h2>{{ s.section.title }} <span class="status tone-warning">{{ s.look|length }} to look at</span></h2>
+    <div class="table-wrap"><table class="table stack-sm compare-table"><thead><tr><th>Setting</th><th>This portal</th><th>Other portal</th></tr></thead><tbody>
+    {% for d in s.look %}<tr><td>{{ d.label }}{% if d.why %}<br><span class="small">{{ d.why }}</span>{% endif %}</td><td data-label="This portal">{{ d.here }}</td><td data-label="Other portal">{{ d.there }}</td></tr>{% endfor %}
+    </tbody></table></div>
+    {% if s.section.key in links %}<p><a href="{% url s.section.page %}">Open {{ s.section.page_label }}</a> on this portal.</p>{% endif %}
+  </section>
+  {% endfor %}
+  {% if result.expected %}
+  <section class="card" data-testid="compare-expected"><h2>Expected differences</h2>
+    <details><summary>Show {{ result.expected }} expected difference{{ result.expected|pluralize }}</summary>
+    <div class="table-wrap"><table class="table stack-sm compare-table"><thead><tr><th>Setting</th><th>This portal</th><th>Other portal</th><th>Why</th></tr></thead><tbody>
+    {% for s in result.as_expected %}{% for d in s.expected %}<tr><td>{{ s.section.title }}: {{ d.label }}</td><td data-label="This portal">{{ d.here }}</td><td data-label="Other portal">{{ d.there }}</td><td data-label="Why">{{ d.why }}</td></tr>{% endfor %}{% endfor %}
+    </tbody></table></div></details>
+  </section>
+  {% endif %}
+  {% endif %}
+  <section class="card"><h2>{% if result %}Compare again{% else %}1. On the other portal{% endif %}</h2>
+    {% if not result %}<p>Open this same page there (Settings, Compare portals) and press <strong>Save this portal's settings</strong>. You get a small file.</p>
+  </section>
+  <section class="card"><h2>2. Here</h2>{% endif %}
+    {% include "partials/form_errors.html" %}
+    <form method="post" enctype="multipart/form-data" autocomplete="off">{% csrf_token %}
+      {% for f in form %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% if f.help_text %}<p class="small muted">{{ f.help_text }}</p>{% endif %}{% if f.errors %}<p class="error">{{ f.errors|first }}</p>{% endif %}</div>{% endfor %}
+      <div class="form-actions"><button type="submit" name="step" value="compare">Compare</button></div>
+    </form>
+  </section>
+  <section class="card"><h2>This portal's settings file</h2>
+    <p>Save it here to compare from the other portal instead.</p>
+    <form method="post" data-download>{% csrf_token %}<div class="form-actions"><button class="secondary" type="submit" name="step" value="save">{% icon "download" %} Save this portal's settings</button></div></form>
+    <details><summary>What the file holds</summary>
+      <p class="small">Only the settings your sign-in may see on this portal.</p>
+      <ul>{% for line in contents %}<li>{{ line }}</li>{% endfor %}</ul>
+      <h3>Never in the file</h3>
+      <ul>{% for line in not_contents %}<li>{{ line }}</li>{% endfor %}</ul>
+    </details>
+  </section>
+{% endblock %}

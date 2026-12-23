@@ -94,6 +94,7 @@ not_persona:
   advsim_060.yaml: tooling
   agent_key_pin_063.yaml: server_or_deployment
   analytics_077.yaml: server_or_deployment
+  setup_funnel.yaml: server_or_deployment
   backup_now_0520.yaml: server_or_deployment
   backup_signin_060.yaml: server_or_deployment
   browser_ops_136.yaml: server_or_deployment
@@ -101,6 +102,7 @@ not_persona:
   clarity_signup.yaml: server_or_deployment
   cloudflare_edge.yaml: server_or_deployment
   config_transfer_065.yaml: server_or_deployment
+  compare_portals.yaml: server_or_deployment
   decisions_keys_d134.yaml: server_or_deployment
   demo_data.yaml: tooling
   demo_mode_045.yaml: tooling
@@ -192,5 +194,6 @@ not_persona:
   walkthrough_phone_067.yaml: tooling
   walkthrough_words_068.yaml: tooling
   weekly_full_check.yaml: tooling
+  no_counsel_asides.yaml: layout_or_wording
   where_you_are_068.yaml: layout_or_wording
 baseline_b083: []
