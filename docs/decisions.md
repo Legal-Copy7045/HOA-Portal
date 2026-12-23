@@ -4331,3 +4331,7 @@ CodeRabbit's whole-repository review found places where an email or letter could
 - The first real letter was refused with "could not use an address on this letter". The refusal now says whether it is the address the letter goes to or the association's return address, whether the postal database has no match for it, and PostGrid's own name for the error. The error's message is never kept or logged: it can hold the address.
 - Words that only mention a contact ("contact support") or an email address no longer read as a refused address.
 - That letter's return address read "C/O" and a street with no name. Letters and certificates now warns about it, and nothing is sent until it is corrected. "C/O" with a name goes to PostGrid as a name, not as the street.
+
+## D-LETTER-NEXT. After signing, back to the letter (Steve 2026-12-23, catch-up part 26)
+
+- Whoever signs a Board letter sees the next step on the signing page: "Mail the signed letter" once everyone has signed, otherwise who is still to sign and a way back to the letter. The signing's own page leads to the mailing too. An unmailed signed letter was already on My items for those who may mail it.

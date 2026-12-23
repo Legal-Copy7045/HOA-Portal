@@ -29,6 +29,8 @@
   {% elif not mine %}<div class="alert info" role="status">{% icon "info" %}<span>The board asked someone else to sign in your place: there is nothing for you to sign here.</span></div>
   {% elif not st.is_open %}<div class="alert info" role="status">{% icon "info" %}<span>This signing is {{ st.words|lower }}.</span></div>{% endif %}
 
+  {% if letter_next and mine.status == "signed" %}{% include "documents/esign/_letter_next.html" %}{% endif %}
+
   {% if mine and st.is_open and mine.status != "signed" and mine.status != "declined" %}
   <details class="panel"><summary>Decline to sign</summary><div class="panel-body"><form method="post">{% csrf_token %}<label for="id_reason">Why</label><input id="id_reason" name="reason" maxlength="500" required><p class="hint">The board is told and can follow up, replace the signer or send a changed version.</p><button type="submit" name="action" value="decline" class="secondary">Decline</button></form></div></details>
   {% endif %}

@@ -10,3 +10,6 @@
 - feature: "A letter PostGrid refuses for its address says which address, with PostGrid's name for the error and never the address (D-POSTGRID-WHY)"
   since: "0.171.1"
   match: ["^unit:comms/tests/test_print_mail\\.py::(test_the_refused_address_is_named|test_a_care_of_line)"]
+- feature: "Signing a Board letter leads back to it: mail it, or who is still to sign (D-LETTER-NEXT)"
+  since: "0.171.1"
+  match: ["^unit:documents/tests/test_board_letters\\.py::(test_signing_leads_back|test_only_someone_who_sees)"]

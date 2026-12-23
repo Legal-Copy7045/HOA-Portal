@@ -265,6 +265,47 @@ def signed(client, board, board2):
     return letter
 
 
+def test_signing_leads_back_to_the_letter_to_mail_it(client, board, board2):
+    """Steve 2026-12-23: after signing "I had to navigate my own way back to the sending page"."""
+    from django.utils import timezone
+
+    letter = agreed_letter(board, board2)
+    envelope = bl.send_for_signing(letter, actor=board)
+    url = reverse("board_letter", args=[letter.pk])
+
+    def signing_page(user):
+        slot = SignerSlot.objects.unscoped("test").get(envelope=envelope, user=user)
+        client.force_login(user)
+        return client.get(reverse("signature_sign", args=[slot.pk])).content.decode()
+
+    assert "letter-next" not in signing_page(board)  # not signed yet: sign first
+    sign_all(client, envelope, [board])
+    page = signing_page(board)
+    assert f"Still to sign: {name_of(board2)}." in page and f'href="{url}"' in page
+    assert "Mail the signed letter" not in page
+
+    sign_all(client, envelope, [board2])
+    detail = client.get(reverse("signature_detail", args=[envelope.pk])).content.decode()
+    for page in (signing_page(board), signing_page(board2), detail):
+        assert f'href="{url}#mail"' in page and "Next: mail the letter" in page
+    assert 'id="mail"' in client.get(url).content.decode()
+    client.force_login(board)
+    assert any(f"Mail the signed letter {letter.ref}" in i.title for i in bl.my_items(board))
+
+    today = timezone.localdate()
+    bl.mailed_by_hand(letter, actor=board, mailed_on=today, mail_class="first_class")
+    page = signing_page(board)
+    assert "Next: mail the letter" not in page and f"Letter {letter.ref}: Mailed." in page
+
+
+def test_only_someone_who_sees_board_letters_is_led_to_one(client, board, board2):
+    letter = agreed_letter(board, board2, signers=[board2])
+    envelope = bl.send_for_signing(letter, actor=board)
+    assert bl.next_step(envelope, board)["letter"] == letter
+    assert bl.next_step(envelope, make_member(roles=[Role.MANAGER])) is None
+    assert bl.next_step(envelope, make_member()) is None
+
+
 def test_a_hand_mailing_is_never_dated_before_the_signing(board, signed):
     """Stand-in SIR-518: the mailing date is compared with the local signing
     date, with no day of allowance."""

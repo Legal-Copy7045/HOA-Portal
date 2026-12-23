@@ -1211,6 +1211,39 @@ def my_items(user) -> list:
     return out
 
 
+def next_step(envelope: SignatureEnvelope, user) -> dict | None:
+    """Where a letter's signing leads, for its signing pages: mail it once
+    everyone has signed, or who is still to sign (Steve 2026-12-23: "I had to
+    navigate my own way back to the sending page"). None when the signing is
+    not a board letter's, or this person may not see Board letters."""
+    if not may_view(user):
+        return None
+    sent = (
+        BoardLetterEvent.objects.filter(kind=BoardLetterEventKind.SENT, envelope=envelope)
+        .select_related("letter")
+        .first()
+    )
+    if sent is None:
+        return None
+    st = state(sent.letter)
+    if st.envelope is None or st.envelope.pk != envelope.pk:
+        return None  # an earlier version's signing
+    from documents import esign
+
+    return {
+        "letter": sent.letter,
+        "mail": st.status == SIGNED and policy.can(user, "mail.print"),
+        "words": st.words,
+        "waiting": [
+            s.slot.person.display_name
+            for s in esign.state(envelope).slots
+            if s.status != esign.SIGNED
+        ]
+        if st.status == SIGNING
+        else [],
+    }
+
+
 def _url(letter) -> str:
     from django.urls import reverse
 

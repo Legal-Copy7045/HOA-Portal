@@ -17,7 +17,7 @@ from django.views.decorators.http import require_POST
 
 from audit.services import record_event
 from core import fresh_mfa, policy
-from documents import esign, esign_seal, services, signature_art
+from documents import board_letters, esign, esign_seal, services, signature_art
 from documents.models import (
     BoardLetterEvent,
     Category,
@@ -161,6 +161,7 @@ def signature_detail(request, pk):
             .select_related("letter")
             .first(),
             "signed": SignedDocument.objects.filter(envelope=envelope).first(),
+            "letter_next": board_letters.next_step(envelope, request.user),
             "can_send": policy.can(request.user, "esign.send"),
             "choices": [c for c in esign.signer_choices() if c[0].startswith("person:")],
             "successor": SignatureEnvelope.objects.filter(supersedes=envelope).first(),
@@ -374,6 +375,7 @@ def signature_sign(request, pk):
             "consent_text": esign.CONSENT_TEXT,
             "consent_version": esign.CONSENT_VERSION,
             "signed": SignedDocument.objects.filter(envelope=envelope).first(),
+            "letter_next": board_letters.next_step(envelope, request.user),
             "can_sign": policy.can(request.user, "esign.sign"),
             "today": timezone.localdate(),
             # D142: the capacity this signature will record, shown before
