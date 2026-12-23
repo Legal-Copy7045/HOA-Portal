@@ -167,6 +167,21 @@ def test_the_preview_picks_accounts_open_on_the_posting_day(w):
     )
     after = {c.account_id for c in interest.candidates(year=m.year, month=m.month)}
     assert account.pk in after
+    # Whoever sold it never posts interest to their own old account.
+    with system_access("t"):
+        seller = account.ownerships.first().person
+    old = interest.conflicts.own_matter
+    asked = []
+    interest_post = interest.post_interest
+    assert seller is not None
+    try:
+        interest.conflicts.own_matter = lambda actor, obj, **kw: (
+            asked.append(obj) or old(actor, obj, **kw)
+        )
+        interest_post(year=m.year, month=m.month, actor=w["board"])
+    finally:
+        interest.conflicts.own_matter = old
+    assert account in asked
 
 
 def test_interest_is_an_open_charge_payments_pay(w):

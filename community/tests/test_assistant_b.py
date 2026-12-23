@@ -320,6 +320,8 @@ def test_scrub_removes_lot_and_house_numbers_written_as_words():
         "When did the two hearings take place?",
         "When did the twelve hearings take place?",
         "did all twelve signatures take place?",
+        "Do the rules allow twelve guests per court?",
+        "may twelve members use the court",
         "can twenty more guests run in the field",
         "can we have one parking place?",
         # Stand-in SIR-513/519: a sentence end is never crossed.
@@ -733,6 +735,7 @@ def test_setting_passages_use_the_communitys_word_for_the_charge():
         "a fence like twelve trees court please",
         "the shed at twelve old steps ridge.",
         "a shed like fourteen happy children place.",
+        "a fence like two tall trees court.",
     ],
 )
 def test_a_counted_thing_in_a_street_name_never_leaves(text):

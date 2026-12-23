@@ -319,6 +319,7 @@ _EVERYDAY_STREET_WORDS = r"court|ct|way|place|pl|run|hollow|ridge|view|farms?"
 _COUNT_UNIT = (
     r"feet|foot|inch(?:es)?|yards?|miles?|acres?|"
     r"parking|years?|months?|weeks?|days?|hours?|minutes?|times?|percent|"
+    r"per|each|every|use|share|"
     r"that|who|which|may|can|will|could|should|must|would|still|also|board"
 )
 _COUNTED_WORD = _COUNT_UNIT + (
@@ -493,7 +494,7 @@ def scrub(text: str, register=None) -> str:
     # and so does "when did the two hearings take place?" (stand-in SIR-4507).
     text = re.sub(
         rf"\b(?!one\b)(?:{_DIGITS})\s+"
-        rf"(?:(?!(?:{_NOT_A_STREET_NAME}|{_COUNTED_WORD}|{_NUMBER_PART})\b){_NAME_WORD}\s+)"
+        rf"(?:(?!(?:{_NOT_A_STREET_NAME}|{_COUNT_UNIT}|{_NUMBER_PART})\b){_NAME_WORD}\s+)"
         r"{1,2}(?:court|ct|place|pl|hollow|ridge)(?=\s*(?:[.,;:!?)]|$))",
         REMOVED,
         text,

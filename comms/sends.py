@@ -52,6 +52,7 @@ ABOUT_WORDS = {
     "action_item": "Action item",
     "live_minutes": "Meeting minutes",
     "presidents_letter": "Annual Board Letter",
+    "autopay_lapsed": "Yearly automatic payment not made",
 }
 
 CONFIRMED, WAITING, UNCONFIRMED, FAILED, UNTRACKED, TEST = (
