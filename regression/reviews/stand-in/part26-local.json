@@ -1,0 +1,171 @@
+{
+ "branch": "part26-local",
+ "reviewed_commit": "a5951b74feb44098901172b7b015f65a36d40cbc",
+ "reviewed_at": "2026-12-23 05:50 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "An offered step with a file or one-time form token is not finished, and the person is told to 'Enter the key again'",
+   "file": "core/fresh_resume.py",
+   "line": 226,
+   "outcome": "fixed",
+   "note": "The note after the check says to choose the file again; one-time marks are kept."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "The banner's 'Confirm it's you' link is also on the check page itself and leads back to it",
+   "file": "core/sole_board.py",
+   "line": 390,
+   "outcome": "fixed",
+   "note": "No link on the check's own pages."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A Decisions waiting list where nothing was recorded still ends in 'confirm it's you, then try again' and does not ask for the check",
+   "file": "core/fresh_resume.py",
+   "line": 183,
+   "outcome": "fixed",
+   "note": "A list that recorded nothing asks for the check and is sent again."
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "Own-matter refusals that end in the 403 page never lead the sole board member to the check",
+   "file": "core/fresh_resume.py",
+   "line": 189,
+   "outcome": "fixed",
+   "note": "An own-matter refusal that ends in the no-access page asks for the check."
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "The offered check is stripped of its form for \"Not sending this\" (the field `discard` matches `card`), so the change is never finished",
+   "file": "core/fresh_resume.py",
+   "line": 43,
+   "outcome": "fixed",
+   "note": "discard is no longer read as a card number."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A refused form with a file now loses everything typed and asks for a \"key\"",
+   "file": "core/fresh_resume.py",
+   "line": 226,
+   "outcome": "fixed",
+   "note": "The note names the file, not a key."
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The check is asked for steps it cannot unlock: withdrawing an investment, and an email delivery request",
+   "file": "ledger/investments.py",
+   "line": 594,
+   "outcome": "fixed",
+   "note": "The recorder may withdraw; the delivery refusal offers no check when none would help."
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A rule set to one board member with a fresh check still refuses without asking, where the caller passes no request",
+   "file": "core/approval_rules.py",
+   "line": 1677,
+   "outcome": "fixed",
+   "note": "refusal() uses the request being served."
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Decisions waiting never asks for the check: \"Recorded 0 decisions.\" is a success note",
+   "file": "core/decisions_views.py",
+   "line": 146,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-003."
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A vendor review page's own note triggers the check for a different error",
+   "file": "core/fresh_resume.py",
+   "line": 189,
+   "outcome": "fixed",
+   "note": "Words only drawn on a page never ask for the check (shown_only)."
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "\"Confirm it's you\" in the sole board member's banner loops on the confirm page itself",
+   "file": "core/sole_board.py",
+   "line": 390,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-002."
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "A batch is still dropped when the check it asks for uses an approval rule's own window, or when part of it was recorded",
+   "file": "core/decisions_views.py",
+   "line": 147,
+   "outcome": "fixed",
+   "note": "Every refused choice is kept, whatever window was missed."
+  },
+  {
+   "id": "SIR-301",
+   "severity": "medium",
+   "title": "A care-of name that starts with a digit is read as no name, and all print-service mail is stopped",
+   "file": "comms/postgrid.py",
+   "line": 76,
+   "outcome": "fixed",
+   "note": "With the street on the next line, what follows C/O is a name."
+  },
+  {
+   "id": "SIR-302",
+   "severity": "low",
+   "title": "The PostGrid-only refusal also blocks Click2Mail and DocuPost",
+   "file": "comms/print_mail.py",
+   "line": 351,
+   "outcome": "fixed",
+   "note": "Kept for every service on purpose; worded as any print-and-mail service."
+  },
+  {
+   "id": "SIR-303",
+   "severity": "low",
+   "title": "A C/O line that also holds the street is moved whole into the name, leaving 'Apt 4' as the street",
+   "file": "comms/postgrid.py",
+   "line": 413,
+   "outcome": "fixed",
+   "note": "Moved only when the next line reads as a street."
+  },
+  {
+   "id": "SIR-304",
+   "severity": "low",
+   "title": "'C/O: a name' and 'C/O PO Box 5' are neither warned about nor corrected",
+   "file": "comms/postgrid.py",
+   "line": 77,
+   "outcome": "fixed",
+   "note": "Both spellings are read."
+  },
+  {
+   "id": "SIR-305",
+   "severity": "low",
+   "title": "A signer who declined is listed as 'Still to sign'",
+   "file": "documents/board_letters.py",
+   "line": 1237,
+   "outcome": "fixed",
+   "note": "A decline is said instead."
+  },
+  {
+   "id": "SIR-306",
+   "severity": "low",
+   "title": "'It has not been mailed yet' is shown after a send whose outcome is unknown",
+   "file": "documents/board_letters.py",
+   "line": 1235,
+   "outcome": "fixed",
+   "note": "The page no longer says the letter was not mailed."
+  }
+ ]
+}

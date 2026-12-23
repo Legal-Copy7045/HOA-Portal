@@ -626,6 +626,16 @@ def review(request, pk):
     return _render_review(request, rnd)
 
 
+def _why_not_approve(request, rnd) -> str | None:
+    """Shown beside the buttons, not the answer to what was sent."""
+    from core import fresh_resume
+
+    if not policy.can(request.user, "vendor.onboarding_approve"):
+        return None
+    with fresh_resume.shown_only(request):
+        return vo.approval_refusal(rnd, request.user, request)
+
+
 def _render_review(request, rnd, *, reason_form=None, status=200):
     submission = vo.latest_submission(rnd)
     answers = (submission.answers if submission and rnd.status != RoundStatus.DRAFT else None) or (
@@ -689,9 +699,7 @@ def _render_review(request, rnd, *, reason_form=None, status=200):
             "missing": vo.missing(rnd)
             if rnd.status in (RoundStatus.DRAFT, RoundStatus.RETURNED)
             else [],
-            "approval_refusal": vo.approval_refusal(rnd, user, request)
-            if policy.can(user, "vendor.onboarding_approve")
-            else None,
+            "approval_refusal": _why_not_approve(request, rnd),
             "can_decide": policy.can(user, "vendor.onboarding_approve"),
             "can_invite": policy.can(user, "vendor.onboarding_invite"),
             "possible_people": vo.possible_conflict_people(answers.get("conflict_details", "")),

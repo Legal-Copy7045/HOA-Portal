@@ -1119,6 +1119,7 @@
   "complete": {uses: 1, reason: "esign: file the signed document"}
   "may_open": {uses: 1, reason: "SEC-002: an envelope's signer slots, read by the e-sign service after the envelope or slot was opened in scope (a signer only their own slot)"}
   "own_adopted": {uses: 1, reason: "the signer's own signature picture only, filtered by the actor's user_id"}
+  "record_pdf": {uses: 1, reason: "the full signing record: the signings of one envelope, opened in scope by the board or one of its signers (D-ONE-SHEET)"}
   "remove_adopted": {uses: 1, reason: "removing is a new row for the actor's own signature only (append-only)"}
   "replace_signer": {uses: 2, reason: "SEC-002: an envelope's signer slots, read by the e-sign service after the envelope or slot was opened in scope (a signer only their own slot); esign: replacement signer"}
   "resolve": {uses: 1, reason: "esign: resolve signers"}
@@ -1133,6 +1134,8 @@
   "_arc": {uses: 1, reason: "home documents: ARC decisions of requests read through the reader's scoped queryset"}
   "_files": {uses: 1, reason: "home documents: files of matters read through the reader's scoped queryset"}
   "_resale": {uses: 1, reason: "home documents: certificates of resale requests read through the reader's scoped queryset"}
+"documents/letter_sheet.py":
+  "laid_out": {uses: 1, reason: "board letter: whether its signing has the taller places, a yes or no, no person read (D-ONE-SHEET)"}
 "documents/management/commands/rescan_files.py":
   "Command.handle": {uses: 1, reason: "rescan files"}
 "documents/models.py":
@@ -1141,6 +1144,7 @@
   "executive_session_document_ids": {uses: 1, reason: "executive session documents"}
 "documents/public_verify.py":
   "_answer": {uses: 1, reason: "public Verify: names and offices of a completed signing whose file hash or code matched (D-VERIFY-PUBLIC)"}
+  "certificate": {uses: 1, reason: "public Verify: names, offices and signing times of a completed signing whose code matched, never private (D-ONE-SHEET)"}
 "documents/renewals.py":
   "send_reminders": {uses: 1, reason: "renewal reminders"}
   "tracked": {uses: 1, reason: "renewals: tracked items"}

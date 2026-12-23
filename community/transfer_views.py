@@ -251,6 +251,7 @@ def lot_transfer_review(request, pk):
     if refused:
         return refused
     token = request.POST.get("confirm_token", "") if request.method == "POST" else ""
+    request.fresh_safe_fields = {"confirm_token"}  # kept through a fresh check
     if token and request.POST.get("action") == "confirm":
         # A second post of a Confirm already recorded (BUG-005): the finish
         # page of the first, with nothing recorded again.
@@ -287,7 +288,6 @@ def lot_transfer_review(request, pk):
             from core import fresh_mfa
 
             if not fresh_mfa.is_fresh(request):
-                request.fresh_safe_fields = {"confirm_token"}
                 messages.info(
                     request,
                     "Keeping a forwarding address changes someone's mailing address: confirm "

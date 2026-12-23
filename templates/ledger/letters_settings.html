@@ -11,6 +11,7 @@
         <p><label>Letterhead (first line is the heading) <textarea id="field-letterhead" name="letterhead" rows="4">{{ profile.letterhead }}</textarea></label></p>
         {% if legal_name_note %}<p class="small muted" data-testid="legal-name-note">{{ legal_name_note }}</p>{% endif %}
         <p><label>Remit payments to (mailing address) <textarea id="field-remit_to" name="remit_to" rows="4">{{ profile.remit_to }}</textarea></label></p>
+        {% if return_problem %}<div class="alert warning" data-testid="return-address-problem">{% icon "alert" %}<span>{{ return_problem }}</span></div>{% endif %}
         <p><label>Contact line used in letters <input type="text" name="letter_contact" value="{{ profile.letter_contact }}" maxlength="300" placeholder="the management office at 555-0100"></label></p>
         <p><label>Signature block <textarea name="letter_signature" rows="3">{{ profile.letter_signature }}</textarea></label></p>
         <h3>Resale certificate facts</h3>

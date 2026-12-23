@@ -618,6 +618,20 @@ def follow_up_form(context, kind, obj):
     }
 
 
+@register.inclusion_tag("partials/no_expense_lines.html", takes_context=True)
+def no_expense_lines(context, what):
+    """What to do while there is no expense line to choose (a new portal), above
+    a form that needs one; nothing once there is one (part 26)."""
+    from core import policy
+    from operations.models import ExpenseCategory
+
+    return {
+        "missing": not ExpenseCategory.objects.filter(active=True).exists(),
+        "can_add": policy.can(context["user"], "books.manage"),
+        "what": what,
+    }
+
+
 @register.inclusion_tag("partials/quick_actions.html", takes_context=True)
 def quick_actions(context):
     """Staff shortcuts (core.my_items.quick_actions), e.g. "Record payments received"."""

@@ -923,17 +923,22 @@ def approve(batch: DisbursementBatch, *, note: str = "", actor, request=None) ->
             and short
             and approval_rules.fallback(RULE, actor, request, started_at=batch.created_at)
         )
-        if proposer and not alone:
-            raise DisbursementError(
-                approval_rules.refusal(
+        if (proposer or again) and not alone:
+            words = (
+                "You proposed this disbursement; a different board member must approve it."
+                if proposer
+                else "You have already approved this disbursement."
+            )
+            if not surplus_recipient:  # nothing lets a recipient finish it alone (D67)
+                words = approval_rules.refusal(
                     RULE,
-                    "You proposed this disbursement; a different board member must approve it.",
+                    words,
+                    request=request,
+                    started_at=batch.created_at,
+                    amount_cents=batch.total_cents,
+                    starter=proposer,
                 )
-            )
-        if again and not alone:
-            raise DisbursementError(
-                approval_rules.refusal(RULE, "You have already approved this disbursement.")
-            )
+            raise DisbursementError(words)
         # The row set to one board member: its proposer approves alone, with a
         # fresh check, recorded by name and emailed to the board (B4).
         by_rule = approval_rules.starter_alone(

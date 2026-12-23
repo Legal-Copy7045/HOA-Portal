@@ -370,7 +370,7 @@ def refuse(
     ``error`` (an exception class taking the message; default
     ``OwnMatterError``). Call it before any transaction the step opens, so
     the audit record stays when the refusal rolls the step back."""
-    from core import sole_board
+    from core import fresh_resume, sole_board
 
     with sole_board.serving(request if sole_board.current_request() is None else None):
         if not is_own(actor, obj) or sole_board.own_matter_override(
@@ -379,8 +379,9 @@ def refuse(
             return
     audit_refusal(actor, obj, area=area, action=action, request=request)
     words = message or note_for(obj, actor)
-    if message and sole_board.applies(actor):
-        words = f"{words} {sole_board.fresh_needed_words()}"
+    if sole_board.applies(actor):
+        offered = fresh_resume.offer(sole_board.fresh_needed_words(), request=request, denied=True)
+        words = f"{words} {offered}" if message else words
     raise (error or OwnMatterError)(words)
 
 

@@ -16,8 +16,10 @@ Logic", "Tracking", "Carrier Tracking"; www.postgrid.com/pricing-print-mail):
 * A letter from a PDF: ``POST /letters`` as ``multipart/form-data`` with
   ``to`` and ``from`` (contact ids), the ``pdf`` file, ``mailingClass``
   (``first_class``; ``certified``; ``certified_return_receipt``),
-  ``addressPlacement`` (``insert_blank_page``: PostGrid adds an address page,
-  so the portal's own layout never has to match their window), ``color``,
+  ``addressPlacement`` (``top_first_page``: PostGrid prints both addresses on
+  the letter's first page, which ``core.pdf``'s STAMPED layout leaves room
+  for, D-ONE-SHEET; ``insert_blank_page``: PostGrid adds an address page, for
+  a letter not laid out that way), ``color``,
   ``doubleSided``, ``description`` and ``metadata``. An ``Idempotency-Key``
   header makes a retry within 24 hours return the first answer without a
   second order: the portal uses one key per piece, so a piece is never mailed
@@ -66,6 +68,14 @@ API_PREFIX = "/print-mail/v1/"
 KEY_HEADER = "X-API-Key"
 KEY_RE = re.compile(r"^(test|live)_sk_[A-Za-z0-9]{8,120}$")
 ORDER_ID_RE = re.compile(r"^letter_[A-Za-z0-9]{4,80}$")
+# PostGrid's own name for an error ("invalid_pdf_error"): letters only, so it
+# can never carry an address; its message can, and is never kept.
+ERROR_TYPE_RE = re.compile(r"^[a-z]+(?:_[a-z]+){0,7}$")
+# "You cannot send from '...' because it failed to verify": which of the two.
+_REFUSED_SIDE = re.compile(r"\bcannot (?:send|mail)(?: \w+)? (from|to)\b")
+STRICTNESS = "address_strictness_error"
+_CARE_OF = re.compile(r"^(?:c/o|care of)\b[\s:,.]*", re.IGNORECASE)
+_STREET = re.compile(r"#?\d+[a-z]?\s|p\.?\s?o\.?\s?box\b", re.IGNORECASE)
 CONTACT_ID_RE = re.compile(r"^contact_[A-Za-z0-9]{4,80}$")
 MAX_RESPONSE = 2_000_000
 MAX_PDF = 20 * 1024 * 1024
@@ -96,9 +106,15 @@ FAILURE_WORDS = {
     "forbidden": "PostGrid turned the request away before checking the key (HTTP 403): "
     "try again in a few minutes; if it keeps happening, the server's address may be "
     "blocked by PostGrid",
-    "address": "PostGrid could not use an address on this letter: check the mailing address",
+    "address": "PostGrid could not use an address on this letter, and did not say which: check "
+    "the mailing address and the association's return address",
+    "address_to": "PostGrid could not use the address this letter goes to: check it where the "
+    "letter gets it (the letter itself, or the owner's mailing address)",
+    "address_from": "PostGrid could not use the association's return address: check it on "
+    "Letters and certificates",
     "rejected": "PostGrid refused the letter (see PostGrid's dashboard for the reason)",
     "too_large": "the letter is too large to send",
+    "unreadable": "the letter could not be prepared for PostGrid; print it and mail it by hand",
     "rate_limited": "PostGrid asked the portal to slow down; try again in a minute",
     "server": "PostGrid's service answered with an error; try again shortly",
     "network": "PostGrid could not be reached (network or timeout); try again shortly",
@@ -112,6 +128,10 @@ FAILURE_WORDS = {
         "member opens mail to the community"
     ),
 }
+UNCONFIRMED = (
+    " (the postal database has no match for it; if it is right, as for a new home, Address "
+    "strictness in PostGrid's own settings decides whether it is mailed)"
+)
 TRANSIENT = {"rate_limited", "server", "network"}
 KEY_GONE = {"not_configured", "bad_key", "live_refused", "auth"}
 # After these PostGrid may have the letter; "too many requests" is a plain refusal.
@@ -122,10 +142,12 @@ class PostGridError(Exception):
     """A request that did not work: a short code and the HTTP status (0 = none).
     Never carries the key, a body, a name or an address."""
 
-    def __init__(self, code: str, status: int = 0):
+    def __init__(self, code: str, status: int = 0, error_type: str = ""):
         super().__init__(f"PostGrid request failed ({code}, HTTP {status})")
         self.code = code
         self.status = status
+        self.error_type = error_type
+        self.unconfirmed = False  # the postal database has no match for the address
         # PostGrid may have accepted the letter although nothing here has its
         # number: no answer, an answer that can't be read, or the other mode's.
         self.maybe_taken = code in LOST_ANSWER
@@ -136,7 +158,12 @@ class PostGridError(Exception):
 
     @property
     def words(self) -> str:
-        return FAILURE_WORDS.get(self.code, "the request to PostGrid failed")
+        words = FAILURE_WORDS.get(self.code, "the request to PostGrid failed")
+        if self.unconfirmed:
+            words += UNCONFIRMED
+        if self.error_type and self.code in ("rejected", "address", "address_to", "address_from"):
+            words += f". PostGrid's name for the error: {self.error_type}"
+        return words
 
 
 @dataclass(frozen=True)
@@ -213,6 +240,12 @@ def _allowed(url: str) -> bool:
     )
 
 
+def _error_type(error) -> str:
+    """The error's ``type`` when it reads as one, else ""."""
+    kind = error.get("type") if isinstance(error, dict) else None
+    return kind if isinstance(kind, str) and len(kind) <= 60 and ERROR_TYPE_RE.match(kind) else ""
+
+
 def request(
     method: str,
     path: str,
@@ -223,7 +256,8 @@ def request(
     idempotency_key: str = "",
 ) -> dict:
     """One call to ``/print-mail/v1/<path>``; returns the answer object.
-    Raises PostGridError with a short code. Logs the status and code only."""
+    Raises PostGridError with a short code. Logs the status, the code and
+    PostGrid's name for the error only."""
     cfg = config()
     if not cfg.configured:
         raise PostGridError(cfg.code or "not_configured")
@@ -248,7 +282,7 @@ def request(
         answer = json.loads(raw or b"{}")
     except (ValueError, UnicodeDecodeError):
         answer = None
-    code = ""
+    code = kind = ""
     if status == 401:
         code = "auth"
     elif status == 403:
@@ -263,9 +297,12 @@ def request(
         code = "server"
     elif status >= 400:
         error = answer.get("error") if isinstance(answer, dict) else None
+        kind = _error_type(error)
         text = json.dumps(error or "").lower()
-        if "address" in text or "contact" in text:
-            code = "address"
+        side = _REFUSED_SIDE.search(text)
+        # Not "contact support", an email address or an IP address.
+        if re.search(r"(?<!email )(?<!ip )address", text) or "contact" in kind:
+            code = f"address_{side[1]}" if side else "address"
         elif "cancel" in text:
             code = "not_cancellable"
         else:
@@ -276,9 +313,12 @@ def request(
         code = "mode"
     if code:
         logger.warning(
-            "postgrid.request_failed", extra={"what": what, "status": status, "code": code}
+            "postgrid.request_failed",
+            extra={"what": what, "status": status, "code": code, "error_type": kind},
         )
-        raise PostGridError(code, status)
+        refused = PostGridError(code, status, kind)
+        refused.unconfirmed = kind == STRICTNESS
+        raise refused
     return answer
 
 
@@ -370,14 +410,35 @@ def _contact_body(address: Address) -> dict:
     }
     if address.line2:
         body["addressLine2"] = address.line2
-    if address.company:
-        body["companyName"] = address.name
-    else:
-        body["firstName"] = address.name
+    who, care_of = ("companyName", "firstName") if address.company else ("firstName", "companyName")
+    body[who] = address.name
+    if _care_of(address) and _STREET.match(address.line2):
+        # "C/O a name" is no street: PostGrid looks the street line up.
+        body[care_of] = address.line1
+        body["addressLine1"] = address.line2
+        body.pop("addressLine2")
     return body
 
 
-def create_contact(address: Address) -> str:
+def _care_of(address: Address) -> str:
+    """Whoever a first line starting with "C/O" names, else ""."""
+    match = _CARE_OF.match(address.line1)
+    return address.line1[match.end() :] if match else ""
+
+
+def bare_care_of(address: Address) -> bool:
+    """A street line that starts with "C/O" and names nobody ("C/O 12 Main
+    St"): the postal database has no match for it, so it is refused. With the
+    street on the next line, what follows "C/O" is a name ("C/O 1st Choice")."""
+    if not _CARE_OF.match(address.line1):
+        return False
+    after = _care_of(address)
+    return not after or bool(_STREET.match(after) and not _STREET.match(address.line2))
+
+
+def create_contact(address: Address) -> tuple[str, bool]:
+    """The contact's id, and whether the postal database has no match for its
+    address (``addressStatus`` "failed"; checked with a live key only)."""
     answer = request(
         "POST",
         "contacts",
@@ -388,7 +449,7 @@ def create_contact(address: Address) -> str:
     contact_id = str(answer.get("id") or "")
     if not CONTACT_ID_RE.match(contact_id):
         raise PostGridError("protocol")
-    return contact_id
+    return contact_id, str(answer.get("addressStatus") or "").lower() == "failed"
 
 
 def _multipart(fields: dict[str, str], pdf_bytes: bytes) -> tuple[bytes, str]:
@@ -446,11 +507,25 @@ def create_letter(
     idempotency_key: str,
     description: str,
     metadata: dict[str, str],
+    address_page: bool = True,
 ) -> Order:
     """One letter from a PDF. ``idempotency_key`` is the piece's own key:
-    sending again returns the first order, never a second one."""
+    sending again returns the first order, never a second one. ``address_page``:
+    False for a letter whose first page leaves the address zone to PostGrid
+    (``core.pdf.STAMPED``); the portal's own copy shows the addresses there, so
+    they are covered first."""
     if mailing_class not in MAILING_CLASSES:
         raise ValueError("mailing class")
+    if not address_page:
+        from core import pdf_pages
+
+        try:
+            pdf_bytes = pdf_pages.clear_address_zone(pdf_bytes)
+        except Exception as exc:
+            logger.warning("postgrid: the address zone could not be cleared", exc_info=True)
+            refused = PostGridError("unreadable")
+            refused.maybe_taken = False  # nothing was asked of PostGrid
+            raise refused from exc
     if len(pdf_bytes) > MAX_PDF:
         raise PostGridError("too_large")
     from comms import mailhold
@@ -459,17 +534,21 @@ def create_letter(
     mailhold.refuse_paper(
         live=config().live, service="postgrid", error=lambda: PostGridError("mail_held")
     )
+    party = "address_to"
     try:
-        to_id = create_contact(to)
-        from_id = create_contact(sender)
+        to_id, to_failed = create_contact(to)
+        party = "address_from"
+        from_id, from_failed = create_contact(sender)
     except PostGridError as exc:
         exc.maybe_taken = False  # no letter was asked for yet
+        if exc.code == "address":
+            exc.code = party
         raise
     fields = {
         "to": to_id,
         "from": from_id,
         "mailingClass": mailing_class,
-        "addressPlacement": "insert_blank_page",
+        "addressPlacement": "insert_blank_page" if address_page else "top_first_page",
         "color": "false",
         "doubleSided": "true" if double_sided else "false",
         "description": _line(description, 200),
@@ -477,14 +556,20 @@ def create_letter(
     for key, value in metadata.items():
         fields[f"metadata[{key}]"] = _line(value, 60)
     body, content_type = _multipart(fields, pdf_bytes)
-    answer = request(
-        "POST",
-        "letters",
-        what="letter",
-        body=body,
-        content_type=content_type,
-        idempotency_key=idempotency_key,
-    )
+    try:
+        answer = request(
+            "POST",
+            "letters",
+            what="letter",
+            body=body,
+            content_type=content_type,
+            idempotency_key=idempotency_key,
+        )
+    except PostGridError as exc:
+        if exc.code == "address" and to_failed != from_failed:
+            exc.code = "address_to" if to_failed else "address_from"
+            exc.unconfirmed = True
+        raise
     return _order(answer)
 
 

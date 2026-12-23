@@ -4,7 +4,7 @@
 {% block content %}
   <div class="page-head"><div><h1>{{ envelope.title }}</h1>
     <div class="meta"><span>Signing {{ envelope.ref }}</span><span>{{ envelope.get_kind_display }}</span>{% if envelope.due_on %}<span>Due {{ envelope.due_on|date:"M j, Y" }}</span>{% endif %}<span class="status" data-testid="slot-status">{% if mine %}{{ mine.words }}{% else %}Replaced{% endif %}</span></div></div>
-    <div class="actions"><a class="btn secondary" href="{% url 'signature_original' envelope.pk %}" target="_blank" rel="noopener">Open the document ({{ envelope.original_pages }} page{{ envelope.original_pages|pluralize }})</a>{% if signed %}<a class="btn" href="{% url 'signature_signed' envelope.pk %}">{% icon "download" %} Signed PDF</a>{% endif %}</div></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'signature_original' envelope.pk %}" target="_blank" rel="noopener">Open the document ({{ envelope.original_pages }} page{{ envelope.original_pages|pluralize }})</a>{% if signed %}<a class="btn" href="{% url 'signature_signed' envelope.pk %}">{% icon "download" %} Signed PDF</a><a class="btn secondary" href="{% url 'signature_record' envelope.pk %}">{% icon "download" %} Signing record (PDF)</a>{% endif %}</div></div>
   {% if envelope.message %}<section class="card prose">{{ envelope.message|linebreaks }}</section>{% endif %}
   <p class="small muted">Fingerprint of the document you sign (SHA-256): <code>{{ envelope.original_sha256 }}</code></p>
   {% if prior %}<section class="card"><h2>Signed so far</h2><ul class="list">{% for s in prior %}<li><div class="grow">{{ s.slot.person.display_name }} · {{ s.signature.office_label }}<div class="small muted">Signing as: {{ s.signature.signing_as_display }}</div></div><span class="small muted">{{ s.signature.at|date:"M j, Y g:i A" }}</span></li>{% endfor %}</ul></section>{% endif %}
@@ -18,7 +18,7 @@
       <label class="checkbox"><input type="checkbox" name="consent" required> {{ consent_label }}</label>
       <div class="field"><label for="id_typed_name">Your full name</label><input id="id_typed_name" name="typed_name" maxlength="150" required placeholder="{{ slot.person.display_name }}"><p class="hint">As the portal has it: {{ slot.person.display_name }}.</p></div>
       {% include "documents/esign/_picture_choice.html" with with_none=True with_save=True %}
-      <p class="small muted">{% if picture_spot %}Your signature picture goes where the board placed it in the document, and on the certificate page.{% else %}Your signature picture goes on the certificate page at the end of the signed copy.{% endif %}</p>
+      <p class="small muted">{% if picture_spot %}Your signature picture goes where the board placed it in the document.{% else %}Your signature picture goes on the certificate page at the end of the signed copy.{% endif %}</p>
       <p data-testid="signing-as">You are signing as: <strong>{{ signing_as }}</strong></p>
       <div class="form-actions"><button type="submit" name="action" value="sign">Sign</button></div>
     </form>
@@ -28,6 +28,8 @@
   {% elif mine and mine.status == "signed" %}<div class="alert success" role="status">{% icon "check" %}<span>You signed on {{ mine.signature.at|date:"M j, Y g:i A" }}{% if not signed %}. The signed PDF is made once everyone has signed{% endif %}.</span></div>
   {% elif not mine %}<div class="alert info" role="status">{% icon "info" %}<span>The board asked someone else to sign in your place: there is nothing for you to sign here.</span></div>
   {% elif not st.is_open %}<div class="alert info" role="status">{% icon "info" %}<span>This signing is {{ st.words|lower }}.</span></div>{% endif %}
+
+  {% if letter_next and mine.status == "signed" %}{% include "documents/esign/_letter_next.html" %}{% endif %}
 
   {% if mine and st.is_open and mine.status != "signed" and mine.status != "declined" %}
   <details class="panel"><summary>Decline to sign</summary><div class="panel-body"><form method="post">{% csrf_token %}<label for="id_reason">Why</label><input id="id_reason" name="reason" maxlength="500" required><p class="hint">The board is told and can follow up, replace the signer or send a changed version.</p><button type="submit" name="action" value="decline" class="secondary">Decline</button></form></div></details>

@@ -14,8 +14,9 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
 from audit.services import record_event
-from core import approval_rules, policy
+from core import approval_rules, pdf, policy
 from documents import board_letters as bl
+from documents import esign, letter_sheet
 from documents.models import SigningOrder
 
 # How one board member agreed the wording alone (core.approval_rules).
@@ -166,6 +167,7 @@ def board_letter(request, pk):
     from comms import print_mail
     from operations.models import ExpenseCategory
 
+    envelope = st.envelope if st.status == bl.SIGNED else None
     return render(
         request,
         "documents/letters/detail.html",
@@ -178,6 +180,10 @@ def board_letter(request, pk):
             "alone_words": ALONE_WORDS.get(st.agreed.alone, "") if st.agreed else "",
             "test_sends": [e for e in st.events if e.kind == "mailed_service" and not e.live],
             "signers": signers,
+            "pages": bl.pages(letter, st, signers),
+            "certificate_page": envelope is not None and esign.has_certificate_page(st.signed),
+            "window_fits": pdf.window_in_zone(),
+            "own_page": envelope is not None and letter_sheet.laid_out(envelope),
             "warnings": warnings,
             "can_write": policy.can(request.user, "letters.write"),
             "can_agree": policy.can(request.user, "letters.agree"),
@@ -194,6 +200,7 @@ def board_letter(request, pk):
             "mail_classes": bl.MAIL_CLASSES,
             "service_ready": ready,
             "service_why": why,
+            "service_test": bool(print_mail.test_mode()),  # nothing is invoiced
             "categories": ExpenseCategory.objects.filter(active=True).order_by("code")
             if st.status == bl.SIGNED
             else [],
@@ -322,8 +329,7 @@ def board_letter_preview(request, pk):
 
 @login_required
 def board_letter_signed(request, pk):
-    """The signed copy (the original with the signatures, and its certificate
-    page): print it, or keep it."""
+    """The signed copy (the letter with the signatures on it): print it, or keep it."""
     _board(request)
     letter = bl.get(request.user, pk)
     st = bl.state(letter)

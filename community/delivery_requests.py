@@ -221,8 +221,9 @@ def approve(req: DeliveryRequest, *, actor, request=None) -> DeliveryRequestDeci
     alone = ""
     if req.recorded_by_id == actor.pk:
         alone = approval_rules.alone(RULE, actor, request, started_at=req.recorded_at)
-        if alone and req.choice == DeliveryChoice.EMAIL and _set_the_email_lately(actor, person):
-            alone = ""
+        if req.choice == DeliveryChoice.EMAIL and _set_the_email_lately(actor, person):
+            # No check helps here, so none is offered.
+            raise DeliveryError("You recorded this request; a different board member approves it.")
         if not alone:
             raise DeliveryError(
                 approval_rules.refusal(

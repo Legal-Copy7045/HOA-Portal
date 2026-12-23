@@ -221,14 +221,16 @@ def sheets(pages: int, *, double_sided: bool, address_page: bool = True) -> int:
 # --- Prices -------------------------------------------------------------------------------
 
 
-def price(pages: int, copy: str, *, receipt: bool) -> int:
+def price(pages: int, copy: str, *, receipt: bool, address_page: bool = True) -> int:
     """Cents for one piece of ``pages`` pages (plus the service's address
-    page), from the board's price rules."""
+    page, unless the addresses go on the letter itself), from the board's price
+    rules."""
     from community.rules import rule
 
     letter = int(rule("print_mail.letter_cents") or 0)
     extra = int(rule("print_mail.extra_page_cents") or 0)
-    cents = letter + extra * max(pages, 1)  # pages after the address page
+    # The first sheet is the service's address page, or the letter's own first page.
+    cents = letter + extra * (max(pages, 1) - (0 if address_page else 1))
     if copy == ProviderPiece.CERTIFIED:
         key = "print_mail.certified_receipt_cents" if receipt else "print_mail.certified_cents"
         cents += int(rule(key) or 0)
@@ -337,6 +339,30 @@ def _address_problem(letter: dict) -> str:
     )
 
 
+def return_problem():
+    """What is wrong with the return address, as a ``Need``, or None."""
+    from core.needs import Need
+
+    sender = sender_address()
+    if sender is None:
+        return Need(
+            "The association's return address could not be read: on Letters and "
+            'certificates, put the street and the "City, ST 12345" line in the letterhead '
+            "or the remit-to address.",
+            "letters",
+            anchor="field-letterhead",
+        )
+    if postgrid.bare_care_of(sender):
+        return Need(
+            'The association\'s return address starts with "C/O" and no name, which a '
+            'print-and-mail service refuses: on Letters and certificates, write "C/O" and the '
+            'person\'s name on a line of its own above the street, or take "C/O" out.',
+            "letters",
+            anchor="field-letterhead",
+        )
+    return None
+
+
 def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Plan:
     """What sending ``mailing`` through the service would mail and cost.
     ``render`` makes each letter's PDF to count its pages (otherwise one page
@@ -345,18 +371,8 @@ def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Pla
     out = Plan(certified=certified, partial_ok=partial_ok(mailing))
     letters = papermail.letters(mailing)
     out.letters = len(letters)
-    if sender_address() is None:
-        from core.needs import Need
-
-        out.problems.append(
-            Need(
-                "The association's return address could not be read: on Letters and "
-                'certificates, put the street and the "City, ST 12345" line in the letterhead '
-                "or the remit-to address.",
-                "letters",
-                anchor="field-letterhead",
-            )
-        )
+    if problem := return_problem():
+        out.problems.append(problem)
     for letter in letters:
         if _recipient(letter) is None:
             out.skipped.append(

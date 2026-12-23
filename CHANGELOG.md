@@ -11,6 +11,41 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.171.2 — 2026-12-23
+
+A signed Board letter is mailed without a certificate page or an address sheet: each signature shows when it was made, and whoever receives the letter can download a certificate from the Verify page. Mailing a first Board letter also needs fewer detours.
+
+- Action needed: After installing and before the next live Board letter, send one signed letter with a PostGrid test key and look at its preview on PostGrid's dashboard: both addresses at the top left of the first page, each once, and nothing of the letter covered.
+
+### Added
+
+- Under each signature on a Board letter is "Digitally signed" with the date and time, and the footer says how to check the letter: the Verify address and its code.
+- The public Verify page offers Download certificate (PDF) for a completed signing: its title, each signer's name, office and time of signing, and the code. It never names the recipient or shows a signature picture.
+- The full Signing record (PDF) is on the signing's page for the board and the signers.
+- After signing a Board letter, the page leads back to it to mail it, or says who is still to sign.
+
+### Changed
+
+- A Board letter shows the return address and the recipient at the top left of its first page, where PostGrid prints them, so PostGrid adds no address sheet and none is counted in the price. The name and logo are at the right margin.
+- No certificate page is added to a signed Board letter, unless a replacement signed whom the letter does not name. Letters sent for signing before this release keep their certificate page and PostGrid's address sheet.
+- A Board letter that runs a few lines over a page is set slightly closer to save the page. On a longer letter the closing stays with some of the text and all signatures stay together, and later pages have a small heading. The number of pages shows before the letter goes for signing.
+- A step that one board member may finish alone after confirming with a passkey or authenticator app now asks for that check at once and then finishes the step. Nothing is allowed that was refused before.
+- Board letters, Paper mail, invoices, expense claims and contracts say when there are no expense lines yet and lead to the Chart of accounts.
+- When PostGrid refuses an address, the portal says whether it is the recipient's or the association's return address, and gives PostGrid's name for the error.
+
+### Fixed
+
+- A return address that starts with "C/O" and no name is pointed out on Letters and certificates, and nothing is sent through a print service until it is corrected. "C/O" with a name goes to PostGrid as a name, not as the street.
+- The board member who recorded the purchase of an investment can withdraw it, as its button says.
+
+### Security
+
+- The record of a portal update hides the value after a setting name of any length, and a web address that is cut off at the reading limit.
+
+### Maintenance
+
+- A test of the virus scanner's settings no longer fails in the last half hour of the day, and the glossary and feature index describe the list of sent email.
+
 ## 0.171.1 — 2026-12-23
 
 Online payments are always in US dollars, more account and phone numbers are kept from the AI, and the emergency sheet, refunds, interest and the Board agenda are corrected.

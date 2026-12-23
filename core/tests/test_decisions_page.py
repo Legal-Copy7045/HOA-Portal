@@ -164,6 +164,28 @@ def test_one_confirmation_records_each_through_its_own_service(client, w):
     assert batch.metadata["recorded"] == 3
 
 
+def test_a_batch_that_recorded_nothing_asks_for_the_check_it_names(client, w, monkeypatch):
+    """The choices stay, so they are sent again after the check."""
+    from types import SimpleNamespace
+
+    from core import batch_decisions, fresh_resume
+
+    words = "Another board member decides. Confirm it's you first, then try again."
+
+    def refused(chosen, *, request, **kwargs):
+        fresh_resume.offer(words, request=request)
+        return [SimpleNamespace(ok=False, message=words, decision=d) for d in chosen]
+
+    url = reverse("decisions")
+    client.force_login(w["b2"])
+    client.post(url, {"action": "review", f"choice_seat_nomination_{w['seat'].pk}": "approve"})
+    monkeypatch.setattr(batch_decisions, "needs_sensitive", lambda chosen: False)
+    monkeypatch.setattr(batch_decisions, "record_all", refused)
+    response = client.post(url, {"action": "confirm"})
+    assert "reauthenticate" in response["Location"]
+    assert client.session["decisions_batch"] and client.session[fresh_resume.SESSION_KEY]
+
+
 def test_a_sensitive_kind_needs_a_fresh_check_on_the_one_clock(w):
     chosen = [
         batch_decisions.Decision("sysadmin_nomination", w["nomination"].pk, "approve"),

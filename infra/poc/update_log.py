@@ -60,8 +60,8 @@ _NAMED_SECRET = re.compile(
 # NAME value with only a space between, for names in capitals
 # (POSTGRES_PASSWORD hunter2, export DB_APP_PASSWORD hunter2) (0.80.0 R-2).
 _NAMED_SECRET_SPACED = re.compile(
-    r"(?<![A-Za-z0-9])([A-Z0-9_]{0,60}(?:KEY|TOKEN|PASSWORD|PASSWD|PASS|PWD|PW|SECRET|CREDENTIALS?"
-    r"|AUTH|PASSPHRASE|ACCESS)[A-Z0-9_]{0,60}\s+)" + _VALUE
+    r"(?<![A-Za-z0-9])(?=[A-Z0-9_]*(?:KEY|TOKEN|PASSW|PASS|PWD|PW|SECRET|CREDENTIAL|AUTH|ACCESS))"
+    r"([A-Z0-9_]+\s+)" + _VALUE  # a name of any length (#527)
 )
 # Keys recognised by their prefix, whatever their body is made of.
 _KNOWN_KEY = re.compile(
@@ -116,7 +116,11 @@ def _b64(match: re.Match) -> str:
 
 def clean_line(line: str) -> str:
     """One line as it may leave the server."""
-    line = _ANSI.sub("", line[:LINE_READ])
+    if len(line) > LINE_READ:
+        # A web address at the cut can't be judged: one whose "@" was cut
+        # off would show the password before it (#527).
+        line = re.sub(r"://\S*$", "://" + HIDDEN, line[:LINE_READ])
+    line = _ANSI.sub("", line)
     line = line.replace("\t", " ")
     line = _NOT_PRINTABLE.sub("", line)
     line = _URL_CREDENTIALS.sub(lambda m: f"{m.group(1)}{HIDDEN}@", line)

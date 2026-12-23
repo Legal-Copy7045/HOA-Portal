@@ -148,6 +148,14 @@ _REVIEW_SHAPES = {  # nosec B105 - fictional test values
     "escaped_quote_in_escaped_json": r"{\"api_key\": \"ab\\\"cd hunter2\", \"x\": 1}",  # nosec B105
     "ends_in_a_backslash": 'SMTP_KEY="correct hunter2 \\',  # nosec B105
     "quote_never_closed": 'SMTP_PASS="ab hunter2 and more',  # nosec B105
+    # CodeRabbit on 0.170 (#527): a name of any length, and what the reading limit cut.
+    "very_long_name": "A" * 70 + "_KEY hunter2",  # nosec B105
+    "after_a_mixed_case_name": "set apiKEY DB_PASS hunter2",  # nosec B105
+    "very_long_ending": "KEY_" + "A" * 70 + " hunter2",  # nosec B105
+    "address_cut_before_its_at": "\x1b[0m" * 995
+    + "get https://bob:"
+    + "hunter2" * 9
+    + "@h.example",
 }
 
 

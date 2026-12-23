@@ -15,16 +15,18 @@
       {% if answer.outcome %}<dt>Outcome</dt><dd data-testid="verify-outcome">{{ answer.outcome }}</dd>{% endif %}
       {% if answer.votes %}<dt>Votes</dt><dd><ul class="plain" data-testid="verify-votes">{% for name, office, vote in answer.votes %}<li>{{ name }} · {{ office }}: {{ vote }}</li>{% endfor %}</ul></dd>{% endif %}
       {% if answer.signers %}<dt>Signed by</dt><dd><ul class="plain">{% for name, office in answer.signers %}<li>{{ name }}{% if office %} · {{ office }}{% endif %}</li>{% endfor %}</ul></dd>{% endif %}
-    </dl></section>
+    </dl>
+      {% if answer.code %}<form method="post" action="{% url 'public_certificate' %}" data-download>{% csrf_token %}<input type="hidden" name="code" value="{{ answer.code }}"><div class="form-actions"><button type="submit" class="block" data-testid="verify-certificate">{% icon "download" %} Download certificate (PDF)</button></div></form>{% endif %}</section>
     {% else %}
-    <div class="alert warning" role="status" data-testid="verify-no-match">{% icon "alert" %}<span>No match. {% if answer.by == "file" %}This file is not a signed document or certificate recorded here: it may have been changed, or it is a different copy.{% else %}No completed signing or board vote record has that code. Check it against the certificate page or the record's footer.{% endif %}</span></div>
+    <div class="alert warning" role="status" data-testid="verify-no-match">{% icon "alert" %}<span>No match. {% if answer.by == "file" %}This file is not a signed document or certificate recorded here: it may have been changed, or it is a different copy.{% else %}No completed signing or board vote record has that code. Check it against the line at the foot of the letter, the certificate page or the record's footer.{% endif %}</span></div>
     {% endif %}
   {% elif error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
+  {% if answer.genuine %}<h2>Check another</h2>{% endif %}
   <p>Check a PDF signed through {{ SITE_NAME|default:"the association's portal" }}. The file is checked in memory and never kept.</p>
-  <form method="post" enctype="multipart/form-data" novalidate>{% csrf_token %}
+  <form method="post" action="{% url 'public_verify' %}" enctype="multipart/form-data" novalidate>{% csrf_token %}
     <div class="field"><label for="id_copy">The signed PDF (up to {{ max_mb }} MB)</label><input type="file" id="id_copy" name="copy" accept="application/pdf,.pdf"></div>
-    <div class="field"><label for="id_code">Or the code on its certificate page or footer</label><input type="text" id="id_code" name="code" value="{{ code }}" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="S-…"></div>
-    <div class="form-actions"><button type="submit" class="block" data-testid="verify-button">Check</button></div>
+    <div class="field"><label for="id_code">Or the code at the foot of the letter or document</label><input type="text" id="id_code" name="code" value="{{ code }}" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="S-…"></div>
+    <div class="form-actions"><button type="submit" class="block{% if answer.code %} secondary{% endif %}" data-testid="verify-button">Check</button></div>
   </form>
   {% endif %}
   <div class="form-actions"><a class="btn secondary" href="{% url 'account_login' %}">Sign in</a></div>
