@@ -13,7 +13,7 @@ is described in `docs/claude/development.md` (Release notes).
 
 ## 0.173.0 — 2026-12-23
 
-Emails and letters that fail are sent again, and only to those who did not get them. What a vote is about is fixed once it opens, and corrections to architectural requests, signatures, stored files and vendor approvals follow.
+More emails that fail are sent again, and only to those who did not get them. What a vote is about is fixed once it opens, and corrections to architectural requests, signatures, stored files and vendor approvals follow.
 
 ### Added
 
@@ -39,7 +39,7 @@ Emails and letters that fail are sent again, and only to those who did not get t
 - A committee member who changed their vote at the board meeting is counted with the new vote.
 - An insurance policy that excludes a kind of cover shows that cover as missing.
 - A step on the Annual Board Letter from a page opened before someone else's change is refused instead of overwriting it.
-- Files added or deleted while the file store is moved are carried over, and deleting a file after a move also removes the copy the move left.
+- Files added or deleted while the file store is moved are carried over, and deleting a file after a move also tries to remove the copy the move left.
 - A vote never opens on a document that was disposed of under the retention schedule, or once its last candidate has withdrawn.
 
 ### Security

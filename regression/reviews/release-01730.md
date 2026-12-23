@@ -2,7 +2,7 @@
 
 Release 0.173.0 sends emails and letters again when they failed and only to those who missed them, fixes what a vote is on once it opens, keeps an Annual Board Letter step from an old page from acting on someone else's change, carries files added or deleted during a file store move, and shuts the scan reader's programs out of the worker's keys. It also holds small vendor and Acorn fixes (#553).
 
-The review ran on 2026-12-23. Independent read-only reviewers (bugs, claims and exposure) worked from `run.py brief`, scoped to the change against 0.172.3; the codebase before it was audited the same day. The stand-in review ran beside them in three rounds; the record is `regression/reviews/stand-in/claude-project-thread-uex7rx.json`.
+The review ran on 2026-12-23. Independent read-only reviewers (bugs, claims and exposure) worked from `run.py brief`, scoped to the change against 0.172.3; the codebase before it was audited the same day. The stand-in review ran beside them in four rounds; the record is `regression/reviews/stand-in/claude-project-thread-uex7rx.json`.
 
 **Counts:** critical 0, high 0, medium 5 different ones (all fixed), the rest low. All 22 claims the change touches held. bandit is clean, gitleaks finds nothing, and pip-audit reports nothing beyond the recorded exception.
 
@@ -24,4 +24,5 @@ The review ran on 2026-12-23. Independent read-only reviewers (bugs, claims and 
 - **EXP-003 (low):** whoever added a vendor can mark the other board members as conflicted and then approve it alone. Each mark is in the audit log.
 - **EXP-001 (low):** comparing two versions with very many equal lines can take close to a minute; only the board and the manager can.
 - **BUG-004, SIR-504 (low):** a completion reminder that fails at one of two addresses is not tried again there.
+- **SIR-121, SIR-621 (low):** paper minutes wait only for a member who approved them, for about six hours; then the failure is in the audit log.
 - **SIR-507 (low):** files a failed move left in the bucket stay there.
