@@ -13,6 +13,7 @@ from django.urls import reverse
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import features, navigation
+from core import sysadmin as sysadmin_areas
 from core.my_items import Item
 from core.tests.test_nav_streamline import _draw, role_users
 from ledger import finance_overview
@@ -338,7 +339,9 @@ def test_reauth_names_the_server_task_and_offers_cancel(client):
     assert "Restore from a backup: confirm it's you" in html
     assert "Next you choose the backup and type RESTORE" in html
     cancel = re.search(r'<a[^>]*data-testid="reauth-cancel"[^>]*>', html).group(0)
-    assert f'href="{reverse("server_tasks")}"' in cancel
+    assert f'href="{sysadmin_areas.url("backups")}"' in cancel
+    # Where Cancel leads is a page, not a redirect (nightly walk 2026-12-23).
+    assert client.get(sysadmin_areas.url("backups")).status_code == 200
 
 
 def test_reauth_purpose_only_from_its_own_table():
