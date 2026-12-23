@@ -11,7 +11,8 @@
    "title": "Go paperless can print and encode a truncated, wrong board email address",
    "file": "core/pdf.py",
    "line": 1819,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "The whole address is read and validated, or the full email box stays; quoted in the link; test added"
   },
   {
    "id": "SIR-501",
@@ -19,7 +20,8 @@
    "title": "An address with an apostrophe (or another legal character) is cut, so the Go paperless code writes to a different mailbox",
    "file": "core/pdf.py",
    "line": 1819,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "The whole address is read and validated, or the full email box stays; quoted in the link; test added"
   },
   {
    "id": "SIR-502",
@@ -27,7 +29,8 @@
    "title": "The manual and comms.md still say every charged statement names the fee in the email box",
    "file": "docs/manual/board.md",
    "line": 218,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "board.md, comms.md and finance.md say where the fee is printed"
   },
   {
    "id": "SIR-503",
@@ -35,7 +38,8 @@
    "title": "A seller's statement says Go paperless, but the page it opens offers a former owner no choice",
    "file": "core/pdf.py",
    "line": 1841,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "A former owner's code writes to the board; test changed"
   }
  ]
 }
