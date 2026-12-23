@@ -11,7 +11,8 @@
    "title": "A co-owner whose 'yearly payment was not made' email failed is never emailed again when another owner's went",
    "file": "payments/autopay.py",
    "line": 1400,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "each address whose own email failed is tried again"
   },
   {
    "id": "SIR-002",
@@ -19,7 +20,8 @@
    "title": "The lapsed-payment email is retried every hour for a week with no cap, also after a failure where the email may have gone",
    "file": "payments/autopay.py",
    "line": 1398,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "once a day, only an address with a recorded failure"
   },
   {
    "id": "SIR-003",
@@ -27,7 +29,8 @@
    "title": "House addresses in words with a counted word in the street name still reach the AI for way, run, view, farms, and for house numbers two to nine",
    "file": "community/assistant.py",
    "line": 481,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "every counted word is kept out before court, hollow, ridge and place; the rest of the lower-case forms stay as before on purpose, since they are far more often counts"
   },
   {
    "id": "SIR-501",
@@ -35,7 +38,8 @@
    "title": "The re-sent 'yearly payment was not made' email skips the autopay-status checks the first send makes",
    "file": "payments/autopay.py",
    "line": 1385,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "the resend passes every check of the first send"
   },
   {
    "id": "SIR-502",
@@ -43,7 +47,8 @@
    "title": "A co-owner whose email failed is never emailed again when the other owner's went",
    "file": "payments/autopay.py",
    "line": 1400,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "each address whose own email failed is tried again"
   },
   {
    "id": "SIR-503",
@@ -51,7 +56,8 @@
    "title": "Plain counts before 'court', 'hollow' or 'ridge' are now removed from questions to the assistant",
    "file": "community/assistant.py",
    "line": 483,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "per, use, each and similar words are no street name"
   },
   {
    "id": "SIR-504",
@@ -59,7 +65,8 @@
    "title": "Posting interest by button to a seller's closed account is not seen as the seller's own matter",
    "file": "ledger/interest.py",
    "line": 266,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "the account is asked too, not only the home"
   },
   {
    "id": "SIR-505",
@@ -67,7 +74,8 @@
    "title": "The second try's date is still hidden when the board approves more than ten days after the decline",
    "file": "payments/autopay.py",
    "line": 3039,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "uses _second_try_open like the retry itself"
   },
   {
    "id": "SIR-506",
@@ -75,7 +83,8 @@
    "title": "The new 'autopay_lapsed' email tag is unknown to the send log's words and own-matter withholding",
    "file": "payments/autopay.py",
    "line": 1411,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "in ABOUT_WORDS and ABOUT_ITEMS"
   }
  ]
 }
