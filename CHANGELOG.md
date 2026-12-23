@@ -17,13 +17,15 @@ Approval pages in initial setup mode no longer lose their Approve button when th
 
 ### Changed
 
+- Charge-backs, journal entries, Stripe differences and loans between funds let the person who started them finish alone where the approval rule allows it, after a passkey or authenticator check. Before, they always refused. A charge-back on one's own home is still refused.
 - The weather page says in a sentence what the next hour brings and when, counted from now, and draws its bars on a fixed scale of light, moderate and heavy. The minutes the forecast does not reach yet are named.
 - Both weather charts show rain, snow, sleet, freezing rain and a wintry mix apart, each with its own pattern and color, and a key of those drawn.
 - The current weather details come in three groups: rain and snow today, wind and sky, and air. The 48-hour chart prints the chance of rain or snow over its bars and names each new day.
 
 ### Fixed
 
-- In initial setup mode, every approval page shows Approve to a board member who may finish the step alone, and asks for the passkey or authenticator check when it is pressed. This covers 25 more steps, among them invoices, reimbursements, journal entries, loans between funds, charge-backs, removing a login and owner notices.
+- In initial setup mode, every approval page shows Approve to a board member who may finish the step alone, and asks for the passkey or authenticator check when it is pressed. This covers 28 more steps, among them invoices, reimbursements, journal entries, loans between funds, charge-backs, capital projects, removing a login and owner notices.
+- A person who entered an invoice or recorded a capital contribution is no longer offered a Reject or Decline button that would be refused.
 
 ## 0.172.2 — 2026-12-23
 
