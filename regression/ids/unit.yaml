@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-42670
+# highest issued: UNIT-42676
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -22880,3 +22880,9 @@ UNIT-42667: "comms/tests/test_combine.py::test_an_envelope_that_starts_with_a_fo
 UNIT-42668: "comms/tests/test_own_first_page.py::test_a_letter_of_any_length_starts_on_its_own_page_and_ends_with_dignity"
 UNIT-42669: "comms/tests/test_own_first_page.py::test_a_letter_goes_without_an_address_page_and_costs_one_page"
 UNIT-42670: "comms/tests/test_own_first_page.py::test_a_collection_letter_starts_on_its_own_page_with_its_statement_behind"
+UNIT-42671: "comms/tests/test_own_first_page.py::test_a_drawn_logo_with_its_own_words_never_holds_a_statement"
+UNIT-42672: "comms/tests/test_own_first_page.py::test_a_name_keeps_its_letters_or_the_statement_is_held"
+UNIT-42673: "comms/tests/test_own_first_page.py::test_a_page_with_only_the_slip_is_held"
+UNIT-42674: "comms/tests/test_own_first_page.py::test_a_statement_held_in_a_test_send_is_never_marked_or_charged"
+UNIT-42675: "comms/tests/test_own_first_page.py::test_a_held_statement_mailed_by_hand_is_not_printed_again"
+UNIT-42676: "comms/tests/test_own_first_page.py::test_a_long_charge_keeps_every_word"

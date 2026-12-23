@@ -10,4 +10,4 @@
 - feature: "Each finished statement is checked before it is sent; only one that is not right is held back, on My items until marked as mailed by hand"
   since: "0.171.3"
   docs: docs/manual/board.md
-  match: ["^unit:comms/tests/test_own_first_page\\.py::test_(only_the_statement|owners_cannot|a_statement_that_cannot|nothing_is_sent|the_check)"]
+  match: ["^unit:comms/tests/test_own_first_page\\.py::test_(only_the_statement|owners_cannot|a_statement_that_cannot|nothing_is_sent|the_check|a_drawn_logo|a_name_keeps|a_page_with_only|a_statement_held_in|a_held_statement|a_long_charge)"]

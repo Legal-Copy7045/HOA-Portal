@@ -1,0 +1,139 @@
+{
+ "branch": "claude/project-thread-idlv8a",
+ "reviewed_commit": "1d176c859186126f770998a55302daccf26667a4",
+ "reviewed_at": "2026-12-23 09:55 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "A vector logo with words on a detailed shape makes the check hold every statement",
+   "file": "core/pdf_check.py",
+   "line": 158,
+   "outcome": "fixed",
+   "note": "112dbfa3"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "The check never sees words the layout itself cut short",
+   "file": "core/pdf_check.py",
+   "line": 243,
+   "outcome": "fixed",
+   "note": "112dbfa3: descriptions print whole; a very long contact line is in #538"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "A name with letters the PDF fonts lack is mailed with question marks, and the check passes it",
+   "file": "core/pdf_check.py",
+   "line": 188,
+   "outcome": "fixed",
+   "note": "112dbfa3"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "A page with only the tear-off slip on it passes the check",
+   "file": "core/pdf_check.py",
+   "line": 262,
+   "outcome": "fixed",
+   "note": "112dbfa3"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "Statements sent through Click2Mail go without the check",
+   "file": "comms/print_mail.py",
+   "line": 1277,
+   "outcome": "catch-up",
+   "note": "PostGrid is the service in use; Click2Mail is to be retired",
+   "issue": "#538"
+  },
+  {
+   "id": "BUG-006",
+   "severity": "low",
+   "title": "\"Mailed by hand\" on a held statement of a test send can charge the paper fee",
+   "file": "comms/print_mail.py",
+   "line": 565,
+   "outcome": "fixed",
+   "note": "112dbfa3"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "A held statement of a test-mode send can be marked mailed by hand, and that posts the paper statement fee",
+   "file": "comms/print_mail.py",
+   "line": 565,
+   "outcome": "fixed",
+   "note": "112dbfa3"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "One home's statement sent by mail still has the 'is enclosed' page and skips the first-page and last-page checks",
+   "file": "comms/print_mail.py",
+   "line": 479,
+   "outcome": "catch-up",
+   "note": "a person sends these one at a time; batches are right, release note says so",
+   "issue": "#538"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "A statement held back from a test-mode send can be marked mailed, charging the owner a real paper fee",
+   "file": "comms/print_mail.py",
+   "line": 565,
+   "outcome": "fixed",
+   "note": "112dbfa3"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "A former owner's paper statement marked not sent can never be replaced that month",
+   "file": "ledger/former_owners.py",
+   "line": 563,
+   "outcome": "catch-up",
+   "note": "needs a migration; the email run is right",
+   "issue": "#538"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Print the letters not sent prints statements already marked Mailed by hand again",
+   "file": "comms/papermail_views.py",
+   "line": 499,
+   "outcome": "fixed",
+   "note": "112dbfa3"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A statement held in a test-key send can be marked as mailed, which charges the real paper fee",
+   "file": "comms/print_mail.py",
+   "line": 565,
+   "outcome": "fixed",
+   "note": "112dbfa3"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The home's Paper statements list shows the wrong state for a held statement in a combined mailing or beside a second letter",
+   "file": "comms/paper_statements.py",
+   "line": 572,
+   "outcome": "catch-up",
+   "note": "display only; My items is right",
+   "issue": "#538"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "info",
+   "title": "lock_proof's docstring names a version that does not exist yet",
+   "file": "core/offsite.py",
+   "line": 81,
+   "outcome": "fixed",
+   "note": "112dbfa3"
+  }
+ ]
+}
