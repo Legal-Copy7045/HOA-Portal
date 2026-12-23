@@ -144,10 +144,11 @@
    "title": "Search for the old name \"president's letter\" no longer finds Board letters",
    "file": "core/page_search.py",
    "line": 39,
-   "outcome": "open",
+   "outcome": "not-real",
    "history": [
     "not-real: the old name has not been shown anywhere since 2026-12-07 and main never found it by search; president, president letter and annual board letter find the page"
-   ]
+   ],
+   "note": "the old name has not been shown anywhere since 2026-12-07 and main never found it by search; president, president letter and annual board letter find the page"
   }
  ]
 }
