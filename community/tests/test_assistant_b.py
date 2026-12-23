@@ -322,6 +322,7 @@ def test_scrub_removes_lot_and_house_numbers_written_as_words():
         "did all twelve signatures take place?",
         "Do the rules allow twelve guests per court?",
         "may twelve members use the court",
+        "can two families book court?",
         "can twenty more guests run in the field",
         "can we have one parking place?",
         # Stand-in SIR-513/519: a sentence end is never crossed.

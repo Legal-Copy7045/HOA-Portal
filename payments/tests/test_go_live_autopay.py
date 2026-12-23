@@ -1776,3 +1776,7 @@ def test_owners_whose_email_failed_are_emailed_again(
         assert told(50) == []  # automatic payments were switched off since
     assert told(51) == [["first@example.com"]]
     assert told(80) == []  # it went
+    # An address corrected after its email failed is written to in its place.
+    payers.clear()
+    payers.add("third@example.com")
+    assert told(110) == [["third@example.com"]]

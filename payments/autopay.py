@@ -1411,10 +1411,15 @@ def _owners_again(key: str, row, why: str) -> None:
         .values_list("address_hashes", "failed_at")
         for hashed in hashes.split()
     }
+    payers = {
+        bounces.address_hash(email): email
+        for email in payer_emails(row.account_id, still_pays=True)
+    }
+    # An address corrected since then takes the failed one's place.
+    gone = [at for hashed, at in failed.items() if hashed not in payers]
     again = set()
-    for email in payer_emails(row.account_id, still_pays=True):
-        hashed = bounces.address_hash(email)
-        last = failed.get(hashed)
+    for hashed, email in payers.items():
+        last = failed.get(hashed) or max(gone, default=None)
         if last and hashed not in went and last <= now - datetime.timedelta(days=1):
             again.add(email)
     _email_lapsed(row, why, alert, again)

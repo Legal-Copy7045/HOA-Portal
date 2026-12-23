@@ -319,7 +319,7 @@ _EVERYDAY_STREET_WORDS = r"court|ct|way|place|pl|run|hollow|ridge|view|farms?"
 _COUNT_UNIT = (
     r"feet|foot|inch(?:es)?|yards?|miles?|acres?|"
     r"parking|years?|months?|weeks?|days?|hours?|minutes?|times?|percent|"
-    r"per|each|every|use|share|"
+    r"per|each|every|use|share|reserve|book|visit|change|play|hold|need|want|have|get|"
     r"that|who|which|may|can|will|could|should|must|would|still|also|board"
 )
 _COUNTED_WORD = _COUNT_UNIT + (

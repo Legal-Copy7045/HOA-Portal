@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-39727
+# highest issued: UNIT-39728
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -22426,3 +22426,4 @@ UNIT-39724: "payments/tests/test_go_live_autopay.py::test_owners_whose_email_fai
 UNIT-39725: "payments/tests/test_pay_codes.py::test_a_newer_start_is_never_expired_by_an_older_one"
 UNIT-39726: "payments/tests/test_refund_requests.py::test_nobody_asks_for_a_payment_that_became_their_own_meanwhile"
 UNIT-39727: "payments/tests/test_refund_requests.py::test_nobody_approves_a_payment_that_became_their_own_meanwhile"
+UNIT-39728: "ledger/tests/test_finance_options.py::test_interest_on_a_sellers_account_is_the_sellers_own_matter"

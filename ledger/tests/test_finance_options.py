@@ -167,21 +167,37 @@ def test_the_preview_picks_accounts_open_on_the_posting_day(w):
     )
     after = {c.account_id for c in interest.candidates(year=m.year, month=m.month)}
     assert account.pk in after
-    # Whoever sold it never posts interest to their own old account.
+
+
+def test_interest_on_a_sellers_account_is_the_sellers_own_matter(w, monkeypatch):
+    """#510: only the home was asked about, which is somebody else's after a sale."""
+    from community.models import Account
+
+    _interest_setup()
+    m = _last()
+    theirs = _interest_account(w["lot_a"], m)
+    monkeypatch.setattr(interest.conflicts, "is_own", lambda _actor, obj, **_kw: obj == theirs)
+    interest.post_interest(year=m.year, month=m.month, actor=w["board"])
+    assert not _interest_entries(w["lot_a"]).exists()
+    assert _interest_entries(w["lot_b"]).exists()
+
+    # The sole board member may post it, and the step is recorded as taken alone.
+    recorded = []
+    monkeypatch.setattr(interest.conflicts, "own_matter", lambda *_a, **_kw: False)
+    monkeypatch.setattr(
+        interest.conflicts, "record_own_step", lambda _actor, obj, **_kw: recorded.append(obj)
+    )
+    assert interest.post_interest(year=m.year, month=m.month, actor=w["board"]) == 1
+    assert recorded == [theirs] and isinstance(theirs, Account)
+
+
+def _interest_account(lot, month):
+    from community.models import Account
+    from core.scoping import system_access
+    from ledger.accounts import account_on
+
     with system_access("t"):
-        seller = account.ownerships.first().person
-    old = interest.conflicts.own_matter
-    asked = []
-    interest_post = interest.post_interest
-    assert seller is not None
-    try:
-        interest.conflicts.own_matter = lambda actor, obj, **kw: (
-            asked.append(obj) or old(actor, obj, **kw)
-        )
-        interest_post(year=m.year, month=m.month, actor=w["board"])
-    finally:
-        interest.conflicts.own_matter = old
-    assert account in asked
+        return Account.objects.get(pk=account_on(lot.pk, month))
 
 
 def test_interest_is_an_open_charge_payments_pay(w):

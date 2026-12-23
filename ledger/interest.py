@@ -277,7 +277,8 @@ def post_interest(*, year: int, month: int, actor, request=None) -> int:
             continue
         try:
             with transaction.atomic():
-                conflicts.record_own_step(actor, row.lot, area="interest", action="post")
+                own_part = row.lot if conflicts.is_own(actor, row.lot) else accounts[row.account_id]
+                conflicts.record_own_step(actor, own_part, area="interest", action="post")
                 LedgerEntry.objects.create(
                     lot=row.lot,
                     account_id=row.account_id,
