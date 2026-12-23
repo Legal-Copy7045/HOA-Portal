@@ -11,6 +11,21 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.171.4 — 2026-12-23
+
+Owners activate an account that already exists: pages, emails, letters and help say "activate your account" instead of signing up or creating one. A list of decisions is recorded only when it is the list that was confirmed.
+
+- Action needed: After installing and before printing invitation letters, read the welcome letter on Letters and certificates. A letter the board saved in its own words is not changed; if it asks owners to sign up or create an account, correct it there.
+
+### Changed
+
+- The invitation and activation pages, the sign-in page, the pay-by-code pages, the paper ballot's photo page and the architectural forms say "Activate your account" and "activation code".
+- The invitation emails, the printed letter and its QR code, emailed statements, the email box on mailed letters, and voting letters and emails to homes without a login use the same words, and so do the Help guides. The letter itself is called the invitation letter.
+
+### Fixed
+
+- Decisions waiting for you: a list confirmed after an expired sign-in check is recorded only if no other list has replaced it in another tab. If one has, nothing is recorded and the page shows the new list to check and record.
+
 ## 0.171.3 — 2026-12-23
 
 Every letter and statement mailed through PostGrid starts on its own first page, with no address sheet, and the portal reads each finished statement before it is mailed. Former owners' statements, transfers to the reserve and the forecast are corrected.
