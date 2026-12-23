@@ -201,7 +201,7 @@
    "file": "operations/services.py",
    "line": 345,
    "outcome": "fixed",
-   "note": "never pre-approved; first bank details are a caution"
+   "note": "the person must confirm bank details, and the board sees the first ones when it approves. Under a contract that pre-approves the invoice no board member looks first: that part is the owner's decision, 2026-12-22 (same rules as a typed-in invoice); he was told of this consequence afterwards"
   },
   {
    "id": "SEC-003",
