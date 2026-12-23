@@ -3947,6 +3947,12 @@ Owner 2026-12-19, after merging 0.139.0 with his admin bypass (its walk's `state
 
 **Why this way.** Pirate Weather sends the forecast blocks in the same call as the current conditions, so `core.weather.reading()` no longer excludes them and `community.weather_now.refresh()` keeps them beside the card's numbers (`weather_page` cache key): the page costs no extra read and never waits on the service (it reads the cache only; stale means "isn't available right now", never old weather). Each value from the service is checked for type and range; an alert's link is kept only when it is a plain https page on a .gov host. Charts are svg drawn at an even scale (labels in HTML or unstretched svg text) because the site's CSP refuses inline styles. Lengths follow the wind unit (km/h reads mm, cm and km).
 
+**The next hour reads in words (owner, 2026-12-23, "why is my weather view showing this").** The chart had no scale, its tallest bar always filled the height (a drizzle looked like a downpour) and the gray end, the minutes the last read doesn't reach, had no label. Now a sentence made from the bars says what is coming and when, counted from now (it replaces the service's own summary, which speaks from the read); the bars use a fixed scale, a third each for light, moderate and heavy; and a key names the gray part. Rain uses the National Weather Service's bands (0.10 and 0.30 inches an hour). The service grades snow by visibility, which the forecast doesn't give by minute, so snow uses the de-icing industry's water bands (1 and 2.5 mm an hour). Under 0.002 inches an hour counts as dry.
+
+**The current details in groups (owner, 2026-12-23, "This feels a bit janky").** The details ran in a four-column grid with uneven rows, an empty cell and the high and low touching the next column. They are now three named groups, one line a reading: rain and snow, wind and sky (gusts beside the wind), air. Feels like sits under the temperature. No reading was removed.
+
+**The rest of the page (owner, 2026-12-23, "have an look over the whole weather page").** The 48-hour chart prints the chance over its bars every three hours and names the day at midnight; the days say "85% chance", not a bare percentage; sun and moon fills its rows.
+
 **Limits.** Information only; the page says forecasts can be wrong and to follow the National Weather Service. Desktop by design (the card that opens it is hidden on phones); the page itself still reads on a phone.
 
 ## D-WEATHER-RADAR. Radar on the weather page, alerts on the card, more details (owner, 2026-12-20/21)

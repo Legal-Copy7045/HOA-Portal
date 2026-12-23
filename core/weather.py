@@ -226,12 +226,12 @@ def _forecast(data: dict) -> dict:
     minutely = data.get("minutely") if isinstance(data.get("minutely"), dict) else {}
     hourly = data.get("hourly") if isinstance(data.get("hourly"), dict) else {}
     out = {
-        "next_hour": _text(minutely.get("summary"), 120),
         "minutes": [
             {
                 # Missing stays None: never read as a dry minute (catch-up #338).
                 "in_hr": _number(m.get("precipIntensity"), 0, 20),
                 "chance": _number(m.get("precipProbability"), 0, 1.01) or 0.0,
+                "kind": _kind(m.get("precipType")).replace("none", ""),
             }
             for m in _rows(minutely, 61)
         ],
