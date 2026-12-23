@@ -38,3 +38,7 @@ Critical 0, high 0, medium 0, low 7, info 1. Fixed: **SIR-753** (the refusal on 
 ## Fourth round
 
 On the fixes of the third round and the merge of 0.169.0. Critical 0, high 0, medium 0, low 1 (found by both reviewers): **SIR-801, SIR-851**, an account number on the line below a long label passes the number guard; in #520.
+
+## Fifth round
+
+On the forecast fix that followed CodeRabbit's review of this pull request. Critical 0, high 0, medium 0, low 1: **SIR-951**, a payment dated ahead is counted in the month its invoice is due. It is in #527, with CodeRabbit's minor findings.

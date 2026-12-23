@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-dp3lcn",
- "reviewed_commit": "da43c32dc9bceef41d864ad1a71d7042ad18ab4d",
- "reviewed_at": "2026-12-23 04:01 UTC",
+ "reviewed_commit": "3a2440b7a0d8a93933b13f696136e8bc35bd73af",
+ "reviewed_at": "2026-12-23 04:34 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -303,6 +303,16 @@
    "outcome": "catch-up",
    "note": "Queued: the shared reader of a later release covers it",
    "issue": "#520"
+  },
+  {
+   "id": "SIR-951",
+   "severity": "low",
+   "title": "A payment dated ahead is put in the month the invoice is due, not the month it is paid",
+   "file": "ledger/cashflow.py",
+   "line": 386,
+   "outcome": "catch-up",
+   "note": "Queued: the amounts are right, only the month can differ",
+   "issue": "#527"
   }
  ]
 }
