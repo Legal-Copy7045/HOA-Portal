@@ -12,3 +12,7 @@
   since: "0.150"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_helper_insights\\.py::test_(question_types_list|a_sysadmin_off_the_board|the_board_sees_the_questions|answering_takes_both|a_blank_answer|a_rule_shaped|groups_follow_the_period|every_wording_saved|a_long_kept_question|the_already_answered_check)", "^unit:core/tests/test_url_matrix\\.py::.*\\[helper_insights_answer\\]", "^manual:helper insights answer an unanswered question"]
+- feature: "Guidance for Acorn (owner 2026-12-21): the Answer it box offers Exact answer or Guidance for Acorn; guidance is kept in the Community guide (gd- keys, append-only, audited), listed, edited and taken down by the board there, exported and imported apart from answers, never on the owners' page, in search or in Acorn's library; matched to similar questions by its question and wordings; sent to the AI after the passages, below its rules (never figures, approvals or names; never quoted); an answer resting on it must be supported by it and says it comes from the board"
+  since: "0.172.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_acorn_guidance\\.py::", "^manual:helper insights guidance for acorn"]

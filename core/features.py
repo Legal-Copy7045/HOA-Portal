@@ -800,8 +800,9 @@ FEATURES: list[Feature] = [
             "my_signature",
             "signature_style_preview",
             "signature_picture",
-            # D-LETTERS: board letters, agreed, signed here and mailed.
-            "board_letters",
+            # D-LETTERS: board letters, agreed, signed here and mailed. The list
+            # (board_letters) is not here: it also has the Annual Board Letter,
+            # which needs no signing (D-LETTER-TYPES).
             "board_letter_new",
             "board_letter",
             "board_letter_edit",

@@ -238,10 +238,10 @@ def test_the_auditor_sees_figures_but_not_the_board_only_cards(client):
     assert "Online payments" not in labels
 
 
-# --- 2. The Annual Board Letter under Board tools ------------------------------------------
+# --- 2. The Annual Board Letter with the Board letters ------------------------------------------
 
 
-def test_presidents_letter_left_finance_for_board_tools(client, board):
+def test_presidents_letter_left_finance_for_board_letters(client, board):
     assert "presidents_letters" not in {c.url_name for c in finance_overview.CARDS}
     assert "presidents_letters" not in navigation.SUBPAGES["finance_overview"]
     client.force_login(board)
@@ -249,34 +249,39 @@ def test_presidents_letter_left_finance_for_board_tools(client, board):
     response = client.get(reverse("presidents_letters"))
     assert response.status_code == 200
     html = response.content.decode()
-    # Once a year: on the Publish & decide overview (D145), which is current.
-    current = [
-        (s["title"], i["label"])
-        for s in response.context["nav"]["sections"]
-        for i in navigation.entries(s)
-        if i["current"]
-    ]
-    assert current == [("Publish & decide", "Publish & decide overview")]
-    hub = client.get(reverse("publish_hub"))
-    assert "Annual Board Letter" in [link["label"] for link in hub.context["links"]]
+
+    # One type of board letter (D-LETTER-TYPES): no tile of its own; it marks
+    # the same menu entry as the Board letters list, wherever that sits.
+    def current(page):
+        return [
+            (s["title"], i["label"])
+            for s in page.context["nav"]["sections"]
+            for i in navigation.entries(s)
+            if i["current"]
+        ]
+
+    listing = client.get(reverse("board_letters"))
+    assert current(response) == current(listing) != []
+    for hub in ("publish_hub", "association_hub"):
+        labels = [link["label"] for link in client.get(reverse(hub)).context["links"]]
+        assert "Annual Board Letter" not in labels
     assert "<h1>Annual Board Letter</h1>" in html
     crumbs = html.split('class="crumbs">', 1)[1].split("</div>", 1)[0]
     assert reverse("finance_overview") not in crumbs
-    assert f'href="{reverse("publish_hub")}"' in crumbs
+    assert f'href="{reverse("board_letters")}"' in crumbs
     # Not for owners.
     owner = make_member(lots=[LotFactory()])
     client.force_login(owner)
     assert client.get(reverse("presidents_letters")).status_code in (403, 404)
 
 
-def test_presidents_letter_items_are_their_own_area():
+def test_presidents_letter_items_are_with_the_board_letters():
     text = (ROOT / "governance/presidents_letter.py").read_text()
     assert '"Finance overview",' not in text
     from core.my_items import AREA_NAV, AREAS
 
-    assert (
-        "Annual Board Letter" in AREAS and AREA_NAV["Annual Board Letter"] == "presidents_letters"
-    )
+    assert "Annual Board Letter" not in AREAS
+    assert "Board letters" in AREAS and AREA_NAV["Board letters"] == "board_letters"
 
 
 # --- 3a. No links to pages a role cannot open; a 403 that says who ------------------------

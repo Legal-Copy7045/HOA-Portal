@@ -188,7 +188,7 @@ On a request's page (0.88.0) you see who it comes from and their home. **What do
 
 ## Annual Board Letter (D128)
 
-**Where:** Finance → Finance overview → Year end and tax → **Annual Board Letter**. Board only.
+**Where:** the **Board letters** page (Board Mode) → **New letter** → **Annual Board Letter**. Board only. It is one type of board letter: a letter already started, published or not being sent is on the Board letters list with the others.
 
 1. **Facts sheet**: built without AI from aggregates only (never a name, address, email, account number or executive-session matter). The board edits and approves it: one table by section with each fact, its value, **Leave out** and where it came from; facts the portal cannot give (for example years before the imported history) are shown as notes to fill in the letter by hand. Approve, Save and Compute again are under the table.
 2. **Draft**: Gemini writes from the approved sheet and a style brief (without a key, a template draft). Every number must be in the sheet; an unverified number is marked and blocks sending.
@@ -196,7 +196,7 @@ On a request's page (0.88.0) you see who it comes from and their home. **What do
 4. **Signing** by the current president (else the board's choice), signed in to their own account.
 5. **Publish**: a PDF in Documents → "Annual letters", a paper mailing, one email run, and 60 days on the owners' dashboard.
 
-**Not sending a letter this year?** The letter is the board's choice: no law or governing document requires it. On the Annual Board Letter page (or on a started letter's page) choose **Not sending a letter this year?**, pick the year and say why (seen by the board only). My items stops asking to write, approve or sign that year's letter, and a letter already started is kept but cannot change. **Send it after all** brings it back where it was. A published letter cannot be skipped.
+**Not sending a letter this year?** The letter is the board's choice: no law or governing document requires it. On the Annual Board Letter's start page (or on a started letter's page) choose **Not sending a letter this year?**, pick the year and say why (seen by the board only). My items stops asking to write, approve or sign that year's letter, and a letter already started is kept but cannot change. **Send it after all** brings it back where it was. A published letter cannot be skipped.
 
 ## Owner notices: one notice, one approval, email and paper (0.83.0)
 
@@ -232,7 +232,7 @@ PDFs are made on demand and never stored; the audit log keeps counts only.
 
 ## Signatures (D121)
 
-**Where:** Board Mode → Association → **Signatures**. Board only. Feature: Electronic signatures (on by default).
+**Where:** Board Mode → Publish & decide → **Signatures**. Board only. Feature: Electronic signatures (on by default).
 
 1. **Send for signature**: a library PDF or an upload; signer lines by name (board members), office (today's holder), all board members or a committee's members. Warnings (an empty office, one person in two slots, no login) show before sending; "Send anyway" goes on. Any order or sequential; due date, message, and "share the signed copy with owners".
 2. **Signing**: only the login on that slot can open the signing page. The signer agrees to the consent text (ESIGN and PA UETA), types their full name as on file while signed in to their own account (no extra passkey or app check since D168; a fresh one, if there was one, is recorded), and checks the fingerprint. Or declines with a reason.
@@ -243,9 +243,11 @@ PDFs are made on demand and never stored; the audit log keeps counts only.
 
 ## Board letters (D-LETTERS)
 
-**Where:** Board Mode → Association → **Board letters**. Board only (owners and the manager get Not found). Feature: Electronic signatures.
+**Where:** Board Mode → Publish & decide → **Board letters**. Board only (owners and the manager get Not found).
 
-1. **New letter**: recipient name and mailing address, subject, greeting, body, closing, an optional certified-mail line, and up to six signers (a board member by name or an office). **See it as printed** shows the PDF on the letterhead, with both addresses at the top left where the print-and-mail service prints them.
+**Two types, one list.** **To a person or company** is described here (feature: Electronic signatures). **Annual Board Letter** is the year-end letter to every owner, with its own steps ([Annual Board Letter](#annual-board-letter-d128)); it stays when Electronic signatures is switched off. **New letter** opens the first type, with the other beside it at the top. Finished letters of both types are under **Finished letters**.
+
+1. **New letter** → **To a person or company**: recipient name and mailing address, subject, greeting, body, closing, an optional certified-mail line, and up to six signers (a board member by name or an office). **See it as printed** shows the PDF on the letterhead, with both addresses at the top left where the print-and-mail service prints them.
 2. **Agree the wording**: other board members comment and press **Agree the wording of version N**. The writer of a version can't agree it alone (Settings → Approval rules, "Agree the wording of a board letter"). **Change the wording** after agreement makes a new version that needs agreeing again; old versions stay listed.
 3. **Send for signing** (only once agreed): the agreed version goes to the signers through Signatures, with a signature spot for each above their name. The page says how many pages the letter takes. Once signed, "Digitally signed" with the date and time is under each signature, and the footer says how to check the letter; no certificate page is added (unless a replacement signed, whom the letter does not name). The full **Signing record (PDF)** is on the signing's page. If a signer declines, replace them or cancel the signing on the signing's page; once it is canceled, the letter is back to draft for a new version.
 4. **Mail it**: the page you sign on then leads back to the letter (or says who is still to sign). Once everyone has signed, **Send through PostGrid** (First-Class, certified, or certified with return receipt; the pre-launch hold applies; in PostGrid's test mode nothing is mailed and the letter stays ready to mail) or **Download to print**, mail it yourself, and **Mark as mailed by hand** with the date. Either closes the letter. If a send fails partway, the portal cancels what PostGrid had taken; a piece PostGrid doesn't confirm canceling is named on the page, and nothing more is sent until PostGrid says it is canceled (or you mark the letter as mailed, if it went out). The same when PostGrid's answer was lost, so it may have taken a letter the portal has no number for: look for the letter's number (Board letter L-…) on PostGrid's dashboard, cancel it if it is there, then press **I checked PostGrid's dashboard** on the letter's page; the letter can then be sent again or put aside. A letter marked CERTIFIED AND REGULAR MAIL goes certified. **Put aside** closes it without mailing.

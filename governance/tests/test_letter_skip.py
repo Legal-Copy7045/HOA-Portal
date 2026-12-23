@@ -169,8 +169,8 @@ def test_letter_page_skips_and_sends_after_all(client, w):
     page = client.get(page_url).content.decode()
     assert 'data-testid="letter-skipped"' in page and REASON in page
     assert "Approve the facts sheet" not in page and "Send it after all" in page
-    listing = client.get(reverse("presidents_letters")).content.decode()
-    assert "Not sending this year" in listing
+    listing = client.get(reverse("board_letters")).content.decode()
+    assert "Not sending this year" in listing and REASON in listing
     client.post(reverse("presidents_letter_action", args=[letter.pk, "unskip"]))
     page = client.get(page_url).content.decode()
     assert 'data-testid="letter-skipped"' not in page and "Approve the facts sheet" in page

@@ -204,3 +204,75 @@ def test_all_covered_by_credit_says_so_and_asks_nothing(client, on, owner):
         text = _ask(client)
     assert "Your credit covers the charges due through February 1, 2027." in text
     assert "Autopay is off." in text and "pay it yourself" not in text
+
+
+# --- Owner 2026-12-21: "I don't understand why this question wasn't answered" ("When is my next
+# payment" from a login with no home was listed on Helper insights as one the guide couldn't
+# answer). -----------------------------------------------------------------------------------
+
+
+def test_a_login_with_no_home_is_told_plainly_without_the_ai(on):
+    from community.models import AssistantQuestion, Role
+
+    admin = make_member(roles=[Role.SYSADMIN], board=True)
+    with mock.patch("core.ai.answer_question") as called:
+        got = assistant.ask("When is my next payment", actor=admin)
+    assert not called.called
+    assert got.outcome == "mine" and got.mine.lines[0].text == assistant_mine.NO_HOME
+    assert AssistantQuestion.objects.get().outcome == "mine"
+
+
+def test_the_ais_account_kind_from_a_login_with_no_home_is_never_a_gap(on):
+    """Worded so the quick path misses it: the AI names the kind, and the plain answer follows."""
+    from community.models import AssistantQuestion, Role
+
+    admin = make_member(roles=[Role.SYSADMIN], board=True)
+    reply = {"found": False, "summary": "", "passages": [], "intent": "next_payment"}
+    with mock.patch("core.ai.answer_question", return_value=reply):
+        got = assistant.ask("Remind me which day my dues come out each month", actor=admin)
+    assert got.outcome == "mine" and got.mine.lines[0].text == assistant_mine.NO_HOME
+    assert not got.cant_see
+    assert AssistantQuestion.objects.get().outcome == "mine"
+
+
+def test_an_owner_still_gets_their_own_figures(on, owner):
+    assert assistant_mine.no_home(owner, "next_payment") is None
+    got = assistant.ask("When is my next payment", actor=owner)
+    assert got.outcome == "mine" and assistant_mine.NO_HOME not in str(got.mine.lines)
+
+
+def test_own_account_questions_never_reach_the_guides_list(on):
+    """Rows already kept as not found (before this fix) leave Needs the board and Helper
+    insights too: the portal answers them, not the guide."""
+    from django.utils import timezone
+
+    from community import community_guide as cg
+    from community.models import AssistantQuestion
+
+    for text in ("When is my next payment", "Is the clubhouse open on Sundays?"):
+        AssistantQuestion.objects.create(
+            asked_at=timezone.now(), audience="board", text=text, outcome="not_found"
+        )
+    asked = [g.question for g in cg.gaps()]
+    assert "When is my next payment" not in asked
+    assert "Is the clubhouse open on Sundays?" in asked
+
+
+def test_answer_it_reads_close_once_open():
+    page = Path(settings.BASE_DIR, "templates/community/assistant/insights.html").read_text()
+    assert '<span class="hi-closed">Answer it</span><span class="hi-opened">Close</span>' in page
+    css = Path(settings.BASE_DIR, "static/css/site.css").read_text()
+    assert ".hi-answer .hi-opened, .hi-answer[open] .hi-closed { display: none; }" in css
+
+
+def test_see_more_from_the_documents_never_turns_it_into_a_gap(on, owner):
+    """Under a quick answer, "See more from the governing documents" asks the AI; when the
+    documents say nothing, the portal's own answer stands and it is recorded as answered from
+    their records, not as a question the guide couldn't answer."""
+    from community.models import AssistantQuestion
+
+    reply = {"found": False, "summary": "", "passages": [], "intent": "none"}
+    with mock.patch("core.ai.answer_question", return_value=reply):
+        got = assistant.ask("When is my next payment", actor=owner, documents=True)
+    assert got.outcome == "mine" and got.mine is not None
+    assert not AssistantQuestion.objects.filter(outcome="not_found").exists()

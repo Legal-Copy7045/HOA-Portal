@@ -11,6 +11,30 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.172.0 — 2026-12-23
+
+When Amazon SES cannot take an email, SMTP2Go sends it, so sign-in codes still arrive. Board letters and Signatures are in the side menu, with the Annual Board Letter as one type of board letter, and the board can give the helper guidance for questions it could not answer.
+
+- Action needed: If email is sent with Amazon SES, check on Keys and connections that an SMTP2Go key is saved and that the sender's domain is still verified in SMTP2Go. Without the key there is no backup, and email works as before.
+
+### Added
+
+- With Amazon SES sending and an SMTP2Go key saved, SMTP2Go is the backup. It sends what Amazon SES refuses or cannot be reached for, except a message refused for its content or size, and the portal goes back to Amazon SES by itself once it answers. When it is unclear whether Amazon SES took an email, or it asks to slow down, only sign-in email is sent through SMTP2Go.
+- Email that can wait, invitations included, uses at most 100 a day and 700 a month of SMTP2Go's free allowance. The rest is kept for sign-in email.
+- System administration says whether the backup is ready or in use, since when and why, and how much was sent through it. The Outgoing email check fails while it is in use, and a test email never passes because of it.
+- An unanswered question on Helper insights, or a new entry in the Community guide, can be given guidance instead of an exact answer. The helper follows the guidance in its own words, below its rules on privacy, money and approvals. The guidance is not listed for owners.
+
+### Changed
+
+- Board letters and Signatures are in the board's side menu under Publish & decide, after Announcements, and on its overview. They were on the Association overview.
+- The Annual Board Letter is one type of board letter. Board letters lists both types, with finished letters and the years not being sent below, and New letter offers both. Its steps, approval and sign-off are the same, and old addresses still open.
+- Board letters stays when Electronic signatures is switched off, with the Annual Board Letter only.
+
+### Fixed
+
+- A question about one's own account, such as when the next payment is, is answered from the records and is no longer listed as a question the helper could not answer. A login that is not on a home's account is told so.
+- Removing the key of an email service that is not in use no longer removes the sender address that the other service uses.
+
 ## 0.171.5 — 2026-12-23
 
 Mailed statements have a small "Go paperless" code beside the address, and How to pay shows the address and the pay code in large type. Account numbers and secrets are recognized in more forms, and several smaller faults are corrected.

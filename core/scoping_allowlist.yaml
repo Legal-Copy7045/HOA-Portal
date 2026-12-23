@@ -333,6 +333,8 @@
   "mailed_since": {uses: 1, reason: "whether this document was already mailed (within a window), checked before a send so a reviewer or a repeat press cannot mail it twice; ids only"}
   "record_of": {uses: 1, reason: "Whose matter a document already sent is about, read only to check the viewer's recusal; the row loses its details when it is theirs"}
   "render_letter": {uses: 1, reason: "paper mail: a sent document"}
+"comms/email_backup.py":
+  "used": {uses: 1, reason: "The backup email service's allowance: sums of recipients only, no person or home"}
 "comms/inbox.py":
   "code_record": {uses: 1, reason: "inbox reply code lookup"}
   "current_state": {uses: 1, reason: "inbox state"}
@@ -1405,6 +1407,7 @@
   "_hold": {uses: 1, reason: "SEC-002: the Annual Board Letter and its published copy, for the board's letter steps and the signer's My items"}
   "board_people": {uses: 1, reason: "letter: board members"}
   "dashboard_letter": {uses: 1, reason: "SEC-002: the Annual Board Letter and its published copy, for the board's letter steps and the signer's My items"}
+  "list_rows": {uses: 1, reason: "SEC-002: every year's Annual Board Letter for the Board letters list, behind letter.manage"}
   "my_items": {uses: 1, reason: "SEC-002: the Annual Board Letter and its published copy, for the board's letter steps and the signer's My items"}
   "president": {uses: 1, reason: "letter: president"}
   "send_emails": {uses: 1, reason: "SEC-002: the Annual Board Letter and its published copy, for the board's letter steps and the signer's My items"}

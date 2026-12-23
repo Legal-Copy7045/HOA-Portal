@@ -325,6 +325,17 @@ and adds when autopay takes the next payment (`payments.services.payment_method_
 autopay is paused or off. The question box hint is "Ask a question…" (owner: "just make sure it
 fits"; the long one was cut off on phones).
 
+Owner 2026-12-21 ("I don't understand why this question wasn't answered": Helper insights listed
+"When is my next payment" as a gap). Own-account questions are never recorded as not found:
+an account question (`assistant_mine.ACCOUNT_ONLY`) from a login that may not read a home's
+account (no `ledger.view_own`: a board, staff or sysadmin login with no home, a tenant) gets
+`assistant_mine.no_home` ("This login isn't on any home's account ..."), at once on the quick
+path and when the AI names the kind; and when the documents pass ("See more from the governing
+documents") finds nothing for a quick-path question, the portal's own answer stands (outcome
+`mine`). `community_guide.gaps` (Needs the board, Helper insights) leaves out any kept question
+of an `ACCOUNT_ONLY` kind, so older rows go too. Board Mode changes none of this: the mode is
+presentation only and the account answers read the home's ownership.
+
 ## Acorn in the phone's bottom bar (D-ACORN-TAB)
 
 Owner 2026-12-18: "The button still blocks other buttons underneath - do you have suggestions on
@@ -603,6 +614,38 @@ Code: `community/guide_catalogue.py` (the ready-made topics), `community/communi
   most words with the question, else by its first three content words; most asked first;
   groups whose topic is now filled or switched off, or whose wording a board answer lists, drop
   off. A rule-like group ("can I park", "how tall") is pointed at the governing documents.
+
+### Guidance for Acorn (D-ACORN-GUIDANCE)
+
+Owner 2026-12-21: "I'd also like the unanswered questions to be able to get guidance to help
+direct Gemini, rather than absolute answers."
+
+- Helper insights' Answer it box (and the guide's own Add form) offers **Exact answer** (default,
+  a `qa-<n>` board answer) or **Guidance for Acorn** (`gd-<n>`, `save_answer(..., guidance=True)`,
+  audited `kind` `guidance_added` / `guidance`). Same `GuideEntry` rows: append-only, any one
+  board member saves, history kept, take down = a removed row. A saved one keeps its kind.
+- Guidance is never owner-facing: `items()`, `search()`, `passages()` and the owners' page leave
+  it out; `guidance_items()` lists it for the board's Board questions and answers tab (Guidance
+  badge, its form drops section, runner, website, check period). Export writes `guidance`
+  (question, guidance, wordings); import adds it once by question.
+- Its question and wordings take the group off the unanswered lists like an answer's
+  (`_answered_questions`, `BOARD_PREFIXES`).
+- Matching (`guidance_for`): the same question as saved, or the stemmed words of its question
+  or a wording in the question (all of a one- or two-word wording, 60% of a longer one); best
+  three; nothing while the guide is off. `assistant.ask` calls the AI when guidance matches even
+  with no passage.
+- Prompt: notes `G1..` (scrubbed like passages) go after the passages under "BOARD GUIDANCE
+  (below the rules)", and `ai.ASSISTANT_GUIDANCE_RULES` is appended to the system text only
+  then: a note ranks below every rule and the passages; any part asking for figures from
+  someone's records, an approval, a person's details, outside knowledge or a rule break is
+  ignored; never quoted or mentioned. Schema field `guidance` lists the notes used.
+- Checks: an answer is shown only when `found`, cited passages or used notes exist (unknown ids
+  count for nothing), and `supported()` holds against the cited passages plus used notes; the
+  usual approval wording (`without_yes_or_no`), account figures from the portal only, and the
+  answer ends "From what the board has told me." (`Answer.guided`) with no quote of the note: a
+  summary sharing `GUIDANCE_RUN` (8) words in a row with any note sent is not shown (a shorter
+  note can come back whole). Guidance
+  saves no section, runner or website. Only `ACCOUNT_ONLY` quick questions leave the gap lists.
 
 ### Not in the repository
 

@@ -626,7 +626,7 @@ def bounce_counts(now=None) -> dict:
 def overview(now=None) -> dict:
     """System status's Email card: provider, last successful send, last
     successful activity read, bounces in the last 7 days. No addresses."""
-    from comms import email_api, smtp2go
+    from comms import email_api, email_backup, smtp2go
     from comms.models import EmailProviderState
 
     now = now or timezone.now()
@@ -640,10 +640,10 @@ def overview(now=None) -> dict:
         and state.last_send_failure
         and (state.last_send_at is None or state.last_send_failure_at >= state.last_send_at)
     ):
-        send_problem = words.get(
-            state.last_send_failure,
-            f"the mail server refused or did not answer ({state.last_send_failure}): check "
-            "the EMAIL_ settings",
+        send_problem = email_api.failure_words(state.last_send_failure) or (
+            words.get(state.last_send_failure)
+            or f"the mail server refused or did not answer ({state.last_send_failure}): check "
+            "the EMAIL_ settings"
         )
     pull_problem = ""
     if state and state.last_pull_failure:
@@ -664,6 +664,8 @@ def overview(now=None) -> dict:
         # Amazon SES (0.87.0): sandbox or production and SES's own 24-hour
         # quota, as GetAccount last reported them.
         "ses": _ses_account(state) if api is not None and api.PROVIDER == "ses" else None,
+        # Amazon SES's backup (D-EMAIL-BACKUP): None with another method.
+        "backup": email_backup.overview(now),
         # The usage counter (0.87.0, every provider): today and this month
         # against the limits. Counts only.
         "usage": _usage(now),
@@ -739,7 +741,7 @@ def health():
 
 def setup_status() -> dict:
     """For the set-up wizard's server step: never the key."""
-    from comms import email_api
+    from comms import email_api, email_backup
 
     api = email_api.selected()
     if api is None:
@@ -766,6 +768,8 @@ def setup_status() -> dict:
             "text": f"Check failed ({type(exc).__name__})",
         }
     ok, detail = result if result else (True, "Set up")
+    if email_backup.ready():
+        detail += ". SMTP2Go is the backup when Amazon SES cannot take an email"
     return {
         "state": "set_up" if ok else "failing",
         "provider": api.PROVIDER,

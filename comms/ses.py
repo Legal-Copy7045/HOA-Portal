@@ -52,6 +52,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import datetime
+import http.client
 import json
 import logging
 import re
@@ -69,7 +70,16 @@ from django.utils.dateparse import parse_datetime
 from django.views.decorators.debug import sensitive_variables
 
 from comms import aws_sigv4
-from comms.email_api import DELIVERED, HARD, REJECTED, SOFT, SPAM, EmailApiError, Event
+from comms.email_api import (
+    DELIVERED,
+    HARD,
+    REJECTED,
+    SOFT,
+    SPAM,
+    EmailApiError,
+    Event,
+    never_sent,
+)
 from core.outbound import http_request
 
 logger = logging.getLogger("comms.ses")
@@ -273,6 +283,10 @@ def _code_for(status: int, headers: dict, answer) -> str:
         else ""
     )
     text = message.lower()
+    # AWS reports the used-up daily quota as throttling too; only its words differ.
+    # https://docs.aws.amazon.com/ses/latest/dg/manage-sending-quotas-errors.html
+    if "daily message quota" in text:
+        return "quota"
     if status == 429 or "throttl" in kind or "toomanyrequests" in kind:
         return "rate_limited"
     if status >= 500:
@@ -333,12 +347,12 @@ def call(method: str, url: str, *, service: str, payload=None, target: str = "",
     timeout = float(getattr(settings, "SES_TIMEOUT", 15) or 15)
     try:
         status, got, raw = transport(method, url, body, signed, timeout)
-    except (OSError, urllib.error.URLError, TimeoutError) as exc:
+    except (OSError, http.client.HTTPException) as exc:
         logger.warning(
             "ses.request_failed",
             extra={"what": what, "status": 0, "code": "network", "exc_type": type(exc).__name__},
         )
-        raise SesError("network") from exc
+        raise SesError("network", unsent=never_sent(exc)) from exc
     answer: object = {}
     if raw and raw.strip():
         try:

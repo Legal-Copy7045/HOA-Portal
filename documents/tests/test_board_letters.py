@@ -698,8 +698,17 @@ def test_the_audit_never_carries_the_letters_words(board, board2):
 
 def test_the_feature_switch_hides_the_pages(client, board):
     features.set_feature("esign", False, actor=SYSTEM)
+    letter = write(board, [board])
     client.force_login(board)
-    assert client.get(reverse("board_letters")).status_code == 404
+    for name, args in (("board_letter_new", []), ("board_letter", [letter.pk])):
+        assert client.get(reverse(name, args=args)).status_code == 404
+    # The list stays for the Annual Board Letter, which needs no signing here
+    # (D-LETTER-TYPES), without the letters to people and companies.
+    page = client.get(reverse("board_letters"))
+    assert page.status_code == 200
+    html = page.content.decode()
+    assert WORDING["subject"] not in html and WORDING["recipient_name"] not in html
+    assert page.context["new_url"] == reverse("presidents_letters")
 
 
 # Signature blocks run across the page (owner 2026-12-21) -------------------
