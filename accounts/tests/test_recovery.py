@@ -855,7 +855,12 @@ def test_a_recovery_nobody_was_told_about_is_never_finished(
     assert not recovery.alerted(row)
     _past_wait(row)
     link = recovery.find_link(recovery._new_link(owner, RecoveryLinkPurpose.FINISH, row))
-    with pytest.raises(recovery.RecoveryError, match="email the notice"):
+    with pytest.raises(recovery.RecoveryError, match="still trying to email the notice"):
+        recovery.complete(link, request=mock.Mock())
+    with (
+        mock.patch.object(recovery, "_alert_still_tried", return_value=False),
+        pytest.raises(recovery.RecoveryError, match="couldn't email the notice"),
+    ):
         recovery.complete(link, request=mock.Mock())
     assert Authenticator.objects.filter(user=owner).exists()
     mail.outbox.clear()

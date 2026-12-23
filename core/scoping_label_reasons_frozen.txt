@@ -781,7 +781,6 @@ governance/agenda.py :: _person.read :: 1
 governance/agenda.py :: _subject :: 1
 governance/agenda.py :: _topic_follows :: 2
 governance/agenda.py :: accept_topic :: 1
-governance/agenda.py :: agree_reply :: 2
 governance/agenda.py :: close_due :: 1
 governance/agenda.py :: decline_topic :: 1
 governance/agenda.py :: request_topic :: 3

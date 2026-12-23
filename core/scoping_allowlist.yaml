@@ -1168,7 +1168,7 @@
   "_topic_follows": {uses: 2, reason: "accept; considering"}
   "_vote_rows": {uses: 3, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access); agenda: names of voters"}
   "accept_topic": {uses: 1, reason: "accept"}
-  "agree_reply": {uses: 2, reason: "lock; answer"}
+  "agree_reply": {uses: 1, reason: "The owner topic being answered, after the caller's decide permission and own-matter checks"}
   "awaiting_signature": {uses: 1, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access)"}
   "close_due": {uses: 1, reason: "lock"}
   "consent_signers": {uses: 1, reason: "names of the members asked to sign one consent, for the item page the viewer already passed agenda.view for"}

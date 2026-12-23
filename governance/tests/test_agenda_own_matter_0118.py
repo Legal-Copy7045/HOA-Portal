@@ -6,6 +6,8 @@ Fictional data."""
 
 from __future__ import annotations
 
+from unittest import mock
+
 import pytest
 from django.core.exceptions import PermissionDenied
 
@@ -264,3 +266,20 @@ def test_the_same_votes_sent_twice_make_one_decision(board):
     with pytest.raises(agenda.AgendaError, match="already been decided"):
         agenda.record_meeting_votes(second, votes=_votes(second), actor=board[1])
     assert item.decisions.count() == 1
+
+
+def test_an_item_is_not_withdrawn_while_its_live_vote_is_open(board):
+    """0.168.0 SIR-503: closing the vote then adopted the withdrawn item."""
+    from governance import live_meeting
+
+    item = _policy_item(board)
+    meeting = _started(_meeting(board[0]))
+    agenda.send(item, path="meeting", meeting=meeting, actor=board[0])
+    item.refresh_from_db()
+    open_vote = mock.Mock(item_id=item.pk)
+    with (
+        mock.patch.object(live_meeting, "open_decision", return_value=open_vote),
+        pytest.raises(agenda.AgendaError, match="open at the live meeting"),
+    ):
+        agenda.withdraw_item(item, actor=board[0])
+    assert agenda.withdraw_item(item, actor=board[0]).state == "withdrawn"

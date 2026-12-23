@@ -253,3 +253,26 @@ def test_the_sole_board_members_own_action_item_stays_listed_and_is_recorded():
     # Nor are the executive session notes kept from them (SIR-6102).
     _item(meeting, sole, title=TITLE, private=True, lot=lot)
     assert not agenda.private_notes_withheld(meeting, sole)
+
+
+def test_the_live_minutes_keep_the_shared_executive_notes_from_a_recused_member(w):
+    """0.168.0 EXP-001: with another private item after their own, a recused member read the
+    chair's executive session notes, which are about every private item."""
+    from governance.models_live import ActionItem, LiveMeeting
+
+    b = w["board"]
+    m, c = _running(w)
+    _item(m, b[0], title=TITLE, private=True, lot=w["lots"][1])  # b[1]'s own home
+    _item(m, b[0], title="Fictional contract talks", private=True)
+    LiveMeeting.objects.filter(meeting=m).update(private_notes=f"{NOTE}\n\nSecond part.")
+    ActionItem.objects.create(
+        meeting=m, text="Call the attorney", assignee=b[0], due_on=m.starts_at.date(),
+        private=True, created_by=b[0],
+    )  # fmt: skip
+    _post(c[0], m, "end_review")
+    text = LiveMinutes.objects.get(meeting=m).private
+    mine = live_minutes.text_for(m, b[1], text, private=True)
+    assert "Fictional contract talks" in mine and "General (executive session)" in mine
+    for secret in (NOTE, "Second part.", "Call the attorney"):
+        assert secret in text and secret not in mine
+    assert live_minutes.text_for(m, b[2], text, private=True) == text

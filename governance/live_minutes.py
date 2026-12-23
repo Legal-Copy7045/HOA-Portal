@@ -1172,6 +1172,12 @@ _SECTION_STARTS = (
 )
 
 
+# The chair's executive session notes and action items are about every private
+# item at once: withheld whole from a reader recused from any of them, as
+# ``agenda.private_notes_withheld`` has it (0.168.0 review EXP-001).
+_SHARED_EXECUTIVE = re.compile(r"^(General|Action items) \(executive session\):")
+
+
 def text_for(meeting, user, text: str, *, private: bool = False) -> str:
     """The minutes ``text`` as ``user`` may read it on the review page: an
     item that is their own matter (D65) keeps its heading, with
@@ -1209,6 +1215,10 @@ def text_for(meeting, user, text: str, *, private: bool = False) -> str:
                 found.add(hit)
                 out.append(head + "\n" + RECUSED_LINE)
                 continue
+        elif private and (shared := _SHARED_EXECUTIVE.match(head)):
+            hiding = True
+            out.append(shared[0] + "\n" + RECUSED_LINE)
+            continue
         elif hiding and any(rx.match(head) for rx in _SECTION_STARTS):
             hiding = False
         if not hiding:

@@ -1048,6 +1048,23 @@ def _record_view(r: dict) -> dict:
     return {k: r.get(k) for k in ("type", "name", "content", "proxied", "ttl") if k in r}
 
 
+def _put_back(cf, base: str, host: str, records: list[dict]) -> None:
+    """Never leave the name without a record. A lost answer to a DELETE says
+    nothing: every old record is asked for again, and one that is still there
+    conflicts."""
+    for r in records:
+        try:
+            cf.call("POST", base, _record_view(r))
+        except ApiError as exc:
+            if exc.record_conflict:
+                continue
+            print(
+                f"  {host}: the old {r['type']} record could NOT be put back ({exc}); run "
+                "--rollback with the rollback file",
+                file=sys.stderr,
+            )
+
+
 def _ingress_matches(rule: dict, host: str) -> bool:
     """Whether a tunnel ingress rule can take requests for ``host``."""
     name = rule.get("hostname") or "*"
@@ -1138,6 +1155,11 @@ def cutover_plan(cf, args, policy, fetch=default_fetch):
             ingress_item.status = "change"
             ingress_item.lines.append(f"add: {host} -> {service}")
     if ingress_item.status == "change":
+        kept = [id(r) for r in new_named]
+        for r in named:
+            if id(r) not in kept and (r.get("path") or r.get("service") != service):
+                where = r["hostname"] + (f" {r['path']}" if r.get("path") else "")
+                ingress_item.lines.append(f"remove: {where} -> {r.get('service')}")
         new_conf = {**conf, "ingress": new_named + catch_all[-1:]}
 
         def apply_ingress():
@@ -1210,20 +1232,7 @@ def cutover_plan(cf, args, policy, fetch=default_fetch):
                         cf.call("POST", base, cname)
                 except ApiError:
                     if not created:
-                        # Never leave the name without a record. A lost answer to
-                        # a DELETE says nothing: every old record is asked for
-                        # again, and one that is still there conflicts.
-                        for r in stale:
-                            try:
-                                cf.call("POST", base, _record_view(r))
-                            except ApiError as exc:
-                                if exc.record_conflict:
-                                    continue
-                                print(
-                                    f"  {host}: the old {r['type']} record could NOT be put "
-                                    f"back ({exc}); run --rollback with the file above",
-                                    file=sys.stderr,
-                                )
+                        _put_back(cf, base, host, stale)
                     raise
 
         dns_item_.apply = apply_dns
@@ -1260,7 +1269,7 @@ def rollback_plan(cf, args) -> list[Item]:
         ing.apply = apply_ingress
         items.append(ing)
     # DNS first: the tunnel keeps its portal hostnames until the names stop
-    # pointing at it, so a DNS write that fails takes nothing down.
+    # pointing at it. A name whose write fails gets its records back.
     dns = Item("DNS: put back the records from before the cutover", PERM_DNS_EDIT)
     try:
         records = cf.get(f"/zones/{zone_id}/dns_records?per_page=500") or []
@@ -1303,10 +1312,20 @@ def rollback_plan(cf, args) -> list[Item]:
 
     def apply_dns():
         base = f"/zones/{zone_id}/dns_records"
-        for r in now:
-            cf.call("DELETE", f"{base}/{r['id']}")
-        for r in data.get("records", []):
-            cf.call("POST", base, r)
+        saved = data.get("records", [])
+        for name in sorted({r["name"] for r in [*now, *saved]}):
+            stale = [r for r in now if r["name"] == name]
+            back = [r for r in saved if r["name"] == name]
+            try:
+                for r in stale:
+                    cf.call("DELETE", f"{base}/{r['id']}")
+                for r in back:
+                    cf.call("POST", base, r)
+            except ApiError:
+                # A saved record that did arrive conflicts with the CNAME put
+                # back: either way the name answers, and --rollback can run again.
+                _put_back(cf, base, name, stale)
+                raise
 
     dns.apply = apply_dns
     return [dns, *items]

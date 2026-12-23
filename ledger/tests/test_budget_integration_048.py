@@ -193,6 +193,13 @@ def test_a_motion_never_goes_out_with_figures_the_budget_no_longer_has(w):
         agenda.send(item, path="consent", motion_text=old, actor=chair)
     item.refresh_from_db()
     assert item.motion_text == new and item.state == "proposed"
+    # A page opened before still posts the old words: no rewording (0.168.0 SIR-501).
+    with pytest.raises(agenda.AgendaError, match="after this page was opened"):
+        agenda.send(item, path="consent", motion_text=old, actor=w["board"][1])
+    with pytest.raises(agenda.AgendaError, match="after this page was opened"):
+        _reword(item, old, chair)
+    item.refresh_from_db()
+    assert item.motion_text == new and not item.motion_reworded
     decision = agenda.send(item, path="consent", motion_text=new, actor=chair)
     assert decision.text == new
 
@@ -326,7 +333,11 @@ def test_the_question_about_reworded_words_outlives_the_step_it_stops(w, monkeyp
     figures = item.source_fingerprint
     assert item.meeting_id == meeting.pk and item.motion_text.endswith("with thanks.")
 
-    _new_figures(w, 1_100)
+    # The draft is frozen while it is on a meeting (0.48.0): figures that moved all the
+    # same are what this step must still catch.
+    with monkeypatch.context() as unfrozen:
+        unfrozen.setattr(bv, "refuse_while_with_the_board", lambda budget: None)
+        _new_figures(w, 1_100)
     item.refresh_from_db()
     monkeypatch.setattr(agenda, "_check_forward_meeting", lambda meeting: None)
     monkeypatch.setattr(agenda, "_forward_refusal", lambda item, meeting: "")

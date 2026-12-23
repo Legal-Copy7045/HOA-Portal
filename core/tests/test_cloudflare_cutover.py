@@ -411,3 +411,32 @@ def test_another_managed_ruleset_in_the_phase_is_kept():
     assert item.status == "change"
     item.apply()
     assert sent == [[theirs, ours]]
+
+
+def test_a_rollback_whose_record_write_fails_keeps_the_name_answering(tmp_path):
+    """0.168.0 BUG-001: the names were emptied first, and nothing came back."""
+    fake = FakeZone()
+    rb = tmp_path / "rb.json"
+    assert cutover(fake, "--apply", rollback=rb) == 0
+    now, posts = portal_records(fake), []
+
+    def transport(method, url, headers, body):
+        if method == "POST" and "/dns_records" in url:
+            posts.append(json.loads(body)["type"])
+            if len(posts) == 1:
+                return 599, {"success": False, "errors": []}
+        return fake(method, url, headers, body)
+
+    assert _rollback(transport, rb) == 1
+    assert posts == ["A", "CNAME"] and portal_records(fake) == now
+    assert _rollback(fake, rb) == 0
+
+
+def test_the_plan_lists_the_portal_hosts_rules_it_removes(tmp_path, capsys):
+    """0.168.0 SIR-505: a path rule went without a word in the plan."""
+    fake = FakeZone()
+    files = {"hostname": "example.org", "path": "^/files", "service": "http://files:9000"}
+    fake.config["ingress"].insert(0, files)
+    assert cutover(fake, rollback=tmp_path / "rb.json") in (0, 1, 2)
+    assert "remove: example.org ^/files -> http://files:9000" in capsys.readouterr().out
+    assert fake.writes() == []

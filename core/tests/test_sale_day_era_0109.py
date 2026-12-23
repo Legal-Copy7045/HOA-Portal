@@ -159,3 +159,12 @@ def test_the_morning_is_the_sellers_also_before_the_buyer_is_recorded(home):
     with time_machine.travel(_at(DAY + datetime.timedelta(days=1), 12), tick=False):
         assert community.letter_owner_ids(lot, _at(DAY, 9)) == [seller.person.pk]
         assert community.letter_owner_ids(lot, _at(DAY, 16)) == []
+
+
+def test_a_home_resold_the_same_day_never_shows_the_first_sellers_morning(home):
+    """0.168.0 EXP-003: the middle owner of one day read the first seller's records."""
+    lot, board, _seller = home
+    _added(lot, board, "First seller's morning letter (test)", _at(DAY, 9))
+    middle = _sale(lot, transfer_date=DAY, recorded_at=_at(DAY, 10))
+    _sale(lot, transfer_date=DAY, recorded_at=_at(DAY, 15))
+    assert "First seller's morning letter (test)" not in _seen(middle, lot)

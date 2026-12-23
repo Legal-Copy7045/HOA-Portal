@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import contextlib
 import datetime
+import functools
 import hashlib
 import re
 from collections.abc import Callable
@@ -587,6 +588,8 @@ def update_item(
         if locked.meeting_id:  # put on a meeting since the page was opened
             refuse_public_on_executive(private, locked.meeting)
             refuse_blanks(motion_text)
+        if _from_an_old_page(item, motion_text or "", locked.motion_text):
+            raise AgendaError(OLD_PAGE)
         from governance.motion_draft import default_text
 
         if (motion_text or "").strip() == default_text(locked.title):
@@ -854,7 +857,6 @@ def agree_reply(reply, *, actor, request=None):
     _refuse_own(actor, item, "reply", request)
     req = topic_request_for_item(item)
     with transaction.atomic():
-        AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
         if req is None:
             raise AgendaError("This topic has already been answered.")
         _lock_topic(req)
@@ -942,6 +944,8 @@ def _locked(item) -> AgendaItem:
 
 
 def withdraw_item(item, *, actor, request=None) -> AgendaItem:
+    from governance import live_meeting
+
     require(actor, "agenda.send")
     _refuse_own(actor, item, "withdraw", request)  # D65, Aikido #7
     if item.state not in OPEN_STATES or item.state == AgendaState.ADOPTED:
@@ -951,6 +955,12 @@ def withdraw_item(item, *, actor, request=None) -> AgendaItem:
         if now.state not in OPEN_STATES or now.state == AgendaState.ADOPTED:
             # The last signature adopted it while this waited for the lock.
             raise AgendaError("This item is already closed.")
+        live_open = live_meeting.open_decision(now.meeting) if now.meeting_id else None
+        if live_open is not None and live_open.item_id == item.pk:
+            # Closing the vote would adopt the withdrawn item (0.168.0 review SIR-503).
+            raise AgendaError(
+                "A vote on this item is open at the live meeting: the chair closes it first."
+            )
         _end_consent(item, actor)
         _set_state(item, AgendaState.WITHDRAWN, "Withdrawn by the board")
         req = TopicRequest.objects.unscoped("topic of item").filter(agenda_item=item).first()
@@ -1142,6 +1152,41 @@ def _ask_about_own_words(item, mark: str, current: str) -> None:
     )
 
 
+REPLACED_SECONDS = 30 * 24 * 60 * 60  # longer than any page stays open
+OLD_PAGE = (
+    "The figures behind this item changed after this page was opened, and the motion now has the "
+    "new ones. Open the item again, check its motion and send that."
+)
+
+
+def _replaced_key(item, text: str) -> str:
+    words = hashlib.sha256(text.strip()[:5000].encode()).hexdigest()[:32]
+    return f"agenda-motion-replaced:{item.pk}:{words}"
+
+
+def _note_replaced(item, old: str) -> None:
+    """The portal put a motion with new figures in place of ``old``: a page
+    opened before still has the old words, and posting them is no rewording
+    (0.168.0 review SIR-501)."""
+    from django.core.cache import cache
+
+    cache.set(_replaced_key(item, old), True, REPLACED_SECONDS)
+
+
+def _from_an_old_page(item, text: str, stored: str) -> bool:
+    from django.core.cache import cache
+
+    text = text.strip()[:5000]
+    return text != stored.strip()[:5000] and bool(cache.get(_replaced_key(item, text)))
+
+
+def _take_new_figures(item, old: str, current: str, mark: str) -> None:
+    _items().filter(pk=item.pk, state=AgendaState.PROPOSED).update(
+        motion_text=current, source_fingerprint=mark
+    )
+    _note_replaced(item, old)
+
+
 def _motion_for(item, posted: str, mark: str, current: str) -> str:
     """The motion to send, never one written for figures its record no longer
     has (a budget changed after its item was added): the board would approve
@@ -1150,6 +1195,8 @@ def _motion_for(item, posted: str, mark: str, current: str) -> str:
     they are asked to check it first (``_ask_about_own_words``)."""
     text = (posted or draft_motion(item)).strip()[:5000]
     current = (current or "").strip()[:5000]
+    if text != current and _from_an_old_page(item, text, item.motion_text):
+        raise AgendaError(OLD_PAGE)
     if text != item.motion_text.strip()[:5000] or text == current:
         return text
     if _own_words(item, mark, current):
@@ -1167,11 +1214,7 @@ def _motion_for(item, posted: str, mark: str, current: str) -> str:
     raise CheckMotion(
         "The figures behind this item changed after its motion was written. The motion now has "
         "the new ones: check it and send it again.",
-        lambda: (
-            _items()
-            .filter(pk=item.pk, state=AgendaState.PROPOSED)
-            .update(motion_text=current, source_fingerprint=mark)
-        ),
+        functools.partial(_take_new_figures, item, item.motion_text, current, mark),
     )
 
 
@@ -1697,6 +1740,7 @@ def bring_forward(item, meeting, *, actor, request=None) -> AgendaItem:
         motion = now.motion_text
         if current and not now.motion_reworded and _figures_moved(now, mark):
             motion = current  # written for figures the record no longer has
+            _note_replaced(item, now.motion_text)
         earlier = now.meeting
         when = _day(timezone.localdate(meeting.starts_at))
         note = f"Brought forward from the floor at the meeting of {when}"

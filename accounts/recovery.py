@@ -474,6 +474,26 @@ NOT_ALERTED = (
     "The portal couldn't email the notice of this recovery to you and the board, so it can't "
     "be finished this way. Please ask two board members for an assisted reset."
 )
+ALERT_WAITS = (
+    "The portal is still trying to email the notice of this recovery to you and the board. "
+    "Please ask for a new link in an hour. If you are in a hurry, ask two board members for an "
+    "assisted reset."
+)
+
+
+def _alert_still_tried(recovery: AccountRecovery) -> bool:
+    from comms import after_commit
+    from comms.models import AfterCommitSend
+
+    return (
+        after_commit.still_trying()
+        .filter(
+            kind=AfterCommitSend.RECOVERY_STARTED,
+            target_type=recovery._meta.label_lower,
+            target_id=recovery.pk,
+        )
+        .exists()
+    )
 
 
 def alerted(recovery: AccountRecovery) -> bool:
@@ -659,7 +679,7 @@ def complete(link: RecoveryLink, *, request) -> User:
         if recovery.status != "ready":
             raise RecoveryError("This recovery is not open any more.")
         if not alerted(recovery):
-            raise RecoveryError(NOT_ALERTED)
+            raise RecoveryError(ALERT_WAITS if _alert_still_tried(recovery) else NOT_ALERTED)
         if not eligible(user):
             _refuse(user, "ineligible")
             raise RecoveryError(INELIGIBLE)
