@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-dp3lcn",
- "reviewed_commit": "a93da5d208f38f8e7ee2d71816a831275416a2f6",
- "reviewed_at": "2026-12-23 02:07 UTC",
+ "reviewed_commit": "da43c32dc9bceef41d864ad1a71d7042ad18ab4d",
+ "reviewed_at": "2026-12-23 04:01 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -282,6 +282,26 @@
    "line": 29,
    "outcome": "catch-up",
    "note": "Queued for catch-up, low, mostly older than this release",
+   "issue": "#520"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "The account number check now misses a grouped number on the next line when more than 30 characters lie between it and the word",
+   "file": "governance/letter_facts.py",
+   "line": 1254,
+   "outcome": "catch-up",
+   "note": "Queued: the shared reader of a later release covers it",
+   "issue": "#520"
+  },
+  {
+   "id": "SIR-851",
+   "severity": "low",
+   "title": "The account number check now misses a number on the next line when more than 30 characters stand between \"account\" and the number",
+   "file": "governance/letter_facts.py",
+   "line": 1254,
+   "outcome": "catch-up",
+   "note": "Queued: the shared reader of a later release covers it",
    "issue": "#520"
   }
  ]

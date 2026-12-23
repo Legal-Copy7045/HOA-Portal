@@ -34,3 +34,7 @@ Critical 0, high 0, medium 1 (found by both reviewers), low 3, info 1, all fixed
 ## Third round
 
 Critical 0, high 0, medium 0, low 7, info 1. Fixed: **SIR-753** (the refusal on the Accounting setup page now points to Setup) and the blank line of **SIR-701, SIR-752**. The rest is in #520: a number broken over two lines, two rarer forms of quoted values in the update log (**SIR-702, SIR-754, SIR-755**), and the reserve of a year before the books started (**SIR-703, SIR-751**).
+
+## Fourth round
+
+On the fixes of the third round and the merge of 0.169.0. Critical 0, high 0, medium 0, low 1 (found by both reviewers): **SIR-801, SIR-851**, an account number on the line below a long label passes the number guard; in #520.
