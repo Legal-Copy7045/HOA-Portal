@@ -576,12 +576,15 @@ def case_account_closed(case) -> bool:
     """The case is about an account that is not the home's open one. A sale recorded
     after the case was opened counts whatever date it carries: until it was recorded,
     the case could only be about the sellers. A sale still ahead, or one that fell
-    through, leaves the case with today's owners."""
+    through, leaves the case with today's owners. A case that kept its account
+    (0.169) says it itself; the dates are for those from before."""
     from community.models import Account
     from ledger.accounts import case_account_id, current_account_id
 
     if case_account_id(case) != current_account_id(case.lot_id):
         return True
+    if case.account_id is not None:
+        return False
     with system_access("collection case: sold since"):
         return (
             Account.objects.filter(
@@ -595,10 +598,13 @@ def case_account_closed(case) -> bool:
 
 def case_costs_misplaced(case) -> bool:
     """A cost of the case would go to later owners although it is about the
-    sellers: their sale was recorded after the case, with a date before it."""
+    sellers: their sale was recorded after the case, with a date before it. Never
+    for a case that kept its account: the cost goes there."""
     from community.models import Account
     from ledger.accounts import case_account_id, current_account_id
 
+    if case.account_id is not None:
+        return False
     if case_account_id(case) is None and current_account_id(case.lot_id) is not None:
         return True  # nobody's day: the entry would go to today's account
     with system_access("collection case: sold since"):

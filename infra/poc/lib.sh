@@ -70,9 +70,18 @@ env_key_ok() {
   [[ "$1" =~ ^[A-Z][A-Z0-9_]{0,63}$ ]]
 }
 
+# env_write_ok <file> <new copy> <1 when a write failed>: a copy that could not
+# be written whole (a full disk) is removed and never replaces the file.
+env_write_ok() {
+  [ "$3" -eq 0 ] && return 0
+  rm -f "$2"
+  echo "The settings could not be written (is the disk full?); $(basename "$1") is unchanged." >&2
+  return 1
+}
+
 # env_update <file> <key> <value> [<key> <value> ...]
 env_update() {
-  local file="$1" line key i n found tmp
+  local file="$1" line key i n found tmp bad=0
   shift
   if [ $(( $# % 2 )) -ne 0 ] || [ $# -eq 0 ]; then
     echo "env_update: give key value pairs." >&2
@@ -89,7 +98,7 @@ env_update() {
   done
   n=${#keys[@]}
   [ -f "$file" ] || { echo "env_update: $file does not exist." >&2; return 1; }
-  tmp="$(mktemp "${file}.new.XXXXXX")"
+  tmp="$(mktemp "${file}.new.XXXXXX")" || return 1
   chmod 600 "$tmp"
   while IFS= read -r line || [ -n "$line" ]; do
     found=-1
@@ -97,15 +106,16 @@ env_update() {
       if [[ "$line" == "${keys[i]}="* ]]; then found=$i; break; fi
     done
     if [ "$found" -lt 0 ]; then
-      printf '%s\n' "$line"
+      printf '%s\n' "$line" || bad=1
     elif [ "${seen[found]}" -eq 0 ]; then
-      printf '%s=%s\n' "${keys[found]}" "${values[found]}"
+      printf '%s=%s\n' "${keys[found]}" "${values[found]}" || bad=1
       seen[found]=1
     fi
-  done <"$file" >"$tmp"
+  done <"$file" >"$tmp" || bad=1
   for ((i = 0; i < n; i++)); do
-    [ "${seen[i]}" -eq 1 ] || printf '%s=%s\n' "${keys[i]}" "${values[i]}" >>"$tmp"
+    [ "${seen[i]}" -eq 1 ] || printf '%s=%s\n' "${keys[i]}" "${values[i]}" >>"$tmp" || bad=1
   done
+  env_write_ok "$file" "$tmp" "$bad" || return 1
   chown --reference="$file" "$tmp" 2>/dev/null || true
   chmod 600 "$tmp"
   mv -f "$tmp" "$file"
@@ -116,6 +126,18 @@ set_env() {
   env_update "$1" "$2" "$3"
 }
 
+# env_loose_line <file> <key>: succeeds when the file sets the key in a form
+# docker compose reads but env_get does not ("KEY = value", "export KEY=value",
+# a leading space).
+env_loose_line() {
+  local file="$1" key="$2" line
+  while IFS= read -r line || [ -n "$line" ]; do
+    [[ "$line" == "${key}="* ]] && continue
+    [[ "$line" =~ ^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*= ]] && return 0
+  done <"$file"
+  return 1
+}
+
 # env_add_missing <file> <key> <value>: add the key only when .env has no
 # line for it (start-portal.sh's new settings); never changes a set value.
 env_add_missing() {
@@ -124,13 +146,16 @@ env_add_missing() {
   while IFS= read -r line || [ -n "$line" ]; do
     [[ "$line" == "${key}="* ]] && return 0
   done <"$file"
+  env_loose_line "$file" "$key" && return 0
   env_update "$file" "$key" "$value"
 }
 
 # env_ensure_secret <file> <key> [bytes]: give the key a fresh random hex
 # value (openssl rand, default 32 bytes) when .env has no line for it or an
 # empty one; never changes a value that is set (D93: CREDENTIALS_KEK appears
-# on its own at install, no manual step). Prints
+# on its own at install, no manual step). A key written as "KEY = value" or
+# "export KEY=value" is refused, never replaced: docker compose uses it, and a
+# new line under it would win and lock away everything sealed with it. Prints
 # the key's name only, never the value.
 env_ensure_secret() {
   local file="$1" key="$2" bytes="${3:-32}" current value
@@ -139,6 +164,10 @@ env_ensure_secret() {
   current="$(env_get "$file" "$key" || true)"
   current="${current//[\"\']/}"
   [ -z "$current" ] || return 0
+  if env_loose_line "$file" "$key"; then
+    echo "${key} is set in .env with spaces or \"export\" in front of its value. Write that line as ${key}=<the same value>, with no spaces, then run this again. Nothing was changed." >&2
+    return 1
+  fi
   value="$(openssl rand -hex "$bytes")"
   [ "${#value}" -ge 32 ] || { echo "env_ensure_secret: could not make a value." >&2; return 1; }
   echo "Adding a new random ${key} to .env"
@@ -189,7 +218,7 @@ env_backup() {
 # backup had them (a key the backup did not have is removed). Everything else
 # in the file stays as it is now.
 env_restore_keys() {
-  local file="$1" backup="$2" line key i n found tmp
+  local file="$1" backup="$2" line key i n found tmp bad=0
   shift 2
   local -a keys=("$@") old=() had=() written=()
   n=${#keys[@]}
@@ -204,7 +233,7 @@ env_restore_keys() {
       fi
     done
   done <"$backup"
-  tmp="$(mktemp "${file}.new.XXXXXX")"
+  tmp="$(mktemp "${file}.new.XXXXXX")" || return 1
   chmod 600 "$tmp"
   while IFS= read -r line || [ -n "$line" ]; do
     found=-1
@@ -212,17 +241,18 @@ env_restore_keys() {
       if [[ "$line" == "${keys[i]}="* ]]; then found=$i; break; fi
     done
     if [ "$found" -lt 0 ]; then
-      printf '%s\n' "$line"
+      printf '%s\n' "$line" || bad=1
     elif [ "${had[found]}" -eq 1 ] && [ "${written[found]}" -eq 0 ]; then
-      printf '%s\n' "${old[found]}"
+      printf '%s\n' "${old[found]}" || bad=1
       written[found]=1
     fi
-  done <"$file" >"$tmp"
+  done <"$file" >"$tmp" || bad=1
   for ((i = 0; i < n; i++)); do
     if [ "${had[i]}" -eq 1 ] && [ "${written[i]}" -eq 0 ]; then
-      printf '%s\n' "${old[i]}" >>"$tmp"
+      printf '%s\n' "${old[i]}" >>"$tmp" || bad=1
     fi
   done
+  env_write_ok "$file" "$tmp" "$bad" || return 1
   chown --reference="$file" "$tmp" 2>/dev/null || true
   chmod 600 "$tmp"
   mv -f "$tmp" "$file"
@@ -232,6 +262,15 @@ env_restore_keys() {
 env_discard_backup() {
   [ -n "$1" ] || return 0
   shred -u "$1" 2>/dev/null || rm -f "$1"
+}
+
+# env_keep_backup <backup>: the copy holds the only values that work, so it gets a
+# name no later run of the same script reuses (SIR-651). Prints that name.
+env_keep_backup() {
+  local kept
+  kept="${1/.env.before-/.env.kept-}-$(date -u +%Y%m%d-%H%M%S)-$$"
+  mv -n -- "$1" "$kept" || kept="$1"
+  printf '%s\n' "$kept"
 }
 
 # branch_allowed <branch> <ALLOW_BRANCH from .env>: installs come from main,
@@ -614,6 +653,10 @@ update_reason_message() {
       echo "Not installed: that preview is not on an integration branch on GitHub, so it is not installed." ;;
     13:tag-moved)
       echo "Not installed: the release's tag on GitHub now points at different code than when this server first saw it, so it is not installed. Whoever manages the repository should check who moved it. $see" ;;
+    14:service-down)
+      echo "Not finished: the portal is now running $running, but one of its required services (the web site, the background worker or the database) did not start, so email and scheduled work may be stopped. Use Restart the portal on Server tasks; if this repeats, whoever manages the server should look at the update log. $see" ;;
+    15:release-gone)
+      echo "Not installed: the release that was checked is no longer on GitHub. Check again for the newest release." ;;
     9:checkout-broken)
       echo "Not installed: the portal's code on the server is not on a branch, so the update cannot tell what to install. Whoever manages the server should look at it. $see" ;;
     *)
@@ -675,6 +718,61 @@ pending_services_words() {
     words="${words:+$words, }$w"
   done <<<"$out"
   printf '%s' "$words"
+}
+
+# services_not_ready <service>...: the named services that are not running (or
+# not healthy, where they have a health check), space separated (needs
+# COMPOSE). Every one of them when docker compose cannot say.
+services_not_ready() {
+  local out want svc state health found missing=""
+  out="$("${COMPOSE[@]}" ps -a --format '{{.Service}}|{{.State}}|{{.Health}}' </dev/null 2>/dev/null)" || out=""
+  for want in "$@"; do
+    found=0
+    while IFS='|' read -r svc state health _; do
+      [ "$svc" = "$want" ] && [ "$state" = "running" ] || continue
+      { [ -z "$health" ] || [ "$health" = "healthy" ]; } && found=1
+    done <<<"$out"
+    [ "$found" -eq 1 ] || missing="${missing:+$missing }$want"
+  done
+  printf '%s' "$missing"
+}
+
+# wait_services_ready <seconds> <service>...: poll until services_not_ready
+# names none of them, for at most <seconds>.
+wait_services_ready() {
+  local deadline=$((SECONDS + $1))
+  shift
+  while [ -n "$(services_not_ready "$@")" ]; do
+    [ "$SECONDS" -lt "$deadline" ] || return 1
+    sleep "${SERVICE_POLL_SECONDS:-5}"
+  done
+}
+
+# worker_restarts: how often Docker restarted the worker's container.
+worker_restarts() {
+  local id
+  id="$("${COMPOSE[@]}" ps -q worker </dev/null 2>/dev/null | head -1 | tr -cd '0-9a-f')" || id=""
+  [ -z "$id" ] || docker inspect -f '{{.RestartCount}}' "$id" 2>/dev/null | tr -cd '0-9' || true
+}
+
+# worker_stays_up: the worker has no health check and restarts by itself, so
+# one that crashes at once looks "running" now and then: it has to be running
+# WORKER_SETTLE_SECONDS (default 15) later too, without a restart in between.
+worker_stays_up() {
+  local before
+  before="$(worker_restarts)"
+  sleep "${WORKER_SETTLE_SECONDS:-15}"
+  [ -z "$(services_not_ready worker)" ] && [ "$(worker_restarts)" = "$before" ]
+}
+
+# portal_services_down: what keeps the portal from being "running", in words;
+# empty when the web site, the database and the worker all stay up. The one
+# check wherever an update is called installed or a failure cleared.
+portal_services_down() {
+  local down
+  down="$(services_not_ready postgres web worker)"
+  if [ -z "$down" ] && ! worker_stays_up; then down="worker (it keeps restarting)"; fi
+  printf '%s' "$down"
 }
 
 # heartbeat_line <short name> <seconds so far> [detail function]
@@ -991,7 +1089,7 @@ Requires=docker.service
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/bash $APP_DIR/infra/poc/portal-agent.sh
-TimeoutStartSec=30min
+TimeoutStartSec=60min
 UNIT
 cat > /etc/systemd/system/hoa-portal-agent.timer <<'UNIT'
 [Unit]

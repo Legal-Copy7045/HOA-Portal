@@ -334,7 +334,7 @@ def test_backup_release_ok(label, installed, ok, says):
 
 def test_restore_case_entry_is_a_fixed_command():
     assert (
-        "    restore_backup)\n      TASK_MINUTES=28; TASK_NEEDS_BACKUP=1; "
+        "    restore_backup)\n      TASK_MINUTES=30; TASK_GRACE_MINUTES=25; TASK_NEEDS_BACKUP=1; "
         'TASK_CMD=(bash "$APP_DIR/infra/poc/restore-portal.sh") ;;'
     ) in TASKS
     process = TASKS.split("process_host_task() {", 1)[1]
@@ -356,7 +356,8 @@ def test_restore_script_steps_in_order():
         'bash "$APP_DIR/infra/poc/backup.sh" --keep',
         'STOPPED=1\n"${COMPOSE[@]}" stop web worker',
         'load_backup "$SRC"',
-        "STOPPED=0\nstart_portal",
+        "start_portal || { echo",
+        '\nSTOPPED=0\n"${COMPOSE[@]}" exec',
     ]
     positions = [RESTORE.index(step) for step in order]
     assert positions == sorted(positions), order

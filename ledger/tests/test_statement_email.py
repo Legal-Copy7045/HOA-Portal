@@ -193,6 +193,22 @@ def test_former_owners_never_get_it(w, mailoutbox, django_capture_on_commit_call
     assert _to(mailoutbox, buyer)
 
 
+def test_an_account_sold_since_the_run_began_gets_nothing(w, mailoutbox):
+    account = w["account"]  # read before the sale
+    community.transfer_lot(
+        account.lot,
+        new_owners=[_person(make_member())],
+        transfer_date=timezone.localdate(),
+        actor=SYSTEM,
+    )
+    mailoutbox.clear()
+    assert statement_email.send_for_account(account, year=YEAR, month=MONTH) == 0
+    assert not mailoutbox
+    from ledger.models import StatementEmail
+
+    assert not StatementEmail.objects.unscoped("t").filter(account=account).exists()
+
+
 def test_unticking_stops_it(w, mailoutbox, django_capture_on_commit_callbacks):
     _set_pref(w["owner"], False)
     _post(django_capture_on_commit_callbacks)

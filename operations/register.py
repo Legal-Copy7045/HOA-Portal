@@ -178,7 +178,9 @@ def waited(month: str, today=None) -> bool:
     return today > since + datetime.timedelta(days=_fallback_days())
 
 
-def sign(month: str, *, actor, note: str = "", request=None):
+def sign(month: str, *, actor, note: str = "", shown: str | None = None, request=None):
+    """``shown``: the digest of the payments the page listed; the signature covers
+    exactly those, so a payment recorded or reversed since refuses it."""
     require(actor, SIGN)
     from operations.models import DisbursementRegisterSignature
 
@@ -187,6 +189,11 @@ def sign(month: str, *, actor, note: str = "", request=None):
         raise RegisterError("No payments were recorded this month: there is nothing to sign.")
     if reg["start"] > timezone.localdate():
         raise RegisterError("The month has not started yet.")
+    if shown is not None and shown != reg["digest"]:
+        raise RegisterError(
+            "The month's payments changed while this page was open. Check the list below, "
+            "then sign it."
+        )
     if reg["signed"] is not None:
         raise RegisterError("This register is already signed as it stands.")
     capacity = capacity_of(

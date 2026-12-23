@@ -66,7 +66,10 @@ else
 fi
 unset NEW_KEY current
 echo "==> Restarting the portal"
-bash "$APP_DIR/infra/poc/start-portal.sh" >/dev/null
+bash "$APP_DIR/infra/poc/start-portal.sh" >/dev/null || {
+  echo "The portal did not start (above). The new key is kept in .env (the old one, if any, is in VENDOR_DOCUMENT_KEY_FALLBACKS); once the cause is fixed, run this script with --rotate." >&2
+  exit 1
+}
 echo "==> Checking the key (a test value is encrypted and opened; nothing is shown)"
 CHECK=(python manage.py check_vendor_key)
 [ "$ROTATE" -eq 1 ] && CHECK+=(--reencrypt)

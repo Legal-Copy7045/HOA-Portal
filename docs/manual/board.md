@@ -385,7 +385,7 @@ New vote > **Type of vote**: a general vote, or amending the Declaration or Byla
 
 Financial statements > **Itemized accounting (9 + 3)**: before the year ends, nine months of actual figures and the last three from the budget, line by line; **Publish to every owner** files the PDF in Documents > Annual accounting. The base calendar reminds you 55 days before the fiscal year (D-ACCT93).
 
-Invoices > **Disbursement register**: every payment out in a month. The Treasurer signs it each month; while nobody holds that office, or when the register pays the Treasurer, another officer signs as acting Treasurer. A payment recorded after signing shows the register as changed, and it is signed again (D-REGISTER).
+Invoices > **Disbursement register**: every payment out in a month. The Treasurer signs it each month; while nobody holds that office, or when the register pays the Treasurer, another officer signs as acting Treasurer. A payment recorded after signing shows the register as changed, and it is signed again (D-REGISTER). A payment recorded while the page is open is shown first: the signature covers only the list on the page.
 
 ## Help assistant (D-ASSISTANT)
 

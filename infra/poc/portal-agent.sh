@@ -346,7 +346,7 @@ check() {
      && [ "$(g rev-parse "$RUN_BASE^{commit}")" != "$(g rev-parse "$TARGET^{commit}")" ]; then
     behind=1
   fi
-  changes="$(g log --format='%s' "$RUN_BASE..$TARGET" | head -20 | cut -c1-150)"
+  changes="$(g log -n 20 --format='%s' "$RUN_BASE..$TARGET" | cut -c1-150)"
   psql_run -v branch="$TRACK" -v running="$running" -v latest="$latest" \
     -v behind="$behind" -v changes="$changes" -v version="$version" >/dev/null <<'SQL'
 UPDATE core_updatestatus
@@ -374,6 +374,9 @@ clear_failed_when_current() {
   [ "$RUN_BASE" = HEAD ] && [ "$TARGET" != HEAD ] || return 0
   [ "$(g rev-parse HEAD^{commit})" = "$(g rev-parse "$TARGET^{commit}")" ] || return 0
   running_is_current HEAD || return 0
+  # Asked first: the look at the services below takes some seconds.
+  [ "$(psql_run -c "SELECT state FROM core_updatestatus WHERE id = 1" 2>/dev/null | tr -cd 'a-z')" = failed ] || return 0
+  [ -z "$(portal_services_down)" ] || return 0
   psql_run -v message="Running $(running_label), the newest release." >/dev/null 2>&1 <<'SQL' || true
 UPDATE core_updatestatus
    SET state = 'succeeded', state_changed_at = now(), message = :'message',
@@ -604,7 +607,15 @@ SQL
   } >>"$LOG"
   # main installs the newest release tag; the ALLOW_BRANCH branch its tip (D90).
   UPDATE_ARGS=()
-  [ "${TRACK:-$BRANCH}" = "main" ] || UPDATE_ARGS=(--ref "${TRACK:-$BRANCH}")
+  INSTALL_COMMIT=""
+  if [ "${TRACK:-$BRANCH}" = "main" ]; then
+    # The release soak_refusal and the quiet time were checked for, and no
+    # newer one the update's own fetch may bring.
+    INSTALL_COMMIT="$(g rev-parse "$(update_target)^{commit}" 2>/dev/null | head -1)" || INSTALL_COMMIT=""
+    if [[ "$INSTALL_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then UPDATE_ARGS=(--release-commit "$INSTALL_COMMIT"); else INSTALL_COMMIT=""; fi
+  else
+    UPDATE_ARGS=(--ref "${TRACK:-$BRANCH}")
+  fi
   # Every path below sets RESULT; failed until the update says otherwise
   # (0.60.1: the 0.60.0 success branch lost its RESULT line, and set -u
   # stopped the agent before it recorded the result).
@@ -613,10 +624,11 @@ SQL
   # Where this run's lines start in the log: its "REASON: <word>" line (0.80.0).
   LOG_START="$(stat -c %s "$LOG" 2>/dev/null || echo 0)"
   bash "$APP_DIR/infra/poc/update-portal.sh" "${UPDATE_ARGS[@]}" >>"$LOG" 2>&1 || UPDATE_RC=$?
-  # The release this install went for: the newest tag as update-portal.sh's own
-  # fetch left it, read before the check below fetches again (0.98.0 review
-  # BUG-006 / SEC-002: a tag made meanwhile is not marked tried unseen).
-  TRIED="$(g rev-parse --short "$(update_target)^{commit}" 2>/dev/null | head -1 | tr -cd '0-9a-f' | cut -c1-40)" || TRIED=""
+  # The release this install went for: the one passed on, or the newest tag as
+  # update-portal.sh's own fetch left it, read before the check below fetches
+  # again (0.98.0 review BUG-006 / SEC-002: a tag made meanwhile is not marked
+  # tried unseen).
+  TRIED="$(g rev-parse --short "${INSTALL_COMMIT:-$(update_target)}^{commit}" 2>/dev/null | head -1 | tr -cd '0-9a-f' | cut -c1-40)" || TRIED=""
   UPDATE_REASON="$(tail -c +$(( ${LOG_START//[^0-9]/} + 1 )) "$LOG" 2>/dev/null \
     | grep -aoE '^REASON: [a-z-]{1,40}$' | tail -1 | cut -d' ' -f2 || true)"
   # Owner 2026-12-02: the version people know, with the commit beside it.
@@ -641,10 +653,8 @@ SQL
   # The database may still be starting after the update.
   for _ in 1 2 3 4 5 6; do "${COMPOSE[@]}" exec -T postgres pg_isready -q 2>/dev/null && break; sleep 5; done
   check
-  # D-AUTOINSTALL (0.97.0 review BUG-001): update-portal.sh fetched again and
-  # went for the newest release tag at that moment, which may be newer than
-  # the one recorded when the run began: record that one (TRIED) as tried too,
-  # so a newer release that failed is not asked for again by itself.
+  # D-AUTOINSTALL (0.97.0 review BUG-001): the release this run really went for
+  # is recorded as tried, so one that failed is not asked for again by itself.
   if [ -n "$TRIED" ]; then
     psql_run -v tried="$TRIED" >/dev/null 2>&1 <<'SQL' || true
 UPDATE core_updatestatus SET auto_install_commit = :'tried' WHERE id = 1;

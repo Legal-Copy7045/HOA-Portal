@@ -609,7 +609,9 @@ def _record(req, payment, refund_id: str, amount: int):
             raise RefundRequestError("The request is no longer approved.")
         with system_access("refund request: record"):
             event = StripeEvent.objects.get(kind=EventKind.REFUND_SEEN, stripe_id=refund_id)
-            base = next(b for ev, _s, b in refund_portions(payment) if ev.pk == event.pk)
+            base = next((b for ev, _s, b in refund_portions(payment) if ev.pk == event.pk), None)
+        if base is None:
+            raise RefundRequestError("Stripe reports this refund did not go through")
         if base != req.account_cents:
             # The approved account amount, never a recomputed one (Aikido 0.137).
             raise RefundRequestError(

@@ -28,9 +28,10 @@ pair out (``MOVED_AWAY``), the board sees both.
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
 from core.scoping import internal
@@ -88,11 +89,50 @@ def pick(accounts: list[tuple[int, datetime.date, datetime.date | None]], on) ->
     return None
 
 
+@contextlib.contextmanager
+def no_sale_meanwhile(lot_id: int):
+    """Until the block ends no sale of the home is recorded (``transfer_lot``
+    takes the same row): who is written to and what they are sent are read
+    for one account. Entries may still post."""
+    from django.db import transaction
+
+    from community.models import Lot
+    from core.scoping import system_access
+
+    with transaction.atomic():
+        with system_access("no sale meanwhile"):
+            Lot.objects.select_for_update(no_key=True).filter(pk=lot_id).first()
+        yield
+
+
 def case_account_id(case) -> int | None:
     """The ownership account a collection case concerns (BUG-004): the one
-    open when the case was opened. A sale while the case is open leaves its
-    arrears, costs and any plan with the seller's account, never the buyer's."""
-    return account_on(case.lot_id, timezone.localtime(case.opened_at).date())
+    kept when the case was opened, also when a sale is recorded later with an
+    earlier date (cases from before it was kept: the one that sale closed, else
+    the one open that day). A
+    sale while the case is open leaves its arrears, costs and any plan with
+    the seller's account, never the buyer's."""
+    if case.account_id is not None:
+        return case.account_id
+    day = timezone.localdate(case.opened_at)
+    from community.models import Account
+    from core.scoping import system_access
+
+    with system_access("collection case: the account it was opened for"):
+        # A sale recorded since with a date on or before that day: until then
+        # the case could only be about the sellers (0.169 review SIR-501).
+        sellers = (
+            Account.objects.filter(
+                lot_id=case.lot_id,
+                closed_on__gt=F("opened_on"),
+                closed_on__lte=day,
+                closed_recorded_at__gte=case.opened_at,
+            )
+            .order_by("closed_recorded_at", "opened_on")
+            .values_list("pk", flat=True)
+            .first()
+        )
+    return sellers if sellers is not None else account_on(case.lot_id, day)
 
 
 def household_since(lot_id: int) -> datetime.date | None:

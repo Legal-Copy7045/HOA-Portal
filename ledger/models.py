@@ -333,6 +333,10 @@ class CollectionCase(ScopedModel):
     objects = ScopedQuerySet.as_manager()
 
     lot = models.ForeignKey("community.Lot", on_delete=models.PROTECT, related_name="+")
+    # Whose arrears it is about (``ledger.accounts.case_account_id``).
+    account = models.ForeignKey(
+        "community.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     state = models.CharField(max_length=24, default="open")
     state_changed_at = models.DateTimeField(default=timezone.now)
     opened_by = models.ForeignKey(

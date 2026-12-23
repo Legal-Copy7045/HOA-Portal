@@ -48,6 +48,7 @@ HANDLERS = {
     AfterCommitSend.STATEMENT_MAIL: "ledger.statement_email.deliver_mail_fallback",
     AfterCommitSend.VOTE_EXTENSION: "governance.window.deliver_extension",
     AfterCommitSend.RECOVERY_STARTED: "accounts.recovery.deliver_started",
+    AfterCommitSend.VOTE_LINKS: "governance.ballot_links.deliver",
 }
 
 
@@ -97,6 +98,7 @@ OUTSIDE_TRANSACTION = frozenset(
         AfterCommitSend.VOTE_NOTICE,
         AfterCommitSend.VOTE_EXTENSION,
         AfterCommitSend.RECOVERY_STARTED,
+        AfterCommitSend.VOTE_LINKS,
     }
 )
 

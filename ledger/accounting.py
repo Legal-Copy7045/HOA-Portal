@@ -1494,7 +1494,6 @@ def generate_case_letter(case: CollectionCase, *, actor, request=None) -> tuple[
     and the case moves to the matching step. A copy is emailed to the owners
     who accepted email notice (D153). Never from a case opened before the home
     was sold: it is about the previous owner's account."""
-    from comms import papermail
     from ledger import letters, notice_email
     from ledger.services import COLLECTION, past_due
 
@@ -1513,9 +1512,20 @@ def generate_case_letter(case: CollectionCase, *, actor, request=None) -> tuple[
     with transaction.atomic():
         # Locked so a double-click cannot record the same letter twice (BUG-013).
         case = CollectionCase.objects.unscoped("letter").select_for_update().get(pk=case.pk)
-        if papermail.case_account_closed(case):
-            # Its next notice would go to the owners of today, about their account.
-            raise AccountingError(papermail.CASE_ACCOUNT_CLOSED)
+        if case.state in ("closed", "referred"):
+            raise AccountingError("This case is closed or referred.")
+        if case.state == "payment_plan":
+            raise AccountingError(
+                "This home is on a payment plan: no notice goes out while the plan stands."
+            )
+        from ledger.collection_policy import is_sellers_case
+
+        if is_sellers_case(case):
+            raise AccountingError(
+                "This home was sold since the case was opened, so its notice would go to the new "
+                "owners. Write to the former owners from Former owners still owing, on the "
+                "Collections page, and close this case or refer it once it can be."
+            )
         kind = next_letter(case)
         if kind is None:
             raise AccountingError("All three notices have been generated; the board decides next.")
@@ -1566,7 +1576,6 @@ def generate_case_letter(case: CollectionCase, *, actor, request=None) -> tuple[
 
 def letters_due(today=None) -> list[dict]:
     """Open cases whose next notice is due (for the collections page and My items)."""
-    from comms import papermail
 
     today = today or timezone.localdate()
     out = []
@@ -1576,9 +1585,11 @@ def letters_due(today=None) -> list[dict]:
                 state__in=("closed", "referred", "payment_plan")
             ).select_related("lot")
         )
+    from ledger.collection_policy import is_sellers_case
+
     for case in cases:
         kind = next_letter(case)
         due = letter_due_on(case)
-        if kind and due and due <= today and not papermail.case_account_closed(case):
+        if kind and due and due <= today and not is_sellers_case(case):
             out.append({"case": case, "kind": kind, "due_on": due})
     return out

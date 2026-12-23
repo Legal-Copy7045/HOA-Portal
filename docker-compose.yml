@@ -216,7 +216,9 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./docker/postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d ${HOA_DB_NAME:-hoa}"]
+      # Over TCP: a new volume's first start runs a temporary server on the socket only, and
+      # migrate must not start against it.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d ${HOA_DB_NAME:-hoa}"]
       interval: 10s
       timeout: 5s
       retries: 20

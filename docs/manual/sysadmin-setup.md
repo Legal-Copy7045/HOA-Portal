@@ -655,7 +655,8 @@ Each is an optional feature, off by default (Interest on overdue balances, Cash-
 | Suggest a coding rule after this many lines coded the same way | 3 |
 | Federal tax rate on taxable income (Form 1120-H) | 30% |
 | Expense accounts that are not spending on association property | 6400 6900 |
-| Categories reported on 1099-MISC instead of 1099-NEC | blank |
+| Categories reported on 1099-MISC box 1 (rents) | blank |
+| Categories reported on 1099-MISC box 3 (other income) | blank |
 
 Then the linked pages (see [finance.md](finance.md#accounting-setup)): **Bank accounts and funds**, **Bank categories and rules**, **Month and year close**, **Reporting basis** (accrual by default, D138), **Expense and income lines**, **Accounts for owner charges** (Accounting setup; a new install posts other owner charges to 4910), **Audit export**.
 
@@ -673,7 +674,7 @@ The daily financial checks: look-back period, duplicate-invoice window, how soon
 
 The onboarding link's life (14 days, 1 to 60), the least general liability and auto liability insurance (each $1,000,000 by default), how long W-9s are kept after the last 1099 year (4, at least 3). Links: **Vendor requirements and terms**, **W-9 retention**. Needs the **vendor document key** (section 5.7).
 
-The 1099 threshold ($2,000 by default; flags vendors on the 1099 worksheet, the treasurer decides) and the expense categories reported on Form 1099-MISC instead of 1099-NEC are on this step.
+The 1099 threshold ($2,000 by default; flags vendors on the 1099 worksheet, the treasurer decides) and the expense categories reported on Form 1099-MISC (rents in box 1, other income in box 3) instead of 1099-NEC are on this step.
 
 ### Step 21. Architectural review
 

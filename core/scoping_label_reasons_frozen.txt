@@ -791,8 +791,6 @@ governance/agenda_sources.py :: _case :: 1
 governance/agenda_sources.py :: _referrals :: 1
 governance/agenda_sources.py :: with_the_board :: 1
 governance/agenda_views.py :: topic_request_file :: 1
-governance/ballot_links.py :: issue :: 1
-governance/ballot_links.py :: new_link :: 1
 governance/ballot_links.py :: resolve :: 1
 governance/election_views.py :: _owned_homes :: 1
 governance/election_views.py :: _owner_choices :: 1
@@ -977,7 +975,6 @@ ledger/collection_costs.py :: existing :: 1
 ledger/collection_policy.py :: _letter :: 1
 ledger/collection_policy.py :: _letters :: 1
 ledger/collection_policy.py :: _reminded :: 1
-ledger/collection_policy.py :: referral_packet_pdf :: 3
 ledger/collection_policy.py :: reminder_emails :: 1
 ledger/collection_policy.py :: timeline :: 1
 ledger/collection_policy.py :: timelines :: 1
@@ -1050,7 +1047,6 @@ ledger/legal.py :: is_with_counsel :: 1
 ledger/legal.py :: my_items :: 1
 ledger/legal.py :: post_cost :: 1
 ledger/letters.py :: _recipients :: 1
-ledger/letters.py :: statement_paragraphs :: 1
 ledger/models_adjustments.py :: ChargeBack.scope_for_owner :: 1
 ledger/money.py :: _position :: 1
 ledger/money.py :: current_budget :: 1
@@ -1165,7 +1161,6 @@ ledger/special_assessments.py :: shares :: 1
 ledger/stages.py :: _batch_state :: 1
 ledger/stages.py :: _budget_state :: 1
 ledger/statement_email.py :: recipients :: 1
-ledger/statement_email.py :: send_for_account :: 1
 ledger/statement_email.py :: send_monthly_statements :: 1
 ledger/statement_email.py :: status_line :: 1
 ledger/statement_send.py :: _account_owner_ids :: 1
@@ -1314,7 +1309,6 @@ payments/services.py :: journal_items :: 1
 payments/services.py :: online_entry_ids :: 1
 payments/services.py :: owner_payment_text :: 1
 payments/services.py :: record_refund :: 3
-payments/services.py :: refund_portions :: 2
 payments/sync.py :: _email_board_and_sysadmins :: 1
 payments/sync.py :: health :: 1
 payments/sync.py :: poll_open_checkouts :: 1

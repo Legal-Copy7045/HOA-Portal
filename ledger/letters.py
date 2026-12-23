@@ -406,7 +406,17 @@ def statement_paragraphs(
         names, address = recipient
     # ``account``: one ownership account (a resale certificate's, pinned when
     # it was requested, review C-1); else the account open today.
-    account = account or current_account_id(lot.pk)
+    # What a closed account's statement leaves out is about today's owners: the
+    # next charge, the past-due message and the go-live line (0.169 review EXP-002).
+    current = current_account_id(lot.pk)
+    account = account or current
+    ours = account == current
+    if not ours:
+        with system_access("statement: the account's number"):
+            account_number = (
+                Account.objects.filter(pk=account).values_list("number", flat=True).first()
+                or account_number
+            )
     if certificate:
         names, address = _account_owners(account, lot)
     with system_access("statement entries"):
@@ -481,10 +491,11 @@ def statement_paragraphs(
     elif balance < 0:
         paras.append(("big", f"You have a credit of {format_cents(-balance)}. Nothing to pay."))
         see = " (see Paid ahead below)" if dues_cents else ""
-        paras.append(("normal", f"Your credit pays your next charges automatically{see}."))
+        if ours:  # the home's next charges are never a former owner's (SIR-652)
+            paras.append(("normal", f"Your credit pays your next charges automatically{see}."))
     else:
         paras.append(("big", "Nothing to pay. Thank you."))
-    if dues_cents:
+    if dues_cents and ours:
         nxt = upcoming_charges(0, lot_id=lot.pk, months=1, on=as_of)
         text = term_text(
             f"The monthly {{term}} of {format_cents(dues_cents)} is due on the {_ordinal(due_day)}"
@@ -497,7 +508,7 @@ def statement_paragraphs(
         else:
             text += f" of each month; the next is due {_long(nxt[0].due_on)}." if nxt else "."
         paras.append(("note", text))
-    past_due_amount = _past_due(lot, as_of)
+    past_due_amount = _past_due(lot, as_of) if ours else 0
     if past_due_amount > 0:
         message = fill(template(LetterKind.STATEMENT).body, _values(lot, past_due_amount))
         paras.append(("note", pdf.plain(message)))
@@ -556,7 +567,9 @@ def statement_paragraphs(
 
     # 3. Paid ahead (a prepayment draws down month by month, D30) and
     # charges not due yet.
-    credit_left = allocation.unapplied_credit(lot.pk, account=account) if balance < 0 else 0
+    credit_left = (
+        allocation.unapplied_credit(lot.pk, account=account) if balance < 0 and ours else 0
+    )
     covered = []
     if credit_left and dues_cents:
         months = min(12, credit_left // dues_cents + 1)
@@ -686,10 +699,10 @@ def statement_paragraphs(
         paras.append(("note", _no_check_how_to_pay(profile)))
     from ledger import go_live
 
-    grace = go_live.owner_line(lot.pk)
+    grace = go_live.owner_line(lot.pk) if ours else ""
     if grace:
         paras.append(("note", pdf.plain(grace)))
-    if not mailed and not past_due_amount and _home_signed_up(lot):
+    if ours and not mailed and not past_due_amount and _home_signed_up(lot):
         # The copy read on the portal or by email: no phone number (owner
         # 2026-12-03); questions go to Ask the board, a logged request.
         # Only where an owner of the home has signed up: an emailed copy to

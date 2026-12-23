@@ -2696,12 +2696,14 @@ class AfterCommitSend(AppendOnlyModel):
     STATEMENT_MAIL = "statement_mail"
     VOTE_EXTENSION = "vote_extension"
     RECOVERY_STARTED = "recovery_started"
+    VOTE_LINKS = "vote_links"
     KINDS = [
         (VOTE_NOTICE, "Voting notice email to owners without a login"),
         (VOTE_LETTERS, "Voting notice letters for homes its email did not reach"),
         (STATEMENT_MAIL, "Statement mailed after its email failed"),
         (VOTE_EXTENSION, "Voting extension email to owners without a login"),
         (RECOVERY_STARTED, "Account recovery alert to the person and the board"),
+        (VOTE_LINKS, "Personal voting links to owners with a login"),
     ]
 
     kind = models.CharField(max_length=24, choices=KINDS)
