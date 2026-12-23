@@ -30,3 +30,7 @@ Critical 0, high 0, medium 1 (found by both reviewers), low 3, info 1, all fixed
 - **SIR-602, SIR-653:** the update log showed text joined to a value in ordinary quotes.
 - **SIR-652:** the account number guard read years and months on separate lines as an account number.
 - **SIR-654, SIR-655:** the letter's reserve figures beside imported months, and a reserve that held nothing when the books started.
+
+## Third round
+
+Critical 0, high 0, medium 0, low 7, info 1. Fixed: **SIR-753** (the refusal on the Accounting setup page now points to Setup) and the blank line of **SIR-701, SIR-752**. The rest is in #520: a number broken over two lines, two rarer forms of quoted values in the update log (**SIR-702, SIR-754, SIR-755**), and the reserve of a year before the books started (**SIR-703, SIR-751**).

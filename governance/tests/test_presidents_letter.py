@@ -749,6 +749,7 @@ def test_a_number_from_abroad_and_a_grouped_account_number_are_caught_and_figure
         "routing number 031 000 053",
         "Card 4000 0012 3456 7899",
         "Account:\n1234 5678",
+        "Account number:\r\n\r\n1234 5678",
         "accounts 1234 5678",
         "Account 1234 \u2013 5678",
     ):

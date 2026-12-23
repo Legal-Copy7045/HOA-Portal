@@ -348,7 +348,7 @@ def save_setup(
     if start_seen and start_seen != start_mark(setup):
         raise AccountingError(
             "The books' start or opening balance changed after this page was opened. "
-            "Reload the page, then make your change again."
+            "Open Setup again from the tabs above, then make your change again."
         )
     if (
         int(opening_cash_cents) != setup.opening_cash_cents

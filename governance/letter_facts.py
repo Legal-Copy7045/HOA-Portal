@@ -1248,10 +1248,10 @@ _PHONE = re.compile(
 # A phone number from abroad says so with its plus sign and country code (+44 20 7946 0958).
 _PHONE_ABROAD = re.compile(r"(?<![\w+])\+\s?[1-9]\d{0,2}(?:[\s().-]{0,3}\d){6,12}(?!\d)")
 # Digits in groups count as an account number only after a word that says so: figures are
-# written in groups too. The number may start on the next line. A dollar sign
+# written in groups too. The number is on one line, the word above it or before it. A dollar sign
 # in between, or a figure's comma or decimals, means money.
 _ACCOUNT = re.compile(
-    r"\b(?:accounts?|accts?|a/c|routing|aba|iban|cards?)\b[^\d$\n]{0,30}(?:\n[^\d$\n]{0,30})?"
+    r"\b(?:accounts?|accts?|a/c|routing|aba|iban|cards?)\b[^\d$]{0,30}"
     r"(?P<number>\d{2,}(?:(?:[^\S\r\n]?[-\u2010-\u2015][^\S\r\n]?|[^\S\r\n])\d{2,})+)(?!\d|[.,]\d|%)",
     re.I,
 )

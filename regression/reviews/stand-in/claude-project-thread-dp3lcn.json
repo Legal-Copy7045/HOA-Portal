@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-dp3lcn",
- "reviewed_commit": "bd2f115ed992a9b5589e6cad2b1516bf6d685212",
- "reviewed_at": "2026-12-23 01:58 UTC",
+ "reviewed_commit": "a93da5d208f38f8e7ee2d71816a831275416a2f6",
+ "reviewed_at": "2026-12-23 02:07 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -204,6 +204,85 @@
    "line": 659,
    "outcome": "fixed",
    "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "The account number check now misses a grouped number after a blank line or broken over two lines",
+   "file": "governance/letter_facts.py",
+   "line": 1254,
+   "outcome": "catch-up",
+   "note": "Blank line fixed, with a test; a number broken over two lines queued, the shared reader of a later release covers it",
+   "issue": "#520"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "The log cleaner still shows part of a secret value when a quoted piece with a space follows an unquoted or escaped-quoted start",
+   "file": "core/log_clean.py",
+   "line": 32,
+   "outcome": "catch-up",
+   "note": "Queued for catch-up, low, mostly older than this release",
+   "issue": "#520"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "The letter still says the reserve fund began the year at $0 when the books started inside the year (BUG-002, remains for a year that ended before the books started)",
+   "file": "governance/letter_facts.py",
+   "line": 642,
+   "outcome": "catch-up",
+   "note": "Queued for catch-up, low, mostly older than this release",
+   "issue": "#520"
+  },
+  {
+   "id": "SIR-751",
+   "severity": "low",
+   "title": "The letter still says the reserve fund began the year at $0 when the books started inside the year (BUG-002, SIR-655, remains for a year that ended before the books started, or with no start recorded)",
+   "file": "governance/letter_facts.py",
+   "line": 665,
+   "outcome": "catch-up",
+   "note": "Queued for catch-up, low, mostly older than this release",
+   "issue": "#520"
+  },
+  {
+   "id": "SIR-752",
+   "severity": "low",
+   "title": "The narrowed account number check now misses a number after a blank line, after a year on the line above, or split over two lines",
+   "file": "governance/letter_facts.py",
+   "line": 1254,
+   "outcome": "catch-up",
+   "note": "Blank line fixed, with a test; a number broken over two lines queued, the shared reader of a later release covers it",
+   "issue": "#520"
+  },
+  {
+   "id": "SIR-753",
+   "severity": "low",
+   "title": "The refused Accounting setup page says to reload, but a reload sends the old form again and is refused for ever",
+   "file": "ledger/accounting.py",
+   "line": 351,
+   "outcome": "fixed",
+   "note": "Fixed: the message points to Setup"
+  },
+  {
+   "id": "SIR-754",
+   "severity": "low",
+   "title": "The log cleaner still shows what is joined on to a quoted secret value (SIR-602, SIR-653, fix incomplete: quoted pieces after an escaped-quoted value or after plain text)",
+   "file": "core/log_clean.py",
+   "line": 31,
+   "outcome": "catch-up",
+   "note": "Queued for catch-up, low, mostly older than this release",
+   "issue": "#520"
+  },
+  {
+   "id": "SIR-755",
+   "severity": "info",
+   "title": "A quoted secret inside a quoted string now hides the readable rest of the log line",
+   "file": "core/log_clean.py",
+   "line": 29,
+   "outcome": "catch-up",
+   "note": "Queued for catch-up, low, mostly older than this release",
+   "issue": "#520"
   }
  ]
 }
