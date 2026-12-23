@@ -4286,6 +4286,8 @@ def test_c_a_login_off_the_board_gets_404_on_every_board_signature_page_and_send
         assert client.get(url).status_code == 404, (who, url)
     response = client.post(reverse("signature_new"), _c_send_form(world, c_library_doc))
     assert response.status_code == 404
+    placed = _c_send_form(world, c_library_doc) | {"spot_preset": "place"}
+    assert client.post(reverse("signature_new"), placed).status_code == 404
     response = client.post(
         reverse("signature_action", args=[c_to_treasurer.pk]),
         {"action": "cancel", "reason": "Persona"},
@@ -4295,6 +4297,43 @@ def test_c_a_login_off_the_board_gets_404_on_every_board_signature_page_and_send
     assert _c_status(c_to_treasurer) == "open"
     assert effects.emails == [] and effects.audit("esign.sent") == []
     assert effects.audit("esign.cancelled") == []
+
+
+@pytest.mark.scenario("esign.envelope")
+@pytest.mark.parametrize("who", P.BOARD)
+def test_c_a_board_member_places_a_signature_on_the_page_before_anyone_is_asked(
+    world, as_, effects, c_library_doc, who
+):
+    """D-ESIGN-PLACE: nobody is emailed until Send; the slot has the place clicked."""
+    from documents.models import SignatureEnvelope, SigningDraft
+
+    signer = next(k for k in P.BOARD if k != who)
+    client = as_(who)
+    effects.mark()
+    response = client.post(
+        reverse("signature_new"),
+        _c_send_form(world, c_library_doc, signer) | {"spot_preset": "place"},
+    )
+    draft = SigningDraft.objects.get(created_by=world.user(who))
+    url = reverse("signature_place", args=[draft.pk])
+    assert response["Location"] == url
+    assert _c_rows(SignatureEnvelope) == [] and effects.emails == []
+    assert as_(signer).get(url).status_code == 404, "a draft is its sender's alone"
+    client = as_(who)
+    where = [{"person": world[signer].person.pk, "page": 2, "x": 0.5, "y": 0.5}]
+    response = client.post(
+        url,
+        {"action": "send", "places": json.dumps(where), "seen": client.get(url).context["seen"]},
+    )
+    [envelope] = _c_rows(SignatureEnvelope)
+    assert response["Location"] == reverse("signature_detail", args=[envelope.pk])
+    assert _c_slot(envelope, world.user(signer)).spot[:3] == (2, 306.0, 396.0)
+    [message] = effects.emailed(signer)
+    assert envelope.title in message.subject
+    assert len(effects.emails) == 1
+    [sent] = effects.audit("esign.sent")
+    assert sent.metadata["spots"] == 1
+    assert not SigningDraft.objects.filter(pk=draft.pk).exists()
 
 
 @pytest.mark.scenario("esign.envelope")

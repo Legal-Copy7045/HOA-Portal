@@ -3792,6 +3792,9 @@ _SPECS = [
         "sealed",
     ),
     _spec("esign.document_opened", "Document to sign opened", "envelope_id", "which"),
+    # D-ESIGN-PLACE: choosing where the signatures go, before sending.
+    _spec("esign.placing_started", "Placing signatures started", "draft_id", "document_id"),
+    _spec("esign.placing_dropped", "Placing signatures put away", "draft_id"),
     # D-ESIGN-ART: a signature picture adopted (style code, never the picture).
     _spec("esign.signature_adopted", "Signature picture saved", "adopted_id", "style", "saved"),
     # D-LETTERS: board letters (ids and version numbers, never the recipient,

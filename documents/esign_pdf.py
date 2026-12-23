@@ -51,6 +51,9 @@ def page_count(data: bytes) -> int:
         if reader.is_encrypted:
             raise PdfProblem("The PDF is password-protected: send an unprotected copy.")
         n = len(reader.pages)
+        for page in reader.pages[:MAX_PAGES]:
+            # A page whose size or turn can't be read can't be signed.
+            _seen(page), page.rotation % 180
     except PdfProblem:
         raise
     except Exception as exc:
@@ -223,6 +226,17 @@ def build(
     out = io.BytesIO()
     writer.write(out)
     return out.getvalue()
+
+
+def page_size(data: bytes, number: int) -> tuple[float, float]:
+    """(width, height) in points of page ``number`` (from 1) as it is seen:
+    its crop box, rotation applied. The signature places count from here."""
+    try:
+        page = _reader(data).pages[number - 1]
+        _left, _bottom, width, height = _seen(page)
+        return (height, width) if page.rotation % 180 else (width, height)
+    except Exception as exc:
+        raise PdfProblem("That page could not be read.") from exc
 
 
 @dataclass

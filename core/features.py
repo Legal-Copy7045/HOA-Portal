@@ -785,6 +785,10 @@ FEATURES: list[Feature] = [
         {
             "signatures",
             "signature_new",
+            # D-ESIGN-PLACE: click where each signature goes on the pages.
+            "signature_place",
+            "signature_place_page",
+            "signature_place_picture",
             "signature_standing",
             "signature_verify",
             # D-VERIFY-PUBLIC: the no-sign-in Verify page.

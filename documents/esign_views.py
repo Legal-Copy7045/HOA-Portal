@@ -10,14 +10,15 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.http import FileResponse, Http404, HttpResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from audit.services import record_event
 from core import fresh_mfa, policy
-from documents import board_letters, esign, esign_seal, services, signature_art
+from documents import board_letters, esign, esign_place, esign_seal, services, signature_art
 from documents.models import (
     BoardLetterEvent,
     Category,
@@ -61,7 +62,10 @@ class SendForm(forms.Form):
         required=False, label="File the signed copy where owners can see it (otherwise board only)"
     )
     spot_preset = forms.ChoiceField(
-        choices=esign.SPOT_PRESETS,
+        choices=(
+            *esign.SPOT_PRESETS,
+            (esign_place.PLACE, "Where I click on the pages (next step)"),
+        ),
         required=False,
         label="Where the signatures appear",
         help_text="Each signer's signature picture, when they give one. It always appears on "
@@ -96,6 +100,7 @@ def signatures(request):
             "open": [r for r in rows if r["st"].is_open],
             "ended": [r for r in rows if not r["st"].is_open][:50],
             "can_send": policy.can(request.user, "esign.send"),
+            "drafts": esign_place.drafts(request.user),
             "seal": esign_seal.configured(),
             "standing": StandingAcknowledgement.objects.select_related("document"),
             "pdfs": esign.pdf_documents(request.user),
@@ -116,6 +121,22 @@ def signature_new(request):
             signers, warnings = esign.resolve(lines)
             if warnings and not data["send_anyway"]:
                 raise esign.EsignError("")
+            if data.get("spot_preset") == esign_place.PLACE:
+                draft = esign_place.start(
+                    actor=request.user,
+                    title=data["title"],
+                    kind=data["kind"],
+                    lines=form.lines(),
+                    document=data["document"],
+                    file=data["file"],
+                    category=data["category"],
+                    order=data["order"],
+                    due_on=data["due_on"],
+                    message=data["message"],
+                    share_with_owners=data["share_with_owners"],
+                    request=request,
+                )
+                return redirect("signature_place", pk=draft.pk)
             envelope = esign.send(
                 actor=request.user,
                 title=data["title"],
@@ -143,6 +164,118 @@ def signature_new(request):
         "documents/esign/new.html",
         {"form": form, "warnings": warnings, "had_file": bool(request.FILES)},
     )
+
+
+# --- Placing the signatures before sending (D-ESIGN-PLACE) ---------------------------------
+
+
+def _draft(request, pk):
+    """The sender's own draft; anyone else's is not found."""
+    _board(request, "esign.send")
+    return get_object_or_404(esign_place.drafts(request.user), pk=pk)
+
+
+@login_required
+def signature_place(request, pk):
+    """The PDF's pages: click where each signature goes, then send."""
+    if request.method == "POST":
+        # Sent or put away in another tab: said, whoever's draft it was.
+        _board(request, "esign.send")
+        if not esign_place.drafts(request.user).filter(pk=pk).exists():
+            messages.warning(request, "This was already sent or put away.")
+            return redirect("signatures")
+    draft = _draft(request, pk)
+    places = refused = ""
+    if request.method == "POST":
+        action = request.POST.get("action", "")
+        if action == "discard":
+            if esign_place.discard(draft, actor=request.user, request=request):
+                messages.success(
+                    request, "Put away: nobody was asked to sign. The PDF is still in the library."
+                )
+            else:
+                messages.warning(request, "This was already sent or put away.")
+            return redirect("signatures")
+        if action != "send":
+            raise Http404
+        places = request.POST.get("places", "")
+        try:
+            envelope = esign_place.send(
+                draft,
+                actor=request.user,
+                places=places,
+                seen=request.POST.get("seen", ""),
+                request=request,
+            )
+        except esign.EsignError as exc:
+            refused = str(exc)
+            messages.error(request, refused)
+        else:
+            messages.success(request, f"Sent for signature (signing {envelope.ref}).")
+            return redirect("signature_detail", pk=envelope.pk)
+    if not esign_place.drafts(request.user).filter(pk=draft.pk).exists():
+        return redirect("signatures")  # sent by another press of the button
+    try:
+        signers, warnings, seen = esign_place.signers_now(draft)
+    except esign.EsignError as exc:  # a chosen person left the board, say
+        if str(exc) != refused:
+            messages.error(request, str(exc))
+        signers, warnings, seen = [], [], ""
+    if request.method == "GET":  # its pages are read here
+        record_event("document.viewed", request=request, actor=request.user, target=draft.document)
+    return render(
+        request,
+        "documents/esign/place.html",
+        {
+            "draft": draft,
+            "signers": signers,
+            "warnings": warnings,
+            "seen": seen,
+            "places": places[: esign_place.MAX_JSON],
+            "sequential": draft.order == SigningOrder.SEQUENTIAL,
+            "box": {"width": esign.SPOT_W, "height": esign.SPOT_H, "foot": esign_place.FOOT},
+        },
+    )
+
+
+@login_required
+@require_POST
+def signature_place_page(request, pk, number):
+    """Ask for one page's picture; answers where it is once it is drawn."""
+    draft = _draft(request, pk)
+    try:
+        page = esign_place.ask_page(draft, number)
+    except esign.EsignError:
+        raise Http404 from None
+    if page.problem:
+        answer = {"state": "problem", "words": esign_place.PROBLEMS[page.problem]}
+    elif page.png:
+        answer = {
+            "state": "ready",
+            "src": reverse("signature_place_picture", args=[draft.pk, number]),
+            "width": page.width,
+            "height": page.height,
+        }
+    else:
+        answer = {"state": "waiting"}
+        if not services.downloadable(draft.version):
+            answer["words"] = (
+                "This file is waiting for its malware scan. You can come back to it later: it is "
+                "on Signatures, under Not sent yet."
+            )
+    response = JsonResponse(answer)
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+@login_required
+def signature_place_picture(request, pk, number):
+    """One drawn page of the sender's own draft."""
+    draft = _draft(request, pk)
+    page = get_object_or_404(draft.page_rows, number=number)
+    if not page.png or not services.downloadable(draft.version):
+        raise Http404
+    return _png(bytes(page.png))
 
 
 @login_required
@@ -214,7 +347,11 @@ def signature_action(request, pk):
             new = esign.new_version(
                 envelope, actor=request.user, file=request.FILES.get("file"), request=request
             )
-            messages.success(request, f"The changed document was sent as signing {new.ref}.")
+            messages.success(
+                request,
+                f"The changed document was sent as signing {new.ref}. Check below where each "
+                "signature goes on it.",
+            )
             return redirect("signature_detail", pk=new.pk)
         else:
             raise Http404

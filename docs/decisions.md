@@ -4102,7 +4102,7 @@ The owner chose (on the owner setup prototype, 2026-12-19): paper statements car
 
 **What stays** (D121): consent, the full name typed as on file, the method recorded, the fingerprint, append-only records, no IP address, the certificate and Verify. The picture is a likeness, not the signature: the legal act is the consent plus the typed name in the signed-in session. Audit `esign.signature_adopted` carries ids and the style only.
 
-**Placement**: uploaded PDFs offer presets (certificate only, last page bottom left or right); a click-to-place page viewer is a possible follow-up. Board letters (D-LETTERS) get an exact spot above each signer's name.
+**Placement**: uploaded PDFs offer presets (certificate only, last page bottom left or right); click-to-place is D-ESIGN-PLACE. Board letters (D-LETTERS) get an exact spot above each signer's name.
 
 ## D-LETTERS. Board letters: write, agree the wording, sign, mail (owner, 2026-12-21)
 
@@ -4454,3 +4454,18 @@ From issue #527. No new page, setting, approval or migration.
 **How**: one box on Helper insights' Answer it with a choice, Exact answer (the default, as before) or Guidance for Acorn. Guidance is a Community guide board entry (`gd-<n>`, the same append-only rows, history and audit), matched to similar questions by its question and wordings, and sent to the AI after the passages under its own heading, ranked below every rule: it never overrides privacy (names, others' records), money (figures come from the portal only) or approvals (never a yes). The answer must still be supported by what it rests on, never quotes the note, and says it comes from the board. Owners never see guidance in the guide or its search.
 
 **Why not reuse answers**: an answer is shown to owners word for word and is a fact; guidance is an instruction ("point them to their hauler"), so it stays out of the owners' guide and Acorn's quotable library. Kept below the rules so a board member can't, by accident or not, make Acorn give figures, approvals or someone's details.
+
+## D-ESIGN-PLACE. Click where each signature goes on a PDF (owner, 2026-12-22)
+
+**Owner's request** (Steve, 2026-12-22, "Do 1, 2, 3" to a list whose second item was "Click to place signatures on uploaded PDFs"): until now an uploaded or library PDF offered only the foot of the last page or the certificate page.
+
+**How**: Send for signature has one more choice, "Where I click on the pages (next step)". The form is kept as a draft and the document opens page by page, at its last page. The sender picks a signer and clicks; the signature's left end and foot go where they clicked. It can be dragged, moved with buttons or arrow keys, and removed. A signer without a place signs on the certificate page only. Sending makes the same append-only envelope and signer slots as before.
+
+**Choices**:
+- *The worker draws the pages* with Ghostscript, one at a time when asked for, under the limits of D-SCAN-TEXT (malware-scanned file, `-dSAFER`, no shell, a time limit), never in a web request. Drawing them in the browser instead would have added a large PDF library to keep patched. *Trade-off*: Ghostscript now also runs on any PDF a board member sends this way, not only on listed governing documents, so the residual risk recorded under D-SCAN-TEXT (the worker holds keys) covers these files too, until the separate container queued before go-live.
+- *A draft, not an envelope*: nobody has been asked to sign, so a draft is not a record. It is deleted when sent, put away or after a week, with its page pictures. Only the sender sees it.
+- *What the sender saw is what is sent*: if the signers changed (an election, a resignation) the list is shown again before anyone is asked; if the document has a newer version the places are refused.
+- *The size stays the pen size* of D-ESIGN-ART. Signatures stay inside the page and above its footer, and two on top of each other are refused.
+- *A replacement signer* chosen by name signs on the certificate page only, because the place is usually a line with the first signer's name; the same office keeps it.
+- *One place per signer*. Initials on every page and date boxes are not offered.
+- *A changed document* sent as a new version keeps clicked spots on the same page numbers; the foot-of-the-last-page choices stay on the last page. A spot whose page is gone or too small, or that would print over another, goes to the certificate page.
