@@ -102,3 +102,6 @@ def test_formal_votes_also_send_personal_links(w, django_capture_on_commit_callb
     with django_capture_on_commit_callbacks(execute=True):
         gov.open_vote(vote, actor=w["board"], **window_kw())
     assert len(mail.outbox) == 2 and "/ballot/" in mail.outbox[0].body
+    # #543: casting asks for no second check (D168), so the email promises none.
+    assert "sign in before you vote" in mail.outbox[0].body
+    assert "confirm it is you" not in mail.outbox[0].body

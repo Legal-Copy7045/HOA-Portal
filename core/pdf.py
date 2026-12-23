@@ -1576,7 +1576,16 @@ class PreferEmailBox:
             QrBlock(self.modules, module_pt=self.module_pt)  # validates the matrix
 
     def lines(self) -> tuple[tuple[str, float, str, float], ...]:
-        """(font, size, text, baseline step) from the top, title first."""
+        """(font, size, text, baseline step) from the top, title first: a long
+        contact or portal address goes on to another line, never cut short."""
+        room = PAGE_W - 2 * HOUSE_MARGIN - (self.qr_side + 12 if self.modules else 0)
+        return tuple(
+            (font, size, line, step)
+            for font, size, text, step in self._words()
+            for line in _wrap_whole(text, size, room, font == "/F2")
+        )
+
+    def _words(self) -> tuple[tuple[str, float, str, float], ...]:
         cost = (
             f"Each paper letter costs the association about {self.cost} to print and mail."
             if self.cost
@@ -1634,7 +1643,7 @@ class PreferEmailBox:
                 f"No account needed: send your email address to {who} and ask for these by email."
             ]
             if drawn_width(words[0], _PE_SMALL) > PAGE_W - 2 * HOUSE_MARGIN:
-                words = [  # a long contact is never cut short
+                words = [
                     "No account needed: ask for these by email. Send your email address to",
                     f"{who}.",
                 ]
@@ -1909,6 +1918,21 @@ def _prefer_email_ops(box: PreferEmailBox, x: float, top: float, width: float) -
     return ops
 
 
+def _wrap_whole(text: str, size: float, width: float, bold: bool) -> list[str]:
+    """``text`` on as many lines as it needs, every character kept: a word
+    wider than the line (a very long address) goes on below."""
+    out: list[str] = []
+    for line in _wrap_measured(text, size, width, all_bold=bold, balance=False):
+        while drawn_width(line, size, bold) > width and len(line) > 1:
+            n = len(line) - 1
+            while n > 1 and drawn_width(line[:n], size, bold) > width:
+                n -= 1
+            out.append(line[:n])
+            line = line[n:]
+        out.append(line)
+    return out
+
+
 def _wrap_measured(
     raw: str, size: float, width: float, all_bold: bool = False, *, balance: bool = True
 ) -> list[str]:
@@ -2150,10 +2174,25 @@ def _steps_layout(block: QrBlock, width: float) -> tuple[float, bool, list[str]]
     return size, beside, small
 
 
+def _steps_rows(block: QrBlock, width: float, size: float, beside: bool) -> list[list[str]]:
+    """Each step's large words, on more than one line when a very long address
+    needs it (#547): it is typed by hand, so never cut."""
+    if beside:
+        return [[large] for _lead, large in block.steps]
+    room = width - block.side - 12
+    return [_wrap_whole(large, size, room, True) for _lead, large in block.steps]
+
+
+def _rows_height(rows: list[list[str]], size: float, beside: bool) -> float:
+    if beside:
+        return _STEP_ROW
+    return sum(_STEP_ROW + (len(lines) - 1) * (size + 2) for lines in rows)
+
+
 def _steps_height(block: QrBlock, width: float) -> float:
-    _size, beside, small = _steps_layout(block, width)
-    rows = 1 if beside else len(block.steps)
-    return _STEP_HEAD + rows * _STEP_ROW + 6 + len(small) * (_CAPTION_SMALL + 2) + 2
+    size, beside, small = _steps_layout(block, width)
+    rows = _rows_height(_steps_rows(block, width, size, beside), size, beside)
+    return _STEP_HEAD + rows + 6 + len(small) * (_CAPTION_SMALL + 2) + 2
 
 
 def _steps_ops(block: QrBlock, x: float, top: float, width: float) -> list[str]:
@@ -2172,16 +2211,18 @@ def _steps_ops(block: QrBlock, x: float, top: float, width: float) -> list[str]:
     if block.caption:
         say(fit_text(block.caption[0], _CAPTION_SIZE, room), x, top - 11, _CAPTION_SIZE)
     y, left = top - _STEP_HEAD, x
-    for lead, large in block.steps:
+    rows = _steps_rows(block, width, size, beside)
+    for (lead, large), lines in zip(block.steps, rows, strict=True):
         say(lead, left, y - 12, _CAPTION_SIZE)
-        say(fit_text(large, size, room, True), left, y - 28, size, True)
+        for n, line in enumerate(lines):
+            say(line, left, y - 28 - n * (size + 2), size, True)
         if beside:
             left += _STEP_GAP + max(
                 drawn_width(lead, _CAPTION_SIZE), drawn_width(large, size, True)
             )
         else:
-            y -= _STEP_ROW
-    y = top - _STEP_HEAD - (1 if beside else len(block.steps)) * _STEP_ROW - 6
+            y -= _rows_height([lines], size, beside)
+    y = top - _STEP_HEAD - _rows_height(rows, size, beside) - 6
     for line in small:
         y -= _CAPTION_SMALL + 2
         say(line, x, y + 2, _CAPTION_SMALL)

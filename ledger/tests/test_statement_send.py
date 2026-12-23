@@ -250,7 +250,7 @@ def test_without_a_service_the_mail_waits_in_paper_mail(w):
         assert not MailingEvent.objects.filter(mailing=mailing).exists()
     data, _pages = papermail.letters_pdf(mailing, duplex=False)
     text = pdf_text(data)
-    assert "is enclosed" in text and "Account statement" in text
+    assert "is enclosed" not in text and "Account statement" in text
     assert "ready to print" in statement_send.result_message(result)
     (row,) = statement_send.history(w["lot"].pk)
     assert "waiting in Paper mail" in row["post"]

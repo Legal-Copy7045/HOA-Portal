@@ -13,7 +13,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
-from payments import pay_codes
+from payments import autopay, pay_codes
 from payments.models import CheckoutState
 
 ENTRY = "payments/guest/code.html"
@@ -110,6 +110,7 @@ def pay_guest(request):
             "due_cents": base,
             "options": pay_codes.options(row),
             "can_sign_up": bool(pay_codes.signup_owners(row.lot_id)),
+            "autopay_offered": autopay.autopay_enabled(request),
             # Release 0.155 stand-in SIR-505: before the first portal charge
             # the page says so, never "nothing is due, thank you".
             "first_charge_words": _first_charge_words(),
@@ -156,6 +157,7 @@ def pay_guest_return(request, pk):
             # (stand-in SIR-529): without it they are left off.
             "has_code": pay_codes.from_session(request) is not None,
             "can_sign_up": bool(pay_codes.signup_owners(checkout.lot_id)),
+            "autopay_offered": autopay.autopay_enabled(request),
         },
     )
 

@@ -10,6 +10,7 @@ import re
 import pytest
 from django.core import mail
 from django.db import IntegrityError, transaction
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 
@@ -334,6 +335,22 @@ def _owner_without_login(lot, email=""):
     person = PersonFactory(email=email)
     record_ownership(lot=lot, person=person, start_date=days_ago(1), actor=SYSTEM)
     return person
+
+
+def test_automatic_payments_are_offered_only_while_they_are_on(client, on):
+    """#540 SIR-505: the page before the account says the same as the email."""
+    _owner_without_login(on["lot"], "casey.morgan@example.com")
+    _open(client, _code(on))
+    for state in (False, True):
+        FeatureSetting.objects.update_or_create(key="autopay", defaults={"enabled": state})
+        page = client.get(reverse("pay_guest")).content.decode()
+        assert "see your statements and" in page.replace("See your", "see your")
+        assert ("Set up automatic payments" in page) is state
+        end = render_to_string(
+            "payments/guest/return.html",
+            {"can_sign_up": True, "has_code": True, "autopay_offered": state},
+        )
+        assert ("set up automatic payments" in end) is state
 
 
 def test_make_my_account_lists_only_this_homes_owners_without_a_login(client, on):
@@ -1046,12 +1063,15 @@ def test_signed_in_checkout_and_autopay_use_todays_account_before_a_future_sale(
     assert account.pk == old.pk
 
 
-def test_the_amount_due_reads_one_snapshot(on, monkeypatch):
+def test_the_amount_due_reads_one_snapshot(monkeypatch):
     """The balance, processing payments and open charges are read in one
     REPEATABLE READ transaction; inside a caller's transaction, left as is."""
     import contextlib
     from types import SimpleNamespace
 
+    from core import locks
+
+    assert pay_codes.one_snapshot is locks.one_snapshot
     ran = []
 
     class Cursor:
@@ -1065,14 +1085,14 @@ def test_the_amount_due_reads_one_snapshot(on, monkeypatch):
             ran.append(sql)
 
     fake_db = SimpleNamespace(in_atomic_block=False, cursor=Cursor)
-    monkeypatch.setattr("django.db.connection", fake_db)
-    monkeypatch.setattr(pay_codes.transaction, "atomic", contextlib.nullcontext)
-    with pay_codes._one_snapshot():
+    monkeypatch.setattr(locks, "connections", {"default": fake_db})
+    monkeypatch.setattr(locks.transaction, "atomic", lambda using: contextlib.nullcontext())
+    with locks.one_snapshot():
         pass
     assert ran == ["SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"]
     ran.clear()
     fake_db.in_atomic_block = True
-    with pay_codes._one_snapshot():
+    with locks.one_snapshot():
         pass
     assert ran == []
 

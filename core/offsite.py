@@ -15,6 +15,7 @@ import hashlib
 import re
 import uuid
 
+from django.db import transaction
 from django.utils import timezone
 
 PREFIX = "backups/"
@@ -55,24 +56,30 @@ LOCK_FOR = "offsite_lock_for_"  # + which bucket the proof is of
 LOCK_UNPROVEN = "offsite_lock_unproven"  # the last check could not tell
 
 
-def _lock_for() -> str:
+def lock_place() -> str:
+    """The storage in use, as a proof names it. Taken before a check starts:
+    the settings may change while it runs."""
     where = f"{endpoint()}|{bucket()}"
     return LOCK_FOR + hashlib.sha256(where.encode()).hexdigest()[:12]
 
 
-def record_lock_check(locked: bool | None) -> None:
-    """Keep the result of a lock check: proven, not locked, or (None) one that
-    could not tell, which leaves the last proof and says so."""
+def record_lock_check(locked: bool | None, place: str) -> None:
+    """Keep the result of a lock check of ``place`` (``lock_place``): proven, not
+    locked, or (None) one that could not tell, which leaves the last proof and
+    says so. The day and the place are written together, one check at a time."""
+    from core.locks import lock
     from core.models import Heartbeat
 
     now = timezone.now()
     if locked is None:
         Heartbeat.objects.update_or_create(name=LOCK_UNPROVEN, defaults={"at": now})
         return
-    Heartbeat.objects.filter(name__startswith=LOCK_BEAT).delete()
-    if locked:
-        for name in (LOCK_BEAT, _lock_for()):
-            Heartbeat.objects.create(name=name, at=now)
+    with transaction.atomic():
+        lock(Heartbeat, LOCK_BEAT)
+        Heartbeat.objects.filter(name__startswith=LOCK_BEAT).delete()
+        if locked:
+            for name in (LOCK_BEAT, place):
+                Heartbeat.objects.create(name=name, at=now)
 
 
 def lock_proof() -> tuple[datetime.datetime | None, bool]:
@@ -83,7 +90,7 @@ def lock_proof() -> tuple[datetime.datetime | None, bool]:
 
     beats = dict(Heartbeat.objects.filter(name__startswith=LOCK_BEAT).values_list("name", "at"))
     of = [name for name in beats if name.startswith(LOCK_FOR)]
-    at = beats.get(LOCK_BEAT) if not of or _lock_for() in of else None
+    at = beats.get(LOCK_BEAT) if not of or lock_place() in of else None
     return at, LOCK_UNPROVEN in beats
 
 

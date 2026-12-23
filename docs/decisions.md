@@ -4433,4 +4433,13 @@ From issue #527. No new page, setting, approval or migration.
 
 **What changed**: what owners read says "activate your account" and "activation code" (the letter is the "invitation letter"): the invitation and activation pages, the sign-in page, the pay-by-code pages, the paper ballot's photo page, the architectural forms, the box about email on mailed letters, the invitation emails, the printed letter and its QR code, "Your account was activated", emailed statements, and the voting letters and emails to homes without a login. This replaces the welcome letter's "Create your Account" button (owner, 2026-12-01). The board's pages use the same names for the letter, its code and the button. The setup steps after it still say "set up".
 
-**Left as it is**: real sign-ups (volunteering, events, texts), the board's "Signed up" counts and "Open sign-ups" (they can follow), names in code, addresses and audit actions, and a welcome letter a board already saved in its own words.
+**Left as it is**: real sign-ups (volunteering, events, texts), the board's "Signed up" counts and "Open sign-ups", names in code, addresses and audit actions, and a welcome letter a board already saved in its own words.
+
+## D-STATEMENT-ALONE. A statement sent on its own is the letter (2026-12-23)
+
+**Asked**: every mailing on its own first page (0.171.3); a batch's statements already went without a covering letter (D-ONE-SHEET), but one home's statement and a former owner's still had a page before it saying "your statement is enclosed" (#538).
+
+1. **One home's statement and a former owner's monthly statement** go by themselves: the address, the amount due, how to pay and the email box are on the statement's own first page. A yearly summary carries the address and the email box and asks for no payment.
+2. **A letter still goes first** when the text is the message (delinquency and former owners' notices, a transfer's settlement), and when the board prints it here with the USPS tracking barcode, which only a letter has a place for.
+3. **A mailing prepared before this** keeps the letter it was prepared with.
+4. **A former owner's letter that never went** (canceled, discarded or refused) can be sent again; each try is its own append-only row (migration `ledger` 0087).

@@ -122,7 +122,8 @@ def _addresses(notice: BoardNotice) -> list[str]:
             emails, subject=notice.subject, body=notice.body, area=notice.area
         )
         to = sorted(emails)
-        if not _ours(notice).update(pending_to=to):
+        notice.addressed_at = timezone.now()
+        if not _ours(notice).update(pending_to=to, addressed_at=notice.addressed_at):
             raise LostClaim
     return to
 
@@ -141,9 +142,9 @@ def _send_each(notice: BoardNotice, addresses: list[str]) -> list[str]:
     from core.email import BOARD, mail_audience, mail_kind
 
     failed = []
-    # Those it was for: someone who joined the board since is not one of them (#523),
-    # unless a late first try sends to them too.
-    audience = sorted({*board_emails(since=notice.created_at), *addresses})
+    # Those it was for when its list was made, digest readers too (#543): someone who
+    # joined the board since is not one of them (#523).
+    audience = sorted({*board_emails(since=notice.addressed_at or notice.created_at), *addresses})
     with mail_kind(BOARD), mail_audience(audience):
         for n, address in enumerate(addresses):
             # Who is still to be sent to is kept with the claim, so a try that stops part

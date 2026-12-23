@@ -309,7 +309,7 @@ def test_a_letter_the_service_was_asked_for_is_never_held_back(w, monkeypatch):
     first = papermail.letters(mailing)[0]["index"]
 
     class Job:
-        def asked_for(self, group):
+        def asked_for(self, group, copy=None):
             return group == first
 
     the_plan = print_mail.plan(mailing)

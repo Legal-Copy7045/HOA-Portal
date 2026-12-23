@@ -974,6 +974,11 @@ ensure_app_dir() {
   # Compose reads "$name" in an unquoted value as a setting of its own (#535).
   value="$folder"
   if [[ "$folder" == *[\$\#]* && "$folder" != *\'* ]]; then value="'$folder'"; fi
+  # A last backslash would take the closing quote with it (#547): .env stays readable.
+  if [[ "$value" == *\\\' ]]; then
+    echo "The folder $folder can't be kept in .env (it ends in a backslash): the emergency sheet names the usual one"
+    return 0
+  fi
   if [ "$current" = "$value" ]; then return 0; fi
   if [ "$value" = "$folder" ] && [ "$(readlink -m "${current:-/opt/hoa-portal}")" = "$folder" ]; then return 0; fi
   echo "Setting HOST_APP_DIR=$folder in .env (the emergency sheet names it)"

@@ -479,6 +479,15 @@ def _reserve_plan_parts(months: list[datetime.date]):
 
 
 def build(today: datetime.date | None = None, scenario: Scenario | None = None) -> Forecast:
+    """The forecast, every figure as at one moment: a payment recorded while it
+    is worked out is never counted twice, nor missed."""
+    from core.locks import one_snapshot
+
+    with one_snapshot():
+        return _build(today, scenario)
+
+
+def _build(today: datetime.date | None, scenario: Scenario | None) -> Forecast:
     from community.rules import rule
 
     today = today or timezone.localdate()

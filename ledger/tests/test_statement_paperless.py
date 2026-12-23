@@ -244,3 +244,20 @@ def test_a_long_address_is_whole_and_under_the_code():
 def test_steps_are_pairs_of_words(steps):
     with pytest.raises(ValueError):
         pdf.QrBlock(matrix("https://example.org/pay"), steps=steps)
+
+
+def test_a_portal_address_wider_than_the_pay_box_goes_on_below():
+    """#547: it ended in "...", so nobody could type it."""
+    large = "w" * 63 + ".example.org/pay"
+    steps = (("Scan, or go to", large), ("Your pay code", "ABCD-EFGH-JKLM-NPQR"))
+    block = pdf.QrBlock(
+        matrix("https://example.org/pay"), caption=("**Pay online**", "small"), steps=steps
+    )
+    width = pdf.PAGE_W - 2 * pdf.HOUSE_MARGIN
+    ops = "\n".join(pdf._qr_ops(block, 54, 700, width))
+    size, beside, _small = pdf._steps_layout(block, width)
+    first, *more = pdf._steps_rows(block, width, size, beside)[0]
+    assert more and "".join([first, *more]) == large and "..." not in ops
+    assert all(f"({line}) Tj" in ops for line in (first, *more, "ABCD-EFGH-JKLM-NPQR"))
+    lowest = min(float(line.split()[1]) for line in ops.splitlines() if line.endswith(" Td"))
+    assert lowest > 700 - pdf._height("qr", block, width)

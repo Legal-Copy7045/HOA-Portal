@@ -456,3 +456,47 @@ def test_the_claim_page_offers_the_finish_to_one_acting_alone(w, client):
         client.post(url, {"do": "approve_offer", "offer": offer.pk})
         assert ic.offer_status(offer) == "accepted" and offer.approvals.count() == 1
         assert b"Accept settlement" not in client.get(url).content and not mine()
+
+
+def test_one_whose_wait_ended_is_asked_for_the_check_they_need(w):
+    """#547: nobody else decided it in the rule's days, so the first approver may finish it
+    alone after a fresh check; without one they were only told "already approved"."""
+    from unittest import mock
+
+    from core import fresh_resume
+    from core.tests.test_setup_mode import fresh, stale
+
+    offer = ic.record_offer(_claim(w), amount_cents=900000, actor=w["manager"])
+    project = _project(w, budget=100000)
+    cp.ask_approval(project, resolution_ref="R-1", actor=w["manager"])
+    cp.approve(project, actor=w["board"])
+    change = cp.propose_change(project, amount_cents=600000, reason="Stone", actor=w["manager"])
+    me = w["board"]
+    assert ic.approve_offer(offer, actor=me, request=stale(me)) == "pending"
+    assert cp.decide_change(change, decision="approve", actor=me, request=stale(me)) == "pending"
+    with mock.patch("core.approval_rules._escalated", return_value=True):
+        for press in (
+            lambda r: ic.approve_offer(offer, actor=me, request=r),
+            lambda r: cp.decide_change(change, decision="approve", actor=me, request=r),
+        ):
+            request = stale(me)
+            with pytest.raises((ic.ClaimError, cp.ProjectError), match="confirm it's you"):
+                press(request)
+            assert getattr(request, fresh_resume._OFFERED_ATTR)
+        assert ic.approve_offer(offer, actor=me, request=fresh(me)) == "accepted"
+        assert cp.decide_change(change, decision="approve", actor=me, request=fresh(me))
+        # Decided by now: no check that couldn't help (SIR-3201).
+        with pytest.raises(ic.ClaimError) as late:
+            ic.approve_offer(offer, actor=me, request=stale(me))
+        with pytest.raises(cp.ProjectError) as late_change:
+            cp.decide_change(change, decision="approve", actor=me, request=stale(me))
+        assert "confirm it's you" not in f"{late.value} {late_change.value}"
+        # Whoever recorded an offer or created a project is offered it too (SIR-3202).
+        own = ic.record_offer(_claim(w), amount_cents=900000, actor=me)
+        with pytest.raises(ic.ClaimError, match="confirm it's you"):
+            ic.approve_offer(own, actor=me, request=stale(me))
+        mine = _project(w, budget=100000, actor=me)
+        cp.ask_approval(mine, resolution_ref="R-2", actor=w["manager"])
+        with pytest.raises(cp.ProjectError, match="confirm it's you"):
+            cp.approve(mine, actor=me, request=stale(me))
+    assert cp.change_order_status(change) == "approved"

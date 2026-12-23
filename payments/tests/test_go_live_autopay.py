@@ -1754,20 +1754,22 @@ def test_a_lapsed_notice_is_sent_again_only_to_those_it_never_reached(
     account, owner = _account(aw["lot"]), aw["owner"]
     second, joined = make_member(), make_member()
 
-    def owns(user, at):
+    def owns(user, at, starts=0):
         Ownership.objects.create(
             person=user.person,
             lot=aw["lot"],
             account=account,
             ownership_type="joint",
-            start_date=timezone.localdate(),
+            start_date=timezone.localdate() + datetime.timedelta(days=starts),
             created_at=at,
         )
 
     with system_access("t"):
         owns(second, timezone.now())
+        buyer = make_member()
+        owns(buyer, timezone.now(), starts=5)  # recorded ahead: not an owner yet (#547)
     contact = make_member()  # pays for the home since, with no ownership of it
-    payers = {owner.email, second.email, joined.email, contact.email}
+    payers = {owner.email, second.email, joined.email, contact.email, buyer.email}
     monkeypatch.setattr(autopay, "payer_emails", lambda *_a, **_kw: set(payers))
 
     def told(hours, *, stops=False):
@@ -1799,6 +1801,28 @@ def test_a_lapsed_notice_is_sent_again_only_to_those_it_never_reached(
         )
     assert told(27) == sorted([owner.email, second.email])
     assert told(60) == []
+
+
+def test_only_whom_the_hold_kept_a_notice_back_for_is_left_out(aw):
+    """#547: another home's held notice stopped the retry for everybody."""
+    from comms.models import HeldMessage, HeldPayload
+    from core.scoping import system_access
+
+    since, about = timezone.now() - datetime.timedelta(hours=1), f"{autopay.LAPSED_ABOUT}:7"
+    owner = aw["owner"].person
+
+    def held(source, person):
+        row = HeldMessage.objects.create(channel="email", area=autopay.LAPSED_ABOUT)
+        return HeldPayload.objects.create(held=row, source=source, person=person)
+
+    with system_access("t"):
+        assert autopay._held_for(about, since) == set()
+        held(f"{autopay.LAPSED_ABOUT}:8", owner)
+        assert autopay._held_for(about, since) == set()
+        row = held(about, owner)
+        assert autopay._held_for(about, since) == {owner.pk}
+        row.delete()  # the board has decided: whose it was is gone
+        assert autopay._held_for(about, since) is None
 
 
 def test_owners_whose_email_failed_are_emailed_again(

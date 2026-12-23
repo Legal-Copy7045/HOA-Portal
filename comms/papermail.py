@@ -1161,10 +1161,17 @@ def letters_pdf(
         parts: list = []
         total = 0
         for letter in letters:
-            own = _letter_pages(mailing, letter, conf, profile, bars.get(letter["index"]))
-            extra = letter_enclosure(mailing, letter)
-            parts.append(("placed", own))
-            count = len(own)
+            bar = bars.get(letter["index"])
+            # Only a letter has a place for the tracking barcode.
+            alone = _alone_part(mailing, letter) if statement_alone(mailing) and not bar else None
+            if alone is not None:
+                parts.append(alone)
+                count, extra = pdf.part_pages(alone), None
+            else:
+                own = _letter_pages(mailing, letter, conf, profile, bar)
+                extra = letter_enclosure(mailing, letter)
+                parts.append(("placed", own))
+                count = len(own)
             if extra is not None:
                 parts.append(extra)
                 count += pdf.part_pages(extra)
@@ -1291,6 +1298,11 @@ def _one_letter_pdf(mailing: Mailing, letter: dict, *, final: bool = False) -> t
         if data is None:
             raise PaperMailError("This letter's document can no longer be made.")
         return data, _pdf_pages(data)
+    if statement_alone(mailing):
+        part = _alone_part(mailing, letter)
+        if part is None:
+            raise PaperMailError("This letter's statement can no longer be made.")
+        return pdf.render_parts([part], title=f"Paper mail {mailing.pk}"), pdf.part_pages(part)
     conf, profile = settings(), _profile()
     if pdf.current_layout() == pdf.STAMPED:
         if mailing.kind == MailingKind.STATEMENT:
@@ -1349,6 +1361,45 @@ def carries_enclosure(mailing: Mailing) -> bool:
         or encloses_statement(mailing)
         or has_enclosure(mailing)
     )
+
+
+def statement_alone(mailing: Mailing) -> bool:
+    """One home's or a former owner's statement sent on its own: the statement is
+    the letter, with no page before it that says it is enclosed (#538). A mailing
+    prepared before that keeps its letter."""
+    spec = (mailing.shared_values or {}).get(ENCLOSURE)
+    return mailing.kind == MailingKind.LETTER and isinstance(spec, dict) and bool(spec.get("alone"))
+
+
+def goes_alone(mailing: Mailing) -> bool:
+    """That statement, printed with no letter: the tracking barcode, if used, needs
+    one, never on the print-and-mail service's own copy."""
+    from comms.print_mail import provider_mailing
+
+    if not statement_alone(mailing):
+        return False
+    if provider_mailing(mailing) is not None:
+        return True
+    with system_access("paper mail: a statement's tracking"):
+        return not (settings().barcode_on or MailPiece.objects.filter(mailing=mailing).exists())
+
+
+def _alone_part(mailing: Mailing, letter: dict):
+    """That statement as a ``core.pdf.render_parts`` part, addressed in the layout
+    in use; None when it can no longer be made."""
+    from comms import paper_fee
+    from community.services import mailing_enclosure
+
+    found = mailing_enclosure(
+        mailing.shared_values[ENCLOSURE],
+        to=(letter["owner_names"], letter["address"]),
+        side=("Certified and regular mail",) if certified(mailing) else (),
+        paper_fee=paper_fee.letter_words(mailing, letter),
+    )
+    if found is None:
+        return None
+    paras, margin = found
+    return ("flow", paras, margin)
 
 
 def letter_enclosure(mailing: Mailing, letter: dict, *, final: bool = False):

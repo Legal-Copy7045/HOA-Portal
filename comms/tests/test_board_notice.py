@@ -233,6 +233,31 @@ def test_a_late_first_try_is_marked_for_everyone_it_goes_to(
     assert all(to in audience for to, audience in marked)
 
 
+def test_a_retry_after_a_late_first_try_keeps_who_it_was_for(
+    members, django_capture_on_commit_callbacks
+):
+    """#543, #547: Riley joined before the late first try, which reached them; the retry
+    for Morgan is still marked for Riley, and never for Casey's successor, who came after."""
+    from core import email as core_email
+
+    marked = []
+
+    def send(*args, **kwargs):
+        marked.append(core_email._audience.get())
+        return 1
+
+    with mock.patch("comms.board_notice.run"):
+        _tell(django_capture_on_commit_callbacks)
+    make_member(board=True, lots=[LotFactory()], email="riley@example.test")
+    with mock.patch("django.core.mail.send_mail", side_effect=_refusing({"morgan@example.test"})):
+        assert board_notice.sweep(now=timezone.now() + LATER) == 0
+    make_member(board=True, lots=[LotFactory()], email="jordan@example.test")
+    with mock.patch("django.core.mail.send_mail", side_effect=send):
+        assert board_notice.sweep(now=timezone.now() + 5 * LATER) == 1
+    [audience] = marked
+    assert "riley@example.test" in audience and "jordan@example.test" not in audience
+
+
 def test_a_send_accepted_for_no_one_is_tried_again(members, django_capture_on_commit_callbacks):
     """Catch-up #325: the backend can return 0 without raising (the elevation guard
     failing closed); that address is still to do."""

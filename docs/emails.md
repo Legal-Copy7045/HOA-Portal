@@ -177,7 +177,7 @@ Status: **changed** = rewritten in 0.60.0 (this inventory's branch); **specific*
 | Nominations deadline moved | the board extends nominations | nominees with a live nomination | `[OCF] Nominations now close <date>` | the new and old date, link | `governance/elections.py:_email_new_close` | specific |
 | Your home has voted | a co-owner casts the home's ballot | the home's other current owners with a login | `[OCF] <home> has voted in <title>` | who cast it and when (never the choice), link | `governance/services.py:tell_co_owners` | specific |
 | Resolutions passed (daily summary) | the morning summary job | each owner login with email (digest readers get digest lines) | `[OCF] Resolutions passed on <date>` | each resolution's number, title, kind, adoption date and its own link; published minutes and packets | `governance/resolution_summary.py:send_summary` | specific |
-| Former owner: monthly statement | the monthly statement run | former owners still owing who chose email | `[OCF] Your statement for <home> (former home)` | balance, how to pay, statement PDF attached | `ledger/former_owners.py:email_statements` | specific |
+| Former owner: monthly statement | the monthly statement run | former owners still owing who chose email | `[OCF] Your statement for <home> (former home)` | balance, how to pay, statement PDF attached | `ledger/former_owners.py:_email_statement` | specific |
 | Former owner: notice copy | a first/second/final notice to a former owner | former owners still owing who chose email | `[OCF] <notice> for your former home <home>` | the notice, balance and next step; statement attached (the posted letter is the official notice) | `ledger/former_owners.py:_email_notice` | specific |
 
 ## Association inbox (0.70.0)

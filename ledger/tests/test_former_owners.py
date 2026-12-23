@@ -15,13 +15,14 @@ from django.urls import reverse
 from django.utils import timezone
 
 from audit.models import AuditEvent
-from comms import papermail
+from comms import papermail, print_mail
 from comms.models import Mailing
 from community import services as community
 from community.models import Account, ContactProfile, GoverningRule, Person
 from community.tests.factories import LotFactory, PersonFactory, make_member
 from core.policy import SYSTEM
 from core.scoping import system_access
+from core.tests.pdftext import pdf_text
 from ledger import former_owners, statement_email
 from ledger import services as ledger
 from ledger.models import EntryKind, FormerOwnerNotice
@@ -155,7 +156,13 @@ def test_without_consent_the_paper_statement_goes_to_the_kept_address(w, client)
     (letter,) = papermail.letters(mailing)
     assert letter["address"] == KEPT and "Juniper" not in letter["address"]
     data, pages = papermail.letters_pdf(mailing, duplex=False)
-    assert pages >= 2 and b"Account statement" in data
+    # The statement is the letter: no page before it says it is enclosed (#538).
+    text = pdf_text(data)
+    assert pages == 1 and "is enclosed" not in text
+    assert "Statement of your account as of" in text and "Amount due: $" in text
+    assert "How to pay" in text and KEPT.splitlines()[0] in text
+    made = print_mail.service_letter(mailing, letter)
+    assert made.own_page and print_mail.statement_problem(mailing, letter, made) == ""
     assert not former_owners.standing(w["closed"], TODAY).statement_due
     assert "Send this month's statement" not in " ".join(_items(w["board"]))
 
@@ -355,9 +362,9 @@ def test_no_email_follows_the_months_paper_statement(w, monkeypatch):
     assert former_owners.email_statements(year=TODAY.year, month=TODAY.month) == 1
 
 
-def test_a_stop_before_the_paper_letter_keeps_no_email_record(w, monkeypatch):
-    """#527: the email was on record and the letter for whom it missed was
-    never made; the next run now does both."""
+def test_a_letter_that_cannot_be_made_never_sends_the_emails_again(w, monkeypatch):
+    """#527, #542: the email that went stays on record, and the next run makes
+    the letter for whom it missed."""
     from django.core.mail import EmailMessage
 
     second = PersonFactory(display_name="Pat Seller", email="pat@example.test")
@@ -375,13 +382,103 @@ def test_a_stop_before_the_paper_letter_keeps_no_email_record(w, monkeypatch):
     monkeypatch.setattr(EmailMessage, "send", one_fails)
     with monkeypatch.context() as m:
         m.setattr(former_owners, "take_step", mock.Mock(side_effect=RuntimeError("stopped")))
-        with pytest.raises(RuntimeError):
-            former_owners.email_statements(year=TODAY.year, month=TODAY.month)
+        mail.outbox = []
+        assert former_owners.email_statements(year=TODAY.year, month=TODAY.month) == 1
     with system_access("test"):
-        assert not FormerOwnerNotice.objects.exists()
-    assert former_owners.email_statements(year=TODAY.year, month=TODAY.month) == 1
+        (notice,) = FormerOwnerNotice.objects.all()
+        assert notice.kind == "statement_email" and notice.missed == [second.pk]
+    for _run in (1, 2):
+        assert former_owners.email_statements(year=TODAY.year, month=TODAY.month) == 0
+    assert len(mail.outbox) == 1
     with system_access("test"):
-        assert {n.kind for n in FormerOwnerNotice.objects.all()} == {"statement", "statement_email"}
+        kinds = sorted(n.kind for n in FormerOwnerNotice.objects.all())
+        assert kinds == ["statement", "statement_email"]
+    # Marked not sent, it is the board's to make again, never the next run's.
+    (letter,) = former_owners.statement_letters()
+    with system_access("test"):
+        mailing = Mailing.objects.get(pk=letter[2])
+    assert mailing.groups[0]["people"] == [second.pk]
+    papermail.record_mailed(mailing, actor=w["board"], discard=True)
+    assert former_owners.email_statements(year=TODAY.year, month=TODAY.month) == 0
+    assert len(former_owners.statement_letters()) == 1
+
+
+def test_a_paper_statement_marked_not_sent_can_be_made_again_that_month(w, client):
+    """#538: one a month was the database's rule, sent or not."""
+    _kept(w["seller_person"])
+    first = former_owners.take_step(w["closed"], "statement", actor=w["board"])
+    assert not former_owners.standing(w["closed"], TODAY).statement_due
+    with pytest.raises(former_owners.FormerOwnerError, match="is sent"):
+        former_owners.take_step(w["closed"], "statement", actor=w["board"])
+    with system_access("test"):
+        mailing = Mailing.objects.get(pk=first.mailing_id)
+    papermail.record_mailed(mailing, actor=w["board"], discard=True)
+    assert former_owners.standing(w["closed"], TODAY).statement_due
+    assert former_owners.mail_statements(year=TODAY.year, month=TODAY.month) == 0  # by hand only
+    client.force_login(w["board"])
+    assert 'data-testid="former-statement"' in client.get(reverse("collections")).content.decode()
+    second = former_owners.take_step(w["closed"], "statement", actor=w["board"])
+    assert second.mailing_id not in (None, first.mailing_id)
+    assert not former_owners.standing(w["closed"], TODAY).statement_due
+    with pytest.raises(former_owners.FormerOwnerError, match="is sent"):
+        former_owners.take_step(w["closed"], "statement", actor=w["board"])
+    with system_access("test"):
+        rows = FormerOwnerNotice.objects.filter(kind="statement").order_by("attempt")
+        assert [r.attempt for r in rows] == [0, 1]
+
+
+def test_a_click_after_the_letter_was_made_never_makes_a_second(w):
+    """SIR-3103, SIR-3132: another request's letter came after this one's check."""
+    _kept(w["seller_person"])
+    before = former_owners.standing(w["closed"], TODAY)
+    former_owners.take_step(w["closed"], "statement", actor=w["board"])
+    with (
+        mock.patch.object(former_owners, "standing", return_value=before),
+        pytest.raises(former_owners.FormerOwnerError, match="sent already"),
+    ):
+        former_owners.take_step(w["closed"], "statement", actor=w["board"])
+    with system_access("test"):
+        assert Mailing.objects.count() == 1
+
+
+def test_the_letter_for_someone_the_email_missed_can_be_made_again(w):
+    """SIR-3102, SIR-3134."""
+    _kept(w["seller_person"])
+    _consent(w["seller_person"])
+    assert not former_owners.standing(w["closed"], TODAY).statement_due
+    with system_access("test"):
+        FormerOwnerNotice.objects.create(
+            account=w["closed"],
+            kind=former_owners.STATEMENT_EMAIL,
+            period=f"{TODAY:%Y-%m}",
+            amount_cents=100,
+            emailed=1,
+            missed=[w["seller_person"].pk],
+        )
+    first = former_owners.take_step(w["closed"], "statement", actor=w["board"])
+    assert not former_owners.standing(w["closed"], TODAY).statement_due
+    with system_access("test"):
+        mailing = Mailing.objects.get(pk=first.mailing_id)
+    papermail.record_mailed(mailing, actor=w["board"], discard=True)
+    assert former_owners.standing(w["closed"], TODAY).statement_due
+    again = former_owners.take_step(w["closed"], "statement", actor=w["board"])
+    assert again.mailing_id not in (None, first.mailing_id)
+
+
+def test_a_sole_owner_the_email_missed_can_have_the_letter_made_again(w):
+    """SIR-3161: an email that reached nobody leaves no row that names them."""
+    _kept(w["seller_person"])
+    _consent(w["seller_person"])
+    month = {"year": TODAY.year, "month": TODAY.month}
+    with mock.patch("django.core.mail.EmailMessage.send", side_effect=OSError("down")):
+        former_owners.email_statements(**month)
+    with system_access("test"):
+        mailing = Mailing.objects.get()
+        assert not FormerOwnerNotice.objects.filter(kind=former_owners.STATEMENT_EMAIL).exists()
+    papermail.record_mailed(mailing, actor=w["board"], discard=True)
+    assert former_owners.standing(w["closed"], TODAY).statement_due
+    again = former_owners.take_step(w["closed"], "statement", actor=w["board"])
+    assert again.mailing_id not in (None, mailing.pk)
 
 
 def test_a_letter_is_listed_under_its_own_months_run(w):

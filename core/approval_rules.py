@@ -1384,6 +1384,14 @@ def _sole_alone(actor, request) -> bool:
 BASIS_RULE, BASIS_SETUP, BASIS_SOLE, BASIS_ESCALATED = "rule", "setup_mode", "sole_board", "after"
 
 
+def _escalated(key: str, started_at) -> bool:
+    """The row's days for somebody else to decide have passed."""
+    if ESCALATE not in REGISTRY[key].settings or started_at is None:
+        return False
+    days = value(key, ESCALATE)
+    return bool(days) and timezone.now() - started_at >= datetime.timedelta(days=int(days))
+
+
 def fallback(key: str, actor, request, *, started_at=None) -> str:
     """Why ``actor`` may complete a step that needs another person alone,
     by the row's fallbacks: "setup_mode", "sole_board", "after" (escalated
@@ -1394,17 +1402,14 @@ def fallback(key: str, actor, request, *, started_at=None) -> str:
     if FALLBACK_SOLE in e.settings and value(key, FALLBACK_SOLE) and _sole_alone(actor, request):
         return BASIS_SOLE
     if (
-        ESCALATE in e.settings
-        and started_at is not None
-        and _board(actor)
+        _board(actor)
         # Like setup mode and the sole board member: a fresh second factor in
         # this request (0.87.0 security review B5).
         and request is not None
         and _fresh_any(request)
+        and _escalated(key, started_at)
     ):
-        days = value(key, ESCALATE)
-        if days and timezone.now() - started_at >= datetime.timedelta(days=int(days)):
-            return BASIS_ESCALATED
+        return BASIS_ESCALATED
     return ""
 
 
@@ -1499,11 +1504,7 @@ def could_fall_back(key: str, actor, *, started_at=None) -> bool:
             sole_board = None
         if sole_board is not None and sole_board.applies(actor):
             return True
-    if ESCALATE in e.settings and started_at is not None:
-        days = value(key, ESCALATE)
-        if days and timezone.now() - started_at >= datetime.timedelta(days=int(days)):
-            return True
-    return False
+    return _escalated(key, started_at)
 
 
 def starter_alone(
@@ -1668,13 +1669,21 @@ def alone_ids(model, action: str | None = None) -> set[str]:
 
 
 def refusal(
-    key: str, words: str, *, request=None, started_at=None, amount_cents=None, starter=True
+    key: str,
+    words: str,
+    *,
+    request=None,
+    started_at=None,
+    amount_cents=None,
+    starter=True,
+    actor=None,
 ) -> str:
     """``words`` (why another person is needed), plus how the row's
     own value or fallbacks help when one could apply: the notice's end, the
     fresh check, setup mode. ``amount_cents``: the one the caller decided
     with. ``starter``: False for somebody the row's own value never lets
-    finish alone (they approved already)."""
+    finish alone (they approved already). ``actor``: offer them the check when
+    the row's escalation lets them finish alone after it (#547)."""
     from core import delayed, fresh_resume, setup_mode, sole_board
 
     # Many services call this without their request: the one being served.
@@ -1695,6 +1704,18 @@ def refusal(
                 seconds=fresh_seconds(key, request),
             )
     e = REGISTRY[key]
+    if (
+        actor is not None
+        and request is not None
+        and _board(actor)
+        and _escalated(key, started_at)
+        and not _fresh_any(request)
+    ):
+        return fresh_resume.offer(
+            f"{words.rstrip('.')}, or confirm it's you (passkey or authenticator app) to "
+            "complete it alone: nobody else decided it in time.",
+            request=request,
+        )
     if (
         FALLBACK_SOLE in e.settings
         and value(key, FALLBACK_SOLE)

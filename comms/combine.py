@@ -253,22 +253,10 @@ def _padded(pages: int, double_sided: bool) -> int:
 
 def _pages_for(mailing: Mailing, letters: list[dict]) -> dict[int, tuple[int, bool]]:
     """{letter index: (pages, whether the service adds an address page when
-    this comes first)} as the service prints it. A mailing whose
-    letters differ only in names and address (a notice or a letter) is
-    counted once; statements and documents letter by letter."""
-    from comms import papermail, print_mail
+    this comes first)} as the service prints it. Letter by letter: a long name or
+    address can need the added page where the others do not."""
+    from comms import print_mail
 
-    if not letters:
-        return {}
-    uniform = mailing.kind in (
-        MailingKind.MEETING,
-        MailingKind.VOTING,
-        MailingKind.BUDGET,
-        MailingKind.LETTER,
-    ) and not papermail.carries_enclosure(mailing)
-    if uniform:
-        first = _size(print_mail.service_letter(mailing, letters[0]))
-        return {x["index"]: first for x in letters}
     return {x["index"]: _size(print_mail.service_letter(mailing, x)) for x in letters}
 
 

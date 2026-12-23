@@ -18,10 +18,11 @@ class Command(BaseCommand):
     help = "Check the off-site bucket's lock stops backups being deleted."
 
     def handle(self, *args, **opts):
+        place = offsite.lock_place()
         try:
             locked = offsite.lock_probe()
         except offsite.OffsiteError as exc:
-            offsite.record_lock_check(None)
+            offsite.record_lock_check(None, place)
             raise CommandError(str(exc)) from exc
         record_event(
             "system.offsite_lock_checked",
@@ -29,7 +30,7 @@ class Command(BaseCommand):
             channel=Channel.CLI,
             metadata={"locked": locked},
         )
-        offsite.record_lock_check(locked)
+        offsite.record_lock_check(locked, place)
         if not locked:
             raise CommandError(
                 "The bucket let a backup be deleted: add a bucket lock rule for the prefix "

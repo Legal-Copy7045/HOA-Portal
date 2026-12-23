@@ -1408,7 +1408,7 @@ def _owners_again(key: str, row, why: str) -> None:
     failed, and that got none since, is tried again a day later, for a week (#510). So is
     a payer whose email was never even tried: the server stopped first (#535)."""
     from comms import bounces
-    from comms.models import EmailSendFailure, HeldMessage, OutgoingEmail
+    from comms.models import EmailSendFailure, OutgoingEmail
     from community.models import Ownership, Person
 
     now = timezone.now()
@@ -1446,11 +1446,13 @@ def _owners_again(key: str, row, why: str) -> None:
     gone = [(at, whose[hashed]) for hashed, at in failed.items() if hashed not in payers]
     # Nothing says that a payer's email was sent, refused or held: the server stopped before
     # it. Only for those who were payers with a login when the board was told.
-    held = HeldMessage.objects.filter(area=LAPSED_ABOUT, held_at__gte=alert.created_at).exists()
+    held = _held_for(about, alert.created_at)
     before = set(
         Ownership.objects.filter(
             account_id=row.account_id,
             created_at__lte=alert.created_at,
+            # A sale recorded ahead: not an owner before the day it starts (#547).
+            start_date__lte=timezone.localdate(alert.created_at),
             person__user__date_joined__lte=alert.created_at,
         ).values_list("person_id", flat=True)
     )
@@ -1462,11 +1464,25 @@ def _owners_again(key: str, row, why: str) -> None:
         person = people.get(email)
         theirs = [at for at, whom in gone if whom is None or whom == person]
         last = failed.get(hashed) or max(theirs, default=None)
-        if last is None and not held and person in before - told:
+        if last is None and person in before - told and not (held is None or person in held):
             last = alert.created_at
         if last and hashed not in went and last <= now - datetime.timedelta(days=1):
             again.add(email)
     _email_lapsed(row, why, alert, again)
+
+
+def _held_for(about: str, since) -> set | None:
+    """Who the message hold kept this notice back for, or None when a held one no longer
+    says whose it was (the board has decided on it): then nobody is tried again (#547)."""
+    from comms.models import HeldMessage, HeldPayload
+
+    held = HeldMessage.objects.filter(area=LAPSED_ABOUT, held_at__gte=since)
+    people = set(
+        HeldPayload.objects.filter(held__in=held, source=about).values_list("person_id", flat=True)
+    )
+    if None in people or held.filter(payload__isnull=True).exists():
+        return None
+    return people
 
 
 def _email_lapsed(row, why: str, alert, emails) -> None:

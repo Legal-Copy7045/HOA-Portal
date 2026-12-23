@@ -327,7 +327,6 @@ comms/owner_comms.py :: paper_state :: 1
 comms/owner_comms.py :: release_of :: 1
 comms/owner_comms.py :: status :: 1
 comms/owner_comms_views.py :: owner_communication :: 1
-comms/paper_statements.py :: _skipped_for :: 1
 comms/paper_statements.py :: batch_for :: 1
 comms/paper_statements.py :: for_lot :: 1
 comms/papermail.py :: _no_live_mailing :: 1
@@ -1031,7 +1030,6 @@ ledger/finance_option_views.py :: interest_page :: 1
 ledger/former_owners.py :: _sent :: 1
 ledger/former_owners.py :: _statement_args :: 1
 ledger/former_owners.py :: due_accounts :: 1
-ledger/former_owners.py :: email_statements :: 1
 ledger/former_owners.py :: enclosure_paragraphs :: 1
 ledger/former_owners.py :: former_owners :: 1
 ledger/former_owners.py :: notice_emails :: 1

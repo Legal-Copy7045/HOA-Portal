@@ -66,8 +66,8 @@ Every letter and statement mailed through PostGrid starts on its own first page,
 
 ### Added
 
-- Before a statement is mailed through PostGrid, the portal reads the finished pages: nothing cut off or printed over, the whole address in its place, the amount due and how to pay on the first page, and no last page that is almost empty. A statement that fails is held back while the others go, and it waits on My items until someone prints it, looks at it and marks it as mailed by hand.
-- A collection letter, a combined mailing or a notice that every owner must get is stopped as a whole, with the reason, when one of its statements fails that check.
+- Before a statement is mailed through PostGrid, the portal reads the finished pages: nothing cut off or printed over, and, for a statement mailed on its own, the whole address in its place, the amount due and how to pay on the first page and no last page that is almost empty. A statement that fails is held back while the others go, and it waits on My items until someone prints it, looks at it and marks it as mailed by hand.
+- A collection letter, a notice that every owner must get, or a combined mailing that holds one of these is stopped as a whole, with the reason, when one of its statements fails that check.
 
 ### Changed
 

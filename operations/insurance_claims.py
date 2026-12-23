@@ -407,7 +407,9 @@ def _refuse_twice(offer: SettlementOffer, actor, request) -> bool:
                 RULE,
                 "You have already approved accepting this offer.",
                 request=request,
+                started_at=offer.created_at,
                 starter=False,
+                actor=actor if offer_status(offer) == "pending" else None,
             )
         )
     return True
@@ -452,6 +454,7 @@ def approve_offer(offer: SettlementOffer, *, actor, request=None) -> str:
                     "You recorded this offer; a different board member accepts it.",
                     request=request,
                     started_at=offer.created_at,
+                    actor=actor if offer_status(offer) == "pending" else None,
                     amount_cents=offer.amount_cents if threshold else None,
                 )
             )

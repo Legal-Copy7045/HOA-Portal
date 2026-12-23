@@ -2586,8 +2586,8 @@ class MailHold(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
     )
     # G1/G2 (go-live plan, owner 2026-12-21): sign-ups open while the hold is
-    # on. Account mail (sign-in codes, invitations, "your account was set
-    # up", "this wasn't me") and the home sign-up letters pass the hold;
+    # on. Account mail (sign-in codes, invitations, "your account was
+    # activated", "this wasn't me") and the home invitation letters pass the hold;
     # everything else stays held. Opened by a board member with a second
     # board member's agreement (approval rule ``mail_hold.signups_open``).
     signups_open = models.BooleanField(default=False)
@@ -2825,6 +2825,8 @@ class BoardNotice(models.Model):
     # The board addresses still to send to once the first try has held the digest copies
     # (null: not started); a retry sends only to these (review SIR-001).
     pending_to = models.JSONField(null=True, blank=True)
+    # When that list was made: the notice is for whoever was on the board then (#543).
+    addressed_at = models.DateTimeField(null=True, blank=True)
     next_try_at = models.DateTimeField(default=timezone.now)
     claimed_until = models.DateTimeField(null=True, blank=True)  # a try in progress
     sent_at = models.DateTimeField(null=True, blank=True)

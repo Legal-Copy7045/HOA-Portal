@@ -1,0 +1,162 @@
+{
+ "branch": "part29-0171-6",
+ "reviewed_commit": "2aa2231a831bc53659b5787c7008b6486e49f8d3",
+ "reviewed_at": "2026-12-23 13:46 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-3101",
+   "severity": "medium",
+   "title": "A mailed past-month, year or range statement asks for the balance of the period's last day as the \"Amount due\"",
+   "file": "ledger/statement_send.py",
+   "line": 440,
+   "outcome": "fixed",
+   "note": "What is due is that of the day it goes, with the day beside it"
+  },
+  {
+   "id": "SIR-3102",
+   "severity": "medium",
+   "title": "A discarded paper statement cannot be made again for the people whose email failed",
+   "file": "ledger/former_owners.py",
+   "line": 226,
+   "outcome": "fixed",
+   "note": "People this month's email missed count as paper people"
+  },
+  {
+   "id": "SIR-3103",
+   "severity": "medium",
+   "title": "The once-a-month limit no longer stops a double click: the second click can become attempt 1",
+   "file": "ledger/former_owners.py",
+   "line": 634,
+   "outcome": "fixed",
+   "note": "Decided again under the account's lock"
+  },
+  {
+   "id": "SIR-3104",
+   "severity": "low",
+   "title": "A letter PostGrid plainly refused is still kept as unanswered, so the next Send skips its statement check",
+   "file": "comms/service_send.py",
+   "line": 351,
+   "outcome": "fixed",
+   "note": "A refused letter is no longer left open"
+  },
+  {
+   "id": "SIR-3105",
+   "severity": "low",
+   "title": "The \"could not be charged\" warning tells the board to charge the home's account, which can be the buyer's",
+   "file": "comms/papermail_views.py",
+   "line": 601,
+   "outcome": "fixed",
+   "note": "A sold home's fee is not reported"
+  },
+  {
+   "id": "SIR-3106",
+   "severity": "info",
+   "title": "@internal moved from paper_statement_paragraphs to the new is_yearly_summary",
+   "file": "ledger/services.py",
+   "line": 3938,
+   "outcome": "fixed",
+   "note": "Decorator put back"
+  },
+  {
+   "id": "SIR-3131",
+   "severity": "medium",
+   "title": "A past period's statement mailed alone demands the balance of that period's last day, undated, as the amount due",
+   "file": "ledger/statement_send.py",
+   "line": 440,
+   "outcome": "fixed",
+   "note": "As SIR-3101"
+  },
+  {
+   "id": "SIR-3132",
+   "severity": "medium",
+   "title": "A double click can now make and mail two statements: the attempt number is read after the check, with no lock",
+   "file": "ledger/former_owners.py",
+   "line": 635,
+   "outcome": "fixed",
+   "note": "As SIR-3103"
+  },
+  {
+   "id": "SIR-3133",
+   "severity": "medium",
+   "title": "A letter PostGrid plainly refused is still recorded as unanswered when the resumed send fails, and the next Send skips its check",
+   "file": "comms/service_send.py",
+   "line": 351,
+   "outcome": "fixed",
+   "note": "As SIR-3104"
+  },
+  {
+   "id": "SIR-3134",
+   "severity": "low",
+   "title": "The paper statement for someone the email missed can't be made again after it is marked not sent",
+   "file": "ledger/former_owners.py",
+   "line": 226,
+   "outcome": "fixed",
+   "note": "As SIR-3102"
+  },
+  {
+   "id": "SIR-3135",
+   "severity": "low",
+   "title": "A former owner's statement is titled 'as of' the day it was prepared but shows later entries and today's balance",
+   "file": "ledger/former_owners.py",
+   "line": 436,
+   "outcome": "fixed",
+   "note": "Entries after the day are left out"
+  },
+  {
+   "id": "SIR-3136",
+   "severity": "low",
+   "title": "After a sale, the message about an uncharged fee sends the board to the buyers' account",
+   "file": "comms/papermail_views.py",
+   "line": 600,
+   "outcome": "fixed",
+   "note": "As SIR-3105"
+  },
+  {
+   "id": "SIR-3137",
+   "severity": "low",
+   "title": "The mailing's page still shows a 'First letter' that nobody gets",
+   "file": "comms/papermail_views.py",
+   "line": 432,
+   "outcome": "fixed",
+   "note": "No first letter shown"
+  },
+  {
+   "id": "SIR-3138",
+   "severity": "low",
+   "title": "A yearly summary printed after a sale fits its email box to the buyers",
+   "file": "ledger/statement_send.py",
+   "line": 404,
+   "outcome": "fixed",
+   "note": "The box fits the owner it is for"
+  },
+  {
+   "id": "SIR-3139",
+   "severity": "info",
+   "title": "finance.md still says a home's statement goes behind a letter, and the catalogue map's comment names part 28",
+   "file": "docs/claude/finance.md",
+   "line": 24,
+   "outcome": "fixed",
+   "note": "Docs and comment corrected"
+  },
+  {
+   "id": "SIR-3161",
+   "severity": "medium",
+   "title": "A discarded paper statement cannot be made again for the people whose email failed (SIR-3102/SIR-3134 fix incomplete: when the email reached nobody)",
+   "file": "ledger/former_owners.py",
+   "line": 228,
+   "outcome": "fixed",
+   "note": "The people on this month's discarded letter count too"
+  },
+  {
+   "id": "SIR-3162",
+   "severity": "info",
+   "title": "The mailing's page still shows a 'First letter' that nobody gets, when the tracking barcode is on and the service sends it (SIR-3137 fix incomplete)",
+   "file": "comms/papermail.py",
+   "line": 1379,
+   "outcome": "fixed",
+   "note": "None shown for a statement the service mailed"
+  }
+ ]
+}

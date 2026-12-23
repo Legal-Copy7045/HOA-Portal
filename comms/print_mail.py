@@ -485,6 +485,11 @@ def _statement_alone(mailing: Mailing, letter: dict) -> bool:
         inside = [int(mid) for mid, _index in group.get("parts", [])]
         kinds = {m.pk: m.kind for m in combine.parts(mailing)}
         return len(inside) == 1 and kinds.get(inside[0]) == MailingKind.STATEMENT
+    if papermail.statement_alone(mailing):
+        # A yearly summary has no amount due.
+        from ledger.services import is_yearly_summary
+
+        return not is_yearly_summary(str(mailing.shared_values[papermail.ENCLOSURE].get("period")))
     return mailing.kind == MailingKind.STATEMENT or _collection_document(mailing).endswith(
         "-statement"
     )
@@ -503,7 +508,7 @@ def statement_problem(mailing: Mailing, letter: dict, made: ServiceLetter | None
             made.pdf,
             _recipient_lines(letter),
             # Behind another document PostGrid's own address page will do.
-            own_page=alone and not adds_page(),
+            own_page=(alone or papermail.statement_alone(mailing)) and not adds_page(),
             alone=alone,
         )
     except Exception as exc:  # one that can't be read back is never sent
@@ -562,8 +567,9 @@ def held_to_print(mailing: Mailing, only) -> bool:
     )
 
 
-def mark_held_mailed(held: HeldStatement, *, actor, request=None) -> None:
-    """The held statement was printed, looked at and mailed by hand."""
+def mark_held_mailed(held: HeldStatement, *, actor, request=None) -> int:
+    """The held statement was printed, looked at and mailed by hand. Returns how
+    many paper fees it names could not be charged."""
     from comms import paper_fee
 
     require(actor, "mail.print")
@@ -576,14 +582,18 @@ def mark_held_mailed(held: HeldStatement, *, actor, request=None) -> None:
             raise PrintMailError("Already marked.")
         HeldStatementMark.objects.create(held=held, recorded_by=actor)
         # Its printed copy says what the paper fee added: charge it now.
-        paper_fee.on_held_mailed(held.provider_mailing.mailing, held.group, request=request)
-    record_event(
-        "mailing.held_statement_mailed",
-        actor=actor,
-        request=request,
-        target=held.provider_mailing.mailing,
-        metadata={"held_id": held.pk},
-    )
+        refused: list[int] = []
+        paper_fee.on_held_mailed(
+            held.provider_mailing.mailing, held.group, request=request, refused=refused
+        )
+        record_event(
+            "mailing.held_statement_mailed",
+            actor=actor,
+            request=request,
+            target=held.provider_mailing.mailing,
+            metadata={"held_id": held.pk, "fees_not_charged": len(refused)},
+        )
+    return len(refused)
 
 
 # Why a notice cannot go to some owners only (review F1, 0.68.1).
@@ -976,8 +986,9 @@ def _send_postgrid(
             key = job.key(piece) if job is not None else uuid.uuid4().hex
             with rollout.code_for(key):  # the same code when this letter is asked for again
                 made = service_letter(mailing, letter, final=True)
-            if check and not (job is not None and job.asked_for(piece.group)):
-                # The very copy that would be mailed (its pay code, its balance).
+            if check and not (job is not None and job.asked_for(piece.group, piece.copy)):
+                # Each copy (certified, regular) is made for itself: the very copy that
+                # would be mailed (its pay code, its balance).
                 why = statement_problem(mailing, letter, made)
                 if why:
                     entry = _held_entry(mailing, letter, why)

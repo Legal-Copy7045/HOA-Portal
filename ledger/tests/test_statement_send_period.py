@@ -89,7 +89,7 @@ def test_a_date_range_by_mail_waits_in_paper_mail(w):  # noqa: F811
     with system_access("t"):
         mailing = Mailing.objects.get(pk=result["mailing_id"])
     text = pdf_text(papermail.letters_pdf(mailing, duplex=False)[0])
-    assert "is enclosed" in text and "Gate fob" in text
+    assert "is enclosed" not in text and "Gate fob" in text
 
 
 def test_a_former_owners_account_is_not_sent(w, client):  # noqa: F811

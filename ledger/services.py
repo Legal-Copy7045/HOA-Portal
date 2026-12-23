@@ -3935,6 +3935,13 @@ def capital_contribution_problem(method: str, check_reference: str = "") -> str:
 # --- Paper statements (0.55) -------------------------------------------------------------
 
 
+def is_yearly_summary(period: str) -> bool:
+    """Whether a mailed statement's period key is a yearly summary's (D202)."""
+    from ledger.statement_send import summary_year
+
+    return summary_year(period) is not None
+
+
 @internal("ledger service")
 def paper_statement_paragraphs(
     lot: Lot,

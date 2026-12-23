@@ -67,6 +67,8 @@ GENERATORS: dict[str, tuple[str, str]] = {
     "ledger/resale.py:build": (DOCUMENT, "resale_certificate"),
     "ledger/letters.py:_letterhead": (PART, "collection_notice"),
     "ledger/letters.py:_statement_letterhead": (PART, "statement"),
+    "ledger/letters.py:_mailed_top": (PART, "statement"),
+    "ledger/letters.py:_mailed_box": (PART, "statement"),
     # Made only as Paper mail mailings (sent through the service from there).
     "ledger/letters.py:statement_paragraphs": (PAPER_MAIL, "statement"),
     "comms/owner_comms.py:letter_pdf": (PAPER_MAIL, "letter"),

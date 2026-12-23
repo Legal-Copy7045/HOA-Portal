@@ -498,9 +498,8 @@
   "communication_of": {uses: 1, reason: "paper fee: the mailing's owner communication"}
   "on_mailed": {uses: 2, reason: "paper fee charge posted by the portal itself"}
 "comms/paper_statements.py":
-  "_held_mailed_on": {uses: 1, reason: "the day a home's held statement was mailed by hand, on its account page, whose caller checked the reader"}
+  "_left_behind": {uses: 1, reason: "which of one home's letters the service held back or skipped, shown on that home's account page, whose caller checked the reader"}
   "_owing_or_asked": {uses: 1, reason: "owners who asked for a statement every period"}
-  "_skipped_for": {uses: 1, reason: "paper statements for a home"}
   "batch_for": {uses: 1, reason: "paper statement batches"}
   "for_lot": {uses: 1, reason: "paper statements for a home"}
 "comms/papermail.py":
@@ -511,6 +510,7 @@
   "case_account_closed": {uses: 1, reason: "whether the home was sold since the case was opened; a yes or no for whoever may already write to that home"}
   "case_costs_misplaced": {uses: 1, reason: "whether a sale recorded after the case was opened predates it, before a cost is charged (caller checked collections.manage or legal.post_costs); a yes or no only"}
   "closing_event": {uses: 1, reason: "mailing status"}
+  "goes_alone": {uses: 1, reason: "whether the mailing being shown or printed used the tracking barcode, after the page's own permission check; yes or no"}
   "meeting_status": {uses: 1, reason: "meeting paper notices"}
   "open_mailings": {uses: 1, reason: "open mailings"}
   "record_mailed": {uses: 1, reason: "service mailing"}
@@ -1760,11 +1760,12 @@
 "ledger/finance_overview.py":
   "_tax": {uses: 1, reason: "SEC-002: the association's tax deadline on the finance overview (board, auditor)"}
 "ledger/former_owners.py":
-  "_posted_to": {uses: 1, reason: "who the month's paper statement went to, so they get no email of it too"}
+  "_addressed": {uses: 1, reason: "the person ids a former owner's own letter was addressed to, so nobody gets the month's statement twice and a discarded one can be made again"}
+  "_email_statement": {uses: 1, reason: "the monthly run, as the portal: one former owner's account and its own notices, under that account's lock"}
+  "_letter_stands": {uses: 1, reason: "whether a former owner's paper statement was marked not sent, for the once-a-month rule; yes or no"}
   "_sent": {uses: 1, reason: "former owner notices"}
   "_statement_args": {uses: 1, reason: "former owner statement"}
   "due_accounts": {uses: 1, reason: "former owners: dormant accounts"}
-  "email_statements": {uses: 1, reason: "former owner statement email"}
   "enclosure_paragraphs": {uses: 1, reason: "paper mail: former owner statement"}
   "former_owners": {uses: 1, reason: "former owners of a dormant account"}
   "notice_emails": {uses: 1, reason: "former owner: notices by email"}

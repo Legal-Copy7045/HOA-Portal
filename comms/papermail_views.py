@@ -430,7 +430,7 @@ def paper_mail_detail(request, pk):
         }
     first = (
         papermail.rendered_text(mailing, letters[0])
-        if letters and not statements and combined is None
+        if letters and not statements and combined is None and not papermail.goes_alone(mailing)
         else None
     )
     # A mailing that goes in a combined mailing is sent and marked there.
@@ -477,6 +477,7 @@ def paper_mail_detail(request, pk):
             "statement_letters": letters if statements else None,
             # Owner 2026-12-02: each letter prints with an enclosure after it.
             "enclosure": papermail.carries_enclosure(mailing)
+            and not papermail.statement_alone(mailing)
             and not statements
             and combined is None,
             "statement_period": paper_statements.label_of(mailing.statement_period)
@@ -588,11 +589,17 @@ def paper_mail_held_mailed(request, pk):
             pk=_int(request.POST.get("held")) or 0,
         )
     try:
-        print_mail.mark_held_mailed(held, actor=request.user, request=request)
+        not_charged = print_mail.mark_held_mailed(held, actor=request.user, request=request)
     except ValueError as exc:
         messages.error(request, str(exc))
     else:
         messages.success(request, "Marked as mailed by hand. It leaves My items.")
+        if not_charged:
+            messages.warning(
+                request,
+                f"The paper fee this letter to {held.lot.label} names could not be charged. "
+                "A board member can add it on the home's account.",
+            )
     return redirect(reverse("paper_mail_detail", args=[mailing.pk]) + "#service")
 
 

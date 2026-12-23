@@ -6,9 +6,9 @@ until the first assessment is posted in April").
 While the hold (D173, ``comms/mailhold.py``) is on, nothing reaches owners.
 Opening sign-ups lets exactly the mail an owner needs to make an account
 through: the sign-in mail ``core.email.signin_mail`` marks (sign-in and
-email codes, invitations and co-owner invites, "your account was set up",
+email codes, invitations and co-owner invites, "your account was activated",
 "this wasn't me", recovery links), phone sign-in codes and number
-confirmations, and the home sign-up letters (``accounts.rollout``) through
+confirmations, and the home invitation letters (``accounts.rollout``) through
 the print-and-mail service. Statements, notices, announcements, reminders
 and every other message stay held.
 

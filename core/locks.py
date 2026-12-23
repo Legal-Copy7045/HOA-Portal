@@ -22,9 +22,10 @@ the same set cannot deadlock each other.
 
 from __future__ import annotations
 
+import contextlib
 import zlib
 
-from django.db import connections
+from django.db import connections, transaction
 
 _INT4_MIN, _INT4_MAX = -(2**31), 2**31 - 1
 
@@ -65,3 +66,17 @@ def lock(model_or_table, *keys, using: str = "default") -> None:
     with connection.cursor() as cursor:
         for objid in sorted({row_key(k) for k in keys}):
             cursor.execute("SELECT pg_advisory_xact_lock(%s, %s)", [classid, objid])
+
+
+@contextlib.contextmanager
+def one_snapshot(using: str = "default"):
+    """A REPEATABLE READ transaction, so several reads see one moment.
+    Inside a caller's transaction it changes nothing (that one decides)."""
+    connection = connections[using]
+    if connection.in_atomic_block:
+        yield
+        return
+    with transaction.atomic(using=using):
+        with connection.cursor() as cursor:
+            cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        yield

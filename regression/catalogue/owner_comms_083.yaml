@@ -30,7 +30,7 @@
   since: "0.83.0"
   docs: docs/claude/finance.md
   match: ["^unit:comms/tests/test_owner_comms_083.py::test_paper_statements_go_out", "^unit:comms/tests/test_paper_statements.py::test_(by_default_only_homes_with_a_balance|batch_only_homes_with_a_balance|quiet_home_is_left_out|the_old_due_or_activity_rule)"]
-- feature: "Every paper letter that could have come by email carries, on its first page, a prominent box inviting the owner to choose email notices to save the association money (the cost per letter when a print-and-mail service is chosen; how to switch, the short address and QR code; the invitation code route for owners without a sign-in); it only invites and never says email is required; the letter's own text is kept in full (0.83.0)"
+- feature: "Every paper letter that could have come by email carries, on its first page, a prominent box inviting the owner to choose email notices to save the association money (the cost per letter when a print-and-mail service is chosen; how to switch, the short address and QR code; asking the board for an invitation letter for owners without a sign-in); it only invites and never says email is required; the letter's own text is kept in full (0.83.0)"
   since: "0.83.0"
   docs: docs/claude/comms.md
   match: ["^unit:core/tests/test_prefer_email_box.py::"]

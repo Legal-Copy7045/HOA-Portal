@@ -1,0 +1,9 @@
+- feature: "Someone who approved a settlement or a change order and may finish it alone once the rule's days have passed is asked for the sign-in check, not told they approved already"
+  since: "0.172.2"
+  match: ["^unit:operations/tests/test_finance_options\\.py::test_one_whose_wait_ended"]
+- feature: "A retried board email stays marked for everyone who was on the board when its list was made; the retry of a missed yearly payment's notice leaves out only the people it is held for and nobody whose ownership starts later"
+  since: "0.172.2"
+  match: ["^unit:comms/tests/test_board_notice\\.py::test_a_retry_after_a_late", "^unit:payments/tests/test_go_live_autopay\\.py::(test_only_whom_the_hold|test_a_lapsed_notice)"]
+- feature: "A very long portal address in a statement's pay box goes on to another line instead of being cut"
+  since: "0.172.2"
+  match: ["^unit:ledger/tests/test_statement_paperless\\.py::test_a_portal_address_wider"]
