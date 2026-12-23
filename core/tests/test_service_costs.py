@@ -22,7 +22,8 @@ from core import service_costs as costs
 from core.models import AIUsage, ServiceBill, ServiceBillRead, ServicePrice
 from core.scoping import system_access
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fixed_day")]
+FIXED_DAY = datetime.date(2026, 12, 22)
 
 URL = "/ops/costs/"
 SID, OTHER_SID = "AC" + "1" * 32, "AC" + "2" * 32
@@ -612,6 +613,15 @@ def test_a_bill_that_cannot_be_read_is_first_on_the_page_with_its_fix(client, ad
     assert "ce:GetCostAndUsage" in html
     assert html.index('data-testid="sc-problems"') < html.index('data-testid="sc-totals"')
     assert costs.card_word() == ("1 bill can't be read", "warning")
+
+
+def test_a_refused_key_links_the_place_to_fix_it_only_for_a_sysadmin(client, admin, board, twilio):
+    ServiceBillRead.objects.create(service="twilio", attempted_at=timezone.now(), code="refused")
+    for user, linked in ((admin, True), (board, False)):
+        client.force_login(user)
+        part = client.get(URL).content.decode().split('data-testid="sc-problem-twilio"')[1]
+        part = part.split("</li>")[0]
+        assert "Keys and connections" in part and ("<a " in part) is linked
 
 
 def test_read_now_queues_the_worker_and_asks_no_provider_itself(client, board, amazon, fake):

@@ -461,6 +461,7 @@ WHEN = {
     "invoices": "When a vendor's bill comes in and must be approved before it is paid.",
     "reimbursements": "When a volunteer paid for something and should be paid back.",
     "vendor_checks": "When a paper check to a vendor is written, signed or mailed.",
+    "service_costs": "When you want to see what texts, email, hosting and mailing cost.",
     "disbursements": "When money goes out to many homes at once, such as refunds.",
     "budgets": "When next year's budget is drafted, or this year's is checked.",
     "financial_statements": "When the board or owners need the official monthly reports.",

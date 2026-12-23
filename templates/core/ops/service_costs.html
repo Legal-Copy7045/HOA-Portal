@@ -8,8 +8,7 @@
     <div class="actions"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="read"><button type="submit" class="secondary" data-busy="Reading…" data-testid="sc-read">Read the bills now</button></form></div></div>
 
   {% if problems %}<section class="card tone-warning" data-testid="sc-problems"><h2>Bills the portal can't read</h2>
-    <ul class="stack">{% for p in problems %}<li data-testid="sc-problem-{{ p.key }}">{{ p.words }} <span class="small muted">Tried {{ p.at|date:"M j, g:i A" }}.</span></li>{% endfor %}</ul>
-    {% if can_keys %}<p><a class="btn secondary small" href="{% url 'keys_connections' %}">Keys and connections</a></p>{% endif %}
+    <ul class="stack">{% for p in problems %}<li data-testid="sc-problem-{{ p.key }}">{{ p.words|place_links:request.user }} <span class="small muted">Tried {{ p.at|date:"M j, g:i A" }}.</span></li>{% endfor %}</ul>
   </section>{% endif %}
 
   <div class="grid grid-4 stats" data-testid="sc-totals">
