@@ -196,6 +196,48 @@ def _bar_height(in_hr: float, kind: str) -> float:
     return round(max(1.5, (level + share) * MIN_PLOT_H / 3), 1)
 
 
+LASTS = 5  # minutes a pause, a new type or a new strength holds before the words say so
+
+
+def _stretches(values: list) -> list[tuple]:
+    """(value, first minute, minutes) for each value that holds for LASTS minutes or more.
+    A flicker is smoothed away: each minute reads as most of the five around it, and a run
+    still too short belongs to the one before it."""
+    smooth = []
+    for i, own in enumerate(values):
+        near = values[max(0, i - 2) : i + 3]
+        smooth.append(max(near, key=lambda v: (near.count(v), v == own)))
+    runs: list[list] = []
+    for i, value in enumerate(smooth):
+        if runs and runs[-1][0] == value:
+            runs[-1][2] += 1
+        else:
+            runs.append([value, i, 1])
+    kept: list[list] = []
+    for value, first, count in runs:
+        if count >= LASTS and not (kept and kept[-1][0] == value):
+            kept.append([value, first if kept else 0, count])
+        elif kept:
+            kept[-1][2] += count
+    if not kept:  # nothing holds: what there is most of
+        return [(max(smooth, key=smooth.count), 0, len(smooth))]
+    return [tuple(k) for k in kept]
+
+
+def _spells(rows: list[dict]) -> list[tuple[int, int]]:
+    """(first minute, the minute after the last) of each rain; a pause shorter than LASTS
+    is still the same rain, unless the forecast ends in it."""
+    out: list[list[int]] = []
+    for i, r in enumerate(rows):
+        if r["in_hr"] < WET_IN_HR:
+            continue
+        if out and i - out[-1][1] < LASTS:
+            out[-1][1] = i + 1
+        else:
+            out.append([i, i + 1])
+    return [(first, end) for first, end in out]
+
+
 def _minutes_words(rows: list[dict]) -> str:
     """What the bars say, counted from now: "Light rain in about 27 minutes, turning
     heavy." Only called when some minute is wet."""
@@ -203,37 +245,55 @@ def _minutes_words(rows: list[dict]) -> str:
     def minutes(n: int) -> str:
         return f"{n} minute{'' if n == 1 else 's'}"
 
-    def named(r: dict) -> str:
-        return TYPES.get(r["kind"], "rain or snow")
+    def read(first: int, end: int):
+        """The spell's wet minutes, its types (a minute without one says nothing when
+        others do) and its strengths."""
+        wet = [i for i in range(first, end) if rows[i]["in_hr"] >= WET_IN_HR]
+        typed = [i for i in wet if rows[i]["kind"] in TYPES] or wet
+        types = [(k, typed[at]) for k, at, _ in _stretches([rows[i]["kind"] for i in typed])]
+        levels = [
+            (n, wet[at])
+            for n, at, _ in _stretches([_level(rows[i]["in_hr"], rows[i]["kind"]) for i in wet])
+        ]
+        return typed, types, levels
 
-    wet = [r["in_hr"] >= WET_IN_HR for r in rows]
-    start = wet.index(True)
-    # A short pause is still the same rain: it has stopped after five dry minutes, or
-    # when the forecast ends dry.
-    stop = next(
-        (i for i in range(start, len(rows)) if not wet[i] and not any(wet[i : i + 5])), None
-    )
-    spell = [r for r, w in zip(rows[start:stop], wet[start:stop], strict=True) if w]
-    levels = [_level(r["in_hr"], r["kind"]) for r in spell]
-    what = f"{LEVELS[levels[0]].capitalize()} {named(spell[0])}"
+    def named(kind: str) -> str:
+        return TYPES.get(kind, "rain or snow")
+
+    spells = _spells(rows)
+    start, stop = spells[0]
+    typed, types, levels = read(start, stop)
+    kind, level = types[0][0], levels[0][0]
+    what = f"{LEVELS[level].capitalize()} {named(kind)}"
+    # Types that take turns too fast to hold are named together.
+    seen = [rows[i]["kind"] for i in typed]
+    also = [k for k in TYPES if seen.count(k) >= LASTS and k not in {t for t, _ in types}]
+    if also:
+        what += f" mixed with {' and '.join(named(k) for k in also)}"
     words = f"{what} now" if start == 0 else f"{what} in about {minutes(start)}"
-    # A new type counts once it lasts five minutes (or to the end of the rain).
-    end = stop if stop is not None else len(rows)
-    last, changes = spell[0]["kind"], []
-    for i in range(start, end):
-        ahead = {r["kind"] for r in rows[i : min(i + 5, end)] if r["in_hr"] >= WET_IN_HR}
-        if wet[i] and rows[i]["kind"] != last and len(ahead) == 1:
-            last = rows[i]["kind"]
-            changes.append((named(rows[i]), i))
-    if changes:
-        words += f", changing to {changes[0][0]} in about {minutes(changes[0][1])}"
-        words += "".join(f", then {name}" for name, _ in changes[1:])
-    if max(levels) > levels[0]:
-        words += f", turning {LEVELS[max(levels)]}"
-    if stop is not None:
+    if len(types) > 1:
+        words += f", changing to {named(types[1][0])} in about {minutes(types[1][1])}"
+        words += "".join(f", then {named(k)}" for k, _ in types[2:])
+    heaviest = max(n for n, _ in levels)
+    if heaviest > level:
+        words += f", turning {LEVELS[heaviest]}"
+    elif levels[-1][0] < level:
+        at = next(i for n, i in levels if n < level)
+        words += f", easing to {LEVELS[levels[-1][0]]}"
+        # Two steps down: the time is only said for a single step.
+        words += f" in about {minutes(at)}" if len(levels) == 2 else ""
+    if stop < len(rows):
         words += f", stopping in about {minutes(stop)}"
-        if any(wet[stop:]):
-            words += ", then more later"
+        for first, end in spells[1:]:
+            _, types, levels = read(first, end)
+            later = max(n for n, _ in levels)
+            if later > heaviest or types[0][0] != kind:
+                what = f"{LEVELS[later]} {named(types[0][0])}"
+                words += f", then {what} in about {minutes(first)}"
+                break
+        else:
+            if len(spells) > 1:
+                words += ", then more later"
     elif start == 0:
         words += f", for at least the next {minutes(len(rows))}"
     return words + "."
@@ -244,19 +304,34 @@ def _named_kind(kind, otherwise: str) -> str:
     return next((k for k in (kind, otherwise) if k in TYPES), "")
 
 
-def _minutes(rows: list[dict], read_at=None, kind: str = "") -> dict | None:
+def _hour_kinds(hours: list[dict], read_at, count: int) -> list[str]:
+    """For each minute from the read, the type of the hour that minute falls in."""
+    out = []
+    for i in range(count):
+        at = read_at + _dt.timedelta(minutes=i)
+        begun = [h for h in hours if h.get("at") is not None and h["at"] <= at]
+        out.append((begun[-1].get("kind") or "") if begun else "")
+    return out
+
+
+def _minutes(rows: list[dict], read_at=None, kinds: list[str] | None = None) -> dict | None:
     """The next hour as bars (an svg: inline styles are refused by the site's CSP), from
     now: the minutes already past since the read are dropped; a missing minute hides the
-    chart rather than read as dry (catch-up #338). ``kind`` is this hour's rain or snow, for
-    a minute that doesn't say."""
+    chart rather than read as dry (catch-up #338). ``kinds`` is each minute's hour's rain or
+    snow (``_hour_kinds``), for a minute that doesn't say."""
     from django.utils import timezone
 
+    kinds = kinds or [""] * len(rows)
     if read_at is not None:
-        rows = rows[max(0, int((timezone.now() - read_at).total_seconds() // 60)) :]
+        gone = max(0, int((timezone.now() - read_at).total_seconds() // 60))
+        rows, kinds = rows[gone:], kinds[gone:]
     rows = rows[:60]
     if len(rows) < 30 or any(r.get("in_hr") is None for r in rows):
         return None
-    rows = [{"in_hr": r["in_hr"], "kind": _named_kind(r.get("kind"), kind)} for r in rows]
+    rows = [
+        {"in_hr": r["in_hr"], "kind": _named_kind(r.get("kind"), kind)}
+        for r, kind in zip(rows, kinds, strict=False)
+    ]
     # The chart draws only the minutes the read still knows (from now);
     # the unknown end of the hour is shaded, never drawn dry (stand-in SIR-538).
     left = len(rows)
@@ -369,7 +444,9 @@ def _hours(rows: list[dict], temp_unit: str, days: list[dict] | None = None) -> 
         if local.hour % 3 == 0:
             labels.append({"x": x(i), "y": round(y(temps[i]) - 7, 1), "t": f"{round(temps[i])}°"})
             day = f"{local:%a} " if local.hour == 0 else ""  # which day it now is
-            ticks.append({"x": x(i), "t": day + hour_label(r["at"])})
+            # The first and last labels stay inside the drawing.
+            at = "start" if i == 0 else "end" if i == len(rows) - 1 else "middle"
+            ticks.append({"x": x(i), "t": day + hour_label(r["at"]), "at": at})
             if r["chance"] >= 0.05:
                 top = round(140 - r["chance"] * 30 - 4, 1)
                 chances.append({"x": x(i), "y": top, "t": chance(r["chance"])})
@@ -557,8 +634,9 @@ def page(user) -> dict:
         gusts = f"gusts {weather_now.speed(gust, wind_unit).split(' ')[0]}"
     facts = _facts(details, today_in, wind_unit, wind, gusts, temp_unit)
     radar = weather_radar.current()
-    this_hour = (forecast.get("hours") or [{}])[0].get("kind") or ""
-    minutes = _minutes(forecast.get("minutes") or [], read_at, this_hour)
+    minute_rows = forecast.get("minutes") or []
+    kinds = _hour_kinds(forecast.get("hours") or [], read_at, len(minute_rows)) if read_at else None
+    minutes = _minutes(minute_rows, read_at, kinds)
     today = days[0] if days and timezone.localtime(days[0]["at"]).date() == today_date else None
     return {
         "reading": True,

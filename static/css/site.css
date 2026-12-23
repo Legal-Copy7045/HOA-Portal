@@ -3746,6 +3746,7 @@ table.facts-table tr.section-row h3 { margin: 0; }
 .wp-now > .actions-row { flex: 0 0 14rem; }
 .wp-now > .grid { flex: 1; min-width: min(100%, 30rem); align-items: start; }
 .wp-now .facts-list { width: 92%; }
+.wp-now .facts-list > li > span:last-child { white-space: normal; text-align: right; }
 .wp-bigi { width: 84px; height: 84px; flex: none; }
 .wp-t { font-size: 3rem; font-weight: 700; line-height: 1; color: var(--ink); }
 .wp-c { font-size: 1.15rem; font-weight: 600; color: var(--ink); }

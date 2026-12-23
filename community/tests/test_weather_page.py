@@ -633,8 +633,58 @@ def _hour(*spells, kind="rain"):
         ),
         # The same water is light as rain and heavy as snow.
         (_hour((60, 0.2), kind="snow"), "Heavy snow now, for at least the next 60 minutes."),
+        (
+            _hour((10, 0.5), (50, 0.05)),
+            "Heavy rain now, easing to light in about 10 minutes, "
+            "for at least the next 60 minutes.",
+        ),
+        # One wet minute more or less is no change of strength.
+        (
+            _hour((30, 0.05), (1, 0.2), (29, 0.05)),
+            "Light rain now, for at least the next 60 minutes.",
+        ),
+        # What comes after a pause is named when it is of another kind or heavier.
+        (
+            _hour((2, 0.05), (8, 0.0)) + _hour((50, 0.6), kind="ice"),
+            "Light rain now, stopping in about 2 minutes, "
+            "then heavy freezing rain in about 10 minutes.",
+        ),
+        # Ice with a minute of rain in every five is ice, from where it starts.
+        (
+            _hour((5, 0.05)) + (_hour((4, 0.05), kind="ice") + _hour((1, 0.05))) * 11,
+            "Light rain now, changing to freezing rain in about 5 minutes, "
+            "for at least the next 60 minutes.",
+        ),
+        (
+            _hour((59, 0.05)) + _hour((1, 0.05), kind="snow"),
+            "Light rain now, for at least the next 60 minutes.",
+        ),
+        (
+            (_hour((1, 0.05)) + _hour((1, 0.05), kind="sleet")) * 30,
+            "Light rain mixed with sleet now, for at least the next 60 minutes.",
+        ),
+        # A minute without a type says nothing while others do.
+        (
+            _hour((20, 0.05)) + _hour((40, 0.05), kind=""),
+            "Light rain now, for at least the next 60 minutes.",
+        ),
     ],
-    ids=["later", "turning", "now", "one", "again", "pause", "snow"],
+    ids=[
+        "later",
+        "turning",
+        "now",
+        "one",
+        "again",
+        "pause",
+        "snow",
+        "easing",
+        "blip",
+        "next",
+        "mostly",
+        "end",
+        "turns",
+        "untyped",
+    ],
 )
 def test_the_next_hour_says_in_words_what_the_bars_show(rows, words):
     assert wp._minutes(rows)["words"] == words
@@ -659,8 +709,18 @@ def test_too_little_to_notice_is_a_dry_hour():
 
 def test_a_minute_that_does_not_say_takes_the_hours_kind():
     rows = [{"in_hr": 0.2} for _ in range(60)]
-    assert wp._minutes(rows, kind="snow")["words"].startswith("Heavy snow now")
+    assert wp._minutes(rows, kinds=["snow"] * 60)["words"].startswith("Heavy snow now")
     assert wp._minutes(rows)["words"].startswith("Moderate rain or snow now")
+
+
+def test_a_minute_takes_the_type_of_the_hour_it_falls_in():
+    read = _dt.datetime(2026, 12, 21, 10, 50, tzinfo=timezone.get_current_timezone())
+    hours = [
+        {"at": read.replace(minute=0) + _dt.timedelta(hours=h), "kind": kind}
+        for h, kind in enumerate(("rain", "snow"))
+    ]
+    kinds = wp._hour_kinds(hours, read, 20)
+    assert kinds == ["rain"] * 10 + ["snow"] * 10
 
 
 def test_the_gray_end_is_named_only_when_there_is_one(client):
@@ -713,6 +773,7 @@ def test_the_48_hours_name_each_new_day_and_the_chances():
     ]
     chart = wp._hours(rows, "f")
     assert [t["t"] for t in chart["ticks"]] == ["9 PM", "Tue 12 AM", "3 AM"]
+    assert [t["at"] for t in chart["ticks"]] == ["start", "middle", "end"]  # none cut off
     assert [c["t"] for c in chart["chances"]] == ["42%"]
 
 

@@ -69,7 +69,7 @@
         <polyline class="wp-line" points="{{ hours.points }}"/>
         {% for l in hours.labels %}<text class="wp-tl" x="{{ l.x }}" y="{{ l.y }}" text-anchor="middle">{{ l.t }}</text>{% endfor %}
         {% for c in hours.chances %}<text class="wp-tick" x="{{ c.x }}" y="{{ c.y }}" text-anchor="middle">{{ c.t }}</text>{% endfor %}
-        {% for t in hours.ticks %}<text class="wp-tick" x="{{ t.x }}" y="164" text-anchor="middle">{{ t.t }}</text>{% endfor %}
+        {% for t in hours.ticks %}<text class="wp-tick" x="{{ t.x }}" y="164" text-anchor="{{ t.at }}">{{ t.t }}</text>{% endfor %}
       </svg>
     </section>
     {% endif %}
