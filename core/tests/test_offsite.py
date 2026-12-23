@@ -45,7 +45,7 @@ class FakeBucket:
         return {"ContentLength": len(self.objects[Key])}
 
     def delete_object(self, Bucket, Key):
-        if self.locked:
+        if self.locked and Key.startswith("backups/"):  # the lock rule covers that folder only
             raise _Refused()
         self.objects.pop(Key, None)
 

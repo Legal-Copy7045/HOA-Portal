@@ -475,7 +475,9 @@ def reserve_now() -> tuple[int, list]:
 
     # The reserve's own accounts: what operating holds for it is moved by
     # this sweep (section 4), so it is not counted here too (F3).
-    cents = money.position().reserve_cash
+    # The books today, not the last closed month: a transfer matched since then is in
+    # neither that month nor the ones on their way.
+    cents = money.open_position(timezone.localdate()).reserve_cash
     rows = [["Reserve now", cents]]
     setup = _account(Fund.RESERVE)
     transit = _in_transit_in(setup.connection_id) if setup is not None else 0

@@ -375,3 +375,34 @@ def test_template_has_the_optional_columns():
     assert ri.ALL_COLUMNS[-4:-1] == ["collection_stage", "last_notice_on", "collection_citation"]
     assert ri.ALL_COLUMNS[-1] == "delivery"  # D183
     assert b"collection_stage" in ri.template_csv()
+
+
+def test_a_re_import_moves_the_stage_to_the_books_start(w, monkeypatch):
+    """0.170 review SIR-6354: imported before the books had a start, it held for nobody."""
+    from ledger.books import funds
+
+    started = funds.books_start()
+    monkeypatch.setattr(funds, "books_start", lambda: None)
+    first = _carry(w, w["lot_a"], "first", source="import")
+    monkeypatch.setattr(carried_stage, "day_zero", lambda: first.as_of + datetime.timedelta(1))
+    assert _carry(w, w["lot_a"], "first", source="import") is None  # a day later, no start yet
+    monkeypatch.undo()
+    assert started != first.as_of
+    again = _carry(w, w["lot_a"], "first", source="import")
+    assert again is not None and again.as_of == started
+    assert _carry(w, w["lot_a"], "first", source="import") is None
+
+
+def test_the_same_stage_is_recorded_again_for_new_owners(w):
+    """The sellers' record no longer applies to the buyers: asking again is not a repeat."""
+    from community import services as community
+
+    first = _carry(w, w["lot_a"], "first")
+    assert _carry(w, w["lot_a"], "first") is None  # the same owners: nothing to change
+    buyer = make_member()
+    community.transfer_lot(
+        w["lot_a"], new_owners=[buyer.person], transfer_date=TODAY(), actor=SYSTEM
+    )
+    assert _carry(w, w["lot_a"], "first", source="import") is None
+    again = _carry(w, w["lot_a"], "first", reason="The buyers took the balance on")
+    assert again is not None and again.account_id != first.account_id

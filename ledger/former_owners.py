@@ -50,6 +50,7 @@ from django.utils import timezone
 from audit.services import record_event
 from community.models import Account, ContactProfile, Ownership, Person
 from community.rules import rule
+from core.locks import lock
 from core.money import format_cents
 from core.policy import SYSTEM, can, require
 from core.scoping import system_access
@@ -164,6 +165,12 @@ class Standing:
     @property
     def due(self) -> bool:
         return bool(self.next_key and self.due_on and self.due_on <= timezone.localdate())
+
+    @property
+    def needs_address(self) -> list:
+        """Who to add a mailing address for: a notice is due, and all who hear of it
+        get email only."""
+        return [p for p, _emails in self.emailed] if self.due and not self.posted else []
 
 
 def _period(day: datetime.date) -> str:
@@ -399,7 +406,8 @@ def enclosure_paragraphs(spec: dict):
 def email_statements(*, year: int, month: int) -> int:
     """With the month's statement run: each dormant account with a balance
     due, once a month, to its former owners who chose email notices.
-    Returns the number of emails sent."""
+    Returns the number of emails sent; one that failed goes on paper instead
+    (:func:`statement_letters` lists those too)."""
     from django.core.mail import EmailMessage
 
     from core.email import KIND_HEADER
@@ -414,18 +422,6 @@ def email_statements(*, year: int, month: int) -> int:
         addresses = sorted({e for _p, emails in s.emailed for e in emails})
         if not addresses:
             continue
-        try:
-            with transaction.atomic(), system_access("former owner statement email"):
-                FormerOwnerNotice.objects.create(
-                    account=account,
-                    kind=STATEMENT_EMAIL,
-                    period=period,
-                    amount_cents=s.balance_cents,
-                    emailed=len(addresses),
-                )
-        except IntegrityError:
-            continue  # sent already this month
-        data = statement_pdf(account, today, s.names)
         body = "\n\n".join(
             [
                 f"Our records show {format_cents(s.balance_cents)} still due on the account "
@@ -437,21 +433,50 @@ def email_statements(*, year: int, month: int) -> int:
                 f"-- \n{settings.SITE_NAME}",
             ]
         )
-        sent = 0
-        for address in addresses:
-            message = EmailMessage(
-                f"[{short_name()}] Statement of your account for {account.lot.street_address}",
-                body,
-                None,
-                [address],
-                headers={KIND_HEADER: STATEMENT_KIND},
-            )
-            message.attach(f"statement-{period}.pdf", data, "application/pdf")
+        reached: set[str] = set()
+        with transaction.atomic(), system_access("former owner statement email"):
+            # One run at a time per account. The notice is written once somebody was
+            # reached, so a month nobody was sent can be run again.
+            lock("ledger_former_owner_statement", account.pk)
+            if FormerOwnerNotice.objects.filter(
+                account=account, kind=STATEMENT_EMAIL, period=period
+            ).exists():
+                continue
             try:
-                message.send()
-                sent += 1
+                data = statement_pdf(account, today, s.names)
             except Exception:
-                logger.warning("ledger.former_statement_email_failed", extra={"count": 1})
+                logger.warning("ledger.former_statement_pdf_failed", extra={"count": 1})
+                continue
+            for address in addresses:
+                message = EmailMessage(
+                    f"[{short_name()}] Statement of your account for {account.lot.street_address}",
+                    body,
+                    None,
+                    [address],
+                    headers={KIND_HEADER: STATEMENT_KIND},
+                )
+                message.attach(f"statement-{period}.pdf", data, "application/pdf")
+                try:
+                    message.send()
+                    reached.add(address)
+                except Exception:
+                    logger.warning("ledger.former_statement_email_failed", extra={"count": 1})
+            if reached:
+                FormerOwnerNotice.objects.create(
+                    account=account,
+                    kind=STATEMENT_EMAIL,
+                    period=period,
+                    amount_cents=s.balance_cents,
+                    emailed=len(reached),
+                )
+        sent = len(reached)
+        missed = frozenset(p.pk for p, emails in s.emailed if not reached & set(emails))
+        if missed & {p.pk for p, _a in s.posted}:
+            # Their email did not go out: the month's statement goes on paper instead.
+            try:
+                take_step(account, STATEMENT, actor=SYSTEM, missed=missed)
+            except FormerOwnerError:
+                logger.warning("ledger.former_statement_not_mailed", extra={"count": 1})
         record_event(
             "ledger.former_owner_statement_emailed",
             actor=None,
@@ -475,9 +500,12 @@ class StepResult:
     not_reached: list = field(default_factory=list)
 
 
-def take_step(account: Account, step: str, *, actor, request=None) -> StepResult:
+def take_step(
+    account: Account, step: str, *, actor, request=None, missed: frozenset[int] = frozenset()
+) -> StepResult:
     """Send the account's paper statement for this month, or its next due
-    notice: the step the person clicked must still be due."""
+    notice: the step the person clicked must still be due. ``missed``: people whose
+    statement email failed this month, who get the paper statement instead."""
     from comms import papermail
     from community.services import _address_key, _names
     from core import conflicts
@@ -499,9 +527,10 @@ def take_step(account: Account, step: str, *, actor, request=None) -> StepResult
     if s.balance_cents <= 0:
         raise FormerOwnerError("Nothing is due on this account any more.")
     if step == STATEMENT:
-        if not s.statement_due:
+        emailed_people = {p.pk for p, _e in s.emailed} - missed
+        waiting = missed and (STATEMENT, _period(today)) not in _sent(account)
+        if not s.statement_due and not waiting:
             raise FormerOwnerError("This month's statement is sent, or nobody gets it on paper.")
-        emailed_people = {p.pk for p, _e in s.emailed}
         posted = [(p, a) for p, a in s.posted if p.pk not in emailed_people]
         subject, body = statement_words(s, today)
         certified, period, email_to = False, _period(today), []
@@ -514,10 +543,12 @@ def take_step(account: Account, step: str, *, actor, request=None) -> StepResult
         subject, body, certified = notice_words(s, step)
         period = ""
         email_to = sorted({e for _p, emails in s.emailed for e in emails})
-        if not posted and not email_to:
+        if not posted:
+            # The posted letter is the official notice and the email a copy: without an
+            # address the step stays due (never counted as sent).
             raise FormerOwnerError(
-                "No former owner of this account has a mailing address or email notices: add "
-                "their mailing address on their person page first."
+                "No former owner of this account has a mailing address, and this notice must be "
+                "mailed: add their mailing address on their person page first."
             )
     else:
         raise FormerOwnerError("Unknown step.")
@@ -589,14 +620,13 @@ def take_step(account: Account, step: str, *, actor, request=None) -> StepResult
     return result
 
 
-def mail_statements(*, year: int, month: int) -> list[tuple[int, list[int], int]]:
+def mail_statements(*, year: int, month: int) -> int:
     """With the month's statement run (owner 2026-12-07): each dormant
     account with a balance due whose former owners get it on paper is mailed
     its statement automatically, once a month (the same step as the
-    Collections page, as the portal). Returns (lot id, person ids, mailing
-    id) for each letter made."""
+    Collections page, as the portal). Returns the number of letters made."""
     today = timezone.localdate()
-    made = []
+    made = 0
     for account in due_accounts(today):
         s = standing(account, today)
         if not s.statement_due:
@@ -605,11 +635,29 @@ def mail_statements(*, year: int, month: int) -> list[tuple[int, list[int], int]
             result = take_step(account, STATEMENT, actor=SYSTEM)
         except FormerOwnerError:
             continue  # sent already this month, or nobody has an address
-        if result.mailing_id:
-            emailed = {p.pk for p, _e in s.emailed}
-            people = [p.pk for p, _a in s.posted if p.pk not in emailed]
-            made.append((account.lot_id, people, result.mailing_id))
+        made += bool(result.mailing_id)
     return made
+
+
+def statement_letters() -> list[tuple[int, list[int], int]]:
+    """(lot id, person ids, mailing id) of each paper statement the portal made this
+    month by itself, also one an earlier run made and could not record (SIR-6357)."""
+    from comms.models import Mailing
+
+    with system_access("former owner statement letters"):
+        rows = dict(
+            FormerOwnerNotice.objects.filter(
+                kind=STATEMENT,
+                period=_period(timezone.localdate()),
+                mailing_id__isnull=False,
+                created_by__isnull=True,
+            ).values_list("mailing_id", "account__lot_id")
+        )
+        mailings = Mailing.objects.filter(pk__in=rows).order_by("pk")
+        return [
+            (rows[m.pk], [person for g in m.groups for person in g.get("people", [])], m.pk)
+            for m in mailings
+        ]
 
 
 def _email_notice(account, subject, body, addresses, s: Standing) -> int:
@@ -722,6 +770,20 @@ def my_items(user, today: datetime.date | None = None) -> list:
             continue
         url = reverse("collections") + f"#account-{s.account.pk}"
         home = s.lot.street_address
+        # An email copy alone is no notice: one that is due waits for the address of
+        # those who get theirs by email (SIR-6356).
+        for person in s.needs_address:
+            out.append(
+                Item(
+                    "Collections",
+                    f"Add a mailing address for {person.display_name} (former owner of {home}) "
+                    "to send their notice",
+                    f"{s.next_label} is due and must be mailed; they have no mailing address. "
+                    "Never the home they sold.",
+                    reverse("person_detail", args=[person.pk]) + "#contact",
+                    "warning",
+                )
+            )
         for person in s.no_address:
             out.append(
                 Item(
@@ -744,7 +806,7 @@ def my_items(user, today: datetime.date | None = None) -> list:
                     "warning",
                 )
             )
-        if s.due and s.posted + s.emailed:
+        if s.due and s.posted:
             out.append(
                 Item(
                     "Collections",

@@ -20,7 +20,6 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from audit.services import record_event
-from comms.notify import send_now
 from community.models import Lot
 from community.rules import rule
 from community.terms import term_text
@@ -341,6 +340,7 @@ def save_setup(*, gl_accounts: str, opening_cash_cents: int, opening_cash_on, ac
                 "(a journal entry with a reason)."
             )
     text = (gl_accounts or "").strip()[:4000]
+    from ledger.books import periods
     from ledger.models import PINNED_GL_KEYS
 
     named = {line.partition("=")[0].strip() for line in text.splitlines() if "=" in line}
@@ -357,6 +357,8 @@ def save_setup(*, gl_accounts: str, opening_cash_cents: int, opening_cash_on, ac
     # a number another account already has is refused, and the same number
     # with a new name renames that account wherever it is used.
     with transaction.atomic():
+        # The books' lock before the chart's, as everywhere (``chart.claim``).
+        periods.lock_books()
         out = []
         for line in text.splitlines():
             key, sep, value = line.partition("=")
@@ -1434,12 +1436,12 @@ def send_courtesy_reminders(*, today=None) -> int:
             if not emails:
                 continue
             owed = go_live.amount_to_ask(lot.pk, today, account=CURRENT)
-            CourtesyReminder.objects.create(lot=lot, period=period, amount_cents=owed)
-            from ledger.collection_policy import reminder_email
+            from ledger.collection_policy import CollectionPolicyError, send_courtesy_email
 
-            subject, body = reminder_email(lot, owed, today)
-            send_now(emails, subject=subject, body=body)
-            sent += 1
+            try:
+                sent += send_courtesy_email(lot, emails, owed, today)
+            except CollectionPolicyError:  # sent by hand meanwhile
+                continue
     if sent:
         record_event("collections.courtesy_sent", actor=None, metadata={"count": sent})
     return sent

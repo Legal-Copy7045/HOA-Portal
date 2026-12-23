@@ -286,7 +286,8 @@ def _planned_through(planned: list[int], months: list[datetime.date], day: datet
 
 
 def _line_totals(fiscal_year: int, through: datetime.date | None, basis: str) -> dict:
-    """{line name: (planned through, actual through)} for the adopted budget."""
+    """{line id: (name, kind, planned through, actual through)} for the
+    adopted budget (two lines may have the same name)."""
     from ledger.books import statements
 
     start, _end = periods.year_bounds(fiscal_year)
@@ -299,7 +300,7 @@ def _line_totals(fiscal_year: int, through: datetime.date | None, basis: str) ->
         planned = (
             _planned_through(r["planned"], month_starts, through) if through else r["planned_total"]
         )
-        out[r["name"]] = (r["kind"], planned, r["actual_total"])
+        out[r["line"].pk] = (r["name"], r["kind"], planned, r["actual_total"])
     return out
 
 
@@ -319,8 +320,8 @@ def variance(period: dict, basis: str, income: dict, budget: dict) -> dict:
         else {}
     )
     lines = []
-    for name, (kind, planned_ytd, actual_ytd) in through_end.items():
-        _k, planned_before, actual_before = before.get(name, (kind, 0, 0))
+    for line_id, (name, kind, planned_ytd, actual_ytd) in through_end.items():
+        *_name, planned_before, actual_before = before.get(line_id, (name, kind, 0, 0))
         planned, actual = planned_ytd - planned_before, actual_ytd - actual_before
         # Spending over budget and income under budget are unfavourable.
         sign = -1 if kind == "expense" else 1

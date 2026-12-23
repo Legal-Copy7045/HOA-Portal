@@ -164,3 +164,25 @@ def test_the_report_has_csv_rows_per_invoice(w):
     assert head[:5] == ["Group", "Vendor", "Invoice", "Due", "Fund"]
     assert {r[2] for r in rows} == {"L-1", "L-2", "P-1", "P-2", "L-3"}
     assert next(r for r in rows if r[2] == "P-1")[4] == "Reserve fund"
+
+
+def _numbers(as_of, group=0):
+    data = payables.aging(as_of)["groups"][group]
+    return {line.invoice.number for v in data.vendors for line in v.lines}
+
+
+def test_a_bill_voided_later_was_still_owed_that_day(w):
+    ops.INVOICE.apply(w["current"], "void_approved", actor=w["board"], note="Entered twice")
+    assert "L-1" not in _numbers(TODAY) | _numbers(TODAY, 1)
+    assert "L-1" in _numbers(TODAY - D(days=1))
+
+
+def test_a_bill_approved_into_a_later_month_was_not_approved_yet(w):
+    from ledger.books.models import InvoiceAccrual
+
+    accrual = InvoiceAccrual.objects.get(invoice=w["reserve"])
+    assert accrual.posted_on == w["reserve"].invoice_date
+    assert payables._group_on(w["reserve"], (TODAY, None), TODAY - D(days=1)) == "unapproved"
+    assert payables._group_on(w["reserve"], (TODAY, None), TODAY) == "approved"
+    # Never in the books: only its state now is known.
+    assert payables._group_on(w["draft"], None, TODAY - D(days=9)) == "unapproved"

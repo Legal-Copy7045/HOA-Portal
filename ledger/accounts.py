@@ -226,7 +226,7 @@ def moves_after_change(lot_id: int, before: list) -> list[tuple]:
     on its account; online payments stay with the person who paid; a late
     fee moves with the month's dues it penalises."""
     from community.models import Account
-    from ledger.models import LedgerEntry
+    from ledger.models import LedgerEntry, SpecialAssessmentCharge
     from payments.services import online_entry_ids
 
     after = periods(lot_id)
@@ -241,14 +241,24 @@ def moves_after_change(lot_id: int, before: list) -> list[tuple]:
         return e.kind in ("reversal", "refund") or e.pk in reversed_ids or e.pk in online
 
     dated = {e.pk: e.posted_on for e in entries}
+    # A special assessment's installment is whose it was when due, however late it
+    # posted (``special_assessments.post_due``; SIR-6351).
+    dated.update(
+        SpecialAssessmentCharge.objects.filter(lot_id=lot_id).values_list(
+            "entry_id", "installment__due_on"
+        )
+    )
+    copied_from = {e.pk: e.moved_from_id for e in entries if e.moved_from_id}
 
     def day(e):
-        """The date the rule places ``e`` by. A copy moved to no account
-        (D-OWN-ERA) is placed by its original's date: a closed month dates
-        the copy today (0.117 review BUG-003)."""
-        if e.account_id is None and e.moved_from_id in dated:
-            return dated[e.moved_from_id]
-        return e.posted_on
+        """The date the rule places ``e`` by: a moved copy's is its first
+        original's, since a closed month dates the copy today (0.117 review
+        BUG-003; every copy, not only those on no account: CodeRabbit sweep)."""
+        pk, seen = e.pk, set()
+        while copied_from.get(pk) in dated and pk not in seen:
+            seen.add(pk)
+            pk = copied_from[pk]
+        return dated[pk]
 
     def placed_by_rule(e) -> bool:
         old = pick(before, day(e))

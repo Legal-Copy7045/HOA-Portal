@@ -57,6 +57,7 @@ from community.rules import rule, rule_with_citation
 from core.money import format_cents
 from core.policy import SYSTEM, can, require
 from core.scoping import internal, system_access
+from ledger import accounts
 from ledger.books.periods import open_date
 from ledger.models import (
     EntryKind,
@@ -501,6 +502,9 @@ def post_due(
                         with transaction.atomic():
                             entry = LedgerEntry.objects.create(
                                 lot_id=share.lot_id,
+                                # Whose installment it is goes by its due date, whenever
+                                # it posts: a seller's never moves to the buyer.
+                                account_id=accounts.account_on(share.lot_id, inst.due_on),
                                 # Never into a closed month (D70): a late
                                 # catch-up posts in the open month.
                                 posted_on=open_date(inst.due_on),

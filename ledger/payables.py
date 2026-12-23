@@ -28,7 +28,7 @@ import io
 from collections import defaultdict
 from dataclasses import dataclass, field
 
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from audit.services import record_event
@@ -124,21 +124,51 @@ def _paid_by_invoice(invoice_ids, as_of) -> dict[int, int]:
     )
 
 
+def _accrued_by_invoice() -> dict[int, tuple[datetime.date, datetime.date | None]]:
+    """Invoice id -> (when its approval is in the books, when that was reversed)."""
+    from ledger.books.models import AccrualKind, InvoiceAccrual
+
+    return {
+        invoice_id: (posted_on, reversed_on)
+        for invoice_id, posted_on, reversed_on in InvoiceAccrual.objects.filter(
+            kind=AccrualKind.APPROVED
+        )
+        .order_by("pk")
+        .values_list("invoice_id", "posted_on", "reversed_by__posted_on")
+    }
+
+
+def _group_on(inv, accrual, as_of: datetime.date) -> str | None:
+    """The group a bill was in on ``as_of``, or None when nothing was owed on it."""
+    now = UNAPPROVED if inv.state in UNAPPROVED_STATES else None
+    if inv.state in (APPROVED, "paid"):
+        now = APPROVED
+    if accrual is None:
+        return now  # never in the books: only its state now is known
+    posted_on, reversed_on = accrual
+    if posted_on > as_of:
+        return UNAPPROVED
+    return now if reversed_on is not None and reversed_on <= as_of else APPROVED
+
+
 @internal("payables aging")
 def aging(as_of: datetime.date | None = None) -> dict:
     """Unpaid vendor invoices on ``as_of`` by age: two groups, per vendor
     (by name) and per fund, with the buckets' labels. A board or committee
     member's expense claim is not a vendor's bill: what the association owes
     them is 2150 Due to board and committee members, listed on
-    Reimbursements (D-ADVANCES), so its invoice is left out here."""
+    Reimbursements (D-ADVANCES), so its invoice is left out here.
+
+    A bill stands as the books had it on ``as_of``: one voided later is still
+    owed that day, and one approved into a later month was not approved yet."""
     from ledger.services import BUCKET_LABELS, BUCKETS
     from operations.models import Invoice
 
     as_of = as_of or timezone.localdate()
+    accrued = _accrued_by_invoice()
     invoices = list(
-        Invoice.objects.filter(
-            state__in=(APPROVED, *UNAPPROVED_STATES, "paid"), invoice_date__lte=as_of
-        )
+        Invoice.objects.filter(invoice_date__lte=as_of)
+        .filter(Q(state__in=(APPROVED, *UNAPPROVED_STATES, "paid")) | Q(pk__in=accrued))
         .filter(reimbursement__isnull=True)
         .select_related("vendor")
     )
@@ -149,16 +179,7 @@ def aging(as_of: datetime.date | None = None) -> dict:
         totals = _buckets()
         by_fund: dict[str, dict] = defaultdict(_buckets)
         for inv in invoices:
-            in_group = (
-                inv.state in UNAPPROVED_STATES
-                if key == UNAPPROVED
-                else inv.state
-                in (
-                    APPROVED,
-                    "paid",
-                )
-            )
-            if not in_group:
+            if _group_on(inv, accrued.get(inv.pk), as_of) != key:
                 continue
             open_cents = inv.amount_cents - (paid.get(inv.pk) or 0)
             if open_cents <= 0:

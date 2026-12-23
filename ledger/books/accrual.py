@@ -341,7 +341,7 @@ def journal_items(start: datetime.date, end: datetime.date) -> list[tuple]:
 
 def reserve_category_ids() -> set[int]:
     """Expense categories that are reserve spending: those whose code or name
-    says reserve (as budget against actual reads older budgets)."""
+    says reserve."""
     from operations.models import ExpenseCategory
 
     return {

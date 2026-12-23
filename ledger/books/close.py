@@ -1243,14 +1243,24 @@ def evaluate_year(fiscal_year: int) -> Evaluation:
 def close_month(key: str, *, actor, how=CloseHow.MANUAL, request=None) -> PeriodClose:
     if actor is not SYSTEM:
         require(actor, "books.close")
-    ev = evaluate_month(key)
-    if not ev.ended:
-        raise BooksError("A month can close only after it has ended.")
-    if not ev.passed:
-        raise BooksError(f"{ev.blocking} exception(s) must be resolved before {ev.label} closes.")
-    close = periods.close_period(
-        kind=PeriodKind.MONTH, key=key, summary=ev.summary(), how=how, actor=actor, request=request
-    )
+    with transaction.atomic():
+        # Before the checks, so a match undone meanwhile never closes with them.
+        periods.lock_books()
+        ev = evaluate_month(key)
+        if not ev.ended:
+            raise BooksError("A month can close only after it has ended.")
+        if not ev.passed:
+            raise BooksError(
+                f"{ev.blocking} exception(s) must be resolved before {ev.label} closes."
+            )
+        close = periods.close_period(
+            kind=PeriodKind.MONTH,
+            key=key,
+            summary=ev.summary(),
+            how=how,
+            actor=actor,
+            request=request,
+        )
     # Finance review F7: the month's figures as they closed, for the
     # "Closed months are unchanged" check.
     from ledger.books import closed_figures
@@ -1267,21 +1277,28 @@ def close_month(key: str, *, actor, how=CloseHow.MANUAL, request=None) -> Period
 def close_year(fiscal_year: int, *, actor, how=CloseHow.MANUAL, request=None) -> PeriodClose:
     if actor is not SYSTEM:
         require(actor, "books.close")
-    ev = evaluate_year(fiscal_year)
-    if not ev.ended:
-        raise BooksError("A year can close only after it has ended.")
-    if not ev.passed:
-        raise BooksError(f"{ev.blocking} exception(s) must be resolved before the year closes.")
-    from ledger.books import basis as basis_mod
-    from ledger.books import statements
+    with transaction.atomic():
+        periods.lock_books()
+        ev = evaluate_year(fiscal_year)
+        if not ev.ended:
+            raise BooksError("A year can close only after it has ended.")
+        if not ev.passed:
+            raise BooksError(f"{ev.blocking} exception(s) must be resolved before the year closes.")
+        from ledger.books import basis as basis_mod
+        from ledger.books import statements
 
-    summary = ev.summary()
-    # The year keeps the basis it closed on (D138): its statements stay as issued.
-    summary["basis"] = basis_mod.official_basis(fiscal_year)
-    summary["annual_accounting"] = statements.annual_accounting(fiscal_year)
-    close = periods.close_period(
-        kind=PeriodKind.YEAR, key=ev.period, summary=summary, how=how, actor=actor, request=request
-    )
+        summary = ev.summary()
+        # The year keeps the basis it closed on (D138): its statements stay as issued.
+        summary["basis"] = basis_mod.official_basis(fiscal_year)
+        summary["annual_accounting"] = statements.annual_accounting(fiscal_year)
+        close = periods.close_period(
+            kind=PeriodKind.YEAR,
+            key=ev.period,
+            summary=summary,
+            how=how,
+            actor=actor,
+            request=request,
+        )
     from ledger.books import package, tax
 
     tax.ensure_deadlines(actor=SYSTEM, fiscal_year=fiscal_year)

@@ -1,0 +1,99 @@
+{
+ "branch": "next170-rel",
+ "reviewed_commit": "fe006366a6217e79ce2e52b579169f27932df862",
+ "reviewed_at": "2026-12-22 18:17 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-6301",
+   "severity": "low",
+   "title": "A courtesy reminder the mail service refuses leaves no send-failure record",
+   "file": "ledger/collection_policy.py",
+   "line": 446,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6302",
+   "severity": "low",
+   "title": "A draft from actuals still leaves out bank-coded spending on accounts with no expense line",
+   "file": "ledger/budget_prep.py",
+   "line": 150,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6303",
+   "severity": "low",
+   "title": "Any invoice linked to a contract removes that period's whole contract payment from the forecast",
+   "file": "ledger/cashflow.py",
+   "line": 392,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6351",
+   "severity": "medium",
+   "title": "A seller's late-posted installment still moves to the buyer when the sale is recorded afterwards with an earlier date",
+   "file": "ledger/special_assessments.py",
+   "line": 507,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6352",
+   "severity": "medium",
+   "title": "Next year's draft leaves out bank-coded spending on accounts with no expense line",
+   "file": "ledger/budget_prep.py",
+   "line": 151,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6353",
+   "severity": "medium",
+   "title": "Balances carried over at go-live count as Other income in the next draft",
+   "file": "ledger/budget_prep.py",
+   "line": 204,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6354",
+   "severity": "medium",
+   "title": "Re-importing the register after day zero moved leaves the carried stage not applying",
+   "file": "ledger/carried_stage.py",
+   "line": 237,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6355",
+   "severity": "medium",
+   "title": "An extra invoice on a contract removes the contract's whole payment from the forecast",
+   "file": "ledger/cashflow.py",
+   "line": 392,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6356",
+   "severity": "low",
+   "title": "My items and Collections offer a notice that is now always refused when the former owner has only an email",
+   "file": "ledger/former_owners.py",
+   "line": 774,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6357",
+   "severity": "low",
+   "title": "Paper statements made for failed emails lose their delivery record when the paper run fails",
+   "file": "ledger/statement_email.py",
+   "line": 441,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  }
+ ]
+}

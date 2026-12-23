@@ -17,6 +17,7 @@ def opening_statements_send(run, progress):
     made and emailed with progress, resuming where a restart stopped."""
     import datetime
 
+    from django.db import transaction
     from django.urls import reverse
 
     from core.models import BackgroundRun
@@ -26,20 +27,24 @@ def opening_statements_send(run, progress):
     if "send_ids" not in run.params:
         progress(step="Saving who gets a statement…")
         try:
-            counts = opening.send(
-                day=day,
-                expect=run.params.get("expect", ""),
-                actor=run.requested_by,
-                on_worker=True,
-            )
+            # The records and the list of them together: a restart in between
+            # would leave statements recorded as sent that never left.
+            with transaction.atomic():
+                counts = opening.send(
+                    day=day,
+                    expect=run.params.get("expect", ""),
+                    actor=run.requested_by,
+                    on_worker=True,
+                )
+                params = {
+                    **run.params,
+                    "send_ids": counts.pop("send_ids"),
+                    "counts": {k: v for k, v in counts.items() if isinstance(v, int) or v is None},
+                }
+                BackgroundRun.objects.filter(pk=run.pk).update(params=params)
         except opening.OpeningStatementError as exc:
             raise background.RunError(str(exc)) from exc
-        run.params = {
-            **run.params,
-            "send_ids": counts.pop("send_ids"),
-            "counts": {k: v for k, v in counts.items() if isinstance(v, int) or v is None},
-        }
-        BackgroundRun.objects.filter(pk=run.pk).update(params=run.params)
+        run.params = params
     opening.email_sends(run.params["send_ids"], day, progress=progress, skip=run.done)
     counts = run.params.get("counts", {})
     words = (

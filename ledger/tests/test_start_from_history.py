@@ -571,3 +571,24 @@ def test_my_items_ask_the_other_board_members_to_decide(w):
     titles = [i.title for i in items_for(w.board2)]
     assert any("starting the books where the history ends" in t for t in titles)
     assert not any("starting the books" in t for t in (i.title for i in items_for(w.board)))
+
+
+def test_the_boards_own_division_that_adds_up_is_kept(w):
+    """CodeRabbit sweep: 60/40 across two operating accounts read as a mismatch."""
+    second = _account("Operating 2", Fund.OPERATING, w.board)
+    _history(w)
+    _start(w, split={w.op.pk: OP_CLOSE - 1_000_000, second.pk: 1_000_000})
+    plan = start_history.plan()
+    assert not plan.offered
+    assert {a.setup.connection_id: a.new for a in plan.accounts}[second.pk] == 1_000_000
+
+
+def test_an_opening_changed_since_the_request_stops_it(w):
+    _history(w)
+    req = _ask(w)
+    opening.record(
+        w.op, as_of=OLD_START, balance_cents=570000, actor=SYSTEM, evidence_required=False
+    )
+    with pytest.raises(BooksError):
+        start_history.confirm(req, actor=w.board2, request=fresh(w.board2))
+    assert funds.books_start() == OLD_START

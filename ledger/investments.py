@@ -45,7 +45,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 
 from django.db import transaction
-from django.db.models import Q, Sum
+from django.db.models import Sum
 from django.urls import reverse
 from django.utils import timezone
 
@@ -146,6 +146,20 @@ def principal_now(inv: Investment, as_of: datetime.date | None = None) -> int:
     if as_of is not None:
         qs = qs.filter(posted_on__lte=as_of)
     return qs.aggregate(s=Sum("principal_cents"))["s"] or 0
+
+
+def _refuse_more_than_held(inv: Investment, cents: int, on: datetime.date) -> None:
+    """Principal taken out on ``on`` was held that day and every day since: an entry
+    dated back never leaves the holding below zero in between."""
+    later = InvestmentEvent.objects.filter(investment=inv, posted_on__gt=on)
+    days = sorted({on, *later.values_list("posted_on", flat=True)})
+    for day in days:
+        held = principal_now(inv, day)
+        if cents > held:
+            raise InvestmentError(
+                f"Only {format_cents(held)} was held on {day:%B %-d, %Y}: check the date and "
+                "the amount, or reverse the later entries first."
+            )
 
 
 def interest_earned(inv: Investment) -> int:
@@ -398,6 +412,7 @@ def _event(
 ) -> InvestmentEvent:
     if principal != interest - cash + moved:
         raise InvestmentError("The amounts do not add up.")  # pragma: no cover - a code bug
+    periods.lock_books()  # before the chart's lock (asset_account), as every path takes them
     cash_account, cash_fund, conn_id = ("", "", None)
     if cash:
         cash_account, cash_fund, conn_id = _cash_side(connection)
@@ -422,6 +437,10 @@ def _event(
 
 
 def _link(event: InvestmentEvent, line, actor, request=None) -> InvestmentBankLink:
+    # Checked again under the books' lock, which every other use of a bank line takes:
+    # a line has one standing link (a reversed entry's link stays on record).
+    periods.lock_books()
+    _check_line(line, cents=event.cash_cents, connection_id=event.connection_id)
     link = InvestmentBankLink.objects.create(event=event, transaction=line, linked_by=_user(actor))
     record_event(
         "investments.line_linked",
@@ -552,10 +571,8 @@ def _approve(inv: Investment, *, note: str, actor, request, alone: bool) -> Inve
         actor=actor,
     )
     if inv.transaction_id is not None:
-        from ledger.books.coding import handled_line_ids
-
-        if inv.transaction_id not in handled_line_ids():
-            _link(event, inv.transaction, actor, request)
+        # Refuses (and posts nothing) when the line was used or taken out meanwhile.
+        _link(event, inv.transaction, actor, request)
     record_event(
         "investments.purchase_approved",
         actor=_user(actor),
@@ -722,6 +739,7 @@ def record_redemption(
             raise InvestmentError("Give the principal redeemed.")
         if amount > held:
             raise InvestmentError(f"Only {format_cents(held)} is held.")
+        _refuse_more_than_held(inv, amount, on)
         cash = amount + interest_cents
         connection = connection or (line.connection if line else None) or inv.connection
         _check_line(line, cents=cash, connection_id=connection.pk if connection else None)
@@ -779,6 +797,7 @@ def record_rollover(
         ).exists():
             raise InvestmentError("This holding was already rolled over.")
         held = principal_now(inv)
+        _refuse_more_than_held(inv, held, on)
         new_principal = held + interest_cents
         new = Investment.objects.create(
             kind=inv.kind,
@@ -840,8 +859,9 @@ def link_line(event: InvestmentEvent, line, *, actor, request=None) -> Investmen
 
 
 def reversible(event: InvestmentEvent) -> bool:
-    """The latest standing entry of its holding (a purchase only when it is
-    the only one; a rollover only while the new holding has nothing else)."""
+    """The last recorded standing entry of its holding, whatever its date (a
+    purchase only when it is the only one; a rollover only while the new
+    holding has nothing else)."""
     if event.reverses_id or event.kind == InvestmentEventKind.ROLLED_IN:
         return False
     if InvestmentEvent.objects.filter(reverses=event).exists():
@@ -852,7 +872,7 @@ def reversible(event: InvestmentEvent) -> bool:
     if event.kind == InvestmentEventKind.PURCHASE:
         if later.exists():
             return False
-    elif later.filter(Q(posted_on__gt=event.posted_on) | Q(pk__gt=event.pk)).exists():
+    elif later.filter(pk__gt=event.pk).exists():
         return False
     if event.kind == InvestmentEventKind.ROLLOVER:
         new = Investment.objects.filter(rolled_from_id=event.investment_id).order_by("-id").first()
@@ -972,17 +992,35 @@ def journal_items(start: datetime.date, end: datetime.date) -> list[tuple]:
 def cash_items(start: datetime.date, through: datetime.date) -> list:
     """Cash-book items for the reconciliation: each entry's money in or out of
     its bank account, cleared on its linked bank line's date."""
+    from ledger.books.coding import handled_line_ids
     from ledger.books.journal import CashItem
 
-    links = dict(InvestmentBankLink.objects.values_list("event_id", "transaction__posted_on"))
-    reversed_ids = set(
-        InvestmentEvent.objects.filter(reverses__isnull=False).values_list("reverses_id", flat=True)
+    links = {
+        event: (line, on)
+        for event, line, on in InvestmentBankLink.objects.values_list(
+            "event_id", "transaction_id", "transaction__posted_on"
+        )
+    }
+    undone = dict(
+        InvestmentEvent.objects.filter(reverses__isnull=False).values_list(
+            "reverses_id", "posted_on"
+        )
     )
+    handled = handled_line_ids() if undone else set()
+
+    def cleared(e):
+        """The bank's date. A reversed entry keeps it for the months before its
+        reversal, unless its bank line has gone to another entry since."""
+        line, on = links.get(e.pk, (None, None))
+        if e.pk in undone and on is not None and (on > undone[e.pk] or line in handled):
+            return None
+        return on
+
     out = []
     for e in InvestmentEvent.objects.filter(
         posted_on__gt=start, posted_on__lte=through, connection__isnull=False
     ).exclude(cash_cents=0):
-        bank_on = None if e.pk in reversed_ids or e.reverses_id else links.get(e.pk)
+        bank_on = None if e.reverses_id else cleared(e)
         pairs = f"investment:{e.reverses_id}" if e.reverses_id else ""
         out.append(
             CashItem("investment", e.pk, e.posted_on, e.cash_cents, e.connection_id, bank_on, pairs)

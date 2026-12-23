@@ -122,14 +122,22 @@ def test_the_transfer_reaching_the_reserve_settles_what_is_due(w, books, contrib
         )
     day = NOV + datetime.timedelta(days=3)
     with time_machine.travel(day, tick=False):
+        on_its_way = year_end.reserve_now()[0]
         out = year_end.run()
         assert out["matched"] == 2 and out["settled"] == 1
+        # Matched in a month not closed yet: the money is counted once, as before.
+        assert year_end.reserve_now()[0] == on_its_way
         assert reserve_due.owed() == 0
         settled = ReserveDue.objects.get(kind=ReserveDueKind.SETTLED)
         assert settled.amount_cents == 200_000 and settled.gl_entry.amount_cents == 1_500_000
         # Uncoding the transfer puts it back as due.
+        line, category = settled.gl_entry.transaction, settled.gl_entry.category
         coding.uncode(settled.gl_entry, reason="wrong line", actor=w["board"][0])
         assert reserve_due.owed() == 200_000
+        # Coded again: the undone entry no longer holds the transfer's other side.
+        coding.code_line(line, category, actor=w["board"][0])
+        reserve_due.settle()
+        assert reserve_due.owed() == 0
 
 
 def test_at_target_the_contribution_is_released_and_credited(w, books, contribution):
@@ -267,3 +275,31 @@ def test_a_plain_description_renders_as_paragraphs_not_tag_text():
     html = t.render({"d": "Due by January 31.\n\nSee <b>this</b>."})
     assert html.startswith("<p>Due by January 31.</p>")
     assert "&lt;p&gt;" not in html and "&lt;b&gt;this&lt;/b&gt;" in html
+
+
+def test_one_operating_transfer_pays_once_however_many_runs(w, books, contribution):
+    """CodeRabbit sweep: a later run paired the same operating line again."""
+    from ledger.books.models import GLCategory
+
+    transfer = GLCategory.objects.get(key="transfer")
+
+    def code(conn, bank_id, cents):
+        bank.store_lines(
+            books[conn],
+            [TransactionInfo(bank_id, datetime.date(2027, 11, 5), cents, "TRANSFER")],
+            source="csv",
+            actor=w["board"][0],
+        )
+        (line,) = coding.unhandled_lines(connection_ids={books[conn].pk})
+        coding.code_line(line, transfer, actor=w["board"][0])
+
+    _sync(datetime.date(2027, 11, 5))
+    with time_machine.travel(NOV, tick=False):
+        code("op", "csv:o1", -100_000)
+        code("rs", "csv:r1", 100_000)
+        reserve_due.settle()
+        assert reserve_due.owed() == 100_000
+        code("rs", "csv:r2", 100_000)  # from another reserve account
+        assert reserve_due.settle() == 0 and reserve_due.owed() == 100_000
+        code("op", "csv:o2", -100_000)  # a second transfer that did leave operating
+        assert reserve_due.settle() == 1 and reserve_due.owed() == 0

@@ -118,16 +118,18 @@ def is_approved(loan: InterfundLoan) -> bool:
 
 
 def standing_movements(loan: InterfundLoan, as_of: datetime.date | None = None):
-    """Movements whose two codings stand (neither undone)."""
+    """Movements whose two codings stand (neither undone; with ``as_of``, not
+    undone by then, as the journal had them)."""
     from ledger.books.models import GLEntry
 
-    undone = set(
-        GLEntry.objects.filter(
-            reverses_id__in=[
-                x for m in loan.movements.all() for x in (m.lender_entry_id, m.borrower_entry_id)
-            ]
-        ).values_list("reverses_id", flat=True)
+    reversals = GLEntry.objects.filter(
+        reverses_id__in=[
+            x for m in loan.movements.all() for x in (m.lender_entry_id, m.borrower_entry_id)
+        ]
     )
+    if as_of is not None:
+        reversals = reversals.filter(posted_on__lte=as_of)
+    undone = set(reversals.values_list("reverses_id", flat=True))
     out = [
         m
         for m in loan.movements.order_by("on", "id")
@@ -512,7 +514,9 @@ def record_movement(
             loan=loan,
             kind=kind,
             amount_cents=amount,
-            on=max(lender_line.posted_on, borrower_line.posted_on),
+            # When the journal has it: the codings of a closed month's lines post in
+            # the open one. The bank's dates stay on the lines.
+            on=max(lender_entry.posted_on, borrower_entry.posted_on),
             lender_entry=lender_entry,
             borrower_entry=borrower_entry,
             recorded_by=actor,

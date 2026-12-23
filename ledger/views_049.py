@@ -446,6 +446,10 @@ def budget_action(request, pk):
             from ledger import budget_line_form
             from ledger.views import _budget_detail_context
 
+            if not budget.lines.filter(pk=line.pk).exists():
+                # Removed meanwhile: there is no row left to show it in.
+                messages.error(request, str(exc))
+                return redirect("budget_detail", budget.pk)
             typed = budget_line_form.typed_from(request.POST)
             typed["error"] = str(exc) or "Check the amounts."
             return render(

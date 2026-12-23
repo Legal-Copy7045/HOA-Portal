@@ -42,7 +42,7 @@ class Funds:
 
 def fund_balances(today: datetime.date | None = None) -> Funds:
     """Operating and reserve fund money from the one money source
-    (``ledger.money.position``, D147), the cash-flow forecast's opening:
+    (``ledger.money.position``, D147):
     the books at the end of the last closed month (``closed=True``), the
     books today while none is closed, else the typed figures (labelled
     "typed, before the books started"). Percent funded is today's reserve

@@ -59,25 +59,9 @@ def letter_shows_mailing_address(user, req: ArcRequest) -> bool:
     return policy.roles_for(user).has(policy.BOARD) and not is_recused(user, req)
 
 
-def is_recused(user, req: ArcRequest) -> bool:
-    """Applicant, or owner of the request's lot or an affected lot (CLAUDE.md);
-    since D65 also anyone whose own matter it is (an account contact of the
-    home, or its owner when the request was made), and since D87 the same
-    for every affected and neighboring home: its owners, account contacts
-    and tenants today, and whoever owned it when the request arose. A home
-    on the acknowledgement list counts only if the committee or the board
-    put it there (owner 2026-12-08)."""
-    if user is SYSTEM:
-        return False
-    person_id = _person_id(user)
-    if person_id is None:
-        return False
-    if person_id == req.applicant_id:
-        return True
-    from core import conflicts
-
-    if conflicts.own_matter(user, req, hooks=False):
-        return True
+def recusal_lots(req: ArcRequest) -> set[int]:
+    """The homes whose people are recused from ``req``: its own, the affected
+    and the neighboring ones, and those the committee or the board asked."""
     from arc.models import LotNeighbor
 
     with system_access("recusal check"):
@@ -105,6 +89,30 @@ def is_recused(user, req: ArcRequest) -> bool:
             .exclude(state=SignoffState.WITHDRAWN)
             .values_list("lot_id", flat=True)
         )
+    return lots
+
+
+def is_recused(user, req: ArcRequest, *, lots: set[int] | None = None) -> bool:
+    """Applicant, or owner of the request's lot or an affected lot (CLAUDE.md);
+    since D65 also anyone whose own matter it is (an account contact of the
+    home, or its owner when the request was made), and since D87 the same
+    for every affected and neighboring home: its owners, account contacts
+    and tenants today, and whoever owned it when the request arose. A home
+    on the acknowledgement list counts only if the committee or the board
+    put it there (owner 2026-12-08). ``lots``: the request's homes
+    (``recusal_lots``), when the caller asks about several people."""
+    if user is SYSTEM:
+        return False
+    person_id = _person_id(user)
+    if person_id is None:
+        return False
+    if person_id == req.applicant_id:
+        return True
+    from core import conflicts
+
+    if conflicts.own_matter(user, req, hooks=False):
+        return True
+    lots = recusal_lots(req) if lots is None else lots
     return conflicts.party_to_lots(user, lots, conflicts.matter_date(req))
 
 
@@ -1469,7 +1477,10 @@ def _not_recused_ids(req: ArcRequest, ids: set[int], users: list | None = None) 
     if users is None:
         with system_access("arc recusal of deciders"):
             users = list(get_user_model().objects.filter(pk__in=ids))
-    return {u.pk for u in users if u.pk in ids and not is_recused(u, req)}
+    if not users:
+        return set()
+    lots = recusal_lots(req)  # once for the request, not once a reviewer
+    return {u.pk for u in users if u.pk in ids and not is_recused(u, req, lots=lots)}
 
 
 def committee_ids(req: ArcRequest) -> set[int]:

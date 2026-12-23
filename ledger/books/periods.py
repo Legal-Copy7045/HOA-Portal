@@ -185,6 +185,15 @@ def open_date(day: datetime.date) -> datetime.date:
 # --- Closing ------------------------------------------------------------------------------
 
 
+def lock_books():
+    """The books' one lock (matching, coding, reconciling, closing and the
+    start take it), inside the caller's transaction: what is read after it
+    stays true until the transaction ends."""
+    from ledger.models import AccountingSetup
+
+    return AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
+
+
 def close_period(
     *,
     kind: str,
@@ -204,9 +213,7 @@ def close_period(
     if ends_on >= timezone.localdate():
         raise PeriodError("A period can close only after it has ended.")
     with transaction.atomic():
-        from ledger.models import AccountingSetup
-
-        AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
+        lock_books()
         if is_closed_period(key, kind):
             raise PeriodError("This period is already closed.")
         close = PeriodClose.objects.create(
@@ -218,13 +225,13 @@ def close_period(
             closed_by=_user(actor),
             summary=summary,
         )
-    record_event(
-        "books.period_closed",
-        actor=_user(actor),
-        request=request,
-        target=close,
-        metadata={"period": key, "kind": kind, "how": how},
-    )
+        record_event(
+            "books.period_closed",
+            actor=_user(actor),
+            request=request,
+            target=close,
+            metadata={"period": key, "kind": kind, "how": how},
+        )
     return close
 
 
@@ -247,11 +254,9 @@ def pending_reopens():
     )
 
 
-def request_reopen(close: PeriodClose, *, reason: str, actor, request=None) -> PeriodReopenRequest:
-    require(actor, "books.reopen_request")
-    reason = (reason or "").strip()
-    if len(reason) < 5:
-        raise PeriodError("Say why the period must be reopened.")
+def _refuse_reopen(close: PeriodClose) -> None:
+    """Asked and again approved: only the latest closed month, in an open
+    year (read under the books' lock)."""
     standing = standing_closes(close.kind)
     if standing.get(close.period) is None or standing[close.period].pk != close.pk:
         raise PeriodError("This period is not closed.")
@@ -264,21 +269,30 @@ def request_reopen(close: PeriodClose, *, reason: str, actor, request=None) -> P
             raise PeriodError(
                 f"Later months are closed ({', '.join(sorted(later))}): reopen the latest first."
             )
+
+
+def request_reopen(close: PeriodClose, *, reason: str, actor, request=None) -> PeriodReopenRequest:
+    require(actor, "books.reopen_request")
+    reason = (reason or "").strip()
+    if len(reason) < 5:
+        raise PeriodError("Say why the period must be reopened.")
     with transaction.atomic():
         # Append-only: an advisory lock, never a row lock (core.locks).
+        lock_books()
+        _refuse_reopen(close)
         lock(PeriodClose, close.pk)
         if open_request(close) is not None:
             raise PeriodError("A reopen request for this period is already waiting.")
         req = PeriodReopenRequest.objects.create(
             close=close, reason=reason[:2000], requested_by=actor
         )
-    record_event(
-        "books.reopen_requested",
-        actor=actor,
-        request=request,
-        target=req,
-        metadata={"period": close.period, "kind": close.kind},
-    )
+        record_event(
+            "books.reopen_requested",
+            actor=actor,
+            request=request,
+            target=req,
+            metadata={"period": close.period, "kind": close.kind},
+        )
     from core import approval_rules
 
     approval_rules.announce_notice(
@@ -313,11 +327,14 @@ def decide_reopen(
     if not approve and len(note) < 3:
         raise PeriodError("Say why the reopen is declined.")
     with transaction.atomic():
+        lock_books()
         # Append-only: an advisory lock, never a row lock (core.locks).
         lock(PeriodReopenRequest, req.pk)
         req = PeriodReopenRequest.objects.get(pk=req.pk)
         if PeriodReopenDecision.objects.filter(request=req).exists():
             raise PeriodError("This reopen request is already decided.")
+        if approve:
+            _refuse_reopen(req.close)
         decision = PeriodReopenDecision.objects.create(
             request=req, approved=bool(approve), note=note[:2000], decided_by=actor
         )
@@ -325,13 +342,13 @@ def decide_reopen(
             approval_rules.record_alone(
                 RULE, actor, request, "books.reopen_approve", req, basis=alone
             )
-    record_event(
-        "books.reopen_approved" if approve else "books.reopen_declined",
-        actor=actor,
-        request=request,
-        target=req,
-        metadata={"period": req.close.period, "kind": req.close.kind},
-    )
+        record_event(
+            "books.reopen_approved" if approve else "books.reopen_declined",
+            actor=actor,
+            request=request,
+            target=req,
+            metadata={"period": req.close.period, "kind": req.close.kind},
+        )
     return decision
 
 

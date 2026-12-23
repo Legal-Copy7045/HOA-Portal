@@ -107,38 +107,39 @@ def record(
     the statement that shows it. Sets the books' start date when none is
     set yet. Refused once the account is locked."""
     from documents.services import DocumentError
-    from ledger.models import AccountingSetup
 
     require(actor, "books.setup")
     if balance_cents is None:
         raise BooksError("Enter the opening balance.")
-    reason = lock_reason(connection)
-    if reason:
-        raise BooksError(
-            f"{reason} Post a correction instead (a journal entry with a reason that another "
-            "board member agrees to)."
-        )
-    start = funds.books_start()
-    if start is None:
-        if as_of is None:
-            raise BooksError("Enter the date of the opening balance (the books' start date).")
-        if books_start_lock_reason():
-            raise BooksError(books_start_lock_reason())
-    elif as_of is not None and as_of != start:
-        raise BooksError(
-            f"Opening balances are on the books' start date ({start:%B %-d, %Y}). For an "
-            "account opened later, enter 0 and code its first deposit as a transfer."
-        )
-    if evidence_required and evidence is None:
-        raise BooksError("Attach the statement (or a letter from the bank) showing the balance.")
-    setup = BankAccountSetup.objects.filter(connection=connection).first()
-    if setup is None:
-        raise BooksError("Put the account in the books first (choose its fund).")
     with transaction.atomic():
-        if start is None:
-            accounting = AccountingSetup.objects.select_for_update().get(
-                pk=AccountingSetup.get().pk
+        # Read under the books' lock: a start set, a bank import or a close
+        # meanwhile is seen here.
+        accounting = periods.lock_books()
+        reason = lock_reason(connection)
+        if reason:
+            raise BooksError(
+                f"{reason} Post a correction instead (a journal entry with a reason that another "
+                "board member agrees to)."
             )
+        start = funds.books_start()
+        if start is None:
+            if as_of is None:
+                raise BooksError("Enter the date of the opening balance (the books' start date).")
+            if books_start_lock_reason():
+                raise BooksError(books_start_lock_reason())
+        elif as_of is not None and as_of != start:
+            raise BooksError(
+                f"Opening balances are on the books' start date ({start:%B %-d, %Y}). For an "
+                "account opened later, enter 0 and code its first deposit as a transfer."
+            )
+        if evidence_required and evidence is None:
+            raise BooksError(
+                "Attach the statement (or a letter from the bank) showing the balance."
+            )
+        setup = BankAccountSetup.objects.filter(connection=connection).first()
+        if setup is None:
+            raise BooksError("Put the account in the books first (choose its fund).")
+        if start is None:
             accounting.opening_cash_on = as_of
             accounting.updated_by = _user(actor)
             accounting.updated_at = timezone.now()
@@ -170,17 +171,17 @@ def record(
         setup.updated_by = _user(actor)
         setup.updated_at = timezone.now()
         setup.save()
-    record_event(
-        "books.opening_recorded",
-        actor=_user(actor),
-        request=request,
-        target=opening,
-        metadata={
-            "connection_id": connection.pk,
-            "opening_id": opening.pk,
-            "evidence": evidence is not None,
-        },
-    )
+        record_event(
+            "books.opening_recorded",
+            actor=_user(actor),
+            request=request,
+            target=opening,
+            metadata={
+                "connection_id": connection.pk,
+                "opening_id": opening.pk,
+                "evidence": evidence is not None,
+            },
+        )
     return opening
 
 
@@ -229,17 +230,17 @@ def propose_correction(
             reverses=reverses,
             recorded_by=actor,
         )
-    record_event(
-        "books.opening_correction_proposed",
-        actor=_user(actor),
-        request=request,
-        target=correction,
-        metadata={
-            "connection_id": connection.pk,
-            "correction_id": correction.pk,
-            "reverses_id": reverses.pk if reverses else None,
-        },
-    )
+        record_event(
+            "books.opening_correction_proposed",
+            actor=_user(actor),
+            request=request,
+            target=correction,
+            metadata={
+                "connection_id": connection.pk,
+                "correction_id": correction.pk,
+                "reverses_id": reverses.pk if reverses else None,
+            },
+        )
     from core import approval_rules
 
     approval_rules.announce_notice(
@@ -285,13 +286,13 @@ def agree(correction: OpeningCorrection, *, actor, request=None) -> OpeningCorre
             approval_rules.record_alone(
                 OPENING_RULE, actor, request, "books.opening_correction", correction, basis=alone
             )
-    record_event(
-        "books.opening_correction_agreed",
-        actor=_user(actor),
-        request=request,
-        target=correction,
-        metadata={"connection_id": correction.connection_id, "correction_id": correction.pk},
-    )
+        record_event(
+            "books.opening_correction_agreed",
+            actor=_user(actor),
+            request=request,
+            target=correction,
+            metadata={"connection_id": correction.connection_id, "correction_id": correction.pk},
+        )
     return agreement
 
 

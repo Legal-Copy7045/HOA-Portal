@@ -556,12 +556,13 @@ def _apply(books: dict, *, actor, request) -> BooksImport:
     from ledger import chart
     from ledger.accounting import save_setup
     from ledger.bankfeeds.services import add_file_account
-    from ledger.books import coding, funds
+    from ledger.books import coding, funds, periods
     from ledger.books.models import GLCategory
     from ledger.models import AccountingSetup
     from ledger.models_chart import ChartAccount
 
     result = BooksImport()
+    periods.lock_books()  # before the chart's lock, as everywhere
     chart.sync()  # the standard chart, when no page has made it yet
     entries = books["accounts"]
     by_number: dict[str, ChartAccount] = {}

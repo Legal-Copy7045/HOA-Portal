@@ -169,13 +169,15 @@ class InvestmentEvent(AppendOnlyModel):
 class InvestmentBankLink(AppendOnlyModel):
     """The bank line where an event's money moved: it handles that line for
     the books (not coded, not matched) and dates the item's clearing in the
-    reconciliation. A reversed event's link no longer counts."""
+    reconciliation. A reversed event's link stays on record and no longer
+    counts, so the line can be linked to the corrected entry: one standing
+    link per line, kept by ``investments._link`` under the books' lock."""
 
     event = models.OneToOneField(
         InvestmentEvent, on_delete=models.PROTECT, related_name="bank_link"
     )
-    transaction = models.OneToOneField(
-        "ledger.BankTransaction", on_delete=models.PROTECT, related_name="investment_link"
+    transaction = models.ForeignKey(
+        "ledger.BankTransaction", on_delete=models.PROTECT, related_name="investment_links"
     )
     linked_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
