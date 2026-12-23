@@ -28,8 +28,10 @@ always tried. Invitations can wait: a roll-out sends many at once. Counted
 over the last 24 hours and 31 days, whatever day SMTP2Go's month starts.
 
 The state is in the cache (``KEY``): when SES began failing and a short code.
-The cache is a database table, so a failed send inside a transaction takes it
-back; this process then remembers it itself until SES is due to be tried.
+The cache is a database table: inside a transaction the state is written once
+that has committed, so nobody waits on its row while the backup is asked. This
+process remembers it meanwhile, also when the transaction is undone, until SES
+is due to be tried.
 No address, subject or text is kept or logged here.
 """
 
@@ -116,6 +118,38 @@ def _save(state: dict | None) -> None:
         logger.warning("email_backup.state_not_saved", extra={"exc_type": type(exc).__name__})
 
 
+def _when_committed(write) -> None:
+    from django.db import connection, transaction
+
+    if connection.in_atomic_block:
+        transaction.on_commit(write, robust=True)
+    else:
+        write()
+
+
+def _stored() -> dict | None:
+    from django.core.cache import cache
+
+    try:
+        return cache.get(KEY)
+    except Exception:
+        return None
+
+
+def _share(state: dict) -> None:
+    """Write a failure for every process, unless a newer one is there."""
+    there = _stored()
+    if there is None or there["retry_at"] <= state["retry_at"]:
+        _save(state)
+
+
+def _over(state: dict) -> None:
+    """SES took an email after ``state``: forget it, but not a newer failure."""
+    there = _stored()
+    if there is not None and there["failed_at"] <= state["failed_at"]:
+        _save(None)
+
+
 def clear() -> None:
     """Forget the failure: a sysadmin's Clear, or Amazon SES works again."""
     _here.clear()
@@ -136,9 +170,10 @@ def _failed(code: str) -> None:
     }
     if connection.in_atomic_block:
         _here["state"] = state
+    _when_committed(lambda: _share(state))
+    if connection.in_atomic_block:
         # Only for a rollback: once committed, the shared state is the one that counts.
         transaction.on_commit(_here.clear)
-    _save(state)
     if before is None:
         logger.warning("email_backup.in_use", extra={"code": code})
 
@@ -257,7 +292,8 @@ def _send_one(message) -> None:
             break
         message.provider = service.PROVIDER
         if from_ses and state is not None:
-            clear()
+            _here.clear()
+            _when_committed(lambda: _over(state))
             logger.warning("email_backup.no_longer_needed")
         # At once, not after the batch: the next one counts what is left.
         _record_sent(message)
@@ -343,8 +379,12 @@ def health_problem() -> str:
     if state is None:
         return ""
     since = state["since"].strftime("%Y-%m-%d %H:%M")
+    count = used()
+    if count["day"] >= OTHER_DAY or count["month"] >= OTHER_MONTH:
+        other = "only: the share for other email is used up"
+    else:
+        other = f"and other email, up to {OTHER_DAY} a day and {OTHER_MONTH} a month"
     return (
         f"Amazon SES is not taking all email since {since} UTC: {_reason(state['code'])}. "
-        "SMTP2Go, the backup, sends sign-in email, and other email up to "
-        f"{OTHER_DAY} a day"
+        f"SMTP2Go, the backup, sends sign-in email {other}"
     )

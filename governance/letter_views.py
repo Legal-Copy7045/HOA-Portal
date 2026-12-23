@@ -87,6 +87,7 @@ def presidents_letters(request):
         "governance/presidents_letters.html",
         {
             "skipped": [s for _y, s in sorted(skipped.items(), reverse=True)],
+            "started": started,
             "skip_years": _skip_years(skipped),
             "skip_error": skip_error,
             "skip_reason": skip_reason,

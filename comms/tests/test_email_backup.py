@@ -35,6 +35,8 @@ SLOW_DOWN = (429, {}, {})
 QUOTA = (400, {"x-amzn-errortype": "LimitExceededException"}, {})
 BAD_MESSAGE = (400, {"x-amzn-errortype": "MessageRejected"}, {"message": "Virus found"})
 
+WHEN_COMMITTED = email_backup._when_committed
+
 
 class FakeRelay:
     """SMTP2Go's /v3 API."""
@@ -66,6 +68,8 @@ def aws(settings, monkeypatch):
     settings.SMTP2GO_API_KEY = SMTP2GO_KEY
     settings.EMAIL_REDIRECT_ALL_TO = ""
     email_backup.clear()
+    # A test's own transaction never commits: share the state at once, as after a commit.
+    monkeypatch.setattr(email_backup, "_when_committed", lambda write: write())
     fake = FakeAws()
     monkeypatch.setattr(ses, "transport", fake)
     mail.outbox = []
@@ -324,6 +328,36 @@ def test_a_committed_failure_is_not_kept_by_the_process(
     assert email_backup.current() is None
 
 
+def test_the_shared_state_waits_for_the_commit(
+    aws, relay, monkeypatch, django_capture_on_commit_callbacks
+):
+    """0.172.0 review BUG-003: its row is never locked while the backup is asked."""
+    monkeypatch.setattr(email_backup, "_when_committed", WHEN_COMMITTED)
+    _refuse(aws)
+    with django_capture_on_commit_callbacks(execute=True):
+        _notice()
+        assert len(relay.sent) == 1 and cache.get(email_backup.KEY) is None
+        assert email_backup.current() is not None  # this process knows
+    assert cache.get(email_backup.KEY)["code"] == email_backup.current()["code"]
+    del aws.status["outbound-emails"]
+    _state(retry_at=timezone.now())
+    with django_capture_on_commit_callbacks(execute=True):
+        _notice()
+        assert cache.get(email_backup.KEY) is not None
+    assert email_backup.current() is None
+
+
+def test_a_late_commit_never_hides_a_newer_failure(aws, relay):
+    _refuse(aws)
+    _notice()
+    now = cache.get(email_backup.KEY)
+    early = datetime.timedelta(minutes=5)
+    older = {**now, "retry_at": now["retry_at"] - early, "failed_at": now["failed_at"] - early}
+    email_backup._share(older)
+    email_backup._over(older)
+    assert cache.get(email_backup.KEY) == now
+
+
 def test_the_backups_failure_is_shown_in_its_own_words(aws, relay):
     _refuse(aws)
     _code()
@@ -466,13 +500,17 @@ def _email_check():
     return next(r for r in health.run_checks() if r.key == "email")
 
 
-def test_the_health_check_says_the_backup_is_in_use(aws, relay):
+def test_the_health_check_says_the_backup_is_in_use(aws, relay, monkeypatch):
     assert _email_check().ok
     _refuse(aws)
     _code()
     found = _email_check()
     assert not found.ok
     assert "AWS refused the keys" in found.detail and "SMTP2Go, the backup" in found.detail
+    assert "100 a day and 700 a month" in found.detail
+    with monkeypatch.context() as m:
+        m.setattr(email_backup, "used", lambda now=None: {"day": 0, "month": 700})
+        assert "sign-in email only" in _email_check().detail
     assert OWNER_EMAIL not in found.detail
     health.clear("email")
     assert _email_check().ok

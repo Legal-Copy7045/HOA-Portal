@@ -333,7 +333,7 @@ account (no `ledger.view_own`: a board, staff or sysadmin login with no home, a 
 path and when the AI names the kind; and when the documents pass ("See more from the governing
 documents") finds nothing for a quick-path question, the portal's own answer stands (outcome
 `mine`). `community_guide.gaps` (Needs the board, Helper insights) leaves out any kept question
-the quick path recognizes, so older rows go too. Board Mode changes none of this: the mode is
+of an `ACCOUNT_ONLY` kind, so older rows go too. Board Mode changes none of this: the mode is
 presentation only and the account answers read the home's ownership.
 
 ## Acorn in the phone's bottom bar (D-ACORN-TAB)
@@ -643,7 +643,8 @@ direct Gemini, rather than absolute answers."
   count for nothing), and `supported()` holds against the cited passages plus used notes; the
   usual approval wording (`without_yes_or_no`), account figures from the portal only, and the
   answer ends "From what the board has told me." (`Answer.guided`) with no quote of the note: a
-  summary sharing `GUIDANCE_RUN` (8) words in a row with a used note is not shown. Guidance
+  summary sharing `GUIDANCE_RUN` (8) words in a row with any note sent is not shown (a shorter
+  note can come back whole). Guidance
   saves no section, runner or website. Only `ACCOUNT_ONLY` quick questions leave the gap lists.
 
 ### Not in the repository

@@ -324,6 +324,28 @@ def test_a_summary_that_copies_the_guidance_word_for_word_is_not_shown(on, owner
     assert answer.outcome == "not_found"
 
 
+def test_a_copied_note_the_ai_does_not_list_is_not_shown(on, owner):
+    """0.172.0 review BUG-002: every note sent is checked, not only those listed."""
+    _guidance(on)
+    _guidance(on, text="Ask your hauler.")
+    result = {
+        "found": True,
+        "summary": BULK,
+        "passages": [],
+        "next_step": "none",
+        "intent": "none",
+    }
+    with mock.patch.object(assistant, "supported", return_value=True):
+        _answer, sent, _called = _ask(
+            "When is bulk trash pickup?", owner, result | {"guidance": []}
+        )
+        other = next(n["id"] for n in sent["guidance"] if n["text"] != BULK)
+        answer, _sent, _called = _ask(
+            "When is bulk trash pickup?", owner, result | {"guidance": [other]}
+        )
+    assert answer.outcome == "not_found"
+
+
 def test_guidance_keeps_only_its_words(board):
     entry = cg.save_answer(
         None,

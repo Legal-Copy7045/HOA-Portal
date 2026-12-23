@@ -2055,7 +2055,8 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                 and (cited or used)
                 and summary
                 and supported(summary, [*cited, *used], clean)
-                and not _repeats_a_note(summary, used)
+                # Every note sent, also one the AI didn't list (0.172.0 review BUG-002).
+                and not _repeats_a_note(summary, list(by_note.values()))
             ):
                 summary = without_yes_or_no(summary)
                 answer = Answer(

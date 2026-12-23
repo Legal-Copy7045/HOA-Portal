@@ -289,7 +289,7 @@ Switching between SMTP2Go and Amazon SES is an email key change (the approval ru
 
 **Backup: SMTP2Go when Amazon SES fails.** With Amazon SES as the sending method, an SMTP2Go key saved on **Keys and connections → Email through SMTP2Go** (leave **Send the portal's email this way** unchecked) makes SMTP2Go the backup. There is nothing else to switch on. The sender's domain must stay verified in SMTP2Go.
 
-- When Amazon SES refuses an email or cannot be reached, SMTP2Go sends it. When SES may already have taken it (no clear answer), only sign-in email is sent again at once. Other email is left to the portal's own retry, where there is one, so a second copy is rare.
+- When Amazon SES refuses an email or cannot be reached, SMTP2Go sends it. Two refusals are not passed on: of the message itself (its content or size), and, for email other than sign-in email, a request to slow down. When SES may already have taken it (no clear answer), only sign-in email is sent again at once. Other email is left to the portal's own retry, where there is one, so a second copy is rare.
 - SMTP2Go's free plan is 200 emails a day and 1,000 a month. Email other than sign-in codes and links uses at most 100 a day and 700 a month of it, so a large mailing cannot use up what sign-in needs. Email over that share is tried with SES only.
 - The portal goes back to SES by itself. Meanwhile "Outgoing email" fails on System administration, sysadmins are emailed, and the Email card shows since when and why.
 - The SMTP2Go key is tested every hour with the other providers. **Send me a test email** always tests Amazon SES itself, never the backup.
