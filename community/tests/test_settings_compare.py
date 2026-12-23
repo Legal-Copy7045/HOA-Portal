@@ -638,7 +638,7 @@ WHO_AND_WHEN = {
     [
         ("community.CommonArea", "places", set()),
         ("community.ReservationSettings", "places", set()),
-        ("arc.ArcProjectType", "arc", set()),
+        ("arc.ArcProjectType", "arc", {"former_names"}),  # for its own older requests
         ("comms.InboxTopicAddress", "inbox", {"last_seen_at"}),
         ("comms.InboxTag", "inbox", set()),
         ("comms.InboxFilingRule", "inbox", {"item_id"}),
