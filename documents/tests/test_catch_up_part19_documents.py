@@ -61,6 +61,8 @@ def test_the_first_signing_stays_open_when_the_new_version_cannot_be_sent(
     ):
         esign.new_version(envelope, actor=board, file=test_esign.real_pdf(text="Changed"))
     assert esign.state(envelope).status == esign.OPEN
+    # It stays in the library, as the message says: only there can it be scanned.
+    assert library_doc.versions.count() == 2
     new = esign.new_version(envelope, actor=board, file=test_esign.real_pdf(text="Changed"))
     assert new.supersedes_id == envelope.pk
     assert esign.state(envelope).status == esign.CANCELLED

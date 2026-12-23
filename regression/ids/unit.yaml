@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-43771
+# highest issued: UNIT-43772
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -23546,3 +23546,4 @@ UNIT-39155: "governance/tests/test_catch_up_part19_governance.py::test_a_date_ty
 UNIT-39700: "governance/tests/test_catch_up_part19_governance.py::test_a_date_changed_on_a_meeting_not_added_changes_no_deadline"
 UNIT-39701: "governance/tests/test_live_meeting_090.py::test_a_request_the_meeting_sends_back_is_returned_to_the_owner"
 UNIT-39702: "payments/tests/test_pay_codes.py::test_a_code_stays_ended_when_the_person_comes_back"
+UNIT-43772: "arc/tests/test_catch_up_part19.py::test_the_returned_requests_email_keeps_the_recusal_on_the_sent_list"

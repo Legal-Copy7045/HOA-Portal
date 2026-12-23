@@ -365,6 +365,43 @@ def test_the_email_is_not_sent_late_once_the_owner_has_answered(
     assert after_commit.run(send.pk) and mail.outbox == []
 
 
+def test_the_returned_requests_email_keeps_the_recusal_on_the_sent_list(
+    w, django_capture_on_commit_callbacks
+):
+    """Its tag names the send, not the request: the list still finds the request."""
+    from comms import sends, testmail
+
+    req = _returned(w, django_capture_on_commit_callbacks)
+    send = AfterCommitSend.objects.get(kind=AfterCommitSend.ARC_CHANGES)
+    key = f"{notify.RETURN_ABOUT}:{send.pk}"
+
+    def seen(user):
+        row = sends.Send(
+            channel="email",
+            at=timezone.now(),
+            what="Email",
+            about="ARC request",
+            to="Someone",
+            by="",
+            service="",
+            reference="",
+            state=sends.WAITING,
+            label="Waiting",
+            about_key=key,
+            subject="Changes requested: Deck",
+        )
+        return sends.withhold(user, [row])[0]
+
+    own = seen(w["owner"])  # the applicant's own matter, whatever else they may see
+    assert own.about == sends.RECUSED_WORDS and not (own.subject or own.to)
+    assert seen(w["r1"]).subject == "Changes requested: Deck"
+    model, path = testmail.ABOUT_ITEMS[notify.RETURN_ABOUT]
+    assert testmail.creator_user_id(model, send.pk, path) == testmail.creator_user_id(
+        "arc.ArcRequest", req.pk
+    )
+    assert sends.about_words(key) == "ARC request"
+
+
 def test_a_completion_reminder_that_failed_is_tried_again(w):
     completes = test_owner_completes_0108
     req = test_two_votes_send_back.in_review(w)
