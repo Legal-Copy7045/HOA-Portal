@@ -12,6 +12,7 @@ import re
 
 _SEP = re.compile(r"[ \t\u00a0./()\u2010-\u2013-]{1,3}")
 _WRAP = re.compile(r"[ \t\u00a0\u2010-\u2013-]{0,3}\r?\n[ \t\u00a0]{0,20}(?=\d{3})")
+_WRAP_NUMBERED = re.compile(_WRAP.pattern.replace("{3}", "{2}"))  # "number 1234 56", "78 9012"
 _WRAPPED_LINE = 40  # a line this long may have been broken by its width
 _FOURS = re.compile(r"\d{4}(?:[ -]\d{4})+")
 _LAST_FOUR = re.compile(r"\d{4}(?![\d.,)-])")
@@ -30,6 +31,21 @@ _NAMED = re.compile(
     r"[ \t]*[(\"'\u201c]?(?=\d)",
     re.I,
 )
+# "Account number at First Bank:" and the number on the line below it (#520). Without the word
+# "number", only a label that names one account: figures stand below a heading too.
+_WORD = r"(?:accounts?|accts?|a/c|routing|aba|cards?|iban|policy|loan)"
+_NUMBER_WORD = r"(?:numbers?\b|nos?\b\.?|nr\b\.?|#)"
+_LABEL = r"(?:(?:19|20)\d\d(?!\d)|[^\d$\r\n]){0,60}?"
+_LINES = r"[ \t]*(?:\r?\n[ \t\u00a0]*){1,3}(?:[-*\u2022][ \t]+)?"
+_BELOW = re.compile(
+    rf"\b(?:{_WORD}\b\.?[ \t]*{_NUMBER_WORD}(?:{_LABEL}:)?{_LINES}"
+    rf"|(?:account|acct|a/c|routing|aba|card|iban)\b\.?"
+    rf"(?:[ \t]+(?:at|with)\b{_LABEL})?[ \t]*:{_LINES}"
+    rf"|{_WORD}\b{_LABEL}{_LINES}(?:the[ \t]+)?(?:{_WORD}\b\.?[ \t]*)?(?={_NUMBER_WORD}))"
+    rf"(?:{_NUMBER_WORD}[ \t]*(?:is\b|[=:])?[ \t]*)?(?=\d)",
+    re.I,
+)
+_SAYS_NUMBER = re.compile(rf"\b{_NUMBER_WORD}", re.I)
 # A year, a range of years or a date that stands on its own.
 _YEAR = r"(?:19|20)\d\d"
 _MONTH, _DAY = r"(?:1[0-2]|0?[1-9])", r"(?:[12]\d|3[01]|0?[1-9])"
@@ -67,10 +83,12 @@ _IBAN = re.compile(
 )
 
 
-def _end(text: str, start: int, least: int, enough: int, most: int) -> int | None:
+def _end(
+    text: str, start: int, least: int, enough: int, most: int, numbered: bool = False
+) -> int | None:
     """Where the number that starts at ``start`` ends, or None when it is not one: at
     ``least`` that many digits in two groups or more, ``most`` at the utmost. A year after
-    ``enough`` digits is no part of it."""
+    ``enough`` digits is no part of it. ``numbered``: the words before it say "number"."""
     if _BALANCE.match(text, start):
         return None
     at, digits, count, end, plain = start, 0, 0, start, 0
@@ -79,7 +97,7 @@ def _end(text: str, start: int, least: int, enough: int, most: int) -> int | Non
         if count:
             sep = _SEP.match(text, at)
             if sep is None or not _GROUP.match(text, sep.end()):
-                sep = _wrapped(text, start, at, count, digits < enough)
+                sep = _wrapped(text, start, at, count, digits < enough, numbered)
             if sep is None:
                 break
             here = sep.end()
@@ -107,11 +125,13 @@ def _end(text: str, start: int, least: int, enough: int, most: int) -> int | Non
     return end if size >= least and parts > 1 else None
 
 
-def _wrapped(text: str, start: int, at: int, count: int, short: bool) -> re.Match | None:
+def _wrapped(
+    text: str, start: int, at: int, count: int, short: bool, numbered: bool
+) -> re.Match | None:
     """The line break inside a number still too ``short`` ("account 1234 5678" and "9012" on
     the next line), or before a card's last four; never one before a date, an amount, a
     count or a list number of its own."""
-    sep = _WRAP.match(text, at)
+    sep = (_WRAP_NUMBERED if numbered else _WRAP).match(text, at)
     if sep is None:
         return None
     here = sep.end()
@@ -120,9 +140,10 @@ def _wrapped(text: str, start: int, at: int, count: int, short: bool) -> re.Matc
     if not short:
         fours = _FOURS.fullmatch(text, start, at)
         return sep if fours and at - start == 14 and _LAST_FOUR.match(text, here) else None
-    # After one group only, "account 6100" is a heading unless its line is full.
+    # After one group only, "account 6100" is a heading unless its line is full, or the
+    # words say that it is a number ("account number 1234", "5678").
     full = at - (text.rfind("\n", 0, at) + 1) >= _WRAPPED_LINE
-    return sep if count > 1 or full else None
+    return sep if count > 1 or full or numbered else None
 
 
 def _luhn(number: str) -> bool:
@@ -151,12 +172,17 @@ def spans(text: str) -> list[tuple[int, int]]:
     found = [m.span() for m in _CARD.finditer(text) if _luhn(m[0])]
     found += [(m.start(), end) for m in _IBAN.finditer(text) if (end := _iban_end(m))]
     # An international number has 15 digits at most; a card 19, and some accounts more.
-    for lead, least, enough, most in ((_ABROAD, 8, 12, 15), (_NAMED, 7, 10, 24)):
+    for lead, least, enough, most in (
+        (_ABROAD, 8, 12, 15),
+        (_NAMED, 7, 10, 24),
+        (_BELOW, 7, 10, 24),
+    ):
         for m in lead.finditer(text):
             start, at = m.start(), m.end()
-            while (end := _end(text, at, least, enough, most)) is not None:
+            numbered = lead is not _ABROAD and bool(_SAYS_NUMBER.search(m[0]))
+            while (end := _end(text, at, least, enough, most, numbered)) is not None:
                 found.append((start, end))
-                if lead is not _NAMED or (more := _AND.match(text, end)) is None:
+                if lead is _ABROAD or (more := _AND.match(text, end)) is None:
                     break
                 start = at = more.end()  # "from account 1234-5678-90 to 9876-5432-10"
     return sorted(found)
