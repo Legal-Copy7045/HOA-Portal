@@ -701,7 +701,7 @@ def backups_overview() -> dict:
 
     beats = dict(
         Heartbeat.objects.filter(
-            name__in=["backup_local", "backup_offsite", "offsite_lock", health.RESTORE_DRILL_BEAT]
+            name__in=["backup_local", "backup_offsite", health.RESTORE_DRILL_BEAT]
         ).values_list("name", "at")
     )
     try:
@@ -711,7 +711,7 @@ def backups_overview() -> dict:
     return {
         "local": beats.get("backup_local"),
         "offsite": beats.get("backup_offsite"),
-        "lock": beats.get("offsite_lock"),
+        "lock": offsite.lock_proof()[0],
         "drill": beats.get(health.RESTORE_DRILL_BEAT),
         "offsite_configured": offsite.configured(),
         "ok": ok,

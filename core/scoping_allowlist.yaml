@@ -1756,6 +1756,7 @@
 "ledger/finance_overview.py":
   "_tax": {uses: 1, reason: "SEC-002: the association's tax deadline on the finance overview (board, auditor)"}
 "ledger/former_owners.py":
+  "_posted_to": {uses: 1, reason: "who the month's paper statement went to, so they get no email of it too"}
   "_sent": {uses: 1, reason: "former owner notices"}
   "_statement_args": {uses: 1, reason: "former owner statement"}
   "due_accounts": {uses: 1, reason: "former owners: dormant accounts"}

@@ -187,11 +187,7 @@ def _backups():
     from core.models import Heartbeat
 
     beats = dict(Heartbeat.objects.filter(name__startswith="backup_").values_list("name", "at"))
-    beats.update(
-        Heartbeat.objects.filter(name__in=["offsite_lock", RESTORE_DRILL_BEAT]).values_list(
-            "name", "at"
-        )
-    )
+    beats.update(Heartbeat.objects.filter(name=RESTORE_DRILL_BEAT).values_list("name", "at"))
     now = timezone.now()
     production = settings.DEPLOYMENT_STAGE == "production"
 
@@ -222,8 +218,10 @@ def _backups():
     if remote is None or remote > BACKUP_STALE_HOURS:
         when = "never" if remote is None else f"{remote} hours ago"
         return False, f"Last backup {local} h ago, but off-site copy {when}"
-    lock = beats.get("offsite_lock")
+    lock, unproven = offsite.lock_proof()
     locked = f"lock verified {timezone.localdate(lock):%b %-d}" if lock else "lock not verified"
+    if unproven:
+        locked += " (the last check could not tell)"
     detail = f"Last backup {local} h ago; off-site {remote} h ago, {locked}; {drill}"
     if production and drill_late:
         return False, (

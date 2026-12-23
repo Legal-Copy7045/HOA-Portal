@@ -116,6 +116,35 @@ def test_lock_check_passes_only_when_the_bucket_refuses_a_delete(bucket):
     ).exists()
 
 
+@pytest.mark.django_db
+def test_a_proof_of_another_bucket_or_a_check_that_could_not_tell_shows(
+    settings, bucket, monkeypatch
+):
+    """#527: System administration kept showing the last proven lock."""
+    call_command("check_offsite_lock", stdout=io.StringIO())
+    call_command("backup_heartbeat", "--kind", "local")
+    call_command("backup_heartbeat", "--kind", "offsite")
+    assert offsite.lock_proof()[0] and not offsite.lock_proof()[1]
+
+    def broken():
+        raise offsite.OffsiteError("RequestTimeout")
+
+    with monkeypatch.context() as m:
+        m.setattr(offsite, "lock_probe", broken)
+        with pytest.raises(CommandError, match="RequestTimeout"):
+            call_command("check_offsite_lock")
+    proven, unproven = offsite.lock_proof()
+    assert proven and unproven
+    detail = health._backups()[1]
+    assert "lock verified" in detail and "the last check could not tell" in detail
+    settings.BACKUP_S3_BUCKET = "another-bucket"
+    assert offsite.lock_proof()[0] is None
+    assert "lock not verified" in health._backups()[1]
+    call_command("check_offsite_lock", stdout=io.StringIO())
+    proven, unproven = offsite.lock_proof()
+    assert proven and not unproven
+
+
 def _ago(hours):
     return timezone.now() - datetime.timedelta(hours=hours)
 

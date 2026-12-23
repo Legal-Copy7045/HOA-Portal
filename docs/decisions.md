@@ -4386,15 +4386,6 @@ CodeRabbit's whole-repository review (December 20 to 22, 2026) reported about fi
 
 - Whoever signs a Board letter sees the next step on the signing page: "Mail the signed letter" once everyone has signed, otherwise who is still to sign and a way back to the letter. The signing's own page leads to the mailing too. An unmailed signed letter was already on My items for those who may mail it.
 
-- **Updates** install the release the agent checked (`update-portal.sh --release-commit`): one tagged while the update starts waits for its own test-first hours and quiet time. An update is "installed" only when the web site, the background worker and the database all run; otherwise it is recorded as failed, and Restart the portal or the next install finishes it. A worker that keeps restarting does not count as running. The virus scanner may still be starting.
-- **Restore from a backup:** when the restored portal does not answer, the safety backup is put back, as the page and the runbook say; the 30-minute limit leaves 25 more for that.
-- **Secrets:** changed database passwords, tunnel tokens and off-site keys go back to the old ones whenever a later step fails. If a database role will not go back, the new passwords stay in a root-only file on the server, and the next change puts both roles right with it first. `.env` is never replaced by a copy that could not be written whole, and a secret written as `KEY = value` or `export KEY=value` stops the start instead of being replaced.
-- **Off-site backups:** settings that fail their check are kept only when there were none before, or those could not write to their bucket either.
-- **Test box refresh:** its own keys are set aside with web stopped and kept, sealed, until they are back; a refresh run again puts them back before it fetches the copy.
-- **Disaster recovery test:** one refused because another is running leaves that one's copy alone, the agent's clean-up too; a backup of unknown size is not downloaded. Two backups never share a folder.
-- **Cloudflare script:** other rulesets and working DNS records are kept, and a rollback that cannot read everything stops before changing anything.
-- **Development clean-up:** drops only test and builder databases on this machine and keeps commits that no branch holds.
-
 ## D-ONE-SHEET. A mailed letter starts on its own first page, with nothing added (owner, 2026-12-23)
 
 **Owner's request** (Steve, 2026-12-23): "I just want to get away from a whole second page getting potentially mailed out for something not that necessary", with "digitally signed - time/date stamp" under the signature, a line in the footer on how to verify it, and "a full certificate document that is produced when someone verifies the document online". PostGrid's own address sheet goes too. He approved the mockups and asked that nothing overflow "onto second pages in an undignified manner".
@@ -4412,3 +4403,14 @@ CodeRabbit's whole-repository review (December 20 to 22, 2026) reported about fi
 **The certificate** (`/verify/certificate/`): a genuine signing's code gives a one-page certificate with the title, each signer's name, office and time of signing, and the code. A POST, so the code is in no address or log; the same limit and the same "no match" as Verify, an executive session's documents included.
 
 **Trade-offs**: the time of each signature is now public to whoever holds the code; the letter itself shows it. The certificate names no recipient and shows no signature picture, and says that only the file check proves an unchanged copy. A sent copy is not byte for byte the sealed file, because its address zone is blanked; it is only printed. PostGrid's zone was read from its published guide, so one test-mode letter must be looked at before the first live one. A held statement goes out a little later than the others, by hand.
+
+## D-SWEEP-0170. Small corrections left over from 0.170 (catch-up builder, 2026-12-23)
+
+From issue #527. No new page, setting, approval or migration.
+
+1. **Statements of former owners:** whoever got the month's statement on paper, because the email failed, gets no email of it from a later run. The email record and the paper letter for whom it missed are saved together or not at all: after a stop in between, the next run emails again rather than leaving someone without a statement. A letter keeps the month of the run that made it and is listed under that run only.
+2. **Transfers to the reserve:** which operating line a settled transfer left by is not stored. A new transfer counts when it and all settled ones can each have an operating line of their own.
+3. **A closed month and a bank line used again:** seen from the month's own end, the entry reversed later keeps the date the bank cleared it.
+4. **Forecast:** a payment dated ahead goes out in the month it is dated, not the month its invoice was due.
+5. **Off-site lock:** the last proof counts for the bucket it was made on. When a later check could not tell, System administration says so beside the date. A proof from before this release, which does not name its bucket, counts until a check gives an answer.
+6. **Migration `ledger` 0086** (0.170) can't be undone once a bank line has been used twice, because the table's older rule allowed it once. Go back with a backup, never by undoing it.

@@ -303,3 +303,33 @@ def test_one_operating_transfer_pays_once_however_many_runs(w, books, contributi
         assert reserve_due.settle() == 0 and reserve_due.owed() == 100_000
         code("op", "csv:o2", -100_000)  # a second transfer that did leave operating
         assert reserve_due.settle() == 1 and reserve_due.owed() == 0
+
+
+def test_a_transfer_is_not_left_out_because_an_earlier_one_could_have_had_its_line(
+    w, books, contribution
+):
+    """#527: the first run paired its transfer with the only operating line
+    there was; an earlier-dated one that came later must not leave the next
+    transfer without a partner."""
+    from ledger.books.models import GLCategory
+
+    transfer = GLCategory.objects.get(key="transfer")
+
+    def code(conn, bank_id, day, cents):
+        bank.store_lines(
+            books[conn],
+            [TransactionInfo(bank_id, datetime.date(2027, 11, day), cents, "TRANSFER")],
+            source="csv",
+            actor=w["board"][0],
+        )
+        (line,) = coding.unhandled_lines(connection_ids={books[conn].pk})
+        coding.code_line(line, transfer, actor=w["board"][0])
+
+    _sync(datetime.date(2027, 11, 5))
+    with time_machine.travel(datetime.datetime(2027, 11, 25, 12, tzinfo=datetime.UTC), tick=False):
+        code("op", "csv:o2", 16, -100_000)
+        code("rs", "csv:r1", 16, 100_000)
+        assert reserve_due.settle() == 1 and reserve_due.owed() == 100_000
+        code("op", "csv:o1", 12, -100_000)  # read late: r1 could have left by it too
+        code("rs", "csv:r2", 10, 100_000)  # only o1 is near enough
+        assert reserve_due.settle() == 1 and reserve_due.owed() == 0
