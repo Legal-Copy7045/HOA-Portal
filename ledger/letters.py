@@ -461,7 +461,7 @@ def statement_paragraphs(
     # instead of the prefer-email box (owner 2026-12-23). A former owner's
     # statement is worded for no single home, as that box is.
     paperless = (
-        pdf.paperless_box("statement", lot=lot if ours else None, account=account_number)
+        pdf.paperless_box("statement", lot=lot, account=account_number, ask_board=not ours)
         if stamped and mailed
         else None
     )

@@ -1819,28 +1819,44 @@ def prefer_email_block(
     )
 
 
-_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+def _contact_email() -> str:
+    """The email address in the board's contact, whole or "": never the end of
+    one that has an unusual character before its "@"."""
+    from django.core.exceptions import ValidationError
+    from django.core.validators import validate_email
+
+    for word in board_contact().split():
+        word = word.strip('()<>[],;:."')
+        if "@" in word:
+            try:
+                validate_email(word)
+            except ValidationError:
+                return ""
+            return word
+    return ""
 
 
-def paperless_box(kind: str, *, lot=None, account: str = "") -> PaperlessBox | None:
+def paperless_box(
+    kind: str, *, lot=None, account: str = "", ask_board: bool = False
+) -> PaperlessBox | None:
     """The "Go paperless" box for a mailed statement's own first page (owner
     2026-12-23), in place of the prefer-email box, or None when it can't do
     that box's work: then the letter keeps the full one. A home where nobody
     has signed up writes to the board (no account needed, D-NOLOGIN): the code
     starts that email, with the account number as its subject. Any other home
-    is led to the short link, as by the full box."""
+    is led to the short link, as by the full box. ``ask_board``: write to the
+    board whoever signed up (a former owner has nothing to choose there)."""
     if not prefers_email(kind):
         return None
     from urllib.parse import quote
 
     from core.qr import matrix
 
-    if home_audience(lot) == PE_NO_ACCOUNT:
-        found = _EMAIL.search(board_contact())
-        if found is None:
+    if ask_board or home_audience(lot) == PE_NO_ACCOUNT:
+        where, lead = _contact_email(), "Scan, or write to"
+        if not where:
             return None
-        where, lead = found[0], "Scan, or write to"
-        url = f"mailto:{where}?subject={quote(f'Email {account}'.strip())}"
+        url = f"mailto:{quote(where, safe='@')}?subject={quote(f'Email {account}'.strip())}"
     else:
         where, lead, url = prefer_email_address(), "Scan, or go to", prefer_email_url()
     # The least correction: fewer, larger squares read better at this size.

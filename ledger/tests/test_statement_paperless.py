@@ -85,7 +85,7 @@ def test_a_home_with_an_account_goes_to_the_short_link(codes_on):  # noqa: F811
     assert _full_boxes(paras) == 0
 
 
-def test_a_former_owners_statement_says_nothing_of_the_buyers(codes_on):  # noqa: F811
+def test_a_former_owner_writes_to_the_board_whoever_signed_up_since(codes_on):  # noqa: F811
     from django.utils import timezone
 
     from community.models import Account
@@ -94,9 +94,24 @@ def test_a_former_owners_statement_says_nothing_of_the_buyers(codes_on):  # noqa
         old = Account.objects.get(lot=codes_on["lot"], closed_on__isnull=True)
         Account.objects.filter(pk=old.pk).update(closed_on=timezone.localdate())
         Account.objects.create(lot=codes_on["lot"], number="NEW-2", opened_on=timezone.localdate())
-    with _login(False):
+    # The email notices page has nothing for a former owner to choose.
+    with _login(True):
         box = _paperless(_statement(codes_on["lot"], account=old.pk))
-    assert box.where == "example.org/email"
+    assert box.where == CONTACT
+    assert box.modules == matrix(f"mailto:{CONTACT}?subject=Email%20{old.number}", error="l")
+
+
+def test_an_unusual_address_is_whole_or_not_there(codes_on):  # noqa: F811
+    def where(contact):
+        CommunityProfile.objects.update(signin_help_contact=contact)
+        return pdf.paperless_box("statement", account="001-01", ask_board=True)
+
+    box = where("Pat O'Brien (pat.o'brien@example.org).")
+    assert box.where == "pat.o'brien@example.org"
+    assert box.modules == matrix(
+        "mailto:pat.o%27brien@example.org?subject=Email%20001-01", error="l"
+    )
+    assert where("pat brien@@example.org") is None
 
 
 @pytest.mark.parametrize(
@@ -196,8 +211,8 @@ def test_the_link_and_the_pay_code_are_the_largest_words(codes_on):  # noqa: F81
 
 def test_the_surcharge_is_named_on_paper_and_limited_on_the_pay_page(
     client,
-    codes_on,
-    monkeypatch,  # noqa: F811
+    codes_on,  # noqa: F811
+    monkeypatch,
 ):
     monkeypatch.setattr(pay_codes, "_signed_up_since", lambda row: False)
     with _login(False):
