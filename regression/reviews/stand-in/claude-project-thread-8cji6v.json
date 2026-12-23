@@ -1,0 +1,164 @@
+{
+ "branch": "claude/project-thread-8cji6v",
+ "reviewed_commit": "a1b85108c50e556867797961675558ef1fe33aca",
+ "reviewed_at": "2026-12-23 11:06 UTC",
+ "reviewer": "release-security-review",
+ "status": "done",
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "info",
+   "title": "Three manual checks still describe the old 'invitation code' wording",
+   "file": "regression/manual.yaml",
+   "line": 910,
+   "outcome": "fixed",
+   "note": "1cc03249"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "info",
+   "title": "One new test has no stable check ID",
+   "file": "accounts/tests/test_activate_wording.py",
+   "line": 35,
+   "outcome": "fixed",
+   "note": "1cc03249"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "Board manual says a printed-letter owner chooses a password",
+   "file": "docs/manual/board.md",
+   "line": 334,
+   "outcome": "fixed",
+   "note": "1cc03249"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "Architectural application form promises an activation code the board often can't send",
+   "file": "arc/paper.py",
+   "line": 660,
+   "outcome": "fixed",
+   "note": "1cc03249"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "info",
+   "title": "The real co-owner invitation message still says 'set up their account'",
+   "file": "community/owner_setup_views.py",
+   "line": 344,
+   "outcome": "fixed",
+   "note": "1cc03249"
+  },
+  {
+   "id": "SEC-004",
+   "severity": "info",
+   "title": "The box on mailed letters calls the invitation letter 'your home letter'",
+   "file": "core/pdf.py",
+   "line": 1480,
+   "outcome": "fixed",
+   "note": "1cc03249"
+  },
+  {
+   "id": "SEC-005",
+   "severity": "info",
+   "title": "Ballot link module note still describes re-authentication for casting",
+   "file": "governance/ballot_links.py",
+   "line": 11,
+   "outcome": "catch-up",
+   "note": "an old comment, no effect",
+   "issue": "#540"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "Co-owner invite message still says they will 'set up their account'",
+   "file": "community/owner_setup_views.py",
+   "line": 344,
+   "outcome": "fixed",
+   "note": "1cc03249"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Sign-in page sends people to the activation code page when printed letters are off (404)",
+   "file": "templates/account/login.html",
+   "line": 15,
+   "outcome": "fixed",
+   "note": "1cc03249"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Owners are told to ask for an activation code or invitation letter even when the board cannot make one",
+   "file": "arc/paper.py",
+   "line": 660,
+   "outcome": "fixed",
+   "note": "1cc03249"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Voting notices call it the welcome letter's code; everything else says invitation letter",
+   "file": "governance/paper_voting.py",
+   "line": 170,
+   "outcome": "fixed",
+   "note": "1cc03249"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Pay-code pages promise automatic payments when the feature is off",
+   "file": "templates/payments/guest/return.html",
+   "line": 18,
+   "outcome": "catch-up",
+   "note": "older than this release; words only",
+   "issue": "#540"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Board manual says a letter's owner chooses a password",
+   "file": "docs/manual/board.md",
+   "line": 334,
+   "outcome": "fixed",
+   "note": "1cc03249"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Person-only checks and a catalogue entry still expect the old words",
+   "file": "regression/manual.yaml",
+   "line": 910,
+   "outcome": "fixed",
+   "note": "1cc03249"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "info",
+   "title": "Board settings still say owners make their accounts",
+   "file": "templates/comms/mail_hold.html",
+   "line": 37,
+   "outcome": "fixed",
+   "note": "1cc03249"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "info",
+   "title": "Badge 'Has an account' contradicts an account that already exists",
+   "file": "templates/community/owner_setup/home.html",
+   "line": 15,
+   "outcome": "fixed",
+   "note": "1cc03249"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "info",
+   "title": "Reference text and docstrings keep the old names",
+   "file": "docs/claude/comms.md",
+   "line": 24,
+   "outcome": "fixed",
+   "note": "1cc03249"
+  }
+ ]
+}
