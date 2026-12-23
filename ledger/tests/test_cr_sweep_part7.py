@@ -395,7 +395,13 @@ def test_an_older_setup_page_never_undoes_the_books_start(w, client):  # noqa: F
     assert "changed after this page was opened" in page
     setup = AccountingSetup.get()
     assert (setup.opening_cash_on, setup.opening_cash_cents) == (START, 500)
-    assert f'name="start_seen" value="{accounting.start_mark(setup)}"' in page
+    # Drawn again with the old values, it keeps the old mark: pressed again, or after a
+    # mistyped amount, it is refused all the same (SIR-601, SIR-651).
+    for again in (old, old | {"opening_cash": "abc"}, old):
+        assert 'name="start_seen" value="|0"' in page
+        page = client.post(reverse("accounting"), again).content.decode()
+        setup = AccountingSetup.get()
+        assert (setup.opening_cash_on, setup.opening_cash_cents) == (START, 500)
     accounting.save_setup(
         gl_accounts=setup.gl_accounts,
         opening_cash_cents=500,

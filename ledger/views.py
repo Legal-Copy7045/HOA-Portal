@@ -2717,8 +2717,11 @@ def _accounting_setup_page(request, form, status=200):
     from ledger import accounting as acc
     from ledger.models import AccountingSetup
 
-    typed = None
+    typed, start_seen = None, acc.start_mark(AccountingSetup.get())
     if form.is_bound:
+        # Drawn again after an error with what was typed: the mark is the one that came
+        # with it, so a second press is refused too until the page is opened anew.
+        start_seen = form.data.get("start_seen", "")[:40]
         typed = {key: form.data.get(f"gl_{key}", "") for key in acc.GL_LABELS}
     return render(
         request,
@@ -2728,7 +2731,7 @@ def _accounting_setup_page(request, form, status=200):
             "groups": acc.setup_groups(AccountingSetup.get(), typed),
             "summary": acc.setup_summary(AccountingSetup.get()),
             "opening_lock": _opening_lock(),
-            "start_seen": acc.start_mark(AccountingSetup.get()),
+            "start_seen": start_seen,
             "books_on": features.enabled("books", request),
         },
         status=status,

@@ -39,9 +39,12 @@ _SECRET_NAME = r"(?:key|token|passw(?:or)?d|pass|pwd?|secret|credential|auth|pas
 # it), quoted inside escaped JSON (to the quote with as many backslashes as the
 # opening one), or the next word; a quote that never closes hides the rest of the line,
 # and what is joined on to a closing quote is part of the value.
+# Joined on: more quoted pieces, escaped characters (the shell's way to write a quote
+# inside single quotes) and plain text.
+_JOINED = r"(?:\"(?:[^\"\\]|\\.)*(?:\"|\\?$)|'(?:[^'\\]|\\.)*(?:'|\\?$)|\\.|[^\s,\]}\"'\\])*"
 _VALUE = (
     r"((?P<esc>\\+)\"(?:(?!(?<!\\)(?P=esc)\").)*(?:(?P=esc)\"[^\s,\]}]*|$)"
-    r"|\"(?:[^\"\\]|\\.)*(?:\"|\\?$)|'(?:[^'\\]|\\.)*(?:'|\\?$)|\S+)"
+    r"|(?:\"(?:[^\"\\]|\\.)*(?:\"|\\?$)|'(?:[^'\\]|\\.)*(?:'|\\?$))" + _JOINED + r"|\S+)"
 )
 # NAME=value / NAME: value where the name says key, token, password, pass,
 # pw, secret, credential, auth, access or passphrase (DJANGO_SECRET_KEY=...,

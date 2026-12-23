@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-dp3lcn",
- "reviewed_commit": "f21030385b71e77c289559241a3b674d2d8be5a9",
- "reviewed_at": "2026-12-23 01:51 UTC",
+ "reviewed_commit": "bd2f115ed992a9b5589e6cad2b1516bf6d685212",
+ "reviewed_at": "2026-12-23 01:58 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -141,6 +141,69 @@
    "line": 431,
    "outcome": "fixed",
    "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "Accounting setup checks the books' start before the lock and saves it after, so it can wipe a start just recorded",
+   "file": "ledger/views.py",
+   "line": 2731,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "The log cleaner still shows what is joined on to an ordinary quoted secret value",
+   "file": "core/log_clean.py",
+   "line": 29,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-651",
+   "severity": "medium",
+   "title": "Accounting setup checks the books' start before the lock and saves it after, so it can wipe a start just recorded (SIR-502, fix incomplete: the page shown again after an error carries the new mark wit",
+   "file": "ledger/views.py",
+   "line": 2731,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-652",
+   "severity": "low",
+   "title": "The wider account number check now takes years and counts on the next lines for an account number",
+   "file": "governance/letter_facts.py",
+   "line": 1248,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-653",
+   "severity": "low",
+   "title": "The log cleaner now shows what directly follows an escaped-quoted secret value (EXP-002, fix incomplete: ordinary quotes still show it)",
+   "file": "core/log_clean.py",
+   "line": 29,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-654",
+   "severity": "low",
+   "title": "The letter's reserve facts do not add up in the year the books start: the money brought in is left out (SIR-507, fix incomplete when the imported history begins with the year)",
+   "file": "governance/letter_facts.py",
+   "line": 708,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-655",
+   "severity": "info",
+   "title": "The letter still says the reserve fund began the year at $0 when the books started inside the year (BUG-002, remains when the reserve held nothing at the start)",
+   "file": "governance/letter_facts.py",
+   "line": 659,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
   }
  ]
 }

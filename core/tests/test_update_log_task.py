@@ -163,6 +163,9 @@ def test_the_review_shapes_are_hidden(shape):
 def test_what_is_joined_on_to_a_closing_quote_is_hidden_too():
     """0.170.0 review EXP-002: the end of a value with an escaped quote in it showed."""
     assert update_log.clean_line(r"KEY=\"a\"ZQ done") == "KEY=[hidden] done"
+    for line in ('KEY="a"ZQ done', "KEY='ab'\\''ZQ' done", "KEY='a'\"'\"'Z Q' done"):
+        assert update_log.clean_line(line) == "KEY=[hidden] done", line
+    assert update_log.clean_line("KEY='a'\"Z Q") == "KEY=[hidden]"
 
 
 def test_what_follows_a_hidden_value_still_reads():

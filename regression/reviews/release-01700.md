@@ -21,3 +21,12 @@ The review ran on 2026-12-23. Independent read-only reviewers (bugs, claims and 
 - **EXP-001 (low):** on a store other than Cloudflare R2, a key policy that refuses deletes can be taken for a lock.
 
 **SEC-001 (info)** is accepted: a setting name of more than 60 capitals, which the portal does not have.
+
+## Second round
+
+Critical 0, high 0, medium 1 (found by both reviewers), low 3, info 1, all fixed. Most were first fixes that did not go far enough.
+
+- **SIR-601, SIR-651 (medium):** a refused Accounting setup page, saved a second time, still wrote over the books' start.
+- **SIR-602, SIR-653:** the update log showed text joined to a value in ordinary quotes.
+- **SIR-652:** the account number guard read years and months on separate lines as an account number.
+- **SIR-654, SIR-655:** the letter's reserve figures beside imported months, and a reserve that held nothing when the books started.
