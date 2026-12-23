@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-nf14lp",
- "reviewed_commit": "abcfc24cdb072a96b841c83bbbf8fb3f42609d25",
- "reviewed_at": "2026-12-23 22:09 UTC",
+ "reviewed_commit": "7803fe058dc2d9a52e612a313fd2c6c143a5b9d7",
+ "reviewed_at": "2026-12-23 22:33 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -167,6 +167,53 @@
    "outcome": "catch-up",
    "note": "display only: nothing is removed",
    "issue": "#560"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "A bracketed unit with a full stop (\"six (6 ft.) or less\") loses the rule's limit, so an answer saying the opposite passes",
+   "file": "community/figures.py",
+   "line": 245,
+   "outcome": "fixed",
+   "note": "the stop of a bracketed unit is dropped"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "low",
+   "title": "Paper copies of the minutes \"wait for a board member who may send letters\", but only whoever published is ever tried",
+   "file": "governance/live_minutes.py",
+   "line": 1105,
+   "outcome": "catch-up",
+   "note": "low; retried for two days, better than before",
+   "issue": "#560"
+  },
+  {
+   "id": "SIR-901",
+   "severity": "medium",
+   "title": "A rule whose brackets end in \"ft.\" loses the condition after it, so Acorn's yes passes the check",
+   "file": "community/figures.py",
+   "line": 245,
+   "outcome": "fixed",
+   "note": "the stop of a bracketed unit is dropped"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "low",
+   "title": "The member who added a vendor can approve it after suspending the other approver's login themselves",
+   "file": "operations/vendor_onboarding.py",
+   "line": 1747,
+   "outcome": "catch-up",
+   "note": "low; needs a system administrator who misuses an audited emergency suspension",
+   "issue": "#560"
+  },
+  {
+   "id": "SIR-903",
+   "severity": "low",
+   "title": "A permit rule is dropped when an earlier kind without a rule once had the same name",
+   "file": "arc/services.py",
+   "line": 3087,
+   "outcome": "not-real",
+   "note": "a former name shared by two kinds means the first one everywhere, as project_type_named reads it"
   }
  ]
 }

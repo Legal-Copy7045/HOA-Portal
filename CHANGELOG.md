@@ -34,6 +34,7 @@ Decisions are recorded only on what the page showed, merging two records of one 
 - Removing an old backup from a bucket that keeps versions removes the stored versions as well.
 - Putting releases on the test server first works without giving the web server access to the backup bucket.
 - Comparing two versions of a document stops after a few seconds when they repeat the same lines too often.
+- The help assistant keeps the condition that follows a measure in brackets, such as "six (6 ft.) if the committee approves".
 
 ### Security
 

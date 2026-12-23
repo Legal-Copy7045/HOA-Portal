@@ -4,7 +4,7 @@ Release 0.174.0 records a decision only on what the page showed, keeps recorded 
 
 The review ran on 2026-12-23. Independent read-only reviewers (bugs, claims and exposure) worked from `run.py brief`, scoped to the change against 0.173.0; the codebase before it was audited the same day. The stand-in review ran beside them; the record is `regression/reviews/stand-in/claude-project-thread-nf14lp.json`.
 
-**Counts:** critical 0, high 0, medium 3 different ones (two in the change, both fixed; one older, left), the rest low or information. All 21 claims the change touches held. bandit is clean and pip-audit reports nothing beyond the recorded exception.
+**Counts:** critical 0, high 0, medium 4 different ones (two in the change and one that came with 0.173, all fixed; one older, left), the rest low or information. All 21 claims the change touches held. bandit is clean and pip-audit reports nothing beyond the recorded exception.
 
 ## Fixed in this release
 
@@ -16,6 +16,7 @@ The review ran on 2026-12-23. Independent read-only reviewers (bugs, claims and 
 - **SIR-508, SIR-509 (low):** the clean-up and the schedule page know every safety backup's mark, however old.
 - **EXP-002 (low):** the test server's report is read up to 4 KB only.
 - **SEC-003 (low):** the notes say that the bucket's own deletion rule still applies to safety backups.
+- **SIR-801, SIR-901 (medium, came with 0.173):** a rule that says "six (6 ft.) if approved" keeps its condition when the assistant's answer is checked against it.
 
 ## Left for a catch-up (#560)
 
@@ -24,5 +25,7 @@ The review ran on 2026-12-23. Independent read-only reviewers (bugs, claims and 
 - **SEC-001, BUG-003, EXP-004 (low):** Records retention names documents a member may not open in its due, waiting and disposed lists.
 - **SIR-505 (low):** merging people whose kept record has a seat, role or contact only from a later day drops the duplicate's present one.
 - **SIR-507 (low):** Keep and Hide also close reports made after the page opened.
+- **SIR-902 (low):** suspending a board member's login also takes them out of the count of who else can approve a vendor.
+- **SIR-802 (low):** letters with approved paper minutes wait for the person who published them, not for any board member who may send letters.
 - **SIR-704 (information):** an off-site safety backup older than the newest 60 is kept but not listed.
 - **EXP-005 (information):** releasing a legal hold on a document one may not open stays allowed (D-SWEEP-COMMUNITY point 5).
