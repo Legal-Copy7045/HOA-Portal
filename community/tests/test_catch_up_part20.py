@@ -368,11 +368,11 @@ def test_a_refused_confirm_shows_again_what_was_ticked(client, home):
     )
     draft = client.session[transfer_flow.SESSION_PREFIX + str(w["lot"].pk)]
     with already:  # a second press: the session is left to the one that recorded it
-        client.post(url, {"action": "confirm", "confirm_token": "used"})
+        client.post(url, {"action": "confirm", "confirm_token": token})
     assert client.session[transfer_flow.SESSION_PREFIX + str(w["lot"].pk)] == draft
     with mock.patch.object(transfer_flow, "already_confirmed", return_value=True):
         # Also when the choices no longer fit: the buyers own the home by now.
-        client.post(url, {"action": "confirm", "confirm_token": "used", "tell": "1"})
+        client.post(url, {"action": "confirm", "confirm_token": token, "tell": "1"})
     assert client.session[transfer_flow.SESSION_PREFIX + str(w["lot"].pk)] == draft
 
 
