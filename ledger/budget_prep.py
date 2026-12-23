@@ -27,6 +27,8 @@ Integer cents throughout (CLAUDE.md rule 7).
 
 from __future__ import annotations
 
+import datetime
+
 from django.db import transaction
 
 import ledger.chart_audit
@@ -66,42 +68,158 @@ def _fiscal_range(year: int):
     return months
 
 
-def expense_actuals(fiscal_year: int) -> dict[int, int]:
-    """Expense category id -> approved or paid invoices dated in the fiscal year."""
-    from operations.models import Invoice
+def _books_from(fiscal_year: int) -> tuple[datetime.date | None, dict[str, int]]:
+    """(the books' start day, {chart account: the year's actual}) while the
+    books cover any of the fiscal year, else (None, {}): the figures of the
+    budget report (``statements.budget_vs_actual``), so a draft prepared from
+    actuals never leaves out what was coded from a bank line
+    (:func:`_accounts_without_a_line` for an account with no expense line)."""
+    from ledger.books import basis, close, funds, periods, statements
 
+    start, end = periods.year_bounds(fiscal_year)
+    if not close.books_in_use() or funds.books_start() >= end:
+        return None, {}
+    stmt = statements.income_statement(start, end, basis=basis.official_basis(fiscal_year))
+    return funds.books_start(), {
+        r["account"]: r["total"] for r in stmt["income_rows"] + stmt["expense_rows"]
+    }
+
+
+def _category_of_account() -> dict[int, int]:
+    """{expense category id: the category its chart account's actual is read
+    under}: itself, or for a category whose account was merged into another
+    that has one too, that one, so the account's actual counts once."""
+    from ledger import chart
+    from operations.models import ExpenseCategory
+
+    first: dict[str, int] = {}
+    return {
+        pk: first.setdefault(chart.canonical(f"{code} {name}".strip()), pk)
+        for pk, code, name in ExpenseCategory.objects.order_by("-active", "id").values_list(
+            "pk", "code", "name"
+        )
+    }
+
+
+def _before_the_books(invoices, started: datetime.date, basis: str):
+    """(category id, cents) of what ``invoices``, dated on or before the
+    books' start, cost that the books do not have: never one the accrual
+    books posted after the start, nor what was paid after it (the books have
+    that payment); an approved one only as far as it was paid by then."""
+    from ledger.books import basis as bases
+    from ledger.books.models import AccrualKind, InvoiceAccrual
+
+    if basis == bases.ACCRUAL:
+        booked = InvoiceAccrual.objects.filter(
+            kind=AccrualKind.APPROVED, reversed_by__isnull=True, posted_on__gt=started
+        )
+        invoices = invoices.exclude(pk__in=booked.values("invoice_id"))
+    for inv in invoices.prefetch_related("payments"):
+        paid = [(p.paid_on, p.amount_cents) for p in inv.payments.all()]
+        if inv.state == "paid":
+            yield inv.category_id, inv.amount_cents - sum(c for d, c in paid if d > started)
+        else:
+            yield inv.category_id, sum(c for d, c in paid if d <= started)
+
+
+def expense_actuals(fiscal_year: int, same: dict[int, int] | None = None) -> dict[int, int]:
+    """Expense category id -> the year's spending: the books' figure, and
+    approved or paid invoices from before the books start that they do not
+    have (all of them while there are no books). Categories of one chart
+    account are read under one of them (``same``, :func:`_category_of_account`)."""
+    from ledger import chart
+    from ledger.books import basis
+    from operations.models import ExpenseCategory, Invoice
+
+    started, booked = _books_from(fiscal_year)
+    same = _category_of_account() if same is None else same
     totals: dict[int, int] = {}
     for year, month in _fiscal_range(fiscal_year):
-        for cat_id, cents in Invoice.objects.filter(
+        invoices = Invoice.objects.filter(
             state__in=["approved", "paid"], invoice_date__year=year, invoice_date__month=month
-        ).values_list("category_id", "amount_cents"):
+        )
+        if started is not None:
+            spent = _before_the_books(
+                invoices.filter(invoice_date__lte=started),
+                started,
+                basis.official_basis(fiscal_year),
+            )
+        else:
+            spent = invoices.values_list("category_id", "amount_cents")
+        for cat_id, cents in spent:
+            cat_id = same.get(cat_id, cat_id)
             totals[cat_id] = totals.get(cat_id, 0) + cents
+    for pk, code, name in ExpenseCategory.objects.values_list("pk", "code", "name"):
+        account = chart.canonical(f"{code} {name}".strip())
+        if account in booked and same[pk] == pk:
+            totals[pk] = totals.get(pk, 0) + booked[account]
     return totals
 
 
+def _accounts_without_a_line(fiscal_year: int) -> list[tuple]:
+    """(chart account, cents) of each expense account with spending in the books
+    and no expense line yet, such as bank fees coded from the bank feed: a draft
+    from actuals gives it one (SIR-6302, SIR-6352)."""
+    from ledger import chart
+
+    _started, booked = _books_from(fiscal_year)
+    return [
+        (account, booked[account.label])
+        for account, line in chart.budget_expense_accounts()
+        if line is None and booked.get(account.label, 0) > 0
+    ]
+
+
 def income_actuals(fiscal_year: int, present=None) -> dict[str, int]:
-    """Each income source's owner charges in the fiscal year (before the
-    books: ``services.income_entries``). ``present``: the sources the budget
-    has lines for; a fee with no line of its own counts in Other income."""
+    """Each income source's income in the fiscal year: the books' figure, and
+    the owner charges dated before the books start (``services.income_entries``),
+    without the balances carried over at go-live, which were never income (SIR-6353).
+    ``present``: the sources the budget has lines for; a fee with no line of
+    its own counts in Other income."""
+    from ledger.books import basis, periods, statements
+    from ledger.books.models import Fund
+    from ledger.opening_import import REF_PREFIX
+
+    started, booked = _books_from(fiscal_year)
     present = set(IncomeSource.values if present is None else present)
     sources = [
         IncomeSource.ASSESSMENTS,
         IncomeSource.RESALE_FEES,
-        IncomeSource.OTHER,
         *(s for s in services.FEE_ENTRY_SOURCES if s in present),
+        # Special assessments and capital contributions, when it has a line.
+        *(s for s in (IncomeSource.SPECIAL, IncomeSource.CAPITAL) if s in present),
+        IncomeSource.OTHER,  # last: it reads what no other line does
     ]
     out = dict.fromkeys(sources, 0)
+    if booked:
+        accounts = statements.income_accounts()
+        # As the budget report: the reserve fund's own interest is no operating income.
+        start, end = periods.year_bounds(fiscal_year)
+        operating = {
+            r["account"]: r["total"]
+            for r in statements.income_statement(
+                start, end, Fund.OPERATING, basis.official_basis(fiscal_year)
+            )["income_rows"]
+        }
+        used: set[str] = set()
+        for source in sources:
+            read = operating if source == IncomeSource.OTHER else booked
+            for account in accounts.get(source, []):
+                if account in read and account not in used:
+                    used.add(account)
+                    out[source] += read[account]
     with system_access("budget preparation income"):
         for year, month in _fiscal_range(fiscal_year):
             for source in sources:
-                out[source] += sum(
-                    LedgerEntry.objects.filter(
-                        services.income_entries(source, present),
-                        posted_on__year=year,
-                        posted_on__month=month,
-                        reversed_by__isnull=True,
-                    ).values_list("amount_cents", flat=True)
-                )
+                entries = LedgerEntry.objects.filter(
+                    services.income_entries(source, present),
+                    posted_on__year=year,
+                    posted_on__month=month,
+                    reversed_by__isnull=True,
+                ).exclude(reference__startswith=REF_PREFIX)
+                if started is not None:
+                    entries = entries.filter(posted_on__lte=started)
+                out[source] += sum(entries.values_list("amount_cents", flat=True))
     return out
 
 
@@ -133,6 +251,29 @@ def _pick(budget_cents: int, actual_cents: int, basis: str) -> int:
     if basis == "higher":
         return max(budget_cents, actual_cents)
     return budget_cents
+
+
+def _picked(lines, actuals: dict, basis: str, key) -> dict[int, int]:
+    """{line id: its figure on ``basis``}: lines that share a category (or an
+    income source) share its actual, in proportion to their budgets, so it
+    counts once."""
+    groups: dict = {}
+    for line in lines:
+        groups.setdefault(key(line), []).append(line)
+    out: dict[int, int] = {}
+    for k, mine in groups.items():
+        budgeted = sum(x.annual_cents for x in mine)
+        total = _pick(budgeted, actuals.get(k, 0), basis)
+        if total == budgeted:
+            out.update({x.pk: x.annual_cents for x in mine})
+            continue
+        left = total
+        for x in mine[:-1]:
+            share = total * x.annual_cents // budgeted if budgeted > 0 else total // len(mine)
+            out[x.pk] = share
+            left -= share
+        out[mine[-1].pk] = left
+    return out
 
 
 def offsets_assessment(line) -> bool:
@@ -377,6 +518,7 @@ def prepare_next(
     request=None,
 ) -> Budget:
     """A draft budget for the year after ``source``, pre-filled (see module)."""
+    from ledger import chart
     from operations.models import ExpenseCategory
 
     require(actor, "budget.manage")
@@ -387,7 +529,9 @@ def prepare_next(
     year = source.fiscal_year + 1
     if Budget.objects.filter(fiscal_year=year).exists():
         raise BudgetPrepError(f"FY{year} already has a budget.")
-    actuals = expense_actuals(source.fiscal_year)
+    same = _category_of_account()
+    # An account refunded more than it spent is budgeted at nothing, never below.
+    actuals = {k: max(v, 0) for k, v in expense_actuals(source.fiscal_year, same).items()}
     income = income_actuals(
         source.fiscal_year,
         {x.income_source for x in source.lines.all() if x.kind == LineKind.INCOME},
@@ -399,7 +543,20 @@ def prepare_next(
     legacy = ExpenseCategory.objects.filter(code=RESERVE_CODE).first()
     plan: list[dict] = []
     seen: set[int] = set()
-    for line in source.lines.select_related("category").order_by("kind", "name"):
+    source_lines = list(source.lines.select_related("category").order_by("kind", "name"))
+    spending = _picked(
+        [x for x in source_lines if x.kind == LineKind.EXPENSE and not x.role],
+        actuals,
+        basis,
+        lambda x: same.get(x.category_id, x.category_id),
+    )
+    earning = _picked(
+        [x for x in source_lines if x.kind == LineKind.INCOME],
+        income,
+        basis,
+        lambda x: x.income_source,
+    )
+    for line in source_lines:
         if line.kind == LineKind.EXPENSE and line.role:
             # The Balance-to-Zero reserve contribution (no category, D115;
             # 0.48.0 BUG-002): the reserve plan's figure replaces it below, or
@@ -416,7 +573,7 @@ def prepare_next(
                 )
             continue
         if line.kind == LineKind.EXPENSE:
-            seen.add(line.category_id)
+            seen.add(same.get(line.category_id, line.category_id))
             if legacy is not None and line.category_id == legacy.pk:
                 if reserve_cents is not None:
                     continue  # replaced by the adopted reserve plan's figure below
@@ -432,7 +589,7 @@ def prepare_next(
                     }
                 )
                 continue
-            cents = _pick(line.annual_cents, actuals.get(line.category_id, 0), basis)
+            cents = spending[line.pk]
             plan.append(
                 {
                     "kind": LineKind.EXPENSE,
@@ -442,7 +599,7 @@ def prepare_next(
                 }
             )
         elif line.income_source != IncomeSource.ASSESSMENTS:
-            cents = _pick(line.annual_cents, income.get(line.income_source, 0), basis)
+            cents = earning[line.pk]
             plan.append(
                 {
                     "kind": LineKind.INCOME,
@@ -453,7 +610,7 @@ def prepare_next(
             )
     if basis != "budget":
         for cat in ExpenseCategory.objects.filter(pk__in=set(actuals) - seen).order_by("code"):
-            if legacy is not None and cat.pk == legacy.pk:
+            if not actuals[cat.pk] or (legacy is not None and cat.pk == legacy.pk):
                 continue
             plan.append(
                 {
@@ -461,6 +618,15 @@ def prepare_next(
                     "name": cat.name,
                     "category": cat,
                     "annual_cents": grow(actuals[cat.pk], increase_bp),
+                }
+            )
+        for account, cents in _accounts_without_a_line(source.fiscal_year):
+            plan.append(
+                {
+                    "kind": LineKind.EXPENSE,
+                    "name": account.name[:120],
+                    "account": account,  # its expense line is made with the draft
+                    "annual_cents": grow(cents, increase_bp),
                 }
             )
     if reserve_cents is not None:
@@ -496,6 +662,13 @@ def prepare_next(
         for p in plan:
             if p["annual_cents"] <= 0 and p["kind"] == LineKind.INCOME:
                 continue
+            if "account" in p:
+                try:
+                    p["category"] = chart.expense_line_for(
+                        p["account"], actor=actor, request=request
+                    )
+                except chart.ChartError as exc:
+                    raise BudgetPrepError(str(exc)) from exc
             services.add_line(
                 budget,
                 kind=p["kind"],
@@ -539,7 +712,8 @@ def comparison(budget: Budget) -> dict:
     """This draft beside the year before: last year's budget and actuals by
     line (matched by expense category or income source), with the change."""
     prior = Budget.objects.filter(fiscal_year=budget.fiscal_year - 1).first()
-    actuals = expense_actuals(budget.fiscal_year - 1)
+    same = _category_of_account()
+    actuals = expense_actuals(budget.fiscal_year - 1, same)
     income = income_actuals(
         budget.fiscal_year - 1,
         {x.income_source for x in budget.lines.all() if x.kind == LineKind.INCOME},
@@ -548,7 +722,7 @@ def comparison(budget: Budget) -> dict:
 
     def key(line):
         if line.kind == LineKind.EXPENSE:
-            return ("expense", line.category_id)
+            return ("expense", same.get(line.category_id, line.category_id))
         return ("income", line.income_source)
 
     prior_by_key: dict = {}
@@ -560,7 +734,7 @@ def comparison(budget: Budget) -> dict:
         first = k not in used
         used.add(k)
         actual = (
-            actuals.get(line.category_id, 0)
+            actuals.get(key(line)[1], 0)
             if line.kind == LineKind.EXPENSE
             else income.get(line.income_source, 0)
         )
@@ -581,7 +755,7 @@ def comparison(budget: Budget) -> dict:
                 {
                     "line": line,
                     "prior_cents": prior_by_key[key(line)],
-                    "actual_cents": actuals.get(line.category_id, 0)
+                    "actual_cents": actuals.get(key(line)[1], 0)
                     if line.kind == LineKind.EXPENSE
                     else income.get(line.income_source, 0),
                     "next_cents": 0,

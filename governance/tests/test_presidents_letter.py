@@ -714,6 +714,43 @@ def test_a_phone_number_written_with_spaces_or_brackets_is_caught():
         assert letter_facts.find_personal(text, terms) == [], text
 
 
+def test_a_number_from_abroad_and_a_grouped_account_number_are_caught_and_figures_are_not():
+    """Catch-up #514: a plus sign and country code, or a word such as account before digits
+    in groups, says what the number is; plain figures, years and dates stay allowed."""
+    terms = {"names": set(), "addresses": set(), "emails": set()}
+    for text in (
+        "Call +44 20 7946 0958",
+        "+49 (0)30 901820",
+        "(+33) 1 42 68 53 00",
+        "Account 1234 5678",
+        "Acct. no. 12-3456-789",
+        "routing number 031 000 053",
+        "Card 4000 0012 3456 7899",
+    ):
+        assert letter_facts.find_personal(text, terms) == ["an account or phone number"], text
+    for text in (
+        "The reserve account 2026-2027 plan",
+        "Operating account on 2026-12-31",
+        "Reserve account $12,500 in 2026",
+        "Reserve account 2026 125,000 total",
+        "Account 4010 for 2026",
+        "Up by +12 percent, +1,250 in all",
+        "Mowed 120 450 300 square feet",
+    ):
+        assert letter_facts.find_personal(text, terms) == [], text
+    sheet = {
+        "sections": [
+            {
+                "items": [
+                    {"label": "Resolutions", "value": ["Close account 1234 5678", "Paint the sign"]}
+                ]
+            }
+        ]
+    }
+    assert letter_facts.redact(sheet, terms) == 1
+    assert sheet["sections"][0]["items"][0]["value"] == ["Paint the sign"]
+
+
 def test_facts_sheet_buttons_are_one_action_row_and_fields_share_an_edge(client, w):
     """Owner, 2026-11-29: approve, save and compute again sit in one
     .form-actions row in that order; each figure is a standard .field."""

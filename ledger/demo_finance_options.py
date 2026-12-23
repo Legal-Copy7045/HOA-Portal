@@ -219,6 +219,9 @@ def _project(board) -> None:
     # D181: the board member who created it does not approve it.
     for approver in [u for u in board if u != b1][:2]:
         cp.approve(project, actor=approver)
+        project.refresh_from_db()
+        if project.state != "planned":  # one approval was enough (the board's own rule)
+            break
     cp.change_state(project, "start", actor=b1)
     vendor = Vendor.objects.filter(name="Pond Pros (demo)").first()
     if vendor is not None:
@@ -271,6 +274,9 @@ def _claims(board) -> None:
     # D181: the board member who recorded the offer does not accept it.
     for approver in [u for u in board if u != b1][:2]:
         ic.approve_offer(offer, actor=approver)
+        claim.refresh_from_db()
+        if claim.state not in ("reported", "under_review"):  # one approval was enough
+            break
     ic.record_money(
         claim,
         kind="received",

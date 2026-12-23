@@ -747,14 +747,16 @@ def recover(
             raise WriteOffError("Online payments are recorded automatically from Stripe.")
         if services._ACCOUNT_NUMBER.search(reference.replace(" ", "").replace("-", "")):
             raise WriteOffError("Enter a check number or short reference, never an account number.")
-        with system_access("write-off: duplicate reference"):
-            if services._duplicate_reference(wo.lot, reference):
-                raise WriteOffError(f"Payment {reference} for this home is already recorded.")
     with transaction.atomic():
         lock(WriteOff, wo.pk)
         allocation.lock_lot(wo.lot_id)
         if status(wo) != APPROVED:
             raise WriteOffError("Only an approved write-off can be recovered.")
+        if not from_credit:
+            # Under the home's lock, as every payment entry path checks it.
+            with system_access("write-off: duplicate reference"):
+                if services._duplicate_reference(wo.lot, reference):
+                    raise WriteOffError(f"Payment {reference} for this home is already recorded.")
         left = unrecovered_cents(wo)
         if amount_cents > left:
             raise WriteOffError(

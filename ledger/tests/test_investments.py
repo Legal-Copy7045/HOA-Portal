@@ -523,3 +523,106 @@ def test_an_operating_purchase_over_the_amount_follows_the_setting_beside_it(w, 
     # The refusal is worded for the amount, never "complete it alone" (stand-in SIR-957).
     assert asked[0]["amount_cents"] == 500_000
     inv.decide_purchase(bought, approve=True, actor=w["board2"])
+
+
+# --- CodeRabbit sweep, part 7 ----------------------------------------------------------------
+
+
+def _day(n):
+    return BOUGHT + datetime.timedelta(days=n)
+
+
+def test_two_waiting_purchases_never_use_one_bank_line(w):
+    out = _line(w["rs"], -5_000_000, BOUGHT, "cd-out")
+    first, second = _buy(w, line=out), _buy(w, line=out, last_four="9876")
+    inv.decide_purchase(first, approve=True, actor=w["board2"])
+    with pytest.raises(inv.InvestmentError, match="already"):
+        inv.decide_purchase(second, approve=True, actor=w["board2"])
+    assert inv.status(second) == inv.AWAITING  # nothing half done: decline it instead
+    assert inv.totals()[Fund.RESERVE] == 5_000_000
+
+
+def test_principal_taken_out_was_held_on_that_day(w):
+    holding = _buy(w)
+    inv.decide_purchase(holding, approve=True, actor=w["board2"])
+    inv.record_interest(holding, on=_day(20), cents=1_000, reinvested=True, actor=w["board"])
+    with pytest.raises(inv.InvestmentError, match="was held on"):
+        inv.record_redemption(holding, on=_day(10), actor=w["board"])
+    with pytest.raises(inv.InvestmentError, match="was held on"):
+        inv.record_rollover(
+            holding,
+            on=_day(10),
+            rate_bp=400,
+            matures_on=TODAY + datetime.timedelta(days=30),
+            actor=w["board"],
+        )
+    # A part that was there all along may be dated back, and then no more than is left.
+    inv.record_redemption(holding, on=_day(10), principal_cents=4_999_000, actor=w["board"])
+    with pytest.raises(inv.InvestmentError, match="was held on"):
+        inv.record_redemption(holding, on=_day(10), principal_cents=1_500, actor=w["board"])
+    inv.record_redemption(holding, on=_day(20), actor=w["board"])
+    assert inv.principal_now(holding) == 0
+
+
+def test_entries_recorded_out_of_date_order_reverse_from_the_last_recorded(w):
+    holding = _buy(w)
+    inv.decide_purchase(holding, approve=True, actor=w["board2"])
+    later = inv.record_interest(holding, on=_day(20), cents=200, reinvested=False, actor=w["board"])
+    dated_back = inv.record_interest(
+        holding, on=_day(10), cents=100, reinvested=False, actor=w["board"]
+    )
+    assert not inv.reversible(later) and inv.reversible(dated_back)
+    inv.reverse_event(dated_back, reason="Wrong day", actor=w["board"])
+    inv.reverse_event(later, reason="Wrong day", actor=w["board"])
+    assert inv.reversible(InvestmentEvent.objects.get(kind=InvestmentEventKind.PURCHASE))
+
+
+def test_a_reversed_entrys_bank_line_goes_to_the_corrected_entry(w):
+    holding = _buy(w)
+    inv.decide_purchase(holding, approve=True, actor=w["board2"])
+    paid = _line(w["rs"], 17_500, _day(30), "cd-int")
+    wrong = inv.record_interest(
+        holding, on=_day(29), cents=17_500, reinvested=False, line=paid, actor=w["board"]
+    )
+    inv.reverse_event(wrong, reason="Wrong date", actor=w["board"])
+    right = inv.record_interest(
+        holding, on=_day(30), cents=17_500, reinvested=False, line=paid, actor=w["board"]
+    )
+    assert right.bank_link.transaction_id == wrong.bank_link.transaction_id == paid.pk
+    # Still one standing entry per line.
+    with pytest.raises(inv.InvestmentError, match="already"):
+        inv.record_interest(
+            holding, on=_day(30), cents=17_500, reinvested=False, line=paid, actor=w["board"]
+        )
+
+
+def test_a_closed_month_still_reconciles_after_a_later_reversal(w):
+    from ledger.books import periods
+
+    holding = _buy(w)
+    inv.decide_purchase(holding, approve=True, actor=w["board2"])
+    day = BOUGHT + datetime.timedelta(days=1)
+    paid = _line(w["rs"], 17_500, day, "cd-int")
+    event = inv.record_interest(
+        holding, on=day, cents=17_500, reinvested=False, line=paid, actor=w["board"]
+    )
+    month_end = periods.month_bounds(periods.month_key(day))[1]
+    periods.close_period(
+        kind=periods.PeriodKind.MONTH,
+        key=periods.month_key(day),
+        summary={},
+        how="manual",
+        actor=SYSTEM,
+    )
+    setup = funds.setup_for(w["rs"].pk)
+
+    def outstanding(as_of):
+        rec = journal.reconcile_account(setup, as_of)
+        return [i.object_id for i in rec.outstanding if i.amount_cents == 17_500], rec.book_cents
+
+    before = outstanding(month_end)
+    assert before[0] == []
+    reversal = inv.reverse_event(event, reason="Another holding's", actor=w["board"])
+    assert reversal.posted_on == TODAY
+    assert outstanding(month_end) == before
+    assert outstanding(TODAY)[0] == []

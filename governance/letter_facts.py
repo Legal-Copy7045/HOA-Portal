@@ -1223,6 +1223,19 @@ _PHONE = re.compile(
     r"(?<![\d$])(?:\+?1[\s.-]?)?"
     r"(?:\([2-9]\d{2}\)|\(?[2-9]\d{2}\)?[\s.-])\s?[2-9]\d{2}[\s.-]\d{4}(?!\d)"
 )
+# A phone number from abroad says so with its plus sign and country code (+44 20 7946 0958).
+_PHONE_ABROAD = re.compile(r"(?<![\w+])\+\s?[1-9]\d{0,2}(?:[\s().-]{0,3}\d){6,12}(?!\d)")
+# Digits in groups count as an account number only after a word that says so: figures are
+# written in groups too. A dollar sign in between, or a figure's comma or decimals, means money.
+_ACCOUNT = re.compile(
+    r"\b(?:account|acct|a/c|routing|aba|iban|card)\b[^\d$\n]{0,30}"
+    r"(?P<number>\d{2,}(?:(?:\s?-\s?|\s)\d{2,})+)(?!\d|[.,]\d|%)",
+    re.I,
+)
+_YEAR = r"(?:19|20)\d{2}"
+_YEARS_OR_DATE = re.compile(
+    rf"{_YEAR}(?:\D+{_YEAR})*|{_YEAR}-\d{{2}}-\d{{2}}|\d{{2}}-\d{{2}}-{_YEAR}"
+)
 
 
 def personal_terms() -> dict[str, set[str]]:
@@ -1273,9 +1286,18 @@ def find_personal(text: str, terms: dict[str, set[str]] | None = None) -> list[s
         found.append("a home's address")
     if (
         _LONG_DIGITS.search(text.replace(",", "").replace(".", " ")) and not _money_only(text)
-    ) or _PHONE.search(text):
+    ) or any((_PHONE.search(text), _PHONE_ABROAD.search(text), _grouped_account(text))):
         found.append("an account or phone number")
     return found
+
+
+def _grouped_account(text: str) -> bool:
+    """An account, routing or card number written in groups ("Account 1234 5678"); years and
+    dates after such a word ("reserve account 2026-2027") are not one."""
+    return any(
+        sum(c.isdigit() for c in m["number"]) >= 7 and not _YEARS_OR_DATE.fullmatch(m["number"])
+        for m in _ACCOUNT.finditer(text)
+    )
 
 
 def _money_only(text: str) -> bool:

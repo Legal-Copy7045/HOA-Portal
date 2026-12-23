@@ -170,7 +170,8 @@ def test_cashflow_and_owner_finance_use_the_books_once_a_month_is_closed(w):  # 
     positions = close.fund_positions(OCT_END)
     assert close.closed_fund_positions() == (OCT_END, positions)
     opening = cashflow.opening_balances(today)
-    assert opening.closed is True and opening.as_of == OCT_END
+    # From today's books, so what moved since the close is in the forecast.
+    assert opening.closed is False and opening.as_of == today
     assert (opening.operating, opening.reserve) == (
         positions["operating"]["cash"],
         positions["reserve"]["cash"],

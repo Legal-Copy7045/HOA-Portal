@@ -17,8 +17,10 @@ from __future__ import annotations
 
 import datetime
 
+from django.db import transaction
 from django.utils import timezone
 
+from core.locks import lock
 from core.money import format_cents
 from ledger.books import funds, periods
 from ledger.books.models import Fund
@@ -131,6 +133,29 @@ def propose(fiscal_year: int, *, actor, request=None):
 
     # Before anything is claimed in the chart (the allowance account).
     require(actor, "books.journal_enter")
+    with transaction.atomic():
+        lock("ledger_allowance", str(fiscal_year))
+        return _propose(fiscal_year, adjustments, AccountingSetup, actor=actor, request=request)
+
+
+def waiting(fiscal_year: int):
+    """The year's allowance entry that still waits for a second board member."""
+    from ledger.books import adjustments
+
+    start = _reason_start(fiscal_year)
+    return next((e for e in adjustments.pending() if e.reason.startswith(start)), None)
+
+
+def _reason_start(fiscal_year: int) -> str:
+    return f"Year-end allowance for uncollectible assessments, fiscal year {fiscal_year}:"
+
+
+def _propose(fiscal_year, adjustments, AccountingSetup, *, actor, request):
+    if waiting(fiscal_year) is not None:
+        raise AllowanceError(
+            "This year's allowance is already proposed and waits for a second board member: "
+            "decide or withdraw that entry first."
+        )
     s = suggestion(fiscal_year)
     end = s["as_of"]
     if end >= timezone.localdate():
@@ -156,7 +181,7 @@ def propose(fiscal_year: int, *, actor, request=None):
         ),
     ]
     reason = (
-        f"Year-end allowance for uncollectible assessments, fiscal year {fiscal_year}: "
+        f"{_reason_start(fiscal_year)} "
         f"{format_cents(s['suggested'])}, the balances more than 90 days old at "
         f"{end:%B %-d, %Y} (was {format_cents(s['held'])})."
     )

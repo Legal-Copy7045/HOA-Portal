@@ -302,7 +302,7 @@ def _statement_run(batch=None, recipients=None, former=()):
     from ledger import former_owners
 
     patches = [
-        mock.patch.object(former_owners, "mail_statements", return_value=list(former)),
+        mock.patch.object(former_owners, "statement_letters", return_value=list(former)),
         mock.patch.object(paper_statements, "ready", return_value=True),
         mock.patch.object(paper_statements, "frequency", return_value=paper_statements.MONTHLY),
     ]

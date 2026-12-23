@@ -248,15 +248,17 @@ def lock_probe() -> bool:
         client.put_object(Bucket=bucket_name, Key=key, Body=b"lock probe: no data\n")
     except Exception as exc:
         raise OffsiteError(f"Could not write to the bucket: {_code(exc)}") from exc
+    refused = ""
     # A refusal naming a lock is what a lock should do; any other failure
     # (the network, a wrong key) proves nothing (CodeRabbit sweep). Either
     # way, check what survived.
     try:
         client.delete_object(Bucket=bucket_name, Key=key)
     except Exception as exc:
-        if not _refused_by_lock(_code(exc)):
+        refused = _code(exc)
+        if not _refused_by_lock(refused):
             raise OffsiteError(
-                f"Could not test the lock: the delete failed for another reason ({_code(exc)})."
+                f"Could not test the lock: the delete failed for another reason ({refused})."
             ) from exc
     try:
         client.head_object(Bucket=bucket_name, Key=key)
@@ -264,6 +266,45 @@ def lock_probe() -> bool:
         if _code(exc) in {"404", "NoSuchKey", "NotFound"}:
             return False
         raise OffsiteError(f"Could not check the probe file: {_code(exc)}") from exc
+    if refused in _NO_REASON and not _may_delete(client, bucket_name):
+        raise OffsiteError(
+            "Could not test the lock: this key may not delete anything in the bucket, so the "
+            "refusal does not show whether a lock protects the backups. Look at the bucket's "
+            "lock rules on the provider's dashboard."
+        )
+    return True
+
+
+# Refusals that do not say why: a lock, or a key without the right to delete.
+_NO_REASON = frozenset({"AccessDenied", "403"})
+
+
+def _may_delete(client, bucket_name: str) -> bool:
+    """Whether the key can delete outside backups/, where no lock rule for the
+    backups reaches; or the bucket itself reports that it keeps everything in
+    it for a number of days (object lock without that keeps nothing)."""
+    from core import credential_checks
+
+    if credential_checks.lock_state(client, bucket_name).startswith("on: "):
+        return True
+    key = f"connection-test/lock-probe-{uuid.uuid4().hex}.txt"
+    try:
+        client.put_object(Bucket=bucket_name, Key=key, Body=b"lock probe: no data\n")
+    except Exception as exc:
+        if _code(exc) not in _NO_REASON:
+            raise OffsiteError(f"Could not test the lock: {_code(exc)}") from exc
+        raise OffsiteError(
+            "Could not test the lock: the delete was refused without a reason, and this key only "
+            f"reaches the backups folder, so nothing shows whether a lock or the key's rights "
+            f"refused it ({_code(exc)}). Look at the bucket's lock rules on the provider's "
+            "dashboard."
+        ) from exc
+    try:
+        client.delete_object(Bucket=bucket_name, Key=key)
+    except Exception as exc:
+        if _code(exc) in _NO_REASON:
+            return False
+        raise OffsiteError(f"Could not test the lock: {_code(exc)}") from exc
     return True
 
 

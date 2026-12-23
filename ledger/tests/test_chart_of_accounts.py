@@ -871,3 +871,19 @@ def test_a_bank_account_must_sit_on_an_asset_account(w):
             opening_balance_cents=0,
             actor=board,
         )
+
+
+def test_merging_into_a_grandchild_keeps_every_account_in_the_chart(w):
+    """CodeRabbit sweep: A over B over C, A merged into C, made B and C each other's parent."""
+    made, parent = [], None
+    for number in ("5910", "5911", "5912"):
+        account = chart.add(
+            number=number, name=f"Level {number}", kind="expense", parent=parent, actor=w["board"]
+        )
+        made.append(account)
+        parent = account
+    top, middle, leaf = made
+    chart.merge(top, leaf, actor=w["board"])
+    middle.refresh_from_db()
+    leaf.refresh_from_db()
+    assert middle.parent_id == leaf.pk and leaf.parent_id is None

@@ -141,7 +141,10 @@ def mail_paper_statements(*, year: int, month: int) -> int | None:
             owner_comms.release_routine(comm, mailing=batch, paper=False, plan=plan)
         # Former owners who still owe and chose paper: their own letters,
         # once a month each (ledger.former_owners keeps that record).
-        for lot_id, people, mailing_id in former_owners.mail_statements(year=year, month=month):
+        # With those made just before for an email that failed, or by a run that
+        # stopped before it recorded them.
+        former_owners.mail_statements(year=year, month=month)
+        for lot_id, people, mailing_id in former_owners.statement_letters():
             owner_comms.add_delivery(
                 comm,
                 lot_id=lot_id,

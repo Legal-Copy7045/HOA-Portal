@@ -4301,3 +4301,12 @@ From the CodeRabbit sweep of the server and Cloudflare scripts (infra-ci-1, infr
 - **Disaster recovery test:** one refused because another is running leaves that one's copy alone, the agent's clean-up too; a backup of unknown size is not downloaded. Two backups never share a folder.
 - **Cloudflare script:** other rulesets and working DNS records are kept, and a rollback that cannot read everything stops before changing anything.
 - **Development clean-up:** drops only test and builder databases on this machine and keeps commits that no branch holds.
+
+## D-SWEEP-BOOKS. Bookkeeping corrections from the CodeRabbit sweep (catch-up builder, 2026-12-22)
+
+CodeRabbit's whole-repository review (December 20 to 22, 2026) reported about fifty major findings in the books, budgets, forecast, former owners and investments. Each was checked against the code; the corrections follow rules already decided (D70, D78, D81, D147, D67). Four choices were made on recommendation (Steve, 2026-12-19: "if you have questions, take your recommendation and keep going"):
+
+1. **The forecast opens with the books today**, not the last closed month's end (amends D81 and D147 for the forecast only). Its first month is next month, so the money that moved since the last close was in no month of it. Every other page keeps D147's figure.
+2. **A former owner's delinquency notice needs a mailing address.** The posted letter is the official notice and the email a copy (D44); an email alone was counted as the notice and moved the account to the next step.
+3. **A former owner whose statement email fails gets that month's statement on paper** when they gave a mailing address; without one, the next month's statement carries the whole balance again.
+4. **An investment entry dated back is refused when the principal was not held on that day** and every day since, instead of leaving the holding below zero in between.

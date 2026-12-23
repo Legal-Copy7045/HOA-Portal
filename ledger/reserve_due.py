@@ -260,6 +260,15 @@ def _from_operating(g, used: set[int]) -> bool:
             reverses__isnull=True,
             reversed_by__isnull=True,
         )
+        # An approved sweep's own operating side belongs to that sweep, while
+        # its reserve side stands (uncoded, it is coded again and paired anew).
+        .exclude(
+            pk__in=ExpectedTransferMatch.objects.filter(
+                expected__sweep__in=ExpectedTransferMatch.objects.filter(
+                    gl_entry__amount_cents__gt=0, gl_entry__reversed_by__isnull=True
+                ).values("expected__sweep")
+            ).values("gl_entry_id")
+        )
         .exclude(pk__in=used)
         .order_by("posted_on", "id")
         .first()
@@ -300,6 +309,13 @@ def settle(today: datetime.date | None = None) -> int:
     )
     made = 0
     used: set[int] = set()
+    # What earlier runs settled used up its operating side too, paired the same way.
+    for g in GLEntry.objects.filter(
+        pk__in=linked,
+        reversed_by__isnull=True,  # an undone one pays nothing, so its other side is free
+        posted_on__gte=since - datetime.timedelta(days=2 * PAIR_DAYS),
+    ).order_by("posted_on", "id"):
+        _from_operating(g, used)
     for g in entries:
         if not _from_operating(g, used):
             continue
