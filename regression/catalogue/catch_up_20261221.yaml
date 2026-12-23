@@ -43,14 +43,14 @@
   since: "0.163"
   match: ["^unit:operations/tests/test_volunteering\\.py::(test_an_attachment_whose_audit_line_fails_leaves_no_file|test_asking_for_a_trade_locks_both_turns_in_one_order|test_no_accept_button_once_sign_up_is_closed|test_an_offer_whose_turn_changed_hands_ends)$"]
 - feature: "Weather page: the next hour says in words what is coming and when, draws light, moderate and heavy on a fixed scale (snow on its own), and names the gray end the forecast doesn't reach yet (owner 2026-12-23)"
-  since: "0.173"
+  since: "0.172.3"
   match: ["^unit:community/tests/test_weather_page\\.py::test_(the_next_hour_says_in_words|a_drizzle_is_never|too_little_to_notice|a_minute_that_does_not_say|the_gray_end_is_named)"]
 - feature: "Weather page: the current details in three groups, rain and snow, wind and sky, air, with feels like under the temperature and every reading kept (owner 2026-12-23)"
-  since: "0.173"
+  since: "0.172.3"
   match: ["^unit:community/tests/test_weather_page\\.py::test_the_details_come_in_three_groups"]
 - feature: "Weather page: the 48-hour chart names each new day and prints the chance of rain or snow over its bars (owner 2026-12-23)"
-  since: "0.173"
+  since: "0.172.3"
   match: ["^unit:community/tests/test_weather_page\\.py::test_the_48_hours_name_each_new_day"]
 - feature: "Weather page: both charts show rain, snow, sleet, freezing rain and a wintry mix, each with its own pattern and color, a key of those drawn, and a change of type in the sentence (owner 2026-12-23)"
-  since: "0.173"
+  since: "0.172.3"
   match: ["^unit:community/tests/test_weather_page\\.py::test_(each_type_has_its_own|a_type_that_flickers)"]

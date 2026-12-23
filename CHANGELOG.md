@@ -11,6 +11,20 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.172.3 — 2026-12-23
+
+Approval pages in initial setup mode no longer lose their Approve button when the last sign-in check is too old, and the weather page says what the next hour brings and shows rain, snow, sleet and ice apart.
+
+### Changed
+
+- The weather page says in a sentence what the next hour brings and when, counted from now, and draws its bars on a fixed scale of light, moderate and heavy. The minutes the forecast does not reach yet are named.
+- Both weather charts show rain, snow, sleet, freezing rain and a wintry mix apart, each with its own pattern and color, and a key of those drawn.
+- The current weather details come in three groups: rain and snow today, wind and sky, and air. The 48-hour chart prints the chance of rain or snow over its bars and names each new day.
+
+### Fixed
+
+- APPROVALS
+
 ## 0.172.2 — 2026-12-23
 
 One home's statement, sent on its own by mail, is now the letter itself, with no page before it saying it is enclosed. A vendor added without the vendor form waits for the board's approval, and faults left by the last releases are corrected.
