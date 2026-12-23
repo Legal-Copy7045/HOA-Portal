@@ -23,11 +23,13 @@ from core.policy import require
 TOPIC_LIMIT = 1000
 # What is kept through the scrub (it removes amounts): money, percentages and dates.
 KEEP = re.compile(
-    r"\$\s?\d[\d,]*(?:\.\d{1,2})?"
+    r"\$\s?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?(?:\s?(?:k|m|thousand|million)\b)?"
+    r"|\b(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?\s?(?:dollars?|usd)\b"
+    r"|(?<![\w.,])\d{1,3}(?:,\d{3})+(?:\.\d{2})?\b"
     r"|\b\d{1,3}(?:\.\d+)?\s?%"
     r"|\b(?:January|February|March|April|May|June|July|August|September|October|November|"
-    r"December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+\d{1,2}(?:st|nd|rd|th)?"
-    r"(?:,?\s+\d{4})?"
+    r"December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+"
+    r"(?:\d{4}\b|\d{1,2}(?!\d)(?:st|nd|rd|th)?(?:,?\s+\d{4})?)"
     r"|\b\d{1,2}/\d{1,2}/\d{2,4}\b"
     r"|\b(?:19|20)\d{2}\b",
     re.I,

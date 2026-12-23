@@ -164,6 +164,9 @@ details.nav-group:not(.panel) { margin: 1.1rem 0 0; }
   .grid-tall > .tall { grid-column: 2; grid-row: 1 / span 2; }
   .profile-grid.grid-tall > .card:last-child:nth-child(odd) { grid-column: 1; }
 }
+/* An odd last block takes the whole row, so nothing is blank beside it (My profile, Contact details). */
+.grid-fill > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+@media (max-width: 960px) { .grid-fill { grid-template-columns: minmax(0, 1fr); } }
 /* On/off switches (D-TEXT-CHOICES): a checkbox drawn as a switch, its words on the left, each in its own box. */
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 44px; padding: .65rem .8rem; margin: 0; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-weight: 400; }
 .switch-words { display: grid; gap: .15rem; min-width: 0; }
@@ -448,6 +451,13 @@ input[type=file] { font: inherit; font-size: 1rem; padding: .45rem; border: 1px 
 }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; }
 .form-grid .field.wide { grid-column: 1 / -1; }
+/* Fields that take the form's whole row, their writing boxes as wide as the row (a motion or a
+   resolution, 2026-12-22), and a list of checkboxes laid out in columns instead of one tall strip. */
+.form-grid > .span-row { grid-column: 1 / -1; min-width: 0; }
+.form-grid > .span-row > .field > textarea { max-width: none; }
+.actions-row + [role=status]:not(:empty) { margin-top: .5rem; }
+.check-columns > .field > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr)); gap: 0 1rem; }
+.check-columns > .field > div label { display: flex; align-items: center; gap: .5rem; min-height: 44px; margin: 0; }
 /* A note under a two-column form takes the whole row (Backup schedule, owner 0.52.0). */
 .form-grid > .form-note, .form-grid > .errorlist, .form-grid > .alert { grid-column: 1 / -1; }
 /* A group of fields in a two-column form: one column, its legend like a section's; the
@@ -1166,6 +1176,8 @@ details.coverage ul { columns: 2; column-gap: 2rem; }
 .auth-bg img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .auth.has-bg::before { content: ""; position: fixed; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(10, 20, 15, .25), rgba(10, 20, 15, .55)); }
 .auth.has-bg .auth-foot { color: #f1f4f2; text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+.auth.has-bg .auth-foot a, .auth.has-bg .auth-foot a:visited, .auth.has-bg .auth-foot a:hover { color: inherit; }
+.auth.has-bg .auth-foot a:focus-visible { outline-color: currentColor; }
 .logo-preview { max-width: 240px; max-height: 96px; border: 1px solid var(--line); border-radius: 10px; padding: .5rem; background: #fff; color: #1b2420; }
 .logo-preview.on-dark { background: var(--green-900); }
 .branding-preview { width: 100%; max-height: 260px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); margin-bottom: .5rem; }

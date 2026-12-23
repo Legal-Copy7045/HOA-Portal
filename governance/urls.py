@@ -22,6 +22,7 @@ urlpatterns = [
     # 0.94.0: the base operational calendar (board and manager read, board confirms).
     path("board/base-calendar/", ocv.base_calendar, name="base_calendar"),
     path("board/agenda/decisions/", av.decisions_waiting, name="agenda_decisions"),
+    path("board/agenda/draft-motion/", av.agenda_draft_motion, name="agenda_draft_motion"),
     path("board/agenda/<int:pk>/", av.agenda_item, name="agenda_item"),
     path("board/agenda/<int:pk>/sign/", av.agenda_sign, name="agenda_sign"),
     # D-VOTE-RECORD (owner 2026-12-22): the decision's PDF record, made on

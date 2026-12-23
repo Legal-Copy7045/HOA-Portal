@@ -241,7 +241,12 @@ def meeting_live_action(request, pk, action):
         elif action == "owner_vote":
             live_chair.ask_owner_vote(meeting, actor=user, request=request)
         elif action == "table":
-            live_chair.table(meeting, actor=user, request=request)
+            work = live_chair.table(meeting, actor=user, request=request)
+            if agenda.UNFINISHED.search(agenda._items().get(pk=work.item_id).motion_text):
+                done = (
+                    "Tabled. Its motion still has a blank to fill in, so it goes back to the "
+                    "Board agenda when the meeting ends, not to the next meeting."
+                )
         elif action == "no_action":
             live_chair.no_action(meeting, actor=user, request=request)
         elif action == "floor":

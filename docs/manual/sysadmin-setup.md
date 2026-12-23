@@ -111,7 +111,7 @@ Copy the secrets from `.env` into the association's password manager only if you
 
 Open the one-time link the installer printed. The page **Create your account** walks you through three steps:
 
-1. **Continue**: no password is needed (owner 2026-12-21: passwordless for everyone, the first sysadmin too). Email may not work yet, so after the recovery codes add a **second** passkey or an authenticator app as a backup (the portal asks). If you ever lose every method, whoever has the server runs `manage.py breakglass_signin_link --email <you> --actor <you> --reason "..."` on it for a one-time sign-in link (section 8).
+1. **Continue**: no password is needed (owner 2026-12-21: passwordless for everyone, the first sysadmin too). Email may not work yet, so after the recovery codes add a **second** passkey or an authenticator app as a backup (the portal asks). If you ever lose every method, whoever has the server runs `manage.py breakglass_signin_link --email <you> --actor <you> --reason "..."` on it for a one-time sign-in link (section 8). It refuses while two other board members have a passkey or app; add `--board-locked-out` when they can't sign in or be reached either.
 2. **Add a second check**:
    - **Add a passkey** (recommended): your phone or computer asks for your fingerprint, face or screen lock. Optionally name it.
    - or **Set up an authenticator app** (Google Authenticator, Microsoft Authenticator, or your password manager): scan the code and type the 6-digit code.
@@ -774,6 +774,19 @@ Kits made from 0.53.0 on state the ids (one-way fingerprints, never the keys) of
 **Restore from a recovery kit** (only on a new server): install with the one-time command, sign in, System administration → Recovery kit → **Restore from a recovery kit**: **Recovery kit file**, **Its passphrase**, **Type RESTORE to confirm**, then **Restore the keys** (a fresh check; a board member who did not ask approves, or you alone while setup mode is on). The task's page shows **What it would replace**: each key id on this server now and from the kit. It is refused on a server whose setup is complete ("Restore from a recovery kit is only for a new server, before its setup is complete"), so a kit cannot replace the keys of a working portal. Then **Restore from a backup** with the newest off-site backup. Full procedure: [docs/disaster-recovery.md](../disaster-recovery.md).
 
 System administration and My items say when the kit is out of date.
+
+#### 8.4.1 Emergency sheet
+
+**Where:** System administration → Backups and recovery → **Emergency sheet** (also from Recovery kit).
+
+One sheet of paper, both sides, for a sealed envelope that a second board member can also reach. It says how to get back in when nobody can sign in, when the sysadmin is gone, when the portal doesn't open, and when the server is lost, with the exact commands to type.
+
+1. Make a current recovery kit first: the sheet names the newest one.
+2. **Print emergency sheet** downloads a numbered PDF. Print it on both sides.
+3. Fill in the lines on the back by hand: **where** each login is kept and who can open it. Never write a password on it. The portal never asks for, prints or stores these.
+4. Seal it, destroy the old sheet, reload the page and press **No. ... is in the envelope**. A board member can do this too.
+
+**Keeping it right.** The portal compares the sheet with what it would print today: its address, the sysadmins and their sign-in emails, the recovery kit, the outside services in use, and the steps and commands. When something changes, it emails the sysadmins and the board, and System administration keeps saying the sheet is out of date until a new one is confirmed in the envelope. Printing alone does not clear it. A new release by itself does not make a sheet out of date. Every 6 months it asks someone to open the envelope and confirm the handwritten part, which the portal can't see: **I checked no. ..., it is all still right**.
 
 ### 8.5 File store
 

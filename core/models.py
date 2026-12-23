@@ -1564,3 +1564,55 @@ class AIUsageNotice(models.Model):
 
     def __str__(self) -> str:
         return f"AI use {self.percent}% of the monthly limit"
+
+
+class EmergencySheet(AppendOnlyModel):
+    """One printed emergency access sheet (D-EMERGENCY-SHEET, owner
+    2026-12-22). ``facts`` holds a salted
+    fingerprint of each part as printed, never the words, so a printout that
+    no longer matches the portal is noticed. The PDF is not kept."""
+
+    printed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    printed_at = models.DateTimeField(default=timezone.now)
+    release = models.CharField(max_length=20)
+    salt = models.CharField(max_length=32)
+    facts = models.JSONField(default=dict)
+
+    class Meta:
+        ordering = ["-id"]
+
+    @property
+    def number(self) -> str:
+        """The number on the paper: the id, and a random part because a
+        restored backup gives the same ids out again."""
+        return f"{self.pk}-{self.salt[:4].upper()}"
+
+    def __str__(self) -> str:
+        return f"emergency sheet no. {self.number}"
+
+
+class EmergencySheetEvent(AppendOnlyModel):
+    """What happened to a printed sheet: someone confirmed that it is in the
+    envelope, someone opened the envelope and found it still right, or the
+    reminder went out (``reason``: a hash of what it said)."""
+
+    class Kind(models.TextChoices):
+        STORED = "stored", "In the envelope"
+        CHECKED = "checked", "Checked, still right"
+        REMINDED = "reminded", "Reminder sent"
+
+    sheet = models.ForeignKey(EmergencySheet, on_delete=models.PROTECT, related_name="events")
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    at = models.DateTimeField(default=timezone.now)
+    reason = models.CharField(max_length=64, blank=True, default="")
+
+    class Meta:
+        ordering = ["-id"]
+
+    def __str__(self) -> str:
+        return f"emergency sheet {self.sheet_id}: {self.kind}"

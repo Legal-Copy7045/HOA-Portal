@@ -423,6 +423,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # The board sees the history (who asked, when, the outcome); no owner data.
     "system.run_task": frozenset({SYSADMIN}),
     "system.view_tasks": frozenset({BOARD, SYSADMIN}),
+    # The printed emergency access sheet (D-EMERGENCY-SHEET): a sysadmin
+    # prints it (system.run_task); a sysadmin or a board member, whoever is at
+    # the envelope, confirms that it is there and still right.
+    "system.confirm_emergency_sheet": frozenset({BOARD, SYSADMIN}),
     # --- Keys and connections (D93) ---
     # Entering, testing and removing third-party service keys: sysadmins only
     # (after a fresh passkey or authenticator check). Stripe and SimpleFIN

@@ -8,7 +8,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("core", "0050_server_sample"),
+        ("core", "0051_emergency_sheet"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
