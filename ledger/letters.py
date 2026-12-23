@@ -177,8 +177,9 @@ def _g(cols, *cells) -> str:
 
 
 def _rows(style: str, cols, *cells) -> list[tuple[str, str]]:
-    """One table row, its description wrapped onto further rows."""
-    return [(style, line) for line in pdf.grid_rows(list(cells), cols)]
+    """One table row, its description wrapped whole onto further rows (200
+    characters at most, so no word of a charge is lost)."""
+    return [(style, line) for line in pdf.grid_rows(list(cells), cols, max_lines=12)]
 
 
 def _long(d: datetime.date) -> str:

@@ -78,7 +78,7 @@ def record_lock_check(locked: bool | None) -> None:
 def lock_proof() -> tuple[datetime.datetime | None, bool]:
     """(when this bucket's lock was last proven, whether a later check could
     not tell). A proof of another bucket, used before, counts for nothing; one
-    from before the bucket was kept with it (0.177) counts."""
+    from before the bucket was kept with it (0.171.3) counts."""
     from core.models import Heartbeat
 
     beats = dict(Heartbeat.objects.filter(name__startswith=LOCK_BEAT).values_list("name", "at"))

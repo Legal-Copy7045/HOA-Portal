@@ -19,6 +19,7 @@ import contextvars
 import dataclasses
 import re
 import textwrap
+import unicodedata
 import zlib
 from dataclasses import dataclass
 
@@ -227,12 +228,28 @@ _WINANSI = {"\u2013": "\x96", "\u2014": "\x97", "\u2018": "\x91", "\u2019": "\x9
 _WINANSI |= {"\u201c": "\x93", "\u201d": "\x94", "\u2022": "\x95", "\u2026": "\x85"}
 
 
+# Letters without an accent to take off, in their plain form.
+_PLAIN = str.maketrans("\u0141\u0142\u0110\u0111\u0126\u0127\u0131", "LlDdHhi")
+
+
+def _printable(c: str) -> str:
+    """One character as the PDF fonts have it: a letter with an accent they
+    lack loses the accent (a name stays readable), anything else is "?"."""
+    c = _WINANSI.get(c, c)
+    if 32 <= ord(c) < 127 or 160 <= ord(c) < 256 or c in _WINANSI.values():
+        return c
+    base, *marks = unicodedata.normalize("NFD", c.translate(_PLAIN))
+    if base.isascii() and base.isalpha() and all(unicodedata.combining(m) for m in marks):
+        return base
+    return "?"
+
+
+def _fold_text(text: str) -> str:
+    return "".join(_printable(c) for c in unicodedata.normalize("NFC", text))
+
+
 def _escape(text: str) -> str:
-    text = "".join(_WINANSI.get(c, c) for c in text)
-    safe = "".join(
-        c if (32 <= ord(c) < 127 or 160 <= ord(c) < 256 or c in _WINANSI.values()) else "?"
-        for c in text
-    )
+    safe = _fold_text(text)
     return safe.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
 
@@ -2660,13 +2677,9 @@ _WIDTHS = {
 
 def safe_text(text: str) -> str:
     """``text`` as it will print: one line, typographic characters kept where
-    the PDF fonts have them, anything else outside Latin-1 replaced by "?"."""
-    text = " ".join(str(text or "").split())
-    text = "".join(_WINANSI.get(c, c) for c in text)
-    return "".join(
-        c if (32 <= ord(c) < 127 or 160 <= ord(c) < 256 or c in _WINANSI.values()) else "?"
-        for c in text
-    )
+    the PDF fonts have them, an accent they lack taken off its letter,
+    anything else outside Latin-1 replaced by "?"."""
+    return _fold_text(" ".join(str(text or "").split()))
 
 
 def text_width(text: str, size: float, bold: bool = False) -> float:

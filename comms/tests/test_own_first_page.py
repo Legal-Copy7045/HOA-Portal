@@ -414,3 +414,96 @@ def test_the_check_sees_what_is_wrong(w):
     assert "almost empty" in problem(stray, RECIPIENT)
     off = _statement(w, ("pagebreak", ""), *[("subheading", f"Table {n}") for n in range(6)])
     assert problem(off, RECIPIENT) == ""
+
+
+def test_a_drawn_logo_with_its_own_words_never_holds_a_statement(w, monkeypatch):
+    from community import branding
+
+    points = " ".join(f"{30 + n % 7},{10 + n % 11}" for n in range(80))
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60">'
+        f'<polygon points="0,0 60,0 60,60 0,60 {points}" fill="#264"/>'
+        '<text x="4" y="30" font-size="14">LAKEVIEW</text>'
+        '<text x="4" y="36" font-size="14">ESTATES</text></svg>'
+    )
+    monkeypatch.setattr(branding, "logo_bytes", lambda: svg.encode())
+    good = _statement(w)
+    words = [r for r in pdf_check.read(good)[0].runs if r.logo]
+    assert [r.text for r in words] == ["LAKEVIEW", "ESTATES"]
+    assert pdf_check.statement_problem(good, RECIPIENT) == ""
+    over = _over(good, words[0].x0, words[0].y, "Something else")
+    assert "printed over" in pdf_check.statement_problem(over, RECIPIENT)
+
+
+def test_a_name_keeps_its_letters_or_the_statement_is_held(w):
+    assert pdf.safe_text("\u0141ukasz Nguy\u1ec5n \u4e2d") == "Lukasz Nguyen ?"
+
+    def held(name):
+        with pdf.layout(pdf.STAMPED):
+            top = pdf.letter_top(recipient=[name, "12 Lakeview Drive", "Anytown, PA 19380"])
+            data = pdf.render([*top, ("big", "Amount due: $65.00"), ("subheading", "How to pay")])
+        return pdf_check.statement_problem(data, [name, "12 Lakeview Drive", "Anytown, PA 19380"])
+
+    assert held("\u0141ukasz Nguy\u1ec5n") == ""
+    assert "can't be printed" in held("Casey \u4e2d")
+
+
+def test_a_page_with_only_the_slip_is_held(w):
+    lines = [("subheading", f"Table {n}") for n in range(8)]
+    slip = [("normal", f"Slip {n}") for n in range(5)]
+    data = _statement(w, ("pagebreak", ""), *slip, ("pagebreak", ""), *lines)
+    assert "almost empty" in pdf_check.statement_problem(data, RECIPIENT)
+    data = _statement(w, ("pagebreak", ""), *lines, ("pagebreak", ""), *lines)
+    assert pdf_check.statement_problem(data, RECIPIENT) == ""
+
+
+def test_a_statement_held_in_a_test_send_is_never_marked_or_charged(w, monkeypatch, client):
+    mailing = _statements(w)
+    _hold(monkeypatch, w["lot_b"])
+    print_mail.send(mailing, actor=w["board"], category=w["postage"])
+    with system_access("t"):
+        held = HeldStatement.objects.select_related("provider_mailing").get()
+    assert not held.provider_mailing.live
+    charged = []
+    monkeypatch.setattr("comms.paper_fee.on_held_mailed", lambda *a, **k: charged.append(a))
+    client.force_login(w["board"])
+    url = reverse("paper_mail_held_mailed", args=[mailing.pk])
+    page = client.post(url, {"held": held.pk}, follow=True).content.decode()
+    assert "This was a test send" in page
+    with system_access("t"):
+        assert not charged and not HeldStatementMark.objects.exists()
+
+
+def test_a_held_statement_mailed_by_hand_is_not_printed_again(w, settings, monkeypatch, client):
+    _live(w, settings)
+    mailing = _statements(w)
+    monkeypatch.setattr(
+        print_mail,
+        "statement_problem",
+        lambda m, x, *a: "" if x["lot"] == w["lot_a"] else "it is empty",
+    )
+    print_mail.send(mailing, actor=w["board"], category=w["postage"])
+    with system_access("t"):
+        held = list(HeldStatement.objects.order_by("pk"))
+    assert held
+    client.force_login(w["board"])
+    asked = []
+    real = papermail.letters_pdf
+    monkeypatch.setattr(
+        papermail, "letters_pdf", lambda m, **k: asked.append(k["only"]) or real(m, **k)
+    )
+    url = reverse("paper_mail_letters", args=[mailing.pk]) + "?skipped=1"
+    client.get(url)
+    for row in held:
+        print_mail.mark_held_mailed(row, actor=w["board"])
+    page = client.get(url, follow=True).content.decode()
+    assert asked == [{row.group for row in held}]
+    assert "was mailed by hand" in page and "print-skipped" not in page
+
+
+def test_a_long_charge_keeps_every_word():
+    from ledger import letters
+
+    words = " ".join(["shared by all homes under the plan"] * 6)[:190] + " END"
+    rows = letters._rows("row", letters._WHOLE, "", words)
+    assert " ".join(" ".join(line for _s, line in rows).split()) == words

@@ -25,6 +25,7 @@ from core import pdf
 
 EDGE = 0.3 * 72  # a printer leaves less than this white
 MIN_LAST_LINES = 4  # fewer lines of its own on the last page look like a mistake
+MIN_MIDDLE_LINES = 8  # ... on a page between: only the slip stands there
 _NEAR = 1.5  # points two texts may touch
 RETURN_BOTTOM = 1.4 * 72  # the return address is above this, from the page's top
 AMOUNT_WORDS = ("Amount due:", "You have a credit of", "Nothing to pay.")
@@ -41,6 +42,7 @@ class Run:
     size: float
     text: str
     known: bool = True  # its font is one of ours, so x1 is measured
+    logo: bool = False  # words of a drawn (SVG) logo
 
     @property
     def top(self) -> float:
@@ -110,6 +112,8 @@ def _read_page(page) -> Page:
     if content is None:
         return out
     ctm, stack = (1, 0, 0, 1, 0, 0), []
+    logo = False  # inside core.pdf._vector_ops, the only drawing turned upside down
+    squares = True  # the path is rectangles only
     line = x = 0.0, 0.0
     measure, size = None, 0.0
     path: list[tuple] = []
@@ -117,11 +121,12 @@ def _read_page(page) -> Page:
         numbers = [float(v) for v in operands if isinstance(v, (int, float))]
         match operator:
             case b"q":
-                stack.append(ctm)
+                stack.append((ctm, logo))
             case b"Q":
-                ctm = stack.pop() if stack else ctm
+                ctm, logo = stack.pop() if stack else (ctm, logo)
             case b"cm":
                 ctm = _joined(tuple(numbers), ctm)
+                logo = logo or numbers[3] < 0
             case b"BT":
                 line = x = (0.0, 0.0)
             case b"Td" | b"TD":
@@ -137,15 +142,17 @@ def _read_page(page) -> Page:
                 w = measure(text, size) if known else 0.0
                 x0, y0, x1, _y1 = _box(ctm, [x, (x[0] + w, x[1])])
                 if text.strip():
-                    out.runs.append(Run(x0, x1, y0, size * abs(ctm[3] or 1), text, known))
+                    out.runs.append(Run(x0, x1, y0, size * abs(ctm[3] or 1), text, known, logo))
                 x = (x[0] + w, x[1])
             case b"re":
                 left, low, w, h = numbers
                 path.append(_box(ctm, [(left, low), (left + w, low + h)]))
             case b"m" | b"l":
                 path.append(_box(ctm, [tuple(numbers[:2])]))
+                squares = False
             case b"c" | b"v" | b"y":
                 path.append(_box(ctm, list(itertools.batched(numbers, 2))))
+                squares = False
             case b"Do":
                 out.pictures.append(_box(ctm, [(0, 0), (1, 1)]))
                 out.shapes.append(out.pictures[-1])
@@ -155,9 +162,9 @@ def _read_page(page) -> Page:
                     whole = (min(xs0), min(ys0), max(xs1), max(ys1))
                     out.shapes.append(whole)
                     # A QR code is many small filled squares.
-                    if operator == b"f" and len(path) > 50:
+                    if operator == b"f" and squares and len(path) > 50:
                         out.pictures.append(whole)
-                path = []
+                path, squares = [], True
     return out
 
 
@@ -211,11 +218,12 @@ def _printed_over(page: Page) -> bool:
         for b in runs[i + 1 :]:
             if b.y >= a.top:
                 break
-            if _touching(a, b):
+            if _touching(a, b) and not (a.logo and b.logo):  # a logo is as it was drawn
                 return True
     return any(
         min(r.x1, x1) - max(r.x0, x0) > _NEAR and min(r.top, y1) - max(r.y, y0) > _NEAR
         for r in page.runs
+        if not r.logo
         for x0, y0, x1, y1 in page.pictures
     )
 
@@ -254,6 +262,9 @@ def statement_problem(
         return "something is printed over something else"
     if own_page and not _own_page(pages[0], recipient):
         return "the address does not fit in its place"
+    typed = " ".join(str(x) for x in recipient)
+    if pdf.safe_text(typed).count("?") > typed.count("?"):
+        return "a letter of the name or address can't be printed"
     if alone:
         first = _squeezed("".join(run.text for run in pages[0].runs))
         amount = any(_squeezed(words) in first for words in AMOUNT_WORDS)
@@ -261,4 +272,6 @@ def statement_problem(
             return "the amount due or how to pay is not on its first page"
         if len(pages) > 1 and _own_lines(pages[-1]) < MIN_LAST_LINES:
             return "its last page is almost empty"
+        if any(_own_lines(page) < MIN_MIDDLE_LINES for page in pages[1:-1]):
+            return "one of its pages is almost empty"
     return ""

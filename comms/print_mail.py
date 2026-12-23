@@ -567,6 +567,9 @@ def mark_held_mailed(held: HeldStatement, *, actor, request=None) -> None:
     from comms import paper_fee
 
     require(actor, "mail.print")
+    if not held.provider_mailing.live:
+        # A test send mails nothing: no mark, and no paper fee on the account.
+        raise PrintMailError("This was a test send: nothing of it is mailed.")
     with system_access("statements held back"), transaction.atomic():
         locks.lock(Mailing, held.provider_mailing.mailing_id)
         if HeldStatementMark.objects.filter(held=held).exists():
