@@ -15,7 +15,7 @@
 - feature: "Payment details that differ from the vendor on record, and possible duplicates, must be confirmed before a draft is saved; the approving board member sees them and must write a note; the invoice then follows the same approval rules as a typed-in one, contract pre-approval included"
   since: "0.178.0"
   docs: docs/decisions.md
-  match: ["^unit:operations/tests/test_bills\\.py::test_(different_payment|the_same_address|a_box_covers|bank_details_are_asked|a_look_alike|a_vendor_record|a_number_used|a_vendor_without|a_vendor_whose|the_board_is_told|an_address_the_board|bills_already|void_invoices|the_same_bill|the_same_file|a_members_expense|costs_the_portal|the_page_asks|the_board_sees|an_uploaded_bill_always)", "^manual:real vendor bills read into draft invoices"]
+  match: ["^unit:operations/tests/test_bills\\.py::test_(different_payment|the_same_address|a_box_covers|bank_details_are_asked|a_look_alike|a_vendor_record|a_number_used|a_vendor_without|a_vendor_whose|the_board_is_told|an_address_the_board|bills_already|void_invoices|the_same_bill|the_same_file|a_members_expense|costs_the_portal|the_page_asks|the_board_sees|an_uploaded_bill_is_approved)", "^manual:real vendor bills read into draft invoices"]
 - feature: "Confirming a read bill makes exactly one draft invoice with the bill attached; only those who may enter invoices open, read, confirm or set aside a bill; words on a bill are never markup"
   since: "0.178.0"
   docs: docs/decisions.md
