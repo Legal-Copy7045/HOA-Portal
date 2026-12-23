@@ -93,6 +93,7 @@ STATES = [
         "state",
         {"draft", "pending_approval", "approved", "paid", "rejected", "void"},
     ),
+    ("operations.BillReading", "state", {"read"}),
     ("operations.BoardTask", "status", {"open", "done", "dropped"}),
     ("governance.Meeting", "status", {"scheduled", "held", "cancelled"}),
     ("governance.Meeting", "kind", {"board", "annual", "special", "executive"}),

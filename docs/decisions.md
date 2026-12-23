@@ -4286,3 +4286,21 @@ CodeRabbit's whole-repository review found places where an email or letter could
 **A board that is locked out entirely** (the independent review found it; owner chose "Yes, add an audited override", 2026-12-22): `breakglass_signin_link` counts passkeys on file, which may be lost, so it refused exactly when the whole board was locked out. `--board-locked-out` goes ahead; the audit record (`board_skipped`) and the email to the whole board say so. Trade-off, explained to him first: one person with the server's login can skip the board's approval (D5); that login already controls everything the portal holds.
 
 **Trade-offs**: a change of wording in the steps asks for a reprint even when the old words would still work; that is the safe side. The tests cannot run Docker or a real server install, so they check those parts against the scripts and compose files; the once-a-year rehearsal in `docs/disaster-recovery.md` remains the full proof.
+
+## D-BILL-READ. An uploaded vendor bill is read into a draft invoice (owner, 2026-12-22)
+
+**Asked**: upload a bill, the portal reads it, a person checks and confirms, and a coded draft invoice goes to the board. "Can we do that for any bills?"
+
+**Decision**: yes, for any vendor's bill, on the Invoices page. Google Gemini reads the scanned-clean file; the board or the manager sees the bill beside a filled-in form, corrects it and saves a draft invoice with the bill attached. The invoice then follows the ordinary approval: nothing is submitted, approved or paid by the reading.
+
+**Fraud and mistakes**: a bill is an outsider's document. Its payee, its address and any notice of changed bank details are compared with the vendor on record; a difference, or a possible duplicate, stops the save until the person confirms those exact warnings, and the approving board member sees them again and must write why. Values the reader could not make out clearly count as a difference, never as "not printed". The first bill with an address or bank details the board has not seen is a warning too, as are a vendor whose record was changed in the last days (the anomaly checks' own window) and a bill the portal could not read. Words of a changed payment on the file itself count whatever the AI answers. Bank details are asked about on every bill that prints them; only the first also goes to the board as a warning. The reader never adds a vendor or touches a vendor's record.
+
+**Always to the board**: an invoice made from an uploaded bill is never approved ahead under a contract, unlike one typed in by hand. The portal can't see every trick (a new bank account with no word about it), and the owner asked for the draft to go to the board.
+
+**What is kept**: the file, the values read and who confirmed or set it aside. Not an account, card or tax number: digits that look like one are dropped, and only "bank details are printed on it" is kept. The portal therefore cannot tell whether a printed bank account differs from last time, and says so on the page.
+
+**Only new charges**: a balance brought forward was already entered with its own bill, so it is shown and never added. When a bill's figures do not add up, the amount is left empty for the person.
+
+**Without AI** (no key, busy, over the monthly limit, or a file whose scan did not finish): the page opens with an empty form; entering an invoice by hand is unchanged.
+
+**Trade-offs**: bills go to Google Gemini, as declarations pages do (D199); the page says so before the upload and the privacy policy names it. A name match can be wrong, so a close but not exact match is a warning too.

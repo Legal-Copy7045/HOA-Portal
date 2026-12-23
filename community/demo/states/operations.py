@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import datetime
 
-from operations.demo_files import attach_sample_invoice
+from operations.demo_files import attach_sample_invoice, sample_bill
 
 # Invoice number -> state after seeding (PP-101/GL-55/PP-102/GL-56 come from
 # the first part: paid, approved, waiting for its first approval, draft).
@@ -157,6 +157,11 @@ def seed(c) -> None:
     )
     mowing = Contract.objects.get(title="Common area mowing (demo)")
     invoice(green, "GL-M1", 85000, "5200", contract=mowing)
+
+    # An uploaded bill nobody has checked yet, asking for payment elsewhere.
+    green.address = "PO Box 100, Nowhere, PA 19000"
+    green.save(update_fields=["address"])
+    sample_bill(green, number="GL-64", day=c.t.replace(day=1), actor=manager)
 
     # Tasks and deadlines: open (first part), done, dropped, overdue.
     ops.create_task(title="Renew the D&O policy (demo)", due_date=c.days(-3), actor=manager)

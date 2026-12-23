@@ -2003,6 +2003,8 @@
   "_owner_lot": {uses: 1, reason: "yearly summary: the home fetched only after the roles show the reader's own current or former time with it"}
 "operations/batch_approvals.py":
   "_get": {uses: 1, reason: "batch decision: the target record by id, before its own service checks the actor"}
+"operations/bills.py":
+  "_claims": {uses: 1, reason: "bill duplicate check with no reader: the portal's own check for a claim of the same amount and payee; a person's check reads for_user"}
 "operations/onboarding_views.py":
   "_render_review": {uses: 1, reason: "vendor conflict people"}
   "action": {uses: 1, reason: "vendor conflict link"}

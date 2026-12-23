@@ -3754,3 +3754,7 @@ table.facts-table tr.section-row h3 { margin: 0; }
 .scan-reading mark { background: var(--warning-bg); color: var(--warning); font-weight: 700; text-decoration: underline; }
 .scan-picture img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius); }
 @media (min-width: 900px) { .scan-picture { position: sticky; top: 1rem; } }
+
+/* D-BILL-READ: a warning to confirm before an uploaded bill becomes a draft invoice. */
+.bill-caution { min-width: 0; }
+.bill-caution > div { min-width: 0; overflow-wrap: anywhere; }

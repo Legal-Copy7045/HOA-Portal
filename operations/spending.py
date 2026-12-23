@@ -394,6 +394,10 @@ def approval_view(invoice, memo: dict | None = None) -> dict:
                 f"{estimate['limit_percent']}%).",
             )
         )
+    # D-BILL-READ: what the person who entered the bill was warned about.
+    from operations import bills
+
+    warnings += bills.approver_warnings(invoice)
     return {
         "budget": budget,
         "contract": contract,
@@ -467,8 +471,10 @@ def my_items(user, today: datetime.date | None = None) -> list:
 
     if not can(user, "invoice.enter"):
         return []
+    from operations import bills
+
     today = today or timezone.localdate()
-    out = []
+    out = bills.my_items()  # bills uploaded, not entered yet (D-BILL-READ)
     for contract, since, days in missing_invoices(today):
         out.append(
             Item(
