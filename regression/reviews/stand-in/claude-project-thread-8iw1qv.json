@@ -1,6 +1,6 @@
 {
  "branch": "claude/project-thread-8iw1qv",
- "reviewed_commit": "8c82e64379ccf40b087534565732e5fe23d6281d",
+ "reviewed_commit": "9c131b86fd32fa41469ef95cfa72908e2e9f3f03",
  "reviewed_at": "2026-12-23 15:01 UTC",
  "reviewer": "stand-in",
  "status": "done",
@@ -144,8 +144,10 @@
    "title": "Search for the old name \"president's letter\" no longer finds Board letters",
    "file": "core/page_search.py",
    "line": 39,
-   "outcome": "not-real",
-   "note": "the old name has not been shown anywhere since 2026-12-07 and main never found it by search; president, president letter and annual board letter find the page"
+   "outcome": "open",
+   "history": [
+    "not-real: the old name has not been shown anywhere since 2026-12-07 and main never found it by search; president, president letter and annual board letter find the page"
+   ]
   }
  ]
 }
