@@ -40,7 +40,7 @@ import datetime
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
 
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from audit import actions as audit_actions
@@ -364,23 +364,30 @@ def contract_payments(months: list[datetime.date]) -> list[tuple[int, object, in
     return out
 
 
-def unpaid_invoices(months: list[datetime.date]) -> dict[str, list[int]]:
+def unpaid_invoices(
+    months: list[datetime.date], today: datetime.date | None = None
+) -> dict[str, list[int]]:
     """What is still to pay on invoices approved or waiting for approval, by
-    the fund that pays and the month due (overdue ones: the first month)."""
+    the fund that pays and the month due (overdue ones: the first month). A
+    payment dated after ``today`` is not in the opening cash yet, so it is still to pay."""
     from operations.models import Invoice
 
     out = {"operating": [0] * len(months), "reserve": [0] * len(months)}
     first, end = months[0], add_months(months[-1], 1)
-    for inv in Invoice.objects.filter(state__in=["approved", "pending_approval"]).annotate(
-        paid=Sum("payments__amount_cents")
+    today = today or timezone.localdate()
+    for inv in Invoice.objects.filter(state__in=["approved", "pending_approval", "paid"]).annotate(
+        paid=Sum("payments__amount_cents", filter=Q(payments__paid_on__lte=today)),
+        to_come=Sum("payments__amount_cents", filter=Q(payments__paid_on__gt=today)),
     ):
+        # A paid invoice owes nothing but the payments dated ahead.
+        left = inv.to_come or 0 if inv.state == "paid" else inv.amount_cents - (inv.paid or 0)
+        if left <= 0:
+            continue
         due = inv.due_date or inv.invoice_date
         if due >= end:
             continue
         i = 0 if due < first else (due.year - first.year) * 12 + due.month - first.month
-        out["reserve" if inv.fund == "reserve" else "operating"][i] += max(
-            inv.amount_cents - (inv.paid or 0), 0
-        )
+        out["reserve" if inv.fund == "reserve" else "operating"][i] += left
     return out
 
 
@@ -476,7 +483,7 @@ def build(today: datetime.date | None = None, scenario: Scenario | None = None) 
     opening = opening_balances(today)
     rate, rate_source = collection_rate_bp(today)
     transfer, reserve_interest, planned_out, targets = _reserve_plan_parts(months)
-    unpaid = unpaid_invoices(months)
+    unpaid = unpaid_invoices(months, today)
     reserve_out = _reserve_out(months, planned_out, unpaid["reserve"])
     billed = _billed_per_month(months)
     interest = _interest_income(today)
