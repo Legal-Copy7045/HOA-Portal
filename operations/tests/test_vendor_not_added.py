@@ -122,6 +122,14 @@ def test_a_conflict_only_the_adder_recorded_does_not_let_them_approve(w):
     assert vo.approval_refusal(rnd, w["b1"], request=fresh_request(w["b1"])) is None
 
 
+def test_a_member_whose_login_is_off_is_not_counted_as_able_to_approve(w):
+    rnd = vo.submit_without_form(_added(w["b1"]), vendor_type="online", actor=w["b2"])
+    assert vo.approval_refusal(rnd, w["b1"])  # b3 can
+    type(w["b3"]).objects.filter(pk=w["b3"].pk).update(is_active=False)
+    assert vo.approval_refusal(rnd, w["b1"]) is None
+    assert vo.approval_refusal(rnd, w["b2"])  # the sender still never does
+
+
 def test_in_setup_mode_the_one_who_added_it_approves_alone_and_it_is_recorded(w):
     setup_mode.start(reason="fresh install")
     rnd = vo.submit_without_form(_added(w["b1"]), vendor_type="online", actor=w["manager"])
@@ -238,4 +246,7 @@ def test_switching_onboarding_off_says_how_many_vendors_wait(w):
     VendorProfile.objects.filter(vendor=again).update(status=ProfileStatus.DECLINED)
     assert "Not being added" not in vo.status_text(again)
     assert "3 vendors are not approved yet" in _switch_off_warnings(off)[0]
+    FeatureSetting.objects.update_or_create(key="vendor_onboarding", defaults={"enabled": False})
+    page = _client(w["manager"]).get(reverse("vendor_detail", args=[again.pk])).content.decode()
+    assert "can't be paid" in page.replace("&#x27;", "'")
     assert "vendor_onboarding" in features.BY_KEY

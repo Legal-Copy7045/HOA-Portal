@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-uex7rx",
- "reviewed_commit": "ba3cfeed2a91272e8d02d03df73a111856c2c7cf",
- "reviewed_at": "2026-12-23 20:30 UTC",
+ "reviewed_commit": "307bb44bc1e030d06408ffe280285ac1871c6d09",
+ "reviewed_at": "2026-12-23 22:13 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -151,6 +151,26 @@
    "line": 12,
    "outcome": "fixed",
    "note": "The page only says to open the letter as it is now"
+  },
+  {
+   "id": "SIR-121",
+   "severity": "low",
+   "title": "Paper minutes say they wait for a board member who may send letters, but only the member who published is ever tried, and after about six hours they are dropped",
+   "file": "governance/live_minutes.py",
+   "line": 1104,
+   "outcome": "catch-up",
+   "note": "Kept to do and recorded as failed; before, marked as made",
+   "issue": "#558"
+  },
+  {
+   "id": "SIR-621",
+   "severity": "low",
+   "title": "Paper copies of the minutes 'wait for a board member who may send letters', but no other board member is ever tried, so they are never made",
+   "file": "governance/live_minutes.py",
+   "line": 1104,
+   "outcome": "catch-up",
+   "note": "Same as SIR-121",
+   "issue": "#558"
   }
  ]
 }

@@ -93,7 +93,7 @@ def test_one_requests_failure_never_stops_the_other_deadlines(neighbors):
         )
         # The one that fails comes first.
         ArcRequest.objects.filter(pk=other.pk).update(
-            created_at=req.created_at - datetime.timedelta(days=1)
+            created_at=req.created_at + datetime.timedelta(days=1)
         )
     seen = []
     real = signoffs._run_deadline
@@ -110,7 +110,7 @@ def test_one_requests_failure_never_stops_the_other_deadlines(neighbors):
         pytest.raises(RuntimeError),  # the job still shows as failed
     ):
         signoffs.run_deadlines()
-    assert set(seen) == {req.pk, other.pk}
+    assert seen == [other.pk, req.pk]
     with system_access("t"):
         assert SignoffLapse.objects.filter(signoff__arc_request=req).count() == 2
 
@@ -321,6 +321,14 @@ def test_a_renamed_types_size_and_tagged_permit_still_count(w):
     permit = SimpleNamespace(label=services.permit_label("Garden shed"))
     assert services.permit_gap(req, files=[permit]) == []
     assert services.project_type_named("Outbuilding").name == "Outbuilding"
+
+
+def test_a_name_two_types_had_is_read_the_same_way_everywhere(w):
+    first = _type(w, "Shed", permit_rule="always")
+    first = _type(w, "Annex", first, permit_rule="always")
+    second = _type(w, "Shed", permit_rule="always")
+    _type(w, "Barn", second, permit_rule="always")
+    assert services.permit_rules()["Shed"].pk == services.project_type_named("Shed").pk == first.pk
 
 
 # --- Emails -------------------------------------------------------------------------------------

@@ -1089,19 +1089,20 @@ def approve_at_meeting(previous, *, decision, actor, request=None) -> LiveMinute
 
 def deliver_minutes(send) -> None:
     """The after-commit send of published minutes (comms.after_commit): the
-    letters once, in the name of the board member who published, then every
-    email copy that has not gone yet."""
+    letters once, in the name of the board member who published (the newest
+    approval on record whose member may still send letters), then every email
+    copy that has not gone yet."""
     from governance.models import MinutesApproval
 
     minutes = LiveMinutes.objects.get(pk=send.target_id)
-    approval = (
-        MinutesApproval.objects.filter(meeting_id=minutes.meeting_id)
+    approvals = (
+        MinutesApproval.objects.filter(meeting_id=minutes.meeting_id, recorded_by__isnull=False)
         .select_related("recorded_by")
-        .order_by("pk")
-        .first()
+        .order_by("-pk")
     )
-    actor = approval.recorded_by if approval is not None else None
-    deliver(minutes.pk, actor=actor or SYSTEM)
+    members = [a.recorded_by for a in approvals]
+    able = [u for u in members if can(u, "mail.print")]
+    deliver(minutes.pk, actor=next(iter(able or members), SYSTEM))
 
 
 def deliver(minutes_id: int, *, actor) -> dict:
@@ -1109,7 +1110,8 @@ def deliver(minutes_id: int, *, actor) -> dict:
     (official notices by email, ``owner_notice_plan``) or a Paper mail
     letter (one per home and address, D55). The letters are made once; an
     email that failed raises at the end, so the next try sends that one and
-    leaves the copies that went."""
+    leaves the copies that went. Letters ``actor`` may not make also raise at
+    the end: they stay to do, never marked as made."""
     from community.services import owner_notice_plan
 
     with transaction.atomic():
@@ -1120,9 +1122,10 @@ def deliver(minutes_id: int, *, actor) -> dict:
         emails = sorted(
             {e for row in owner_notice_plan() if row["channel"] == "email" for e in row["emails"]}
         )
-        letters = 0
+        letters, no_address = 0, 0
         if not minutes.delivered_at:
             letters, no_address = _minutes_letters(minutes, actor)
+        if letters is not None and not minutes.delivered_at:
             LiveMinutes.objects.filter(pk=minutes.pk).update(delivered_at=timezone.now())
             record_event(
                 "meeting.minutes_sent_to_owners",
@@ -1136,12 +1139,16 @@ def deliver(minutes_id: int, *, actor) -> dict:
                     "no_address": no_address,
                 },
             )
-    return {"emailed": _email_minutes(minutes, emails), "letters": letters}
+    emailed = _email_minutes(minutes, emails)
+    if letters is None:
+        raise MinutesError("The paper copies wait for a board member who may send letters.")
+    return {"emailed": emailed, "letters": letters}
 
 
-def _minutes_letters(minutes, actor) -> tuple[int, int]:
-    """The Paper mail batch for owners who take notices on paper: the letters made, and the
-    homes left out because no address is known."""
+def _minutes_letters(minutes, actor) -> tuple[int | None, int]:
+    """The Paper mail batch for owners who take notices on paper: the letters made (None: there
+    are some, and ``actor`` may not make them), and the homes left out because no address is
+    known."""
     from comms import papermail
 
     # A home with no address anywhere can't be mailed: it does not hold up the others.
@@ -1150,8 +1157,10 @@ def _minutes_letters(minutes, actor) -> tuple[int, int]:
     no_address = len(wanted) - len(groups)
     if no_address:
         logger.warning("live_minutes.paper_no_address", extra={"homes": no_address})
-    if not groups or actor is SYSTEM or not can(actor, "mail.print"):
+    if not groups:
         return 0, no_address
+    if actor is SYSTEM or not can(actor, "mail.print"):
+        return None, no_address
     when = _day(minutes.meeting.starts_at)
     text = undraft(minutes.text)
     letter = f"The board approved the minutes of its meeting on {when}.\n\n{text}"

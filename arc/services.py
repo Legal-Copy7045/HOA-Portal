@@ -3078,10 +3078,14 @@ def permit_rules() -> dict[str, ArcProjectType]:
     former name carries that name, the one the request, its sizes and its permits have."""
     kinds = list(ArcProjectType.objects.all())
     now = {t.name for t in kinds}
-    ruled = [t for t in kinds if t.permit_rule]
+    former: dict[str, ArcProjectType] = {}
+    for t in kinds:  # two kinds had the name: the first, as project_type_named reads it
+        for old in t.former_names:
+            if old not in now:
+                former.setdefault(old, t)
     return {
-        **{old: _named(t, old) for t in ruled for old in t.former_names if old not in now},
-        **{t.name: t for t in ruled},
+        **{old: _named(t, old) for old, t in former.items() if t.permit_rule},
+        **{t.name: t for t in kinds if t.permit_rule},
     }
 
 

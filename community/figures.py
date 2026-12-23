@@ -242,6 +242,8 @@ def _once(m: re.Match) -> str:
         and same_unit
         and (again or not m.group(4).strip())
     ):
+        if again and not unit:  # "six (6 inches)": the unit is in the brackets
+            return m.group(3) + m.group(4) + m.group(2)
         return m.group(1) + m.group(2)
     return m.group(0)
 

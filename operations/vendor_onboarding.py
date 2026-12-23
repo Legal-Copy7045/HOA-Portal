@@ -1733,13 +1733,19 @@ def _enough_others(rnd: OnboardingRound, user, *, own_links: bool = False) -> bo
     vendor's disclosure. On a small board the one who added it must be able to (SIR-3607).
     A conflict only ``user`` recorded doesn't count, or they could rule the others out and
     approve alone (#558); ``own_links`` counts it."""
+    from community.models import Person
     from core.policy_mfa import people_with_mfa
+    from core.scoping import system_access
 
     able = policy.people_able_to("vendor.onboarding_approve")
     enrolled = people_with_mfa()  # a member who can't sign in for it yet doesn't count
     if enrolled is not None:
         able &= enrolled
     able -= conflicted_person_ids(rnd.vendor_id, not_recorded_by=None if own_links else user)
+    with system_access("vendor approval: members whose login is on"):  # a suspended one can't
+        able &= set(
+            Person.objects.filter(pk__in=able, user__is_active=True).values_list("pk", flat=True)
+        )
     starters = {policy.roles_for(u).person_id for u in (user, rnd.created_by) if u is not None}
     return len(able - starters) >= approvals_needed()
 

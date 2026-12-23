@@ -331,9 +331,14 @@ def _onboarding_card(request, vendor) -> dict:
     profile = vo.profile_of(vendor)
     if not features.enabled("vendor_onboarding", request):
         stranded = profile is not None and profile.approved_at is None and not vendor.active
+        # Declined and invited again before 0.173: its form is out, so it waits too.
+        waits = stranded and (
+            profile.status != ProfileStatus.DECLINED
+            or vendor.onboarding_rounds.filter(status__in=OPEN_ROUND_STATES).exists()
+        )
         return {
             "onboarding": None,
-            "onboarding_off": stranded and profile.status != ProfileStatus.DECLINED,
+            "onboarding_off": waits,
             "may_switch_on": policy.can(request.user, "features.manage"),
         }
     open_round = vendor.onboarding_rounds.filter(status__in=OPEN_ROUND_STATES).first()
