@@ -269,6 +269,17 @@ def test_homes_that_never_started_are_split_by_letter_and_email(board):
     for _ in range(4):
         _invited()
     _invited(channel=InvitationChannel.PAPER)  # printed, still on the desk
+    # Emailed, then replaced by a letter still on the desk: invited all the same.
+    _invited(revoked_at=NOW())
+    with system_access("t"):
+        old = Invitation.objects.latest("pk")
+        Invitation.objects.create(
+            person_id=old.person_id,
+            email="x@example.com",
+            channel=InvitationChannel.PAPER,
+            expires_at=NOW() + LONG,
+            sent_at=NOW(),
+        )
     # None of these is a home that never started.
     _invited(opened_at=NOW())
     _invited(login=True)
@@ -291,7 +302,7 @@ def test_homes_that_never_started_are_split_by_letter_and_email(board):
             expires_at=NOW() + LONG,
             sent_at=NOW(),
         )
-    assert _report(board)["never"] == {"letter": "3", "email": "5"}
+    assert _report(board)["never"] == {"letter": "4", "email": "5"}
 
 
 def test_signing_up_shows_how_far_invited_owners_got(board):

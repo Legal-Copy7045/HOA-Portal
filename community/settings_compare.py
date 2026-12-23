@@ -128,6 +128,13 @@ class _Words:
         return _item(label, f"w:{mark}", f"Text, {count:,} character{'' if count == 1 else 's'}")
 
 
+def _citation(words: _Words, label: str, text) -> dict:
+    """Where a rule comes from. A bare section number names nobody, so it goes
+    in as it is; anything else as other free text."""
+    text = str(text or "").strip()
+    return _item(label, text) if _ONLY_DIGITS.fullmatch(text) else words(label, text)
+
+
 def _listed(words: _Words, label: str, entries, one: str, many: str) -> dict:
     """A list whose words can name a person: how many, and a mark for them all."""
     lines = sorted(json.dumps(e, sort_keys=True, default=str) for e in entries)
@@ -339,7 +346,7 @@ def _rules(words: _Words) -> dict:
             out[key] = words(label, raw)
         citation = row.citation if row is not None else ""
         if citation:
-            out[f"{key}.citation"] = words(f"{label} (citation)", citation)
+            out[f"{key}.citation"] = _citation(words, f"{label} (citation)", citation)
     return out
 
 
@@ -552,7 +559,7 @@ def _places(words: _Words) -> dict:
             shown = "None" if cents is None else format_cents(cents)
             out[f"{key}.{field_name}"] = _item(f"{name}: {title}", cents, shown)
         out[f"{key}.terms"] = words(f"{name}: booking rules", s.terms)
-        out[f"{key}.citation"] = words(f"{name}: citation", s.citation)
+        out[f"{key}.citation"] = _citation(words, f"{name}: citation", s.citation)
     return out
 
 
@@ -577,7 +584,8 @@ def _arc(words: _Words) -> dict:
             ("permit_note", "permit note"),
             ("permit_citation", "permit citation"),
         ):
-            out[f"{key}.{field_name}"] = words(f"{t.name}: {title}", getattr(t, field_name))
+            put = _citation if field_name.endswith("citation") else _Words.__call__
+            out[f"{key}.{field_name}"] = put(words, f"{t.name}: {title}", getattr(t, field_name))
     return out
 
 
@@ -894,6 +902,8 @@ CONTENTS = (
     "Paper mail, booking, ARC and inbox settings, the chart of accounts, and the server's release "
     "and settings",
     "For letters, help pages and other free text: only whether the words are the same",
+    "For account, phone and mailer numbers, the location and lists of lots: only whether they are "
+    "filled in, so two different ones are not listed",
 )
 NOT_CONTENTS = (
     "Keys or passwords, or any part of one",

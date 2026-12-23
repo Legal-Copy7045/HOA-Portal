@@ -458,6 +458,13 @@ def test_a_chart_that_cannot_be_read_says_where_to_look(monkeypatch):
         _read("books")
 
 
+def test_a_bare_section_number_is_compared_as_it_is():
+    words = sc._Words("0" * 32)
+    assert sc._citation(words, "Citation", "8.4")["raw"] == "8.4"
+    assert sc._citation(words, "Citation", "Bylaws 8.4")["raw"].startswith("w:")
+    assert sc._citation(words, "Citation", None)["shown"] == "Blank"
+
+
 def test_a_missing_citation_is_listed_beside_another_value():
     a, b = sc._item("Rule", "1"), sc._item("Rule", "2")
     note = sc._item("Rule (citation)", "w:x")
@@ -519,7 +526,9 @@ def test_a_location_or_a_list_of_homes_is_never_readable(officer):
         assert (found[key]["raw"], found[key]["shown"]) == ("1", "Filled in")
 
 
-@pytest.mark.parametrize("number", ["123456", "+1 (555) 010-0123", "12, 40"])
+@pytest.mark.parametrize(
+    "number", ["123456", "+1 (555) 010-0123", "12, 40"], ids=["mailer-id", "phone", "lots"]
+)
 def test_a_text_of_digits_only_is_never_a_mark_that_could_be_tried(number):
     item = sc._Words("0" * 32)("Mailer ID", number)
     assert item["raw"] == "1" and item["shown"] == "Filled in"

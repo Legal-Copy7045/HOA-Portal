@@ -326,12 +326,15 @@ def _signups() -> dict:
         started = set(OwnerSetupProgress.objects.values_list("person_id", flat=True))
     channel: dict[int, str] = {}
     opened: set[int] = set()
+    reached: set[int] = set()  # an email or a mailed letter went, though replaced since
     for person_id, how, opened_at, accepted_at, revoked_at, mailed_at in invites:
         # Opened stays opened when a newer invitation replaces it.
         if opened_at or accepted_at:
             opened.add(person_id)
         on_the_desk = how == InvitationChannel.PAPER and mailed_at is None
-        if on_the_desk and person_id not in opened and not login[person_id]:
+        if not on_the_desk:
+            reached.add(person_id)
+        elif person_id not in opened | reached and not login[person_id]:
             continue
         if revoked_at is None:
             channel[person_id] = how  # the latest one

@@ -7,7 +7,7 @@
     <p class="subtitle">See what is set differently on another portal, such as the test one. It changes nothing on either portal, and the two never connect to each other.</p></div></div>
   {% if result %}
   <section class="card" data-testid="compare-result"><h2>{% if result.look %}{{ result.look }} setting{{ result.look|pluralize }} to look at{% else %}Nothing to look at{% endif %}</h2>
-    <p>{{ result.expected }} difference{{ result.expected|pluralize }} {{ result.expected|pluralize:"is,are" }} expected, and {{ result.same }} setting{{ result.same|pluralize }} {{ result.same|pluralize:"is,are" }} the same.</p>
+    <p>{{ result.expected }} difference{{ result.expected|pluralize }} {{ result.expected|pluralize:"is,are" }} expected, and {{ result.same }} setting{{ result.same|pluralize }} {{ result.same|pluralize:"is,are" }} the same. Account, phone and mailer numbers, the location and lists of lots are only checked for being filled in.</p>
     <dl class="kv">
       <dt>This portal</dt><dd>{{ result.here.address }}, release {{ result.here.version }}{% if result.live == "here" %} (live){% endif %}</dd>
       <dt>Other portal</dt><dd>{{ result.there.address }}, release {{ result.there.version }}{% if result.live == "there" %} (live){% endif %}, saved {{ result.there.made_at|date:"M j, Y g:i A" }}</dd>

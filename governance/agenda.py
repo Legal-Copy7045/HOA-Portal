@@ -2984,8 +2984,13 @@ def _board_named(meeting, items) -> list[dict]:
     only ever recused is not called absent: nothing says they were. Empty for
     a committee's meeting, which is not the board's."""
     from governance import live_meeting
+    from governance.models import LiveMinutes
 
     if meeting.kind == MeetingKind.COMMITTEE:
+        return []
+    if LiveMinutes.objects.filter(meeting=meeting, published_at__isnull=False).exists():
+        # The approved text says who was there, with the chair's corrections:
+        # publishing the agenda again never lists the uncorrected attendance.
         return []
     day = timezone.localtime(meeting.starts_at).date()
     here = {a["person_id"]: a["present"] for a in live_meeting.attendance(meeting, on=day)}
@@ -3292,7 +3297,6 @@ def publish(
     from the agenda; everything else (the archive entry, resolutions,
     noted items, the folders) is the same."""
     from documents.models import Visibility
-    from governance.models import LiveMinutes
 
     require(actor, "agenda.publish")
     if meeting.kind == MeetingKind.EXECUTIVE:
@@ -3313,10 +3317,9 @@ def publish(
     with transaction.atomic():
         Meeting.objects.select_for_update().filter(pk=meeting.pk).exists()
         content = publication_content(meeting)
-        if minutes_pdf is not None or LiveMinutes.objects.filter(meeting=meeting).exists():
+        if minutes_pdf is not None:
             # The approved text says who was there, with the chair's
-            # corrections: never a second list beside it, nor one that
-            # contradicts it when the agenda is published again.
+            # corrections: never a second list beside it.
             content["board"] = []
         _public_outcome_resolutions(meeting, content, actor, request)
         data = minutes_pdf or _render_pdf(content)

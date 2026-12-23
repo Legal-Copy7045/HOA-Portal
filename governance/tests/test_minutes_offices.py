@@ -134,7 +134,7 @@ def test_publishing_the_agenda_again_never_adds_a_second_list(w):  # noqa: F811
         LiveMinutes.objects.create(meeting=m, published_at=timezone.now())
         type(m).objects.filter(pk=m.pk).update(status="held")
     m.refresh_from_db()
-    assert agenda.publication_content(m)["board"]
+    assert agenda.publication_content(m)["board"] == []  # the preview says the same
     pub = agenda.publish(m, actor=b[0])
     assert pub.content["board"] == []
 

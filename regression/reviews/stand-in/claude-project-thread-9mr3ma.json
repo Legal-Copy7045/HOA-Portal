@@ -1,0 +1,245 @@
+{
+ "branch": "claude/project-thread-9mr3ma",
+ "reviewed_commit": "33dbaf6b8fa74d690a8fd0d5ece7688b39309625",
+ "reviewed_at": "2026-12-23 23:01 UTC",
+ "reviewer": "release-security-review",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Different digit-only settings (sending number, USPS Mailer ID, a citation such as 5.2) are counted as the same, and nothing on the page says so",
+   "file": "community/settings_compare.py",
+   "line": 122,
+   "outcome": "fixed",
+   "note": "in the release commit"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Publishing the agenda again after live minutes: the preview shows the board members and offices, but the published version has none and replaces the approved PDF",
+   "file": "governance/agenda.py",
+   "line": 3316,
+   "outcome": "fixed",
+   "note": "in the release commit"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "Two different numbers are counted as 'the same' on Compare portals",
+   "file": "community/settings_compare.py",
+   "line": 122,
+   "outcome": "fixed",
+   "note": "in the release commit"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "The publish preview shows a board line that publishing then leaves out",
+   "file": "governance/agenda_views.py",
+   "line": 947,
+   "outcome": "fixed",
+   "note": "in the release commit"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "Publishing again after live minutes leaves the current minutes naming no board member",
+   "file": "governance/agenda.py",
+   "line": 3320,
+   "outcome": "catch-up",
+   "note": "older than the release; the approved version is kept",
+   "issue": "#565"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "low",
+   "title": "An owner already invited drops out of the sign-up totals when a new letter is printed",
+   "file": "analytics/setup_funnel.py",
+   "line": 334,
+   "outcome": "fixed",
+   "note": "in the release commit"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "A renumbered account makes every category and bank account that uses it read as different",
+   "file": "community/settings_compare.py",
+   "line": 1255,
+   "outcome": "fixed",
+   "note": "in the release commit"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A category that differs only in 'exempt function' is listed with the same words on both sides",
+   "file": "community/settings_compare.py",
+   "line": 629,
+   "outcome": "fixed",
+   "note": "in the release commit"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A rule's citation missing on one portal is not listed when the rule's value differs too",
+   "file": "community/settings_compare.py",
+   "line": 1214,
+   "outcome": "fixed",
+   "note": "in the release commit"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Two bank accounts with the same name overwrite each other in the comparison",
+   "file": "community/settings_compare.py",
+   "line": 634,
+   "outcome": "fixed",
+   "note": "in the release commit"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "When the chart can't be read, the page tells the person to 'export again', and saving says nothing",
+   "file": "community/settings_compare.py",
+   "line": 605,
+   "outcome": "fixed",
+   "note": "in the release commit"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "info",
+   "title": "Saving or comparing can add accounts to the chart, though the page says it changes nothing",
+   "file": "community/settings_compare.py",
+   "line": 605,
+   "outcome": "not-real",
+   "note": "reading the books already does this for every page; no figure changes"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Homes whose invitation letter was never mailed count as 'Invited by letter, nobody opened it'",
+   "file": "analytics/setup_funnel.py",
+   "line": 358,
+   "outcome": "fixed",
+   "note": "in the release commit"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The new manual check and several Compare portals tests are matched by no catalogue feature",
+   "file": "regression/catalogue/compare_portals.yaml",
+   "line": 4,
+   "outcome": "fixed",
+   "note": "in the release commit"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "Minutes for the day a seat ends drop the outgoing board member who took part",
+   "file": "governance/live_minutes.py",
+   "line": 306,
+   "outcome": "catch-up",
+   "note": "the portal's recorded end-date rule",
+   "issue": "#565"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "Publishing again after approved live minutes adds the board list the code leaves out on purpose",
+   "file": "governance/agenda.py",
+   "line": 3315,
+   "outcome": "fixed",
+   "note": "in the release commit"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "Two bank accounts with the same name are compared as one, so a difference can be hidden",
+   "file": "community/settings_compare.py",
+   "line": 635,
+   "outcome": "fixed",
+   "note": "in the release commit"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "A renumbered account still makes each of its categories and bank accounts a difference",
+   "file": "community/settings_compare.py",
+   "line": 1255,
+   "outcome": "fixed",
+   "note": "in the release commit"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "Identical coding rules read as different when bank accounts were added in another order",
+   "file": "community/settings_compare.py",
+   "line": 639,
+   "outcome": "fixed",
+   "note": "in the release commit"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "medium",
+   "title": "Four key-shaped test values fail the gitleaks check on the release pull request",
+   "file": "community/tests/test_settings_compare.py",
+   "line": 109,
+   "outcome": "fixed",
+   "note": "in the release commit"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "Lot numbers and the weather location go into the settings file as fingerprints that are easy to reverse",
+   "file": "community/settings_compare.py",
+   "line": 325,
+   "outcome": "fixed",
+   "note": "in the release commit"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "low",
+   "title": "A settings file with an extreme date passes the hostile-input checks and gives a 500",
+   "file": "community/settings_compare.py",
+   "line": 1004,
+   "outcome": "fixed",
+   "note": "in the release commit"
+  },
+  {
+   "id": "SEC-004",
+   "severity": "low",
+   "title": "Three sections do not follow 'each section only with its own page's permission'",
+   "file": "community/settings_compare.py",
+   "line": 657,
+   "outcome": "fixed",
+   "note": "in the release commit"
+  },
+  {
+   "id": "SEC-005",
+   "severity": "info",
+   "title": "Opening Site use before and after an owner's step can still show what that owner chose",
+   "file": "analytics/setup_funnel.py",
+   "line": 95,
+   "outcome": "not-real",
+   "note": "accepted and written down in D-SETUP-FUNNEL"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "Owner setup totals reveal one owner's choice when read before and after a step",
+   "file": "analytics/setup_funnel.py",
+   "line": 95,
+   "outcome": "not-real",
+   "note": "accepted and written down in D-SETUP-FUNNEL"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "Compare portals file carries short numbers as fingerprints that can be reversed in seconds",
+   "file": "community/settings_compare.py",
+   "line": 492,
+   "outcome": "fixed",
+   "note": "in the release commit"
+  }
+ ]
+}

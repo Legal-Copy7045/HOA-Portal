@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-44710
+# highest issued: UNIT-45110
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -23814,3 +23814,13 @@ UNIT-45012: "community/tests/test_no_counsel_asides.py::test_a_citation_recorded
 UNIT-45013: "community/tests/test_no_counsel_asides.py::test_a_citation_recorded_earlier_reads_without_the_reminder[none]"
 UNIT-45014: "community/tests/test_no_counsel_asides.py::test_a_citation_recorded_earlier_reads_without_the_reminder[cut-at-the-semicolon]"
 UNIT-45015: "governance/tests/test_board_agenda.py::test_an_earlier_consent_is_shown_without_the_counsel_reminder"
+UNIT-45101: "community/tests/test_settings_compare.py::test_what_uses_a_renumbered_account_is_not_a_difference"
+UNIT-45102: "community/tests/test_settings_compare.py::test_two_bank_accounts_of_one_name_and_the_tax_mark_are_compared"
+UNIT-45103: "community/tests/test_settings_compare.py::test_a_chart_that_cannot_be_read_says_where_to_look"
+UNIT-45104: "community/tests/test_settings_compare.py::test_a_bare_section_number_is_compared_as_it_is"
+UNIT-45105: "community/tests/test_settings_compare.py::test_a_missing_citation_is_listed_beside_another_value"
+UNIT-45106: "community/tests/test_settings_compare.py::test_a_text_of_digits_only_is_never_a_mark_that_could_be_tried[mailer-id]"
+UNIT-45107: "community/tests/test_settings_compare.py::test_a_text_of_digits_only_is_never_a_mark_that_could_be_tried[phone]"
+UNIT-45108: "community/tests/test_settings_compare.py::test_a_text_of_digits_only_is_never_a_mark_that_could_be_tried[lots]"
+UNIT-45109: "community/tests/test_settings_compare.py::test_a_broken_or_hostile_file_is_refused[the first day there is]"
+UNIT-45110: "governance/tests/test_minutes_offices.py::test_publishing_the_agenda_again_never_adds_a_second_list"
