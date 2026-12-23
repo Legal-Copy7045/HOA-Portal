@@ -74,7 +74,7 @@ Opening balances are locked once the account has a bank line or a month is close
 
 - **Warnings you must confirm**: the bill looks like one already entered (same vendor and number, or same amount within 10 days, or the very same file, or a member's expense claim), or its payment details differ from the vendor on record (another name or address to pay, bank details or an address the board has not seen before, words saying the payment details have changed, or a payment name or address too unclear to read). A changed address or bank account is the most common invoice fraud: phone the vendor on a number you already have, never the one on the bill. The board member who approves sees the same warning and must say in the note why it is right.
 - The portal never adds a vendor, or changes a vendor's address or payment details, from a bill. A vendor that is not in the list has to be added first.
-- An invoice from an uploaded bill always goes to the board, even when the vendor's contract would pre-approve one typed in by hand.
+- Once saved, it is an invoice like one typed in by hand: the same approvals, and a contract pre-approves it on the same terms.
 - Only this month's new charges are entered. A balance carried over from an earlier bill is shown as a note.
 - **Not a bill to enter?** Set it aside; the file is kept. Bills not dealt with stay in My items.
 - AI reading off, busy or over the month's AI limit: the same page opens with an empty form, and **Enter an invoice by hand** still works.

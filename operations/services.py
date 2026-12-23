@@ -325,15 +325,8 @@ def _fix_required_approvals(obj, actor) -> None:
     """On submit: fix the approvals the invoice needs. An invoice under an
     active contract, within its cap and the first for its period, needs none:
     the board approved it in advance (recorded, and audited as such)."""
-    from operations import bills
-
     period = _contract_period(obj)
-    if period and bills.from_bill(obj):
-        # D-BILL-READ: an uploaded bill always goes to the board. It still
-        # takes the contract's period, so a second one is not pre-approved.
-        Invoice.objects.filter(pk=obj.pk).update(contract_period=period)
-        obj.contract_period = period
-    elif period:
+    if period:
         Invoice.objects.filter(pk=obj.pk).update(required_approvals=0, contract_period=period)
         obj.required_approvals, obj.contract_period = 0, period
         INVOICE.apply(
@@ -350,8 +343,7 @@ def _fix_required_approvals(obj, actor) -> None:
 
 
 def _contract_period(invoice) -> str:
-    """The contract period this invoice falls in, inside every limit of the
-    contract and the first of its period (what pre-approval needs), or ""."""
+    """The contract period this invoice is pre-approved for, or "" if it is not."""
     if not invoice.contract_id:
         return ""
     contract = Contract.objects.get(pk=invoice.contract_id)
