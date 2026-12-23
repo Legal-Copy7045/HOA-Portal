@@ -696,6 +696,8 @@ def add_vendor_and_invite(*, fields: dict, vendor_type: str, actor, request=None
             request=request,
         )
         extra = {k: v for k, v in fields.items() if k not in ("name", "email", "services")}
+        # Part of adding it, not a later change to where its checks go (D106).
+        vendor.address = extra.get("address", "")
         services.save_vendor(
             vendor=vendor,
             actor=actor,
@@ -783,6 +785,12 @@ def submit_without_form(
         profile = profile_of(vendor)
         if profile is not None and profile.approved_at is not None:
             raise OnboardingError("This vendor is already approved.")
+        for label, text in (
+            ("Contact name", vendor.contact_name),
+            ("Services", vendor.services),
+            ("Mailing address", vendor.address),
+        ):
+            check_free_text(label, text)  # copied into a record nobody can edit
         said = _disclosed(vendor)
         if said.get("conflict") == "yes":
             raise OnboardingError(
@@ -843,6 +851,28 @@ def submit_without_form(
 def without_form(submission: OnboardingSubmission | None) -> bool:
     """Sent to the board by the association, not filled in by the vendor."""
     return bool(submission is not None and (submission.answers or {}).get("without_form"))
+
+
+def approved_without_form(vendor) -> bool:
+    profile = profile_of(vendor)
+    return bool(
+        profile and profile.approved_at and (profile.approved_answers or {}).get("without_form")
+    )
+
+
+def earlier_refusal(rnd: OnboardingRound) -> OnboardingDecision | None:
+    """The newest time the board returned or declined this vendor's form before
+    ``rnd``: whoever approves it without the form should know."""
+    return (
+        OnboardingDecision.objects.filter(
+            submission__round__vendor_id=rnd.vendor_id,
+            submission__round__mode=RoundMode.FULL,
+            submission__round_id__lt=rnd.pk,
+            decision__in=(Decision.RETURN, Decision.DECLINE),
+        )
+        .order_by("-id")
+        .first()
+    )
 
 
 def round_vendor_type(rnd: OnboardingRound) -> str:
@@ -1535,12 +1565,26 @@ def _tell_board_submitted(rnd, submission) -> None:
     url = settings.PORTAL_BASE_URL + reverse("vendor_onboarding_review", args=[rnd.pk])
     name = single_line(rnd.vendor.name)
     if without_form(submission):
+        if earlier_refusal(rnd):
+            how = (
+                f"The board returned or declined {name}'s vendor form before. It has now been "
+                f"sent for approval without the form, as a type of work that needs no documents."
+            )
+        elif OnboardingRound.objects.filter(vendor=rnd.vendor, pk__lt=rnd.pk).exists():
+            how = (
+                f"{name} was sent the vendor form before. Its type of work needs no documents, "
+                f"so it goes on without the form."
+            )
+        else:
+            how = (
+                f"{name} was added as a vendor. Its type of work needs no documents, so it was "
+                f"not sent the vendor form."
+            )
         send_now(
             board_emails(),
             subject=f"{name} is waiting for approval as a vendor"[:200],
             body=(
-                f"{name} was added as a vendor. Its type of work needs no documents, so it was "
-                f"not sent the vendor form. To finish, {_approvers_words()}.\n\n"
+                f"{how} To finish, {_approvers_words()}.\n\n"
                 f"What to do: check that the type of work is right, then approve or decline "
                 f"it:\n{url}\n"
             ),

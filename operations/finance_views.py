@@ -32,6 +32,7 @@ from operations.models import (
 from operations.onboarding_models import (
     OPEN_ROUND_STATES,
     VENDOR_EDITABLE_STATES,
+    RoundStatus,
     VendorProfile,
     VendorType,
 )
@@ -49,6 +50,22 @@ class VendorForm(forms.Form):
     services = forms.CharField(max_length=200, required=False)
     insurance_expires_on = _date(required=False)
     w9_on_file = forms.BooleanField(required=False)
+
+
+def _address_field():
+    return forms.CharField(
+        label="Mailing address (for checks)",
+        max_length=500,
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 2}),
+    )
+
+
+class DirectVendorForm(VendorForm):
+    """A vendor approved without the onboarding form: nothing else can add or
+    correct the address its checks go to (D-VENDOR-NO-FORM)."""
+
+    address = _address_field()
 
 
 class AddVendorForm(VendorForm):
@@ -70,12 +87,7 @@ class AddVendorForm(VendorForm):
         choices=[("", "Choose..."), *VendorType.choices],
         help_text="Decides which documents the form asks for. Needed to send the form.",
     )
-    address = forms.CharField(
-        label="Mailing address (for checks)",
-        max_length=500,
-        required=False,
-        widget=forms.Textarea(attrs={"rows": 2}),
-    )
+    address = _address_field()
 
     def __init__(self, *args, offer_onboarding: bool = True, key_ready: bool = True, **kwargs):
         super().__init__(*args, **kwargs)
@@ -312,7 +324,9 @@ def _onboarding_card(request, vendor) -> dict:
             "status": vo.status_text(vendor),
             "round": open_round,
             "link": None
-            if open_round and vo.without_form(vo.latest_submission(open_round))
+            if open_round
+            and open_round.status == RoundStatus.SUBMITTED
+            and vo.without_form(vo.latest_submission(open_round))
             else vo.link_state(open_round),
             "can_invite": policy.can(request.user, "vendor.onboarding_invite"),
             "key_ready": vendor_crypto.configured(),
@@ -335,8 +349,9 @@ def _onboarding_card(request, vendor) -> dict:
 def vendor_detail(request, pk):
     _view_finance(request)
     vendor = get_object_or_404(Vendor, pk=pk)
-    form = VendorForm(
-        request.POST or None, initial={f: getattr(vendor, f) for f in VendorForm.base_fields}
+    form_class = DirectVendorForm if vo.approved_without_form(vendor) else VendorForm
+    form = form_class(
+        request.POST or None, initial={f: getattr(vendor, f) for f in form_class.base_fields}
     )
     if request.method == "POST" and form.is_valid():
         services.save_vendor(

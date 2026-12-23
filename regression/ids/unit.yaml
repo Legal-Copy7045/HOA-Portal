@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-43220
+# highest issued: UNIT-43226
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -23217,3 +23217,9 @@ UNIT-43217: "operations/tests/test_vendor_no_form.py::test_approval_keeps_correc
 UNIT-43218: "operations/tests/test_vendor_no_form.py::test_the_mailing_address_for_checks_is_approved_with_the_vendor"
 UNIT-43219: "operations/tests/test_vendor_no_form.py::test_a_document_required_meanwhile_stops_the_approval"
 UNIT-43220: "operations/tests/test_vendor_no_form.py::test_withdrawing_it_and_the_w9_page"
+UNIT-43221: "operations/tests/test_vendor_no_form.py::test_a_form_the_board_refused_before_is_said_to_whoever_approves[return]"
+UNIT-43222: "operations/tests/test_vendor_no_form.py::test_a_form_the_board_refused_before_is_said_to_whoever_approves[decline]"
+UNIT-43223: "operations/tests/test_vendor_no_form.py::test_a_first_time_vendor_carries_no_such_warning"
+UNIT-43224: "operations/tests/test_vendor_no_form.py::test_the_check_address_can_be_corrected_only_when_no_form_was_sent"
+UNIT-43225: "operations/tests/test_vendor_no_form.py::test_adding_a_vendor_with_its_address_is_not_a_payee_change"
+UNIT-43226: "operations/tests/test_vendor_no_form.py::test_a_tax_number_typed_for_the_vendor_is_refused"

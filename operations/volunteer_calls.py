@@ -45,6 +45,7 @@ from operations.volunteering_models import (
     VolunteerCall,
     VolunteerCallAnswer,
     VolunteerNotice,
+    VolunteerWorkHelper,
 )
 
 MAX_OPEN = 10  # requests waiting at once in one activity
@@ -82,7 +83,7 @@ def coming(call, answers=None) -> list[VolunteerCallAnswer]:
 
 
 def may_read(user, call, *, board_side: bool | None = None) -> bool:
-    """The list, whoever answered, and the board side read what a call says.
+    """The list, whoever answered or helped, and the board side read a call.
     Joining the list opens the requests still waiting, not the closed ones from
     before: what they say can name a home."""
     if board_side is None:
@@ -95,7 +96,13 @@ def may_read(user, call, *, board_side: bool | None = None) -> bool:
     joined = vol.on_list_since(user, call.activity)
     if joined is not None and (call.state == CallState.OPEN or call.created_at >= joined):
         return True
-    return VolunteerCallAnswer.objects.for_user(user).filter(call=call, person_id=pid).exists()
+    return (
+        VolunteerCallAnswer.objects.for_user(user).filter(call=call, person_id=pid).exists()
+        # Recorded as a helper by the committee, without an answer of their own.
+        or VolunteerWorkHelper.objects.for_user(user)
+        .filter(record__call=call, person_id=pid)
+        .exists()
+    )
 
 
 def call_for(user, pk) -> VolunteerCall:

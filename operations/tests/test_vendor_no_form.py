@@ -22,7 +22,7 @@ from operations.models import (
     VendorProfile,
     VendorType,
 )
-from operations.tests.vendor_helpers import enable, fresh_request, send_open_link
+from operations.tests.vendor_helpers import enable, fill_and_submit, fresh_request, send_open_link
 
 pytestmark = pytest.mark.django_db
 
@@ -228,6 +228,8 @@ def test_the_board_can_still_ask_for_the_form(w):
     vo.return_to_vendor(rnd, reason="Please fill it in", actor=w["b1"])
     rnd.refresh_from_db()
     assert rnd.status == RoundStatus.RETURNED and rnd.links.count() == 1
+    page = _client(w["b1"]).get(reverse("vendor_detail", args=[vendor.pk])).content.decode()
+    assert "Expire the link" in page and "Withdraw from review" not in page
 
 
 def test_no_w9_reminders_but_the_1099_list_still_counts_it(w):
@@ -321,3 +323,76 @@ def test_withdrawing_it_and_the_w9_page(w):
     )
     vo.cancel_round(other.onboarding_rounds.get(), actor=w["manager"])
     assert vo.profile_of(other).status == ProfileStatus.INVITED
+
+
+@pytest.mark.parametrize("decision", ["return", "decline"])
+def test_a_form_the_board_refused_before_is_said_to_whoever_approves(w, decision):
+    vendor = _stuck(w)
+    first = vendor.onboarding_rounds.get()
+    fill_and_submit(first)
+    decide = vo.return_to_vendor if decision == "return" else vo.decline
+    decide(first, reason="Prices look wrong", actor=w["b1"])
+    mail.outbox.clear()
+    rnd = vo.submit_without_form(vendor, vendor_type=VendorType.ONLINE, actor=w["manager"])
+    told = [m.body for m in mail.outbox if "waiting for approval" in m.subject]
+    assert told and all("returned or declined" in body for body in told)
+    page = _client(w["b1"]).get(reverse("vendor_onboarding_review", args=[rnd.pk]))
+    assert "Prices look wrong" in page.content.decode()
+
+
+def test_a_first_time_vendor_carries_no_such_warning(w):
+    rnd = _add(w).onboarding_rounds.get()
+    page = _client(w["b1"]).get(reverse("vendor_onboarding_review", args=[rnd.pk]))
+    assert "already said no" not in page.content.decode()
+
+
+def test_the_check_address_can_be_corrected_only_when_no_form_was_sent(w):
+    from audit.models import AuditEvent
+
+    vendor = _add(w)
+    url = reverse("vendor_detail", args=[vendor.pk])
+    client = _client(w["b1"])
+    assert "address" not in client.get(url).context["form"].fields  # not approved yet
+    _approve(vendor.onboarding_rounds.get(), w)
+    assert "address" in client.get(url).context["form"].fields
+    assert client.post(url, {"name": NEW["name"], "address": "9 Demo Lane"}).status_code == 302
+    vendor.refresh_from_db()
+    assert vendor.address == "9 Demo Lane"
+    assert AuditEvent.objects.filter(action="vendor.saved").latest("id").metadata["payee_changed"]
+    # A vendor that filled in the form keeps the address the board approved with it.
+    other = _stuck(w)
+    rnd = other.onboarding_rounds.get()
+    fill_and_submit(rnd)
+    rnd.refresh_from_db()
+    _approve(rnd, w)
+    other.refresh_from_db()
+    url = reverse("vendor_detail", args=[other.pk])
+    client.post(url, {"name": other.name, "address": "9 Demo Lane"})
+    before = other.address
+    other.refresh_from_db()
+    assert before and other.address == before
+
+
+def test_adding_a_vendor_with_its_address_is_not_a_payee_change(w):
+    from audit.models import AuditEvent
+
+    vendor = vo.add_vendor_and_invite(
+        fields={
+            "name": NEW["name"],
+            "email": "vendor@example.test",
+            "services": "",
+            "address": "1 Demo Lane",
+        },
+        vendor_type=VendorType.OTHER,
+        actor=w["manager"],
+    )
+    vendor.refresh_from_db()
+    assert vendor.address == "1 Demo Lane"
+    saved = AuditEvent.objects.filter(action="vendor.saved")
+    assert saved and not any(e.metadata.get("payee_changed") for e in saved)
+
+
+def test_a_tax_number_typed_for_the_vendor_is_refused(w):
+    with pytest.raises(vo.OnboardingError, match="tax ID"):
+        _add(w, address="EIN 00-0000000")
+    assert not Vendor.objects.filter(name=NEW["name"]).exists()

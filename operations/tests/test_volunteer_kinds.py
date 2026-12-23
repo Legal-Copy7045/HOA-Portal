@@ -34,6 +34,7 @@ from operations import volunteering as vol
 from operations.volunteering_models import (
     CallState,
     VolunteerActivity,
+    VolunteerBackup,
     VolunteerCall,
     VolunteerShift,
     VolunteerWorkHelper,
@@ -1245,6 +1246,11 @@ def test_the_runners_record_someone_on_the_list_who_never_answered(
         )
     with system_access("test"):
         assert VolunteerWorkHelper.objects.get(record=record).person_id == came.pk
+        VolunteerBackup.objects.filter(activity=helpers_list, person=came).update(
+            left_at=timezone.now()
+        )
+    # Off the list, never answered: the record of their help is still theirs to read.
+    assert calls.call_for(neighbor, call.pk)
 
 
 def test_joining_the_list_does_not_open_the_closed_requests_from_before(

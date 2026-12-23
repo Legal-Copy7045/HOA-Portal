@@ -589,6 +589,18 @@ def invite(request):
     return _render_list(request, form, status=400)
 
 
+def _earlier_refusal(rnd) -> list[str]:
+    """Sent on without the form after the board returned or declined it: say so."""
+    said = vo.earlier_refusal(rnd)
+    if said is None:
+        return []
+    day = timezone.localtime(said.created_at)
+    return [
+        f"The board already said no to this vendor's form: {said.get_decision_display().lower()} "
+        f"on {day:%b} {day.day}, {day.year}. Reason: {said.reason}"
+    ]
+
+
 def _coverage_warnings(answers: dict) -> list[str]:
     from community.rules import rule
 
@@ -698,7 +710,7 @@ def _render_review(request, rnd, *, reason_form=None, status=200):
             "needed": vo.approvals_needed(),
             "files": files,
             "links": rnd.links.order_by("-created_at"),
-            "warnings": _coverage_warnings(answers),
+            "warnings": _coverage_warnings(answers) + (_earlier_refusal(rnd) if direct else []),
             "missing": vo.missing(rnd)
             if rnd.status in (RoundStatus.DRAFT, RoundStatus.RETURNED)
             else [],
