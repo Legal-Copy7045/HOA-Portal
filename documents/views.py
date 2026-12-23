@@ -400,6 +400,9 @@ def access_history(request, pk):
 # risk of its own), so they are not compared.
 COMPARE_TYPES = frozenset({"text/plain", "text/csv"})
 COMPARE_MAX_BYTES = 512 * 1024
+# Comparing costs about lines x lines, and more when lines repeat: both are bounded.
+COMPARE_MAX_LINES = 5000
+COMPARE_MAX_MATCHES = 1_000_000
 
 
 def comparable(version) -> bool:
@@ -417,6 +420,17 @@ def _text(version) -> list[str] | None:
     if len(raw) > COMPARE_MAX_BYTES:
         return None
     return raw.decode("utf-8", errors="replace").splitlines()
+
+
+def _quick_to_compare(a: list[str], b: list[str]) -> bool:
+    """Whether difflib finishes in a moment: few enough lines, and few enough
+    pairs of equal ones where the versions differ."""
+    from collections import Counter
+
+    if max(len(a), len(b)) > COMPARE_MAX_LINES:
+        return False
+    in_b = Counter(b)
+    return sum(n * in_b[line] for line, n in Counter(a).items()) <= COMPARE_MAX_MATCHES
 
 
 def side_by_side(a: list[str], b: list[str]) -> list[dict]:
@@ -466,7 +480,8 @@ def compare(request, pk):
     old = pick("a", older[0] if older else versions[-1].number)
     old_text, new_text = _text(old), _text(new)
     rows = None
-    if old_text is not None and new_text is not None:
+    readable = old_text is not None and new_text is not None
+    if readable and _quick_to_compare(old_text, new_text):
         rows = side_by_side(old_text, new_text)
         record_event(
             "document.compared",
@@ -484,6 +499,7 @@ def compare(request, pk):
             "old": old,
             "new": new,
             "rows": rows,
+            "too_long": readable and rows is None,
             "changed": sum(1 for r in rows or [] if r["kind"] != "same"),
         },
     )

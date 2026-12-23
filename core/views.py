@@ -1209,11 +1209,14 @@ def feature_settings(request):
 def _feature_open_items() -> dict[str, tuple[int, str, str]]:
     """Open records each feature would hide, for the switch-off warning
     (counts only; cheap queries)."""
+    from django.db.models import Q
+
     from accounts.phone_signin import count_users
     from compliance.models import Violation
     from core.scoping import system_access
     from governance.models import Election, RecordsRequest, Vote
-    from operations.models import WorkOrder
+    from operations.models import ProfileStatus, VendorProfile, WorkOrder
+    from operations.onboarding_models import OPEN_ROUND_STATES
 
     with system_access("feature switch-off warning (counts only)"):
         return {
@@ -1239,6 +1242,18 @@ def _feature_open_items() -> dict[str, tuple[int, str, str]]:
                 Violation.objects.exclude(state__in=["cured", "dismissed", "closed"]).count(),
                 "violation is open",
                 "violations are open",
+            ),
+            # Unapproved vendors can't be paid, and nobody can approve them while it is off.
+            "vendor_onboarding": (
+                VendorProfile.objects.filter(approved_at__isnull=True)
+                .filter(
+                    ~Q(status=ProfileStatus.DECLINED)
+                    | Q(vendor__onboarding_rounds__status__in=OPEN_ROUND_STATES)
+                )
+                .distinct()
+                .count(),
+                "vendor is not approved yet and can't be approved or paid until it is on again",
+                "vendors are not approved yet and can't be approved or paid until it is on again",
             ),
             "work_orders": (
                 WorkOrder.objects.exclude(state__in=["completed", "closed", "cancelled"]).count(),

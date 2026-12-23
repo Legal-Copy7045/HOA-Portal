@@ -11,6 +11,7 @@ from django.db import transaction
 from django.http import FileResponse, Http404
 
 from audit.services import record_event
+from core.leftover_files import removed_on_failure
 from core.locks import lock
 from documents.models import Attachment, ScanResult
 from documents.scanning import detail_of, scan
@@ -85,7 +86,9 @@ def attach(
         label=label[:200],
         uploaded_by=actor,
     )
-    with transaction.atomic():
+    # No record kept, so no file either (stand-in SIR-501).
+    with removed_on_failure() as written, transaction.atomic():
+        transaction.on_commit(written.clear)
         # Lock the owner so two uploads at once cannot both pass the cap. An
         # advisory lock, not a row lock: the owner may be an append-only
         # record, whose rows the runtime role may not lock (core.locks).
@@ -102,24 +105,20 @@ def attach(
                 " message if there's more to show."
             )
         attachment.file.save("upload", uploaded, save=False)
-        try:
-            attachment.save()
-            if result == ScanResult.ERROR:
-                # Scanner unavailable at upload: try again shortly (D57).
-                from documents import scan_queue
+        written.append(attachment.file)
+        attachment.save()
+        if result == ScanResult.ERROR:
+            # Scanner unavailable at upload: try again shortly (D57).
+            from documents import scan_queue
 
-                scan_queue.queue_soon(scan_queue.ATTACHMENT, attachment.pk)
-            record_event(
-                "attachment.added",
-                actor=actor,
-                request=request,
-                target=obj,
-                metadata={"owner_type": owner_type, "scan": result},
-            )
-        except Exception:
-            # No record was kept, so no file is either (stand-in SIR-501).
-            attachment.file.storage.delete(attachment.file.name)
-            raise
+            scan_queue.queue_soon(scan_queue.ATTACHMENT, attachment.pk)
+        record_event(
+            "attachment.added",
+            actor=actor,
+            request=request,
+            target=obj,
+            metadata={"owner_type": owner_type, "scan": result},
+        )
     return attachment
 
 

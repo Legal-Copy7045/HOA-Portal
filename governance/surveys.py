@@ -501,7 +501,10 @@ def open_survey(survey: Survey, *, notify: bool = False, actor, request=None) ->
         survey.refresh_from_db()
         from governance import vote_documents
 
-        vote_documents.freeze(survey)  # D120: what respondents see is fixed now
+        try:
+            vote_documents.freeze(survey)  # D120: what respondents see is fixed now
+        except vote_documents.VoteDocumentError as exc:
+            raise SurveyError(str(exc)) from exc
         emailed = _announce(survey) if notify else 0
     record_event(
         "survey.opened",

@@ -44,6 +44,7 @@ RAW_LOCK = re.compile(r"\bFOR\s+(NO\s+KEY\s+UPDATE|UPDATE|KEY\s+SHARE|SHARE)\b",
 DYNAMIC_SITES: dict[tuple[str, str], str] = {
     ("governance/mixing.py", "flush"): "the vote, election or survey (_PARENT)",
     ("governance/window.py", "extend"): "the vote, election or survey whose window moves",
+    ("governance/vote_documents.py", "_hold_draft"): "the vote, election or survey (MODELS)",
     ("core/workflow.py", "apply"): "the workflow's object, whose state it saves (mutable)",
 }
 

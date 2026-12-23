@@ -746,7 +746,7 @@ main() {
   if [ -n "$SIGN_IN_LINK" ]; then
     # On the screen only: never through log_tee, never in the log.
     printf '\n%s\n' "$SIGN_IN_LINK"
-    printf '\nOpen the link above in your browser (works once; do not share it). Press Continue (no password),\nadd a passkey or an authenticator app, save the recovery codes, then add a second passkey or app\nas a backup: email may not work yet.\n'
+    printf '\nOpen the link above in your browser (works once; do not share it). Press Continue (no password),\nadd a passkey, save the recovery codes, then add a second passkey or an authenticator app as a\nbackup. An app alone cannot sign you in again until email works.\n'
   elif [ -n "$SIGN_IN" ]; then
     printf '\n  %s\n' "$SIGN_IN"
   fi

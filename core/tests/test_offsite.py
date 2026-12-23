@@ -268,7 +268,11 @@ def test_the_drill_records_itself_on_the_live_portal_only_when_signed():
     # Not recorded by a running portal: the task fails instead of looking done
     # (#456); with the portal down there is nothing to record it in.
     assert "ps -q --status running web" in drill[:record]
-    assert "exit 1" in drill[record:] and "could not be recorded" in drill[record:]
+    assert "exit 1" in drill[record:] and "ERROR: The drill passed but could not" in drill[record:]
+    # A status question that failed is no stopped portal (#474).
+    asked = drill.index("ps -q --status running web")
+    assert "|| true" not in drill[asked : drill.index("\n", asked)]
+    assert "ERROR: The drill passed but the live portal's state" in drill[asked:record]
 
 
 def test_scripts_record_backups_and_drill_from_offsite():

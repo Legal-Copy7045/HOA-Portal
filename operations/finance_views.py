@@ -32,6 +32,7 @@ from operations.models import (
 from operations.onboarding_models import (
     OPEN_ROUND_STATES,
     VENDOR_EDITABLE_STATES,
+    ProfileStatus,
     RoundStatus,
     VendorProfile,
     VendorType,
@@ -321,15 +322,25 @@ def vendors(request):
 def _onboarding_card(request, vendor) -> dict:
     """The vendor page's onboarding status with resend, expire and "send the
     form" (item 4); only for those who may review onboarding while the
-    feature is on."""
+    feature is on. While it is off, whoever may see it reads why an unapproved
+    vendor can't be paid (0.172.2 review SIR-505)."""
     from core import features
 
-    if not (
-        features.enabled("vendor_onboarding", request)
-        and policy.can(request.user, "vendor.onboarding_review")
-    ):
+    if not policy.can(request.user, "vendor.onboarding_review"):
         return {"onboarding": None}
     profile = vo.profile_of(vendor)
+    if not features.enabled("vendor_onboarding", request):
+        stranded = profile is not None and profile.approved_at is None and not vendor.active
+        # Declined and invited again before 0.173: its form is out, so it waits too.
+        waits = stranded and (
+            profile.status != ProfileStatus.DECLINED
+            or vendor.onboarding_rounds.filter(status__in=OPEN_ROUND_STATES).exists()
+        )
+        return {
+            "onboarding": None,
+            "onboarding_off": waits,
+            "may_switch_on": policy.can(request.user, "features.manage"),
+        }
     open_round = vendor.onboarding_rounds.filter(status__in=OPEN_ROUND_STATES).first()
     return {
         "onboarding": {
@@ -342,6 +353,7 @@ def _onboarding_card(request, vendor) -> dict:
             else vo.link_state(open_round),
             "can_invite": policy.can(request.user, "vendor.onboarding_invite"),
             "key_ready": vendor_crypto.configured(),
+            "may_drop": vo.not_sent_yet(vendor),
             "may_send": open_round is None and not (profile and profile.approved_at),
             "vendor_types": VendorType.choices,
             "current_type": profile.vendor_type if profile else "",

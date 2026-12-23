@@ -33,6 +33,7 @@ from django.urls import reverse
 from audit import actions as audit_actions
 from audit.services import record_event
 from core import policy
+from core.leftover_files import removed_on_failure
 from core.scoping import system_access
 from governance.models import (
     Election,
@@ -111,6 +112,16 @@ def _refuse_unless_editable(target, actor) -> None:
         raise VoteDocumentError(f"At most {MAX_DOCUMENTS} documents.")
 
 
+def _hold_draft(target) -> None:
+    """Inside a transaction: lock the subject's row, as opening the voting does, and
+    check it is still a draft, so the list never changes once its documents are fixed."""
+    stored = type(target)._default_manager.select_for_update().get(pk=target.pk)
+    if not is_draft(stored) or frozen(stored) is not None:
+        raise VoteDocumentError(
+            "Voting has opened: the documents voters see are fixed and cannot be changed."
+        )
+
+
 def add_library(target, *, document, actor, request=None) -> VoteDocument:
     """Link a library document every owner may see (never a board-only,
     committee or one home's document)."""
@@ -124,6 +135,7 @@ def add_library(target, *, document, actor, request=None) -> VoteDocument:
     if _working(target).filter(document=document).exists():
         raise VoteDocumentError("That document is already listed.")
     with transaction.atomic():
+        _hold_draft(target)
         vd = VoteDocument.objects.create(
             subject_kind=kind_of(target),
             subject_id=target.pk,
@@ -154,10 +166,14 @@ def add_upload(target, *, upload, title: str, actor, request=None) -> VoteDocume
         raise VoteDocumentError(f"A vote document may be at most {MAX_BYTES // (1024 * 1024)} MB.")
     title = " ".join((title or "").split())[:200] or upload.name[:200]
     try:
-        with transaction.atomic():
+        # An upload refused because voting opened meanwhile leaves no file behind.
+        with removed_on_failure() as written, transaction.atomic():
+            transaction.on_commit(written.clear)
             attachment = attachments.attach(
                 target, upload, actor=actor, label=UPLOAD_LABEL, allowed={"pdf"}, request=request
             )
+            written.append(attachment.file)
+            _hold_draft(target)  # after the upload's checks: they can take a while
             vd = VoteDocument.objects.create(
                 subject_kind=kind_of(target),
                 subject_id=target.pk,
@@ -186,6 +202,7 @@ def remove(target, vd: VoteDocument, *, actor, request=None) -> None:
     if vd.subject_kind != kind_of(target) or vd.subject_id != target.pk:
         raise Http404
     with transaction.atomic():
+        _hold_draft(target)
         vd.delete()
         record_event(
             "vote.document_removed",
@@ -203,10 +220,20 @@ def manifest_hash(rows: list[tuple]) -> str:
 
 def freeze(target) -> VoteDocumentFreeze | None:
     """Fix the document set when voting opens (called inside the opening
-    services). Library documents are pinned to their current version.
-    Idempotent; returns None when there are no documents."""
+    services). Library documents are pinned to their current version, which
+    records retention can't remove meanwhile; one it already removed stops
+    the opening. Idempotent; returns None when there are no documents."""
+    with transaction.atomic():
+        return _freeze(target)
+
+
+def _freeze(target) -> VoteDocumentFreeze | None:
+    from documents import retention
+    from documents import services as documents
+
     if frozen(target) is not None:
         return frozen(target)
+    retention.hold_disposals()
     items = list(_working(target).select_related("document__current_version", "attachment"))
     if not items:
         return None
@@ -216,6 +243,11 @@ def freeze(target) -> VoteDocumentFreeze | None:
             version = vd.document.current_version
             if version is None:
                 continue
+            if documents.disposed(version):
+                raise VoteDocumentError(
+                    f"The file of \u201c{vd.title}\u201d was removed under the records retention "
+                    "schedule. Take it off the list, or add a new version of it in the library."
+                )
             rows.append((pos, "library", f"{version.document_id}v{version.number}", version.sha256))
             pinned.append((pos, vd.title, version, None, version.sha256, version.size))
         else:

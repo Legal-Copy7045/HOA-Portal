@@ -23,4 +23,9 @@
     {% if not vendor.address %}<label for="nf-address">Mailing address (for checks, optional)</label><textarea id="nf-address" name="address" rows="2" maxlength="500"></textarea>{% endif %}
     <p class="small muted">Sends the vendor to the board for approval without the form.{% if onboarding.round %} The link already sent stops working.{% endif %}</p>
     <div class="form-actions"><button type="submit" class="secondary">Continue without the form</button></div></form>{% endif %}
+  {% if onboarding.can_invite and onboarding.may_drop %}<form method="post" action="{% url 'vendor_onboarding_vendor_action' vendor.pk 'drop' %}" data-testid="vendor-drop">{% csrf_token %}
+    <p class="small muted">Decided against this vendor? It stays on the list, inactive, and leaves My items. You can still send the form later.</p>
+    <div class="form-actions"><button type="submit" class="secondary">Not adding this vendor</button></div></form>{% endif %}
+</section>{% elif onboarding_off %}<section class="card" id="vendor-onboarding" aria-labelledby="vo-h" data-testid="vendor-onboarding-off"><h3 id="vo-h">Onboarding</h3>
+  <p class="small">The board has not approved this vendor, so it can't be paid. Vendor onboarding is switched off: it must be on for the board to approve it.{% if may_switch_on %} <a href="{% url 'setup_step' 'features' %}">Switch it on under Features</a>.{% endif %}</p>
 </section>{% endif %}

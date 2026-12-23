@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import logging
 from dataclasses import dataclass
 
 from django.conf import settings
@@ -65,6 +66,8 @@ from governance.models_letter import (
     PublishedLetter,
     PublishedLetterDelivery,
 )
+
+logger = logging.getLogger(__name__)
 
 DASHBOARD_DAYS = 60
 FOLDER_NAME = "Annual letters"
@@ -163,16 +166,28 @@ def _refuse_locked(letter: PresidentsLetter) -> None:
 SKIPPED_MESSAGE = (
     "The board chose not to send this year's letter. Choose Send it after all to carry on."
 )
+CHANGED_MESSAGE = (
+    "Someone else changed this letter while you were working on it. Open it again, then "
+    "repeat your step."
+)
 REASON_MAX = 500
 
 
 def _hold(letter: PresidentsLetter) -> None:
     """Inside a transaction: lock the letter's row and check the skip again,
     so a skip and a step on the letter never pass each other (0.116.0
-    review BUG-001/002; ``skip_year`` locks the same row)."""
-    PresidentsLetter.objects.unscoped("hold: board letters").select_for_update().filter(
-        pk=letter.pk
-    ).exists()
+    review BUG-001/002; ``skip_year`` locks the same row). A step that
+    started from an older copy stops too: someone else's edit, approval or
+    publication since is never written over."""
+    stored = (
+        PresidentsLetter.objects.unscoped("hold: board letters")
+        .select_for_update()
+        .values_list("updated_at", flat=True)
+        .filter(pk=letter.pk)
+        .first()
+    )
+    if stored != letter.updated_at:
+        raise LetterError(CHANGED_MESSAGE)
     if skip_for(letter.fiscal_year) is not None:
         raise LetterError(SKIPPED_MESSAGE)
 
@@ -277,9 +292,9 @@ def _touch(letter: PresidentsLetter, *fields: str) -> None:
     """Save a step's change. Every change goes through here: under the
     letter's row lock with the skip checked again, so a skip recorded while
     a step was in flight stops it (0.116.0 review, Aikido)."""
-    letter.updated_at = timezone.now()
     with transaction.atomic():
         _hold(letter)
+        letter.updated_at = timezone.now()
         letter.save(update_fields=[*fields, "updated_at"])
 
 
@@ -886,12 +901,17 @@ def _paper_mailing(*, title: str, text: str, actor, request) -> tuple[int | None
     (None, 0) when nobody does."""
     from comms import papermail
 
-    groups = papermail.who_gets_paper()
+    wanted = papermail.who_gets_paper()
+    # A home with no address anywhere can't be mailed: it does not hold up the others.
+    groups = [g for g in wanted if (g.get("address") or "").strip()]
+    if len(groups) < len(wanted):
+        logger.warning("board_letter.paper_no_address", extra={"homes": len(wanted) - len(groups)})
     if not groups:
         return None, 0
     try:
         mailing = papermail.create_mailing(
             actor=actor,
+            groups=groups,
             defaults=papermail.source_defaults(),
             subject=title,
             body=text,

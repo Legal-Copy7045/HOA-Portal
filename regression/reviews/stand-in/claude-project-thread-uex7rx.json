@@ -1,0 +1,176 @@
+{
+ "branch": "claude/project-thread-uex7rx",
+ "reviewed_commit": "307bb44bc1e030d06408ffe280285ac1871c6d09",
+ "reviewed_at": "2026-12-23 22:13 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "Approve, Send for approval, Choose signer and Save the facts sheet do not carry the 'seen' mark, so a stale page still approves or overwrites someone else's change",
+   "file": "templates/governance/_letter_approval.html",
+   "line": 19,
+   "outcome": "fixed",
+   "note": "All letter forms carry what the page showed; tested form by form"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "While the pre-launch message hold is on, the project-complete reminder is made again every day",
+   "file": "arc/completion.py",
+   "line": 132,
+   "outcome": "fixed",
+   "note": "A reminder kept by the message hold is recorded once"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Neighbors reminded once and waiting to be asked again at the upgrade stay in round 1 and get no reminder",
+   "file": "arc/migrations/0026_neighbors_asked_again.py",
+   "line": 11,
+   "outcome": "fixed",
+   "note": "The migration also moves reminded neighbors not sent out again yet"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "The scan reader can still read the worker's keys from other processes in the worker container",
+   "file": "community/scantext.py",
+   "line": 593,
+   "outcome": "catch-up",
+   "note": "Release note and decision text corrected; own container is planned",
+   "issue": "#558"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A renamed project type with a size or permit rule can no longer be satisfied on requests made under the old name",
+   "file": "arc/services.py",
+   "line": 3073,
+   "outcome": "fixed",
+   "note": "The rule under a former name carries that name"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "Four of the letter's forms carry no 'seen' value, so a stale page still approves or overwrites someone else's change",
+   "file": "governance/letter_views.py",
+   "line": 192,
+   "outcome": "fixed",
+   "note": "Same as SIR-001"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "An infected changed document is refused without its audit record: the record is rolled back",
+   "file": "documents/esign.py",
+   "line": 1306,
+   "outcome": "fixed",
+   "note": "The audit event is recorded again after the step is undone"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A completion reminder that fails for one of two addresses is not sent again to that address",
+   "file": "arc/completion.py",
+   "line": 132,
+   "outcome": "catch-up",
+   "note": "Release note corrected",
+   "issue": "#558"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "While the pre-launch message hold is on, the same completion reminder is held again every day",
+   "file": "arc/completion.py",
+   "line": 132,
+   "outcome": "fixed",
+   "note": "Same as SIR-002"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Neighbors already reset to 'not asked yet' at the upgrade stay in round 1 and get no reminders when asked again",
+   "file": "arc/migrations/0026_neighbors_asked_again.py",
+   "line": 9,
+   "outcome": "fixed",
+   "note": "Same as SIR-003"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Files left in R2 by a move that failed are never deleted there",
+   "file": "core/file_store.py",
+   "line": 144,
+   "outcome": "catch-up",
+   "note": "Unknown bucket keys are not deleted unasked; note corrected",
+   "issue": "#558"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "After the refusal, pressing Save again overwrites the other person's text",
+   "file": "governance/letter_views.py",
+   "line": 320,
+   "outcome": "fixed",
+   "note": "A second Save is refused too"
+  },
+  {
+   "id": "SIR-101",
+   "severity": "medium",
+   "title": "After a refused Save, the page shows the person's own text but its Approve and Send buttons act on the other person's",
+   "file": "governance/letter_views.py",
+   "line": 323,
+   "outcome": "fixed",
+   "note": "After a refused Save the page offers no send, approve or sign step"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "The page after a refused Save shows my text, but its Approve and Send buttons act on the other person's text",
+   "file": "governance/letter_views.py",
+   "line": 327,
+   "outcome": "fixed",
+   "note": "Same as SIR-101"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "After a vote is closed, the refusal still says to withdraw the vote, which is no longer possible",
+   "file": "governance/live_chair.py",
+   "line": 459,
+   "outcome": "fixed",
+   "note": "Withdrawing is named only while the vote is open"
+  },
+  {
+   "id": "SIR-611",
+   "severity": "low",
+   "title": "After a Save refused because the letter was published or its facts were computed again, the page tells the person to send, approve or sign it, and their text has no editor",
+   "file": "templates/governance/_letter_approval.html",
+   "line": 12,
+   "outcome": "fixed",
+   "note": "The page only says to open the letter as it is now"
+  },
+  {
+   "id": "SIR-121",
+   "severity": "low",
+   "title": "Paper minutes say they wait for a board member who may send letters, but only the member who published is ever tried, and after about six hours they are dropped",
+   "file": "governance/live_minutes.py",
+   "line": 1104,
+   "outcome": "catch-up",
+   "note": "Kept to do and recorded as failed; before, marked as made",
+   "issue": "#558"
+  },
+  {
+   "id": "SIR-621",
+   "severity": "low",
+   "title": "Paper copies of the minutes 'wait for a board member who may send letters', but no other board member is ever tried, so they are never made",
+   "file": "governance/live_minutes.py",
+   "line": 1104,
+   "outcome": "catch-up",
+   "note": "Same as SIR-121",
+   "issue": "#558"
+  }
+ ]
+}

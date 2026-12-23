@@ -16,7 +16,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from audit.models import AuditEvent
-from community import assistant
+from community import assistant, figures
 from community import community_guide as cg
 from community.models import AssistantQuestion, GuideEntry, Role
 from community.tests.factories import LotFactory, make_member
@@ -513,6 +513,247 @@ RULE = "No shed shall be built without prior approval. "
 def test_leave_counts_only_for_the_same_thing(question, summary, passage, loosens):
     cited = [_passage(RULE + passage)]
     assert assistant._loosens(summary, cited, question) is loosens
+
+
+UNDER_TEN = "Sheds under ten feet are permitted."
+UP_TO_120 = "Owners may install a shed of up to 120 square feet."
+
+
+@pytest.mark.parametrize(
+    ("question", "summary", "passage", "loosens"),
+    [
+        # The rule's own limit, in figures or words (#553).
+        ("Can I build a shed?", "Sheds under 10 feet are allowed.", UNDER_TEN, False),
+        ("Can I build a shed?", "Sheds under ten feet are allowed.", UNDER_TEN, False),
+        ("Can I build a shed?", "Sheds less than 10 ft are allowed.", UNDER_TEN, False),
+        ("Can I build a shed?", "You can install a shed up to 120 sq ft.", UP_TO_120, False),
+        (
+            "Can I build a shed?",
+            "You can install a shed of 120 square feet or less.",
+            UP_TO_120,
+            False,
+        ),
+        ("Can I build a shed?", "You can install a shed under 120 square feet.", UP_TO_120, False),
+        (
+            "Can I have dogs?",
+            "You can have two dogs.",
+            "Section 4.2 Two dogs are permitted.",
+            False,
+        ),
+        # The limit misread, turned round, left out, or in another measure.
+        ("Can I build a shed?", "Sheds under 20 feet are allowed.", UNDER_TEN, True),
+        ("Can I build a shed?", "Sheds under twenty feet are allowed.", UNDER_TEN, True),
+        ("Can I build a shed?", "Sheds over 10 feet are allowed.", UNDER_TEN, True),
+        ("Can I build a shed?", "Sheds up to 10 feet are allowed.", UNDER_TEN, True),
+        ("Can I build a shed?", "Sheds are allowed.", UNDER_TEN, True),
+        ("Can I build a shed?", "Sheds under 10 inches are allowed.", UNDER_TEN, True),
+        ("Can I build a shed?", "You can install a shed up to 1,120 square feet.", UP_TO_120, True),
+        ("Can I build a shed?", "You can install a shed up to 120 feet.", UP_TO_120, True),
+        ("Can I have dogs?", "You can have three dogs.", "Two dogs are permitted.", True),
+        ("Can I have dogs?", "You can have one dog.", "Dogs are permitted.", True),
+        # A size the question asks about and the rule doesn't have.
+        ("Can I build a 20 foot shed?", "Sheds are allowed.", UNDER_TEN, True),
+        ("Can I build a 20 foot shed?", "Sheds under 10 feet are allowed.", UNDER_TEN, True),
+        ("Can I build a 20' shed?", "Sheds are allowed.", "Sheds are permitted.", True),
+        # Two sizes keep their places.
+        (
+            "Can I build a shed?",
+            "Sheds under 10 feet wide and 20 feet long are allowed.",
+            "Sheds under 20 feet long and 10 feet wide are permitted.",
+            True,
+        ),
+        (
+            "Can I build a shed?",
+            "Sheds of 12x10 feet are allowed.",
+            "Sheds of 12x9 feet are permitted.",
+            True,
+        ),
+        (
+            "Can I build a shed?",
+            "Sheds of 12 x 9 feet are allowed.",
+            "Sheds of 12x9 feet are permitted.",
+            False,
+        ),
+        # "One" as a word, not a count.
+        ("Can I build a shed?", "You can build one.", "A shed is permitted.", False),
+        # The limit of another permission in the same passage.
+        (
+            "Can I build a shed?",
+            "Sheds under 20 feet are allowed.",
+            "Sheds under ten feet are permitted. Fences under 20 feet are permitted.",
+            True,
+        ),
+        # Clock times, and words that turn a figure round (review SIR-3601, SIR-3604).
+        (
+            "Can I work early?",
+            "Work is allowed from 8 pm to 6 am.",
+            "Work early is permitted from 8 am to 6 pm.",
+            True,
+        ),
+        (
+            "Can I work?",
+            "Work is allowed from 8 a.m. to 6 p.m.",
+            "Work is permitted from 8 am to 6 pm.",
+            False,
+        ),
+        (
+            "Can I work?",
+            "Work is allowed from 8 a.m. to 8 p.m.",
+            "Work is permitted from 8 a.m. to 6 p.m. Quiet hours start at 8 p.m.",
+            True,
+        ),
+        (
+            "Can I put up signs?",
+            "Signs are allowed 30 days after an election.",
+            "Signs are permitted 30 days before an election.",
+            True,
+        ),
+        (
+            "Can I put up signs?",
+            "Signs are allowed 30 days before an election.",
+            "Signs are permitted 30 days before an election.",
+            False,
+        ),
+        (
+            "Can I build a shed?",
+            "Sheds over about 10 feet are allowed.",
+            "Sheds under about 10 feet are permitted.",
+            True,
+        ),
+        (
+            "Can I build a shed?",
+            "Sheds more than or equal to 10 feet are allowed.",
+            "Sheds less than or equal to 10 feet are permitted.",
+            True,
+        ),
+        (
+            "Can I build a shed?",
+            "Sheds >10 feet are allowed.",
+            "Sheds of 10 feet are permitted.",
+            True,
+        ),
+        # Another figure anywhere in the answer, or one said of something else (SIR-3602).
+        (
+            "Can I build a shed?",
+            "Sheds under ten feet are allowed. Up to twenty feet works too.",
+            UNDER_TEN,
+            True,
+        ),
+        (
+            "Can I build a shed?",
+            "Sheds are allowed. Fences under 10 feet need approval.",
+            UNDER_TEN + " Fences under 10 feet need approval.",
+            True,
+        ),
+        # The next sentence stays its own (second review SIR-3701, SIR-3702).
+        (
+            "Can I do blasting?",
+            "Blasting is allowed from 8 a.m. to 6 p.m.",
+            "Construction work is permitted from 8 a.m. to 6 p.m. Blasting requires notice.",
+            True,
+        ),
+        (
+            "Can I work outdoors?",
+            "Outdoor work is allowed from 8 a.m. to 6 p.m.",
+            "Outdoor work is permitted from 8:00 a.m. to 6:00 p.m. No work may be done on Sunday.",
+            False,
+        ),
+        (
+            "Can I put up signs?",
+            "Signs are allowed 30 days before an election. Remove them 30 days after it.",
+            "Signs are permitted 30 days before an election.",
+            True,
+        ),
+        (
+            "Can I build a shed?",
+            "Sheds under 6 feet are allowed.",
+            "Sheds under six feet (6') are permitted.",
+            False,
+        ),
+        (
+            "Can I build a shed?",
+            "Sheds under 6 feet are allowed.",
+            "Sheds under six (6') feet are permitted.",
+            False,
+        ),
+        (
+            "Can I build a shed?",
+            "Sheds under 6 feet are allowed.",
+            "Sheds under six feet (8') are permitted.",
+            True,
+        ),
+        # The unit only in the brackets.
+        (
+            "Can I put up a sign?",
+            "Signs under six (6 feet) are allowed.",
+            "Signs under six (6 inches) are permitted.",
+            True,
+        ),
+        # A figure in words and digits is one figure (SIR-3603).
+        (
+            "Can I have dogs?",
+            "You can have up to two dogs.",
+            "Owners may keep up to two (2) dogs.",
+            False,
+        ),
+        (
+            "Can I have dogs?",
+            "You can have up to three dogs.",
+            "Owners may keep up to two (2) dogs.",
+            True,
+        ),
+        (
+            "Can I build a shed?",
+            "Sheds under 10 feet are allowed.",
+            "Sheds under ten (10) feet are permitted.",
+            False,
+        ),
+        # A section of fence is no section number; every measure counts (SIR-3605, SIR-3606).
+        (
+            "Can I have a fence?",
+            "Fence sections 20 feet tall are allowed.",
+            "Fence sections 6 feet tall are permitted.",
+            True,
+        ),
+        (
+            "Can I build a shed?",
+            "Sheds up to 120 cu yd are allowed.",
+            "Sheds up to 120 cu ft are permitted.",
+            True,
+        ),
+        (
+            "Can I build a shed?",
+            "Sheds up to 10 m are allowed.",
+            "Sheds up to 10 cm are permitted.",
+            True,
+        ),
+        # The limit in the next sentence of the answer still says it.
+        ("Can I build a shed?", "Sheds are allowed. Keep it under 10 feet.", UNDER_TEN, False),
+    ],
+)
+def test_a_misread_limit_is_never_leave(question, summary, passage, loosens):
+    cited = [_passage(RULE + passage)]
+    assert assistant._loosens(summary, cited, question) is loosens
+
+
+@pytest.mark.parametrize(
+    ("text", "values"),
+    [
+        ("a hundred and twenty feet", [120]),
+        ("one hundred twenty-five", [125]),
+        ("3 1/2 feet or 2\u00bd feet", [3.5, 2.5]),
+        ("1,200 square feet", [1200]),
+        ("a dozen", [12]),
+        ("2.5 percent", [2.5]),
+        ("no one, one of them, the 3rd, the 12th", []),
+        ("Section 7.2(a) and \u00a7 5219", []),
+        ("7.2 Sheds are permitted", []),
+        ("a .5 inch gap", None),
+    ],
+)
+def test_figures_are_read(text, values):
+    read = figures.limits(text)
+    assert (read if read is None else [limit.value for limit in read]) == values
 
 
 SHED_NOTE = "Small sheds: tell people no approval is needed for a shed under the deck."

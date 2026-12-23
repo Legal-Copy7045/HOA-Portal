@@ -37,3 +37,7 @@
   since: "0.172.1"
   docs: docs/decisions.md
   match: ["^unit:operations/tests/test_vendor_no_form\\.py::test_"]
+- feature: "Vendors not approved yet (D-VENDOR-APPROVAL, second part): whoever added one never approves it alone outside the rule's exceptions, also when someone else sent it on; one can be set aside and taken up again; switching Vendor onboarding off never activates one, and says how many wait; an invitation refuses tax and account numbers"
+  since: "0.173.0"
+  docs: docs/decisions.md
+  match: ["^unit:operations/tests/test_vendor_not_added\\.py::test_"]

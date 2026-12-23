@@ -715,7 +715,7 @@ def _render_review(request, rnd, *, reason_form=None, status=200):
             if rnd.status in (RoundStatus.DRAFT, RoundStatus.RETURNED)
             else [],
             "approval_refusal": _why_not_approve(request, rnd),
-            "own_request": rnd.created_by_id == user.pk,
+            "own_request": rnd.created_by_id == user.pk or vo.started_by(rnd, user),
             "can_decide": policy.can(user, "vendor.onboarding_approve"),
             "can_invite": policy.can(user, "vendor.onboarding_invite"),
             "possible_people": vo.possible_conflict_people(answers.get("conflict_details", "")),
@@ -931,6 +931,12 @@ def vendor_action(request, pk, action):
             rnd = vo.request_w9(vendor, actor=request.user, request=request)
             messages.success(request, f"W-9 request emailed to {vendor.email}.")
             return redirect("vendor_onboarding_vendor", pk=vendor.pk)
+        elif action == "drop":
+            vo.drop_vendor(vendor, actor=request.user, request=request)
+            messages.success(
+                request, f"{vendor.name} is not being added. Its record stays on the list."
+            )
+            return redirect("vendor_detail", pk=vendor.pk)
         elif action == "complete" and request.POST.get("without_form"):
             rnd = vo.submit_without_form(
                 vendor,

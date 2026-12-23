@@ -89,12 +89,19 @@ def panel_context(user, req: ArcRequest) -> dict:
             s.sends = found.get(f"arc_signoff:{s.pk}", [])
         data["signoff_sends_shown"] = True
     if staff:
+        from arc.services import removed_file_ids
+
+        gone = removed_file_ids(req)  # a form taken off the request confirms nothing
         data["signoff_readings"] = ScanReading.objects.filter(arc_request=req).order_by("-id")[:5]
-        data["signoff_proposals"] = SignoffProposal.objects.filter(
-            reading__arc_request=req, state="pending"
-        ).select_related("signoff__lot")
-        data["signoff_forms"] = attachments.attachments_for(req).filter(
-            label__in=SIGNED_FORM_LABELS
+        data["signoff_proposals"] = (
+            SignoffProposal.objects.filter(reading__arc_request=req, state="pending")
+            .exclude(reading__attachment_id__in=gone)
+            .select_related("signoff__lot")
+        )
+        data["signoff_forms"] = (
+            attachments.attachments_for(req)
+            .filter(label__in=SIGNED_FORM_LABELS)
+            .exclude(pk__in=gone)
         )
     return data
 

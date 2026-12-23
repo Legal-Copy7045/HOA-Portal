@@ -142,7 +142,11 @@ def item_state(item, work, live_row) -> tuple[str, str]:
         and not decided
     ):
         return "Now", "info"
-    if work is not None and work.outcome == LiveOutcome.TABLED:
+    if (
+        work is not None
+        and work.outcome == LiveOutcome.TABLED
+        and item.state not in (AgendaState.ADOPTED, AgendaState.RECORDED)
+    ):
         return "Tabled", "neutral"
     if work is not None and work.outcome == LiveOutcome.NO_ACTION:
         if item.kind == agenda.PROCEDURAL_KIND:
@@ -215,6 +219,8 @@ def save_item(
                 raise LiveMeetingError("This item has no outcome to record on its page.")
             if record_outcome and record_outcome not in choices:
                 raise LiveMeetingError("Choose the outcome the motion decides.")
+            if work.record_outcome:  # left blank, it can still be said once
+                _refuse_once_voted(item)
             work.record_outcome = record_outcome
             changed.append("record_outcome")
         if changed:
@@ -437,6 +443,23 @@ def bring_forward_many(meeting, choices, *, actor, request=None) -> list:
 # --- Put to an owner vote -----------------------------------------------------------------------
 
 
+def _refuse_once_voted(item, what: str = "the outcome it decides") -> None:
+    """The members vote on the motion with its outcome: once the vote opens the
+    motion and the outcome stay as they were asked (catch-up 0.173). The running meeting's row
+    is locked by the caller, as it is when a vote opens."""
+    state = agenda._items().values_list("state", flat=True).get(pk=item.pk)
+    if state in (
+        AgendaState.VOTING,
+        AgendaState.ADOPTED,
+        AgendaState.RECORDED,
+        AgendaState.FAILED,
+    ):
+        said = f"The vote on this item has opened: {what} can't change now."
+        if state == AgendaState.VOTING:
+            said += " Withdraw the vote first if it is wrong."
+        raise LiveMeetingError(said)
+
+
 def owner_vote_days() -> int:
     """The owner vote's window: the shortest voting period, and at least the
     owners' notice period for a meeting when one is set (governing rules)."""
@@ -493,26 +516,30 @@ def ask_owner_vote(meeting, *, actor, request=None):
                 "Set the quorum and pass rules (with citations) in Community settings before "
                 "sending a question to owners."
             )
-    decision = live.open_vote(
-        meeting,
-        actor=actor,
-        request=request,
-        text_prefix=OWNER_VOTE_PREFIX,
-    )
+    # Refused (and audited) before the transaction below, which would undo the record.
+    live._refuse_own_first(meeting, actor, request, "live_open_vote", current=True)
+    # Together: the board's vote never opens without the note that its adoption
+    # opens an owner vote.
     with transaction.atomic():
+        decision = live.open_vote(
+            meeting,
+            actor=actor,
+            request=request,
+            text_prefix=OWNER_VOTE_PREFIX,
+        )
         work = _work_locked(meeting, decision.item, actor)
         work.owner_vote_asked = True
         work.updated_at, work.updated_by = timezone.now(), actor
         work.save()
-    live._audit(
-        "meeting.owner_vote_asked",
-        actor,
-        request,
-        meeting,
-        item_id=decision.item_id,
-        decision_id=decision.pk,
-        basis=basis,
-    )
+        live._audit(
+            "meeting.owner_vote_asked",
+            actor,
+            request,
+            meeting,
+            item_id=decision.item_id,
+            decision_id=decision.pk,
+            basis=basis,
+        )
     return decision
 
 
@@ -648,6 +675,8 @@ def move_tabled(meeting, *, actor, request=None) -> int:
         item = agenda._items().get(pk=work.item_id)
         if item.meeting_id != meeting.pk:
             continue
+        if item.state in (AgendaState.ADOPTED, AgendaState.RECORDED):
+            continue  # decided after it was tabled: a decision never moves or reopens
         nxt = agenda.next_board_meeting(item)
         if nxt is not None and nxt.pk == meeting.pk:
             nxt = None

@@ -930,6 +930,9 @@ def amend_motion(meeting, text, *, actor, request=None) -> AgendaItem:
             raise LiveMeetingError("Choose the item first.")
         if open_decision(meeting) is not None:
             raise LiveMeetingError("The vote is open: the motion can no longer change.")
+        from governance import live_chair
+
+        live_chair._refuse_once_voted(item, "its motion")
         agenda._refuse_own(actor, item, "live_amend", request)
         agenda._items().filter(pk=item.pk).update(motion_text=text, motion_reworded=True)
         _touch(live)
@@ -1001,6 +1004,12 @@ def open_vote(meeting, *, actor, request=None, text_prefix: str = "") -> BoardDe
             sent_by=actor,
         )
         agenda._set_state(item, AgendaState.VOTING)
+        # Taken up again after it was tabled at this meeting: no longer tabled.
+        from governance.models import LiveItemWork, LiveOutcome
+
+        LiveItemWork.objects.filter(meeting=meeting, item=item, outcome=LiveOutcome.TABLED).update(
+            outcome=""
+        )
         _touch(live)
         _audit(
             "meeting.vote_opened",

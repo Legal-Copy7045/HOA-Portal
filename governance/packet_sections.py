@@ -514,9 +514,7 @@ def _arc(item, ctx):
     out += [("normal", ""), ("normal", "**Rule citations**")]
     cites = []
     for name in req.project_types or ([req.project_type] if req.project_type else []):
-        from arc.models import ArcProjectType
-
-        pt = ArcProjectType.objects.filter(name=name).first()
+        pt = arc.project_type_named(name)
         if pt is not None and pt.citation:
             cites.append(f"{pt.name}: {pt.citation}")
     review = arc.review_period_words()

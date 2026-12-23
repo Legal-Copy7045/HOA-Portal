@@ -43,6 +43,7 @@ from django.utils import timezone
 
 from audit.services import record_event
 from core import capacity, policy
+from core.leftover_files import removed_on_failure
 from core.locks import lock
 from core.policy import SYSTEM
 from core.scoping import system_access
@@ -1290,57 +1291,76 @@ def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", r
     if file is None or (file.name or "").lower().rsplit(".", 1)[-1] != "pdf":
         raise EsignError("Upload the changed document as a PDF.")
     check_file(file)
+    # Together: when the new one can't be sent, the earlier one stays open and the
+    # changed file is not the library's current version. Only a file still waiting
+    # for its malware scan stays in the library, so that it can be scanned.
     try:
-        version = services.add_version(
-            envelope.document,
-            file=file,
-            note=f"Changed for signing (replaces signing {envelope.ref})",
-            actor=actor,
-            request=request,
-        )
-    except services.DocumentError as exc:
-        raise EsignError(str(exc)) from exc
-    if not services.downloadable(version):
-        raise EsignError(
-            "The changed file is in the library, but it has not passed its malware scan yet. Once "
-            "the library shows it as available, cancel this signing and send the document again."
-        )
-    data, pages = _sendable(version)
-    with transaction.atomic():  # canceled only when the new one is sent
-        envelope = _locked(envelope)
-        st = state(envelope)  # a signer may have been replaced meanwhile
-        if st.status == CANCELLED:
-            raise EsignError("This envelope was canceled: send the document again instead.")
-        signers = [
-            Signer(s.slot.person, s.slot.user, s.slot.chosen_as, s.slot.office, s.slot.committee)
-            for s in st.slots
-        ]
-        spots = esign_place.carried(envelope, [s.slot.spot for s in st.slots], data, pages)
-        if st.is_open:
-            cancel(
-                envelope,
+        with removed_on_failure() as written, transaction.atomic():
+            transaction.on_commit(written.clear)
+            envelope = _locked(envelope)
+            st = state(envelope)  # a signer may have been replaced meanwhile
+            if st.status == CANCELLED:
+                raise EsignError("This envelope was canceled: send the document again instead.")
+            if SignatureEnvelope.objects.filter(supersedes=envelope).exists():
+                raise EsignError("A newer version was already sent.")
+            version = services.add_version(
+                envelope.document,
+                file=file,
+                note=f"Changed for signing (replaces signing {envelope.ref})",
                 actor=actor,
-                reason="A changed version of the document was sent as a new envelope.",
                 request=request,
             )
-        return send(
-            actor=actor,
-            title=envelope.title,
-            kind=envelope.kind,
-            signers=signers,
-            document=envelope.document,
-            order=envelope.order,
-            due_on=envelope.due_on
-            if envelope.due_on and envelope.due_on >= timezone.localdate()
-            else None,
-            message=envelope.message,
-            share_with_owners=envelope.share_with_owners,
-            supersedes=envelope,
-            spots=spots,
-            spot_preset=envelope.spot_choice,
-            expected_version=version.pk,
-            request=request,
-        )
+            written.append(version.file)
+            envelope.document.refresh_from_db()
+            st = state(envelope)  # and once more after the upload, the slow part
+            if services.downloadable(version):
+                data, pages = _sendable(version)
+                signers = [
+                    Signer(
+                        s.slot.person,
+                        s.slot.user,
+                        s.slot.chosen_as,
+                        s.slot.office,
+                        s.slot.committee,
+                    )
+                    for s in st.slots
+                ]
+                spots = esign_place.carried(envelope, [s.slot.spot for s in st.slots], data, pages)
+                if st.is_open:
+                    cancel(
+                        envelope,
+                        actor=actor,
+                        reason="A changed version of the document was sent as a new envelope.",
+                        request=request,
+                    )
+                return send(
+                    actor=actor,
+                    title=envelope.title,
+                    kind=envelope.kind,
+                    signers=signers,
+                    document=envelope.document,
+                    order=envelope.order,
+                    due_on=envelope.due_on
+                    if envelope.due_on and envelope.due_on >= timezone.localdate()
+                    else None,
+                    message=envelope.message,
+                    share_with_owners=envelope.share_with_owners,
+                    supersedes=envelope,
+                    spots=spots,
+                    spot_preset=envelope.spot_choice,
+                    expected_version=version.pk,
+                    request=request,
+                )
+    except services.InfectedUpload as exc:
+        # Its audit record went with the step that was undone.
+        services.record_infected(envelope.document, actor=actor, request=request)
+        raise EsignError(str(exc)) from exc
+    except services.DocumentError as exc:
+        raise EsignError(str(exc)) from exc
+    raise EsignError(
+        "The changed file is in the library, but it has not passed its malware scan yet. Once "
+        "the library shows it as available, cancel this signing and send the document again."
+    )
 
 
 def _carried(spot, pages_before: int, pages: int):
@@ -1509,7 +1529,8 @@ def complete(envelope: SignatureEnvelope) -> SignedDocument | None:
             stamps=stamps,
             **extra,
         )
-        pages = esign_pdf.page_count(data)
+        # The original kept to the limit when it was sent; its certificate pages come on top.
+        pages = esign_pdf.page_count(data, limit=None)
         sealed = False
         if cert:
             data, seal_sha = esign_seal.seal(data, reason=f"Signing {envelope.ref} completed")

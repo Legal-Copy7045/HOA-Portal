@@ -90,7 +90,7 @@ urlpatterns = [
     ),
     path("finance/vendors/<int:pk>/onboarding/", ov.vendor_page, name="vendor_onboarding_vendor"),
     re_path(
-        r"^finance/vendors/(?P<pk>[0-9]+)/onboarding/(?P<action>update|complete|request_w9)/$",
+        r"^finance/vendors/(?P<pk>[0-9]+)/onboarding/(?P<action>update|complete|request_w9|drop)/$",
         ov.vendor_action,
         name="vendor_onboarding_vendor_action",
     ),

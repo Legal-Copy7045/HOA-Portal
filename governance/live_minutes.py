@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import logging
 import re
 
 from django.conf import settings
@@ -60,6 +61,8 @@ from governance.models import (
     MinutesMode,
     VoteChoice,
 )
+
+logger = logging.getLogger(__name__)
 
 TEXT_MAX = 60000
 APPROVE_RULE = "live.minutes_publish"  # its approval rule (D181, core.approval_rules)
@@ -999,6 +1002,7 @@ def _publish(meeting, *, actor, request=None, at_meeting=None) -> LiveMinutes:
         services.approve_minutes(
             meeting,
             version_id=document.current_version_id,
+            live_majority=True,
             note=(
                 _at_meeting_words(at_meeting)
                 if at_meeting is not None
@@ -1024,13 +1028,11 @@ def _publish(meeting, *, actor, request=None, at_meeting=None) -> LiveMinutes:
             },
         )
         if owners:
-            minutes_id = minutes.pk
-            mailing_actor = actor
+            from comms import after_commit
+            from comms.models import AfterCommitSend
 
-            def _send():
-                deliver(minutes_id, actor=mailing_actor)
-
-            transaction.on_commit(_send)
+            # Kept until every owner's copy has gone (D-SENDREC).
+            after_commit.record(AfterCommitSend.MINUTES, target=minutes)
     minutes.refresh_from_db()
     return minutes
 
@@ -1085,69 +1087,136 @@ def approve_at_meeting(previous, *, decision, actor, request=None) -> LiveMinute
         return publish(previous, actor=actor, request=request, at_meeting=decision)
 
 
+def deliver_minutes(send) -> None:
+    """The after-commit send of published minutes (comms.after_commit): the
+    letters once, in the name of the board member who published (the newest
+    approval on record whose member may still send letters), then every email
+    copy that has not gone yet."""
+    from governance.models import MinutesApproval
+
+    minutes = LiveMinutes.objects.get(pk=send.target_id)
+    approvals = (
+        MinutesApproval.objects.filter(meeting_id=minutes.meeting_id, recorded_by__isnull=False)
+        .select_related("recorded_by")
+        .order_by("-pk")
+    )
+    members = [a.recorded_by for a in approvals]
+    able = [u for u in members if can(u, "mail.print")]
+    deliver(minutes.pk, actor=next(iter(able or members), SYSTEM))
+
+
 def deliver(minutes_id: int, *, actor) -> dict:
     """Send the published minutes to every owner by their chosen way: email
     (official notices by email, ``owner_notice_plan``) or a Paper mail
-    letter (one per home and address, D55). Once only."""
-    from django.core.mail import EmailMessage
-
-    from comms import papermail
+    letter (one per home and address, D55). The letters are made once; an
+    email that failed raises at the end, so the next try sends that one and
+    leaves the copies that went. Letters ``actor`` may not make also raise at
+    the end: they stay to do, never marked as made."""
     from community.services import owner_notice_plan
-    from core.email import NOTICE, mail_about, mail_kind
-    from core.site_name import short_name
 
     with transaction.atomic():
         locks.lock(LiveMinutes, minutes_id)
         minutes = LiveMinutes.objects.select_related("meeting").get(pk=minutes_id)
-        if minutes.delivered_at or not minutes.published_at:
+        if not minutes.published_at:
             return {"emailed": 0, "letters": 0, "skipped": True}
-        meeting = minutes.meeting
-        when = _day(meeting.starts_at)
-        link = settings.PORTAL_BASE_URL + reverse("document_detail", args=[minutes.document_id])
-        subject = f"[{short_name()}] Minutes of the {when} board meeting"
-        text = undraft(minutes.text)
-        body = (
-            f"The board approved the minutes of its meeting on {when}. They are below and in "
-            f"Documents (sign in first):\n{link}\n\n{text}\n\n-- \n{settings.SITE_NAME}"
-        )
         emails = sorted(
             {e for row in owner_notice_plan() if row["channel"] == "email" for e in row["emails"]}
         )
-        sent = 0
-        with mail_kind(NOTICE), mail_about("live_minutes", minutes.pk):
-            for address in emails:
-                sent += EmailMessage(subject, body, None, [address]).send(fail_silently=True)
-        letters = 0
-        if papermail.who_gets_paper():
-            letter = f"The board approved the minutes of its meeting on {when}.\n\n{text}"
-            if len(letter) > papermail.MAX_BODY:
-                letter = (
-                    letter[: papermail.MAX_BODY - 200].rsplit("\n", 1)[0]
-                    + "\n\n(The minutes continue: the full text is in the owner portal's "
-                    "Documents, or ask the board for a copy.)"
-                )
-            mailing_actor = actor if actor is not SYSTEM and can(actor, "mail.print") else None
-            if mailing_actor is not None:
-                mailing = papermail.create_mailing(
-                    actor=mailing_actor,
-                    defaults=papermail.source_defaults(),
-                    subject=f"Minutes of the {when} board meeting",
-                    body=letter,
-                )
-                letters = mailing.letters_count
-        LiveMinutes.objects.filter(pk=minutes.pk).update(delivered_at=timezone.now())
-        record_event(
-            "meeting.minutes_sent_to_owners",
-            actor=None if actor is SYSTEM else actor,
-            target=meeting,
-            metadata={
-                "meeting_id": meeting.pk,
-                "minutes_id": minutes.pk,
-                "emailed": sent,
-                "letters": letters,
-            },
+        letters, no_address = 0, 0
+        if not minutes.delivered_at:
+            letters, no_address = _minutes_letters(minutes, actor)
+        if letters is not None and not minutes.delivered_at:
+            LiveMinutes.objects.filter(pk=minutes.pk).update(delivered_at=timezone.now())
+            record_event(
+                "meeting.minutes_sent_to_owners",
+                actor=None if actor is SYSTEM else actor,
+                target=minutes.meeting,
+                metadata={
+                    "meeting_id": minutes.meeting_id,
+                    "minutes_id": minutes.pk,
+                    "to_email": len(emails),
+                    "letters": letters,
+                    "no_address": no_address,
+                },
+            )
+    emailed = _email_minutes(minutes, emails)
+    if letters is None:
+        raise MinutesError("The paper copies wait for a board member who may send letters.")
+    return {"emailed": emailed, "letters": letters}
+
+
+def _minutes_letters(minutes, actor) -> tuple[int | None, int]:
+    """The Paper mail batch for owners who take notices on paper: the letters made (None: there
+    are some, and ``actor`` may not make them), and the homes left out because no address is
+    known."""
+    from comms import papermail
+
+    # A home with no address anywhere can't be mailed: it does not hold up the others.
+    wanted = papermail.who_gets_paper()
+    groups = [g for g in wanted if (g.get("address") or "").strip()]
+    no_address = len(wanted) - len(groups)
+    if no_address:
+        logger.warning("live_minutes.paper_no_address", extra={"homes": no_address})
+    if not groups:
+        return 0, no_address
+    if actor is SYSTEM or not can(actor, "mail.print"):
+        return None, no_address
+    when = _day(minutes.meeting.starts_at)
+    text = undraft(minutes.text)
+    letter = f"The board approved the minutes of its meeting on {when}.\n\n{text}"
+    if len(letter) > papermail.MAX_BODY:
+        letter = (
+            letter[: papermail.MAX_BODY - 200].rsplit("\n", 1)[0]
+            + "\n\n(The minutes continue: the full text is in the owner portal's "
+            "Documents, or ask the board for a copy.)"
         )
-    return {"emailed": sent, "letters": letters}
+    mailing = papermail.create_mailing(
+        actor=actor,
+        defaults=papermail.source_defaults(),
+        subject=f"Minutes of the {when} board meeting",
+        body=letter,
+        groups=groups,
+    )
+    return mailing.letters_count, no_address
+
+
+MINUTES_ABOUT = "live_minutes"
+
+
+def _email_minutes(minutes, emails) -> int:
+    from django.core.mail import EmailMessage
+
+    from comms import bounces
+    from comms.models import OutgoingEmail
+    from core.email import NOTICE, mail_about, mail_kind
+    from core.site_name import short_name
+
+    when = _day(minutes.meeting.starts_at)
+    link = settings.PORTAL_BASE_URL + reverse("document_detail", args=[minutes.document_id])
+    subject = f"[{short_name()}] Minutes of the {when} board meeting"
+    body = (
+        f"The board approved the minutes of its meeting on {when}. They are below and in "
+        f"Documents (sign in first):\n{link}\n\n{undraft(minutes.text)}\n\n-- \n"
+        f"{settings.SITE_NAME}"
+    )
+    with system_access("minutes email: addresses already told"):
+        gone = set(
+            OutgoingEmail.objects.filter(about=f"{MINUTES_ABOUT}:{minutes.pk}").values_list(
+                "address_hash", flat=True
+            )
+        )
+    sent, failed = 0, None
+    with mail_kind(NOTICE), mail_about(MINUTES_ABOUT, minutes.pk):
+        for address in emails:
+            if bounces.address_hash(address) in gone:
+                continue
+            try:
+                sent += EmailMessage(subject, body, None, [address]).send()
+            except Exception as exc:
+                failed = exc
+    if failed is not None:
+        raise failed
+    return sent
 
 
 # --- Reading -----------------------------------------------------------------------------------

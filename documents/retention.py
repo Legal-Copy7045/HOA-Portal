@@ -53,6 +53,7 @@ from community.rules import (
     RECORDS_SCHEDULE,
     rule,
 )
+from core.file_store import delete_kept_copy
 from core.locks import lock
 from core.policy import require
 from core.scoping import system_access
@@ -216,7 +217,7 @@ def _contract_ends(today) -> dict[int, datetime.date]:
     """document id -> the day its contract ended (contracts that are over and
     did not renew by themselves). Documents of contracts still running are
     absent (and so never due)."""
-    from documents.models import RenewalDecision
+    from documents.models import RenewalChoice, RenewalDecision
     from documents.renewals import contract_term
 
     out: dict[int, datetime.date | None] = {}
@@ -232,7 +233,9 @@ def _contract_ends(today) -> dict[int, datetime.date]:
         if contract.ends_on is not None and contract.state == "active":
             term_end, _deadline, decision = contract_term(contract, terms, today, decisions)
             auto = terms.renewal == RenewalType.AUTO and decision is None
-            if term_end < today and not auto:
+            # The board renewed it by hand: it runs on, until its new end is recorded.
+            renewed = decision is not None and decision.decision == RenewalChoice.RENEW
+            if term_end < today and not auto and not renewed:
                 end = term_end
         elif contract.state == "discarded":
             end = timezone.localdate(contract.created_at)
@@ -740,13 +743,19 @@ def _dispose(d: DueVersion, req: DisposalRequest, actor) -> None:
             )
 
 
+def hold_disposals() -> None:
+    """Until the caller's transaction ends, no disposal is carried out: what
+    it reads about a version (disposed or not) and pins stays true."""
+    lock(LegalHold, 0)
+
+
 def _remove_file(storage, name: str) -> bool:
     try:
         if storage.exists(name):
             storage.delete(name)
             return True
-    except OSError:
-        log.warning("records_retention.file_delete_failed")
+    except Exception as exc:  # the file store's own errors are not OSError
+        log.warning("records_retention.file_delete_failed", extra={"exc_type": type(exc).__name__})
     return False
 
 
@@ -762,11 +771,11 @@ def scan(today=None) -> RetentionScan:
     held = sum(1 for d in items if d.held)
     removed = 0
     with system_access("records retention: leftover files"):
-        recent = timezone.now() - datetime.timedelta(days=30)
-        for disposal in DocumentDisposal.objects.filter(disposed_at__gte=recent).select_related(
-            "version"
-        ):
+        # Every disposal, however old: a file is gone only once its deletion worked.
+        for disposal in DocumentDisposal.objects.select_related("version"):
             name = disposal.version.file.name
+            if name:
+                delete_kept_copy(name)  # the one a file move left, had its deletion failed
             if name and _remove_file(disposal.version.file.storage, name):
                 removed += 1
         last = RetentionScan.objects.first()
