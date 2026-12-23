@@ -412,7 +412,8 @@ def test_the_extension_email_reaches_owners_without_a_login_who_chose_email(
     assert member.email in by_to and "Sign in to vote" in by_to[member.email]
     casey = by_to["casey.m@example.com"]
     assert "Snow day" in casey and "now closes" in casey
-    assert "Sign in to vote" not in casey and "activate your account with the code" in casey
+    assert "Sign in to vote" not in casey
+    assert "activate your account with the activation code" in casey
     event = AuditEvent.objects.get(action="vote.extension_emailed_without_login")
     assert event.metadata == {"kind": "vote", "recipients": 1}
 

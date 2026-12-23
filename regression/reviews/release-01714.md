@@ -17,4 +17,8 @@ The review ran on 2026-12-23. Independent read-only reviewers (bugs, claims and 
 ## Left for a catch-up (#540)
 
 - **SIR-505 (low):** the pay-by-code pages mention automatic payments while that feature is off. Older than this release.
-- **SEC-005 (info):** an old comment.
+- **SEC-005, SIR-601, SIR-510 (the rest):** old words in code comments and two catalogue lines.
+
+## Second round (the fixes)
+
+Critical 0, high 0, medium 0, low 2, info 2, about words: the owner manual and the co-owner badge are corrected, the rest is in the list above.
