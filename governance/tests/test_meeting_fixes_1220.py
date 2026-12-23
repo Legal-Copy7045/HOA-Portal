@@ -308,6 +308,16 @@ def test_word_motion_is_the_boards_and_needs_the_ai(live_w):
     assert not AuditEvent.objects.filter(action="meeting.motion_worded").exists()
 
 
+def test_an_endless_topic_is_refused_before_anything_reads_it(live_w):
+    """Catch-up part 24: the length is checked first, not only once the text was cleaned."""
+    with (
+        mock.patch("community.assistant.without_contacts") as reader,
+        pytest.raises(motion_words.MotionWordsError, match="Keep it under"),
+    ):
+        motion_words.word("roof " + " " * 200_000, actor=live_w["board"][0])
+    reader.assert_not_called()
+
+
 def test_the_button_shows_only_while_the_ai_can_be_used(live_w):
     from governance.models import AgendaItem
 

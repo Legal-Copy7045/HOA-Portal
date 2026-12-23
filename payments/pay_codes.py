@@ -524,7 +524,8 @@ def _only_the_newest(mine: PendingCheckout, *, livemode: bool, request=None) -> 
             refusal = NEWER_STARTED
         else:
             older = list(
-                others.filter(state=CheckoutState.OPEN, livemode=livemode)
+                # Only older ones: a newer start may have got its page since (#510).
+                others.filter(pk__lt=mine.pk, state=CheckoutState.OPEN, livemode=livemode)
                 .exclude(session_id="")
                 .exclude(session_id__isnull=True)
             )

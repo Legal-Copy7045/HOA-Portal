@@ -112,17 +112,17 @@ def word(text: str, *, actor, request=None) -> str:
     from core import ai, ai_usage
 
     require(actor, "agenda.send", request=request)
-    topic = " ".join((text or "").split())
+    if len(text or "") > 10 * TOPIC_LIMIT:  # before anything reads it
+        raise MotionWordsError(f"Keep it under {TOPIC_LIMIT} characters.")
+    # Phone numbers and emails go first, while the line breaks still tell numbers apart: one
+    # ending in 19xx/20xx must never be kept as a year (release review BUG-001).
+    topic = " ".join(assistant.without_contacts(text or "").split())
     if not topic:
         raise MotionWordsError("Type the topic or details first.")
     if len(topic) > TOPIC_LIMIT:
         raise MotionWordsError(f"Keep it under {TOPIC_LIMIT} characters.")
     if not ai_usage.usable():
         raise MotionWordsError("The AI isn't available right now. Write the motion yourself.")
-    # Phone numbers and emails go first: a number ending in 19xx/20xx must never be kept
-    # as a year (release review BUG-001).
-    for pattern in (assistant.EMAIL, assistant.PHONE, assistant.SHORT_PHONE):
-        topic = pattern.sub("[removed]", topic)
     protected, kept = _protect(topic)
     clean = assistant.scrub(protected)
     try:

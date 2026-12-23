@@ -185,6 +185,7 @@ ABOUT_ITEMS: dict[str, tuple[str, str]] = {
     "meeting_notice": ("governance.Meeting", ""),
     "presidents_letter": ("governance.PublishedLetter", "letter"),
     "work_order": ("operations.WorkOrder", ""),
+    "autopay_lapsed": ("payments.PaymentAlert", ""),  # #510
 }
 # Background jobs that send mail about one record: task name -> (keyword
 # argument holding its id, model, path to the underlying item).

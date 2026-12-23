@@ -5,6 +5,7 @@ DKIM records are never touched and no record content is printed."""
 
 from __future__ import annotations
 
+import http.client
 import io
 import json
 import os
@@ -451,3 +452,42 @@ def test_a_rule_with_only_a_path_stays_on_the_tunnel(tmp_path, capsys):
     assert "^/files -> http://files:9000" in capsys.readouterr().out
     rules = fake.config["ingress"]
     assert files in rules[:-1] and not rules[-1].get("hostname")
+
+
+def test_a_cut_off_error_reply_is_a_refusal_like_any_other(monkeypatch):
+    """#522: reading it raised past every step that puts the old records back."""
+
+    class CutOff(io.BytesIO):
+        def read(self, *_args):
+            raise http.client.IncompleteRead(b'{"succ')
+
+    asked = []
+
+    def urlopen(req, timeout):
+        asked.append(req.get_method())
+        raise urllib.error.HTTPError(req.full_url, 502, "Bad gateway", {}, CutOff())
+
+    monkeypatch.setattr(cf_apply.urllib.request, "urlopen", urlopen)
+    status, payload = cf_apply.urllib_transport("GET", "https://api.example.test/x", {}, None)
+    assert (status, payload["success"]) == (502, False)
+    records = [{"type": "A", "name": "www.example.test", "content": c} for c in ("1", "2")]
+    asked.clear()
+    cf_apply._put_back(cf_apply.Client(TOKEN), "/zones/z/dns_records", "www", records)
+    assert asked == ["POST", "POST"]  # both are tried
+
+
+@pytest.mark.parametrize("reply", [[], None, {}, {"success": False, "errors": True}])
+def test_a_reply_of_another_shape_is_never_taken_for_done(tmp_path, reply):
+    """Stand-in SIR-001: the old record was gone and the script said "Applied"."""
+    fake = FakeZone()
+    before = portal_records(fake)
+    lost = []
+
+    def transport(method, url, headers, body):
+        if method == "POST" and "/dns_records" in url and not lost:
+            lost.append(url)
+            return 200, reply
+        return fake(method, url, headers, body)
+
+    assert cutover(transport, "--apply", rollback=tmp_path / "rb.json") == 1
+    assert lost and portal_records(fake) == before

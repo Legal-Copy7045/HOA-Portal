@@ -47,7 +47,7 @@ from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
 from community import acorn_lines, assistant_mine
-from core import policy
+from core import contact_numbers, policy
 
 log = logging.getLogger(__name__)
 
@@ -316,11 +316,14 @@ _PLAIN_STREET_WORDS = (
 _EVERYDAY_STREET_WORDS = r"court|ct|way|place|pl|run|hollow|ridge|view|farms?"
 # Words that follow a count of ten or more, not a house number ("a twelve foot run of
 # fence", "twenty may run"): no address in lower case without a lead-in.
-_COUNTED_WORD = (
-    r"feet|foot|inch(?:es)?|yards?|miles?|acres?|people|men|women|children|kids|dogs|cats|cars?|"
-    r"parking|years?|months?|weeks?|days?|hours?|minutes?|times?|percent|members|owners|"
-    r"that|who|which|may|can|will|could|should|must|would|still|also|board|"
-    r"residents|homes|houses|lots|units|families|households|neighbou?rs|volunteers|candidates|"
+_COUNT_UNIT = (
+    r"feet|foot|inch(?:es)?|yards?|miles?|acres?|"
+    r"parking|years?|months?|weeks?|days?|hours?|minutes?|times?|percent|"
+    r"per|each|every|use|share|reserve|book|visit|change|play|hold|need|want|have|get|"
+    r"that|who|which|may|can|will|could|should|must|would|still|also|board"
+)
+_COUNTED_WORD = _COUNT_UNIT + (
+    r"|people|men|women|children|kids|dogs|cats|cars?|members|owners|residents|homes|houses|lots|units|families|households|neighbou?rs|volunteers|candidates|"
     r"directors|homeowners|tenants|renters|guests|visitors|votes|signatures|pets|trees|steps"
 )
 # A number is never a street's name here ("can one hundred twenty run"; SIR-1041).
@@ -411,15 +414,24 @@ COMMON = frozenset(
 )
 
 
+def without_contacts(text: str) -> str:
+    """Emails, phone numbers and grouped account or card numbers out, before anything else
+    reads the digits (also in the drafts of motions)."""
+    text = contact_numbers.without(EMAIL.sub(REMOVED, text), REMOVED)
+    return _phones_out(text)
+
+
+def _phones_out(text: str) -> str:
+    return SHORT_PHONE.sub(REMOVED, PHONE.sub(REMOVED, text))
+
+
 def scrub(text: str, register=None) -> str:
     """Text with personal details replaced by "[removed]": emails, phone
     numbers, house numbers with a street, "#12", lot numbers, amounts, long
     numbers, and every name and street on the register (whole names, then
     single first or last names)."""
-    text = " ".join((text or "").split())
-    text = EMAIL.sub(REMOVED, text)
-    text = PHONE.sub(REMOVED, text)
-    text = SHORT_PHONE.sub(REMOVED, text)
+    # Phone numbers again once the spaces are single: "610  555  0134" (0.171.1 review).
+    text = _phones_out(" ".join(without_contacts(text or "").split()))
     text = MONEY.sub(REMOVED, text)
     text = _amounts_out(text)
     streets, names, words = register if register is not None else _register_words()
@@ -476,12 +488,31 @@ def scrub(text: str, register=None) -> str:
         text,
         flags=re.I,
     )
+    # A counted thing may also be a street's name ("twelve tall trees court"): with a street
+    # kind that is never a verb, it is an address (catch-up #511).
+    text = re.sub(
+        rf"\b{_BIG_HOUSE_NUMBER}\s+"
+        rf"(?:(?!(?:{_NOT_A_STREET_NAME}|{_COUNT_UNIT}|{_NUMBER_PART})\b){_NAME_WORD}\s+)"
+        r"{1,2}(?:(?:court|ct|hollow|ridge)\b\.?|(?:place|pl)(?=\s*(?:[.,;:!?)]|$)))",
+        REMOVED,
+        text,
+        flags=re.I,
+    )
+    # A verb right after the number is a street's name when the street kind ends the phrase
+    # ("like twelve reserve court?"); "two families book court?" is a count (0.171.1 CodeRabbit).
+    text = re.sub(
+        rf"\b(?!one\b){_HOUSE_NUMBER}\s+(?:use|share|reserve|book|visit|change|play|hold)\s+"
+        r"(?:court|ct|place|pl|hollow|ridge)(?=\s*(?:[.,;:!?)]|$))",
+        REMOVED,
+        text,
+        flags=re.I,
+    )
     # Two to nine before a singular street kind that ends the phrase ("a fence like two birch
     # court"): a count would say "courts" (SIR-1033). "two pickleball court lights" stays,
     # and so does "when did the two hearings take place?" (stand-in SIR-4507).
     text = re.sub(
         rf"\b(?!one\b)(?:{_DIGITS})\s+"
-        rf"(?:(?!(?:{_NOT_A_STREET_NAME}|{_COUNTED_WORD}|{_NUMBER_PART})\b){_NAME_WORD}\s+)"
+        rf"(?:(?!(?:{_NOT_A_STREET_NAME}|{_COUNT_UNIT}|{_NUMBER_PART})\b){_NAME_WORD}\s+)"
         r"{1,2}(?:court|ct|place|pl|hollow|ridge)(?=\s*(?:[.,;:!?)]|$))",
         REMOVED,
         text,
@@ -869,7 +900,9 @@ def scrub_passage(text: str, register=None) -> str:
     """A document passage with the register's names, addresses, emails and
     phone numbers removed (signature pages, exhibits): it may go to the AI."""
     register = register if register is not None else _register_words()
-    lines = [scrub(line, register) for line in (text or "").split("\n")]
+    # Over the lines first: a number below its label, or broken over two lines (EXP-002).
+    text = contact_numbers.without(text or "", REMOVED)
+    lines = [scrub(line, register) for line in text.split("\n")]
     return "\n".join(lines)
 
 
@@ -1913,6 +1946,11 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         raise AssistantError(
             f"That's a long one! Could you keep it under {MAX_QUESTION} characters?"
         )
+    if len(question) > 4 * MAX_QUESTION:
+        question = raw  # mostly spaces
+    # Read twice: as typed, since a line break tells a label from its number, and by ``scrub``
+    # with single spaces ("4111  1111  1111  1111").
+    typed = " ".join(without_contacts(question).split())
     from community import acorn_looks
 
     if acorn_looks.asks_about_me(raw):
@@ -1933,7 +1971,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         mine = assistant_mine.answer(quick, actor, request, raw)
         if mine is not None:
             _record_question(
-                scrub_unknown_names(scrub(raw)),
+                scrub_unknown_names(scrub(typed)),
                 _audience(actor),
                 "mine",
                 [],
@@ -1946,7 +1984,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
 
         raise AssistantError(acorn_lines.unavailable(helpers.visit(request).helper))
     ensure_library()
-    clean = scrub(raw)
+    clean = scrub(typed)
     audience = _audience(actor)
     passages = with_amendments(find(clean, scope=allowed(actor, request)))
     answer = Answer(

@@ -4339,3 +4339,28 @@ CodeRabbit's whole-repository review (December 20 to 22, 2026) reported about fi
 2. **A former owner's delinquency notice needs a mailing address.** The posted letter is the official notice and the email a copy (D44); an email alone was counted as the notice and moved the account to the next step.
 3. **A former owner whose statement email fails gets that month's statement on paper** when they gave a mailing address; without one, the next month's statement carries the whole balance again.
 4. **An investment entry dated back is refused when the principal was not held on that day** and every day since, instead of leaving the holding below zero in between.
+
+## D-SWEEP-0166. What the reviews of 0.166 left (catch-up part 24, 2026-12-23; #510, #511)
+
+- **Refunds.** Whether a payment is the board member's own matter is read again inside the step, under its locks, for asking and approving: every account the payment is or was on counts. A refusal there undoes the step and stays in the audit log.
+- **Assistant.** A counted thing before "court", "hollow" or "ridge" ("twelve tall trees court") is taken for a street and never leaves for the AI; plain counts stay readable.
+- **Names.** An owner may ask to change their name, and the board approve it, until the closing day of a recorded sale.
+- **Held balances.** The Collections page and the referral packet take each held amount with its day, or with the past due amount, from one reading.
+- **Interest.** A month's interest goes to the accounts open on its posting day, also when the home was sold since.
+- **Automatic payments.** The date of a second try shows again once the board approved it. Owners whose "yearly payment was not made" email failed are emailed again a day later, for a week, only where the first email would still be sent.
+- **Pay codes.** A start closes only pages older than its own.
+- **Cloudflare.** Going back to a plan from before 0.166 leaves the connector's configuration rule: it is removed by hand (docs/claude/deployment.md). An error reply that is cut off on its way is a refusal like any other, so putting the old records back goes on (#522).
+- **Numbers kept from the AI (#514).** Phone numbers from abroad and account or card numbers written in groups are caught in the notes for letter drafts, in drafts of motions and in questions to the assistant. Figures, dates and years on their own stay. A number on the line below its label ("Account at Lakeview Bank:") and one broken over two lines are caught too (#520); figures below a heading that names no single account stay.
+- **Checks.** A step on the own vendor's check that is already cleared or voided is refused as an own matter, on record.
+
+## D-SWEEP-0165. What the reviews of 0.165 left (catch-up part 23, 2026-12-22; #495, #507)
+
+- **Emergency sheet.** Its commands name the folder the portal is installed in: the server's scripts write `HOST_APP_DIR` to `.env` when it isn't the installer's own. It is confirmed by the full printed number, never the row id, which a restored backup gives out again. After a restore from a backup the page, System administration, My items and the email ask someone to open the envelope, since the restored records may not know the newest sheet; when they know of none, the page and System administration say so. Each address's reminder is noted apart, as a salted hash. The sheet also says to tell the board yourself after `--board-locked-out`, since that email goes once. The new words make a sheet printed before this release out of date: it is printed once more.
+- **Draft a motion.** A rate is compared by value (2.50 percent is 2.5 percent), any other number only as written (Section 5.10 is not 5.1); "a dozen" is 12. A place in a row ("third", "3rd") is known only with the word after it: "a third party" allows neither a 3 nor "the 3rd of each month".
+- **Board agenda.** A refused Send, Edit or Record votes shows the page again with the typed words (answer 400), not a redirect that loses them; when the item changed meanwhile and that form is closed, the words are shown to copy.
+
+## D-USD-ONLY. Online payments are always in US dollars (catch-up, 2026-12-23)
+
+- Every payment page the portal opens at Stripe switches Adaptive Pricing off (`adaptive_pricing[enabled]=false`). Left out, Stripe follows the account's own setting, and a payer abroad is offered their own currency at a rate that includes Stripe's 2 to 4% conversion fee, which the portal's pages never show.
+- A page opened before this and paid in another currency is still recorded right: Stripe keeps the session, the payment and the charge in dollars and gives what the payer saw apart (`presentment_details`). A payment whose own currency is not US dollars is never recorded; the board gets an alert.
+- Sessions that only save a payment method (automatic payments) take no money, and later charges are made in dollars, so they don't send it.

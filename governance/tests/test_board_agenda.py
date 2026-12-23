@@ -1123,3 +1123,22 @@ def test_the_sellers_open_topics_do_not_use_up_the_buyers_limit(owner):
         agenda.request_topic(lot=lot, title=f"Buyer question {n}", actor=buyer)
     with pytest.raises(agenda.AgendaError, match="already has"):
         agenda.request_topic(lot=lot, title="One too many", actor=buyer)
+
+
+def test_a_topic_withdrawn_meanwhile_stays_withdrawn(board, owner, monkeypatch):
+    """#507: the request was read before the owner withdrew it."""
+    from governance.models import TopicRequest, TopicRequestState
+
+    lot = agenda.topic_lots(owner)[0]
+    req = agenda.request_topic(lot=lot, title="Fictional bench by the pond", actor=owner)
+    TopicRequest.objects.unscoped("test").filter(pk=req.pk).update(
+        state=TopicRequestState.WITHDRAWN
+    )
+    told = []
+    monkeypatch.setattr(agenda, "topic_request_for_item", lambda item: req)  # read before
+    monkeypatch.setattr(agenda, "_tell_requester_accepted", lambda *a: told.append(a))
+    agenda._topic_follows(req.agenda_item, board[0], considering=True)
+    agenda._topic_follows(req.agenda_item, board[0], meeting=object())
+    agenda._topic_adopted(req.agenda_item, board[0], "")
+    stored = TopicRequest.objects.unscoped("test").get(pk=req.pk)
+    assert stored.state == TopicRequestState.WITHDRAWN and told == []

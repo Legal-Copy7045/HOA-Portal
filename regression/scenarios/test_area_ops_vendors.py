@@ -1286,7 +1286,7 @@ def test_a_sysadmin_prints_the_emergency_sheet_and_the_board_or_sysadmin_confirm
     assert printed.metadata == {"sheet": sheet.pk}
     page = as_(who).get(reverse("emergency_sheet")).content.decode()
     assert f"o. {sheet.number}" in page
-    as_(who).post(reverse("emergency_sheet"), {"sheet": sheet.pk, "kind": "stored"})
+    as_(who).post(reverse("emergency_sheet"), {"sheet": sheet.number, "kind": "stored"})
     assert _sheets()[1] == [("stored", world.user(who).pk)]
 
 
@@ -1301,7 +1301,7 @@ def test_nobody_else_sees_prints_or_confirms_the_emergency_sheet(world, as_, eff
     expect_refused(client.get(url), "ops.emergency_sheet", who)
     expect_refused(client.post(reverse("emergency_sheet_print")), "ops.emergency_sheet", who)
     expect_refused(
-        client.post(url, {"sheet": sheet.pk, "kind": "stored"}), "ops.emergency_sheet", who
+        client.post(url, {"sheet": sheet.number, "kind": "stored"}), "ops.emergency_sheet", who
     )
     assert _sheets() == ([sheet], [])
     assert effects.audit("system.emergency_sheet_printed") == []

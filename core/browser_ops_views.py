@@ -319,11 +319,10 @@ def emergency_sheet(request):
 
     policy.require(request.user, "system.view_tasks")
     if request.method == "POST":
-        number = request.POST.get("sheet", "")
         try:
             sheets.confirm(
                 request.user,
-                int(number) if number.isascii() and number.isdigit() and len(number) <= 18 else 0,
+                request.POST.get("sheet", ""),
                 request.POST.get("kind", ""),
                 request=request,
             )
@@ -336,7 +335,7 @@ def emergency_sheet(request):
         request,
         "core/emergency_sheet.html",
         {
-            "st": sheets.status(),
+            "st": sheets.status(ask_restored=True),
             "can_print": policy.can(request.user, "system.run_task"),
             "can_confirm": policy.can(request.user, "system.confirm_emergency_sheet"),
             "kit": kits.status(),

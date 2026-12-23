@@ -1,0 +1,323 @@
+{
+ "branch": "part23-local",
+ "reviewed_commit": "781756589af21c231e66d1ccb313a4a83e971d04",
+ "reviewed_at": "2026-12-23 00:11 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "An unrelated 'first' or 'second' lets the AI invent a due day (1st, 2nd)",
+   "file": "governance/motion_draft.py",
+   "line": 350,
+   "outcome": "fixed",
+   "note": "Fixed in part 23, second round; see D-SWEEP-0165 and its tests"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Section 4.10 now counts as Section 4.1, so a draft can cite another section unmarked",
+   "file": "governance/motion_draft.py",
+   "line": 273,
+   "outcome": "fixed",
+   "note": "Fixed in part 23, second round; see D-SWEEP-0165 and its tests"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "'Half a dozen' is read as 12",
+   "file": "governance/motion_draft.py",
+   "line": 418,
+   "outcome": "fixed",
+   "history": [
+    "fixed: Fixed in part 23, second round; see D-SWEEP-0165 and its tests"
+   ],
+   "note": "Fixed in part 23, third round, with a test of the reported case"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "'3rd party' still allows an invented 3, against the rule this change records",
+   "file": "governance/motion_draft.py",
+   "line": 278,
+   "outcome": "fixed",
+   "note": "Fixed in part 23, second round; see D-SWEEP-0165 and its tests"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "After a restore, a newly printed emergency sheet is never asked to be put in the envelope",
+   "file": "core/emergency_sheet.py",
+   "line": 554,
+   "outcome": "fixed",
+   "note": "Fixed in part 23, second round; see D-SWEEP-0165 and its tests"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "A different section number passes as the board's own (5.1 and 5.10)",
+   "file": "governance/motion_draft.py",
+   "line": 274,
+   "outcome": "fixed",
+   "history": [
+    "fixed: Fixed in part 23, second round; see D-SWEEP-0165 and its tests"
+   ],
+   "note": "Fixed in part 23: only rates are compared by value, a place in a row is tied to its words; tested"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "An invented day of the month passes when an unrelated ordinal word was given",
+   "file": "governance/motion_draft.py",
+   "line": 310,
+   "outcome": "fixed",
+   "history": [
+    "fixed: Fixed in part 23, second round; see D-SWEEP-0165 and its tests"
+   ],
+   "note": "Fixed in part 23, third round, with a test of the reported case"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "'3rd' still allows an amount of 3, and 'twenty-first' allows '1st'",
+   "file": "governance/motion_draft.py",
+   "line": 277,
+   "outcome": "fixed",
+   "note": "Fixed in part 23, second round; see D-SWEEP-0165 and its tests"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Two other pages do not know about the restore state",
+   "file": "core/emergency_sheet.py",
+   "line": 552,
+   "outcome": "fixed",
+   "note": "Fixed in part 23, second round; see D-SWEEP-0165 and its tests"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "After a restore from before the first confirmation, nobody is asked to look in the envelope",
+   "file": "core/emergency_sheet.py",
+   "line": 547,
+   "outcome": "fixed",
+   "note": "Fixed in part 23, second round; see D-SWEEP-0165 and its tests"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The restore reminder tells board members to print, which they may not do",
+   "file": "core/emergency_sheet.py",
+   "line": 635,
+   "outcome": "fixed",
+   "note": "Fixed in part 23, second round; see D-SWEEP-0165 and its tests"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A long install folder is refused with the wrong reason",
+   "file": "core/emergency_sheet.py",
+   "line": 437,
+   "outcome": "fixed",
+   "note": "Fixed in part 23, second round; see D-SWEEP-0165 and its tests"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "Behind a symbolic link the two scripts write different folders, so the sheet goes out of date",
+   "file": "infra/poc/start-portal.sh",
+   "line": 47,
+   "outcome": "fixed",
+   "note": "Fixed in part 23, second round; see D-SWEEP-0165 and its tests"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "A refused edit also fills the vote and send boxes with the unsaved motion",
+   "file": "governance/agenda_views.py",
+   "line": 492,
+   "outcome": "fixed",
+   "note": "Fixed in part 23, second round; see D-SWEEP-0165 and its tests"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The typed words are still lost when the item changed state meanwhile",
+   "file": "templates/governance/agenda/item.html",
+   "line": 93,
+   "outcome": "fixed",
+   "note": "Fixed in part 23, second round; see D-SWEEP-0165 and its tests"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "medium",
+   "title": "A day the board gave (\"the 15th\") is blanked whenever the next word differs",
+   "file": "governance/motion_draft.py",
+   "line": 380,
+   "outcome": "fixed",
+   "note": "Fixed in part 23, third round, with a test of the reported case"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "2.50 is blanked although the board gave it, when the unit is hyphenated, short or absent",
+   "file": "governance/motion_draft.py",
+   "line": 285,
+   "outcome": "fixed",
+   "note": "Fixed in part 23, third round, with a test of the reported case"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "A different section number passes as the board's own (5.1 and 5.10) when a measured 5.10 was given",
+   "file": "governance/motion_draft.py",
+   "line": 285,
+   "outcome": "fixed",
+   "note": "Fixed in part 23, third round, with a test of the reported case"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "An invented day of the month passes when \"the first of the ...\" was about something else",
+   "file": "governance/motion_draft.py",
+   "line": 366,
+   "outcome": "fixed",
+   "note": "Fixed in part 23, third round, with a test of the reported case"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "\"twenty-first\" still allows an amount of 20",
+   "file": "governance/motion_draft.py",
+   "line": 295,
+   "outcome": "fixed",
+   "note": "Fixed in part 23, third round, with a test of the reported case"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "\"Half a dozen\" still allows \"a dozen\"",
+   "file": "governance/motion_draft.py",
+   "line": 419,
+   "outcome": "fixed",
+   "note": "Fixed in part 23, third round, with a test of the reported case"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "low",
+   "title": "Two other pages do not know about the restore state when no sheet is known",
+   "file": "templates/core/ops/_status_alerts.html",
+   "line": 7,
+   "outcome": "fixed",
+   "note": "Fixed in part 23, third round, with a test of the reported case"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "After a restore, a newer sheet already in the envelope is said to be the wrong one",
+   "file": "core/emergency_sheet.py",
+   "line": 550,
+   "outcome": "fixed",
+   "note": "Fixed in part 23, third round, with a test of the reported case"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "low",
+   "title": "The typed words are still lost for the votes and the private reason when the item changed state meanwhile",
+   "file": "governance/agenda_views.py",
+   "line": 581,
+   "outcome": "fixed",
+   "note": "Fixed in part 23, third round, with a test of the reported case"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "An invented day of the month passes when an unrelated ordinal was given in digits, or in words from fourth up",
+   "file": "governance/motion_draft.py",
+   "line": 337,
+   "outcome": "fixed",
+   "note": "Fixed in part 23: only rates are compared by value, a place in a row is tied to its words; tested"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "A number the board gave is blanked: 'a half-dozen', 'twenty first-class', and an amount after a section number",
+   "file": "governance/motion_draft.py",
+   "line": 272,
+   "outcome": "fixed",
+   "note": "Fixed in part 23: only rates are compared by value, a place in a row is tied to its words; tested"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "low",
+   "title": "An invented \"last day of each month\" passes when the board used the word \"last\" for anything, or a word containing it",
+   "file": "governance/motion_draft.py",
+   "line": 443,
+   "outcome": "fixed",
+   "note": "Fixed in part 23: only rates are compared by value, a place in a row is tied to its words; tested"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "low",
+   "title": "\"two percent\" and \"2.00 percent\" no longer match, although a number is compared by value",
+   "file": "governance/motion_draft.py",
+   "line": 409,
+   "outcome": "fixed",
+   "note": "Fixed in part 23: only rates are compared by value, a place in a row is tied to its words; tested"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "low",
+   "title": "A measured number that follows a section number (\"Section 5.1, 2.50 percent\") is taken for a section, so the board's own amount is blanked",
+   "file": "governance/motion_draft.py",
+   "line": 277,
+   "outcome": "fixed",
+   "note": "Fixed in part 23: only rates are compared by value, a place in a row is tied to its words; tested"
+  },
+  {
+   "id": "SIR-526",
+   "severity": "low",
+   "title": "\"Half a dozen\" is blanked when the board wrote \"half dozen\", \"half-dozen\" or \"a half dozen\"",
+   "file": "governance/motion_draft.py",
+   "line": 459,
+   "outcome": "fixed",
+   "note": "Fixed in part 23: only rates are compared by value, a place in a row is tied to its words; tested"
+  },
+  {
+   "id": "SIR-527",
+   "severity": "low",
+   "title": "An invented day of the month passes when the board said \"the 3rd\" of something else (\"on the 3rd floor\")",
+   "file": "governance/motion_draft.py",
+   "line": 337,
+   "outcome": "fixed",
+   "note": "Fixed in part 23: only rates are compared by value, a place in a row is tied to its words; tested"
+  },
+  {
+   "id": "SIR-528",
+   "severity": "low",
+   "title": "\"twenty first aid kits\" is read as the 21st, so the board's 20 is lost",
+   "file": "governance/motion_draft.py",
+   "line": 317,
+   "outcome": "fixed",
+   "note": "Fixed in part 23: only rates are compared by value, a place in a row is tied to its words; tested"
+  },
+  {
+   "id": "SIR-529",
+   "severity": "low",
+   "title": "Two other pages do not know about the restore state when no sheet is known",
+   "file": "templates/community/setup/step.html",
+   "line": 218,
+   "outcome": "fixed",
+   "note": "Fixed in part 23: only rates are compared by value, a place in a row is tied to its words; tested"
+  },
+  {
+   "id": "SIR-530",
+   "severity": "info",
+   "title": "The votes to copy leave out a person who is no longer eligible",
+   "file": "governance/agenda_views.py",
+   "line": 588,
+   "outcome": "open"
+  }
+ ]
+}

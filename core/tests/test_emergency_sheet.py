@@ -426,10 +426,10 @@ def test_a_sysadmin_prints_the_board_confirms_nobody_else_sees_it(admin, directo
     ):
         client = _client(user)
         assert client.get(page).status_code == 403
-        assert client.post(page, {"sheet": sheet.pk, "kind": "stored"}).status_code == 403
+        assert client.post(page, {"sheet": sheet.number, "kind": "stored"}).status_code == 403
         assert client.post(print_).status_code == 403
     assert EmergencySheet.objects.count() == 1 and not EmergencySheetEvent.objects.exists()
-    board.post(page, {"sheet": sheet.pk, "kind": "stored"})
+    board.post(page, {"sheet": sheet.number, "kind": "stored"})
     event = EmergencySheetEvent.objects.get()
     assert (event.kind, event.by_id) == (Kind.STORED, director.pk)
 
@@ -458,7 +458,7 @@ def test_the_page_names_no_command(admin):
 
 def _stored(user) -> EmergencySheet:
     sheet, _ = _print(user)
-    emergency_sheet.confirm(user, sheet.pk, Kind.STORED)
+    emergency_sheet.confirm(user, sheet.number, Kind.STORED)
     return sheet
 
 
@@ -529,10 +529,10 @@ def test_only_a_confirmed_new_sheet_ends_the_reminder(settings, admin, director)
     st = emergency_sheet.status()
     assert st["state"] == "unstored" and st["envelope"].pk == old.pk  # printing is not enough
     with pytest.raises(emergency_sheet.SheetError):
-        emergency_sheet.confirm(director, old.pk, Kind.CHECKED)  # the old one is wrong
+        emergency_sheet.confirm(director, old.number, Kind.CHECKED)  # the old one is wrong
     with pytest.raises(emergency_sheet.SheetError):
-        emergency_sheet.confirm(director, old.pk, Kind.STORED)
-    emergency_sheet.confirm(director, new.pk, Kind.STORED)
+        emergency_sheet.confirm(director, old.number, Kind.STORED)
+    emergency_sheet.confirm(director, new.number, Kind.STORED)
     assert emergency_sheet.status()["state"] == "current"
 
 
@@ -540,14 +540,14 @@ def test_a_print_that_went_out_of_date_before_it_was_stored_is_refused(settings,
     sheet, _ = _print(admin)
     settings.PORTAL_BASE_URL = "https://moved.example.org"
     with pytest.raises(emergency_sheet.SheetError):
-        emergency_sheet.confirm(admin, sheet.pk, Kind.STORED)
+        emergency_sheet.confirm(admin, sheet.number, Kind.STORED)
     assert emergency_sheet.status()["state"] == "stale"
 
 
 def test_two_people_confirming_the_same_sheet_is_fine(admin, director):
     sheet, _ = _print(admin)
-    first = emergency_sheet.confirm(admin, sheet.pk, Kind.STORED)
-    assert emergency_sheet.confirm(director, sheet.pk, Kind.STORED).pk == first.pk
+    first = emergency_sheet.confirm(admin, sheet.number, Kind.STORED)
+    assert emergency_sheet.confirm(director, sheet.number, Kind.STORED).pk == first.pk
     assert EmergencySheetEvent.objects.count() == 1
 
 
@@ -577,7 +577,7 @@ def test_an_old_page_is_told_which_sheet_is_right(admin):
     new = _stored(admin)
     for kind in (Kind.STORED, Kind.CHECKED):
         with pytest.raises(emergency_sheet.SheetError, match=f"{new.number} is in the envelope"):
-            emergency_sheet.confirm(admin, old.pk, kind)
+            emergency_sheet.confirm(admin, old.number, kind)
 
 
 def test_ubuntu_pro_attached_on_the_server_itself_is_listed(monkeypatch):
@@ -603,7 +603,7 @@ def test_the_handwritten_part_is_asked_about_every_six_months(admin, director, m
     assert [i.title for i in emergency_sheet.board_items(director)] == [
         "Check the emergency sheet in the envelope"
     ]
-    event = emergency_sheet.confirm(director, sheet.pk, Kind.CHECKED)
+    event = emergency_sheet.confirm(director, sheet.number, Kind.CHECKED)
     assert event.kind == Kind.CHECKED
     monkeypatch.undo()
     assert emergency_sheet.status()["checked"].pk == event.pk
@@ -658,3 +658,131 @@ def test_an_unconfirmed_print_is_emailed_about_after_a_day(admin, monkeypatch):
         emergency_sheet.timezone, "now", lambda: real + datetime.timedelta(hours=25)
     )
     assert emergency_sheet.remind() == 1
+
+
+def test_a_portal_in_another_folder_is_named_as_it_is(admin, settings):
+    """#507: a wrong folder would send the reader nowhere and make a second copy."""
+    _stored(admin)
+    settings.HOST_APP_DIR = "/srv/my portal"
+    assert emergency_sheet.status()["changed"] == ["the steps or commands"]
+    commands = _commands(_print(admin)[1])
+    [signin] = [c for c in commands if "breakglass" in c]
+    assert signin.startswith("cd '/srv/my portal'\n")
+    repair, fresh = [c for c in commands if "curl" in c]
+    assert "sudo APP_DIR='/srv/my portal' bash -s -- --repair" in repair
+    assert "APP_DIR" not in fresh  # a new server gets the installer's own folder
+
+
+def test_the_scripts_tell_the_portal_its_folder(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text("A=1\n")
+
+    def told(folder):
+        script = f'source "{ROOT}/infra/poc/lib.sh"; ensure_app_dir "$1" "$2"'
+        subprocess.run(  # noqa: S603  # nosec B603 - fixed command, a test file
+            ["/bin/bash", "-c", script, "t", str(env), folder], check=True, timeout=10800
+        )
+        return env.read_text()
+
+    assert told("/opt/hoa-portal") == "A=1\n"
+    assert told("/srv/portal") == "A=1\nHOST_APP_DIR=/srv/portal\n"
+    assert told("/srv/portal") == "A=1\nHOST_APP_DIR=/srv/portal\n"
+    assert told("/opt/hoa-portal") == "A=1\nHOST_APP_DIR=/opt/hoa-portal\n"
+    (tmp_path / "real").mkdir()
+    (tmp_path / "link").symlink_to(tmp_path / "real")
+    through_link = told(str(tmp_path / "link"))
+    assert f"HOST_APP_DIR={tmp_path}/real\n" in through_link
+    assert told(str(tmp_path / "real")) == through_link
+    for script in ("start-portal.sh", "update-portal.sh"):
+        assert 'ensure_app_dir .env "$APP_DIR"' in (ROOT / "infra/poc" / script).read_text()
+
+
+def test_one_address_that_never_got_it_is_tried_again(settings, admin, director, monkeypatch):
+    """#507: within a group too, and nobody else is mailed twice."""
+    from comms import notify
+
+    second = make_member(board=True)
+    _stored(admin)
+    settings.PORTAL_BASE_URL = "https://moved.example.org"
+    real = notify.mail_board
+    with monkeypatch.context() as m:
+        m.setattr(
+            notify, "mail_board", lambda to, **kw: 0 if second.email in to else real(to, **kw)
+        )
+        assert emergency_sheet.remind() == 2
+    mail.outbox.clear()
+    assert emergency_sheet.remind() == 1
+    assert [m.to for m in mail.outbox] == [[second.email]]
+
+
+def test_the_row_number_alone_confirms_nothing(admin):
+    """#507: after a restore the same row number can be another print's."""
+    sheet, _data = _print(admin)
+    client = _client(admin)
+    page = client.get(reverse("emergency_sheet")).content.decode()
+    assert f'name="sheet" value="{sheet.number}"' in page
+    for number in (str(sheet.pk), f"{sheet.pk}-0", ""):
+        client.post(reverse("emergency_sheet"), {"sheet": number, "kind": "stored"})
+        assert emergency_sheet.status()["state"] == "unstored"
+    client.post(reverse("emergency_sheet"), {"sheet": sheet.number, "kind": "stored"})
+    assert emergency_sheet.status()["state"] == "current"
+
+
+def test_a_kit_saved_while_printing_does_not_make_the_paper_wrong(admin, monkeypatch):
+    """#507: the fingerprint and the PDF come from one reading."""
+    asked = []
+    real = emergency_sheet._kit
+    monkeypatch.setattr(emergency_sheet, "_kit", lambda: asked.append(1) or real())
+    _print(admin)
+    assert len(asked) == 1
+
+
+def test_after_a_restore_the_envelope_is_checked(admin, director):
+    """#507: the restored records may know an older sheet than the one in the envelope."""
+    sheet = _stored(admin)
+    call_command("start_record_chain", reason="restore")
+    assert emergency_sheet.status()["state"] == "check"
+    [item] = emergency_sheet.board_items(director)
+    assert "restored from a backup" in item.detail and sheet.number in item.detail
+    page = _client(director).get(reverse("emergency_sheet")).content.decode()
+    assert "restored from a backup" in page and "ask a sysadmin to print a new one" in page
+    emergency_sheet.confirm(director, sheet.number, Kind.CHECKED)
+    assert emergency_sheet.status()["state"] == "current"
+
+
+def test_a_sheet_printed_after_a_restore_is_the_one_to_confirm(admin, director):
+    _stored(admin)
+    call_command("start_record_chain", reason="restore")
+    newer, _ = _print(admin)
+    st = emergency_sheet.status()
+    assert st["state"] == "unstored" and newer.number in emergency_sheet.words(st)[0]
+    emergency_sheet.confirm(director, newer.number, Kind.STORED)
+    assert emergency_sheet.status()["state"] == "current"
+
+
+def test_a_restore_from_before_the_envelope_was_confirmed(admin, director):
+    call_command("start_record_chain", reason="restore")
+    assert emergency_sheet.remind() == 0  # no sheet record to note it on: the pages say it
+    page = _client(admin).get(reverse("emergency_sheet")).content.decode()
+    assert "knows of no emergency sheet" in page
+    page = _client(admin).get(reverse("sysadmin_home")).content.decode()
+    assert "restored from a backup and knows of none" in page
+    sheet, _ = _print(admin)
+    assert emergency_sheet.status()["state"] == "unstored"
+    call_command("start_record_chain", reason="restore")
+    assert emergency_sheet.status()["state"] == "check"
+    [item] = emergency_sheet.board_items(director)
+    assert f"if it isn't no. {sheet.number}, a sysadmin prints" in item.detail
+    for name in ("emergency_sheet", "sysadmin_home"):
+        page = _client(admin).get(reverse(name)).content.decode()
+        assert "restored from a backup" in page and sheet.number in page
+    emergency_sheet.confirm(director, sheet.number, Kind.STORED)
+    assert emergency_sheet.status()["state"] == "current"
+
+
+def test_after_a_restore_a_newer_unconfirmed_sheet_counts_too(admin, director):
+    old = _stored(admin)
+    newer, _ = _print(admin)
+    call_command("start_record_chain", reason="restore")
+    [item] = emergency_sheet.board_items(director)
+    assert f"no. {old.number} or no. {newer.number}, a sysadmin" in item.detail
