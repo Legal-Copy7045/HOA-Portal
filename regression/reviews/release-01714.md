@@ -17,7 +17,7 @@ The review ran on 2026-12-23. Independent read-only reviewers (bugs, claims and 
 ## Left for a catch-up (#540)
 
 - **SIR-505 (low):** the pay-by-code pages mention automatic payments while that feature is off. Older than this release.
-- **SEC-005, SIR-601, SIR-604:** old words in code comments and two catalogue lines.
+- **SEC-005, SIR-601, SIR-510 (the rest):** old words in code comments and two catalogue lines.
 
 ## Second round (the fixes)
 

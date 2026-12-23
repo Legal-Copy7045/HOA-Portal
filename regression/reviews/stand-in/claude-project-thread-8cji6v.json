@@ -157,10 +157,12 @@
    "title": "Reference text and docstrings keep the old names",
    "file": "docs/claude/comms.md",
    "line": 55,
-   "outcome": "open",
+   "outcome": "catch-up",
    "history": [
     "fixed: 1cc03249"
-   ]
+   ],
+   "note": "docs/claude/comms.md fixed; comments in code left",
+   "issue": "#540"
   },
   {
    "id": "SIR-601",
