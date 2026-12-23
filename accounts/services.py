@@ -658,9 +658,9 @@ def issue_invitation_link(invitation: Invitation) -> str:
 # --- Bulk onboarding (Milestone 4) ---------------------------------------------------
 
 
-def onboarding_rows() -> list[dict]:
-    """Every current owner with their sign-up status. Board only (the view
-    checks invite.send). Invitations still go only to the email on record."""
+def onboarding_rows(person_id: int | None = None) -> list[dict]:
+    """Every current owner (or the one asked for) with their sign-up status. Board only
+    (the view checks invite.send). Invitations still go only to the email on record."""
     from community.models import Ownership
 
     now = timezone.now()
@@ -670,8 +670,12 @@ def onboarding_rows() -> list[dict]:
             .select_related("person", "lot")
             .order_by("lot__number", "person__display_name")
         )
+        invitations = Invitation.objects.order_by("created_at")
+        if person_id is not None:
+            owners = owners.filter(person_id=person_id)
+            invitations = invitations.filter(person_id=person_id)
         latest = {}
-        for inv in Invitation.objects.order_by("created_at"):
+        for inv in invitations:
             latest[inv.person_id] = inv
         from allauth.mfa.models import Authenticator
 
@@ -760,10 +764,7 @@ def email_request_row(person_id: int | None) -> dict | None:
     login (the letter asking for an email goes only to them), or None."""
     if not person_id:
         return None
-    for row in onboarding_rows():
-        if row["person"].pk == person_id and row["status"] == "no_email":
-            return row
-    return None
+    return next((r for r in onboarding_rows(person_id) if r["status"] == "no_email"), None)
 
 
 EMAIL_REQUEST_REMAIL_DAYS = 30

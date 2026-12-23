@@ -1734,6 +1734,73 @@ def test_the_retry_date_is_shown_again_once_the_board_approved_it(client, aw, mo
         assert autopay._retry_on(st) is not None
 
 
+def test_a_lapsed_notice_is_sent_again_only_to_those_it_never_reached(
+    client, aw, monkeypatch, django_capture_on_commit_callbacks, settings
+):
+    """#535: a co-owner who joined later got it too; and a server that stopped between the
+    board's alert and an owner's email left nothing that said it hadn't gone."""
+    from django.core import mail
+
+    from comms.bounces import address_hash
+    from comms.models import EmailSendFailure, HeldMessage
+    from community.models import Ownership
+    from core.scoping import system_access
+
+    settings.EMAIL_BACKEND = "core.email.RedirectingBackend"
+    settings.EMAIL_TRANSPORT_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+    _declined_year(client, aw, monkeypatch)
+    later = timezone.now() + datetime.timedelta(days=11)
+    monkeypatch.setattr(autopay, "LAPSED_EMAIL_DAYS", 30)
+    account, owner = _account(aw["lot"]), aw["owner"]
+    second, joined = make_member(), make_member()
+
+    def owns(user, at):
+        Ownership.objects.create(
+            person=user.person,
+            lot=aw["lot"],
+            account=account,
+            ownership_type="joint",
+            start_date=timezone.localdate(),
+            created_at=at,
+        )
+
+    with system_access("t"):
+        owns(second, timezone.now())
+    contact = make_member()  # pays for the home since, with no ownership of it
+    payers = {owner.email, second.email, joined.email, contact.email}
+    monkeypatch.setattr(autopay, "payer_emails", lambda *_a, **_kw: set(payers))
+
+    def told(hours, *, stops=False):
+        mail.outbox.clear()
+        _at(monkeypatch, later + datetime.timedelta(hours=hours))
+        with system_access("t"), django_capture_on_commit_callbacks(execute=not stops):
+            autopay._tell_lapsed(later)
+        found = [m.to[0] for m in mail.outbox if "yearly automatic payment was not" in m.subject]
+        return sorted(found)
+
+    assert told(0, stops=True) == []  # the server stopped right after the alert
+    (alert,) = _alerts_named("year-not-retried-")
+    with system_access("t"):
+        owns(joined, alert.created_at + datetime.timedelta(hours=1))
+    # Kept by the message hold: it waits there.
+    held = HeldMessage.objects.create(channel="email", area="autopay_lapsed")
+    assert told(26) == []
+    HeldMessage.objects.filter(pk=held.pk).delete()
+    # The owner's failed at an address corrected since; the second one's was never tried.
+    with system_access("t"):
+        EmailSendFailure.objects.create(
+            ref="old-address",
+            provider="smtp",
+            mail_kind="account",
+            about=f"{autopay.LAPSED_ABOUT}:{alert.pk}",
+            person=owner.person,
+            address_hashes=address_hash("before@example.com"),
+            failed_at=later,
+        )
+    assert told(27) == sorted([owner.email, second.email])
+    assert told(60) == []
+
+
 def test_owners_whose_email_failed_are_emailed_again(
     client, aw, monkeypatch, django_capture_on_commit_callbacks, settings
 ):

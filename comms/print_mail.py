@@ -747,10 +747,11 @@ def _refuse_own_one(mailing: Mailing, actor, request, action: str, error) -> Non
 
     spec = papermail.document_spec(mailing)
     if spec is not None:
-        # A document sent by mail (0.71.0): never one's own matter.
+        # A document sent by mail (0.71.0): never one's own matter, also once
+        # the home was sold and nothing more of it is sent (#523).
         from comms import document_send
 
-        matter = document_send.matter_of(spec)
+        matter = document_send.record_of(spec)
         if matter is not None:
             conflicts.refuse(
                 actor,

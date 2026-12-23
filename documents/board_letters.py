@@ -143,6 +143,11 @@ def address_lines(text: str) -> list[str]:
     return [" ".join(x.split()) for x in (text or "").splitlines() if x.strip()]
 
 
+def recipient_lines(version: BoardLetterVersion) -> list[str]:
+    """The name and address as the letter prints them."""
+    return [version.recipient_name, *address_lines(version.recipient_address)]
+
+
 # --- Reading ------------------------------------------------------------------------------
 
 
@@ -543,7 +548,7 @@ def render(version: BoardLetterVersion, signers: list, *, on: datetime.date):
 
 def _paragraphs(version: BoardLetterVersion, signers: list, on: datetime.date, profile) -> list:
     p = pdf.letter_opening(
-        recipient=[version.recipient_name, *address_lines(version.recipient_address)],
+        recipient=recipient_lines(version),
         date=on,
         subject=pdf.plain(version.subject),
         salutation=pdf.plain(version.salutation),

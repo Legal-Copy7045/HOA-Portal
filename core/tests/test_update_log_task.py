@@ -151,6 +151,11 @@ _REVIEW_SHAPES = {  # nosec B105 - fictional test values
     # CodeRabbit on 0.170 (#527): a name of any length, and what the reading limit cut.
     "very_long_name": "A" * 70 + "_KEY hunter2",  # nosec B105
     "after_a_mixed_case_name": "set apiKEY DB_PASS hunter2",  # nosec B105
+    # CodeRabbit on 0.171.2 (#537): the first name's value is itself a name.
+    "two_names_in_a_row": "A" * 70 + "_KEY DB_PASS hunter2",  # nosec B105
+    "three_names_in_a_row": "S3_KEY DB_PASS SMTP_TOKEN hunter2",  # nosec B105
+    "names_in_a_row_with_a_phrase": "S3_KEY DB_PASSWORD SMTP_TOKEN correct horse hunter2",
+    "a_value_that_looks_like_a_name": "DB_PASS MYKEYhunter2",  # nosec B105
     "very_long_ending": "KEY_" + "A" * 70 + " hunter2",  # nosec B105
     "address_cut_before_its_at": "\x1b[0m" * 995
     + "get https://bob:"

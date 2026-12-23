@@ -411,7 +411,7 @@ def insurance_claim_detail(request, pk):
             messages.success(request, "Saved.")
         return redirect("insurance_claim_detail", pk=claim.pk)
     offers = [
-        (o, ic.offer_status(o), [a.approver_id for a in o.approvals.all()])
+        (o, ic.offer_status(o), len(o.approvals.all()), ic.may_accept(o, user))
         for o in claim.offers.prefetch_related("approvals").select_related("recorded_by")
     ]
     latest = offers[-1][0] if offers else None

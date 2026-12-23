@@ -116,7 +116,11 @@ def word(text: str, *, actor, request=None) -> str:
         raise MotionWordsError(f"Keep it under {TOPIC_LIMIT} characters.")
     # Phone numbers and emails go first, while the line breaks still tell numbers apart: one
     # ending in 19xx/20xx must never be kept as a year (release review BUG-001).
-    topic = " ".join(assistant.without_contacts(text or "").split())
+    # Spaces in a row are made one before that too: "610  555  2034" (#535).
+    single = re.sub(r"[^\S\r\n]+", " ", text or "")
+    single = re.sub(r" ?(\r?\n) ?", r"\1", single)
+    single = re.sub(r"(?<=\d)-[ \r\n]+(?=\d)", "-", single)  # "610-555-" and "2034" below it
+    topic = assistant.without_contacts(" ".join(assistant.without_contacts(single).split()))
     if not topic:
         raise MotionWordsError("Type the topic or details first.")
     if len(topic) > TOPIC_LIMIT:

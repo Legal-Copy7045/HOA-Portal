@@ -191,6 +191,48 @@ def test_a_retry_never_goes_to_someone_no_longer_on_the_board(
     assert BoardNotice.objects.get().sent_at is not None
 
 
+def test_a_retry_is_not_marked_for_someone_who_joined_since(
+    members, django_capture_on_commit_callbacks
+):
+    """#523: they saw the subject of a notice that was never sent to them."""
+    from core import email as core_email
+
+    marked = []
+
+    def send(*args, **kwargs):
+        marked.append(core_email._audience.get())
+        return 1
+
+    with mock.patch("django.core.mail.send_mail", side_effect=_refusing({"morgan@example.test"})):
+        _tell(django_capture_on_commit_callbacks)
+    make_member(board=True, lots=[LotFactory()], email="riley@example.test")
+    with mock.patch("django.core.mail.send_mail", side_effect=send):
+        assert board_notice.sweep(now=timezone.now() + LATER) == 1
+    assert marked == [("casey@example.test", "morgan@example.test")]
+
+
+def test_a_late_first_try_is_marked_for_everyone_it_goes_to(
+    members, django_capture_on_commit_callbacks
+):
+    """0.171.5 review: the server stopped before the first try, so it also goes to a member
+    who joined meanwhile, and they may see its subject."""
+    from core import email as core_email
+
+    marked = []
+
+    def send(*args, **kwargs):
+        marked.append((args[3][0], core_email._audience.get()))
+        return 1
+
+    with mock.patch("comms.board_notice.run"):
+        _tell(django_capture_on_commit_callbacks)
+    make_member(board=True, lots=[LotFactory()], email="riley@example.test")
+    with mock.patch("django.core.mail.send_mail", side_effect=send):
+        assert board_notice.sweep(now=timezone.now() + LATER) == 1
+    assert {to for to, _audience in marked} >= {"riley@example.test", "morgan@example.test"}
+    assert all(to in audience for to, audience in marked)
+
+
 def test_a_send_accepted_for_no_one_is_tried_again(members, django_capture_on_commit_callbacks):
     """Catch-up #325: the backend can return 0 without raising (the elevation guard
     failing closed); that address is still to do."""
