@@ -632,6 +632,8 @@ direct Gemini, rather than absolute answers."
   guidance in play and still unanswered (`guidance_marks` on the kept question: the saved copy's
   number, never a time), the group comes back marked `Gap.guided`
   (change the guidance, or take it down before an exact answer: `answered_words`, #545).
+- An answer that permits something needs a governing sentence that says so (`_loosens`), with the
+  same figures: `community/figures.py` compares value, side, unit and which way (#553).
 - The export carries `version` (`FILE_VERSION`); a file from a newer portal is refused (#551).
 - Matching (`guidance_for`): the same question as saved, or the stemmed words of its question
   or a wording in the question (all of a one- or two-word wording, 60% of a longer one); best

@@ -47,7 +47,7 @@ from django.http import Http404
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
-from community import acorn_lines, assistant_mine
+from community import acorn_lines, assistant_mine, figures
 from core import contact_numbers, policy
 
 log = logging.getLogger(__name__)
@@ -2250,8 +2250,10 @@ _NO_SUBJECT = STOP | frozenset(
 
 
 def _about(text: str) -> set[str]:
-    """What a clause is about: its other words, by their first letters, one or many."""
-    words = {w for w in WORD.findall((text or "").lower()) if len(w) > 2}
+    """What a clause is about: its other words, by their first letters, one or many. Figures
+    are compared apart (``figures.same``)."""
+    text = re.sub(r"\b(?:foot|ft)\b", "feet", figures.taken_out(text).lower())
+    words = {w for w in WORD.findall(text) if len(w) > 2}
     bare = (re.sub(r"ies$", "y", w) for w in words - _NO_SUBJECT)
     bare = (re.sub(r"(?<=[xsz])es$|(?<=[cs]h)es$|(?<=[^s])s$|(?<=\w{3})ing$", "", w) for w in bare)
     return {_stem(w) for w in bare}
@@ -2317,20 +2319,31 @@ def _loosens(summary: str, cited: list, question: str = "") -> bool:
     about the same thing: leave to keep two pets waives nothing about a shed (0.172.2 review
     SIR-501), nor leave for a rear yard one in the front. So everything the clause and the
     question are about must be in one permitting clause; a word too many means no answer, the
-    safer mistake."""
+    safer mistake. The figures must be the same ones too (``figures.same``)."""
+    summary, question = figures.plain(summary), figures.plain(question)
     given = _leave_given(summary, asked=bool(ASKS_LEAVE.search(question or "")))
     if not given:
         return False
-    texts = [p.text for p in cited if getattr(p, "source", "") in OF_THE_DOCUMENTS]
+    texts = [figures.plain(p.text) for p in cited if getattr(p, "source", "") in OF_THE_DOCUMENTS]
     for clause in given:
         waiver = _is_waiver(clause)
-        subjects = [
-            _about(sentence)
+        permitting = [
+            sentence
             for text in texts
             for sentence in _leave_given(text, asked=True, rule=True, waiver=waiver)
         ]
         about = _about(clause) | _about(question)
-        if not about or not any(about <= subject for subject in subjects):
+        if not about or not any(
+            about <= (rule := _about(sentence))
+            and figures.same(
+                clause,
+                summary,
+                question,
+                sentence,
+                ". ".join(s for s in _CLAUSES.split(summary) if s and _about(s) <= rule),
+            )
+            for sentence in permitting
+        ):
             return True
     return False
 

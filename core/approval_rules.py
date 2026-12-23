@@ -768,8 +768,9 @@ _ENTRIES: tuple[Entry, ...] = (
         approvers=(TWO, OTHER, OTHER),
         allowed=(ONE, OTHER, TWO),
         decision="D79, D111",
-        note="Never the board member who sent the onboarding link, so 'one board member' at "
-        "Medium and Low is someone other than the sender.",
+        note="Never the board member who sent the vendor its form or on to the board, so 'one "
+        "board member' at Medium and Low is someone else. Nor the one who added the vendor, as "
+        "long as enough other board members can approve it.",
     ),
     # --- Books -----------------------------------------------------------------------------
     _entry(
