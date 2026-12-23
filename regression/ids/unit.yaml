@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-39435
+# highest issued: UNIT-39727
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -22417,3 +22417,12 @@ UNIT-39236: "payments/tests/test_go_live_autopay.py::test_the_decline_email_prom
 UNIT-39237: "payments/tests/test_go_live_autopay.py::test_only_an_approved_amount_counts_as_approved[approved-True]"
 UNIT-39238: "payments/tests/test_go_live_autopay.py::test_only_an_approved_amount_counts_as_approved[declined-False]"
 UNIT-39072: "core/tests/test_long_pages_068.py::test_the_link_under_the_sign_in_card_is_white_on_the_picture"
+UNIT-39719: "community/tests/test_assistant_b.py::test_a_counted_thing_in_a_street_name_never_leaves"
+UNIT-39720: "community/tests/test_owner_name_change.py::test_an_owner_asks_until_the_closing_day_of_a_recorded_sale"
+UNIT-39721: "ledger/tests/test_finance_options.py::test_the_preview_picks_accounts_open_on_the_posting_day"
+UNIT-39722: "ledger/tests/test_go_live_grace.py::test_held_amount_and_day_come_from_one_reading"
+UNIT-39723: "payments/tests/test_go_live_autopay.py::test_the_retry_date_is_shown_again_once_the_board_approved_it"
+UNIT-39724: "payments/tests/test_go_live_autopay.py::test_owners_whose_email_failed_are_emailed_again"
+UNIT-39725: "payments/tests/test_pay_codes.py::test_a_newer_start_is_never_expired_by_an_older_one"
+UNIT-39726: "payments/tests/test_refund_requests.py::test_nobody_asks_for_a_payment_that_became_their_own_meanwhile"
+UNIT-39727: "payments/tests/test_refund_requests.py::test_nobody_approves_a_payment_that_became_their_own_meanwhile"

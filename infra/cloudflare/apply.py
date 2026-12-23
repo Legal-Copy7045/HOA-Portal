@@ -22,7 +22,9 @@
 Dry run by default: it only reads, then prints item by item what it would
 change and what it could not read (with the token permission that item needs).
 ``--apply`` makes only the shown changes, one item at a time, and stops at the
-first error. The token comes from CLOUDFLARE_API_TOKEN and is never printed;
+first error. Going back to an older release's plan takes back the Claude connector's
+firewall rule but not its configuration rule, which that plan doesn't know: remove it by
+hand (Rules, Configuration Rules). The token comes from CLOUDFLARE_API_TOKEN and is never printed;
 email addresses are never printed either, only how many. Standard library only.
 """
 

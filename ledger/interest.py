@@ -220,7 +220,7 @@ def candidates(*, year: int, month: int, policy: Policy | None = None) -> list[C
                 "account_id", flat=True
             )
         )
-        open_accounts = set(Account.objects.active().values_list("pk", flat=True))
+        open_accounts = set(Account.objects.active(on).values_list("pk", flat=True))
         lot_ids = set(
             LedgerEntry.objects.filter(kind=EntryKind.ASSESSMENT).values_list("lot_id", flat=True)
         )

@@ -1323,6 +1323,7 @@ def _tell_lapsed(now) -> None:
         attempt = failure.attempt
         key = f"year-not-retried-{attempt.pk}"
         if key in told or not _tried_again(attempt, state(failure.account_id)):
+            _owners_again(key, attempt, RETRIED_WHY)
             continue
         declined = AutopayReview.objects.filter(
             account_id=failure.account_id,
@@ -1331,9 +1332,7 @@ def _tell_lapsed(now) -> None:
         )
         if declined.exists():
             continue  # they were told by the review, and the year stays with them
-        _year_not_made(
-            attempt, key, attempt.checkout.base_cents, "was declined and could not be tried again"
-        )
+        _year_not_made(attempt, key, attempt.checkout.base_cents, RETRIED_WHY)
     for review in AutopayReview.objects.filter(
         schedule=ANNUAL,
         decision__outcome=ReviewOutcome.APPROVED,
@@ -1341,10 +1340,12 @@ def _tell_lapsed(now) -> None:
         decision__created_at__lt=now - datetime.timedelta(days=autopay_review.APPROVED_CHARGE_DAYS),
     ).select_related("decision", "lot"):
         key = f"year-not-charged-{review.pk}"
+        if key in told:
+            _owners_again(key, review, CHARGED_WHY)
+            continue
         st = state(review.account_id)
         if (
-            key in told
-            or st.status != ON
+            st.status != ON
             or st.method is None
             or st.schedule != ANNUAL
             or not _still_owns(st, review)
@@ -1355,9 +1356,12 @@ def _tell_lapsed(now) -> None:
             ).exists()
         ):
             continue
-        _year_not_made(
-            review, key, review.base_cents, "was approved by the board but could not be charged"
-        )
+        _year_not_made(review, key, review.base_cents, CHARGED_WHY)
+
+
+RETRIED_WHY = "was declined and could not be tried again"
+CHARGED_WHY = "was approved by the board but could not be charged"
+LAPSED_ABOUT, LAPSED_EMAIL_DAYS = "autopay_lapsed", 7
 
 
 def _year_not_made(row, key: str, base: int, why: str) -> None:
@@ -1375,14 +1379,36 @@ def _year_not_made(row, key: str, base: int, why: str) -> None:
             "due.",
         )
         if alert is not None:
-            _email_lapsed(row, why)
+            _email_lapsed(row, why, alert)
 
 
-def _email_lapsed(row, why: str) -> None:
+def _owners_again(key: str, row, why: str) -> None:
+    """The board's alert is no proof that the owners were emailed: when their email failed
+    and none has gone since, it is sent again at the next check (#510), for a week."""
+    from comms.models import EmailSendFailure, OutgoingEmail
+
+    alert = PaymentAlert.objects.filter(
+        kind=AlertKind.AUTOPAY,
+        key=key,
+        created_at__gte=timezone.now() - datetime.timedelta(days=LAPSED_EMAIL_DAYS),
+    ).first()
+    if alert is None:
+        return
+    about = f"{LAPSED_ABOUT}:{alert.pk}"
+    if (
+        EmailSendFailure.objects.filter(about=about).exists()
+        and not OutgoingEmail.objects.filter(about=about).exists()
+        and _still_owed(row.lot_id, row.account_id, row.covers_from, row.covers_through)
+    ):
+        _email_lapsed(row, why, alert)
+
+
+def _email_lapsed(row, why: str, alert) -> None:
     from comms.notify import send_now
 
     send_now(
         payer_emails(row.account_id, still_pays=True),
+        about=(LAPSED_ABOUT, alert.pk),
         subject=f"[{short_name()}] Your yearly automatic payment was not made",
         body="\n".join(
             [
@@ -3026,7 +3052,8 @@ def _retry_on(st: State) -> datetime.date | None:
     review = AutopayReview.objects.filter(
         account_id=failure.account_id, period=failure.attempt.period
     ).first()
-    if review is not None and review.created_at > failure.created_at:
+    since = review is not None and review.created_at > failure.created_at
+    if since and autopay_review.status(review) != autopay_review.APPROVED:
         return None  # the board's review says what happens next (SIR-5403)
     # As ``_charge``: more than the board approved, or than needs no review, goes to it
     # first, so no day is promised (SIR-5954, SIR-503). A review declined, closed or

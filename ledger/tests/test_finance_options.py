@@ -15,7 +15,7 @@ from django.utils import timezone
 
 from audit.models import AuditEvent
 from community import services as community
-from community.models import Role
+from community.models import Account, Role
 from community.tests.factories import LotFactory, make_member
 from core import features
 from core.my_items import items_for
@@ -149,6 +149,24 @@ def test_interest_posts_once_per_account_and_month_on_the_past_due_principal(w):
     event = AuditEvent.objects.filter(action="ledger.interest_posted").order_by("pk").first()
     assert set(event.metadata) <= {"period", "accounts", "total_cents", "automatic", "skipped_own"}
     assert event.metadata["accounts"] == 2
+
+
+def test_the_preview_picks_accounts_open_on_the_posting_day(w):
+    """#510: a home sold since the posting day was left out of that month."""
+    _interest_setup()
+    m = _last()
+    before = {c.account_id for c in interest.candidates(year=m.year, month=m.month)}
+    with system_access("t"):
+        account = Account.objects.active().get(lot=w["lot_a"])
+    assert account.pk in before
+    community.transfer_lot(
+        w["lot_a"],
+        new_owners=[make_member().person],
+        transfer_date=timezone.localdate(),
+        actor=SYSTEM,
+    )
+    after = {c.account_id for c in interest.candidates(year=m.year, month=m.month)}
+    assert account.pk in after
 
 
 def test_interest_is_an_open_charge_payments_pay(w):

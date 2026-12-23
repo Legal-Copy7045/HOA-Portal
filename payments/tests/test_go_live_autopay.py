@@ -1716,3 +1716,59 @@ def test_a_contact_whose_access_ends_with_the_sale_hears_of_it(aw):
             end_date=today - datetime.timedelta(days=5)
         )
     assert casey.email not in autopay.payer_emails(account.pk, casey, still_pays=True)
+
+
+def test_the_retry_date_is_shown_again_once_the_board_approved_it(client, aw, monkeypatch):
+    """#510: the review of the second try hid the date for good."""
+    import dataclasses
+
+    from core.scoping import system_access
+
+    st, yearly = _declined_year(client, aw, monkeypatch)
+    failure = autopay.AutopayEvent.objects.unscoped("t").get(attempt=yearly, kind="failed")
+    st = dataclasses.replace(st, last_failure=failure)
+    monkeypatch.setattr(autopay, "_still_to_pay", lambda _attempt, _st: 100)
+    monkeypatch.setattr(autopay.fees, "surcharge", lambda base, method: 0)
+    with system_access("t"):
+        _second_try_review(yearly, outcome="approved")
+        assert autopay._retry_on(st) is not None
+
+
+def test_owners_whose_email_failed_are_emailed_again(
+    client, aw, monkeypatch, django_capture_on_commit_callbacks, settings
+):
+    """#510: the board's alert counted as proof that the owners were emailed."""
+    settings.EMAIL_BACKEND = "core.email.RedirectingBackend"  # which records each send
+    settings.EMAIL_TRANSPORT_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+    from django.core import mail
+
+    from comms.models import EmailSendFailure, OutgoingEmail
+    from core.scoping import system_access
+
+    _declined_year(client, aw, monkeypatch)
+    later = timezone.now() + datetime.timedelta(days=11)
+    monkeypatch.setattr(autopay, "LAPSED_EMAIL_DAYS", 30)  # the alert is dated by the real clock
+
+    hours = iter(range(12))
+
+    def told():
+        mail.outbox.clear()
+        _at(monkeypatch, later + datetime.timedelta(hours=next(hours)))
+        with system_access("t"), django_capture_on_commit_callbacks(execute=True):
+            autopay._tell_lapsed(later)
+        return [m for m in mail.outbox if "yearly automatic payment was not made" in m.subject]
+
+    assert len(told()) == 1 and told() == []  # it went: told once
+    (alert,) = _alerts_named("year-not-retried-")
+    about = f"{autopay.LAPSED_ABOUT}:{alert.pk}"
+    with system_access("t"):
+        assert OutgoingEmail.objects.filter(about=about).exists()
+        EmailSendFailure.objects.create(ref="a", provider="smtp", mail_kind="account", about=about)
+    assert told() == []  # one that went is proof
+    monkeypatch.setattr(autopay, "LAPSED_ABOUT", "autopay_lapsed_2")  # none went for this one
+    assert told() == []  # and none failed
+    with system_access("t"):
+        EmailSendFailure.objects.create(
+            ref="b", provider="smtp", mail_kind="account", about=f"autopay_lapsed_2:{alert.pk}"
+        )
+    assert len(told()) == 1 and told() == []

@@ -319,6 +319,8 @@ def test_scrub_removes_lot_and_house_numbers_written_as_words():
         "Are there two tennis courts?",
         "When did the two hearings take place?",
         "When did the twelve hearings take place?",
+        "did all twelve signatures take place?",
+        "can twenty more guests run in the field",
         "can we have one parking place?",
         # Stand-in SIR-513/519: a sentence end is never crossed.
         "We have 3 cars. Drive slowly please",
@@ -722,3 +724,19 @@ def test_setting_passages_use_the_communitys_word_for_the_charge():
     assert any("reminders" in p["label"] for p in passages)
     raw = [p["label"] for p in passages if "{term" in (p["label"] + p["text"]).lower()]
     assert raw == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I live near twelve tall trees court",
+        "a fence like twelve trees court please",
+        "the shed at twelve old steps ridge.",
+        "a shed like fourteen happy children place.",
+    ],
+)
+def test_a_counted_thing_in_a_street_name_never_leaves(text):
+    """#511: "trees" after a count is a count, but not before "court"."""
+    sent = assistant.scrub(text, register=([], [], []))
+    for word in ("twelve", "fourteen", "trees", "steps", "children"):
+        assert word not in sent, sent

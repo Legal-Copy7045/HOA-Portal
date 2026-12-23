@@ -227,12 +227,10 @@ def timeline(
     if owed <= 0:
         from ledger import go_live
 
-        held = go_live.held_cents(lot.pk, today, account=CURRENT)
+        held, soonest = go_live.held_now(lot.pk, today, account=CURRENT)
         if held > 0:
             t.past_due_cents, t.paused = held, True
-            t.status = go_live.paused_words(
-                today, go_live.soonest_held(lot.pk, today, account=CURRENT)
-            )
+            t.status = go_live.paused_words(today, soonest)
             return t
     if owed <= 0 or not policy or not active():
         return t
@@ -521,17 +519,16 @@ def referral_packet_pdf(case: CollectionCase) -> bytes:
     from community.models import CommunityProfile
     from core import pdf
     from ledger import letters
-    from ledger.go_live import past_due_not_held
+    from ledger.go_live import past_due_parts
     from ledger.models import LedgerEntry
-    from ledger.services import balance, past_due
+    from ledger.services import balance
 
     profile = CommunityProfile.get()
     lot = case.lot
     names, _salutation, address, account_number = letters._recipients(lot)
     # A balance held at go-live is named apart, also when it is all there is (SIR-514,
     # SIR-521).
-    owed = past_due_not_held(lot.pk, account=CURRENT)
-    held = past_due(lot.pk, account=CURRENT) - owed
+    owed, held = past_due_parts(lot.pk, account=CURRENT)
     t = timeline(lot, case=case)
     paras: list = [*letters._statement_letterhead(profile), ("gap", "")]
     paras += [

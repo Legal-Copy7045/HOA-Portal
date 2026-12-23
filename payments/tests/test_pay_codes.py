@@ -1581,3 +1581,37 @@ def test_the_amount_is_read_until_two_reads_agree(monkeypatch):
     reads = iter([(9_000, []), (5_000, []), (5_000, [])])
     monkeypatch.setattr(pay_codes, "amount_due", lambda _row: next(reads))
     assert pay_codes._settled_due(None) == 5_000
+
+
+def test_a_newer_start_is_never_expired_by_an_older_one(on, monkeypatch):
+    """#510: the second start got its page between the older one's two readings."""
+    from django.db.models import QuerySet
+
+    row = pay_codes.find(_code(on))
+    real, exists, expired = pay_codes._only_the_newest, QuerySet.exists, []
+
+    def meanwhile(mine, **kw):
+        with system_access("t"):
+            other = PendingCheckout.objects.get(pk=mine.pk)
+            other.pk, other.nonce, other.session_id = None, "f" * 64, ""
+            other._state.adding = True
+            other.save()
+
+        def seen(queryset):
+            found = exists(queryset)
+            if queryset.model is PendingCheckout and not expired:
+                expired.append("read")
+                PendingCheckout.objects.unscoped("t").filter(pk=other.pk).update(
+                    session_id="cs_test_newer"
+                )
+            return found
+
+        monkeypatch.setattr(QuerySet, "exists", seen)
+        monkeypatch.setattr(
+            pay_codes, "_expire_at_stripe", lambda c: expired.append(c.pk) or "expired"
+        )
+        return real(mine, **kw)
+
+    monkeypatch.setattr(pay_codes, "_only_the_newest", meanwhile)
+    pay_codes.start(row, "debit")
+    assert expired == ["read"]

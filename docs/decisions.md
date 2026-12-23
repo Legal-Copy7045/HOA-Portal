@@ -4288,3 +4288,14 @@ CodeRabbit's whole-repository review found places where an email or letter could
 **A board that is locked out entirely** (the independent review found it; owner chose "Yes, add an audited override", 2026-12-22): `breakglass_signin_link` counts passkeys on file, which may be lost, so it refused exactly when the whole board was locked out. `--board-locked-out` goes ahead; the audit record (`board_skipped`) and the email to the whole board say so. Trade-off, explained to him first: one person with the server's login can skip the board's approval (D5); that login already controls everything the portal holds.
 
 **Trade-offs**: a change of wording in the steps asks for a reprint even when the old words would still work; that is the safe side. The tests cannot run Docker or a real server install, so they check those parts against the scripts and compose files; the once-a-year rehearsal in `docs/disaster-recovery.md` remains the full proof.
+
+## D-SWEEP-0166. What the reviews of 0.166 left (catch-up part 24, 2026-12-23; #510, #511)
+
+- **Refunds.** Whether a payment is the board member's own matter is read again inside the step, under its locks, for asking and approving: every account the payment is or was on counts. A refusal there undoes the step and stays in the audit log.
+- **Assistant.** A counted thing before "court", "hollow" or "ridge" ("twelve tall trees court") is taken for a street and never leaves for the AI; plain counts stay readable.
+- **Names.** An owner may ask to change their name, and the board approve it, until the closing day of a recorded sale.
+- **Held balances.** The Collections page and the referral packet take each held amount with its day, or with the past due amount, from one reading.
+- **Interest.** A month's interest goes to the accounts open on its posting day, also when the home was sold since.
+- **Automatic payments.** The date of a second try shows again once the board approved it. Owners whose "yearly payment was not made" email failed are emailed again at the next checks, for a week.
+- **Pay codes.** A start closes only pages older than its own.
+- **Cloudflare.** Going back to a plan from before 0.166 leaves the connector's configuration rule: it is removed by hand (docs/claude/deployment.md).

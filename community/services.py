@@ -3777,11 +3777,8 @@ def request_account_change(
     elif action == AccountChangeAction.RENAME_OWNER:
         from community import name_changes
 
-        if (
-            ownership is None
-            or ownership.account_id != account.pk
-            or ownership.end_date is not None
-        ):
+        # An owner until the closing day, also once the sale is recorded (#510).
+        if ownership is None or ownership.account_id != account.pk or not ownership.is_active():
             raise CommunityError("Choose a current owner on this account.")
         if actor is not SYSTEM and ownership.person_id != roles_for(actor).person_id:
             # Owner 2026-12-08 (0.88.0): each person asks for their own name only.
@@ -4112,7 +4109,7 @@ def decide_account_change(change, *, approve: bool, note: str = "", actor, reque
                 from community.models import NameChangeHow
 
                 ownership = Ownership.objects.select_related("person").get(pk=change.ownership_id)
-                if ownership.end_date is not None:
+                if not ownership.is_active():
                     raise CommunityError("This ownership has already ended.")
                 name_changes.apply(
                     ownership.person,

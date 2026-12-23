@@ -5,6 +5,7 @@ through here: they are always sent at once."""
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import re
 
@@ -278,9 +279,11 @@ def send_now(
     urgent: bool = False,
     due=None,
     area: str = "",
+    about: tuple[str, int] | None = None,
 ) -> None:
     """Account notices that must not wait for a weekly digest: sent after the
-    current transaction commits. ``board``: a board or staff notification;
+    current transaction commits. ``about``: the record they are about (``mail_about``).
+    ``board``: a board or staff notification;
     a member on a board digest (D133) has it collected unless it is urgent."""
     if board:
         subject = board_subject(subject)
@@ -290,12 +293,12 @@ def send_now(
             emails, subject=subject, body=body, area=area, urgent=urgent, due=due
         )
     emails = sorted(emails)
-    from core.email import is_signin_mail, signin_mail
+    from core.email import is_signin_mail, mail_about, signin_mail
 
     signin = is_signin_mail()  # kept for the send after the commit (EXP-005)
 
     def go():
-        with signin_mail(signin):
+        with signin_mail(signin), mail_about(*about) if about else contextlib.nullcontext():
             for email in emails:
                 send_mail(subject, body, None, [email], fail_silently=True)
 
