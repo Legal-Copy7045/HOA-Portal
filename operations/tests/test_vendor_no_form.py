@@ -418,3 +418,55 @@ def test_a_tax_number_typed_for_the_vendor_is_refused(w):
     with pytest.raises(vo.OnboardingError, match="tax ID"):
         _add(w, address="EIN 00-0000000")
     assert not Vendor.objects.filter(name=NEW["name"]).exists()
+
+
+def _asked_by(board, w, *, age):
+    """An online service one board member added, and their client, whose last
+    passkey or app check was ``age`` seconds ago."""
+    from core.tests.test_fresh_resume import _sign_in
+
+    vendor = vo.add_vendor_without_form(
+        fields={"name": NEW["name"], "email": "", "services": NEW["services"]},
+        vendor_type=VendorType.ONLINE,
+        actor=board,
+    )
+    client = Client()
+    _sign_in(client, board, age=age)
+    return vendor.onboarding_rounds.get(), client
+
+
+@pytest.mark.parametrize("age", [None, 3600])
+def test_in_setup_mode_approve_shows_and_asks_for_the_check_itself(w, age):
+    """The owner's PostGrid (2026-12-23): the page said to confirm it's you and
+    try again, with no button to do either (D-CHECK-ASKED)."""
+    from core import setup_mode
+    from core.tests.test_fresh_resume import _pass_check, _resubmit, _resume_url
+
+    setup_mode.start(reason="fresh install")
+    rnd, client = _asked_by(w["b1"], w, age=age)
+    page = reverse("vendor_onboarding_review", args=[rnd.pk])
+    html = client.get(page).content.decode()
+    assert "Approve for the board" in html and 'data-testid="approve-alone"' in html
+    assert "then try again" not in html
+
+    action = reverse("vendor_onboarding_action", args=[rnd.pk, "approve"])
+    url = _resume_url(
+        client.post(action, {"note": "Ours"}, HTTP_REFERER=f"http://testserver{page}")
+    )
+    rnd.refresh_from_db()
+    assert rnd.status == RoundStatus.SUBMITTED  # nothing happens without the check
+    _pass_check(client)
+    _resubmit(client, client.get(url).content.decode())
+    rnd.refresh_from_db()
+    assert rnd.status == RoundStatus.APPROVED
+    rnd.vendor.refresh_from_db()
+    assert rnd.vendor.active
+
+
+def test_outside_setup_mode_whoever_added_it_still_cannot_approve(w):
+    rnd, client = _asked_by(w["b1"], w, age=0)
+    page = client.get(reverse("vendor_onboarding_review", args=[rnd.pk])).content.decode()
+    assert "Approve for the board" not in page and "approve-alone" not in page
+    client.post(reverse("vendor_onboarding_action", args=[rnd.pk, "approve"]))
+    rnd.refresh_from_db()
+    assert rnd.status == RoundStatus.SUBMITTED

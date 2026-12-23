@@ -645,7 +645,7 @@ def _why_not_approve(request, rnd) -> str | None:
     if not policy.can(request.user, "vendor.onboarding_approve"):
         return None
     with fresh_resume.shown_only(request):
-        return vo.approval_refusal(rnd, request.user, request)
+        return vo.approval_refusal(rnd, request.user, request, shown=True)
 
 
 def _render_review(request, rnd, *, reason_form=None, status=200):
@@ -715,6 +715,7 @@ def _render_review(request, rnd, *, reason_form=None, status=200):
             if rnd.status in (RoundStatus.DRAFT, RoundStatus.RETURNED)
             else [],
             "approval_refusal": _why_not_approve(request, rnd),
+            "own_request": rnd.created_by_id == user.pk,
             "can_decide": policy.can(user, "vendor.onboarding_approve"),
             "can_invite": policy.can(user, "vendor.onboarding_invite"),
             "possible_people": vo.possible_conflict_people(answers.get("conflict_details", "")),

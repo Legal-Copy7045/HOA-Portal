@@ -77,8 +77,8 @@ class AddVendorForm(VendorForm):
         initial=True,
         help_text=(
             "Emails the vendor a link to the vendor information form (type of work, W-9, "
-            "insurance certificate). The vendor stays inactive until two board members "
-            "approve it. Needs the vendor's email address above."
+            "insurance certificate). Needs the vendor's email address above. Sent or not, "
+            "the vendor stays inactive until the board approves it."
         ),
     )
     vendor_type = forms.ChoiceField(
@@ -255,6 +255,8 @@ def _offers_onboarding(request) -> bool:
 
 @login_required
 def vendors(request):
+    from core import features
+
     _view_finance(request)
     form = AddVendorForm(
         request.POST or None,
@@ -275,7 +277,7 @@ def vendors(request):
                     request,
                     f"Vendor added and the onboarding form is on its way to {vendor.email}.",
                 )
-            elif vo.needs_no_documents(vendor_type):
+            elif vo.needs_no_documents(vendor_type) and _offers_onboarding(request):
                 vendor = vo.add_vendor_without_form(
                     fields=data, vendor_type=vendor_type, actor=request.user, request=request
                 )
@@ -283,6 +285,15 @@ def vendors(request):
                     request, "Vendor added. It needs no documents, only the board's approval."
                 )
                 return redirect("vendor_onboarding_review", pk=vendor.onboarding_rounds.get().pk)
+            elif features.enabled(vo.FEATURE, request):
+                vendor = vo.add_vendor_unapproved(
+                    fields=data, vendor_type=vendor_type, actor=request.user, request=request
+                )
+                messages.success(
+                    request,
+                    "Vendor added. It can't be paid until the board approves it: send it the "
+                    "form, or continue without it if no documents are needed.",
+                )
             else:
                 vendor = services.save_vendor(actor=request.user, request=request, **data)
             return redirect("vendor_detail", pk=vendor.pk)
@@ -341,7 +352,9 @@ def _onboarding_card(request, vendor) -> dict:
             if not (profile and profile.approved_at)
             and (open_round is None or open_round.status in VENDOR_EDITABLE_STATES)
             else [],
-            "needs_w9": vo.needs_w9(vendor),
+            # Not before approval: its page takes a W-9 only from then on.
+            "needs_w9": (profile is None or profile.approved_at is not None)
+            and vo.needs_w9(vendor),
         }
     }
 

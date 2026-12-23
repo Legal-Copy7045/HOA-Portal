@@ -67,12 +67,53 @@ def test_adding_with_the_form_creates_an_inactive_vendor_and_sends_the_link(w):
     assert "/vendor-form/start/" in mail.outbox[-1].body
 
 
-def test_adding_without_the_box_ticked_just_adds_the_vendor(w):
+def test_adding_without_the_box_ticked_waits_for_the_board(w):
+    """D-VENDOR-APPROVAL: no way to add a vendor that is active unapproved."""
     client = Client()
     client.force_login(w["manager"])
     _post(client)
     vendor = Vendor.objects.get(name=NEW["name"])
-    assert vendor.active is True and not vendor.onboarding_rounds.exists()
+    assert vendor.active is False and not vendor.onboarding_rounds.exists()
+    assert vo.invoice_block_reason(vendor)
+    page = client.get(reverse("vendor_detail", args=[vendor.pk])).content.decode()
+    assert "Not approved yet" in page and "Continue without the form" in page
+    assert any(f"Finish adding {vendor.name}" == i.title for i in vo.my_items(w["manager"]))
+    assert "No W-9 on file" not in page  # nowhere to record one before approval
+    rnd = vo.submit_without_form(vendor, vendor_type="online", actor=w["manager"])
+    vo.cancel_round(rnd, actor=w["manager"])
+    assert "Not approved yet" in vo.status_text(vendor)
+    rnd = vo.submit_without_form(vendor, vendor_type="online", actor=w["manager"])
+    assert not any(i.title.startswith("Finish adding") for i in vo.my_items(w["manager"]))
+    vo.approve(rnd, actor=make_member(board=True))
+    if vo.approvals_needed() > 1:
+        vo.approve(rnd, actor=make_member(board=True))
+    vendor.refresh_from_db()
+    assert vo.is_active(vendor)
+
+
+def test_a_contractor_added_without_the_box_ticked_waits_too(w):
+    client = Client()
+    client.force_login(w["manager"])
+    _post(client, vendor_type="contractor")
+    vendor = Vendor.objects.get(name=NEW["name"])
+    assert vendor.active is False and vo.profile_of(vendor).vendor_type == "contractor"
+    with pytest.raises(vo.OnboardingError, match="needs documents"):
+        vo.submit_without_form(vendor, vendor_type="contractor", actor=w["manager"])
+
+
+def test_vendors_already_active_stay_active(w):
+    vendor = Vendor.objects.create(name="Long-standing Vendor (demo)")
+    assert vo.is_active(vendor) and vo.invoice_block_reason(vendor) is None
+
+
+def test_with_the_feature_off_adding_works_as_before(w):
+    from core.models import FeatureSetting
+
+    FeatureSetting.objects.update_or_create(key="vendor_onboarding", defaults={"enabled": False})
+    client = Client()
+    client.force_login(w["manager"])
+    _post(client)
+    assert Vendor.objects.get(name=NEW["name"]).active is True
 
 
 def test_the_form_needs_an_email_and_a_kind_of_work(w):

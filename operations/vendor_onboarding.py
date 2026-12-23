@@ -721,6 +721,40 @@ def add_vendor_and_invite(*, fields: dict, vendor_type: str, actor, request=None
     return vendor
 
 
+def add_vendor_unapproved(*, fields: dict, vendor_type: str = "", actor, request=None) -> Vendor:
+    """Add vendor with "Send the onboarding form" not ticked: on the list, but
+    inactive until the board approves it (D-VENDOR-APPROVAL). Its page then
+    sends the form, or goes on without one where no document is needed."""
+    from operations import services
+
+    if vendor_type and vendor_type not in VendorType.values:
+        raise OnboardingError("Choose the type of work.")
+    with transaction.atomic():
+        vendor = services.save_vendor(  # requires vendor.manage
+            vendor=Vendor(active=False), actor=actor, request=request, **fields
+        )
+        VendorProfile.objects.create(
+            vendor=vendor,
+            status=ProfileStatus.INVITED,
+            vendor_type=vendor_type or VendorType.OTHER,
+            invited_by=_user(actor),
+        )
+    return vendor
+
+
+def not_sent_yet(vendor) -> bool:
+    """Added, but not waiting on the form or the board (never sent, or withdrawn)."""
+    profile = profile_of(vendor)
+    return (
+        profile is not None
+        and profile.approved_at is None
+        and profile.status == ProfileStatus.INVITED
+        and not OnboardingRound.objects.filter(
+            vendor_id=profile.vendor_id, status__in=OPEN_ROUND_STATES
+        ).exists()
+    )
+
+
 def add_vendor_without_form(*, fields: dict, vendor_type: str, actor, request=None) -> Vendor:
     """Add a vendor whose kind of work needs no documents: created inactive and
     sent straight to the board for approval, with no email to the vendor."""
@@ -1641,8 +1675,11 @@ def approvers(submission: OnboardingSubmission) -> set[int]:
     )
 
 
-def approval_refusal(rnd: OnboardingRound, actor, request=None) -> str | None:
-    """Why ``actor`` may not approve (shown before any button), or None. In
+def approval_refusal(
+    rnd: OnboardingRound, actor, request=None, *, shown: bool = False
+) -> str | None:
+    """Why ``actor`` may not approve, or None. ``shown``: for the page, where
+    somebody who only lacks the fresh check still gets the button. In
     initial setup mode (D112) a board member with a fresh second factor
     completes it alone, even after sending the link (its approval rule's
     fallbacks, D181)."""
@@ -1655,7 +1692,11 @@ def approval_refusal(rnd: OnboardingRound, actor, request=None) -> str | None:
     if (
         rnd.created_by_id == actor.pk
         and approval_rules.needs_second(RULE)
-        and not approval_rules.fallback(RULE, actor, request, started_at=rnd.created_at)
+        and not (
+            approval_rules.could_fall_back(RULE, actor, started_at=rnd.created_at)
+            if shown
+            else approval_rules.fallback(RULE, actor, request, started_at=rnd.created_at)
+        )
     ):
         who = (
             "two other board members approve"
@@ -2660,6 +2701,8 @@ def _status_text(vendor) -> str:
         return "Active (added before vendor onboarding)" if vendor.active else "Inactive"
     if profile.approved_at and vendor.active:
         return "Active (approved by the board)"
+    if not_sent_yet(vendor):
+        return "Not approved yet: send the form, or continue without it if no documents are needed"
     return profile.get_status_display()
 
 
@@ -2857,6 +2900,22 @@ def my_items(user) -> list:
                     "Send a new link or cancel the request",
                     reverse("vendor_onboarding_review", args=[rnd.pk]),
                     "warning",
+                )
+            )
+        for profile in (
+            VendorProfile.objects.filter(
+                approved_at__isnull=True, vendor__onboarding_rounds__isnull=True
+            )
+            .select_related("vendor")
+            .order_by("vendor__name")
+        ):
+            out.append(
+                Item(
+                    "Vendors",
+                    f"Finish adding {profile.vendor.name}",
+                    "Not sent to the board yet, so it can't be paid",
+                    reverse("vendor_detail", args=[profile.vendor_id]) + "#vendor-onboarding",
+                    "info",
                 )
             )
     if policy.can(user, "vendor.manage"):

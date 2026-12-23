@@ -4523,3 +4523,15 @@ No new page, setting, approval or migration.
 4. **The backup's allowance** is still looked at before each email without reserving it. Several processes sending at the same moment can go over the share by one email each, and the part kept for sign-in email is far larger. Reserving would hold a lock while SMTP2Go is asked.
 5. **Copying the setup:** the sender goes into the file also when its service's keys are only on the server, and an email service saved for later never changes the sender in use.
 6. **Board letters with Electronic signatures off** (#551, points 10 and 11): nothing to change. The page, the menu entry and the New letter button ask for three permissions that are all the board's and nobody else's, so nobody sees one without the others.
+
+## D-VENDOR-APPROVAL. No vendor becomes active without the board's approval (2026-12-23)
+
+**Found** while building D-VENDOR-NO-FORM: Add a vendor with "Send the onboarding form" not ticked made the vendor active at once, by one person, although the "Activate a vendor" approval rule exists to stop a vendor being set up and paid by one person.
+
+**What changed**: while Vendor onboarding is on, such a vendor is added inactive. Its page, and a "Finish adding" item on My items, lead to the next step: send the form, or continue without it where the kind of work needs no documents. The board then approves it under the same rule. Vendors that are already active stay as they are. The entry the portal makes itself for its print and mail service (a fixed name) is still added active; its invoices need approval like any other. With Vendor onboarding off nothing changes.
+
+On the approval page, a board member who may approve a vendor they added
+themselves (initial setup mode, the sole board member) always gets the Approve
+button, also when their last passkey or app check is too old: pressing it asks
+for the check and then finishes the approval (D-CHECK-ASKED; the owner met the
+page with no button and no way to do the check, 2026-12-23).

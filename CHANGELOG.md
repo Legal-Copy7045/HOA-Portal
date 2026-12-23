@@ -29,6 +29,7 @@ One home's statement, sent on its own by mail, is now the letter itself, with no
 ### Fixed
 
 - A former owner's letter that was marked not sent can be made again, a double click makes one letter, and a failed letter no longer sends the emails again.
+- In initial setup mode, a vendor's approval page always shows Approve to a board member who may finish it alone, and asks for the passkey or authenticator check when it is pressed.
 - The check of a mailed statement covers both copies of a certified mailing and is made again when a refused letter is retried.
 - A home's statement history says which letters were held back, also in combined mailings. Marking a held statement as mailed says when its paper statement fee could not be charged.
 - The notice that a yearly automatic payment was not made is tried again unless it is held for that person, and never goes to someone whose ownership starts later.
