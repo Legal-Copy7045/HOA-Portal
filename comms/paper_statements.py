@@ -563,9 +563,21 @@ def for_lot(lot_id: int, limit: int = 12) -> list[dict]:
             "event": events.get(m.pk),
             # The service sent the batch but not this home's letter (owner 2026-12-04).
             "skipped": _skipped_for(m, int(lot_id)),
+            "by_hand": _held_mailed_on(m, int(lot_id)),
         }
         for m in mailings
     ]
+
+
+def _held_mailed_on(mailing: Mailing, lot_id: int) -> datetime.date | None:
+    """The day this home's held statement was marked mailed by hand (D-ONE-SHEET)."""
+    from comms.models import HeldStatementMark
+
+    with system_access("paper statements for a home"):
+        mark = HeldStatementMark.objects.filter(
+            held__provider_mailing__mailing=mailing, held__lot_id=lot_id
+        ).first()
+    return timezone.localdate(mark.recorded_at) if mark else None
 
 
 def _skipped_for(mailing: Mailing, lot_id: int) -> bool:

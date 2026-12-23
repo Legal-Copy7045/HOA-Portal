@@ -237,21 +237,21 @@ def _lock() -> None:
     AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
 
 
-def _from_operating(g, used: set[int]) -> bool:
-    """The reserve side ``g`` of a transfer that left operating: a sweep's
-    matched expected line, or an operating-account transfer out of the same
-    amount a few days either side (0.111.0 review BUG-001: a move between two
-    reserve accounts pays nothing)."""
+def _from_operating(g) -> list[int] | None:
+    """The operating sides the reserve side ``g`` of a transfer may have left
+    by: an operating-account transfer out of the same amount a few days either
+    side (0.111.0 review BUG-001: a move between two reserve accounts pays
+    nothing). None for a sweep's matched expected line, which needs none."""
     from ledger.books.models import CategoryKind, Fund, GLEntry
     from ledger.models import ExpectedTransferMatch
 
     if ExpectedTransferMatch.objects.filter(gl_entry=g).exists():
-        return True
+        return None
     window = (
         g.posted_on - datetime.timedelta(days=PAIR_DAYS),
         g.posted_on + datetime.timedelta(days=PAIR_DAYS),
     )
-    partner = (
+    return list(
         GLEntry.objects.filter(
             category__kind=CategoryKind.TRANSFER,
             cash_fund=Fund.OPERATING,
@@ -269,14 +269,23 @@ def _from_operating(g, used: set[int]) -> bool:
                 ).values("expected__sweep")
             ).values("gl_entry_id")
         )
-        .exclude(pk__in=used)
         .order_by("posted_on", "id")
-        .first()
+        .values_list("pk", flat=True)
     )
-    if partner is None:
-        return False
-    used.add(partner.pk)
-    return True
+
+
+def _pair(key: int, sides: dict[int, list[int]], taken: dict[int, int], tried: set[int]) -> bool:
+    """Give the transfer ``key`` an operating side of its own, moving another
+    transfer to one it may have as well when that frees it (#527: which side a
+    settled transfer had is not recorded, only that it had one)."""
+    for side in sides[key]:
+        if side in tried:
+            continue
+        tried.add(side)
+        if side not in taken or _pair(taken[side], sides, taken, tried):
+            taken[side] = key
+            return True
+    return False
 
 
 def settle(today: datetime.date | None = None) -> int:
@@ -308,16 +317,25 @@ def settle(today: datetime.date | None = None) -> int:
         .order_by("posted_on", "id")
     )
     made = 0
-    used: set[int] = set()
-    # What earlier runs settled used up its operating side too, paired the same way.
+    sides: dict[int, list[int]] = {}
+    taken: dict[int, int] = {}
+
+    def left_operating(g) -> bool:
+        found = _from_operating(g)
+        if found is None:
+            return True
+        sides[g.pk] = found
+        return _pair(g.pk, sides, taken, set())
+
+    # What earlier runs settled used up an operating side too.
     for g in GLEntry.objects.filter(
         pk__in=linked,
         reversed_by__isnull=True,  # an undone one pays nothing, so its other side is free
         posted_on__gte=since - datetime.timedelta(days=2 * PAIR_DAYS),
     ).order_by("posted_on", "id"):
-        _from_operating(g, used)
+        left_operating(g)
     for g in entries:
-        if not _from_operating(g, used):
+        if not left_operating(g):
             continue
         try:
             with transaction.atomic():

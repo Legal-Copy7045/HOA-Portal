@@ -11,6 +11,36 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.171.3 — 2026-12-23
+
+Every letter and statement mailed through PostGrid starts on its own first page, with no address sheet, and the portal reads each finished statement before it is mailed. Former owners' statements, transfers to the reserve and the forecast are corrected.
+
+- Action needed: After installing and before the next live batch, send one batch of statements with a PostGrid test key and look at two previews on PostGrid's dashboard: both addresses at the top left of the first page, each once, and nothing covered.
+
+### Added
+
+- Before a statement is mailed through PostGrid, the portal reads the finished pages: nothing cut off or printed over, the whole address in its place, the amount due and how to pay on the first page, and no last page that is almost empty. A statement that fails is held back while the others go, and it waits on My items until someone prints it, looks at it and marks it as mailed by hand.
+- A collection letter, a combined mailing or a notice that every owner must get is stopped as a whole, with the reason, when one of its statements fails that check.
+
+### Changed
+
+- Notices, collection letters, sign-up letters, mailed announcements, architectural decisions, statements, combined envelopes and sent documents show both addresses at the top left of their first page, where PostGrid prints them. No address sheet is added or counted in the price, unless a document leaves the addresses no room.
+- A batch of statements mailed through PostGrid has no page saying that the statement is enclosed: each statement goes by itself. One home's statement sent on its own keeps its letter.
+- A statement mailed in a batch shows the last twelve months of activity, or as few as six when that saves a page, with the earlier balance brought forward. Everything still owed is always listed, and a line says that older activity is available on request.
+- The paper statement fee of a statement that was held back is charged when it is marked as mailed.
+
+### Fixed
+
+- A name with letters the documents' fonts lack is printed with the plain letter instead of a question mark, and a long description on a statement is printed whole.
+- A former owner gets one statement a month, by email or on paper. A letter marked as not sent no longer keeps the monthly email from going, and a letter is listed under its own month.
+- A yearly summary sent to a buyer after a sale was recorded late has the documents of the sale day, and violations go by the day they were noticed.
+- A closed month stays reconciled when an investment entry is reversed later and its bank line is used for another entry.
+- A real transfer to the reserve is no longer left unpaid because an earlier transfer could have had its bank line.
+- The cash-flow forecast shows a payment dated ahead in the month it is dated.
+- The proof that off-site backups are locked counts only for the storage in use, and System administration says when the last check could not tell.
+- My profile shows About me beside How we reach you, with Neighbor directory below them, so no large blank is left on a wide screen.
+- Edit this policy on the Privacy policy no longer touches the card below it, and Cancel on Confirm it's you leads back to the System administration page the step started from.
+
 ## 0.171.2 — 2026-12-23
 
 A signed Board letter is mailed without a certificate page or an address sheet: each signature shows when it was made, and whoever receives the letter can download a certificate from the Verify page. Mailing a first Board letter also needs fewer detours.

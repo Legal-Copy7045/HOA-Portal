@@ -990,9 +990,12 @@ def journal_items(start: datetime.date, end: datetime.date) -> list[tuple]:
     return [x for x in out if x[6]]
 
 
-def cash_items(start: datetime.date, through: datetime.date) -> list:
+def cash_items(
+    start: datetime.date, through: datetime.date, taken: set[int] | frozenset[int] = frozenset()
+) -> list:
     """Cash-book items for the reconciliation: each entry's money in or out of
-    its bank account, cleared on its linked bank line's date."""
+    its bank account, cleared on its linked bank line's date. ``taken``: the bank
+    lines the other items through that day hold (matched or coded)."""
     from ledger.books.coding import handled_line_ids
     from ledger.books.journal import CashItem
 
@@ -1007,13 +1010,25 @@ def cash_items(start: datetime.date, through: datetime.date) -> list:
             "reverses_id", "posted_on"
         )
     )
-    handled = handled_line_ids() if undone else set()
+    handled: set[int] = set()
+    held = set(taken)
+    if undone:
+        handled = handled_line_ids()
+        by_then = set(
+            InvestmentEvent.objects.filter(posted_on__lte=through).values_list("pk", flat=True)
+        )
+        held |= {line for pk, (line, _on) in links.items() if pk in by_then and pk not in undone}
 
     def cleared(e):
         """The bank's date. A reversed entry keeps it for the months before its
-        reversal, unless its bank line has gone to another entry since."""
+        reversal, also when its bank line has gone to another entry since, as
+        long as neither the reversal nor that entry is among these items (#527)."""
         line, on = links.get(e.pk, (None, None))
-        if e.pk in undone and on is not None and (on > undone[e.pk] or line in handled):
+        if e.pk not in undone or on is None:
+            return on
+        if on > undone[e.pk] or line in held:
+            return None
+        if line in handled and undone[e.pk] <= through:
             return None
         return on
 

@@ -10,8 +10,12 @@ store's error code only, never messages, keys or URLs.
 from __future__ import annotations
 
 import contextlib
+import datetime
+import hashlib
 import re
 import uuid
+
+from django.utils import timezone
 
 PREFIX = "backups/"
 NAME_RE = re.compile(r"[A-Za-z0-9._-]{1,120}")
@@ -44,6 +48,43 @@ def bucket() -> str:
     # On a new server, before the database is back, only the recovery kit's
     # copy in .env names the bucket (D137, BACKUP_S3_READ_*).
     return _setting("BACKUP_S3_BUCKET") or _setting("BACKUP_S3_READ_BUCKET")
+
+
+LOCK_BEAT = "offsite_lock"
+LOCK_FOR = "offsite_lock_for_"  # + which bucket the proof is of
+LOCK_UNPROVEN = "offsite_lock_unproven"  # the last check could not tell
+
+
+def _lock_for() -> str:
+    where = f"{endpoint()}|{bucket()}"
+    return LOCK_FOR + hashlib.sha256(where.encode()).hexdigest()[:12]
+
+
+def record_lock_check(locked: bool | None) -> None:
+    """Keep the result of a lock check: proven, not locked, or (None) one that
+    could not tell, which leaves the last proof and says so."""
+    from core.models import Heartbeat
+
+    now = timezone.now()
+    if locked is None:
+        Heartbeat.objects.update_or_create(name=LOCK_UNPROVEN, defaults={"at": now})
+        return
+    Heartbeat.objects.filter(name__startswith=LOCK_BEAT).delete()
+    if locked:
+        for name in (LOCK_BEAT, _lock_for()):
+            Heartbeat.objects.create(name=name, at=now)
+
+
+def lock_proof() -> tuple[datetime.datetime | None, bool]:
+    """(when this bucket's lock was last proven, whether a later check could
+    not tell). A proof of another bucket, used before, counts for nothing; one
+    from before the bucket was kept with it (0.171.3) counts."""
+    from core.models import Heartbeat
+
+    beats = dict(Heartbeat.objects.filter(name__startswith=LOCK_BEAT).values_list("name", "at"))
+    of = [name for name in beats if name.startswith(LOCK_FOR)]
+    at = beats.get(LOCK_BEAT) if not of or _lock_for() in of else None
+    return at, LOCK_UNPROVEN in beats
 
 
 def endpoint() -> str:

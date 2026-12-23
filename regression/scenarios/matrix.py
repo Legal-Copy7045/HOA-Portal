@@ -983,6 +983,7 @@ FUNCTIONS: tuple[Function, ...] = (
         (
             "combined_mailings.yaml",
             "send_progress_071.yaml",
+            "own_page_mail_1223.yaml",
         ),
         (*_WITH_MFA, "anonymous", "paper_no_login", "sole_no_login"),
     ),

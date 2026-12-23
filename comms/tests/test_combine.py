@@ -103,7 +103,7 @@ def test_a_letter_for_one_home_only_shares_that_home_s_envelope(w):
 
 def test_too_many_sheets_start_a_second_envelope(w, monkeypatch):
     one, two = _pair(w)
-    monkeypatch.setattr(combine, "MAX_SHEETS", 2)  # one page and the address sheet
+    monkeypatch.setattr(combine, "MAX_SHEETS", 1)  # no address sheet (D-ONE-SHEET)
     combo = combine.plan([one, two], double_sided=False)
     assert len(combo.envelopes) == 4 and not combo.shared
     with pytest.raises(combine.CombineError, match="saves nothing"):
@@ -180,7 +180,9 @@ def test_the_envelope_carries_each_document_in_order(w):
     one, two = _pair(w)
     combined = combine.create([one, two], actor=w["board"], double_sided=True)
     letter = papermail.letters(combined)[0]
-    data, pages = print_mail.service_pdf(combined, letter)
+    made = print_mail.service_letter(combined, letter)
+    data, pages = made.pdf, made.pages
+    assert made.own_page  # the addresses go on the first document
     text = pdf_text(data)
     assert text.index("Pool opening") < text.index("Snow removal")
     assert pages == 3  # the first letter, its blank back, the second letter
@@ -303,3 +305,24 @@ def test_owners_cannot_reach_the_combine_page(w, client, method):
     response = getattr(client, method)(reverse("paper_mail_combine"), {"m": [one.pk, two.pk]})
     assert response.status_code in (403, 404)
     assert not CombinedPart.objects.unscoped("t").exists()
+
+
+def test_an_envelope_that_starts_with_a_form_of_its_own_counts_the_address_page(w, monkeypatch):
+    """D-ONE-SHEET: PostGrid adds its page only when the first document leaves
+    no place for the addresses; the sheets and the price count it."""
+    from comms import print_mail
+
+    monkeypatch.setattr(print_mail, "provider", lambda: print_mail.POSTGRID)
+    mailings = _pair(w)
+
+    def planned(own_page):
+        made = print_mail.ServiceLetter(b"", 2, own_page)
+        monkeypatch.setattr(print_mail, "service_letter", lambda *a, **k: made)
+        return combine.plan(mailings, double_sided=False)
+
+    one, two = planned(True), planned(False)
+    assert not any(e.address_page for e in one.envelopes)
+    assert all(e.address_page for e in two.envelopes)
+    assert one.shared and two.shared and two.cents_combined > one.cents_combined
+    monkeypatch.setattr(combine, "MAX_SHEETS", 4)  # 2 + 2 pages, or five sheets with its page
+    assert planned(True).shared and not planned(False).shared

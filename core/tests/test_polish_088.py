@@ -53,9 +53,10 @@ def test_the_menu_title_drops_the_redundant_portal(client):
 
 def test_the_statement_title_has_room_above_the_names():
     source = (ROOT / "ledger/letters.py").read_text()
+    # A statement on its own first page has its title below the names (D-ONE-SHEET).
     assert (
-        '("title", f"{title} as of {_long(as_of)}"), ("space", ""), ("gap", ""), ("gap", "")'
-        in source
+        '("title", f"{title} as of {_long(as_of)}"),\n'
+        '            *([] if stamped else [("space", ""), ("gap", ""), ("gap", "")]),' in source
     )
 
 

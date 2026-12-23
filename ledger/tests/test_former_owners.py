@@ -7,6 +7,7 @@ see or get any of it. Fictional data only."""
 from __future__ import annotations
 
 import datetime
+from unittest import mock
 
 import pytest
 from django.core import mail
@@ -18,7 +19,7 @@ from comms import papermail
 from comms.models import Mailing
 from community import services as community
 from community.models import Account, ContactProfile, GoverningRule, Person
-from community.tests.factories import LotFactory, make_member
+from community.tests.factories import LotFactory, PersonFactory, make_member
 from core.policy import SYSTEM
 from core.scoping import system_access
 from ledger import former_owners, statement_email
@@ -325,6 +326,74 @@ def test_a_failed_statement_email_goes_on_paper_when_there_is_an_address(w, monk
     # What the month's delivery record names, also when a later run writes it (SIR-6357).
     letter = (w["closed"].lot_id, [w["seller_person"].pk], notice.mailing_id)
     assert former_owners.statement_letters() == [letter]
+
+
+def test_no_email_follows_the_months_paper_statement(w, monkeypatch):
+    """#527: the emails failed and the statement went on paper; the next run of
+    the month, with email working again, sent it a second time."""
+    from django.core.mail import EmailMessage
+
+    _consent(w["seller_person"])
+    _kept(w["seller_person"])
+
+    def fails(self, *a, **k):
+        raise OSError("mail server away")
+
+    with monkeypatch.context() as m:
+        m.setattr(EmailMessage, "send", fails)
+        former_owners.email_statements(year=TODAY.year, month=TODAY.month)
+    mail.outbox = []
+    assert former_owners.email_statements(year=TODAY.year, month=TODAY.month) == 0
+    assert mail.outbox == []
+    with system_access("test"):
+        (notice,) = FormerOwnerNotice.objects.all()
+        assert notice.kind == "statement"
+    # Marked not sent, the letter reached nobody: the email may go.
+    with system_access("test"):
+        mailing = Mailing.objects.get(pk=notice.mailing_id)
+    papermail.record_mailed(mailing, actor=w["board"], discard=True)
+    assert former_owners.email_statements(year=TODAY.year, month=TODAY.month) == 1
+
+
+def test_a_stop_before_the_paper_letter_keeps_no_email_record(w, monkeypatch):
+    """#527: the email was on record and the letter for whom it missed was
+    never made; the next run now does both."""
+    from django.core.mail import EmailMessage
+
+    second = PersonFactory(display_name="Pat Seller", email="pat@example.test")
+    for person in (w["seller_person"], second):
+        _consent(person)
+        _kept(person)
+    monkeypatch.setattr(former_owners, "former_owners", lambda a: [w["seller_person"], second])
+    real = EmailMessage.send
+
+    def one_fails(self, *a, **k):
+        if self.to == ["pat@example.test"]:
+            raise OSError("mailbox away")
+        return real(self, *a, **k)
+
+    monkeypatch.setattr(EmailMessage, "send", one_fails)
+    with monkeypatch.context() as m:
+        m.setattr(former_owners, "take_step", mock.Mock(side_effect=RuntimeError("stopped")))
+        with pytest.raises(RuntimeError):
+            former_owners.email_statements(year=TODAY.year, month=TODAY.month)
+    with system_access("test"):
+        assert not FormerOwnerNotice.objects.exists()
+    assert former_owners.email_statements(year=TODAY.year, month=TODAY.month) == 1
+    with system_access("test"):
+        assert {n.kind for n in FormerOwnerNotice.objects.all()} == {"statement", "statement_email"}
+
+
+def test_a_letter_is_listed_under_its_own_months_run(w):
+    """#527: November's run, made in December, is not December's."""
+    _kept(w["seller_person"])
+    assert former_owners.mail_statements(year=2020, month=1) == 1
+    (letter,) = former_owners.statement_letters()
+    assert former_owners.statement_letters("2020-01") == [letter]
+    assert former_owners.statement_letters("2020-02") == []
+    with system_access("test"):
+        mailing = Mailing.objects.get(pk=letter[2])
+    assert papermail.enclosure_part(mailing) is not None  # still prints its statement
 
 
 def test_a_notice_without_a_mailing_address_stays_due(w, client):

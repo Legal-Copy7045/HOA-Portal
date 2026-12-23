@@ -145,7 +145,8 @@ def test_owners_cannot_print_the_letters_not_sent(w, client):  # noqa: F811
 
 def test_a_statement_batch_sends_the_letter_and_the_statement(w):  # noqa: F811
     """Owner 2026-12-04: through PostGrid only the covering letter arrived;
-    each home's piece is now the letter, then that home's statement."""
+    each home's piece is the letter, then that home's statement (PostGrid's
+    since D-ONE-SHEET: the statement alone, ``test_own_first_page.py``)."""
     from comms.paper_statements import BODY
 
     _lot, mailing = _everyone(w)

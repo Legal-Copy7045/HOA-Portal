@@ -498,6 +498,7 @@
   "communication_of": {uses: 1, reason: "paper fee: the mailing's owner communication"}
   "on_mailed": {uses: 2, reason: "paper fee charge posted by the portal itself"}
 "comms/paper_statements.py":
+  "_held_mailed_on": {uses: 1, reason: "the day a home's held statement was mailed by hand, on its account page, whose caller checked the reader"}
   "_owing_or_asked": {uses: 1, reason: "owners who asked for a statement every period"}
   "_skipped_for": {uses: 1, reason: "paper statements for a home"}
   "batch_for": {uses: 1, reason: "paper statement batches"}
@@ -515,6 +516,7 @@
   "record_mailed": {uses: 1, reason: "service mailing"}
 "comms/papermail_views.py":
   "_service_context": {uses: 1, reason: "service settlement"}
+  "paper_mail_held_mailed": {uses: 1, reason: "the held statement of a mailing the page already checked the reader may see; marking asks for mail.print"}
   "postgrid_bill": {uses: 1, reason: "postgrid true-up"}
 "comms/postgrid_trueup.py":
   "_expense_account": {uses: 1, reason: "postgrid true-up"}
@@ -527,7 +529,9 @@
   "case_letter": {uses: 1, reason: "case letter copy"}
   "completes_notice": {uses: 1, reason: "Whether a letter the service did not send holds back its mailing, after the page's or service's own permission check; yes or no"}
   "failed_pieces": {uses: 2, reason: "service pieces; homes of letters not sent"}
+  "held_statements": {uses: 1, reason: "statements held back from a live send, for My items of those who may mail them"}
   "mark_checked": {uses: 1, reason: "service pieces"}
+  "mark_held_mailed": {uses: 1, reason: "marks a held statement as mailed by hand, after its own mail.print check"}
   "none_sent": {uses: 1, reason: "Counts only: whether the service finished one mailing and sent none of it; the caller already holds the mailing after its own permission check"}
   "open_pieces": {uses: 1, reason: "service pieces"}
   "piece_rows": {uses: 1, reason: "service pieces"}
@@ -1756,6 +1760,7 @@
 "ledger/finance_overview.py":
   "_tax": {uses: 1, reason: "SEC-002: the association's tax deadline on the finance overview (board, auditor)"}
 "ledger/former_owners.py":
+  "_posted_to": {uses: 1, reason: "who the month's paper statement went to, so they get no email of it too"}
   "_sent": {uses: 1, reason: "former owner notices"}
   "_statement_args": {uses: 1, reason: "former owner statement"}
   "due_accounts": {uses: 1, reason: "former owners: dormant accounts"}

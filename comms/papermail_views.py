@@ -387,6 +387,8 @@ def paper_mail_combine(request):
     if len(mailings) < 2:
         messages.error(request, "Check at least two mailings to combine.")
         return redirect(reverse("paper_mail") + "#mailings")
+    from comms import print_mail
+
     try:
         combo = combine.plan(mailings)
     except papermail.PaperMailError as exc:
@@ -398,6 +400,7 @@ def paper_mail_combine(request):
         {
             "combo": combo,
             "max_sheets": combine.MAX_SHEETS,
+            "address_sheet": print_mail.adds_page(),
             "ready": len(combo.mailings) >= 2 and bool(combo.shared),
         },
     )
@@ -493,7 +496,11 @@ def paper_mail_letters(request, pk):
         # The letters the print-and-mail service did not take (owner 2026-12-04).
         from comms import print_mail
 
-        only = {x["index"] for x in print_mail.skipped_letters(mailing)}
+        skipped = print_mail.skipped_letters(mailing)
+        only = {x["index"] for x in skipped if not x["mailed"]}
+        if skipped and not only:
+            messages.info(request, "Every letter the service did not take was mailed by hand.")
+            return redirect("paper_mail_detail", pk=mailing.pk)
         if not only:
             messages.info(request, "The service took every letter of this mailing.")
             return redirect("paper_mail_detail", pk=mailing.pk)
@@ -564,6 +571,29 @@ def paper_mail_mark(request, pk):
             request, "Marked as not sent." if discard else "Marked as mailed. Thank you."
         )
     return redirect("paper_mail_detail", pk=mailing.pk)
+
+
+@login_required
+@require_POST
+def paper_mail_held_mailed(request, pk):
+    """A statement held back from its batch (D-ONE-SHEET) was mailed by hand."""
+    mailing = _mailing(request, pk)
+    from comms import print_mail
+    from comms.models import HeldStatement
+    from core.scoping import system_access
+
+    with system_access("a statement held back"):
+        held = get_object_or_404(
+            HeldStatement.objects.filter(provider_mailing__mailing=mailing),
+            pk=_int(request.POST.get("held")) or 0,
+        )
+    try:
+        print_mail.mark_held_mailed(held, actor=request.user, request=request)
+    except ValueError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Marked as mailed by hand. It leaves My items.")
+    return redirect(reverse("paper_mail_detail", args=[mailing.pk]) + "#service")
 
 
 @login_required
@@ -675,6 +705,7 @@ def _service_context(request, mailing, closing) -> dict | None:
     if sent is not None and sent.provider == print_mail.DOCUPOST:
         with system_access("service settlement"):
             settlement = ProviderSettlement.objects.filter(provider_mailing=sent).first()
+    skipped = print_mail.skipped_letters(mailing) if sent else []
     out = {
         "sent": sent,
         "none_sent": sent is not None and print_mail.none_sent(mailing),
@@ -683,8 +714,10 @@ def _service_context(request, mailing, closing) -> dict | None:
         # Send pressed: the worker's progress, then its result (owner 2026-12-04).
         "send": service_send.panel(mailing),
         # Letters the service did not take: printed by hand (owner 2026-12-04).
-        "skipped": print_mail.skipped_letters(mailing) if sent else [],
+        "skipped": skipped,
+        "unmailed": sum(not x["mailed"] for x in skipped),
         "all_or_nothing": print_mail.ALL_OR_NOTHING,
+        "statements": print_mail.carries_statement(mailing),  # each is checked (D-ONE-SHEET)
         # D-COMBINE: the estimate counts each envelope's pages.
         "combined": mailing.kind == MailingKind.COMBINED,
         "provider": which,
