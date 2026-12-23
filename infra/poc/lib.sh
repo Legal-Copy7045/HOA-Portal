@@ -967,13 +967,17 @@ ensure_compose_file() {
 # ensure_app_dir <env file> <folder>: the emergency sheet prints the folder the portal is
 # in, so one that isn't the installer's own is written to .env (HOST_APP_DIR).
 ensure_app_dir() {
-  local file="$1" folder="$2" current
+  local file="$1" folder="$2" current value
   # The real folder, so a script started through a link doesn't write another name for it.
   folder="$(readlink -m "$folder")"
   current="$(env_get "$file" HOST_APP_DIR || true)"
-  if [ "$(readlink -m "${current:-/opt/hoa-portal}")" = "$folder" ]; then return 0; fi
+  # Compose reads "$name" in an unquoted value as a setting of its own (#535).
+  value="$folder"
+  if [[ "$folder" == *[\$\#]* && "$folder" != *\'* ]]; then value="'$folder'"; fi
+  if [ "$current" = "$value" ]; then return 0; fi
+  if [ "$value" = "$folder" ] && [ "$(readlink -m "${current:-/opt/hoa-portal}")" = "$folder" ]; then return 0; fi
   echo "Setting HOST_APP_DIR=$folder in .env (the emergency sheet names it)"
-  set_env "$file" HOST_APP_DIR "$folder"
+  set_env "$file" HOST_APP_DIR "$value"
 }
 
 # network_names  (stdin: names, one per line): prints only plain names

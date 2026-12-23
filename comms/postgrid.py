@@ -75,7 +75,13 @@ ERROR_TYPE_RE = re.compile(r"^[a-z]+(?:_[a-z]+){0,7}$")
 _REFUSED_SIDE = re.compile(r"\bcannot (?:send|mail)(?: \w+)? (from|to)\b")
 STRICTNESS = "address_strictness_error"
 _CARE_OF = re.compile(r"^(?:c/o|care of)\b[\s:,.]*", re.IGNORECASE)
-_STREET = re.compile(r"#?\d+[a-z]?\s|p\.?\s?o\.?\s?box\b", re.IGNORECASE)
+_STREET = re.compile(
+    r"#?\d+[a-z]?\s|p\.?\s?o\.?\s?box\b"
+    # A rural or highway contract route: "RR 2 Box 5", "Rural Route 2", "HC 67 Box 9".
+    r"|(?:r\.?\s?r\.?|r\.?\s?d\.?|rural\s+(?:route|rte?\.?)|h\.?\s?c\.?)\s*#?\s*\d+\b"
+    r"|(?:route|rte?\.?)\s+#?\d+\s+box\b",
+    re.IGNORECASE,
+)
 CONTACT_ID_RE = re.compile(r"^contact_[A-Za-z0-9]{4,80}$")
 MAX_RESPONSE = 2_000_000
 MAX_PDF = 20 * 1024 * 1024

@@ -486,6 +486,21 @@ def test_without_expense_lines_the_page_says_where_to_add_one(w, client, monkeyp
         assert (f'href="{chart}"' in note) is link, user
         assert ("Ask a board member" in note) is not link
         assert "pm-category" not in page and "Send through PostGrid" not in page
+    # The page it links to needs both rights (#537).
+    from core import policy
+
+    real = policy.can
+    for right in ("books.manage", "budget.manage"):
+        with monkeypatch.context() as without:
+            without.setattr(
+                policy,
+                "can",
+                lambda user, action, right=right: action != right and real(user, action),
+            )
+            client.force_login(w["board"])
+            page = client.get(reverse("paper_mail_detail", args=[mailing.pk])).content.decode()
+        note = page.split('data-testid="no-expense-lines"', 1)[1].split("</div>", 1)[0]
+        assert "Ask a board member" in note and f'href="{chart}"' not in note
 
 
 def test_feature_off_hides_the_section_and_404s_the_actions(w, client):
@@ -653,6 +668,10 @@ def test_a_care_of_line_without_a_name_is_stopped_before_it_is_sent(w, client):
         ("C/O PO Box 9", True),
         ("C/O 1st Choice Management\n9 Office Park", False),
         ("C/O 3 Rivers Management\n9 Office Park", False),
+        ("C/O 3 Rivers Management\nRR 2 Box 5", False),  # a street line too (#537)
+        ("C/O 3 Rivers Management\nRural Route 2 Box 5", False),
+        ("C/O 3 Rivers Management\nHC 67 Box 9", False),
+        ("C/O RR 2 Box 5", True),
         ("C/O Dana Example\n9 Office Park", False),
         ("9 Office Park", False),
     ):

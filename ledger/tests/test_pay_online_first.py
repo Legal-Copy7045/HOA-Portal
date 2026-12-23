@@ -45,8 +45,8 @@ def _statement(w) -> str:  # noqa: F811
 
 def test_online_and_checks_off_the_statement_never_mentions_a_check(w, online):  # noqa: F811
     text = _statement(w)
-    assert ONLINE in text and "Scan the code" in text
-    assert "debit or credit card" in text
+    assert ONLINE in text and "Scan, or sign in at" in text
+    assert "debit card" in text and "Credit card" in text
     lowered = text.lower()
     assert "check" not in lowered.replace("checked", "")
     assert "slip" not in lowered and "PO Box 4417" not in text

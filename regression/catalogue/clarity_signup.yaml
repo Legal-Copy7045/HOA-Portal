@@ -6,8 +6,8 @@
 - feature: "Microsoft Clarity in the owner setup wizard: in the wording mode the fixed headings, buttons and labels show; names, homes, email addresses, amounts, who pays and choices stay masked; the step with a texted code's box never loads it"
   since: "0.171.0"
   docs: docs/claude/security.md
-  match: ["^unit:community/tests/test_clarity_signup\\.py::test_(the_wizard_shows|the_paying_step|a_waiting_text_code)"]
+  match: ["^unit:community/tests/test_clarity_signup\\.py::test_(the_wizard_shows|the_paying_step|a_waiting_text_code)", "^manual:clarity on the sign-up pages with a real letter$"]
 - feature: "Microsoft Clarity never receives a page's title, the address of the page before it, a fingerprint of what is typed or a tapped email or phone link, which its own masking leaves out"
   since: "0.171.0"
   docs: docs/claude/security.md
-  match: ["^unit:community/tests/test_clarity_signup\\.py::test_the_loader_hides"]
+  match: ["^unit:community/tests/test_clarity_signup\\.py::test_the_loader_hides", "^manual:clarity on the sign-up pages with a real letter$"]

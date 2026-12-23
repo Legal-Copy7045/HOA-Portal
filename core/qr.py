@@ -7,9 +7,9 @@ from __future__ import annotations
 import segno
 
 
-def matrix(text: str) -> tuple[tuple[bool, ...], ...]:
+def matrix(text: str, *, error: str = "m") -> tuple[tuple[bool, ...], ...]:
     """The QR symbol for ``text`` (a full QR code, never a Micro QR; error
-    correction at least M, raised when it fits in the same size), without
+    correction at least ``error``, raised when it fits in the same size), without
     its quiet zone: True = dark module."""
-    code = segno.make(text, error="m", micro=False)
+    code = segno.make(text, error=error, micro=False)
     return tuple(tuple(bool(v) for v in row) for row in code.matrix)

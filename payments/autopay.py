@@ -1405,9 +1405,11 @@ def _year_not_made(row, key: str, base: int, why: str) -> None:
 
 def _owners_again(key: str, row, why: str) -> None:
     """The board's alert is no proof that the owners were emailed: an address whose email
-    failed, and that got none since, is tried again a day later, for a week (#510)."""
+    failed, and that got none since, is tried again a day later, for a week (#510). So is
+    a payer whose email was never even tried: the server stopped first (#535)."""
     from comms import bounces
-    from comms.models import EmailSendFailure, OutgoingEmail
+    from comms.models import EmailSendFailure, HeldMessage, OutgoingEmail
+    from community.models import Ownership, Person
 
     now = timezone.now()
     alert = PaymentAlert.objects.filter(
@@ -1420,25 +1422,48 @@ def _owners_again(key: str, row, why: str) -> None:
     ):
         return
     about = f"{LAPSED_ABOUT}:{alert.pk}"
-    went = " ".join(
-        OutgoingEmail.objects.filter(about=about).values_list("address_hashes", flat=True)
+    sent = list(
+        OutgoingEmail.objects.filter(about=about).values_list("address_hashes", "person_id")
     )
-    failed = {
-        hashed: at
-        for hashes, at in EmailSendFailure.objects.filter(about=about)
+    went, told = " ".join(hashes for hashes, _person in sent), {person for _hashes, person in sent}
+    failed, whose = {}, {}
+    for hashes, at, person_id in (
+        EmailSendFailure.objects.filter(about=about)
         .order_by("failed_at")
-        .values_list("address_hashes", "failed_at")
-        for hashed in hashes.split()
-    }
+        .values_list("address_hashes", "failed_at", "person_id")
+    ):
+        for hashed in hashes.split():
+            failed[hashed], whose[hashed] = at, person_id
     payers = {
         bounces.address_hash(email): email
         for email in payer_emails(row.account_id, still_pays=True)
     }
-    # An address corrected since then takes the failed one's place.
-    gone = [at for hashed, at in failed.items() if hashed not in payers]
+    # An address corrected since then takes the failed one's place: the same person's, so a
+    # co-owner who joined later gets no notice that was never theirs (#535).
+    people = dict(
+        Person.objects.filter(user__email__in=payers.values()).values_list("user__email", "pk")
+    )
+    gone = [(at, whose[hashed]) for hashed, at in failed.items() if hashed not in payers]
+    # Nothing says that a payer's email was sent, refused or held: the server stopped before
+    # it. Only for those who were payers with a login when the board was told.
+    held = HeldMessage.objects.filter(area=LAPSED_ABOUT, held_at__gte=alert.created_at).exists()
+    before = set(
+        Ownership.objects.filter(
+            account_id=row.account_id,
+            created_at__lte=alert.created_at,
+            person__user__date_joined__lte=alert.created_at,
+        ).values_list("person_id", flat=True)
+    )
+    method = state(row.account_id).method
+    if method is not None and method.created_at <= alert.created_at:
+        before |= set(Person.objects.filter(user=method.user).values_list("pk", flat=True))
     again = set()
     for hashed, email in payers.items():
-        last = failed.get(hashed) or max(gone, default=None)
+        person = people.get(email)
+        theirs = [at for at, whom in gone if whom is None or whom == person]
+        last = failed.get(hashed) or max(theirs, default=None)
+        if last is None and not held and person in before - told:
+            last = alert.created_at
         if last and hashed not in went and last <= now - datetime.timedelta(days=1):
             again.add(email)
     _email_lapsed(row, why, alert, again)
