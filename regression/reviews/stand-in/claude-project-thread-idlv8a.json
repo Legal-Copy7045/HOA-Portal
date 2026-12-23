@@ -141,7 +141,8 @@
    "title": "After a test send, the mailing page still says to print the held statements and mail them by hand, which the code now refuses to record",
    "file": "templates/comms/_paper_service.html",
    "line": 22,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "993f314d"
   },
   {
    "id": "SIR-552",
@@ -149,7 +150,8 @@
    "title": "A name typed with separate accent marks shifts the amounts of its table row",
    "file": "core/pdf.py",
    "line": 248,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "993f314d"
   },
   {
    "id": "SIR-553",
@@ -157,7 +159,8 @@
    "title": "\u0152 and \u0153 still print as a question mark and hold the statement, though the fonts have them",
    "file": "core/pdf.py",
    "line": 235,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "993f314d"
   }
  ]
 }
