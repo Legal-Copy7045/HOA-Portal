@@ -1,7 +1,7 @@
 {
  "branch": "part24-local",
- "reviewed_commit": "5d33cacc10ce5a1982c5cb324b498e4de12ecb8e",
- "reviewed_at": "2026-12-23 01:08 UTC",
+ "reviewed_commit": "3db9bbcd2a72be9c0267449b18e41f0b637a4283",
+ "reviewed_at": "2026-12-23 01:16 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -55,18 +55,24 @@
    "severity": "low",
    "title": "Plain counts before 'court', 'hollow' or 'ridge' are now removed from questions to the assistant",
    "file": "community/assistant.py",
-   "line": 483,
+   "line": 497,
    "outcome": "fixed",
-   "note": "per, use, each and similar words are no street name"
+   "history": [
+    "fixed: per, use, each and similar words are no street name"
+   ],
+   "note": "the common verbs after a counted person (reserve, book, visit, play and others) are left alone"
   },
   {
    "id": "SIR-504",
    "severity": "low",
    "title": "Posting interest by button to a seller's closed account is not seen as the seller's own matter",
    "file": "ledger/interest.py",
-   "line": 266,
+   "line": 280,
    "outcome": "fixed",
-   "note": "the account is asked too, not only the home"
+   "history": [
+    "fixed: the account is asked too, not only the home"
+   ],
+   "note": "recorded on the account when the home is not theirs"
   },
   {
    "id": "SIR-505",
@@ -85,6 +91,33 @@
    "line": 1411,
    "outcome": "fixed",
    "note": "in ABOUT_WORDS and ABOUT_ITEMS"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Interest the sole board member posts on their own sold home's account is not recorded as approved alone",
+   "file": "ledger/interest.py",
+   "line": 280,
+   "outcome": "fixed",
+   "note": "recorded on the account when the home is not theirs"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "An owner whose email address is corrected after the failure is never told the yearly payment was not made",
+   "file": "payments/autopay.py",
+   "line": 1415,
+   "outcome": "fixed",
+   "note": "an address that takes the failed one's place is written to"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A board member who sold the home still sees the send record of their own 'yearly payment not made' email",
+   "file": "comms/testmail.py",
+   "line": 185,
+   "outcome": "fixed",
+   "note": "the alert itself is judged, with its date"
   }
  ]
 }
