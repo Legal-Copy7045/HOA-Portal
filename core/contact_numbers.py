@@ -3,13 +3,16 @@
 its reader (``community.assistant``, ``governance.letter_facts``).
 
 A number is read group by group, so that a figure, a year, a date or an amount next to it is
-neither taken for a part of it nor cut in two. A line break always ends a number."""
+neither taken for a part of it nor cut in two. A line break ends a number, unless it is too
+short without what the next line starts with (#520)."""
 
 from __future__ import annotations
 
 import re
 
 _SEP = re.compile(r"[ \t\u00a0./()\u2010-\u2013-]{1,3}")
+_WRAP = re.compile(r"[ \t\u2010-\u2013-]{0,3}\r?\n[ \t]{0,3}(?=\d)")
+_TWO_GROUPS = re.compile(r"\d{3,}[ -]\d{3,}")
 _GROUP = re.compile(r"\d+")
 # A foreign number: + (or 00, or 011 as dialed from the US) and a country code. Code 1 is a
 # US number, and 7 is the only other code of one digit ("+5 homes" is a change).
@@ -66,6 +69,8 @@ def _end(text: str, start: int, least: int, enough: int, most: int) -> int | Non
         here = at
         if count:
             sep = _SEP.match(text, at)
+            if sep is None or not _GROUP.match(text, sep.end()):
+                sep = _wrapped(text, at, count, digits < enough)
             if sep is None:
                 break
             here = sep.end()
@@ -91,6 +96,19 @@ def _end(text: str, start: int, least: int, enough: int, most: int) -> int | Non
     size = sum(c.isdigit() for c in text[start:end])
     parts = len(_GROUP.findall(text, start, end))
     return end if size >= least and parts > 1 else None
+
+
+def _wrapped(text: str, at: int, count: int, short: bool) -> re.Match | None:
+    """The line break inside a number still too ``short`` ("account 1234 5678" and "9012"
+    on the next line), never one before a date, an amount or a count of its own."""
+    sep = _WRAP.match(text, at) if short else None
+    if sep is None:
+        return None
+    here = sep.end()
+    if any(rx.match(text, here) for rx in (_DATE, _AMOUNT, _COUNT, _HOUSE)):
+        return None
+    # After one group only ("account 6100") the next line must read like the rest.
+    return sep if count > 1 or _TWO_GROUPS.match(text, here) else None
 
 
 def _luhn(number: str) -> bool:

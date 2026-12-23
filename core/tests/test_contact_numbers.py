@@ -27,6 +27,12 @@ from core.contact_numbers import without
         ("our account at First Bank is 1234 5678 9012", "our [removed]"),
         ("the account (1234 5678 9012)", "the [removed])"),
         ("from account 1234-5678-90 to 9876-5432-10", "from [removed] to [removed]"),
+        # Broken over two lines (#520).
+        ("Account 4400 1234\n5678 9012 was", "[removed] was"),
+        ("account 4400\n1234 5678 9012", "[removed]"),
+        ("policy 12-34-\n56789", "[removed]"),
+        ("+44 20\n7946 0958", "[removed]"),
+        ("In 2026\naccount 0012 3456 789", "In 2026\n[removed]"),
         # What stands next to the number stays whole.
         ("account 125-000-1234 5,000 dollars to reserves", "[removed] 5,000 dollars to reserves"),
         ("+44 20 7946 0958\n2027 budget", "[removed]\n2027 budget"),
@@ -55,6 +61,9 @@ def test_a_grouped_number_is_taken_out_whole(text, left):
         "Account 6100 2026-12-31",
         "account 6100\n2027 budget is $4,000",
         "account 6100 1,250 dollars",
+        "account 6100\n1,250 dollars",
+        "account 6100\n5300 bills",
+        "account 6100\n12 homes",
         "2023 2024 2025 2026",
         "Transfer to account 6100 7/1/26",
         "the insurance policy 7/1/26 - 7/1/27",
