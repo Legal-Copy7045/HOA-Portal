@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-gysts5",
- "reviewed_commit": "115b5f5d474583dac2cb1485ba7d9216cb01686b",
- "reviewed_at": "2026-12-23 01:13 UTC",
+ "reviewed_commit": "345433bcf819a208002f75b8c4ab16c46db3c6e9",
+ "reviewed_at": "2026-12-23 01:17 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -278,6 +278,36 @@
    "line": 1155,
    "outcome": "fixed",
    "note": "As SIR-505"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Executive session action items are shown to a recused member once the chair rewords their heading or leaves an extra blank line before it",
+   "file": "governance/live_minutes.py",
+   "line": 1241,
+   "outcome": "catch-up",
+   "note": "Only after the chair edits the draft's headings; kept for the catch-up",
+   "issue": "#512"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "A recused member still reads the shared executive notes or action items when the chair changed their heading or left an extra blank line (SIR-513's and SIR-514's fix is incomplete)",
+   "file": "governance/live_minutes.py",
+   "line": 1241,
+   "outcome": "catch-up",
+   "note": "Only after the chair edits the draft's headings; kept for the catch-up",
+   "issue": "#512"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "In an executive session meeting, a paragraph of any item's notes that starts with 'General:' or 'Action items:' hides all later items and votes from a recused member",
+   "file": "governance/live_minutes.py",
+   "line": 1220,
+   "outcome": "catch-up",
+   "note": "Only after the chair edits the draft's headings; kept for the catch-up",
+   "issue": "#512"
   }
  ]
 }

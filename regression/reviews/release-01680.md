@@ -8,6 +8,8 @@ The review ran on 2026-12-22. Independent read-only reviewers (bugs, claims and 
 
 **Limits:** Cloudflare was simulated; nothing was run against a real zone.
 
+**Later rounds (the fixes, stand-in review, 2026-12-22):** round two found the fixes of SIR-501, SIR-503, SIR-505 and EXP-001 incomplete (1 medium, the rest low) and they were completed; round three found two low gaps, left for the catch-up.
+
 ## Fixed in this release
 
 - **EXP-001 (medium; CLM-015):** the chair's executive session notes and loose action items showed in the live minutes to a member recused from one private item when another followed it. They are now withheld whole, as in the draft minutes.
@@ -15,10 +17,12 @@ The review ran on 2026-12-22. Independent read-only reviewers (bugs, claims and 
 - **SIR-503 (low):** an item could be withdrawn while its live vote was open, and closing the vote adopted it.
 - **SIR-502 (low):** agreeing a reply took the item's locks in the other order.
 - **EXP-003 (low):** the middle owner of a home sold twice in one day saw the first seller's morning.
-- **BUG-001, SIR-505 (low):** a Cloudflare rollback puts a name's records back when a write fails, and the plan lists the tunnel rules it removes.
+- **BUG-001, SIR-505 (low):** a Cloudflare rollback puts a name's records back when a write fails, and the plan lists the tunnel rules it removes and keeps those with only a path.
 - **SIR-504 (low), in part:** finishing a recovery says that the notice is still being sent while tries are left.
 
 ## Left for a catch-up (#512)
 
 - **EXP-002 (low):** the chair of a meeting reads the executive session notes about their own matter, also after it ended; a documented choice, put to the owner.
 - **SIR-504 (low), the rest:** the finish link is still emailed for a recovery that can't be finished.
+- **SIR-005 (low):** a home sold twice in one day has one recorded moment for that day, so the middle owner misses their own records of it.
+- **SIR-521 and SIR-522 (low):** the shared executive notes in the live minutes are told apart by their headings; a chair who edits a heading can show the action items to a recused member, or hide later items from them.
