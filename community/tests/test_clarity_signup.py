@@ -354,6 +354,8 @@ def test_the_loader_hides_the_title_and_the_page_before_first():
     for step in ('readsEmpty(document, "referrer")', 'readsEmpty(document, "title"'):
         assert script.index(step) < load
     assert script.index("hideFields(document)") < load
+    # A tapped email or phone link (stand-in review SIR-1001).
+    assert script.index("if (!hideContactLinks()) { return; }") < load
     assert 'field.setAttribute("data-private", "hidden")' in script
     assert 'document.title !== "" || document.referrer !== ""' in script
 
@@ -386,6 +388,15 @@ def test_the_pages_that_describe_clarity_say_what_is_covered(client):
     assert "It covers activating and setting up an account" in page
 
 
+def test_the_pages_right_after_activating_carry_the_line_too(client):
+    """Stand-in review SIR-1003: the welcome and getting-started pages."""
+    _set()
+    client.force_login(make_member(lots=[LotFactory()]))
+    for name in ("welcome", "getting_started", "getting_started_flow"):
+        response = client.get(reverse(name), follow=True)
+        assert _recorded(response) and NOTE in _page(response), name
+
+
 def test_page_recordings_stay_in_a_boards_own_policy_and_go_when_off(client):
     """Steve 2026-12-23: the agreement is in the policy whoever wrote the rest."""
     from community import privacy_policy
@@ -393,10 +404,16 @@ def test_page_recordings_stay_in_a_boards_own_policy_and_go_when_off(client):
     part, address = 'id="page-recordings"', reverse("privacy_policy")
     assert part not in _page(client.get(address))
     _set()
-    privacy_policy.save("Our own words.", actor=make_member(board=True, lots=[LotFactory()]))
+    board = make_member(board=True, lots=[LotFactory()])
+    privacy_policy.save("Our own words.", actor=board)
     page = _page(client.get(address))
     assert "Our own words." in page and part in page
     note = render_to_string("partials/clarity_note.html", {"clarity_id": "abcd1234"})
+    assert "recordings-since" not in page  # set without the settings page: not known
+    with system_access("test"):
+        clarity.save(enabled=False, project_id=PROJECT, actor=board)
+        clarity.save(enabled=True, project_id=PROJECT, actor=board)
+    assert "recordings-since" in _page(client.get(address))
     assert f'href="{address}#page-recordings"' in note and "you agree to this" in note
 
 

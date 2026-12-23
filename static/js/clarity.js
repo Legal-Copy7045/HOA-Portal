@@ -10,7 +10,7 @@
     return;
   }
 
-  /* Clarity's masking leaves out three things (clarity-js 0.8.78: metadata.ts,
+  /* Clarity's masking leaves out four things (clarity-js 0.8.78: metadata.ts,
      dom.ts, change.ts): the page's title, which can name a person or a home;
      the address of the page before, which can hold a search or a link's code;
      and a short fingerprint of what is typed, from which a phone number can be
@@ -22,6 +22,24 @@
     var rule = { configurable: true, get: function () { return ""; } };
     if (set) { rule.set = set; }
     Object.defineProperty(target, name, rule);
+  }
+  /* Clarity also sends the address of a tapped link as it is, so an email or
+     phone link would name the person: those read as empty too. The browser
+     still opens them. */
+  function hideContactLinks() {
+    var href = Object.getOwnPropertyDescriptor(HTMLAnchorElement.prototype, "href");
+    Object.defineProperty(HTMLAnchorElement.prototype, "href", {
+      configurable: true,
+      enumerable: true,
+      get: function () {
+        var address = href.get.call(this);
+        return /^(mailto|tel|sms):/i.test(address) ? "" : address;
+      },
+      set: href.set
+    });
+    var probe = document.createElement("a");
+    probe.setAttribute("href", "mailto:x");
+    return probe.href === "";
   }
   function hideTitleText() {
     document.querySelectorAll("title").forEach(function (title) {
@@ -39,6 +57,7 @@
     });
   }
   try {
+    if (!hideContactLinks()) { return; }
     hideFields(document);
     // Before Clarity's own observer, so a field added later is marked first.
     new MutationObserver(function (changes) {

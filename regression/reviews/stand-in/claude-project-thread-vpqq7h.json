@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-vpqq7h",
- "reviewed_commit": "df9df33befc578c5d8c73f5f53a258086b87c940",
- "reviewed_at": "2026-12-22 22:18 UTC",
+ "reviewed_commit": "ce9213ff4d6d1a717351a910388bdfe8339ae608",
+ "reviewed_at": "2026-12-23 00:30 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -112,6 +112,51 @@
    "line": 130,
    "outcome": "fixed",
    "note": "Fixed as recommended."
+  },
+  {
+   "id": "SIR-1001",
+   "severity": "medium",
+   "title": "A tapped email address goes to Microsoft unmasked, although the policy says details about people are hidden",
+   "file": "templates/community/privacy.html",
+   "line": 28,
+   "outcome": "fixed",
+   "note": "The loader reads mailto:, tel: and sms: links as empty before Clarity loads, and loads nothing if it can't. Checked in Chromium with clarity-js 0.8.78: the address was sent with the old loader and isn't with the new one."
+  },
+  {
+   "id": "SIR-1002",
+   "severity": "low",
+   "title": "'Never recorded: the pages where you vote or read documents' is not true of some pages",
+   "file": "templates/community/privacy.html",
+   "line": 34,
+   "outcome": "fixed",
+   "note": "The policy and Help now say make a payment, cast a ballot or open the document library."
+  },
+  {
+   "id": "SIR-1003",
+   "severity": "low",
+   "title": "Getting started pages are recorded without the notice that 'each of those pages' is said to carry",
+   "file": "templates/community/privacy.html",
+   "line": 17,
+   "outcome": "fixed",
+   "note": "The notice is on Welcome and the two getting-started pages."
+  },
+  {
+   "id": "SIR-1004",
+   "severity": "low",
+   "title": "The list of recorded set-up steps leaves out Your home and the email address page",
+   "file": "templates/community/privacy.html",
+   "line": 24,
+   "outcome": "fixed",
+   "note": "The list names the email address page, Your home and the welcome and getting-started pages."
+  },
+  {
+   "id": "SIR-1005",
+   "severity": "low",
+   "title": "Switching Clarity on adds an agreement to the policy, but 'Last updated' does not change",
+   "file": "community/privacy_policy.py",
+   "line": 59,
+   "outcome": "fixed",
+   "note": "Page recordings shows the day Clarity was last switched on, from the audit log."
   }
  ]
 }

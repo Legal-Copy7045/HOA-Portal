@@ -226,6 +226,27 @@ def active_project_id() -> str:
     return project if on and ID_PATTERN.match(project or "") else ""
 
 
+def on_since():
+    """The day Clarity was last switched on, from the audit log; None when it
+    is off or that isn't known."""
+    from django.utils import timezone
+
+    from audit.models import AuditEvent
+
+    if not active_project_id():
+        return None
+    event = (
+        AuditEvent.objects.filter(
+            action="community.clarity_changed",
+            metadata__setting="clarity_enabled",
+            metadata__enabled=True,
+        )
+        .order_by("-occurred_at")
+        .first()
+    )
+    return timezone.localdate(event.occurred_at) if event is not None else None
+
+
 def page_excluded(request) -> bool:
     """True on every page Clarity must never load on (fails closed)."""
     match = getattr(request, "resolver_match", None)

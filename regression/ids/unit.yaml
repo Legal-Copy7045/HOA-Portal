@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-40821
+# highest issued: UNIT-40822
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -22372,3 +22372,4 @@ UNIT-40818: "community/tests/test_clarity_signup.py::test_the_passphrase_and_tex
 UNIT-40819: "community/tests/test_clarity_signup.py::test_the_passphrase_and_texted_code_pages_are_excluded[my_profile]"
 UNIT-40820: "community/tests/test_clarity_signup.py::test_a_boards_own_policy_is_flagged_on_the_settings_page"
 UNIT-40821: "community/tests/test_clarity_signup.py::test_page_recordings_stay_in_a_boards_own_policy_and_go_when_off"
+UNIT-40822: "community/tests/test_clarity_signup.py::test_the_pages_right_after_activating_carry_the_line_too"
