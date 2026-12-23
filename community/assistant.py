@@ -2177,27 +2177,32 @@ _WAIVED = re.compile(
     r"(?:(?!(?:without|until|unless|before)\b)\w+ ){0,3}?" + _NEED + r"\b"
     r"|\b" + _ASKED_FOR + r" (?:is|are) (?:unnecessary|optional|waived)\b"
     r"|\bno need (?:to|for)\b"
-    r"|\b(?:nobody|no one|no (?:\w+ )?(?:owners?|residents?)) (?:\w+ ){0,2}?" + _NEED + r"\b"
+    r"|\b(?:nobody|no one|no (?:\w+ )?(?:owners?|residents?)) "
+    r"(?:needs?|(?:is|are) required|ha(?:s|ve) to)\b"
     r"|\b(?:doesn['\u2019]t|don['\u2019]t|does not|do not) (?:mind|object)\b",
     re.I,
 )
-# The same said without a "no", so a "not" before it turns it round ("may not skip the review").
-# "May waive" is left out: the board's choice is not leave.
+# The same said without a "no", so a "not" before it turns it round ("don't skip the review").
+# "May waive" is left out: the board's choice is not leave. Read in an answer only.
 _SKIPPED = re.compile(
-    r"\b(?:waives|waived|skip(?:s|ped)?) (?:[\w'\u2019]+ ){0,3}" + _ASKED_FOR + r"\b"
+    r"(?<!may )(?<!can )(?<!could )(?<!might )"
+    r"\b(?:waiv(?:es?|ed|ing)|skip(?:s|ped)?) (?:[\w'\u2019]+ ){0,3}" + _ASKED_FOR + r"\b"
     r"|\b" + _ASKED_FOR + r" can be (?:skipped|waived)\b(?! by| only)"
-    r"|\bapproves (?:[\w'\u2019]+ ){0,4}automatically\b",
+    r"|\b(?:you|owners?) can skip (?:[\w'\u2019]+ ){0,3}" + _ASKED_FOR + r"\b"
+    r"|\bapproves? (?:[\w'\u2019]+ ){0,4}automatically\b|\bautomatically approves?\b",
     re.I,
 )
-_WAIVES_LEAVE = re.compile(
-    r"\b(?:approv\w*|"
-    + _ASKED_FOR
-    + r"|apply)\b.*?\b(?:"
-    + _NEED
-    + r"|unnecessary|optional|waived)\b"
-    r"|\b" + _NEED + r"\b.*?\b(?:approv\w*|" + _ASKED_FOR + r"|apply|ask)\b",
+# In a governing passage only these plain words waive an approval (0.172.2 review SIR-803): what
+# a passage says beside them must hold no "not", no condition and no penalty.
+_RULE_WAIVES = re.compile(
+    r"\bno (?:\w+ ){0,3}" + _ASKED_FOR + r" (?:is|are|shall be|will be) (?:need|requir|necess)\w*"
+    r"|\b" + _ASKED_FOR + r" (?:is|are|shall|will) not (?:be )?(?:need|requir|necess)\w*"
+    r"|\b" + _ASKED_FOR + r" (?:is|are) (?:unnecessary|optional|waived)\b"
+    r"|\b(?:do|does|shall|will) not (?:need|require)(?: \w+){0,3} " + _ASKED_FOR + r"\b"
+    r"|\bneed not (?:apply|ask|obtain|get|seek)\b(?: \w+){0,3}",
     re.I,
 )
+_PENALTY = re.compile(r"\b(?:fined?|penalt\w*|violat\w*|remov\w*|enforce\w*|liable)\b", re.I)
 _UNASKED = re.compile(
     r"\bwithout (?:[\w'\u2019]+ ){0,3}(?:" + _ASKED_FOR + r"|asking|applying)\b", re.I
 )
@@ -2225,49 +2230,57 @@ _CONDITION = re.compile(
 OF_THE_DOCUMENTS = ("document", "setting")
 
 
-# Words that say nothing about what a clause is about: asking, approving and building, and size,
-# place and number, which leave for quite another thing has too (0.172.2 review SIR-602).
+# Words that say nothing about what a clause is about: asking, approving and building.
 _NO_SUBJECT = STOP | frozenset(
     WORD.findall(
         """add allow allowed allows application applications apply approval approvals approve
         approved approves ask asking association automatically board build building built can
-        community consent ever exempt fine first free go hoa home homeowner homes house install
-        installed keep kept leave let lets lot lots may must need needed no nobody ok okay one
-        optional owner owners permission permit permits permitted place placed prior property put
-        required requires resident residents review right rule rules shall skip skipped unit use
-        waived waives welcome without written yes
-        back backyard behind big deep feet foot front ft high inch inches inside large larger
-        less little long low maximum minimum near new outside rear side size small smaller square
-        street tall two three four five six ten wide yard yards"""
+        community consent don doesn ever exempt fine first free go going hoa home homeowner homes
+        house install installed isn aren keep kept leave let lets like lot lots may must need
+        needed needs no nobody ok okay one optional owner owners permission permit permits
+        permitted place placed please prior property put require required requires resident
+        residents review right rule rules shall skip skipped unit use waive waived waives want
+        welcome without won written yes"""
     )
 )
 
 
 def _about(text: str) -> set[str]:
     """What a clause is about: its other words, by their first letters, one or many."""
-    words = {w for w in WORD.findall((text or "").lower()) if len(w) > 2 and not w.isdigit()}
-    return {_stem(re.sub(r"(?<=[^s])s$", "", w)) for w in words - _NO_SUBJECT}
+    words = {w for w in WORD.findall((text or "").lower()) if len(w) > 2}
+    bare = (re.sub(r"ies$", "y", w) for w in words - _NO_SUBJECT)
+    bare = (re.sub(r"(?<=[xsz])es$|(?<=[cs]h)es$|(?<=[^s])s$|(?<=\w{3})ing$", "", w) for w in bare)
+    return {_stem(w) for w in bare}
+
+
+def _rule_gives_leave(clause: str) -> bool:
+    """A clause of a governing passage waives an approval or permits something, in so many
+    words: read narrowly, for a yes no document gives does more harm than no answer."""
+    if _PENALTY.search(clause):
+        return False
+    m = _RULE_WAIVES.search(clause)
+    if m is not None:
+        return not _NEGATIVE.search(clause[: m.start()] + " " + clause[m.end() :])
+    return (
+        (_PERMITTED.search(clause) or _YOU_CAN.search(clause)) is not None
+        and not _NEGATIVE.search(clause)
+        and not _CONDITION.search(clause)
+    )
 
 
 def _leave_given(text: str, *, asked: bool, rule: bool = False) -> list[str]:
     """The clauses of ``text`` that waive or permit something. ``asked``: count "you can" too.
-    ``rule``: a governing passage, where "without approval" is never leave by itself."""
+    ``rule``: a governing passage, read narrowly (``_rule_gives_leave``); an answer is read
+    widely."""
+    clauses = [c for c in _CLAUSES.split(text or "") if c]
+    if rule:
+        return [c for c in clauses if _rule_gives_leave(c)]
     given = []
-    for clause in _CLAUSES.split(text or ""):
-        if not clause:
-            continue
-        # In a passage only the need of an approval itself: "The board is not required to give
-        # reasons" waives nothing.
-        if _WAIVED.search(clause) and (not rule or _WAIVES_LEAVE.search(clause)):
+    for clause in clauses:
+        if _WAIVED.search(clause):
             given.append(clause)
             continue
-        found = [
-            _PERMITTED,
-            _SKIPPED,
-            *([_YOU_CAN] if asked or rule else []),
-            *([] if rule else [_UNASKED]),
-        ]
-        for pattern in found:
+        for pattern in (_PERMITTED, _SKIPPED, _UNASKED, *([_YOU_CAN] if asked else [])):
             m = pattern.search(clause)
             if m is None or _NEGATIVE.search(clause[: m.start()]):
                 continue
@@ -2289,8 +2302,9 @@ def _loosens(summary: str, cited: list, question: str = "") -> bool:
     (D-ACORN-GUIDANCE), so there is no answer rather than a wrong one. Only the documents and
     settings themselves count, never the note or the Help guides, and only what they permit
     about the same thing: leave to keep two pets waives nothing about a shed (0.172.2 review
-    SIR-501). What was asked about, as the clause names it, must all be in the permitting clause;
-    a clause that names none of it is taken by its own words, or else by the question's."""
+    SIR-501), nor leave for a rear yard one in the front. So everything the clause and the
+    question are about must be in one permitting clause; a word too many means no answer, the
+    safer mistake."""
     given = _leave_given(summary, asked=bool(ASKS_LEAVE.search(question or "")))
     if not given:
         return False
@@ -2301,8 +2315,7 @@ def _loosens(summary: str, cited: list, question: str = "") -> bool:
         for clause in _leave_given(p.text, asked=True, rule=True)
     ]
     for clause in given:
-        own, asked = _about(clause), _about(question)
-        about = (own & asked) or own or asked
+        about = _about(clause) | _about(question)
         if not about or not any(about <= subject for subject in subjects):
             return True
     return False

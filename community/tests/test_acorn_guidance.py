@@ -428,6 +428,8 @@ def test_only_account_questions_are_kept_off_the_boards_list():
         ("The board does not waive approval for sheds.", False),
         ("Do not skip the approval for a shed.", False),
         ("The board may waive approval for a shed.", False),
+        ("The board will waive approval for a shed.", True),
+        ("The board automatically approves small sheds.", True),
     ],
 )
 def test_words_that_waive_a_rule_are_known(text, loosens):
@@ -451,7 +453,11 @@ def test_words_that_waive_a_rule_are_known(text, loosens):
         ("The Board may not waive approval for any shed.", False),
         ("No officer may waive approval of a shed.", False),
         ("The Board may waive review of a shed.", False),
-        ("The Board waives approval for sheds under ten feet.", True),
+        ("No approval may be waived by an officer.", False),
+        ("An owner who skips the approval for a shed is fined.", False),
+        ("No owner shall apply for a permit until the plans are approved.", False),
+        ("No township permit replaces the approval an owner must have for a shed.", False),
+        ("Approval shall not be required for a shed under ten feet.", True),
     ],
 )
 def test_only_a_passage_that_gives_leave_counts(text, exempts):
@@ -476,6 +482,26 @@ RULE = "No shed shall be built without prior approval. "
         # One or many is the same thing (SIR-703).
         ("Can I build a shed?", "Sheds are allowed.", "A shed is permitted in a rear yard.", False),
         ("Can I have a dog?", "You can have a dog.", "Dogs are permitted.", False),
+        ("Can I have bushes?", "Bushes are allowed.", "A bush is permitted.", False),
+        # Another place, or less than was asked about (SIR-804).
+        (
+            "Can I build a shed in the front yard?",
+            "Sheds are allowed.",
+            "Sheds are permitted in the rear yard.",
+            True,
+        ),
+        (
+            "Can I put up a wire fence?",
+            "Fences are allowed.",
+            "Fences of wood are permitted.",
+            True,
+        ),
+        (
+            "Can I build a shed?",
+            "Approval isn't required.",
+            "A shed does not need approval.",
+            False,
+        ),
     ],
 )
 def test_leave_counts_only_for_the_same_thing(question, summary, passage, loosens):

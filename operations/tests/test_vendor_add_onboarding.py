@@ -273,3 +273,29 @@ def test_no_tax_number_when_a_vendors_details_are_changed(w):
     assert client.post(url, {**kept, "name": "Pond Keepers"}).status_code == 302
     vendor.refresh_from_db()
     assert vendor.name == "Pond Keepers"
+
+
+def _finish_items(w):
+    return [i.title for i in vo.my_items(w["manager"]) if i.title.startswith("Finish adding")]
+
+
+def test_a_canceled_invitation_leaves_nothing_to_finish(w):
+    """0.172.2 review SIR-808."""
+    client = Client()
+    client.force_login(w["manager"])
+    _post(client, send_onboarding_form="on", vendor_type="contractor")
+    vo.cancel_round(Vendor.objects.get().onboarding_rounds.get(), actor=w["manager"])
+    assert not _finish_items(w)
+
+
+def test_a_vendor_the_board_returned_can_still_be_finished_once_withdrawn(w):
+    """0.172.2 review SIR-809."""
+    client = Client()
+    client.force_login(w["manager"])
+    _post(client)
+    vendor = Vendor.objects.get()
+    rnd = vo.submit_without_form(vendor, vendor_type="online", actor=w["manager"])
+    vo.return_to_vendor(rnd, reason="We need the form", actor=make_member(board=True))
+    vo.cancel_round(rnd, actor=w["manager"])
+    vendor.refresh_from_db()
+    assert "Not approved yet" in vo.status_text(vendor) and len(_finish_items(w)) == 1

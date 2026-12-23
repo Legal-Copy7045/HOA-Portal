@@ -1125,7 +1125,9 @@ def cancel_round(rnd: OnboardingRound, *, actor, request=None) -> None:
         )
         # Nothing waits for the board any more (a vendor sent without the form).
         VendorProfile.objects.filter(
-            vendor_id=rnd.vendor_id, approved_at__isnull=True, status=ProfileStatus.SUBMITTED
+            vendor_id=rnd.vendor_id,
+            approved_at__isnull=True,
+            status__in=(ProfileStatus.SUBMITTED, ProfileStatus.RETURNED),
         ).update(status=ProfileStatus.INVITED, status_changed_at=now)
 
 
@@ -2866,6 +2868,9 @@ def w9_my_items(user, today: datetime.date | None = None) -> list:
 
 
 def my_items(user) -> list:
+    from django.db.models import Q
+
+    from core import approval_rules
     from core.dates import short_date
     from core.my_items import Item
 
@@ -2880,11 +2885,13 @@ def my_items(user) -> list:
                 continue
             submission = latest_submission(rnd)
             have = len(approvers(submission)) if submission else 0
+            own = rnd.created_by_id == user.pk and approval_rules.needs_second(RULE)
             out.append(
                 Item(
                     "Vendors",
                     f"Review vendor onboarding: {rnd.vendor.name}",
-                    f"{have} of {approvals_needed()} approvals · submitted "
+                    ("You sent this one: you would approve it alone · " if own else "")
+                    + f"{have} of {approvals_needed()} approvals · submitted "
                     f"{short_date(timezone.localdate(rnd.status_changed_at))}",
                     reverse("vendor_onboarding_review", args=[rnd.pk]),
                     "warning",
@@ -2910,6 +2917,12 @@ def my_items(user) -> list:
         for profile in (
             VendorProfile.objects.filter(approved_at__isnull=True, status=ProfileStatus.INVITED)
             .exclude(vendor__onboarding_rounds__status__in=OPEN_ROUND_STATES)  # as not_sent_yet
+            # A form called off before the vendor sent it back leaves nothing to finish.
+            .filter(
+                Q(vendor__onboarding_rounds__isnull=True)
+                | Q(vendor__onboarding_rounds__submissions__isnull=False)
+            )
+            .distinct()
             .select_related("vendor")
             .order_by("vendor__name")
         ):
@@ -2917,7 +2930,7 @@ def my_items(user) -> list:
                 Item(
                     "Vendors",
                     f"Finish adding {profile.vendor.name}",
-                    "Not sent to the board yet, so it can't be paid",
+                    "Not waiting for the board yet, so it can't be paid",
                     reverse("vendor_detail", args=[profile.vendor_id]) + "#vendor-onboarding",
                     "info",
                 )

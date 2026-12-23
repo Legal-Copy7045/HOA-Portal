@@ -4517,7 +4517,7 @@ From issue #527. No new page, setting, approval or migration.
 
 No new page, setting, approval or migration.
 
-1. **Guidance never sets a rule aside:** the AI was only told so. Now an answer given with guidance that waives or permits something ("no approval is needed", "sheds are allowed") is shown only when a governing document or setting it cites says so itself, about the same thing (leave to keep pets waives nothing about a shed). Otherwise Acorn has no answer and offers the board. The check goes by the words, so it can refuse a harmless answer; that is the safer mistake.
+1. **Guidance never sets a rule aside:** the AI was only told so. Now an answer given with guidance that waives or permits something ("no approval is needed", "sheds are allowed") is shown only when a governing document or setting it cites says so itself, in plain words and about everything asked (leave to keep pets, or for a shed in the rear yard, waives nothing about a shed in the front). Otherwise Acorn has no answer and offers the board. The check goes by the words, so it can refuse a harmless answer; that is the safer mistake.
 2. **Short guidance can still be repeated:** a stricter check would refuse too many good answers, so the forms tell the board to put nothing confidential in guidance.
 3. **Guidance that leads to no answer:** the question comes back to the board's list once someone asks it again. An exact answer waits until the guidance is taken down, so Acorn never has both.
 4. **The backup's allowance** is still looked at before each email without reserving it. Several processes sending at the same moment can go over the share by one email each, and the part kept for sign-in email is far larger. Reserving would hold a lock while SMTP2Go is asked.

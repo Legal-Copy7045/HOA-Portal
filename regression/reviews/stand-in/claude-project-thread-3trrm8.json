@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-3trrm8",
- "reviewed_commit": "d4a9b5f6720b754996b656c98cc17fd4cc9c6582",
- "reviewed_at": "2026-12-23 18:09 UTC",
+ "reviewed_commit": "fc0d8412a028ba111623c3544f5b41b140429ad5",
+ "reviewed_at": "2026-12-23 18:29 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -253,24 +253,26 @@
    "severity": "medium",
    "title": "Any unrelated permission in a cited passage lets guidance waive an approval rule",
    "file": "community/assistant.py",
-   "line": 2290,
+   "line": 2305,
    "outcome": "fixed",
    "history": [
-    "fixed: only leave about the same thing counts, with a test"
+    "fixed: only leave about the same thing counts, with a test",
+    "fixed: what was asked about must be in the permitting clause; size and place do not count; with tests"
    ],
-   "note": "what was asked about must be in the permitting clause; size and place do not count; with tests"
+   "note": "a passage is read narrowly (plain words only, no not, condition or penalty beside them) and must cover everything asked about; with tests"
   },
   {
    "id": "SIR-502",
    "severity": "low",
    "title": "Common ways of saying yes from guidance alone pass the waiver check",
    "file": "community/assistant.py",
-   "line": 2174,
+   "line": 2187,
    "outcome": "fixed",
    "history": [
+    "fixed: more ways of saying yes are known, with tests",
     "fixed: more ways of saying yes are known, with tests"
    ],
-   "note": "more ways of saying yes are known, with tests"
+   "note": "with tests"
   },
   {
    "id": "SIR-503",
@@ -398,17 +400,23 @@
    "severity": "medium",
    "title": "A passage saying approval may NOT be waived now counts as leave, and lets guidance waive the rule",
    "file": "community/assistant.py",
-   "line": 2181,
+   "line": 2175,
    "outcome": "fixed",
-   "note": "a not before it is seen, and may waive is not leave; with tests"
+   "history": [
+    "fixed: a not before it is seen, and may waive is not leave; with tests"
+   ],
+   "note": "a passage is read narrowly (plain words only, no not, condition or penalty beside them) and must cover everything asked about; with tests"
   },
   {
    "id": "SIR-703",
    "severity": "low",
    "title": "A singular and its plural are not the same thing to the new subject check, so right answers are withheld",
    "file": "community/assistant.py",
-   "line": 2239,
+   "line": 2249,
    "outcome": "fixed",
+   "history": [
+    "fixed: with tests"
+   ],
    "note": "with tests"
   },
   {
@@ -434,9 +442,12 @@
    "severity": "low",
    "title": "A vendor withdrawn from review drops off My items although it is still not approved",
    "file": "operations/vendor_onboarding.py",
-   "line": 2907,
+   "line": 1128,
    "outcome": "fixed",
-   "note": "as the page says, with a test"
+   "history": [
+    "fixed: as the page says, with a test"
+   ],
+   "note": "listed only when there is something to finish, with tests"
   },
   {
    "id": "SIR-707",
@@ -464,6 +475,51 @@
    "line": 724,
    "outcome": "catch-up",
    "issue": "#553"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "medium",
+   "title": "A cited rule that punishes skipping approval counts as the documents waiving it",
+   "file": "community/assistant.py",
+   "line": 2187,
+   "outcome": "fixed",
+   "note": "a passage is read narrowly (plain words only, no not, condition or penalty beside them) and must cover everything asked about; with tests"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "medium",
+   "title": "'No owner shall apply for a permit until...' in a cited rule counts as the documents waiving approval",
+   "file": "community/assistant.py",
+   "line": 2180,
+   "outcome": "fixed",
+   "note": "a passage is read narrowly (plain words only, no not, condition or penalty beside them) and must cover everything asked about; with tests"
+  },
+  {
+   "id": "SIR-807",
+   "severity": "low",
+   "title": "'Approval isn't required' or 'You don't need approval' is withheld although the documents say the same",
+   "file": "community/assistant.py",
+   "line": 2304,
+   "outcome": "fixed",
+   "note": "with tests"
+  },
+  {
+   "id": "SIR-808",
+   "severity": "low",
+   "title": "A cancelled vendor invitation now stays in everyone's My items for good, with words that are not true of it",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2911,
+   "outcome": "fixed",
+   "note": "listed only when there is something to finish, with tests"
+  },
+  {
+   "id": "SIR-810",
+   "severity": "info",
+   "title": "Decisions waiting for you does not say that approving one's own vendor there is done alone",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2891,
+   "outcome": "fixed",
+   "note": "the item says so"
   }
  ]
 }
