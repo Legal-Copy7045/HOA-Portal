@@ -1,5 +1,6 @@
 """Operations background jobs."""
 
+from procrastinate import RetryStrategy
 from procrastinate.contrib.django import app
 
 from core import schedule
@@ -70,12 +71,26 @@ def rain_watch(timestamp: int) -> int:
 # --- Vendor onboarding (D79) -------------------------------------------------------------
 
 
-@app.task(queue="email", retry=3)
+# A few tries over half an hour; then the page says the email could not be sent
+# (operations.vendor_onboarding.EMAIL_GIVEN_UP).
+LINK_RETRY = RetryStrategy(max_attempts=5, linear_wait=180)
+
+
+@app.task(queue="email", retry=LINK_RETRY)
 def send_vendor_onboarding_link(link_id: int) -> bool:
     """Only the link's id travels through the queue; the token is minted here."""
     from operations.vendor_onboarding import send_link_email
 
     return send_link_email(link_id)
+
+
+@schedule.local("52 4 * * *")  # community time
+@app.task(queue="maintenance", queueing_lock="vendor_disposals")
+def vendor_disposals(timestamp: int) -> int:
+    """Remove disposed vendor documents the file store failed to delete."""
+    from operations.vendor_onboarding import finish_disposals
+
+    return finish_disposals()
 
 
 @app.task(queue="maintenance")

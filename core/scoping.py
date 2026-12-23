@@ -205,15 +205,23 @@ def owner_era_q(roles, *, lot_path: str = "lot", created_field: str = "created_a
             )
     for lot_id, start, end in roles.former_periods:
         lot = {f"{lot_path}_id": lot_id}
-        condition |= models.Q(
-            **lot, **{f"{created_field}__date__gte": start, f"{created_field}__date__lt": end}
+        began = moments.get((lot_id, start))
+        since_q = (
+            models.Q(**{f"{created_field}__date__gte": start})
+            if began is None
+            # The day they bought: only what came once that transfer was recorded.
+            else models.Q(**{f"{created_field}__date__gt": start})
+            | models.Q(**{f"{created_field}__date": start, f"{created_field}__gte": began})
         )
+        condition |= models.Q(**lot, **{f"{created_field}__date__lt": end}) & since_q
         at = moments.get((lot_id, end))
         if at is not None:
             # The seller keeps what was made on the sale day before the
-            # transfer was recorded.
-            condition |= models.Q(
-                **lot, **{f"{created_field}__date": end, f"{created_field}__lt": at}
+            # transfer was recorded (bought that same day: never the morning
+            # before their own purchase, 0.168.0 review EXP-003).
+            condition |= (
+                models.Q(**lot, **{f"{created_field}__date": end, f"{created_field}__lt": at})
+                & since_q
             )
     return condition
 

@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import copy
 import datetime
+import http.client
 import json
 import os
 import sys
@@ -87,6 +88,11 @@ class ApiError(Exception):
     def missing(self) -> bool:
         return self.status == 404
 
+    @property
+    def record_conflict(self) -> bool:
+        """A DNS record refused because the name already has one it can't sit beside."""
+        return self.status < 500 and bool({81053, 81054, 81057, 81058} & set(self.codes))
+
 
 def urllib_transport(method: str, url: str, headers: dict, body: bytes | None):
     """(status, parsed JSON). The only function that touches the network."""
@@ -97,8 +103,15 @@ def urllib_transport(method: str, url: str, headers: dict, body: bytes | None):
     except urllib.error.HTTPError as exc:
         try:
             return exc.code, json.load(exc)
-        except ValueError:
+        except (OSError, ValueError, http.client.HTTPException):
+            # The reply was cut off on its way: still a refusal like any other, so putting
+            # the other records back goes on (#522).
             return exc.code, {"success": False, "errors": []}
+    except (OSError, ValueError, http.client.HTTPException) as exc:
+        # No answer (time-out, dropped connection) or not JSON: an ApiError like
+        # any other, so every "put it back" step still runs. URLError is an OSError.
+        reason = f"no usable answer from Cloudflare ({type(exc).__name__})"
+        return 599, {"success": False, "errors": [{"message": reason}]}
 
 
 class Client:
@@ -112,7 +125,7 @@ class Client:
             raise ValueError("path")
         data = None if body is None else json.dumps(body).encode()
         status, payload = self._transport(method, API + path, self._headers, data)
-        payload = payload or {}
+        payload = payload if isinstance(payload, dict) else {}
         if status >= 400 or not payload.get("success", status < 400):
             errors = payload.get("errors") or []
             raise ApiError(
@@ -341,8 +354,20 @@ def ruleset_item(
     left = [r for r in others if str(r.get("description", "")) in leave]
     others = [r for r in others if r not in left]
     if phase == "http_request_firewall_managed":
-        ours = [r for r in rules if r.get("action") == "execute"]
-        others = [r for r in rules if r.get("action") != "execute"]
+        # Ours by the ruleset it runs (or its name): another managed ruleset
+        # someone deployed in this phase is kept.
+        targets = {(r.get("action_parameters") or {}).get("id") for r in wanted}
+        names = {r.get("description") for r in wanted}
+        ours = [
+            r
+            for r in rules
+            if r.get("action") == "execute"
+            and (
+                (r.get("action_parameters") or {}).get("id") in targets
+                or r.get("description") in names
+            )
+        ]
+        others = [r for r in rules if r not in ours]
         left = []
     for r in left:
         item.lines.append(f"left alone: {r['description']} (made by the production run)")
@@ -1011,7 +1036,7 @@ def default_fetch(url: str) -> int:
             return resp.status
     except urllib.error.HTTPError as exc:
         return exc.code
-    except (urllib.error.URLError, OSError):
+    except (urllib.error.URLError, OSError, http.client.HTTPException):
         return 0
 
 
@@ -1025,6 +1050,29 @@ def find_tunnel(cf, account_id: str, ref: str):
 
 def _record_view(r: dict) -> dict:
     return {k: r.get(k) for k in ("type", "name", "content", "proxied", "ttl") if k in r}
+
+
+def _put_back(cf, base: str, host: str, records: list[dict]) -> None:
+    """Never leave the name without a record. A lost answer to a DELETE says
+    nothing: every old record is asked for again, and one that is still there
+    conflicts."""
+    for r in records:
+        try:
+            cf.call("POST", base, _record_view(r))
+        except ApiError as exc:
+            if exc.record_conflict:
+                continue
+            print(
+                f"  {host}: the old {r['type']} record could NOT be put back ({exc}); run "
+                "--rollback with the rollback file",
+                file=sys.stderr,
+            )
+
+
+def _ingress_matches(rule: dict, host: str) -> bool:
+    """Whether a tunnel ingress rule can take requests for ``host``."""
+    name = rule.get("hostname") or "*"
+    return name in ("*", host) or (name.startswith("*.") and host.endswith(name[1:]))
 
 
 def cutover_plan(cf, args, policy, fetch=default_fetch):
@@ -1086,18 +1134,47 @@ def cutover_plan(cf, args, policy, fetch=default_fetch):
     ingress = list(conf.get("ingress") or [])
     state["ingress"] = copy.deepcopy(conf)
     named = [r for r in ingress if r.get("hostname")]
-    catch_all = [r for r in ingress if not r.get("hostname")] or [{"service": "http_status:404"}]
-    have = {r["hostname"]: r.get("service") for r in named}
-    new_named = [r for r in named if r["hostname"] not in hosts]
+    # Rules for every name: the catch-all last, and any with only a path before it.
+    catch_all = [r for r in ingress if not r.get("hostname") and not r.get("path")]
+    catch_all = catch_all[-1:] or [{"service": "http_status:404"}]
+    paths = [r for r in ingress if not r.get("hostname") and r.get("path")]
+    # The first rule that matches a request is the one used: a portal host is
+    # in place only when that rule is its own, for every path, to the portal.
+    in_place = {}
     for host in hosts:
-        new_named.append({"hostname": host, "service": service})
-        if have.get(host) == service:
+        first = next((r for r in ingress if _ingress_matches(r, host)), {})
+        in_place[host] = (
+            first.get("hostname") == host
+            and not first.get("path")
+            and first.get("service") == service
+        )
+    own = {}
+    for r in named:
+        if r["hostname"] in hosts and not r.get("path") and r.get("service") == service:
+            own.setdefault(r["hostname"], r)  # with any settings it has
+    # The portal's own hosts first, before a wildcard that would take them.
+    new_named = [own.get(host, {"hostname": host, "service": service}) for host in hosts]
+    # Every other rule stays, in its order.
+    new_named += [
+        r for r in ingress if r in paths or (r.get("hostname") and r["hostname"] not in hosts)
+    ]
+    for host in hosts:
+        if in_place[host]:
             ingress_item.lines.append(f"{host} -> {service} (already)")
         else:
             ingress_item.status = "change"
             ingress_item.lines.append(f"add: {host} -> {service}")
     if ingress_item.status == "change":
-        new_conf = {**conf, "ingress": new_named + catch_all[-1:]}
+        kept = [id(r) for r in new_named]
+        for r in named:
+            if id(r) not in kept and (r.get("path") or r.get("service") != service):
+                where = r["hostname"] + (f" {r['path']}" if r.get("path") else "")
+                ingress_item.lines.append(f"remove: {where} -> {r.get('service')}")
+        for r in paths:
+            ingress_item.lines.append(
+                f"kept, but no longer for the names above: {r['path']} -> {r.get('service')}"
+            )
+        new_conf = {**conf, "ingress": new_named + catch_all}
 
         def apply_ingress():
             cf.call("PUT", conf_path, {"config": new_conf})
@@ -1157,15 +1234,20 @@ def cutover_plan(cf, args, policy, fetch=default_fetch):
                         cf.call("POST", base, cname)
                         created = True
                     except ApiError as exc:
-                        if exc.denied:
-                            raise
+                        if not exc.record_conflict:
+                            raise  # nothing removed: the old records still answer
                         # Cloudflare refuses a CNAME beside an A/AAAA on the same name:
                         # remove them first, then create, in this one step.
                         print(f"  {host}: removing the old record(s) first, then the CNAME")
-                for r in stale:
-                    cf.call("DELETE", f"{base}/{r['id']}")
-                if not created:
-                    cf.call("POST", base, cname)
+                try:
+                    for r in stale:
+                        cf.call("DELETE", f"{base}/{r['id']}")
+                    if not created:
+                        cf.call("POST", base, cname)
+                except ApiError:
+                    if not created:
+                        _put_back(cf, base, host, stale)
+                    raise
 
         dns_item_.apply = apply_dns
     return items, state
@@ -1200,13 +1282,15 @@ def rollback_plan(cf, args) -> list[Item]:
 
         ing.apply = apply_ingress
         items.append(ing)
+    # DNS first: the tunnel keeps its portal hostnames until the names stop
+    # pointing at it. A name whose write fails gets its records back.
     dns = Item("DNS: put back the records from before the cutover", PERM_DNS_EDIT)
     try:
         records = cf.get(f"/zones/{zone_id}/dns_records?per_page=500") or []
     except ApiError as exc:
         if exc.denied:
             dns.status = "unreadable"
-            return [*items, dns]
+            return [dns, *items]
         raise
     now = [r for r in records if r.get("name") in hosts and r.get("type") in PORTAL_TYPES]
     dns.status = "change"
@@ -1242,13 +1326,23 @@ def rollback_plan(cf, args) -> list[Item]:
 
     def apply_dns():
         base = f"/zones/{zone_id}/dns_records"
-        for r in now:
-            cf.call("DELETE", f"{base}/{r['id']}")
-        for r in data.get("records", []):
-            cf.call("POST", base, r)
+        saved = data.get("records", [])
+        for name in sorted({r["name"] for r in [*now, *saved]}):
+            stale = [r for r in now if r["name"] == name]
+            back = [r for r in saved if r["name"] == name]
+            try:
+                for r in stale:
+                    cf.call("DELETE", f"{base}/{r['id']}")
+                for r in back:
+                    cf.call("POST", base, r)
+            except ApiError:
+                # A saved record that did arrive conflicts with the CNAME put
+                # back: either way the name answers, and --rollback can run again.
+                _put_back(cf, base, name, stale)
+                raise
 
     dns.apply = apply_dns
-    return [*items, dns]
+    return [dns, *items]
 
 
 # --- Command line -----------------------------------------------------------------------
@@ -1402,6 +1496,9 @@ def main(argv=None, transport=urllib_transport, fetch=default_fetch) -> int:
         path = args.rollback_file or f"cloudflare-rollback-{args.zone}-{stamp}.json"
         write_rollback(path, state)
         print(f"rollback file written: {path} (mode 600; --rollback {path} --apply restores)")
+    if args.rollback and unreadable:
+        print("The rollback needs every item readable first: nothing changed.")
+        return 1
     done = 0
     for item in changes:
         print(f"applying: {item.name}")

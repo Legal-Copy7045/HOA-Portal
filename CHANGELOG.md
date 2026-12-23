@@ -11,6 +11,37 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.168.0 — 2026-12-22
+
+Fixes to account recovery, the board agenda and its minutes, vendor checks, vendor onboarding and the day a home is sold. Links to System administration open the right page directly.
+
+### Changed
+
+- When the figures behind a proposed motion have changed since it was written, the motion takes the new figures and the sender is asked to check it. A motion in the board's own words is kept as written, and the sender is asked once to check it first.
+- The alert that an account recovery has started is tried again for several hours when email fails, and the recovery can be completed only after both the person and the board could be told.
+- How long a vendor's W-9 is kept is counted from the day the board approves the next one, not from the day the next one was uploaded.
+- Links to System administration open the page itself: the dashboard for a sysadmin, Task history for the board.
+- A health alert whose email could not be sent is sent again at the next check.
+
+### Fixed
+
+- Board agenda: an item that was decided, withdrawn or put on a meeting by someone else in the meantime is no longer changed, and votes sent twice are recorded once.
+- An item can't be withdrawn while its vote is open at a live meeting. Accepting or declining an owner's topic, and a vote on the same item at a live meeting, take turns.
+- Vendor checks: a check is not recorded for another amount than the one printed, a check cleared on a reconciled statement can't be voided, and one bank line clears one check only.
+- Vendor onboarding: an invitation whose email failed is sent at the next try, and a disposed document that the file store kept is removed the next day.
+- The terms box on the vendor form counts only for the terms the page showed.
+- Paper amendment ballots mailed on the same day are checked in the order they were mailed. A scanned email with ballots of two homes, or with a file that could not be read, stays in the inbox for a person to look at.
+- On the day a home is sold, the morning stays the seller's: a letter about that morning names the seller, and a former owner of a home sold again does not see what was their own seller's.
+- Replacing the server's key for saved keys no longer stops on a key that can't be read, and no new key is saved while it runs. It does not start while the message hold keeps messages, and says to release or discard them first.
+- Setting up a portal address at Cloudflare keeps or puts back the working records when a step fails, keeps other managed rule sets, lists the rules it removes, and puts the address before a wildcard that would take its visitors. A rollback changes nothing unless every item can be read first.
+
+### Security
+
+- A board member recused from a private item sees only its title in the draft minutes, can't read or replace the executive session notes or read them in the live minutes, and can't be given or finish an action item about their own matter.
+- A lock set with the break-glass command stays after a suspension of the same login is lifted. A step that waited while its own actor was suspended does nothing.
+- Adding and removing sign-in methods of one login take turns, so two steps at once can't leave it without one.
+- The activity log's list of names leaves out people whose events are withheld from the reader.
+
 ## 0.167.0 — 2026-12-22
 
 Email sent through Amazon no longer has its links rewritten to follow clicks. Fixes to sign-in methods, phone alerts, scanned documents, online meetings and the weekly server updates.

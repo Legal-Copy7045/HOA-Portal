@@ -29,6 +29,9 @@ class Command(BaseCommand):
     def handle(self, *args, check, reseal, verify, **options):
         try:
             if check:
+                held = kek_rotation.held_messages()
+                if held:
+                    raise kek_rotation.RotationError(kek_rotation.HELD_WORDS.format(n=held))
                 report = kek_rotation.check()
                 if report.unreadable_needed:
                     raise kek_rotation.RotationError(

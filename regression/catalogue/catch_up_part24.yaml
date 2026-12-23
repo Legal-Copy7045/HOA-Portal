@@ -21,3 +21,6 @@
 - feature: "Vendor checks: a step on the own vendor's closed check is refused as an own matter, on record (#514)"
   since: "0.171.1"
   match: ["^unit:operations/tests/test_payouts\\.py::test_a_step_on_the_own_vendors_closed_check"]
+- feature: "Cloudflare set-up: a cut-off error reply never stops the script from putting the other records back (#522)"
+  since: "0.171.1"
+  match: ["^unit:core/tests/test_cloudflare_cutover\\.py::test_a_cut_off_error_reply"]

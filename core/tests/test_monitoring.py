@@ -414,3 +414,40 @@ def test_agent_turns_a_due_schedule_into_a_request():
     assert status.state == "requested" and status.scheduled_for is None
     # Tolerant of a database without the column yet (it ships with this release).
     assert "<<'SQL' || true" in text.split("Install tonight")[1][:400]
+
+
+def _failing_mail(monkeypatch, fails):
+    real = health.send_mail
+
+    def send(*args, **kwargs):
+        return 0 if fails["now"] else real(*args, **kwargs)
+
+    monkeypatch.setattr(health, "send_mail", send)
+
+
+def test_a_health_alert_whose_email_failed_is_sent_again(monkeypatch):
+    """CodeRabbit no-login-pages F001: a failed problem email was quiet for six hours and
+    a failed recovery email was never sent. The timeline keeps one row, not one per try."""
+    from core.models import OpsEvent
+
+    make_member(roles=[Role.SYSADMIN])
+    fails = {"now": True}
+    _failing_mail(monkeypatch, fails)
+    now = timezone.now()
+    minute = datetime.timedelta(minutes=10)
+    assert health.alert([_result("disk", False)], now=now) == 0
+    rows = OpsEvent.objects.count()
+    assert health.alert([_result("disk", False)], now=now + minute) == 0
+    assert OpsEvent.objects.count() == rows
+    fails["now"] = False
+    assert health.alert([_result("disk", False)], now=now + 2 * minute) == 1
+    assert "PROBLEM" in mail.outbox[-1].body
+    assert health.alert([_result("disk", False)], now=now + 3 * minute) == 0  # said once
+
+    fails["now"] = True
+    assert health.alert([_result("disk", True)], now=now + 4 * minute) == 0
+    assert AlertState.objects.get(name="disk").failing is False
+    fails["now"] = False
+    assert health.alert([_result("disk", True)], now=now + 5 * minute) == 1
+    assert "RECOVERED" in mail.outbox[-1].body
+    assert health.alert([_result("disk", True)], now=now + 6 * minute) == 0

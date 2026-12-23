@@ -33,7 +33,6 @@ import datetime
 import re
 from dataclasses import dataclass
 
-from django.db import transaction
 from django.utils import timezone
 
 from core import conflicts
@@ -313,7 +312,7 @@ def add(meeting, keys, *, actor, request=None) -> int:
     missing = [k for k in keys if k not in offered]
     if missing:
         raise AgendaError("One of the checked suggestions is no longer waiting: reload the page.")
-    with transaction.atomic():
+    with agenda.asking():
         for key in keys:
             kind, _, raw = key.partition(":")
             if kind == "src":
@@ -410,7 +409,7 @@ def bring_forward(meeting, key, *, actor, request=None):
     if not well_formed(key) or key not in {s.key for s in suggestions(meeting, actor, live=True)}:
         raise AgendaError("That suggestion is no longer waiting: reload the page.")
     kind, _, raw = key.partition(":")
-    with transaction.atomic():
+    with agenda.asking():
         if kind == "src":
             source_key, _, raw_pk = raw.partition(":")
             try:

@@ -64,13 +64,45 @@ class Report:
 
 
 def _needed_change_ids() -> set[int]:
+    """The changes whose values are in use or still waiting: never one a later change
+    replaced, so entering an unreadable key again is enough (CodeRabbit sweep
+    signin-security F022)."""
     credentials.forget()
     st = credentials.state()
-    return {
-        cs.change.pk
-        for cs in st.changes
-        if cs.state in (credentials.ACTIVE, *credentials.OPEN_STATES)
-    }
+    in_use = {cur.change.pk for cur in st.values.values() if cur.change is not None}
+    waiting = {cs.change.pk for cs in st.changes if cs.state in credentials.OPEN_STATES}
+    return in_use | waiting
+
+
+HELD_WORDS = (
+    "{n} message(s) kept by the message hold are sealed with the current key and could not be "
+    "sent or shown after it is replaced. Release or discard them on the message hold page first."
+)
+
+
+def held_messages() -> int:
+    """Kept messages of the message hold still waiting for the board (F023): sealed with
+    the same keys, in rows this command does not seal again."""
+    from comms.models import HeldPayload
+
+    return HeldPayload.objects.unscoped("key rotation: messages kept").filter(kept=True).count()
+
+
+def _unopenable_held() -> int:
+    """Messages held between the count above and the restart, sealed with the
+    key being retired. Worker only: web can't open them."""
+    from comms.mailhold_release import open_body
+    from comms.models import HeldPayload
+
+    if not credentials.kek_configured():
+        return 0
+    lost = 0
+    for payload in HeldPayload.objects.unscoped("key rotation: messages kept").filter(kept=True):
+        try:
+            open_body(payload)
+        except Exception:  # sealed with another key, or damaged: either way unreadable
+            lost += 1
+    return lost
 
 
 def _values():
@@ -105,8 +137,6 @@ def reseal(new_kek: str, *, new_web_kek: str = "", fail_after: int | None = None
     """Seal every value again under ``new_kek`` in one transaction (see the
     module docstring), and each web-readable one under ``new_web_kek`` too
     when given. ``fail_after``: tests only, raise after that many."""
-    from core.models import CredentialReseal
-
     if len(new_kek or "") < credentials.MIN_KEK_LENGTH:
         raise RotationError("The new key is too short.")
     if new_kek == (settings.CREDENTIALS_KEK or ""):
@@ -115,6 +145,21 @@ def reseal(new_kek: str, *, new_web_kek: str = "", fail_after: int | None = None
         raise RotationError("The new web key is too short.")
     if new_web_kek and new_web_kek in (new_kek, settings.CREDENTIALS_WEB_KEK or ""):
         raise RotationError("The new web key must be a key of its own.")
+    held = held_messages()
+    if held:
+        raise RotationError(HELD_WORDS.format(n=held))
+    credentials.mark_rotating(True)  # no key is saved until ``verify`` (or 15 minutes)
+    try:
+        return _reseal(new_kek, new_web_kek=new_web_kek, fail_after=fail_after)
+    except BaseException:
+        credentials.mark_rotating(False)
+        raise
+
+
+@sensitive_variables("new_kek", "new_web_kek", "plain", "blob")
+def _reseal(new_kek: str, *, new_web_kek: str, fail_after: int | None) -> Report:
+    from core.models import CredentialReseal
+
     before = check()
     if before.unreadable_needed:
         raise RotationError(
@@ -163,9 +208,18 @@ def verify() -> Report:
         raise RotationError(
             f"{len(report.unreadable_needed)} saved value(s) in use do not open with this key."
         )
+    lost = _unopenable_held()
+    if lost:
+        raise RotationError(
+            f"{lost} message(s) held while the key was being replaced do not open with this key. "
+            "Decide what waits on the message hold, then replace the key again."
+        )
     wrapped = rewrap()
-    if wrapped.unreadable:
-        raise RotationError(f"{wrapped.unreadable} saved value(s) could not get their web copy.")
+    if wrapped.unreadable_needed:
+        raise RotationError(
+            f"{wrapped.unreadable_needed} saved value(s) could not get their web copy."
+        )
+    credentials.mark_rotating(False)
     return report
 
 
@@ -179,6 +233,7 @@ class WrapReport:
     already: int = 0
     worker_only: int = 0
     unreadable: int = 0
+    unreadable_needed: int = 0  # of those, the ones in use or waiting
     public_key_ok: bool | None = None
 
     def line(self) -> str:
@@ -208,6 +263,7 @@ def rewrap() -> WrapReport:
     if not credentials.web_kek_configured():
         raise RotationError("CREDENTIALS_WEB_KEK is not set on this server.")
     web_id = credentials.web_key_id()
+    needed = _needed_change_ids()
     report = WrapReport(public_key_ok=credentials.public_key_matches())
     reseals = credentials._reseals()
     for v in _values():
@@ -223,10 +279,12 @@ def rewrap() -> WrapReport:
             plain = credentials.open_value(v, copies, web=False)
         except credentials.Unreadable:
             report.unreadable += 1
+            report.unreadable_needed += v.change_id in needed
             continue
         blob = credentials.seal_web(plain, v.name, v.change_id)
         if credentials.unseal(blob, v.name, v.change_id) != plain:
             report.unreadable += 1
+            report.unreadable_needed += v.change_id in needed
             continue
         try:
             with transaction.atomic():

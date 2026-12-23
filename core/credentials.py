@@ -1903,6 +1903,31 @@ def _require(actor, action):
     policy.require(actor, action)
 
 
+ROTATING_WORDS = (
+    "The server is replacing the key that protects saved keys. Nothing was saved: try again in "
+    "a few minutes."
+)
+_ROTATING_KEY = "credentials:kek-rotating"
+ROTATING_SECONDS = 15 * 60  # an interrupted replacement never blocks saving for longer
+
+
+def rotating() -> bool:
+    """The server is replacing CREDENTIALS_KEK: a key saved now could be sealed under a
+    key about to be retired (CodeRabbit sweep signin-security F002)."""
+    from django.core.cache import cache
+
+    return bool(cache.get(_ROTATING_KEY))
+
+
+def mark_rotating(on: bool) -> None:
+    from django.core.cache import cache
+
+    if on:
+        cache.set(_ROTATING_KEY, 1, ROTATING_SECONDS)
+    else:
+        cache.delete(_ROTATING_KEY)
+
+
 @sensitive_variables("values", "clean")
 def save(
     actor,
@@ -1928,6 +1953,8 @@ def save(
         raise CredentialError("Unknown service.")
     if not can_save():
         raise CredentialError(MISSING_KEYS_WORDS)
+    if rotating():
+        raise CredentialError(ROTATING_WORDS)
     if _rate_limited(actor):
         _audit(
             "system.credential_refused",
@@ -2419,9 +2446,27 @@ def make_vendor_key(actor, *, rotate: bool = False, request=None):
     """Make the vendor document key in the portal (D79, D93): 48 random bytes,
     nothing typed or shown. ``rotate`` keeps the current key (and the older
     ones) as fallbacks and re-encrypts stored documents in the background."""
+    from core.locks import lock
+    from core.models import CredentialChange
+
+    refused = None
+    with transaction.atomic():
+        # One at a time, reading the keys afresh under the lock: two rotations at once
+        # would each keep only the older key and lose the files sealed in between
+        # (BUG-007; CodeRabbit sweep signin-security F021).
+        lock(CredentialChange, "vendor_key")
+        forget()
+        try:
+            return _new_vendor_key(actor, rotate=rotate, request=request)
+        except CredentialError as exc:
+            refused = exc  # raised once this commits, so the refusal's audit row stays
+    raise refused
+
+
+@sensitive_variables("new", "current", "fallbacks")
+def _new_vendor_key(actor, *, rotate: bool, request):
     import secrets
 
-    forget()  # never a 15-second-old copy: another process may just have rotated (BUG-007)
     current = get("VENDOR_DOCUMENT_KEY") or ""
     if current and not rotate:
         raise CredentialError("A vendor document key is already set: use Rotate to replace it.")

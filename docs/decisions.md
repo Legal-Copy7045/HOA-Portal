@@ -4299,7 +4299,7 @@ CodeRabbit's whole-repository review found places where an email or letter could
 - **Interest.** A month's interest goes to the accounts open on its posting day, also when the home was sold since.
 - **Automatic payments.** The date of a second try shows again once the board approved it. Owners whose "yearly payment was not made" email failed are emailed again a day later, for a week, only where the first email would still be sent.
 - **Pay codes.** A start closes only pages older than its own.
-- **Cloudflare.** Going back to a plan from before 0.166 leaves the connector's configuration rule: it is removed by hand (docs/claude/deployment.md).
+- **Cloudflare.** Going back to a plan from before 0.166 leaves the connector's configuration rule: it is removed by hand (docs/claude/deployment.md). An error reply that is cut off on its way is a refusal like any other, so putting the old records back goes on (#522).
 - **Numbers kept from the AI (#514).** Phone numbers from abroad and account or card numbers written in groups are caught in the notes for letter drafts, in drafts of motions and in questions to the assistant. Figures, dates and years on their own stay.
 - **Checks.** A step on the own vendor's check that is already cleared or voided is refused as an own matter, on record.
 

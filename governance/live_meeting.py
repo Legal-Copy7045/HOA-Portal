@@ -931,7 +931,7 @@ def amend_motion(meeting, text, *, actor, request=None) -> AgendaItem:
         if open_decision(meeting) is not None:
             raise LiveMeetingError("The vote is open: the motion can no longer change.")
         agenda._refuse_own(actor, item, "live_amend", request)
-        agenda._items().filter(pk=item.pk).update(motion_text=text)
+        agenda._items().filter(pk=item.pk).update(motion_text=text, motion_reworded=True)
         _touch(live)
         _audit("meeting.live_motion_amended", actor, request, meeting, item_id=item.pk)
     item.motion_text = text

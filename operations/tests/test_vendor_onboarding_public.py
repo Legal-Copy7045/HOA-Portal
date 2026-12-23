@@ -152,6 +152,7 @@ def test_full_flow_through_the_pages(w):
         "services": "Pond care",
         "conflict": "no",
         "terms_accepted": "on",
+        "terms_version": "0",
         "w9_revision_confirmed": "on",
         "tin_type": "ein",
         "tin_last4": "0001",
@@ -354,3 +355,37 @@ def test_the_token_link_keeps_no_referrer_and_the_steps_send_same_origin(w):
     for name in FORM_PAGES - {"vendor_onboarding_start"}:
         response = client.get(reverse(name))
         assert response["Referrer-Policy"] == "same-origin", name
+
+
+def test_the_terms_box_counts_only_for_the_terms_the_page_showed(w):
+    """CodeRabbit no-login-pages F005: terms changed after the vendor opened the form were
+    recorded as accepted though they never saw them."""
+    client = Client()
+    _open(client, w["token"])
+    url = reverse("vendor_onboarding_form")
+    assert 'name="terms_version" value="0"' in client.get(url).content.decode()
+    answers = {
+        "legal_name": "Pond Pros LLC (demo)",
+        "conflict": "no",
+        "terms_accepted": "on",
+        "terms_version": "0",
+    }
+    assert client.post(url, answers).status_code == 302
+    assert "checked" in client.get(url).content.decode()
+
+    vo.save_terms(text="New terms: no work before 8 AM.", actor=make_member(board=True))
+    fresh = client.get(url).content.decode()  # opened again: the new terms, not ticked
+    assert "no work before 8 AM" in fresh and 'name="terms_version" value="1"' in fresh
+    page = client.post(url, dict(answers, legal_name="Pond Pros Inc. (demo)"), follow=True)
+    assert "the association changed them while" in page.content.decode()
+    rnd = OnboardingRound.objects.get(pk=w["rnd"].pk)
+    assert rnd.answers["legal_name"] == "Pond Pros Inc. (demo)"  # the rest is saved
+    assert rnd.answers["terms_accepted"] is False and rnd.answers["terms_version"] == -1
+
+    wrong = client.post(url, dict(answers, conflict="neither"))  # another error on the page
+    assert wrong.status_code == 200
+    assert "changed the vendor terms while" in wrong.content.decode()
+
+    client.post(url, dict(answers, terms_version="1"))
+    rnd.refresh_from_db()
+    assert rnd.answers["terms_accepted"] is True and rnd.answers["terms_version"] == 1

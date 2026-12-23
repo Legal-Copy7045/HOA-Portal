@@ -926,6 +926,8 @@ def test_a_reviewers_check_and_send_run_under_one_lock(w, service, monkeypatch):
 def test_nobody_marks_a_letter_about_their_own_matter_mailed(w):
     """CodeRabbit mail-notices-2 F007: marking it starts what follows the letter, so it
     follows the same own-matter rule as sending it. Also for "not sent"."""
+    from comms import papermail
+
     document_send.send("violation_notice", str(w["v"].pk), channel="mail", actor=w["board"])
     mailing = _mailing()
     member = make_member(board=True, lots=[w["lot"]], email="member@example.test")

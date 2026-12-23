@@ -2,7 +2,7 @@
 {% load portal %}
 {% block title %}Use preview · System administration · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% url 'server_tasks' %}">System administration</a> / Use preview</div>
+  <div class="crumbs"><a href="{% sysadmin_url %}">System administration</a> / Use preview</div>
   <div class="page-head"><div><h1>Use preview</h1>
     <p class="subtitle">Try the next release's combined code on this test system while its full test suite runs. Never offered on the production site.</p></div></div>
   {% if agent_warning %}{% include "core/partials/agent_down.html" %}{% endif %}
@@ -30,7 +30,7 @@
     <form method="post" data-testid="preview-form">{% csrf_token %}
       <input type="hidden" name="commit" value="{{ offer.commit|default:'' }}">
       <label class="checkbox"><input type="checkbox" name="confirm" value="on" required> I have read the warning and taken a backup, or do not need one.</label>
-      <div class="inline-form"><button type="submit" data-testid="preview-use"{% if problem or agent_warning %} disabled{% endif %}>Use preview</button><a class="btn secondary" href="{% url 'server_tasks' %}">Cancel</a></div>
+      <div class="inline-form"><button type="submit" data-testid="preview-use"{% if problem or agent_warning %} disabled{% endif %}>Use preview</button><a class="btn secondary" href="{% sysadmin_url %}">Cancel</a></div>
     </form>
   </section>
   <section class="card" id="preview-history"><h2>Earlier requests</h2>{% include "core/partials/task_rows.html" with rows=history empty="Not asked for yet." %}</section>
