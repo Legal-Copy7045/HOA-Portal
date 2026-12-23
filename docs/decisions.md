@@ -4309,7 +4309,7 @@ CodeRabbit's whole-repository review found places where an email or letter could
 
 **Asked**: "would that extend to any document? Upload it, Gemini works out what it is, it suggests what to do with it?" and "yeah do that - and I'd want it to suggest, then if agreed, prepopulate whatever is needed."
 
-**How**: Add a document (`document.add`, board and manager; `documents/add_document.py`, `add_places.py`, `add_views.py`). The file is checked, scanned and kept privately (`AddedDocument`). Gemini says what kind it is and copies out a few facts (`core.ai.sort_document`); bank files are recognized without it. The person agrees or picks another place, and the portal's own form opens filled in. Saving that form files the document, once, under that form's own permission and approvals.
+**How**: Add a document (`document.add`, board and manager; `documents/add_document.py`, `add_places.py`, `add_views.py`). The file is checked, scanned and kept privately (`AddedDocument`). Gemini says what kind it is and copies out a few facts (`core.ai.sort_document`); bank files are recognized without it. The person agrees or picks another place, and the portal's own form opens filled in. Saving that form files the document, once, under that form's own permission and approvals. What is saved is the same as if it had been typed in: same service, same approvals, same visibility (owner 2026-12-23: "I don’t think an uploaded and read document should differ to a typed in document.").
 
 **Two rules the owner approved**: it only suggests, and a person confirms before anything is filed, sent or shown to owners; and the page says the file goes to Google Gemini, with a choice to file it by hand.
 
