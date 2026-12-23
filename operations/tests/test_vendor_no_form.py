@@ -329,7 +329,7 @@ def test_withdrawing_it_and_the_w9_page(w):
 def test_a_form_the_board_refused_before_is_said_to_whoever_approves(w, decision):
     vendor = _stuck(w)
     first = vendor.onboarding_rounds.get()
-    fill_and_submit(first)
+    fill_and_submit(first, {"entity_type": "c_corp"})
     decide = vo.return_to_vendor if decision == "return" else vo.decline
     decide(first, reason="Prices look wrong", actor=w["b1"])
     mail.outbox.clear()
