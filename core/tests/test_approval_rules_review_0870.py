@@ -162,16 +162,16 @@ ONE_ROWS = sorted(k for k, e in ar.REGISTRY.items() if ONE in e.allowed and k no
 @pytest.mark.parametrize("key", ONE_ROWS)
 def test_every_row_offering_one_board_member_records_its_one_person_completions(key):
     """Each file enforcing a row that may be set to "one board member" goes
-    through ``alone`` / ``starter_alone`` (the fresh check) or a notice
+    through ``alone`` / ``finish_alone`` / ``starter_alone`` (the fresh check) or a notice
     (``core.delayed``), and records the completion (``record_alone``)."""
     readers = [
         (rel, t) for rel, t in _code_files() if f'"{key}"' in t and rel != "core/approval_rules.py"
     ]
     assert readers, key
     text = "\n".join(t for _rel, t in readers)
-    checks = re.search(r"approval_rules\.(alone|starter_alone|propose|wait_hours)\(", text) or (
-        "_alone_ok(" in text or "rule_key=" in text or "board_terms" in text
-    )
+    checks = re.search(
+        r"approval_rules\.(alone|finish_alone|starter_alone|propose|wait_hours)\(", text
+    ) or ("_alone_ok(" in text or "rule_key=" in text or "board_terms" in text)
     records = "record_alone(" in text or "rule_key=" in text or "lock_hours" in text
     assert checks and records, key
 

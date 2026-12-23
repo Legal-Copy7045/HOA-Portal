@@ -1384,6 +1384,8 @@ def _sole_alone(actor, request) -> bool:
 # The rule whose waiting days are over for this request's actor, who only lacks
 # the fresh check.
 _WAITED_ATTR = "_approval_rule_waited"
+# ``refusal`` without its ``actor`` (None there means the step is decided).
+_NOT_SAID = object()
 BASIS_RULE, BASIS_SETUP, BASIS_SOLE, BASIS_ESCALATED = "rule", "setup_mode", "sole_board", "after"
 
 
@@ -1711,14 +1713,15 @@ def refusal(
     started_at=None,
     amount_cents=None,
     starter=True,
-    actor=None,
+    actor=_NOT_SAID,
 ) -> str:
     """``words`` (why another person is needed), plus how the row's
     own value or fallbacks help when one could apply: the notice's end, the
     fresh check, setup mode. ``amount_cents``: the one the caller decided
     with. ``starter``: False for somebody the row's own value never lets
     finish alone (they approved already). ``actor``: offer them the check when
-    the row's escalation lets them finish alone after it (#547)."""
+    the row's escalation lets them finish alone after it (#547); None says the
+    step is decided, so no check could help."""
     from core import delayed, fresh_resume, setup_mode, sole_board
 
     # Many services call this without their request: the one being served.
@@ -1742,8 +1745,9 @@ def refusal(
                 seconds=fresh_seconds(key, request),
             )
     e = REGISTRY[key]
-    if getattr(request, _WAITED_ATTR, None) == key or (
-        actor is not None
+    waited = actor is not None and getattr(request, _WAITED_ATTR, None) == key
+    if waited or (
+        actor not in (None, _NOT_SAID)
         and request is not None
         and _board(actor)
         and _escalated(key, started_at)

@@ -19,8 +19,9 @@ from django.utils import timezone
 
 from comms.tests.test_signups_open import production  # noqa: F401
 from community.tests.factories import LotFactory, make_member
-from core import approval_rules, setup_mode
+from core import approval_rules, features, setup_mode
 from core.models import SetupModeEvent
+from core.policy import SYSTEM
 from core.scoping import system_access
 from core.tests.test_fresh_resume import _pass_check, _resubmit, _resume_url, _sign_in
 from ledger.tests.test_capital_contribution import w as contribution_world  # noqa: F401
@@ -398,6 +399,7 @@ def _project(get):
     from operations.tests.test_finance_options import _project as project
 
     world = get("project_world")
+    features.set_feature("capital_projects", True, actor=SYSTEM)
     row = project(world, actor=world["board"])
     capital_projects.ask_approval(row, resolution_ref="R-1 (test)", actor=world["board"])
 
@@ -413,6 +415,7 @@ def _change_order(get):
     from operations.tests.test_finance_options import _project as project
 
     world = get("project_world")
+    features.set_feature("capital_projects", True, actor=SYSTEM)
     row = project(world)
     capital_projects.ask_approval(row, resolution_ref="R-1 (test)", actor=world["manager"])
     capital_projects.approve(row, actor=world["board"])
@@ -570,7 +573,6 @@ def test_setup_mode_never_reaches_a_charge_back_on_ones_own_home(request, two_pe
     """Whoever proposed it may finish it alone, unless the home became theirs."""
     from community import services
     from community.models import Person
-    from core.policy import SYSTEM
 
     starter, page, words, done = _chargeback(request.getfixturevalue)
     home = request.getfixturevalue("chargeback_world").lot_a
