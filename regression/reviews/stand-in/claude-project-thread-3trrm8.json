@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-3trrm8",
- "reviewed_commit": "fc0d8412a028ba111623c3544f5b41b140429ad5",
- "reviewed_at": "2026-12-23 18:29 UTC",
+ "reviewed_commit": "5330d69576579eb184771eccd6323e4aed76dad9",
+ "reviewed_at": "2026-12-23 18:33 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -520,6 +520,42 @@
    "line": 2891,
    "outcome": "fixed",
    "note": "the item says so"
+  },
+  {
+   "id": "SIR-901",
+   "severity": "medium",
+   "title": "A permission the declaration ties to the Committee's approval still counts as leave, in the usual 'provided, however' and 'upon approval' wording",
+   "file": "community/assistant.py",
+   "line": 2267,
+   "outcome": "fixed",
+   "note": "whole sentences are read, a permission that speaks of an approval or the Declarant is not leave, and allowed is not without approval; with tests"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "medium",
+   "title": "A passage that only permits a thing backs an answer that no approval is needed for it",
+   "file": "community/assistant.py",
+   "line": 2319,
+   "outcome": "fixed",
+   "note": "whole sentences are read, a permission that speaks of an approval or the Declarant is not leave, and allowed is not without approval; with tests"
+  },
+  {
+   "id": "SIR-903",
+   "severity": "low",
+   "title": "A waiver the declaration gives only to the Declarant counts as leave for an owner",
+   "file": "community/assistant.py",
+   "line": 2261,
+   "outcome": "fixed",
+   "note": "whole sentences are read, a permission that speaks of an approval or the Declarant is not leave, and allowed is not without approval; with tests"
+  },
+  {
+   "id": "SIR-904",
+   "severity": "low",
+   "title": "A vendor added without the form leaves My items for good once a form sent later is canceled",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2922,
+   "outcome": "catch-up",
+   "issue": "#553"
   }
  ]
 }

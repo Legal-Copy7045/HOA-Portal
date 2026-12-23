@@ -458,6 +458,10 @@ def test_words_that_waive_a_rule_are_known(text, loosens):
         ("No owner shall apply for a permit until the plans are approved.", False),
         ("No township permit replaces the approval an owner must have for a shed.", False),
         ("Approval shall not be required for a shed under ten feet.", True),
+        # The fourth review: a permission that speaks of an approval, and the Declarant's own.
+        ("Sheds are permitted; provided, however, that the plans have approval.", False),
+        ("Sheds are permitted upon approval of the Committee.", False),
+        ("No approval is required for a shed built by the Declarant.", False),
     ],
 )
 def test_only_a_passage_that_gives_leave_counts(text, exempts):
@@ -483,6 +487,8 @@ RULE = "No shed shall be built without prior approval. "
         ("Can I build a shed?", "Sheds are allowed.", "A shed is permitted in a rear yard.", False),
         ("Can I have a dog?", "You can have a dog.", "Dogs are permitted.", False),
         ("Can I have bushes?", "Bushes are allowed.", "A bush is permitted.", False),
+        # Allowed is not the same as without approval (SIR-902).
+        ("Can I build a shed?", "No approval is needed for a shed.", "Sheds are permitted.", True),
         # Another place, or less than was asked about (SIR-804).
         (
             "Can I build a shed in the front yard?",

@@ -32,6 +32,12 @@ One fresh reviewer: critical 0, high 0, medium 4, low 5, info 1. All fixed, with
 - **SIR-501, SIR-702, SIR-801, SIR-802 (medium):** other wordings a passage could use without giving leave. A governing passage is now read narrowly: only plain words that no approval is needed count, with no "not", condition or penalty beside them, and they must cover everything the question and the answer are about. A word too many means no answer.
 - **SIR-706, SIR-808, SIR-810:** My items lists a vendor to finish only when there is something to finish, and says when an approval would be given alone.
 
+## Fourth round (the corrections of the third)
+
+One fresh reviewer: critical 0, high 0, medium 2, low 2.
+
+- **SIR-901, SIR-902, SIR-903 (medium, low):** a permission that speaks of an approval, or one for the Declarant only, is not leave for an owner, and "allowed" never backs "no approval is needed".
+
 ## Left for a catch-up (#553)
 
 - **SIR-504, BUG-002 (low, older):** a former co-owner whose statement email failed gets no letter when the other's was already made.
@@ -39,3 +45,4 @@ One fresh reviewer: critical 0, high 0, medium 4, low 5, info 1. All fixed, with
 - **SIR-503 (low):** an exact answer can be saved beside live guidance through another wording, an edit or an import.
 - **SEC-002 (info, older):** the owner's first name in comments and documents.
 - **SIR-708, SIR-709 (low):** two pages could say better what to do about a vendor waiting for approval.
+- **SIR-904 (low):** a vendor whose later form was canceled is not listed on My items.

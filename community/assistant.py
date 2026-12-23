@@ -2202,7 +2202,11 @@ _RULE_WAIVES = re.compile(
     r"|\bneed not (?:apply|ask|obtain|get|seek)\b(?: \w+){0,3}",
     re.I,
 )
-_PENALTY = re.compile(r"\b(?:fined?|penalt\w*|violat\w*|remov\w*|enforce\w*|liable)\b", re.I)
+_PENALTY = re.compile(
+    r"\b(?:fined?|penalt\w*|violat\w*|remov\w*|enforce\w*|liable|declarant\w*)\b", re.I
+)
+_APPROVAL = re.compile(r"\b(?:approv\w*|" + _ASKED_FOR + r")\b", re.I)
+_SENTENCES = re.compile(r"[.!?]+(?:\s+|$)|\n+")
 _UNASKED = re.compile(
     r"\bwithout (?:[\w'\u2019]+ ){0,3}(?:" + _ASKED_FOR + r"|asking|applying)\b", re.I
 )
@@ -2253,28 +2257,37 @@ def _about(text: str) -> set[str]:
     return {_stem(w) for w in bare}
 
 
-def _rule_gives_leave(clause: str) -> bool:
-    """A clause of a governing passage waives an approval or permits something, in so many
-    words: read narrowly, for a yes no document gives does more harm than no answer."""
-    if _PENALTY.search(clause):
+def _rule_gives_leave(sentence: str, waiver: bool) -> bool:
+    """A whole sentence of a governing passage waives an approval (``waiver``) or permits
+    something, in so many words: read narrowly, for a yes no document gives does more harm
+    than no answer. A permission that speaks of an approval at all is not a plain one."""
+    if _PENALTY.search(sentence):
         return False
-    m = _RULE_WAIVES.search(clause)
+    m = _RULE_WAIVES.search(sentence)
     if m is not None:
-        return not _NEGATIVE.search(clause[: m.start()] + " " + clause[m.end() :])
+        rest = sentence[: m.start()] + " " + sentence[m.end() :]
+        return not (_NEGATIVE.search(rest) or _APPROVAL.search(rest))
     return (
-        (_PERMITTED.search(clause) or _YOU_CAN.search(clause)) is not None
-        and not _NEGATIVE.search(clause)
-        and not _CONDITION.search(clause)
+        not waiver
+        and (_PERMITTED.search(sentence) or _YOU_CAN.search(sentence)) is not None
+        and not _NEGATIVE.search(sentence)
+        and not _APPROVAL.search(sentence)
     )
 
 
-def _leave_given(text: str, *, asked: bool, rule: bool = False) -> list[str]:
+def _is_waiver(clause: str) -> bool:
+    """An answer's clause says that no approval is needed, not only that a thing is allowed."""
+    return any(p.search(clause) for p in (_WAIVED, _SKIPPED, _UNASKED))
+
+
+def _leave_given(text: str, *, asked: bool, rule: bool = False, waiver: bool = False) -> list[str]:
     """The clauses of ``text`` that waive or permit something. ``asked``: count "you can" too.
-    ``rule``: a governing passage, read narrowly (``_rule_gives_leave``); an answer is read
+    ``rule``: a governing passage, read narrowly and by whole sentences
+    (``_rule_gives_leave``; ``waiver``: only those that waive an approval); an answer is read
     widely."""
-    clauses = [c for c in _CLAUSES.split(text or "") if c]
     if rule:
-        return [c for c in clauses if _rule_gives_leave(c)]
+        return [s for s in _SENTENCES.split(text or "") if s and _rule_gives_leave(s, waiver)]
+    clauses = [c for c in _CLAUSES.split(text or "") if c]
     given = []
     for clause in clauses:
         if _WAIVED.search(clause):
@@ -2308,13 +2321,14 @@ def _loosens(summary: str, cited: list, question: str = "") -> bool:
     given = _leave_given(summary, asked=bool(ASKS_LEAVE.search(question or "")))
     if not given:
         return False
-    subjects = [
-        _about(clause)
-        for p in cited
-        if getattr(p, "source", "") in OF_THE_DOCUMENTS
-        for clause in _leave_given(p.text, asked=True, rule=True)
-    ]
+    texts = [p.text for p in cited if getattr(p, "source", "") in OF_THE_DOCUMENTS]
     for clause in given:
+        waiver = _is_waiver(clause)
+        subjects = [
+            _about(sentence)
+            for text in texts
+            for sentence in _leave_given(text, asked=True, rule=True, waiver=waiver)
+        ]
         about = _about(clause) | _about(question)
         if not about or not any(about <= subject for subject in subjects):
             return True
