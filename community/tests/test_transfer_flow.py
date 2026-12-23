@@ -1827,3 +1827,21 @@ def test_a_contribution_that_changed_after_the_review_is_not_charged_unseen(clie
     assert "capital contribution changed since you opened the review" in r.content.decode()
     with system_access("test"):
         assert not CapitalContribution.objects.filter(lot=lot).exists()
+
+
+def test_the_confirm_is_kept_when_the_home_itself_asks_for_a_check(client, w, monkeypatch):
+    """#537: a sole board member's own home is refused before the page is reached."""
+    from django.http import HttpResponse
+
+    from community import transfer_views
+
+    kept = []
+
+    def refused(request, _pk):
+        kept.append(request.fresh_safe_fields)
+        return None, HttpResponse("refused")
+
+    monkeypatch.setattr(transfer_views, "_lot", refused)
+    client.force_login(w["board"])
+    assert client.post(reverse("lot_transfer_review", args=[w["lot"].pk])).content == b"refused"
+    assert kept == [{"confirm_token"}]

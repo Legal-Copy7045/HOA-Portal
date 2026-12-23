@@ -1,0 +1,281 @@
+{
+ "branch": "claude/project-thread-i26i6t",
+ "reviewed_commit": "1485a6d50bad25ae2ce698f030088186ef2b5550",
+ "reviewed_at": "2026-12-23 13:32 UTC",
+ "reviewer": "release-security-review",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-3001",
+   "severity": "low",
+   "title": "Three secret names in a row now show the rest of a value of several words",
+   "file": "core/log_clean.py",
+   "line": 50,
+   "outcome": "fixed",
+   "note": "fixed as recommended, with a test where it can be tried"
+  },
+  {
+   "id": "SIR-3002",
+   "severity": "low",
+   "title": "The new bank-name pattern takes quadratic time on words joined by dots",
+   "file": "core/contact_numbers.py",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "fixed as recommended, with a test where it can be tried"
+  },
+  {
+   "id": "SIR-3051",
+   "severity": "low",
+   "title": "The envelope-window warning shows for every four-line address at the default window, over 0.16 point",
+   "file": "core/pdf.py",
+   "line": 1179,
+   "outcome": "fixed",
+   "note": "fixed as recommended, with a test where it can be tried"
+  },
+  {
+   "id": "SIR-3052",
+   "severity": "low",
+   "title": "A phone number with a space on both sides of a line break still keeps its first groups",
+   "file": "governance/motion_words.py",
+   "line": 120,
+   "outcome": "fixed",
+   "note": "fixed as recommended, with a test where it can be tried"
+  },
+  {
+   "id": "SIR-3053",
+   "severity": "low",
+   "title": "Four equal budget figures on lines of their own are still taken for a card number",
+   "file": "core/contact_numbers.py",
+   "line": 108,
+   "outcome": "fixed",
+   "note": "fixed as recommended, with a test where it can be tried"
+  },
+  {
+   "id": "SIR-3054",
+   "severity": "low",
+   "title": "Budget figures after 'account savings', 'account to savings' or 'loan from the bank' are now removed",
+   "file": "core/contact_numbers.py",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "fixed as recommended, with a test where it can be tried"
+  },
+  {
+   "id": "SIR-3055",
+   "severity": "low",
+   "title": "A server whose .env already has the unquoted folder with $ is never corrected",
+   "file": "infra/poc/lib.sh",
+   "line": 975,
+   "outcome": "fixed",
+   "note": "fixed as recommended, with a test where it can be tried"
+  },
+  {
+   "id": "SIR-3056",
+   "severity": "low",
+   "title": "A server that stops between two owners' emails still leaves the second one never told",
+   "file": "payments/autopay.py",
+   "line": 1449,
+   "outcome": "fixed",
+   "note": "fixed as recommended, with a test where it can be tried"
+  },
+  {
+   "id": "SIR-3071",
+   "severity": "low",
+   "title": "Someone who became the payer after the alert is told of the yearly payment that failed before",
+   "file": "payments/autopay.py",
+   "line": 1458,
+   "outcome": "fixed",
+   "note": "fixed as recommended, with a test where it can be tried"
+  },
+  {
+   "id": "SIR-3072",
+   "severity": "low",
+   "title": "An account number after a bank's name in capitals, or after 'account number (savings)', reaches the AI again",
+   "file": "core/contact_numbers.py",
+   "line": 39,
+   "outcome": "fixed",
+   "note": "fixed as recommended, with a test where it can be tried"
+  },
+  {
+   "id": "SIR-3073",
+   "severity": "low",
+   "title": "A phone number broken after its dash, or by an empty line, still keeps its first groups",
+   "file": "governance/motion_words.py",
+   "line": 121,
+   "outcome": "fixed",
+   "note": "fixed as recommended, with a test where it can be tried"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Go paperless can print and encode a truncated, wrong board email address",
+   "file": "core/pdf.py",
+   "line": 1819,
+   "outcome": "fixed",
+   "note": "The whole address is read and validated, or the full email box stays; quoted in the link; test added"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "An address with an apostrophe (or another legal character) is cut, so the Go paperless code writes to a different mailbox",
+   "file": "core/pdf.py",
+   "line": 1819,
+   "outcome": "fixed",
+   "note": "The whole address is read and validated, or the full email box stays; quoted in the link; test added"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "The manual and comms.md still say every charged statement names the fee in the email box",
+   "file": "docs/manual/board.md",
+   "line": 218,
+   "outcome": "fixed",
+   "note": "board.md, comms.md and finance.md say where the fee is printed"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A seller's statement says Go paperless, but the page it opens offers a former owner no choice",
+   "file": "core/pdf.py",
+   "line": 1841,
+   "outcome": "fixed",
+   "note": "A former owner's code writes to the board; test changed"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "A phone number typed with spaces around its dashes still reaches the AI from a motion topic",
+   "file": "governance/motion_words.py",
+   "line": 122,
+   "outcome": "fixed",
+   "note": "PHONE takes a dash with spaces or a line break around it, on every path; tests added"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "Phone numbers typed with spaces around the dash still reach the AI service",
+   "file": "community/assistant.py",
+   "line": 197,
+   "outcome": "fixed",
+   "note": "The same pattern, used by every caller, and letter_facts' own; tests added"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "New decision text names the owner in the public repository",
+   "file": "docs/decisions.md",
+   "line": 4095,
+   "outcome": "fixed",
+   "note": "Both lines say the owner"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "info",
+   "title": "Ballot emails promise an identity check that voting does not ask for",
+   "file": "governance/ballot_links.py",
+   "line": 121,
+   "outcome": "catch-up",
+   "note": "Older than this release; words only",
+   "issue": "#543"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "An account number after \"PNC Bank, N.A.\", \"1st Bank\" or \"(PNC)\" still goes to the AI service",
+   "file": "core/contact_numbers.py",
+   "line": 38,
+   "outcome": "fixed",
+   "history": [
+    "fixed: N.A. and similar endings, 1st/5th names and capitals alone in brackets; tests added"
+   ],
+   "note": "N.A. and similar endings, names starting 1st or 5th anywhere, capitals alone in brackets; tests added"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "The board member who may now finish a settlement alone has no Accept settlement button",
+   "file": "templates/operations/insurance_claim_detail.html",
+   "line": 21,
+   "outcome": "fixed",
+   "note": "Page and My items use insurance_claims.may_accept (approval_rules.could_fall_back); page test added"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "A first try made late still emails a board member who joined since, but records them as not meant to get it",
+   "file": "comms/board_notice.py",
+   "line": 145,
+   "outcome": "fixed",
+   "note": "The audience includes everyone a late first try sends to; test added"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "The board manual says the Go paperless code takes everyone with an account to the email notices page, but a former owner's writes to the board",
+   "file": "docs/manual/board.md",
+   "line": 351,
+   "outcome": "fixed",
+   "note": "The manual names former owners and when the full box stays"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "A range or sentence end before a year is now taken for a phone number",
+   "file": "community/assistant.py",
+   "line": 199,
+   "outcome": "fixed",
+   "history": [
+    "fixed: Spaces only around a dash, never a dot; tests added"
+   ],
+   "note": "Never a dot with spaces; a range with dashes is taken out on purpose (D-SWEEP-0171)"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "Any two to five capitals in a bracket after account, loan or policy now make the figures after it an account number",
+   "file": "core/contact_numbers.py",
+   "line": 44,
+   "outcome": "not-real",
+   "history": [
+    "fixed: HOA, YTD, MTD, GL, USD and FY are no bank's name; tests added"
+   ],
+   "note": "Kept: D-SWEEP-0171 takes out too much rather than too little; a missing figure is put back by hand"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "low",
+   "title": "A change order that one acting alone can finish is still missing from My items",
+   "file": "operations/capital_projects.py",
+   "line": 796,
+   "outcome": "fixed",
+   "note": "My items keeps the change order for one who may finish it alone; test added"
+  },
+  {
+   "id": "SIR-705",
+   "severity": "info",
+   "title": "A late first try leaves out of its audience a new member who gets it in their digest",
+   "file": "comms/board_notice.py",
+   "line": 146,
+   "outcome": "catch-up",
+   "note": "Only when the first try is late and the member who joined since reads a digest",
+   "issue": "#543"
+  },
+  {
+   "id": "SIR-803",
+   "severity": "low",
+   "title": "An account number after 'account number (HOA)' goes to the AI service",
+   "file": "core/contact_numbers.py",
+   "line": 44,
+   "outcome": "fixed",
+   "note": "The exclusion is gone; test added"
+  },
+  {
+   "id": "SIR-804",
+   "severity": "low",
+   "title": "Budget figures after '1st Quarter Savings' or '2nd quarter bank' are now removed",
+   "file": "core/contact_numbers.py",
+   "line": 39,
+   "outcome": "not-real",
+   "note": "Kept: D-SWEEP-0171 takes out too much rather than too little; a missing figure is put back by hand"
+  }
+ ]
+}

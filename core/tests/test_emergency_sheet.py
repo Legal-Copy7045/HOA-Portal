@@ -693,6 +693,12 @@ def test_the_scripts_tell_the_portal_its_folder(tmp_path):
     through_link = told(str(tmp_path / "link"))
     assert f"HOST_APP_DIR={tmp_path}/real\n" in through_link
     assert told(str(tmp_path / "real")) == through_link
+    # Compose would read "$al" as a setting and cut the folder short (#535).
+    quoted = told("/srv/port$al")
+    assert "HOST_APP_DIR='/srv/port$al'\n" in quoted
+    assert told("/srv/port$al") == quoted
+    env.write_text("A=1\nHOST_APP_DIR=/srv/port$al\n")  # as an earlier release wrote it
+    assert told("/srv/port$al") == "A=1\nHOST_APP_DIR='/srv/port$al'\n"
     for script in ("start-portal.sh", "update-portal.sh"):
         assert 'ensure_app_dir .env "$APP_DIR"' in (ROOT / "infra/poc" / script).read_text()
 

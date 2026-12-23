@@ -13,12 +13,15 @@ is described in `docs/claude/development.md` (Release notes).
 
 ## 0.172.1 — 2026-12-23
 
-The board can click where each signature goes on an uploaded PDF. Volunteering gains two more types of activity: shifts on a set date, and a list of neighbors to ask when help is needed.
+The board can click where each signature goes on an uploaded PDF. Volunteering gains two more types of activity: shifts on a set date, and a list of neighbors to ask when help is needed. Online services become vendors without insurance or a W-9.
+
+- Action needed: For an online service still waiting on the vendor form, open its page under Vendors, choose Continue without the form with the work type Online or software service, and approve it as the Approval rules page asks.
 
 ### Added
 
 - Send for signature has one more choice, Where I click on the pages. The PDF opens page by page, and each signer's signature goes where the sender clicks; it can be dragged, moved with buttons or arrow keys, and removed. Nobody is asked to sign until Send is pressed.
 - A document whose signatures are not all placed yet waits under Not sent yet on Signatures. Only its sender sees it, and it is deleted after a week. An uploaded PDF is filed in the library, board only, when the sender goes on to the pages.
+- A new kind of work for vendors, Online or software service (no work on site), needs no insurance or W-9. Such a vendor, like a utility, is not sent the vendor form and goes straight to the board for approval. One already waiting on the form can be moved with Continue without the form on its page.
 - A new volunteer activity starts with its type: take turns, shifts on a set date, or help when needed.
 - Shifts have a day, a time and a number of people. Neighbors sign up while places are left, leave until 48 hours before, and get a reminder a week and a day ahead. A shift can belong to a calendar event, whose page then links to it.
 - For help when needed, neighbors join a list. The committee asks the list for help on a day, and each person answers I can help or Not this time. Such an activity can also ask by itself after heavy rain; this is off until it is set.
@@ -27,6 +30,7 @@ The board can click where each signature goes on an uploaded PDF. Volunteering g
 ### Changed
 
 - A changed version of a document sent for signature keeps each signature where it was placed. The earlier signing is canceled only once the new one is sent.
+- The vendor list says Not needed, in place of Not recorded or No, for insurance and a W-9 that a vendor's kind of work does not ask for.
 
 ### Fixed
 
@@ -55,6 +59,37 @@ When Amazon SES cannot take an email, SMTP2Go sends it, so sign-in codes still a
 
 - A question about one's own account, such as when the next payment is, is answered from the records and is no longer listed as a question the helper could not answer. A login that is not on a home's account is told so.
 - Removing the key of an email service that is not in use no longer removes the sender address that the other service uses.
+## 0.171.5 — 2026-12-23
+
+Mailed statements have a small "Go paperless" code beside the address, and How to pay shows the address and the pay code in large type. Account numbers and secrets are recognized in more forms, and several smaller faults are corrected.
+
+- Action needed: After installing and before the next live batch of statements, send one batch with a PostGrid test key, print a preview at full size and scan both codes with a phone: the pay code and the small Go paperless code beside the address.
+
+### Added
+
+- A statement mailed through PostGrid has a small "Go paperless" box beside the address in place of the full email box. For a home without a login, and for a former owner, its code starts an email to the board with the account number as the subject; for any other home it opens the email notices page. The full box stays when the board's contact has no email address or a very long one.
+
+### Changed
+
+- How to pay on every statement, mailed, printed or emailed, has fewer words, and the address and the pay code are its largest text. The credit card surcharge is still stated there.
+- The page for paying without signing in says beside the surcharge that it is never more than the cost of accepting the card.
+- On a statement mailed through PostGrid, the paper statement fee is stated beside the amount due.
+- A Board letter wraps a long address on up to six lines, and the letter's page says when the address is cut short or may not show in the envelope window.
+
+### Fixed
+
+- Someone who may act alone can finish an insurance settlement or a change order that they approved when it still needed a second approval; their pages and My items offer the step. A second approval that cannot count is refused before any sign-in check.
+- The notice that a yearly automatic payment was not made is sent again only to the people it never reached.
+- A board member transferring their own home returns to the confirmation after the sign-in check.
+- Sends and deliveries: an envelope of a combined mailing is hidden from a board member only for what that envelope holds, two emails sent in the same second have their own references, and a board notification sent again is not shown as meant for someone who joined the board since. Newer no longer skips days there or on the two activity pages.
+- PostGrid: a rural route is accepted as the street under a care-of line.
+- Quarterly budget figures that are all equal are no longer taken for a card number when a motion is drafted.
+
+### Security
+
+- Account numbers written after a bank's name, a bracket or a dash, or listed on lines of their own, and phone numbers typed with extra spaces, spaces around their dashes or over two lines, are removed before a text goes to the AI service.
+- The update log hides the rest of a line that names several secrets in a row.
+- A portal folder with a dollar sign or number sign in its name is written so that Docker Compose reads the whole name.
 
 ## 0.171.4 — 2026-12-23
 

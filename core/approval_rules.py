@@ -1470,12 +1470,19 @@ def starter_could_finish(key: str, actor, *, started_at=None, amount_cents=None)
     alone now, so it offers them the button (a fresh check, when needed, is
     asked on the click). False shows "Waiting for another board member"
     instead of a button the service would refuse (owner report 2026-12-12)."""
-    from core import setup_mode
-
     if actor is None or actor is policy.SYSTEM or not getattr(actor, "pk", None):
         return False
     if starter_may_approve(key, amount_cents) and not notice_waiting(key, started_at, amount_cents):
         return True
+    return could_fall_back(key, actor, started_at=started_at)
+
+
+def could_fall_back(key: str, actor, *, started_at=None) -> bool:
+    """For a page: whether ``fallback`` would let ``actor`` finish alone once
+    any check it asks for is done, whoever started the step (also someone who
+    approved it already, when it needed a second approval)."""
+    from core import setup_mode
+
     e = REGISTRY[key]
     if not _board(actor):
         return False

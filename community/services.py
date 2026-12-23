@@ -2933,14 +2933,16 @@ def board_user_ids() -> list[int]:
         )
 
 
-def board_emails() -> list[str]:
+def board_emails(since: datetime.datetime | None = None) -> list[str]:
+    """The board members' logins; with ``since``, only those already seated then."""
     with system_access("board notification recipients"):
-        return list(
-            BoardSeat.objects.active()
-            .filter(person__user__is_active=True)
-            .values_list("person__user__email", flat=True)
-            .distinct()
-        )
+        seats = BoardSeat.objects.active().filter(person__user__is_active=True)
+        if since is not None:
+            then = BoardSeat.objects.active(timezone.localdate(since))
+            seats = seats.filter(
+                person_id__in=then.filter(created_at__lte=since).values("person_id")
+            )
+        return list(seats.values_list("person__user__email", flat=True).distinct())
 
 
 # --- Community definition -------------------------------------------------------

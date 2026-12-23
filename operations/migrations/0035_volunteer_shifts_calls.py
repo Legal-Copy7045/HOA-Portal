@@ -13,7 +13,7 @@ class Migration(migrations.Migration):
         ("comms", "0060_signups_open"),
         ("community", "0063_scanned_text"),
         ("governance", "0059_vote_records"),
-        ("operations", "0033_estimate_vendor"),
+        ("operations", "0034_vendor_online_type"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

@@ -457,18 +457,39 @@ def test_the_voting_page_reads_like_the_booklet(amend_w, client):
 # --- Review fixes (stand-in review, 2026-12-21) ------------------------------------------------
 
 
-def test_a_phone_number_ending_like_a_year_never_reaches_the_ai(live_w):
+@pytest.mark.parametrize(
+    "typed",
+    [
+        "610-555-2019",
+        "610  555  2019",
+        "610 \t555\u00a0 2019",
+        "610  555 \n 2019",
+        "610-555-\n2019",
+        "610 - 555 - 2019",
+        "610 \u2013 555 \u2013 2019",
+    ],
+    ids=[
+        "dashes",
+        "two_spaces",
+        "tabs",
+        "line_break",
+        "dash_and_break",
+        "spaced_dashes",
+        "en_dashes",
+    ],
+)
+def test_a_phone_number_ending_like_a_year_never_reaches_the_ai(live_w, typed):
     b = live_w["board"]
     with (
         mock.patch("core.ai_usage.usable", return_value=True),
         mock.patch("core.ai.word_motion", side_effect=lambda t: f"Resolved, {t}.") as ai,
     ):
         motion = motion_words.word(
-            "reimburse the fence, call 610-555-2019 or (484) 555-1987 by March 2027",
+            f"reimburse the fence, call {typed} or (484) 555-1987 by March 2027",
             actor=b[0],
         )
     sent = ai.call_args.args[0]
-    assert "2019" not in sent and "1987" not in sent and "555" not in sent
+    assert not any(part in sent for part in ("610", "2019", "1987", "555"))
     assert "2019" not in motion and "March 2027" in motion  # release review BUG-001
 
 

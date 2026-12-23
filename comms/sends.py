@@ -377,7 +377,9 @@ def letters(start: datetime.datetime, end: datetime.datetime, now=None) -> list[
                 what=(MailingKind(kind).label if kind in MailingKind.values else "Letter")
                 + (" (certified copy)" if piece.copy == piece.CERTIFIED else ""),
                 about=f"Mailing #{pm.mailing_id}",
-                about_key=f"mailing:{pm.mailing_id}",
+                # An envelope of a combined mailing is judged by what it carries.
+                about_key=f"mailing:{pm.mailing_id}"
+                + (f"-{piece.group}" if kind == MailingKind.COMBINED else ""),
                 to=homes.get(piece.lot_id) or f"Home #{piece.lot_id}",
                 by=_by(pm.sent_by),
                 service=pm.provider.capitalize() if pm.provider else "Mail service",
@@ -468,14 +470,19 @@ def flagged_count(now=None) -> int:
     )
 
 
-def _mailing_matters(mailing) -> list:
+def _mailing_matters(mailing, envelope: str = "") -> list:
     """What the letters of a mailing are about: the document, the owner notice
     or the collection case it carries, and those of every part of a combined
-    mailing (as ``print_mail.refuse_own`` checks before sending)."""
+    mailing (as ``print_mail.refuse_own`` checks before sending), or only the parts in
+    one ``envelope`` of it (#523)."""
     from comms import combine, document_send, owner_comms, papermail, print_mail
 
     out = []
-    for part in combine.parts(mailing) if combine.is_combined(mailing) else [mailing]:
+    parts = combine.parts(mailing) if combine.is_combined(mailing) else [mailing]
+    if envelope:
+        inside = {int(p[0]) for p in mailing.groups[int(envelope)]["parts"]}
+        parts = [part for part in parts if part.pk in inside]
+    for part in parts:
         spec = papermail.document_spec(part)
         letter = print_mail.case_letter(part)
         out += [
@@ -498,6 +505,7 @@ def _send_matter(area: str, pk: str, about_items, apps):
         if matter is None:
             raise LookupError("a document that can no longer be checked")
         return matter
+    pk, _dash, envelope = pk.partition("-")
     if not pk.isdigit():
         return None
     with system_access("sends: is the viewer recused from this matter"):
@@ -509,7 +517,7 @@ def _send_matter(area: str, pk: str, about_items, apps):
             from comms.models import Mailing
 
             mailing = Mailing.objects.filter(pk=int(pk)).first()
-            return _mailing_matters(mailing) if mailing is not None else None
+            return _mailing_matters(mailing, envelope) if mailing is not None else None
         item = about_items.get(area)
         if not item:
             return None
@@ -551,7 +559,8 @@ def withhold(user, rows: list[Send]) -> list[Send]:
     and state only: no recipient, subject, sender, record or reference
     (0.109.0 review EXP-005). The ARC panel hides them the same way. A board
     notification not meant for them keeps everything but its subject, unless
-    its item was checked here."""
+    its item was checked here: whoever may open the item sees the same words
+    there, so being left out of the email hides nothing from them (#523)."""
     from django.apps import apps
 
     from arc.models import ArcRequest

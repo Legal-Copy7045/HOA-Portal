@@ -13,7 +13,7 @@
       {% if o.cheapest %}<span class="wizard-cheapest">Cheapest</span>{% endif %}
       <span class="wizard-option-title">{{ o.label }}</span>
       <span class="value">{{ o.total_cents|cents }}</span>
-      <span class="small muted">{% if o.fee_cents %}{{ due_cents|cents }} + {{ o.fee_cents|cents }} surcharge{% else %}No fee{% endif %}</span>
+      <span class="small muted">{% if o.fee_cents %}{{ due_cents|cents }} + {{ o.fee_cents|cents }} surcharge, never more than our cost of accepting the card{% else %}No fee{% endif %}</span>
       <button type="submit">Pay {{ o.total_cents|cents }}</button>
     </form>
     {% endfor %}

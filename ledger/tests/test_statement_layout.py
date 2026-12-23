@@ -90,7 +90,7 @@ def _text(paras) -> str:
             t = t.name
         if isinstance(t, pdf.AddressBlock):  # the window address (house style, 0.58.0)
             t = "\n".join((*t.lines, *t.side))  # and the lines beside it (D180)
-        out += list(t.caption) if isinstance(t, pdf.QrBlock) else [t]
+        out += list(t.words) if isinstance(t, pdf.QrBlock) else [t]
     return "\n".join(out).replace("**", "")
 
 
@@ -124,11 +124,15 @@ def test_qr_code_holds_only_the_plain_pay_address(st, online):
     paras, _balance = letters.statement_paragraphs(st["lot"])
     block = _qr(paras)
     assert block is not None and block.modules == qr.matrix(url)
-    caption = "\n".join(block.caption)
+    caption = "\n".join(block.words)
     # Online first (owner 2026-12-04): the portal's short address in words,
     # the full address in the code only.
     assert "Pay online: the quickest way to pay" in caption
-    assert "Scan the code, or sign in at portal.example.com and open My account." in caption
+    # What to do, and large the address and the page (owner 2026-12-23).
+    assert block.steps == (
+        ("Scan, or sign in at", "portal.example.com"),
+        ("Then open", "My account"),
+    )
 
 
 def test_qr_matrix_round_trips_through_the_pdf(st, online):
@@ -178,12 +182,12 @@ def test_no_qr_code_without_stripe_keys_or_a_site_address(st, online, settings):
 
 def test_the_fee_line_reads_the_configured_surcharge(st, online):
     caption = "\n".join(_qr(letters.statement_paragraphs(st["lot"])[0]).caption)
-    assert "Bank transfer or debit card: no fee. Credit card: surcharge up to 3%," in caption
+    assert "Bank transfer or debit card: no fee. Credit card: surcharge up to 3%." in caption
     community.set_rule(
         key="payments.credit_card_surcharge_bp", value="250", citation="Res.", actor=SYSTEM
     )
     caption = "\n".join(_qr(letters.statement_paragraphs(st["lot"])[0]).caption)
-    assert "Credit card: surcharge up to 2.5%," in caption
+    assert "Credit card: surcharge up to 2.5%." in caption
     community.set_rule(
         key="payments.credit_card_surcharge_bp", value="0", citation="Res.", actor=SYSTEM
     )

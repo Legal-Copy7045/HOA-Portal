@@ -1,6 +1,6 @@
 # Security review: release 0.172.1 (`6ae541b7..claude/project-thread-yk3u6g`)
 
-Release 0.172.1 lets the board click where each signature goes on an uploaded PDF, and adds two types of volunteer activity: shifts on a set date, and help when needed.
+Release 0.172.1 lets the board click where each signature goes on an uploaded PDF, and adds two types of volunteer activity: shifts on a set date, and help when needed. It also lets online services become vendors without insurance or a W-9 (D-VENDOR-NO-FORM), which was reviewed twice on its own branch: no critical or high, five medium, all closed there.
 
 The review ran on 2026-12-23. Independent read-only reviewers (bugs, claims and exposure) worked from `run.py brief`, scoped to the change against 0.172.0; the codebase before it was audited the same day. The stand-in review's logic pass ran beside them; the record is `regression/reviews/stand-in/claude-project-thread-yk3u6g.json`. Each part also had its own two-pass review when it was built.
 

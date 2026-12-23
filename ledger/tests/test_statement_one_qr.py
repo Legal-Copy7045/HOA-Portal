@@ -91,7 +91,10 @@ def test_a_home_without_an_account_scans_to_the_pay_page_with_its_code(codes_on)
         paras, _ = letters.statement_paragraphs(codes_on["lot"], mailed=True, pay_code=True)
     qr = _qrs(paras)[0]
     assert "no sign-in needed" in qr.caption[0]
-    assert "example.org/pay" in qr.caption[1] and "https://" not in qr.caption[1]
+    # The address and the code are what stands out (owner 2026-12-23).
+    (go, address), (yours, code) = qr.steps
+    assert (go, address, yours) == ("Scan, or go to", "example.org/pay", "Your pay code")
+    assert len(code) == 19 and code.count("-") == 3
     assert _codes() == 1
 
 
@@ -104,7 +107,8 @@ def test_a_copy_without_a_code_still_points_to_the_pay_page(codes_on):
         paras, _ = letters.statement_paragraphs(codes_on["lot"], mailed=True, pay_code=False)
     qr = _qrs(paras)[0]
     assert qr.modules == matrix(pay_codes.entry_url())
-    words = " ".join(qr.caption)
+    words = " ".join(qr.words)
+    assert "example.org/pay" in words
     # It never promises a code the owner may not have (review SIR-501).
     assert "from your latest statement" in words and f"No code? Contact {CONTACT}" in words
     assert _codes() == 0

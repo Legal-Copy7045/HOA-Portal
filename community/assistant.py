@@ -195,7 +195,12 @@ def used_up_words(user) -> str:
 # --- Personal details out -------------------------------------------------------------------
 
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
-PHONE = re.compile(r"(?<!\w)(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}(?!\w)")
+# Between the groups: one space, dot or dash, or a dash with spaces or a line break around it
+# ("(610) 555 - 0134"; 0.171.5 review).
+_PHONE_GAP = r"(?:[ \t]{0,3}[\u2010-\u2015-](?:[ \t]{0,3}\r?\n)?[ \t]{0,3}|[\s.])?"
+PHONE = re.compile(
+    rf"(?<!\w)(\+?1{_PHONE_GAP})?\(?\d{{3}}\)?{_PHONE_GAP}\d{{3}}{_PHONE_GAP}\d{{4}}(?!\w)"
+)
 # "lot 12", "lots 12 and 13", "my lot is 12", "unit no. 4" (whole-codebase review
 # 2026-12-18 M-2: "my lot is 12" and "lots 12 and 13" went to the AI).
 # Also "lot-12", "Lot12", "unit 7b", "lots 12-14", "the house numbered 22" (release 0.132.0

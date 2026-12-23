@@ -80,7 +80,7 @@ def _text(paras) -> str:
     for _style, t in paras:
         if isinstance(t, pdf.Letterhead):
             t = t.name
-        out += list(t.caption) if isinstance(t, pdf.QrBlock) else [str(t)]
+        out += list(t.words) if isinstance(t, pdf.QrBlock) else [str(t)]
     return "\n".join(out).replace("**", "")
 
 
@@ -203,7 +203,7 @@ def test_no_how_to_pay_button_with_online_payments_on(w, client, online):
 def test_statement_has_check_text_and_slip_only_when_checks_are_accepted(w, online):
     text = _text(letters.statement_paragraphs(w["lot"])[0])
     assert "Paying by check?" not in text and "Send this slip" not in text
-    assert "PO Box 4417" not in text and "Scan the code" in text
+    assert "PO Box 4417" not in text and "Scan, or sign in at" in text
     _set("yes")
     text = _text(letters.statement_paragraphs(w["lot"])[0])
     assert "Paying by check?" in text and "Send this slip" in text and "PO Box 4417" in text
