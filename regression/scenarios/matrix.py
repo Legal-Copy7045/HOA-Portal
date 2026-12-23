@@ -1952,7 +1952,12 @@ FUNCTIONS += (
         "(name, consent, fingerprint), decline/replace/cancel/remind, certified PDF; everyone else "
         "404, no session to sign-in; signature pictures and board letters (D-ESIGN-ART, "
         "D-LETTERS: board only, everyone else 404)",
-        ("esign.yaml", "esign_letters_1221.yaml", "one_sheet_1223.yaml"),
+        (
+            "esign.yaml",
+            "esign_letters_1221.yaml",
+            "one_sheet_1223.yaml",
+            "esign_place_1222.yaml",
+        ),
         # variants: esign switch on/off (every page 404 when off)
         ALL,
     ),
@@ -2586,6 +2591,46 @@ FUNCTIONS += (
         "Community",
         "Volunteering: the activity's committee and the board assign a turn; another "
         "committee, owners, the manager and the auditor are refused",
+        ("volunteering.yaml",),
+        (
+            *_BOARD,
+            "manager",
+            "auditor",
+            "committee_chair",
+            "committee_member",
+            "other_committee",
+            "sole_owner",
+            "anonymous",
+        ),
+    ),
+    # D-VOLUNTEER-KINDS (owner 2026-12-22): shifts and help when needed.
+    F(
+        "volunteer.shift_and_call",
+        "Community",
+        "Volunteering: owners, household members and tenants sign up for a shift, join a list "
+        "and answer a request for help; the manager, the auditor, the sysadmin, view-only "
+        "contacts and former owners are refused",
+        ("volunteering.yaml",),
+        (
+            *_BOARD,
+            "manager",
+            "auditor",
+            "sysadmin",
+            "committee_chair",
+            "other_committee",
+            "sole_owner",
+            "tenant",
+            "authorized",
+            "view_only",
+            "former_owner",
+            "anonymous",
+        ),
+    ),
+    F(
+        "volunteer.run_kinds",
+        "Community",
+        "Volunteering: the activity's committee and the board add a shift and ask the list for "
+        "help; another committee, owners, the manager and the auditor are refused",
         ("volunteering.yaml",),
         (
             *_BOARD,
@@ -6099,6 +6144,16 @@ DECISIONS["volunteer.run"] = D(
             "Assigning also needs membership of the activity's committee (volunteering.runs) or a board seat, and the runner pages need volunteer.view_all: the owner is refused either way, and the sole_owner scenario asserts it (catch-up #309)",
         ),
     ),
+)
+DECISIONS["volunteer.shift_and_call"] = D(
+    ("manager", "auditor", "sysadmin", "view_only", "former_owner", "anonymous"),
+    "Same permission and people as volunteer.take_turn",
+    ("volunteer.take_part",),
+)
+DECISIONS["volunteer.run_kinds"] = D(
+    ("manager", "auditor", "other_committee", "sole_owner", "anonymous"),
+    "Same permission and people as volunteer.run",
+    ("volunteer.run", "volunteer.view_all"),
 )
 # D-HELPER-INSIGHTS (owner 2026-12-18): Helper insights, the sysadmin's only.
 DECISIONS["sysadmin.helper_insights"] = D(

@@ -128,8 +128,8 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "vendor_review.view": "Read neighbors' reviews of businesses they hired",
             "vendor_review.report": "Report a review to the board",
             "vendor_review.write": "Write a review of a business you hired",
-            "volunteer.view": "See volunteer activities and their turns",
-            "volunteer.take_part": "Volunteer: take a turn, back out, swap, mark it done",
+            "volunteer.view": "See volunteer activities, their turns and shifts",
+            "volunteer.take_part": "Volunteer: take a turn or a shift, answer a call for help",
         },
     ),
     (

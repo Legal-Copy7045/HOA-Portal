@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% load portal volunteering_tags %}
+{% block title %}{{ when }} · {{ activity.title }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'volunteer_board' %}">Volunteering</a> / <a href="{% url 'volunteer_manage' activity.pk %}">{{ activity.title }}</a></div>
+  <div class="page-head"><div><h1>{{ when }}</h1><p class="subtitle"><span class="status tone-{{ row.tone }}">{{ row.state_label }}</span> · {{ row.taken }} of {{ shift.people_needed }} signed up{% if shift.label %} · {{ shift.label }}{% endif %}</p></div></div>
+  {% volunteer_notice %}
+  <div class="split">
+    <div>
+    {% if row.can_record %}<section class="card" id="record"><h2>Record what was done</h2>
+      <p class="small muted">Uncheck anyone who didn't come. Someone came without signing up? Add them on this page first.</p>
+      {% url 'volunteer_shift_record' shift.pk as record_url %}{% include "operations/volunteering/_record_form.html" with choices=row.people_choices offer_me=row.offer_me %}</section>{% endif %}
+    {% if row.ahead %}<section class="card"><h2>Change the shift</h2>
+      <form method="post" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" with form=form %}{{ form }}
+        <p class="small muted">If the time or the work changes, the people signed up are told by email.</p>
+        <div class="form-actions"><button type="submit">Save</button><a class="btn secondary" href="{% url 'volunteer_manage' activity.pk %}">Back</a></div></form></section>{% endif %}
+    </div>
+    <aside>
+      <section class="card" id="people"><h2>Who's on it</h2>
+        {% if row.places %}<ul class="list">{% for p in row.places %}<li><div class="grow">{{ p.person.display_name }}{% if p.asked_off_at %}<div class="small text-danger">Can't make it</div>{% elif p.person_id in row.gone %}<div class="small text-danger">No longer volunteers</div>{% endif %}</div>
+          {% if row.ahead or row.can_record %}<form method="post" action="{% url 'volunteer_shift_person' shift.pk %}" class="inline">{% csrf_token %}<input type="hidden" name="off" value="{{ p.person_id }}"><button type="submit" class="secondary small" aria-label="Take {{ p.person.display_name }} off">Take off</button></form>{% endif %}</li>{% endfor %}</ul>
+        {% else %}<p class="small muted">Nobody yet.</p>{% endif %}
+        {% if people and row.can_record or people and row.ahead and row.left %}<form method="post" action="{% url 'volunteer_shift_person' shift.pk %}" class="form-grid">{% csrf_token %}<label for="person">Add someone</label>
+          <select name="person" id="person" required><option value="">Choose</option>{% for p in people %}<option value="{{ p.pk }}">{{ p.display_name }}</option>{% endfor %}</select>
+          <p class="small muted">Only neighbors who accepted the volunteer terms are listed.</p><div class="form-actions"><button type="submit" class="secondary">Add</button></div></form>{% endif %}</section>
+      {% if row.ahead or row.can_record %}<section class="card"><h2>Cancel the shift</h2>
+        <form method="post" action="{% url 'volunteer_shift_cancel' shift.pk %}" class="form-grid" data-confirm="Cancel this shift? Anyone still due to come is told by email.">{% csrf_token %}<label for="cancel-note">Reason (optional)</label><input type="text" name="note" id="cancel-note" maxlength="200"><div class="form-actions"><button type="submit" class="secondary">Cancel the shift</button></div></form></section>{% endif %}
+    </aside>
+  </div>
+{% endblock %}

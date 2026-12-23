@@ -70,6 +70,7 @@ from documents.models import (
     LegalHoldRelease,
     RenewalType,
     RetentionScan,
+    SigningDraft,
 )
 
 log = logging.getLogger(__name__)
@@ -717,6 +718,10 @@ def _dispose(d: DueVersion, req: DisposalRequest, actor) -> None:
         proposed_by=req.proposed_by,
         confirmed_by=actor,
     )
+    # Pages drawn of it for placing signatures go with it (D-ESIGN-PLACE).
+    # Each draft is locked before its pages, as sending one does.
+    drafts = SigningDraft.objects.select_for_update().filter(version=version).order_by("pk")
+    SigningDraft.objects.filter(pk__in=[d.pk for d in drafts]).delete()
     # The file goes once the record is committed, so a file is never removed
     # without its record; if the file store refuses then, the nightly scan
     # removes it.

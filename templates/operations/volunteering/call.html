@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% load portal volunteering_tags %}
+{% block title %}{{ activity.title }}: help wanted · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'volunteer' %}">Volunteer</a> / <a href="{% url 'volunteer_activity' activity.pk %}">{{ activity.title }}</a></div>
+  <div class="page-head"><div><h1>{{ call.what }}</h1>
+    <p class="subtitle">{{ when }}{% if call.place %} · {{ call.place }}{% endif %} · {% if call.state == "canceled" %}{% status "closed" "Canceled" %}{% elif call.state == "done" %}{% status "done" "Done" %}{% else %}{{ view.coming }} of {{ call.helpers_needed }} coming{% endif %}</p></div>
+    <div class="actions">{% if view.can_say_yes %}<form method="post" action="{% url 'volunteer_call_answer' call.pk %}" class="inline">{% csrf_token %}<input type="hidden" name="answer" value="yes"><button type="submit">{% icon "helping-hand" %} I can help</button></form>{% endif %}
+      {% if view.can_say_no %}<form method="post" action="{% url 'volunteer_call_answer' call.pk %}" class="inline">{% csrf_token %}<input type="hidden" name="answer" value="no"><button type="submit" class="secondary">{% if view.i_come %}I can't come after all{% else %}Not this time{% endif %}</button></form>{% endif %}
+      {% if view.board_side %}<a class="btn secondary" href="{% url 'volunteer_manage' activity.pk %}">{% icon "rota" %} Committee view</a>{% endif %}</div></div>
+  {% volunteer_notice %}
+  {% if view.live %}{% if view.i_come %}<div class="alert success" role="status">{% icon "check-circle" %}<p>You're down to help. Thank you!</p></div>
+  {% elif view.mine %}<div class="alert info" role="status">{% icon "info" %}<p>You answered: not this time.{% if view.can_say_yes %} You can still change your mind.{% endif %}</p></div>
+  {% elif not view.left %}<div class="alert success" role="status">{% icon "check-circle" %}<p>Enough neighbors are coming already.</p></div>{% endif %}{% endif %}
+  {% if call.state == "canceled" and call.close_note %}<div class="alert info" role="note">{% icon "info" %}<p>Why: {{ call.close_note }}</p></div>{% endif %}
+
+  <div class="split">
+    <div>
+      {% if call.details %}<section class="card prose"><h2>Details</h2>{{ call.details|linebreaks }}</section>{% endif %}
+      {% if work %}<section class="card" id="done"><h2>Done</h2><p>{{ work.record.done_on|date:"D M j, Y" }}{% if work.record.minutes %} · {{ work.record.minutes }} min{% endif %}{% if work.names %} · {{ work.names|join:", " }}{% endif %}</p>
+        {% if work.full %}{% if work.record.note %}<p class="small">{{ work.record.note|linebreaksbr }}</p>{% endif %}
+        {% if work.photos %}<ul class="review-photos" aria-label="Photos of the finished job">{% for ph in work.photos %}<li><a class="photo-link" href="{% url 'volunteer_work_photo' work.record.pk ph.full %}" aria-label="Open the full-size photo"><img src="{% url 'volunteer_work_photo' work.record.pk ph.thumb %}" alt="Photo of the finished job" loading="lazy"></a></li>{% endfor %}</ul>{% endif %}{% endif %}
+        <p class="small muted">Kept as filed: the record of work done.</p></section>
+      {% elif view.can_record %}<section class="card" id="done"><h2>Record what was done</h2>
+        {% url 'volunteer_call_done' call.pk as record_url %}{% include "operations/volunteering/_record_form.html" with ask_day=True %}</section>{% endif %}
+    </div>
+    <aside>
+      {% if not work %}<section class="card"><h2>Who's coming</h2>{% if view.names %}<ul class="list">{% for n in view.names %}<li><div class="grow">{{ n }}</div></li>{% endfor %}</ul>{% else %}<p class="small muted">{% if view.coming %}{{ view.coming }} neighbor{{ view.coming|pluralize }}.{% else %}Nobody yet.{% endif %}</p>{% endif %}</section>{% endif %}
+      {% if runs and view.live %}<section class="card"><h2>No longer needed?</h2>
+        <form method="post" action="{% url 'volunteer_call_cancel' call.pk %}" class="form-grid" data-confirm="Cancel this request? Anyone still due to come is told by email.">{% csrf_token %}<label for="cancel-note">Reason (optional)</label><input type="text" name="note" id="cancel-note" maxlength="200"><div class="form-actions"><button type="submit" class="secondary">Cancel the request</button></div></form></section>{% endif %}
+      {% include "operations/volunteering/_job.html" %}
+    </aside>
+  </div>
+{% endblock %}

@@ -135,7 +135,23 @@ def check(today: _dt.date | None = None) -> int:
         for plan in plans:
             if amount > plan.rain_hundredths and _open_storm(plan, day, amount, code):
                 opened += 1
+        if any(amount > plan.rain_hundredths for plan in plans):
+            _ask_helpers(day)
     return opened
+
+
+def _ask_helpers(day: _dt.date) -> None:
+    """Volunteer activities that ask after heavy rain (D-VOLUNTEER-KINDS). The
+    inspections come first: a failure here is logged and never undoes them."""
+    from core import features
+    from operations import volunteer_calls
+
+    if not features.enabled("volunteering"):
+        return
+    try:
+        volunteer_calls.after_rain(day)
+    except Exception:
+        log.exception("Rain watch: asking the volunteer helpers failed")
 
 
 def _open_storm(plan, day: _dt.date, amount: int, code: str) -> bool:

@@ -1,0 +1,2 @@
+{% load portal %}{% if activity.state == "draft" %}<div class="alert warning" role="note">{% icon "alert" %}<p>A draft: only the people running it see it until it opens.</p></div>{% elif activity.state == "closed" %}<div class="alert info" role="note">{% icon "info" %}<p>Sign-up is closed.</p></div>{% endif %}
+{% if can_take_part and not accepted and is_open %}<div class="alert info" role="note">{% icon "info" %}<p>Before you sign up, read and accept the <a href="{% url 'volunteer_terms' %}?next=/volunteer/{{ activity.pk }}/">volunteer terms</a>.</p></div>{% endif %}

@@ -440,6 +440,7 @@ class AttachmentScan(AppendOnlyModel):
 # append-only; the signed PDF is filed in this library.
 from documents.board_letter_models import *  # noqa: E402, F403
 from documents.esign_models import *  # noqa: E402, F403
+from documents.esign_place_models import *  # noqa: E402, F403
 from documents.renewal_models import *  # noqa: E402, F403
 
 # --- Documents shared with a records request (owner 2026-12-08, 0.88.0) --------------

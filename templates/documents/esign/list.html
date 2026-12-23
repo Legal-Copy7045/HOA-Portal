@@ -6,6 +6,11 @@
     <p class="subtitle">Documents the board sends to sign in the portal: conflict-of-interest disclosures, codes of conduct, confidentiality agreements, adopted policies and minutes. Signers type their full name while signed in to their own account and may add a signature picture; the signed PDF is filed in the library with a certificate page (a board letter says who signed and when on the letter itself).</p></div>
     <div class="actions">{% if can_send %}<a class="btn" href="{% url 'signature_new' %}">{% icon "plus" %} Send for signature</a>{% endif %}<a class="btn secondary" href="{% url 'signature_verify' %}">Verify a signed document</a></div></div>
 
+  {% if drafts %}<section class="card" data-testid="signing-drafts"><h2>Not sent yet</h2>
+    <p class="small muted">Nobody has been asked to sign these. They are put away by themselves after a week.</p>
+    <ul class="list">{% for d in drafts %}<li><div class="grow"><a href="{% url 'signature_place' d.pk %}">{{ d.title }}</a><div class="small muted">Started {{ d.created_at|date:"M j, Y g:i A" }}</div></div><a class="btn small" href="{% url 'signature_place' d.pk %}">Place the signatures</a></li>{% endfor %}</ul>
+  </section>{% endif %}
+
   {% if seal %}<p class="small muted" data-testid="seal-on">Seal: on. Signed PDFs are sealed with the association's certificate ({{ seal.subject }}, valid until {{ seal.not_after|date:"M j, Y" }}).</p>
   {% else %}<div class="alert info" role="status" data-testid="seal-off">{% icon "info" %}<span>The digital seal is off: signed documents still get their footers, fingerprints and signing record, but PDF readers show no seal. A sysadmin adds a certificate on Keys and connections (Document seal certificate).</span></div>{% endif %}
 

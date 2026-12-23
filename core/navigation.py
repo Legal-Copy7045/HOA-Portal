@@ -373,11 +373,18 @@ SUBPAGES = {
     "vendor_review_moderation": ["vendor_review_merge"],
     # D-VOLUNTEER: an activity, a turn, a swap and the terms open from Volunteer;
     # an activity's committee view, setup and the terms from Volunteering.
-    "volunteer": ["volunteer_activity", "volunteer_turn", "volunteer_swap", "volunteer_terms"],
+    "volunteer": [
+        "volunteer_activity",
+        "volunteer_turn",
+        "volunteer_swap",
+        "volunteer_call",
+        "volunteer_terms",
+    ],
     "volunteer_board": [
         "volunteer_manage",
         "volunteer_new",
         "volunteer_edit",
+        "volunteer_shift_edit",
         "volunteer_terms_adopt",
     ],
     # 0.69.0 (owner 2026-12-03): one "Invitations" (Roll-out, Sign-ups and the
@@ -801,13 +808,13 @@ SECTION_HUBS = {
                 "Vendor contracts and their terms.",
                 True,
             ),
-            # D-VOLUNTEER (optional feature): neighbors taking turns at a shared job.
+            # D-VOLUNTEER (optional feature): neighbors sharing a job.
             (
                 "Volunteering",
                 "volunteer_board",
                 "rota",
                 "volunteer.view_all",
-                "Volunteer turns, the gaps and the record of work done.",
+                "Volunteer turns, shifts and helpers, the gaps and the record of work done.",
                 False,
             ),
             # Insurance, vendor certificates and contract deadlines (D72).

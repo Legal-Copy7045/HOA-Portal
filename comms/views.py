@@ -194,7 +194,7 @@ def announcements(request):
                 "volunteer_activity": str(activity.pk),
                 "title": f"Volunteers wanted: {activity.title}"[:200],
                 "body": (activity.subtitle + "\n\n" if activity.subtitle else "")
-                + "Pick a turn on the Volunteer page. You can back out or swap later.",
+                + activity.sign_up_words,
             }
     form = AnnouncementForm(
         request.POST or None,
