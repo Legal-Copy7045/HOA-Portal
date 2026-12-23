@@ -596,7 +596,7 @@ def _earlier_refusal(rnd) -> list[str]:
         return []
     day = timezone.localtime(said.created_at)
     return [
-        f"The board already said no to this vendor's form: {said.get_decision_display().lower()} "
+        f"The board already said no to this vendor: {said.get_decision_display().lower()} "
         f"on {day:%b} {day.day}, {day.year}. Reason: {said.reason}"
     ]
 
@@ -900,6 +900,7 @@ def _render_vendor(request, vendor, error="", status=200, w9_form=None):
             "active": vo.is_active(vendor),
             # Vendor tax forms (0.55).
             "tin_masked": vo.masked_tin_for(vendor, request.user),
+            "remit_address": vo.remit_address(vendor, profile) if profile else "",
             # Shown for a vendor nobody chases too: the 1099 list links here.
             "needs_w9": vo.needs_w9(vendor)
             or (

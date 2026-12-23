@@ -354,11 +354,20 @@ def vendor_detail(request, pk):
         request.POST or None, initial={f: getattr(vendor, f) for f in form_class.base_fields}
     )
     if request.method == "POST" and form.is_valid():
-        services.save_vendor(
-            vendor=vendor, actor=request.user, request=request, **form.cleaned_data
-        )
-        messages.success(request, "Vendor saved.")
-        return redirect("vendor_detail", pk=vendor.pk)
+        data = dict(form.cleaned_data)
+        if "address" not in request.POST:  # opened before the approval: nothing typed
+            data.pop("address", None)
+        try:
+            if "address" in data and data["address"] != vendor.address:
+                vo.check_address_change(
+                    vendor, data["address"], actor=request.user, request=request
+                )
+            services.save_vendor(vendor=vendor, actor=request.user, request=request, **data)
+        except (vo.OnboardingError, services.OperationsError) as exc:
+            form.add_error(None, str(exc))
+        else:
+            messages.success(request, "Vendor saved.")
+            return redirect("vendor_detail", pk=vendor.pk)
     return render(
         request,
         "operations/vendor_detail.html",

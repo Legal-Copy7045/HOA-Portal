@@ -10,7 +10,7 @@ from django.core import mail
 from django.test import Client
 from django.urls import reverse
 
-from community.models import Role
+from community.models import Person, Role
 from community.tests.factories import LotFactory, make_member
 from core import approval_rules
 from operations import vendor_onboarding as vo
@@ -344,6 +344,10 @@ def test_a_first_time_vendor_carries_no_such_warning(w):
     rnd = _add(w).onboarding_rounds.get()
     page = _client(w["b1"]).get(reverse("vendor_onboarding_review", args=[rnd.pk]))
     assert "already said no" not in page.content.decode()
+    vo.cancel_round(rnd, actor=w["manager"])  # withdrawn, and sent once more
+    mail.outbox.clear()
+    vo.submit_without_form(rnd.vendor, vendor_type=VendorType.ONLINE, actor=w["manager"])
+    assert mail.outbox and all("form before" not in m.body for m in mail.outbox)
 
 
 def test_the_check_address_can_be_corrected_only_when_no_form_was_sent(w):
@@ -359,6 +363,18 @@ def test_the_check_address_can_be_corrected_only_when_no_form_was_sent(w):
     vendor.refresh_from_db()
     assert vendor.address == "9 Demo Lane"
     assert AuditEvent.objects.filter(action="vendor.saved").latest("id").metadata["payee_changed"]
+    record = client.get(reverse("vendor_onboarding_vendor", args=[vendor.pk]))
+    assert "9 Demo Lane" in record.content.decode()
+    # A page opened before the approval sends no address: nothing is erased.
+    client.post(url, {"name": NEW["name"]})
+    vendor.refresh_from_db()
+    assert vendor.address == "9 Demo Lane"
+    # Nobody named in the vendor's conflict disclosure moves its checks (D65).
+    vo.link_conflict(vendor, Person.objects.unscoped("t").get(user=w["b1"]), actor=w["b2"])
+    refused = client.post(url, {"name": NEW["name"], "address": "13 Demo Lane"})
+    assert "conflict-of-interest" in refused.content.decode()
+    vendor.refresh_from_db()
+    assert vendor.address == "9 Demo Lane"
     # A vendor that filled in the form keeps the address the board approved with it.
     other = _stuck(w)
     rnd = other.onboarding_rounds.get()

@@ -860,8 +860,14 @@ def approved_without_form(vendor) -> bool:
     )
 
 
+def remit_address(vendor, profile) -> str:
+    """Where its checks go: the address approved with the vendor's form, or for
+    a vendor without one the address on its record now."""
+    return vendor.address if approved_without_form(vendor) else profile.remit_address
+
+
 def earlier_refusal(rnd: OnboardingRound) -> OnboardingDecision | None:
-    """The newest time the board returned or declined this vendor's form before
+    """The newest time the board returned or declined this vendor before
     ``rnd``: whoever approves it without the form should know."""
     return (
         OnboardingDecision.objects.filter(
@@ -1567,10 +1573,12 @@ def _tell_board_submitted(rnd, submission) -> None:
     if without_form(submission):
         if earlier_refusal(rnd):
             how = (
-                f"The board returned or declined {name}'s vendor form before. It has now been "
+                f"The board returned or declined {name} before. It has now been "
                 f"sent for approval without the form, as a type of work that needs no documents."
             )
-        elif OnboardingRound.objects.filter(vendor=rnd.vendor, pk__lt=rnd.pk).exists():
+        elif OnboardingRound.objects.filter(
+            vendor=rnd.vendor, pk__lt=rnd.pk, links__isnull=False
+        ).exists():
             how = (
                 f"{name} was sent the vendor form before. Its type of work needs no documents, "
                 f"so it goes on without the form."
@@ -1663,11 +1671,22 @@ def approval_refusal(rnd: OnboardingRound, actor, request=None) -> str | None:
     return None
 
 
+def check_address_change(vendor, address: str, *, actor, request=None) -> None:
+    """Where a vendor's checks go is never changed by someone named in its
+    conflict disclosure (D65), and holds no tax or account number."""
+    _refuse_conflicted_on(actor, vendor, request)
+    check_free_text("Mailing address", address)
+
+
 def _refuse_conflicted(actor, rnd, request) -> None:
-    if actor is not SYSTEM and person_conflicted(actor, rnd.vendor_id):
+    _refuse_conflicted_on(actor, rnd.vendor, request)
+
+
+def _refuse_conflicted_on(actor, vendor, request) -> None:
+    if actor is not SYSTEM and person_conflicted(actor, vendor.pk):
         from core import conflicts
 
-        conflicts.audit_refusal(actor, rnd.vendor, area="vendor onboarding", request=request)
+        conflicts.audit_refusal(actor, vendor, area="vendor onboarding", request=request)
         raise OnboardingError(
             "You are named in this vendor's conflict-of-interest disclosure: other board "
             "members decide."
@@ -2548,7 +2567,7 @@ def vendor_file_pdf(vendor, *, actor, request=None) -> bytes:
             ("normal", f"Doing business as: {profile.dba or '-'}"),
             ("normal", f"Taxed as: {profile.get_entity_type_display() or '-'}"),
             ("normal", f"Form 1099: {_yes_no(eligible_for_1099(vendor))} ({CITATION_1099})"),
-            ("normal", f"Remit-to address (checks only): {profile.remit_address or '-'}"),
+            ("normal", f"Remit-to address (checks only): {remit_address(vendor, profile) or '-'}"),
             (
                 "normal",
                 f"W-9 on file: {_yes_no(w9_on_file(vendor))}"
