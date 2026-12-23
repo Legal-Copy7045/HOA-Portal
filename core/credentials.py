@@ -225,7 +225,8 @@ EMAIL_API_COMPARISON = (
     "and bounces back, so no bounce mailbox is needed; choose one. SMTP2Go is quick to set "
     "up; Amazon SES takes more set-up in AWS (a verified domain, production access, a queue "
     "for the reports) and suits higher volumes (compare their current pricing on their own "
-    "sites)."
+    "sites). With Amazon SES chosen, a saved SMTP2Go key makes SMTP2Go the backup: it sends "
+    "what Amazon SES cannot."
 )
 
 SERVICES: tuple[Service, ...] = (
@@ -1717,6 +1718,16 @@ def portal_names(service_key: str) -> list[str]:
     ]
 
 
+def removable_names(service_key: str) -> list[str]:
+    """The names Remove takes out: not the sender while another email method
+    is sending, because the email services share it (D-EMAIL-BACKUP)."""
+    service = BY_KEY[service_key]
+    names = portal_names(service_key)
+    if service.method and service.method != sending_method():
+        names = [n for n in names if n != "DEFAULT_FROM_EMAIL"]
+    return names
+
+
 @sensitive_variables("values")
 def server_values(service_key: str) -> dict:
     """The server's own (.env) settings for a service, as ``candidate`` takes them."""
@@ -1739,7 +1750,7 @@ def server_only(service_key: str):
 
 def override_note(service_key: str) -> str:
     """For the server scripts: say when the portal's values win over .env."""
-    names = [n for n in portal_names(service_key) if n not in IMPLIED_NAMES]
+    names = [n for n in removable_names(service_key) if n not in IMPLIED_NAMES]
     if not names:
         return ""
     return (
@@ -2582,7 +2593,8 @@ def clear(actor, service_key: str, *, request=None, from_server: bool = False):
     if getattr(actor, "pk", None) and _rate_limited(actor):
         raise CredentialError("Too many changes in the last hour. Try again later.")
     before = snapshot()
-    names = portal_names(service_key)
+    # The operator's command takes out everything the service saved.
+    names = portal_names(service_key) if from_server else removable_names(service_key)
     named = _named_values(service, before)
     if not names:
         raise CredentialError(f"Nothing is saved in the portal for {service.label}.")
@@ -3115,7 +3127,7 @@ def overview(service: Service) -> dict:
         "configured": in_portal or on_server,
         "on_server_only": on_server,
         # Only what this service saved (the other email service's sender is not "here").
-        "any_portal": bool(portal_names(service.key)),
+        "any_portal": bool(removable_names(service.key)),
         "unreadable": any(r["unreadable"] for r in rows),
         "pending": [cs for cs in history if cs.state in (PENDING, WAITING)],
         "history": history[:10],

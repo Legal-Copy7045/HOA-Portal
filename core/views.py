@@ -535,17 +535,20 @@ def _send_test_email(request):
     from django.shortcuts import redirect
 
     from audit.services import record_event
+    from comms import email_backup
     from core.email import EmailUnavailable, send_failure_words
 
     ok = True
     reason = ""
     try:
-        send_mail(
-            f"[{short_name()}] Test email",
-            "This is a test email from the portal. If you can read it, outgoing email works.",
-            None,
-            [request.user.email],
-        )
+        # The chosen service itself: the backup must not make a broken one look right.
+        with email_backup.chosen_only():
+            send_mail(
+                f"[{short_name()}] Test email",
+                "This is a test email from the portal. If you can read it, outgoing email works.",
+                None,
+                [request.user.email],
+            )
     except EmailUnavailable as exc:
         ok = False
         reason = send_failure_words(exc.__cause__)

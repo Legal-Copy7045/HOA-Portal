@@ -139,6 +139,14 @@ def _method_context() -> dict:
     }
 
 
+def _is_backup(service) -> bool:
+    """SMTP2Go's page while Amazon SES sends (comms/email_backup.py)."""
+    return (
+        service.method == credentials.METHOD_SMTP2GO
+        and credentials.sending_method() == credentials.METHOD_SES
+    )
+
+
 def _can_view_change(user) -> bool:
     return policy.can(user, "system.manage_keys") or policy.can(user, "system.approve_keys")
 
@@ -231,7 +239,8 @@ def _service_form(service: credentials.Service, data=None, files=None):
             label="Send the portal's email this way (the sending method)",
             required=False,
             initial=in_use == service.method or not credentials.method_configured(in_use),
-            help_text="Only the chosen method sends email; the others' keys are kept but unused.",
+            help_text="Only the chosen method sends email; the others' keys are kept but unused "
+            "(a saved SMTP2Go key is Amazon SES's backup).",
         )
     if service.pinned:
         fields["pin_change"] = forms.BooleanField(
@@ -423,6 +432,7 @@ def _keys_service(request, svc):
             # D171: the first connection and the rule for later changes, said plainly.
             # 0.87.0: the previous email provider's reports are still being read.
             "reports_until": _reports_until(svc),
+            "email_backup": _is_backup(svc),
             "inbox_rule": credentials.inbox_rule_words(request.user)
             if svc.key == credentials.INBOX
             else "",

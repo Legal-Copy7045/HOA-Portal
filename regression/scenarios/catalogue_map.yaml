@@ -101,6 +101,7 @@ not_persona:
   demo_mode_045.yaml: tooling
   dr_kit_137.yaml: server_or_deployment
   egress_046.yaml: server_or_deployment
+  email_backup.yaml: server_or_deployment  # D-EMAIL-BACKUP: which service carries an email, nothing a role does differently; only sysadmins see it (tested in comms/tests/test_email_backup.py)
   email_relay.yaml: server_or_deployment
   exposure_fixes_057.yaml: tooling
   finance_words_d_terms.yaml: layout_or_wording

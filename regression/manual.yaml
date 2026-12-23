@@ -2618,3 +2618,7 @@
   check: "As a board member: Board letters lists a letter to a company and the year's Annual Board Letter, each with its type, and each opens its own page; New letter shows To a person or company and Annual Board Letter at the top and both fit the screen; a year marked as not being sent is under Finished letters and its line leads to Send it after all; an old bookmark of the Annual Board Letter page still opens (MAN-1489)."
   steps: "Test site; a board login; one draft letter, one annual letter and one skipped year; desktop and phone."
   last: "not done yet"
+- key: "email backup: SMTP2Go when Amazon SES is refused"
+  check: "On the test site with Amazon SES sending and an SMTP2Go key saved (Send this way unchecked), System administration, Email shows Backup: SMTP2Go, Ready. In AWS, make the portal's access key inactive. Ask for a sign-in code: it arrives, and its headers show SMTP2Go. The Email card shows In use with the reason, and a sysadmin gets the Outgoing email alert. Send me a test email says it was not sent (AWS refused the keys). Make the AWS key active again: after 15 minutes the next email goes through Amazon SES and the card shows Ready (MAN-1524, D-EMAIL-BACKUP)."
+  steps: "Test site; a sysadmin login; the AWS console; an SMTP2Go account with the sender's domain verified; a real inbox."
+  last: "not done yet"

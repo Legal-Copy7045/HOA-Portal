@@ -1,0 +1,263 @@
+{
+ "branch": "claude/project-thread-zrvmd5",
+ "reviewed_commit": "db9e70aa377916ce5e2e3216ec384597f1302808",
+ "reviewed_at": "2026-12-22 19:28 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "SES's daily quota reported as throttling is treated as 'slow down', so ordinary email never reaches the backup",
+   "file": "comms/email_backup.py",
+   "line": 210,
+   "outcome": "fixed",
+   "note": "ses._code_for reads 'daily message quota' as the quota code before throttling; ordinary email then goes to the backup; tested"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "Removing the SMTP2Go backup key, as the new manual text says, can also remove the sender address Amazon SES uses",
+   "file": "docs/manual/sysadmin-setup.md",
+   "line": 292,
+   "outcome": "fixed",
+   "note": "Removing a backup's key keeps the shared sender while another method sends; tested"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "The note that SES is failing is rolled back when the failing send runs inside a transaction (invitations)",
+   "file": "comms/email_backup.py",
+   "line": 231,
+   "outcome": "fixed",
+   "note": "The state is also kept in the process, so a rolled-back transaction does not lose it; tested"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "The probe treats any GetAccount error as SES still down and keeps pushing the retry back",
+   "file": "comms/email_backup.py",
+   "line": 141,
+   "outcome": "fixed",
+   "note": "Any answer from SES counts as an answer; a settled outage ends after 30 minutes and email tries SES again; tested"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "SES's used-up daily quota is likely classed as rate_limited, so ordinary email never goes to the backup",
+   "file": "comms/ses.py",
+   "line": 275,
+   "outcome": "fixed",
+   "note": "ses._code_for reads 'daily message quota' as the quota code before throttling; ordinary email then goes to the backup; tested"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A GetAccount that keeps failing holds the portal on the backup without end, though SES could send",
+   "file": "comms/email_backup.py",
+   "line": 158,
+   "outcome": "fixed",
+   "history": [
+    "fixed: Any answer from SES counts as an answer; a settled outage ends after 30 minutes and email tries SES again; tested"
+   ],
+   "note": "The probe extends the rest to one hour after the last failed email at most; tested"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "A failed invitation rolls back the 'SES is failing' state, so its retries never reach the backup",
+   "file": "comms/email_backup.py",
+   "line": 97,
+   "outcome": "fixed",
+   "history": [
+    "fixed: The state is also kept in the process, so a rolled-back transaction does not lose it; tested"
+   ],
+   "note": "The newer of the shared and the process's own state counts; tested with an older state put back"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "set-ses.sh's test email can pass through the backup and confirm broken SES settings",
+   "file": "infra/poc/set-ses.sh",
+   "line": 104,
+   "outcome": "fixed",
+   "note": "New sendtestemail command sends only through the chosen service; tested"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A slow probe overwrites a newer result from a send",
+   "file": "comms/email_backup.py",
+   "line": 150,
+   "outcome": "fixed",
+   "note": "The probe drops its result when the state changed meanwhile; tested"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "SMTP2Go's failure is recorded and shown as Amazon SES's",
+   "file": "comms/email_backup.py",
+   "line": 246,
+   "outcome": "fixed",
+   "history": [
+    "fixed: The failure is recorded under the service that failed; tested"
+   ],
+   "note": "The kept code names the service that failed, and health and the Email card use its words; tested"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The share for ordinary email is counted, then used, with no lock, and a batch is recorded only at its end",
+   "file": "comms/email_backup.py",
+   "line": 193,
+   "outcome": "fixed",
+   "note": "Each accepted message is recorded at once and counted before the next; a small overshoot between processes stays inside the reserve"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The probe keeps a stale SES failure alive after another method is chosen",
+   "file": "comms/email_backup.py",
+   "line": 136,
+   "outcome": "fixed",
+   "note": "Another method clears the state; tested"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The manual promises nobody gets a notice twice, but a retry sends it again through the backup",
+   "file": "docs/manual/sysadmin-setup.md",
+   "line": 288,
+   "outcome": "fixed",
+   "note": "Manual wording corrected"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The manual's health table leaves out the new cause of a failing 'Outgoing email'",
+   "file": "docs/manual/sysadmin-setup.md",
+   "line": 880,
+   "outcome": "fixed",
+   "note": "Health table row added"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "info",
+   "title": "Every ordinary email runs the allowance query even while SES works",
+   "file": "comms/email_backup.py",
+   "line": 221,
+   "outcome": "fixed",
+   "note": "The allowance is only counted when the backup is needed"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "The settings export leaves out the sender address when the backup's key change saved it",
+   "file": "core/credentials.py",
+   "line": 1715,
+   "outcome": "fixed",
+   "note": "The rule moved to removable_names, used only by Remove; export and the operator's command take everything; tested"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "A process's own copy of the SES failure outlives a Clear or a recovery in another process",
+   "file": "comms/email_backup.py",
+   "line": 99,
+   "outcome": "fixed",
+   "note": "The process's copy is dropped on commit; after a rollback it lasts 15 minutes at most"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "medium",
+   "title": "An exported configuration with keys no longer carries the sender address when the backup's change saved it",
+   "file": "core/credentials.py",
+   "line": 1714,
+   "outcome": "fixed",
+   "note": "The rule moved to removable_names, used only by Remove; export and the operator's command take everything; tested"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "medium",
+   "title": "clear_portal_keys can no longer remove a wrong sender saved through a service that is not sending",
+   "file": "core/credentials.py",
+   "line": 1714,
+   "outcome": "fixed",
+   "note": "The rule moved to removable_names, used only by Remove; export and the operator's command take everything; tested"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "A process keeps its own 'SES is failing' note after another process or Clear has ended it",
+   "file": "comms/email_backup.py",
+   "line": 99,
+   "outcome": "fixed",
+   "note": "The process's copy is dropped on commit; after a rollback it lasts 15 minutes at most"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "A removal that waits still takes the sender away if the other service was chosen meanwhile",
+   "file": "core/credentials.py",
+   "line": 1714,
+   "outcome": "catch-up",
+   "note": "Checking at replay could bring back a sender removed long ago",
+   "issue": "#485"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "info",
+   "title": "The manual promises nobody gets a notice twice, but a retry sends it again through the backup",
+   "file": "regression/catalogue/email_backup.yaml",
+   "line": 3,
+   "outcome": "fixed",
+   "note": "Catalogue reworded"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "After the backup's key is removed, an exported configuration loses the kept sender on import",
+   "file": "core/credentials.py",
+   "line": 1724,
+   "outcome": "fixed",
+   "note": "The sender is exported with the method that sends, and a leftover sender alone is not exported; tested"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "medium",
+   "title": "After the backup's key is removed, an exported configuration loses the sender Amazon SES uses",
+   "file": "core/credentials.py",
+   "line": 1718,
+   "outcome": "fixed",
+   "note": "The sender is exported with the method that sends, and a leftover sender alone is not exported; tested"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "A sender left behind by Remove makes an import skip the SMTP2Go key as if one were saved",
+   "file": "community/config_transfer.py",
+   "line": 1135,
+   "outcome": "fixed",
+   "note": "The import asks removable_names"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "check_smtp2go tells the operator to remove a sender that Keys and connections will not remove",
+   "file": "core/credentials.py",
+   "line": 1750,
+   "outcome": "fixed",
+   "note": "override_note asks removable_names; tested"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "low",
+   "title": "A failure kept from Amazon SES is explained in SMTP2Go's words once SMTP2Go is chosen",
+   "file": "comms/email_api.py",
+   "line": 113,
+   "outcome": "catch-up",
+   "note": "Older than this work and gone with the next email sent; docstring corrected",
+   "issue": "#485"
+  }
+ ]
+}

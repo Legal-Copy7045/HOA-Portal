@@ -287,11 +287,19 @@ Do this first: invitations, sign-in links and every notice go by email. Until an
 
 Switching between SMTP2Go and Amazon SES is an email key change (the approval rules' email row). Reports for email already sent through the previous provider keep being read for 7 days after its last message, as long as its keys stay saved: remove them only after that week.
 
+**Backup: SMTP2Go when Amazon SES fails.** With Amazon SES as the sending method, an SMTP2Go key saved on **Keys and connections → Email through SMTP2Go** (leave **Send the portal's email this way** unchecked) makes SMTP2Go the backup. There is nothing else to switch on. The sender's domain must stay verified in SMTP2Go.
+
+- When Amazon SES refuses an email or cannot be reached, SMTP2Go sends it. When SES may already have taken it (no clear answer), only sign-in email is sent again at once. Other email is left to the portal's own retry, where there is one, so a second copy is rare.
+- SMTP2Go's free plan is 200 emails a day and 1,000 a month. Email other than sign-in codes and links uses at most 100 a day and 700 a month of it, so a large mailing cannot use up what sign-in needs. Email over that share is tried with SES only.
+- The portal goes back to SES by itself. Meanwhile "Outgoing email" fails on System administration, sysadmins are emailed, and the Email card shows since when and why.
+- The SMTP2Go key is tested every hour with the other providers. **Send me a test email** always tests Amazon SES itself, never the backup.
+- To stop using a backup, remove the SMTP2Go key. The sender address stays.
+
 **Email limits.** System administration → Email shows how many emails went today and this month (each recipient counts, community time) against the daily and monthly limits. At 80% and again at 100% the board is emailed once for that day or month and the Email usage check on your dashboard and System administration fails while it lasts; nothing is ever stopped or delayed. A limit of 0 uses the provider's figure (SMTP2Go 200 a day and 1,000 a month; SES the quota it reports; none for an SMTP server). A sysadmin changes them on System administration (**Save limits**), a board member in Community setup → Server warnings.
 
 **SMTP server (Email through an SMTP server)**: any mail provider with a login, including SMTP2Go's SMTP relay. **Server** (a public host name, e.g. `smtp.example.org`; no IP address or internal name), **Port** (587 with STARTTLS, 465 with TLS, or 2525; **never 25**, which the server's outbound firewall blocks), **User name**, **Password**, **Encryption** (STARTTLS (port 587) or TLS from the start (port 465)), **Sender**. The test connects, encrypts and signs in; nothing is sent.
 
-**Choosing the method.** Only the chosen method sends, so all three can be set up. Each page says "Sending email" or "Not used for sending". On the other service's page, **Use this for sending** (check "I am changing how the association's email is sent") tests the saved settings first and is saved like a key change. The keys of the method in use can be removed only once another method is chosen.
+**Choosing the method.** Only the chosen method sends (SMTP2Go also as Amazon SES's backup, above), so all three can be set up. Each page says "Sending email" or "Not used for sending". On the other service's page, **Use this for sending** (check "I am changing how the association's email is sent") tests the saved settings first and is saved like a key change. The keys of the method in use can be removed only once another method is chosen.
 
 **Test email.** Server → System administration → **Send me a test email**, or Server → System administration → **Send a test email** (to your own address). Check the message headers show `spf=pass`, `dkim=pass`, `dmarc=pass`. The wizard's Server and email step records the result.
 
@@ -888,7 +896,7 @@ The health checks run every 10 minutes on the server; a change (failure or recov
 | **Files waiting for a malware scan** | A file has waited over 30 minutes (it cannot be downloaded until scanned). | Fix the scanner, then **Scan waiting files now**. |
 | **Server errors** | 20 or more server errors in the last hour. | Read Recent server errors (plain words with the technical line); Clear once fixed. |
 | **Background jobs** | A job failed in a day, retried over 3 times, ran over 45 minutes, or waited over 20. | Read the job names; Restart the portal; Clear once fixed. |
-| **Outgoing email** | A send failed in the last day, or SMTP2Go or Amazon SES is chosen but not set up. | Keys and connections → the email service → Test; Clear once fixed. |
+| **Outgoing email** | A send failed in the last day, SMTP2Go or Amazon SES is chosen but not set up, or Amazon SES is failing and SMTP2Go, the backup, is sending. | Keys and connections → the email service → Test; Clear once fixed. While the backup sends, it ends by itself once Amazon SES takes email again. |
 | **Email delivery reports** (SMTP2Go or Amazon SES only) | An hour of failed reads. | SMTP2Go: the key needs the Activity permission. SES: the IAM policy needs sqs:ReceiveMessage and sqs:DeleteMessage on the queue, and the queue URL must be in the SES region. |
 | **Email usage** (only with a limit) | Today's or this month's email is at 80% or more of its limit (the board was emailed). Nothing is stopped. | Check the provider's plan; raise the limit on System administration → Email if the plan allows more. |
 | **Bounce mailbox** | Two hours without a good read. | Keys and connections → Bounce mailbox → Test. |
