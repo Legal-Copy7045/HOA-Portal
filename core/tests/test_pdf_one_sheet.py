@@ -223,3 +223,23 @@ def test_the_copy_that_is_sent_covers_only_the_zone():
     assert box in ops and ops.index(box) > ops.rindex("Tj")  # drawn last, over the addresses
     assert len(sent.pages) == len(PdfReader(io.BytesIO(data)).pages)
     assert box not in sent.pages[1].get_contents().get_data().decode("latin-1")
+
+
+def test_the_copy_sent_to_postgrid_carries_no_broken_seal():
+    """Its address zone is blanked, so the seal wouldn't hold (SIR-510)."""
+    from pypdf import PdfWriter
+    from pypdf.generic import ArrayObject, DictionaryObject, NameObject
+
+    from core import pdf_pages
+
+    writer = PdfWriter()
+    page = writer.add_blank_page(612, 792)
+    field = writer._add_object(DictionaryObject({NameObject("/Subtype"): NameObject("/Widget")}))
+    page[NameObject("/Annots")] = ArrayObject([field])
+    for key in ("/Perms", "/AcroForm"):
+        writer.root_object[NameObject(key)] = DictionaryObject()
+    out = io.BytesIO()
+    writer.write(out)
+    sent = PdfReader(io.BytesIO(pdf_pages.clear_address_zone(out.getvalue())))
+    assert "/Perms" not in sent.root_object and "/AcroForm" not in sent.root_object
+    assert not sent.pages[0].annotations

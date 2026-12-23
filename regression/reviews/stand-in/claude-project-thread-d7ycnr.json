@@ -1,0 +1,144 @@
+{
+ "branch": "claude/project-thread-d7ycnr",
+ "reviewed_commit": "9b305577078b7a6bbe55ec57a36f57d5465f258f",
+ "reviewed_at": "2026-12-23 06:11 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "The downloadable signing record says it is the sealed signed file, and that uploading it verifies it",
+   "file": "documents/esign.py",
+   "line": 1522,
+   "outcome": "fixed",
+   "note": "The record is titled Signing record, says the signed PDF (not the record) is what is sealed and uploaded; tested"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "The association's name is cut with \"...\" on board letters when the logo is wide",
+   "file": "core/pdf.py",
+   "line": 960,
+   "outcome": "fixed",
+   "note": "Wide logos capped at 110 pt, the name shrinks to 8 pt before any cut; tested with a 4:1 logo"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Signed-in Verify wrongly says a re-saved board letter carries another document's fingerprint",
+   "file": "documents/esign_pdf.py",
+   "line": 279,
+   "outcome": "fixed",
+   "note": "Verify says the copy was printed or saved again, not that it is another document; tested"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The signing record says it is sealed and can be verified by uploading it; neither is true",
+   "file": "documents/esign.py",
+   "line": 1522,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-001"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "The new catalogue file is not registered, so the catalogue guard fails CI",
+   "file": "regression/catalogue/one_sheet_1223.yaml",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "one_sheet_1223.yaml registered in regression/scenarios/matrix.py; the guard passes"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A page with only the closing and signatures is still possible when the last paragraph ends at the foot of the page",
+   "file": "core/pdf.py",
+   "line": 1964,
+   "outcome": "fixed",
+   "note": "Space after a paragraph never starts a page, so the last lines go with the signatures; swept 120 lengths"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A letter has no association address at all when the return address cannot be read as a US address",
+   "file": "core/pdf.py",
+   "line": 1127,
+   "outcome": "fixed",
+   "note": "Falls back to the letterhead's address lines as written; tested"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Paper mail's window position is silently moved on a board letter printed for a window envelope",
+   "file": "core/pdf.py",
+   "line": 1098,
+   "outcome": "fixed",
+   "note": "The letter page says so when the envelope window is outside the zone; layout comment corrected"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The signing record prints today's names, not the names at completion",
+   "file": "documents/esign.py",
+   "line": 1522,
+   "outcome": "fixed",
+   "note": "Signers are shown under the name they signed; the record says other names are as of its date"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A changed copy of a letter without its file keywords is told that its footers carry the wrong fingerprint",
+   "file": "documents/esign_pdf.py",
+   "line": 278,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-003"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "'Page x of y' in a letter's own text is read as its page number",
+   "file": "documents/esign_pdf.py",
+   "line": 276,
+   "outcome": "fixed",
+   "note": "Only a page line of its own is read; tested"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A failure while blanking the address zone is recorded as a letter PostGrid may have taken",
+   "file": "comms/postgrid.py",
+   "line": 463,
+   "outcome": "fixed",
+   "note": "Raised as a refusal before PostGrid is asked, never as possibly taken; tested"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "With the document seal on, the copy sent to PostGrid carries a broken 'no changes allowed' certification",
+   "file": "core/pdf_pages.py",
+   "line": 117,
+   "outcome": "fixed",
+   "note": "The printed copy goes without the seal and its form fields; tested"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "Words elsewhere still promise a certificate page on every signed document",
+   "file": "templates/core/keys_service.html",
+   "line": 30,
+   "outcome": "fixed",
+   "note": "Both places now say footers, fingerprints and signing record"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A signer who is not on the board now has no link to the signing record they are promised",
+   "file": "templates/documents/esign/sign.html",
+   "line": 7,
+   "outcome": "fixed",
+   "note": "Signing record link added beside Signed PDF on the signer's page"
+  }
+ ]
+}
