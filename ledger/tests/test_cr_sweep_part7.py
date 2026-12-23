@@ -390,7 +390,7 @@ def test_an_older_setup_page_never_undoes_the_books_start(w, client):  # noqa: F
     page = client.get(reverse("accounting") + "?tab=setup").content.decode()
     assert 'name="start_seen" value="|0"' in page
     AccountingSetup.objects.update(opening_cash_on=START, opening_cash_cents=500)
-    old = {"start_seen": "|0", "opening_cash": "", "opening_cash_on": ""}
+    old = {"section": "setup", "start_seen": "|0", "opening_cash": "", "opening_cash_on": ""}
     page = client.post(reverse("accounting"), old).content.decode()
     assert "changed after this page was opened" in page
     setup = AccountingSetup.get()

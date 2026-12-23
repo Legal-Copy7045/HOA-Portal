@@ -29,7 +29,7 @@ Corrections to the books, budgets, the cash-flow forecast, former owners' statem
 - Budget lines that share an account share its actual figure, and a line removed or a budget adopted in the meantime is never written over.
 - The forecast takes an unpaid invoice from the fund that pays it, less what was paid, and counts a contract period that was already invoiced once.
 - A month is checked and closed in one step. A reopening asked for before a later month was closed is not approved after it.
-- An Accounting setup page opened earlier no longer undoes a books' start or opening balance recorded since.
+- An Accounting setup page opened earlier no longer undoes a books' start or opening balance recorded since, and the page now says why a save was refused.
 - Merging an account into one of its own sub-accounts keeps every account in the chart.
 - A bank account's place in the chart of accounts stays once a month is closed.
 - An installment posted after a sale stays with the owner it fell due on. A carried-over collection stage follows the owners it was recorded for.
