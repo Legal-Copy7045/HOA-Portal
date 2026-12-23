@@ -679,15 +679,18 @@ def _user(actor):
     return None if actor is SYSTEM else actor
 
 
-def check_vendor_words(fields: dict) -> None:
-    """No tax or account number in what is typed about a vendor, however it is added (#548)."""
+def check_vendor_words(fields: dict, vendor=None) -> None:
+    """No tax or account number in what is typed about a vendor, however it is added (#548).
+    ``vendor``: one being changed; only what changes is checked."""
     for key, label in (
         ("name", "Name"),
         ("contact_name", "Contact name"),
         ("services", "Services"),
         ("address", "Mailing address"),
     ):
-        check_free_text(label, fields.get(key) or "")
+        typed = fields.get(key) or ""
+        if vendor is None or typed != getattr(vendor, key):
+            check_free_text(label, typed)
 
 
 def add_vendor_and_invite(*, fields: dict, vendor_type: str, actor, request=None) -> Vendor:
@@ -1708,7 +1711,9 @@ def approval_refusal(
             if without_form(latest_submission(rnd))
             else "You sent this vendor its onboarding link"
         )
-        return approval_rules.refusal(RULE, f"{did}; {who} it.")
+        return approval_rules.refusal(
+            RULE, f"{did}; {who} it.", started_at=rnd.created_at, actor=actor
+        )
     if person_conflicted(actor, rnd.vendor_id):
         return (
             "You are named in this vendor's conflict-of-interest disclosure: other board "
@@ -2871,7 +2876,7 @@ def my_items(user) -> list:
         for rnd in OnboardingRound.objects.filter(status=RoundStatus.SUBMITTED).select_related(
             "vendor"
         ):
-            if approval_refusal(rnd, user):
+            if approval_refusal(rnd, user, shown=True):
                 continue
             submission = latest_submission(rnd)
             have = len(approvers(submission)) if submission else 0
@@ -2903,9 +2908,8 @@ def my_items(user) -> list:
                 )
             )
         for profile in (
-            VendorProfile.objects.filter(
-                approved_at__isnull=True, vendor__onboarding_rounds__isnull=True
-            )
+            VendorProfile.objects.filter(approved_at__isnull=True, status=ProfileStatus.INVITED)
+            .exclude(vendor__onboarding_rounds__status__in=OPEN_ROUND_STATES)  # as not_sent_yet
             .select_related("vendor")
             .order_by("vendor__name")
         ):

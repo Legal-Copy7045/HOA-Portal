@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-43268
+# highest issued: UNIT-43284
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -23373,3 +23373,19 @@ UNIT-43229: "operations/tests/test_vendor_add_onboarding.py::test_with_the_featu
 UNIT-43231: "operations/tests/test_vendor_no_form.py::test_in_setup_mode_approve_shows_and_asks_for_the_check_itself[None]"
 UNIT-43232: "operations/tests/test_vendor_no_form.py::test_in_setup_mode_approve_shows_and_asks_for_the_check_itself[3600]"
 UNIT-43233: "operations/tests/test_vendor_no_form.py::test_outside_setup_mode_whoever_added_it_still_cannot_approve"
+UNIT-43269: "operations/tests/test_vendor_add_onboarding.py::test_no_tax_number_when_a_vendors_details_are_changed"
+UNIT-43270: "operations/tests/test_vendor_no_form.py::test_after_the_rules_days_approve_asks_whoever_added_it_for_the_check"
+UNIT-43271: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[Nobody needs approval for a small shed.-True]"
+UNIT-43272: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[Go right ahead with a small shed.-True]"
+UNIT-43273: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[The board does not waive approval for sheds.-False]"
+UNIT-43274: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[Do not skip the approval for a shed.-False]"
+UNIT-43275: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[The board may waive approval for a shed.-False]"
+UNIT-43276: "community/tests/test_acorn_guidance.py::test_only_a_passage_that_gives_leave_counts[The Board may not waive approval for any shed.-False]"
+UNIT-43277: "community/tests/test_acorn_guidance.py::test_only_a_passage_that_gives_leave_counts[No officer may waive approval of a shed.-False]"
+UNIT-43278: "community/tests/test_acorn_guidance.py::test_only_a_passage_that_gives_leave_counts[The Board may waive review of a shed.-False]"
+UNIT-43279: "community/tests/test_acorn_guidance.py::test_only_a_passage_that_gives_leave_counts[The Board waives approval for sheds under ten feet.-True]"
+UNIT-43280: "community/tests/test_acorn_guidance.py::test_leave_counts_only_for_the_same_thing[Can I build a small shed?-Small sheds are allowed.-Small signs are allowed.-True]"
+UNIT-43281: "community/tests/test_acorn_guidance.py::test_leave_counts_only_for_the_same_thing[Can I put a small shed in the front yard?-No approval is needed.-Seasonal decorations are permitted in the front yard.-True]"
+UNIT-43282: "community/tests/test_acorn_guidance.py::test_leave_counts_only_for_the_same_thing[Can I build a shed?-No approval is needed.-The Board may not waive review.-True]"
+UNIT-43283: "community/tests/test_acorn_guidance.py::test_leave_counts_only_for_the_same_thing[Can I build a shed?-Sheds are allowed.-A shed is permitted in a rear yard.-False]"
+UNIT-43284: "community/tests/test_acorn_guidance.py::test_leave_counts_only_for_the_same_thing[Can I have a dog?-You can have a dog.-Dogs are permitted.-False]"

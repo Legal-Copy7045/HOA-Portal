@@ -377,6 +377,7 @@ def vendor_detail(request, pk):
                 vo.check_address_change(
                     vendor, data["address"], actor=request.user, request=request
                 )
+            vo.check_vendor_words(data, vendor)
             services.save_vendor(vendor=vendor, actor=request.user, request=request, **data)
         except (vo.OnboardingError, services.OperationsError) as exc:
             form.add_error(None, str(exc))

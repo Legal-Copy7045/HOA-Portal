@@ -41,7 +41,7 @@ One home's statement, sent on its own by mail, is now the letter itself, with no
 
 ### Security
 
-- An address, name or list of services typed for a vendor is refused when it holds a tax ID or an account number, however the vendor is added.
+- An address, name or list of services typed for a vendor is refused when it holds a tax ID or an account number, however the vendor is added or changed.
 - A portal folder whose name has a dollar sign or number sign and ends in a backslash is no longer written to the server's settings file, where it would leave a quote open.
 
 ### Maintenance

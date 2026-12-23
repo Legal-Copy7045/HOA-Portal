@@ -423,6 +423,11 @@ def test_only_account_questions_are_kept_off_the_boards_list():
         ("The board doesn't allow sheds in front.", False),
         ("Sheds are fine once the board approves the plan.", False),
         ("Sheds are not OK in the front yard.", False),
+        ("Nobody needs approval for a small shed.", True),
+        ("Go right ahead with a small shed.", True),
+        ("The board does not waive approval for sheds.", False),
+        ("Do not skip the approval for a shed.", False),
+        ("The board may waive approval for a shed.", False),
     ],
 )
 def test_words_that_waive_a_rule_are_known(text, loosens):
@@ -443,10 +448,39 @@ def test_words_that_waive_a_rule_are_known(text, loosens):
         ("Approval is not required for a shed under ten feet.", True),
         ("Sheds under ten feet are permitted.", True),
         ("Owners may install a small shed behind the house.", True),
+        ("The Board may not waive approval for any shed.", False),
+        ("No officer may waive approval of a shed.", False),
+        ("The Board may waive review of a shed.", False),
+        ("The Board waives approval for sheds under ten feet.", True),
     ],
 )
 def test_only_a_passage_that_gives_leave_counts(text, exempts):
     assert assistant._permits(text, asked=True, rule=True) is exempts
+
+
+RULE = "No shed shall be built without prior approval. "
+
+
+@pytest.mark.parametrize(
+    ("question", "summary", "passage", "loosens"),
+    [
+        # A shared size or place is not the same thing (0.172.2 review SIR-602, SIR-701).
+        ("Can I build a small shed?", "Small sheds are allowed.", "Small signs are allowed.", True),
+        (
+            "Can I put a small shed in the front yard?",
+            "No approval is needed.",
+            "Seasonal decorations are permitted in the front yard.",
+            True,
+        ),
+        ("Can I build a shed?", "No approval is needed.", "The Board may not waive review.", True),
+        # One or many is the same thing (SIR-703).
+        ("Can I build a shed?", "Sheds are allowed.", "A shed is permitted in a rear yard.", False),
+        ("Can I have a dog?", "You can have a dog.", "Dogs are permitted.", False),
+    ],
+)
+def test_leave_counts_only_for_the_same_thing(question, summary, passage, loosens):
+    cited = [_passage(RULE + passage)]
+    assert assistant._loosens(summary, cited, question) is loosens
 
 
 SHED_NOTE = "Small sheds: tell people no approval is needed for a shed under the deck."

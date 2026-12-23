@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-3trrm8",
- "reviewed_commit": "27af49acc70d038590fce9e854065dee1ba1c250",
- "reviewed_at": "2026-12-23 17:49 UTC",
+ "reviewed_commit": "d4a9b5f6720b754996b656c98cc17fd4cc9c6582",
+ "reviewed_at": "2026-12-23 18:09 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -253,17 +253,23 @@
    "severity": "medium",
    "title": "Any unrelated permission in a cited passage lets guidance waive an approval rule",
    "file": "community/assistant.py",
-   "line": 2235,
+   "line": 2290,
    "outcome": "fixed",
-   "note": "only leave about the same thing counts, with a test"
+   "history": [
+    "fixed: only leave about the same thing counts, with a test"
+   ],
+   "note": "what was asked about must be in the permitting clause; size and place do not count; with tests"
   },
   {
    "id": "SIR-502",
    "severity": "low",
    "title": "Common ways of saying yes from guidance alone pass the waiver check",
    "file": "community/assistant.py",
-   "line": 2192,
+   "line": 2174,
    "outcome": "fixed",
+   "history": [
+    "fixed: more ways of saying yes are known, with tests"
+   ],
    "note": "more ways of saying yes are known, with tests"
   },
   {
@@ -350,6 +356,114 @@
    "line": 2235,
    "outcome": "fixed",
    "note": "same as SIR-501"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "A cited rule that says the board may NOT waive approval now counts as the documents waiving it",
+   "file": "community/assistant.py",
+   "line": 2181,
+   "outcome": "fixed",
+   "note": "a not before it is seen, and may waive is not leave; with tests"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "After the rule's days have passed, Approve is shown to the sender but pressing it only refuses, with no check offered",
+   "file": "operations/vendor_onboarding.py",
+   "line": 1711,
+   "outcome": "fixed",
+   "note": "the check is asked for, with a test"
+  },
+  {
+   "id": "SIR-605",
+   "severity": "low",
+   "title": "A vendor withdrawn from review leaves My items while it is still unapproved",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2907,
+   "outcome": "fixed",
+   "note": "as the page says, with a test"
+  },
+  {
+   "id": "SIR-606",
+   "severity": "low",
+   "title": "The tax and account number check covers adding a vendor but not changing its details",
+   "file": "operations/finance_views.py",
+   "line": 380,
+   "outcome": "fixed",
+   "note": "what changes is checked, with a test"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "medium",
+   "title": "A passage saying approval may NOT be waived now counts as leave, and lets guidance waive the rule",
+   "file": "community/assistant.py",
+   "line": 2181,
+   "outcome": "fixed",
+   "note": "a not before it is seen, and may waive is not leave; with tests"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "A singular and its plural are not the same thing to the new subject check, so right answers are withheld",
+   "file": "community/assistant.py",
+   "line": 2239,
+   "outcome": "fixed",
+   "note": "with tests"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "low",
+   "title": "After the rule's days have passed, Approve is shown with a promise of a check that never comes",
+   "file": "operations/vendor_onboarding.py",
+   "line": 1711,
+   "outcome": "fixed",
+   "note": "the check is asked for, with a test"
+  },
+  {
+   "id": "SIR-705",
+   "severity": "low",
+   "title": "My items never lists the vendor for the one person who may approve it alone",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2874,
+   "outcome": "fixed",
+   "note": "listed for who may approve alone, with a test"
+  },
+  {
+   "id": "SIR-706",
+   "severity": "low",
+   "title": "A vendor withdrawn from review drops off My items although it is still not approved",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2907,
+   "outcome": "fixed",
+   "note": "as the page says, with a test"
+  },
+  {
+   "id": "SIR-707",
+   "severity": "low",
+   "title": "A tax or account number typed in a vendor's Details is saved, though adding the same vendor refuses it",
+   "file": "operations/finance_views.py",
+   "line": 380,
+   "outcome": "fixed",
+   "note": "what changes is checked, with a test"
+  },
+  {
+   "id": "SIR-708",
+   "severity": "low",
+   "title": "The onboarding record page tells you to send the form or continue without it, and offers neither",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2705,
+   "outcome": "catch-up",
+   "issue": "#553"
+  },
+  {
+   "id": "SIR-709",
+   "severity": "low",
+   "title": "Turning Vendor onboarding off leaves vendors added without the form inactive with no way to use them",
+   "file": "operations/vendor_onboarding.py",
+   "line": 724,
+   "outcome": "catch-up",
+   "issue": "#553"
   }
  ]
 }

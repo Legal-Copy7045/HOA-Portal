@@ -445,6 +445,7 @@ def test_in_setup_mode_approve_shows_and_asks_for_the_check_itself(w, age):
     setup_mode.start(reason="fresh install")
     rnd, client = _asked_by(w["b1"], w, age=age)
     page = reverse("vendor_onboarding_review", args=[rnd.pk])
+    assert any(page in i.url for i in vo.my_items(w["b1"]))  # the only one who can act
     html = client.get(page).content.decode()
     assert "Approve for the board" in html and 'data-testid="approve-alone"' in html
     assert "then try again" not in html
@@ -470,3 +471,17 @@ def test_outside_setup_mode_whoever_added_it_still_cannot_approve(w):
     client.post(reverse("vendor_onboarding_action", args=[rnd.pk, "approve"]))
     rnd.refresh_from_db()
     assert rnd.status == RoundStatus.SUBMITTED
+
+
+def test_after_the_rules_days_approve_asks_whoever_added_it_for_the_check(w):
+    """0.172.2 review SIR-603: the button is not a dead end once the rule lets them finish."""
+    from unittest import mock
+
+    from core.tests.test_fresh_resume import _resume_url
+
+    rnd, client = _asked_by(w["b1"], w, age=3600)
+    page = reverse("vendor_onboarding_review", args=[rnd.pk])
+    action = reverse("vendor_onboarding_action", args=[rnd.pk, "approve"])
+    with mock.patch("core.approval_rules._escalated", return_value=True):
+        assert "Approve for the board" in client.get(page).content.decode()
+        assert _resume_url(client.post(action, HTTP_REFERER=f"http://testserver{page}"))

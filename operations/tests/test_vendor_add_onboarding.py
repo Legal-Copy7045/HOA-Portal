@@ -82,6 +82,7 @@ def test_adding_without_the_box_ticked_waits_for_the_board(w):
     rnd = vo.submit_without_form(vendor, vendor_type="online", actor=w["manager"])
     vo.cancel_round(rnd, actor=w["manager"])
     assert "Not approved yet" in vo.status_text(vendor)
+    assert any(f"Finish adding {vendor.name}" == i.title for i in vo.my_items(w["manager"]))
     rnd = vo.submit_without_form(vendor, vendor_type="online", actor=w["manager"])
     assert not any(i.title.startswith("Finish adding") for i in vo.my_items(w["manager"]))
     vo.approve(rnd, actor=make_member(board=True))
@@ -258,3 +259,17 @@ def test_an_older_vendors_name_is_checked_before_it_is_copied(w):
     vendor = Vendor.objects.create(name="Pond 12-3456789", active=True)
     with pytest.raises(vo.OnboardingError, match="tax ID"):
         vo.submit_without_form(vendor, vendor_type="online", actor=w["manager"])
+
+
+def test_no_tax_number_when_a_vendors_details_are_changed(w):
+    """0.172.2 review SIR-606: only what changes is checked."""
+    vendor = Vendor.objects.create(name="Pond Care", services="Account 1234 5678 9012")
+    client = Client()
+    client.force_login(w["manager"])
+    url = reverse("vendor_detail", args=[vendor.pk])
+    kept = {"email": "", "phone": "", "services": vendor.services}
+    page = client.post(url, {**kept, "name": "Pond 12-3456789"})
+    assert page.status_code == 200 and "tax ID" in page.content.decode()
+    assert client.post(url, {**kept, "name": "Pond Keepers"}).status_code == 302
+    vendor.refresh_from_db()
+    assert vendor.name == "Pond Keepers"
