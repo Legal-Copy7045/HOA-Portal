@@ -36,7 +36,7 @@ def resume(request, rid):
         return fresh_resume.back_to_page(request, None, fresh_resume.GONE)
     if record["stripped"]:
         fresh_resume.keep_prefill(request, record)
-        return fresh_resume.back_to_page(request, record, fresh_resume.REENTER)
+        return fresh_resume.back_to_page(request, record, fresh_resume.reenter_note(record))
     shown, more = fresh_resume.labels(record)
     return render(
         request,

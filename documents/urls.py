@@ -92,6 +92,8 @@ urlpatterns = [
     path("signatures/verify/", esign_views.signature_verify, name="signature_verify"),
     # D-VERIFY-PUBLIC: no sign-in (printed on every certificate page).
     path("verify/", public_verify_views.public_verify, name="public_verify"),
+    # D-ONE-SHEET: the certificate of a genuine signing, for its code.
+    path("verify/certificate/", public_verify_views.public_certificate, name="public_certificate"),
     path("signatures/sign/<int:pk>/", esign_views.signature_sign, name="signature_sign"),
     # D-ESIGN-ART: the signer's own signature picture (My profile).
     path("signatures/my-signature/", esign_views.my_signature, name="my_signature"),
@@ -111,6 +113,7 @@ urlpatterns = [
         "signatures/<int:pk>/document/", esign_views.signature_original, name="signature_original"
     ),
     path("signatures/<int:pk>/signed/", esign_views.signature_signed, name="signature_signed"),
+    path("signatures/<int:pk>/record/", esign_views.signature_record, name="signature_record"),
     # Board letters (D-LETTERS)
     path("letters/", board_letter_views.board_letters, name="board_letters"),
     path("letters/new/", board_letter_views.board_letter_new, name="board_letter_new"),

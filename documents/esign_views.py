@@ -17,7 +17,7 @@ from django.views.decorators.http import require_POST
 
 from audit.services import record_event
 from core import fresh_mfa, policy
-from documents import esign, esign_seal, services, signature_art
+from documents import board_letters, esign, esign_seal, services, signature_art
 from documents.models import (
     BoardLetterEvent,
     Category,
@@ -161,6 +161,7 @@ def signature_detail(request, pk):
             .select_related("letter")
             .first(),
             "signed": SignedDocument.objects.filter(envelope=envelope).first(),
+            "letter_next": board_letters.next_step(envelope, request.user),
             "can_send": policy.can(request.user, "esign.send"),
             "choices": [c for c in esign.signer_choices() if c[0].startswith("person:")],
             "successor": SignatureEnvelope.objects.filter(supersedes=envelope).first(),
@@ -303,6 +304,28 @@ def signature_signed(request, pk):
 
 
 @login_required
+def signature_record(request, pk):
+    """The full signing record of a completed signing (the board, and the
+    envelope's signers), made when asked for (D-ONE-SHEET)."""
+    envelope = get_object_or_404(SignatureEnvelope, pk=pk)
+    if not esign.may_open(request.user, envelope):
+        raise Http404
+    signed = get_object_or_404(SignedDocument, envelope=envelope)
+    record_event(
+        "esign.document_opened",
+        actor=request.user,
+        request=request,
+        target=envelope,
+        metadata={"envelope_id": envelope.pk, "which": "record"},
+    )
+    response = HttpResponse(esign.record_pdf(signed), content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="{envelope.ref}-record.pdf"'
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@login_required
 def signature_sign(request, pk):
     """The signer's own page: read, consent, type the name and sign (the
     signed-in session is enough, D168); or decline."""
@@ -374,6 +397,7 @@ def signature_sign(request, pk):
             "consent_text": esign.CONSENT_TEXT,
             "consent_version": esign.CONSENT_VERSION,
             "signed": SignedDocument.objects.filter(envelope=envelope).first(),
+            "letter_next": board_letters.next_step(envelope, request.user),
             "can_sign": policy.can(request.user, "esign.sign"),
             "today": timezone.localdate(),
             # D142: the capacity this signature will record, shown before

@@ -7,9 +7,11 @@ memory, never stored) or type the code printed on its certificate page and
 every page's footer (the signing's ID, ``S-`` and 10 random letters and
 digits, about 49 bits: never a sequence). The answer is only "genuine" with
 the document's title, each signer's name and office and the date it was
-completed, or "no match". Nothing else: no file, no original's fingerprint,
-no unfinished signing, no comparison of a changed copy (signed in, Verify
-says what differs). Rate limited per client; audited without the address.
+completed, or "no match"; a genuine signing also offers a certificate to
+download, which adds when each signer signed (D-ONE-SHEET). Nothing else: no
+file, no original's fingerprint, no unfinished signing, no comparison of a
+changed copy (signed in, Verify says what differs). Rate limited
+per client; audited without the address.
 
 A board vote record (D-VOTE-RECORD, ``R-`` code) is checked the same way:
 genuine with the decision's title, outcome and each member's name, office
@@ -40,6 +42,7 @@ class Answer:
     kind: str = "signing"
     outcome: str = ""
     votes: list[tuple[str, str, str]] = field(default_factory=list)
+    code: str = ""  # a signing whose certificate the page offers (D-ONE-SHEET)
 
 
 def _signed(envelope: SignatureEnvelope) -> SignedDocument | None:
@@ -58,7 +61,43 @@ def _answer(signed: SignedDocument, by: str) -> Answer:
             for s in st.slots
             if s.status == esign.SIGNED and getattr(s, "signature", None) is not None
         ]
-    return Answer(True, by, title=envelope.title, completed_on=signed.created_at, signers=signers)
+    return Answer(
+        True,
+        by,
+        title=envelope.title,
+        completed_on=signed.created_at,
+        signers=signers,
+        code="" if _executive(envelope) else envelope.ref,
+    )
+
+
+def certificate(code: str, *, request=None) -> tuple[bytes, str] | None:
+    """(PDF, code) of the certificate for a completed signing's code, or None
+    (the same "no match" as the page's, an executive session's included)."""
+    from core.scoping import system_access
+    from documents import verify_certificate
+
+    code = normalize(code)
+    envelope = (
+        SignatureEnvelope.objects.filter(ref=code).first() if esign.REF_RE.match(code) else None
+    )
+    signed = _signed(envelope) if envelope is not None else None
+    if signed is None or _executive(envelope):
+        _record("public_no_match", None, request)
+        return None
+    with system_access("public verify: the signers of a completed signing"):
+        signers = [
+            (
+                s.signature.typed_name or s.slot.person.display_name,
+                s.signature.office_label or "",
+                s.signature.at,
+            )
+            for s in esign.state(envelope).slots
+            if s.status == esign.SIGNED and getattr(s, "signature", None) is not None
+        ]
+    data = verify_certificate.make(title=envelope.title, ref=envelope.ref, signers=signers)
+    _record("public_certificate", envelope, request)
+    return data, envelope.ref
 
 
 NO_MATCH_RECORDS = 60  # an hour, for everyone together: wrong guesses never fill the log

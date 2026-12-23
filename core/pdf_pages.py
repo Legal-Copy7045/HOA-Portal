@@ -104,3 +104,32 @@ def letter_portrait(data: bytes) -> bytes:
     out = io.BytesIO()
     writer.write(out)
     return out.getvalue()
+
+
+def _only_fields(page) -> bool:
+    notes = page.get("/Annots")
+    notes = notes.get_object() if notes is not None else []
+    return bool(notes) and all(x.get_object().get("/Subtype") == "/Widget" for x in notes)
+
+
+def clear_address_zone(data: bytes) -> bytes:
+    """The PDF with the address zone of its first page empty (D-ONE-SHEET): the
+    portal's copy shows the return address and the recipient there, and the
+    print-and-mail service prints its own, so neither shows twice."""
+    from pypdf import PdfReader, PdfWriter
+
+    from core import pdf
+
+    cover = PdfReader(io.BytesIO(pdf.address_zone_cover())).pages[0]
+    writer = PdfWriter(clone_from=io.BytesIO(data))
+    writer.pages[0].merge_page(cover)
+    # A sealed file's seal no longer holds on this copy, which is only printed:
+    # it goes without it rather than with a broken one.
+    for key in ("/Perms", "/AcroForm"):
+        if key in writer.root_object:
+            del writer.root_object[key]
+    for page in writer.pages:
+        page.annotations = None if _only_fields(page) else page.annotations
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()

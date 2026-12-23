@@ -19,6 +19,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from core import (
@@ -201,6 +202,13 @@ def sole_board_page(request):
     action and lot number, no personal data; the next board member
     acknowledges them here (POST)."""
     policy.require(request.user, "sole_board.view")
+    if request.method == "GET" and "confirm" in request.GET:
+        # The banner's link (on every page, so it asks no question itself).
+        from core import fresh_mfa
+        from core.middleware import _safe_back
+
+        back = _safe_back(request, request.GET["confirm"]) or reverse("sole_board")
+        return redirect(fresh_mfa.prompt_url(request, back))
     if request.method == "POST":
         if sole_board.acknowledge(request.user, request=request) is not None:
             messages.success(request, "Acknowledged. The list stays here for reference.")

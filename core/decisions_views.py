@@ -141,9 +141,18 @@ def decisions_page(request):
             except batch_decisions.BatchError as exc:
                 messages.error(request, str(exc))
                 return redirect(_here(filter_key))
-            request.session.pop(SESSION_BATCH, None)
             done = sum(1 for o in outcomes if o.ok)
-            messages.success(request, f"Recorded {done} decision{'s' if done != 1 else ''}.")
+            if done:
+                messages.success(request, f"Recorded {done} decision{'s' if done != 1 else ''}.")
+            # What was refused is kept: when the refusal asks for the check, the
+            # same press is sent again after it.
+            left = [o.decision for o in outcomes if not o.ok]
+            if left:
+                request.session[SESSION_BATCH] = [
+                    [d.kind, d.target_id, d.choice, d.note] for d in left
+                ]
+            else:
+                request.session.pop(SESSION_BATCH, None)
             for o in outcomes:
                 if not o.ok:
                     messages.error(request, o.message)

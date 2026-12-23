@@ -1,0 +1,17 @@
+# A mailed letter on its own first page (D-ONE-SHEET), owner 2026-12-23. `match` runs over "<stage>:<check>".
+- feature: "A letter laid out for the print-and-mail service's addresses: only the addresses in the zone the service prints on, long names whole, no page with only signatures or one stray line, tables that repeat their heads, a few lines over set closer"
+  since: "0.171.2"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_pdf_one_sheet\\.py::"]
+- feature: "Signed board letter on one page: Digitally signed with the time under each signature, how to check it in the footer, the certificate page only for a signer the letter does not name; the signing record on request (board and signers)"
+  since: "0.171.2"
+  docs: docs/decisions.md
+  match: ["^unit:documents/tests/test_letter_one_sheet\\.py::test_(the_signed_letter|a_copy_of_the_letter|a_signer_the_letter|the_letters_page|the_signing_record)"]
+- feature: "PostGrid prints the addresses on the letter itself, with no address sheet sent or priced; a letter in the earlier layout keeps the address sheet"
+  since: "0.171.2"
+  docs: docs/claude/comms.md
+  match: ["^unit:documents/tests/test_letter_one_sheet\\.py::test_(postgrid_prints|a_letter_signed_in|a_letter_on_its_own|the_sent_copy)", "^manual:a letter with PostGrid's addresses"]
+- feature: "A certificate from the public Verify page: title, signers, offices and times, never the recipient; no match for unknown, unfinished or private signings; rate limited; behind the Electronic signatures switch"
+  since: "0.171.2"
+  docs: docs/decisions.md
+  match: ["^unit:documents/tests/test_letter_one_sheet\\.py::test_(verify_offers|no_certificate_for|the_certificate_is|a_certificate_with)", "^manual:certificate downloaded from the public"]

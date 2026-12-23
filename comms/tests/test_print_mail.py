@@ -470,6 +470,20 @@ def test_the_page_shows_the_send_form_then_the_status(w, client):
     assert 'data-testid="print-mail-pieces"' in page and "Send through PostGrid" not in page
 
 
+def test_without_expense_lines_the_page_says_where_to_add_one(w, client):
+    """Steve 2026-12-23, a new portal: "I don't have an expense line to pick"."""
+    _, _, mailing = _case_copy(w)
+    ops.update_category(w["postage"], name=w["postage"].name, active=False, actor=w["board"])
+    chart = reverse("chart_of_accounts")
+    for user, link in ((w["board"], True), (w["manager"], False)):
+        client.force_login(user)
+        page = client.get(reverse("paper_mail_detail", args=[mailing.pk])).content.decode()
+        note = page.split('data-testid="no-expense-lines"', 1)[1].split("</div>", 1)[0]
+        assert (f'href="{chart}"' in note) is link, user
+        assert ("Ask a board member" in note) is not link
+        assert "pm-category" not in page and "Send through PostGrid" not in page
+
+
 def test_feature_off_hides_the_section_and_404s_the_actions(w, client):
     _, _, mailing = _case_copy(w)
     features.set_feature("print_mail_service", False, actor=SYSTEM)
@@ -546,3 +560,114 @@ def test_a_letter_postgrid_may_have_taken_is_said_and_no_other(w, monkeypatch, p
         print_mail.send(mailing, actor=w["board"], category=w["postage"])
     assert ("look at PostGrid's dashboard" in str(exc.value)) is look
     assert left == [] and not ProviderMailing.objects.unscoped("t").exists()
+
+
+REFUSED_ADDRESS = {"type": "address_error", "message": "Address 9 Faraway Road failed"}
+# As PostGrid answered the first real letter (the address is made up).
+CANT_SEND_FROM = {
+    "type": "address_strictness_error",
+    "message": "You cannot send from 'C/O 9 FARAWAY ROAD' because it failed to verify with "
+    "error(s): ['generic: Incorrect Value: PO Box/Bag identifier']. Your address strictness "
+    "setting only allows sending from addresses we are able to verify or correct.",
+}
+CANT_SEND_TO = CANT_SEND_FROM | {
+    "message": CANT_SEND_FROM["message"].replace("send from", "send to")
+}
+
+
+@pytest.mark.parametrize(
+    ("failed", "refused", "error", "says", "never"),
+    [
+        # A letter to an address the postal database doesn't have.
+        ("to", "letters", REFUSED_ADDRESS, "no match for it", "return"),
+        ("from", "letters", REFUSED_ADDRESS, "the association's return address", "goes to"),
+        ("both", "letters", REFUSED_ADDRESS, "did not say which", "no match"),
+        # Its own words say which side, whatever the contacts said.
+        ("", "letters", CANT_SEND_FROM, "return address: check it on Letters and", "goes to"),
+        ("", "letters", CANT_SEND_TO, "this letter goes to: check it", "return address"),
+        # PostGrid would not take the contact itself.
+        ("to", "to", REFUSED_ADDRESS, "the address this letter goes to", "no match"),
+        ("from", "from", REFUSED_ADDRESS, "the association's return address", "no match"),
+        # Another reason that only mentions a contact or an email address.
+        (
+            "",
+            "letters",
+            {"type": "x_error", "message": "Contact support"},
+            "refused the letter",
+            "",
+        ),
+        ("", "letters", {"type": "Main St 9", "message": "Email address?"}, "the letter (see", ""),
+    ],
+)
+def test_the_refused_address_is_named_and_never_shown(
+    w, monkeypatch, caplog, failed, refused, error, says, never
+):
+    """Steve 2026-12-23: the first real letter was refused with "could not use an address"."""
+    mailing = papermail.create_mailing(
+        actor=w["board"],
+        defaults=papermail.source_defaults(),
+        subject="Pool opening",
+        body="The pool opens Saturday.",
+        everyone=True,
+        lot_id=None,
+    )
+    real, contacts = postgrid.transport, []
+
+    def transport(method, url, *args, **kwargs):
+        here = "letters"
+        if url.endswith("/contacts"):
+            contacts.append(url)
+            here = "to" if len(contacts) == 1 else "from"
+        if here == refused:
+            return 422, json.dumps({"error": error}).encode()
+        status, raw = real(method, url, *args, **kwargs)
+        if here != "letters":
+            bad = failed in (here, "both")
+            raw = json.dumps(
+                json.loads(raw) | {"addressStatus": "failed" if bad else "verified"}
+            ).encode()
+        return status, raw
+
+    monkeypatch.setattr(postgrid, "transport", transport)
+    with pytest.raises(print_mail.PrintMailError) as exc:
+        print_mail.send(mailing, actor=w["board"], category=w["postage"])
+    words = str(exc.value)
+    assert says in words and (not never or never not in words)
+    kind = error["type"] if error["type"].endswith("_error") else ""
+    assert ("name for the error: " + kind in words) is bool(kind)
+    shown = words + "".join(str(vars(r)) for r in caplog.records if r.name == "comms.postgrid")
+    assert "Faraway" not in shown and "Main St" not in shown
+
+
+def test_a_care_of_line_without_a_name_is_stopped_before_it_is_sent(w, client):
+    """PostGrid refuses "C/O 12 Main St"; with a name it is sent as a name, not a street."""
+    profile = CommunityProfile.get()
+    for line, problem in (
+        ("C/O 9 Office Park", True),
+        ("c/o: 9 Office Park", True),
+        ("C/O\n9 Office Park", True),
+        ("C/O PO Box 9", True),
+        ("C/O 1st Choice Management\n9 Office Park", False),
+        ("C/O 3 Rivers Management\n9 Office Park", False),
+        ("C/O Dana Example\n9 Office Park", False),
+        ("9 Office Park", False),
+    ):
+        profile.letterhead = f"Example Farms HOA\n{line}\nAnytown, PA 19380"
+        profile.save()
+        assert bool(print_mail.return_problem()) is problem, line
+        client.force_login(w["board"])
+        page = client.get(reverse("letters_settings")).content.decode()
+        assert ("return-address-problem" in page) is problem, line
+
+    named = postgrid.parse_address(
+        "Example Farms HOA",
+        ["C/O Dana Example", "9 Office Park", "Anytown, PA 19380"],
+        company=True,
+    )
+    body = postgrid._contact_body(named)
+    assert body["addressLine1"] == "9 Office Park" and "addressLine2" not in body
+    kept = postgrid.parse_address(
+        "Dana", ["C/O Lee Example, 9 Office Park", "Suite 4", "Anytown, PA 19380"]
+    )
+    assert postgrid._contact_body(kept)["addressLine2"] == "Suite 4"  # its street stays
+    assert body["companyName"] == "Example Farms HOA" and body["firstName"] == "C/O Dana Example"

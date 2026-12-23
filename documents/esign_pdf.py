@@ -22,6 +22,11 @@ from core import pdf as portal_pdf
 MAX_PAGES = 500  # an original longer than this is refused; a copy is read up to it
 INSPECT_SECONDS = 10  # reading a copy's footers stops after this long (hostile files)
 FOOTER_SIZE = 7
+# A board letter's own footer (D-ONE-SHEET): how to check it, with the code; its
+# page number is the letter's, and the fingerprint is in the file's keywords.
+LETTER_RE = re.compile(r"enter\s+code\s*(S-[0-9A-Z]{10})")
+PAGE_RE = re.compile(r"^\s*Page (\d{1,4}) of (\d{1,4})\s*(?:$|To check this letter)", re.M)
+KEYWORDS_RE = re.compile(r"esign (S-[0-9A-Z]{10}) ([0-9a-f]{64})")
 FOOTER_RE = re.compile(
     r"Signing (S-[0-9A-Z]{10})\W+page (\d{1,4}) of (\d{1,4})\W+fingerprint ([0-9a-f]{12})"
 )
@@ -78,6 +83,45 @@ def _overlay(text: str, width: float, height: float):
     return _reader(data).pages[0]
 
 
+def _check_overlay(pieces: list, width: float, height: float):
+    """The footer line of a board letter: (words, bold) pieces, centered."""
+    from documents.letter_sheet import CHECK_SIZE
+
+    width, height = _clamp(width), _clamp(height)
+    size = float(CHECK_SIZE)
+
+    def total() -> float:
+        return sum(portal_pdf.text_width(t, size, bold) for t, bold in pieces) + gap() * (
+            len(pieces) - 1
+        )
+
+    def gap() -> float:
+        return portal_pdf.text_width("i i", size) - 2 * portal_pdf.text_width("i", size)
+
+    room = width - 2 * (portal_pdf.HOUSE_MARGIN + 52)  # clear of the page number
+    while size > 6 and total() > room:
+        size -= 0.25
+    x, items = (width - total()) / 2, []
+    for text, bold in pieces:
+        items.append(portal_pdf.Text(x, portal_pdf.FOOTER_Y, text, size=size, bold=bold))
+        x += portal_pdf.text_width(text, size, bold) + gap()
+    data = portal_pdf.render_placed([items], width=width, height=height, title="Footer")
+    return _reader(data).pages[0]
+
+
+def _notes_overlay(notes: list, width: float, height: float):
+    """Small lines at fixed places: (page, x, y, words, size, room)."""
+    items = []
+    for _page, x, y, text, size, room in notes:
+        while size > 6 and portal_pdf.text_width(text, size) > room:
+            size -= 0.25
+        items.append(portal_pdf.Text(x, y, portal_pdf.fit_text(text, size, room), size=size))
+    data = portal_pdf.render_placed(
+        [items], width=_clamp(width), height=_clamp(height), title="Signatures"
+    )
+    return _reader(data).pages[0]
+
+
 def _seen(page) -> tuple[float, float, float, float]:
     """(left, bottom, width, height) of what is seen and printed of a page:
     its crop box, inside the page itself (a file may give a bigger one)."""
@@ -130,20 +174,26 @@ def build(
     fingerprint: str,
     title: str,
     stamps: list | None = None,
+    notes: list | None = None,
+    check: list | None = None,
 ) -> bytes:
     """The original's pages, then the certificate pages (``core.pdf.render``
     paragraphs), each page stamped with its footer. ``stamps``: signature
     pictures ``(page, x, y, w, h, LogoBlock)`` drawn on the original's pages
-    (D-ESIGN-ART), over the page's own content and under the footer."""
+    (D-ESIGN-ART), over the page's own content and under the footer.
+    A board letter (D-ONE-SHEET) has ``notes`` (small lines on its pages), its
+    own footer line ``check`` in place of the signing footer, and usually no
+    certificate (an empty list)."""
     from pypdf import PdfWriter
 
     source = _reader(original)
-    cert = _reader(portal_pdf.render(certificate, title="Certificate of completion"))
     writer = PdfWriter()
     for page in source.pages:
         writer.add_page(page)
-    for page in cert.pages:
-        writer.add_page(page)
+    if certificate:
+        cert = _reader(portal_pdf.render(certificate, title="Certificate of completion"))
+        for page in cert.pages:
+            writer.add_page(page)
     n = len(writer.pages)
     originals = len(source.pages)
     for i, page in enumerate(writer.pages):
@@ -153,7 +203,13 @@ def build(
         if mine:
             pictures = _stamp_overlay(mine, width, height)
             page.merge_translated_page(pictures, left, bottom)
-        overlay = _overlay(footer_text(ref, i + 1, n, fingerprint), width, height)
+        small = [x for x in notes or () if x[0] == i + 1] if i < originals else []
+        if small:
+            page.merge_translated_page(_notes_overlay(small, width, height), left, bottom)
+        if check and i < originals:
+            overlay = _check_overlay(check, width, height)
+        else:
+            overlay = _overlay(footer_text(ref, i + 1, n, fingerprint), width, height)
         page.merge_translated_page(overlay, left, bottom)
     writer.add_metadata(
         {
@@ -198,6 +254,11 @@ def inspect(data: bytes) -> Inspection:
         footers = []
         refs = set()
         started = time.monotonic()
+        try:
+            keywords = str((reader.metadata or {}).get("/Keywords", ""))[:200]
+        except Exception:
+            keywords = ""
+        named = KEYWORDS_RE.search(keywords)
         for page in list(reader.pages)[:MAX_PAGES]:
             text = ""
             if time.monotonic() - started < INSPECT_SECONDS:
@@ -210,13 +271,15 @@ def inspect(data: bytes) -> Inspection:
                 ref, num, of, fp = found[-1]
                 footers.append((ref, int(num), int(of), fp))
                 refs.add(ref)
+            elif letter := LETTER_RE.findall(text):
+                ref = letter[-1]
+                of_pages = PAGE_RE.findall(text)
+                num, of = of_pages[-1] if of_pages else (1, 1)
+                fp = named[2][:12] if named and named[1] == ref else ""
+                footers.append((ref, int(num), int(of), fp))
+                refs.add(ref)
             else:
                 footers.append(None)
-        keywords = ""
-        try:
-            keywords = str((reader.metadata or {}).get("/Keywords", ""))[:200]
-        except Exception:
-            keywords = ""
         return Inspection(True, pages, footers, refs, keywords)
     except Exception:
         return Inspection(False)

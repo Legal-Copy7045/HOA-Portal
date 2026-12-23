@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import dataclasses
+import re
 import textwrap
 import zlib
 from dataclasses import dataclass
@@ -88,6 +90,12 @@ _TIGHT_STEPS = (
     {"size": 10.0, "lead": 12.5, "small": 8.0, "small_lead": 10.0, "space": 4},
     {"size": BODY_MIN, "lead": 11.75, "small": SMALL_MIN, "small_lead": 9.5, "space": 3},
 )
+# A statement (D-ONE-SHEET): every letter keeps its size, only the lines come closer.
+STATEMENT_STEPS = tuple(
+    {"size": SIZE, "lead": LEADING * k, "small": SIZE - 2, "small_lead": 11 * k}
+    | {"space": PARA_SPACE * k, "table": k}
+    for k in (0.96, 0.92)
+)
 _TIGHT: contextvars.ContextVar[dict | None] = contextvars.ContextVar("pdf_tight", default=None)
 
 
@@ -103,7 +111,7 @@ def _style(style: str) -> tuple[str, float, float]:
         return font, step["size"] + 3, step["lead"] + 2
     if style == "small":
         return font, step["small"], step["small_lead"]
-    return font, size, lead
+    return font, size, lead * step.get("table", 1)
 
 
 def _shape(style: str) -> float:
@@ -342,11 +350,14 @@ def signature_picture(width_px: int, height_px: int, rgb: bytes, alpha: bytes, h
 class SignatureCell:
     """One signer's block for a ``signatures`` paragraph: the empty box for
     the signature, then the name (bold) and a smaller line under it (the
-    office). Owner 2026-12-21: signatures run across the page."""
+    office). Owner 2026-12-21: signatures run across the page. ``stamp``
+    leaves a small line free under the signature, inside the cell's spot,
+    for "Digitally signed ..." (D-ONE-SHEET)."""
 
     box: SignatureBox
     name: str
     line: str = ""
+    stamp: bool = False
 
     def __post_init__(self):
         if not isinstance(self.box, SignatureBox):
@@ -372,15 +383,20 @@ class SignatureRow:
         return max(c.box.height for c in self.cells)
 
     @property
+    def stamp_height(self) -> float:
+        return SIG_STAMP_H if any(c.stamp for c in self.cells) else 0.0
+
+    @property
     def height(self) -> float:
         text = max(
             len(n) * LEADING + len(t) * _SIG_SMALL_LEAD
             for n, t in zip(self.names, self.lines, strict=True)
         )
-        return self.box_height + 4 + text + _SIG_ROW_SPACE
+        return self.box_height + self.stamp_height + 4 + text + _SIG_ROW_SPACE
 
 
 _SIG_SMALL_LEAD, _SIG_ROW_SPACE, _SIG_GUTTER = 11.0, 12.0, 24.0
+SIG_STAMP_H = 10.0  # the line under a signature that says when it was signed
 
 
 def _signature_rows(cells: list, width: float) -> list:
@@ -413,7 +429,7 @@ def _signature_row_ops(row: SignatureRow, margin: float, top: float) -> list:
         x = margin + i * (row.width + row.gutter)
         bottom = top - row.box_height - 2
         ops += _signature_box_ops(cell.box, x, bottom, None)
-        y = bottom - 2
+        y = bottom - 2 - row.stamp_height
         for text in row.names[i]:
             y -= LEADING
             ops += [
@@ -523,6 +539,16 @@ class Letterhead:
     # address) in small type below it; it then takes no room in the flow.
     place: tuple | None = None
     under: tuple = ()
+    # The first page a print-and-mail service puts the addresses on
+    # (D-ONE-SHEET): the logo at the right margin with the name beside it,
+    # ``lines`` (contact lines, then the date and the like) right-aligned under
+    # it, and ``under`` (the return address) at the top left. ``place`` is then
+    # the block's top-right corner.
+    right: bool = False
+    contacts: tuple = ()
+    lines: tuple = ()
+    # Printed small at the top of the letter's later pages ("" = nothing).
+    later: str = ""
     # A later page of the same letter (the printed invitation's page 2): its
     # pages are numbered with the letter's, not as a new document.
     continues: bool = False
@@ -534,7 +560,7 @@ class Letterhead:
             raise TypeError("A letterhead's logo is a LogoBlock or a VectorLogo.")
         _number(self.height_pt, 8, 120, "Letterhead height")
         _number(self.name_pt, 6, 36, "Letterhead name size")
-        for lines in (self.footer, self.under):
+        for lines in (self.footer, self.under, self.contacts, self.lines):
             if not isinstance(lines, tuple) or any(not isinstance(x, str) for x in lines):
                 raise TypeError("A letterhead's footer and return lines are tuples of strings.")
         if self.place is not None:
@@ -749,6 +775,8 @@ class PlacedLetterhead:
 # association's contact lines with page numbers in the footer.
 
 ADDRESS_SIZE, ADDRESS_LEAD = 11, 13
+# A letterhead line that is not part of the postal address (email, web, telephone).
+_CONTACT_LINE = re.compile(r"@|https?:|www\.|\d{3}[)\s.-]*\d{3}[\s.-]\d{4}", re.I)
 WINDOW_H = 1.125 * 72  # a #10 window's height: the letter goes on below it
 WINDOW_W = 4.4 * 72  # from the address's left edge to past the window's right edge
 _RETURN_SIZE, _RETURN_LEAD = 8.5, 10
@@ -776,7 +804,28 @@ PLAIN_ADDRESS_W = 3.6 * 72
 # copy that is never folded into a window envelope (emailed, downloaded,
 # shown on the portal, enclosures, and a print-and-mail service's copy, which
 # goes behind the service's own address sheet).
-WINDOW, PLAIN = "window", "plain"
+#
+# A third (D-ONE-SHEET, owner 2026-12-23: no second sheet for an address):
+# STAMPED, a letter whose first page a print-and-mail service puts the
+# addresses on. PostGrid prints the return address and the recipient in a zone
+# 3.25 x 2.6 inches, half an inch from the left and 0.2 inch from the top, and
+# covers what is under it (postgrid.readme.io, "Design Guidelines", US letter
+# 8.5 x 11, read 2026-12-23). So the letterhead and the date sit right of the
+# zone and the letter starts below it. The portal's own copy prints both
+# addresses in the zone, the recipient as near Paper mail's window as the zone
+# allows (``window_in_zone``), so the same page can be printed and mailed by hand;
+# ``comms.postgrid`` blanks the zone on the copy it sends.
+WINDOW, PLAIN, STAMPED = "window", "plain", "stamped"
+ZONE_RIGHT = 3.75 * 72 + 4  # nothing of ours but the addresses left of this...
+ZONE_BOTTOM = 2.85 * 72  # ...and above this (points from the top)
+STAMPED_BODY_TOP = 2.95 * 72
+HEAD_LEFT = 3.95 * 72  # the letterhead's column
+_HEAD_LEAD = 16
+_RETURN_LEFT, _RETURN_TOP = 50.4, 22.0  # where PostGrid prints the return address
+_STAMP_SIZE, _STAMP_LEAD = 9, 12.75
+_STAMP_LEFT_MAX, _STAMP_TOP_MIN, _STAMP_TOP_MAX = 1.25 * 72, 1.7 * 72, 2.3 * 72  # the recipient
+STAMPED_NAME_PT, STAMPED_LOGO_PT, STAMPED_LOGO_W = 13, 40, 110
+LATER_HEAD_H = 22  # the room a later page's small heading takes
 
 
 _LAYOUT: contextvars.ContextVar = contextvars.ContextVar("pdf_layout", default=None)
@@ -789,8 +838,8 @@ def layout(kind: str):
     print-and-mail service copies: no window gap). Outside any block a
     letter is laid out for the window, so a copy that will be mailed is
     never left without its window address."""
-    if kind not in (WINDOW, PLAIN):
-        raise ValueError("A layout is window or plain.")
+    if kind not in (WINDOW, PLAIN, STAMPED):
+        raise ValueError("A layout is window, plain or stamped.")
     token = _LAYOUT.set(kind)
     try:
         yield
@@ -799,7 +848,7 @@ def layout(kind: str):
 
 
 def current_layout() -> str:
-    """WINDOW or PLAIN."""
+    """WINDOW, PLAIN or STAMPED."""
     return _LAYOUT.get() or WINDOW
 
 
@@ -834,6 +883,7 @@ class AddressBlock:
     side_left: float = 0.0
     mode: str = WINDOW
     zone_h: float = WINDOW_H
+    size: float = ADDRESS_SIZE
 
     def __post_init__(self):
         for lines in (self.lines, self.side):
@@ -851,6 +901,7 @@ class AddressBlock:
         if self.side_left:
             _number(self.side_left, 72, PAGE_W - 72, "Side column")
         _number(self.zone_h, 0, PAGE_H / 2, "Window height")
+        _number(self.size, SMALL_MIN, ADDRESS_SIZE, "Address size")
 
     @property
     def box_height(self) -> float:
@@ -866,9 +917,9 @@ def _address_ops(block: AddressBlock, top: float, margin: float = HOUSE_MARGIN) 
     x = margin if block.mode == PLAIN else block.left
     y = top - ADDRESS_SIZE
     for line in block.lines:
-        text = fit_text(line, ADDRESS_SIZE, block.width)
+        text = fit_text(line, block.size, block.width)
         if text:
-            ops += ["BT", f"/F1 {ADDRESS_SIZE} Tf", f"{_num(x)} {_num(y)} Td"]
+            ops += ["BT", f"/F1 {_num(block.size)} Tf", f"{_num(x)} {_num(y)} Td"]
             ops += [f"({_escape(text)}) Tj", "ET"]
         y -= ADDRESS_LEAD
     y = top - SIZE
@@ -879,9 +930,88 @@ def _address_ops(block: AddressBlock, top: float, margin: float = HOUSE_MARGIN) 
     return ops
 
 
+def _right_text(text: str, right: float, y: float, size: float) -> list[str]:
+    """One line ending at ``right``, ``**bold**`` spans allowed."""
+    # A space between two parts counts (``text_width`` drops one at an end).
+    width = sum(
+        text_width(f"{part}|", size, bold) - text_width("|", size, bold)
+        for bold, part in _segments(text)
+    )
+    ops = ["BT", f"{_num(right - width)} {_num(y)} Td"]
+    for bold, part in _segments(text):
+        ops += [f"{'/F2' if bold else '/F1'} {_num(size)} Tf", f"({_escape(part)}) Tj"]
+    return [*ops, "ET"]
+
+
+def _right_name(block: Letterhead) -> tuple[list[str], float]:
+    """The association's name beside the logo at the right, and its size: one
+    line, or two of about the same length; smaller (down to 8 points) before
+    any of it is cut."""
+    logo_w = block.logo_size()[0]
+    room = PAGE_W - HOUSE_MARGIN - HEAD_LEFT - (logo_w + _LOGO_GAP if logo_w else 0)
+    name, size = safe_text(block.name).replace("**", ""), block.name_pt
+    if not name:
+        return [], size
+    words = name.split(" ")
+    if len(words) < 3 and text_width(name, size, True) <= room:
+        return [name], size
+    pairs = [(" ".join(words[:i]), " ".join(words[i:])) for i in range(1, len(words))]
+    best = min(pairs or [(name,)], key=lambda two: max(text_width(x, size, True) for x in two))
+    while size > 8 and max(text_width(x, size, True) for x in best) > room:
+        size -= 0.5
+    return [fit_text(x, size, room, True) for x in best], size
+
+
+def _right_head_height(block: Letterhead) -> float:
+    """From the top of a right-hand letterhead to the foot of its last line."""
+    h = max(block.height_pt, len(_right_name(block)[0]) * _HEAD_LEAD)
+    if block.contacts:
+        h += 4 + len(block.contacts) * _RETURN_LEAD
+    if block.lines:
+        h += 10 + len(block.lines) * SIDE_LEAD
+    return h
+
+
+def _right_letterhead_ops(block: Letterhead, image: str) -> list[str]:
+    right, top = block.place
+    lw, _lh = block.logo_size()
+    ops: list[str] = []
+    if block.logo is not None:
+        bare = dataclasses.replace(block, name="", place=None, right=False)
+        ops += _letterhead_ops(bare, right - lw, top - block.height_pt, lw, image)
+    names, name_pt = _right_name(block)
+    head_h = max(block.height_pt, len(names) * _HEAD_LEAD)
+    tx = right - (lw + _LOGO_GAP if lw else 0)
+    y = top - head_h / 2 + len(names) * _HEAD_LEAD / 2 - _HEAD_LEAD * 0.75
+    for name in names:
+        ops += _right_text(f"**{name}**", tx, y, name_pt)
+        y -= _HEAD_LEAD
+    y = top - head_h
+    if block.contacts:
+        y -= 4
+        for line in block.contacts:
+            y -= _RETURN_LEAD
+            text = fit_text(line, _RETURN_SIZE, right - HEAD_LEFT)
+            ops += _right_text(text.replace("**", ""), right, y, _RETURN_SIZE)
+    if block.lines:
+        y -= 10
+        for line in block.lines:
+            y -= SIDE_LEAD
+            ops += _right_text(line, right, y + 3, SIZE)
+    x, y = _RETURN_LEFT, PAGE_H - _RETURN_TOP - _STAMP_SIZE
+    for line in block.under:
+        text = fit_text(line, _STAMP_SIZE, ZONE_RIGHT - x)
+        ops += ["BT", f"/F1 {_STAMP_SIZE} Tf", f"{_num(x)} {_num(y)} Td"]
+        ops += [f"({_escape(text)}) Tj", "ET"]
+        y -= _STAMP_LEAD
+    return ops
+
+
 def _placed_letterhead_ops(block: Letterhead, image: str) -> list[str]:
     """A letterhead in the upper window of a double-window envelope, with
-    the return address below it."""
+    the return address below it; or at the right (D-ONE-SHEET)."""
+    if block.right:
+        return _right_letterhead_ops(block, image)
     x, top = block.place
     width = 3.4 * 72
     ops = _letterhead_ops(block, x, top - block.height, width, image)
@@ -941,6 +1071,8 @@ def address_block(lines, *, side=()) -> list:
     clean = tuple(" ".join(str(x).split()) for x in lines if str(x or "").strip())[:6]
     kind = current_layout()
     right = PAGE_W - HOUSE_MARGIN
+    if kind == STAMPED:
+        return [("address", _stamped_address(clean, STAMPED_BODY_TOP))]
     if kind == PLAIN:
         wrapped = _wrap_side(side, right - PLAIN_SIDE_LEFT)
         block = AddressBlock(
@@ -958,6 +1090,77 @@ def address_block(lines, *, side=()) -> list:
         return [("address", AddressBlock(clean, left, top, width, wrapped, sx))]
     out: list = [("address", AddressBlock(clean, left, top, width))]
     return out + [("normal", str(x)) for x in side if str(x or "").strip()]
+
+
+def _stamped_address(lines: tuple, body_top: float) -> AddressBlock:
+    """The recipient inside the zone a print-and-mail service covers: at Paper
+    mail's window when that is inside the zone, in smaller type or on more
+    lines rather than cut. The letter goes on at ``body_top``."""
+    window = _envelope_window()
+    left = min(max(float(window["left"]), _RETURN_LEFT), _STAMP_LEFT_MAX)
+    width = ZONE_RIGHT - 4 - left
+    size = float(ADDRESS_SIZE)
+    while size > SMALL_MIN + 1 and any(text_width(x, size) > width for x in lines):
+        size -= 0.5
+    wrapped = [w for x in lines for w in wrap_text(x, size, width)]
+    if len(wrapped) > 6:
+        wrapped = list(lines)
+    top = min(max(float(window["top"]), _STAMP_TOP_MIN), _STAMP_TOP_MAX)
+    top = min(top, ZONE_BOTTOM - len(wrapped) * ADDRESS_LEAD)
+    zone_h = max(body_top - top - 4, 0)
+    return AddressBlock(tuple(wrapped), left, top, width, zone_h=zone_h, size=size)
+
+
+def _stamped_top(block: Letterhead, *, above, recipient, side) -> list:
+    """The first page a service prints the addresses on (STAMPED)."""
+    from comms import print_mail
+
+    sender = print_mail.sender_address()
+    returns: tuple = ()
+    if sender is not None:
+        street = [x for x in (sender.line1, sender.line2) if x]
+        returns = (sender.name, *street, f"{sender.city}, {sender.state} {sender.zip}")
+    rest = tuple(x for x in block.footer if x != block.name)
+    contacts = tuple(x for x in rest if _CONTACT_LINE.search(x))
+    if not returns:  # one the portal can't read as a US address: as it is written
+        returns = (block.name, *(x for x in rest if x not in contacts))
+    logo_h = STAMPED_LOGO_PT
+    if block.logo is not None:  # a wide logo leaves room for the name
+        wide = dataclasses.replace(block, height_pt=logo_h).logo_size()[0]
+        logo_h = max(logo_h * min(1, STAMPED_LOGO_W / wide), 8)
+    head = Letterhead(
+        block.name,
+        block.logo,
+        logo_h,
+        STAMPED_NAME_PT,
+        ("",),  # page numbers only: the return address is at the top already
+        (PAGE_W - HOUSE_MARGIN, PAGE_H - TOP_EDGE + 2),
+        returns[:4],
+        right=True,
+        contacts=contacts[:3],
+        lines=_wrap_side(side, PAGE_W - HOUSE_MARGIN - HEAD_LEFT),
+        later=block.later,
+    )
+    top = max(STAMPED_BODY_TOP, TOP_EDGE + _right_head_height(head) + 10)
+    override = _WINDOW_RECIPIENT.get()
+    lines = override if override is not None else recipient
+    clean = tuple(" ".join(str(x).split()) for x in lines if str(x or "").strip())[:6]
+    return [("letterhead", head), ("address", _stamped_address(clean, top)), *above]
+
+
+def window_in_zone() -> bool:
+    """Whether Paper mail's envelope window shows the recipient where the
+    STAMPED layout prints it (a letter printed and mailed by hand)."""
+    window = _envelope_window()
+    left, top = float(window["left"]), float(window["top"])
+    return _RETURN_LEFT <= left <= _STAMP_LEFT_MAX and _STAMP_TOP_MIN <= top <= _STAMP_TOP_MAX
+
+
+def address_zone_cover() -> bytes:
+    """A page with only a white rectangle over the STAMPED layout's address
+    zone (``core.pdf_pages.clear_address_zone``)."""
+    box = f"0 {_num(PAGE_H - ZONE_BOTTOM)} {_num(ZONE_RIGHT)} {_num(ZONE_BOTTOM)} re"
+    return _document([["q", "1 g", box, "f", "Q"]], PAGE_W, PAGE_H, "Address zone")
 
 
 def _clamped(value, low: float, high: float, what: str) -> float:
@@ -990,6 +1193,7 @@ def letter_top(
     side=(),
     name: str | None = None,
     footer=None,
+    later: str = "",
 ) -> list:
     """The top of a mailed or plain document (D180): the letterhead,
     ``above`` (items between the letterhead and the window, such as a
@@ -1000,13 +1204,17 @@ def letter_top(
     * window, single: letterhead at the top, ``above``, the recipient at
       Paper mail's window, the side lines to the right of the window;
     * window, double: the letterhead and return address in the upper window;
+    * stamped: the letterhead and the side lines at the right, both
+      addresses in the zone a print-and-mail service prints them in, and
+      ``above`` with the rest below it (D-ONE-SHEET);
     * plain: letterhead, ``above``, the recipient at the left with the side
       lines at the right, and the document straight after."""
-    import re
-
     head = letterhead(name, footer=footer)
     kind = current_layout()
     (_s, block), *_ = head
+    if kind == STAMPED:
+        block = dataclasses.replace(block, later=later)
+        return _stamped_top(block, above=above, recipient=recipient, side=side)
     out: list = []
     window = _envelope_window() if kind == WINDOW else {}
     if window.get("double"):
@@ -1040,17 +1248,19 @@ def letter_opening(
     before_subject=(),
     name: str | None = None,
     footer=None,
+    later: str = "",
 ) -> list:
     """The top of a house-style letter: the letterhead, the recipient at the
     envelope window (``recipient``: name and address lines; None for a
     letter that is handed over, not mailed), the date and lines such as
     "CERTIFIED AND REGULAR MAIL" (``before_subject``, bold) beside the
-    window (D180), the subject in bold and "Dear ...,". ``date`` is a date
-    or text. Pass user-typed text through ``plain`` first."""
+    window (D180), the subject in bold and "Dear ...,". ``later`` is the small
+    heading of the letter's later pages. ``date`` is a date or text. Pass user-typed
+    text through ``plain`` first."""
     day = date if isinstance(date, str) else long_date(date)
     if recipient is not None:
         side = [day, *(f"**{line}**" for line in before_subject)]
-        out = letter_top(recipient=recipient, side=side, name=name, footer=footer)
+        out = letter_top(recipient=recipient, side=side, name=name, footer=footer, later=later)
     else:
         out = [*letterhead(name, footer=footer), ("gap", ""), ("normal", day), ("space", "")]
         for line in before_subject:
@@ -1184,6 +1394,8 @@ class PreferEmailBox:
     fee: tuple = ()
     audience: str = ""
     contact: str = ""
+    # On a statement's own first page (D-ONE-SHEET): the same words in fewer lines.
+    compact: bool = False
 
     def __post_init__(self):
         if self.audience not in PE_AUDIENCES:
@@ -1210,6 +1422,8 @@ class PreferEmailBox:
             out.append(("/F1", _PE_SMALL, "", 4))
         else:
             out = [("/F2", _PE_TITLE_SIZE, PE_TITLE, 15), ("/F1", _PE_SMALL, cost, 13)]
+        if self.compact:
+            return (*out, *self._compact_lines())
         if self.audience == PE_NO_ACCOUNT:
             # Nobody at the home has signed up: the board switches them on
             # request, no account needed (D-NOLOGIN), so that comes first.
@@ -1244,6 +1458,23 @@ class PreferEmailBox:
             ("/F1", _PE_SMALL, "then choose email notices.", 12),
         ]
         return tuple(out)
+
+    def _compact_lines(self) -> list:
+        if self.audience == PE_NO_ACCOUNT:
+            who = self.contact or "a board member"
+            words = [
+                f"No account needed: send your email address to {who} and ask for these by email."
+            ]
+            if self.invite:
+                words.append(f"Or set up an account with your home letter's code at {self.invite}.")
+        else:
+            words = [f"To switch, sign in and choose email notices at {self.address}."]
+            words.append(
+                f"No sign-in yet? Use your invitation letter's code at {self.invite} first."
+                if self.invite
+                else "No sign-in yet? Ask the board for your invitation letter first."
+            )
+        return [("/F1", _PE_SMALL, line, 11.5) for line in words]
 
     @property
     def qr_side(self) -> float:
@@ -1413,13 +1644,17 @@ def prefer_email_block(
     )
 
 
-def prefer_email_box(kind: str, fee: tuple = (), *, lot=None, qr: bool = True) -> list:
+def prefer_email_box(
+    kind: str, fee: tuple = (), *, lot=None, qr: bool = True, compact: bool = False
+) -> list:
     """The box as a paragraph for ``render``, or [] for a letter that goes by
     post whatever the owner chose. The generator puts it after the letter's
     signature (owner request, 0.90.0: below the letter, not above it; a
     statement, which is not signed, after its summary); ``render`` draws it
-    where it is put, whole on one page."""
+    where it is put, whole on one page. ``compact``: in fewer lines."""
     box = prefer_email_block(kind, fee, lot=lot, qr=qr)
+    if box is not None and compact:
+        box = dataclasses.replace(box, compact=True)
     return [] if box is None else [("prefer_email", box)]
 
 
@@ -1710,11 +1945,17 @@ def _layout(items: list, margin: float) -> list[list[tuple[str, object, float]]]
     heights = [_height(s, p, width) if s != "pagebreak" else 0 for s, p in items]
     pages: list[list] = [[]]
     y = start
+    top = start  # where a later page of the current letter starts
+    tables, head = False, None  # a letter with later pages of its own: its tables too
     for i, (style, payload) in enumerate(items):
+        if style == "letterhead" and not payload.continues:
+            top = start - (LATER_HEAD_H if payload.later else 0)
+            tables, head = bool(payload.later), None
         if style == "pagebreak":
             if pages[-1]:
                 pages.append([])
-                y = start
+                heads = i + 1 < len(items) and items[i + 1][0] == "letterhead"
+                y = start if heads else top
             continue
         if style == "bottom":
             # What follows, up to the next page break, ends at the foot of
@@ -1723,16 +1964,26 @@ def _layout(items: list, margin: float) -> list[list[tuple[str, object, float]]]
             rest = sum(heights[i + 1 : breaks[0] if breaks else len(items)])
             if y - rest < floor and pages[-1]:
                 pages.append([])
-                y = start
+                y = top
             y = min(y, floor + rest)
             continue
         if style == "keep":
             # What follows, up to and with the first signature, is not split
             # over two pages (a letter's closing and its signature lines).
             ends = [j for j in range(i + 1, len(items)) if items[j][0].startswith("signature")]
+            if tables and ends:
+                # All of a letter's signatures together, when a page can hold them.
+                last = ends[0]
+                while last + 1 < len(items) and items[last + 1][0] == "signature_row":
+                    last += 1
+                if sum(heights[i + 1 : last + 1]) < (top - floor) * 0.8:
+                    ends = [last]
             if ends and y - sum(heights[i + 1 : ends[0] + 1]) < floor and pages[-1]:
+                # A few lines of the letter go with them (D-ONE-SHEET): never
+                # a page with only a signature on it.
+                carried = _carry_with_signature(pages[-1])
                 pages.append([])
-                y = start
+                y = _put_back(pages[-1], carried, width, top)
             continue
         if style == "address" and payload.mode != PLAIN:
             # The recipient at the envelope window: its top at the window's
@@ -1740,12 +1991,120 @@ def _layout(items: list, margin: float) -> list[list[tuple[str, object, float]]]
             # plain copy's recipient just flows.
             y = min(y, PAGE_H - payload.top)
         h = heights[i]
-        if y - h < floor and pages[-1]:
+        if tables and style in ("space", "gap") and y - h < floor:
+            continue  # never a page begun by the space after a paragraph
+        if tables and style in ("subheading", "pagebreak", "box_start"):
+            head = None
+            if style == "subheading" and y - _table_start(items, heights, i) < floor and pages[-1]:
+                pages.append([])
+                y = top
+        elif tables and style == "rowhead" and head is None:
+            head = payload
+        if tables and head and style in _TABLE and y - h < floor and pages[-1]:
+            carried = _carry_table(pages[-1], items, i, head)
             pages.append([])
-            y = start
+            y = _put_back(pages[-1], carried, width, top)
+        elif y - h < floor and pages[-1]:
+            carried = _carry_paragraph(pages[-1], items, i) if style == "para" else []
+            pages.append([])
+            y = _put_back(pages[-1], carried, width, start if style == "letterhead" else top)
         y -= h
         pages[-1].append((style, payload, y))
     return pages
+
+
+def _take(page: list, count: int) -> list:
+    """The last ``count`` lines of a page, taken off it; nothing when that
+    would leave it empty."""
+    if count <= 0 or count >= len(page):
+        return []
+    taken = page[-count:]
+    del page[-count:]
+    return taken
+
+
+def _carry_paragraph(page: list, items: list, i: int) -> list:
+    """Lines that move to the next page with line ``i`` of a paragraph, so
+    no line of it stands alone at the foot or the top of a page."""
+    before = 0
+    while (
+        before < len(page)
+        and page[-1 - before][0] == "para"
+        and items[i - before - 1][0] == ("para")
+    ):
+        before += 1
+    after = 1
+    while i + after < len(items) and items[i + after][0] == "para":
+        after += 1
+    if before == 1:
+        return _take(page, 1)
+    if before >= 2 and after == 1:
+        return _take(page, 1 if before >= 3 else before)
+    return []
+
+
+_TABLE = {"row", "rowhead", "note"}
+_TABLE_ROWS = 3  # a table never leaves fewer lines than this on either page
+
+
+def _table_start(items: list, heights: list, i: int) -> float:
+    """The height of a table's heading, its column heads and its first lines
+    (all of a shorter one), which stay on one page."""
+    total, rows = heights[i], 0
+    for j in range(i + 1, len(items)):
+        if items[j][0] not in _TABLE or rows >= _TABLE_ROWS:
+            break
+        total += heights[j]
+        rows += items[j][0] == "row"
+    return total
+
+
+def _carry_table(page: list, items: list, i: int, head: str) -> list:
+    """What goes on top of the next page when a table breaks before line
+    ``i``: its column heads again, then as many lines as it takes for no
+    entry to be cut in two and no page to hold only an end of the table; all
+    of the table when too little of it would stay behind."""
+    after = 0
+    while i + after < len(items) and items[i + after][0] in _TABLE:
+        after += 1
+    count = max(_TABLE_ROWS - after, 0)
+    line = items[i][1] if not count else page[-count][1] if count < len(page) else ""
+    while count < len(page) and line.startswith(" ") and page[-1 - count][0] in _TABLE:
+        count += 1  # a further line of one entry, or a total, stays with what is above it
+        line = page[-count][1]
+    n = 0
+    while n < len(page) and page[-1 - n][0] in _TABLE:
+        n += 1
+    rows = sum(1 for s, _p, _y in page[len(page) - n : len(page) - count] if s == "row")
+    if rows < _TABLE_ROWS and n < len(page) and page[-1 - n][0] == "subheading":
+        return _take(page, n + 1)
+    return [("rowhead", head, 0.0), *_take(page, count)]
+
+
+def _carry_with_signature(page: list) -> list:
+    """The end of the last paragraph on ``page`` (two lines, or all of a
+    paragraph of three or fewer; with a paragraph of one line, the end of the
+    one before it too), to go with a closing and its signatures."""
+    count, lines = 0, 0
+    while lines < 2:
+        space = count
+        while space < len(page) and page[-1 - space][0] in ("space", "gap", "keep"):
+            space += 1
+        run = 0
+        while space + run < len(page) and page[-1 - space - run][0] == "para":
+            run += 1
+        if not run:
+            break
+        taken = run if run <= 3 else 2
+        count, lines = space + taken, lines + taken
+    return _take(page, count)
+
+
+def _put_back(page: list, carried: list, width: float, y: float) -> float:
+    for style, payload, _y in carried:
+        y -= _height(style, payload, width)
+        page.append((style, payload, y))
+    return y
 
 
 def _page_ops(lines: list, margin: float, open_box: float | None, images: dict | None = None):
@@ -1801,6 +2160,31 @@ def _page_ops(lines: list, margin: float, open_box: float | None, images: dict |
     return background + ops, None
 
 
+def tidy_step(
+    paragraphs: list, *, margin: float = HOUSE_MARGIN, steps: tuple = _TIGHT_STEPS
+) -> dict | None:
+    """The loosest spacing in which a letter takes fewer pages (D-ONE-SHEET):
+    None (the usual one) unless a little less space saves a whole page, so a
+    few lines never spill onto a page of their own."""
+    pages = page_count(paragraphs, margin=margin)
+    if pages > 1:
+        for step in steps:
+            with tightened(step):
+                if page_count(paragraphs, margin=margin) < pages:
+                    return step
+    return None
+
+
+@contextlib.contextmanager
+def tightened(step: dict | None):
+    """Lay out what is made inside this block in ``step``'s spacing."""
+    token = _TIGHT.set(step)
+    try:
+        yield
+    finally:
+        _TIGHT.reset(token)
+
+
 def page_count(paragraphs: list, *, margin: float = HOUSE_MARGIN) -> int:
     """How many pages ``paragraphs`` take (to choose a layout before rendering)."""
     return len(_layout(_lines(paragraphs, PAGE_W - 2 * margin), margin))
@@ -1845,7 +2229,8 @@ def render(
     open_box = None
     for page_lines, footer in zip(pages, _footers(pages), strict=True):
         ops, open_box = _page_ops(page_lines, margin, open_box, names)
-        streams.append(ops + _footer_ops(footer, margin))
+        later = _later_ops(page_lines, margin, pages) if footer else []
+        streams.append(ops + later + _footer_ops(footer, margin))
     return _document(streams, PAGE_W, PAGE_H, title, images=images, alphas=alphas)
 
 
@@ -1880,9 +2265,9 @@ def render_with_spots(
             cell.box.key,
             n,
             float(margin + i * (p.width + p.gutter)),
-            float(y + p.height - p.box_height - 2),
+            float(y + p.height - p.box_height - 2 - p.stamp_height),
             float(cell.box.width),
-            float(cell.box.height),
+            float(cell.box.height + p.stamp_height),
         )
         for n, page in enumerate(pages, start=1)
         for style, p, y in page
@@ -1935,6 +2320,30 @@ def fit_one_page(
         return render(attempts[-1], title=title, margin=margin)
     finally:
         _TIGHT.reset(token)
+
+
+def _later_ops(page_lines: list, margin: float, pages: list) -> list[str]:
+    """The small heading of a letter's second and later pages."""
+    head = None
+    for page in pages:
+        here = next((p for s, p, _y in page if s == "letterhead"), None)
+        if here is not None and not here.continues:
+            head = here
+        if page is page_lines:
+            break
+    else:
+        return []
+    if head is None or not head.later or here is not None:
+        return []
+    y = PAGE_H - TOP_EDGE - 6
+    return _placed_ops(
+        [
+            Text(margin, y, fit_text(head.later, FOOTER_SIZE, PAGE_W - 2 * margin), FOOTER_SIZE),
+            Line(margin, y - 5, PAGE_W - margin, y - 5),
+        ],
+        PAGE_W,
+        PAGE_H,
+    )
 
 
 def _footers(pages: list) -> list:
@@ -2002,10 +2411,12 @@ def _document(
     title: str,
     images: list[LogoBlock] | None = None,
     alphas: set | None = None,
+    serif: bool = False,
 ) -> bytes:
     """Assemble pages (each a list of content-stream operators) into a PDF.
     ``images`` are drawn by the operators as ``/Im1``, ``/Im2``...; ``alphas``
-    are the (fill, stroke) opacities a vector logo sets with ``gs``."""
+    are the (fill, stroke) opacities a vector logo sets with ``gs``. ``serif``
+    adds Times (/F5), its bold (/F6) and its italic (/F7)."""
     objects: list[bytes] = []
 
     def add(obj: bytes) -> int:
@@ -2020,6 +2431,14 @@ def _document(
     mono_bold = add(
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>"
     )
+    more = ""
+    if serif:
+        for key, face in (("F5", "Times-Roman"), ("F6", "Times-Bold"), ("F7", "Times-Italic")):
+            extra = add(
+                f"<< /Type /Font /Subtype /Type1 /BaseFont /{face} "
+                "/Encoding /WinAnsiEncoding >>".encode()
+            )
+            more += f" /{key} {extra} 0 R"
     xobjects = ""
     names = []
     for n, logo in enumerate(images or [], start=1):
@@ -2069,7 +2488,7 @@ def _document(
                 (
                     f"<< /Type /Page /Parent {pages_id} 0 R /MediaBox {box} "
                     f"/Resources << /Font << /F1 {font} 0 R /F2 {bold} 0 R /F3 {mono} 0 R "
-                    f"/F4 {mono_bold} 0 R >>{xobjects} >> /Contents {content} 0 R >>"
+                    f"/F4 {mono_bold} 0 R{more} >>{xobjects} >> /Contents {content} 0 R >>"
                 ).encode()
             )
         )
