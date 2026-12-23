@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-8cji6v",
- "reviewed_commit": "a1b85108c50e556867797961675558ef1fe33aca",
- "reviewed_at": "2026-12-23 11:06 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "ec47b266b1321d25604d7f5ea465da429adfee7b",
+ "reviewed_at": "2026-12-23 11:20 UTC",
+ "reviewer": "stand-in",
  "status": "done",
  "findings": [
   {
@@ -156,9 +156,39 @@
    "severity": "info",
    "title": "Reference text and docstrings keep the old names",
    "file": "docs/claude/comms.md",
-   "line": 24,
+   "line": 55,
+   "outcome": "open",
+   "history": [
+    "fixed: 1cc03249"
+   ]
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "Person-only checks and a catalogue entry still expect the old words",
+   "file": "regression/catalogue/prefer_email_060.yaml",
+   "line": 12,
+   "outcome": "catch-up",
+   "note": "two catalogue lines, no effect",
+   "issue": "#540"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "Owners' manual still sends an owner with no email to ask for an invitation letter",
+   "file": "docs/manual/owners.md",
+   "line": 57,
    "outcome": "fixed",
-   "note": "1cc03249"
+   "note": "dbbd45c8"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "info",
+   "title": "Co-owner badge 'Account active' also shows for a login that is not active or not finished",
+   "file": "templates/community/owner_setup/home.html",
+   "line": 15,
+   "outcome": "fixed",
+   "note": "dbbd45c8"
   }
  ]
 }
