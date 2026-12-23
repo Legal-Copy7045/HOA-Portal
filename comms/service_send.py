@@ -318,6 +318,11 @@ class Progress:
         kept = self._earlier.get((piece.group, piece.copy))
         return kept["key"] if kept else _key(self.send.token, piece.group, piece.copy)
 
+    def asked_for(self, group: int) -> bool:
+        """Whether the service was ever handed this letter, by this send or an
+        earlier one that never got its answer."""
+        return any(g == group for g, _copy in (*self._started, *self._earlier))
+
     def unresolved(self) -> list[dict]:
         """The letters handed to the service with no answer kept, by this
         send or an earlier one it did not get to: each with its key and when
@@ -907,8 +912,9 @@ def result_words(result: dict) -> list[tuple[str, str]]:
                 f"{_plural(skipped, 'letter')} could not go through the service and "
                 f"{'were' if skipped != 1 else 'was'} not sent: print "
                 f"{'them' if skipped != 1 else 'it'} from this page (Letters not sent through "
-                "the service) and mail by hand, or fix the address and send that home's letter "
-                "on its own (not the whole mailing again).",
+                "the service, with the reason for each) and mail by hand; where the address was "
+                "the reason, you can fix it and send that home's letter on its own instead (not "
+                "the whole mailing again).",
             )
         )
     return out

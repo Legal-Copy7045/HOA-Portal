@@ -1217,6 +1217,8 @@ def _printing_for_mail(mailing: Mailing, only) -> bool:
     not take, printed to mail by hand)."""
     from comms import print_mail, service_send
 
+    if only and print_mail.held_to_print(mailing, only):
+        return True  # a held statement (D-ONE-SHEET): mailed by hand after the others
     if closing_event(mailing) is not None:
         return False
     if service_send.pending(mailing) is not None:

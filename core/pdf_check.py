@@ -192,7 +192,10 @@ def _own_page(page: Page, recipient: list[str]) -> bool:
 def starts_on_own_page(data: bytes, recipient: list[str]) -> bool:
     """Whether a service can print the addresses on the first page: their zone
     holds the return address and the whole recipient, and nothing else."""
-    pages = read(data)
+    try:
+        pages = read(data)
+    except Exception:  # a PDF that can't be read back keeps the service's address page
+        return False
     return bool(pages) and _own_page(pages[0], recipient)
 
 

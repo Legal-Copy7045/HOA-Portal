@@ -221,8 +221,8 @@ _RESET = {
         MailPieceOutcome
         UspsPollState EmailBounce EmailBounceClear BounceFollowUp BouncePollState OutgoingEmail
         SentEmailDetail EmailDelivery EmailProviderState EmailUsageNotice ProviderMailing
-        ProviderPiece ProviderPieceEvent EmailSendFailure AfterCommitSend AfterCommitSendAttempt
-        BoardNotice ProviderSettlement CaseLetterCopy PrintMailState PostGridTrueUp ServiceSend
+        ProviderPiece ProviderPieceEvent HeldStatement HeldStatementMark EmailSendFailure
+        AfterCommitSend AfterCommitSendAttempt BoardNotice ProviderSettlement CaseLetterCopy PrintMailState PostGridTrueUp ServiceSend
         ServiceSendStep
         InboxReplyCode InboundEmail InboundEmailPerson InboundAttachment InboundAttachmentScan
         InboxAction InboxActionTag InboxPollState BringItem BringWant ThreadParticipant

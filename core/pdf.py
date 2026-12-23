@@ -1480,6 +1480,11 @@ class PreferEmailBox:
             words = [
                 f"No account needed: send your email address to {who} and ask for these by email."
             ]
+            if drawn_width(words[0], _PE_SMALL) > PAGE_W - 2 * HOUSE_MARGIN:
+                words = [  # a long contact is never cut short
+                    "No account needed: ask for these by email. Send your email address to",
+                    f"{who}.",
+                ]
             if self.invite:
                 words.append(f"Or set up an account with your home letter's code at {self.invite}.")
         else:

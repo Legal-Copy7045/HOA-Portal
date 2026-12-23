@@ -208,7 +208,7 @@ def _hold(monkeypatch, lot):
     monkeypatch.setattr(
         print_mail,
         "statement_problem",
-        lambda m, x: "its last page is almost empty" if x["lot"] == lot else real(m, x),
+        lambda m, x, *a: "its last page is almost empty" if x["lot"] == lot else real(m, x, *a),
     )
 
 
@@ -259,17 +259,113 @@ def test_owners_cannot_mark_a_held_statement(w, settings, monkeypatch, client):
 def test_a_statement_that_cannot_be_read_is_held_back(w, monkeypatch):
     mailing = _statements(w)
 
-    def broken(*args, **kwargs):
-        raise ValueError("no")
-
-    monkeypatch.setattr(papermail, "one_letter_pdf", broken)
+    monkeypatch.setattr(papermail, "one_letter_pdf", lambda *a, **k: (b"%PDF-1.7 broken", 1))
     letter = papermail.letters(mailing)[0]
-    assert "could not be made" in print_mail.statement_problem(mailing, letter)
+    assert "could not be checked" in print_mail.statement_problem(mailing, letter)
+
+
+def _wrong_when_final(monkeypatch, lot):
+    """Only the copy made to be mailed is wrong for one home, not the early look."""
+    real, blank = papermail.one_letter_pdf, pdf.render([("normal", "Nothing here.")])
+
+    def made(mailing, letter, *, final=False):
+        if final and letter["lot"] == lot:
+            return blank, 1
+        return real(mailing, letter, final=final)
+
+    monkeypatch.setattr(papermail, "one_letter_pdf", made)
+
+
+def test_the_very_copy_that_is_mailed_is_checked(w, settings, monkeypatch):
+    _live(w, settings)
+    mailing = _statements(w)
+    _wrong_when_final(monkeypatch, w["lot_b"])
+    result = print_mail.send(mailing, actor=w["board"], category=w["postage"])
+    assert [x["lot"] for x in result.skipped] == [w["lot_b"]]
+    assert len(w["fake"].letters()) == len(papermail.letters(mailing)) - 1
+    with system_access("t"):
+        assert HeldStatement.objects.get().lot == w["lot_b"]
+
+
+def test_a_notice_to_everyone_is_stopped_whole_with_its_own_words(w, settings, monkeypatch):
+    """A collection letter with its statement: nothing goes, no address is blamed."""
+    _live(w, settings)
+    _case, _row, mailing = _case_copy(w)
+    monkeypatch.setattr(print_mail, "statement_problem", lambda *a: "it is empty")
+    with pytest.raises(print_mail.PrintMailError, match="Nothing was sent") as stopped:
+        print_mail.send(mailing, actor=w["board"], category=w["postage"])
+    assert "address" not in str(stopped.value) and not w["fake"].letters()
+    # The same when only the copy to be mailed is wrong.
+    looks = iter(["", "it is empty"])
+    monkeypatch.setattr(print_mail, "statement_problem", lambda *a: next(looks))
+    with pytest.raises(print_mail.PrintMailError, match="Nothing was sent") as stopped:
+        print_mail.send(mailing, actor=w["board"], category=w["postage"])
+    assert not str(stopped.value).startswith("PostGrid") and not w["fake"].letters()
+
+
+def test_a_letter_the_service_was_asked_for_is_never_held_back(w, monkeypatch):
+    mailing = _statements(w)
+    monkeypatch.setattr(print_mail, "statement_problem", lambda *a: "it is empty")
+    first = papermail.letters(mailing)[0]["index"]
+
+    class Job:
+        def asked_for(self, group):
+            return group == first
+
+    the_plan = print_mail.plan(mailing)
+    held = print_mail._hold_back(mailing, the_plan, Job())
+    assert {p.group for p in the_plan.pieces} == {first}
+    assert first not in {x["index"] for x in held}
+
+
+def test_a_held_statement_prints_as_the_mailed_copy_until_it_is_marked(w, settings, monkeypatch):
+    """Its printed copy carries the home's pay code and charges the paper fee
+    it names, like the copies the service mailed."""
+    _live(w, settings)
+    mailing = _statements(w)
+    _hold(monkeypatch, w["lot_b"])
+    print_mail.send(mailing, actor=w["board"], category=w["postage"])
+    with system_access("t"):
+        held = HeldStatement.objects.get()
+    others = {x["index"] for x in papermail.letters(mailing)} - {held.group}
+    assert papermail._printing_for_mail(mailing, {held.group})
+    assert not papermail._printing_for_mail(mailing, others)
+    assert not papermail._printing_for_mail(mailing, None)
+    charged = []
+    monkeypatch.setattr(
+        "comms.paper_fee.on_mailed", lambda m, day, **k: charged.append((m.pk, k["letters"]))
+    )
+    print_mail.mark_held_mailed(held, actor=w["board"])
+    assert charged == [(mailing.pk, {held.group})]
+    assert not papermail._printing_for_mail(mailing, {held.group})
+    [row] = [r for r in paper_statements.for_lot(w["lot_b"].pk) if r["mailing"].pk == mailing.pk]
+    assert row["by_hand"] == TODAY
+
+
+def test_a_statement_from_a_collection_case_is_checked_too(document_w):  # noqa: F811
+    from comms import sendable
+
+    kinds = {"first": False, "statement": True}
+    for which, alone in kinds.items():
+        mailing = Mailing(
+            kind=MailingKind.LETTER,
+            shared_values={papermail.DOCUMENT: {"kind": "collection_notice", "key": f"7-{which}"}},
+        )
+        assert sendable.KINDS["collection_notice"] and print_mail.carries_statement(mailing)
+        assert print_mail._statement_alone(mailing, {"index": 0}) is alone
+
+
+def test_a_long_contact_is_not_cut_short_in_the_email_box():
+    who = "Casey Morgan-Hillcrest, 610-555-0100, board.of.directors@lakeview.example.org"
+    box = pdf.PreferEmailBox("portal.example.org", audience="no_account", contact=who, compact=True)
+    lines = [text for _font, _size, text, _step in box.lines()]
+    assert f"{who}." in lines
+    assert all(pdf.drawn_width(x, 9.5) < pdf.PAGE_W - 2 * pdf.HOUSE_MARGIN for x in lines[1:])
 
 
 def test_nothing_is_sent_when_every_statement_is_held(w, monkeypatch):
     mailing = _statements(w)
-    monkeypatch.setattr(print_mail, "statement_problem", lambda m, x: "it is empty")
+    monkeypatch.setattr(print_mail, "statement_problem", lambda *a: "it is empty")
     with pytest.raises(print_mail.PrintMailError, match="held back"):
         print_mail.send(mailing, actor=w["board"], category=w["postage"])
     assert not w["fake"].letters() and mailing.kind == MailingKind.STATEMENT

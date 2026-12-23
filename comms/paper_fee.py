@@ -448,11 +448,29 @@ def description(doc: str, citation: str) -> str:
     return f"Paper statement fee ({citation})"[:200]
 
 
-def on_mailed(mailing, mailed_on: datetime.date, *, request=None) -> int:
+def on_held_mailed(mailing, index: int, *, request=None) -> int:
+    """The fee on one letter a print-and-mail send held back, now mailed by
+    hand (D-ONE-SHEET); in a combined envelope, on each document in it."""
+    from comms import combine
+
+    today = timezone.localdate()
+    parts = {m.pk: m for m in combine.parts(mailing)}
+    if not parts:
+        return on_mailed(mailing, today, request=request, letters={index})
+    inside = (mailing.groups or [])[index].get("parts", [])
+    return sum(
+        on_mailed(parts[int(mid)], today, request=request, letters={int(i)})
+        for mid, i in inside
+        if int(mid) in parts
+    )
+
+
+def on_mailed(mailing, mailed_on: datetime.date, *, request=None, letters=None) -> int:
     """Charge the fee on each paying letter of a mailing just recorded mailed.
     Called by ``papermail.record_mailed`` inside its transaction; each charge
-    in its own savepoint, so a refusal never undoes the mailing. Returns the
-    number of letters charged."""
+    in its own savepoint, so a refusal never undoes the mailing. ``letters``:
+    only these letter indexes (``on_held_mailed``). Returns the number of
+    letters charged."""
     fee = fee_of(mailing)
     if fee is None or not fee.in_force(mailed_on):
         return 0
@@ -469,7 +487,7 @@ def on_mailed(mailing, mailed_on: datetime.date, *, request=None) -> int:
     from ledger import services
     from ledger.models import EntryKind
 
-    sent = _sent_groups(mailing)
+    sent = _sent_groups(mailing) if letters is None else letters
     charged = 0
     today = timezone.localdate()
     for index, group in enumerate(mailing.groups or []):
