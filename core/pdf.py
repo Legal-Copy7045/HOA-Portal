@@ -1511,7 +1511,9 @@ class PreferEmailBox:
                     f"{who}.",
                 ]
             if self.invite:
-                words.append(f"Or set up an account with your home letter's code at {self.invite}.")
+                words.append(
+                    f"Or activate your account with your home letter's code at {self.invite}."
+                )
         else:
             words = [f"To switch, sign in and choose email notices at {self.address}."]
             words.append(
