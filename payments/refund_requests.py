@@ -323,6 +323,11 @@ def own_payment(user, payment: StripePayment) -> bool:
     return any(conflicts.own_matter(user, thing) for thing in _matters(payment))
 
 
+def _own_or_passed(user, req) -> bool:
+    """As ``_approve`` reads it: also an account the payment only passed through."""
+    return _own(user, req) or own_payment(user, req.payment)
+
+
 def _refuse_own(actor, req_or_payment, action, request):
     """Own matters: ``_matters`` of a payment, or the request itself."""
     obj = req_or_payment
@@ -337,6 +342,19 @@ def _refuse_own(actor, req_or_payment, action, request):
         )
 
 
+class _OwnNow(Exception):
+    """Inside the step's transaction it turned out to be the actor's own matter: the step is
+    undone first, so that the audit entry of the refusal stays (#511)."""
+
+
+def _refuse_own_now(actor, req_or_payment, action, request):
+    """After an ``_OwnNow``: refused, whatever the matter is by now."""
+    _refuse_own(actor, req_or_payment, action, request)
+    raise RefundRequestError(
+        "The payment was moved while you did this. Another board member must do it."
+    )
+
+
 def _own(user, req) -> bool:
     return conflicts.own_matter(user, req)
 
@@ -348,8 +366,6 @@ def propose(payment, *, account_cents: int, reason: str, actor, request=None) ->
     """Ask to refund ``account_cents`` of ``payment`` (off the account), with
     the reason. Approved at once when one board member may complete it (the
     rule set to one board member, setup mode, the sole board member)."""
-    from core import approval_rules
-
     require(actor, PROPOSE)
     _refuse_own(actor, payment, "refund_request", request)
     reason = _clean(reason, REASON_MAX)
@@ -361,10 +377,22 @@ def propose(payment, *, account_cents: int, reason: str, actor, request=None) ->
         raise RefundRequestError("Enter the amount to refund.")
     if len(reason) < REASON_MIN:
         raise RefundRequestError("Give the reason for the refund.")
+    try:
+        return _propose(payment, account_cents, reason, actor, request)
+    except _OwnNow:
+        _refuse_own_now(actor, payment, "refund_request", request)
+
+
+def _propose(payment, account_cents: int, reason: str, actor, request) -> RefundRequest:
+    from core import approval_rules
+
     with transaction.atomic():
         # Append-only: an advisory lock on the payment, never a row lock.
         lock(StripePayment, payment.pk)
         _lock_account_credit(payment.lot_id)
+        # The payment may have moved to the actor's own account since the first check (#511).
+        if own_payment(actor, payment):
+            raise _OwnNow
         room = limits(payment)
         if room["why"]:
             raise RefundRequestError(room["why"])
@@ -429,6 +457,9 @@ def _approve(req, actor, request, *, note, alone=""):
         if status(req) != WAITING:
             raise RefundRequestError("This request is already decided.")
         _lock_account_credit(req.lot_id)
+        # Every account the payment was on, read now: also one it only passed through (#511).
+        if own_payment(actor, req.payment):
+            raise _OwnNow
         # Still refundable online (release 0.137.0 review BUG-006): not past
         # the online window, not reversed meanwhile.
         if timezone.now() - req.payment.recorded_at > datetime.timedelta(days=MAX_DAYS):
@@ -497,7 +528,10 @@ def approve(req: RefundRequest, *, actor, request=None, note: str = "") -> Refun
                     started_at=req.proposed_at,
                 )
             )
-    return _approve(req, actor, request, note=note, alone=alone)
+    try:
+        return _approve(req, actor, request, note=note, alone=alone)
+    except _OwnNow:
+        _refuse_own_now(actor, req.payment, "refund_approve", request)
 
 
 def refuse(req: RefundRequest, *, note: str, actor, request=None) -> RefundStep:
@@ -816,7 +850,7 @@ def describe(req, user=None) -> dict:
     rows = steps(req)
     state = status(req, rows)
     approved = approved_at(req, rows)
-    own = _own(user, req) if user is not None else False
+    own = user is not None and _own_or_passed(user, req)
     mine = user is not None and req.proposed_by_id == user.pk
     return {
         "req": req,
@@ -907,7 +941,7 @@ def board_items(user) -> list:
     with system_access("refund request: My items"):
         rows = list(
             RefundRequest.objects.exclude(steps__kind__in=REFUND_FINAL)
-            .select_related("lot")
+            .select_related("lot", "payment__lot")
             .distinct()
         )
         if not rows:
@@ -922,7 +956,7 @@ def board_items(user) -> list:
         state = status(req, rows_)
         link = reverse("refund_request", args=[req.pk])
         if state == WAITING:
-            if not may_approve or req.proposed_by_id == user.pk or _own(user, req):
+            if not may_approve or req.proposed_by_id == user.pk or _own_or_passed(user, req):
                 continue
             if not can(user, APPROVE, matter=req, since=req.proposed_at):
                 continue

@@ -36,6 +36,7 @@ from django.utils import timezone
 
 from community.rules import rule, rule_with_citation
 from core.money import format_cents
+from ledger.accounts import ALL
 
 START_RULE = "golive.grace_start"
 END_RULE = "golive.grace_end"
@@ -110,7 +111,6 @@ def amount_to_ask(lot_id: int, today: datetime.date | None = None, *, account=No
     """What a reminder or notice asks for: what is past due and not held. When everything
     past due is held (the board prints a notice all the same), what is past due (release
     0.166 review SIR-501)."""
-    from ledger.accounts import ALL
     from ledger.services import past_due
 
     account = ALL if account is None else account
@@ -122,7 +122,6 @@ def past_due_not_held(lot_id: int, today: datetime.date | None = None, *, accoun
     """What is past due on ``today`` leaving out the held opening balances
     (the same open-item figures as ``ledger.services.past_due``)."""
     from ledger import allocation
-    from ledger.accounts import ALL
 
     today = today or timezone.localdate()
     start = held_before(today)
@@ -136,6 +135,25 @@ def past_due_not_held(lot_id: int, today: datetime.date | None = None, *, accoun
     )
 
 
+def past_due_parts(lot_id: int, *, account=ALL) -> tuple[int, int, datetime.date | None]:
+    """(past due and not held, past due but held, the oldest day not held) today, of one
+    reading (#510). ``account`` None: the charges on no owner's account."""
+    from ledger import allocation
+
+    today = timezone.localdate()
+    start = held_before(today)
+    state = allocation.state_as_of(lot_id, today, account=account)
+    late = [
+        (state.entries[pk].posted_on, cents)
+        for pk, cents in state.open.items()
+        if cents > 0 and state.entries[pk].posted_on < today
+    ]
+    asked = [(on, cents) for on, cents in late if start is None or on >= start]
+    owed = sum(cents for _on, cents in asked)
+    held = sum(cents for _on, cents in late) - owed
+    return owed, held, min((on for on, _cents in asked), default=None)
+
+
 def held_cents(lot_id: int, today: datetime.date | None = None, *, account=None) -> int:
     """What is still open today of the charges the grace period holds and
     that are already past due (a charge posted today is not late yet: 0.139.0
@@ -144,13 +162,14 @@ def held_cents(lot_id: int, today: datetime.date | None = None, *, account=None)
     return _held_of(lot_id, today, held_before(today), account=account)
 
 
-def _held_of(lot_id: int, today: datetime.date, start, *, account=None) -> int:
+def _held_of(lot_id: int, today: datetime.date, start, *, account=None, state=None) -> int:
     from ledger import allocation
-    from ledger.accounts import ALL
 
     if start is None:
         return 0
-    state = allocation.state_as_of(lot_id, today, account=ALL if account is None else account)
+    state = state or allocation.state_as_of(
+        lot_id, today, account=ALL if account is None else account
+    )
     return sum(
         cents
         for pk, cents in state.open.items()
@@ -182,14 +201,30 @@ def paused_words(on: datetime.date, posted_on: datetime.date) -> str:
 
 def soonest_held(lot_id: int, today: datetime.date | None = None, *, account=None):
     """The day of the held past-due charge that is let go first, or None."""
-    from ledger import allocation
-    from ledger.accounts import ALL
+    return _soonest_of(lot_id, today or timezone.localdate(), account=account)
 
-    today = today or timezone.localdate()
+
+def held_now(lot_id: int, today: datetime.date, *, account=None) -> tuple:
+    """(``held_cents``, ``soonest_held``) of one reading, so a payment in between never gives
+    an amount without its day (#510)."""
+    from ledger import allocation
+
+    start = held_before(today)
+    if start is None:
+        return 0, None
+    state = allocation.state_as_of(lot_id, today, account=ALL if account is None else account)
+    return _held_of(lot_id, today, start, state=state), _soonest_of(lot_id, today, state=state)
+
+
+def _soonest_of(lot_id: int, today: datetime.date, *, account=None, state=None):
+    from ledger import allocation
+
     start = held_before(today)
     if start is None:
         return None
-    state = allocation.state_as_of(lot_id, today, account=ALL if account is None else account)
+    state = state or allocation.state_as_of(
+        lot_id, today, account=ALL if account is None else account
+    )
     days = [
         state.entries[pk].posted_on
         for pk, cents in state.open.items()

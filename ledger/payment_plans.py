@@ -543,14 +543,25 @@ def plan_kept(
     """The home has an approved plan, not ended, with no installment missed
     (overdue interest, D80, is not charged while it does). ``account_id``:
     only a plan of that ownership account counts, so a seller's plan never
-    covers the buyer's account after a sale (review BUG-004, 0.44.0)."""
+    covers the buyer's account after a sale (review BUG-004, 0.44.0). ``on``:
+    a plan approved by then is read as it stood that day, also when it ended later (0.171.1
+    review BUG-001); one approved since is read as it stands today."""
     plans = PaymentPlan.objects.filter(lot_id=lot_id)
     if account_id is not None:
         plans = plans.filter(account_id=account_id)
     for plan in plans:
-        if status(plan) != "active":
+        events = _events(plan)
+        approved = events.get(PlanEventKind.APPROVED)
+        as_of = on if approved and on and timezone.localdate(approved.created_at) <= on else None
+        if as_of:
+            events = {
+                kind: event
+                for kind, event in events.items()
+                if kind not in PLAN_ENDINGS or timezone.localdate(event.created_at) <= as_of
+            }
+        if status(plan, events) != "active":
             continue
-        if not any(r["status"] == "missed" for r in schedule(plan, on)):
+        if not any(r["status"] == "missed" for r in schedule(plan, as_of)):
             return True
     return False
 

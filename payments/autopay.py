@@ -1338,7 +1338,7 @@ def _tell_lapsed(now) -> None:
     for failure in _lapsed_failures(now=now, since=recent):
         attempt = failure.attempt
         key = f"year-not-retried-{attempt.pk}"
-        if key in told or not _tried_again(attempt, state(failure.account_id)):
+        if not _tried_again(attempt, state(failure.account_id)):
             continue
         declined = AutopayReview.objects.filter(
             account_id=failure.account_id,
@@ -1347,9 +1347,10 @@ def _tell_lapsed(now) -> None:
         )
         if declined.exists():
             continue  # they were told by the review, and the year stays with them
-        _year_not_made(
-            attempt, key, attempt.checkout.base_cents, "was declined and could not be tried again"
-        )
+        if key in told:
+            _owners_again(key, attempt, RETRIED_WHY)
+        else:
+            _year_not_made(attempt, key, attempt.checkout.base_cents, RETRIED_WHY)
     for review in AutopayReview.objects.filter(
         schedule=ANNUAL,
         decision__outcome=ReviewOutcome.APPROVED,
@@ -1359,8 +1360,7 @@ def _tell_lapsed(now) -> None:
         key = f"year-not-charged-{review.pk}"
         st = state(review.account_id)
         if (
-            key in told
-            or st.status != ON
+            st.status != ON
             or st.method is None
             or st.schedule != ANNUAL
             # Approved for the month chosen before: it still pays the year when
@@ -1374,9 +1374,15 @@ def _tell_lapsed(now) -> None:
             ).exists()
         ):
             continue
-        _year_not_made(
-            review, key, review.base_cents, "was approved by the board but could not be charged"
-        )
+        if key in told:
+            _owners_again(key, review, CHARGED_WHY)
+        else:
+            _year_not_made(review, key, review.base_cents, CHARGED_WHY)
+
+
+RETRIED_WHY = "was declined and could not be tried again"
+CHARGED_WHY = "was approved by the board but could not be charged"
+LAPSED_ABOUT, LAPSED_EMAIL_DAYS = "autopay_lapsed", 7
 
 
 def _year_not_made(row, key: str, base: int, why: str) -> None:
@@ -1394,14 +1400,56 @@ def _year_not_made(row, key: str, base: int, why: str) -> None:
             "due.",
         )
         if alert is not None:
-            _email_lapsed(row, why)
+            _email_lapsed(row, why, alert, payer_emails(row.account_id, still_pays=True))
 
 
-def _email_lapsed(row, why: str) -> None:
+def _owners_again(key: str, row, why: str) -> None:
+    """The board's alert is no proof that the owners were emailed: an address whose email
+    failed, and that got none since, is tried again a day later, for a week (#510)."""
+    from comms import bounces
+    from comms.models import EmailSendFailure, OutgoingEmail
+
+    now = timezone.now()
+    alert = PaymentAlert.objects.filter(
+        kind=AlertKind.AUTOPAY,
+        key=key,
+        created_at__gte=now - datetime.timedelta(days=LAPSED_EMAIL_DAYS),
+    ).first()
+    if alert is None or not _still_owed(
+        row.lot_id, row.account_id, row.covers_from, row.covers_through
+    ):
+        return
+    about = f"{LAPSED_ABOUT}:{alert.pk}"
+    went = " ".join(
+        OutgoingEmail.objects.filter(about=about).values_list("address_hashes", flat=True)
+    )
+    failed = {
+        hashed: at
+        for hashes, at in EmailSendFailure.objects.filter(about=about)
+        .order_by("failed_at")
+        .values_list("address_hashes", "failed_at")
+        for hashed in hashes.split()
+    }
+    payers = {
+        bounces.address_hash(email): email
+        for email in payer_emails(row.account_id, still_pays=True)
+    }
+    # An address corrected since then takes the failed one's place.
+    gone = [at for hashed, at in failed.items() if hashed not in payers]
+    again = set()
+    for hashed, email in payers.items():
+        last = failed.get(hashed) or max(gone, default=None)
+        if last and hashed not in went and last <= now - datetime.timedelta(days=1):
+            again.add(email)
+    _email_lapsed(row, why, alert, again)
+
+
+def _email_lapsed(row, why: str, alert, emails) -> None:
     from comms.notify import send_now
 
     send_now(
-        payer_emails(row.account_id, still_pays=True),
+        emails,
+        about=(LAPSED_ABOUT, alert.pk),
         subject=f"[{short_name()}] Your yearly automatic payment was not made",
         body="\n".join(
             [
@@ -3067,9 +3115,7 @@ def _retry_on(st: State) -> datetime.date | None:
         return None
     if not _tried_again(failure.attempt, st):
         return None
-    if failure.created_at < timezone.now() - datetime.timedelta(
-        days=RETRY_DAYS + CHARGE_WINDOW_DAYS
-    ):
+    if not _second_try_open(failure):
         return None  # past the retry window (retry_due's)
     if AutopayAttempt.objects.filter(
         account_id=failure.account_id, period=failure.attempt.period, try_number=2
@@ -3083,7 +3129,8 @@ def _retry_on(st: State) -> datetime.date | None:
     review = AutopayReview.objects.filter(
         account_id=failure.account_id, period=failure.attempt.period
     ).first()
-    if review is not None and review.created_at > failure.created_at:
+    since = review is not None and review.created_at > failure.created_at
+    if since and autopay_review.status(review) != autopay_review.APPROVED:
         return None  # the board's review says what happens next (SIR-5403)
     # As ``_charge``: more than the board approved, or than needs no review, goes to it
     # first, so no day is promised (SIR-5954, SIR-503). A review declined, closed or

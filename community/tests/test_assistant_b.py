@@ -319,6 +319,11 @@ def test_scrub_removes_lot_and_house_numbers_written_as_words():
         "Are there two tennis courts?",
         "When did the two hearings take place?",
         "When did the twelve hearings take place?",
+        "did all twelve signatures take place?",
+        "Do the rules allow twelve guests per court?",
+        "may twelve members use the court",
+        "can two families book court?",
+        "can twenty more guests run in the field",
         "can we have one parking place?",
         # Stand-in SIR-513/519: a sentence end is never crossed.
         "We have 3 cars. Drive slowly please",
@@ -722,3 +727,56 @@ def test_setting_passages_use_the_communitys_word_for_the_charge():
     assert any("reminders" in p["label"] for p in passages)
     raw = [p["label"] for p in passages if "{term" in (p["label"] + p["text"]).lower()]
     assert raw == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I live near twelve tall trees court",
+        "a fence like twelve trees court please",
+        "the shed at twelve old steps ridge.",
+        "a shed like fourteen happy children place.",
+        "a fence like two tall trees court.",
+    ],
+)
+def test_a_counted_thing_in_a_street_name_never_leaves(text):
+    """#511: "trees" after a count is a count, but not before "court"."""
+    sent = assistant.scrub(text, register=([], [], []))
+    for word in ("twelve", "fourteen", "trees", "steps", "children"):
+        assert word not in sent, sent
+
+
+def test_a_question_is_read_as_typed_and_with_single_spaces(on, owner):
+    """0.171.1 review SIR-534, SEC-002."""
+    for number in ("card 4111  1111  1111  1111", "account 1234    5678    90"):
+        _answer, sent = _ask(f"When is my payment due, {number}, for the late fee?", owner)
+        assert "1111" not in sent["question"] and "5678" not in sent["question"]
+    below = (
+        "What late fee is due on the account number at First Bank of Lakeview Hill:\n1234 5678 90"
+    )
+    assert "5678" not in _ask(below, owner)[1]["question"]
+
+
+def test_numbers_from_abroad_and_grouped_account_numbers_never_leave():
+    """#514: only the first group, or nothing, was taken out."""
+    for text, digits in (
+        ("call me on +44 20 7946 0958 please", "0958"),
+        ("why is my account 125 000 1234 late?", "1234"),
+        ("my acct number is 12-3456-789", "789"),
+        ("the card is 4111 1111 1111 1111", "1111"),
+        ("call 610  555  0134 now", "0134"),  # 0.171.1 review SIR-531
+        ("call 610 555\r\n0134 now", "0134"),
+    ):
+        assert digits not in assistant.scrub(text, register=([], [], [])), text
+    passage = assistant.scrub_passage("Account number:\n1234 5678 90", register=([], [], []))
+    assert "5678" not in passage
+    for text in (
+        "what changed in the rules of 2025 and 2026?",
+        "is +2 weeks of notice enough?",
+        "can twelve members reserve court times?",
+        "may twelve share court lights?",
+    ):
+        assert assistant.scrub(text, register=([], [], [])) == text
+    # A verb that is a street's name (0.171.1 CodeRabbit).
+    for text in ("a fence like twelve reserve court?", "a shed like two reserve court."):
+        assert "reserve" not in assistant.scrub(text, register=([], [], [])), text

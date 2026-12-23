@@ -11,6 +11,35 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.171.1 — 2026-12-23
+
+Online payments are always in US dollars, more account and phone numbers are kept from the AI, and the emergency sheet, refunds, interest and the Board agenda are corrected.
+
+- Action needed: After installing, print the emergency access sheet again once and replace the copy in the envelope. Its words changed, and the portal shows the older sheet as out of date.
+
+### Changed
+
+- Every online payment page is in US dollars only. A payer abroad is no longer offered another currency at a rate that includes a conversion fee.
+- The emergency sheet names the folder the portal is installed in and is confirmed by its full printed number. After a restore from a backup, the portal asks someone to open the envelope and check the sheet.
+- An owner can ask to change their name, and the board can approve it, until the closing day of a recorded sale.
+
+### Fixed
+
+- Owners whose email about a yearly automatic payment that was not made could not be sent are emailed again a day later, for up to a week.
+- The date of the second try of an automatic payment shows again once the board has approved it.
+- A month's interest goes to the accounts open on the day it is posted, also when the home was sold since. A payment plan kept on that day still holds the interest off, even if it was paid off later in the month.
+- The Collections page and the referral packet take the amount past due, the amount held for the go-live period and their dates from one reading.
+- Starting a payment with a pay code closes only the payment pages opened before it.
+- A refused step on the Board agenda (Send, Edit or Record votes) keeps the words already typed.
+- Motion drafts compare rates by value, so 2.50 percent and 2.5 percent are the same, and no longer take "a third party" for a number.
+- The Cloudflare setup tool treats a reply that is cut off or unclear as a refusal, so it still puts the earlier records back.
+
+### Security
+
+- More phone numbers from abroad, and more account and card numbers written in groups, over two lines or on the line below their label, are kept from the AI in letter drafts, motion drafts and questions to the assistant.
+- A board member can't ask for or approve a refund of a payment that became their own while the step was under way.
+- A step on a check to a board member's own business that was already cleared or voided is refused and recorded.
+
 ## 0.171.0 — 2026-12-23
 
 Microsoft Clarity no longer receives page titles that name a home or a person, and can record the pages where homeowners set up their account. The board can preview a mailed announcement before publishing it, and can see who was emailed, what about and when.

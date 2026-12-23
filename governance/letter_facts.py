@@ -44,6 +44,7 @@ from dataclasses import dataclass
 
 from django.utils import timezone
 
+from core import contact_numbers
 from core.money import format_cents
 from core.scoping import system_access
 
@@ -1241,6 +1242,7 @@ _LONG_DIGITS = re.compile(r"\d{7,}")
 # A phone number written with spaces, dots, dashes or brackets ((610) 555-1234, (610)555-1234,
 # 610.555.1234, +1 610 555 1234), which a digit run alone misses (CodeRabbit sweep). A US area
 # code and exchange start with 2 to 9, so figures ("125 000 1234") are no phone number.
+# Other numbers from abroad, cards and accounts: core.contact_numbers (#514).
 _PHONE = re.compile(
     r"(?<![\d$])(?:\+?1[\s.-]?)?"
     r"(?:\([2-9]\d{2}\)|\(?[2-9]\d{2}\)?[\s.-])\s?[2-9]\d{2}[\s.-]\d{4}(?!\d)"
@@ -1257,10 +1259,11 @@ _ACCOUNT = re.compile(
 )
 _YEAR = r"(?:19|20)\d{2}"
 _DASH = r"\s?[-\u2010-\u2015]\s?"
-_YEARS_OR_DATE = re.compile(
-    rf"{_YEAR}(?:\D+{_YEAR})*|{_YEAR}{_DASH}\d{{2}}{_DASH}\d{{2}}"
-    rf"|\d{{2}}{_DASH}\d{{2}}{_DASH}{_YEAR}"
+_WHEN = (
+    rf"(?:{_YEAR}{_DASH}\d{{2}}{_DASH}\d{{2}}|\d{{2}}{_DASH}\d{{2}}{_DASH}{_YEAR}"
+    rf"|{_YEAR}{_DASH}\d{{2}}|{_YEAR})"
 )
+_YEARS_OR_DATE = re.compile(rf"{_WHEN}(?:\D+{_WHEN})*")
 
 
 def personal_terms() -> dict[str, set[str]]:
@@ -1311,7 +1314,14 @@ def find_personal(text: str, terms: dict[str, set[str]] | None = None) -> list[s
         found.append("a home's address")
     if (
         _LONG_DIGITS.search(text.replace(",", "").replace(".", " ")) and not _money_only(text)
-    ) or any((_PHONE.search(text), _PHONE_ABROAD.search(text), _grouped_account(text))):
+    ) or any(
+        (
+            _PHONE.search(text),
+            _PHONE_ABROAD.search(text),
+            _grouped_account(text),  # a refusal only, so it may be the wider reading of the two
+            contact_numbers.spans(text),
+        )
+    ):
         found.append("an account or phone number")
     return found
 

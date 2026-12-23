@@ -192,6 +192,15 @@ def test_debit_and_bank_sessions_have_no_fee(client, w):
     assert len(keys) == 2
 
 
+def test_every_checkout_is_in_us_dollars_whatever_the_stripe_account_says(client, w):
+    """Left out, Stripe follows the account's Adaptive Pricing setting (D-USD-ONLY)."""
+    for method in ("credit", "debit", "bank"):
+        _start(client, w, method)
+    bodies = [c["body"] for c in w["fake"].posts() if c["path"] == "/v1/checkout/sessions"]
+    assert [b["adaptive_pricing"] for b in bodies] == [{"enabled": "false"}] * 3
+    assert {i["price_data"]["currency"] for b in bodies for i in b["line_items"]} == {"usd"}
+
+
 def test_pay_page_shows_each_fee_and_total_before_redirecting(client, w):
     client.force_login(w["owner"])
     page = client.post(

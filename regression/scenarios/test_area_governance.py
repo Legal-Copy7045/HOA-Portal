@@ -2151,7 +2151,7 @@ def test_b_treasurer_cannot_send_an_item_about_their_own_home_and_the_refusal_is
     item = _b_item(world, lot=world["treasurer"].lot)
     effects.mark()
     response = _b_send_for_consent(as_, "treasurer", item)
-    assert response.status_code == 302  # back to the item, with the reason
+    assert response.status_code == 400  # the item again, with the reason and what was typed
     assert _b_count(BoardDecision, item=item) == 0 and effects.emails == []
     [refused] = effects.audit("policy.own_matter_refused")
     assert refused.actor_id == world.user("treasurer").pk

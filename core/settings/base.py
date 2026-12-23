@@ -115,6 +115,9 @@ BACKUP_S3_READ_SECRET_SET = env.bool("BACKUP_S3_READ_SECRET_SET", default=False)
 # Services whose key is in .env and goes to the worker alone: their names, told to web
 # and the worker alike, so both list the same logins on the emergency sheet.
 WORKER_KEY_SERVICES = env.list("WORKER_KEY_SERVICES", default=[])
+# The folder the portal is installed in on the server, for the commands on the emergency
+# sheet. The server's scripts put it in .env when it isn't the installer's own (#507).
+HOST_APP_DIR = env("HOST_APP_DIR", default="") or "/opt/hoa-portal"
 # The test box (D132): public keys only, normally pasted on Keys and
 # connections. On production, the test box's public key (copies are
 # encrypted to it; its heartbeat is checked with it). On the test box,

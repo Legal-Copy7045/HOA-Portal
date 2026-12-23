@@ -70,6 +70,8 @@ def _ok(request, fn, done: str):
         result = fn()
     except agenda.AgendaError as exc:
         messages.error(request, str(exc))
+        # Its motion has new figures now, and the message says so.
+        request.motion_replaced = isinstance(exc, agenda.CheckMotion) or str(exc) == agenda.OLD_PAGE
         return None
     messages.success(request, done)
     return result if result is not None else True
@@ -439,7 +441,17 @@ def agenda_item(request, pk):
     item = _item_or_404(request.user, pk)
     user = request.user
     if request.method == "POST":
-        return _item_action(request, item)
+        done = _item_action(request, item)
+        if done is not None:
+            return done
+        # Refused: the page again, with what was typed (#495 SIR-504).
+        item = _item_or_404(user, pk)
+    typed = request.POST.copy() if request.method == "POST" else {}
+    if getattr(request, "motion_replaced", False) and agenda._from_an_old_page(
+        item, typed.get("motion_text", ""), item.motion_text
+    ):
+        # The portal put new figures in it: those words would only be refused again.
+        typed["motion_text"] = item.motion_text
     decision = agenda.latest_decision(item)
     open_consent = agenda._open_consent(item)
     me = agenda._person(user)
@@ -484,6 +496,13 @@ def agenda_item(request, pk):
             "tags": item.tag_list,
         }
     )
+    # Each form gets back its own words: an unsaved motion never fills the box that is voted on.
+    motions = dict.fromkeys(("edit", "send", "record_votes"), form.initial["motion_text"])
+    motions[typed.get("action", "")] = typed.get("motion_text", "")
+    if typed.get("action") == "edit":
+        form = ItemForm(typed)
+    for person in eligible:
+        person.typed_vote = typed.get(f"vote_{person.pk}", "")
     # Only meetings still ahead, and of a kind this item may go on: an
     # open-meeting kind (the governing rule) never an executive session.
     now = timezone.now()
@@ -564,6 +583,20 @@ def agenda_item(request, pk):
             "eligible": eligible,
             "excluded": excluded,
             "form": form,
+            "typed": typed,
+            "motions": motions,
+            "typed_words": [
+                typed[k]
+                for k in ("title", "description", "motion_text", "private_reason")
+                if typed.get(k)
+            ]
+            + [
+                f"{person.display_name}: {VoteChoice(person.typed_vote).label}"
+                for person in eligible
+                if person.typed_vote in VoteChoice.values
+            ],
+            "typed_meeting": (_ids([typed.get("meeting", "")]) or [None])[0],
+            "typed_documents": _ids(typed.getlist("documents")) if typed else [],
             "meetings": meetings,
             "skipped_meetings": skipped,
             "next_meeting": agenda.next_board_meeting(item),
@@ -585,6 +618,7 @@ def agenda_item(request, pk):
             "confirm_with": confirm_with(user),
             **own,
         },
+        status=400 if typed else 200,
     )
 
 
@@ -604,6 +638,8 @@ def _date(value):
 
 
 def _item_action(request, item):
+    """The answer to a form on the item's page; None when a form with typed words was
+    refused, so the page is shown again with them."""
     action = request.POST.get("action", "")
     user = request.user
     back = redirect("agenda_item", pk=item.pk)
@@ -616,9 +652,9 @@ def _item_action(request, item):
                 "Check the form: "
                 + "; ".join(f"{k}: {' '.join(v)}" for k, v in form.errors.items()),
             )
-            return back
+            return None
         d = form.cleaned_data
-        _ok(
+        done = _ok(
             request,
             lambda: agenda.update_item(
                 item,
@@ -636,6 +672,7 @@ def _item_action(request, item):
             ),
             "Saved.",
         )
+        return back if done else None
     elif action == "send":
         path = post.get("path", "")
         meeting = None
@@ -644,8 +681,8 @@ def _item_action(request, item):
             meeting = Meeting.objects.for_user(user).filter(pk=ids[0] if ids else 0).first()
             if meeting is None:
                 messages.error(request, "Choose a scheduled board meeting.")
-                return back
-        _ok(
+                return None
+        done = _ok(
             request,
             lambda: agenda.send(
                 item,
@@ -659,6 +696,7 @@ def _item_action(request, item):
             if path == DecisionPath.CONSENT
             else "Put on the meeting's agenda.",
         )
+        return back if done else None
     elif action == "withdraw":
         _ok(request, lambda: agenda.withdraw_item(item, actor=user, request=request), "Withdrawn.")
     elif action == "consent_to_meeting":
@@ -724,7 +762,7 @@ def _item_action(request, item):
         )
     elif action == "record_votes":
         votes = {pk: post.get(f"vote_{pk}", "") for pk in _ids(post.getlist("people"))}
-        _ok(
+        done = _ok(
             request,
             lambda: agenda.record_meeting_votes(
                 item,
@@ -735,6 +773,7 @@ def _item_action(request, item):
             ),
             "Votes recorded.",
         )
+        return back if done else None
     elif action in ("accept_topic", "decline_topic"):
         req = agenda.topic_request_for_item(item)
         if req is None:

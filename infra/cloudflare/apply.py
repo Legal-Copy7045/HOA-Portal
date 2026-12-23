@@ -22,7 +22,9 @@
 Dry run by default: it only reads, then prints item by item what it would
 change and what it could not read (with the token permission that item needs).
 ``--apply`` makes only the shown changes, one item at a time, and stops at the
-first error. The token comes from CLOUDFLARE_API_TOKEN and is never printed;
+first error. Going back to an older release's plan takes back the Claude connector's
+firewall rule but not its configuration rule, which that plan doesn't know: remove it by
+hand (Rules, Configuration Rules). The token comes from CLOUDFLARE_API_TOKEN and is never printed;
 email addresses are never printed either, only how many. Standard library only.
 """
 
@@ -101,7 +103,9 @@ def urllib_transport(method: str, url: str, headers: dict, body: bytes | None):
     except urllib.error.HTTPError as exc:
         try:
             return exc.code, json.load(exc)
-        except (OSError, ValueError):
+        except (OSError, ValueError, http.client.HTTPException):
+            # The reply was cut off on its way: still a refusal like any other, so putting
+            # the other records back goes on (#522).
             return exc.code, {"success": False, "errors": []}
     except (OSError, ValueError, http.client.HTTPException) as exc:
         # No answer (time-out, dropped connection) or not JSON: an ApiError like
@@ -121,9 +125,12 @@ class Client:
             raise ValueError("path")
         data = None if body is None else json.dumps(body).encode()
         status, payload = self._transport(method, API + path, self._headers, data)
-        payload = payload or {}
-        if status >= 400 or not payload.get("success", status < 400):
-            errors = payload.get("errors") or []
+        # Done only when Cloudflare says so: a reply of another shape is a refusal like any
+        # other, so every "put it back" step still runs (#522).
+        payload = payload if isinstance(payload, dict) else {}
+        if status >= 400 or payload.get("success") is not True:
+            errors = payload.get("errors")
+            errors = errors if isinstance(errors, list) else []
             raise ApiError(
                 status,
                 [e.get("code") for e in errors if isinstance(e, dict)],
@@ -1032,7 +1039,7 @@ def default_fetch(url: str) -> int:
             return resp.status
     except urllib.error.HTTPError as exc:
         return exc.code
-    except (urllib.error.URLError, OSError):
+    except (urllib.error.URLError, OSError, http.client.HTTPException):
         return 0
 
 

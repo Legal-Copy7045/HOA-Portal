@@ -105,7 +105,7 @@ fi
 # (security review E3/E9).
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
 image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
-if [ -f .env ]; then ensure_compose_file .env; fi
+if [ -f .env ]; then ensure_compose_file .env; ensure_app_dir .env "$APP_DIR"; fi
 cloudflared_edge_only
 
 # Run git as the user who owns the checkout (avoids git's "dubious ownership"

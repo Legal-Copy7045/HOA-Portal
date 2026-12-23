@@ -857,3 +857,57 @@ def test_a_refund_made_again_is_split_knowing_the_first_one_failed(client, w):
         [(event, part, base)] = refund_portions(payment)
     assert event.stripe_id == "re_test_b"
     assert (part, base) == (payment.surcharge_cents, payment.total_cents - payment.surcharge_cents)
+
+
+def _own_once_locked(r, monkeypatch):
+    """The payment moves to the actor's own account while the step waits for its locks."""
+    real_lock, real_matters, moved = (
+        refund_requests._lock_account_credit,
+        refund_requests._matters,
+        [],
+    )
+    monkeypatch.setattr(
+        refund_requests,
+        "_lock_account_credit",
+        lambda lot_id: moved.append(1) or real_lock(lot_id),
+    )
+    with system_access("t"):
+        mine = r["board"].person.ownerships.first().lot
+    monkeypatch.setattr(
+        refund_requests,
+        "_matters",
+        lambda payment: [*real_matters(payment), *([mine] if moved else [])],
+    )
+
+
+def _refusals():
+    with system_access("t"):
+        return AuditEvent.objects.filter(action__contains="own_matter").count()
+
+
+def test_nobody_asks_for_a_payment_that_became_their_own_meanwhile(r, monkeypatch):
+    """#511: with one approver enough, the request approved itself."""
+    from community.tests.factories import LotFactory
+
+    r["board"] = make_member(board=True, lots=[LotFactory()])
+    before = _refusals()
+    _own_once_locked(r, monkeypatch)
+    with pytest.raises(RefundRequestError):
+        _ask(r)
+    with system_access("t"):
+        assert not RefundRequest.objects.exists()
+    assert _refusals() == before + 1  # the refusal stays on record
+
+
+def test_nobody_approves_a_payment_that_became_their_own_meanwhile(r, monkeypatch):
+    from community.tests.factories import LotFactory
+
+    req = _ask(r)
+    r["board"] = make_member(board=True, lots=[LotFactory()])
+    _own_once_locked(r, monkeypatch)
+    with pytest.raises(RefundRequestError):
+        refund_requests.approve(req, actor=r["board"])
+    assert refund_requests.status(req) == "waiting"
+    # Nor is it asked of them (0.171.1 review SIR-533).
+    assert not refund_requests.describe(req, r["board"])["can_approve"]
+    assert not [i for i in refund_requests.board_items(r["board"]) if "refund for" in i.title]

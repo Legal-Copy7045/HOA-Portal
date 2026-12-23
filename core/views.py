@@ -1039,7 +1039,7 @@ def _browser_ops_context(request) -> dict:
 
     try:
         return {
-            "sheet": emergency_sheet.status(),
+            "sheet": emergency_sheet.status(ask_restored=True),
             "channels": browser_ops.server_channels(),
             "kit": recovery_kit.status(),
             "ops_waiting": list(browser_ops.pending()[:5]),
