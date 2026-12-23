@@ -243,21 +243,22 @@ def _attendance_lines(meeting, live_row) -> list[str]:
             )
             + "."
         ]
-    board = live.attendance(meeting)
+    day = timezone.localtime(meeting.starts_at).date()
+    board = live.attendance(meeting, on=day)
     present = [a for a in board if a["present"]]
     absent = [a for a in board if not a["present"]]
     # Each board member's office on the day of the meeting, never today's: a
     # bank asks who acted as what (D-MINUTES-OFFICES, owner 2026-12-23).
-    offices = capacity.board_offices(
-        [a["person_id"] for a in board], timezone.localtime(meeting.starts_at).date()
-    )
+    offices = capacity.board_offices([a["person_id"] for a in board], day)
+    joined = {r["person_id"]: r["at"] for r in attendance_log.first_joins(meeting)}
     lines = []
     if present:
         lines.append(
             "Present (board): "
             + "; ".join(
                 f"{a['name']}, {offices[a['person_id']]} "
-                f"({_HOW_WORDS.get(a.get('mode'), 'own device')}, {_time(a['at'])})"
+                f"({_HOW_WORDS.get(a.get('mode'), 'own device')}, "
+                f"{_time(a['at'] or joined.get(a['person_id']))})"
                 for a in present
             )
             + "."
@@ -314,6 +315,7 @@ _HOW_WORDS = {
     "phone": "by phone",
     "qr": "QR code",
     "walk_in": "added by the chair",
+    "portal": "joined in the portal",
 }
 
 

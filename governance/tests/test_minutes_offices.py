@@ -11,12 +11,13 @@ import time_machine
 from django.urls import reverse
 from django.utils import timezone
 
-from community.models import BoardSeat, Office, OfficeHolding
+from community.models import BoardSeat, Office, OfficeHolding, Ownership
+from community.tests.factories import LotFactory, make_member
 from core import capacity
 from core.scoping import system_access
 from core.tests.pdftext import pdf_text
-from governance import agenda, live_minutes
-from governance.models import LiveMinutes, Meeting
+from governance import agenda, attendance_log, checkin, live_minutes
+from governance.models import AgendaItem, BoardDecision, LiveMeeting, LiveMinutes, Meeting
 from governance.tests.test_board_agenda import _item_for, _started, _votes, board  # noqa: F401
 from governance.tests.test_board_agenda import _meeting as _agenda_meeting
 from governance.tests.test_live_meeting_090 import _client, _post, _running, w  # noqa: F401
@@ -53,7 +54,7 @@ def test_live_minutes_give_the_office_of_those_present_and_absent(w):  # noqa: F
     assert f"{names[1]}, Director (own device, " in present
     assert absent == f"Absent (board): {names[2]}, President."
     # The on-screen draft says the same.
-    html = c[1].get(reverse("meeting_agenda", args=[m.pk]) + "?step=minutes").content.decode()
+    html = c[1].get(reverse("meeting_detail", args=[m.pk]) + "?step=minutes").content.decode()
     draft = html.split('data-testid="draft-attendance"')[1].split("</div>")[0]
     for i, office in enumerate(("Secretary and Treasurer", "Director", "President")):
         assert f"{names[i]}, {office}" in draft
@@ -119,6 +120,69 @@ def test_published_page_of_a_live_meeting_uses_its_attendance(w):  # noqa: F811
     assert agenda.publication_content(m)["board"] == []
 
 
+def test_minutes_published_after_an_election_list_the_board_of_the_day(w):  # noqa: F811
+    b = w["board"]
+    _hold(b[1], Office.TREASURER)
+    m, _c = _running(w, present=1)
+    checkin.arrive(m, checkin.current_code(m), actor=b[1])  # by QR code only
+    old, name = b[1].person, b[1].person.display_name
+    with time_machine.travel(timezone.now() + datetime.timedelta(days=20), tick=False):
+        today = timezone.localdate()
+        with system_access("t"):
+            BoardSeat.objects.filter(person=old).update(ended_on=today, end_reason="resigned")
+            OfficeHolding.objects.filter(person=old).update(end_date=today)
+        new = make_member(board=True, lots=[LotFactory(street_address="4 Alpha Way")])
+        later = timezone.localdate() - datetime.timedelta(days=1)
+        with system_access("t"):
+            BoardSeat.objects.filter(person=new.person).update(term_start=later)
+        rows = {r["name"]: r for r in agenda.publication_content(m)["board"]}
+        text, _private = live_minutes.assemble_texts(m)
+        draft = {a["name"] for a in agenda.minutes_draft(m)["attendance"]}
+    assert rows[name] == {"name": name, "office": "Treasurer", "absent": False}
+    assert f"{name}, Treasurer (QR code, " in text
+    newcomer = new.person.display_name
+    assert newcomer not in rows and newcomer not in text and newcomer not in draft
+
+
+def test_a_recused_member_marked_absent_is_absent(board):  # noqa: F811
+    """Recusal says nothing about presence: the votes do."""
+    meeting = _started(_agenda_meeting(board[0]))
+    away = agenda._person(board[2])
+    for title, own in (("Paint the pavilion", False), ("Plant a tree", True)):
+        item = agenda.add_item(title=title, meeting=meeting, needs_decision=True, actor=board[0])
+        if own:
+            lot = Ownership.objects.unscoped("t").filter(person=away).first().lot
+            AgendaItem.objects.unscoped("t").filter(pk=item.pk).update(subject_lot=lot)
+            item.refresh_from_db()
+        votes = _votes(item, overrides=None if own else {away.pk: "absent"})
+        agenda.record_meeting_votes(item, votes=votes, actor=board[1])
+    assert BoardDecision.objects.filter(meeting=meeting).latest("pk").excluded == [away.pk]
+    rows = {r["name"]: r["absent"] for r in agenda.publication_content(meeting)["board"]}
+    assert rows[away.display_name] is True and list(rows.values()).count(True) == 1
+
+
+def test_a_meeting_started_live_but_run_on_paper_uses_the_votes(board):  # noqa: F811
+    meeting = _started(_agenda_meeting(board[0]))
+    LiveMeeting.objects.create(
+        meeting=meeting, chair=board[0], started_by=board[0], started_at=timezone.now()
+    )
+    item = agenda.add_item(
+        title="Paint the pavilion", meeting=meeting, needs_decision=True, actor=board[0]
+    )
+    agenda.record_meeting_votes(item, votes=_votes(item), actor=board[1])
+    assert not any(r["absent"] for r in agenda.publication_content(meeting)["board"])
+
+
+def test_a_member_who_only_joined_in_the_portal_has_a_time(w):  # noqa: F811
+    b = w["board"]
+    m, _c = _running(w, present=1)
+    attendance_log.log_join(m, b[1].person.pk, "join", where="online", actor=b[1])
+    text, _private = live_minutes.assemble_texts(m)
+    line = _line(text, "Present (board): ")
+    assert f"{b[1].person.display_name}, Director (joined in the portal, " in line
+    assert ", )" not in line
+
+
 def test_a_private_vote_names_nobody_in_the_published_minutes(board):  # noqa: F811
     meeting = _started(_agenda_meeting(board[0]))
     item = agenda.add_item(
@@ -137,7 +201,7 @@ def test_someone_with_neither_seat_nor_office_that_day_is_a_board_member(board):
     person = board[0].person
     today = timezone.localdate()
     with system_access("t"):
-        first = BoardSeat.objects.filter(person=person).earliest("start_date").start_date
+        first = BoardSeat.objects.filter(person=person).earliest("term_start").term_start
     assert capacity.board_offices([person.pk], today) == {person.pk: "Director"}
     before = first - datetime.timedelta(days=1)
     assert capacity.board_offices([person.pk], before) == {person.pk: "Board member"}

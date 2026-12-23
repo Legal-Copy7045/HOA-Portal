@@ -153,9 +153,10 @@ def _person(actor) -> Person | None:
     return request_cache.remember(f"person_of_user:{pk}", read)
 
 
-def serving_people() -> list[Person]:
+def serving_people(on: datetime.date | None = None) -> list[Person]:
+    """The board on ``on`` (today)."""
     with system_access("agenda: serving board members"):
-        ids = BoardSeat.objects.active().values_list("person_id", flat=True)
+        ids = BoardSeat.objects.active(on).values_list("person_id", flat=True)
         return list(Person.objects.filter(pk__in=ids).select_related("user").order_by("pk"))
 
 
@@ -2960,10 +2961,9 @@ def minutes_draft(meeting, *, viewer=None) -> dict:
         (private if item.private else consents).append(row)
     from governance import live_meeting
 
-    attendance = live_meeting.attendance(meeting)
-    offices = capacity.board_offices(
-        [a["person_id"] for a in attendance], timezone.localtime(meeting.starts_at).date()
-    )
+    day = timezone.localtime(meeting.starts_at).date()
+    attendance = live_meeting.attendance(meeting, on=day)
+    offices = capacity.board_offices([a["person_id"] for a in attendance], day)
     return {
         "public": public,
         "private": private,
@@ -2978,26 +2978,30 @@ def minutes_draft(meeting, *, viewer=None) -> dict:
 
 def _board_named(meeting, items) -> list[dict]:
     """The board members of a published meeting, once each with the office
-    held on the day of the meeting (D-MINUTES-OFFICES): from the attendance of
-    a meeting run live (never a committee's, which is not the board's), else
-    those the published votes name, ``absent`` when marked so in every vote."""
+    held on the day of the meeting (D-MINUTES-OFFICES): the attendance of a
+    meeting run live (when anyone checked in) and those the published votes
+    name. ``absent``: marked so in every vote, and never checked in. Someone
+    only ever recused is not called absent: nothing says they were. Empty for
+    a committee's meeting, which is not the board's."""
     from governance import live_meeting
 
     if meeting.kind == MeetingKind.COMMITTEE:
         return []
-    here: dict[int, bool] = {}
-    if live_meeting.live_of(meeting) is not None:
-        here = {a["person_id"]: a["present"] for a in live_meeting.attendance(meeting)}
-    else:
-        decisions = list(BoardDecision.objects.filter(item__in=items, meeting=meeting))
-        here = {pk: True for d in decisions for pk in d.excluded}
-        for v in BoardVote.objects.unscoped("published minutes: board members named").filter(
-            decision__in=decisions
-        ):
-            here[v.person_id] = here.get(v.person_id, False) or v.choice != VoteChoice.ABSENT
+    day = timezone.localtime(meeting.starts_at).date()
+    here = {a["person_id"]: a["present"] for a in live_meeting.attendance(meeting, on=day)}
+    if not any(here.values()):
+        here = {}  # started live, then run on paper: the votes say who was there
+    decisions = list(BoardDecision.objects.filter(item__in=items, meeting=meeting))
+    for v in BoardVote.objects.unscoped("published minutes: board members named").filter(
+        decision__in=decisions
+    ):
+        here[v.person_id] = here.get(v.person_id, False) or v.choice != VoteChoice.ABSENT
+    for d in decisions:
+        for pk in d.excluded:
+            here.setdefault(pk, True)
     if not here:
         return []
-    offices = capacity.board_offices(here, timezone.localtime(meeting.starts_at).date())
+    offices = capacity.board_offices(here, day)
     with system_access("published minutes: names of board members"):
         people = Person.objects.filter(pk__in=here).order_by("display_name", "pk")
         return [
@@ -3305,6 +3309,10 @@ def publish(
     with transaction.atomic():
         Meeting.objects.select_for_update().filter(pk=meeting.pk).exists()
         content = publication_content(meeting)
+        if minutes_pdf is not None:
+            # The approved text says who was there, with the chair's
+            # corrections: never a second list beside it.
+            content["board"] = []
         _public_outcome_resolutions(meeting, content, actor, request)
         data = minutes_pdf or _render_pdf(content)
         earlier = MeetingPublication.objects.filter(meeting=meeting).order_by("-number").first()

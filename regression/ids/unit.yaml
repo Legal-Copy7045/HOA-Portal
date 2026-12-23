@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-44706
+# highest issued: UNIT-44710
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -23483,3 +23483,7 @@ UNIT-44703: "governance/tests/test_minutes_offices.py::test_minutes_from_the_age
 UNIT-44704: "governance/tests/test_minutes_offices.py::test_a_private_vote_names_nobody_in_the_published_minutes"
 UNIT-44705: "governance/tests/test_minutes_offices.py::test_someone_with_neither_seat_nor_office_that_day_is_a_board_member"
 UNIT-44706: "governance/tests/test_minutes_offices.py::test_published_page_of_a_live_meeting_uses_its_attendance"
+UNIT-44707: "governance/tests/test_minutes_offices.py::test_minutes_published_after_an_election_list_the_board_of_the_day"
+UNIT-44708: "governance/tests/test_minutes_offices.py::test_a_recused_member_marked_absent_is_absent"
+UNIT-44709: "governance/tests/test_minutes_offices.py::test_a_meeting_started_live_but_run_on_paper_uses_the_votes"
+UNIT-44710: "governance/tests/test_minutes_offices.py::test_a_member_who_only_joined_in_the_portal_has_a_time"
