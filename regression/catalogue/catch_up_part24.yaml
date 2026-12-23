@@ -24,3 +24,6 @@
 - feature: "Cloudflare set-up: a cut-off error reply never stops the script from putting the other records back (#522)"
   since: "0.171.1"
   match: ["^unit:core/tests/test_cloudflare_cutover\\.py::(test_a_cut_off_error_reply|test_a_reply_of_another_shape)"]
+- feature: "Online payments are always in US dollars, whatever the Stripe account's currency setting (D-USD-ONLY)"
+  since: "0.171.1"
+  match: ["^unit:payments/tests/test_stripe\\.py::test_every_checkout_is_in_us_dollars", "^unit:payments/tests/test_payment_scenarios\\.py::test_a_payment_shown_in_another_currency"]

@@ -322,6 +322,10 @@ def session_params(checkout: PendingCheckout, home: str) -> dict:
     params: dict = {
         "mode": "payment",
         "submit_type": "pay",
+        # Always US dollars: with Adaptive Pricing on in the Stripe account, a
+        # payer abroad is offered their own currency at a rate with Stripe's
+        # 2 to 4% fee in it, which our pages never show (D-USD-ONLY).
+        "adaptive_pricing": {"enabled": False},
         "client_reference_id": checkout.client_reference,
         "metadata": _metadata(checkout),
         "payment_intent_data": {
