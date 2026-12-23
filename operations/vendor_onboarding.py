@@ -677,6 +677,10 @@ def add_vendor_and_invite(*, fields: dict, vendor_type: str, actor, request=None
     return vendor
 
 
+# Longer than every try of the email task (operations.tasks.LINK_RETRY).
+EMAIL_GIVEN_UP = datetime.timedelta(hours=1)
+
+
 def link_state(rnd: OnboardingRound | None) -> dict | None:
     """What the vendor's page says about the open request's link: sent when,
     expires when, opened how often, or that it expired (so "Resend" is the
@@ -691,6 +695,8 @@ def link_state(rnd: OnboardingRound | None) -> dict | None:
         text = "The link has expired" if link.ended_at is None else "The link was replaced or ended"
         return {"text": text, "usable": False, "link": link}
     if link.sent_at is None:
+        if link.created_at < now - EMAIL_GIVEN_UP:
+            return {"text": "The email could not be sent", "usable": False, "link": link}
         return {"text": "The email is being sent", "usable": True, "link": link}
     text = f"Link emailed {timezone.localtime(link.sent_at):%b %-d, %Y}"
     if link.opened_count:
@@ -877,16 +883,12 @@ def send_link_email(link_id: int) -> bool:
             .filter(pk=link_id)
             .first()
         )
-        if link is None or link.ended_at is not None or link.token_hash:
+        # ``sent_at``, not the hash: after a failed email the next try mints a new token.
+        if link is None or link.ended_at is not None or link.sent_at is not None:
             return False
         if link.round.status not in VENDOR_EDITABLE_STATES or not link.round.vendor.email:
             return False
-        OnboardingLink.objects.filter(pk=link.pk).update(
-            token_hash=token_hash(token), sent_at=timezone.now()
-        )
-        record_event(
-            "vendor.onboarding_link_sent", target=link.round.vendor, metadata={"link_id": link.pk}
-        )
+        OnboardingLink.objects.filter(pk=link.pk).update(token_hash=token_hash(token))
     name = association_name()
     expires = timezone.localtime(link.expires_at).strftime("%B %-d, %Y")
     update = link.round.mode == RoundMode.UPDATE
@@ -903,6 +905,11 @@ def send_link_email(link_id: int) -> bool:
         f"any questions, reply to this email or contact the association's board."
     )
     send_mail(f"Vendor information form: {name}", body, None, [link.round.vendor.email])
+    with transaction.atomic():
+        OnboardingLink.objects.filter(pk=link.pk).update(sent_at=timezone.now())
+        record_event(
+            "vendor.onboarding_link_sent", target=link.round.vendor, metadata={"link_id": link.pk}
+        )
     return True
 
 
@@ -1836,7 +1843,10 @@ def open_file(vf: VendorFile, *, actor, request=None) -> bytes:
     scan = latest_scan(vf)
     if not scan_allows_download(scan):
         raise OnboardingError("This file can't be opened until the malware scan passes.")
-    with vf.file.open("rb") as fh:
+    stored = vf.file.name
+    if not vf.file.storage.exists(stored) and vf.file.storage.exists(_aside(stored)):
+        stored = _aside(stored)  # a key change stopped halfway; its next run puts it back
+    with vf.file.storage.open(stored, "rb") as fh:
         try:
             data = vendor_crypto.decrypt(fh.read(), vf.storage_name)
         except vendor_crypto.VendorKeyMismatch as exc:
@@ -1875,11 +1885,33 @@ def retention_years() -> int:
     return max(1, int(rule("vendor.w9_retention_years") or 4))
 
 
+def _w9_approved_on() -> dict[int, datetime.datetime]:
+    """{file id: when the board's last approval made it the vendor's W-9}."""
+    out: dict[int, datetime.datetime] = {}
+    decisions = OnboardingDecision.objects.filter(
+        decision=Decision.APPROVE, submission__round__status=RoundStatus.APPROVED
+    ).select_related("submission")
+    latest: dict[int, OnboardingSubmission] = {}
+    for sub in OnboardingSubmission.objects.filter(round__status=RoundStatus.APPROVED):
+        held = latest.get(sub.round_id)
+        if held is None or sub.number > held.number:
+            latest[sub.round_id] = sub
+    for d in decisions:  # oldest first
+        if latest[d.submission.round_id].pk != d.submission_id:
+            continue  # approved once, then returned: not the submission in force
+        for f in d.submission.files:
+            if f["kind"] == "w9":
+                out[f["id"]] = d.created_at
+    return out
+
+
 def retention_due(on: datetime.date | None = None) -> list[dict]:
     """W-9s past their retention: kept ``vendor.w9_retention_years`` after
     the last calendar year in which the vendor was paid while it was the
     vendor's W-9 (the last 1099 year it supports), or after the year it was
-    received if never paid. Listed for two-person disposal."""
+    received if never paid. A W-9 is the vendor's from the board's approval
+    until the next one is approved: an upload still waiting replaces
+    nothing. Listed for two-person disposal."""
     from operations.models import InvoicePayment
 
     on = on or _today()
@@ -1892,23 +1924,31 @@ def retention_due(on: datetime.date | None = None) -> list[dict]:
     by_vendor: dict[int, list[VendorFile]] = {}
     for f in w9s:
         by_vendor.setdefault(f.round.vendor_id, []).append(f)
+    approved = _w9_approved_on()
     for vendor_id, files in by_vendor.items():
-        for i, f in enumerate(files):
+        current = VendorProfile.objects.filter(vendor_id=vendor_id).values_list(
+            "w9_file_id", flat=True
+        )
+        current_id = next(iter(current), None)
+        for f in files:
             if f.pk in disposed:
                 continue
             start = timezone.localdate(f.uploaded_at)
-            end = timezone.localdate(files[i + 1].uploaded_at) if i + 1 < len(files) else None
-            payments = InvoicePayment.objects.filter(
-                invoice__vendor_id=vendor_id, paid_on__gte=start, amount_cents__gt=0
-            )
-            if end is not None:
-                payments = payments.filter(paid_on__lt=end)
-            last_paid = payments.aggregate(d=Max("paid_on"))["d"]
-            if (
-                end is None
-                and VendorProfile.objects.filter(vendor_id=vendor_id, w9_file_id=f.pk).exists()
-                and Vendor.objects.filter(pk=vendor_id, active=True).exists()
-            ):
+            last_paid = None
+            if f.pk == current_id or f.pk in approved:  # else never the vendor's W-9
+                payments = InvoicePayment.objects.filter(
+                    invoice__vendor_id=vendor_id, paid_on__gte=start, amount_cents__gt=0
+                )
+                later = [
+                    approved[g.pk]
+                    for g in files
+                    if g.pk in approved and approved[g.pk] > approved.get(f.pk, approved[g.pk])
+                ]
+                if later and f.pk != current_id:
+                    # Through the day it was replaced: that day's payments may be either's.
+                    payments = payments.filter(paid_on__lte=timezone.localdate(min(later)))
+                last_paid = payments.aggregate(d=Max("paid_on"))["d"]
+            if f.pk == current_id and Vendor.objects.filter(pk=vendor_id, active=True).exists():
                 continue  # the W-9 an active vendor is paid under now
             support_year = max(last_paid.year if last_paid else start.year, start.year)
             keep_until = datetime.date(support_year + years, 12, 31)
@@ -1984,9 +2024,36 @@ def _confirm_row(vf, by, reason):
     row = VendorFileDisposal.objects.create(
         file=vf, step=DisposalStep.CONFIRM, by=by, reason=reason
     )
-    name, storage = vf.file.name, vf.file.storage
-    transaction.on_commit(lambda: storage.delete(name))
+    transaction.on_commit(lambda: _remove_bytes(vf))
     return row
+
+
+def _remove_bytes(vf: VendorFile) -> bool:
+    """Take a disposed document out of the store. The disposal is recorded
+    first; when the store fails, ``finish_disposals`` tries again daily."""
+    storage, name = vf.file.storage, vf.file.name
+    try:
+        for stored in (name, _aside(name)):
+            if storage.exists(stored):
+                storage.delete(stored)
+    except Exception as exc:  # any store error: the bytes may still be there
+        logger.warning(
+            "vendor.disposal_not_removed",
+            extra={"file_id": vf.pk, "exc_type": type(exc).__name__},
+        )
+        return False
+    return True
+
+
+def finish_disposals() -> int:
+    """Daily: remove the stored bytes of any disposed document the store
+    failed to delete. Returns how many are still there."""
+    left = 0
+    for vf in VendorFile.objects.filter(disposals__step=DisposalStep.CONFIRM).order_by("pk"):
+        left += not _remove_bytes(vf)
+    if left:  # the job fails, so System administration shows it
+        raise OnboardingError(f"{left} disposed vendor document(s) could not be removed.")
+    return left
 
 
 def _apply_w9_delayed(action) -> str:
@@ -2068,7 +2135,7 @@ def confirm_disposal(vf: VendorFile, *, actor, request=None) -> VendorFileDispos
                 )
     except IntegrityError as exc:
         raise OnboardingError("Already disposed of.") from exc
-    vf.file.storage.delete(vf.file.name)
+    _remove_bytes(vf)
     record_event(
         "vendor.document_disposal",
         actor=actor,
@@ -2091,13 +2158,47 @@ def stored_document_count() -> int:
     )
 
 
+def _aside(name: str) -> str:
+    """Where ``reencrypt_all`` keeps the old bytes while it writes the new."""
+    return f"{name}.before-reencrypt"
+
+
+def _finish_interrupted(vf: VendorFile) -> None:
+    """A run stopped between setting the old bytes aside and removing them:
+    keep the document if it opens, else put the old bytes back."""
+    from django.core.files.base import ContentFile
+
+    storage, name = vf.file.storage, vf.file.name
+    if not storage.exists(_aside(name)):
+        return
+    if storage.exists(name):
+        with storage.open(name, "rb") as fh:
+            try:
+                vendor_crypto.decrypt(fh.read(), vf.storage_name)
+            except vendor_crypto.VendorKeyMismatch:
+                pass
+            else:
+                storage.delete(_aside(name))
+                return
+    with storage.open(_aside(name), "rb") as fh:
+        old = fh.read()
+    vendor_crypto.decrypt(old, vf.storage_name)  # no key opens it: nothing is touched
+    if storage.exists(name):
+        storage.delete(name)
+    if storage.save(name, ContentFile(old)) != name:
+        raise vendor_crypto.VendorKeyMismatch()
+    storage.delete(_aside(name))
+    logger.warning("vendor.reencrypt_put_back", extra={"file_id": vf.pk})
+
+
 def reencrypt_all() -> int:
     """Rewrite every stored blob under the current key (after rotation).
 
     Never loses a document (review BUG-007, 0.44.0): the old blob is first
     copied aside, the new one written and read back, and only then is the
     copy removed; a worker killed in between leaves the copy (named
-    ``<name>.before-reencrypt``) in the store. A document no configured key
+    ``<name>.before-reencrypt``) in the store, which the next run puts back
+    and ``open_file`` reads meanwhile. A document no configured key
     opens is skipped and counted, not a stop for the whole run."""
     from django.core.files.base import ContentFile
 
@@ -2107,6 +2208,12 @@ def reencrypt_all() -> int:
     count = skipped = 0
     for vf in VendorFile.objects.order_by("id"):
         if vf.pk in disposed or not vf.file.name:
+            continue
+        try:
+            _finish_interrupted(vf)
+        except vendor_crypto.VendorKeyMismatch:
+            skipped += 1
+            logger.warning("vendor.reencrypt_unreadable", extra={"file_id": vf.pk})
             continue
         with vf.file.open("rb") as fh:
             blob = fh.read()
@@ -2120,7 +2227,7 @@ def reencrypt_all() -> int:
             continue
         fresh = vendor_crypto.encrypt(plaintext, vf.storage_name)
         storage, name = vf.file.storage, vf.file.name
-        aside = storage.save(f"{name}.before-reencrypt", ContentFile(blob))
+        aside = storage.save(_aside(name), ContentFile(blob))
         storage.delete(name)
         saved = storage.save(name, ContentFile(fresh))
         if saved != name:  # the store chose another name: keep the copy, say so

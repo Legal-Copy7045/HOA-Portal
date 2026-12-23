@@ -496,7 +496,8 @@ def _sysadmin_steps(user, marks, request=None) -> list[Step]:
             "sys_tasks",
             "Backups and updates",
             "Backups, restore drills, updates and other server work.",
-            "server_tasks",
+            # System administration's Backups area (the old Server tasks address only redirects).
+            "sysadmin_area:backups",
             "system.view_tasks",
         ),
     ):
@@ -506,7 +507,7 @@ def _sysadmin_steps(user, marks, request=None) -> list[Step]:
                     key,
                     title,
                     detail,
-                    reverse(name),
+                    reverse(name.split(":")[0], args=name.split(":")[1:]),
                     (K.OPENED, key) in marks,
                     title,
                     action=f"seen_{key}",
@@ -749,8 +750,9 @@ def finish_shows(found: Checklist | None) -> bool:
 def summary(found: Checklist) -> tuple[int, str]:
     """(steps left, a short "contact details, automatic payments and a passkey" line) for
     the one Finish setting up item: the steps that set something up first, the reading
-    ones after (owner 2026-12-21: one combined, dismissible item)."""
-    left = _finish_left(found)
+    ones after (owner 2026-12-21: one combined, dismissible item). Only steps that are not
+    optional count, as in ``finish_shows`` (#431 BUG-004)."""
+    left = [s for s in _finish_left(found) if not s.optional]
     keys = {s.key for s in left}
     backup = any(s.key == "signin" and s.title.startswith("Add a backup") for s in left)
     named = [

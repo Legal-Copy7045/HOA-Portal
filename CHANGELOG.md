@@ -11,6 +11,124 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.168.0 — 2026-12-22
+
+Fixes to account recovery, the board agenda and its minutes, vendor checks, vendor onboarding and the day a home is sold. Links to System administration open the right page directly.
+
+### Changed
+
+- When the figures behind a proposed motion have changed since it was written, the motion takes the new figures and the sender is asked to check it. A motion in the board's own words is kept as written, and the sender is asked once to check it first.
+- The alert that an account recovery has started is tried again for several hours when email fails, and the recovery can be completed only after both the person and the board could be told.
+- How long a vendor's W-9 is kept is counted from the day the board approves the next one, not from the day the next one was uploaded.
+- Links to System administration open the page itself: the dashboard for a sysadmin, Task history for the board.
+- A health alert whose email could not be sent is sent again at the next check.
+
+### Fixed
+
+- Board agenda: an item that was decided, withdrawn or put on a meeting by someone else in the meantime is no longer changed, and votes sent twice are recorded once.
+- An item can't be withdrawn while its vote is open at a live meeting. Accepting or declining an owner's topic, and a vote on the same item at a live meeting, take turns.
+- Vendor checks: a check is not recorded for another amount than the one printed, a check cleared on a reconciled statement can't be voided, and one bank line clears one check only.
+- Vendor onboarding: an invitation whose email failed is sent at the next try, and a disposed document that the file store kept is removed the next day.
+- The terms box on the vendor form counts only for the terms the page showed.
+- Paper amendment ballots mailed on the same day are checked in the order they were mailed. A scanned email with ballots of two homes, or with a file that could not be read, stays in the inbox for a person to look at.
+- On the day a home is sold, the morning stays the seller's: a letter about that morning names the seller, and a former owner of a home sold again does not see what was their own seller's.
+- Replacing the server's key for saved keys no longer stops on a key that can't be read, and no new key is saved while it runs. It does not start while the message hold keeps messages, and says to release or discard them first.
+- Setting up a portal address at Cloudflare keeps or puts back the working records when a step fails, keeps other managed rule sets, lists the rules it removes, and puts the address before a wildcard that would take its visitors. A rollback changes nothing unless every item can be read first.
+
+### Security
+
+- A board member recused from a private item sees only its title in the draft minutes, can't read or replace the executive session notes or read them in the live minutes, and can't be given or finish an action item about their own matter.
+- A lock set with the break-glass command stays after a suspension of the same login is lifted. A step that waited while its own actor was suspended does nothing.
+- Adding and removing sign-in methods of one login take turns, so two steps at once can't leave it without one.
+- The activity log's list of names leaves out people whose events are withheld from the reader.
+
+## 0.167.0 — 2026-12-22
+
+Email sent through Amazon no longer has its links rewritten to follow clicks. Fixes to sign-in methods, phone alerts, scanned documents, online meetings and the weekly server updates.
+
+- Action needed: After installing, a sysadmin adds the permission `ses:ApplyTrackingConfigurationOverrides` to the portal's mail user in Amazon (the policy is in the system administrator's guide, Amazon SES, step 4), then presses Test for Amazon SES on Keys and connections. Until then email goes out as before, Amazon may still rewrite its links, and System administration, Email names the missing permission.
+
+### Added
+
+- The weekly update of the server's own software can be paused on the server. System administration shows it as paused until it is started again.
+
+### Changed
+
+- Every email sent through Amazon SES asks Amazon not to rewrite its links and not to track whether it was opened.
+- The email, text, page and My items entry about a new sign-in method say the wait the board set, or that it works at once when there is none. My items gives the time the first one starts to work.
+- The setting for remembered devices says that a device is forgotten once it has not been used to sign in with an emailed code for that many days.
+- When the tunnel connector is out of date, System administration says what brings the newer one: a restart, the release on offer, or a release still to come. Restarting the portal starts a newer connector that is already installed.
+- When a line check is refused by the phone code service as a whole, it is not asked again that way for a few minutes, so sending a code takes less time.
+
+### Fixed
+
+- Joining an online meeting in a browser that blocks pop-ups keeps the page open and shows the link to press.
+- Phone and browser alerts: a browser that two people share shows each person their own setting, an alert queued before the board switched alerts off is not sent, and alerts can be turned on again after the portal's alert key changes.
+- Scanned documents: a later reading finds the searchable copy already filed, Read again never uses up the automatic tries, a line checked while a new reading is being saved is not lost, and a reading that is not kept leaves no files behind.
+- A board letter that is refused for signing leaves no file behind. When the malware scanner does not answer, the page says that nothing was sent.
+- Finish setting up counts only the steps that are not optional.
+- A Docker update is no longer undone when the server can't reach Cloudflare; the result says that the tunnel could not be checked. A weekly update that has never run is reported as late.
+- When a meeting's votes are entered on the Record votes form, a member who was present but did not vote counts for the quorum only, as in the guided meeting and as the printed rule says. Before, a motion could be recorded as failed for that reason.
+- A dispute of a vote recorded by phone is either in the PDF record of the decision or noted after it.
+- Figures in a board letter's facts are no longer taken for phone numbers.
+- A wrong clock on the server no longer stops the page Updates and restarts from opening.
+
+### Security
+
+- Removing passwords while the message hold is on keeps the password of anyone whose only other way in is an emailed code that the hold keeps back.
+- Reports of canceled passkey sign-ins have a daily limit for everyone together, besides the one for each address.
+- Opening the check page of a scanned document, or one of its page pictures, is recorded in the audit log and shows in the document's access history.
+- An approval by a sole board member on their own matter is recorded only when the step goes ahead, for payout checks and for matching an owner's deposit.
+
+### Maintenance
+
+- The prepared test database is built apart from pull requests' files, and a pull request's own copy is used only on the kind of machine that made it.
+- A review that ends after a newer change was pushed no longer cancels that change's checks.
+- Tests that start in the last half hour of the day, and very large changed test files, run in the right order.
+
+## 0.166.0 — 2026-12-22
+
+Fixes needed before the first monthly charge through the portal: what is held until then, yearly automatic payments, refunds of payments that moved to another account, and homes with a sale recorded ahead. Board votes are described as a majority of the directors present and voting.
+
+### Changed
+
+- The help text on board decisions says that at a meeting the board acts by a majority of the directors present and voting, once a quorum is present.
+- Until the first portal charge day, balances carried over from before are held: no reminder, collection notice, late fee or interest. Collections says until which day, and why.
+- No late fee is charged for an amount that fell late before the portal took payments.
+- Reminders and collection notices, to owners and former owners, ask only for the part of the balance that is not held. The referral packet for counsel names the held part apart.
+- When a monthly amount of nothing is followed by a later scheduled amount, the resale certificate says from which transfer date the capital contribution is due again, and how much it is.
+
+### Fixed
+
+- A yearly automatic payment that was declined and will be tried again holds its months when the owner changes the payment method or the board is reviewing it, so the months are not charged as well. When it can't be tried again, it goes back to monthly payments and the owners are told once by email.
+- No date for a second try is shown once the amount has been paid by hand, while a yearly payment covers the month, or when the board has to approve the amount first.
+- Changing the automatic payment day to an earlier one no longer drops a second try.
+- A payment moved to another account of the home is refunded from the account it is on now. A refund request is not approved if the payment has moved since it was asked for.
+- A dispute settled by reversing the payment is no longer reported to the board as a failed refund.
+- A bank payment returned just as it is moved to another account is reversed there.
+- A sale recorded for a later day leaves the sellers' household members, roster row, bookings and directory listing in place until that day, and no bank account is saved for automatic use meanwhile.
+- The check of an opening balances file warns when no owner account covers the as-of day, and the page says how to correct a home that has two entries.
+- A board member whose vote is on a closed live vote can no longer be marked not present, and a decision that needs a new sign-in check is recorded once.
+- Community guide: an import and a change made at the same moment no longer overwrite each other, and questions past their keeping time are not offered to the board.
+- The Budget vs actual by month PDF takes its summary from the same figures as its table.
+- The Server updates card names only the part that failed, and says when Ubuntu's own updates have never run.
+- Restoring files never replaces a file that was stored while the restore was running.
+
+### Security
+
+- Whoever made an online payment can't ask for or approve its refund, nor can anyone whose own account the payment is or was on.
+- The people now on an account that a payment moved to are told of a refund without the earlier owner's payment or receipt number, and the refund receipt leaves out the same details.
+- An owner on a remembered device who becomes a board member or staff is signed out on the next page and signs in again with both steps.
+- Closing a home's older payment pages, when a newer one is started with a pay code, is recorded in the audit log.
+- Verify by code never names a document of an executive session.
+- More ways of writing a house or lot number in words are taken out of a question before it goes to the AI.
+
+### Maintenance
+
+- The Cloudflare plan knows the rules for the Claude connector and leaves them alone outside a production run, and it adds the public Verify page to the sign-in limits.
+- A masked copy of the data still knows which homes have an opening balance, and a value kept through a reset counts from its last change.
+- The private terms check reads the lines of files marked as binary, but not the bytes of a picture.
+
 ## 0.165.0 — 2026-12-22
 
 The portal can draft an agenda item's motion or full resolution with the AI, and it prints an emergency access sheet that says how to get back in when nobody can sign in. My profile no longer leaves an empty space beside open contact details.

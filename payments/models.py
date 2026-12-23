@@ -12,7 +12,7 @@ from django.db import models
 from django.utils import timezone
 
 from core.append_only import AppendOnlyModel, ScopedAppendOnlyModel
-from core.scoping import ScopedModel, ScopedQuerySet
+from core.scoping import ScopedModel, ScopedQuerySet, system_access
 
 
 class Method(models.TextChoices):
@@ -163,6 +163,8 @@ class StripePayment(ScopedAppendOnlyModel):
     unique PaymentIntent id makes recording idempotent."""
 
     scope_lot_path = "lot"
+    conflict_user_fields = ("checkout__user",)  # whoever paid it: an own matter (D65)
+    conflict_noun = "payment"
 
     checkout = models.OneToOneField(
         PendingCheckout, on_delete=models.PROTECT, related_name="payment"
@@ -195,6 +197,16 @@ class StripePayment(ScopedAppendOnlyModel):
         """The short number owners see on a receipt ("OP-00012"), in place
         of Stripe's long PaymentIntent id (which stays on board pages)."""
         return f"OP-{self.pk:05d}"
+
+    def every_account_id(self) -> set[int]:
+        """Every ownership account the payment is or was on: the one it was paid on, and
+        each one it moved to (release 0.166 review SEC-003)."""
+        from ledger.models import LedgerEntry
+        from ledger.services import with_moved_copies
+
+        with system_access("payment: the accounts it is or was on"):
+            found = LedgerEntry.objects.filter(pk__in=with_moved_copies({self.entry_id}))
+            return set(found.values_list("account_id", flat=True)) - {None}
 
 
 class EventKind(models.TextChoices):
@@ -585,13 +597,20 @@ class RefundRequest(ScopedAppendOnlyModel):
         return f"Refund request #{self.pk}"
 
     def conflict_of_interest(self, user) -> bool:
-        """Own matters (D65, D87): the payment's home, or an account the user
-        is or was on the deed of."""
+        """Own matters (D65, D87): the payment's home, an account the user is or
+        was on the deed of (the one refunded, and every one the payment was on
+        before it moved: SIR-4001, SEC-003), or their own payment."""
         from core.conflicts import deed_account_ids, party_to_lots
 
         if party_to_lots(user, {self.lot_id}):
             return True
-        return bool(self.account_id and self.account_id in deed_account_ids(user))
+        with system_access("refund request: whose payment"):
+            payment = StripePayment.objects.select_related("checkout").get(pk=self.payment_id)
+            payer, accounts = payment.checkout.user_id, payment.every_account_id()
+        if payer is not None and payer == user.pk:
+            return True
+        accounts = (accounts | {self.account_id}) - {None}
+        return bool(accounts & set(deed_account_ids(user))) if accounts else False
 
 
 class RefundStepKind(models.TextChoices):

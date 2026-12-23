@@ -5,9 +5,11 @@ DKIM records are never touched and no record content is printed."""
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import stat
+import urllib.error
 
 import pytest
 
@@ -166,7 +168,7 @@ def test_apply_moves_the_hosts_writes_a_rollback_and_rollback_restores(tmp_path,
         if r["type"] == "CNAME" and r["name"] in ("example.org", "www.example.org")
     )
     hosts = [r.get("hostname") for r in fake.config["ingress"]]
-    assert hosts == ["dev.example.org", "example.org", "www.example.org", None]  # catch-all last
+    assert hosts == ["example.org", "www.example.org", "dev.example.org", None]  # catch-all last
     # Mail and DKIM records untouched.
     assert {r["id"] for r in fake.records} >= {"r3", "r4", "r5"}
     assert OLD_IP not in capsys.readouterr().out
@@ -249,3 +251,203 @@ def test_an_older_rollback_file_restores_the_saved_names_and_says_what_it_cannot
     assert "can't tell about: www.example.org" in out
     # The saved name is restored; the unknown one is left for a person.
     assert portal_records(fake) == [("example.org", "A"), ("www.example.org", "CNAME")]
+
+
+# --- CodeRabbit sweep (infra F006 to F010) ----------------------------------------------------
+
+
+def _portal_first(fake):
+    return [r for r in fake.config["ingress"] if r.get("hostname") == "example.org"]
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        {"hostname": "*.example.org", "service": "http://other:80"},
+        {"hostname": "www.example.org", "path": "/healthz", "service": "http://web:8000"},
+    ],
+)
+def test_a_portal_host_is_in_place_only_when_its_own_rule_answers_every_path(tmp_path, rule):
+    fake = FakeZone()
+    kept = {"hostname": "example.org", "service": "http://web:8000", "originRequest": {"x": 1}}
+    late = {"hostname": "www.example.org", "service": "http://web:8000"}
+    after = [] if "path" in rule else [late]
+    fake.config = {"ingress": [kept, rule, *after, {"service": "http_status:404"}]}
+    assert cutover(fake, "--apply", rollback=tmp_path / "rb.json") == 0
+    ingress = fake.config["ingress"]
+    assert ingress[:2] == [kept, late] and ingress[-1] == {"service": "http_status:404"}
+    assert ("path" in rule) or rule in ingress  # someone else's wildcard is kept
+    assert cutover(fake, "--check") == 0
+
+
+class Failing:
+    """The zone, answering ``status`` to matching writes."""
+
+    def __init__(self, zone, method, part, *, status=500, code=0, after=0):
+        self.zone, self.rule, self.after = zone, (method, part), after
+        self.answer = status, {"success": False, "errors": [{"code": code}]}
+
+    def __call__(self, method, url, headers, body):
+        if method == self.rule[0] and self.rule[1] in url:
+            if self.after <= 0:
+                return self.answer
+            self.after -= 1
+        return self.zone(method, url, headers, body)
+
+
+def test_a_failed_record_write_never_removes_the_working_records(tmp_path):
+    fake = FakeZone()
+    before = portal_records(fake)
+    down = Failing(fake, "POST", "/dns_records")
+    assert cutover(down, "--apply", rollback=tmp_path / "rb.json") == 1
+    assert portal_records(fake) == before
+
+
+def test_records_removed_first_come_back_when_the_new_one_is_refused(tmp_path):
+    fake = FakeZone()
+    before = portal_records(fake)
+    posts = []
+
+    def transport(method, url, headers, body):
+        if method == "POST" and "/dns_records" in url:
+            posts.append(json.loads(body)["type"])
+            if len(posts) == 2:  # the conflict first, then a failure
+                return 500, {"success": False, "errors": []}
+        return fake(method, url, headers, body)
+
+    assert cutover(transport, "--apply", rollback=tmp_path / "rb.json") == 1
+    assert posts == ["CNAME", "CNAME", "A"] and portal_records(fake) == before
+
+
+@pytest.mark.parametrize("error", [urllib.error.URLError("down"), TimeoutError(), ValueError()])
+def test_records_removed_first_come_back_when_the_connection_drops(tmp_path, monkeypatch, error):
+    fake = FakeZone()
+    before = portal_records(fake)
+    posts = []
+
+    def urlopen(req, timeout):
+        body = req.data
+        if req.method == "POST" and "/dns_records" in req.full_url:
+            posts.append(json.loads(body)["type"])
+            if len(posts) == 2:
+                raise error
+        status, answer = fake(req.method, req.full_url, {"Authorization": f"Bearer {TOKEN}"}, body)
+        text = io.BytesIO(json.dumps(answer).encode())
+        if status >= 400:
+            raise urllib.error.HTTPError(req.full_url, status, "", {}, text)
+        text.status = status
+        return text
+
+    monkeypatch.setattr(cf_apply.urllib.request, "urlopen", urlopen)
+    rb = tmp_path / "rb.json"
+    assert cutover(cf_apply.urllib_transport, "--apply", rollback=rb) == 1
+    assert posts == ["CNAME", "CNAME", "A"] and portal_records(fake) == before
+
+
+def test_a_removal_whose_answer_is_lost_puts_the_records_back(tmp_path, capsys):
+    fake = FakeZone()
+    before = portal_records(fake)
+
+    def transport(method, url, headers, body):
+        answer = fake(method, url, headers, body)
+        return (599, {"success": False, "errors": []}) if method == "DELETE" else answer
+
+    assert cutover(transport, "--apply", rollback=tmp_path / "rb.json") == 1
+    assert portal_records(fake) == before
+    assert "NOT be put back" not in capsys.readouterr().err
+
+
+def test_one_old_record_that_cannot_come_back_does_not_stop_the_others(tmp_path, capsys):
+    fake = FakeZone()
+    first = next(r for r in fake.records if r["type"] == "A")
+    fake.records.append({**first, "id": "extra", "type": "AAAA", "content": "2001:db8::1"})
+    posts = []
+
+    def transport(method, url, headers, body):
+        if method == "POST" and "/dns_records" in url:
+            posts.append(json.loads(body)["type"])
+            if len(posts) in (2, 3):
+                return 500, {"success": False, "errors": []}
+        return fake(method, url, headers, body)
+
+    assert cutover(transport, "--apply", rollback=tmp_path / "rb.json") == 1
+    assert sorted(posts[2:]) == ["A", "AAAA"]
+    assert "could NOT be put back" in capsys.readouterr().err
+
+
+def test_a_rollback_keeps_the_tunnels_hosts_until_dns_is_back(tmp_path, capsys):
+    fake = FakeZone()
+    rb = tmp_path / "rb.json"
+    assert cutover(fake, "--apply", rollback=rb) == 0
+    fake.calls.clear()
+    fake.deny = {"/dns_records"}
+    assert _rollback(fake, rb) == 1
+    assert fake.writes() == [] and "nothing changed" in capsys.readouterr().out
+    fake.deny = set()
+    assert _rollback(Failing(fake, "DELETE", "/dns_records"), rb) == 1
+    assert _portal_first(fake)  # the names still point at the tunnel, and it still answers
+    assert _rollback(fake, rb) == 0 and not _portal_first(fake)
+
+
+def test_another_managed_ruleset_in_the_phase_is_kept():
+    phase = "http_request_firewall_managed"
+    theirs = {"action": "execute", "action_parameters": {"id": "theirs"}, "expression": "true"}
+    ours = {
+        "description": "Free",
+        "action": "execute",
+        "action_parameters": {"id": "ours"},
+        "expression": "true",
+        "enabled": True,
+    }
+    sent = []
+
+    def transport(method, url, headers, body):
+        if method == "PUT":
+            sent.append(json.loads(body)["rules"])
+        rules = [{**theirs, "id": "1"}, {**ours, "id": "2", "enabled": False}]
+        return 200, {"success": True, "result": {"rules": rules}}
+
+    item = cf_apply.ruleset_item(cf_apply.Client(TOKEN, transport), ZONE, "WAF", phase, "p", [ours])
+    assert item.status == "change"
+    item.apply()
+    assert sent == [[theirs, ours]]
+
+
+def test_a_rollback_whose_record_write_fails_keeps_the_name_answering(tmp_path):
+    """0.168.0 BUG-001: the names were emptied first, and nothing came back."""
+    fake = FakeZone()
+    rb = tmp_path / "rb.json"
+    assert cutover(fake, "--apply", rollback=rb) == 0
+    now, posts = portal_records(fake), []
+
+    def transport(method, url, headers, body):
+        if method == "POST" and "/dns_records" in url:
+            posts.append(json.loads(body)["type"])
+            if len(posts) == 1:
+                return 599, {"success": False, "errors": []}
+        return fake(method, url, headers, body)
+
+    assert _rollback(transport, rb) == 1
+    assert posts == ["A", "CNAME"] and portal_records(fake) == now
+    assert _rollback(fake, rb) == 0
+
+
+def test_the_plan_lists_the_portal_hosts_rules_it_removes(tmp_path, capsys):
+    """0.168.0 SIR-505: a path rule went without a word in the plan."""
+    fake = FakeZone()
+    files = {"hostname": "example.org", "path": "^/files", "service": "http://files:9000"}
+    fake.config["ingress"].insert(0, files)
+    assert cutover(fake, rollback=tmp_path / "rb.json") in (0, 1, 2)
+    assert "remove: example.org ^/files -> http://files:9000" in capsys.readouterr().out
+    assert fake.writes() == []
+
+
+def test_a_rule_with_only_a_path_stays_on_the_tunnel(tmp_path, capsys):
+    """0.168.0 SIR-516: it went, for every name on the tunnel, without a word in the plan."""
+    fake = FakeZone()
+    files = {"path": "^/files", "service": "http://files:9000"}
+    fake.config["ingress"].insert(0, files)
+    assert cutover(fake, "--apply", rollback=tmp_path / "rb.json") == 0
+    assert "^/files -> http://files:9000" in capsys.readouterr().out
+    rules = fake.config["ingress"]
+    assert files in rules[:-1] and not rules[-1].get("hostname")

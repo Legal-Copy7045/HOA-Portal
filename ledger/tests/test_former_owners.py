@@ -25,8 +25,9 @@ from ledger import former_owners, statement_email
 from ledger import services as ledger
 from ledger.models import EntryKind, FormerOwnerNotice
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fixed_day")]
 TODAY = timezone.localdate()
+FIXED_DAY = TODAY  # a run past midnight keeps the day it started on
 KEPT = "5 New Place\nExampletown, PA 19001"
 CITE = "Collection policy resolution (test)"
 
@@ -112,7 +113,7 @@ def test_the_dormant_account_is_listed_for_its_former_owners_only(w):
     (account,) = former_owners.due_accounts()
     assert account == w["closed"]
     assert former_owners.former_owners(account) == [w["seller_person"]]
-    s = former_owners.standing(account)
+    s = former_owners.standing(account, TODAY)
     assert s.balance_cents == 20000 and s.past_due_cents == 20000
 
 
@@ -140,7 +141,7 @@ def test_the_monthly_statement_is_emailed_with_consent_once(w):
 def test_without_consent_the_paper_statement_goes_to_the_kept_address(w, client):
     _consent(w["seller_person"], yes=False)
     _kept(w["seller_person"])
-    s = former_owners.standing(w["closed"])
+    s = former_owners.standing(w["closed"], TODAY)
     assert s.statement_due and not s.emailed
     assert "Send this month's statement to the former owners of 12 Juniper Court" in _items(
         w["board"]
@@ -154,7 +155,7 @@ def test_without_consent_the_paper_statement_goes_to_the_kept_address(w, client)
     assert letter["address"] == KEPT and "Juniper" not in letter["address"]
     data, pages = papermail.letters_pdf(mailing, duplex=False)
     assert pages >= 2 and b"Account statement" in data
-    assert not former_owners.standing(w["closed"]).statement_due
+    assert not former_owners.standing(w["closed"], TODAY).statement_due
     assert "Send this month's statement" not in " ".join(_items(w["board"]))
 
 
@@ -165,7 +166,7 @@ def test_no_address_and_no_email_notices_is_a_my_item_never_the_sold_home(w):
             person=w["seller_person"], defaults={"mail_to_home": True}
         )
     assert former_owners.mail_address(w["seller_person"], w["closed"]) == ""
-    s = former_owners.standing(w["closed"])
+    s = former_owners.standing(w["closed"], TODAY)
     assert s.no_address == [w["seller_person"]] and not s.statement_due
     assert (
         "Add a mailing address for Sam Seller (former owner of 12 Juniper Court) to send their "
@@ -177,7 +178,7 @@ def test_the_notices_follow_the_policy_to_the_kept_address(w, client):
     _policy()
     _consent(w["seller_person"], yes=False)
     _kept(w["seller_person"])
-    s = former_owners.standing(w["closed"])
+    s = former_owners.standing(w["closed"], TODAY)
     assert s.next_key == "first" and s.due and s.days_past_due == 60
     assert "Send the first notice to the former owners of 12 Juniper Court" in _items(w["board"])
     result = former_owners.take_step(w["closed"], "first", actor=w["board"])
@@ -188,7 +189,7 @@ def test_the_notices_follow_the_policy_to_the_kept_address(w, client):
     assert "$200.00" in mailing.body and "closed when the home was sold" in mailing.body
     assert papermail.has_enclosure(mailing)
     # The next notice waits the notice period after the first.
-    s = former_owners.standing(w["closed"])
+    s = former_owners.standing(w["closed"], TODAY)
     assert s.next_key == "second" and s.due_on == TODAY + datetime.timedelta(days=10)
     with pytest.raises(former_owners.FormerOwnerError):
         former_owners.take_step(w["closed"], "second", actor=w["board"])

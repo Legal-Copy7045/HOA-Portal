@@ -211,6 +211,14 @@ def confirm(line, *, lot_id: int, account_id: int, actor, request=None):
     )
     if hint is None:
         raise BankFeedError("This bank line does not name that owner's account.")
+
+    def refuse_taken():
+        if line.pk in matching._taken()[0]:
+            raise BankFeedError("This bank line is already matched.")
+        refuse_match_into_closed(line, line.posted_on, error=BankFeedError)
+
+    # Before the own-matter step, which records a sole board member's (#456).
+    refuse_taken()
     # Own matters (D65, D87) on both branches, also when a deposit is
     # already there and no payment is recorded (CodeRabbit sweep).
     with system_access("own matter: owner suggestion"):
@@ -222,10 +230,7 @@ def confirm(line, *, lot_id: int, account_id: int, actor, request=None):
         raise BankFeedError(str(exc)) from exc
     with transaction.atomic():
         AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
-        taken_lines, _taken_items = matching._taken()
-        if line.pk in taken_lines:
-            raise BankFeedError("This bank line is already matched.")
-        refuse_match_into_closed(line, line.posted_on, error=BankFeedError)
+        refuse_taken()
         existing = _deposit_for(line, account_id)
         if existing is not None:
             deposit_id, recorded = existing.object_id, False

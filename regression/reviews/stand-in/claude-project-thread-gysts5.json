@@ -1,0 +1,313 @@
+{
+ "branch": "claude/project-thread-gysts5",
+ "reviewed_commit": "345433bcf819a208002f75b8c4ab16c46db3c6e9",
+ "reviewed_at": "2026-12-23 01:17 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-6101",
+   "severity": "medium",
+   "title": "\"The figures changed, do this again\" never sticks when an item is brought forward live or sent from a list: the board is refused every time",
+   "file": "governance/agenda.py",
+   "line": 1070,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6102",
+   "severity": "low",
+   "title": "The sole board member can't read or write executive session notes when a private item is their own matter",
+   "file": "governance/agenda.py",
+   "line": 2677,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6103",
+   "severity": "low",
+   "title": "A short mail outage when a recovery starts blocks it for good, and the person learns that only after the full wait",
+   "file": "accounts/recovery.py",
+   "line": 479,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6151",
+   "severity": "medium",
+   "title": "A reworded motion whose figures changed can never be brought forward or put on a meeting in a batch: the 'asked once' mark is rolled back",
+   "file": "governance/agenda.py",
+   "line": 1070,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6152",
+   "severity": "low",
+   "title": "The sole board member can neither read nor write the executive session notes when a private item is their own matter",
+   "file": "governance/agenda.py",
+   "line": 2677,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6153",
+   "severity": "low",
+   "title": "Motions of agenda items proposed before the upgrade still go out with old figures",
+   "file": "governance/agenda.py",
+   "line": 1063,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6154",
+   "severity": "low",
+   "title": "A paper ballot PDF with a drawn (vector) QR code counts as fully read, so a second home's ballot can be filed on the first home",
+   "file": "arc/paper_qr.py",
+   "line": 89,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6155",
+   "severity": "low",
+   "title": "Recovery alerts that were held or dropped count as delivered",
+   "file": "accounts/recovery.py",
+   "line": 545,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6156",
+   "severity": "low",
+   "title": "A mail outage of about half an hour at the start blocks a recovery for good, and a partial failure repeats the alerts",
+   "file": "accounts/recovery.py",
+   "line": 463,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6157",
+   "severity": "low",
+   "title": "After the new suspension lock, the actor's own standing is not checked again and a refusal is not audited",
+   "file": "accounts/suspension.py",
+   "line": 609,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A stale page still sends the old figures: the motion the portal just replaced is taken as the board's own words",
+   "file": "governance/agenda.py",
+   "line": 1213,
+   "outcome": "fixed",
+   "history": [
+    "fixed: The words replaced from an older page are refused, with a test"
+   ],
+   "note": "A send from the list marks the old words too, and recorded votes refuse them; with a test"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Agreeing a reply to an owner's topic can deadlock with any other change of the same item (error page)",
+   "file": "governance/agenda.py",
+   "line": 857,
+   "outcome": "fixed",
+   "note": "agree_reply takes the item's lock first, as the others do"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "An item can still be withdrawn while its vote is open at the live meeting, and closing the vote then adopts the withdrawn item",
+   "file": "governance/agenda.py",
+   "line": 3639,
+   "outcome": "fixed",
+   "history": [
+    "fixed: Withdraw is refused while the vote is open at the live meeting, with a test"
+   ],
+   "note": "An owner's topic is not closed during an open live vote either, with a test"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The portal still emails a finish link for a recovery it will refuse, and says 'can't be finished' while the alert is still being tried",
+   "file": "accounts/recovery.py",
+   "line": 661,
+   "outcome": "catch-up",
+   "note": "The still-trying message is fixed; the early check of the finish link is left",
+   "issue": "#512"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The cutover removes a portal host's path rules from the tunnel without showing it in the plan",
+   "file": "infra/cloudflare/apply.py",
+   "line": 1158,
+   "outcome": "fixed",
+   "history": [
+    "fixed: The plan lists each tunnel rule that goes"
+   ],
+   "note": "A rule with only a path stays on the tunnel and is in the plan, with a test"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "A recused member still reads the chair's executive session notes on the live minutes page",
+   "file": "governance/live_minutes.py",
+   "line": 439,
+   "outcome": "fixed",
+   "note": "The shared executive notes and actions are withheld from a recused reader, with a test"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "A recused member can take the chair and so read and replace the executive notes about their own matter, also after the meeting",
+   "file": "governance/agenda.py",
+   "line": 2843,
+   "outcome": "catch-up",
+   "note": "The chair exception is the owner's choice",
+   "issue": "#512"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "A home bought and resold on the same day still shows the middle owner the first seller's records from that morning",
+   "file": "core/scoping.py",
+   "line": 221,
+   "outcome": "fixed",
+   "note": "The sale-day branch keeps only what came after the purchase was recorded, with a test"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "The Cloudflare rollback can leave the portal's names without any DNS record when a write fails",
+   "file": "infra/cloudflare/apply.py",
+   "line": 1304,
+   "outcome": "fixed",
+   "note": "The rollback goes name by name and puts the old records back on a failure, with a test"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A recused member still reads the chair's executive session action items when the whole meeting is an executive session, or the own matter was a written consent",
+   "file": "governance/live_minutes.py",
+   "line": 1218,
+   "outcome": "fixed",
+   "note": "A whole executive session and own written consents are covered, with a test"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "The sole board member can neither read nor write the executive session notes when a private item is their own matter",
+   "file": "governance/live_minutes.py",
+   "line": 1200,
+   "outcome": "fixed",
+   "note": "The sole board member reads all of it"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "On a home bought and resold on the same day, the middle owner sees none of their own records, and the last buyer later sees the middle owner's",
+   "file": "core/scoping.py",
+   "line": 209,
+   "outcome": "catch-up",
+   "note": "One moment per day for a home sold twice; the first seller's morning stays hidden",
+   "issue": "#512"
+  },
+  {
+   "id": "SIR-007",
+   "severity": "info",
+   "title": "The portal's own current wording can be refused as 'an old page' for 30 days",
+   "file": "governance/agenda.py",
+   "line": 591,
+   "outcome": "fixed",
+   "note": "The record's current wording is accepted"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "medium",
+   "title": "A stale page still sends the old figures when the item was put on a meeting from a list (SIR-501's fix is incomplete)",
+   "file": "governance/agenda.py",
+   "line": 1213,
+   "outcome": "fixed",
+   "note": "As SIR-501"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "Words marked as replaced stay refused for 30 days although they are the right motion again",
+   "file": "governance/agenda.py",
+   "line": 1743,
+   "outcome": "fixed",
+   "note": "The mark is cleared when the words are right again"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "An executive session meeting's loose action items are still shown to a recused member (EXP-001's fix is incomplete)",
+   "file": "governance/live_minutes.py",
+   "line": 1178,
+   "outcome": "fixed",
+   "note": "As SIR-003"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "A paragraph of the executive notes that starts like an agenda item turns the withholding off again",
+   "file": "governance/live_minutes.py",
+   "line": 1213,
+   "outcome": "fixed",
+   "note": "Once in the shared notes the hiding never ends, with a test"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "The middle owner of a home resold on the same day sees nothing of their own day, and nobody else does",
+   "file": "core/scoping.py",
+   "line": 224,
+   "outcome": "catch-up",
+   "note": "As SIR-005",
+   "issue": "#512"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "The cutover still removes tunnel rules without a hostname that the plan does not list (SIR-505's fix is incomplete)",
+   "file": "infra/cloudflare/apply.py",
+   "line": 1155,
+   "outcome": "fixed",
+   "note": "As SIR-505"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Executive session action items are shown to a recused member once the chair rewords their heading or leaves an extra blank line before it",
+   "file": "governance/live_minutes.py",
+   "line": 1241,
+   "outcome": "catch-up",
+   "note": "Only after the chair edits the draft's headings; kept for the catch-up",
+   "issue": "#512"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "A recused member still reads the shared executive notes or action items when the chair changed their heading or left an extra blank line (SIR-513's and SIR-514's fix is incomplete)",
+   "file": "governance/live_minutes.py",
+   "line": 1241,
+   "outcome": "catch-up",
+   "note": "Only after the chair edits the draft's headings; kept for the catch-up",
+   "issue": "#512"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "In an executive session meeting, a paragraph of any item's notes that starts with 'General:' or 'Action items:' hides all later items and votes from a recused member",
+   "file": "governance/live_minutes.py",
+   "line": 1220,
+   "outcome": "catch-up",
+   "note": "Only after the chair edits the draft's headings; kept for the catch-up",
+   "issue": "#512"
+  }
+ ]
+}

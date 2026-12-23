@@ -130,9 +130,8 @@ def _persona_world(django_db_setup, django_db_blocker):
             # Built on one day, its moment kept: a scenario after midnight runs
             # at that moment (``world`` below; core/tests/clock.py, 0.120.1).
             with clock.one_day():
-                began = clock.began()
                 built = P.build()
-            built.began = began
+                built.ready = clock.ready()
             yield built
         finally:
             transaction.set_rollback(True)
@@ -141,7 +140,7 @@ def _persona_world(django_db_setup, django_db_blocker):
 
 @pytest.fixture
 def world(_persona_world, db, settings):
-    with clock.at(_persona_world.began):
+    with clock.at(_persona_world.ready):
         yield _fresh_logins(_persona_world)
 
 

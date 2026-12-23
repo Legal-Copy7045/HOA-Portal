@@ -73,14 +73,16 @@ def running(on: datetime.date | None = None) -> tuple[datetime.date, datetime.da
 def held_before(on: datetime.date | None = None) -> datetime.date | None:
     """The day before which charges are held when the grace period is running
     on ``on`` (no late fee, interest or new notice): its first day, or the day
-    after its last day when it covers every charge. None when no grace period
-    is running."""
+    after its last day when it covers every charge. Before the first portal
+    charge, everything carried over is held the same way: the portal takes no
+    money yet, so no reminder may ask for it (catch-up #440 BUG-003). None
+    when neither applies."""
+    first = before_first_charge(on)
     w = running(on)
     if w is None:
-        return None
-    if covers_all():
-        return w[1] + datetime.timedelta(days=1)
-    return w[0]
+        return first
+    start = w[1] + datetime.timedelta(days=1) if covers_all() else w[0]
+    return max(start, first) if first else start
 
 
 def is_held(posted_on: datetime.date, on: datetime.date | None = None) -> bool:
@@ -93,11 +95,27 @@ def late_fee_waived(posted_on: datetime.date, late_on: datetime.date, on=None) -
     """No late fee for a charge posted on ``posted_on`` that falls late on
     ``late_on``: the grace period holds it on ``on``, or it covers every
     charge and the charge fell late inside it (a penalty for paying late in
-    the grace period is never charged afterwards)."""
+    the grace period is never charged afterwards). The same for one that fell
+    late before the portal took any payment (stand-in SIR-5951)."""
     if is_held(posted_on, on):
+        return True
+    first = first_charge_on()
+    if first is not None and posted_on < first and late_on <= first:
         return True
     w = window()
     return w is not None and covers_all() and w[0] <= late_on <= w[1]
+
+
+def amount_to_ask(lot_id: int, today: datetime.date | None = None, *, account=None) -> int:
+    """What a reminder or notice asks for: what is past due and not held. When everything
+    past due is held (the board prints a notice all the same), what is past due (release
+    0.166 review SIR-501)."""
+    from ledger.accounts import ALL
+    from ledger.services import past_due
+
+    account = ALL if account is None else account
+    asked = past_due_not_held(lot_id, today, account=account)
+    return asked if asked > 0 else past_due(lot_id, today, account=account)
 
 
 def past_due_not_held(lot_id: int, today: datetime.date | None = None, *, account=None) -> int:
@@ -122,11 +140,14 @@ def held_cents(lot_id: int, today: datetime.date | None = None, *, account=None)
     """What is still open today of the charges the grace period holds and
     that are already past due (a charge posted today is not late yet: 0.139.0
     review BUG-003, when the period covers every charge)."""
+    today = today or timezone.localdate()
+    return _held_of(lot_id, today, held_before(today), account=account)
+
+
+def _held_of(lot_id: int, today: datetime.date, start, *, account=None) -> int:
     from ledger import allocation
     from ledger.accounts import ALL
 
-    today = today or timezone.localdate()
-    start = held_before(today)
     if start is None:
         return 0
     state = allocation.state_as_of(lot_id, today, account=ALL if account is None else account)
@@ -137,18 +158,62 @@ def held_cents(lot_id: int, today: datetime.date | None = None, *, account=None)
     )
 
 
+def _held_until(posted_on: datetime.date, on: datetime.date) -> tuple[datetime.date, bool]:
+    """(the first day a charge posted on ``posted_on`` and held on ``on`` is no longer held,
+    whether that is the first portal charge day). A balance from before the grace period, or
+    any charge when it covers them all, waits for its end, also when the period only starts
+    by the first charge day; another one waits only for that day (stand-in SIR-4503)."""
+    first, w = before_first_charge(on), window()
+    ends = {first, w[1] + datetime.timedelta(days=1) if w else None} - {None}
+    for day in sorted(ends):
+        if day > on and not is_held(posted_on, day):
+            return day, day == first
+    return on, False
+
+
+def paused_words(on: datetime.date, posted_on: datetime.date) -> str:
+    """The Collections page's status of a home whose past due balance is all held:
+    ``posted_on``, a held charge's day."""
+    until, first = _held_until(posted_on, on)
+    if first:
+        return f"Paused: the portal takes no payments until {_day(until)}"
+    return f"Paused: go-live grace period until {_day(until - datetime.timedelta(days=1))}"
+
+
+def soonest_held(lot_id: int, today: datetime.date | None = None, *, account=None):
+    """The day of the held past-due charge that is let go first, or None."""
+    from ledger import allocation
+    from ledger.accounts import ALL
+
+    today = today or timezone.localdate()
+    start = held_before(today)
+    if start is None:
+        return None
+    state = allocation.state_as_of(lot_id, today, account=ALL if account is None else account)
+    days = [
+        state.entries[pk].posted_on
+        for pk, cents in state.open.items()
+        if cents > 0 and state.entries[pk].posted_on < min(start, today)
+    ]
+    return min(days, key=lambda d: _held_until(d, today)[0], default=None)
+
+
 def _day(d: datetime.date) -> str:
     return f"{d:%B} {d.day}, {d.year}"
 
 
-def notice_words(on: datetime.date | None = None) -> str:
-    """What the grace period holds, for board messages ("the go-live grace
-    period holds it until ..."): "" when none is running."""
-    w = running(on)
-    if w is None:
+def notice_words(lot_id: int, on: datetime.date | None = None, *, account=None) -> str:
+    """Why a home's past due balance gets no reminder or notice now, for board messages
+    ("the go-live grace period holds it until ..."); "" when nothing is held."""
+    on = on or timezone.localdate()
+    posted_on = soonest_held(lot_id, on, account=account)
+    if posted_on is None:
         return ""
+    until, first = _held_until(posted_on, on)
+    if first:
+        return f"the portal takes no payments until {_day(until)}"
     what = "every balance" if covers_all() else "the opening balance"
-    return f"the go-live grace period holds {what} until {_day(w[1])}"
+    return f"the go-live grace period holds {what} until {_day(until - datetime.timedelta(days=1))}"
 
 
 def owner_line(lot_id: int, today: datetime.date | None = None) -> str:
@@ -167,7 +232,8 @@ def owner_line(lot_id: int, today: datetime.date | None = None) -> str:
             "owe carries a late fee or interest and no overdue reminder goes out until then. "
             "Charges are still due on their usual dates, so please pay as usual."
         )
-    held = held_cents(lot_id, today, account=CURRENT)
+    # The grace period's own opening balances, whatever else is held before the first charge.
+    held = _held_of(lot_id, today, w[0], account=CURRENT)
     if held <= 0:
         return ""
     end = w[1]

@@ -465,7 +465,7 @@ def resend(account: Account, *, actor, request=None) -> dict[str, int]:
             .first()
         )
         lot = account.lot
-    if account.closed_on is not None:
+    if not account.is_active:  # not while a sale is only planned (#468)
         raise OpeningStatementError("This account is closed (the home was sold).")
     if first is None:
         # "Send again" is only for an account the run already sent (BUG-003).

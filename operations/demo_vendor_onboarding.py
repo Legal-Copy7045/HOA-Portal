@@ -109,6 +109,11 @@ def seed(board: list) -> str:
         rnd.refresh_from_db()
         return vo.submit(rnd)
 
+    def approve(rnd):
+        """As many board approvals as the Approval rules ask for."""
+        for member in (b2, b3)[: max(1, vo.approvals_needed())]:
+            vo.approve(rnd, actor=member)
+
     invite("Brightline Electric (demo)", "contractor")  # invited, link open
 
     _, waiting_first = invite("Keystone Paving (demo)", "home_improvement")
@@ -123,7 +128,8 @@ def seed(board: list) -> str:
         conflict_details=f"The owner's cousin is {b3_person.display_name}.",
     )
     vo.link_conflict(tree_vendor, b3_person, note="Named in the disclosure (demo)", actor=inviter)
-    vo.approve(waiting_second, actor=b2)
+    if vo.approvals_needed() > 1:  # with one approval there is no "waiting for the second"
+        vo.approve(waiting_second, actor=b2)
 
     _, returned = invite("Quick Fix Handyman (demo)", "contractor")
     submit(returned, "Quick Fix Handyman (demo)")
@@ -138,11 +144,9 @@ def seed(board: list) -> str:
 
     _, active = invite("Summit Reserve Studies (demo)", "professional")
     submit(active, "Summit Reserve Studies (demo)", entity="s_corp")
-    vo.approve(active, actor=b2)
-    vo.approve(active, actor=b3)
+    approve(active)
 
     _, expired = invite("Creekside Snow Removal (demo)", "landscaping")
     submit(expired, "Creekside Snow Removal (demo)", coi=today - datetime.timedelta(days=20))
-    vo.approve(expired, actor=b2)
-    vo.approve(expired, actor=b3)
+    approve(expired)
     return "Vendor onboarding demo: 7 vendors in every state."

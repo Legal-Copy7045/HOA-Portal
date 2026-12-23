@@ -33,6 +33,7 @@ from community.models import (
     Ownership,
     Person,
     PersonNameChange,
+    open_account_q,
 )
 from core import conflicts
 from core.policy import SYSTEM, roles_for
@@ -201,7 +202,7 @@ def own_ownership(person: Person) -> Ownership | None:
     with system_access("own name: the person's ownership"):
         return (
             Ownership.objects.active()
-            .filter(person=person, account__closed_on__isnull=True)
+            .filter(open_account_q(), person=person)
             .select_related("account", "lot", "person")
             .order_by("start_date", "pk")
             .first()

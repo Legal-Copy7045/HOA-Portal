@@ -270,16 +270,16 @@ def _is_resident(person) -> bool:
     the deed (owner 2026-12-14): offered the choice to show in the directory."""
     if person is None or _is_owner(person):
         return False
-    from community.models import AccountContact, ContactKind
+    from community.models import AccountContact, ContactKind, open_account_q
     from core.scoping import system_access
 
     with system_access("my profile: a resident not on the deed"):
         return (
             AccountContact.objects.active()
             .filter(
+                open_account_q(),
                 person=person,
                 kind__in=(ContactKind.AUTHORIZED, ContactKind.TENANT),
-                account__closed_on__isnull=True,
             )
             .exists()
         )

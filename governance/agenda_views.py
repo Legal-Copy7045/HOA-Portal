@@ -832,7 +832,7 @@ def meeting_agenda(request, pk):
             lambda: agenda.save_minutes_notes(
                 meeting,
                 public_notes=request.POST.get("public_notes", ""),
-                private_notes=request.POST.get("private_notes", ""),
+                private_notes=request.POST.get("private_notes"),
                 actor=user,
                 request=request,
             ),
@@ -904,7 +904,7 @@ def meeting_agenda_context(request, meeting) -> dict:
         "items": agenda.meeting_items(meeting),
         # D-FORWARD: items brought forward from this meeting to an earlier one.
         "forwarded_away": agenda.brought_forward_away(meeting, user),
-        "draft": agenda.minutes_draft(meeting),
+        "draft": agenda.minutes_draft(meeting, viewer=user),
         "preview": agenda.publication_content(meeting) if request.GET.get("preview") else None,
         "publication": agenda.latest_publication(meeting),
         "can_prepare": policy.can(user, "agenda.prepare"),

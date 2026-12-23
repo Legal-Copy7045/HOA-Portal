@@ -124,7 +124,21 @@ def _fresh_for_elevated(request, *, adding: bool):
 def _guarded(view, *, adding: bool):
     @wraps(view)
     def wrapper(request, *args, **kwargs):
-        return _fresh_for_elevated(request, adding=adding) or view(request, *args, **kwargs)
+        prompt = _fresh_for_elevated(request, adding=adding)
+        if prompt is not None:
+            return prompt
+        if request.method != "POST" or not request.user.is_authenticated:
+            return view(request, *args, **kwargs)
+        # Adding and removing take turns on the login, the new method's hold included
+        # (``new_methods.on_authenticator_added``; CodeRabbit sweep signin-security F011):
+        # a method that was the reason for a hold can't be removed before it is read.
+        from django.db import transaction
+
+        from accounts.models import User
+
+        with transaction.atomic():
+            User.objects.select_for_update().filter(pk=request.user.pk).first()
+            return view(request, *args, **kwargs)
 
     return wrapper
 

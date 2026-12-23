@@ -37,15 +37,15 @@ def _seeded(django_db_setup, django_db_blocker):
     # The run's one seed, copied for this module (core/tests/seeded_copy.py), rolled back
     # at its end: the same seed_demo with SEED_DEMO_ALLOWED and no vendor key.
     out = io.StringIO()
-    with django_db_blocker.unblock(), seeded_copy.demo_module(out) as began:
-        yield out.getvalue(), began
+    with django_db_blocker.unblock(), seeded_copy.demo_module(out) as ready:
+        yield out.getvalue(), ready
 
 
 @pytest.fixture
 def seeded(_seeded):
     # After midnight, each test runs on the seed's day (core/tests/clock.py).
-    summary, began = _seeded
-    with clock.at(began):
+    summary, ready = _seeded
+    with clock.at(ready):
         yield summary
 
 

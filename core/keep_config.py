@@ -622,7 +622,7 @@ def import_data(data: dict) -> dict:
     from accounts.models import User
     from audit.models import Channel
     from audit.services import record_event
-    from community.models import ContactProfile, Person
+    from community.models import ContactProfile, GoverningRule, Person
     from core.append_only import AppendOnlyModel
     from core.scoping import system_access
 
@@ -670,7 +670,14 @@ def import_data(data: dict) -> dict:
             for obj in serializers.deserialize("python", table["rows"]):
                 if obj.object.pk in seeded:
                     continue
+                since = getattr(obj.object, "updated_at", None)
                 obj.save(force_insert=True)
+                if isinstance(obj.object, GoverningRule):
+                    # Loading writes no history: the value counts from its last change
+                    # (``rules.rule_at``, #468 SIR-5405).
+                    GoverningRule.history.bulk_history_create(
+                        [obj.object], default_date=since, default_change_reason="kept"
+                    )
                 rows += 1
             imported.append(model)
             if table["rows"] and group not in groups:

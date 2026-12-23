@@ -2175,8 +2175,9 @@ REGISTRY.update(
                 "90",
                 "Security",
                 "After an owner signs in with an emailed code and their app or text code, that "
-                "browser is remembered for this many days, so next time the emailed code is "
-                "enough. Changing a passkey, app or password forgets every device. Board and "
+                "browser is remembered, so next time the emailed code is enough. It is "
+                "forgotten once it has not been used to sign in with an emailed code for this "
+                "many days. Changing a passkey, app or password forgets every device. Board and "
                 "staff are always asked. 0 turns it off; at most 365.",
                 maximum=365,
                 minimum=0,
@@ -3259,6 +3260,21 @@ def rule(key: str):
     else the Pennsylvania statutory fallback, else None."""
     raw, _citation, _origin = _resolve(key, with_citation=False)
     return _parse(REGISTRY[key], raw)
+
+
+def rule_at(key: str, at) -> object:
+    """The rule's value (parsed) as it stood at the moment ``at``, from its history:
+    for a row that keeps the terms it was made under. Before the board recorded one
+    it is the default; a value kept without its history (a reseeded server) counts
+    as it is now."""
+    from community.models import GoverningRule
+
+    spec = REGISTRY[key]
+    kept = GoverningRule.history.filter(key=key)
+    row = kept.filter(history_date__lte=at).order_by("-history_date", "-history_id").first()
+    if row is None and not kept.exists():
+        return rule(key)
+    return _parse(spec, row.value if row and row.value != "" else default_of(spec))
 
 
 def rule_with_citation(key: str) -> tuple[object, str]:

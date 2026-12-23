@@ -82,16 +82,29 @@ def apply_on_login(request, user) -> None:
 
 def touch(request) -> None:
     """Every few minutes: roll an owner's session forward, or end the long session
-    of a login that has since become board or staff."""
+    of a login that has since become board or staff (at once when a remembered device
+    stood in for their second step)."""
     session = getattr(request, "session", None)
     user = getattr(request, "user", None)
     if session is None or not session.get(OWNER_KEY) or not getattr(user, "is_authenticated", 0):
         return
     now = int(time.time())
-    if now - int(session.get(TOUCH_KEY) or 0) < RECHECK_SECONDS:
+    due = now - int(session.get(TOUCH_KEY) or 0) >= RECHECK_SECONDS
+    # A remembered device's session is looked at on every page: no minutes with board
+    # powers on an emailed code alone (release 0.166 review SEC-002).
+    if not due and not session.get(TRUSTED_KEY):
         return
     if is_owner_login(user):
+        if not due:
+            return
         session.set_expiry(session_days() * DAY)
+    elif session.get(TRUSTED_KEY):
+        # Signed in with an emailed code on a remembered device: board and staff are always
+        # asked for their second step, so they sign in again (catch-up #431 BUG-001).
+        from django.contrib.auth import logout
+
+        logout(request)
+        return
     else:
         session.pop(OWNER_KEY, None)
         session.set_expiry(settings.SESSION_COOKIE_AGE)

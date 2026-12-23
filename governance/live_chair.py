@@ -31,6 +31,7 @@ from django.utils import timezone
 
 from audit.services import record_event
 from community.rules import rule, rule_with_citation
+from core import conflicts
 from core.policy import can, require
 from core.text import single_line
 from governance import agenda
@@ -317,7 +318,9 @@ def make_motion(meeting, motion, *, actor, request=None):
             raise LiveMeetingError("This item already has a motion.")
         if item.state not in (AgendaState.PROPOSED, AgendaState.SENT):
             raise LiveMeetingError("This item has already been decided.")
-        agenda._items().filter(pk=item.pk).update(needs_decision=True, motion_text=text)
+        agenda._items().filter(pk=item.pk).update(
+            needs_decision=True, motion_text=text, motion_reworded=True
+        )
         item.needs_decision, item.motion_text = True, text
         live._touch(live_row)
         live._audit(
@@ -387,7 +390,7 @@ def bring_forward(meeting, choice, *, actor, request=None):
     from governance import agenda_suggest
 
     choice = str(choice or "")
-    with transaction.atomic():
+    with agenda.asking():
         live_row = _chair_running(meeting, actor, request)
         kind, _, raw = choice.partition(":")
         if kind == "item" and raw.isdigit():
@@ -427,7 +430,7 @@ def bring_forward_many(meeting, choices, *, actor, request=None) -> list:
         raise LiveMeetingError("Choose at least one item to bring forward.")
     if len(picked) > FORWARD_MAX:
         raise LiveMeetingError(f"Bring forward at most {FORWARD_MAX} items at a time.")
-    with transaction.atomic():
+    with agenda.asking():
         return [bring_forward(meeting, c, actor=actor, request=request) for c in picked]
 
 
@@ -743,6 +746,13 @@ def add_action(meeting, *, item_id=None, text, assignee_id, due_on, actor, reque
     if item_id:
         item = live._item_on_meeting(meeting, item_id)
         agenda._refuse_own(actor, item, "action_item", request)
+        from accounts.models import User
+
+        assignee = User.objects.filter(pk=assignee_id).first()
+        if assignee is not None and assignee.pk != actor.pk and agenda.is_own_item(assignee, item):
+            raise LiveMeetingError(
+                "This item is that person's own matter: choose someone else to do it."
+            )
     if meeting.status == MeetingStatus.CANCELLED:
         raise LiveMeetingError("This meeting was canceled.")
     live_row = live.live_of(meeting)
@@ -800,13 +810,31 @@ def _tell_assignee(action, meeting) -> None:
         )
 
 
+def action_is_own(user, action) -> bool:
+    """The action follows an item that is ``user``'s own matter (D65): they
+    neither read it nor mark it done, also when it is assigned to them."""
+    subject = agenda._subject(action.item) if action.item is not None else None
+    return subject is not None and conflicts.own_matter(user, subject)
+
+
+def action_is_withheld(user, action) -> bool:
+    """Neither shown nor listed to ``user``: their own matter, except for the
+    sole board member (D177). Finishing one asks them for a fresh check;
+    hiding it once that check is old would leave it open for good."""
+    from core import sole_board
+
+    return action_is_own(user, action) and not sole_board.applies(user)
+
+
 def finish_action(action_id, *, actor, request=None) -> ActionItem:
     """The person it is assigned to (or the board or manager) marks it done."""
     action = ActionItem.objects.filter(pk=action_id, done_at__isnull=True).first()
     if action is None:
         raise LiveMeetingError("This action item is already done.")
-    if action.assignee_id != actor.pk:
-        require(actor, "meeting.action_items", request=request)
+    if action.item is not None:
+        # Also records a sole board member's own "approved alone" (D177).
+        agenda._refuse_own(actor, action.item, "action_done", request)
+    require(actor, "meeting.action_items", request=request)
     ActionItem.objects.filter(pk=action.pk).update(done_at=timezone.now(), done_by=actor)
     live._audit("meeting.action_item_done", actor, request, action.meeting, action_id=action.pk)
     action.refresh_from_db()
@@ -818,11 +846,12 @@ def my_actions(user) -> list[ActionItem]:
     manager are ever assigned one, so nobody else is asked)."""
     if not getattr(user, "pk", None) or not can(user, "meeting.action_items"):
         return []
-    return list(
+    rows = (
         ActionItem.objects.filter(assignee=user, done_at__isnull=True)
-        .select_related("meeting")
+        .select_related("meeting", "item")
         .order_by("due_on", "pk")
     )
+    return [a for a in rows if not action_is_withheld(user, a)]
 
 
 def meeting_actions(meeting) -> list[ActionItem]:

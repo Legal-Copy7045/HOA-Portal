@@ -285,7 +285,9 @@ def test_push_deliver_holds_at_the_worker(production, people, settings):
             return webpush.PushResult(ok=True)
 
     from comms.models import PushSubscription
+    from core.models import FeatureSetting
 
+    FeatureSetting.objects.update_or_create(key="push", defaults={"enabled": True})
     for user in (people["board"], people["owner"]):
         PushSubscription.objects.create(
             user=user, endpoint=f"https://push.example/{user.pk}", p256dh="x", auth="y"

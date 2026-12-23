@@ -1,0 +1,6 @@
+- feature: "Vote record PDF: an answer to a vote recorded by phone and the making of the record wait for each other, so a dispute is in the file or noted after it (#470)"
+  since: "0.167"
+  match: ["^unit:governance/tests/test_vote_record\\.py::(test_an_answer_and_the_record_wait_for_each_other)$"]
+- feature: "Votes recorded for a meeting: a member who was present but did not vote counts for the quorum only, as in the guided meeting and as the printed rule says (#510)"
+  since: "0.167"
+  match: ["^unit:governance/tests/test_vote_record\\.py::(test_present_without_voting_counts_for_the_quorum_only)"]

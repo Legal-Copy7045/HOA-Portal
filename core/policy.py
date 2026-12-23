@@ -1223,8 +1223,16 @@ def _sale_recorded_moments(person, periods) -> dict:
     # One split per sale day for both sides (0.109.0 review EXP-004/BUG-005):
     # where the buyer was recorded on the sale day, the seller's day ends
     # when the buyer's begins, however the two steps were entered.
-    buyers = _buyer_recorded_moments({(lot_id, end) for lot_id, _start, end in periods})
-    out = {}
+    days = {(lot_id, end) for lot_id, _start, end in periods}
+    # The day each period began splits too: after a resale the former owner
+    # still never sees what was their own seller's that morning.
+    days |= {(lot_id, start) for lot_id, start, _end in periods}
+    buyers = _buyer_recorded_moments(days)
+    out = {
+        (lot_id, start): buyers[lot_id, start]
+        for lot_id, start, _end in periods
+        if (lot_id, start) in buyers
+    }
     for lot_id, start, end in periods:
         if (lot_id, end) in buyers:
             out[(lot_id, end)] = buyers[(lot_id, end)]
@@ -1233,6 +1241,25 @@ def _sale_recorded_moments(person, periods) -> dict:
         if at is not None:
             out[(lot_id, end)] = _split_moment(end, at)
     return out
+
+
+def sale_day_split(lot_id: int, day: datetime.date) -> datetime.datetime | None:
+    """When the sale of a home on ``day`` was recorded, if on the day itself:
+    before it the day is the seller's, from it the buyer's. With no buyer
+    recorded that day, when the seller's end was recorded (as
+    ``_sale_recorded_moments``). None when no ownership ended on ``day``."""
+    from django.db.models import Min
+
+    from community.models import Ownership
+
+    split = _buyer_recorded_moments({(lot_id, day)}).get((lot_id, day))
+    if split is not None:
+        return split
+    ended = Ownership.objects.filter(lot_id=lot_id, end_date=day).values_list("pk", flat=True)
+    at = Ownership.history.filter(id__in=list(ended), end_date=day).aggregate(
+        at=Min("history_date")
+    )["at"]
+    return _split_moment(day, at) if at is not None else None
 
 
 def _buyer_recorded_moments(days) -> dict:

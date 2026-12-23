@@ -371,6 +371,8 @@ def _initial(rnd: OnboardingRound) -> dict:
     for key in ("coi_gl_amount_cents", "coi_auto_amount_cents"):
         if out.get(key):
             out[key] = f"{int(out[key]) // 100:,}"
+    if out.get("terms_accepted") and out.get("terms_version") != vo.current_terms()[0]:
+        out["terms_accepted"] = False  # an earlier version's: they read the new one first
     return out
 
 
@@ -419,18 +421,38 @@ def form(request):
             "post_round", str(rnd.pk)
         ):
             return _too_many(request)
-        form = VendorInfoForm(request.POST, rnd=rnd)
+        # The box counts for the terms this page showed, never for a version the
+        # board made since: then the rest is saved and the new terms are shown.
+        version = vo.current_terms()[0]
+        posted = request.POST.copy()
+        stale = bool(posted.get("terms_accepted")) and posted.get("terms_version") != str(version)
+        if stale:
+            del posted["terms_accepted"]
+        form = VendorInfoForm(posted, rnd=rnd)
         if form.is_valid():
             data = dict(form.cleaned_data)
             if "terms_accepted" in data:
-                data["terms_version"] = vo.current_terms()[0] if data["terms_accepted"] else -1
+                data["terms_version"] = version if data["terms_accepted"] else -1
             try:
                 vo.save_answers(rnd, data)
             except vo.OnboardingError as exc:
                 form.add_error(None, str(exc))
             else:
+                if stale:
+                    messages.warning(
+                        request,
+                        "Saved, except the vendor terms: the association changed them while "
+                        "this page was open. Please read them again and check the box.",
+                    )
+                    return redirect("vendor_onboarding_form")
                 messages.success(request, "Saved. You can come back to this page until you submit.")
                 return redirect("vendor_onboarding_form")
+        if stale:
+            messages.warning(
+                request,
+                "The association changed the vendor terms while this page was open. Please "
+                "read them again and check the box.",
+            )
         return render(
             request, "operations/onboarding/public_form.html", _form_context(request, rnd, form)
         )

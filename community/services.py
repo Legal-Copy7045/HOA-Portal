@@ -45,6 +45,7 @@ from community.models import (
     RoleAssignment,
     SeatEndReason,
     SeatType,
+    open_account_q,
     today,
 )
 from core.policy import SYSTEM, can, require, roles_for
@@ -1572,7 +1573,7 @@ def current_homes(person) -> list[Lot]:
         )
         lot_ids |= set(
             AccountContact.objects.active()
-            .filter(person=person, kind=ContactKind.AUTHORIZED, account__closed_on__isnull=True)
+            .filter(open_account_q(), person=person, kind=ContactKind.AUTHORIZED)
             .values_list("account__lot_id", flat=True)
         )
         return list(Lot.objects.filter(pk__in=lot_ids).order_by("number"))
@@ -2631,7 +2632,12 @@ def set_email_by_board(
     if person.user_id is not None:
         raise CommunityError(SIGNED_UP_EMAIL)
     _refuse_staff_change_without_fresh(actor, person.pk, request)
+    from core.locks import lock
+
     with transaction.atomic(), system_access("board sets the email on record"):
+        # The lock a delivery request's approval takes (community.delivery_requests): it
+        # never turns on email for an address changed between its check and its write.
+        lock(Person, person.pk)
         person = Person.objects.select_for_update().get(pk=person.pk)
         if person.merged_into_id:
             raise CommunityError("This record is merged into another; change the kept record.")
@@ -3573,9 +3579,9 @@ def directory_entries(viewer=None):
         contacts = list(
             AccountContact.objects.active()
             .filter(
+                open_account_q(),
                 kind__in=(ContactKind.AUTHORIZED, ContactKind.TENANT),
                 account__lot_id__in={o.lot_id for o in ownerships},
-                account__closed_on__isnull=True,
                 person__contact__resident_in_directory=True,
             )
             .select_related("person", "person__contact", "account__lot")
@@ -4273,7 +4279,8 @@ def roster_rows(*, actor, include_dormant: bool = False) -> list[dict]:
         Account.objects.for_user(actor).select_related("lot").order_by("lot__number", "-opened_on")
     )
     if not include_dormant:
-        accounts = accounts.filter(closed_on__isnull=True)
+        accounts = accounts.active()
+    accounts = accounts.filter(opened_on__lte=today())  # no buyer's before a planned sale's day
     accounts = sorted(accounts, key=lambda a: a.lot.sort_key)  # address order (D40)
     ownerships = list(
         Ownership.objects.for_user(actor)
@@ -4286,11 +4293,13 @@ def roster_rows(*, actor, include_dormant: bool = False) -> list[dict]:
     phones = dict(ContactProfile.objects.for_user(actor).values_list("person_id", "phone"))
     owed = account_balances()
     by_account: dict[int, dict] = {a.pk: {"owners": [], "contacts": []} for a in accounts}
+    # On an open account, who is on it today: a planned sale ends its people on that day,
+    # not before (stand-in SIR-4002).
     for o in ownerships:
-        if o.account_id in by_account and (o.end_date is None or not o.account.is_active):
+        if o.account_id in by_account and (o.is_active() if o.account.is_active else True):
             by_account[o.account_id]["owners"].append(o.person)
     for c in contacts:
-        if c.end_date is None:
+        if c.is_active():
             by_account[c.account_id]["contacts"].append(c)
     rows = []
     for a in accounts:
@@ -4625,9 +4634,7 @@ def paper_mail_letters(groups: list[dict]) -> list[dict]:
         lots = {lot.pk: lot for lot in Lot.objects.filter(pk__in=lot_ids)}
         people = {p.pk: p for p in Person.objects.filter(pk__in=person_ids)}
         numbers = dict(
-            Account.objects.filter(lot_id__in=lot_ids, closed_on__isnull=True).values_list(
-                "lot_id", "number"
-            )
+            Account.objects.active().filter(lot_id__in=lot_ids).values_list("lot_id", "number")
         )
         # A statement batch saves the account open when it was prepared
         # (Aikido #53): its number, not today's, goes on that letter.
@@ -4946,25 +4953,46 @@ def person_and_homes(user) -> tuple[str, list[str]]:
     return (person.display_name if person else "A login"), [lot.label for lot in lots]
 
 
-def lot_letter_recipient(lot: Lot, on: datetime.date | None = None) -> tuple[str, str, list[str]]:
+def _owners_on(lot: Lot, day: datetime.date, at: datetime.datetime | None) -> list[Ownership]:
+    """The owners of record on ``day``; on a sale day, those at the moment
+    ``at`` (split where ``owner_era_q`` splits it: once the sale is recorded)."""
+    from core.policy import sale_day_split
+
+    split = sale_day_split(lot.pk, day) if at is not None else None
+    rows = Ownership.objects.filter(lot=lot).select_related("person")
+    if split is not None and at < split:
+        # Still the sellers': in force the day before, or ended by this sale.
+        rows = rows.filter(start_date__lt=day).filter(
+            Q(end_date__isnull=True) | Q(end_date__gte=day)
+        )
+    else:
+        rows = rows.active(day)
+    return list(rows.order_by("start_date", "pk"))
+
+
+def letter_owner_ids(lot: Lot, at: datetime.datetime) -> list[int]:
+    """The people ``lot_letter_recipient(lot, at=at)`` names."""
+    with system_access("letter recipient"):
+        return list(dict.fromkeys(o.person_id for o in _owners_on(lot, timezone.localdate(at), at)))
+
+
+def lot_letter_recipient(
+    lot: Lot, on: datetime.date | None = None, *, at: datetime.datetime | None = None
+) -> tuple[str, str, list[str]]:
     """(names, salutation, address lines) for a letter about a home to its
     owners (the house style's address block, 0.58.0): everyone on the deed,
     the first owner's postal address (D44), else the home's address.
 
     ``on``: the owners of record on that day (a letter regenerated later,
-    such as a violation notice, SEC-001), never later owners. When those
+    such as a violation notice, SEC-001), never later owners; ``at`` is the
+    moment, which on a sale day tells the seller from the buyer. When those
     owners have since left the deed, the home's address is printed rather
     than anyone's current mailing address (data from after their ownership)."""
     from community.models import today as _today
 
-    day = on or _today()
+    day = on or (timezone.localdate(at) if at is not None else _today())
     with system_access("letter recipient"):
-        owners = list(
-            Ownership.objects.active(day)
-            .filter(lot=lot)
-            .select_related("person")
-            .order_by("start_date", "pk")
-        )
+        owners = _owners_on(lot, day, at)
     people = [o.person for o in owners]
     names = " & ".join(p.display_name for p in people) or "The Owner"
     salutation = people[0].display_name if people else "Owner"

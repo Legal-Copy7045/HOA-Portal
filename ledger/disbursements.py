@@ -1279,7 +1279,7 @@ def issue_checks(
                 )
                 DisbursementEntry.objects.create(line=line, entry=entry, check_record=check)
             out.append(check)
-            if batch.kind == DisbursementKind.REFUND and account.closed_on is not None:
+            if batch.kind == DisbursementKind.REFUND and not account.is_active:
                 # 0.89.0: the former owners hear their refund is on its way,
                 # by email or Paper mail per their delivery choice.
                 from ledger.former_owners import tell_refund
@@ -1335,10 +1335,9 @@ def mark_cleared(
         _lock(_CHECK_LOCK, 0)
         if check_status(check) != "issued":
             raise DisbursementError("Only an issued check can be marked cleared.")
-        if (
-            bank_transaction is not None
-            and DisbursementCheckEvent.objects.filter(bank_transaction=bank_transaction).exists()
-        ):
+        from ledger import check_numbers
+
+        if bank_transaction is not None and check_numbers.bank_line_used(bank_transaction):
             raise DisbursementError("That bank line already cleared another check.")
         event = DisbursementCheckEvent.objects.create(
             check_record=check,

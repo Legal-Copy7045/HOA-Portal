@@ -400,3 +400,27 @@ def test_the_sysadmin_log_withholds_a_private_item_from_the_auditor(client):
     assert RECUSED_WORDS in page and f"item_id={item.pk}" not in page
     csv = client.get(reverse("sysadmin_activity"), {"export": "csv"}).content.decode()
     assert RECUSED_WORDS in csv and f"item_id={item.pk}" not in csv
+
+
+def test_the_who_list_names_nobody_behind_a_withheld_event(client):
+    """CodeRabbit ledger-money-1 F006: the row hid the person, the Who list named them."""
+    from community.models import Person
+    from core.people import audit_name
+    from governance.models import Meeting, MeetingKind, MeetingStatus
+
+    writer = make_member(board=True, email="wren@example.test")
+    Person.objects.unscoped("t").filter(user=writer).update(display_name="Wren Withheld (demo)")
+    auditor = make_member(roles=[Role.AUDITOR])
+    meeting = Meeting.objects.create(
+        title="Executive session", kind=MeetingKind.EXECUTIVE, status=MeetingStatus.SCHEDULED,
+        starts_at=timezone.now() + datetime.timedelta(days=3), created_by=writer,
+    )  # fmt: skip
+    record_event("meeting.created", actor=writer, target=meeting, metadata={"kind": "executive"})
+    client.force_login(auditor)
+    page = client.get(reverse("activity_log")).content.decode()
+    assert audit_name(writer) not in page and f'value="{writer.pk}"' not in page
+    # Nor by asking for them.
+    asked = client.get(reverse("activity_log"), {"who": writer.pk})
+    assert asked.context["who"] == ""
+    client.force_login(writer)
+    assert audit_name(writer) in client.get(reverse("activity_log")).content.decode()

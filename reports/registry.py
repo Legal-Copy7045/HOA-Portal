@@ -176,7 +176,7 @@ def _spread_summary(head, rows, params):
     # with no budget line counts too.
     totals = defaultdict(int)
     count = 0
-    for kind, planned, actual in _spread_lines(budget):
+    for kind, planned, actual in getattr(rows, "lines", None) or _spread_lines(budget):
         totals[(kind, "Budget")] += sum(planned)
         totals[(kind, "Actual")] += sum(actual)
         count += 1
@@ -194,6 +194,13 @@ def _spread_summary(head, rows, params):
 
 
 UNBUDGETED = " (not in the budget)"
+
+
+class SpreadRows(list):
+    """The report's rows with the (kind, planned, actual) lines they were made from, so
+    the PDF's summary never reads the budget a second time (catch-up #464)."""
+
+    lines: list[tuple]
 
 
 def _spread_rows(budget):
@@ -214,9 +221,13 @@ def _spread_rows(budget):
     return data["months"], out
 
 
+def _lines_of(rows):
+    return [(kind, planned, actual) for _name, kind, planned, actual in rows]
+
+
 def _spread_lines(budget):
     _months, rows = _spread_rows(budget)
-    return [(kind, planned, actual) for _name, kind, planned, actual in rows]
+    return _lines_of(rows)
 
 
 def _step(workflow: str, action: str) -> str:
@@ -770,7 +781,8 @@ def budget_spread(fiscal_year):
     found, lines = _spread_rows(budget)
     months = [f"{m:02d}/{y}" for y, m in found]
     head = ["Line", "Measure", *months, "Total"]
-    rows = []
+    rows = SpreadRows()
+    rows.lines = _lines_of(lines)
     names = Counter(name for name, *_rest in lines)
     kinds = dict(LineKind.choices)
     taken = set(names)

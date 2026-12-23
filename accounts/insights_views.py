@@ -29,6 +29,7 @@ def signin_insights_page(request):
     data = signin_insights.insights(days)
     if policy.can(request.user, password_purge.PERMISSION):
         data["passwords"] = password_purge.overview(request.user)
+        data["codes_held"] = password_purge.codes_held()
     data["fresh_words"] = fresh_mfa.window_words(request)
     response = render(request, "accounts/signin_insights.html", data)
     patch_cache_control(response, private=True, no_store=True)
@@ -71,8 +72,13 @@ def password_remove(request):
             names.append(f"{owners} homeowner{'s' if owners != 1 else ''}")
         messages.warning(
             request,
-            f"Kept, because they have no other way in yet: {', '.join(names)}. They need a "
-            "passkey, or an authenticator app or text codes, first.",
+            f"Kept, because they have no other way in yet: {', '.join(names)}. "
+            + (
+                "While the message hold keeps emailed codes back, only a passkey counts, except "
+                "for board members and sysadmins, who need a passkey, an app or text codes."
+                if password_purge.codes_held()
+                else "They need a passkey, or an authenticator app or text codes, first."
+            ),
         )
     return redirect(back)
 
@@ -86,7 +92,7 @@ def passkey_canceled(request):
 
     from accounts.signals import country
 
-    if not ratelimit.consume(request, action="passkey_canceled"):
+    if not ratelimit.consume(request, action="passkey_canceled", key="everyone"):
         return HttpResponse(status=429)
     record_event(
         "auth.passkey_canceled",

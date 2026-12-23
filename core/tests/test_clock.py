@@ -54,21 +54,34 @@ def test_the_last_stretch_is_longer_than_a_seed_or_a_world_takes():
 def test_a_world_built_before_midnight_is_read_on_its_own_day_after_it():
     # The persona world: the sale "30 days ago" was a day earlier after midnight.
     with time_machine.travel(_local(DAY, 23, 40), tick=False):
-        began = clock.began()
+        ready = clock.ready()
     with time_machine.travel(_local(DAY + datetime.timedelta(days=1), 0, 20), tick=True):
-        with clock.at(began):
+        with clock.at(ready):
             assert timezone.localdate() == DAY
-            assert began <= timezone.localtime() < began + datetime.timedelta(minutes=1)
+            assert ready <= timezone.localtime() < ready + datetime.timedelta(minutes=1)
         assert timezone.localdate() == DAY + datetime.timedelta(days=1)
 
 
 def test_on_the_worlds_own_day_the_clock_is_left_alone():
     with time_machine.travel(_local(DAY, 9, 0), tick=False):
-        began = clock.began()
-    with time_machine.travel(_local(DAY, 15, 0), tick=False), clock.at(began):
+        ready = clock.ready()
+    with time_machine.travel(_local(DAY, 15, 0), tick=False), clock.at(ready):
         assert timezone.localtime() == _local(DAY, 15, 0)
     with time_machine.travel(_local(DAY, 15, 0), tick=False), clock.at(None):
         assert timezone.localtime() == _local(DAY, 15, 0)
+
+
+def test_a_test_in_the_last_half_hour_never_runs_before_its_world_was_ready():
+    """Catch-up #447: the world was built from 11:30 PM to 11:34 PM of a held clock;
+    the next test's clock is put back to 11:30 PM, before the world's rows."""
+    with time_machine.travel(_local(DAY, 23, 34), tick=False):
+        ready = clock.ready()
+    with (
+        time_machine.travel(_local(DAY, 23, 52), tick=False),
+        clock.one_day(),
+        clock.at(ready),
+    ):
+        assert ready <= timezone.localtime() < ready + datetime.timedelta(minutes=1)
 
 
 def test_the_root_conftest_keeps_every_test_on_one_day():
@@ -81,12 +94,12 @@ def test_the_root_conftest_keeps_every_test_on_one_day():
 def test_shared_worlds_are_built_on_one_day_and_read_on_it():
     # The persona world and the demo seed's users (module-scoped) hold the clock.
     scenarios = (ROOT / "regression/scenarios/conftest.py").read_text(encoding="utf-8")
-    assert "clock.one_day()" in scenarios and "clock.at(_persona_world.began)" in scenarios
+    assert "clock.one_day()" in scenarios and "clock.at(_persona_world.ready)" in scenarios
     seeded = (ROOT / "core/tests/seeded_copy.py").read_text(encoding="utf-8")
     assert seeded.count("clock.one_day()") == 2  # both ways of seeding
     for user in ("community/tests/test_demo_coverage.py", "core/tests/test_waiting_strip_sweep.py"):
         text = (ROOT / user).read_text(encoding="utf-8")
-        assert "demo_module(" in text and "clock.at(began)" in text, user
+        assert "demo_module(" in text and "clock.at(ready)" in text, user
     # Any other module that takes the demo seed holds the clock the same way.
     for path in ROOT.rglob("test_*.py"):
         if ".venv" in path.parts or path.name in ("test_seeded_copy.py", "test_clock.py"):

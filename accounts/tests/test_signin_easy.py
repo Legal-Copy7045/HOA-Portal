@@ -109,6 +109,14 @@ def test_the_session_rolls_and_ends_soon_after_they_join_the_board():
     owner_session.touch(r)
     assert r.session.get_expiry_age() == settings.SESSION_COOKIE_AGE
     assert owner_session.OWNER_KEY not in r.session
+    # Signed in on a remembered device, without a second step: they sign in again as a
+    # board member (catch-up #431 BUG-001).
+    # On the very next page, not at the next check (release 0.166 review SEC-002).
+    r.session[owner_session.OWNER_KEY] = True
+    r.session[owner_session.TOUCH_KEY] = int(time.time())
+    r.session[owner_session.TRUSTED_KEY] = "strong"
+    owner_session.touch(r)
+    assert not r.user.is_authenticated
 
 
 # --- Remembering a device --------------------------------------------------------------------
@@ -548,6 +556,47 @@ def test_the_held_email_says_it_waits_24_hours(django_capture_on_commit_callback
     assert "starts working in 24 hours" in body and "/account/new-sign-in-method/" in body
 
 
+def test_with_no_wait_set_the_held_email_says_nothing_about_waiting(
+    monkeypatch, django_capture_on_commit_callbacks
+):
+    """Catch-up #416 SIR-901: not "starts working in 0 hours"."""
+    from accounts import new_methods
+
+    monkeypatch.setattr(new_methods, "wait", lambda: datetime.timedelta(0))
+    owner = make_member(lots=[LotFactory()])
+    r = _req(owner)
+    r.session[owner_session.TRUSTED_KEY] = "strong"
+    auth = Authenticator.objects.create(user=owner, type=Authenticator.Type.WEBAUTHN, data={})
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        new_methods.tell_added(None, r, owner, auth)
+    body = next(m.body for m in mail.outbox if "sign-in method changed" in m.subject)
+    assert "starts working" not in body and "/account/new-sign-in-method/" not in body
+
+
+def test_an_owner_with_an_app_and_phone_codes_gets_one_notice_for_a_new_method(
+    django_capture_on_commit_callbacks,
+):
+    """Catch-up #416 SIR-913: the hold's phone notice, never the email of ``tell_added`` too."""
+    from django.utils import timezone
+
+    from accounts import new_methods
+    from accounts.models import PhoneSignIn
+
+    owner = make_member(lots=[LotFactory()])  # an app
+    PhoneSignIn.objects.unscoped("t").create(
+        user=owner, number="+15555550126", usable_from=timezone.now()
+    )
+    r = _req(owner)
+    r.session[owner_session.TRUSTED_KEY] = "strong"
+    auth = Authenticator.objects.create(user=owner, type=Authenticator.Type.WEBAUTHN, data={})
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        new_methods.on_authenticator_added(None, r, owner, auth)
+        new_methods.tell_added(None, r, owner, auth)
+    assert len([m for m in mail.outbox if owner.email in m.to]) == 1
+
+
 def test_a_remembered_phone_session_stays_one_after_a_passkey_starts_working():
     """SIR-881/891: decided at sign-in, not re-read from today's methods."""
     from accounts import new_methods
@@ -575,6 +624,29 @@ def test_the_remembered_step_is_recorded_at_sign_in():
     with m.patch.object(owner_session, "trusted", lambda request, user: True):
         assert phone_stage._remembered(r, owner)
     assert r.session[owner_session.TRUSTED_KEY] == "strong"
+
+
+def test_the_remembered_step_of_a_phone_code_owner_is_recorded_as_phone():
+    """Catch-up #416 SIR-913."""
+    import unittest.mock as m
+
+    from django.utils import timezone
+
+    from accounts import phone_stage
+    from accounts.models import PhoneSignIn
+
+    owner = make_member(lots=[LotFactory()], mfa=False)
+    PhoneSignIn.objects.unscoped("t").create(
+        user=owner, number="+15555550127", usable_from=timezone.now()
+    )
+    r = _req(owner)
+    with (
+        m.patch.object(owner_session, "trusted", lambda request, user: True),
+        m.patch("accounts.phone_signin.feature_on", lambda *args: True),
+        m.patch("accounts.phone_signin.provider", lambda: m.Mock(available=True)),
+    ):
+        assert phone_stage._remembered(r, owner)
+    assert r.session[owner_session.TRUSTED_KEY] == "phone"
 
 
 def test_a_blank_start_seats_the_kept_sysadmin_as_a_real_first_board_member(settings):

@@ -1217,10 +1217,11 @@ COLLECTORS = {
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
 _LONG_DIGITS = re.compile(r"\d{7,}")
 # A phone number written with spaces, dots, dashes or brackets ((610) 555-1234, (610)555-1234,
-# 610.555.1234, +1 610 555 1234), which a digit run alone misses (CodeRabbit sweep).
+# 610.555.1234, +1 610 555 1234), which a digit run alone misses (CodeRabbit sweep). A US area
+# code and exchange start with 2 to 9, so figures ("125 000 1234") are no phone number.
 _PHONE = re.compile(
     r"(?<![\d$])(?:\+?1[\s.-]?)?"
-    r"(?:\(\d{3}\)|\(?\d{3}\)?[\s.-])\s?\d{3}[\s.-]\d{4}(?!\d)"
+    r"(?:\([2-9]\d{2}\)|\(?[2-9]\d{2}\)?[\s.-])\s?[2-9]\d{2}[\s.-]\d{4}(?!\d)"
 )
 
 

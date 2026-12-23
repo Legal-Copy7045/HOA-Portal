@@ -21,8 +21,8 @@ pytestmark = pytest.mark.django_db
 @pytest.fixture(scope="module")
 def _seeded(django_db_setup, django_db_blocker):
     # The same seed_demo (oak_creek) with SEED_DEMO_ALLOWED, made once a run.
-    with django_db_blocker.unblock(), seeded_copy.demo_module() as began:
-        yield began
+    with django_db_blocker.unblock(), seeded_copy.demo_module() as ready:
+        yield ready
 
 
 @pytest.fixture

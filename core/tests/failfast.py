@@ -206,7 +206,9 @@ def order(items: list, failed, workers: int = 1, affected=(), slow=()) -> list:
     ``affected`` arguments name, then those ``slow`` names: at the start of each
     worker's slice when ``workers`` > 1 (the failures and the slow tests one by
     one, the affected tests a whole module at a time, to the slice with the
-    fewest so far). Others keep their order."""
+    fewest so far; a module larger than a slice's room goes on in the next one, so
+    the slices after it still start where a worker starts). Others keep their
+    order."""
     wanted = set(failed)
     hit = matcher(affected) if affected else None
     first = [item for item in items if item.nodeid in wanted]
@@ -225,18 +227,28 @@ def order(items: list, failed, workers: int = 1, affected=(), slow=()) -> list:
     rest = [item for item in items if id(item) not in chosen]
     if workers <= 1:
         return first + near + long_ + rest
+    sizes = chunk_sizes(len(items), workers)
     slices: list[list] = [[] for _ in range(workers)]
+
+    def emptiest() -> int:
+        """The slice with the fewest so far, of those with room."""
+        return min(range(workers), key=lambda k: (len(slices[k]) >= sizes[k], len(slices[k])))
+
     for i, item in enumerate(first):
         slices[i % workers].append(item)
     modules: dict[str, list] = {}
     for item in near:
         modules.setdefault(_module(item), []).append(item)
     for group in sorted(modules.values(), key=len, reverse=True):
-        min(slices, key=len).extend(group)
+        while group:
+            k = emptiest()
+            room = max(1, sizes[k] - len(slices[k]))
+            slices[k].extend(group[:room])
+            group = group[room:]
     for item in long_:
-        min(slices, key=len).append(item)
+        slices[emptiest()].append(item)
     out, position = [], 0
-    for size, front in zip(chunk_sizes(len(items), workers), slices, strict=True):
+    for size, front in zip(sizes, slices, strict=True):
         take = max(0, size - len(front))
         out += front + rest[position : position + take]
         position += take

@@ -931,7 +931,7 @@ def amend_motion(meeting, text, *, actor, request=None) -> AgendaItem:
         if open_decision(meeting) is not None:
             raise LiveMeetingError("The vote is open: the motion can no longer change.")
         agenda._refuse_own(actor, item, "live_amend", request)
-        agenda._items().filter(pk=item.pk).update(motion_text=text)
+        agenda._items().filter(pk=item.pk).update(motion_text=text, motion_reworded=True)
         _touch(live)
         _audit("meeting.live_motion_amended", actor, request, meeting, item_id=item.pk)
     item.motion_text = text
@@ -992,7 +992,7 @@ def open_vote(meeting, *, actor, request=None, text_prefix: str = "") -> BoardDe
             path=DecisionPath.MEETING,
             text=(text_prefix + motion)[:5000],
             rule="meeting",
-            rule_citation="Majority of the directors present at a meeting with a quorum",
+            rule_citation=agenda.MEETING_RULE,
             meeting=meeting,
             opens_at=timezone.now(),
             eligible=[p.pk for p in eligible],
@@ -1028,10 +1028,29 @@ def _voting_is_present(meeting, me, *, actor, request) -> None:
 
 def refuse_not_present_after_voting(meeting, person_id) -> None:
     """ "Not present" would drop a member whose vote is already in the open
-    vote from the quorum it is counted with: close or withdraw it first."""
+    vote from the quorum it is counted with: close or withdraw it first. One
+    who voted in a vote closed at this meeting was here: the minutes would
+    list them absent beside their vote (#446 SIR-560)."""
     if not is_running(live_of(meeting)):
         return
     _running(meeting)  # the lock every vote step takes first
+    closed = BoardDecision.objects.filter(
+        meeting=meeting, path=DecisionPath.MEETING, result__isnull=False
+    ).exclude(result__outcome=DecisionOutcome.WITHDRAWN)
+    # A vote the chair recorded by phone, which the member says was not theirs, shows nothing.
+    disputed = PhoneVoteAnswer.objects.unscoped("not present: phone votes").filter(
+        vote__decision__in=closed, person_id=person_id, confirmed=False
+    )
+    voted = (
+        LiveBallot.objects.unscoped("not present: live ballots")
+        .filter(decision__in=closed, person_id=person_id)
+        .exclude(how="recorded", decision__in=disputed.values("vote__decision"))
+    )
+    if voted.exists():
+        raise LiveMeetingError(
+            "This member voted at this meeting, so they were present. If they left, record "
+            "that they left instead."
+        )
     decision = open_decision(meeting)
     if decision is None:
         return
@@ -1341,6 +1360,12 @@ def answer_phone_vote(vote_id, *, confirmed: bool, note: str = "", actor, reques
             .exists()
         ):
             raise LiveMeetingError("This is not a vote recorded for you.")
+        # The vote record's lock (vote_record.get_or_make): a dispute is either in the kept
+        # PDF or timed after it, never neither (#470). Also
+        # a double click: the second one is told it was answered.
+        result = BoardDecisionResult.objects.filter(decision=vote.decision).first()
+        if result is not None:
+            locks.lock(BoardDecisionResult, result.pk)
         if (
             PhoneVoteAnswer.objects.unscoped("answer phone vote: phone votes")
             .filter(vote=vote)

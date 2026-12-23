@@ -1,0 +1,292 @@
+{
+ "branch": "claude/project-thread-tddbp0",
+ "reviewed_commit": "05018b6213cf79d1ebeb8a5e615318b3cd4cc7cd",
+ "reviewed_at": "2026-12-22 23:23 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-5901",
+   "severity": "high",
+   "title": "Paying by statement code fails with a server error whenever a page is closed: the new audit event is given a list",
+   "file": "payments/pay_codes.py",
+   "line": 565,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5902",
+   "severity": "low",
+   "title": "A phone vote recorded for the wrong member now makes their attendance uncorrectable at the meeting",
+   "file": "governance/live_meeting.py",
+   "line": 1039,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5951",
+   "severity": "medium",
+   "title": "A charge that fell late before the first portal charge gets its late fee on that very day",
+   "file": "ledger/go_live.py",
+   "line": 94,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5952",
+   "severity": "low",
+   "title": "A former owner's notice still demands the held balance in its amount",
+   "file": "ledger/former_owners.py",
+   "line": 302,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5953",
+   "severity": "low",
+   "title": "My account and the statement promise a retry 'today' after the month was paid by hand",
+   "file": "payments/autopay.py",
+   "line": 2967,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5954",
+   "severity": "low",
+   "title": "The coming retry is hidden when the payer changes from credit card to bank",
+   "file": "payments/autopay.py",
+   "line": 2963,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5955",
+   "severity": "low",
+   "title": "The refund form is offered to the person who paid, then refuses them",
+   "file": "payments/views.py",
+   "line": 966,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5956",
+   "severity": "low",
+   "title": "A distance written 'a hundred feet' after 'house' or 'lot' is now removed from questions",
+   "file": "community/assistant.py",
+   "line": 232,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5957",
+   "severity": "low",
+   "title": "deployment.md leaves the Verify page out of the edge rate-limit list",
+   "file": "docs/claude/deployment.md",
+   "line": 84,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "A home named by a lot number in words is sent to the AI when 'yard', 'foot', 'feet' or 'miles' follows",
+   "file": "community/assistant.py",
+   "line": 267,
+   "outcome": "fixed",
+   "note": "552f0ca1"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "An owner who becomes board or staff on a remembered device is signed out up to 15 minutes later, not at once",
+   "file": "accounts/owner_session.py",
+   "line": 92,
+   "outcome": "fixed",
+   "note": "552f0ca1"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "The board's to-do for a former owner's notice pairs the amount not held with the age of the held balance",
+   "file": "ledger/former_owners.py",
+   "line": 750,
+   "outcome": "fixed",
+   "note": "552f0ca1"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "medium",
+   "title": "A lot or house number in words before 'yard', 'foot', 'inch' or 'acre' now goes to the AI (0.165 removed it)",
+   "file": "community/assistant.py",
+   "line": 267,
+   "outcome": "fixed",
+   "note": "552f0ca1"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "A remembered-device owner who joins the board is not signed out 'at once': up to 15 minutes with board powers on an emailed code alone",
+   "file": "accounts/owner_session.py",
+   "line": 92,
+   "outcome": "fixed",
+   "note": "552f0ca1"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "low",
+   "title": "Refund own-matter check misses an account the payment passed through between the first and the current one",
+   "file": "payments/refund_requests.py",
+   "line": 317,
+   "outcome": "fixed",
+   "note": "552f0ca1"
+  },
+  {
+   "id": "SEC-004",
+   "severity": "low",
+   "title": "The refund receipt still shows the people now on the account the earlier owner's payment total, method and date",
+   "file": "payments/refund_receipts.py",
+   "line": 338,
+   "outcome": "fixed",
+   "note": "552f0ca1"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "A lot or house number written in words now reaches the AI when a word like \"yard\", \"foot\" or \"acres\" follows it",
+   "file": "community/assistant.py",
+   "line": 267,
+   "outcome": "fixed",
+   "note": "552f0ca1"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A current owner's notice and reminder still demand the balance held at go-live once anything else is past due",
+   "file": "ledger/accounting.py",
+   "line": 1527,
+   "outcome": "fixed",
+   "note": "552f0ca1"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A second try is promised for a month that a yearly payment now holds",
+   "file": "payments/autopay.py",
+   "line": 3002,
+   "outcome": "fixed",
+   "note": "552f0ca1"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A retry date is still promised when the new method's surcharge takes the second try over the board's review limit",
+   "file": "payments/autopay.py",
+   "line": 3019,
+   "outcome": "fixed",
+   "note": "552f0ca1"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The former owner's to-do pairs the amount not held with the age of the held balance",
+   "file": "ledger/former_owners.py",
+   "line": 750,
+   "outcome": "fixed",
+   "note": "552f0ca1"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The 'yearly payment was not made' email can reach someone who no longer pays for the home",
+   "file": "payments/autopay.py",
+   "line": 1385,
+   "outcome": "fixed",
+   "note": "552f0ca1"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "The refund receipt still shows the people now on the account the earlier owner's payment total, method and date: the refund email still gives the card surcharge",
+   "file": "payments/refund_requests.py",
+   "line": 709,
+   "outcome": "fixed",
+   "note": "3b854082"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The failed-payment email still promises a second try for a month a yearly payment now holds",
+   "file": "payments/autopay.py",
+   "line": 2025,
+   "outcome": "fixed",
+   "note": "3b854082"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A retry date is promised up to an amount the board never approved",
+   "file": "payments/autopay.py",
+   "line": 3026,
+   "outcome": "fixed",
+   "note": "3b854082"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "The email about a moved payment's refund still gives the new account's people the amount with the payer's surcharge",
+   "file": "payments/refund_requests.py",
+   "line": 709,
+   "outcome": "fixed",
+   "note": "3b854082"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "The referral packet for counsel pairs the whole past-due amount, held balance included, with the age of the part not held",
+   "file": "ledger/collection_policy.py",
+   "line": 532,
+   "outcome": "fixed",
+   "history": [
+    "fixed: 3b854082"
+   ],
+   "note": "8ef46ab5"
+  },
+  {
+   "id": "SIR-021",
+   "severity": "low",
+   "title": "The referral packet shows a wholly held balance as past due, with no word that it is held",
+   "file": "ledger/collection_policy.py",
+   "line": 532,
+   "outcome": "fixed",
+   "note": "8ef46ab5"
+  },
+  {
+   "id": "SIR-041",
+   "severity": "low",
+   "title": "The referral packet calls charges posted during an all-charges grace period 'carried over from before the portal took payments'",
+   "file": "ledger/collection_policy.py",
+   "line": 555,
+   "outcome": "fixed",
+   "note": "ef5b16e5"
+  },
+  {
+   "id": "SIR-541",
+   "severity": "low",
+   "title": "The referral packet says a home's recent charges were carried over from before the portal took payments when the grace period covers every charge",
+   "file": "ledger/collection_policy.py",
+   "line": 554,
+   "outcome": "fixed",
+   "note": "ef5b16e5"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "The check of the rule printed on recorded meeting votes was deleted, though the behavior did not change",
+   "file": "governance/tests/test_board_agenda.py",
+   "line": 261,
+   "outcome": "catch-up",
+   "note": "low, a test only; patch kept for 0.167",
+   "issue": "#508"
+  }
+ ]
+}

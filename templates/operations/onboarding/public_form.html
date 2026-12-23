@@ -18,6 +18,7 @@
       {% if field.name == "terms_accepted" %}
         <h2 class="vf-wide">The association's vendor terms</h2>
         <div class="card vf-wide"><p class="small">{{ terms|linebreaksbr }}</p></div>
+        <input type="hidden" name="terms_version" value="{{ terms_version }}">
       {% endif %}
       <div class="field{% if field.widget_type == 'textarea' or field.widget_type == 'checkbox' or field.name == 'terms_accepted' %} vf-wide{% endif %}">{{ field.label_tag }}{{ field }}{% if field.errors %}<div class="error">{{ field.errors|first }}</div>{% endif %}</div>
     {% endfor %}

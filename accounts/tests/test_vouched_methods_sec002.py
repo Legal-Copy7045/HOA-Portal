@@ -88,7 +88,7 @@ def test_a_homeowner_sees_no_change_only_the_usual_email(django_capture_on_commi
     assert new_methods.has_active(owner)
     assert new_methods.pending_for(owner) == []  # nothing to cancel, nothing waiting
     assert mail.outbox and all("was added to your sign-in" in m.body for m in mail.outbox)
-    assert not any("works after 24 hours" in m.body for m in mail.outbox)
+    assert not any("It can be used from" in m.body for m in mail.outbox)
 
 
 def test_given_a_role_later_the_inherited_method_does_not_lift_the_guard():

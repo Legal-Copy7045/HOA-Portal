@@ -669,10 +669,14 @@ def overview(now=None) -> dict:
 
 
 def _ses_account(state) -> dict:
+    from comms import ses
+
+    tracking = ses.tracking_refused()
     if state is None or state.ses_account_at is None:
-        return {"known": False}
+        return {"known": False, "tracking_refused": tracking}
     return {
         "known": True,
+        "tracking_refused": tracking,
         "production": bool(state.ses_production),
         "sending": state.ses_sending is not False,
         "daily_quota": state.ses_daily_quota,

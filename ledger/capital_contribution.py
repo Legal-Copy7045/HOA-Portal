@@ -207,12 +207,37 @@ def date_words(t: Terms) -> str:
     return words + "."
 
 
+def later_words(on: datetime.date | None = None) -> str:
+    """When a transfer on that day carries none because the schedule sets the monthly
+    amount to nothing, and a later scheduled amount brings the contribution back: the
+    certificate says so, since the closing may slip (catch-up #464 SIR-1031). "" otherwise."""
+    if terms(on) is not None:
+        return ""
+    months, cite = rule_with_citation(MONTHS_RULE)
+    if not months:
+        return ""
+    from django.utils.formats import date_format
+
+    from ledger import dues
+
+    on = on or timezone.localdate()
+    change = dues.next_change(on)
+    if not change or not change["amount_cents"]:
+        return ""
+    return (
+        f"No capital contribution is due for a transfer on {date_format(on, 'F j, Y')}; for a "
+        f"transfer from {date_format(change['month'], 'F j, Y')} the buyer pays the Association "
+        f"{format_cents(months * change['amount_cents'])} to the {FUND_WORDS['reserve']}"
+        f"{f' ({cite})' if cite else ''}."
+    )
+
+
 def certificate_text(on: datetime.date | None = None) -> str:
     """The resale certificate's sentence for a transfer on that day (plain;
     the certificate bolds the figures), or "" when there is no contribution."""
     t = terms(on)
     if t is None:
-        return ""
+        return later_words(on)
     cite = f" ({t.citation})" if t.citation else ""
     exempt = ", ".join(label.lower() for _k, label in t.exemptions)
     return (

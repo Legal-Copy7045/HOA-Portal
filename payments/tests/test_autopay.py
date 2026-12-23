@@ -850,6 +850,40 @@ def test_the_enrolment_rule_for_yearly_rows_and_reviews():
     assert not owns(made + datetime.timedelta(seconds=1), 1)
 
 
+def test_a_due_day_moved_earlier_keeps_the_same_days_set_up(aw):
+    """#468 SIR-3507: the due day of the moment the first try was made counts."""
+    import datetime as dt
+
+    import time_machine
+
+    from community import services as community_services
+    from community.models import GoverningRule
+
+    zone = timezone.get_current_timezone()
+    made = dt.datetime(2027, 6, 10, 9, tzinfo=zone)
+    row = SimpleNamespace(schedule=autopay.MONTHLY, period="2027-06", created_at=made)
+    st = autopay.State(autopay.ON, since=made + dt.timedelta(hours=2))
+
+    def due_day(value, at):
+        with time_machine.travel(at, tick=False):
+            community_services.set_rule(
+                key="dues.due_day", value=value, citation="Fictional 1", actor=aw["board"]
+            )
+
+    due_day("10", made - dt.timedelta(days=30))
+    assert autopay._still_owns(st, row)
+    due_day("1", made + dt.timedelta(days=1))
+    assert autopay._due_day() == 1 and autopay._due_day(made) == 10
+    assert autopay._still_owns(st, row)
+    # Before the board recorded one it was the default; a value kept without its
+    # history (a reseeded server) counts as it is now (SIR-5305).
+    long_ago = dt.datetime(2020, 1, 1, tzinfo=zone)
+    assert autopay._due_day(long_ago) == 1
+    GoverningRule.objects.filter(key="dues.due_day").update(value="7")
+    GoverningRule.history.all().delete()
+    assert autopay._due_day(made) == 7
+
+
 @pytest.mark.parametrize("due_day", [1, 10, 15, 28])
 def test_moving_the_due_day_changes_no_enrolment(monkeypatch, due_day):
     """#461: a month's row keeps its enrolment, and never passes to a later one,
@@ -859,7 +893,7 @@ def test_moving_the_due_day_changes_no_enrolment(monkeypatch, due_day):
     zone = timezone.get_current_timezone()
     made = dt.datetime(2027, 6, 10, 12, tzinfo=zone)
     row = SimpleNamespace(schedule=autopay.MONTHLY, period="2027-06", created_at=made)
-    monkeypatch.setattr(autopay, "_due_day", lambda: due_day)
+    monkeypatch.setattr(autopay, "_due_day", lambda at=None: due_day)
 
     def owns(since):
         return autopay._still_owns(autopay.State(autopay.ON, since=since), row)

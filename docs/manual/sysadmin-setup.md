@@ -263,7 +263,7 @@ Do this first: invitations, sign-in links and every notice go by email. Until an
    | MAIL FROM, SPF | TXT | `mail` | `v=spf1 include:amazonses.com ~all` |
    | DMARC | TXT | `_dmarc` | `v=DMARC1; p=none; rua=mailto:dmarcexample.org` (keep an existing DMARC record; one per domain) |
 
-   Wait for "Verified". Leave open and click tracking off.
+   Wait for "Verified". Leave open and click tracking off. That includes **Virtual Deliverability Manager → Settings → Engagement tracking**, for the account and for the configuration set below: with it on, Amazon rewrites every link in the portal's email to an `awstrack.me` address. The portal also asks Amazon on every send to track nothing, which needs the `ses:ApplyTrackingConfigurationOverrides` line in the policy in step 4.
 3. **Reports**: SNS → **Create topic** (Standard, e.g. `portal-email-events`); SQS → **Create queue** (Standard, e.g. `portal-email-reports`, retention 4 days) and **Subscribe to Amazon SNS topic** (that topic). SES → **Configuration sets → Create** (e.g. `portal-events`) → **Event destinations → Add**: event types **Deliveries, Hard bounces (Bounces), Complaints, Rejects** → destination **Amazon SNS**, that topic. Keep both access policies narrow: the SQS queue's access policy allows `sqs:SendMessage` only from that topic (principal `sns.amazonaws.com`, condition `aws:SourceArn` = the topic's ARN), and the topic's access policy allows `SNS:Publish` only to SES (principal `ses.amazonaws.com`, condition `aws:SourceAccount` = your account). Nothing else may write reports into the queue.
 4. **IAM user** for the portal (no console access) with this policy only (fill in your region, account number and names) and one access key:
 
@@ -273,11 +273,15 @@ Do this first: invitations, sign-in links and every notice go by email. Until an
       "Resource": ["arn:aws:ses:<region>:<account>:identity/<your domain>",
                    "arn:aws:ses:<region>:<account>:configuration-set/portal-events"]},
      {"Effect": "Allow", "Action": ["ses:GetAccount", "ce:GetCostAndUsage"], "Resource": "*"},
+     {"Effect": "Allow", "Action": "ses:ApplyTrackingConfigurationOverrides", "Resource": "*",
+      "Condition": {"StringEquals": {"ses:OpenTrackingEnabled": "DISABLED", "ses:ClickTrackingEnabled": "DISABLED"}}},
      {"Effect": "Allow", "Action": ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"],
       "Resource": "arn:aws:sqs:<region>:<account>:portal-email-reports"}]}
    ```
 
    `ce:GetCostAndUsage` lets the portal read what Amazon charges for Outside service costs (section 5.16). It can only read, but Amazon has no narrower permission: it sees the whole Amazon account's costs, not only email. Leave it out and the page shows an estimate instead. Store the secret access key in the password manager.
+
+   The third line lets the portal switch link and open tracking off, never on. A policy made before that line existed keeps working: email still goes out, and System administration → Email says the permission is missing until you add the line and press **Test** on Keys and connections (or a day has passed).
 5. **Production access**: a new SES account is in the **sandbox** (it sends only to verified addresses, 200 a day). SES → **Account dashboard → Request production access** (transactional mail for a homeowners association, no marketing). System administration shows the sandbox state and SES's own daily quota until then and after.
 6. In the portal: **Keys and connections → Email through Amazon SES**: **Region**, **Access key ID**, **Secret access key**, **Configuration set**, **Report queue URL** (`https://sqs.<region>.amazonaws.com/<account>/portal-email-reports`) and **Sender** in the form `"Oak Creek Farms HOA <portalexample.org>"` (on the verified domain). **Test** calls GetAccount and the queue's attributes (no email is sent, no report read). Check **Send the portal's email this way**, then **Test and save**. Changing the region, the key ID or the queue asks for the secret again.
 
@@ -817,7 +821,7 @@ Each from its own page; sysadmin, fresh check, a typed word and **a board member
 | **Re-apply host security** | Re-runs the hardening: security updates, auditd, AIDE, Falco, the outbound firewall. Safe to repeat. | Confirm |
 | **Run the health checks** | Runs every check now and emails sysadmins about changes. | Confirm |
 | **Send a test alert** | A harmless alert through the server's own alert path to every sysadmin. Once per 10 minutes. | Confirm |
-| **Restart the portal** (System administration → Restart the portal) | Stops and starts web and worker; up to a minute down. At most once every 10 minutes. | Fresh check, confirmation page |
+| **Restart the portal** (System administration → Restart the portal) | Stops and starts web and worker, and starts the tunnel when it is stopped or a newer connector is installed; up to a minute down. At most once every 10 minutes. | Confirmation page |
 | **Restart the server** | The whole server, now or tonight, for kernel updates. Never during a backup, restore or update. | Fresh check, type **RESTART** |
 | **Disconnect an extra tunnel container** | Removes Cloudflare connectors that are not the portal's own. | Confirm |
 | **Repair the update agent** / **Repair the health check timer** (System administration → Repair) | Re-installs either one; when the agent is stopped, the health timer picks the request up. | Confirm |
@@ -933,6 +937,8 @@ When neither the update agent nor the health check timer has reported, System ad
 
 **Since 0.88.0** every update, once the new version is running and healthy, removes what earlier updates left: older portal images (the one running and the one before it, tagged `oak-creek-portal:previous`, are always kept; the previous one is kept so a sysadmin can go back to it by hand on the server, as there is no Server task for going back yet) and the build cache beyond 2 GB (a cap: the clean-up asks this server's Docker for it with `docker buildx prune --max-used-space` where that option exists, else `docker builder prune --keep-storage`, and never `--reserved-space`, which in newer Docker means "always keep at least this much"). **The build-cache trim is server-wide:** Docker's build cache is shared by everything that builds on the server, so it can remove unused build cache of other projects too. It is only a cache and is rebuilt when needed, and image removal is limited to the portal's own labeled images. The portal's server is meant to be dedicated to the portal; if it also hosts other projects, know this before running it. If Docker refuses the trim, the clean-up still finishes and the task's result says why in plain words (for example "build cache NOT trimmed (Docker is not reachable)"; Docker's own message goes to the server's log only). It never touches the database, uploaded files, backups, the pinned images of Postgres, ClamAV, the tunnel or the file store, or anything another project put on the server. Days when an update or a clean-up freed space are left out of the estimate (the card says how many), so freed space does not hide growth; growth on update days still counts, so an update that leaves more behind shows.
 
+**Before going back to a version older than 0.158.0 once letters are mailed live**: that version doesn't know a letter whose answer from the mail service never came, and would let it be sent again. First check PostGrid's dashboard for the letters marked unconfirmed under Paper mail and settle each one.
+
 **On demand:** System administration → **Free disk space** (sysadmins; under *Updates, restarts and repairs*). It runs the same clean-up through the update agent and shows how much space it freed. No fresh sign-in check: it removes only things the next update rebuilds, and the portal keeps running. Audited like every server task.
 
 **Before 0.88.0 is installed**, a sysadmin with the server's console who wants the space back now can run, once:
@@ -1017,6 +1023,7 @@ The portal is reached only through Cloudflare. Whoever manages the Cloudflare ac
 | Zone → Zone WAF: Edit | the managed ruleset, the custom rules and the rate limit |
 | Zone → Cache Rules: Edit | never cache the portal's pages |
 | Zone → Single Redirect: Edit | send www to the apex (older tokens call it Dynamic URL Redirects) |
+| Zone → Config Rules: Edit | let the Claude connector's addresses skip the browser check (production only) |
 | Zone → Page Shield: Edit | continuous script monitoring (lists the scripts pages load; blocks nothing) |
 | Zone → Bot Management: Edit | production zone: block AI crawlers (Bot Fight Mode is only read) |
 | Account → Cloudflare Tunnel: Edit | deployment day only: add the portal's hostnames to the production tunnel |

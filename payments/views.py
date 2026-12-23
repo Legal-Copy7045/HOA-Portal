@@ -961,9 +961,7 @@ def refund_request_new(request, pk):
     payment = get_object_or_404(
         StripePayment.objects.for_user(request.user).select_related("lot", "entry"), pk=pk
     )
-    from core import conflicts
-
-    own = conflicts.own_matter(request.user, payment.lot)
+    own = refund_requests.own_payment(request.user, payment)
     room = refund_requests.limits(payment)
     error = ""
     amount_text = request.POST.get("amount", "") if request.method == "POST" else ""

@@ -19,7 +19,8 @@
 #     sources already on the server (signed, as set up by provision-vm.sh and
 #     harden-host.sh);
 #  3. checks the result: Docker answers, every portal container comes back
-#     healthy and the tunnel connects (image-guard.sh verify); Falco runs;
+#     healthy and the tunnel connects (image-guard.sh verify), unless the server
+#     itself can't reach Cloudflare then (an outage, not the update); Falco runs;
 #  4. if not, puts the noted versions back (apt-get --allow-downgrades) and
 #     checks again, and says so on System administration (Updates).
 #
@@ -36,6 +37,9 @@ source "$(dirname "$SCRIPT_PATH")/lib.sh"
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
 image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 
+# This file pauses the weekly run on purpose (sudo touch it; remove it to go on): the agent
+# leaves the timer off and System administration says so (#419 EXP-001).
+PAUSED="${HOST_UPDATES_PAUSED:-/etc/hoa-portal/host-updates-paused}"
 DIR="${HOST_UPDATES_DIR:-/var/lib/hoa-portal/host-updates}"
 LOCK="${HOST_UPDATES_LOCK:-/run/hoa-portal-agent.lock}"
 WAIT_SECONDS="${HOST_UPDATES_WAIT:-300}"
@@ -68,37 +72,76 @@ record_run() {
   # What needs a person stays until a later run really checked the server:
   # one that updated or found everything current (never busy or skipped).
   case "$1" in
+    # An update kept in an outage was not checked to the end: it clears nothing.
     rolled-back|failed) printf '%s %s\n' "$1" "$(now)" >"$DIR/attention" ;;
     updated|current) rm -f "$DIR/attention" ;;
   esac
 }
 
+# compose_now: COMPOSE with the holds as they are at this moment (one may have been set or
+# lifted since this script started, also by its own way back: #419 SIR-504).
+compose_now() {
+  COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+  image_holds_apply
+}
+
 # portal_healthy: web, the worker and Postgres healthy (or running where they
-# have no health check), cloudflared connected. Prints what is not.
+# have no health check), cloudflared connected. Prints what is not. "running": cloudflared
+# only has to run or be between its own restarts (used after an update during an outage at
+# Cloudflare).
 portal_healthy() {
-  local svc id state ok=0
+  local svc id state ok=0 tunnel="${1:-connected}"
   for svc in postgres web worker cloudflared; do
     id="$("${COMPOSE[@]}" ps -q "$svc" 2>/dev/null | head -1 | tr -cd '0-9a-f')" || true
     state=""
     [ -z "$id" ] || state="$(docker inspect -f '{{.State.Status}}/{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$id" 2>/dev/null | tr -cd 'a-z/')" || true
-    case "$state" in running/healthy|running/none) ;; *) echo "$svc ${state:-missing}"; ok=1 ;; esac
+    case "$state" in
+      running/healthy|running/none) continue ;;
+      running/*|restarting/*) if [ "$svc" = cloudflared ] && [ "$tunnel" = running ]; then continue; fi ;;
+    esac
+    echo "$svc ${state:-missing}"; ok=1
   done
   return "$ok"
 }
 
-# wait_healthy: Docker answers and the portal is healthy within WAIT_SECONDS.
+# cloudflare_reachable: the server itself (not a container) opens a connection to Cloudflare's
+# tunnel service.
+# Then a tunnel that does not come back is the update's doing, not an outage.
+cloudflare_reachable() {
+  local at
+  for at in region1.v2.argotunnel.com/7844 region2.v2.argotunnel.com/7844; do
+    if timeout 10 bash -c "exec 3<>/dev/tcp/$at" 2>/dev/null; then return 0; fi
+  done
+  return 1
+}
+
+# wait_healthy: Docker answers and the portal is healthy within WAIT_SECONDS. OUTAGE=1 when it is
+# healthy but for the tunnel, which an outage at Cloudflare keeps away.
+OUTAGE=0
 wait_healthy() {
+  OUTAGE=0
   local deadline=$(( $(date +%s) + WAIT_SECONDS ))
   until docker info >/dev/null 2>&1; do
     [ "$(date +%s)" -lt "$deadline" ] || { echo "Docker does not answer." >&2; return 1; }
     sleep "${HOST_UPDATES_POLL:-5}"
   done
+  compose_now >/dev/null 2>&1 || true
   "${COMPOSE[@]}" up -d --wait --wait-timeout "$WAIT_SECONDS" >/dev/null 2>&1 || true
   cloudflared_edge_only >/dev/null 2>&1 || true
   egress_firewall_refresh >/dev/null 2>&1 || true
   bash "$APP_DIR/infra/poc/image-guard.sh" verify >/dev/null 2>&1 || true
   until portal_healthy >/dev/null; do
-    [ "$(date +%s)" -lt "$deadline" ] || { echo "Not healthy after the update: $(portal_healthy | tr '\n' ' ')" >&2; return 1; }
+    if [ "$(date +%s)" -ge "$deadline" ]; then
+      # Only the tunnel, while the server can't reach Cloudflare either: an outage must not
+      # undo a security update (#419 EXP-002). image-guard.sh goes on watching the tunnel.
+      if portal_healthy running >/dev/null && ! cloudflare_reachable; then
+        echo "The tunnel is not connected and the server can't reach Cloudflare: an outage, not the update."
+        OUTAGE=1
+        return 0
+      fi
+      echo "Not healthy after the update: $(portal_healthy | tr '\n' ' ')" >&2
+      return 1
+    fi
     sleep "${HOST_UPDATES_POLL:-5}"
   done
 }
@@ -114,8 +157,11 @@ run() {
   local comp pkg cur cand docker_changed=0 falco_changed=0 problem=""
   local -a upgrade=() rollback=() changed=()
   declare -A OLD=() NEW=()
+  if [ -e "$PAUSED" ]; then echo "Paused ($PAUSED); not updating."; record_run paused; return 0; fi
   exec 8>"$LOCK"
   if ! flock -w 1800 8; then echo "The server agent stayed busy; trying next week." >&2; record_run busy; return 0; fi
+  # Again: it may have been paused during the wait.
+  if [ -e "$PAUSED" ]; then echo "Paused ($PAUSED); not updating."; record_run paused; return 0; fi
   if [ -z "$(installed_version docker-ce)" ]; then
     echo "Docker is not installed from Docker's packages here; nothing to update."; record_run not-managed; return 0
   fi
@@ -149,8 +195,13 @@ run() {
   fi
   if [ -z "$problem" ]; then
     for pkg in "${upgrade[@]}"; do record_pkg "$pkg" updated "${OLD[$pkg]}" "${NEW[$pkg]}"; done
-    record_run updated
-    echo "Updated and checked: ${upgrade[*]}"
+    if [ "$OUTAGE" -eq 1 ]; then
+      record_run updated-unchecked
+      echo "Updated; the tunnel could not be checked during the outage: ${upgrade[*]}"
+    else
+      record_run updated
+      echo "Updated and checked: ${upgrade[*]}"
+    fi
     return 0
   fi
   echo "WARNING: $problem; putting back ${rollback[*]}" >&2
@@ -195,6 +246,7 @@ report() {
   read -r run_result run_at <<<"$(head -1 "$DIR/run" 2>/dev/null | tr -cd 'a-z0-9 -')" || true
   attention="$(head -1 "$DIR/attention" 2>/dev/null | awk '{print $1}' | tr -cd 'a-z-')" || true
   timer="$(systemctl is-enabled hoa-host-updates.timer 2>/dev/null | head -1 | tr -cd 'a-z-')" || true
+  [ ! -e "$PAUSED" ] || timer=paused
   for comp in "${COMPONENTS[@]}"; do
     pkg="$(packages_of "$comp" | awk '{print $1}')"
     version="$(installed_version "$pkg" || true)"
@@ -208,7 +260,8 @@ report() {
       "${attention:-}" "${timer:-}"
   done
   # Ubuntu's own automatic security updates: when they last ran, what waits.
-  log_at="$(stat -c %Y /var/log/unattended-upgrades/unattended-upgrades.log 2>/dev/null || true)"
+  # The rotated log too: the new one is made by the next run (#419 SIR-001).
+  log_at="$(stat -c %Y /var/log/unattended-upgrades/unattended-upgrades.log* 2>/dev/null | sort -n | tail -n 1 || true)"
   read -r pending security <<<"$(security_counts)" || true
   printf 'component=ubuntu version=%s result= at=%s from= to= run= run_at= pending=%s security=%s\n' \
     "$( (. /etc/os-release 2>/dev/null && echo "${VERSION_ID:-}") | tr -cd '0-9.')" \
@@ -216,6 +269,9 @@ report() {
 }
 
 install_timer() {
+  if [ -e "$PAUSED" ]; then echo "The weekly updates are paused ($PAUSED); leaving the timer as it is."; return 0; fi
+  # Counted from here until the first run, so a timer that never fires shows as late (#419 SIR-002).
+  [ -s "$DIR/run" ] || record_run waiting
   cat >/etc/systemd/system/hoa-host-updates.service <<UNIT
 [Unit]
 Description=HOA portal: guarded weekly update of Docker and Falco (D-UPDATES)

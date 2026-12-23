@@ -187,6 +187,51 @@ def test_no_added_line_escapes_the_patch_reader(tmp_path, name, text):
     assert result.returncode == 1, result.stdout
 
 
+def test_an_attribute_never_hides_added_lines(tmp_path):
+    """Release 0.158 review (#457 EXP-004): "-diff" makes git call a file binary."""
+    env = _repo(tmp_path, "nothing private\n")
+
+    def git(*args):
+        return subprocess.run(  # noqa: S603  # nosec B603 B607
+            ["git", "-C", str(tmp_path), *args],  # noqa: S607
+            check=True,
+            env=env,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    base = git("rev-parse", "HEAD")
+    (tmp_path / ".gitattributes").write_text("*.txt -diff\n")
+    (tmp_path / "fictional.txt").write_text(f"owner = '{EXACT}'\n")
+    git("add", ".")
+    git("commit", "-qm", "add")
+    git("rm", "-q", "fictional.txt")
+    git("commit", "-qm", "rm")
+    result = _run(tmp_path, {**env, "BASE": base}, [*FORMATS, EXACT])
+    assert result.returncode == 1, result.stdout
+
+
+def test_the_bytes_of_a_picture_are_not_read_as_words(tmp_path):
+    """Stand-in SIR-3509: they match a short term by chance."""
+    env = _repo(tmp_path, "nothing private\n")
+
+    def git(*args):
+        return subprocess.run(  # noqa: S603  # nosec B603 B607
+            ["git", "-C", str(tmp_path), *args],  # noqa: S607
+            check=True,
+            env=env,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    base = git("rev-parse", "HEAD")
+    (tmp_path / "fictional.woff2").write_bytes(b"wOF2\0\1" + EXACT.encode() + b"\0\n")
+    git("add", ".")
+    git("commit", "-qm", "add")
+    result = _run(tmp_path, {**env, "BASE": base}, [*FORMATS, EXACT])
+    assert result.returncode == 0, result.stdout
+
+
 def test_a_quoted_patch_path_is_read(tmp_path):
     """CodeRabbit sweep (infra-ci-1): git quotes a path holding non-ASCII
     characters; its added lines are still checked, also when a later commit
