@@ -23,7 +23,7 @@ def rollout_board_nudge(timestamp: int) -> int:
 
 @app.task(queue="email", retry=3)
 def send_signup_notice(user_id: int) -> bool:
-    """ "Your account was set up" with "This wasn't me" (D-OWNER-SETUP): only
+    """ "Your account was activated" with "This wasn't me" (D-OWNER-SETUP): only
     the login id travels; retried if the mail service is down."""
     from accounts import home_signup
 

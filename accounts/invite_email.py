@@ -34,8 +34,8 @@ from django.utils import formats
 
 from core.scoping import system_access
 
-BUTTON = "Create your Account"  # the owner's wording for the welcome letters
-BUTTON_PLAIN = "Create your account"  # the no-home invitation and the reminder
+BUTTON = "Activate your Account"  # the welcome letters (D-ACTIVATE)
+BUTTON_PLAIN = "Activate your account"  # the no-home invitation and the reminder
 # Marks where the sign-up part goes while the letter is filled (no braces, so
 # no placeholder can match it).
 _MARK = "\x00signup\x00"
@@ -175,14 +175,14 @@ def _no_home(person, link: str, small: str, verify: str, d: dict, sample: bool) 
         f"{welcome}\n\n"
         "The community's portal is where neighbors find news, events and meetings, our "
         "governing documents and, for owners, their account and payments, all in one "
-        "place. Setting up your account takes only a few minutes:\n\n"
+        "place. Activating your account takes only a few minutes:\n\n"
         f"{_sign_up(link, small, verify)}\n\n"
         "We're happy to help with anything at all, so just reach out to the board.\n\n"
         f"Warm regards,\n{d['association']}'s board\n\n"
         f"-- \n{settings.SITE_NAME}"
     )
     return {
-        "subject": f"Welcome to {settings.SITE_NAME}: set up your portal account",
+        "subject": f"Welcome to {settings.SITE_NAME}: activate your portal account",
         "text": text,
         "button": BUTTON_PLAIN,
     }
@@ -194,7 +194,7 @@ def _reminder(person, link: str, expires_at, d: dict, sample: bool) -> dict:
     text = (
         f"Dear {name},\n\n"
         f"A friendly reminder from {d['association']}'s board: your account on the "
-        f"community's owner portal ({d['portal_address']}) is ready for you to set up "
+        f"community's owner portal ({d['portal_address']}) is ready for you to activate "
         "whenever you have a few minutes.\n\n"
         f"{_sign_up(link, small, why_line(d))}\n\n"
         "If you need any help, just let the board know.\n\n"

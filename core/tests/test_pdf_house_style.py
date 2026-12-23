@@ -302,9 +302,13 @@ def test_the_invitation_letter_is_in_the_house_style(_defer, house):
     # Page 2: the shaded code box with the code and QR, sign-up steps, paying.
     assert "Getting started with the owner portal" in second
     assert "0.95 g" in second and re.search(r"\((?:[A-Z0-9]{2,4}-){2,3}[A-Z0-9]{2,4}\) Tj", second)
-    assert "Scan to sign up" in text and "expires on" in text and "Signing up" in text
+    assert (
+        "Scan to activate your account" in text
+        and "expires on" in text
+        and "Activating your account" in text
+    )
     assert "Paying your" in text
-    assert "0.95 g" not in first and "Scan to sign up" not in first
+    assert "0.95 g" not in first and "Scan to activate your account" not in first
     assert CONTACT in text  # the footer
 
 

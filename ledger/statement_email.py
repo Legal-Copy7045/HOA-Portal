@@ -215,11 +215,11 @@ def _body(
 # D-NOLOGIN: an owner emailed without a login (owner 2026-12-17).
 # It encourages signing up (owner 2026-12-22), never requires it.
 NO_LOGIN_LINE = (
-    "Set up your portal account: see your statements and payments at any time{pay} and send "
+    "Activate your portal account: see your statements and payments at any time{pay} and send "
     "requests to the board. It takes about two minutes. Ask the association for your "
     "invitation, or start here if you have one:"
 )
-NO_LOGIN_OPTIONAL = "An account is your choice: you get these emails either way."
+NO_LOGIN_OPTIONAL = "Activating it is your choice: you get these emails either way."
 
 
 def no_login_lines(*, with_code: bool = False) -> list[str]:

@@ -355,7 +355,7 @@ def send_invitation_email(invitation_id: int, reminder: bool = False) -> bool:
         # The invitation (owner 2026-12-08, B084, D157 amended): the welcome
         # letter for an owner, the household letter for someone at a home, a
         # short invitation for anyone else; the reminder is short too. Each
-        # with a "Create your account" button and a "why you got this"
+        # with an "Activate your account" button and a "why you got this"
         # line (accounts.invite_email).
         from accounts import invite_email
         from core.email import signin_mail
@@ -578,7 +578,7 @@ def accept_invitation(
         if coowner:
             _tell_board_coowner_signup(invitation)
         if not setup_again:
-            # "Your account was set up", with "This wasn't me" (D-OWNER-SETUP);
+            # "Your account was activated", with "This wasn't me" (D-OWNER-SETUP);
             # also to an older address on the record that this sign-up replaced.
             # The login's own copy is a queued, retried job (ids only); the copy
             # to the replaced address is sent once, at commit.

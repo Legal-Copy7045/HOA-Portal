@@ -438,7 +438,7 @@ def test_signed_out_the_short_link_goes_to_sign_in_then_back(client, path):
 def test_the_sign_in_page_explains_signing_up_with_the_invitation_code(client):
     page = client.get(reverse("account_login") + "?next=/email").content.decode()
     assert 'data-testid="prefer-email-signin"' in page
-    assert reverse("invite_code") in page and "sign-up code" in page
+    assert reverse("invite_code") in page and "activation code" in page
     plain = client.get(reverse("account_login")).content.decode()
     assert 'data-testid="prefer-email-signin"' not in plain
 

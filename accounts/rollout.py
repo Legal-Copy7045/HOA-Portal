@@ -14,7 +14,7 @@ factor. This module adds what a go-live needs:
   association's sending reputation; the cap is counted from the audit log
   (append-only) and taken under an advisory lock, so two board members
   sending at once cannot pass it;
-- printed letters with a one-time sign-up code and a QR code, made on demand
+- printed letters with a one-time activation code and a QR code, made on demand
   and never stored, recorded as printed and then as mailed on the
   invitation itself (not in Paper mail: a mailing keeps its letter text and
   reprints from it, which would keep or reprint the codes);
@@ -591,7 +591,7 @@ def weekly_board_nudge(now=None) -> int:
     body = (
         f"{stale_title(n, days)[len('Invitations: ') :]}.\n\n"
         "From Invitations you can send them a gentle reminder (a new link; the old one "
-        "stops working) or print a letter with a sign-up code for owners whose email is "
+        "stops working) or print a letter with an activation code for owners whose email is "
         "missing or bouncing.\n\n"
         f"{settings.PORTAL_BASE_URL}{reverse('rollout')}?status=stale\n\n"
         f"-- \n{settings.SITE_NAME}"
@@ -976,7 +976,7 @@ def letters_pdf(letters: list[dict]) -> bytes:
     owner, each owner starting on a new sheet. Page 1: the letterhead, the
     owner at the envelope window, the date and the board's welcome letter
     (D157) with the closing. Page 2, "Getting started with the owner portal":
-    the personal sign-up code in a box with its QR code, the sign-up steps and
+    the personal activation code in a box with its QR code, the sign-up steps and
     how to pay. Both pages carry the letterhead and the footer."""
     from community import welcome_letter
     from community.services import postal_address
@@ -1008,7 +1008,7 @@ def letters_pdf(letters: list[dict]) -> bytes:
 
 
 def getting_started_paragraphs(letter: dict, lot) -> list:
-    """Page 2 of a printed invitation: the sign-up code box with its QR code,
+    """Page 2 of a printed invitation: the activation code box with its QR code,
     the steps to sign up, and how to pay the monthly charge."""
     from community.terms import term_text
     from core import pdf
@@ -1030,8 +1030,8 @@ def getting_started_paragraphs(letter: dict, lot) -> list:
         ("space", ""),
         (
             "para",
-            f"You are invited to create your login to the owner portal at "
-            f"{pdf.portal_address()}. Your home's sign-up code:",
+            f"Your account on the owner portal is ready for you to activate at "
+            f"{pdf.portal_address()}. Your home's activation code:",
         ),
         ("box_start", ""),
         ("big", format_code(code)),
@@ -1045,8 +1045,8 @@ def getting_started_paragraphs(letter: dict, lot) -> list:
             pdf.QrBlock(
                 matrix(code_url(code)),
                 caption=(
-                    "**Scan to sign up**",
-                    "Opens the sign-up page with your code filled in.",
+                    "**Scan to activate your account**",
+                    "Opens the activation page with your code filled in.",
                     "",
                     f"**The code works once and expires on {_long(inv.expires_at)}.**",
                     "Keep this letter private: the code is for your home's owners only. It "
@@ -1061,7 +1061,7 @@ def getting_started_paragraphs(letter: dict, lot) -> list:
         ),
         ("box_end", ""),
         ("space", ""),
-        ("subheading", "Signing up"),
+        ("subheading", "Activating your account"),
         # D-OWNER-SETUP (owner 2026-12-19): one code per home, no password.
         ("normal", "1.  Pick your name (one code per home; you can invite the other owners)."),
         ("normal", "2.  Confirm an email address of your own (we email you a 6-digit number)."),

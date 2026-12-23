@@ -655,12 +655,12 @@ def test_an_owner_without_a_login_gets_the_welcome_letter_with_the_button(
     assert message.subject == "Welcome to the neighborhood!"
     text = message.body
     assert f"welcome home to {street}!" in text
-    assert "$" in text and "You can now set up your Homeowner Account" in text
+    assert "$" in text and "You can now activate your Homeowner Account" in text
     assert text.count(LINK) == 1
     # 0.88.0: the why-line after the button (no "Not sure this email is real?").
     assert text.index(LINK) < text.index("You were sent this email because")
     assert "Not sure this email is real?" not in text
-    assert ">Create your Account</a>" in _html(message)
+    assert ">Activate your Account</a>" in _html(message)
     # One owner's invitation never names another home; the audit never the token.
     assert world["sole_owner"].lots[0].street_address not in text
     token = text.split(LINK, 1)[1].split("/", 1)[0]
@@ -678,13 +678,13 @@ def test_a_household_member_gets_the_household_letter_without_dues(
     (message,) = effects.emailed("household_no_login")
     text, page = message.body, _html(message)
     assert message.subject == "Welcome to the neighborhood!"
-    assert "You can now set up your account on our portal:" in text
+    assert "You can now activate your account on our portal:" in text
     assert "Homeowner Account" not in text
     for part in (text, page):
         assert "$" not in part
         for word in ("assessment", "dues", "autopay"):
             assert word not in part.lower()
-    assert text.count(LINK) == 1 and ">Create your Account</a>" in page
+    assert text.count(LINK) == 1 and ">Activate your Account</a>" in page
 
 
 @pytest.mark.scenario("invite.welcome_letter", persona="president")
@@ -703,7 +703,7 @@ def test_someone_with_no_home_gets_the_short_invitation(world, as_, effects, bra
     # 0.88.0: a warm welcome with the why-line, no "ignore it" or "not sure" advice.
     assert "You were sent this email because" in message.body
     assert "Not sure this email is real?" not in message.body
-    assert message.body.count(LINK) == 1 and ">Create your account</a>" in _html(message)
+    assert message.body.count(LINK) == 1 and ">Activate your account</a>" in _html(message)
 
 
 @pytest.mark.scenario("invite.welcome_letter")

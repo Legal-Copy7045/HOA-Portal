@@ -22525,6 +22525,7 @@ UNIT-39506: "core/tests/test_cloudflare_cutover.py::test_a_failed_record_write_n
 UNIT-39507: "core/tests/test_cloudflare_cutover.py::test_records_removed_first_come_back_when_the_new_one_is_refused"
 UNIT-39508: "core/tests/test_cloudflare_cutover.py::test_a_rollback_keeps_the_tunnels_hosts_until_dns_is_back"
 UNIT-38976: "core/tests/test_cloudflare_cutover.py::test_another_managed_ruleset_in_the_phase_is_kept"
+UNIT-40823: "accounts/tests/test_activate_wording.py::test_the_pages_owners_activate_on_never_say_sign_up"
 UNIT-41001: "core/tests/test_cloudflare_cutover.py::test_records_removed_first_come_back_when_the_connection_drops"
 UNIT-41002: "core/tests/test_cloudflare_cutover.py::test_one_old_record_that_cannot_come_back_does_not_stop_the_others"
 UNIT-41003: "core/tests/test_cloudflare_cutover.py::test_a_removal_whose_answer_is_lost_puts_the_records_back"
