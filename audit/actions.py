@@ -2885,7 +2885,7 @@ _SPECS = [
     ),
     _spec(
         "pay_code.signup_started",
-        "Make my account started from a statement pay code",
+        "Activate my account started from a statement pay code",
         "lot_id",
         "person_id",
     ),

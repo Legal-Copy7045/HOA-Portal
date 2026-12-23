@@ -3,7 +3,7 @@
 {% block title %}Check your email · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <h1>Check your email</h1>
-  <p data-testid="guest-account-emailed">We sent an invitation to {{ masked }}, the address we have on file. Press <strong>Create your account</strong> in it to finish.</p>
+  <p data-testid="guest-account-emailed">We sent an invitation to {{ masked }}, the address we have on file. Press <strong>Activate your account</strong> in it to finish.</p>
   <p class="small muted">Not your address any more? Ask the board to update it.</p>
   <div class="form-actions"><a class="btn secondary" href="{% url 'account_login' %}">Back to sign in</a></div>
 {% endblock %}

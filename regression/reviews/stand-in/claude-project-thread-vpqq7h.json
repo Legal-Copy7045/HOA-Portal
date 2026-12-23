@@ -1,0 +1,81 @@
+{
+ "branch": "claude/project-thread-vpqq7h",
+ "reviewed_commit": "ce9213ff4d6d1a717351a910388bdfe8339ae608",
+ "reviewed_at": "2026-12-23 02:08 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-1101",
+   "severity": "high",
+   "title": "Four tests still assert the old words and will fail",
+   "file": "accounts/tests/test_signin_tidy_followup.py",
+   "line": 36,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1102",
+   "severity": "medium",
+   "title": "The sign-in page asks for an 'invite code' while the letter prints an 'activation code'",
+   "file": "templates/account/login.html",
+   "line": 9,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1103",
+   "severity": "medium",
+   "title": "The 'get these by email' box on mailed letters still says 'set up an account'",
+   "file": "core/pdf.py",
+   "line": 1226,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1104",
+   "severity": "medium",
+   "title": "The amendment ballot photo page still says 'invitation code from your welcome letter'",
+   "file": "templates/governance/amendment_photo/page.html",
+   "line": 12,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1105",
+   "severity": "low",
+   "title": "The co-owner step still says co-owners 'set up their own account'",
+   "file": "templates/community/owner_setup/home.html",
+   "line": 11,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1106",
+   "severity": "low",
+   "title": "The activation pages still say 'setting up' under the new heading",
+   "file": "templates/accounts/invite_accept.html",
+   "line": 7,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1107",
+   "severity": "low",
+   "title": "Printed architectural forms say 'one-time code' where the letter says 'activation code'",
+   "file": "arc/paper.py",
+   "line": 665,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1108",
+   "severity": "low",
+   "title": "Some new sentences still imply that no account exists, or name the letter two ways",
+   "file": "templates/payments/guest/account.html",
+   "line": 15,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1109",
+   "severity": "low",
+   "title": "The email list quotes the old subject, and the owner manual still says sign-up",
+   "file": "docs/emails.md",
+   "line": 142,
+   "outcome": "fixed"
+  }
+ ]
+}

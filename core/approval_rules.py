@@ -983,7 +983,7 @@ _ENTRIES: tuple[Entry, ...] = (
         escalate=False,
         decision="G1 (go-live plan, owner 2026-12-21)",
         note="Only account mail passes (sign-in codes, invitations, account notices) and the "
-        "home sign-up letters; statements, notices and everything else stay held. Closing "
+        "home invitation letters; statements, notices and everything else stay held. Closing "
         "sign-ups is one board member's or a sysadmin's, at once.",
     ),
     _entry(

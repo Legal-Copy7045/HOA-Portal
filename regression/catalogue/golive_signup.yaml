@@ -4,7 +4,7 @@
   since: "0.155.0"
   docs: docs/decisions.md
   match: ["^unit:comms/tests/test_signups_open\\.py::test_(sign_ups_start_closed|one_board_member_asks|a_different_board_member_agrees|the_one_who_asked|asking_needs_a_fresh|only_a_board_member_asks|a_second_ask_waits|with_mail_open|the_board_is_told|the_page_)"]
-- feature: "With sign-ups open only account mail passes the hold (sign-in mail, phone sign-in codes, number confirmations) and home sign-up letters through the print-and-mail service; statements, notices, other texts and other letters stay held"
+- feature: "With sign-ups open only account mail passes the hold (sign-in mail, phone sign-in codes, number confirmations) and home invitation letters through the print-and-mail service; statements, notices, other texts and other letters stay held"
   since: "0.155.0"
   docs: docs/decisions.md
   match: ["^unit:comms/tests/test_signups_open\\.py::test_(closed_sign_ups_hold|open_sign_ups_let|statements_and_notices_stay|phone_sign_in_codes|phone_codes_are_offered|a_changed_sign_in_phone|a_number_confirmation|home_letters_pass|the_service_is_ready|a_home_letter_send)"]

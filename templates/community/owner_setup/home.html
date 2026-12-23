@@ -8,7 +8,7 @@
   <p class="small muted">Something wrong? <a href="#missing">Tell the board</a>.</p>
   {% if co_owners %}
   <h2 class="h3"{% clarity_unmask %}>The other owners</h2>
-  <p class="small muted">Invite them so they can set up their own account. Invitations go by email only.</p>
+  <p class="small muted">Invite them so they can activate their own account. Invitations go by email only.</p>
   <ul class="wizard-owners">
     {% for o in co_owners %}<li data-testid="co-owner">
       <strong>{{ o.name }}</strong>

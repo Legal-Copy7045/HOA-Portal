@@ -38,16 +38,16 @@ PLACEHOLDERS = {
     "documents": "The governing documents in the library, by title",
     "email_topics": "The association's topic email addresses (e.g. arc@...), when the inbox is on",
     "how_to_pay": "How to pay, online first (the owner portal, autopay)",
-    "signup": "Where the sign-up button goes in an emailed invitation",
+    "signup": "Where the button to activate the account goes in an emailed invitation",
 }
 
 # {signup} (owner 2026-12-08, B084): in the emailed invitation it becomes the
-# "Create your Account" button (the plain link in the text part); everywhere
+# "Activate your Account" button (the plain link in the text part); everywhere
 # else (the printed letter, which has its own code box, the after-sale email,
 # the Welcome page) it and a lead-in line ending in ":" are left out.
 SIGNUP = "{signup}"
-SIGNUP_LEAD = "You can now set up your Homeowner Account on our portal:"
-HOUSEHOLD_SIGNUP_LEAD = "You can now set up your account on our portal:"
+SIGNUP_LEAD = "You can now activate your Homeowner Account on our portal:"
+HOUSEHOLD_SIGNUP_LEAD = "You can now activate your account on our portal:"
 
 # Two kinds of wording (owner 2026-12-08, B084): the owner letter for an owner
 # of record, and a letter for household members and tenants at a home (no
@@ -365,7 +365,7 @@ def letter_paragraphs(person=None, lot=None, *, signup: str = "", kind=None) -> 
 
 
 # The board's sample PDF shows where the emailed invitation's button goes.
-PREVIEW_SIGNUP = '[In the emailed invitation, the "Create your Account" button goes here.]'
+PREVIEW_SIGNUP = '[In the emailed invitation, the "Activate your Account" button goes here.]'
 
 
 def letter_pdf_paragraphs(
@@ -416,7 +416,7 @@ def preview_pdf(actor, kind: str = OWNER) -> bytes:
         kind=kind,
     )
     # Just the letter page: a printed invitation adds its "Getting started"
-    # page (sign-up code, payments) after it.
+    # page (activation code, payments) after it.
     paras += [*pdf.letter_closing(), *pdf.prefer_email_box("invitation")]
     return pdf.render(paras, title="Welcome letter (sample)")
 

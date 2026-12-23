@@ -1394,7 +1394,7 @@ _PE_SMALL, _PE_BODY = _TEXT["small"][1], SIZE  # the house sizes (9 pt helper, 1
 PE_TITLE = "Save the association money: get these notices by email"
 PE_FEE_TITLE = "Avoid the fee: get statements by email"  # D-PAPERFEE
 # Who the box speaks to (``PreferEmailBox.audience``): "" anyone (both
-# routes), or a home where nobody has signed up.
+# routes), or a home where nobody has activated an account.
 PE_NO_ACCOUNT = "no_account"
 PE_AUDIENCES = ("", PE_NO_ACCOUNT)
 _PE_TITLE_SIZE = 12.5
@@ -1418,9 +1418,9 @@ class PreferEmailBox:
 
     ``audience`` fits the box to the home it is mailed to (owner 2026-12-20:
     a nudge must never lead somewhere that can't help): "no_account" when
-    nobody at the home has signed up (no account is needed: send the board
+    nobody at the home has an active account (none is needed: send the board
     your email address, ``contact``; D-NOLOGIN), else "" (sign in and choose
-    email, or sign up first). A "no_account" box has no QR code: the short
+    email, or activate an account first). A "no_account" box has no QR code: the short
     link only signs in."""
 
     address: str
@@ -1465,7 +1465,7 @@ class PreferEmailBox:
         if self.compact:
             return (*out, *self._compact_lines())
         if self.audience == PE_NO_ACCOUNT:
-            # Nobody at the home has signed up: the board switches them on
+            # Nobody at the home has an active account: the board switches them on
             # request, no account needed (D-NOLOGIN), so that comes first.
             out += [
                 ("/F1", _PE_SMALL, "No account needed: send your email address to", 12),
@@ -1477,7 +1477,7 @@ class PreferEmailBox:
                     (
                         "/F1",
                         _PE_SMALL,
-                        f"Or set up an account with your home letter's code at {self.invite}.",
+                        f"Or activate your account with your home letter's code at {self.invite}.",
                         12,
                     )
                 )
@@ -1638,7 +1638,7 @@ def invite_address() -> str:
 
 def home_audience(lot) -> str:
     """``PreferEmailBox.audience`` for a letter to one home: "no_account"
-    when no owner of it has signed up (payments.pay_codes.home_has_login, the
+    when no owner of it has an active account (payments.pay_codes.home_has_login, the
     same test the statement's pay code uses); else "" (both routes: the
     paper copy may go to a co-owner who has no sign-in, review SIR-502), as
     when there is no home or the check can't run."""

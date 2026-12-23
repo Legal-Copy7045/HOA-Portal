@@ -107,7 +107,7 @@ def test_a_homeowners_sign_up_page_by_page(client, letter):
     client.post(reverse("invite_who"), {"owner": str(_invs(morgan)[0].pk)})
 
     texts = _safe(client.get(reverse("invite_accept")), *records)
-    assert {"Create your account", "Your email address"} <= texts
+    assert {"Activate your account", "Your email address"} <= texts
 
     # The box for the emailed code: neither the answer to the form nor a reload.
     response = client.post(reverse("invite_accept"), {"step": "email", "email": EMAIL})

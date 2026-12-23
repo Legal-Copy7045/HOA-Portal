@@ -25,7 +25,7 @@
   {% if hold.on %}<section class="card" id="signups" data-testid="signups">
     <h2>{% icon "user" %} Owner sign-ups</h2>
     {% if hold.signups_open %}
-      <p data-testid="signups-open"><strong>Sign-ups are open</strong>{% if hold.signups_changed_at %} since {{ hold.signups_changed_at|date:"M j, Y g:i A" }}{% endif %}: owners get their sign-in codes, invitations and account emails, and home sign-up letters go through the print-and-mail service. Statements, notices and everything else stay held.</p>
+      <p data-testid="signups-open"><strong>Sign-ups are open</strong>{% if hold.signups_changed_at %} since {{ hold.signups_changed_at|date:"M j, Y g:i A" }}{% endif %}: owners get their sign-in codes, invitations and account emails, and home invitation letters go through the print-and-mail service. Statements, notices and everything else stay held.</p>
       {% if signups_can_close %}<form method="post" data-confirm="Close sign-ups? Account mail and home letters will be held again.">{% csrf_token %}<input type="hidden" name="action" value="signups_close"><div class="form-actions"><button type="submit" class="secondary" data-testid="signups-close">Close sign-ups</button></div></form>{% endif %}
     {% elif signups_waiting %}
       <p data-testid="signups-waiting"><strong>Opening sign-ups is waiting for a second board member</strong> (asked {{ signups_waiting.action.proposed_at|date:"M j, g:i A" }}).</p>
@@ -34,7 +34,7 @@
         {% if signups_can_close %}<form method="post" class="inline" data-confirm="Cancel opening sign-ups? Nothing changes.">{% csrf_token %}<input type="hidden" name="action" value="signups_close"><button type="submit" class="secondary" data-testid="signups-cancel">Cancel it</button></form>{% endif %}
       </div>
     {% else %}
-      <p>Sign-ups are closed: owners can't get a sign-in code or a home letter yet. Open them when you are ready for owners to make their accounts. Only account mail and home sign-up letters go out; statements, notices and everything else stay held. A different board member agrees first.</p>
+      <p>Sign-ups are closed: owners can't get a sign-in code or a home letter yet. Open them when you are ready for owners to make their accounts. Only account mail and home invitation letters go out; statements, notices and everything else stay held. A different board member agrees first.</p>
       {% if signups_can_open %}<form method="post" data-confirm="Ask to open owner sign-ups? A different board member agrees first.">{% csrf_token %}<input type="hidden" name="action" value="signups_open"><div class="form-actions"><button type="submit" data-testid="signups-open-ask">Open sign-ups</button></div></form>{% else %}<p class="small muted">Only a board member can open sign-ups.</p>{% endif %}
     {% endif %}
   </section>{% endif %}

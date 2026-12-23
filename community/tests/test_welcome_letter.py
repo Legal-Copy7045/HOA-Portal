@@ -120,10 +120,10 @@ def test_the_board_previews_a_sample_pdf(client, board):
     assert response.status_code == 200 and response["Content-Type"] == "application/pdf"
     assert "inline" in response["Content-Disposition"]
     text = pdf_text(response.content)
-    # Just the letter page (owner 2026-12-01): the sign-up code and payments
+    # Just the letter page (owner 2026-12-01): the activation code and payments
     # are on the printed invitation's second page.
     assert "Pat & Sam Example" in text and "Welcome to the neighborhood!" in text
-    assert "sign-up code" not in text and "Sincerely," in text
+    assert "activation code" not in text and "Sincerely," in text
 
 
 def test_an_owner_cannot_open_the_preview(client):
@@ -153,8 +153,8 @@ def test_printed_invitations_carry_the_letter_and_the_code(_defer, board):
     assert n == 1
     text = pdf_text(data)
     assert "Welcome home" in text and f"A printed welcome for {lot.street_address}" in text
-    # The sign-up code box comes after the letter.
-    assert text.index("A printed welcome") < text.index("Your home's sign-up code")
+    # The activation code box comes after the letter.
+    assert text.index("A printed welcome") < text.index("Your home's activation code")
 
 
 def test_the_emailed_invitation_is_the_letter_with_the_sign_up_button(board):
@@ -172,7 +172,7 @@ def test_the_emailed_invitation_is_the_letter_with_the_sign_up_button(board):
     body = mail.outbox[-1].body
     assert body.startswith("Dear Mail Owner,")
     assert f"An emailed welcome for {lot.street_address}." in body
-    lead = body.index("You can now set up your Homeowner Account on our portal:")
+    lead = body.index("You can now activate your Homeowner Account on our portal:")
     assert body.index("An emailed welcome") < lead < body.index("/invite/")
     assert body.index("/invite/") < body.index("See you soon.")
     assert "the Welcome page" not in body
@@ -199,19 +199,19 @@ def test_the_printed_letter_has_no_signup_text(_defer, board):
     data, n = rollout.print_letters([person.pk], actor=board)
     text = pdf_text(data)
     assert n == 1 and "{signup}" not in text
-    assert "Homeowner Account" not in text and "Create your Account" not in text
+    assert "Homeowner Account" not in text and "Activate your Account" not in text
 
 
 def test_the_board_preview_shows_where_the_button_goes(board):
     text = pdf_text(welcome_letter.preview_pdf(board))
-    assert "Create your Account" in text and "{signup}" not in text
+    assert "Activate your Account" in text and "{signup}" not in text
 
 
 def test_the_letters_page_lists_the_signup_placeholder(client, board):
     client.force_login(board)
     html = client.get(reverse("letters_settings")).content.decode()
     assert "{signup}" in html
-    assert "Where the sign-up button goes in an emailed invitation" in html
+    assert "Where the button to activate the account goes in an emailed invitation" in html
 
 
 def test_the_welcome_page_shows_the_owners_own_letter(client, board):
@@ -395,4 +395,4 @@ def test_the_letters_page_has_the_household_letter_and_saves_it(client, board):
     pdf = client.get(reverse("welcome_letter_preview") + "?kind=household")
     assert pdf.status_code == 200
     text = pdf_text(pdf.content)
-    assert "Hello Pat Example." in text and "Create your Account" in text
+    assert "Hello Pat Example." in text and "Activate your Account" in text

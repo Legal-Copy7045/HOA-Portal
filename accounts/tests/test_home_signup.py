@@ -228,7 +228,7 @@ def test_co_owners_list_masks_the_address_on_record(home):
     assert "casey.record" not in str(rows)
 
 
-# --- "Your account was set up" and "This wasn't me" -------------------------------------
+# --- "Your account was activated" and "This wasn't me" -------------------------------------
 
 
 def test_a_new_login_gets_the_set_up_notice_with_a_not_me_link(
@@ -248,7 +248,7 @@ def test_a_new_login_gets_the_set_up_notice_with_a_not_me_link(
     user = User.objects.get(email="morgan.lee@example.com")
     defer.assert_called_once_with(user_id=user.pk)
     send_signup_notice(user_id=user.pk)
-    notice = next(m for m in mail.outbox if "account was set up" in m.subject)
+    notice = next(m for m in mail.outbox if "account was activated" in m.subject)
     assert notice.to == ["morgan.lee@example.com"]
     link = re.search(r"https?://\S+/sign-in-help/not-me/\S+/", notice.body).group(0)
     path = link.split("://", 1)[1].split("/", 1)[1]

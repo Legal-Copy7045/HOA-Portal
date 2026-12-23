@@ -4414,3 +4414,11 @@ From issue #527. No new page, setting, approval or migration.
 4. **Forecast:** a payment dated ahead goes out in the month it is dated, not the month its invoice was due.
 5. **Off-site lock:** the last proof counts for the bucket it was made on. When a later check could not tell, System administration says so beside the date. A proof from before this release, which does not name its bucket, counts until a check gives an answer.
 6. **Migration `ledger` 0086** (0.170) can't be undone once a bank line has been used twice, because the table's older rule allowed it once. Go back with a backup, never by undoing it.
+
+## D-ACTIVATE. Owners activate an account; they don't sign up (owner, 2026-12-23)
+
+**Asked**: "There's no sign up, it's activating an account that already exists."
+
+**What changed**: what owners read says "activate your account" and "activation code" (the letter is the "invitation letter"): the invitation and activation pages, the sign-in page, the pay-by-code pages, the paper ballot's photo page, the architectural forms, the box about email on mailed letters, the invitation emails, the printed letter and its QR code, "Your account was activated", emailed statements, and the voting letters and emails to homes without a login. This replaces the welcome letter's "Create your Account" button (owner, 2026-12-01). The board's pages use the same names for the letter, its code and the button. The setup steps after it still say "set up".
+
+**Left as it is**: real sign-ups (volunteering, events, texts), the board's "Signed up" counts and "Open sign-ups" (they can follow), names in code, addresses and audit actions, and a welcome letter a board already saved in its own words.

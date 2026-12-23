@@ -212,7 +212,7 @@ def test_sign_in_page_offers_the_invite_code_while_letters_are_on(client):
     FeatureSetting.objects.create(key="paper_invitations", enabled=True)
     page = client.get(reverse("account_login")).content.decode()
     assert 'data-testid="have-invite-code"' in page
-    assert "Have an invite code?" in page and reverse("invite_code") in page
+    assert "Have an activation code?" in page and reverse("invite_code") in page
 
 
 def test_a_wrong_password_opens_the_folded_password(client):

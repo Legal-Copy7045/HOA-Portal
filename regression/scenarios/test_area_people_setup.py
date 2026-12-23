@@ -1713,7 +1713,7 @@ def test_a_batch_never_invites_someone_already_signed_up(world, as_, effects):
 def test_a_printed_letter_carries_the_welcome_letter_and_a_single_use_code(world, as_, effects):
     """Feature paper_invitations (on in the persona community): an owner with
     no email and no login gets a letterhead PDF, the welcome letter first and
-    the sign-up code below; recorded as mailed; the code opens the sign-up."""
+    the activation code below; recorded as mailed; the code opens the sign-up."""
     from accounts.models import Invitation, InvitationChannel
 
     client = as_("president")
@@ -1733,7 +1733,7 @@ def test_a_printed_letter_carries_the_welcome_letter_and_a_single_use_code(world
     text = _pdf_text(response.content)
     assert "Welcome home (persona)" in text
     assert f"A printed welcome for {lot.street_address}" in text
-    assert text.index("A printed welcome") < text.index("sign-up code")
+    assert text.index("A printed welcome") < text.index("activation code")
     code = re.search(r"([A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4})", text).group(1)
     invitation = _get(Invitation, person=owner)
     assert invitation.channel == InvitationChannel.PAPER and invitation.mailed_at is None
@@ -2547,7 +2547,7 @@ def test_a_board_member_saves_a_welcome_letter_version_and_previews_its_pdf(
     assert preview.status_code == 200 and preview["Content-Type"] == "application/pdf"
     text = _pdf_text(preview.content)
     assert "Hello neighbor (persona)" in text and "Our wording for" in text
-    assert "sign-up code" not in text
+    assert "activation code" not in text
 
 
 @pytest.mark.scenario("welcome.letter")

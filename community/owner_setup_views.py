@@ -45,10 +45,11 @@ SCENARIOS = {
     ),
     "bare": (
         "A new owner with no other contact details",
-        "Only the email they signed up with: no phone number and no mailing address on record.",
+        "Only the email they activated their account with: no phone number and no mailing "
+        "address on record.",
     ),
     "coowner": (
-        "Two owners, the other not signed up yet",
+        "Two owners, the other's account not active yet",
         "The board has the other owner's email, so the invitation goes there.",
     ),
     "coowner_noemail": (
@@ -192,7 +193,7 @@ def _practice_context(request, step, p) -> dict:
 
 
 _PRACTICE_SAYS = {
-    "invite": "Practice: in real use, Casey gets an email to set up their own account.",
+    "invite": "Practice: in real use, Casey gets an email to activate their own account.",
     "ask_board": "Practice: in real use, this goes to the board to check the records.",
     "set_up": "Practice: in real use, this opens the secure payment page for bank or card "
     "details, then comes back here.",

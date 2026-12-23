@@ -46,10 +46,10 @@ NOTICES = {
     "board and the sysadmins get email, texts and push until a board member opens mail "
     "again. Open Pre-launch message hold under Settings to see it.",
     "signups_opened": "Sign-ups were opened while the pre-launch message hold is on: owners "
-    "now get their sign-in codes, invitations and account emails, and home sign-up letters may "
+    "now get their sign-in codes, invitations and account emails, and home invitation letters may "
     "go through the print-and-mail service. Statements, notices and everything else stay held. "
     "Open Pre-launch message hold under Settings to see it.",
-    "signups_closed": "Sign-ups were closed: account emails and home sign-up letters to owners "
+    "signups_closed": "Sign-ups were closed: account emails and home invitation letters to owners "
     "are held again with everything else while the pre-launch message hold is on. Open "
     "Pre-launch message hold under Settings to see it.",
     "prelaunch_sent": "A pre-launch send went out while the pre-launch message hold is on: "

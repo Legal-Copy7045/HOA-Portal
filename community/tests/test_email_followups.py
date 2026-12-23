@@ -388,7 +388,7 @@ def test_the_one_off_statement_email_has_no_signed_in_links_without_a_login(mail
     casey, morgan = by_to["casey.m@example.com"], by_to["morgan.f@example.com"]
     for path in ("/my/account", "/my/profile", "my_account", "my_profile"):
         assert path not in casey
-    assert "Set up your portal account" in casey
+    assert "Activate your portal account" in casey
     assert "To get them by mail again, contact the association" in casey
     assert "See your account online:" in morgan and "My profile" in morgan
 
@@ -412,7 +412,7 @@ def test_the_extension_email_reaches_owners_without_a_login_who_chose_email(
     assert member.email in by_to and "Sign in to vote" in by_to[member.email]
     casey = by_to["casey.m@example.com"]
     assert "Snow day" in casey and "now closes" in casey
-    assert "Sign in to vote" not in casey and "invitation code" in casey
+    assert "Sign in to vote" not in casey and "activate your account with the code" in casey
     event = AuditEvent.objects.get(action="vote.extension_emailed_without_login")
     assert event.metadata == {"kind": "vote", "recipients": 1}
 

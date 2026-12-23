@@ -33,7 +33,9 @@ def _contact(value):
 def test_the_invite_code_page_is_short(client, paper_on):
     page = client.get(reverse("invite_code")).content.decode()
     assert "Type the code from your invitation letter." in page
-    assert "One code per home. The first owner to sign up invites the others." in page
+    assert (
+        "One code per home. The first owner to activate their account invites the others." in page
+    )
     main = page.split("<main", 1)[-1].split("</main>", 1)[0]
     assert main.count("<p") <= 4  # owner: "way too many words"
 

@@ -1772,7 +1772,7 @@ REGISTRY: dict[str, RuleSpec] = {
         ),
         RuleSpec(
             "invitations.letter_days",
-            "Days a printed invitation letter's sign-up code stays valid",
+            "Days a printed invitation letter's activation code stays valid",
             DAYS,
             "30",
             "Invitations",

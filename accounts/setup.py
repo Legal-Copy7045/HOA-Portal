@@ -37,7 +37,7 @@ PHONE_URL_NAMES = frozenset({"mfa_phone_setup", "mfa_phone_confirm"})
 
 STEP_LABELS = {
     # Passwordless sign-up (D-OWNER-SETUP, owner 2026-12-19): no password step.
-    "invite": ("Create your account", "Choose how you sign in", "Save recovery codes"),
+    "invite": ("Activate your account", "Choose how you sign in", "Save recovery codes"),
     "reset": ("Enter your code", "Add a second check", "Save recovery codes"),
     "recovery": ("Confirm recovery", "Add a second check", "Save recovery codes"),
 }

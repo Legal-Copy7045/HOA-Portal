@@ -115,7 +115,7 @@ def backup_reminder_state(context) -> dict:
 @register.simple_tag
 def signup_links() -> dict:
     """The sign-in page's ways in besides signing in (D-OWNER-SETUP):
-    "Have an invite code?" while printed invitation letters are on."""
+    "Have an activation code?" while printed invitation letters are on."""
     from core import features
 
     try:

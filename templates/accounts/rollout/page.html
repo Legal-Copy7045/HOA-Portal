@@ -67,8 +67,8 @@
   </table></div></div>
   <div class="form-actions">
     <button type="submit">{% icon "email" %} Preview and send to the chosen owners</button>
-    {% if letters_on %}<button type="submit" class="secondary" formaction="{% url 'rollout_letters' %}" data-download data-confirm="Print a letter with a new sign-up code for each chosen owner with no email or a bouncing one? Any earlier letter's code stops working.">{% icon "download" %} Print letters for the chosen owners ({{ letter_count }} can get one)</button>
-    {% if can_mail_letters %}<button type="submit" class="secondary" formaction="{% url 'rollout_letters_mail' %}" data-testid="rollout-mail-letters" data-confirm="Send a letter with a new sign-up code by First-Class mail to each chosen owner with no email or a bouncing one? {% if mail_service.ready %}It goes through {{ mail_service.name }}{% if mail_service.test_mode %} in test mode: nothing is mailed{% endif %}.{% else %}It waits in Paper mail to print.{% endif %} Any earlier letter's code stops working.">{% icon "paper-mail" %} Send letters by mail</button>{% endif %}{% endif %}
+    {% if letters_on %}<button type="submit" class="secondary" formaction="{% url 'rollout_letters' %}" data-download data-confirm="Print a letter with a new activation code for each chosen owner with no email or a bouncing one? Any earlier letter's code stops working.">{% icon "download" %} Print letters for the chosen owners ({{ letter_count }} can get one)</button>
+    {% if can_mail_letters %}<button type="submit" class="secondary" formaction="{% url 'rollout_letters_mail' %}" data-testid="rollout-mail-letters" data-confirm="Send a letter with a new activation code by First-Class mail to each chosen owner with no email or a bouncing one? {% if mail_service.ready %}It goes through {{ mail_service.name }}{% if mail_service.test_mode %} in test mode: nothing is mailed{% endif %}.{% else %}It waits in Paper mail to print.{% endif %} Any earlier letter's code stops working.">{% icon "paper-mail" %} Send letters by mail</button>{% endif %}{% endif %}
     {% if can_edit_welcome %}<a class="btn secondary" href="{% url 'letters_settings' %}#welcome-letter" data-testid="edit-welcome-letter">{% icon "pencil" %} Edit the welcome letter</a>{% endif %}
   </div>
   {% if can_edit_welcome %}<p class="small muted">Every invitation, emailed or printed, opens with the board's welcome letter.</p>{% endif %}
@@ -101,5 +101,5 @@
   <p class="small"><a href="{% url 'owner_setup_try' %}" data-testid="try-owner-setup">Try the owner setup steps</a> <span class="muted">(practice as a new owner in a situation you pick, with nothing saved{% if can_try_owner_setup %}, or go through them as yourself{% endif %})</span></p>
   <h2>Every invitation</h2>
   {% include "accounts/board/_invitation_table.html" %}
-  {% if not letters_on and ov.counts.no_email|add:ov.counts.bounced %}<p class="small muted">Owners with no email or a bouncing one can get a printed letter with a sign-up code once the board switches on Printed invitation letters (Setup guide, Features). Until then, the Sign-ups page's letters ask them for an email address.</p>{% endif %}
+  {% if not letters_on and ov.counts.no_email|add:ov.counts.bounced %}<p class="small muted">Owners with no email or a bouncing one can get a printed letter with an activation code once the board switches on Printed invitation letters (Setup guide, Features). Until then, the Sign-ups page's letters ask them for an email address.</p>{% endif %}
 {% endblock %}

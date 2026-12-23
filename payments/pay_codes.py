@@ -25,7 +25,7 @@ The page offers to make an account: the home is known, so it leads to "Which
 owner are you?" with the owners on record who have no login and an email on
 file, and sends the usual emailed invitation to that address. A code holder
 never chooses an address (release 0.146 review): an owner with no email on
-file asks the board for a sign-up letter.
+file asks the board for an invitation letter.
 """
 
 from __future__ import annotations
@@ -229,13 +229,13 @@ def _signup_lines(lot, raw: str) -> list[str]:
 
     autopay = "turn on automatic payments, " if autopay_on() else ""
     why = (
-        f"With an account you can {autopay}see your statements and payments at any time and "
-        "send requests to the board."
+        f"Once your account is active you can {autopay}see your statements and payments at "
+        "any time and send requests to the board."
     )
     if not signup_owners(lot.pk):
-        return [f"{why} Ask the association for your invitation to sign up."]
+        return [f"{why} Ask the association for your invitation."]
     return [
-        "Set up your portal account, it takes about two minutes:",
+        "Activate your portal account, it takes about two minutes:",
         open_url(raw) + SIGNUP_LINK,
         f"{why} If your name isn't on that page, ask the association for an invitation.",
     ]
@@ -246,7 +246,7 @@ def email_buttons(lines) -> dict[str, str]:
     start = settings.PORTAL_BASE_URL + reverse("pay_code") + "code/"
     links = [line for line in lines if line.startswith(start)]
     return {
-        url: "Set up my account" if url.endswith(SIGNUP_LINK) else "Pay online" for url in links
+        url: "Activate my account" if url.endswith(SIGNUP_LINK) else "Pay online" for url in links
     }
 
 
@@ -754,7 +754,7 @@ def _split_name(display_name: str) -> tuple[str, str]:
 
 def short_name(display_name: str) -> str:
     """First name and last initial ("Casey M."): enough for an owner to pick
-    themselves on "Make my account", less for anyone else holding the
+    themselves on "Activate my account", less for anyone else holding the
     statement (catch-up #329, BUG-004)."""
     return _split_name(display_name)[0]
 
@@ -797,7 +797,7 @@ def short_names(people) -> dict[int, str]:
 
 def signup_owners(lot_id: int) -> list:
     """The owners on record of the home who have no login yet and an email on
-    file (for "Make my account"; release 0.146 review SIR-001: never a no-email
+    file (for "Activate my account"; release 0.146 review SIR-001: never a no-email
     sign-up from a code), oldest ownership first."""
     from community.models import Ownership
 
