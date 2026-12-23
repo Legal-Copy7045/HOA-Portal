@@ -322,9 +322,34 @@ def _guard_closed_months(before: dict[str, str], after: dict[str, str], actor) -
         )
 
 
-def save_setup(*, gl_accounts: str, opening_cash_cents: int, opening_cash_on, actor, request=None):
+def start_mark(setup: AccountingSetup) -> str:
+    """The books' start and opening cash a page was drawn with, for its form to send back."""
+    return f"{setup.opening_cash_on or ''}|{setup.opening_cash_cents}"
+
+
+@transaction.atomic
+def save_setup(
+    *,
+    gl_accounts: str,
+    opening_cash_cents: int,
+    opening_cash_on,
+    actor,
+    request=None,
+    start_seen: str = "",
+):
+    """``start_seen``: the ``start_mark`` the form was drawn with. A start someone else
+    recorded meanwhile is never undone by an older page (0.170.0 review SIR-502)."""
+    from ledger.books import periods
+
     require(actor, "accounting.manage")
-    setup = AccountingSetup.get()
+    # The books' lock before the chart's, as everywhere (``chart.claim``), and before
+    # the start is compared: another save may have changed it while this one waited.
+    setup = periods.lock_books()
+    if start_seen and start_seen != start_mark(setup):
+        raise AccountingError(
+            "The books' start or opening balance changed after this page was opened. "
+            "Reload the page, then make your change again."
+        )
     if (
         int(opening_cash_cents) != setup.opening_cash_cents
         or opening_cash_on != setup.opening_cash_on
@@ -340,7 +365,6 @@ def save_setup(*, gl_accounts: str, opening_cash_cents: int, opening_cash_on, ac
                 "(a journal entry with a reason)."
             )
     text = (gl_accounts or "").strip()[:4000]
-    from ledger.books import periods
     from ledger.models import PINNED_GL_KEYS
 
     named = {line.partition("=")[0].strip() for line in text.splitlines() if "=" in line}
@@ -357,8 +381,6 @@ def save_setup(*, gl_accounts: str, opening_cash_cents: int, opening_cash_on, ac
     # a number another account already has is refused, and the same number
     # with a new name renames that account wherever it is used.
     with transaction.atomic():
-        # The books' lock before the chart's, as everywhere (``chart.claim``).
-        periods.lock_books()
         out = []
         for line in text.splitlines():
             key, sep, value = line.partition("=")
@@ -1439,7 +1461,7 @@ def send_courtesy_reminders(*, today=None) -> int:
             from ledger.collection_policy import CollectionPolicyError, send_courtesy_email
 
             try:
-                sent += send_courtesy_email(lot, emails, owed, today)
+                sent += bool(send_courtesy_email(lot, emails, owed, today))
             except CollectionPolicyError:  # sent by hand meanwhile
                 continue
     if sent:

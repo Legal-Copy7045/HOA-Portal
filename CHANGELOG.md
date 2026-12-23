@@ -11,6 +11,48 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.170.0 — 2026-12-23
+
+Corrections to the books, budgets, the cash-flow forecast, former owners' statements and investments.
+
+### Changed
+
+- The cash-flow forecast opens with the books today, so money that moved since the last closed month is in it. Every other page keeps the figure of the last closed month.
+- A former owner's notice about an unpaid balance needs a mailing address. The email is a copy and no longer counts as the notice; My items asks for the address.
+- A former owner's statement email that fails is sent on paper when they gave a mailing address, or tried again at the next run.
+- Money taken out of an investment must have been held on the day entered and every day since.
+- The last entry recorded for an investment is the one that can be reversed, whatever its date, and its bank line can then be used for the corrected entry.
+
+### Fixed
+
+- Budget preparation takes its actual figures from the books, and from invoices and charges only for the time before the books start. Nothing counts twice, balances carried over are not income, and spending on an account without a budget line gets one.
+- Budget lines that share an account share its actual figure, and a line removed or a budget adopted in the meantime is never written over.
+- The forecast takes an unpaid invoice from the fund that pays it, less what was paid, and counts a contract period that was already invoiced once.
+- A month is checked and closed in one step. A reopening asked for before a later month was closed is not approved after it.
+- An Accounting setup page opened earlier no longer undoes a books' start or opening balance recorded since.
+- Merging an account into one of its own sub-accounts keeps every account in the chart.
+- A bank account's place in the chart of accounts stays once a month is closed.
+- An installment posted after a sale stays with the owner it fell due on. A carried-over collection stage follows the owners it was recorded for.
+- A charge or payment dated in a closed month is refused instead of being called already posted.
+- A correction moves a past figure to its own month, never into or out of a closed one.
+- Loans between funds and petty cash follow the date and the order in which they were recorded. One transfer from operating pays the reserve once.
+- What the association owes vendors on an earlier day includes bills voided or approved later as they stood that day.
+- The reserve activity and the president's letter show what was brought in when the books started.
+- Opening statements to another recipient are another run, and a run that stopped early starts again.
+- A courtesy reminder the mail service refused is tried again, and is not counted as sent.
+- On the day a home is sold, architectural requests stay with whoever made them.
+
+### Security
+
+- Phone numbers from abroad and account numbers written in groups are kept out of AI letter drafts.
+- The server's update log hides secret values inside quoted text and in very long lines.
+- The backup lock check no longer takes a missing right to delete for a lock.
+- A change in the books and its entry in the activity log are saved together or not at all.
+
+### Maintenance
+
+- The walkthrough report links its pictures to the run they came from, and a new layout rule never stops a release.
+
 ## 0.169.0 — 2026-12-23
 
 Fixes to refunds, yearly automatic payments, collections after a sale, voting emails and vendor spending, and server scripts that leave a working portal when a step fails.

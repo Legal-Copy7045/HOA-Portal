@@ -22,9 +22,10 @@ _URL_CREDENTIALS = re.compile(r"\b([a-z][a-z0-9+.-]*://)[^/\s@]+@", re.I)
 _SECRET_NAME = r"(?:key|token|passw(?:or)?d|pass|pwd?|secret|credential|auth|passphrase|access)"  # noqa: S105  # nosec B105 - a pattern
 # A value: quoted to its closing quote (one escaped inside it does not end
 # it), quoted inside escaped JSON (to the quote with as many backslashes as the
-# opening one), or the next word; a quote that never closes hides the rest of the line.
+# opening one), or the next word; a quote that never closes hides the rest of the line,
+# and what is joined on to a closing quote is part of the value.
 _VALUE = (
-    r"((?P<esc>\\+)\"(?:(?!(?<!\\)(?P=esc)\").)*(?:(?P=esc)\"|$)"
+    r"((?P<esc>\\+)\"(?:(?!(?<!\\)(?P=esc)\").)*(?:(?P=esc)\"[^\s,\]}]*|$)"
     r"|\"(?:[^\"\\]|\\.)*(?:\"|\\?$)|'(?:[^'\\]|\\.)*(?:'|\\?$)|\S+)"
 )
 # NAME=value / NAME: value where the name says key, token, password, pass,

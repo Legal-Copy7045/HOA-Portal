@@ -297,7 +297,7 @@ def test_a_bounce_copy_does_not_need_the_approver_still_on_the_board(notice):
 # --- The monthly statements --------------------------------------------------------------------
 
 
-def _statement_run(batch=None, recipients=None, former=()):
+def _statement_run(batch=None, recipients=None, former=(), next_month=False):
     from comms import paper_statements
     from ledger import former_owners
 
@@ -314,7 +314,8 @@ def _statement_run(batch=None, recipients=None, former=()):
     try:
         if batch:
             paper_statements.prepare(actor=batch, on=today.replace(day=1))
-        pk = comms_services.mail_paper_statements(year=today.year, month=today.month)
+        month = (today.replace(day=1) + datetime.timedelta(days=32)) if next_month else today
+        pk = comms_services.mail_paper_statements(year=month.year, month=month.month)
     finally:
         for p in patches:
             p.stop()
@@ -350,7 +351,13 @@ def test_a_former_owners_statement_letter_is_on_my_items(books_w):  # noqa: F811
         everyone=True,
     )
     [group, *_] = mailing.groups
-    comm = _statement_run(recipients=[], former=[(group["lot"], group["people"], mailing.pk)])
+    letter = (group["lot"], group["people"], mailing.pk)
+    comm = _statement_run(recipients=[], former=[letter])
+    # Next month's statements, run early in the same month, don't name it too (0.170.0 SIR-504).
+    early = _statement_run(recipients=[], former=[letter], next_month=True)
+    with system_access("t"):
+        rows = CommunicationDelivery.objects.filter(mailing_id=mailing.pk)
+        assert early.pk != comm.pk and {r.communication_id for r in rows} == {comm.pk}
     assert mailing.pk in owner_comms.held_mailing_ids()
     [item] = owner_comms.bounce_copy_items()
     assert str(mailing.pk) in item.url and "former owner's statement" in item.title

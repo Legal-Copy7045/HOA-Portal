@@ -393,6 +393,16 @@ def test_a_re_import_moves_the_stage_to_the_books_start(w, monkeypatch):
     assert _carry(w, w["lot_a"], "first", source="import") is None
 
 
+def test_an_unchanged_stage_saved_on_a_later_day_is_no_correction(w, monkeypatch):
+    """0.170.0 review SIR-506: before the books start, day zero is today, so it moved."""
+    from ledger import carried_stage
+
+    first = _carry(w, w["lot_a"], "first")
+    monkeypatch.setattr("ledger.books.funds.books_start", lambda: None)
+    monkeypatch.setattr(carried_stage, "day_zero", lambda: first.as_of + datetime.timedelta(days=1))
+    assert _carry(w, w["lot_a"], "first") is None
+
+
 def test_the_same_stage_is_recorded_again_for_new_owners(w):
     """The sellers' record no longer applies to the buyers: asking again is not a repeat."""
     from community import services as community

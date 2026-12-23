@@ -630,6 +630,19 @@ def reserve_minimum_cents() -> int | None:
     return None
 
 
+RESERVE_START = "Reserve fund at the start of the year"
+
+
+def _reserve_brought_in(r: dict) -> list[dict]:
+    """What the reserve held when the books started inside the year."""
+    from ledger.books import funds
+
+    if not r["brought_in"]:
+        return []
+    label = f"Reserve fund when the books started, {day(funds.books_start())}"
+    return [_item("reserve_brought_in", label, money(r["brought_in"]), "money")]
+
+
 def reserves(y: Years) -> list[dict]:
     from ledger.books import statements
 
@@ -640,12 +653,12 @@ def reserves(y: Years) -> list[dict]:
         r = statements.reserve_activity(y.start, y.end)
         closing = r["closing"]
         out = [
-            _item(
-                "reserve_start",
-                "Reserve fund at the start of the year",
-                money(r["opening"]),
-                "money",
-            ),
+            # Before the books started the portal kept no balance: never $0.00 as the
+            # start, but what the reserve held when they started (0.170.0 review BUG-002).
+            _item("reserve_start", RESERVE_START, "Not kept in the portal", "text")
+            if r["brought_in"]
+            else _item("reserve_start", RESERVE_START, money(r["opening"]), "money"),
+            *_reserve_brought_in(r),
             _item(
                 "reserve_end", "Reserve fund at the end of the year", money(r["closing"]), "money"
             ),
@@ -686,12 +699,15 @@ def _reserves_history(y: Years, s: Span) -> tuple[list[dict], int | None]:
     hist = _historic_months()
     before = hist.get((y.start - datetime.timedelta(days=1)).replace(day=1))
     opening = before.closing.get("reserve") if before is not None else None
+    brought_in: list[dict] = []
     if s.combined:
         r = statements.reserve_activity(y.start, y.end)
         closing = r["closing"]
         flows = (r["transfers_in"], r["income"], r["expenses"])
-        if opening is None and s.books_from == y.start:
-            opening = r["opening"]
+        if opening is None:
+            brought_in = _reserve_brought_in(r)
+            if s.books_from == y.start and not brought_in:
+                opening = r["opening"]
     else:
         closing = s.months[-1].closing.get("reserve")
         flows = (0, 0, 0)
@@ -712,7 +728,8 @@ def _reserves_history(y: Years, s: Span) -> tuple[list[dict], int | None]:
         return _item(key, label, money(cents), "money", note)
 
     out = [
-        balance("reserve_start", "Reserve fund at the start of the year", opening, "opening"),
+        balance("reserve_start", RESERVE_START, opening, "opening"),
+        *brought_in,
         (
             _item("reserve_end", "Reserve fund at the end of the year", money(closing), "money")
             if s.combined
@@ -1228,8 +1245,8 @@ _PHONE_ABROAD = re.compile(r"(?<![\w+])\+\s?[1-9]\d{0,2}(?:[\s().-]{0,3}\d){6,12
 # Digits in groups count as an account number only after a word that says so: figures are
 # written in groups too. A dollar sign in between, or a figure's comma or decimals, means money.
 _ACCOUNT = re.compile(
-    r"\b(?:account|acct|a/c|routing|aba|iban|card)\b[^\d$\n]{0,30}"
-    r"(?P<number>\d{2,}(?:(?:\s?-\s?|\s)\d{2,})+)(?!\d|[.,]\d|%)",
+    r"\b(?:accounts?|accts?|a/c|routing|aba|iban|cards?)\b[^\d$]{0,30}"
+    r"(?P<number>\d{2,}(?:(?:\s?[-\u2010-\u2015]\s?|\s)\d{2,})+)(?!\d|[.,]\d|%)",
     re.I,
 )
 _YEAR = r"(?:19|20)\d{2}"

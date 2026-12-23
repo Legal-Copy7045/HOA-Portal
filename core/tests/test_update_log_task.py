@@ -160,6 +160,11 @@ def test_the_review_shapes_are_hidden(shape):
         assert bad not in cleaned
 
 
+def test_what_is_joined_on_to_a_closing_quote_is_hidden_too():
+    """0.170.0 review EXP-002: the end of a value with an escaped quote in it showed."""
+    assert update_log.clean_line(r"KEY=\"a\"ZQ done") == "KEY=[hidden] done"
+
+
 def test_what_follows_a_hidden_value_still_reads():
     line = r"{\"smtp_pass\": \"Pa55word!\", \"host\": \"mail\"}"
     assert update_log.clean_line(line) == r"{\"smtp_pass\": [hidden], \"host\": \"mail\"}"

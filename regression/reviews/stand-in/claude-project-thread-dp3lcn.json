@@ -1,0 +1,146 @@
+{
+ "branch": "claude/project-thread-dp3lcn",
+ "reviewed_commit": "f21030385b71e77c289559241a3b674d2d8be5a9",
+ "reviewed_at": "2026-12-23 01:51 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "A charge from before the books' start that is reversed after it is taken off the year's income twice",
+   "file": "ledger/budget_prep.py",
+   "line": 218,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "The letter still says the reserve fund began the year at $0 when the books started inside the year",
+   "file": "governance/letter_facts.py",
+   "line": 646,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "Capital contributions charged before the books start count as nothing in the budget's actuals",
+   "file": "ledger/services.py",
+   "line": 2569,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "info",
+   "title": "The update-log cleaner misses a value after a space when the capitals name is over 60 letters before or after its secret word",
+   "file": "core/log_clean.py",
+   "line": 43,
+   "outcome": "not-real",
+   "note": "Accepted: the portal has no setting name of over 60 capitals"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "The off-site lock check reports \"Locked\" when only a key policy, not a bucket lock, refuses to delete backups",
+   "file": "core/offsite.py",
+   "line": 282,
+   "outcome": "catch-up",
+   "note": "Queued for catch-up; Cloudflare R2 is not affected",
+   "issue": "#520"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "The log cleaner now shows what directly follows an escaped-quoted secret value",
+   "file": "core/log_clean.py",
+   "line": 26,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "The new grouped account number check misses a number on the next line, \"accounts\" and spaced long dashes",
+   "file": "governance/letter_facts.py",
+   "line": 1230,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "54 check IDs issued a second time in unit.yaml, so the ID guard test fails",
+   "file": "regression/ids/unit.yaml",
+   "line": 22584,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "Accounting setup checks the books' start before the lock and saves it after, so it can wipe a start just recorded",
+   "file": "ledger/accounting.py",
+   "line": 328,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A failed statement email does not go on paper when the month's paper letter to a co-owner already exists",
+   "file": "ledger/former_owners.py",
+   "line": 531,
+   "outcome": "catch-up",
+   "note": "Queued for catch-up",
+   "issue": "#520"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Former owners' letters are recorded on every statement communication run in the same calendar month",
+   "file": "ledger/former_owners.py",
+   "line": 651,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The reminder's success message and audit count include addresses the mail service refused",
+   "file": "ledger/collection_policy.py",
+   "line": 485,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Saving an unchanged carried stage on a later day is refused, or stored again, while the books have no start",
+   "file": "ledger/carried_stage.py",
+   "line": 240,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The letter's reserve facts do not add up in the year the books start: the money brought in is left out",
+   "file": "governance/letter_facts.py",
+   "line": 640,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A negative assessment line that is not the first is reported as unbalanced for ever",
+   "file": "ledger/budget_versions.py",
+   "line": 431,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  }
+ ]
+}

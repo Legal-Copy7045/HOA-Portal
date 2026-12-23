@@ -2728,6 +2728,7 @@ def _accounting_setup_page(request, form, status=200):
             "groups": acc.setup_groups(AccountingSetup.get(), typed),
             "summary": acc.setup_summary(AccountingSetup.get()),
             "opening_lock": _opening_lock(),
+            "start_seen": acc.start_mark(AccountingSetup.get()),
             "books_on": features.enabled("books", request),
         },
         status=status,
@@ -2759,6 +2760,7 @@ def _accounting_setup_save(request):
             ),
             opening_cash_cents=data["opening_cash"] or 0,
             opening_cash_on=data["opening_cash_on"],
+            start_seen=request.POST.get("start_seen", "")[:40],
             actor=request.user,
             request=request,
         )

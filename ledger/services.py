@@ -2571,6 +2571,7 @@ def income_entries(source: str, present) -> Q:
         IncomeSource.RESALE_FEES: [EntryKind.RESALE_FEE],
         # A special assessment line (Balance to Zero, D115; BUG-001).
         IncomeSource.SPECIAL: [EntryKind.SPECIAL_ASSESSMENT],
+        IncomeSource.CAPITAL: [EntryKind.CAPITAL_CONTRIBUTION],
     }
     return Q(kind__in=kinds.get(source, []))
 

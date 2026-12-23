@@ -419,11 +419,11 @@ def reminder_email(lot: Lot, owed: int, today) -> tuple[str, str]:
     return subject, body
 
 
-def send_courtesy_email(lot: Lot, emails, owed: int, today) -> bool:
+def send_courtesy_email(lot: Lot, emails, owed: int, today) -> int:
     """The month's reminder for a home, recorded only once the mail service
     took it for at least one owner (or the pre-launch hold keeps it): one that
     failed is tried again, and the record of the failure is kept (SIR-6301). Two
-    at once wait for each other."""
+    at once wait for each other. How many of the addresses it took."""
     from django.core.mail import send_mail
 
     from comms import mailhold
@@ -441,9 +441,9 @@ def send_courtesy_email(lot: Lot, emails, owed: int, today) -> bool:
             sent = send_mail(subject, body, None, [email], fail_silently=True)
             taken += bool(sent or mailhold.held_on_purpose(email))
         if not taken:
-            return False
+            return 0
         CourtesyReminder.objects.create(lot=lot, period=period, amount_cents=owed)
-    return True
+    return taken
 
 
 def send_reminder(lot: Lot, *, actor, request=None) -> int:
@@ -472,7 +472,8 @@ def send_reminder(lot: Lot, *, actor, request=None) -> int:
         raise CollectionPolicyError(
             "No owner of this home has a login with an email; send the first notice by mail."
         )
-    if not send_courtesy_email(lot, emails, owed, today):
+    taken = send_courtesy_email(lot, emails, owed, today)
+    if not taken:
         raise CollectionPolicyError(
             "The mail service did not take the reminder, so it is not recorded: try again later."
         )
@@ -481,9 +482,9 @@ def send_reminder(lot: Lot, *, actor, request=None) -> int:
         actor=actor,
         request=request,
         target=lot,
-        metadata={"lot_id": lot.pk, "count": len(emails)},
+        metadata={"lot_id": lot.pk, "count": taken},
     )
-    return len(emails)
+    return taken
 
 
 # --- My items ----------------------------------------------------------------------------------

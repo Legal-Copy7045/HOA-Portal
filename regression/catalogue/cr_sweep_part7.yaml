@@ -48,3 +48,9 @@
 - feature: "Moved here from 0.163 and 0.164: the walk report keeps one run's evidence apart, a new layout rule starts low, the backup lock test knows a missing right from a lock, the log cleaner reads escaped JSON and long lines (#325, #336, #457)"
   since: "0.170"
   match: ["^unit:regression/tests/test_walkthrough_tooling\\.py::test_(this_runs_flow_evidence|a_stopped_runs_partial_crawl)", "^unit:regression/tests/test_walk_baseline\\.py::test_a_new_layout_rule_is_low", "^unit:core/tests/test_offsite_lock_probe\\.py::test_(a_key_that_may_not|a_plain_refusal_only|object_lock_counts_only|a_key_for_the_backups)", "^unit:core/tests/test_update_log_task\\.py::test_(what_follows_a_hidden|a_very_long_line)"]
+- feature: "After the 0.170.0 review: an older setup page never undoes the books' start, a charge reversed after the start counts nothing, capital contributions before it are actual income, an unchanged carried stage is no correction, and the letter's reserve figures add up in the year the books start"
+  since: "0.170"
+  match: ["^unit:ledger/tests/test_cr_sweep_part7\\.py::(test_an_older_setup_page|test_a_charge_reversed_after|test_a_capital_contribution_before)", "^unit:ledger/tests/test_carried_stage\\.py::test_an_unchanged_stage", "^unit:governance/tests/test_presidents_letter\\.py::test_the_reserve_a_year_brought_in"]
+- feature: "A phone number from abroad or an account number in groups never reaches the AI letter drafts, and the log cleaner hides what is joined on to a quoted value"
+  since: "0.170"
+  match: ["^unit:governance/tests/test_presidents_letter\\.py::test_a_number_from_abroad", "^unit:core/tests/test_update_log_task\\.py::test_what_is_joined_on"]

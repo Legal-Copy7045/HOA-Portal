@@ -485,6 +485,7 @@
   "prelaunch_mailing": {uses: 1, reason: "hold check finds the release of a paper mailing (system, no actor)"}
   "prelaunch_plan": {uses: 1, reason: "pre-launch send recipients: owners waiting for paper, to use their email on file"}
   "reached_by_paper": {uses: 1, reason: "How many of the owners an approved notice's email missed have a letter; counts only, for the worker's message"}
+  "recorded_elsewhere": {uses: 1, reason: "Whether a letter is already named on another communication, so the monthly run names it once; a yes or no, nothing shown"}
   "release_of": {uses: 1, reason: "owner communication release"}
   "status": {uses: 1, reason: "owner communication"}
 "comms/owner_comms_views.py":

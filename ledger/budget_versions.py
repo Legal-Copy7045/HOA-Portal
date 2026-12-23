@@ -454,9 +454,9 @@ def sync_assessment(budget: Budget, *, actor, request=None, lowering: bool = Fal
     changed = False
     first = assess[0] if assess else None
     wanted_first = plan["target"] - sum(x.annual_cents for x in assess[1:])
-    if wanted_first < 0:
-        # The other assessment lines collect more than the amount does: one
-        # line holds it (never a negative income line).
+    if wanted_first < 0 or any(x.annual_cents < 0 for x in assess[1:]):
+        # The other assessment lines collect more than the amount does, or one an
+        # older release left is negative: one line holds it (never a negative income line).
         for extra in assess[1:]:
             extra.delete()
             others.remove(extra)

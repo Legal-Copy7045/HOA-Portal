@@ -237,8 +237,7 @@ def record(
             and (
                 source == "import"
                 if current.account_id != account_id
-                else current.as_of == day_zero()
-                or (source == "import" and books_start() is None)  # no day zero yet
+                else current.as_of == day_zero() or books_start() is None  # no day zero yet
             )
         ):
             return None

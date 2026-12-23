@@ -145,6 +145,10 @@ def mail_paper_statements(*, year: int, month: int) -> int | None:
         # stopped before it recorded them.
         former_owners.mail_statements(year=year, month=month)
         for lot_id, people, mailing_id in former_owners.statement_letters():
+            # Another month's run in the same calendar month recorded it already
+            # (0.170.0 review SIR-504).
+            if owner_comms.recorded_elsewhere(comm, mailing_id):
+                continue
             owner_comms.add_delivery(
                 comm,
                 lot_id=lot_id,

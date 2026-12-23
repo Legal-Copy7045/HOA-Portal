@@ -215,10 +215,15 @@ def income_actuals(fiscal_year: int, present=None) -> dict[str, int]:
                     services.income_entries(source, present),
                     posted_on__year=year,
                     posted_on__month=month,
-                    reversed_by__isnull=True,
                 ).exclude(reference__startswith=REF_PREFIX)
-                if started is not None:
-                    entries = entries.filter(posted_on__lte=started)
+                if started is None:
+                    entries = entries.filter(reversed_by__isnull=True)
+                else:
+                    # Reversed after the start, the books hold the reversal: the charge
+                    # counts here, so the two cancel (0.170.0 review BUG-001).
+                    entries = entries.filter(posted_on__lte=started).exclude(
+                        reversed_by__posted_on__lte=started
+                    )
                 out[source] += sum(entries.values_list("amount_cents", flat=True))
     return out
 

@@ -380,6 +380,63 @@ def test_the_setup_page_takes_the_books_lock_before_the_charts(w):  # noqa: F811
     assert order[0] == "books" and "chart" in order
 
 
+def test_an_older_setup_page_never_undoes_the_books_start(w, client):  # noqa: F811
+    """0.170.0 review SIR-502: a start recorded meanwhile stays."""
+    from ledger import accounting
+    from ledger.models import AccountingSetup
+
+    AccountingSetup.objects.update(opening_cash_on=None, opening_cash_cents=0)
+    client.force_login(w["board"])
+    page = client.get(reverse("accounting") + "?tab=setup").content.decode()
+    assert 'name="start_seen" value="|0"' in page
+    AccountingSetup.objects.update(opening_cash_on=START, opening_cash_cents=500)
+    old = {"start_seen": "|0", "opening_cash": "", "opening_cash_on": ""}
+    page = client.post(reverse("accounting"), old).content.decode()
+    assert "changed after this page was opened" in page
+    setup = AccountingSetup.get()
+    assert (setup.opening_cash_on, setup.opening_cash_cents) == (START, 500)
+    assert f'name="start_seen" value="{accounting.start_mark(setup)}"' in page
+    accounting.save_setup(
+        gl_accounts=setup.gl_accounts,
+        opening_cash_cents=500,
+        opening_cash_on=START,
+        actor=w["board"],
+        start_seen=accounting.start_mark(setup),
+    )
+
+
+def test_a_charge_reversed_after_the_books_start_counts_nothing(w):  # noqa: F811
+    """0.170.0 review BUG-001: the books held the reversal, and the charge was left out."""
+    before = budget_prep.income_actuals(2026)[IncomeSource.OTHER]
+    with system_access("t"):
+        fee = LedgerEntry.objects.create(
+            lot=w["lot"],
+            posted_on=START - datetime.timedelta(days=60),
+            kind="late_fee",
+            amount_cents=10000,
+            description="Late fee (test)",
+        )
+    late = budget_prep.income_actuals(2026)
+    assert sum(late.values()) > before
+    with mock.patch("django.utils.timezone.localdate", return_value=D(2026, 10, 20)):
+        ledger.reverse_entry(fee, actor=w["board"], reason="Charged in error")
+    after = budget_prep.income_actuals(2026)
+    assert sum(late.values()) - sum(after.values()) == 10000
+
+
+def test_a_capital_contribution_before_the_books_start_is_actual_income(w):  # noqa: F811
+    """0.170.0 review BUG-003."""
+    with system_access("t"):
+        LedgerEntry.objects.create(
+            lot=w["lot"],
+            posted_on=START - datetime.timedelta(days=60),
+            kind="capital_contrib",
+            amount_cents=20000,
+            description="Capital contribution (test)",
+        )
+    assert budget_prep.income_actuals(2026)[IncomeSource.CAPITAL] == 20000
+
+
 def test_special_assessments_have_actual_income(w):  # noqa: F811
     with system_access("t"):
         LedgerEntry.objects.create(
@@ -443,6 +500,19 @@ def test_an_assessment_line_never_goes_below_zero(w):  # noqa: F811
     lines = budget.lines.filter(kind=LineKind.INCOME, income_source="assessments")
     target = budget_versions._sync_plan(budget, budget_versions.lines_of(budget))["target"]
     assert target > 0 and [x.annual_cents for x in lines] == [target]
+    # One an older release left negative, not the first by name, is folded too (SIR-508).
+    lines.update(name="Dues", annual_cents=target + 100)
+    BudgetLine.objects.create(
+        budget=budget,
+        kind=LineKind.INCOME,
+        name="Older",
+        income_source=IncomeSource.ASSESSMENTS,
+        annual_cents=-100,
+    )
+    assert budget_versions.needs_sync(budget)
+    budget_versions.sync_assessment(budget, actor=w["board"])
+    assert not budget_versions.needs_sync(budget)
+    assert [x.annual_cents for x in lines.all()] == [target]
 
 
 # --- The forecast ----------------------------------------------------------------------------
@@ -580,7 +650,14 @@ def test_a_reminder_the_mail_service_refused_is_tried_again(w):  # noqa: F811
         assert not CourtesyReminder.objects.exists()
     # The failure itself stays on record (SIR-6301).
     assert EmailProviderState.objects.get().last_send_failure == "550"
-    assert cp.send_courtesy_email(w["lot"], {"a@example.test"}, 5000, today)
+
+    def one_of_two(_s, _b, _f, to, **_k):
+        return int(to == ["a@example.test"])
+
+    # Only the copies taken are counted (SIR-505).
+    with mock.patch("django.core.mail.send_mail", one_of_two):
+        both = {"a@example.test", "b@example.test"}
+        assert cp.send_courtesy_email(w["lot"], both, 5000, today) == 1
     with pytest.raises(cp.CollectionPolicyError, match="already went"):
         cp.send_courtesy_email(w["lot"], {"a@example.test"}, 5000, today)
 

@@ -156,6 +156,19 @@ def _facts(sheet) -> dict:
 # --- 1. Facts first -----------------------------------------------------------------------
 
 
+def test_the_reserve_a_year_brought_in_is_its_own_figure(w, monkeypatch):
+    """0.170.0 review BUG-002: books started inside the year said $0.00 at its start."""
+    from ledger.books import funds, statements
+
+    figures = dict.fromkeys(("opening", "transfers_in", "income", "expenses"), 0)
+    figures |= {"brought_in": 5_000_000, "closing": 5_000_000}
+    monkeypatch.setattr(statements, "reserve_activity", lambda *a, **k: figures)
+    items = {i["key"]: i for i in letter_facts.reserves(letter_facts.Years.of(FY))}
+    assert letter_facts.unavailable(items["reserve_start"])
+    assert items["reserve_brought_in"]["value"] == "$50,000.00"
+    assert letter_facts.day(funds.books_start()) in items["reserve_brought_in"]["label"]
+
+
 def test_facts_sheet_values_from_the_books_exact_cents(w):
     sheet = letter_facts.build(FY)
     f = _facts(sheet)
@@ -726,6 +739,9 @@ def test_a_number_from_abroad_and_a_grouped_account_number_are_caught_and_figure
         "Acct. no. 12-3456-789",
         "routing number 031 000 053",
         "Card 4000 0012 3456 7899",
+        "Account:\n1234 5678",
+        "accounts 1234 5678",
+        "Account 1234 \u2013 5678",
     ):
         assert letter_facts.find_personal(text, terms) == ["an account or phone number"], text
     for text in (
