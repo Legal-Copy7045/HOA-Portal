@@ -31,7 +31,6 @@ from __future__ import annotations
 import datetime
 import hashlib
 import io
-import zipfile
 from collections import defaultdict
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
@@ -41,6 +40,7 @@ from django.utils import timezone
 
 from audit.services import record_event
 from core.policy import SYSTEM, require
+from documents.validation import ARCHIVE_ERRORS
 from ledger.bankfeeds import csvfile, ofx
 from ledger.bankfeeds.base import (
     BalanceInfo,
@@ -181,6 +181,8 @@ def _cell_text(value) -> str:
             exact = Decimal(repr(value))
         except InvalidOperation:
             return ""
+        if abs(exact) >= 10**20:  # no money: a long number typed as one
+            return format(exact, "f") if exact.is_finite() and exact.adjusted() < 60 else ""
         cents = exact.quantize(Decimal("0.01"))
         return format(cents if abs(exact - cents) < Decimal("0.00000001") else exact, "f")
     return str(value)[:500]
@@ -188,14 +190,13 @@ def _cell_text(value) -> str:
 
 # What a damaged workbook raises; broken XML is a SyntaxError.
 _NOT_A_WORKBOOK = (
-    zipfile.BadZipFile,
+    *ARCHIVE_ERRORS,
     KeyError,
     IndexError,
-    ValueError,
-    OSError,
     TypeError,
     AttributeError,
     SyntaxError,
+    ArithmeticError,
 )
 _UNREADABLE = "The file is not a readable Excel workbook."
 EXCEL_ROWS = 1_048_576  # the most a real sheet has; a made-up row number stops here

@@ -1047,3 +1047,34 @@ def test_with_renewals_off_the_contract_is_still_kept(client, board, lawn, monke
 def test_a_reference_that_could_be_an_account_is_dropped(text):
     assert "reference" not in adding.clean({**CONTRACT, "reference": said(text)})[1]
     assert adding.clean({**CONTRACT, "reference": said("GV-2027-018")})[1]["reference"]
+
+
+def test_a_huge_number_in_a_cell_is_no_error():
+    from ledger.bankfeeds import imports
+
+    rows = imports.xlsx_rows(workbook(("Date", "Reference"), ("2027-05-01", 1e29)).read())
+    assert rows[1][1] == "1" + "0" * 29
+    assert imports.xlsx_rows(workbook(("Date",), (1e300,), ("x",)).read())[1] == ["x"]
+
+
+def test_an_answer_that_just_came_in_is_never_wiped(board, key):
+    from core.models import BackgroundRun
+
+    added = adding.upload(real_pdf(), actor=board)
+    old = AddedDocument.objects.get(pk=added.pk)  # the page loads the row here
+    adding.read(added.pk, actor=board, reader=lambda **sent: CONTRACT)
+    BackgroundRun.objects.filter(kind=adding.READ_RUN).update(state="done")
+    assert adding.settle(old).suggested == "contract" and old.details
+
+
+def test_a_place_chosen_during_a_new_scan_keeps_the_file_here(board, key, monkeypatch):
+    monkeypatch.setattr("documents.scanning.scan", lambda f: (ScanResult.ERROR, "test"))
+    added = adding.upload(real_pdf(), actor=board)
+
+    def scan(handle):
+        AddedDocument.objects.filter(pk=added.pk).update(place="library")
+        return ScanResult.CLEAN, "test"
+
+    monkeypatch.setattr("documents.scanning.scan", scan)
+    monkeypatch.setattr(adding, "begin", lambda *a, **k: pytest.fail("read anyway"))
+    assert adding.rescan(added, actor=board).place == "library"

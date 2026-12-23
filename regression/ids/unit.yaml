@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-41269
+# highest issued: UNIT-41272
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -22594,3 +22594,6 @@ UNIT-41266: "documents/tests/test_add_document.py::test_with_renewals_off_the_co
 UNIT-41267: "documents/tests/test_add_document.py::test_a_reference_that_could_be_an_account_is_dropped[12345678]"
 UNIT-41268: "documents/tests/test_add_document.py::test_a_reference_that_could_be_an_account_is_dropped[Acct 123456]"
 UNIT-41269: "documents/tests/test_add_document.py::test_a_reference_that_could_be_an_account_is_dropped[1234 5678 9]"
+UNIT-41270: "documents/tests/test_add_document.py::test_a_huge_number_in_a_cell_is_no_error"
+UNIT-41271: "documents/tests/test_add_document.py::test_an_answer_that_just_came_in_is_never_wiped"
+UNIT-41272: "documents/tests/test_add_document.py::test_a_place_chosen_during_a_new_scan_keeps_the_file_here"

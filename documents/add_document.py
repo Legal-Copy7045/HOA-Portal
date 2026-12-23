@@ -230,7 +230,8 @@ def rescan(added: AddedDocument, *, actor) -> AddedDocument:
         if result == ScanResult.INFECTED:
             finish_removed(added, actor=actor, reason="malware")
             raise AddError("The file was flagged by the malware scanner and was removed.")
-        if _clean(added) and not added.place:
+        added.refresh_from_db()  # a place may have been chosen during the scan
+        if _clean(added) and not added.place and added.state in AddedDocument.OPEN:
             begin(added, actor=actor)
     added.refresh_from_db()
     return added
@@ -398,7 +399,10 @@ def settle(added) -> AddedDocument:
     if added.state == AddedDocument.State.READING:
         run = background.latest(READ_RUN, run_key(added))
         if run is None or run.state in ("failed", "done"):
-            _choose(added, note=NOT_READ["failed"])
+            # Only while it is still being read: an answer that came in since stays.
+            _open_rows(added).filter(state=AddedDocument.State.READING).update(
+                state=AddedDocument.State.CHOOSE, note=NOT_READ["failed"]
+            )
             added.refresh_from_db()
     return added
 

@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-d8fnou",
- "reviewed_commit": "94081706f598965637bd2062d048da271a4da3c5",
- "reviewed_at": "2026-12-23 00:16 UTC",
+ "reviewed_commit": "de0a6cdd8f0e142fa98524d330af398d75baa658",
+ "reviewed_at": "2026-12-23 02:17 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -227,8 +227,11 @@
    "severity": "low",
    "title": "An unexpected spreadsheet error gives a 500",
    "file": "ledger/bankfeeds/imports.py",
-   "line": 1,
-   "outcome": "fixed"
+   "line": 190,
+   "outcome": "fixed",
+   "history": [
+    "fixed:"
+   ]
   },
   {
    "id": "SEC-009",
@@ -254,6 +257,70 @@
    "title": "Deleted does not cover backups",
    "file": "docs/decisions.md",
    "line": 1,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "A long policy, bill or statement is sent to Gemini whole after the page promised only 15 pages",
+   "file": "templates/documents/add/upload.html",
+   "line": 12,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "Looking at the page just as a reading ends can wipe the reading",
+   "file": "documents/add_document.py",
+   "line": 401,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "An Excel cell holding a very large number still gives a server error, and leaves an unfinished import",
+   "file": "ledger/bankfeeds/imports.py",
+   "line": 184,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "low",
+   "title": "Opening the page as the reading finishes can replace a good suggestion with 'could not be read'",
+   "file": "documents/add_document.py",
+   "line": 393,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "'Try the scan again' goes on from the state before the scan, so a place chosen meanwhile is left 'Being read'",
+   "file": "documents/add_document.py",
+   "line": 233,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "low",
+   "title": "The message after adding a vendor always says two board members approve it, but the default rule is one",
+   "file": "operations/finance_views.py",
+   "line": 255,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "The page promises that only the first 15 pages go to Gemini, but the policy, bill and PDF statement steps send the whole file with no notice",
+   "file": "templates/documents/add/upload.html",
+   "line": 12,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "docs/claude/security.md still says an uploaded bill is never pre-approved under a contract",
+   "file": "docs/claude/security.md",
+   "line": 54,
    "outcome": "fixed"
   }
  ]

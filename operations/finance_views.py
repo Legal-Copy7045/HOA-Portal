@@ -252,9 +252,9 @@ def vendors(request):
                     until = add_document.expires_at(added)
                     messages.warning(
                         request,
-                        "Vendor added, but forms can't choose it until two board members approve "
-                        f"it. The document waits here until {until:%B} {until.day}; after that, "
-                        "add it again.",
+                        "Vendor added, but forms can't choose it until the vendor is approved. The "
+                        f"document waits here until {until:%B} {until.day}; after that, add it "
+                        "again.",
                     )
                 return redirect("added_document", pk=added.pk)
             return redirect("vendor_detail", pk=vendor.pk)
