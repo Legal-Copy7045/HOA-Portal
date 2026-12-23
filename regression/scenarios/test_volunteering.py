@@ -269,13 +269,15 @@ def test_the_committee_and_the_board_add_a_shift_and_ask(world, as_, effects, ki
     else:
         assert added.status_code in (403, 404) and asked.status_code in (403, 404), who
         assert events == []
+        assert effects.nothing_changed()
 
 
 @pytest.mark.scenario("volunteer.shift_and_call", persona="anonymous")
 @pytest.mark.scenario("volunteer.run_kinds", persona="anonymous")
-def test_a_visitor_reaches_no_shift_or_request(as_, kinds):
+def test_a_visitor_reaches_no_shift_or_request(as_, effects, kinds):
     clean_up, shift, helpers = kinds
     client = as_("anonymous")
+    effects.mark()
     for response in (
         client.post(reverse("volunteer_shift_join", args=[shift.pk])),
         client.post(reverse("volunteer_shift_new", args=[clean_up.pk]), _shift_values()),
@@ -283,3 +285,4 @@ def test_a_visitor_reaches_no_shift_or_request(as_, kinds):
         client.get(reverse("volunteer_activity", args=[helpers.pk])),
     ):
         assert response.status_code == 302 and "login" in response["Location"]
+    assert effects.nothing_changed()

@@ -326,27 +326,31 @@ def test_withdrawing_it_and_the_w9_page(w):
 
 
 @pytest.mark.parametrize("decision", ["return", "decline"])
-def test_a_form_the_board_refused_before_is_said_to_whoever_approves(w, decision):
+def test_a_form_the_board_refused_before_is_said_to_whoever_approves(
+    w, decision, django_capture_on_commit_callbacks
+):
     vendor = _stuck(w)
     first = vendor.onboarding_rounds.get()
     fill_and_submit(first, {"entity_type": "c_corp"})
     decide = vo.return_to_vendor if decision == "return" else vo.decline
     decide(first, reason="Prices look wrong", actor=w["b1"])
     mail.outbox.clear()
-    rnd = vo.submit_without_form(vendor, vendor_type=VendorType.ONLINE, actor=w["manager"])
+    with django_capture_on_commit_callbacks(execute=True):
+        rnd = vo.submit_without_form(vendor, vendor_type=VendorType.ONLINE, actor=w["manager"])
     told = [m.body for m in mail.outbox if "waiting for approval" in m.subject]
     assert told and all("returned or declined" in body for body in told)
     page = _client(w["b1"]).get(reverse("vendor_onboarding_review", args=[rnd.pk]))
     assert "Prices look wrong" in page.content.decode()
 
 
-def test_a_first_time_vendor_carries_no_such_warning(w):
+def test_a_first_time_vendor_carries_no_such_warning(w, django_capture_on_commit_callbacks):
     rnd = _add(w).onboarding_rounds.get()
     page = _client(w["b1"]).get(reverse("vendor_onboarding_review", args=[rnd.pk]))
     assert "already said no" not in page.content.decode()
     vo.cancel_round(rnd, actor=w["manager"])  # withdrawn, and sent once more
     mail.outbox.clear()
-    vo.submit_without_form(rnd.vendor, vendor_type=VendorType.ONLINE, actor=w["manager"])
+    with django_capture_on_commit_callbacks(execute=True):
+        vo.submit_without_form(rnd.vendor, vendor_type=VendorType.ONLINE, actor=w["manager"])
     assert mail.outbox and all("form before" not in m.body for m in mail.outbox)
 
 
