@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-43254
+# highest issued: UNIT-43268
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -23325,7 +23325,7 @@ UNIT-42356: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rul
 UNIT-42357: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[Call your hauler to book bulk pickup.-False]"
 UNIT-42358: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[The board doesn't arrange bulk pickup.-False]"
 UNIT-42359: "community/tests/test_acorn_guidance.py::test_guidance_never_sets_a_rule_aside[No shed shall be built without prior approval.-cited1-not_found]"
-UNIT-42360: "community/tests/test_acorn_guidance.py::test_guidance_never_sets_a_rule_aside[No approval is needed for a small shed under a deck.-cited3-answered]"
+UNIT-42360: "community/tests/test_acorn_guidance.py::test_guidance_never_sets_a_rule_aside[No approval is needed for a small shed under a deck.-cited4-answered]"
 UNIT-42361: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[You can build a small shed under the deck.-True]"
 UNIT-42362: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[Approval is unnecessary for a small shed.-True]"
 UNIT-42363: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[You can't build a fence, but sheds are allowed.-True]"
@@ -23353,3 +23353,17 @@ UNIT-43251: "operations/tests/test_vendor_add_onboarding.py::test_no_tax_or_acco
 UNIT-43252: "operations/tests/test_vendor_add_onboarding.py::test_no_tax_or_account_number_however_a_vendor_is_added[online]"
 UNIT-43253: "operations/tests/test_vendor_add_onboarding.py::test_no_tax_or_account_number_however_a_vendor_is_added[contractor]"
 UNIT-43254: "operations/tests/test_vendor_add_onboarding.py::test_an_older_vendors_name_is_checked_before_it_is_copied"
+UNIT-43255: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[There is no need to ask the board before you build a shed.-True]"
+UNIT-43256: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[Small sheds are fine without the board's approval.-True]"
+UNIT-43257: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[Yes, sheds under 100 square feet are OK.-True]"
+UNIT-43258: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[The board waives approval for small sheds.-True]"
+UNIT-43259: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[Approval can be skipped for a small shed.-True]"
+UNIT-43260: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[You're welcome to build a small shed.-True]"
+UNIT-43261: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[The board doesn\\u2019t object to small sheds.-True]"
+UNIT-43262: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[The board approves small sheds automatically.-True]"
+UNIT-43263: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[The board lets owners build small sheds.-True]"
+UNIT-43264: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[The board doesn't allow sheds in front.-False]"
+UNIT-43265: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[Sheds are fine once the board approves the plan.-False]"
+UNIT-43266: "community/tests/test_acorn_guidance.py::test_words_that_waive_a_rule_are_known[Sheds are not OK in the front yard.-False]"
+UNIT-43267: "community/tests/test_acorn_guidance.py::test_guidance_never_sets_a_rule_aside[No shed shall be built without prior approval. Owners may have two household pets.-cited3-not_found]"
+UNIT-43268: "comms/tests/test_catch_up_part29.py::test_the_first_letter_alone_looks_as_the_printed_ones_will"
