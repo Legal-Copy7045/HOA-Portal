@@ -76,7 +76,7 @@ _FIXED = {"mono", "row", "rowhead"}  # never re-wrapped, cut at the page edge
 # Shapes: line height only (they carry no text).
 _SHAPES = {
     "gap": 4, "rule": 8, "cut": 14, "box_start": 8, "box_end": 6, "bottom": 0, "keep": 0,
-    "space": PARA_SPACE, "itemgap": 6,
+    "space": PARA_SPACE, "itemgap": 6, "keep_end": 0,
 }  # fmt: skip
 _CAPTION_SIZE, _CAPTION_LEADING = 9.5, 11.5
 
@@ -1112,19 +1112,28 @@ def _stamped_address(lines: tuple, body_top: float) -> AddressBlock:
     return AddressBlock(tuple(wrapped), left, top, width, zone_h=zone_h, size=size)
 
 
-def _stamped_top(block: Letterhead, *, above, recipient, side) -> list:
-    """The first page a service prints the addresses on (STAMPED)."""
+def _stamped_returns(block: Letterhead) -> tuple[str, ...]:
+    """The return address at the top left of a STAMPED letter."""
     from comms import print_mail
 
     sender = print_mail.sender_address()
-    returns: tuple = ()
     if sender is not None:
         street = [x for x in (sender.line1, sender.line2) if x]
-        returns = (sender.name, *street, f"{sender.city}, {sender.state} {sender.zip}")
-    rest = tuple(x for x in block.footer if x != block.name)
-    contacts = tuple(x for x in rest if _CONTACT_LINE.search(x))
-    if not returns:  # one the portal can't read as a US address: as it is written
-        returns = (block.name, *(x for x in rest if x not in contacts))
+        lines = (sender.name, *street, f"{sender.city}, {sender.state} {sender.zip}")
+    else:  # one the portal can't read as a US address: as it is written
+        rest = [x for x in block.footer if x != block.name and not _CONTACT_LINE.search(x)]
+        lines = (block.name, *rest)
+    return lines[:4]
+
+
+def stamped_return_lines() -> tuple[str, ...]:
+    """The same lines, for the check of a finished letter (``core.pdf_check``)."""
+    return _stamped_returns(letterhead()[0][1])
+
+
+def _stamped_top(block: Letterhead, *, above, recipient, side) -> list:
+    """The first page a service prints the addresses on (STAMPED)."""
+    contacts = tuple(x for x in block.footer if x != block.name and _CONTACT_LINE.search(x))
     logo_h = STAMPED_LOGO_PT
     if block.logo is not None:  # a wide logo leaves room for the name
         wide = dataclasses.replace(block, height_pt=logo_h).logo_size()[0]
@@ -1136,7 +1145,7 @@ def _stamped_top(block: Letterhead, *, above, recipient, side) -> list:
         STAMPED_NAME_PT,
         ("",),  # page numbers only: the return address is at the top already
         (PAGE_W - HOUSE_MARGIN, PAGE_H - TOP_EDGE + 2),
-        returns[:4],
+        _stamped_returns(block),
         right=True,
         contacts=contacts[:3],
         lines=_wrap_side(side, PAGE_W - HOUSE_MARGIN - HEAD_LEFT),
@@ -1261,6 +1270,8 @@ def letter_opening(
     day = date if isinstance(date, str) else long_date(date)
     if recipient is not None:
         side = [day, *(f"**{line}**" for line in before_subject)]
+        names = next((str(x) for x in recipient if str(x or "").strip()), "")
+        later = later or " | ".join(x for x in (names, day) if x)
         out = letter_top(recipient=recipient, side=side, name=name, footer=footer, later=later)
     else:
         out = [*letterhead(name, footer=footer), ("gap", ""), ("normal", day), ("space", "")]
@@ -1306,7 +1317,10 @@ def letter_closing(signature=None, *, closing: str = "Sincerely,") -> list:
     if signature is None:
         signature = signature_lines()
     out: list = [("normal", closing), ("gap", ""), ("gap", ""), ("gap", "")]
-    return out + [("normal", line) for line in signature if str(line).strip()]
+    out += [("normal", line) for line in signature if str(line).strip()]
+    if current_layout() == STAMPED:  # never a page with only this on it
+        return [("keep", ""), *out, ("keep_end", "")]
+    return out
 
 
 # --- "Prefer to get these by email?" (owner 2026-12-02) ---------------------------------
@@ -1652,9 +1666,10 @@ def prefer_email_box(
     post whatever the owner chose. The generator puts it after the letter's
     signature (owner request, 0.90.0: below the letter, not above it; a
     statement, which is not signed, after its summary); ``render`` draws it
-    where it is put, whole on one page. ``compact``: in fewer lines."""
+    where it is put, whole on one page. ``compact``: in fewer lines, as every
+    letter that starts on its own first page (STAMPED) has it."""
     box = prefer_email_block(kind, fee, lot=lot, qr=qr)
-    if box is not None and compact:
+    if box is not None and (compact or current_layout() == STAMPED):
         box = dataclasses.replace(box, compact=True)
     return [] if box is None else [("prefer_email", box)]
 
@@ -1971,7 +1986,11 @@ def _layout(items: list, margin: float) -> list[list[tuple[str, object, float]]]
         if style == "keep":
             # What follows, up to and with the first signature, is not split
             # over two pages (a letter's closing and its signature lines).
-            ends = [j for j in range(i + 1, len(items)) if items[j][0].startswith("signature")]
+            ends = [
+                j
+                for j in range(i + 1, len(items))
+                if items[j][0].startswith("signature") or items[j][0] == "keep_end"
+            ]
             if tables and ends:
                 # All of a letter's signatures together, when a page can hold them.
                 last = ends[0]
@@ -2186,6 +2205,19 @@ def tightened(step: dict | None):
         _TIGHT.reset(token)
 
 
+def tidied(paragraphs: list, *, margin: float = HOUSE_MARGIN):
+    """The spacing a letter on its own first page (STAMPED) is printed in: the
+    loosest that saves a page, for one with tables the lines only. Any other
+    copy, and one whose spacing is already chosen, stays as it is."""
+    paragraphs = list(paragraphs)
+    here = next((p for s, p in paragraphs if s == "letterhead"), None)
+    if _TIGHT.get() is not None or here is None or not here.right:
+        return contextlib.nullcontext()
+    tables = any(style == "rowhead" for style, _p in paragraphs)
+    steps = STATEMENT_STEPS if tables else _TIGHT_STEPS
+    return tightened(tidy_step(paragraphs, margin=margin, steps=steps))
+
+
 def page_count(paragraphs: list, *, margin: float = HOUSE_MARGIN) -> int:
     """How many pages ``paragraphs`` take (to choose a layout before rendering)."""
     return len(_layout(_lines(paragraphs, PAGE_W - 2 * margin), margin))
@@ -2218,9 +2250,18 @@ def render(
     table rows); shapes "gap", "rule", "cut" (dashed tear-off line),
     "box_start" / "box_end" (a shaded box around the lines between),
     "bottom" (what follows ends at the foot of the page), "keep" (what follows,
-    with the first signature after it, stays on one page) and "qr" with a
+    with the first signature after it or the "keep_end" that closes it, stays
+    on one page) and "qr" with a
     ``QrBlock`` instead of text. "letterhead" takes what ``letterhead()``
-    returns: the association's logo and name on one line (D126, 0.52.0)."""
+    returns: the association's logo and name on one line (D126, 0.52.0).
+
+    A letter that starts on its own first page (STAMPED) is set a little closer
+    when that saves a page (``tidied``)."""
+    with tidied(paragraphs, margin=margin):
+        return _render(paragraphs, title, margin)
+
+
+def _render(paragraphs: list, title: str, margin: float) -> bytes:
     items = _lines(list(paragraphs), PAGE_W - 2 * margin)
     blocks = [p for s, p in items if s in ("letterhead", "signature")]
     images, alphas = _resources(blocks)
@@ -2629,6 +2670,12 @@ def text_width(text: str, size: float, bold: bool = False) -> float:
     return sum(widths.get(c, 556) for c in safe_text(text)) * size / 1000
 
 
+def drawn_width(text: str, size: float, bold: bool = False) -> float:
+    """The width of a text as it stands in a PDF, every space counted."""
+    widths = _WIDTHS[bool(bold)]
+    return sum(widths.get(c, 556) for c in text) * size / 1000
+
+
 def fit_text(text: str, size: float, width: float, bold: bool = False) -> str:
     """One line cut to ``width`` points, ending in "..." when cut."""
     text = safe_text(text)
@@ -2887,7 +2934,8 @@ def part_pages(part) -> int:
     """Pages one part of ``render_parts`` takes."""
     if part[0] in ("placed", "ops"):
         return len(part[1])
-    return page_count(part[1], margin=part[2])
+    with tidied(part[1], margin=part[2]):
+        return page_count(part[1], margin=part[2])
 
 
 def render_parts(parts: list, *, title: str = "Letter") -> bytes:
@@ -2914,11 +2962,13 @@ def render_parts(parts: list, *, title: str = "Letter") -> bytes:
         if part[0] != "flow":
             raise ValueError("Unknown part.")
         margin = part[2]
-        pages = _layout(_lines(part[1], PAGE_W - 2 * margin), margin)
-        open_box = None
-        for page_lines, footer in zip(pages, _footers(pages), strict=True):
-            ops, open_box = _page_ops(page_lines, margin, open_box, names)
-            streams.append(ops + _footer_ops(footer, margin))
+        with tidied(part[1], margin=margin):
+            pages = _layout(_lines(part[1], PAGE_W - 2 * margin), margin)
+            open_box = None
+            for page_lines, footer in zip(pages, _footers(pages), strict=True):
+                ops, open_box = _page_ops(page_lines, margin, open_box, names)
+                later = _later_ops(page_lines, margin, pages) if footer else []
+                streams.append(ops + later + _footer_ops(footer, margin))
     return _document(streams, PAGE_W, PAGE_H, title, images=images, alphas=alphas)
 
 

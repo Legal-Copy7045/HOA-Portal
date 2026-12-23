@@ -813,7 +813,10 @@ def print_mail_outlook(letters: int, pages: int) -> dict:
     if ready:
         out["test_mode"] = bool(print_mail.test_mode())
         out["cost_cents"] = letters * print_mail.price(
-            max(pages, 1), ProviderPiece.REGULAR, receipt=False
+            max(pages, 1),
+            ProviderPiece.REGULAR,
+            receipt=False,
+            address_page=print_mail.adds_page(),
         )
     return out
 

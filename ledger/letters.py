@@ -428,6 +428,7 @@ def statement_paragraphs(
         forward = sum(mine.filter(posted_on__lt=since).values_list("amount_cents", flat=True))
         entries = list(mine.filter(posted_on__gte=since, posted_on__lte=as_of))
     balance = forward + sum(e.amount_cents for e in entries)
+    stamped = pdf.current_layout() == pdf.STAMPED
     amount = max(balance, 0)
     street = _one_line(lot.street_address)
 
@@ -462,7 +463,10 @@ def statement_paragraphs(
             *[pdf.plain(x.strip()) for x in address.splitlines() if x.strip()],
         ],
         # A little more room between the title and the names (owner 2026-12-08).
-        above=[("title", f"{title} as of {_long(as_of)}"), ("space", ""), ("gap", ""), ("gap", "")],
+        above=[
+            ("title", f"{title} as of {_long(as_of)}"),
+            *([] if stamped else [("space", ""), ("gap", ""), ("gap", "")]),
+        ],
         side=(
             [f"Home **{pdf.plain(_one_line(lot.legal_label))}**"]
             if certificate
@@ -471,6 +475,7 @@ def statement_paragraphs(
                 f"Home **{pdf.plain(_one_line(lot.legal_label))}**",
             ]
         ),
+        later=f"{title} as of {_long(as_of)} | {street} | Account number {account_number}",
     )
     # The opening statement (D169): what was carried over first.
     paras += list(opening or [])
@@ -513,6 +518,7 @@ def statement_paragraphs(
         message = fill(template(LetterKind.STATEMENT).body, _values(lot, past_due_amount))
         paras.append(("note", pdf.plain(message)))
     paras.append(("box_end", ""))
+    after_box = len(paras)
 
     # 2. What the amount is made of. Left out when it would only repeat the account activity
     # below (owner 2026-12-20, catch-up #343): nothing brought forward, no payments or credits
@@ -667,6 +673,7 @@ def statement_paragraphs(
     remit = [line.strip() for line in (profile.remit_to or "").splitlines() if line.strip()] or [
         profile.legal_name
     ]
+    how_to_pay = len(paras)
     paras.append(("subheading", "How to pay"))
     # D-PAY-CODE: a printed statement carries its own new pay code (pay
     # without signing in) while the feature is on.
@@ -736,52 +743,64 @@ def statement_paragraphs(
         )
 
     # 5. Account activity.
-    activity = [
-        ("subheading", "Account activity"),
-        (
-            "note",
-            "Charges add to what you owe; payments and credits take it down. Balance is the "
-            "total after each line (a minus sign is a credit).",
-        ),
-        ("rowhead", _g(_ACTIVITY, "Date", "What happened", "Charges", "Payments", "Balance")),
-    ]
-    start = owner_since or (entries[0].posted_on if entries else as_of)
-    activity.append(
-        (
-            "row",
-            _g(
-                _ACTIVITY,
-                "",
-                f"Balance brought forward on {_short(start)}",
-                "",
-                "",
-                format_cents(forward),
-            ),
-        )
-    )
-    running = forward
     notes = moved_notes(entries)
     online = owner_entry_text(entries)
-    for e in entries:
-        running += e.amount_cents
-        charge = format_cents(e.amount_cents) if e.amount_cents > 0 else ""
-        payment = format_cents(-e.amount_cents) if e.amount_cents < 0 else ""
-        activity += _rows(
-            "row",
-            _ACTIVITY,
-            _short(e.posted_on),
-            _activity_text(e, online),
-            charge,
-            payment,
-            format_cents(running),
+
+    def activity_from(day: datetime.date | None) -> list:
+        """The account's activity; from ``day`` on, with what came before it in
+        the balance brought forward (None: everything on this statement)."""
+        brought = forward + sum(e.amount_cents for e in entries if day and e.posted_on < day)
+        shown = [e for e in entries if not day or e.posted_on >= day]
+        rows = [
+            ("subheading", "Account activity"),
+            (
+                "note",
+                "Charges add to what you owe; payments and credits take it down. Balance is the "
+                "total after each line (a minus sign is a credit).",
+            ),
+        ]
+        if day:
+            older = f"This shows activity since {_long(day)}. Ask the board for anything older."
+            rows.append(("note", older))
+        rows.append(
+            ("rowhead", _g(_ACTIVITY, "Date", "What happened", "Charges", "Payments", "Balance"))
         )
-        if e.pk in notes:
-            note = notes[e.pk]
-            activity += _rows(
-                "row", _WHOLE, "", f"Note: this line was {note[:1].lower()}{note[1:]}."
+        start = day or owner_since or (entries[0].posted_on if entries else as_of)
+        rows.append(
+            (
+                "row",
+                _g(
+                    _ACTIVITY,
+                    "",
+                    f"Balance brought forward on {_short(start)}",
+                    "",
+                    "",
+                    format_cents(brought),
+                ),
             )
-    if not entries:
-        activity.append(("row", _g(_WHOLE, "", "No activity in this period.")))
+        )
+        running = brought
+        for e in shown:
+            running += e.amount_cents
+            charge = format_cents(e.amount_cents) if e.amount_cents > 0 else ""
+            payment = format_cents(-e.amount_cents) if e.amount_cents < 0 else ""
+            rows += _rows(
+                "row",
+                _ACTIVITY,
+                _short(e.posted_on),
+                _activity_text(e, online),
+                charge,
+                payment,
+                format_cents(running),
+            )
+            if e.pk in notes:
+                note = notes[e.pk]
+                rows += _rows(
+                    "row", _WHOLE, "", f"Note: this line was {note[:1].lower()}{note[1:]}."
+                )
+        if not shown:
+            rows.append(("row", _g(_WHOLE, "", "No activity in this period.")))
+        return rows
 
     # 6. The tear-off slip, at the foot of the last page: for mailing a
     # check, so none while checks are not accepted (owner, 2026-12-01), and
@@ -797,13 +816,58 @@ def statement_paragraphs(
     ]
     if not checks:
         slip = []
+    if stamped and mailed:
+        return _on_own_page(
+            paras[:after_box],
+            paras[after_box:how_to_pay],
+            paras[how_to_pay:],
+            activity_from,
+            slip,
+            None if only_repeats else entries,
+            as_of,
+        ), balance
     # One page when it fits; otherwise page 1 keeps the summary, how to pay
     # and the slip, and the activity follows on its own page(s).
+    activity = activity_from(None)
     whole = [*paras, *activity, *slip]
     if pdf.page_count(whole, margin=STATEMENT_MARGIN) == 1:
         return whole, balance
     note = ("note", "Your account activity is on the next page.")
     return [*paras, note, *slip, ("pagebreak", ""), *activity], balance
+
+
+def _on_own_page(summary, made_of, pay, activity_from, slip, entries, as_of) -> list:
+    """A mailed statement that starts on its own first page (D-ONE-SHEET), on as
+    few pages as it takes. Nobody looks at these before they go (owner
+    2026-12-23), so the layout decides by itself: the last twelve months of
+    activity, or fewer (never under six) when that saves a page; what is still
+    owed from before is always listed. Over one page, the amount due and how to
+    pay stay on the first and the tables follow. ``entries``: None when the
+    activity itself says what the amount is made of (it is never shortened then)."""
+    best = None
+    for months in (12, 9, 6) if entries else (0,):
+        first = as_of.replace(day=1)
+        for _ in range(max(months - 1, 0)):
+            first = (first - datetime.timedelta(days=1)).replace(day=1)
+        cut = first if months and any(e.posted_on < first for e in entries) else None
+        activity = activity_from(cut)
+        order = [*summary, *made_of, *pay, *activity, *slip]
+        pages = _pages(order)
+        if pages > 1:
+            tables = [*made_of, *activity]
+            order = [*summary, *pay, *tables]
+            if slip:
+                order = [*summary, *pay, *slip, ("pagebreak", ""), *tables]
+            pages = _pages(order)
+        if best is None or pages < best[0]:
+            best = (pages, order)
+        if pages == 1:
+            break
+    return best[1]
+
+
+def _pages(paragraphs: list) -> int:
+    return pdf.part_pages(("flow", paragraphs, STATEMENT_MARGIN))
 
 
 def _account_owners(account_id, lot: Lot) -> tuple[str, str]:

@@ -1804,6 +1804,7 @@ _LATER: dict[str, dict[str, str]] = {
         "message": TEXT,
         "result": JSON_TEXT,
     },
+    "comms.HeldStatement": {"reason": TEXT},
     "comms.ProviderPiece": {
         "copy": K,
         "idempotency_key": K,

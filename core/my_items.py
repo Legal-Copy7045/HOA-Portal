@@ -2036,6 +2036,18 @@ def _print_mail_returned_items() -> list[Item]:
                 "warning",
             )
         )
+    # Statements the portal held back from a batch (D-ONE-SHEET), until
+    # someone records that they mailed them.
+    for held in print_mail.held_statements():
+        out.append(
+            Item(
+                "Paper mail",
+                f"Statement for {held.lot.label} was held back: print it, look at it and mail it",
+                f"Not sent with the others because {held.reason}",
+                reverse("paper_mail_detail", args=[held.provider_mailing.mailing_id]) + "#service",
+                "warning",
+            )
+        )
     # DocuPost letters that were not sent (owner 2026-11-30), until someone
     # records that they saw it.
     for row in print_mail.failed_pieces():

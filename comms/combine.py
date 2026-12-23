@@ -265,9 +265,9 @@ def _pages_for(mailing: Mailing, letters: list[dict]) -> dict[int, int]:
         MailingKind.LETTER,
     ) and not papermail.carries_enclosure(mailing)
     if uniform:
-        pages = print_mail.service_pdf(mailing, letters[0])[1]
+        pages = print_mail.service_letter(mailing, letters[0]).pages
         return {x["index"]: pages for x in letters}
-    return {x["index"]: print_mail.service_pdf(mailing, x)[1] for x in letters}
+    return {x["index"]: print_mail.service_letter(mailing, x).pages for x in letters}
 
 
 def plan(mailings, *, double_sided: bool | None = None) -> Combination:
@@ -286,6 +286,7 @@ def plan(mailings, *, double_sided: bool | None = None) -> Combination:
     order: list[tuple] = []
     letters_alone = 0
     cents_alone = 0
+    extra = print_mail.adds_page()  # the service's own address sheet
     priced = bool(print_mail.price(1, "regular", receipt=False))
     for m in ok:
         letters = papermail.letters(m)
@@ -298,7 +299,7 @@ def plan(mailings, *, double_sided: bool | None = None) -> Combination:
             n = pages[letter["index"]]
             by_key[key].append((m, letter, n))
             letters_alone += 1
-            cents_alone += print_mail.price(n, "regular", receipt=False)
+            cents_alone += print_mail.price(n, "regular", receipt=False, address_page=extra)
     envelopes: list[Envelope] = []
     for key in order:
         current = None
@@ -306,7 +307,8 @@ def plan(mailings, *, double_sided: bool | None = None) -> Combination:
             group = (m.groups or [])[letter["index"]]
             if current is not None:
                 total = _padded(current.pages, double_sided) + n
-                if print_mail.sheets(total, double_sided=double_sided) > MAX_SHEETS:
+                paper = print_mail.sheets(total, double_sided=double_sided, address_page=extra)
+                if paper > MAX_SHEETS:
                     current = None  # a second envelope to the same address
             if current is None:
                 current = Envelope(
@@ -321,7 +323,9 @@ def plan(mailings, *, double_sided: bool | None = None) -> Combination:
                 current.pages = _padded(current.pages, double_sided)
             current.items.append(Item(m, letter["index"], n))
             current.pages += n
-    cents_combined = sum(print_mail.price(e.pages, "regular", receipt=False) for e in envelopes)
+    cents_combined = sum(
+        print_mail.price(e.pages, "regular", receipt=False, address_page=extra) for e in envelopes
+    )
     return Combination(
         mailings=ok,
         refused=refused,

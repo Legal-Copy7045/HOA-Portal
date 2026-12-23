@@ -103,7 +103,7 @@ def test_a_letter_for_one_home_only_shares_that_home_s_envelope(w):
 
 def test_too_many_sheets_start_a_second_envelope(w, monkeypatch):
     one, two = _pair(w)
-    monkeypatch.setattr(combine, "MAX_SHEETS", 2)  # one page and the address sheet
+    monkeypatch.setattr(combine, "MAX_SHEETS", 1)  # no address sheet (D-ONE-SHEET)
     combo = combine.plan([one, two], double_sided=False)
     assert len(combo.envelopes) == 4 and not combo.shared
     with pytest.raises(combine.CombineError, match="saves nothing"):
@@ -180,7 +180,9 @@ def test_the_envelope_carries_each_document_in_order(w):
     one, two = _pair(w)
     combined = combine.create([one, two], actor=w["board"], double_sided=True)
     letter = papermail.letters(combined)[0]
-    data, pages = print_mail.service_pdf(combined, letter)
+    made = print_mail.service_letter(combined, letter)
+    data, pages = made.pdf, made.pages
+    assert made.own_page  # the addresses go on the first document
     text = pdf_text(data)
     assert text.index("Pool opening") < text.index("Snow removal")
     assert pages == 3  # the first letter, its blank back, the second letter
