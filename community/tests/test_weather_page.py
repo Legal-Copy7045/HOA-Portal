@@ -694,6 +694,16 @@ def _hour(*spells, kind="rain"):
             (_hour((1, 0.05)) + _hour((2, 0.05), kind="sleet")) * 20,
             "Light wintry mix now, for at least the next 60 minutes.",
         ),
+        (
+            _hour((20, 0.05)) + (_hour((1, 0.05), kind="sleet") + _hour((2, 0.05))) * 14,
+            "Light rain now, changing to wintry mix in about 20 minutes, "
+            "for at least the next 60 minutes.",
+        ),
+        # A short shower that turns heavy before it stops.
+        (
+            _hour((3, 0.05), (2, 0.5), (55, 0.0)),
+            "Light rain now, turning heavy, stopping in about 5 minutes.",
+        ),
         # A minute without a type says nothing while others do.
         (
             _hour((20, 0.05)) + _hour((40, 0.05), kind=""),
@@ -720,6 +730,8 @@ def _hour(*spells, kind="rain"):
         "start",
         "mix",
         "uneven",
+        "later-mix",
+        "shower",
         "untyped",
     ],
 )

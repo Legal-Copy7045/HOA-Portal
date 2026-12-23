@@ -246,17 +246,23 @@ def _types(kinds: list[str]) -> list[tuple[str, int]]:
         settle()
     held = []
     for kind, first, count in _runs(out):
-        # Mostly one type, but another one keeps coming back: a mix as well.
-        other = count - kinds[first : first + count].count(kind)
-        held.extend(["mixed" if other >= max(LASTS, count / 4) else kind] * count)
+        # Mostly one type, but from some minute on another one keeps coming back: a mix
+        # from there.
+        mine = kinds[first : first + count]
+        odd = [i for i, k in enumerate(mine) if k != kind]
+        start = odd[0] if odd and odd[0] >= LASTS else 0
+        mixed = len(odd) >= max(LASTS, (count - start) / 4)
+        held.extend([kind] * start + ["mixed" if mixed else kind] * (count - start))
     return [(kind, first) for kind, first, _ in _runs(held)]
 
 
-def _strength(levels: list[int]) -> tuple[str, str]:
+def _strength(levels: list[int], goes_on: bool) -> tuple[str, str]:
     """How hard it falls, and how that changes: ("light", ", turning heavy"),
-    ("heavy", ", easing to light"), or ("light to heavy", "") when it goes up and down."""
+    ("heavy", ", easing to light"), or ("light to heavy", "") when it goes up and down.
+    ``goes_on``: the forecast ends before the rain does, so its last minute or two is no
+    change yet."""
     runs = _runs(_smooth(levels))
-    if len(runs) > 1 and runs[-1][2] < 3:  # the last minute or two is no change yet
+    if goes_on and len(runs) > 1 and runs[-1][2] < 3:
         runs.pop()
     held = [n for n, _, _ in runs]
     if held == sorted(held):
@@ -291,7 +297,7 @@ def _spell(rows: list[dict], first: int, end: int) -> list[tuple]:
     for n, (kind, _) in enumerate(types):
         mine = [i for i in wet if starts[n] <= i < starts[n + 1]]
         levels = [_level(rows[i]["in_hr"], rows[i]["kind"]) for i in mine]
-        out.append((kind, *_strength(levels), starts[n]))
+        out.append((kind, *_strength(levels, starts[n + 1] == len(rows)), starts[n]))
     return out
 
 
