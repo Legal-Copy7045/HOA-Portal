@@ -682,6 +682,13 @@ UP_TO_120 = "Owners may install a shed of up to 120 square feet."
             "Sheds under six feet (8') are permitted.",
             True,
         ),
+        # The unit only in the brackets.
+        (
+            "Can I put up a sign?",
+            "Signs under six (6 feet) are allowed.",
+            "Signs under six (6 inches) are permitted.",
+            True,
+        ),
         # A figure in words and digits is one figure (SIR-3603).
         (
             "Can I have dogs?",

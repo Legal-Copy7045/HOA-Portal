@@ -1727,13 +1727,19 @@ def added_by(rnd: OnboardingRound, user) -> bool:
 def _enough_others(rnd: OnboardingRound, user) -> bool:
     """Enough board members can approve without ``user``, the sender and anyone named in the
     vendor's disclosure. On a small board the one who added it must be able to (SIR-3607)."""
+    from community.models import Person
     from core.policy_mfa import people_with_mfa
+    from core.scoping import system_access
 
     able = policy.people_able_to("vendor.onboarding_approve")
     enrolled = people_with_mfa()  # a member who can't sign in for it yet doesn't count
     if enrolled is not None:
         able &= enrolled
     able -= conflicted_person_ids(rnd.vendor_id)
+    with system_access("vendor approval: members whose login is on"):  # a suspended one can't
+        able &= set(
+            Person.objects.filter(pk__in=able, user__is_active=True).values_list("pk", flat=True)
+        )
     starters = {policy.roles_for(u).person_id for u in (user, rnd.created_by) if u is not None}
     return len(able - starters) >= approvals_needed()
 

@@ -2078,6 +2078,7 @@
 "operations/vendor_checks.py":
   "clearing_suggestions": {uses: 1, reason: "bank feed for vendor checks"}
 "operations/vendor_onboarding.py":
+  "_enough_others": {uses: 1, reason: which members able to approve a vendor have a login that is on (0.173)}
   "_tell_inviter_activated": {uses: 1, reason: "vendor activated: who sent the link"}
   "conflicted_person_ids": {uses: 1, reason: "SEC-002: board members' declared vendor conflicts, for the board's vendor review"}
   "link_conflict": {uses: 1, reason: "SEC-002: board members' declared vendor conflicts, for the board's vendor review"}

@@ -248,6 +248,36 @@ def test_an_email_that_failed_is_sent_again_and_only_that_one(
     assert told() == sorted([*first, w["owner"].email])
 
 
+def test_minutes_wait_for_someone_who_may_send_the_paper_copies(meeting_world, monkeypatch):
+    """The member who published has left the board before the letters were made."""
+    from comms.models import Mailing
+
+    w = meeting_world
+    owner = make_member(lots=[LotFactory()])
+    m, c, minutes = _sent_for_approval(w)
+    for client in c[1:]:
+        client.post(_minutes_url(m), {"action": "approve", "sha": minutes.sha256})
+    send = AfterCommitSend.objects.get(kind=AfterCommitSend.MINUTES, target_id=minutes.pk)
+    before = Mailing.objects.unscoped("t").count()
+    monkeypatch.setattr(live_minutes, "can", lambda user, action: False)
+    with pytest.raises(live_minutes.MinutesError, match="paper copies wait"):
+        live_minutes.deliver_minutes(send)
+    minutes.refresh_from_db()
+    assert minutes.delivered_at is None and Mailing.objects.unscoped("t").count() == before
+    monkeypatch.undo()
+    live_minutes.deliver_minutes(send)
+    minutes.refresh_from_db()
+    assert minutes.delivered_at and Mailing.objects.unscoped("t").count() == before + 1, owner
+    live_minutes.deliver_minutes(send)
+    assert Mailing.objects.unscoped("t").count() == before + 1  # once
+
+
+def _minutes_url(meeting):
+    from django.urls import reverse
+
+    return reverse("live_minutes", args=[meeting.pk])
+
+
 def test_minutes_of_a_live_meeting_are_approved_only_by_its_majority(meeting_world):
     w = meeting_world
     m, _c, _minutes = _sent_for_approval(w)
