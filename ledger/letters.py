@@ -230,21 +230,19 @@ def _pay_online(lot: Lot):
     """The "Pay online" QR block, or None when online payments are not
     usable or the site address is unknown (D43)."""
     from core.qr import matrix
-    from payments.services import fee_summary, statement_pay_url
+    from payments.services import fees_short, statement_pay_url
 
     url = statement_pay_url(lot)
     if not url:
         return None
-    from payments.services import ONLINE_METHODS
 
     return pdf.QrBlock(
         matrix(url),
         caption=(
             f"**Pay online{_online_from()}: the quickest way to pay**",
-            f"Scan the code, or sign in at {pdf.portal_address()} and open My account.",
-            f"Pay {ONLINE_METHODS}. {fee_summary()}",
-            "Card payments usually clear within a day, bank transfers within a few business days.",
+            fees_short(),
         ),
+        steps=(("Scan, or sign in at", pdf.portal_address()), ("Then open", "My account")),
     )
 
 
@@ -258,7 +256,7 @@ def _pay_code_block(lot: Lot, account: int | None = None):
     from accounts.rollout import format_code
     from core.qr import matrix
     from payments import pay_codes
-    from payments.services import ONLINE_METHODS, fee_summary
+    from payments.services import fees_short
 
     raw = pay_codes.issue(lot, account=account)
     if not raw:
@@ -267,10 +265,11 @@ def _pay_code_block(lot: Lot, account: int | None = None):
         matrix(pay_codes.open_url(raw)),
         caption=(
             f"**Pay online{_online_from()}: no sign-in needed**",
-            f"Scan the code, or go to {pdf.short_address(pay_codes.entry_url())} and type "
-            f"**{format_code(raw)}**.",
-            f"Pay {ONLINE_METHODS}. {fee_summary()}",
-            "Keep this code private.",
+            f"{fees_short()} Keep your pay code private.",
+        ),
+        steps=(
+            ("Scan, or go to", pdf.short_address(pay_codes.entry_url())),
+            ("Your pay code", format_code(raw)),
         ),
     )
 
@@ -458,7 +457,16 @@ def statement_paragraphs(
     # then the owners at the envelope window.
     # Compact (D180): the account number and the home beside the window.
     title = "Opening statement" if opening is not None else "Account statement"
+    # Mailed on its own first page: a small "Go paperless" box beside the address
+    # instead of the prefer-email box (owner 2026-12-23). A former owner's
+    # statement is worded for no single home, as that box is.
+    paperless = (
+        pdf.paperless_box("statement", lot=lot if ours else None, account=account_number)
+        if stamped and mailed
+        else None
+    )
     paras: list = pdf.letter_top(
+        paperless=paperless,
         recipient=[
             pdf.plain(names),
             *[pdf.plain(x.strip()) for x in address.splitlines() if x.strip()],
@@ -518,6 +526,9 @@ def statement_paragraphs(
     if past_due_amount > 0:
         message = fill(template(LetterKind.STATEMENT).body, _values(lot, past_due_amount))
         paras.append(("note", pdf.plain(message)))
+    if paperless is not None and paper_fee:
+        # What this paper copy cost (D-PAPERFEE), next to the amount due.
+        paras.append(("note", f"**{pdf.plain(' '.join(paper_fee))}**"))
     paras.append(("box_end", ""))
     after_box = len(paras)
 
@@ -728,7 +739,7 @@ def statement_paragraphs(
         contact = profile.letter_contact.strip() or pdf.board_contact()
         paras.append(("note", f"Questions about this statement? Contact {pdf.plain(contact)}."))
 
-    if mailed:
+    if mailed and paperless is None:
         # A statement printed to mail: "Prefer to get these by email?"
         # (owner 2026-12-02). Never on the emailed one.
         # D-PAPERFEE: a statement that carries the board's paper fee says so

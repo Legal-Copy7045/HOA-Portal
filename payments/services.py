@@ -201,6 +201,14 @@ def fee_summary() -> str:
     )
 
 
+def fees_short() -> str:
+    """The same rule in as few words as a printed statement needs; the page
+    where the owner pays states the rest and each total before paying."""
+    if not surcharge_applies():
+        return "No fee for any online payment."
+    return f"Bank transfer or debit card: no fee. Credit card: surcharge {surcharge_words()}."
+
+
 # --- How to pay, in one place (owner 2026-12-04) ----------------------------------------
 # "I want to push people towards online payments": every statement, slip,
 # letter, email and page leads with paying online (the portal and the QR
