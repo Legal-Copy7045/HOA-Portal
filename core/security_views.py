@@ -208,9 +208,7 @@ def sole_board_page(request):
         from core.middleware import _safe_back
 
         back = _safe_back(request, request.GET["confirm"]) or reverse("sole_board")
-        return redirect(
-            back if fresh_mfa.is_fresh(request) else fresh_mfa.prompt_url(request, back)
-        )
+        return redirect(fresh_mfa.prompt_url(request, back))
     if request.method == "POST":
         if sole_board.acknowledge(request.user, request=request) is not None:
             messages.success(request, "Acknowledged. The list stays here for reference.")
