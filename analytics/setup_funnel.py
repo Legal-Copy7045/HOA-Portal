@@ -306,7 +306,7 @@ def _signups() -> dict:
     """Owners on record who were invited, by the furthest they got, and the
     homes where nobody has opened anything yet. An owner whose invitations were
     all withdrawn (the co-owner used the home's letter, say) is not counted, nor
-    is one whose letter is printed and not mailed yet."""
+    is one whose only letter is printed and not mailed yet."""
     from accounts import rollout
     from accounts.models import Invitation, InvitationChannel
     from community.models import OwnerSetupProgress, Ownership
@@ -326,15 +326,17 @@ def _signups() -> dict:
         started = set(OwnerSetupProgress.objects.values_list("person_id", flat=True))
     channel: dict[int, str] = {}
     opened: set[int] = set()
-    reached: set[int] = set()  # an email or a mailed letter went, though replaced since
+    reached: dict[int, str] = {}  # the last email or mailed letter that went, replaced or not
     for person_id, how, opened_at, accepted_at, revoked_at, mailed_at in invites:
         # Opened stays opened when a newer invitation replaces it.
         if opened_at or accepted_at:
             opened.add(person_id)
         on_the_desk = how == InvitationChannel.PAPER and mailed_at is None
         if not on_the_desk:
-            reached.add(person_id)
-        elif person_id not in opened | reached and not login[person_id]:
+            reached[person_id] = how
+        elif person_id in reached:
+            how = reached[person_id]  # the new letter reached nobody yet
+        elif person_id not in opened and not login[person_id]:
             continue
         if revoked_at is None:
             channel[person_id] = how  # the latest one

@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-9mr3ma",
  "reviewed_commit": "33dbaf6b8fa74d690a8fd0d5ece7688b39309625",
- "reviewed_at": "2026-12-23 23:01 UTC",
- "reviewer": "release-security-review",
+ "reviewed_at": "2026-12-23 23:15 UTC",
+ "reviewer": "stand-in",
  "status": "done",
  "findings": [
   {
@@ -238,6 +238,33 @@
    "title": "Compare portals file carries short numbers as fingerprints that can be reversed in seconds",
    "file": "community/settings_compare.py",
    "line": 492,
+   "outcome": "fixed",
+   "note": "in the release commit"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "A home that was only emailed is counted as 'Invited by letter' while its replacement letter is still on the desk",
+   "file": "analytics/setup_funnel.py",
+   "line": 340,
+   "outcome": "fixed",
+   "note": "in the release commit"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "The new note on what is only checked for being filled in leaves out the resale certificate's amounts",
+   "file": "community/settings_compare.py",
+   "line": 905,
+   "outcome": "fixed",
+   "note": "in the release commit"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "info",
+   "title": "The recorded file-content rule no longer matches the code for citations",
+   "file": "community/settings_compare.py",
+   "line": 131,
    "outcome": "fixed",
    "note": "in the release commit"
   }

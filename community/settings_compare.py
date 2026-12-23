@@ -12,7 +12,8 @@ Plain JSON, no passphrase, because nothing in it is a secret:
 
 * switches, numbers, dates, choices and the names of set-up items (features,
   rules, approval rules, accounts in the chart, booking areas and so on);
-* for free text (letter wording, help pages, addresses, notes, citations),
+* for a citation that is only a section number, that number;
+* for other free text (letter wording, help pages, addresses, notes, citations),
   never the words, which can name a person: only their length and a
   fingerprint salted with this file's own random salt, enough to say "same" or
   "different";
@@ -902,8 +903,8 @@ CONTENTS = (
     "Paper mail, booking, ARC and inbox settings, the chart of accounts, and the server's release "
     "and settings",
     "For letters, help pages and other free text: only whether the words are the same",
-    "For account, phone and mailer numbers, the location and lists of lots: only whether they are "
-    "filled in, so two different ones are not listed",
+    "For account, phone and mailer numbers, the resale certificate's amounts, the location and "
+    "lists of lots: only whether they are filled in, so two different ones are not listed",
 )
 NOT_CONTENTS = (
     "Keys or passwords, or any part of one",

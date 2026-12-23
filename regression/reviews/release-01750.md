@@ -2,7 +2,7 @@
 
 Release 0.175.0 puts each board member's office in the meeting minutes, takes the reminders to check with counsel off the pages, opens Site use with totals of the owner setup, and adds Compare portals.
 
-The review ran on 2026-12-23. Independent read-only reviewers (bugs, claims and exposure) worked from `run.py brief`, scoped to the change against 0.174.0; the codebase before it was audited the same day. The stand-in review ran beside them in two rounds; the record is `regression/reviews/stand-in/claude-project-thread-9mr3ma.json`.
+The review ran on 2026-12-23. Independent read-only reviewers (bugs, claims and exposure) worked from `run.py brief`, scoped to the change against 0.174.0; the codebase before it was audited the same day. The stand-in review ran beside them in three rounds; the record is `regression/reviews/stand-in/claude-project-thread-9mr3ma.json`.
 
 **Counts:** critical 0, high 0, medium 1 (fixed), the rest low or info. 21 claims were checked; the 4 that did not hold are SEC-001 to SEC-004 below. bandit is clean on the changed code, and pip-audit reports nothing beyond the recorded exception.
 
