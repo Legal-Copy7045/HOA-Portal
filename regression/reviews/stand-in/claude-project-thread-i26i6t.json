@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-i26i6t",
- "reviewed_commit": "f34e90ef52d5368015d88419d626691f33ff91a0",
- "reviewed_at": "2026-12-23 12:40 UTC",
+ "reviewed_commit": "1485a6d50bad25ae2ce698f030088186ef2b5550",
+ "reviewed_at": "2026-12-23 13:32 UTC",
  "reviewer": "release-security-review",
  "status": "done",
  "findings": [
@@ -223,7 +223,10 @@
    "file": "community/assistant.py",
    "line": 199,
    "outcome": "fixed",
-   "note": "Spaces only around a dash, never a dot; tests added"
+   "history": [
+    "fixed: Spaces only around a dash, never a dot; tests added"
+   ],
+   "note": "Never a dot with spaces; a range with dashes is taken out on purpose (D-SWEEP-0171)"
   },
   {
    "id": "SIR-703",
@@ -231,8 +234,11 @@
    "title": "Any two to five capitals in a bracket after account, loan or policy now make the figures after it an account number",
    "file": "core/contact_numbers.py",
    "line": 44,
-   "outcome": "fixed",
-   "note": "HOA, YTD, MTD, GL, USD and FY are no bank's name; tests added"
+   "outcome": "not-real",
+   "history": [
+    "fixed: HOA, YTD, MTD, GL, USD and FY are no bank's name; tests added"
+   ],
+   "note": "Kept: D-SWEEP-0171 takes out too much rather than too little; a missing figure is put back by hand"
   },
   {
    "id": "SIR-704",
@@ -252,6 +258,24 @@
    "outcome": "catch-up",
    "note": "Only when the first try is late and the member who joined since reads a digest",
    "issue": "#543"
+  },
+  {
+   "id": "SIR-803",
+   "severity": "low",
+   "title": "An account number after 'account number (HOA)' goes to the AI service",
+   "file": "core/contact_numbers.py",
+   "line": 44,
+   "outcome": "fixed",
+   "note": "The exclusion is gone; test added"
+  },
+  {
+   "id": "SIR-804",
+   "severity": "low",
+   "title": "Budget figures after '1st Quarter Savings' or '2nd quarter bank' are now removed",
+   "file": "core/contact_numbers.py",
+   "line": 39,
+   "outcome": "not-real",
+   "note": "Kept: D-SWEEP-0171 takes out too much rather than too little; a missing figure is put back by hand"
   }
  ]
 }

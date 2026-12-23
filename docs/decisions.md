@@ -4344,7 +4344,7 @@ CodeRabbit's whole-repository review (December 20 to 22, 2026) reported about fi
 
 ## D-SWEEP-0171. What the reviews of 0.171.0 to 0.171.2 left (catch-up part 28, 2026-12-23; #523, #530, #533, #535, #537)
 
-- **Numbers and the AI.** Between the word "account" and a number there may now be a bank's name, a bracket or a dash, and a list of account numbers needs no bullets. Quarterly figures right after a bank's name are taken out too: a figure missing from a draft is put back by hand, a number that left can't be called back.
+- **Numbers and the AI.** Between the word "account" and a number there may now be a bank's name, a bracket or a dash, and a list of account numbers needs no bullets. Quarterly figures right after a bank's name are taken out too: a figure missing from a draft is put back by hand, a number that left can't be called back. The same goes for figures after capitals in brackets ("account (YTD)"), after a name with "1st" in it, and for a range written like a phone number ("350 - 400 - 2027").
 - **Acting alone.** Who approved a settlement or a change order that needed a second approval, and may act alone, finishes it with a check. Their first approval counts; no second one of theirs is recorded.
 - **Board notifications about an item.** A member left out of the email who may open the item still sees its subject on Sends and deliveries (D-SENT-LIST): the item itself shows them the same words.
 - **Yearly payment not made.** A failed email is tried again at the same person's corrected address, not at a co-owner's who joined later. A payer whose email was never tried, because the server stopped first, is emailed a day later.

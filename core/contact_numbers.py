@@ -41,7 +41,7 @@ _BANK = (
     r"(?:[ \t]++(?:and|&|of|trust|savings|(?-i:[A-Z])[a-z'&.]*)){0,3})"
     # "Lakeview Bank, N.A.", and a name in capitals alone in a bracket: "(LCB)" (0.171.5 review)
     r"(?:,?[ \t]*+(?:N\.?[ \t]?A\b\.?|F\.?S\.?B\b\.?|Inc\b\.?))?"
-    r"[ \t]*+\)?|[ \t]*+\((?!(?:HOA|YTD|MTD|GL|USD|FY)\))(?-i:[A-Z]{2,5})\))"
+    r"[ \t]*+\)?|[ \t]*+\((?-i:[A-Z]{2,5})\))"
 )
 _NAMED = re.compile(
     r"\b(?:accounts?|accts?|a/c|routing|aba|cards?|visa|mastercard|amex|iban|policy|"
