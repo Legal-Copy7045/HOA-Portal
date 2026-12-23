@@ -4553,3 +4553,11 @@ page with no button and no way to do the check, 2026-12-23).
 **Not changed**: who may approve. Outside those cases the starter still gets no button and the service still refuses. Nothing is done without the check. Reopening initial setup mode always takes two board members.
 
 **Guard**: `core/tests/test_check_asked.py` fails when a page newly compares the starter with the viewer, asks for a check while drawing a button, or an approval rule is added without naming its page.
+
+## D-MINUTES-OFFICES. The minutes give each board member's office (owner, 2026-12-23)
+
+**Asked**: "Does/will the meeting minutes include the role of each named board attendee? We'll need that for the bank etc."
+
+**What changed**: the attendance in minutes taken live names each board member, present or absent, with the office they held on the day of the meeting ("Jane Smith, Treasurer"), "Director" for a seat without an office, and both offices for someone holding two. The on-screen draft shows the same. Published minutes made from the agenda open with one line of the board members and their offices that day: from the attendance when the meeting ran live, else those the public votes name.
+
+**Not changed**: the vote lists stay names only, since the attendance already carries the offices. Minutes already assembled, approved or published keep their text; only minutes assembled or published from now on have the offices.

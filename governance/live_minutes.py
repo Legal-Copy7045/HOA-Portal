@@ -37,7 +37,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from audit.services import record_event
-from core import locks, sole_board
+from core import capacity, locks, sole_board
 from core.policy import SYSTEM, can, require
 from core.scoping import system_access
 from governance import agenda
@@ -246,18 +246,28 @@ def _attendance_lines(meeting, live_row) -> list[str]:
     board = live.attendance(meeting)
     present = [a for a in board if a["present"]]
     absent = [a for a in board if not a["present"]]
+    # Each board member's office on the day of the meeting, never today's: a
+    # bank asks who acted as what (D-MINUTES-OFFICES, owner 2026-12-23).
+    offices = capacity.board_offices(
+        [a["person_id"] for a in board], timezone.localtime(meeting.starts_at).date()
+    )
     lines = []
     if present:
         lines.append(
             "Present (board): "
             + "; ".join(
-                f"{a['name']} ({_HOW_WORDS.get(a.get('mode'), 'own device')}, {_time(a['at'])})"
+                f"{a['name']}, {offices[a['person_id']]} "
+                f"({_HOW_WORDS.get(a.get('mode'), 'own device')}, {_time(a['at'])})"
                 for a in present
             )
             + "."
         )
     if absent:
-        lines.append("Absent (board): " + ", ".join(a["name"] for a in absent) + ".")
+        lines.append(
+            "Absent (board): "
+            + "; ".join(f"{a['name']}, {offices[a['person_id']]}" for a in absent)
+            + "."
+        )
     board_ids = {a["person_id"] for a in board}
     if meeting.kind in OWNER_MEETING_KINDS:
         # Owners join by the join link and the live page too, not only by QR: list everyone

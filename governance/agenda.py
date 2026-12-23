@@ -57,7 +57,7 @@ from community.rules import (
     rule,
     rule_with_citation,
 )
-from core import conflicts, pdf, setup_mode, sole_board
+from core import capacity, conflicts, pdf, setup_mode, sole_board
 from core.locks import lock
 from core.policy import SYSTEM, can, require, roles_for
 from core.scoping import system_access
@@ -2960,15 +2960,50 @@ def minutes_draft(meeting, *, viewer=None) -> dict:
         (private if item.private else consents).append(row)
     from governance import live_meeting
 
+    attendance = live_meeting.attendance(meeting)
+    offices = capacity.board_offices(
+        [a["person_id"] for a in attendance], timezone.localtime(meeting.starts_at).date()
+    )
     return {
         "public": public,
         "private": private,
         "notes": notes,
         "private_notes_withheld": any(r.get("withheld") for r in private),
         "without_meeting": consents,
-        # Guided meeting (D-LIVE): who was present and how.
-        "attendance": live_meeting.attendance(meeting),
+        # Guided meeting (D-LIVE): who was present and how, with the office
+        # each held on the day of the meeting (D-MINUTES-OFFICES).
+        "attendance": [{**a, "office": offices[a["person_id"]]} for a in attendance],
     }
+
+
+def _board_named(meeting, items) -> list[dict]:
+    """The board members of a published meeting, once each with the office
+    held on the day of the meeting (D-MINUTES-OFFICES): from the attendance of
+    a meeting run live (never a committee's, which is not the board's), else
+    those the published votes name, ``absent`` when marked so in every vote."""
+    from governance import live_meeting
+
+    if meeting.kind == MeetingKind.COMMITTEE:
+        return []
+    here: dict[int, bool] = {}
+    if live_meeting.live_of(meeting) is not None:
+        here = {a["person_id"]: a["present"] for a in live_meeting.attendance(meeting)}
+    else:
+        decisions = list(BoardDecision.objects.filter(item__in=items, meeting=meeting))
+        here = {pk: True for d in decisions for pk in d.excluded}
+        for v in BoardVote.objects.unscoped("published minutes: board members named").filter(
+            decision__in=decisions
+        ):
+            here[v.person_id] = here.get(v.person_id, False) or v.choice != VoteChoice.ABSENT
+    if not here:
+        return []
+    offices = capacity.board_offices(here, timezone.localtime(meeting.starts_at).date())
+    with system_access("published minutes: names of board members"):
+        people = Person.objects.filter(pk__in=here).order_by("display_name", "pk")
+        return [
+            {"name": p.display_name, "office": offices[p.pk], "absent": not here[p.pk]}
+            for p in people
+        ]
 
 
 def publication_content(meeting) -> dict:
@@ -3038,6 +3073,7 @@ def publication_content(meeting) -> dict:
             "location": meeting.location,
         },
         "items": rows,
+        "board": _board_named(meeting, [r["item"] for r in numbered_rows]),
         "without_meeting": without,
         # Always the same line (0.48.0): never a sign of whether any private
         # item existed.
@@ -3076,6 +3112,13 @@ def _public_outcome_resolutions(meeting, content, actor, request) -> None:
         )
 
 
+def board_words(board: list[dict]) -> str:
+    """ "Jane Smith, Treasurer; Casey Jones, Director (absent)"."""
+    return "; ".join(
+        f"{b['name']}, {b['office']}{' (absent)' if b['absent'] else ''}" for b in board
+    )
+
+
 def _render_pdf(content: dict, *, board_part: list | None = None) -> bytes:
     from community.models import CommunityProfile
 
@@ -3106,6 +3149,8 @@ def _render_pdf(content: dict, *, board_part: list | None = None) -> bytes:
     if content["executive_session"]:
         p.append(("normal", content["executive_line"]))
     p += [("normal", ""), ("heading", "Minutes")]
+    if content.get("board"):
+        p.append(("normal", pdf.plain(f"Board members: {board_words(content['board'])}.")))
     for row in content["items"]:
         p += [("normal", ""), ("normal", f"**{row['position']}. {pdf.plain(row['title'])}**")]
         if row["description"]:

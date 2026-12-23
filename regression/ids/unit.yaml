@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-43771
+# highest issued: UNIT-44706
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -23477,3 +23477,9 @@ UNIT-43768: "core/tests/test_check_asked.py::test_who_entered_an_invoice_is_neve
 UNIT-43769: "community/tests/test_weather_page.py::test_the_next_hour_says_in_words_what_the_bars_show[uneven]"
 UNIT-43770: "community/tests/test_weather_page.py::test_the_next_hour_says_in_words_what_the_bars_show[later-mix]"
 UNIT-43771: "community/tests/test_weather_page.py::test_the_next_hour_says_in_words_what_the_bars_show[shower]"
+UNIT-44701: "governance/tests/test_minutes_offices.py::test_live_minutes_give_the_office_of_those_present_and_absent"
+UNIT-44702: "governance/tests/test_minutes_offices.py::test_the_office_is_the_one_held_on_the_day_of_the_meeting"
+UNIT-44703: "governance/tests/test_minutes_offices.py::test_minutes_from_the_agenda_name_each_voter_with_their_office"
+UNIT-44704: "governance/tests/test_minutes_offices.py::test_a_private_vote_names_nobody_in_the_published_minutes"
+UNIT-44705: "governance/tests/test_minutes_offices.py::test_someone_with_neither_seat_nor_office_that_day_is_a_board_member"
+UNIT-44706: "governance/tests/test_minutes_offices.py::test_published_page_of_a_live_meeting_uses_its_attendance"

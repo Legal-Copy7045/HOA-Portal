@@ -18,7 +18,7 @@ manager downloads it, for a new or an older decision alike, never when the
 vote closes. It is then kept (``BoardDecisionRecord``, append-only, its
 SHA-256 and code) and every later download is that same file, so Verify can
 match it. Because it may be made long after the vote, each office is the one
-held on the day of that member's vote (``core.capacity.board_member(on=)``),
+held on the day of that member's vote (``core.capacity.board_offices``),
 never today's, and each name is the one they had then.
 
 Who: whoever opens the agenda item (``agenda.view``: the board and the
@@ -149,12 +149,9 @@ def _office_on(person, on: datetime.date) -> str:
     """The office held on ``on``, without the association's name ("President",
     "Treasurer and Secretary", "Director"); "Board member" when the portal
     holds no seat or office for that day."""
-    found = capacity.board_member(person, on)
-    if found is None:
+    if person is None:
         return "Board member"
-    suffix = f", {capacity.association_name()}"
-    line = found.line
-    return line[: -len(suffix)] if suffix != ", " and line.endswith(suffix) else line
+    return capacity.board_offices([person.pk], on)[person.pk]
 
 
 VOTE_WORDS = {

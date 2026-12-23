@@ -98,12 +98,16 @@ def neighbor_at(address: str, how: str = "signed paper form") -> Capacity:
     return Capacity(CapacityKind.NEIGHBOR, f"Neighbor at {address} ({how})", address)
 
 
-def office(codes) -> Capacity:
+def _held(codes) -> str:
+    """ "Treasurer", or both offices of someone holding two: "Secretary and Treasurer"."""
     from community.models import Office
 
-    labels = [dict(Office.choices).get(c, c) for c in sorted(codes)]
-    held = " and ".join(labels)
-    return Capacity(CapacityKind.OFFICE, f"{held}, {association_name()}")
+    labels = dict(Office.choices)
+    return " and ".join(labels.get(c, c) for c in sorted(codes))
+
+
+def office(codes) -> Capacity:
+    return Capacity(CapacityKind.OFFICE, f"{_held(codes)}, {association_name()}")
 
 
 def director() -> Capacity:
@@ -177,6 +181,34 @@ def board_member(person, on: datetime.date | None = None) -> Capacity | None:
         if BoardSeat.objects.active(on).filter(person=person).exists():
             return director()
     return None
+
+
+def board_offices(person_ids, on: datetime.date) -> dict[int, str]:
+    """Each person's place on the board on ``on``, in words and without the
+    association's name: the office or offices held that day ("President",
+    "Secretary and Treasurer"), else "Director" for a board seat, else "Board
+    member" when the portal holds neither for that day."""
+    from community.models import BoardSeat, OfficeHolding
+    from core.scoping import system_access
+
+    ids = set(person_ids)
+    held: dict[int, list[str]] = {}
+    with system_access("board offices on a day"):
+        for pk, code in (
+            OfficeHolding.objects.active(on)
+            .filter(person_id__in=ids)
+            .values_list("person_id", "office")
+        ):
+            held.setdefault(pk, []).append(code)
+        seated = set(
+            BoardSeat.objects.active(on)
+            .filter(person_id__in=ids)
+            .values_list("person_id", flat=True)
+        )
+    return {
+        pk: _held(held[pk]) if pk in held else "Director" if pk in seated else "Board member"
+        for pk in ids
+    }
 
 
 def person_of(user):

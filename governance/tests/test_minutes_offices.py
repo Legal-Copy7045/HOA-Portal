@@ -1,0 +1,144 @@
+"""Each board member's office in the minutes (D-MINUTES-OFFICES, owner
+2026-12-23: "We'll need that for the bank"): the office held on the day of the
+meeting, for those present and absent; "Director" without one, both for two."""
+
+from __future__ import annotations
+
+import datetime
+
+import pytest
+import time_machine
+from django.urls import reverse
+from django.utils import timezone
+
+from community.models import BoardSeat, Office, OfficeHolding
+from core import capacity
+from core.scoping import system_access
+from core.tests.pdftext import pdf_text
+from governance import agenda, live_minutes
+from governance.models import LiveMinutes, Meeting
+from governance.tests.test_board_agenda import _item_for, _started, _votes, board  # noqa: F401
+from governance.tests.test_board_agenda import _meeting as _agenda_meeting
+from governance.tests.test_live_meeting_090 import _client, _post, _running, w  # noqa: F401
+
+pytestmark = pytest.mark.django_db
+
+
+def _hold(user, office, *, since=30, until=None):
+    today = timezone.localdate()
+    with system_access("t"):
+        return OfficeHolding.objects.create(
+            person=user.person,
+            office=office,
+            start_date=today - datetime.timedelta(days=since),
+            end_date=None if until is None else today + datetime.timedelta(days=until),
+        )
+
+
+def _line(text, start):
+    return next(line for line in text.splitlines() if line.startswith(start))
+
+
+def test_live_minutes_give_the_office_of_those_present_and_absent(w):  # noqa: F811
+    b = w["board"]
+    _hold(b[0], Office.TREASURER)
+    _hold(b[0], Office.SECRETARY)  # two offices: both
+    _hold(b[2], Office.PRESIDENT)
+    m, c = _running(w, present=2)
+    _post(c[0], m, "end_review")
+    text = LiveMinutes.objects.get(meeting=m).text
+    present, absent = _line(text, "Present (board): "), _line(text, "Absent (board): ")
+    names = [u.person.display_name for u in b]
+    assert f"{names[0]}, Secretary and Treasurer (own device, " in present
+    assert f"{names[1]}, Director (own device, " in present
+    assert absent == f"Absent (board): {names[2]}, President."
+    # The on-screen draft says the same.
+    html = c[1].get(reverse("meeting_agenda", args=[m.pk]) + "?step=minutes").content.decode()
+    draft = html.split('data-testid="draft-attendance"')[1].split("</div>")[0]
+    for i, office in enumerate(("Secretary and Treasurer", "Director", "President")):
+        assert f"{names[i]}, {office}" in draft
+
+
+def test_the_office_is_the_one_held_on_the_day_of_the_meeting(w):  # noqa: F811
+    b = w["board"]
+    _hold(b[0], Office.TREASURER, until=2)
+    m, c = _running(w, present=1)
+    _post(c[0], m, "end_review")
+    kept = LiveMinutes.objects.get(meeting=m).text
+    name, other = b[0].person.display_name, b[1].person.display_name
+    with time_machine.travel(timezone.now() + datetime.timedelta(days=5), tick=False):
+        _hold(b[1], Office.TREASURER, since=1)
+        again, _private = live_minutes.assemble_texts(Meeting.objects.get(pk=m.pk))
+        rows = {a["name"]: a["office"] for a in agenda.minutes_draft(m)["attendance"]}
+    assert f"{name}, Treasurer (" in again
+    assert f"{other}, Director" in _line(again, "Absent (board): ")
+    assert rows[name] == "Treasurer" and rows[other] == "Director"
+    # Minutes already assembled keep their own text.
+    assert LiveMinutes.objects.get(meeting=m).text == kept
+
+
+def test_minutes_from_the_agenda_name_each_voter_with_their_office(board):  # noqa: F811
+    """A meeting not run live has no attendance record: one line gives the
+    offices, and the vote lists stay names only."""
+    _hold(board[0], Office.PRESIDENT)
+    meeting = _started(_agenda_meeting(board[0]))
+    item = agenda.add_item(
+        title="Paint the pavilion", meeting=meeting, needs_decision=True, actor=board[0]
+    )
+    absent = {agenda._person(board[2]).pk: "absent"}
+    agenda.record_meeting_votes(item, votes=_votes(item, overrides=absent), actor=board[1])
+    Meeting.objects.filter(pk=meeting.pk).update(status="held")
+    meeting.refresh_from_db()
+    names = [u.person.display_name for u in board]
+    pub = agenda.publish(meeting, actor=board[0])
+    rows = {r["name"]: (r["office"], r["absent"]) for r in pub.content["board"]}
+    assert rows == {
+        names[0]: ("President", False),
+        names[1]: ("Director", False),
+        names[2]: ("Director", True),
+    }
+    with pub.document.current_version.file.open("rb") as fh:
+        text = " ".join(pdf_text(fh.read()).split())
+    assert f"{names[0]}, President" in text and f"{names[2]}, Director (absent)" in text
+    page = _client(board[1]).get(reverse("meetings_archive_meeting", args=[meeting.pk]))
+    assert f"{names[0]}, President" in page.content.decode()
+
+
+def test_published_page_of_a_live_meeting_uses_its_attendance(w):  # noqa: F811
+    b = w["board"]
+    _hold(b[2], Office.PRESIDENT)
+    m, _c = _running(w, present=2)
+    rows = {r["name"]: (r["office"], r["absent"]) for r in agenda.publication_content(m)["board"]}
+    assert rows == {
+        b[0].person.display_name: ("Director", False),
+        b[1].person.display_name: ("Director", False),
+        b[2].person.display_name: ("President", True),
+    }
+    # A committee's meeting is not the board's.
+    m.kind = "committee"
+    assert agenda.publication_content(m)["board"] == []
+
+
+def test_a_private_vote_names_nobody_in_the_published_minutes(board):  # noqa: F811
+    meeting = _started(_agenda_meeting(board[0]))
+    item = agenda.add_item(
+        title="A collections matter",
+        meeting=meeting,
+        needs_decision=True,
+        private=True,
+        private_topic="collections",
+        actor=board[0],
+    )
+    agenda.record_meeting_votes(item, votes=_votes(item), actor=board[1])
+    assert agenda.publication_content(meeting)["board"] == []
+
+
+def test_someone_with_neither_seat_nor_office_that_day_is_a_board_member(board):  # noqa: F811
+    person = board[0].person
+    today = timezone.localdate()
+    with system_access("t"):
+        first = BoardSeat.objects.filter(person=person).earliest("start_date").start_date
+    assert capacity.board_offices([person.pk], today) == {person.pk: "Director"}
+    before = first - datetime.timedelta(days=1)
+    assert capacity.board_offices([person.pk], before) == {person.pk: "Board member"}
+    assert capacity.board_offices([], today) == {}
