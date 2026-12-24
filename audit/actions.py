@@ -1459,6 +1459,11 @@ _SPECS = [
         "queued",
     ),
     _spec(
+        "core.ai_key_plan",
+        "A board member said whether the Gemini key is on a paid Google plan",
+        "paid",
+    ),
+    _spec(
         "core.service_price_added",
         "An outside service's price typed in on Outside service costs",
         "amount_cents",

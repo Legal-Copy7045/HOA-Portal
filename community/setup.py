@@ -798,6 +798,7 @@ STEPS: list[Step] = [
         "release runs on the test box before production installs it. Everything "
         "else about the server is on the Server and email step.",
         groups=("Server warnings", "Releases"),
+        links=(("The Gemini key's plan", "service_costs", "system.service_costs"),),
         optional=True,
     ),
     Step(

@@ -190,7 +190,7 @@ _RESET = {
     "core": """
         WorkflowEvent ErrorTally ErrorSignature IssueRecord AlertState DemoSeed DemoPersona OpsEvent
         OpsTally ProviderCheck GrowthSnapshot ServerSample Incident IncidentEntry IncidentClosure
-        DashboardVisit HostTaskDecision DrTest EmergencySheet EmergencySheetEvent
+        AIKeyPlan DashboardVisit HostTaskDecision DrTest EmergencySheet EmergencySheetEvent
         BackgroundRun AIUsage AIUsageNotice ServiceBill ServiceBillRead
         ChainEpoch ChainSeal ChainWatermark ChainAnchor ChainVerification
     """,
