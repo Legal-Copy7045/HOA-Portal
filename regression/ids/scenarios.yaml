@@ -1,6 +1,6 @@
 # Stable check IDs for the scenarios stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: SCN-7828
+# highest issued: SCN-8057
 SCN-001: "scenarios: access::test_a_former_owner_is_read_only"
 SCN-002: "scenarios: access::test_a_login_without_a_home_or_role_holds_nothing_that_acts"
 SCN-003: "scenarios: access::test_a_tenant_has_community_pages_and_requests_but_no_balance_or_vote"
@@ -6868,3 +6868,5 @@ SCN-7825: "scenarios: email_documents::test_nobody_else_opens_an_emailed_documen
 SCN-7826: "scenarios: email_documents::test_nobody_else_opens_an_emailed_document[view_only]"
 SCN-7827: "scenarios: email_documents::test_nobody_else_opens_an_emailed_document[unenrolled]"
 SCN-7828: "scenarios: email_documents::test_nobody_else_opens_an_emailed_document[anonymous]"
+SCN-8056: "scenarios: area_governance::test_a_the_checker_sees_the_requester_sent_the_form_in_and_can_still_confirm_it"
+SCN-8057: "scenarios: area_governance::test_a_the_applicant_is_never_shown_who_sent_the_form_in"

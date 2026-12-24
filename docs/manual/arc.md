@@ -59,6 +59,7 @@ The card's actions are one row: **Send by email** (emails the waiting neighbors 
 
 - Neighbors with a login answer in the portal (**Asked of me**; the link needs sign-in).
 - Everyone else uses the **printable form**: printed, signed on paper, scanned and uploaded. Once a board member has confirmed the paid Google plan, the scan is read and a person confirms it (unless automatic confirmation is on).
+- **A form that arrives by email** shows the person checking it who sent it: **Sent in by the requester** (any owner of the requesting home), **Sent in by a homeowner** (named, with their home and whether they are a neighbor who was asked) or **Sent in from an unknown email address** (also when the mail server could not confirm the sender). Each is a fine way to send a form in; the note says what to look at, such as whether the name and signature match the neighbor. A person still checks every form.
 - Each acknowledgment records the capacity, for example "Owner of 12 Fictional Meadow Lane" (D142).
 - Reminders go out before the deadline. At the deadline the request proceeds (silent neighbors marked "No response after N reminders") or waits, as the rule says. A late answer is still recorded and shown as late.
 - **An acknowledgment never decides a request.** It tells the committee what the neighbors said.

@@ -5046,3 +5046,11 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 **A signed amendment ballot is not read by itself**: one the portal matched is its teller's alone; one it could not file but whose reference or QR code it can read stays in the Inbox with a note. Where Read documents is on, a late safety scan is followed by a second look for the reference before anything is read. Residual: a photo whose code can't be read, with no reference in the words, looks like any other file.
 
 **Trade-offs**: a home address or a neighbor's name in an emailed file goes to Google Gemini when the switch is on: the switch says so, and the privacy policy names it. A vendor with no email address on record always gets the sender warning until one bill from that address is approved.
+
+## D-ARC-SENDER. Who emailed a paper ARC form (owner, 2026-12-24)
+
+Owner: "sent in by requester, homeowner or unknown email address"; "They're all legitimate means, but might need a closer look on each." Any address may email a signed form in, since a neighbor may have none on file, and the person checking it was not told who did. They now are, in a neutral note with what to look at.
+
+**Choices**: any owner of the requesting home is the requester. Someone on the association's records who owns no home (a tenant, a household member, the manager, a board member) is called what they are, not unknown. A From address the mail server did not confirm is matched to nobody, since anyone can write one. The note is worked out from today's records while the form waits and is not kept; the email itself keeps the address. A vendor's address reads as unknown: vendor records are not opened to ARC reviewers for this.
+
+**Not chosen**: refusing or accepting a form by its sender. A person checks every form.

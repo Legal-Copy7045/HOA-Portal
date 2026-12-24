@@ -1136,7 +1136,7 @@ def paper_application_for_email(email) -> dict | None:
     reference (0.71.0): the reference, the home and the person it was printed
     for, to prefill "Make it a new item". Nothing is filed until staff save
     it, confirming the owner."""
-    from arc import paper
+    from arc import paper, paper_sender
 
     scan = paper.application_for_email(email)
     if scan is None:
@@ -1153,6 +1153,7 @@ def paper_application_for_email(email) -> dict | None:
         "lot_label": lot.label,
         "person_id": person.pk if person is not None else None,
         "person_name": person.display_name if person is not None else "",
+        "sender": paper_sender.for_application(email, lot.pk),
     }
 
 
