@@ -4,7 +4,7 @@ Release 0.179.2 holds catch-up parts 33 and 34: off-site copies follow the Backu
 
 The review ran on 2026-12-24. Three independent read-only reviewers (bugs, claims and exposure) worked from `run.py brief`, scoped to the change against 0.179.1. For claims the change does not touch they only confirmed that the enforcing code is there, so this is no full audit. A design pass and a line-level logic pass ran first; the record is `regression/reviews/stand-in/claude-project-thread-b3mk7u.json`.
 
-**Counts:** critical 0, high 0, medium 2 (both fixed), low 8, info 3. Of 53 claims, 52 held; the other is SEC-003, older and low. bandit is clean and pip-audit reports nothing beyond the recorded exception.
+**Counts:** critical 0, high 0, medium 2 (both fixed), low 9, info 2. Of 53 claims, 52 held; the other is SEC-003, older and low. bandit is clean and pip-audit reports nothing beyond the recorded exception.
 
 ## Fixed in this release
 

@@ -378,7 +378,8 @@ def test_an_absent_name_with_an_initial_or_junior_is_read_whole():
     )
     assert parts[0][0].strip() == "Pat J. Lee and Sam Roe Jr." and parts[0][1] is False
     parts = copies._said_of("Present (board): All but Pat Lee. Robin Counsel came too.", True)
-    assert parts == [("Pat Lee", False), ("All. . Robin Counsel came too.", True)]
+    assert parts[0] == ("Pat Lee", False)
+    assert "Robin Counsel" in parts[1][0] and parts[1][1] is True
     parts = copies._said_of(
         "Present (board): Everyone except Pat Lee, away until 7:20 p.m. Sam Roe took notes.", True
     )
@@ -802,3 +803,43 @@ def test_a_minutes_file_that_cannot_be_read_is_said_not_failed():
 
     version = SimpleNamespace(file=SimpleNamespace(open=away))
     assert "can't be read right now" in copies._file_problem(version)
+
+
+@pytest.mark.parametrize(
+    "named",
+    [
+        "{} (ill) and {} (away)",
+        "{} (Secretary) and {} (Treasurer)",
+        "{}, with regrets, and {}",
+        "{} and {}, who left at 8 P.M. Robin Counsel took notes",
+    ],
+)
+def test_every_excepted_name_is_read(w, named):  # noqa: F811
+    a, b, c = _people(w)
+    line = f"Present (board): Everyone except {named.format(b.display_name, c.display_name)}."
+    offices = ("Secretary", "Treasurer") if "(Secretary)" in named else ("Director", "Director")
+    right = [_said(a, True), _said(b, False, offices[0]), _said(c, False, offices[1])]
+    assert copies._check_text(line, right) == (line, {})
+    with pytest.raises(copies.CopyError):
+        copies._check_text(line, [right[0], right[1], _said(c, True, offices[1])])
+
+
+def test_a_name_after_the_sentence_is_not_excepted():
+    line = "Present (board): Everyone except Pat Lee, who left at 8 P.M. Sam Roe presided."
+    parts = copies._said_of(line, True)
+    assert "Sam Roe" not in parts[0][0] and "Sam Roe" in parts[1][0]
+
+
+@pytest.mark.parametrize("words", ["All but one member", "All but two members", "Everyone but me"])
+def test_an_exception_without_a_name_leaves_it_open(w, words):  # noqa: F811
+    a, b, c = _people(w)
+    line = f"Present (board): {words}."
+    assert copies._check_text(line, [_said(a, True), _said(b, True), _said(c, False)])[0] == line
+
+
+@pytest.mark.parametrize("some", ["All of the officers", "All the officers", "All three officers"])
+def test_all_officers_are_not_the_whole_board(w, some):  # noqa: F811
+    a, b, c = _people(w)
+    line = f"Present (board): {some} except {b.display_name}."
+    said = [_said(a, True), _said(b, False), _said(c, False)]
+    assert copies._check_text(line, said) == (line, {})

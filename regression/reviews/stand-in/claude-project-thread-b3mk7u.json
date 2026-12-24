@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-b3mk7u",
  "reviewed_commit": "80dc8e6d374348c7df22ee98eb79282ca4a7e706",
- "reviewed_at": "2026-12-24 04:12 UTC",
- "reviewer": "release-security-review",
+ "reviewed_at": "2026-12-24 04:17 UTC",
+ "reviewer": "stand-in",
  "status": "done",
  "findings": [
   {
@@ -187,9 +187,12 @@
    "severity": "low",
    "title": "'Everyone except' reads the next sentence's names as absent after 'p.m.' or a single letter",
    "file": "governance/certified_minutes.py",
-   "line": 431,
+   "line": 454,
    "outcome": "fixed",
-   "note": "Fixed in 0866a5e46."
+   "history": [
+    "fixed: Fixed in 0866a5e46."
+   ],
+   "note": "brackets, times of day and unnamed exceptions read right; tested"
   },
   {
    "id": "SIR-4174",
@@ -438,7 +441,43 @@
    "line": 99,
    "outcome": "fixed",
    "note": "security review fixes of 0.179.2, with a test"
+  },
+  {
+   "id": "SIR-6001",
+   "severity": "low",
+   "title": "'Everyone except Pat Lee (excused) and Sam Roe (excused)' now reads Sam Roe as present",
+   "file": "governance/certified_minutes.py",
+   "line": 453,
+   "outcome": "fixed",
+   "note": "brackets, times of day and unnamed exceptions read right; tested"
+  },
+  {
+   "id": "SIR-6002",
+   "severity": "low",
+   "title": "'All but one member' or 'Everyone except Pat' can no longer be certified, even with the right table",
+   "file": "governance/certified_minutes.py",
+   "line": 486,
+   "outcome": "fixed",
+   "note": "brackets, times of day and unnamed exceptions read right; tested"
+  },
+  {
+   "id": "SIR-6501",
+   "severity": "low",
+   "title": "'Everyone except Pat Lee (ill) and Sam Roe (away)' now stops at the first bracket: Sam Roe is read as present",
+   "file": "governance/certified_minutes.py",
+   "line": 453,
+   "outcome": "fixed",
+   "note": "brackets, times of day and unnamed exceptions read right; tested"
+  },
+  {
+   "id": "SIR-6503",
+   "severity": "low",
+   "title": "'All of the officers except Pat Lee' is taken for the whole board, and a correct copy is refused",
+   "file": "governance/certified_minutes.py",
+   "line": 464,
+   "outcome": "fixed",
+   "note": "brackets, times of day and unnamed exceptions read right; tested"
   }
  ],
- "passes": 3
+ "passes": 2
 }

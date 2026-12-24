@@ -448,19 +448,22 @@ _EVERYONE_BUT = re.compile(
     r"|with the exception of)|(?<!,)\s+but)\b:?\s*"
     # "Everyone, except that Sam Roe left at 8" excepts nobody either.
     r"(?!\s*that\b)"
-    # To the end of the sentence or to words about somebody else ("(Sam Roe by phone)",
-    # ", with Sam Roe presiding"), past the period of an initial, a title or "Jr.".
-    r"(?P<named>(?:(?!\(|,?\s+(?:with|while|and that)\b)"
-    r"(?:[^.;]|(?<=\b[A-Z])\.|(?<=\b(?:Dr|Mr|Ms))\.|(?<=\bMrs)\.|(?<=\b(?:Jr|Sr))\.(?=\s*[a-z,(])))*)"
+    # To the end of the sentence or to words about somebody else (", with Sam Roe
+    # presiding"), past the period of an initial, a title or "Jr." but not of "8 P.M.".
+    r"(?P<named>(?:(?!,?\s+(?:with(?=\s+[A-Z])|while|and that)\b)(?:[^.;]"
+    r"|(?<=\b[A-Z])(?<!\b[AP]\.M)\.|(?<=\b(?:Dr|Mr|Ms))\.|(?<=\bMrs)\."
+    r"|(?<=\b(?:Jr|Sr))\.(?=\s*[a-z,(])))*)"
     r"(?P<rest>.*)$",
     re.S,
 )
 
 
+_IN_BRACKETS = re.compile(r"\([^)]*\)?")
+
 # Words that mean the whole board, not "all officers".
 _WHOLE_BOARD = re.compile(
     r"^(?:every(?:one|body)|every (?:board )?(?:member|director)|(?:the )?(?:\w+ )?board"
-    r"|all(?! officers\b| committee\b| owners\b))\b",
+    r"|all(?!.*\b(?:officers|committee|owners)\b))\b",
     re.I,
 )
 
@@ -471,7 +474,10 @@ def _said_of(line: str, there: bool) -> list[tuple[str, bool]]:
     match = _EVERYONE_BUT.match(said)
     if match is None:
         return [(line, there)]
-    return [(match["named"], not there), (f"{match['all']}. {match['rest']}", there)]
+    # What stands in brackets is about how or why: "(Sam Roe joined by phone)" excepts nobody.
+    aside = " ".join(_IN_BRACKETS.findall(match["named"]))
+    named = _IN_BRACKETS.sub(" ", match["named"])
+    return [(named, not there), (f"{match['all']}. {aside} {match['rest']}", there)]
 
 
 def _left_out(line: str, there: bool, attendance: list[dict], names, text: str) -> bool:
@@ -480,8 +486,11 @@ def _left_out(line: str, there: bool, attendance: list[dict], names, text: str) 
     match = _EVERYONE_BUT.match(line[len(_PRESENT if there else _ABSENT) :].strip())
     if match is None or not _WHOLE_BOARD.match(match["all"]):
         return False
+    excepted = _said_of(line, there)[0][0]
+    if not _names_in(excepted, names):  # "all but one member": it doesn't say who
+        return False
     other = _ABSENT if there else _PRESENT
-    said = [match["named"], *(x for x in text.splitlines() if x.startswith(other))]
+    said = [excepted, *(x for x in text.splitlines() if x.startswith(other))]
     named = {pk for part in said for n in _names_in(part, names) for pk in names[n]}
     return any(a["present"] is not there and a["person_id"] not in named for a in attendance)
 
