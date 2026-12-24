@@ -589,6 +589,35 @@ def test_reading_again_keeps_the_boards_checks(board, ai_key):
     assert "within 45 days" in scantext.pages_for(document.current_version)[0]
 
 
+def test_reading_again_is_refused_while_gemini_cannot_be_asked(board, ai_key):
+    document = _upload(board)
+    first = _run(document, reader=_reader(texts=(GEMINI_1,)))  # page 2 missing: read once
+    assert scantext.status(document)["can_again"]
+    with mock.patch("core.ai.paid_key", return_value=False):  # nobody confirmed the key in use
+        assert not scantext.status(document)["can_again"]
+        with pytest.raises(scantext.ScanTextError, match="is kept"):
+            scantext.request_again(document, actor=board)
+    assert scantext.reading_for(document.current_version) == first
+
+
+@pytest.mark.parametrize("why", ["busy", "not confirmed"])
+def test_a_page_gemini_does_not_answer_for_again_keeps_the_boards_checks(board, ai_key, why):
+    """Asked again, Gemini is busy, or its key stopped counting after the reading was queued."""
+    document = _upload(board)
+    first = _run(document, reader=_reader())
+    scantext.check_line(ScanLine.objects.get(page__reading=first), choice="tesseract", actor=board)
+    again = scantext.request_again(document, actor=board)
+    with mock.patch("core.ai.paid_key", return_value=why == "busy"):
+        reader = mock.Mock(side_effect=ai.AIError("busy"))
+        scantext.run(again.pk, ocr=_ocr(), reader=reader, image=lambda d, n: None)
+    assert reader.called is (why == "busy")
+    again.refresh_from_db()
+    assert again.state == ScanReading.State.DONE and again.readers == ScanReading.Readers.BOTH
+    assert scantext.reading_for(document.current_version) == again
+    assert scantext.unchecked(again) == 0 and scantext.once_only_pages(again) == 0
+    assert "within 45 days" in scantext.pages_for(document.current_version)[0]
+
+
 def test_pages_gemini_read_before_it_failed_are_kept(board, ai_key):
     texts = [f"Section {i}.1. Page {i} of the fictional rules." for i in range(1, 11)]
     document = _upload(board, data=_scan_pdf(10))

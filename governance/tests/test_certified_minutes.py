@@ -13,6 +13,7 @@ from unittest import mock
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db.models.fields.files import FieldFile
 from django.urls import reverse
 from django.utils import timezone
 
@@ -746,7 +747,7 @@ def test_publishing_again_puts_back_the_approved_file_an_older_release_replaced(
     )
     assert wrong.current_version.sha256 != first.sha256
     with (
-        mock.patch.object(type(first.version.file.storage), "open", side_effect=OSError("away")),
+        mock.patch.object(FieldFile, "open", side_effect=OSError("away")),
         pytest.raises(agenda.AgendaError, match="Try again"),
     ):
         agenda.publish(m, actor=board)
@@ -789,8 +790,7 @@ def test_a_store_that_was_away_for_a_moment_is_not_remembered(officers):
 
     m = _uploaded(officers)
     cache.clear()
-    storage = type(services.minutes_approval(m).version.file.storage)
-    with mock.patch.object(storage, "open", side_effect=OSError("away")):
+    with mock.patch.object(FieldFile, "open", side_effect=OSError("away")):
         assert "Try again in a few minutes" in copies.refusal(m)
     assert copies.refusal(m) == ""
 
@@ -867,7 +867,9 @@ def test_a_minutes_file_up_to_the_copys_own_limit_is_accepted(monkeypatch):
 
     seen = []
     monkeypatch.setattr(esign_pdf, "page_count", lambda data, limit=None: seen.append(limit) or 460)
-    version = SimpleNamespace(file=SimpleNamespace(open=lambda mode: io.BytesIO(b"%PDF")))
+    version = SimpleNamespace(
+        sha256="long", file=SimpleNamespace(open=lambda mode: io.BytesIO(b"%PDF"))
+    )
     assert copies._file_problem(version) == ""
     assert seen == [esign_pdf.MAX_PAGES]
 
@@ -878,7 +880,7 @@ def test_a_minutes_file_that_cannot_be_read_is_said_not_failed():
     def away(mode):
         raise OSError("store away")
 
-    version = SimpleNamespace(file=SimpleNamespace(open=away))
+    version = SimpleNamespace(sha256="away", file=SimpleNamespace(open=away))
     assert "can't be read right now" in copies._file_problem(version)
 
 

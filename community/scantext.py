@@ -177,6 +177,20 @@ def _ai_ready() -> bool:
     return ai.papers_ready()
 
 
+def nothing_to_gain(earlier) -> str:
+    """Why a scan both readers compared isn't read again while Gemini can't be asked: it would
+    end as it is. "" when it may be."""
+    from core import ai
+
+    if earlier is None or earlier.readers != _models().ScanReading.Readers.BOTH or _ai_ready():
+        return ""
+    return (
+        f"{ai.NOT_CONFIRMED} What was read and checked before is kept."
+        if ai.papers_stopped()
+        else "Gemini isn't set up (Keys and connections). What was read and checked before is kept."
+    )
+
+
 def queue(document, *, actor=None, request=None, again: bool = False):
     """Queue a reading of the document's current file (its scan, when the
     file is a searchable copy). ``again``: the board asked (a failed or
@@ -234,6 +248,8 @@ def request_again(document, *, actor, request=None):
     last = _last(source_version(version))
     if _too_long(last):
         raise ScanTextError(f"{last.error} Reading it again would end the same way.")
+    if why := nothing_to_gain(_finished(source_version(version))):
+        raise ScanTextError(why)
     reading = queue(document, actor=actor, request=request, again=True)
     if reading is None:
         raise ScanTextError("The file can be read once its malware scan has passed.")
@@ -313,15 +329,31 @@ def _finish_no_scan(reading) -> int:
 def _earlier(reading):
     """A finished earlier reading of the same scan: its first reading and
     searchable copy are used again (only the comparison is made again)."""
+    return _finished(reading.version, but=reading.pk)
+
+
+def _finished(source, but=None):
+    """The newest finished reading of a scan."""
     m = _models()
     return (
-        m.ScanReading.objects.filter(
-            version=reading.version, state=m.ScanReading.State.DONE, pages__gt=0
-        )
-        .exclude(pk=reading.pk)
+        m.ScanReading.objects.filter(version=source, state=m.ScanReading.State.DONE, pages__gt=0)
+        .exclude(pk=but)
         .order_by("-created_at", "-id")
         .first()
     )
+
+
+def _with_earlier_answers(earlier, second: list[str | None]) -> list[str | None]:
+    """``second`` with the pages missing from it as Gemini read them the last time."""
+    before = {
+        page.number: page.gemini
+        for page in earlier.page_rows.all()
+        # A page Gemini answered as blank has its lines listed; without them it was never read.
+        if page.gemini or page.lines.exists()
+    }
+    return [
+        before.get(number) if page is None else page for number, page in enumerate(second, start=1)
+    ]
 
 
 def _filed_copy(version):
@@ -367,24 +399,25 @@ def _read(reading, ocr, reader, image) -> int:
     if not any(p.strip() for p in first):
         raise ScanTextError("No text was found on the pages (blank, or too faint to read).")
     second: list[str | None] = [None] * len(first)
-    readers = _models().ScanReading.Readers.BOTH
     note = ""
     if not _ai_ready():
-        readers, note = (
-            _models().ScanReading.Readers.TESSERACT,
-            (
-                "The Gemini key isn't confirmed as paid (Outside service costs), so the pages "
-                "were read once."
-                if ai.papers_stopped()
-                else "Gemini isn't set up (Keys and connections), so the pages were read once."
-            ),
+        note = (
+            "The Gemini key isn't confirmed as paid (Outside service costs), so the pages "
+            "were read once."
+            if ai.papers_stopped()
+            else "Gemini isn't set up (Keys and connections), so the pages were read once."
         )
     else:
         second, problem = _second_reading(data, len(first), reader or ai.read_scanned_pages)
         if problem:
             note = f"The second reading wasn't finished: {problem}"[:200]
-            if all(page is None for page in second):
-                readers = _models().ScanReading.Readers.TESSERACT
+    # A page Gemini didn't answer for this time (busy, or the key stopped counting) keeps its
+    # answer from the earlier reading, so its lines and the board's checks stay in use.
+    if earlier is not None:
+        second = _with_earlier_answers(earlier, second)
+    readers = _models().ScanReading.Readers.BOTH
+    if all(page is None for page in second):
+        readers = _models().ScanReading.Readers.TESSERACT
     return _store(reading, first, second, readers, note, data, searchable, output, image)
 
 
@@ -790,7 +823,7 @@ def status(document) -> dict | None:
         return out
     out["to_check"] = unchecked(done)
     out["once"] = once_only_pages(done)
-    out["can_again"] = out["once"] > 0
+    out["can_again"] = out["once"] > 0 and not nothing_to_gain(done)
     if out["to_check"]:
         out.update(
             tone="warning",

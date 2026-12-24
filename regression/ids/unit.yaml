@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-49130
+# highest issued: UNIT-49147
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -25493,6 +25493,8 @@ UNIT-49127: "governance/tests/test_catch_up_part38.py::test_the_retention_item_n
 UNIT-49128: "governance/tests/test_certified_minutes.py::test_a_store_that_was_away_for_a_moment_is_not_remembered"
 UNIT-49129: "operations/tests/test_volunteering.py::test_nobody_hears_a_turn_ended_on_its_last_day[28-0]"
 UNIT-49130: "operations/tests/test_volunteering.py::test_nobody_hears_a_turn_ended_on_its_last_day[29-1]"
+UNIT-49131: "governance/tests/test_catch_up_part38.py::test_a_copy_that_lists_a_paper_withheld_since_is_made_again"
+UNIT-49132: "governance/tests/test_catch_up_part38.py::test_the_manager_reads_the_board_packet_too"
 UNIT-48901: "operations/tests/test_service_invoices.py::test_a_closed_months_real_bill_becomes_one_coded_invoice_waiting_for_the_board"
 UNIT-48902: "operations/tests/test_service_invoices.py::test_the_invoice_carries_what_the_service_reported"
 UNIT-48903: "operations/tests/test_service_invoices.py::test_another_board_member_approves_never_the_one_who_chose_the_line"
@@ -25633,3 +25635,10 @@ UNIT-49028: "community/tests/test_manuals.py::test_an_optional_part_that_is_off_
 UNIT-49029: "community/tests/test_manuals.py::test_a_row_says_whose_column_its_words_come_from"
 UNIT-49030: "community/tests/test_manuals.py::test_a_piece_that_leans_on_one_left_out_goes_with_it"
 UNIT-49031: "community/tests/test_privacy_policy.py::test_the_note_of_who_is_using_the_portal_is_in_the_policy"
+UNIT-49141: "core/tests/test_gemini_papers.py::test_a_key_removed_or_replaced_in_the_portal_ends_the_warning[set]"
+UNIT-49142: "core/tests/test_gemini_papers.py::test_a_key_removed_or_replaced_in_the_portal_ends_the_warning[clear]"
+UNIT-49143: "core/tests/test_gemini_papers.py::test_an_answer_ends_the_warning_for_every_other_key"
+UNIT-49144: "community/tests/test_scantext.py::test_reading_again_is_refused_while_gemini_cannot_be_asked"
+UNIT-49145: "community/tests/test_scantext.py::test_a_page_gemini_does_not_answer_for_again_keeps_the_boards_checks[busy]"
+UNIT-49146: "documents/tests/test_add_document.py::test_a_pdf_statement_that_cannot_be_read_says_so_before_the_import"
+UNIT-49147: "community/tests/test_scantext.py::test_a_page_gemini_does_not_answer_for_again_keeps_the_boards_checks[not confirmed]"

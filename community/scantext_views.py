@@ -68,6 +68,7 @@ def scan_check(request, pk):
             "pages": scantext.check_list(reading),
             "open": scantext.unchecked(reading),
             "once": scantext.once_only_pages(reading),
+            "can_again": not scantext.nothing_to_gain(reading),
             "back": reverse("setup_step", args=["documents"]) + "#governing-documents",
             "Choice": scantext._models().ScanLineCheck.Choice,
         },

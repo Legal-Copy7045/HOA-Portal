@@ -71,5 +71,6 @@ features:
   bill_reader_1222.yaml@0.178.0: ["Upload a vendor's bill"]
   typed_invoice_warnings_1223.yaml@0.178.0: ["Enter an invoice"]
   service_costs.yaml@0.178.0: ["See what the outside services cost", "Confirm that the Gemini key is on a paid plan"]
+  service_costs.yaml@0.179.7: ["Confirm that the Gemini key is on a paid plan"]
   add_document.yaml@0.179.0: ["Add any document and let the portal sort it"]
   service_invoices.yaml@0.179.0: ["Have a service's monthly bill entered as an invoice"]
