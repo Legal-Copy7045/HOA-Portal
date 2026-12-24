@@ -883,6 +883,9 @@ class Roles:
     # was recorded are the seller's, from it on the buyer's. A day with no
     # entry splits at midnight (the buyer's day).
     era_moments: tuple[tuple[int, datetime.date, datetime.datetime], ...] = ()
+    # (lot_id, start, end, began, ended): the same for each former period, whose
+    # first and last day split at moments of their own (``_former_moments``).
+    former_moments: tuple[tuple, ...] = ()
     # View as a person (test systems only, core.preview): the previewed
     # person, whose own filed requests the preview reads. None otherwise; the
     # viewer stays ``person_id``/``user_id`` (nothing is done as them).
@@ -1065,13 +1068,12 @@ def _roles_of_person(person, on, *, user_id: int | None) -> Roles:
         )
         contacts = _account_contacts(person, on)
         former = _former_ownerships(person, lots | frozenset(contacts["account"]), on)
-        if former["periods"]:
-            moments.update(_sale_recorded_moments(person, former["periods"]))
+        former_moments = _former_moments(person, former["periods"]) if former["periods"] else ()
         contact_days = {(k, v) for k, v in contacts["since"].items() if k not in lots}
         if contact_days:
             # The buyer's household members and view-only contacts split the
             # sale day where the buyer does (0.109.0 review EXP-003).
-            moments.update(_buyer_recorded_moments(contact_days))
+            moments.update(_buyer_recorded_moments(contact_days, last=True))
         committees = _committees(person, on) if (lots or BOARD in groups) else {}
     if contacts["authorized"]:
         groups.add(AUTHORIZED)
@@ -1097,6 +1099,7 @@ def _roles_of_person(person, on, *, user_id: int | None) -> Roles:
         former_periods=tuple(sorted(former["periods"])),
         former_account_ids=frozenset(former["accounts"]),
         era_moments=tuple(sorted((lot, day, at) for (lot, day), at in moments.items())),
+        former_moments=former_moments,
         user_id=user_id,
         committee_ids=frozenset(committees),
         chair_committee_ids=frozenset(k for k, v in committees.items() if v == "chair"),
@@ -1204,52 +1207,67 @@ def _continuous_ownership_starts(person, lots) -> tuple[dict, dict]:
     return since, moments
 
 
-def _sale_recorded_moments(person, periods) -> dict:
-    """(lot, end day) -> when each former period's end was recorded (its first
-    history row with that end date). One query, only for former owners."""
-    from django.db.models import Min
+def _former_moments(person, periods) -> tuple:
+    """(lot, start, end, began, ended) for each former period: where its first
+    and its last day split. ``began`` is when this owner was recorded, on a
+    day somebody else sold on (None: the whole day is theirs, as it is for a
+    home's first owner). ``ended`` is when the next owner was recorded on that
+    day, however the two steps were entered (0.109.0 review EXP-004/BUG-005),
+    or else when this end was. Each period has its own two moments: a home can
+    be sold twice in one day (#512). Two queries, only for former owners."""
+    from django.db.models import Min, Q
 
     from community.models import Ownership
 
-    rows = (
-        Ownership.history.filter(person_id=person.pk, end_date__isnull=False)
+    recorded = {
+        (r["lot_id"], r["start_date"], r["end_date"]): r["at"]
+        for r in Ownership.history.filter(person_id=person.pk, end_date__isnull=False)
         .values("lot_id", "start_date", "end_date")
         .annotate(at=Min("history_date"))
-    )
-    recorded = {(r["lot_id"], r["start_date"], r["end_date"]): r["at"] for r in rows}
-    # One split per sale day for both sides (0.109.0 review EXP-004/BUG-005):
-    # where the buyer was recorded on the sale day, the seller's day ends
-    # when the buyer's begins, however the two steps were entered.
-    days = {(lot_id, end) for lot_id, _start, end in periods}
-    # The day each period began splits too: after a resale the former owner
-    # still never sees what was their own seller's that morning.
-    days |= {(lot_id, start) for lot_id, start, _end in periods}
-    buyers = _buyer_recorded_moments(days)
-    out = {
-        (lot_id, start): buyers[lot_id, start]
-        for lot_id, start, _end in periods
-        if (lot_id, start) in buyers
     }
-    for lot_id, start, end in periods:
-        if (lot_id, end) in buyers:
-            out[(lot_id, end)] = buyers[(lot_id, end)]
-            continue
-        at = recorded.get((lot_id, start, end))
-        if at is not None:
-            out[(lot_id, end)] = _split_moment(end, at)
-    return out
+    days = {day for _lot, start, end in periods for day in (start, end)}
+    rows: dict[int, list[tuple]] = {}
+    for row in (
+        Ownership.objects.filter(lot_id__in={lot for lot, _start, _end in periods})
+        .filter(Q(start_date__in=days) | Q(end_date__in=days))
+        .values_list("lot_id", "person_id", "account_id", "start_date", "end_date", "created_at")
+    ):
+        rows.setdefault(row[0], []).append(row[1:])
+    out = []
+    for lot_id, start, end in sorted(periods):
+        near = rows.get(lot_id, [])
+        own = [r for r in near if (r[0], r[2], r[3]) == (person.pk, start, end)]
+        account, created = own[0][1], own[0][4]
+        began = None
+        if timezone.localtime(created).date() == start and any(
+            r[3] == start and (r[2] < start or (r[1] != account and r[4] < created)) for r in near
+        ):
+            began = created
+        buyers = [
+            r[4]
+            for r in near
+            if r[2] == end
+            and timezone.localtime(r[4]).date() == end
+            and (start < end or (r[1] != account and r[4] > created))
+        ]
+        at = min(buyers, default=None) or recorded.get((lot_id, start, end))
+        out.append((lot_id, start, end, began, _split_moment(end, at) if at is not None else None))
+    return tuple(out)
 
 
-def sale_day_split(lot_id: int, day: datetime.date) -> datetime.datetime | None:
+def sale_day_split(
+    lot_id: int, day: datetime.date, *, last: bool = False
+) -> datetime.datetime | None:
     """When the sale of a home on ``day`` was recorded, if on the day itself:
     before it the day is the seller's, from it the buyer's. With no buyer
     recorded that day, when the seller's end was recorded (as
-    ``_sale_recorded_moments``). None when no ownership ended on ``day``."""
+    ``_former_moments``). None when no ownership ended on ``day``. ``last``: for a home
+    sold twice that day, when the sale to the owner who stayed was recorded."""
     from django.db.models import Min
 
     from community.models import Ownership
 
-    split = _buyer_recorded_moments({(lot_id, day)}).get((lot_id, day))
+    split = _buyer_recorded_moments({(lot_id, day)}, last=last).get((lot_id, day))
     if split is not None:
         return split
     ended = Ownership.objects.filter(lot_id=lot_id, end_date=day).values_list("pk", flat=True)
@@ -1259,9 +1277,10 @@ def sale_day_split(lot_id: int, day: datetime.date) -> datetime.datetime | None:
     return _split_moment(day, at) if at is not None else None
 
 
-def _buyer_recorded_moments(days) -> dict:
-    """(lot, day) -> when the first ownership starting that day was recorded,
-    for days some other ownership of the lot ended on (a sale) and the buyer
+def _buyer_recorded_moments(days, *, last: bool = False) -> dict:
+    """(lot, day) -> when the first ownership starting that day was recorded
+    (``last``: the first of those that outlast the day, for a home sold twice
+    on it), for days some other ownership of the lot ended on (a sale) and the buyer
     was recorded on the day itself. One query."""
     from django.db.models import Q
 
@@ -1278,7 +1297,12 @@ def _buyer_recorded_moments(days) -> dict:
     for lot_id, start, end, created in rows.values_list(
         "lot_id", "start_date", "end_date", "created_at"
     ):
-        if (lot_id, start) in days and timezone.localtime(created).date() == start:
+        sold_at_once = last and end == start  # not the owner this contact came with
+        if (
+            (lot_id, start) in days
+            and timezone.localtime(created).date() == start
+            and not sold_at_once
+        ):
             key = (lot_id, start)
             starts[key] = min(created, starts.get(key, created))
         if end is not None and (lot_id, end) in days:

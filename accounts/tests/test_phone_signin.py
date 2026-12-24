@@ -678,9 +678,11 @@ def test_a_lookup_refused_as_a_whole_is_not_asked_again_for_a_few_minutes(
 
     assert cache.get(twilio_verify.WHOLE_REFUSED_KEY) > time.time()
     cache.set(twilio_verify.WHOLE_REFUSED_KEY, time.time() - 1, timeout=None)
+    key = twilio_verify.WHOLE_REFUSED_KEY
     client, asked = _lookup_client(monkeypatch, settings, [(200, mobile)])
-    client.lookup(NUMBER)
-    assert len(asked) == 1
+    monkeypatch.setattr(twilio_verify, "WHOLE_REFUSED_KEY", key)  # the one that ran out
+    client.lookup(NUMBER, last_verified=datetime.date(2026, 12, 1))
+    assert len(asked) == 1 and "sim_swap" in asked[0]
 
 
 def test_the_keys_test_reads_each_check_from_twilio(monkeypatch, settings):

@@ -451,3 +451,17 @@ def test_a_health_alert_whose_email_failed_is_sent_again(monkeypatch):
     assert health.alert([_result("disk", True)], now=now + 5 * minute) == 1
     assert "RECOVERED" in mail.outbox[-1].body
     assert health.alert([_result("disk", True)], now=now + 6 * minute) == 0
+
+
+def test_a_failed_reminder_never_undoes_a_recovery_noted_meanwhile(monkeypatch):
+    """#522: it saved the whole row it had read, and the check was failing again."""
+    make_member(roles=[Role.SYSADMIN])
+
+    def refuse(*args, **kwargs):
+        AlertState.objects.filter(name="disk").update(failing=False, since=None)
+        return 0
+
+    monkeypatch.setattr(health, "send_mail", refuse)
+    assert health.alert([_result("disk", False)]) == 0
+    row = AlertState.objects.get(name="disk")
+    assert row.failing is False and row.since is None

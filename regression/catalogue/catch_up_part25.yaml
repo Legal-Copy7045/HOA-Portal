@@ -1,0 +1,53 @@
+# Catch-up part 25 (2026-12-23): what the reviews of 0.167 to 0.169 left (#503, #512, #515, #516, #520).
+# `since` is set by the release that ships it.
+- feature: "Server updates: an update kept during an outage at Cloudflare is checked again until its tunnel could be checked, and a restart says when the tunnel is not connected (#503, #515)"
+  since: "0.177.1"
+  match: ["^unit:core/tests/test_server_updates\\.py::(test_an_update_kept_in_an_outage|test_a_later_check_undoes_nothing)"]
+- feature: "Voting links: the audit log says how many emails went and how many didn't, and a reminder is no proof that the opening email was sent (#516)"
+  since: "0.177.1"
+  match: ["^unit:governance/tests/test_voting_notices\\.py::test_a_reminders_link_is_no_proof"]
+- feature: "Automatic payments: one that could not be looked at for weeks is told to the board and still gets its end (#516)"
+  since: "0.177.1"
+  match: ["^unit:payments/tests/test_autopay\\.py::test_a_payment_nobody_could_look_at"]
+- feature: "The last sign-in method stays in the words of the board's wait (#503)"
+  since: "0.177.1"
+  match: ["^unit:accounts/tests/test_new_methods\\.py::test_the_last_method_stays"]
+- feature: "A home sold twice in one day: every owner sees the records of their own hours, and a first owner keeps the morning they bought (#512, #522)"
+  since: "0.177.1"
+  match: ["^unit:core/tests/test_sale_day_era_0109\\.py::(test_a_home_sold_twice_in_one_day|test_a_first_owner_who_sells_the_same_day|test_a_letter_between_two_sales|test_a_second_sale_recorded_the_next_day)", "^unit:ledger/tests/test_yearly_summary_091\\.py::test_a_home_sold_twice_in_one_day_sends"]
+- feature: "Board agenda: each person who sends a reworded motion is asked about new figures, words saved meanwhile are kept, and no line is added to a budget the board is deciding (#512, #522)"
+  since: "0.177.1"
+  match: ["^unit:ledger/tests/test_budget_integration_048\\.py::(test_each_person_who_sends|test_new_figures_never_replace)"]
+- feature: "Executive session minutes: the chair's notes are in them, and shared items stay hidden from a recused member however a heading is edited (#512)"
+  since: "0.177.1"
+  match: ["^unit:governance/tests/test_live_recusal_0118\\.py::(test_a_whole_executive_sessions_minutes|test_shared_items_stay_hidden|test_an_items_own_paragraph)"]
+- feature: "Emailed paper ballots: a file of several pages that could not all be read stays in the Inbox, and a damaged page never drops the codes on the others (#522)"
+  since: "0.177.1"
+  match: ["^unit:governance/tests/test_amendment_paper\\.py::(test_one_file_of_several_pages|test_a_damaged_page)"]
+- feature: "Vendor checks: printing, its record and issuing take turns for each invoice (#522)"
+  since: "0.177.1"
+  match: ["^unit:operations/tests/test_payouts\\.py::test_a_check_is_printed_and_issued"]
+- feature: "Vendor onboarding link: the vendor's link stays valid when only its note failed, and an email held back is never shown as emailed (#522)"
+  since: "0.177.1"
+  match: ["^unit:operations/tests/test_vendor_onboarding\\.py::(test_a_vendor_keeps_the_link|test_a_link_email_nobody_got)"]
+- feature: "Account recovery: a board that was only told to sign in does not count as told (#522)"
+  since: "0.177.1"
+  match: ["^unit:accounts/tests/test_recovery\\.py::test_a_board_told_only_to_sign_in"]
+- feature: "A failed health reminder never undoes a recovery (#522)"
+  since: "0.177.1"
+  match: ["^unit:core/tests/test_monitoring\\.py::test_a_failed_reminder"]
+- feature: "Live meeting: a recused member who takes the chair reads nothing private about their own matter (#512)"
+  since: "0.177.1"
+  match: ["^unit:governance/tests/test_live_recusal_0118\\.py::(test_a_recused_member_who_takes_the_chair|test_a_recused_chair_never|test_the_shared_screen|test_words_typed_in_the_executive_box|test_a_tabled_private_item|test_another_member_finds_the_minutes|test_minutes_everyone_is_recused|test_minutes_changed_by_another|test_an_item_withdrawn_during|test_the_filed_private_minutes|test_minutes_of_a_chair_who_cannot|test_a_page_without_the_private_box|test_an_executive_sessions_minutes_take|test_an_item_that_leaves_a_running|test_the_meeting_pages_minutes_step|test_a_private_action_on_a_public|test_a_private_consent_never_locks|test_minutes_of_a_chair_no_longer|test_only_members_who_may_adopt|test_the_count_of_approved|test_an_executive_sessions_item_made_public)"]
+- feature: "Former owners: whoever a statement email missed gets their own letter, also when a co-owner's was already made, and My items names a statement that reached somebody neither way (#520)"
+  since: "0.177.1"
+  match: ["^unit:ledger/tests/test_former_owners\\.py::(test_a_co_owners_letter_never_stops|test_a_second_letter_marked_not_sent|test_a_month_whose_email_failed|test_a_letter_to_one_never_hides)"]
+- feature: "Off-site lock check: a refusal without a reason proves a lock only when the bucket reports how long it keeps files (#520)"
+  since: "0.177.1"
+  match: ["^unit:core/tests/test_offsite_lock_probe\\.py::test_a_plain_refusal_only_under_backups_is_no_proof"]
+- feature: "President's letter: a year before the portal's books reads Not kept in the portal, never a reserve of $0.00 (#520)"
+  since: "0.177.1"
+  match: ["^unit:governance/tests/test_presidents_letter\\.py::test_a_year_before_the_books"]
+- feature: "Server updates: an update kept during an outage at Cloudflare is checked later also after a pause, and undoing Docker's packages leaves intrusion monitoring alone (0.177.1)"
+  since: "0.177.1"
+  match: ["^unit:core/tests/test_server_updates\\.py::(test_a_check_paused_meanwhile|test_a_check_after_an_outage)"]

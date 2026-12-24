@@ -320,20 +320,106 @@ ASKED = [
 ]
 
 
+def _searched(question) -> list[str]:
+    """The titles the word search looks at, best first."""
+    plain = [w for w in assistant.WORD.findall(question.lower()) if w not in assistant.STOP]
+    extra = [w for w in assistant.terms(question) if w not in plain]
+    keys = [h.key for h in ALL]
+    return [f.howto.title for f in howtos.search(plain, keys, extra=extra, limit=5)]
+
+
 @pytest.mark.django_db
 @pytest.mark.parametrize("question, title", ASKED)
 def test_a_question_finds_its_howto(question, title):
     assert len(ASKED) >= 20
-    found = [p.howto.title for p in assistant.find_howtos(question, [h.key for h in ALL])]
-    assert title in found and len(found) <= howtos.MAX_SENT
+    assert title in _searched(question)
+
+
+NEW_VENDOR = "Pay an invoice from a vendor who isn't in the portal yet"
+# The owner's own question of 2026-12-23 found nothing: "process", "isn't" and "portal" are in no
+# how-to and counted most. The same tasks asked many ways: filler, contractions, typos, slang.
+WORDINGS = {
+    NEW_VENDOR: [
+        "How do I process an invoice from a vendor that isn't in the portal?",
+        "How do I process an invoice from a vendor that isn\u2019t in the portal?",
+        "how do i proces an invioce from a vender thats not in the portal",
+        "hey duncan how do i pay a bill for a company that's new",
+        "How do I handle a bill from a company we haven't used before",
+        "How do I pay a contractor who isn't set up yet",
+        "How can I get a new landscaper paid?",
+        "whats the process for paying a new vendor",
+        "How do I get the lawn company paid if they're not set up",
+        "I need to pay the snow plow guy",
+    ],
+    "Follow up on overdue balances": [
+        "How do I chase somebody who is behind on their dues",
+        "what are the steps when an owner hasn't paid",
+        "How do I deal with someone who's late on dues?",
+    ],
+    "Cancel or correct an invoice": [
+        "how to void a bill i entered twice",
+        "How do I correct a mistake on an invoice",
+    ],
+    "Raise or change the monthly dues": ["How do I increase the dues next year?"],
+    "Decide something by written consent": ["How do I make a decision between meetings?"],
+    "Get paid back for something you bought": [
+        "how do we reimburse a board member",
+        "How do I pay a board member back for stamps?",
+    ],
+    "Import a bank statement": ["wheres the place to upload a bank statment"],
+    "Match and code bank lines": ["How do I reconcile the bank account?"],
+    "Bring in a new board member after an election or a resignation": [
+        "How do I add someone to the board after an election?",
+        "How do I replace a board member who quit?",
+    ],
+    "Handle the sale of a home from start to finish": [
+        "How do I onboard a new owner after a house sale?",
+        "How do I give a refund to somebody who sold their house?",
+    ],
+    "Get a repair done, from the request to the payment": [
+        "How do I get a streetlight fixed?",
+        "How do I arrange a repair of the entrance sign",
+    ],
+}
 
 
 @pytest.mark.django_db
-def test_a_question_about_the_rules_brings_at_most_one():
-    everything = [h.key for h in ALL]
-    for question in ("Can I have chickens?", "What is the fence height limit?", "what's up"):
-        assert len(assistant.find_howtos(question, everything)) <= howtos.MAX_OTHER
-    assert assistant.find_howtos("Can I have chickens?", everything) == []
+def test_everyday_wordings_find_the_howto():
+    missed = []
+    for title, asked in WORDINGS.items():
+        for question in asked:
+            found = _searched(question)
+            if title not in found:
+                missed.append((question, found))
+    assert missed == []
+
+
+@pytest.mark.django_db
+def test_the_owners_question_leads_with_the_whole_job():
+    for question in WORDINGS[NEW_VENDOR][:6]:
+        assert assistant.search_howtos(question, list(ALL))[0].title == NEW_VENDOR, question
+
+
+@pytest.mark.django_db
+def test_a_question_about_something_else_has_no_good_howto():
+    """Nothing is offered as close, and nobody is told to switch to Board Mode, for these."""
+    for question in (
+        "How do I cook a turkey?",
+        "How do I fix my dishwasher?",
+        "How do I train my dog?",
+        "How can I get rid of moles in my yard?",
+        "Where is the nearest pizza place?",
+        "How do I change the oil in my car?",
+        "How do I book a flight?",
+    ):
+        assert assistant.search_howtos(question, list(ALL)) == [], question
+
+
+@pytest.mark.django_db
+def test_search_offers_a_few_or_none():
+    assert assistant.search_howtos("Can I have chickens?", list(ALL)) == []
+    for question in ("What is the fence height limit?", "How do I add a document?"):
+        assert len(assistant.search_howtos(question, list(ALL))) <= assistant.MAX_NEAR
 
 
 @pytest.mark.parametrize(
@@ -356,14 +442,6 @@ def test_page_names_are_not_taken_for_a_persons(monkeypatch):
     assert assistant.scrub_unknown_names(asked) == "How do I change the Branding for [removed]?"
 
 
-@pytest.mark.django_db
-def test_step_numbers_never_vouch_for_a_figure():
-    howto = next(h for h in ALL if h.title == "Set up, change or stop auto-pay")
-    passage = assistant.find_howtos("How do I set up auto-pay?", [howto.key])[0]
-    line = "Auto-pay on My account pays the regular assessment 3 days late."
-    assert not assistant.supported(line, [passage])
-
-
 # --- The answer ------------------------------------------------------------------------------
 
 
@@ -378,17 +456,18 @@ def helper(settings, switched_on, community, monkeypatch):
     return community
 
 
-def _says(monkeypatch, title, summary, **extra):
-    """The AI rests its summary on the how-to with this title, if it was sent."""
+def _says(monkeypatch, *titles, **extra):
+    """The AI picks the guides with these titles from the list it was sent. Returns that list."""
     sent = []
 
-    def answer(question, passages, pages, **_kw):
-        sent.extend(passages)
-        ids = [p["id"] for p in passages if p["label"] == f"How to: {title}"]
+    def answer(question, passages, pages, *, guides=(), **_kw):
+        sent.extend(g["title"] for g in guides)
+        by_title = {g["title"]: g["id"] for g in guides}
         return {
-            "found": bool(ids),
-            "summary": summary,
-            "passages": ids,
+            "found": False,
+            "summary": "",
+            "passages": [],
+            "guides": [by_title[t] for t in titles if t in by_title],
             "next_step": "none",
             "intent": "none",
             **extra,
@@ -405,12 +484,12 @@ def _board_view(monkeypatch):
 def test_the_answer_shows_the_steps_word_for_word_with_a_button(helper, monkeypatch, client):
     _board_view(monkeypatch)
     title = "Decide something by written consent"
-    sent = _says(monkeypatch, title, "Open Board agenda and open the item, then draft a motion.")
+    sent = _says(monkeypatch, title)
     client.force_login(helper.board)
     page = client.post(reverse("assistant"), {"question": "How do I do a written consent?"})
     text = html.unescape(page.content.decode())
     howto = next(h for h in ALL if h.title == title)
-    assert sent[0]["label"].startswith("How to: ")  # first, since it asks how
+    assert title in sent
     assert 'data-testid="assistant-steps"' in text
     text = text.replace("<strong>", "").replace("</strong>", "")  # button names are in bold
     for kind, lines in howtos.split(howto.text):
@@ -425,19 +504,22 @@ def test_button_names_are_bold_and_the_rest_is_escaped():
     assert line == "Choose <strong>Save &amp; &lt;b&gt;go&lt;/b&gt;</strong> &lt;script&gt;"
 
 
-def test_steps_show_even_when_the_line_above_them_does_not_hold_up(helper, monkeypatch):
-    _says(monkeypatch, "Make a one-time payment", "Send 99 gold coins by pigeon.")
+def test_the_ai_never_writes_a_step_or_names_a_guide_of_its_own(helper, monkeypatch):
+    title = "Make a one-time payment"
+    _says(monkeypatch, title, found=True, summary="Send 99 gold coins by pigeon.")
     answer = assistant.ask("How do I make a payment?", actor=helper.owner_a)
-    assert answer.outcome == "answered" and answer.steps[0].title == "Make a one-time payment"
-    assert answer.summary == "Here's how: Make a one-time payment."
-    assert "pigeon" not in answer.summary and answer.next_step is None
+    assert answer.outcome == "answered" and [s.title for s in answer.steps] == [title]
+    assert answer.summary == assistant.STEPS_LINE and answer.next_step is None
+    # An id that isn't in the list it was sent counts for nothing.
+    made_up = ["T999", "P1", 7, None, "Approve an invoice"]
+    _says(monkeypatch, guides=made_up)
+    assert assistant.ask("Hello, may I pay something?", actor=helper.owner_a).steps == []
 
 
 def test_their_own_records_fold_under_the_steps(helper, monkeypatch):
     _says(
         monkeypatch,
         "Set up, change or stop auto-pay",
-        "Open My account and choose the auto-pay button.",
         intent="balance",
     )
     answer = assistant.ask("How do I set up automatic payments?", actor=helper.owner_a)
@@ -447,46 +529,218 @@ def test_their_own_records_fold_under_the_steps(helper, monkeypatch):
 
 def test_an_owner_is_never_sent_a_board_howto(helper, monkeypatch):
     for question, _title in ASKED:
-        sent = _says(monkeypatch, "none", "")
+        sent = _says(monkeypatch)
         assistant.ask(question, actor=helper.owner_a)
-        labels = {p["label"].removeprefix("How to: ") for p in sent}
-        assert not labels & {h.title for h in ALL if h.side == "board"}, question
+        theirs = {h.title for h in ALL if howtos.open_to(h, helper.owner_a)}
+        assert sent and set(sent) <= theirs, question
+        assert not set(sent) & {"Approve an invoice", "Add a vendor", "Install a portal update"}
 
 
 def test_a_board_member_in_the_homeowner_view_is_told_to_switch(helper, monkeypatch, client):
-    _says(monkeypatch, "none", "")
     question = "How do I send letters through PostGrid?"
+    _says(monkeypatch, "Send letters through PostGrid")
     client.force_login(helper.board)
     page = client.post(reverse("assistant"), {"question": question})
     assert b'data-testid="assistant-board-mode"' in page.content
     # Said even when the AI took it for a question about their own records, and no gap to fill.
     from community.models import AssistantQuestion
 
-    _says(monkeypatch, "none", "", intent="arc_queue")
+    _says(monkeypatch, "Send letters through PostGrid", intent="arc_queue")
     assert assistant.ask(question, actor=helper.board).board_mode == "Board Mode"
     assert set(AssistantQuestion.objects.values_list("outcome", flat=True)) == {"answered"}
     # Never to an owner: it would only say there is something they can't open.
     assert not assistant.ask(question, actor=helper.owner_a).board_mode
 
 
-def test_can_i_still_gets_not_my_call_with_an_owners_howto(helper, monkeypatch):
+def test_the_owners_question_is_answered_in_both_views(helper, monkeypatch, client):
+    question = WORDINGS[NEW_VENDOR][0]
+    _says(monkeypatch)
+    client.force_login(helper.board)
+    page = client.post(reverse("assistant"), {"question": question})
+    text = html.unescape(page.content.decode())
+    assert (
+        f"<strong>{NEW_VENDOR}</strong>: you do this in Board Mode." in text
+    )  # the search's guess
+    _says(monkeypatch, NEW_VENDOR)
+    page = client.post(reverse("assistant"), {"question": question})
+    assert b'data-testid="assistant-board-mode"' in page.content
+    _board_view(monkeypatch)
+    sent = _says(monkeypatch, NEW_VENDOR)
+    answer = assistant.ask(question, actor=helper.board)
+    assert NEW_VENDOR in sent
+    assert answer.outcome == "answered" and answer.steps[0].title == NEW_VENDOR
+
+
+def test_close_howtos_are_offered_when_the_ai_finds_no_answer(helper, monkeypatch, client):
+    """The AI's "not covered" no longer hides steps that fit; it still counts as unanswered."""
+    from community.models import AssistantQuestion
+
+    _board_view(monkeypatch)
+    _says(monkeypatch)
+    client.force_login(helper.board)
+    page = client.post(reverse("assistant"), {"question": WORDINGS[NEW_VENDOR][0]})
+    text = html.unescape(page.content.decode())
+    assert 'data-testid="assistant-near"' in text and NEW_VENDOR in text
+    assert text.count('data-testid="assistant-near-steps"') <= assistant.MAX_NEAR
+    assert AssistantQuestion.objects.get().outcome == "not_found"
+    # Nothing close: the plain line, as before. An owner is never offered a board task.
+    assert not assistant.ask("How do I cook a turkey?", actor=helper.board).near
+    monkeypatch.setattr(assistant_mine, "board_side", lambda user, request: False)
+    near = assistant.ask(WORDINGS[NEW_VENDOR][0], actor=helper.owner_a).near
+    assert NEW_VENDOR not in [s.title for s in near]
+
+
+def test_can_i_is_never_answered_with_a_bare_heres_how(helper, monkeypatch):
     title = "Start a home change request (ARC)"
-    summary = "You need approval first: open Home change requests (ARC) and start a request."
-    _says(monkeypatch, title, summary)
+    _says(monkeypatch, title)
     answer = assistant.ask("Can I put in a fence?", actor=helper.owner_a)
-    assert answer.steps and answer.lead
+    assert answer.steps and answer.summary == assistant.APPROVAL_LINE
+    # A "can" that asks no permission isn't told there is no yes or no.
+    _says(monkeypatch, "Make a one-time payment")
+    answer = assistant.ask("Can I pay my dues online?", actor=helper.owner_a)
+    assert answer.summary == assistant.LEAVE_LINE
+    answer = assistant.ask("Can you show me how to pay my dues?", actor=helper.owner_a)
+    assert answer.summary == assistant.STEPS_LINE
+    # With a rule to rest on, the rule leads and the approval is still not the helper's call.
+    monkeypatch.setattr(assistant, "supported", lambda *a: True)
+    says = "You need approval from the Architectural Review Committee first."
+    _says(monkeypatch, title, found=True, passages=["P1"], summary=says)
+    answer = assistant.ask("Can I put in a fence?", actor=helper.owner_a)
+    assert answer.summary == says and answer.lead and answer.quotes and answer.steps
+
+
+def test_several_tasks_show_every_guide_in_working_order(helper, monkeypatch, client):
+    """Owner 2026-12-23: "how to pay an invoice and how to create a vendor"."""
+    _board_view(monkeypatch)
+    _says(monkeypatch, "Pay an approved invoice", "Add a vendor")  # the AI's order is wrong
+    client.force_login(helper.board)
+    page = client.post(
+        reverse("assistant"), {"question": "How do I pay an invoice and how do I create a vendor?"}
+    )
+    text = html.unescape(page.content.decode())
+    assert 'data-testid="assistant-in-parts"' in text and "There are 2 tasks to this" in text
+    assert text.index("1. Add a vendor") < text.index("2. Pay an approved invoice")
+    for title in ("Add a vendor", "Pay an approved invoice"):  # word for word, both of them
+        howto = next(h for h in ALL if h.title == title)
+        plain = text.replace("<strong>", "").replace("</strong>", "")
+        assert all(line in plain for _k, lines in howtos.split(howto.text) for line in lines)
+    # A whole job stands in for its own parts.
+    _says(monkeypatch, "Add a vendor", NEW_VENDOR)
+    answer = assistant.ask("How do I add a vendor and pay the bill?", actor=helper.board)
+    assert [s.title for s in answer.steps] == [NEW_VENDOR] and not answer.in_parts
+
+
+def test_two_ways_to_do_one_thing_are_not_numbered(helper, monkeypatch):
+    _says(monkeypatch, "Make a one-time payment", "Set up, change or stop auto-pay")
+    answer = assistant.ask("How do I pay my dues?", actor=helper.owner_a)
+    assert len(answer.steps) == 2 and not answer.in_parts
+
+
+def test_a_whole_job_someone_cannot_do_leaves_the_parts_they_can(helper, monkeypatch):
+    _board_view(monkeypatch)
+    _says(monkeypatch, "Handle the sale of a home from start to finish")
+    answer = assistant.ask("What do I do when a home is sold?", actor=helper.manager)
+    assert "Prepare a resale certificate" in [s.title for s in answer.steps]
+    assert ("Record a sale to a new owner", "a board member does this") in answer.others
+
+
+def test_a_guess_about_board_mode_is_not_counted_as_an_answer(helper, monkeypatch):
+    from community.models import AssistantQuestion
+
+    _says(monkeypatch)
+    # Their own homeowner steps come first in the homeowner view.
+    answer = assistant.ask("How do I pay my late fee?", actor=helper.board)
+    assert not answer.board_mode
+    answer = assistant.ask("How do I approve an invoice?", actor=helper.board)
+    assert answer.board_mode == "Board Mode"
+    assert set(AssistantQuestion.objects.values_list("outcome", flat=True)) == {"not_found"}
+
+
+def test_parts_someone_else_does_are_named_without_their_steps(helper, monkeypatch, client):
+    _board_view(monkeypatch)
+    _says(monkeypatch, "Enter an invoice", "Approve an invoice")
+    client.force_login(helper.manager)
+    page = client.post(
+        reverse("assistant"), {"question": "How do I enter an invoice and approve it?"}
+    )
+    text = html.unescape(page.content.decode())
+    assert "<strong>Approve an invoice</strong>: a board member does this." in text
+    assert "Before you approve" not in text
+    # The step between two of theirs is named too, though nobody asked about it.
+    _says(monkeypatch, "Enter an invoice", "Pay an approved invoice")
+    answer = assistant.ask("How do I enter and pay an invoice?", actor=helper.manager)
+    assert ("Approve an invoice", "a board member does this") in answer.others
+    # Only that part asked about: said plainly.
+    _says(monkeypatch, "Approve an invoice")
+    answer = assistant.ask("How do I approve an invoice?", actor=helper.manager)
+    assert answer.summary == assistant.OTHERS_LINE and not answer.steps
+
+
+def test_a_part_done_in_board_mode_is_named_in_the_homeowner_view(helper, monkeypatch):
+    _says(monkeypatch, "Make a one-time payment", "Approve an invoice")
+    answer = assistant.ask("How do I pay my dues and approve an invoice?", actor=helper.board)
+    assert [s.title for s in answer.steps] == ["Make a one-time payment"]
+    assert answer.others == [("Approve an invoice", "you do this in Board Mode")]
+
+
+def test_without_the_ai_the_closest_steps_still_show(helper, monkeypatch, client):
+    _board_view(monkeypatch)
+
+    def down(*_a, **_kw):
+        raise ai.AIError("down")
+
+    monkeypatch.setattr(ai, "answer_question", down)
+    client.force_login(helper.board)
+    question = WORDINGS[NEW_VENDOR][0]
+    page = client.post(reverse("assistant"), {"question": question})
+    assert b'data-testid="assistant-near"' in page.content
+    monkeypatch.setattr(ai_usage, "usable", lambda: False)  # not even asked
+    answer = assistant.ask(question, actor=helper.board)
+    assert answer.near[0].title == NEW_VENDOR
+    with pytest.raises(assistant.AssistantError):
+        assistant.ask("What is the late fee?", actor=helper.board)
 
 
 def test_the_steps_go_with_a_question_sent_to_the_board(helper):
     from community.assistant_views import _answer_text
 
     howto = next(h for h in ALL if h.title == "Make a one-time payment")
-    passage = assistant.find_howtos("How do I make a one-time payment?", [howto.key])[0]
     answer = assistant.Answer(
-        "answered", summary="x", steps=[assistant._steps(passage, helper.owner_a)]
+        "answered", summary="x", steps=[assistant._steps(howto, helper.owner_a)]
     )
     assert howto.text.splitlines()[0] in _answer_text(answer)
 
 
-def test_the_ai_is_told_what_a_howto_is():
-    assert "(How to: ...)" in ai.ASSISTANT_SYSTEM and "never list them" in ai.ASSISTANT_SYSTEM
+def test_the_ai_gets_titles_to_pick_from_and_never_a_step(monkeypatch):
+    sent = {}
+    monkeypatch.setattr(
+        ai,
+        "_generate_json",
+        lambda parts, schema, **kw: sent.update(kw, text=parts[0]["text"]) or {},
+    )
+    ai.answer_question("How?", [], [], guides=[{"id": "T1", "title": "Add a vendor"}])
+    assert "[T1] Add a vendor" in sent["text"] and "Vendors" not in sent["text"]
+    assert "never write a step" in sent["system"]
+    ai.answer_question("How?", [], [])
+    assert "GUIDES" not in sent["text"] + sent["system"]
+
+
+def test_a_whole_job_names_its_parts():
+    known = {h.key for h in ALL}
+    assert howtos.jobs()
+    for h in ALL:
+        assert set(h.covers) <= known - {h.key}, (h.title, h.covers)
+
+
+@pytest.mark.django_db
+def test_the_question_set_names_real_guides_and_the_search_keeps_its_score():
+    """regression/assistant/guides.yaml scores the helper (score.py); without the AI, the word
+    search must not slip below what it found when the set was written."""
+    from regression.assistant import score
+
+    cases = score.cases()
+    titles = {h.title for h in ALL}
+    for case in cases:
+        assert set(case["guides"]) | set(case.get("or") or []) <= titles, case["ask"]
+    right = sum(score.found_by_search(case) for case in cases)
+    assert len(cases) >= 50 and right >= 39, right

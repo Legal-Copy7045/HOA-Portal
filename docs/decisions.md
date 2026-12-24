@@ -4362,7 +4362,7 @@ CodeRabbit's whole-repository review (December 20 to 22, 2026) reported about fi
 
 1. **The forecast opens with the books today**, not the last closed month's end (amends D81 and D147 for the forecast only). Its first month is next month, so the money that moved since the last close was in no month of it. Every other page keeps D147's figure.
 2. **A former owner's delinquency notice needs a mailing address.** The posted letter is the official notice and the email a copy (D44); an email alone was counted as the notice and moved the account to the next step.
-3. **A former owner whose statement email fails gets that month's statement on paper** when they gave a mailing address; without one, the next month's statement carries the whole balance again.
+3. **A former owner whose statement email fails gets that month's statement on paper** when they gave a mailing address; without one, the next month's statement carries the whole balance again. A co-owner whose letter was already made that month never stops it (one more letter, to the others only), and My items names an account where somebody was reached neither way (#520).
 4. **An investment entry dated back is refused when the principal was not held on that day** and every day since, instead of leaving the holding below zero in between.
 
 ## D-SWEEP-0171. What the reviews of 0.171.0 to 0.171.2 left (catch-up part 28, 2026-12-23; #523, #530, #533, #535, #537)
@@ -4698,3 +4698,31 @@ No new page or approval; one new setting (`inspection.owner_cost_source`, starts
 8. **A vote about a capital improvement said to be over one limit is a capital improvement vote**, whatever other limit it is under.
 
 Left as they are: a paper copy that could not be made because an owner had no mailing address is not made later by itself (the notice's page says that owner got neither; its record of who got what on the day never changes); an announcement mailed on paper says in words how to volunteer, because paper has no button; a printed letter's code opens only its own page (0.145 review EXP-003); a Docker update undone because the tunnel stayed away while Cloudflare still answered is tried again a week later (0.167 review EXP-002).
+
+## D-SWEEP-0169. What the reviews of 0.167 to 0.169 left (catch-up part 25, 2026-12-23; #503, #512, #515, #516, #522)
+
+- **Server updates.** An update kept during an outage at Cloudflare is checked again every six hours until the tunnel could be checked, and undone if the tunnel stays away while Cloudflare can be reached. One undone although the tunnel stayed away without it too was not the cause: it is tried again once, six hours later; the same versions undone twice wait for the weekly run. A later check that finds something other than the tunnel away undoes nothing and looks again. A restart of the portal says when the tunnel is not connected.
+- **Voting links.** The audit log has one row for the links to be emailed and one for each round of sending, with how many went and how many didn't. A reminder's link is no proof that the opening email went: at worst somebody gets both.
+- **Automatic payments.** One Stripe could not be asked about (a refused key) is told to the board after two weeks and is looked at however old it is, until it has an end.
+- **Votes recorded at a meeting.** Members present without voting are named by number in the email, on the item, in the minutes, the archive and the audit log.
+- **Two sales in one day (#512, #522).** Each ownership period splits its first and last day at its own moments (`Roles.former_moments`): a middle owner sees the hours they owned the home, and a home's first owner keeps the morning they bought.
+- **Motions in the board's own words.** Each person who sends one is asked about new figures, not only the first; the portal's new figures never replace words saved meanwhile. No line is added to a budget the board is deciding, as no line is changed or removed.
+- **Executive session minutes.** Those of a whole executive session have the chair's general notes. A recused member never reads the shared notes or action items: a heading the chair reworded hides the whole text, and "General:" inside an item is that item's own.
+- **The chair's own matter (Steve 2026-12-23: "No, never their own matter").** Whoever holds the chair is recused as any other member: a private item about them shows its title only, its result and private action items are left out, and the shared executive session notes, which cover every private item, are written by another board member in the chair. The sole board member reads all of it (D177). After the meeting another board member finishes the minutes (My items tells them; when one is every member's, the chair sends them without reading or changing that part); an edit from a page opened before somebody else's is refused; and an autosave of the executive notes never lands in the open minutes.
+- **Emailed paper ballots.** A single file of several pages that could not all be read stays in the Inbox, as several files do; one page, or one picture, is filed for the teller as before.
+- **Vendor checks.** Printing with its record, and issuing with the check of the printed amount, take turns for each invoice. The portal knows the amount printed last, not the paper in hand: the page and the refusal say to destroy every earlier print.
+- **Vendor onboarding links.** A retry emails the same link (made from the link and the server's key, kept only as a keyed hash), so one that went before its note failed still works; one the message hold kept back is shown as held back.
+- **Recovery alerts.** A board member sent "Sign in to see your work" in place of the alert was not told, so a recovery is not finished on the strength of it, unless that address is the recovering person's own.
+
+## D-ASSISTANT-PICK. The AI picks the guides from their titles (owner, 2026-12-23)
+
+**Why**: "How do I process an invoice from a vendor that isn't in the portal?" got "my pages don't cover it". A word search chose which how-tos the AI saw, and words no how-to uses ("process", "isn't") counted most, so it was sent none. Owner: "It also needs to cope with those multi-step questions, how to pay an invoice and how to create a vendor."
+
+**How**: the AI gets the titles of every guide the person may be shown and returns the ones needed, in order. The portal checks them against that list, puts them in working order and shows their own steps. Parts someone else does are named with who does them.
+
+**Choices**:
+- *One request, not two*: the titles go with the question, so an answer takes no longer than one request.
+- *The word search stays as the fallback* when the AI is unavailable or picks none. On the question set written with this change it finds the right guides for 39 of 55 (21 of 55 before).
+- *Ready-written guides for whole jobs* (a new vendor's first invoice, a repair, a home sale, the annual meeting, the dues, a new board member) come before a list of their parts.
+- *The portal writes the line above the steps.* A summary by the AI still has to rest on a passage.
+- *Trade-off*: about 1,500 more input tokens for a board member's question, under a tenth of a cent.

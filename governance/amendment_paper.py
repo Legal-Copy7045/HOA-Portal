@@ -363,6 +363,7 @@ def from_inbox(email) -> AmendmentPaperScan | None:
 
     found = _references_in(email.subject, "subject") + _references_in(email.text, "text")
     files = inbox.released_files(email)
+    unread = one_page = False
     if files:
         # Every file is read, also when a reference was found already: an email with
         # two homes' ballots stays in the Inbox, never filed on the first one's home.
@@ -376,6 +377,7 @@ def from_inbox(email) -> AmendmentPaperScan | None:
                     data = handle.read(paper_qr.MAX_BYTES + 1)
                 texts, whole = paper_qr.read_texts(data, att.content_type)
                 unread = unread or not whole
+                one_page = len(files) == 1 and paper_qr.is_one_page(data, att.content_type)
                 for text in texts:
                     found += _references_in(text, "qr")
             except Exception as exc:  # one unreadable file: try the next
@@ -402,8 +404,9 @@ def from_inbox(email) -> AmendmentPaperScan | None:
         )
         return None
     ref, where = next(iter(refs.values()))
-    if len(files) > 1 and unread:
-        # A file nobody read may be another home's ballot: a person looks.
+    if unread and not one_page:
+        # A file, or a page of the only one, that nobody read may be another
+        # home's ballot: a person looks (#522).
         record_event(
             "amendment.paper_unmatched",
             actor=None,

@@ -196,4 +196,12 @@
 - {ask: "How do I set an approval rule?", expect: "How to: Change who has to approve something", by: board}
 - {ask: "How do I certify the minutes?", expect: "How to: Get a certified copy of the minutes for a bank", by: board}
 - {ask: "How do I get minutes for the bank?", expect: "How to: Get a certified copy of the minutes for a bank", by: board}
+- {ask: "How do I process an invoice from a vendor that isn't in the portal?", expect: "How to: Pay an invoice from a vendor who isn't in the portal yet", by: board}
+- {ask: "how do i pay a bill from a company we havent used before", expect: "How to: Pay an invoice from a vendor who isn't in the portal yet", by: board}
+- {ask: "How do I get a storm drain repaired?", expect: "How to: Get a repair done, from the request to the payment", by: board}
+- {ask: "How do I replace a board member who resigned?", expect: "How to: Bring in a new board member after an election or a resignation", by: board}
+- {ask: "How do I organize the annual meeting?", expect: "How to: Hold the annual meeting from start to finish", by: board}
+- {ask: "How do I raise the dues?", expect: "How to: Raise or change the monthly dues", by: board}
+- {ask: "What do I do when a home is sold?", expect: "How to: Handle the sale of a home from start to finish", by: board}
+- {ask: "How do I fix a mistake on an invoice?", expect: "How to: Cancel or correct an invoice", by: board}
 - {ask: "How do I compare the test portal with the live one?", expect: "How to: Compare the live portal with the test portal", by: board}

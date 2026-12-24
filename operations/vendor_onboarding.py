@@ -34,12 +34,12 @@ with a fresh second factor opens (audited as ``vendor.w9_viewed``).
 
 from __future__ import annotations
 
+import base64
 import datetime
 import hashlib
 import hmac
 import logging
 import re
-import secrets
 from dataclasses import dataclass
 
 from django.conf import settings
@@ -47,9 +47,11 @@ from django.db import IntegrityError, transaction
 from django.db.models import Max
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 from audit.actions import ActionSpec, register
 from audit.services import record_event
+from comms import mailhold
 from core import policy
 from core.policy import SYSTEM, require
 from operations import vendor_crypto
@@ -992,6 +994,9 @@ def link_state(rnd: OnboardingRound | None) -> dict | None:
         text = "The link has expired" if link.ended_at is None else "The link was replaced or ended"
         return {"text": text, "usable": False, "link": link}
     if link.sent_at is None:
+        if mailhold.held_on_purpose(rnd.vendor.email):
+            text = "The email is held back by the pre-launch message hold: send it again after it"
+            return {"text": text, "usable": False, "link": link}
         if link.created_at < now - EMAIL_GIVEN_UP:
             return {"text": "The email could not be sent", "usable": False, "link": link}
         return {"text": "The email is being sent", "usable": True, "link": link}
@@ -1176,12 +1181,20 @@ def association_name() -> str:
     return CommunityProfile.get().legal_name
 
 
+def _link_token(link: OnboardingLink) -> str:
+    """The same 256 bits on every try of this link, so an email that went before its note
+    failed still opens the form (#522). Made with the server's key: nothing kept in the
+    database is enough to work it out."""
+    seed = f"{link.pk}:{link.round_id}:{link.created_at.isoformat()}"
+    digest = salted_hmac("vendor-onboarding-link", seed, algorithm="sha256").digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+
+
 def send_link_email(link_id: int) -> bool:
     """Worker: mint the token (it never travels through the job queue or the
     database in clear), store its keyed hash and email the link."""
     from django.core.mail import send_mail
 
-    token = secrets.token_urlsafe(32)  # 256 bits
     with transaction.atomic():
         link = (
             OnboardingLink.objects.select_for_update()
@@ -1189,11 +1202,12 @@ def send_link_email(link_id: int) -> bool:
             .filter(pk=link_id)
             .first()
         )
-        # ``sent_at``, not the hash: after a failed email the next try mints a new token.
+        # ``sent_at``, not the hash: after a failed email the next try sends the same link.
         if link is None or link.ended_at is not None or link.sent_at is not None:
             return False
         if link.round.status not in VENDOR_EDITABLE_STATES or not link.round.vendor.email:
             return False
+        token = _link_token(link)
         OnboardingLink.objects.filter(pk=link.pk).update(token_hash=token_hash(token))
     name = association_name()
     expires = timezone.localtime(link.expires_at).strftime("%B %-d, %Y")
@@ -1210,8 +1224,19 @@ def send_link_email(link_id: int) -> bool:
         f"You received this email because {name} has you on its list of vendors. If you have "
         f"any questions, reply to this email or contact the association's board."
     )
-    send_mail(f"Vendor information form: {name}", body, None, [link.round.vendor.email])
+    email = link.round.vendor.email
+    if not send_mail(f"Vendor information form: {name}", body, None, [email]):
+        if mailhold.held_on_purpose(email):
+            return False  # the vendor's page says so (``link_state``)
+        raise OnboardingError("The email went to nobody.")  # the queue tries again
+    return _note_link_sent(link_id)
+
+
+def _note_link_sent(link_id: int) -> bool:
     with transaction.atomic():
+        link = OnboardingLink.objects.select_for_update().get(pk=link_id)
+        if link.sent_at is not None:
+            return False
         OnboardingLink.objects.filter(pk=link.pk).update(sent_at=timezone.now())
         record_event(
             "vendor.onboarding_link_sent", target=link.round.vendor, metadata={"link_id": link.pk}

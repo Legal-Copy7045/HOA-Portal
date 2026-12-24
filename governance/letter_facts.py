@@ -648,12 +648,39 @@ def _reserve_brought_in(y: Years, r: dict, imported: bool = False) -> list[dict]
     return [_item("reserve_brought_in", label, money(r["brought_in"]), "money")]
 
 
+def _before_the_books(y: Years) -> bool:
+    """The year ended before the portal's books started."""
+    from ledger import insights
+
+    start = insights.go_live()  # the first month they cover
+    return start is not None and start > y.end
+
+
 def reserves(y: Years) -> list[dict]:
-    from ledger.books import statements
+    from ledger.books import funds, statements
 
     s = _year_span(y)
     if s.history:
         out, closing = _reserves_history(y, s)
+    elif _before_the_books(y):
+        # Nothing says what the fund held: never "$0.00" (#520 SIR-703).
+        # The balance they opened with can be this year's last day's.
+        opened = funds.books_start()
+        closing = None
+        if opened is not None and opened <= y.end:
+            closing = statements.reserve_activity(y.start, y.end)["closing"]
+        out = [
+            _item(key, label, money(closing), "money")
+            if key == "reserve_end" and closing is not None
+            else _item(key, label, "Not kept in the portal", "text")
+            for key, label in (
+                ("reserve_start", "Reserve fund at the start of the year"),
+                ("reserve_end", "Reserve fund at the end of the year"),
+                ("reserve_added", "Added to reserves (transfers)"),
+                ("reserve_interest", "Reserve interest and other income"),
+                ("reserve_spent", "Spent from reserves"),
+            )
+        ]
     else:
         r = statements.reserve_activity(y.start, y.end)
         closing = r["closing"]

@@ -147,6 +147,11 @@ _REVIEW_SHAPES = {  # nosec B105 - fictional test values
     "escaped_quote_in_value": r'{"api_key": "ab\"cd hunter2"}',  # nosec B105
     "escaped_quote_in_escaped_json": r"{\"api_key\": \"ab\\\"cd hunter2\", \"x\": 1}",  # nosec B105
     "ends_in_a_backslash": 'SMTP_KEY="correct hunter2 \\',  # nosec B105
+    "quoted_after_a_start": 'SMTP_PASS=ab"c hunter2"d',  # nosec B105
+    "quoted_after_escaped": r'{\"smtp_pass\": \"ab\""c hunter2"}',  # nosec B105
+    "quote_escaped_outside": r"SMTP_PASS='it'\''s hunter2'",  # nosec B105
+    "space_escaped": r"SMTP_PASS=ab\ hunter2",  # nosec B105
+    "two_quoted_together": "SMTP_PASS=\"ab\"'c hunter2'",  # nosec B105
     "quote_never_closed": 'SMTP_PASS="ab hunter2 and more',  # nosec B105
     # CodeRabbit on 0.170 (#527): a name of any length, and what the reading limit cut.
     "very_long_name": "A" * 70 + "_KEY hunter2",  # nosec B105
@@ -179,11 +184,24 @@ def test_what_is_joined_on_to_a_closing_quote_is_hidden_too():
     for line in ('KEY="a"ZQ done', "KEY='ab'\\''ZQ' done", "KEY='a'\"'\"'Z Q' done"):
         assert update_log.clean_line(line) == "KEY=[hidden] done", line
     assert update_log.clean_line("KEY='a'\"Z Q") == "KEY=[hidden]"
+    # 0.177.1 BUG-003, EXP-004, SEC-001: ":", ";" and ")" don't end a word.
+    for value in (
+        '"abc":def',
+        '"ab":"Zq7 tail"',
+        '"ab"cd)Zq7tail',
+        '"ab;cd"ef;Zq7tail',
+        r"\"ab\":Zq",
+    ):
+        assert update_log.clean_line(f"API_KEY={value} done") == "API_KEY=[hidden] done", value
+        assert update_log.clean_line(f"api_key: {value} done") == "api_key: [hidden] done", value
 
 
 def test_what_follows_a_hidden_value_still_reads():
     line = r"{\"smtp_pass\": \"Pa55word!\", \"host\": \"mail\"}"
     assert update_log.clean_line(line) == r"{\"smtp_pass\": [hidden], \"host\": \"mail\"}"
+    # Pieces written together end at the space after them.
+    assert update_log.clean_line('KEY=ab"c d" then "more"') == 'KEY=[hidden] then "more"'
+    assert update_log.clean_line('{"key": "ab", "host": "m"}') == '{"key": [hidden], "host": "m"}'
 
 
 def test_a_very_long_line_is_cleaned_quickly():

@@ -237,7 +237,13 @@ def meeting_live_action(request, pk, action):
                 request=request,
             )
         elif action == "save_general":
-            live_chair.save_general(meeting, post.get("general", ""), actor=user, request=request)
+            live_chair.save_general(
+                meeting,
+                post.get("general", ""),
+                private={"0": False, "1": True}.get(post.get("private", "")),
+                actor=user,
+                request=request,
+            )
         elif action == "owner_vote":
             live_chair.ask_owner_vote(meeting, actor=user, request=request)
         elif action == "table":
@@ -326,7 +332,7 @@ def meeting_live_status(request, pk):
 def meeting_present(request, pk):
     """The screen-share window (board and manager only)."""
     meeting = _board_meeting(request, pk)
-    ctx = {"m": meeting, "p": live.present_page(meeting)}
+    ctx = {"m": meeting, "p": live.present_page(meeting, request.user)}
     template = (
         "governance/live/_present.html"
         if request.GET.get("part")
@@ -712,6 +718,7 @@ def live_minutes(request, pk):
     if not policy.can(request.user, "minutes.adopt"):
         raise Http404
     meeting = _board_meeting(request, pk)
+    typed: list[str] = []
     if request.method == "POST":
         what = request.POST.get("action", "")
         try:
@@ -719,14 +726,19 @@ def live_minutes(request, pk):
                 minutes_service.edit(
                     meeting,
                     text=request.POST.get("text", ""),
-                    private=request.POST.get("private", ""),
+                    private=request.POST.get("private"),
+                    seen=request.POST.get("seen"),
                     actor=request.user,
                     request=request,
                 )
                 messages.success(request, "Draft saved.")
             elif what == "send":
                 m = minutes_service.send_for_approval(
-                    meeting, mode=request.POST.get("mode", ""), actor=request.user, request=request
+                    meeting,
+                    mode=request.POST.get("mode", ""),
+                    seen=request.POST.get("seen"),
+                    actor=request.user,
+                    request=request,
                 )
                 messages.success(
                     request,
@@ -759,13 +771,22 @@ def live_minutes(request, pk):
                 messages.success(request, "Minutes assembled. Review them below.")
             else:
                 raise Http404
+        except minutes_service.ChangedSince as exc:
+            messages.error(request, str(exc))
+            if what == "edit":  # their words, to copy
+                typed = [request.POST.get("text", ""), request.POST.get("private", "")]
         except agenda.AgendaError as exc:
             messages.error(request, str(exc))
-        return redirect("live_minutes", pk=meeting.pk)
+        if not typed:
+            return redirect("live_minutes", pk=meeting.pk)
     return render(
         request,
         "governance/live/minutes.html",
-        {"m": meeting, **minutes_service.review_context(meeting, request.user)},
+        {
+            "m": meeting,
+            "typed": "\n\n".join(t for t in typed if t.strip()),
+            **minutes_service.review_context(meeting, request.user),
+        },
     )
 
 

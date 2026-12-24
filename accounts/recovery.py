@@ -544,6 +544,7 @@ def deliver_started(send) -> None:
         f"{_absolute(reverse('recovery_board', args=[recovery.pk]))}\n\n"
         f"-- \n{settings.SITE_NAME}",
         board=True,
+        told=emails,
     )
     if board_told:
         _told(recovery, "board", now=True)
@@ -562,14 +563,19 @@ def _told(recovery, side: str, *, now: bool = False) -> bool:
     return bool(cache.get(key))
 
 
-def _send_each(emails, subject: str, body: str, *, board: bool = False) -> bool:
-    """Send now to each address; whether any was accepted (or there is none)."""
+def _send_each(emails, subject: str, body: str, *, board: bool = False, told=()) -> bool:
+    """Send now to each address; whether any was accepted (or there is none).
+    Board mail to someone who has yet to use a passkey or app goes out as "Sign
+    in to see your work", which tells the board nothing (#522): it counts only
+    where the person recovering, already told, reads that address (``told``)."""
     from django.core.mail import send_mail
 
     from comms.notify import board_subject
+    from core import elevation
     from core.email import EmailUnavailable, mail_audience, signin_mail
 
     subject = f"[{short_name()}] {subject}"
+    swapped = set(elevation.held_mail_addresses()) - {e.lower() for e in told} if board else set()
     emails = sorted({e for e in emails if e})
     accepted = 0
     # Recovery links and notices are sign-in mail (EXP-005); the board's copy is not.
@@ -578,9 +584,8 @@ def _send_each(emails, subject: str, body: str, *, board: bool = False) -> bool:
         for email in emails:
             try:
                 # 0 when the message hold or the elevation guard kept it: not told.
-                accepted += send_mail(
-                    board_subject(subject) if board else subject, body, None, [email]
-                )
+                went = send_mail(board_subject(subject) if board else subject, body, None, [email])
+                accepted += went if email.strip().lower() not in swapped else 0
             except EmailUnavailable:
                 continue  # noted by the mail backend; the others are still tried
     return bool(accepted) or not emails
