@@ -36,19 +36,35 @@ def _requests():
 
 
 def _page(request, *, errors=None, reason=""):
-
+    preview, requests = retention.preview(), _requests()
+    disposals = list(
+        DocumentDisposal.objects.select_related(
+            "version", "document", "proposed_by", "confirmed_by"
+        )[:50]
+    )
+    asked = {d.request_id: d.request for d in disposals}
+    named = [
+        *(d.document for d in preview["ready"]),
+        *(i.version.document for r in [*requests, *asked.values()] for i in r.items.all()),
+        *(d.document for d in disposals),
+    ]
+    can_open = retention.openable(request.user, named)
+    for req in requests:
+        req.reason_shown = retention.reason_shown(req, can_open)
+    for d in disposals:
+        d.reason_shown = retention.reason_shown(asked[d.request_id], can_open)
     return render(
         request,
         "documents/records_retention.html",
         {
             "schedule": retention.schedule(),
             "keep_forever": retention.keep_forever(),
-            "preview": retention.preview(),
-            "requests": _requests(),
+            "preview": preview,
+            "requests": requests,
+            # A document this member may not open (their own matter) is listed without its name.
+            "openable": can_open,
             "holds": retention.holds_shown(request.user),
-            "disposals": DocumentDisposal.objects.select_related(
-                "version", "document", "proposed_by", "confirmed_by"
-            )[:50],
+            "disposals": disposals,
             "last_scan": RetentionScan.objects.first(),
             "certificates": [
                 (c, retention.verify(c))

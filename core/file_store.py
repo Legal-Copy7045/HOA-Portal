@@ -108,7 +108,7 @@ class PortalStorage(S3Storage):
             return None  # reading needs no answer: this process's own store is nearly always it
 
     def _save(self, name, content):
-        with _uploading():
+        with uploading():
             other = self._switched()
             return other._save(name, content) if other else super()._save(name, content)
 
@@ -127,7 +127,7 @@ class PortalStorage(S3Storage):
     def delete(self, name):
         """Deleted means gone from the copies a move left behind too; a
         copy that stayed would also stop "Remove the local copies"."""
-        with _uploading():
+        with uploading():
             other = self._switched()
             other.delete(name) if other else super().delete(name)
             if not self._forced:
@@ -164,7 +164,7 @@ def _copied_to_r2() -> bool:
 
 
 @contextlib.contextmanager
-def _uploading():
+def uploading():
     """Shares the cutover lock while a file is written or deleted, so the
     last pass of a move waits for it and it waits for that pass."""
     from core.locks import row_key, table_key
@@ -311,7 +311,11 @@ def _copy_and_switch(to: str, src, dst, task_id) -> dict:
         # deleted unasked (the bucket's owner may keep something there).
         counts["unknown"] = len(set(keys(dst)) - set(now))
         record(to, len(now), task_id)
-    _progress(task_id, f"{len(now)} of {len(now)} files copied and checked{unknown_words(counts)}")
+    try:
+        done = f"{len(now)} of {len(now)} files copied and checked"
+        _progress(task_id, done + unknown_words(counts))
+    except DatabaseError as exc:  # the files have moved: only the note about it is missing
+        logger.warning("core.file_store_progress_not_kept", extra={"exc_type": type(exc).__name__})
     return counts
 
 

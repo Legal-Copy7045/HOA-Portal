@@ -119,3 +119,49 @@ def test_the_masked_copy_replaces_written_text_in_lower_case():
     assert out.pop("entity_type") == "llc"  # a code, not something typed
     assert out.pop("tin_last4") == "0000"
     assert "smith" not in out.values()
+
+
+def test_the_retention_page_names_no_document_one_may_not_open(client, monkeypatch):
+    """#560: only the holds left the name out; the lists of what is due, waiting and
+    disposed of still gave it."""
+    from documents.tests.test_retention import old_doc
+
+    board, other = make_member(board=True), make_member(board=True)
+    due, waiting, gone = (
+        old_doc(board, "financial", f"{word} dispute papers", 9)
+        for word in ("Alpha", "Bravo", "Carol")
+    )
+    for document in (waiting, gone):
+        request = retention.propose(
+            [document.current_version_id], reason=f"About {document.title}", actor=board
+        )
+    retention.decide(request, approve=True, actor=other)
+    # One disposal of two files, of which the third member may open one.
+    open_one, not_one = (
+        old_doc(board, "financial", title, 9) for title in ("Old ledger", "Delta dispute papers")
+    )
+    both = [open_one.current_version_id, not_one.current_version_id]
+    mixed = retention.propose(both, reason="Ledger and Delta dispute papers", actor=board)
+    retention.decide(mixed, approve=True, actor=other)
+    third = make_member(board=True)
+    real = Document.objects.for_user
+    hidden = [due.pk, waiting.pk, gone.pk, not_one.pk]
+    monkeypatch.setattr(
+        Document.objects,
+        "for_user",
+        lambda who: real(who).exclude(pk__in=hidden) if who == third else real(who),
+    )
+    client.force_login(board)
+    page = client.get(reverse("records_retention"))
+    assert page.content.decode().count("dispute papers") >= 6
+    box = f'name="version" value="{due.current_version_id}"'
+    assert f"{box} checked" in page.content.decode()
+    client.force_login(third)
+    page = client.get(reverse("records_retention")).content.decode()
+    assert "dispute papers" not in page
+    assert page.replace("&#x27;", "'").count("A document you can't open") == 4
+    assert "Old ledger" in page and "it covers a document you can&#x27;t open" in page
+    monkeypatch.setattr("core.delayed.open_for", lambda *a, **k: None)  # no notice running
+    waiting_items = [i.detail for i in retention.my_items(third) if "Confirm" in i.title]
+    assert waiting_items and "dispute papers" not in " ".join(waiting_items)
+    assert box in page and f"{box} checked" not in page  # not chosen for them unseen

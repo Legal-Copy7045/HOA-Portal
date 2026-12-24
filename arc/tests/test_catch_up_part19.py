@@ -528,3 +528,37 @@ def test_a_completion_reminder_the_message_hold_kept_is_made_once(w):
 def test_what_someone_waits_for_is_tried_for_a_day():
     for kind in (AfterCommitSend.MINUTES, AfterCommitSend.ARC_CHANGES, AfterCommitSend.ARC_PERMIT):
         assert after_commit.LONG_TRIES[kind] == 24
+
+
+# --- What the paper copies and the new owners need (#558) -------------------------------------
+
+
+@pytest.mark.parametrize("board", [False, True])
+def test_a_new_owner_is_not_emailed_a_page_that_is_not_theirs(neighbors, client, board):
+    """The home was sold after its owner was asked: the review page opens only for who owned it
+    then, so the reminder goes to nobody new and the form on paper is offered."""
+    from community import services as community
+    from community.tests.factories import make_member
+
+    req, left = neighbors["req"], neighbors["left"]
+    with system_access("t"):
+        before = signoffs._emails_for(left)
+        assert before
+        buyer = make_member(email="buyer@example.test", board=board)
+        home = left.lot
+    with _day(datetime.date(2027, 3, 10)):  # past the three days between two emails
+        community.transfer_lot(
+            lot=home,
+            new_owners=[buyer.person],
+            transfer_date=timezone.localdate(left.sent_at) + datetime.timedelta(days=1),
+            actor=neighbors["board"],
+        )
+        with system_access("t"):
+            assert buyer.pk in {o.person.user_id for o in signoffs._owners_of(home.pk)}
+            assert signoffs._emails_for(left) == set()
+        mail.outbox.clear()
+        said = signoffs.send_signoffs(req, actor=neighbors["applicant"], only=[left.pk])
+        assert said == {"portal": 0, "no_contact": 1, "recent": 0}
+        assert not [m for m in mail.outbox if buyer.email in m.to]
+        client.force_login(buyer)
+        assert client.get(reverse("signoff_detail", args=[left.pk])).status_code == 404

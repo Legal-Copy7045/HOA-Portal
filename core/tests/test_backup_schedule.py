@@ -462,7 +462,7 @@ def test_the_page_says_a_lowering_waits_for_the_board(client, sysadmin):
 # --- The host's own floors in prune-backups.sh (EXP-001, SEC-004) ---------------------------
 
 
-def _host(tmp_path, stamps, plan, *, hold=False):
+def _host(tmp_path, stamps, plan, *, hold=False, offsite=True, docker_log=None):
     import shutil
     import subprocess  # nosec B404 - runs the repository's own script
     from pathlib import Path
@@ -489,7 +489,9 @@ def _host(tmp_path, stamps, plan, *, hold=False):
         # A compromised web container: names whatever PLAN says.
         (
             "docker",
-            'case "$*" in *backup_prune_plan*) cat >/dev/null; printf "%s" "$PLAN";; esac\n',
+            'echo "$*" >>"$DOCKER_LOG"; case "$*" in '
+            '*backup_prune_plan*) cat >/dev/null; printf "%s" "$PLAN";; '
+            '*offsite_configured*) exit "$NO_OFFSITE";; esac\n',
         ),
     ):
         (bin_dir / name).write_text("#!/usr/bin/env bash\n" + body)
@@ -502,6 +504,8 @@ def _host(tmp_path, stamps, plan, *, hold=False):
             "PATH": f"{bin_dir}:/usr/bin:/bin",
             "HOA_BACKUP_DIR": str(root),
             "PLAN": "\n".join(plan) + "\n",
+            "DOCKER_LOG": str(docker_log or tmp_path / "docker.log"),
+            "NO_OFFSITE": "0" if offsite else "1",
         },
         timeout=3 * 3600,
     )

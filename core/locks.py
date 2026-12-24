@@ -69,6 +69,24 @@ def lock(model_or_table, *keys, using: str = "default") -> None:
 
 
 @contextlib.contextmanager
+def held_alone(model_or_table, key, using: str = "default"):
+    """Whether this process alone holds ``key`` now (yields True or False, never waits), for
+    work outside a transaction such as sending an email. The lock belongs to the database
+    connection: when the process dies, the claim ends with it."""
+    connection = connections[using]
+    ids = [table_key(model_or_table), row_key(key)]
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_try_advisory_lock(%s, %s)", ids)
+        mine = cursor.fetchone()[0]
+    try:
+        yield mine
+    finally:
+        if mine:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_unlock(%s, %s)", ids)
+
+
+@contextlib.contextmanager
 def one_snapshot(using: str = "default"):
     """A REPEATABLE READ transaction, so several reads see one moment.
     Inside a caller's transaction it changes nothing (that one decides)."""

@@ -22,6 +22,7 @@ import re
 from dataclasses import dataclass
 
 from django.db import IntegrityError, transaction
+from django.db.models import F
 from django.utils import timezone
 
 from core import policy
@@ -653,53 +654,60 @@ def notify_finished() -> int:
     no message went at all (the mail service was away) the next run tries
     again, for a day after the task finished."""
     from core import task_mail
-    from core.models import UpdateStatus
+    from core.locks import held_alone
 
     sent = 0
     pending = HostTask.objects.filter(finished_at__isnull=False, notified_at__isnull=True)
     for pk in list(pending.order_by("id").values_list("pk", flat=True)):
-        with transaction.atomic():
-            locked = (
-                HostTask.objects.select_for_update(skip_locked=True, of=("self",))
-                .select_related("requested_by")
-                .filter(pk=pk, notified_at__isnull=True)
-                .first()
-            )
-            if locked is None:
+        # Marked as told only once it was: a sender that stops half way leaves the result
+        # for the next run, and nobody else sends it meanwhile (#560).
+        with held_alone(NOTIFY_LOCK, pk) as mine:
+            task = pending.select_related("requested_by").filter(pk=pk).first() if mine else None
+            if task is None:
                 continue
-            locked.notified_at = timezone.now()
-            locked.save(update_fields=["notified_at"])
-        try:
-            sent += task_mail.task_finished(locked)
-        except task_mail.NotSent:
-            if locked.finished_at > timezone.now() - RESULT_MAIL_TRIES:
-                HostTask.objects.filter(pk=pk).update(notified_at=None)
-        except Exception as exc:  # never fails the agent's run
-            logger.warning("host_tasks.notify_failed", extra={"error": type(exc).__name__})
-    with transaction.atomic():
-        status = (
-            UpdateStatus.objects.select_for_update(skip_locked=True, of=("self",))
-            .select_related("requested_by")
-            .filter(pk=1, state__in=["succeeded", "failed"], state_changed_at__isnull=False)
-            .first()
-        )
-        due = status is not None and (
-            status.result_notified_at is None or status.result_notified_at < status.state_changed_at
-        )
-        told = status.result_notified_at if due else None
-        if due:
-            status.result_notified_at = timezone.now()
-            status.save(update_fields=["result_notified_at"])
-    if due:
-        try:
-            sent += task_mail.update_finished(status)
-        except task_mail.NotSent:
-            if status.state_changed_at > timezone.now() - RESULT_MAIL_TRIES:
-                UpdateStatus.objects.filter(
-                    pk=1, result_notified_at=status.result_notified_at
-                ).update(result_notified_at=told)
-        except Exception as exc:
-            logger.warning("host_tasks.notify_failed", extra={"error": type(exc).__name__})
+            told = True
+            try:
+                sent += task_mail.task_finished(task)
+            except task_mail.NotSent:
+                told = task.finished_at <= timezone.now() - RESULT_MAIL_TRIES
+            except Exception as exc:  # never fails the agent's run
+                logger.warning("host_tasks.notify_failed", extra={"error": type(exc).__name__})
+            if told:
+                pending.filter(pk=pk).update(notified_at=timezone.now())
+    with held_alone(NOTIFY_LOCK, 0) as mine:
+        if mine:
+            sent += _notify_update()
+    return sent
+
+
+NOTIFY_LOCK = "host_tasks.notify"
+
+
+def _notify_update() -> int:
+    """The result of an Install update, once."""
+    from core import task_mail
+    from core.models import UpdateStatus
+
+    status = (
+        UpdateStatus.objects.select_related("requested_by")
+        .filter(pk=1, state__in=["succeeded", "failed"], state_changed_at__isnull=False)
+        .exclude(result_notified_at__gte=F("state_changed_at"))
+        .first()
+    )
+    if status is None:
+        return 0
+    sent = 0
+    try:
+        sent = task_mail.update_finished(status)
+    except task_mail.NotSent:
+        if status.state_changed_at > timezone.now() - RESULT_MAIL_TRIES:
+            return 0
+    except Exception as exc:
+        logger.warning("host_tasks.notify_failed", extra={"error": type(exc).__name__})
+    # Only for the run this email was about: a newer one has its own.
+    UpdateStatus.objects.filter(pk=1, state_changed_at=status.state_changed_at).update(
+        result_notified_at=timezone.now()
+    )
     return sent
 
 

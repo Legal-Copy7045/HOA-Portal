@@ -163,7 +163,8 @@ def waiting(user, *, exclude=("board_consent",), items=None) -> list[dict]:
                 "batch": spec.batch,
                 "sensitive": spec.sensitive,
                 "needs_reason": spec.needs_reason,
-                "seen": spec.version(int(target)) if spec.version else "",
+                # From the same reading as the words beside it, where the item has it.
+                "seen": item.seen or (spec.version(int(target)) if spec.version else ""),
                 "action_label": item.action_label,
                 "action_url": item.action_url,
                 # WD-BOARD-008: the due date in each row.
@@ -217,6 +218,10 @@ def needs_sensitive(decisions: list[Decision]) -> bool:
     return any(d.kind in KINDS and KINDS[d.kind].sensitive for d in decisions)
 
 
+NO_VERSION_WORDS = (
+    "This page was opened before the portal was updated: open it again, look at this item, "
+    "then decide."
+)
 SENSITIVE_WORDS = (
     "This one needs a fresh check with your passkey or authenticator app: confirm it's you, "
     "then try again."
@@ -250,9 +255,12 @@ def record_all(
         if KINDS[d.kind].sensitive and not sensitive_fresh:
             out.append(Outcome(d, False, SENSITIVE_WORDS))
             continue
+        if KINDS[d.kind].version and not d.seen:
+            out.append(Outcome(d, False, NO_VERSION_WORDS))
+            continue
         try:
             with transaction.atomic():
-                seen = {"seen": d.seen} if d.seen and KINDS[d.kind].version else {}
+                seen = {"seen": d.seen} if KINDS[d.kind].version else {}
                 HANDLERS[d.kind](d.target_id, d.choice, d.note, actor, request, **seen)
         except (ValueError, PermissionDenied, PermissionError) as exc:
             out.append(Outcome(d, False, str(exc) or "Not allowed."))

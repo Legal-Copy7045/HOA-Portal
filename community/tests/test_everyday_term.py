@@ -1,4 +1,4 @@
-"""The everyday name for the monthly charge (D-EVERYDAY-TERM, Steve
+"""The everyday name for the monthly charge (D-EVERYDAY-TERM, owner
 2026-12-18): the covenants' official title ("Common Facility Assessment")
 stays in the books and on legal papers; owners read the board's everyday
 name ("Dues") on pages, statements, emails, letters and Acorn's

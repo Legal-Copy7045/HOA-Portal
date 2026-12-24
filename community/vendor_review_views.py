@@ -571,6 +571,8 @@ def vendor_review_decide(request, pk, action):
     reason = request.POST.get("reason", "")
     try:
         if action in ("approve", "decline"):
+            if not request.POST.get("version"):  # a page from before the versions (0.174)
+                raise svc.ReviewError(svc.OLD_PAGE)
             svc.decide(
                 actor=request.user,
                 review=review,
@@ -592,6 +594,7 @@ def vendor_review_decide(request, pk, action):
                 hide=action == "hide",
                 reason=reason,
                 request=request,
+                seen=request.POST.getlist("report"),
             )
             messages.success(
                 request, "Hidden. The writer is told why." if action == "hide" else "Kept visible."

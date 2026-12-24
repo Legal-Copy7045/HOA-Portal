@@ -422,30 +422,42 @@ def placeholder(text: str) -> str:
     return out or "Masked."
 
 
-_CODE_RE = re.compile(r"^[a-z0-9_.:/-]{1,40}$")
-
-
-# Keys whose text a person wrote (an imported history's rows): replaced even when it is
-# shaped like a code, since "smith" is as much a name in lower case.
-_WRITTEN_KEYS = frozenset(
+_CODE_RE = re.compile(r"^[a-z][a-z0-9_.:/-]{0,79}$")
+# No word at all: a small number, a year or an amount, a date or a time, a checksum or an id
+# with a letter in it. More digits may be a policy, phone, tax, card or account number.
+_NO_WORD_RE = re.compile(
+    r"^(-?\d{1,3}|(19|20)\d{2}|-?\d{1,7}\.\d{2}"
+    r"|(19|20)\d{2}-(0[1-9]|1[0-2])(-\d{2}([ t]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(z|[+-]\d{2}:\d{2})?)?)?"
+    r"|\d{1,2}:\d{2}(:\d{2})?|(?=[\d-]*[a-f])[0-9a-f-]{16,64})$"
+)
+_CATEGORY_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,59}$")
+_CHOICES = frozenset({"yes", "no", "na", "n/a", "true", "false", "none", "unknown", "other"})
+# The names the portal itself writes codes to: only there does a word in lower case stay
+# (#560). Anywhere else "smith" is as much a name as "Smith", so it is replaced; a new name
+# that carries a code belongs here (core/tests/test_catch_up_part34_core.py).
+_CODE_KEYS = frozenset(
     {
-        *("category_name", "description", "memo", "note", "payee", "source_ref"),
-        # A vendor's onboarding form (operations.vendor_onboarding.TEXT_FIELDS).
-        *("legal_name", "dba", "entity_other", "contact_name", "contact_phone", "remit_address"),
-        *("services", "coi_gl_carrier", "coi_auto_carrier", "workers_comp_carrier"),
-        *("hic_registration", "licence_text", "conflict_details"),
-        # What was read from a vendor's bill (operations.bill_reader.TEXT_LIMITS).
-        *("vendor_name", "invoice_number", "summary", "pay_to_name", "pay_to_address"),
+        # Links and paths of the portal, exports and imports.
+        *("agenda_link", "budget_link", "path", "format", "basis"),
+        # What something is.
+        *("kind", "key", "item", "fund", "account", "category_code", "tags", "tie"),
+        # Approval rules and features waiting out a notice.
+        *("setting", "level", "from", "feature", "mode"),
+        # A resale certificate's choices, and an inspection's.
+        *("area_gov_answer", "hazardous_answer", "termination_answer", "unit_conditions_answer"),
+        "result",
+        # A vendor's form, and an insurance policy read from its declarations.
+        *("conflict", "entity_type", "tin_type", "vendor_type", "workers_comp_mode"),
+        *("audit_type", "billing", "limit_basis", "new_or_renewal", "policy_type"),
+        *("terrorism", "valuation"),
     }
 )
 
 
 def _json_item(key, value):
-    if key in _WRITTEN_KEYS and isinstance(value, str) and value:
-        return placeholder(value)
     if key == "tin_last4" and value:  # as VendorProfile.tin_last4: never the real digits
         return "0000"
-    return _json_scrub(value)
+    return _json_scrub(value, key)
 
 
 def _told_apart(rows: list) -> list:
@@ -461,14 +473,23 @@ def _told_apart(rows: list) -> list:
     return rows
 
 
-def _json_scrub(value):
+def _json_scrub(value, key=None):
+    """``key``: the name the value stands under; a list, or a form's answers by number,
+    passes its own name on."""
     if isinstance(value, dict):
-        return {k: _json_item(k, v) for k, v in value.items()}
+        return {k: _json_item(key if str(k).isdigit() else k, v) for k, v in value.items()}
     if isinstance(value, list):
-        return _told_apart([_json_scrub(v) for v in value])
-    if isinstance(value, str) and value and not _CODE_RE.match(value):
-        return placeholder(value)
-    return value
+        return _told_apart([_json_scrub(v, key) for v in value])
+    if not isinstance(value, str) or not value:
+        return value
+    code = key in _CODE_KEYS and _CODE_RE.match(value)
+    if key == "path" and value.startswith("documents/"):
+        code = None  # an uploaded file's own name, in an audit export's list
+    elif key == "category_code":  # as ledger.historic.package reads it: "5100" too
+        code = _CATEGORY_RE.match(value)
+    if code or value in _CHOICES or _NO_WORD_RE.match(value):
+        return value
+    return placeholder(value)
 
 
 # --- File placeholders --------------------------------------------------------------------
@@ -802,6 +823,7 @@ class _Masker:
             "auto_requested = false"
         )
         c.execute("DELETE FROM core_testcopystate")
+        self.cancel_waiting_changes()
         self.reseal_board_letters()
         from ledger.models import BankConnection
 
@@ -809,6 +831,29 @@ class _Masker:
         choices = {v for v, _ in (status.choices or [])}
         if "disconnected" in choices:
             c.execute("UPDATE ledger_bankconnection SET status = 'disconnected'")
+
+    def cancel_waiting_changes(self) -> None:
+        """A change waiting out its notice belongs to the live portal, and the value it
+        would set was just replaced: canceled here, so it never tries to take effect. A
+        disposal of records (the kind with a request of its own) carries no such value."""
+        from core import delayed
+        from core.models import DelayedAction, DelayedActionEvent
+
+        over = [
+            DelayedActionEvent.Kind.CANCELLED,
+            DelayedActionEvent.Kind.APPLIED,
+            DelayedActionEvent.Kind.FAILED,
+        ]
+        waiting = DelayedAction.objects.using(self.alias).exclude(events__kind__in=over)
+        for action in waiting:
+            known = delayed._handlers().get(action.kind)  # a kind since retired has none
+            if known is not None and known.on_cancel is not None:
+                continue
+            DelayedActionEvent.objects.using(self.alias).create(
+                action=action,
+                kind=DelayedActionEvent.Kind.CANCELLED,
+                note="Not carried out: carried in a masked test copy.",
+            )
 
     def reseal_board_letters(self) -> None:
         """A board letter's fingerprint is of its words, which were just replaced: made

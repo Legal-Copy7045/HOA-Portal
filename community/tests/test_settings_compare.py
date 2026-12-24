@@ -789,3 +789,23 @@ def test_the_board_finds_it_in_settings_and_the_sysadmin_on_keys(client):
     assert reverse("config_compare") in client.get(reverse("settings_hub")).content.decode()
     client.force_login(make_member(roles=[Role.SYSADMIN]))
     assert reverse("config_compare") in client.get(reverse("keys_connections")).content.decode()
+
+
+def test_a_section_that_cannot_be_read_is_said_before_saving(client, officer, monkeypatch):
+    """#565: only the other portal's page said it was missing."""
+
+    def broken(_words):
+        raise sc.CompareError("The accounts file has a mistake in it.")
+
+    from dataclasses import replace
+
+    page = reverse("config_compare")
+    client.force_login(officer)
+    assert "compare-not-in-file" not in client.get(page).content.decode()
+    monkeypatch.setattr(
+        sc, "SECTIONS", [replace(s, collect=broken) if s.key == "books" else s for s in sc.SECTIONS]
+    )
+    shown = client.get(page).content.decode()
+    assert shown.count("compare-not-in-file") == 1
+    assert "The accounts file has a mistake in it." in shown
+    assert "books" not in _saved(officer)["sections"]

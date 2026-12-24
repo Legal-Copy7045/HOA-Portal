@@ -1394,6 +1394,7 @@
 "governance/live_minutes.py":
   "_approvers": {uses: 1, reason: "SEC-002: live ballots and minutes approvals of one meeting, for its minutes review"}
   "_email_minutes": {uses: 1, reason: "only the addresses these minutes already reached, so a second try skips them"}
+  "_missed": {uses: 1, reason: "minutes on paper: who already has these minutes, so a later try writes only to those without"}
   "_publish": {uses: 2, reason: "live minutes: the meeting's minutes document and its notices, after a board majority approved on their own devices"}
   "_refile_draft": {uses: 1, reason: "live minutes: the draft filed for the next meeting and its executive part, refiled after the chair's edit"}
   "_vote_line": {uses: 2, reason: "SEC-002: live ballots and minutes approvals of one meeting, for its minutes review"}

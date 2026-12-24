@@ -130,6 +130,21 @@ def test_a_member_whose_login_is_off_is_not_counted_as_able_to_approve(w):
     assert vo.approval_refusal(rnd, w["b2"])  # the sender still never does
 
 
+def test_a_member_only_the_adder_suspended_still_counts_as_able(w):
+    """#560 (SIR-902): the adder could suspend the others and then approve alone."""
+    from accounts import suspension
+
+    rnd = vo.submit_without_form(_added(w["b1"]), vendor_type="online", actor=w["b2"])
+    event = suspension.suspend(
+        w["b3"], actor=w["b1"], reason="misuse", request=fresh_request(w["b1"])
+    )
+    w["b3"].refresh_from_db()
+    assert not w["b3"].is_active
+    assert "You added this vendor" in vo.approval_refusal(rnd, w["b1"])
+    suspension.confirm(event, actor=w["b2"], request=fresh_request(w["b2"]))
+    assert vo.approval_refusal(rnd, w["b1"]) is None  # a second member agreed
+
+
 def test_in_setup_mode_the_one_who_added_it_approves_alone_and_it_is_recorded(w):
     setup_mode.start(reason="fresh install")
     rnd = vo.submit_without_form(_added(w["b1"]), vendor_type="online", actor=w["manager"])

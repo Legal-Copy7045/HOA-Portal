@@ -95,9 +95,11 @@ if [ "$refused" -gt 0 ]; then
   echo "Server: kept $refused backup(s) the portal listed: inside the server's own floors or over $MAX_REMOVE_PER_RUN in one run."
 fi
 
-if grep -qE '^BACKUP_S3_BUCKET=.+' .env; then
-  "${COMPOSE[@]}" exec -T worker python manage.py prune_offsite_backups
+# Set up on Keys and connections or, as before, in .env: the portal knows, and the command
+# says so when it isn't. A portal that can't answer fails the task instead of passing as that.
+if [ -e "$BACKUP_ROOT/HOLD" ]; then
+  echo "Off-site: a HOLD file exists in $BACKUP_ROOT, nothing removed."
 else
-  echo "Off-site: not set up, nothing to remove."
+  "${COMPOSE[@]}" exec -T worker python manage.py prune_offsite_backups
 fi
 "${COMPOSE[@]}" exec -T worker python manage.py backup_inventory --offsite >/dev/null 2>&1 || true

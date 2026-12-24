@@ -2073,8 +2073,13 @@ def _compare(data: bytes, seen) -> Verification:
                 "(an incremental update, e.g. an annotation, form entry or another signature)."
             )
         numbers = seen.page_numbers
+        # Pages past what is read (a limit in number and time) are counted, never called
+        # missing or out of order (#558).
+        looked = seen.looked
         if seen.pages < signed.pages:
             missing = sorted(set(range(1, signed.pages + 1)) - set(numbers))
+            if looked < seen.pages:
+                missing = []
             words = f"{signed.pages - seen.pages} page(s) were removed"
             if missing and len(missing) <= 20:
                 words += " (page " + ", ".join(str(n) for n in missing) + " of the signed file)"
@@ -2082,18 +2087,23 @@ def _compare(data: bytes, seen) -> Verification:
                 words + f": the signed file has {signed.pages}, this copy {seen.pages}."
             )
         elif seen.pages > signed.pages:
-            extra = sum(1 for f in seen.footers if not f)
+            extra = sum(1 for f in seen.footers[:looked] if not f)
             out.differences.append(
                 f"{seen.pages - signed.pages} page(s) were added: the signed file has "
                 f"{signed.pages}, this copy {seen.pages}"
                 + (f" ({extra} without the signing footer)." if extra else ".")
             )
-        elif sorted(numbers) != list(range(1, signed.pages + 1)):
+        elif sorted(numbers) != list(range(1, looked + 1)):
             out.differences.append("The pages are out of order or some were swapped.")
         if not out.differences or (len(out.differences) == 1 and not matches):
             out.differences.append(
-                "The pages are all there, but the content differs from the signed file "
-                "(text, pictures or the file's structure changed)."
+                (
+                    "The pages are all there, but"
+                    if looked >= seen.pages
+                    else "It has as many pages as the signed file, but"
+                )
+                + " the content differs from the signed file (text, pictures or the file's "
+                "structure changed)."
             )
         return out
     return Verification("unknown", pages=seen.pages)
