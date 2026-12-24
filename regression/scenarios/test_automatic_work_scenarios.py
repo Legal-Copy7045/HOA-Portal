@@ -47,13 +47,30 @@ def test_staff_see_what_the_portal_does_by_itself(on, as_, effects, who):
 
 @pytest.mark.scenario(FUNCTION)
 @pytest.mark.parametrize("who", ["sole_owner", "phone_only"])
-def test_owners_see_none_of_it(on, as_, who):
-    for name, _shown in PAGES:
-        assert as_(who).get(reverse(name)).status_code == 403
+def test_owners_see_none_of_it(on, as_, effects, who):
+    """Refused on both pages, with nothing of them shown, and their own first page
+    says nothing of it either."""
+    client = as_(who)
+    home = client.get(reverse("home"), follow=True).content.decode()
+    effects.mark()
+    for name, shown in PAGES:
+        response = client.get(reverse(name))
+        page = response.content.decode()
+        assert response.status_code == 403
+        for text in (page, home):
+            assert shown not in text and "Change or turn off" not in text
+            assert reverse("automations") not in text
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario(FUNCTION, persona="anonymous")
-def test_a_visitor_is_sent_to_sign_in(on, as_):
-    for name, _shown in PAGES:
-        response = as_("anonymous").get(reverse(name))
-        assert response.status_code == 302 and "login" in response["Location"]
+def test_a_visitor_is_sent_to_sign_in(on, as_, effects):
+    """They get the sign-in page, which says nothing of what the portal does."""
+    client = as_("anonymous")
+    effects.mark()
+    for name, shown in PAGES:
+        response = client.get(reverse(name), follow=True)
+        page = response.content.decode()
+        assert "login" in response.redirect_chain[0][0]
+        assert "Sign in" in page and shown not in page and reverse("automations") not in page
+    assert effects.nothing_changed(), effects.changes()

@@ -329,28 +329,24 @@ def items_for(user) -> list[Item]:
                 )
             )
 
-    # Invoices I can approve (not entered by me, not approved by me yet).
+    # Invoices I can approve (not approved by me yet).
     if can(user, "invoice.approve"):
-        from django.db.models import Case, When
+        from django.db.models import Case, Q, When
 
-        from core.approval_rules import starter_could_finish
         from operations.models import Invoice, InvoiceApproval
-        from operations.services import INVOICE_RULE, sent_by
+        from operations.services import may_approve_own, sent_by
 
         done = InvoiceApproval.objects.filter(approver=user).values_list("invoice_id", flat=True)
         # One page's budget and books, shared by every invoice (D-SPEED-NAV).
         budget_memo: dict = {}
         for inv in (
             Invoice.objects.filter(state="pending_approval")
-            .exclude(entered_by=user)
             .exclude(pk__in=done)
-            .annotate(mine=Case(When(sent_by(user), then=True), default=False))
+            .annotate(mine=Case(When(Q(entered_by=user) | sent_by(user), then=True), default=False))
             .select_related("vendor", "entered_by")
         ):
-            # Whoever submitted it doesn't approve it (D-EXPENSE-LINE), but alone may.
-            if inv.mine and not starter_could_finish(
-                INVOICE_RULE, user, started_at=inv.created_at, amount_cents=inv.amount_cents
-            ):
+            # Their own only up to the amount, or as the only board member (D-OWN-BILL).
+            if inv.mine and not may_approve_own(user, inv):
                 continue
             # 0.55: an invoice without its file, or over budget, contract or
             # estimate, is approved from its page (with a note), not in a batch.

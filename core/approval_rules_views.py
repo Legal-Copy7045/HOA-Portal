@@ -42,7 +42,7 @@ def _posted_changes(post) -> list[tuple[str, str, object]]:
             continue
         else:
             raw = post.get(name, "").strip()
-            if setting == ar.THRESHOLD and raw:
+            if setting in (ar.THRESHOLD, ar.OWN_UP_TO) and raw:
                 try:
                     raw = parse_cents(raw)
                 except (TypeError, ValueError):
@@ -153,7 +153,7 @@ def approval_rules_page(request, server: bool = False):
 def _input_value(e, s) -> str:
     """What the box shows: dollars for an amount, numbers, blank for none."""
     v = s.value
-    if s.setting == ar.THRESHOLD:
+    if s.setting in (ar.THRESHOLD, ar.OWN_UP_TO):
         if v is None:
             return ""
         return f"{int(v) / 100:,.2f}".replace(".00", "")

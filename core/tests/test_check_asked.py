@@ -451,7 +451,7 @@ def _contribution(get):
 
 
 CASES = [
-    _chargeback, _journal, _difference, _invoice, _loan, _plan, _reversal,
+    _chargeback, _journal, _difference, _loan, _plan, _reversal,
     _suspended, _removal, _merge, _seat, _signups, _project, _change_order, _contribution,
 ]  # fmt: skip
 
