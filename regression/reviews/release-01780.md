@@ -26,3 +26,10 @@ Two fresh reviewers read the change that holds vendors' bills back until a board
 - **SIR-003, SIR-508:** the texts name the one exception, the routine reminder to compare bank details with the last bill.
 - **SIR-513, SIR-516:** ordinary names with figures are kept; the manual check starts with the plan.
 - Left for a catch-up release (#591): SIR-511, SIR-512, SIR-514, SIR-515, none a security matter.
+
+## Final round, on top of 0.177.2
+
+One fresh reviewer read what changed since the second round and how the release fits 0.177.1 and 0.177.2. **Counts:** critical 0, high 0, medium 0, low 2, info 1.
+
+- **SIR-601, SIR-602:** the guide for a new vendor's invoice uses the upload, and a question about paying a bill finds its own guide.
+- Left for a catch-up release (#591): SIR-603, rare printed forms of bank details.
