@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-ymmri5",
- "reviewed_commit": "f70eacea1fc99cd53ce4c7723432ae46b94ea629",
- "reviewed_at": "2026-12-24 02:11 UTC",
+ "reviewed_commit": "bddf9c2a8f2b22377de1f243fb9f5aa3b96a2726",
+ "reviewed_at": "2026-12-24 02:15 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 4,
+ "passes": 2,
  "findings": [
   {
    "id": "SIR-001",
@@ -376,6 +376,24 @@
    "line": 685,
    "outcome": "fixed",
    "note": "with SIR-041"
+  },
+  {
+   "id": "SIR-561",
+   "severity": "low",
+   "title": "File goes through although a problem and its photo were just dropped because the item left the checklist",
+   "file": "operations/inspection_views.py",
+   "line": 462,
+   "outcome": "fixed",
+   "note": "filing stops when something typed was not saved; tested"
+  },
+  {
+   "id": "SIR-562",
+   "severity": "low",
+   "title": "A note given back because its item left the checklist is cut at 300 characters without a word",
+   "file": "operations/inspection_views.py",
+   "line": 424,
+   "outcome": "fixed",
+   "note": "the whole note is repeated"
   }
  ]
 }

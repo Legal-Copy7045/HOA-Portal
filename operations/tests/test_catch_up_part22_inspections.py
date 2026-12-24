@@ -227,6 +227,7 @@ def test_answers_to_an_item_that_left_the_checklist_are_said(client, w):  # noqa
     typed = {f"r_{first['key']}": "problem", f"n_{first['key']}": "Silt to the pipe"}
     page = client.post(url, form | typed, follow=True).content.decode()
     assert "1 answer was not saved" in page and "Silt to the pipe" in page
+    assert "Look at the new checklist, then save or file." in page  # never filed without it
     # Nothing typed for it: nothing to say.
     assert "not saved" not in client.post(url, form, follow=True).content.decode()
 

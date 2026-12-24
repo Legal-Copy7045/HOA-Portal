@@ -421,7 +421,7 @@ def _left_out(request, inspection) -> list[str]:
             "urgent": request.POST.get(f"u_{key}") == "1",
         }
         if request.POST[name] != _shown_answer(sent) or request.FILES.getlist(f"p_{key}"):
-            out.append(" ".join(note.split())[:300])
+            out.append(" ".join(note.split())[: svc.NOTE_MAX])
     return out
 
 
@@ -482,6 +482,8 @@ def _save_from_post(request, inspection) -> int:
         )
     if saved.kept_results:
         raise svc.InspectionError("Look at what was kept, then save or file.")
+    if left_out:
+        raise svc.InspectionError("Look at the new checklist, then save or file.")
     return len(picked)
 
 
