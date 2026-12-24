@@ -78,7 +78,7 @@ def _rule(w, service="twilio", **over):
 
 
 def _same(row, dup, **who):
-    return si.decide(row.pk, same_as=f"invoice:{dup.pk}", **who)
+    return si.decide(row.pk, same_as=f"invoice:{dup.pk}", cents=row.amount_cents, **who)
 
 
 def _enter(row, **who):
@@ -292,11 +292,11 @@ def test_only_the_invoice_chosen_is_matched(client, w):
     assert len(row.matched) == 2
     for wrong in ("", "invoice:999999", f"claim:{first.pk}"):
         with pytest.raises(si.ServiceInvoiceError, match="Choose which one"):
-            si.decide(row.pk, same_as=wrong, actor=w["board2"])
+            si.decide(row.pk, same_as=wrong, cents=row.amount_cents, actor=w["board2"])
     client.force_login(w["board2"])
     html = client.get(reverse("service_costs")).content.decode()
     assert f'value="invoice:{first.pk}"' in html and f'value="invoice:{second.pk}"' in html
-    _post(client, action="held-same", bill=str(row.pk), match=f"invoice:{first.pk}")
+    _post(client, action="held-same", bill=str(row.pk), cents="310", match=f"invoice:{first.pk}")
     row.refresh_from_db()
     assert row.state == "same" and row.matched == [f"invoice:{first.pk}"]
     # The other one is December's, and still holds it.
@@ -390,9 +390,11 @@ def test_a_name_the_board_uses_for_the_same_vendor_is_still_noticed(w):
 def test_cloudflares_own_billing_period_is_used(w):
     typed = _typed(w, Vendor.objects.create(name="Cloudflare"), cents=777, day=DEC.replace(day=18))
     bill = _bill("cloudflare", dollars="5.00")
+    _rule(w, "cloudflare")
+    assert not ServiceInvoice.objects.exists()  # stored before its period was kept: it waits
     bill.starts_on, bill.ends_on = NOV.replace(day=16), DEC.replace(day=15)
     bill.save()
-    _rule(w, "cloudflare")
+    si.enter_all()
     row = ServiceInvoice.objects.get()
     assert row.state == "held" and row.matched == [f"invoice:{typed.pk}"]
     inv = _enter(row, actor=w["board2"]).invoice
@@ -431,8 +433,13 @@ def test_a_held_bill_the_service_changed_is_shown_again_before_it_is_entered(w):
     row.refresh_from_db()
     assert row.state == "held" and row.amount_cents == 420
     # Someone else's page still shows the old amount.
-    with pytest.raises(si.ServiceInvoiceError, match="Check it"):
-        si.decide(row.pk, cents=310, actor=w["board"])
+    for answer in ({}, {"same_as": f"invoice:{Invoice.objects.get().pk}"}):
+        with pytest.raises(si.ServiceInvoiceError, match="Check it"):
+            si.decide(row.pk, cents=310, actor=w["board"], **answer)
+    ServiceBill.objects.update(final=False)
+    with pytest.raises(si.ServiceInvoiceError, match="can still change"):
+        _enter(row, actor=w["board2"])
+    ServiceBill.objects.update(final=True)
     assert _enter(row, actor=w["board2"]).invoice.amount_cents == 420
 
 

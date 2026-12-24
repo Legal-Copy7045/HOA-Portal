@@ -1195,7 +1195,8 @@ def _postgrid_record(request, month, cents):
         with transaction.atomic():
             if reading:
                 bill_file = bills.file_copy(reading)
-                bills.set_aside(reading, actor=user, request=request, filed=True)
+                # As it is now: read again meanwhile, it can have new warnings.
+                reading = bills.set_aside(reading, actor=user, request=request, filed=True)
             return trueup.record(
                 month=month,
                 bill_cents=cents,

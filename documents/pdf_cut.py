@@ -22,8 +22,9 @@ SECONDS = 15
 MEMORY = 384 * 1024 * 1024
 SHORT_ENOUGH = 10  # the child's exit code: send the file as it is
 KEEP = ("/Type", "/Contents", "/Resources", "/MediaBox", "/CropBox", "/Rotate", "/UserUnit")
-# The lists a file can share between its pages. The last holds masks, which are drawings too.
-SHARED = ("/XObject", "/Pattern", "/ExtGState")
+# The lists a file can share between its pages. Masks (/ExtGState)
+# and some fonts are drawings too.
+SHARED = ("/XObject", "/Pattern", "/ExtGState", "/Font")
 _one = threading.Lock()
 
 

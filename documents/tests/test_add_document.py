@@ -300,20 +300,29 @@ def test_a_later_pages_picture_is_not_sent_along():
     masks = DictionaryObject({NameObject("/GsFirst"): masked(b"/InMask Do")})
     masks[NameObject("/GsLate")] = masked(b"% LATE-PAGE-MASK")
     pictures[NameObject("/InMask")] = stream(b"% IN-MASK", BBox=box, **form)
+    fonts = DictionaryObject()
+    for name in ("First", "Late"):  # a font can be drawn, letter by letter
+        glyphs = DictionaryObject(
+            {NameObject("/a"): stream(f"% {name.upper()}-PAGE-FONT".encode())}
+        )
+        fonts[NameObject(f"/F{name}")] = DictionaryObject(
+            {NameObject("/Subtype"): NameObject("/Type3"), NameObject("/CharProcs"): glyphs}
+        )
     lists = {NameObject("/XObject"): pictures, NameObject("/ExtGState"): masks}
+    lists[NameObject("/Font")] = fonts
     shared = writer._add_object(DictionaryObject(lists))
     for number in range(adding.READ_PAGES + 1):
         page = writer.add_blank_page(72, 72)
         page[NameObject("/Resources")] = shared
         last = number == adding.READ_PAGES
         page[NameObject("/Contents")] = stream(
-            b"/GsLate gs /Late Do" if last else b"/GsFirst gs /Fir#73t Do"
+            b"/GsLate gs /FLate 9 Tf /Late Do" if last else b"/GsFirst gs /FFirst 9 Tf /Fir#73t Do"
         )
     out = io.BytesIO()
     writer.write(out)
     assert b"LATE-PAGE" in out.getvalue()
     sent = adding.first_pages(out.getvalue(), adding.READ_PAGES)
-    assert b"LATE-PAGE" not in sent
+    assert b"LATE-PAGE" not in sent and b"FIRST-PAGE-FONT" in sent
     kept = PdfReader(io.BytesIO(sent)).pages[0]["/Resources"]["/XObject"]
     assert set(kept) == {"/First", "/Inner", "/InMask"}
 
