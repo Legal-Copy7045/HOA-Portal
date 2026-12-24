@@ -81,7 +81,7 @@ if grep -q '^DEPLOYMENT_STAGE=poc' .env; then
 fi
 if grep -q '^DOCUMENT_SCANNER=none' .env; then
   echo "Switching malware scanning on (ClamAV container)"
-  sed -i 's/^DOCUMENT_SCANNER=none/DOCUMENT_SCANNER=clamd/' .env
+  env_update .env DOCUMENT_SCANNER clamd
   NEEDS_RESCAN=1
 fi
 # The local file store is used unless .env points at Cloudflare R2 (an empty
@@ -92,10 +92,10 @@ if ! grep -qE '^S3_ENDPOINT_URL=https://[^ ]*r2\.cloudflarestorage\.com' .env; t
 fi
 add_setting DOCUMENT_SCANNER clamd
 add_setting DOCUMENT_CLAMD_ADDRESS clamav:3310
-sed -i 's/^DOCUMENT_CLAMD_ADDRESS=$/DOCUMENT_CLAMD_ADDRESS=clamav:3310/' .env
-sed -i 's/^DOCUMENT_REQUIRE_CLEAN_SCAN=false/DOCUMENT_REQUIRE_CLEAN_SCAN=true/' .env
+if grep -q '^DOCUMENT_CLAMD_ADDRESS=$' .env; then env_update .env DOCUMENT_CLAMD_ADDRESS clamav:3310; fi
+if grep -q '^DOCUMENT_REQUIRE_CLEAN_SCAN=false' .env; then env_update .env DOCUMENT_REQUIRE_CLEAN_SCAN true; fi
 add_setting DOCUMENT_REQUIRE_CLEAN_SCAN true
-sed -i 's/^LEDGER_LATE_FEES_ENABLED=false/LEDGER_LATE_FEES_ENABLED=true/' .env
+if grep -q '^LEDGER_LATE_FEES_ENABLED=false' .env; then env_update .env LEDGER_LATE_FEES_ENABLED true; fi
 
 # Show the deployed commit on the sysadmin status page. The checkout belongs to
 # the app user; safe.directory lets root read it even without its own git

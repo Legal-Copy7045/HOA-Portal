@@ -178,6 +178,12 @@ def waited(month: str, today=None) -> bool:
     return today > since + datetime.timedelta(days=_fallback_days())
 
 
+def may_sign(user, month: str, payments) -> bool:
+    """Whether ``sign`` would take this person's signature: the Sign button."""
+    capacity = capacity_of(user, treasurer_paid=_pays_treasurer(payments), waited=waited(month))
+    return capacity is not None and not _pays_signer(payments, user)
+
+
 def sign(month: str, *, actor, note: str = "", shown: str | None = None, request=None):
     """``shown``: the digest of the payments the page listed; the signature covers
     exactly those, so a payment recorded or reversed since refuses it."""
@@ -223,18 +229,19 @@ def sign(month: str, *, actor, note: str = "", shown: str | None = None, request
                 capacity=capacity,
                 note=(note or "").strip()[:300],
             )
+            # Together, or neither: a signature without its audit line could not be repaired.
+            record_event(
+                "finance.register_signed",
+                actor=actor,
+                request=request,
+                target=signature,
+                metadata={
+                    "month": month,
+                    "payments": signature.payments,
+                    "total_cents": signature.total_cents,
+                    "capacity": capacity,
+                },
+            )
     except IntegrityError as exc:
         raise RegisterError("This register is already signed as it stands.") from exc
-    record_event(
-        "finance.register_signed",
-        actor=actor,
-        request=request,
-        target=signature,
-        metadata={
-            "month": month,
-            "payments": signature.payments,
-            "total_cents": signature.total_cents,
-            "capacity": capacity,
-        },
-    )
     return signature

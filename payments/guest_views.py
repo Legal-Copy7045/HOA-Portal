@@ -133,7 +133,9 @@ def pay_guest_return(request, pk):
     checkout = pay_codes.own_checkout(request, pk)
     if checkout is None:
         raise Http404
-    if request.GET.get("cancelled"):
+    from payments.views import _went_through
+
+    if request.GET.get("cancelled") and not _went_through(checkout):
         messages.info(request, "Payment canceled. Nothing was charged.")
         return redirect("pay_guest")
     session_id = request.GET.get("session_id", "")

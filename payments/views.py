@@ -203,7 +203,8 @@ def pay_saved_bank(request, lot_id):
 @login_required
 @require_POST
 def saved_bank_remove(request, lot_id):
-    """A payer of the account removes its saved bank (D-SAVED-BANK)."""
+    """A payer of the account removes its saved bank (D-SAVED-BANK), also
+    while online payments are off or unavailable (catch-up #399)."""
     from payments import saved_bank
 
     policy.require(request.user, "payments.pay")
@@ -232,6 +233,23 @@ def _own_checkout(request, pk) -> PendingCheckout:
     return checkout
 
 
+def _went_through(checkout) -> bool:
+    """The cancel address is only a hint too: the payment may have been made in
+    another tab, so Stripe is asked before "nothing was charged" (#399). True also
+    when there was no answer: the payment's own page then says it is waiting."""
+    if checkout.state in (CheckoutState.OPEN, CheckoutState.PROCESSING):
+        flow.check(checkout)
+        checkout.refresh_from_db()
+        if getattr(checkout, "not_answered", False):
+            return True
+    return checkout.state in (
+        CheckoutState.PAID,
+        CheckoutState.PROCESSING,
+        CheckoutState.MISMATCH,
+        CheckoutState.UNREACHABLE,  # its own page says it was not found
+    )
+
+
 @login_required
 def pay_return(request, pk):
     """Where Stripe sends the payer back. Only a hint to check now: the
@@ -241,7 +259,7 @@ def pay_return(request, pk):
     _available_or_404()
     checkout = _own_checkout(request, pk)
     session_id = request.GET.get("session_id", "")
-    if request.GET.get("cancelled"):
+    if request.GET.get("cancelled") and not _went_through(checkout):
         messages.info(request, "Payment canceled. Nothing was charged.")
         # Back to the one-time payment it came from, at the panel (2026-12-02).
         return redirect(hub.option_url(checkout.lot_id, hub.PAY))
@@ -743,12 +761,14 @@ def autopay_return(request, pk):
     if setup.user_id != request.user.pk or setup.lot_id not in flow.payable_lot_ids(request.user):
         raise Http404
     session_id = request.GET.get("session_id", "")
-    if request.GET.get("cancelled"):
-        messages.info(request, "Nothing was set up.")
-        return redirect(_wizard_back(request, setup, None) or _setup_back(setup))
     if session_id and session_id != setup.session_id:
         raise Http404
     state = auto.check_setup(setup)
+    # Only a hint too: it may have been finished in another tab (catch-up #399).
+    done = state in (SetupState.DONE, SetupState.WAITING) or getattr(setup, "not_answered", False)
+    if request.GET.get("cancelled") and not done:
+        messages.info(request, "Nothing was set up.")
+        return redirect(_wizard_back(request, setup, None) or _setup_back(setup))
     if state == SetupState.DONE:
         if setup.schedule == auto.ANNUAL:
             messages.success(

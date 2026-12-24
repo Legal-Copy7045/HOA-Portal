@@ -6,24 +6,39 @@ from procrastinate.contrib.django import app
 from core import schedule
 
 
+class MailNotSent(RuntimeError):
+    """The mail service failed: the task tries again. Raised once all else was done, so
+    the later tries add no second digest line (``mail_tried(again=True)``)."""
+
+
+# An email the mail service failed on is tried again for about three hours. Any other
+# error is not: the next day's run does the whole work again.
+MAIL_RETRY = RetryStrategy(max_attempts=7, wait=1800, retry_exceptions={MailNotSent})
+
+
+def _again(context) -> bool:
+    """A later try of the same job; no context when a person runs it by hand."""
+    return context is not None and bool(context.job.attempts)
+
+
 @schedule.local("29 8 * * *")  # community time
-@app.task(queue="email", queueing_lock="compliance_reminders")
-def compliance_reminders(timestamp: int) -> int:
+@app.task(queue="email", queueing_lock="compliance_reminders", retry=MAIL_RETRY, pass_context=True)
+def compliance_reminders(context=None, timestamp: int = 0) -> int:
     from core import environment
     from operations.services import send_compliance_reminders
 
     if environment.paused("compliance_reminders"):  # the test box (D132)
         return 0
 
-    return send_compliance_reminders()
+    return send_compliance_reminders(again=_again(context))
 
 
 # --- Volunteering (D-VOLUNTEER) ---------------------------------------------------------------
 
 
 @schedule.local("7 8 * * *")  # community time
-@app.task(queue="email", queueing_lock="volunteer_reminders")
-def volunteer_reminders(timestamp: int) -> int:
+@app.task(queue="email", queueing_lock="volunteer_reminders", retry=MAIL_RETRY, pass_context=True)
+def volunteer_reminders(context=None, timestamp: int = 0) -> int:
     """Turn reminders, open-turn and not-done alerts to the committee, the
     board's safety net, and swap requests that ran out. Nothing while the
     feature is off."""
@@ -34,7 +49,7 @@ def volunteer_reminders(timestamp: int) -> int:
         return 0
     if not features.enabled("volunteering"):
         return 0
-    return send_reminders()
+    return send_reminders(again=_again(context))
 
 
 @schedule.local("33 8 * * *")  # community time

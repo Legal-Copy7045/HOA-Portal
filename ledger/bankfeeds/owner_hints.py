@@ -224,6 +224,7 @@ def confirm(line, *, lot_id: int, account_id: int, actor, request=None):
     from ledger import accounting as acc
     from ledger import services as ledger
     from ledger.bankfeeds import matching
+    from ledger.bankfeeds import services as bank_services
     from ledger.books.close import refuse_match_into_closed
     from ledger.models import AccountingSetup, BankMatch
 
@@ -235,6 +236,9 @@ def confirm(line, *, lot_id: int, account_id: int, actor, request=None):
         raise BankFeedError("This bank line does not name that owner's account.")
 
     def refuse_taken():
+        if bank_services.is_voided(line.pk):
+            # Its statement import was taken back since the page was opened (#399).
+            raise BankFeedError(bank_services.VOIDED_LINE)
         if line.pk in matching._taken()[0]:
             raise BankFeedError("This bank line is already matched.")
         refuse_match_into_closed(line, line.posted_on, error=BankFeedError)
@@ -255,6 +259,9 @@ def confirm(line, *, lot_id: int, account_id: int, actor, request=None):
         refuse_taken()
         existing = _deposit_for(line, account_id)
         if existing is not None:
+            # The deposit's own date too: one of a closed month stays in the
+            # account it was in (D70, catch-up #399).
+            refuse_match_into_closed(line, existing.on, error=BankFeedError)
             deposit_id, recorded = existing.object_id, False
         else:
             entry = _payment_for(line, account_id)

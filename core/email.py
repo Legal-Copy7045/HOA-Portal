@@ -108,6 +108,42 @@ def mail_audience(addresses):
         _audience.reset(token)
 
 
+class Tried:
+    """What became of the emails sent inside ``mail_tried()``. ``lost``: the mail
+    service failed and nobody got any of them, so what they were about isn't told yet
+    (one held for a digest or by the message hold is neither)."""
+
+    def __init__(self, again: bool = False):
+        self.sent = self.failed = 0
+        self.again = again
+
+    @property
+    def lost(self) -> bool:
+        return bool(self.failed) and not self.sent
+
+
+_tried: ContextVar[Tried | None] = ContextVar("mail_tried", default=None)
+
+
+@contextlib.contextmanager
+def mail_tried(again: bool = False):
+    """Count what the mail service took and refused inside the block, also from senders
+    that fail silently: a reminder marks itself sent only when it was not ``lost``.
+    ``again``: a second try of the same notice, whose digest lines and phone
+    notifications are there already (``comms.notify`` adds none)."""
+    counts = Tried(again)
+    token = _tried.set(counts)
+    try:
+        yield counts
+    finally:
+        _tried.reset(token)
+
+
+def sending_again() -> bool:
+    counts = _tried.get()
+    return counts is not None and counts.again
+
+
 @contextlib.contextmanager
 def mail_kind(kind: str):
     """Mark the emails sent inside the block (e.g. official notices, D44), so a
@@ -396,6 +432,8 @@ class RedirectingBackend(BaseEmailBackend):
             sent = self._send(email_messages)
         except (OSError, smtplib.SMTPException, EmailApiError) as exc:
             _note_failure(exc)
+            if (counts := _tried.get()) is not None:
+                counts.failed += 1
             if self.fail_silently:
                 return 0
             raise EmailUnavailable from exc
@@ -450,7 +488,7 @@ class RedirectingBackend(BaseEmailBackend):
         from comms import email_backup
 
         if email_backup.ready():  # D-EMAIL-BACKUP: SES, or SMTP2Go when SES cannot
-            return email_backup.send(messages, fail_silently=self.fail_silently)
+            return _tally(messages, email_backup.send(messages, fail_silently=self.fail_silently))
         try:
             sent = self._inner.send_messages(messages)
         except Exception as exc:
@@ -462,7 +500,16 @@ class RedirectingBackend(BaseEmailBackend):
         refused = [m for m in messages if getattr(m, "send_refused", "")]
         if refused:  # an API relay asked to fail silently
             _record_refused(refused)
-        return sent
+        return _tally(messages, sent)
+
+
+def _tally(messages, sent) -> int:
+    """Count for ``mail_tried`` what was handed to the mail service and what it took.
+    A silent send raises nothing: the messages it did not take are the failed ones."""
+    if (counts := _tried.get()) is not None:
+        counts.sent += sent or 0
+        counts.failed += max(0, sum(1 for m in messages if m.recipients()) - (sent or 0))
+    return sent
 
 
 def _record_refused(messages) -> None:

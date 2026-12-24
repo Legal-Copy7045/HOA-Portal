@@ -142,6 +142,7 @@ def problems(dest: Path) -> list[str]:
         return [f"{dest} does not exist"]
     found = [f"{name}: missing" for name in sorted(TOP_FILES) if not (dest / name).is_file()]
     rules = privacy_guard.denylist()
+    found += [f"private term #{n} can't be read" for n in privacy_guard.broken_terms()]
     for path in sorted(dest.rglob("*")):
         rel = path.relative_to(dest).as_posix()
         if path.is_symlink():

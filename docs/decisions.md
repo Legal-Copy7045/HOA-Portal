@@ -4912,3 +4912,41 @@ The points of the CodeRabbit sweep (#391, #392, #398, #399) that were still open
 16. **Compare portals**: the ARC approval wording never edited is compared as the standard wording; two project types that differ only in capitals are both kept; an account number may have a dot; reading the books adds no account to the chart; a test portal that can charge real money is listed also when the other file leaves that section out; a file too large to be read back isn't saved.
 17. **Minutes are of the day the meeting was held.** A live meeting started on another day than planned takes attendance, offices and quorum from that day's board, in the minutes and in the certified copy. The date printed as the meeting's own stays the planned one, as on the meeting's page.
 18. **Resolutions are found by the citation as shown**, and only the old reminder itself is taken off a citation: words the board wrote there stay.
+
+## D-SWEEP-0179-4. The last open points of the CodeRabbit sweep (catch-up builder, 2026-12-24)
+
+Every point of #391, #392, #398 and #399 was read again against the code: more than half had been fixed or solved since. This release has the rest. No new page, setting, approval rule or migration.
+
+**Server scripts and Cloudflare**
+
+1. **One script at a time changes the settings file (`.env`)**, and an update never starts while another runs, whoever started it: one asked for in the portal waits and starts by itself.
+2. **A script that only restarts the portal keeps the version it was running** instead of showing none.
+3. **A test copy is whole or not sent.** Its dump ends with a mark written only when the export finished. The temporary database, which holds real records until it is masked, is reported gone only once it is.
+4. **The recovery test passes only when** its copy is really gone and the portal has its result.
+5. **A backup's checksum is uploaded last**, so a copy cut short never looks whole.
+6. **Cloudflare set-up:** a rollback changes only our own routes and refuses another zone's file; a second run keeps the first way back; a missing zone, or a tunnel that is down, fails the check.
+7. **A test email that the message hold kept back** isn't called sent.
+
+**Emails the mail service failed on**
+
+8. Deadline reminders, volunteer reminders and the missed-month email were marked as sent even when the mail service was down. They are marked now only once somebody got them. The two reminders are tried again for about three hours, without a second digest line; the missed-month email goes with the next day's check. One held for a digest or by the message hold counts as handled. After-storm inspections and urgent findings already have their own second tries (`operations.inspections.send_owed_alerts`).
+
+**Projects, claims, work orders and the register**
+
+9. **A step is checked against what is there now**, not what the page showed: a project's budget once approved, change orders (never below a zero budget), closed claims, links and contract caps. An edit form still saves every field it shows.
+10. **Insurance money sent twice within ten minutes is recorded once.** A receipt typed by hand within ten days of a deposit of the same amount is taken off again by a correcting line when that deposit is linked, so the claim counts it once, and the page says so.
+11. **An estimate is approved on its own scanned quote**, not on an older one that passed. When its file can't be used, the page says to record the quote again. A reopened claim whose settlement was accepted before can be closed again.
+12. **The register's signature and its audit line are saved together**, and the Sign button shows only to someone whose signature would be accepted.
+
+**Online payments**
+
+13. **A payer can always stop.** The buttons of 0.176.0 (D-SWEEP-LEFTOVERS) that end automatic payments and remove a saved bank while online payments are off are checked for another home's payer and for a payment service that is unavailable.
+14. **A recorded payment is never undone by an older answer** from the payment service, and "Nothing was charged" is said only after asking.
+15. **Ending automatic payments because the payer lost access** ends only the enrollment that was checked, not one set up a moment later.
+16. **A charge that got no answer is never sent again on half a search.** All pages are read first; if they can't be, it waits for the next run.
+17. **A refund or dispute is marked seen together with its board item.** A pending surcharge refund leaves its item open until it went through, later refunds of that payment wait for it so each is split in order, and a refund stored as failed is never booked.
+18. **A refund that would be read as the surcharge is refused** with the reason: the same amount as a card surcharge still owed back.
+19. **The daily check** closes its earlier items once no difference is left, judges payouts only within the days the primary account's bank feed covers, and keeps a proposal on the page when its difference went away.
+20. **Charge-backs:** a long description is shortened, never the rule; a rule too long for the statement is refused; the same press within five minutes makes one, unless the first was refused, withdrawn or reversed; one moved to the buyer after a sale can still be reversed.
+
+**Left as it is:** a yearly automatic payment closed by a change of month is paid month by month for that year and not promised for the new month (SIR-6253).

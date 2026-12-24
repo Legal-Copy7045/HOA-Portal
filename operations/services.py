@@ -364,8 +364,13 @@ def _contract_period(invoice) -> str:
     """The contract period this invoice is pre-approved for, or "" if it is not."""
     if not invoice.contract_id:
         return ""
-    contract = Contract.objects.get(pk=invoice.contract_id)
+    from core.locks import lock
     from operations.vendor_onboarding import is_active as vendor_is_active
+
+    # One invoice of a contract at a time: two at once would each read the total cap
+    # (and the period) without the other.
+    lock(Contract, invoice.contract_id)
+    contract = Contract.objects.get(pk=invoice.contract_id)
 
     if not vendor_is_active(invoice.vendor_id):
         return ""  # D79: an unapproved vendor's invoice is never pre-approved
@@ -1481,9 +1486,11 @@ def request_to_work_order(req: OwnerRequest, *, actor, request=None) -> WorkOrde
             target=req,
             metadata={"work_order_id": wo.pk},
         )
-    if req.state == RequestState.SUBMITTED:
-        OWNER_REQUEST.apply(req, "start", actor=actor, request=request)
-    req.work_order = wo
+        # With the work order, or neither: read under the lock, so a request someone
+        # resolved meanwhile is not started again.
+        if locked.state == RequestState.SUBMITTED:
+            OWNER_REQUEST.apply(locked, "start", actor=actor, request=request)
+    req.refresh_from_db()
     return wo
 
 
@@ -1831,6 +1838,10 @@ def save_compliance_item(
     if not isinstance(remind, int) or not 0 <= remind <= 365:
         raise OperationsError("Remind between 0 and 365 days before.")
     fields["anchor_day"] = fields["due_on"].day
+    if item is not None and item.due_on == fields["due_on"]:
+        # The date was not touched: a monthly 31st that stands on February 28 goes on
+        # to March 31.
+        fields.pop("anchor_day")
     if item is None:
         item = ComplianceItem.objects.unscoped("save compliance item: compliance items").create(
             **fields
@@ -1899,8 +1910,9 @@ def _compliance_subject(fresh) -> str:
     return f"Compliance: {first.title} due {first.due_on:%B} {first.due_on.day}{tail}"[:200]
 
 
-def send_compliance_reminders(on=None) -> int:
-    """Email the board once per due date when an item enters its window."""
+def send_compliance_reminders(on=None, *, again: bool = False) -> int:
+    """Email the board once per due date when an item enters its window (``again``: a
+    later try the same morning). Raises ``MailNotSent`` when the mail service failed."""
     from django.conf import settings
 
     from community.services import board_emails
@@ -1919,14 +1931,20 @@ def send_compliance_reminders(on=None) -> int:
         f"calendar:\n{settings.PORTAL_BASE_URL}/board/compliance/\n\n-- \n{settings.SITE_NAME}"
     )
     from comms.notify import mail_board
+    from core.email import mail_tried
 
-    mail_board(
-        board_emails(),
-        subject=_compliance_subject(fresh),
-        body=body,
-        area="Compliance",
-        due=min(i.due_on for i in fresh),
-    )
+    with mail_tried(again) as counts:
+        mail_board(
+            board_emails(),
+            subject=_compliance_subject(fresh),
+            body=body,
+            area="Compliance",
+            due=min(i.due_on for i in fresh),
+        )
+    if counts.lost:
+        from operations.tasks import MailNotSent
+
+        raise MailNotSent("the deadline reminders could not be emailed")  # not marked
     for i in fresh:
         ComplianceItem.objects.unscoped("send compliance reminders: compliance items").filter(
             pk=i.pk

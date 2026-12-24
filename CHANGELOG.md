@@ -11,6 +11,40 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.179.4 — 2026-12-24
+
+Reminders the mail service failed on are sent again instead of being marked as sent. A recorded online payment is never undone by an older answer from the payment service, insurance money typed twice counts once, and the server's scripts no longer get in each other's way.
+
+### Changed
+
+- Deadline reminders and volunteer reminders are tried again for about three hours when the mail service fails, and the email about a month not posted the next day. They are marked as sent only once somebody got them.
+- An estimate is approved on its own quote file. When that file can't be used, the page asks for the quote again.
+- A refund of the same amount as a card surcharge still owed back is refused, with the reason.
+- An update of the portal waits while another one is still running, then starts by itself.
+- The daily check against the payment service closes its earlier items once no difference is left, and a proposal whose difference went away can still be answered.
+
+### Fixed
+
+- A payment already recorded stays recorded when an older answer arrives, and the page says that nothing was charged only after asking the payment service.
+- An automatic charge that got no answer is never sent again until every page of payments was read.
+- Ending automatic payments because the payer lost access leaves a set-up made a moment later alone.
+- A refund or a dispute is always shown to the board, also when storing it failed at first. A surcharge refund closes its item only once it went through.
+- Two people working on the same project, change order, claim, contract or request at once can no longer change an approved budget or a closed claim, go past a contract's total, or take a budget below zero.
+- Insurance money recorded twice within ten minutes, or typed by hand and then linked to its deposit, counts once.
+- A charge-back's rule is always printed whole on the statement, pressing twice makes one charge-back, and one moved to the buyer after a sale can be reversed.
+- A monthly deadline on the 31st keeps its day after a shorter month.
+- A work order that the message hold keeps back is no longer shown as sent, and neither is a test email.
+- The disbursement register shows the Sign button only to someone whose signature is accepted.
+- The inspection plan finds its next date when the plan starts more than two years ahead.
+- When a closed month reopens, a bank import matches the lines the bank feed has word for word first, and a line a person left out stays out.
+
+### Maintenance
+
+- Server scripts change the settings file one at a time, and a script that only restarts the portal keeps the version it was running.
+- A masked test copy is uploaded only when its export finished, and its temporary database is reported gone only once it is.
+- The disaster recovery test passes only when its copy is gone and the portal has its result. A backup's checksum is uploaded last.
+- The Cloudflare set-up's rollback changes only the portal's own routes, and a missing zone or a tunnel that is down fails its check.
+
 ## 0.179.3 — 2026-12-24
 
 Bank feeds count every line once and never change a closed month. A request to reverse a bank import can be taken back or refused, so it no longer holds up the month close. Owner setup totals hide more small numbers, and minutes of a meeting held on another day than planned use that day's board.

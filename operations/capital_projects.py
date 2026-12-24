@@ -320,6 +320,20 @@ EDITABLE = (
 def update(project: CapitalProject, *, actor, request=None, **fields) -> CapitalProject:
     """Details, the owner summary toggle, progress, and (while planned) the budget."""
     require(actor, "capital_project.manage")
+    with transaction.atomic():
+        # As it stands now: a budget typed while the board approves the project is refused.
+        project = _locked(project)
+        return _update(project, actor=actor, request=request, fields=fields)
+
+
+def _locked(project: CapitalProject) -> CapitalProject:
+    """The caller's project read again under its row lock (inside a transaction)."""
+    CapitalProject.objects.select_for_update().get(pk=project.pk)
+    project.refresh_from_db()
+    return project
+
+
+def _update(project: CapitalProject, *, actor, request, fields) -> CapitalProject:
     if project.state == ProjectState.CANCELLED:
         raise ProjectError("A canceled project is kept as it is.")
     changed = []
@@ -674,8 +688,17 @@ def decide_change(co: ChangeOrder, *, decision: str, actor, note: str = "", requ
         CapitalProject.objects.select_for_update().filter(pk=co.project_id).exists()
         if change_order_status(co) != "pending":
             raise ProjectError("This change order is already decided.")
-        if co.project.state not in OPEN_FOR_CHANGES:
+        project = CapitalProject.objects.get(pk=co.project_id)
+        if project.state not in OPEN_FOR_CHANGES:
             raise ProjectError("The project is no longer open for changes.")
+        if (
+            decision == ChangeOrderDecision.APPROVE
+            and figures(project)["budget"] + co.amount_cents < 0
+        ):
+            raise ProjectError(
+                "With the changes approved since it was proposed, this one would take the "
+                "budget below zero. Decline it and propose another amount."
+            )
         try:
             with transaction.atomic():
                 if not again:
@@ -726,6 +749,22 @@ def link(
     require(actor, "capital_project.manage")
     if kind not in LINK_MODELS:
         raise ProjectError("Choose what to link.")
+    from core.locks import lock
+
+    with transaction.atomic():
+        # One link of a record at a time, whichever project it goes to.
+        lock("capital_project_link", f"{kind}:{object_id}")
+        return _link(
+            _locked(project),
+            kind=kind,
+            object_id=object_id,
+            committed_cents=committed_cents,
+            actor=actor,
+            request=request,
+        )
+
+
+def _link(project, *, kind, object_id, committed_cents, actor, request) -> CapitalProjectLink:
     if project.state == ProjectState.CANCELLED:
         raise ProjectError("A canceled project is kept as it is.")
     obj = LINK_MODELS[kind].objects.filter(pk=object_id).first()

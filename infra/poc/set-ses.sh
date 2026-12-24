@@ -35,6 +35,7 @@ image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 KEYS=(EMAIL_PROVIDER SES_REGION SES_ACCESS_KEY_ID SES_SECRET_ACCESS_KEY SES_CONFIGURATION_SET SES_QUEUE_URL DEFAULT_FROM_EMAIL)
 
 restart() {
+  keep_running_version
   "${COMPOSE[@]}" up -d --wait --wait-timeout 180 web worker >/dev/null
 }
 

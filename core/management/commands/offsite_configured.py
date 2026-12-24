@@ -6,7 +6,7 @@ import sys
 
 from django.core.management.base import BaseCommand
 
-from core import offsite
+from core import credentials, offsite
 
 
 class Command(BaseCommand):
@@ -14,8 +14,19 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--name", action="store_true")
+        parser.add_argument(
+            "--saved-in-portal",
+            action="store_true",
+            help="exit 0, with the bucket's name, only when it is saved in the portal",
+        )
 
-    def handle(self, *args, name, **options):
+    def handle(self, *args, name, saved_in_portal=False, **options):
+        if saved_in_portal:
+            saved = credentials.state().values.get("BACKUP_S3_BUCKET")
+            if saved is None or not saved.value:
+                sys.exit(1)
+            self.stdout.write(saved.value)
+            return
         if not offsite.configured():
             sys.exit(1)
         if name:

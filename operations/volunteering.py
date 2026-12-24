@@ -36,6 +36,7 @@ from __future__ import annotations
 import datetime
 import logging
 import re
+from contextvars import ContextVar
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
@@ -1578,7 +1579,50 @@ def _tell_runners_done_note(done, *, over: bool) -> None:
 # --- The daily run -----------------------------------------------------------------------------
 
 
+class _Run:
+    """The daily run's notices: each is recorded once its emails were sent, so one the
+    mail service failed on is not taken for sent. Everything mailed between two
+    ``_once`` calls belongs to the first."""
+
+    def __init__(self):
+        self.notice, self.before, self.lost = None, (0, 0), 0
+
+    def start(self, notice, counts) -> None:
+        self.notice, self.before = notice, (counts.sent, counts.failed)
+
+    def settle(self, counts, *, stopped: bool = False) -> None:
+        """``stopped``: an error ended the run in the middle of this notice, so it counts
+        only when something of it went out."""
+        notice, self.notice = self.notice, None
+        if notice is None:
+            return
+        sent, failed = counts.sent - self.before[0], counts.failed - self.before[1]
+        if stopped and not sent:
+            return
+        if failed and not sent:
+            self.lost += 1
+        else:
+            _record_notice(*notice)
+
+
+_run: ContextVar = ContextVar("volunteer_run", default=None)
+
+
 def _once(activity, turn, kind) -> bool:
+    """Whether this notice goes now: False when it was already sent. Recorded here, or
+    by the daily run once its emails went."""
+    current = _run.get()
+    if current is None:
+        return _record_notice(activity, turn, kind)
+    run, counts = current
+    run.settle(counts)
+    if VolunteerNotice.objects.filter(activity=activity, turn=turn, kind=kind).exists():
+        return False
+    run.start((activity, turn, kind), counts)
+    return True
+
+
+def _record_notice(activity, turn, kind) -> bool:
     """Record a notice; False when it was already sent."""
     try:
         with transaction.atomic():
@@ -1588,7 +1632,31 @@ def _once(activity, turn, kind) -> bool:
         return False
 
 
-def send_reminders(today=None) -> int:
+def send_reminders(today=None, *, again: bool = False) -> int:
+    """The daily run (``again``: a later try the same morning). Raises
+    ``MailNotSent`` at its end when the mail service failed for some: those are not
+    recorded, so the next try sends only them."""
+    from core.email import mail_tried
+
+    run = _Run()
+    with mail_tried(again) as counts:
+        token = _run.set((run, counts))
+        try:
+            sent = _send_reminders(today)
+        except Exception:
+            run.settle(counts, stopped=True)
+            raise
+        finally:
+            _run.reset(token)
+        run.settle(counts)
+    if run.lost:
+        from operations.tasks import MailNotSent
+
+        raise MailNotSent(f"{run.lost} volunteer reminder(s) could not be emailed")
+    return sent
+
+
+def _send_reminders(today=None) -> int:
     """Reminders a week and a day before a turn; the last day if not done;
     the committee when a turn is still open close to its start or not done
     after its end; the board when nothing was done for a long time."""

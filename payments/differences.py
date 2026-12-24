@@ -323,8 +323,13 @@ def page(user) -> dict:
 
     may_confirm = can(user, CONFIRM)
     rows = []
-    for p in open_problems(run):
-        d = describe(p.get("code", ""), p.get("id", ""), livemode)
+    still = [(p.get("code", ""), p.get("id", "")) for p in open_problems(run)]
+    # A proposal whose difference the latest check no longer finds still waits for
+    # an answer (My items links here), so it stays on the page (catch-up #399).
+    gone = [key for key in waiting if key not in still]
+    for code, stripe_id in [*still, *gone]:
+        d = describe(code, stripe_id, livemode)
+        d["gone"] = (code, stripe_id) in gone
         proposal = waiting.get((d["code"], d["id"]))
         own = tied_to_user(user, d["id"])
         d.update(
@@ -344,7 +349,9 @@ def page(user) -> dict:
         )
         rows.append(d)
     return {
-        "open": rows,
+        "open": [d for d in rows if not d["gone"]],
+        "gone": [d for d in rows if d["gone"]],
+        "rows": rows,
         "closed": closed_list(),
         "reason_min": REASON_MIN,
         "reason_max": REASON_MAX,
@@ -538,7 +545,9 @@ def refuse(closure: StripeDifferenceClosure, *, note: str, actor, request=None):
     return _decide(closure, outcome, note, actor, request)
 
 
-def _settle_alerts() -> None:
+def _settle_alerts(
+    words: str = "Every difference explained and closed (see Online payments).",
+) -> None:
     """Once nothing in the latest check is left open, the day's "records do
     not match" items have nothing left to say: close them with a note (the
     item stays, with who did what on Online payments)."""
@@ -550,5 +559,5 @@ def _settle_alerts() -> None:
     with system_access("stripe difference: settle the day's items"):
         PaymentAlert.objects.filter(kind=AlertKind.RECONCILIATION, resolved_at__isnull=True).update(
             resolved_at=timezone.now(),
-            resolution="Every difference explained and closed (see Online payments).",
+            resolution=words,
         )

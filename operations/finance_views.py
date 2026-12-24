@@ -643,8 +643,17 @@ def work_order_send(request, pk):
         messages.error(request, str(exc))
     else:
         note = " The email is saved on the vendor's record." if sent.saved_to_vendor else ""
+        if sent.save_refused:
+            note = f" The email was not saved on the vendor's record: {sent.save_refused}"
         what = "Authorized work order" if sent.mode == wos.AUTHORIZED else "Request for quote"
-        messages.success(request, f"{what} WO-{wo.pk} sent to {sent.vendor.name}.{note}")
+        if sent.held:
+            messages.warning(
+                request,
+                f"{what} WO-{wo.pk} is waiting: the portal holds messages until launch, so "
+                f"{sent.vendor.name} has not got it. Call them if the work can't wait.{note}",
+            )
+        else:
+            messages.success(request, f"{what} WO-{wo.pk} sent to {sent.vendor.name}.{note}")
     added = add_document.for_user(request.POST.get("added") or "", request.user)
     query = f"?added={added.pk}" if added is not None and added.place == "quote" else ""
     return redirect(reverse("work_order_detail", args=[wo.pk]) + query + "#send")
@@ -1008,10 +1017,10 @@ def contract_detail(request, pk):
         try:
             ends_on = datetime.date.fromisoformat(request.POST.get("ends_on", ""))
             services.end_contract(contract, ends_on=ends_on, actor=request.user, request=request)
+        except services.OperationsError as exc:  # a ValueError too: named first
+            messages.error(request, str(exc))
         except ValueError:
             messages.error(request, "Enter a date.")
-        except services.OperationsError as exc:
-            messages.error(request, str(exc))
         return redirect("contract_detail", pk=contract.pk)
     return render(
         request,

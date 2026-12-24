@@ -82,7 +82,10 @@ fi
 AUDIT_RULES="${HOA_AUDIT_RULES:-/etc/audit/rules.d/hoa-portal.rules}"
 if [ -f "$AUDIT_RULES" ] && ! grep -q 'hoa_backup_key$' "$AUDIT_RULES"; then
   echo "-w $KEY_FILE -p rwa -k hoa_backup_key" >>"$AUDIT_RULES"
-  augenrules --load >/dev/null 2>&1 || echo "The audit log does not watch the backup key yet." >&2
+  if ! augenrules --load >/dev/null 2>&1; then
+    sed -i '/hoa_backup_key$/d' "$AUDIT_RULES"  # the next backup tries again
+    echo "The audit log does not watch the backup key yet." >&2
+  fi
 fi
 
 mkdir -p "$BACKUP_ROOT"
@@ -161,7 +164,8 @@ if "${COMPOSE[@]}" exec -T worker python manage.py offsite_configured >/dev/null
   # KEEP goes first: a safety backup is never there without its mark.
   # APP_VERSION is a label only (which code made the backup), not covered
   # by the keyed checksum; the restore drill shows it sanitised.
-  for f in KEEP db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256 APP_VERSION MANIFEST.json; do
+  # HMAC-SHA256 goes last: a copy counts as whole once it is there (core/offsite.py).
+  for f in KEEP APP_VERSION MANIFEST.json db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256; do
     [ -f "$DEST/$f" ] || continue
     "${COMPOSE[@]}" exec -T worker python manage.py push_backup --name "$STAMP-$f" < "$DEST/$f"
   done

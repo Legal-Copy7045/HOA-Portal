@@ -304,6 +304,13 @@ def test_the_backup_key_is_watched_once_it_is_made(tmp_path):
         ran = _run(["bash", "-c", script], **env)
         assert ran.returncode == 0, ran.stderr
     assert rules.read_text().count("hoa_backup_key") == 1
+    # Rules that could not be loaded are tried again by the next backup.
+    rules.write_text("# rules\n")
+    _bin(tmp_path, augenrules="exit 1", openssl="echo TESTONLY")
+    ran = _run(["bash", "-c", script], **env)
+    assert ran.returncode == 0 and "does not watch the backup key yet" in ran.stderr
+    assert "hoa_backup_key" not in rules.read_text()
+    _bin(tmp_path, augenrules="exit 0", openssl="echo TESTONLY")
     # A key put back from a recovery kit, on a server whose rules were written before.
     rules.write_text("# rules\n")
     ran = _run(["bash", "-c", script], **env)
