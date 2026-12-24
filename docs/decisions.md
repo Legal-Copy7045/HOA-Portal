@@ -4726,3 +4726,17 @@ Left as they are: a paper copy that could not be made because an owner had no ma
 - *Ready-written guides for whole jobs* (a new vendor's first invoice, a repair, a home sale, the annual meeting, the dues, a new board member) come before a list of their parts.
 - *The portal writes the line above the steps.* A summary by the AI still has to rest on a passage.
 - *Trade-off*: about 1,500 more input tokens for a board member's question, under a tenth of a cent.
+
+## D-ASSISTANT-MANUALS. The helper looks in the board's manuals (owner, 2026-12-23)
+
+**Why**: the how-tos say how to do a task. "Why does this need two people?" and "What happens if a payment comes back?" are answered only in the board's manuals, which the helper could not read. The owner asked for the manuals and deferred to this design.
+
+**How**: for a board member in Board Mode the AI also sees the manuals' section titles. When no guide, document or record answers, it names up to two sections; the portal sends their words in a second request and shows the passages the answer rests on, word for word, with the manual and section.
+
+**Choices**:
+- *How-tos and the governing documents come first*, and a line under each answer from a manual says so.
+- *Board members only*, each only the manuals their permissions cover. Owners have the Help guide.
+- *Left out*: sign-in security, keys, servers and how the portal is built. A passage with any of it is dropped whole, so some questions get no answer; the safer mistake.
+- *Today's settings*: a setting is quoted with its current value, not the manual's example.
+- *Two requests, only when needed*, instead of every manual passage with every question. The titles add about 2,000 tokens to a board member's question and a look-up about 2,500 more, together under a fifth of a cent at the Flash-Lite price.
+- *A score on the test site*: `score_helper` asks a set of made-up questions with the portal's own key and prints a score, tokens and seconds. Refused on a live portal, so it never uses the owners' allowance.

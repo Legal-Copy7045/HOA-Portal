@@ -20,3 +20,11 @@
   since: "0.177.1"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_howtos\\.py::test_(several_tasks|two_ways|a_whole_job_someone|parts_someone|a_part_done|a_whole_job)"]
+- feature: "The help assistant looks in the board's manuals when no how-to, document or record answers: board members in Board Mode only, each only the manuals their role covers; the manual's own words with its name and section and today's settings; nothing about sign-in security, keys, servers or how the portal is built (D-ASSISTANT-MANUALS)"
+  since: "0.180.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_manuals\\.py::test_(?!the_score|the_question_set|the_word_search)", "^manual:help assistant looks things up in the manuals"]
+- feature: "A command scores the help assistant on made-up questions with the test site's own key (score, tokens, seconds), stops at the month's AI limit and is refused on a live portal"
+  since: "0.180.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_manuals\\.py::test_(the_score|the_question_set|the_word_search)"]

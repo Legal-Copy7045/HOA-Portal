@@ -486,9 +486,12 @@ who may do it (`for:`), its page (`page:`), its switch, search words, numbered s
   `assistant.search_howtos` finds the closest by words in memory (rare words count most;
   `howtos.SAME` everyday words, `FILLER`, misspellings; each task in the question on its own).
   They show as "this looks close" (`Answer.near`), still counted as unanswered.
-- Scoring: `regression/assistant/guides.yaml` holds realistic questions with the guides each
-  should bring. Before a change to the helper run `python3 regression/assistant/score.py` (the
-  search) and `--ai` (Gemini's picks, tokens and seconds; needs a test key).
+- Scoring: `community/assistant_questions.yaml` holds realistic questions with the guides, or the
+  manuals' sections, each should bring. Before a change to the helper, and after it is installed on
+  the test site, run `python manage.py score_helper` there (score, tokens, seconds; `--misses`
+  lists what it got wrong; about five minutes, a cent or a few). It uses the portal's own key,
+  counts against the month's AI limit and is refused on a live portal. `--search` scores the word
+  search and needs no key.
 - Steps state no figure or approver that the board can change: they point to the page instead.
 - Showing: `Answer.steps`, drawn by `templates/community/assistant/steps.html` from the file's own
   words with a button to the page. The portal writes the line above ("Here's how."; for "Can I
@@ -701,3 +704,25 @@ direct Gemini, rather than absolute answers."
 
 A community's real answers are never committed: they are typed on the portal or pasted on
 Import. Tests use fictional places (Lakeview Township, Hillcrest Disposal).
+
+## Looking things up in the manuals (D-ASSISTANT-MANUALS)
+
+`community/manuals.py`, owner 2026-12-23: a board member's "why" or "what if" that no how-to,
+document or record answers is looked up in `docs/manual/{board,finance,arc,manager}.md`.
+
+- Who: a serving board member in Board Mode, and only the manuals their permissions cover
+  (`MANUALS`). Nobody else's request ever holds a section title.
+- How: the first request also lists the sections by title (`Section.listed`; a long one with what
+  its paragraphs are about) and the AI returns `sections`, at most two. Only when nothing else
+  answers does `assistant._from_manuals` send those sections' own words, at most 20 pieces, in a
+  second request (counted as one question; given back when it fails).
+- Shown: the summary, checked like any other, over the pieces it rests on, word for word, headed
+  by the manual and section, with a line that the governing documents come first. No link: the
+  manuals are no page of the portal.
+- What is quoted: the file's text without the notes to its maintainers (versions, dates, decision
+  numbers); a setting's internal name becomes its label and today's value, never the manual's
+  example. A piece is left out whole when it speaks of sign-in security, keys, servers or the build
+  (`PRIVATE`) or still holds such a note (`LEFTOVER`). Never add `sysadmin-setup`, `security` or
+  `operations`.
+- The image holds those four files only (`.dockerignore`). **With every change**: a manual page
+  written for people reads well as a quote; `community/tests/test_manuals.py` says when it doesn't.

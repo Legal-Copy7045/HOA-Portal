@@ -22,4 +22,10 @@ scripts
 **/tests
 *.md
 !README.md
+# The board's manuals: the help assistant quotes them (D-ASSISTANT-MANUALS). Every other page of
+# docs stays out, the server's and the security ones above all.
+!docs/manual/board.md
+!docs/manual/finance.md
+!docs/manual/arc.md
+!docs/manual/manager.md
 node_modules
