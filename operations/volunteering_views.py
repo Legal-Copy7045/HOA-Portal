@@ -566,11 +566,30 @@ def volunteer_swap_withdraw(request, pk):
     return redirect("volunteer_turn", swap.turn_id)
 
 
+def _take_off_list(request, activity):
+    """The runners take someone off a help-when-needed list."""
+    from operations import volunteer_calls
+
+    raw = request.POST["off"].strip()
+    try:
+        if not (raw.isascii() and raw.isdigit() and len(raw) < 10):
+            raise svc.VolunteerError("Choose who to take off the list.")
+        volunteer_calls.remove_helper(
+            activity, person_id=int(raw), actor=request.user, request=request
+        )
+        messages.success(request, "Taken off the list.")
+    except svc.VolunteerError as exc:
+        messages.error(request, str(exc))
+    return redirect("volunteer_manage", activity.pk)
+
+
 @login_required
 @require_POST
 def volunteer_backup(request, pk):
     activity = svc.activity_for(request.user, pk)
     on_call = activity.kind == ActivityKind.ON_CALL
+    if "off" in request.POST:
+        return _take_off_list(request, activity)
     if (
         on_call
         and request.POST.get("leave") != "1"

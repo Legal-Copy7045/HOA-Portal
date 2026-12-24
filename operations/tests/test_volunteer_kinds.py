@@ -1335,3 +1335,143 @@ def test_an_event_made_private_since_is_not_named_to_the_runners(cleanup, chair,
     assert "An event you can&#x27;t open" in edit and "Community day" not in edit
     page = client.get(reverse("volunteer_manage", args=[cleanup.pk])).content.decode()
     assert "The calendar event was canceled" in page and "Community day" not in page
+
+
+# --- Leftovers of the 0.172.1 review (#548) --------------------------------------------------
+
+
+def _gets_login_back(user):
+    user.is_active = True
+    user.save(update_fields=["is_active"])
+
+
+def test_the_runners_take_someone_off_the_list(
+    helpers_list, chair, owner, neighbor, client, django_capture_on_commit_callbacks
+):
+    _on_list(helpers_list, owner, neighbor)
+    call = _ask(helpers_list, chair, helpers_needed=2)
+    done = _ask(helpers_list, chair, what="Done already")
+    calls.answer(call, come=True, actor=owner)
+    calls.answer(done, come=True, actor=owner)
+    calls.cancel(done, actor=chair)
+    url = reverse("volunteer_backup", args=[helpers_list.pk])
+    manage = reverse("volunteer_manage", args=[helpers_list.pk])
+    pid = _person(owner).pk
+
+    client.force_login(neighbor)  # a helper runs nothing
+    assert client.post(url, {"off": pid}).status_code == 403
+    assert len(vol.backups(helpers_list)) == 2
+
+    client.force_login(chair)
+    assert f'value="{pid}"' in client.get(manage).content.decode()
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        page = client.post(url, {"off": pid}, follow=True).content.decode()
+    assert "Taken off the list." in page and f'value="{pid}"' not in page
+    assert any("off the list" in s for s in _subjects_to(owner))
+    assert [b.person_id for b in vol.backups(helpers_list)] == [_person(neighbor).pk]
+    assert calls.coming(call) == [] and len(calls.coming(done)) == 1  # history stays
+    event = AuditEvent.objects.get(action="volunteer.backup_removed")
+    assert event.metadata == {"activity_id": helpers_list.pk} and event.actor == chair
+
+    assert (
+        "not on the list any more" in client.post(url, {"off": pid}, follow=True).content.decode()
+    )
+    for bad in ("", "x", "9" * 12):
+        page = client.post(url, {"off": bad}, follow=True).content.decode()
+        assert "Choose who to take off" in page
+    vol.join_backup(helpers_list, actor=owner)  # welcome back
+    assert len(vol.backups(helpers_list)) == 2
+
+
+def test_someone_taken_off_the_list_still_counts_for_a_day_that_is_over(helpers_list, chair, owner):
+    _on_list(helpers_list, owner)
+    call = _ask(helpers_list, chair)
+    calls.answer(call, come=True, actor=owner)
+    with time_machine.travel(_at(call.needed_on + datetime.timedelta(days=1)), tick=False):
+        calls.remove_helper(helpers_list, person_id=_person(owner).pk, actor=chair)
+        assert vol.backups(helpers_list) == [] and len(calls.coming(call)) == 1
+
+    # Later on the day itself too: they came, and the work is still to be recorded.
+    vol.join_backup(helpers_list, actor=owner)
+    with time_machine.travel(_at(FIXED_DAY, 8), tick=False):
+        early = _ask(helpers_list, chair, needed_on=FIXED_DAY, needed_time=datetime.time(9, 0))
+        late = _ask(helpers_list, chair, needed_on=FIXED_DAY, needed_time=datetime.time(18, 0))
+        for asked in (early, late):
+            calls.answer(asked, come=True, actor=owner)
+    with time_machine.travel(_at(FIXED_DAY, 12), tick=False):
+        calls.remove_helper(helpers_list, person_id=_person(owner).pk, actor=chair)
+        assert len(calls.coming(early)) == 1 and calls.coming(late) == []
+
+
+def test_taking_someone_off_a_list_is_the_runners_alone(helpers_list, cleanup, owner, board, chair):
+    _on_list(helpers_list, owner)
+    pid = _person(owner).pk
+    stranger = make_member(lots=[LotFactory()])
+    for who in (owner, stranger):
+        with pytest.raises(PermissionDenied):
+            calls.remove_helper(helpers_list, person_id=pid, actor=who)
+    with pytest.raises(vol.VolunteerError, match="no list"):
+        calls.remove_helper(cleanup, person_id=pid, actor=chair)
+    calls.remove_helper(helpers_list, person_id=pid, actor=board)
+    assert vol.backups(helpers_list) == []
+
+
+def test_a_taken_place_is_not_filled_twice_when_a_hold_is_lifted(cleanup, chair, owner, neighbor):
+    s = _shift(cleanup, chair, people=1)
+    vol.set_state(cleanup, state="open", actor=chair)
+    _ready(owner, neighbor)
+    shifts.join(s, actor=owner)
+    _loses_login(owner)
+    assert len(shifts.people_on(s)) == 1  # a hold alone ends nothing
+    shifts.join(s, actor=neighbor)
+    _gets_login_back(owner)
+    assert [p.person_id for p in shifts.people_on(s)] == [_person(neighbor).pk]
+
+
+def test_a_place_on_hold_stays_while_there_is_room(cleanup, chair, owner, neighbor):
+    s = _shift(cleanup, chair, people=2)
+    vol.set_state(cleanup, state="open", actor=chair)
+    _ready(owner, neighbor)
+    shifts.join(s, actor=owner)
+    _loses_login(owner)
+    shifts.add_person(s, person=_person(neighbor), actor=chair)
+    _gets_login_back(owner)
+    assert len(shifts.people_on(s)) == 2
+
+
+def test_a_request_is_not_filled_twice_when_a_hold_is_lifted(helpers_list, chair, owner, neighbor):
+    _on_list(helpers_list, owner, neighbor)
+    call = _ask(helpers_list, chair)
+    calls.answer(call, come=True, actor=owner)
+    _loses_login(owner)
+    calls.answer(call, come=True, actor=neighbor)
+    _gets_login_back(owner)
+    assert [a.person_id for a in calls.coming(call)] == [_person(neighbor).pk]
+
+
+def test_the_list_is_closed_the_moment_the_activity_is(helpers_list, owner, chair):
+    _ready(owner)
+    page_opened_before = vol.activity_for(owner, helpers_list.pk)
+    vol.set_state(helpers_list, state="closed", actor=chair)
+    assert page_opened_before.state == "open"
+    with pytest.raises(vol.VolunteerError, match="closed"):
+        vol.join_backup(page_opened_before, actor=owner)
+    assert vol.backups(helpers_list) == []
+
+
+def test_volunteers_read_that_the_event_was_canceled(cleanup, chair, board, owner, client):
+    event = Event.objects.create(
+        title="Community day", starts_at=_at(DAY, 9), audience="members", created_by=board
+    )
+    vol.edit_activity(cleanup, values={"event": event}, actor=chair)
+    s = _shift(cleanup, chair)
+    vol.set_state(cleanup, state="open", actor=chair)
+    client.force_login(owner)
+    url = reverse("volunteer_activity", args=[cleanup.pk])
+    words = "event these shifts belong to was canceled"
+    assert words not in client.get(url).content.decode()
+    Event.objects.filter(pk=event.pk).update(cancelled=True)
+    assert words in client.get(url).content.decode()
+    shifts.cancel_shift(s, actor=chair)  # nothing left that is still on
+    assert words not in client.get(url).content.decode()

@@ -688,6 +688,31 @@ def test_a_new_vendor_approved_without_a_w9_is_flagged_until_the_w9_is_on_file(w
     assert _by(anomalies.detect(), "new_vendor_no_w9") == []
 
 
+def test_a_vendor_approved_for_work_without_a_w9_is_not_flagged(w):
+    from operations.models import (
+        OnboardingRound,
+        ProfileStatus,
+        RoundMode,
+        RoundStatus,
+        VendorProfile,
+        VendorType,
+    )
+
+    _invoice(w, "NV-3", 2_345)
+    profile = VendorProfile.objects.create(
+        vendor=w["vendor"], status=ProfileStatus.INVITED, vendor_type=VendorType.ONLINE
+    )
+    # Until the board approves that kind of work, it still counts.
+    assert len(_by(anomalies.detect(), "new_vendor_no_w9")) == 1
+    VendorProfile.objects.filter(pk=profile.pk).update(
+        status=ProfileStatus.ACTIVE, approved_at=timezone.now()
+    )
+    OnboardingRound.objects.create(
+        vendor=w["vendor"], mode=RoundMode.FULL, status=RoundStatus.APPROVED, created_by=w["board2"]
+    )
+    assert _by(anomalies.detect(), "new_vendor_no_w9") == []
+
+
 def test_an_older_vendor_or_the_rule_off_is_not_flagged(w):
     w["vendor"].created_at = timezone.now() - D(days=200)
     w["vendor"].save(update_fields=["created_at"])

@@ -121,8 +121,9 @@ healthy() {
 
 # A failed recreate rolls back too, not only a site that does not answer (BUG-001).
 if ! recreate || { echo "==> Waiting for the web server to answer at $NEW and the worker to stay up"; ! healthy; }; then
-  env_restore_keys .env "$BACKUP" "${KEYS[@]}"
-  echo "The web server did not answer at the new address, or the worker did not stay up. The previous address settings are back in .env (nothing else in it was changed); recreating." >&2
+  echo "The web server did not answer at the new address, or the worker did not stay up." >&2
+  env_undo .env "$BACKUP" "address settings" "${KEYS[@]}" || true
+  echo "Recreating the containers." >&2
   recreate || true
   exit 1
 fi

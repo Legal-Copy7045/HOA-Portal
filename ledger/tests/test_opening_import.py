@@ -234,7 +234,7 @@ def test_the_sender_s_own_home_is_left_out(owners_on_board):
 
 def test_a_file_of_only_one_s_own_home_is_refused(owners_on_board):
     w = owners_on_board
-    with pytest.raises(opening_import.ImportError_, match="your own"):
+    with pytest.raises(opening_import.ImportError_, match=r"your own.*until one joins the board"):
         opening_import.send(
             actor=w["a_home"],
             request=fresh(w["a_home"]),
@@ -449,3 +449,70 @@ def test_a_day_no_owner_account_covers_is_warned_about(w):
     (warning,) = [x for x in late.warnings if "No owner account covers" in x]
     assert w["alpha"].label in warning and w["bravo"].label in warning
     assert "3 Charlie Way" not in warning
+
+
+def test_a_home_with_one_of_two_entries_reversed_says_what_to_do(w):
+    """Catch-up #426 (SIR-005): it stays loaded, and the check says why."""
+    rows = [("1 Alpha Way", "120.00", "40.00"), ("2 Bravo Way", "10.00", "")]
+    result = opening_import.check(_csv(w, rows), as_of=AS_OF)
+    action = opening_import.send(
+        actor=w["a"],
+        request=fresh(w["a"]),
+        lines=opening_import.lines_of(result),
+        as_of=AS_OF,
+        citation="Board resolution 2027-03",
+    )
+    delayed.agree(action, actor=w["b"], request=fresh(w["b"]))
+    owed, paid = _entries(w["alpha"])
+    services.reverse_entry(owed, actor=w["a"], reason="Wrong amount")
+    alpha, bravo = opening_import.check(_csv(w, rows), as_of=AS_OF).rows
+    assert alpha.skipped == opening_import.PART_REVERSED
+    assert bravo.skipped == "Already loaded: left out."
+    services.reverse_entry(paid, actor=w["a"], reason="Wrong amount")
+    alpha = opening_import.check(_csv(w, rows), as_of=AS_OF).rows[0]
+    assert not alpha.skipped and not alpha.problem
+    # Loaded again with the right figure: a whole earlier import reversed is no part of one.
+    again = opening_import.check(_csv(w, [("1 Alpha Way", "100.00", "")]), as_of=AS_OF)
+    action = opening_import.send(
+        actor=w["a"],
+        request=fresh(w["a"]),
+        lines=opening_import.lines_of(again),
+        as_of=AS_OF,
+        citation="Board resolution 2027-03",
+    )
+    delayed.agree(action, actor=w["b"], request=fresh(w["b"]))
+    alpha = opening_import.check(_csv(w, rows), as_of=AS_OF).rows[0]
+    assert alpha.skipped == "Already loaded: left out."
+
+
+def test_the_took_effect_email_names_the_homes_still_to_load(owners_on_board, monkeypatch):
+    """Catch-up #426 (SIR-102, SIR-605): the sender's home and the agreeing member's."""
+    w = owners_on_board
+    told = []
+    monkeypatch.setattr(delayed, "tell_board", lambda subject, body, link="": told.append(body))
+    rows = [("1 Alpha Way", "1.00", ""), ("2 Bravo Way", "2.00", ""), ("3 Charlie Way", "3.00", "")]
+    result = opening_import.check(_csv(w, rows), as_of=AS_OF)
+    action = opening_import.send(
+        actor=w["a_home"],
+        request=fresh(w["a_home"]),
+        lines=opening_import.lines_of(result),
+        as_of=AS_OF,
+        citation="Board resolution 2027-03",
+    )
+    delayed.agree(action, actor=w["b_home"], request=fresh(w["b_home"]))
+    assert len(_entries(w["charlie"])) == 1
+    done = told[-1]
+    assert done.startswith("Took effect:") and "Still to load" in done
+    assert w["alpha"].label in done and w["bravo"].label in done
+    assert w["charlie"].label not in done
+    # Another two load the rest: nothing is left to name.
+    result = opening_import.check(_csv(w, rows), as_of=AS_OF)
+    action = opening_import.send(
+        actor=w["a"],
+        request=fresh(w["a"]),
+        lines=opening_import.lines_of(result),
+        as_of=AS_OF,
+        citation="Board resolution 2027-03",
+    )
+    delayed.agree(action, actor=w["b"], request=fresh(w["b"]))
+    assert told[-1].startswith("Took effect:") and "Still to load" not in told[-1]

@@ -594,6 +594,53 @@ def invite(request):
     return _render_list(request, form, status=400)
 
 
+def _changed_since(rnd, answers) -> list[str]:
+    """Sent without the form, the approval takes the vendor's record as it is
+    then: say what is no longer as sent."""
+    if rnd.status != RoundStatus.SUBMITTED:
+        return []
+    return [
+        f"Changed since it was sent: the {words} now {now}."
+        for words, now in vo.changed_since(rnd, answers)
+    ]
+
+
+def _same_name(rnd) -> list[str]:
+    """The same vendor added again would leave a recorded conflict behind."""
+    if rnd.status not in OPEN_ROUND_STATES:
+        return []
+    out = []
+    for other in vo.same_name(rnd.vendor):
+        text = f"There is another vendor with this name: {other.name} (added "
+        day = timezone.localtime(other.created_at)
+        text += f"{day:%b} {day.day}, {day.year})."
+        if vo.conflicted_person_ids(other.pk) - vo.conflicted_person_ids(rnd.vendor_id):
+            text += (
+                " It has a conflict of interest on record that this one doesn't: link the "
+                "same people here if it is the same business."
+            )
+        out.append(text)
+    return out
+
+
+def _new_type(rnd, profile, vtype) -> list[str]:
+    """The approval changes the type of work of a vendor in use, and so what it
+    must send. One without a type yet is asked for everything until then."""
+    if rnd.status not in OPEN_ROUND_STATES or rnd.mode != RoundMode.FULL:
+        return []
+    new = dict(VendorType.choices).get(vtype, vtype)
+    if profile is None:
+        items = vo.required_items(vtype, (rnd.answers or {}).get("entity_type", ""))
+        needed = "; ".join(vo.ITEMS[k].label for k in items) or "no documents"
+        return [f"Approving this records the type of work as {new}, which asks for: {needed}."]
+    if not vo.changes_type(profile, vtype):
+        return []
+    return [
+        f"Approving this changes the type of work from {profile.get_vendor_type_display()} to "
+        f"{new}, and with it which documents the vendor must send."
+    ]
+
+
 def _earlier_refusal(rnd) -> list[str]:
     """Sent on without the form after the board returned or declined it: say so."""
     said = vo.earlier_refusal(rnd)
@@ -715,7 +762,10 @@ def _render_review(request, rnd, *, reason_form=None, status=200):
             "needed": vo.approvals_needed(),
             "files": files,
             "links": rnd.links.order_by("-created_at"),
-            "warnings": _coverage_warnings(answers) + (_earlier_refusal(rnd) if direct else []),
+            "warnings": _coverage_warnings(answers)
+            + ([*_earlier_refusal(rnd), *_changed_since(rnd, answers)] if direct else [])
+            + _new_type(rnd, profile, vtype)
+            + _same_name(rnd),
             "missing": vo.missing(rnd)
             if rnd.status in (RoundStatus.DRAFT, RoundStatus.RETURNED)
             else [],
@@ -731,6 +781,8 @@ def _render_review(request, rnd, *, reason_form=None, status=200):
             "submitted": rnd.status == RoundStatus.SUBMITTED,
             "without_form": direct,
             "work_type": dict(VendorType.choices).get(vtype, ""),
+            "vendor_types": VendorType.choices,
+            "sent_type": vtype,
             "may_skip_form": rnd.status in (RoundStatus.DRAFT, RoundStatus.RETURNED)
             and not (profile and profile.approved_at)
             and bool(vo.no_form_types()),
@@ -760,8 +812,14 @@ def action(request, pk, action):
         elif action in ("return", "decline"):
             if not reason_form.is_valid():
                 raise vo.OnboardingError("Give a reason.")
-            fn = vo.return_to_vendor if action == "return" else vo.decline
-            fn(rnd, reason=reason_form.cleaned_data["reason"], actor=request.user, request=request)
+            said = {"reason": reason_form.cleaned_data["reason"]}
+            if action == "return":
+                kind = request.POST.get("vendor_type", "")
+                vo.return_to_vendor(
+                    rnd, vendor_type=kind, actor=request.user, request=request, **said
+                )
+            else:
+                vo.decline(rnd, actor=request.user, request=request, **said)
             messages.success(
                 request,
                 "Returned: the vendor gets a new link with your reason."

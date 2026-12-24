@@ -66,6 +66,8 @@ class Handler:
     url: Callable  # (action) -> the page about it
     area: str = "Security"
     on_cancel: Callable | None = None  # (action, actor) -> None
+    # (action) -> a sentence added to the board's "Took effect" email, or "".
+    applied_note: Callable | None = None
     agree_needs_fresh: bool = False
     # A proposal nobody agreed to within this many hours ends by itself
     # (recorded as cancelled, the board told); 0: it waits until decided.
@@ -523,7 +525,8 @@ def cancel(action, *, actor, request=None, note: str = "", _system: bool = False
 
 def _apply(action, *, actor=None, request=None, alone: bool = False) -> State:
     """Carry the action out now (inside the caller's transaction)."""
-    why = handler(action.kind).apply(action)
+    h = handler(action.kind)
+    why = h.apply(action)
     kind = "failed" if why else "applied"
     _event(action, kind, actor, note=why or "", alone=alone)
     _audit(
@@ -539,6 +542,9 @@ def _apply(action, *, actor=None, request=None, alone: bool = False) -> State:
         if not why
         else f"Did not take effect: {action.summary}. {why}"
     )
+    if not why and h.applied_note is not None:
+        note = h.applied_note(action)
+        words += f" {note}" if note else ""
     if alone:
         words += " Done at once by one board member in initial setup mode."
     tell_board(("Took effect: " if not why else "Not done: ") + action.summary, words, _url(action))

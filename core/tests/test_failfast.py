@@ -514,3 +514,17 @@ def test_under_xdist_worksteal_the_failures_run_first_and_are_reported_then(tmp_
     assert third.returncode == 0, third.stdout[-2000:]
     assert "2 failed again" not in third.stdout and "0 failed again, 2 passed" in third.stdout
     assert failfast.read(tmp_path / "store" / "pr-1.json") == []
+
+
+def test_a_list_another_run_left_says_nothing_about_this_one(tmp_path, repo, monkeypatch):
+    """Catch-up #448: a run that died before writing found the last run's clean result."""
+    path = tmp_path / "pr-7.json"
+    monkeypatch.setenv("GITHUB_RUN_ID", "101")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    failfast.write(path, ["a.py::t1"])
+    assert failfast.collected_whole(path)
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
+    assert not failfast.collected_whole(path)
+    monkeypatch.setenv("GITHUB_RUN_ID", "102")
+    assert not failfast.collected_whole(path)
+    assert failfast.read(path) == ["a.py::t1"]  # its failures still run first

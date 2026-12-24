@@ -397,3 +397,28 @@ def test_no_link_is_sent_once_the_vote_it_opens_is_closed(w, monkeypatch):
     monkeypatch.setattr(amendments, "amendments", lambda _b: [SimpleNamespace(vote=closed)])
     ballot_links.deliver(send)
     assert not asked
+
+
+def test_two_workers_never_hand_on_the_same_homes_letter(w, monkeypatch):
+    """Catch-up #524: the check and the record are made under one lock per opening."""
+    from comms.models import AfterCommitSend
+    from core import locks
+
+    vote = _formal(w)
+    send = AfterCommitSend.objects.get(kind=AfterCommitSend.VOTE_LINKS)
+    taken = []
+    real = locks.lock
+
+    def lock(label, key):
+        taken.append((label, key))
+        assert not AfterCommitSend.objects.filter(kind=AfterCommitSend.VOTE_LETTERS).exists() or (
+            len(taken) > 1
+        )
+        return real(label, key)
+
+    monkeypatch.setattr(locks, "lock", lock)
+    for _ in range(2):
+        paper_voting.letters_for_unsent_links(vote, send, [w["shared_lot"].pk])
+    assert taken == [("governance.vote_letters", f"governance.vote:{vote.pk}")] * 2
+    letters = AfterCommitSend.objects.get(kind=AfterCommitSend.VOTE_LETTERS)
+    assert letters.lot_ids == [w["shared_lot"].pk]

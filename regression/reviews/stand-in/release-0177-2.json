@@ -1,0 +1,126 @@
+{
+ "branch": "release-0177-2",
+ "reviewed_commit": "7fbbb49db5b66adde05482b56f7de6b9127ba3fd",
+ "reviewed_at": "2026-12-23 18:24 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-3401",
+   "severity": "medium",
+   "title": "Correcting a closing day to an earlier one no longer moves the buyers' charges off the sellers' account",
+   "file": "community/services.py",
+   "line": 811,
+   "outcome": "fixed",
+   "note": "The closing time is renewed as before, so the dues move; what stays open is in D-SWEEP-0177-2."
+  },
+  {
+   "id": "SIR-3402",
+   "severity": "medium",
+   "title": "A home reversed and loaded again correctly is told to reverse its good opening balance",
+   "file": "ledger/opening_import.py",
+   "line": 153,
+   "outcome": "fixed",
+   "note": "Compared per import."
+  },
+  {
+   "id": "SIR-3403",
+   "severity": "low",
+   "title": "The Board letter fingerprints are read from the live database, so the masked copy's stay wrong",
+   "file": "core/maskcopy.py",
+   "line": 789,
+   "outcome": "fixed",
+   "note": "Read from the copy's own database."
+  },
+  {
+   "id": "SIR-3404",
+   "severity": "low",
+   "title": "A stopped install says the server already runs a newer test version when it runs an older one",
+   "file": "infra/poc/update-portal.sh",
+   "line": 228,
+   "outcome": "fixed",
+   "note": "A reason of its own when the newer code is not what runs."
+  },
+  {
+   "id": "SIR-3405",
+   "severity": "low",
+   "title": "After a release is taken back, every install is refused and 'Check again' keeps offering it",
+   "file": "infra/poc/update-portal.sh",
+   "line": 181,
+   "outcome": "fixed",
+   "note": "The withdrawn tag is dropped here too."
+  },
+  {
+   "id": "SIR-3406",
+   "severity": "low",
+   "title": "The worker is started even when the safety backup was NOT put back",
+   "file": "infra/poc/restore-portal.sh",
+   "line": 162,
+   "outcome": "fixed",
+   "note": "The worker stays stopped when nothing was put back, and it says so."
+  },
+  {
+   "id": "SIR-3407",
+   "severity": "low",
+   "title": "With the copy missing, the undo says the old settings are kept in a file that does not exist",
+   "file": "infra/poc/lib.sh",
+   "line": 290,
+   "outcome": "fixed",
+   "note": "A copy that is gone is never named as kept."
+  },
+  {
+   "id": "SIR-3408",
+   "severity": "low",
+   "title": "The bounce mailbox script shreds the only copy of the old return path when it can't restore it",
+   "file": "infra/poc/set-bounce-mailbox.sh",
+   "line": 127,
+   "outcome": "fixed",
+   "note": "Uses env_undo, which keeps the copy."
+  },
+  {
+   "id": "SIR-3501",
+   "severity": "medium",
+   "title": "The review never names the type of work the board approves for a vendor in use that is older than onboarding",
+   "file": "operations/onboarding_views.py",
+   "line": 639,
+   "outcome": "fixed",
+   "note": "The review page names the type of work and its documents for a vendor without one yet, and the change for any other."
+  },
+  {
+   "id": "SIR-3502",
+   "severity": "low",
+   "title": "Types of work the board never approved, stored by earlier versions, now count as approved and spare the paperwork",
+   "file": "operations/vendor_onboarding.py",
+   "line": 540,
+   "outcome": "fixed",
+   "note": "not_asked needs an approved full request, not only approved_at."
+  },
+  {
+   "id": "SIR-3503",
+   "severity": "low",
+   "title": "The browser's overlap check still uses the old distances, so signatures it shows as fine are refused on Send",
+   "file": "documents/esign_place.py",
+   "line": 53,
+   "outcome": "fixed",
+   "note": "The page warns at the same distance; a test compares the two."
+  },
+  {
+   "id": "SIR-3504",
+   "severity": "low",
+   "title": "Taking someone off a help list also wipes their yes on requests whose day has passed, so their help can't be recorded",
+   "file": "operations/volunteer_calls.py",
+   "line": 401,
+   "outcome": "fixed",
+   "note": "Only requests still open, of today or later, lose the yes."
+  },
+  {
+   "id": "SIR-3505",
+   "severity": "low",
+   "title": "The same-name warning misses common forms of the same company name",
+   "file": "operations/vendor_onboarding.py",
+   "line": 549,
+   "outcome": "fixed",
+   "note": "Dots, & and the long company words count as the same name."
+  }
+ ]
+}

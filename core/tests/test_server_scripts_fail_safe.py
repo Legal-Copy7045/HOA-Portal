@@ -191,7 +191,10 @@ def releases(tmp_path):
         _git(repo, "commit", "-q", "--allow-empty", "-m", tag)
         _git(repo, "tag", tag)
         commits[tag] = _git(repo, "rev-parse", "HEAD")
-    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    bare = tmp_path / "github.git"
+    _git(repo, "init", "-q", "--bare", str(bare))
+    _git(repo, "remote", "add", "origin", str(bare))
+    _git(repo, "push", "-q", "--tags", "origin", "main")
     _git(repo, "checkout", "-q", "-b", "side")
     _git(repo, "commit", "-q", "--allow-empty", "-m", "side")
     _git(repo, "tag", "v9.0.0")
@@ -199,14 +202,14 @@ def releases(tmp_path):
     return repo, commits
 
 
-def _pick(repo, commit):
+def _pick(repo, commit, seen="/nowhere/release-tags"):
     text = _text("update-portal.sh")
     start = text.index('  TAG="$(g tag --merged "origin/main"')
     end = text.index("  # Aikido #31: a release tag this machine saw")
     return _bash(
         f'g() {{ git -C {repo} "$@"; }}\n'
         'stop() { echo "REASON: $2"; exit "$1"; }\n'
-        f"RELEASE_COMMIT={commit}\n{text[start:end]}\necho target $TARGET"
+        f"TAG_SEEN_FILE={seen}\nRELEASE_COMMIT={commit}\n{text[start:end]}\necho target $TARGET"
     )
 
 
@@ -622,8 +625,10 @@ worker_stays_up""",
 
 def test_every_way_an_update_ends_well_looks_at_the_services():
     text = _text("update-portal.sh")
+    # A pinned install stops before it on a newer checkout: it installs nothing (#524).
+    ahead = text.index('running_is_current HEAD && DOWN="')
     for reason in ("newer-than-release", "already-current", "docs-only"):
-        end = text.index(reason, text.index("AHEAD=0\n"))
+        end = text.index(reason, ahead)
         assert "portal_services_down" in text[end - 700 : end], reason
 
 
@@ -694,3 +699,78 @@ def test_a_restore_over_its_time_says_whether_the_safety_backup_went_back(tmp_pa
     assert done.returncode == 0 and "longer than 30 minutes" in done.stdout, done.stderr
     assert said in done.stdout and len(done.stdout.splitlines()) == 1
     assert ("back" in done.stdout) is ("Stopping" in output)
+
+
+# --- What the review of 0.169.0 left (catch-up #503, #524) --------------------------------
+
+
+@needs_git
+def test_a_release_taken_back_on_github_is_not_installed(releases, tmp_path):
+    """A fetch keeps a tag GitHub no longer has."""
+    repo, commits = releases
+    for tag in ("v1.0.0", "v1.1.0"):
+        _git(repo, "push", "-q", "origin", "--delete", tag)
+        gone = _pick(repo, commits[tag])
+        assert gone.returncode == 15 and "REASON: release-gone" in gone.stdout, tag
+        # Nor offered again by the next check, which goes by the tags kept here.
+        assert tag not in _git(repo, "tag", "--list").split()
+    _git(repo, "tag", "v1.1.0", commits["v1.1.0"])
+    # The same name on other code later is a moved tag, though it was never installed.
+    seen = tmp_path / "release-tags"
+    assert _pick(repo, commits["v1.1.0"], seen).returncode == 15
+    assert seen.read_text().split() == ["v1.1.0", commits["v1.1.0"]]
+    _git(repo, "tag", "v1.1.0", commits["v1.0.0"])
+    assert "REASON: tag-moved" in _pick(repo, commits["v1.0.0"], seen).stdout
+    _git(repo, "tag", "-f", "v1.1.0", commits["v1.1.0"])
+    _git(repo, "remote", "set-url", "origin", str(tmp_path / "nowhere"))
+    refused = _pick(repo, commits["v1.1.0"])
+    assert refused.returncode == 5 and "REASON: github-unreachable" in refused.stdout
+
+
+def test_a_pinned_install_never_rebuilds_a_newer_checkout():
+    text = _text("update-portal.sh")
+    newer = text.index("# main's tip was deployed on purpose (--ref main)")
+    stop = text.index("stop 4 newer-than-release", newer)
+    assert '[ -n "$RELEASE_COMMIT" ]' in text[newer:stop]
+    # What it says is true: another reason when the newer code is not what runs.
+    assert newer < text.index("running_is_current HEAD", newer) < stop
+    assert newer < text.index("stop 4 unfinished-newer", newer) < stop
+    assert stop < text.index("# Left as it is only when the portal really runs it", newer)
+
+
+def test_the_worker_starts_only_once_a_restored_portal_answers():
+    text = _text("restore-portal.sh")
+    start = text[text.index("start_portal() {") : text.index("finish() {")]
+    assert (
+        start.index("start web ")
+        < start.index('"healthy" ] || return 1')
+        < start.index("start worker")
+    )
+    # After the way back there is nothing left to hold the worker for; without it the
+    # database may be the half-restored one, and the worker stays stopped.
+    finish = text[text.index("finish() {") : text.index("trap finish EXIT")]
+    back, not_back = finish.split('echo "NOT put back', 1)
+    assert "start worker" in back[back.index("if ! start_portal; then") :]
+    assert "start_portal web-only" in not_back and "start worker" not in not_back
+
+
+@needs_bash
+@pytest.mark.parametrize("tunnel", ["up", "down", "waiting"])
+def test_a_file_store_move_says_when_the_tunnel_did_not_start(tunnel):
+    text = _text("file-store-move.sh")
+    note = {
+        "up": "",
+        "down": " The tunnel connector could not be started: people may not reach the site.",
+        "waiting": " The tunnel connector is not connected yet: until it is, people may not "
+        "reach the site.",
+    }[tunnel]
+    assert note in _text("restart-portal.sh")
+    block = text[text.index("RESTARTED=") :].replace(
+        'bash "$APP_DIR/infra/poc/restart-portal.sh"',
+        f"echo 'Restarted; the site answers.{note}'",
+    )
+    done = _bash(f"COMPOSE=(true)\nTO=r2\n{block}")
+    assert done.returncode == 0, done.stderr
+    last = done.stdout.strip().splitlines()[-1]
+    assert last.startswith("Done: files now live") and last.endswith(note)
+    assert ("tunnel" in last) is (tunnel != "up")

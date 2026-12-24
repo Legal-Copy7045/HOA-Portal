@@ -38,7 +38,7 @@
         </details>
       {% endif %}</section>{% endif %}
     {% if can_invite and not open_round and key_ready %}
-      {% if grandfathered %}<section class="card"><h3>Complete onboarding</h3>
+      {% if grandfathered and not open_round %}<section class="card"><h3>Complete onboarding</h3>
         <form method="post" action="{% url 'vendor_onboarding_vendor_action' vendor.pk 'complete' %}">{% csrf_token %}<label for="vt">Work type</label><select id="vt" name="vendor_type">{% for v, l in vendor_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select><p class="small muted">Emails {{ vendor.email|default:"(no email on file)" }} the full form. The vendor stays active meanwhile.</p><div class="form-actions"><button type="submit">Send the form</button></div></form></section>{% endif %}
       {% if profile.approved_at or grandfathered %}<section class="card"><h3>Ask for updated documents</h3>
         <form method="post" action="{% url 'vendor_onboarding_vendor_action' vendor.pk 'update' %}">{% csrf_token %}<fieldset><legend class="sr-only">Documents</legend>{% for i in update_items %}<label class="check"><input type="checkbox" name="items" value="{{ i.key }}"> {{ i.label }}</label>{% endfor %}</fieldset><p class="small muted">The link shows only these items; two board members approve the update.</p><div class="form-actions"><button type="submit" class="secondary">Send update link</button></div></form></section>{% endif %}

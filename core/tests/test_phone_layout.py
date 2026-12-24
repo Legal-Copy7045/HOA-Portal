@@ -254,9 +254,11 @@ def test_find_a_home_by_number_address_or_owner(client, w):
     client.force_login(w["board"])
     # A name no factory sequence can contain: the search matches part of a
     # name, so "Test Person 1" also found "Test Person 12" on lot_b when the
-    # sequence ran that way (an order-dependent failure, 0.86.0 integration).
+    # sequence ran that way (an order-dependent failure, 0.86.0 integration). Nobody else
+    # keeps such a name either: a home's number can be in it.
     owner_name = "Quillon Fairweather-Oakes"
     with system_access("test"):
+        Person.objects.update(display_name="Casey Holloway")
         Person.objects.filter(user=w["owner"]).update(display_name=owner_name)
     for q in (str(w["lot_a"].number), f"Lot {w['lot_a'].number}", owner_name.upper()):
         page = client.get(reverse("lot_list"), {"q": q}).content.decode()

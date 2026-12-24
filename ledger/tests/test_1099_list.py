@@ -256,3 +256,13 @@ def test_the_january_checklist(w, client):
     for who, status in (("manager", 403), ("owner", 403), ("auditor", 200)):
         client.force_login(w[who])
         assert client.get(reverse("tax_worksheet")).status_code == status
+
+
+def test_a_box_below_zero_is_left_empty_in_the_irs_file(w, monkeypatch):
+    """Catch-up #524: a prior year's check voided this year."""
+    v = _vendor("Below zero (demo)")
+    _pay(w, v, 250000)
+    row = tax.vendor_1099s(YEAR)[0] | {"rent_cents": 120000, "other_cents": -30000}
+    monkeypatch.setattr(tax, "vendor_1099s", lambda *a, **k: [row])
+    misc = [dict(zip(tax.IRIS_HEADER, r, strict=True)) for r in tax.iris_rows(YEAR)][1]
+    assert (misc["Box 1 Amount"], misc["Box 3 Amount"]) == ("1200.00", "")

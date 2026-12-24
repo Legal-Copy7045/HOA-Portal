@@ -723,7 +723,7 @@ def _with_file(cover: bytes, version, title: str) -> bytes:
     if hashlib.sha256(original).hexdigest() != version.sha256:
         raise CopyError("The stored minutes don't match their fingerprint: tell the sysadmin.")
     try:
-        esign_pdf.page_count(original)
+        esign_pdf.page_count(original, limit=esign_pdf.MAX_PAGES)  # nothing is added to sign
         writer = PdfWriter()
         for blob in (cover, original):
             reader = PdfReader(io.BytesIO(blob), strict=False)

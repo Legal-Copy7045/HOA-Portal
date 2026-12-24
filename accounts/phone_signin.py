@@ -104,7 +104,7 @@ WORDS = {
         "Codes by phone are not for board members, officers or staff (now or in the last "
         "30 days). Use a passkey or an authenticator app."
     ),
-    "golive": "Codes by text or phone call: available after go-live.",
+    "golive": "Codes by text or phone call: available once owner accounts open.",
     "has_strong": "You have a passkey or an authenticator app: sign in with that instead.",
     "cooldown": "A code was just sent. Wait a minute before asking for another one.",
     "limit": (
@@ -701,7 +701,8 @@ BOARD_REASONS = {
     ),
     "golive": (
         "The pre-launch message hold is on: codes by phone are held until the board opens "
-        "sign-ups or go-live, so the option shows as available after go-live."
+        "sign-ups or go-live, so the option shows as available once the board "
+        "opens sign-ups, or after go-live."
     ),
 }
 

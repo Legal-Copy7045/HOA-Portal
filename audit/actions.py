@@ -2612,6 +2612,7 @@ _SPECS = [
     ),
     _spec("volunteer.backup_joined", "Joined a volunteer backup list", "activity_id"),
     _spec("volunteer.backup_left", "Left a volunteer backup list", "activity_id"),
+    _spec("volunteer.backup_removed", "Taken off a volunteer list by its runners", "activity_id"),
     # Shifts on a set date and help when needed (D-VOLUNTEER-KINDS).
     _spec(
         "volunteer.shift_added",

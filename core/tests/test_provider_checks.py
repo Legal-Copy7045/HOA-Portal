@@ -325,3 +325,49 @@ def test_system_status_draws_one_line_of_marks(client):
     assert ">ok</span>" not in strip and ">fail</span>" not in strip  # marks, no text
     assert "1 of the last 24 failed — last failure Nov 30" in strip
     assert 'href="' + reverse("provider_checks") + '">History</a>' in page
+
+
+# --- The weather service (catch-up #333, SIR-051) --------------------------------------------
+
+
+@pytest.fixture
+def weather_on(monkeypatch):
+    from core import weather
+
+    monkeypatch.setattr(weather, "configured", lambda: True)
+    monkeypatch.setattr(weather, "location", lambda: (40.0, -80.0))
+    return weather
+
+
+def _provider(key):
+    return provider_checks.BY_KEY[key]
+
+
+def test_a_refused_weather_key_or_a_used_up_month_shows(weather_on, monkeypatch):
+    assert _provider("weather").configured()
+    for words in (
+        "The weather service refused the key.",
+        "The weather service's monthly reads are used up.",
+    ):
+        monkeypatch.setattr(
+            weather_on, "reading", mock.Mock(side_effect=weather_on.WeatherError(words))
+        )
+        outcome = _provider("weather").run()
+        assert not outcome.ok and outcome.words == words
+    monkeypatch.setattr(weather_on, "reading", lambda: None)
+    assert not _provider("weather").run().ok
+    monkeypatch.setattr(weather_on, "reading", lambda: {"current": {}})
+    assert _provider("weather").run().ok
+
+
+def test_the_weather_is_asked_seldom_and_hourly_while_it_fails(weather_on, monkeypatch):
+    now = timezone.now()
+    due = _provider("weather").due
+
+    def row(ok, hours):
+        return ProviderCheck(provider="weather", ok=ok, at=now - datetime.timedelta(hours=hours))
+
+    assert due(None, now) and due(row(True, 6), now) and due(row(False, 1), now)
+    assert not due(row(True, 5), now)
+    monkeypatch.setattr(weather_on, "location", lambda: None)
+    assert not _provider("weather").configured()
