@@ -16,7 +16,7 @@ from audit.services import record_event
 from community.models import CommunityProfile, Lot
 from community.rules import rule, rule_with_citation
 from community.terms import charge_term, official_term, term_text
-from core import conflicts
+from core import conflicts, needs
 from core.locks import lock
 from core.money import format_cents
 from core.policy import SYSTEM, can, require
@@ -3339,9 +3339,10 @@ def late_fee_cited() -> bool:
     return bool(fee) and bool((citation or "").strip())
 
 
-LATE_FEE_UNCITED = (
+LATE_FEE_UNCITED = needs.rule(
     "No late fee can be charged yet: the board sets one by resolution. Record the amount with "
-    "the resolution as its citation in Community settings."
+    "the resolution as its citation in Community settings.",
+    "late_fee.cents",
 )
 
 

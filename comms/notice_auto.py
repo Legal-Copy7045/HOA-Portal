@@ -272,17 +272,19 @@ def failed(send) -> None:
 # --- What people see ----------------------------------------------------------------------
 
 
-def _left_over(today: datetime.date) -> list:
+def _first_on() -> datetime.datetime | None:
+    """When the board first turned this on; None while it never did."""
+    return StandingApprovalStep.objects.filter(
+        approval__kind=NOTICES, step=StandingStepKind.APPROVED
+    ).aggregate(at=Min("at"))["at"]
+
+
+def _left_over(today: datetime.date, first: datetime.datetime) -> list:
     """Adopted budgets nobody drafted a notice for that the portal won't send any more:
     it was turned off before their day, or couldn't send them. Adopting a budget drafts
     the notice only while this is off."""
     from ledger.models import Budget, BudgetStatus
 
-    first = StandingApprovalStep.objects.filter(
-        approval__kind=NOTICES, step=StandingStepKind.APPROVED
-    ).aggregate(at=Min("at"))["at"]
-    if first is None:
-        return []
     rows = list(
         Budget.objects.filter(
             status=BudgetStatus.ADOPTED,
@@ -303,7 +305,10 @@ def _left_over(today: datetime.date) -> list:
 def waiting(today: datetime.date | None = None) -> list[tuple[str, object, str]]:
     """The notices left to a person and still not drafted or sent: (kind, source, why)."""
     today = today or timezone.localdate()
-    out = [(BUDGET, b, GONE) for b in _left_over(today)]
+    first = _first_on()
+    if first is None:
+        return []
+    out = [(BUDGET, b, GONE) for b in _left_over(today, first)]
     state = standing.shown(NOTICES)
     if state is None:
         return out

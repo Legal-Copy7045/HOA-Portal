@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-f94pkb",
- "reviewed_commit": "a7bbd9a4646141f449a75b472312231e74c03fd0",
- "reviewed_at": "2026-12-24 18:39 UTC",
+ "reviewed_commit": "ce739e4f8ebbd98023e3b691b4c7a8624bc879ac",
+ "reviewed_at": "2026-12-24 18:45 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 2,
+ "passes": 1,
  "findings": [
   {
    "id": "SIR-001",
@@ -194,6 +194,51 @@
    "line": 215,
    "outcome": "fixed",
    "note": "0c2a69b"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "medium",
+   "title": "The second notice can go the day after a late-mailed first notice",
+   "file": "ledger/collection_auto.py",
+   "line": 161,
+   "outcome": "fixed",
+   "note": "adcc86b"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "medium",
+   "title": "A fee that falls late in the next month can't be seen, posted or waived by a person",
+   "file": "ledger/late_fee_auto.py",
+   "line": 273,
+   "outcome": "fixed",
+   "note": "adcc86b"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "A late fee typed for last month also stops this month's fee",
+   "file": "ledger/late_fee_auto.py",
+   "line": 102,
+   "outcome": "fixed",
+   "note": "adcc86b"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "low",
+   "title": "The board is told to print and mail a notice the hold just stopped",
+   "file": "ledger/collection_auto.py",
+   "line": 367,
+   "outcome": "fixed",
+   "note": "adcc86b"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "A notice mailed with Send on the case page doesn't count as mailed",
+   "file": "ledger/collection_auto.py",
+   "line": 182,
+   "outcome": "fixed",
+   "note": "adcc86b"
   }
  ]
 }

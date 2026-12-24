@@ -43,17 +43,21 @@ def on() -> bool:
 def not_ready() -> str:
     """Why the board can't approve it yet, or ""."""
     from community.rules import rule
+    from core import needs
     from ledger import services
 
     if not settings.LEDGER_LATE_FEES_ENABLED:
         return "Late fees are switched off on this server."
     if not services.late_fee_cited():
-        return (
+        return needs.rule(
             "Record the late fee with the board resolution that sets it, on Community settings. "
-            "The Declaration provides for interest, not for a late fee."
+            "The Declaration provides for interest, not for a late fee.",
+            "late_fee.cents",
         )
     if rule("late_fee.grace_days") is None:
-        return "Record how many days after the due date a fee applies first."
+        return needs.rule(
+            "Record how many days after the due date a fee applies first.", "late_fee.grace_days"
+        )
     if go_live.first_charge_on() is None:
         return "Record the first charge date first."
     if go_live.window() is None or not go_live.covers_all():
