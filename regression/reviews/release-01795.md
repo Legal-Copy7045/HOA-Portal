@@ -18,7 +18,7 @@ A second look at those fixes found two more points, both fixed:
 - **SIR-601, SIR-651 (medium):** a disputed phone vote on a member's own open matter can't hold the minutes for good when nobody else can settle it.
 - **SIR-602, SIR-652 (low):** "not over one limit or above another" is read as under both.
 
-The release was then rebuilt on 0.179.4 and read once more by two fresh reviewers, with care for merge mistakes and the seven files that came back in the rebuild: nothing above low. A section repeated in `docs/decisions.md` and one line of the release notes were corrected (SIR-801, SIR-803).
+The release was then rebuilt on 0.179.4 and read once more by two fresh reviewers, with care for merge mistakes and the seven files that came back in the rebuild: nothing above low. A section repeated in `docs/decisions.md` and one line of the release notes were corrected (SIR-801, SIR-803). The walkthrough's board vote now expects the withheld page; that change was read once more on its own.
 
 ## Left for the catch-up releases (#606)
 

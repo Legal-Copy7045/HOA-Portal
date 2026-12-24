@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-cjonct",
- "reviewed_commit": "21e46e0ce6e40d9798277f7478a4147d20286acd",
- "reviewed_at": "2026-12-24 15:28 UTC",
+ "reviewed_commit": "ea83d1be6eed713e0161fa633e3e2ad5d569cf10",
+ "reviewed_at": "2026-12-24 17:08 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 2,
+ "passes": 1,
  "findings": [
   {
    "id": "BUG-001",
@@ -309,6 +309,15 @@
    "line": 36,
    "outcome": "fixed",
    "note": "The release notes say a day"
+  },
+  {
+   "id": "SIR-901",
+   "severity": "info",
+   "title": "The recused director's steps don't look for the vote's count, record number or the item's description",
+   "file": "regression/flows/board_vote.flow.js",
+   "line": 104,
+   "outcome": "not-real",
+   "note": "The withheld page has no count, tally or description, and test_catch_up_part37.py checks that"
   }
  ]
 }
