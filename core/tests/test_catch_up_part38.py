@@ -5,7 +5,7 @@ every off-site copy. Fictional data only."""
 from __future__ import annotations
 
 import os
-import subprocess
+import subprocess  # nosec B404
 import sys
 import time
 from pathlib import Path
@@ -124,7 +124,7 @@ def test_a_program_whose_first_thread_ended_is_still_seen():
         "print('up', flush=True)\n"
         "ctypes.CDLL(None).pthread_exit(None)\n"
     )
-    child = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE)  # noqa: S603
+    child = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE)  # noqa: S603  # nosec B603
     try:
         child.stdout.readline()
         for _ in range(100):

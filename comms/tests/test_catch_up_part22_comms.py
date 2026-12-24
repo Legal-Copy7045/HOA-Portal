@@ -60,9 +60,8 @@ def test_a_letter_docupost_may_have_mailed_is_looked_up_before_the_mailing_is_cl
             papermail.record_mailed(mailing, actor=d["board"], discard=True)
         for piece in pieces:
             print_mail.mark_checked(piece, actor=d["board"])
-        assert print_mail.none_sent(mailing)
-        papermail.record_mailed(mailing, actor=d["board"], discard=True)
-    assert MailingEvent.objects.unscoped("t").get(mailing=mailing).kind == "discarded"
+    # Looked up, and mailed by hand where DocuPost didn't have it: nobody prints them again (#574).
+    assert MailingEvent.objects.unscoped("t").get(mailing=mailing).kind == "mailed"
 
 
 def test_a_plain_failure_needs_no_look(d):  # noqa: F811
