@@ -1,0 +1,92 @@
+{
+ "branch": "claude/project-thread-pj08ui",
+ "reviewed_commit": "59e948513231f99f769a2cdf028f06b608ce7bd1",
+ "reviewed_at": "2026-12-24 20:59 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 1,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "The nightly packet check treats the sole board member as recused and makes a needless rebuild and 'your copy' packet",
+   "file": "governance/packets.py",
+   "line": 1011,
+   "outcome": "fixed",
+   "note": "recused_members leaves out a sole board member, as the item's page does; test added"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "info",
+   "title": "A nightly packet rebuild is audited as built by a board member who did nothing",
+   "file": "governance/packets.py",
+   "line": 988,
+   "outcome": "fixed",
+   "note": "meeting.packet_rebuilt, recorded without an actor, says in whose name the portal's build stands"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "info",
+   "title": "The kept copy after typing backup keys on a half-restored server is the whole .env, and the message names only the earlier keys",
+   "file": "infra/poc/setup-offsite-backups.sh",
+   "line": 104,
+   "outcome": "fixed",
+   "note": "The message says it is the whole settings file and to delete it"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "A recused member's remade packet copy leaves its earlier version, which still names the withheld paper, open to them",
+   "file": "governance/packets.py",
+   "line": 1082,
+   "outcome": "catch-up",
+   "note": "Older than this release: a stored version keeps the title of a paper withheld since; the paper stays closed",
+   "issue": "615"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "The nightly packet rebuild signs a board member's name to a build they never made",
+   "file": "governance/packets.py",
+   "line": 1001,
+   "outcome": "fixed",
+   "note": "As SEC-001"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "info",
+   "title": "A hand update still rebuilds a release taken back when --force is used or a service is down",
+   "file": "infra/poc/update-portal.sh",
+   "line": 261,
+   "outcome": "not-real",
+   "note": "Intended: a repair of the release the server already runs; D-SWEEP-0183-1 point 6 says so now"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "info",
+   "title": "The kept copy of the old .env is described as root only, but belongs to whoever owns .env, and nothing says to delete it",
+   "file": "infra/poc/setup-offsite-backups.sh",
+   "line": 105,
+   "outcome": "fixed",
+   "note": "As SEC-002"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "For a vendor with the form, a changed name or email does not end earlier approvals, though the release notes say it does",
+   "file": "operations/vendor_onboarding.py",
+   "line": 1030,
+   "outcome": "fixed",
+   "note": "The name and email address count for every vendor; test added"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "The second pass of remove_helper can lock requests out of order, so two removals at once can deadlock into a 500 page",
+   "file": "operations/volunteer_calls.py",
+   "line": 445,
+   "outcome": "fixed",
+   "note": "The activity's row is locked first, so removals and new requests wait for each other"
+  }
+ ]
+}

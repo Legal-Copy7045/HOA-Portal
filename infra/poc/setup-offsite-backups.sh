@@ -102,7 +102,7 @@ if half_restored; then
   if [ -n "$HAD" ]; then  # the bucket may show an earlier secret only once
     KEEP_COPY=1
     BACKUP="$(env_keep_backup "$BACKUP")"
-    echo "The earlier keys are in $BACKUP (root only), in case these don't open the bucket." >&2
+    echo "The earlier settings file, with every key of this server, is kept in $BACKUP in case these keys don't open the bucket. Delete it once the portal is back." >&2
   fi
   echo "A backup from the bucket: sudo bash $APP_DIR/infra/poc/restore-portal.sh --offsite <YYYY-MM-DDTHHMMZ>. Run this script again once the portal is back." >&2
   exit 0

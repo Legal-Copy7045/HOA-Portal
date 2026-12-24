@@ -213,4 +213,25 @@ def test_a_coming_meetings_packet_is_made_again_once_a_paper_is_withheld(seats, 
         assert paper.pk not in set(copies.get().items.values_list("document_id", flat=True))
         newest = MeetingPacket.objects.filter(meeting=coming, variant="board").first()
         assert newest.built_by in seats[1:]
-        assert AuditEvent.objects.filter(action="meeting.packet_rebuilt", actor=None).count() == 1
+        said = AuditEvent.objects.get(action="meeting.packet_rebuilt", actor=None)
+        assert said.metadata == {"in_the_name_of": newest.built_by_id}
+
+
+def test_the_nightly_check_makes_no_second_copy_for_a_sole_board_member(seats, monkeypatch):
+    """0.183.1 review BUG-001: the worker has no sign-in check to show, and they read all."""
+    from core import conflicts, sole_board
+    from governance import packets
+    from governance.models import MeetingPacket
+    from governance.tests.test_live_meeting_090 import _meeting
+
+    item, _paper = _attached(seats)
+    with system_access("t"):
+        coming = _meeting(seats[0], ago=-3 * 24 * 60)
+        AgendaItem.objects.filter(pk=item.pk).update(meeting=coming)
+        # Whoever else sits on the board here is out of the picture: only the member whose
+        # matter it is counts, as for a sole one.
+        monkeypatch.setattr(sole_board, "applies", lambda user, **k: user == seats[2])
+        assert conflicts.own_matter(seats[2], seats[2].test_lot)
+        packets.build_packet(coming, variant="board", actor=seats[0])
+        assert packets.rebuild_coming() == 0
+        assert not MeetingPacket.objects.filter(variant="recused", member=seats[2]).exists()

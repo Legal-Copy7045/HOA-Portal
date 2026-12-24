@@ -2786,6 +2786,7 @@ _SPECS = [
     _spec(
         "meeting.packet_rebuilt",
         "Meeting packet made again by the portal: a paper or item is withheld from a reader",
+        "in_the_name_of",
     ),
     _spec(
         "meeting.packet_built",

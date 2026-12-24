@@ -14,7 +14,7 @@ from operations.models import RoundStatus, Vendor
 from operations.tests.test_catch_up_part37 import _round
 from operations.tests.test_vendor_no_form import _client
 from operations.tests.test_vendor_no_form import w as w
-from operations.tests.test_vendor_onboarding import fresh_request
+from operations.tests.test_vendor_onboarding import fill_and_submit, fresh_request, invite
 from operations.tests.test_volunteer_kinds import (  # noqa: F401
     _ask,
     _feature_on,
@@ -57,6 +57,19 @@ def test_an_approval_of_an_earlier_version_no_longer_counts(w, monkeypatch):
     # A finished request keeps its approvals, whatever changes in the record later.
     Vendor.objects.filter(pk=rnd.vendor_id).update(name="Corrected Name (demo)")
     assert vo.approvers(vo.latest_submission(rnd)) == {w["b1"].pk, w["b2"].pk}
+
+
+def test_an_approval_of_a_vendor_with_the_form_ends_with_a_new_name_or_email(w, monkeypatch):
+    """0.183.1 review: the form's answers never replace the vendor's name or email address."""
+    monkeypatch.setattr(vo, "approvals_needed", lambda *a, **k: 2)
+    _vendor, rnd = invite(w)
+    fill_and_submit(rnd)
+    _approve(rnd, w["b1"])
+    last = vo.latest_submission(rnd)
+    Vendor.objects.filter(pk=rnd.vendor_id).update(phone="555-0100")
+    assert vo.approvers(last) == {w["b1"].pk}  # approving puts the form's number over it
+    Vendor.objects.filter(pk=rnd.vendor_id).update(email="another@example.com")
+    assert not vo.approvers(last)
 
 
 def test_an_approval_given_before_versions_were_kept_still_counts(w, monkeypatch):

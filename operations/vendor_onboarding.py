@@ -1023,12 +1023,14 @@ def coverage_gaps(answers: dict) -> tuple[list[str], list[str]]:
 
 def approved_version(rnd: OnboardingRound) -> str:
     """What an approval is of, for the page that shows it: the submission, the kind of work
-    and, for a vendor sent without the form, its record as it is now (#580)."""
+    and the vendor's record as it is now (#580). Of a vendor with the form only the name and
+    the email address: approving puts the form's answers over the rest."""
     submission = latest_submission(rnd)
     vendor = Vendor.objects.get(pk=rnd.vendor_id)
     parts = [submission.pk if submission else 0, round_vendor_type(rnd)]
-    if without_form(submission):
-        parts += [(getattr(vendor, field) or "").strip() for _key, _words, field in SENT_AS]
+    own = ("name", "email")
+    fields = [f for _key, _words, f in SENT_AS] if without_form(submission) else own
+    parts += [(getattr(vendor, field) or "").strip() for field in fields]
     return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:16]
 
 

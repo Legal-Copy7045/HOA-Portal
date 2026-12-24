@@ -980,7 +980,7 @@ def rebuild_for_new_recusals(meeting_id, *, made_private: bool = False) -> bool:
         return False
     minutes = next((r.document_id for r in rows if r.role == "minutes"), None)
     try:
-        build_packet(
+        made = build_packet(
             meeting,
             variant=PacketVariant.BOARD,
             attachment_ids=[r.document_id for r in rows if r.role == "attachment"],
@@ -988,8 +988,13 @@ def rebuild_for_new_recusals(meeting_id, *, made_private: bool = False) -> bool:
             actor=_rebuilder(latest.built_by),
             rebuild=True,
         )
-        # Its builds are recorded under the first builder's name: say who really did it.
-        record_event("meeting.packet_rebuilt", actor=None, target=meeting)
+        # Its builds are recorded in a board member's name: say that the portal did it.
+        record_event(
+            "meeting.packet_rebuilt",
+            actor=None,
+            target=meeting,
+            metadata={"in_the_name_of": made.built_by_id},
+        )
     except (PacketError, PermissionDenied):
         logging.getLogger(__name__).warning(
             "packet rebuild for a new recusal failed: meeting %s", meeting_id

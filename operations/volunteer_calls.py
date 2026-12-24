@@ -434,6 +434,9 @@ def remove_helper(activity, *, person_id: int, actor, request=None) -> None:
                 vol._record_notice(activity, None, f"call_drop:{call.pk}:off:{now}")
 
     with transaction.atomic():
+        # One removal at a time, and no request opens during it (``ask`` takes this row too).
+        # no_key: an answer that holds its request may still file a notice on the activity.
+        VolunteerActivity.objects.select_for_update(no_key=True).get(pk=activity.pk)
         # The requests before the person's own rows, as ``answer`` takes them.
         end_their_yes()
         with system_access("volunteering: the runners take someone off the list"):
