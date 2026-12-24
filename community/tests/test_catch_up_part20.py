@@ -425,6 +425,7 @@ def test_a_follow_up_the_member_may_not_do_is_said_before_the_sale(home, missing
 
 def test_the_mark_of_what_someone_may_see_survives_a_restart():
     """A set of words prints in another order after each start of Python."""
+    import os
     import subprocess  # nosec B404
     import sys
 
@@ -434,7 +435,7 @@ def test_the_mark_of_what_someone_may_see_survives_a_restart():
     orders = {
         subprocess.run(  # noqa: S603  # nosec B603
             [sys.executable, "-c", code],
-            env={"PYTHONHASHSEED": str(seed)},
+            env={**os.environ, "PYTHONHASHSEED": str(seed)},
             capture_output=True,
             text=True,
             check=True,
