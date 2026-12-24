@@ -42,6 +42,7 @@ from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
 from django.db.models import Max, Q
+from django.db.models.functions import Coalesce
 from django.urls import reverse
 from django.utils import timezone
 
@@ -2922,17 +2923,26 @@ def previous_board_meeting(meeting, *, kinds=(MeetingKind.BOARD, MeetingKind.EXE
 def actions_without_meeting(meeting) -> list[AgendaItem]:
     """Items adopted by written consent since the previous board meeting, up
     to this one's start: listed in this meeting's minutes. Both are when the
-    meeting was held, so a postponed one neither misses nor repeats any."""
+    meetings were held, so one held on another day than planned neither misses
+    nor repeats any, also when it was held after a later one."""
     from governance import live_meeting
 
-    since = previous_board_meeting(meeting)
+    until = live_meeting.held_at(meeting)
+    since = (
+        Meeting.objects.filter(kind__in=[MeetingKind.BOARD, MeetingKind.EXECUTIVE])
+        .exclude(status=MeetingStatus.CANCELLED)
+        .exclude(pk=meeting.pk)
+        .annotate(held=Coalesce("live__started_at", "starts_at"))
+        .filter(held__lt=until)
+        .aggregate(last=Max("held"))["last"]
+    )
     results = BoardDecisionResult.objects.filter(
         decision__path=DecisionPath.CONSENT,
         outcome=DecisionOutcome.ADOPTED,
-        decided_at__lte=live_meeting.held_at(meeting),
+        decided_at__lte=until,
     )
     if since is not None:
-        results = results.filter(decided_at__gt=live_meeting.held_at(since))
+        results = results.filter(decided_at__gt=since)
     ids = list(results.order_by("decided_at").values_list("decision__item_id", flat=True))
     by_id = {i.pk: i for i in _items().filter(pk__in=ids)}
     return [by_id[i] for i in ids if i in by_id]

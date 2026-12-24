@@ -611,6 +611,20 @@ def test_a_request_closed_meanwhile_is_never_the_reason_of_a_reversal(w):
     assert not reversal.is_reversed(batch)
 
 
+def test_reversing_from_a_page_whose_request_was_refused_since_does_nothing(client, w):
+    imp, batch, req = _requested(w)
+    url = reverse("bank_import_review", args=[imp.pk])
+    client.force_login(w["board"])
+    assert f'name="request" value="{req.pk}"' in client.get(url).content.decode()
+    reversal.decide(req, reason="It is the right statement", actor=w["manager"])
+    form = {"action": "reverse", "reason": "The wrong month", "request": req.pk}
+    page = client.post(url, form, follow=True).content.decode()
+    assert "was just closed" in page and not reversal.is_reversed(batch)
+    # Read again, the page has no open request: the board may still reverse.
+    client.post(url, {"action": "reverse", "reason": "The wrong month"})
+    assert reversal.is_reversed(batch)
+
+
 def test_a_refused_request_is_not_shown_as_waiting_on_bank_feed(client, w):
     _imp, _batch, req = _requested(w)
     client.force_login(w["board"])

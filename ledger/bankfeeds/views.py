@@ -529,6 +529,7 @@ def bank_import_review(request, pk):
                 "batch": batch,
                 "reversal": getattr(batch, "reversal", None),
                 "reversal_requests": _reversal_requests(request.user, batch),
+                "open_request": reversal.open_requests().filter(batch=batch).first(),
                 "reverse_blockers": reversal.blockers(batch),
                 "can_reverse": policy.can(request.user, "bank_feed.reverse_import"),
                 "can_request_reversal": policy.can(request.user, "bank_feed.request_reversal"),
@@ -570,7 +571,13 @@ def _reversal_action(request, imp):
         raise Http404
     try:
         if action == "reverse":
-            pending = reversal.open_requests().filter(batch=batch).first()
+            # The request the page showed: refused or taken back since, nothing is reversed.
+            shown = _int(request.POST.get("request"))
+            pending = (
+                get_object_or_404(batch.requests, pk=shown)
+                if shown
+                else reversal.open_requests().filter(batch=batch).first()
+            )
             done = reversal.reverse(
                 batch,
                 reason=request.POST.get("reason", ""),
