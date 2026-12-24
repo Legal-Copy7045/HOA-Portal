@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-hrqvw2",
- "reviewed_commit": "e60f909f3f27a06865a2201b71c854d54718bd37",
- "reviewed_at": "2026-12-24 08:55 UTC",
+ "reviewed_commit": "467945a69b71a63e3959a28ede54024c2592ec00",
+ "reviewed_at": "2026-12-24 21:10 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 1,
+ "passes": 2,
  "findings": [
   {
    "id": "BUG-001",
@@ -138,6 +138,59 @@
    "title": "Some pieces that depend on a left-out piece are still quoted, one of them new with this change",
    "file": "community/manuals.py",
    "line": 91,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Whole manual sections about a switched-off feature are quoted with no sign that it is off, when the section's name differs from the feature's",
+   "file": "community/manuals.py",
+   "line": 349,
+   "outcome": "fixed",
+   "note": "The three sections name their feature; tested with each switched off"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "score_helper cannot start in the portal's image: PyYAML is only a development requirement",
+   "file": "community/assistant_score.py",
+   "line": 14,
+   "outcome": "fixed",
+   "note": "The question set is JSON; run inside the image, 39 of 55 by search; guarded by a test"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Sections about some switched-off features are quoted with no 'switched off' mark, because the feature's name differs from the heading",
+   "file": "community/manuals.py",
+   "line": 282,
+   "outcome": "fixed",
+   "note": "Same as SIR-001"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A quote can contradict the setting it shows: 'Two board members (... (now: 3))'",
+   "file": "community/manuals.py",
+   "line": 258,
+   "outcome": "fixed",
+   "note": "The ARC manual gives no count beside a rule the board can change; tested"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Long paragraphs are cut inside brackets and quotation marks, so quotes start or end in mid-sentence",
+   "file": "community/manuals.py",
+   "line": 99,
+   "outcome": "fixed",
+   "note": "Parts cut inside brackets or quotation marks are joined again; tested on every quote"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "info",
+   "title": "A pull request that changes only the quoted manuals starts no tests, though the manuals are now part of the product and tested",
+   "file": ".github/changes.yaml",
+   "line": 4,
    "outcome": "open"
   }
  ]
