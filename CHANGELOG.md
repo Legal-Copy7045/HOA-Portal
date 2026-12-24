@@ -33,7 +33,7 @@ A board member who is recused from a private item no longer reads how it stands,
 - An officer without a board seat is no longer counted as a board member in certified minutes where the settings allow such officers.
 - Someone taken off a volunteer list keeps a yes for work that has begun or is due that day at no set time.
 - Each person who corrects the minutes of an executive session reads back their own correction.
-- The note that a permission for Amazon email is missing stays until someone tests the keys, instead of going away by itself.
+- The note that a permission for Amazon email is missing stays until someone tests the keys or a day has passed. The hourly check no longer clears it.
 
 ### Security
 

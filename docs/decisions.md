@@ -4965,15 +4965,3 @@ Every point of #391, #392, #398 and #399 was read again against the code: more t
 
 **Left as it is:** a yearly automatic payment closed by a change of month is paid month by month for that year and not promised for the new month (SIR-6253).
 
-## D-ASSISTANT-PICK. The AI picks the guides from their titles (owner, 2026-12-23)
-
-**Why**: "How do I process an invoice from a vendor that isn't in the portal?" got "my pages don't cover it". A word search chose which how-tos the AI saw, and words no how-to uses ("process", "isn't") counted most, so it was sent none. Owner: "It also needs to cope with those multi-step questions, how to pay an invoice and how to create a vendor."
-
-**How**: the AI gets the titles of every guide the person may be shown and returns the ones needed, in order. The portal checks them against that list, puts them in working order and shows their own steps. Parts someone else does are named with who does them.
-
-**Choices**:
-- *One request, not two*: the titles go with the question, so an answer takes no longer than one request.
-- *The word search stays as the fallback* when the AI is unavailable or picks none. On the question set written with this change it finds the right guides for 39 of 55 (21 of 55 before).
-- *Ready-written guides for whole jobs* (a new vendor's first invoice, a repair, a home sale, the annual meeting, the dues, a new board member) come before a list of their parts.
-- *The portal writes the line above the steps.* A summary by the AI still has to rest on a passage.
-- *Trade-off*: about 1,500 more input tokens for a board member's question, under a tenth of a cent.

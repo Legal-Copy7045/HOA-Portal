@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-cjonct",
- "reviewed_commit": "6815d428827b2e998320ccdde4db2bc68b7111d7",
- "reviewed_at": "2026-12-24 05:44 UTC",
+ "reviewed_commit": "21e46e0ce6e40d9798277f7478a4147d20286acd",
+ "reviewed_at": "2026-12-24 15:28 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -271,6 +271,44 @@
    "line": 165,
    "outcome": "fixed",
    "note": "8b857dca"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "info",
+   "title": "An SES key tested while importing settings no longer clears the 'tracking permission missing' note",
+   "file": "community/config_transfer.py",
+   "line": 1076,
+   "outcome": "catch-up",
+   "note": "The note ends within a day or when someone presses Test; one call to change",
+   "issue": "#606"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "The rebuild put the decision D-ASSISTANT-PICK in docs/decisions.md a second time",
+   "file": "docs/decisions.md",
+   "line": 4968,
+   "outcome": "fixed",
+   "note": "Second copy removed"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "info",
+   "title": "A restore stopped in the instant between writing the marker and stopping the portal leaves a whole database marked half restored",
+   "file": "infra/poc/restore-portal.sh",
+   "line": 273,
+   "outcome": "catch-up",
+   "note": "A window of milliseconds; the marker should go when nothing was stopped",
+   "issue": "#606"
+  },
+  {
+   "id": "SIR-803",
+   "severity": "info",
+   "title": "The release notes say the Amazon note stays until someone tests the keys; it still ends by itself after 24 hours",
+   "file": "CHANGELOG.md",
+   "line": 36,
+   "outcome": "fixed",
+   "note": "The release notes say a day"
   }
  ]
 }
