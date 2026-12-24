@@ -434,14 +434,25 @@ def _alone(obj, action: str) -> bool:
     return approval_rules.approved_alone(obj, action)
 
 
+def submitters(invoice: Invoice) -> set[int]:
+    """Who entered the invoice, sent it in or sent it for approval: none of them
+    approves it (owner 2026-12-24: "a submitter can't approve their own")."""
+    sent = INVOICE.history(invoice).filter(action="submit", actor__isnull=False)
+    return {invoice.entered_by_id, *sent.values_list("actor_id", flat=True)} - {None}
+
+
+def _their_step(invoice: Invoice, actor) -> str:
+    return "entered" if invoice.entered_by_id == actor.pk else "submitted"
+
+
 def _not_entrant(obj, actor):
     if (
         actor is not SYSTEM
-        and obj.entered_by_id == actor.pk
+        and actor.pk in submitters(obj)
         and not _starter_may_approve(INVOICE_RULE, obj.amount_cents)
         and not _alone(obj, "invoice.approve")
     ):
-        return "You entered this invoice; other board members must approve it."
+        return f"You {_their_step(obj, actor)} this invoice; other board members must approve it."
     return None
 
 
@@ -795,7 +806,48 @@ def payment_block_reason(invoice: Invoice) -> str | None:
     return invoice_block_reason(invoice.vendor)
 
 
-def approve(invoice: Invoice, *, note: str = "", actor, request=None) -> Invoice:
+def change_expense_line(invoice: Invoice, category_id, *, actor, request=None) -> Invoice:
+    """Whoever approves the invoice puts it on another expense line first. The
+    budget is then judged on that line. Not once a board member approved it: an
+    approval is given for the line it saw (as the fund and period, BUG-002)."""
+    from core import approval_rules
+    from operations import expense_lines
+
+    require(actor, "invoice.approve", matter=invoice, since=invoice.created_at, request=request)
+    conflicts.refuse(
+        actor, invoice, area="invoice", action="line", request=request, error=OperationsError
+    )
+    with transaction.atomic():
+        invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
+        if invoice.state != "pending_approval":
+            raise OperationsError("Only the line of an invoice awaiting approval can be changed.")
+        if invoice.approvals.exists():
+            raise OperationsError(
+                "A board member has already approved this invoice on its expense line: reject it "
+                "and enter it again to change the line."
+            )
+        if (
+            actor.pk in submitters(invoice)
+            and not _starter_may_approve(INVOICE_RULE, invoice.amount_cents)
+            and not approval_rules.fallback(
+                INVOICE_RULE, actor, request, started_at=invoice.created_at
+            )
+        ):
+            raise OperationsError(
+                f"You {_their_step(invoice, actor)} this invoice; whoever approves it "
+                "changes its line."
+            )
+        was = invoice.category
+        now = expense_lines.check(category_id, was.pk, error=OperationsError)
+        invoice.category = now
+        invoice.save(update_fields=["category"])
+        expense_lines.record(was=was, now=now, invoice=invoice, actor=actor, request=request)
+    return invoice
+
+
+def approve(
+    invoice: Invoice, *, note: str = "", category_id: int | None = None, actor, request=None
+) -> Invoice:
     from operations import spending
 
     # Board permissions (D170): a narrowing applies to the first approval;
@@ -826,9 +878,13 @@ def approve(invoice: Invoice, *, note: str = "", actor, request=None) -> Invoice
         invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
         if invoice.state != "pending_approval":
             raise OperationsError("Only invoices awaiting approval can be approved.")
-        entrant = invoice.entered_by_id == actor.pk and not _starter_may_approve(
-            INVOICE_RULE, invoice.amount_cents
-        )
+        # What the approver saw on the page, when it says so (D-EXPENSE-LINE).
+        if category_id is not None and invoice.category_id != category_id:
+            raise OperationsError(
+                "Its expense line was changed meanwhile. Check the budget again, then approve."
+            )
+        started = actor.pk in submitters(invoice)
+        entrant = started and not _starter_may_approve(INVOICE_RULE, invoice.amount_cents)
         short = entrant or len(approvers(invoice)) + 1 < approvals_required(invoice)
         alone = short and approval_rules.fallback(
             INVOICE_RULE, actor, request, started_at=invoice.created_at
@@ -850,10 +906,11 @@ def approve(invoice: Invoice, *, note: str = "", actor, request=None) -> Invoice
             INVOICE_RULE,
             actor,
             request,
-            is_starter=invoice.entered_by_id == actor.pk and not alone,
+            is_starter=started and not alone,
             amount_cents=invoice.amount_cents,
             error=OperationsError,
-            words="You entered this invoice; a different board member must approve it.",
+            words=f"You {_their_step(invoice, actor)} this invoice; a different board member must "
+            "approve it.",
         )
         if alone or by_rule:
             approval_rules.record_alone(

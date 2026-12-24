@@ -44,6 +44,7 @@ from ledger.models import (
 KIND = "bills_pay"  # operations.standing
 DAYS_BEFORE = 5  # a line may post this long before the bill's date
 DAYS_AFTER = 120  # and this long after it
+UNSURE = "The bank line has only part of this vendor's name."
 RECENT = 5  # shown on Automations
 LEARN_FROM = 500  # confirmed matches read for the words of a vendor's bank lines
 # Vendors that settle their own bank lines: functions taking bank lines and
@@ -160,11 +161,18 @@ class SettleError(ValueError):
 def enabled() -> bool:
     from operations import standing
 
-    return features.enabled("bank_feeds") and standing.in_force(KIND) is not None
+    return _features_on() and standing.in_force(KIND) is not None
+
+
+def _features_on() -> bool:
+    # The bank's lines are read into the books: without them nothing runs.
+    return features.enabled("bank_feeds") and features.enabled("books")
 
 
 def not_ready() -> str:
     """Why the automation can't be turned on yet, or ""."""
+    if not features.enabled("books"):
+        return "Turn on Books and month-end close first, on Features."
     if not features.enabled("bank_feeds"):
         return "Turn on Bank feeds first, on Features."
     if not matching.paying_connection_ids():
@@ -227,9 +235,22 @@ def _score(line_words: list[str], name: str) -> int:
     return len(found)
 
 
+def _whole(line_words: list[str], name: str) -> bool:
+    """The line carries every telling word of the name, and two words where the
+    name has two: one shared word ("Smith") may be somebody else's."""
+    from operations.bills import _NOISE
+
+    name = re.sub(r"\([^)]*\)", " ", name)  # a note of ours, never in the bank's words
+    mine = {w for w in _words(name) if w not in _NOISE}
+    last = line_words[-1] if line_words else ""
+    found = {w for w in mine if w in line_words or (len(last) >= 5 and w.startswith(last))}
+    telling = {w for w in mine if not {w, w.removesuffix("s")} & _COMMON_WORDS}
+    return telling <= found and len(found) >= min(2, len(mine))
+
+
 class _Names:
-    """Which vendor a bank line names: the words of its name, or the same words
-    as a line a person matched to that vendor before. None when unsure."""
+    """Which vendor a bank line names, and whether surely: every telling word of its
+    name, or the same words as a line a person matched to that vendor before."""
 
     def __init__(self):
         from operations.models import InvoicePayment, Vendor
@@ -256,15 +277,18 @@ class _Names:
             if m.object_id in paid and any(len(w) >= 4 for w in words):
                 self.learned.setdefault(words, set()).add(paid[m.object_id])
 
-    def vendor(self, line):
+    def vendor(self, line) -> tuple[object, bool]:
+        known = self.learned.get(_signature(line), set())
+        if len(known) == 1:
+            return self.vendors[next(iter(known))], True
         words = _words(line.description)
         scores = {pk: max(_score(words, n) for n in names) for pk, names in self.names.items()}
         best = max(scores.values(), default=0)
         if best:
             top = [pk for pk, score in scores.items() if score == best]
-            return self.vendors[top[0]] if len(top) == 1 else None
-        known = self.learned.get(_signature(line), set())
-        return self.vendors[next(iter(known))] if len(known) == 1 else None
+            if len(top) == 1:
+                return self.vendors[top[0]], any(_whole(words, n) for n in self.names[top[0]])
+        return None, False
 
 
 # --- The lines and the bills ----------------------------------------------------------
@@ -337,6 +361,7 @@ class Waiting:
     part: list[Bill] = field(default_factory=list)  # bills larger than the line
     together: list[Bill] = field(default_factory=list)  # all of them, paid by the line
     expected: int | None = None  # cents, where a vendor's own matcher expected another amount
+    blocked: str = ""  # why no payment can be recorded from this line now
     accept_url: str = ""  # and where its button to accept the difference posts
 
     @property
@@ -357,7 +382,8 @@ class Waiting:
 
 def _look(line, bills: list[Bill], names: _Names, undone: set[int]) -> Waiting | None:
     """What ``line`` pays; None when it has nothing to do with a bill."""
-    row = Waiting(line, vendor=names.vendor(line))
+    vendor, sure = names.vendor(line)
+    row = Waiting(line, vendor=vendor)
     near = [b for b in bills if _near(b, line)]
     exact = [b for b in near if b.remaining == row.cents]
     mine = [b for b in near if row.vendor and b.invoice.vendor_id == row.vendor.pk]
@@ -366,8 +392,12 @@ def _look(line, bills: list[Bill], names: _Names, undone: set[int]) -> Waiting |
         row.choices = named
         if len(named) > 1:
             row.why = "More than one of this vendor's bills has this amount."
+        elif not sure:
+            row.why = UNSURE
     elif len(mine) > 1 and sum(b.remaining for b in mine) == row.cents:
         row.together = mine
+        if not sure:
+            row.why = UNSURE
     elif exact:
         row.choices = exact
         row.why = (
@@ -395,7 +425,7 @@ def _blocked(row: Waiting) -> str:
 
     if periods.is_closed(row.line.posted_on):
         return "The bank line is in a closed month."
-    return next((p for b in row.bills if (p := payment_block_reason(b.invoice))), "")
+    return next((p for b in row.bills + row.part if (p := payment_block_reason(b.invoice))), "")
 
 
 def _all_rows() -> list[Waiting]:
@@ -411,8 +441,9 @@ def _all_rows() -> list[Waiting]:
     for r in rows:
         if r.ready and any(wanted[b.invoice.pk] > 1 for b in r.bills):
             r.why = "More than one bank line fits this bill: it may have been paid twice."
-        elif r.ready:
-            r.why = _blocked(r)
+        r.blocked = _blocked(r)
+        if r.ready:
+            r.why = r.blocked
     return rows
 
 

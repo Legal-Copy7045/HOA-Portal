@@ -718,6 +718,7 @@ from operations.service_topup_models import (  # noqa: E402, F401
     ServiceTopUpStep,
 )
 from operations.standing_models import (  # noqa: E402, F401
+    ExpenseLineChange,
     RoutineBillApproval,
     StandingApproval,
     StandingApprovalStep,

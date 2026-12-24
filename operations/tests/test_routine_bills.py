@@ -210,6 +210,48 @@ def test_a_conflict_of_interest_of_whoever_set_it_up_needs_a_person(w, monkeypat
     held(w, "conflict of interest")
 
 
+def alone(w):
+    """The list set up by one member, as in setup mode."""
+    standing.stop(w["row"].pk, actor=w["board"])
+    row = standing.StandingApproval.objects.create(
+        kind="bills_routine",
+        vendor=w["vendor"],
+        category=w["cat"],
+        limits=w["row"].limits,
+        proposed_by=w["board"],
+    )
+    row.steps.create(step="approved", how="alone", by=w["board"])
+
+
+def test_a_list_one_member_set_never_approves_that_members_own_bill(w, monkeypatch):
+    """Segregation of duties (owner 2026-12-24), as when approving by hand."""
+    alone(w)
+    held(w, "more approvals", actor=w["board"])
+    assert submit(w, number="PL-2", cents=51_000).state == "approved"  # the manager's
+    # The only board member could approve it alone by hand too.
+    monkeypatch.setattr(routine_bills, "_may_alone", lambda user, invoice: True)
+    assert submit(w, number="PL-3", cents=50_500, actor=w["board"]).state == "approved"
+
+
+def test_two_people_still_count_after_a_limit_was_lowered(w, monkeypatch):
+    standing.propose(
+        "bills_routine",
+        limits={**w["row"].limits, "year_cents": 140_000},
+        category_id=w["cat"].pk,
+        vendor=w["vendor"],
+        actor=w["board"],
+    )
+    monkeypatch.setattr(services, "_approvals_by_rule", lambda invoice: 2)
+    assert submit(w).state == "approved"
+    held(w, "more approvals", number="PL-2", cents=50_500, actor=w["board"])
+
+
+def test_an_amount_not_read_on_the_bill_needs_a_person(w, monkeypatch):
+    view = {"bill": None, "amount_differs": True, "notes": []}
+    monkeypatch.setattr(bills, "bill_view", lambda invoice: view)
+    held(w, "isn't the one read")
+
+
 def test_it_never_carries_more_approvals_than_the_board_gave(w, monkeypatch):
     monkeypatch.setattr(services, "_approvals_by_rule", lambda invoice: 3)
     held(w, "more approvals")

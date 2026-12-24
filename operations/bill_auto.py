@@ -3,7 +3,7 @@
 
 A bill read from an upload or an email becomes an invoice waiting for approval
 only when nothing about it needs a person: the vendor is on the list by that
-very name and was paid before (or has an active contract), every value was read
+very name and was paid before, every value was read
 clearly, no warning of ``operations.bills.warnings`` applies, and the amount is
 not far above that vendor's usual. Anything else waits on Invoices as before, with
 the reason (``BillReading.held``).
@@ -115,9 +115,9 @@ def _check(reading: BillReading, limits: dict, sender) -> tuple[str, dict]:
         .select_related("category")
         .order_by("-invoice_date", "-pk")[:LAST]
     )
-    if not before and contract is None:
+    if not before:
         return "It is this vendor's first bill.", {}
-    books = {(i.category, i.fund) for i in before} or {(contract.category, "operating")}
+    books = {(i.category, i.fund) for i in before}
     category, fund = next(iter(books))
     if len(books) > 1 or not category.active:
         return "The vendor's bills go to more than one expense line.", {}
@@ -125,8 +125,8 @@ def _check(reading: BillReading, limits: dict, sender) -> tuple[str, dict]:
         return "It may be a reserve cost.", {}
     if contract is not None and bill.total_cents > contract.amount_cap_cents:
         return "It is above the contract's cap.", {}
-    usual = max((i.amount_cents for i in before), default=0)
-    if usual and bill.total_cents > usual + usual * limits["over_percent"] // 100:
+    usual = max(i.amount_cents for i in before)
+    if bill.total_cents > usual + usual * limits["over_percent"] // 100:
         return f"It is well above the vendor's usual bills ({format_cents(usual)}).", {}
 
     fields = {

@@ -85,6 +85,7 @@ Opening balances are locked once the account has a bank line or a month is close
    - **In the budget**: the budget line the invoice's category is coded to, its budget for the year, spent so far (from the books: approved invoices, paid or not, and spending coded from the bank), this invoice and what is left after it;
    - **Contract**: the contract's total (not to exceed), spent so far and the share after this invoice (warnings at 80% and 100%);
    - **Work order estimate**: the approved estimate and what is invoiced on the work order with this one.
+   **Change the expense line** in the approval box moves the invoice to another line first; the budget is then checked on that line. It is recorded, and not possible once a board member has approved. Whoever entered, sent in or submitted the invoice neither approves it nor changes its line.
    Over budget, over the contract's total, or more than `workorder.estimate_over_percent` (10%) over the estimate, you can still approve, but you must say why in the note. These invoices are approved from their own page, not in "Decisions waiting for you".
 4. On approval the invoice is an expense owed to the vendor (accounts payable in its fund, D138).
 5. **Record the payment** (board or manager) or print a check (Checks feature).

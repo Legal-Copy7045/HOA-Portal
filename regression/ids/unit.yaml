@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-50126
+# highest issued: UNIT-50143
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -25861,7 +25861,7 @@ UNIT-50060: "operations/tests/test_bill_auto.py::test_anything_to_question_waits
 UNIT-50061: "operations/tests/test_bill_auto.py::test_anything_to_question_waits_for_a_person[over14-different name]"
 UNIT-50062: "operations/tests/test_bill_auto.py::test_the_check_page_and_the_list_say_why"
 UNIT-50063: "operations/tests/test_bill_auto.py::test_an_unscanned_bill_waits_and_is_entered_once_read"
-UNIT-50064: "operations/tests/test_bill_auto.py::test_a_first_bill_needs_a_person_unless_a_contract_covers_it"
+UNIT-50064: "operations/tests/test_bill_auto.py::test_a_first_bill_needs_a_person_also_under_a_contract"
 UNIT-50065: "operations/tests/test_bill_auto.py::test_above_the_contracts_cap_waits"
 UNIT-50066: "operations/tests/test_bill_auto.py::test_a_possible_duplicate_or_a_second_upload_waits"
 UNIT-50067: "operations/tests/test_bill_auto.py::test_the_same_number_waits"
@@ -25924,3 +25924,20 @@ UNIT-50123: "core/tests/test_tolerance.py::test_the_smaller_of_the_two_counts[1-
 UNIT-50124: "core/tests/test_tolerance.py::test_a_part_of_a_cent_is_never_rounded_up"
 UNIT-50125: "core/tests/test_tolerance.py::test_it_is_never_negative"
 UNIT-50126: "core/tests/test_waiting_reaches_my_items.py::test_each_waiting_step_is_built_into_my_items[automation.turn_on]"
+UNIT-50127: "operations/tests/test_expense_lines.py::test_the_approver_moves_it_to_another_line_and_then_approves"
+UNIT-50128: "operations/tests/test_expense_lines.py::test_who_may_not_change_it"
+UNIT-50129: "operations/tests/test_expense_lines.py::test_not_a_wrong_line_nor_after_an_approval"
+UNIT-50130: "operations/tests/test_expense_lines.py::test_the_record_of_a_change_stays"
+UNIT-50131: "operations/tests/test_expense_lines.py::test_nobody_approves_a_bill_they_entered_or_submitted[board-manager]"
+UNIT-50132: "operations/tests/test_expense_lines.py::test_nobody_approves_a_bill_they_entered_or_submitted[manager-board]"
+UNIT-50133: "operations/tests/test_expense_lines.py::test_an_interest_in_the_vendor_bars_approving_moving_and_tolerances"
+UNIT-50134: "operations/tests/test_standing.py::test_lowering_a_limit_keeps_the_officers_tolerance"
+UNIT-50135: "operations/tests/test_standing.py::test_a_lowered_one_keeps_its_people_and_resolution"
+UNIT-50136: "operations/tests/test_standing.py::test_declining_on_an_old_page_never_turns_one_off"
+UNIT-50137: "operations/tests/test_routine_bills.py::test_a_list_one_member_set_never_approves_that_members_own_bill"
+UNIT-50138: "operations/tests/test_routine_bills.py::test_two_people_still_count_after_a_limit_was_lowered"
+UNIT-50139: "operations/tests/test_routine_bills.py::test_an_amount_not_read_on_the_bill_needs_a_person"
+UNIT-50140: "ledger/tests/test_settle.py::test_part_of_a_name_waits_until_a_person_matched_it_once"
+UNIT-50141: "ledger/tests/test_settle.py::test_without_the_books_it_is_not_on"
+UNIT-50142: "ledger/tests/test_settle.py::test_an_undone_check_is_not_outstanding"
+UNIT-50143: "ledger/tests/test_settle.py::test_the_managers_page_links_nothing_they_cant_open"

@@ -251,6 +251,7 @@ _RESET = {
         ServiceInvoiceRule ServiceInvoice
         ServiceBilling ServiceTopUpRule ServiceTopUpStep ServiceTopUp
         StandingApproval StandingApprovalStep RoutineBillApproval
+        ExpenseLineChange
         VolunteerActivity VolunteerTurn VolunteerTurnChange VolunteerSwap VolunteerDone
         VolunteerBackup VolunteerTermsAcceptance VolunteerNotice
         VolunteerShift VolunteerShiftPlace VolunteerCall VolunteerCallAnswer

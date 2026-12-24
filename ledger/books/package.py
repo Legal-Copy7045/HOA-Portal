@@ -493,7 +493,7 @@ def _invoice_files(start, end, who) -> tuple[dict[str, bytes], list, list]:
         approvals = "; ".join(
             f"{a.get_decision_display()} by {who(a.approver_id)} {_d(a.created_at)}"
             for a in inv.approvals.order_by("id")
-        )
+        ) or _standing_approval(inv, who)
         payments = list(inv.payments.order_by("paid_on", "id"))
         rows.append(
             [
@@ -559,6 +559,20 @@ def _invoice_files(start, end, who) -> tuple[dict[str, bytes], list, list]:
     return files, docs, skipped
 
 
+def _standing_approval(invoice, who) -> str:
+    """What approved an invoice no board member approved by itself: the board's
+    list of routine bills (D-ROUTINE-BILLS) or its contract."""
+    from operations import standing
+
+    used = getattr(invoice, "routine_approval", None)
+    if used is not None:
+        people = ", ".join(sorted(who(p.pk) for p in standing.state(used.approval).people))
+        return f"Routine bills approval #{used.approval_id} by {people} {_d(used.at)}"
+    if invoice.contract_period:
+        return f"Pre-approved under contract #{invoice.contract_id}"
+    return ""
+
+
 def _approval_trail(start, end, who) -> bytes:
     """Per transaction: who initiated, who approved, when, and what later
     reversed or corrected it."""
@@ -575,7 +589,7 @@ def _approval_trail(start, end, who) -> bytes:
         approvals = "; ".join(
             f"{who(a.approver_id)} {_d(a.created_at)}"
             for a in p.invoice.approvals.filter(decision="approve").order_by("id")
-        )
+        ) or _standing_approval(p.invoice, who)
         rows.append(
             [
                 "Member repayment" if p.invoice_id in claims else "Vendor payment",

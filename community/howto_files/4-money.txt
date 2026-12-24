@@ -41,6 +41,7 @@ words: approve invoice bill payment authorize reject dual approval
 1. Open [[Invoices]] (under Finance) and open the one waiting for approval, or use Decisions waiting for you.
 2. Read [[Before you approve]]: the budget line, the contract and the estimate.
 3. Approve it, or reject it with a note. Over budget or over the contract, you must say why.
+If it is on the wrong expense line, open [[Change the expense line]] first.
 A large invoice needs two board members. The amount is on Approval rules.
 
 ### Cancel or correct an invoice

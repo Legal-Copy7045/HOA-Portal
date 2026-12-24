@@ -3787,6 +3787,8 @@ _SPECS = [
         "approval_id",
         "amount_cents",
     ),
+    # D-EXPENSE-LINE: an invoice or an expense claim, by its approver.
+    _spec("expense_line.changed", "Expense line changed by the approver", "from_id", "to_id"),
     # D-SERVICE-TOPUPS: ids and amounts only, never the bank's description.
     _spec("service.paid_how_set", "How an outside service is paid was set", "service", "how"),
     _spec(

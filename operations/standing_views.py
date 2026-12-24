@@ -66,7 +66,7 @@ def _change(request) -> tuple[str, str]:
     if action == "approve":
         return "Approved. It is on.", standing.approve(pk, **who).kind
     if action == "stop":
-        was = standing.stop(pk, **who)
+        was = standing.stop(pk, seen=post.get("seen", ""), **who)
         return ("Declined." if was == standing.WAITING else "Turned off."), ""
     if action == "tolerance":
         row = standing._get(pk)

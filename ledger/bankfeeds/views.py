@@ -629,13 +629,19 @@ def bank_import_file(request, pk):
     return serve(request, imp, att.pk)
 
 
+MOST_BILLS = 500  # one bank line pays
+
+
 def _pay_bills(request):
     """A bank line on Invoices is the payment of the chosen invoices (D-BILL-SETTLE)."""
     from operations.models import Invoice
 
     policy.require(request.user, "invoice.record_payment")
     line = settle.line_for(_int(request.POST.get("line")))
-    ids = {_int(x) for x in request.POST.getlist("invoice")[:20]} - {None}
+    ids = {_int(x) for x in request.POST.getlist("invoice")} - {None}
+    if len(ids) > MOST_BILLS:
+        messages.error(request, "Too many invoices for one bank line. Record them by hand.")
+        return redirect(reverse("invoices") + "#bank-payments")
     invoices = list(Invoice.objects.filter(pk__in=ids).select_related("vendor"))
     if line is None or not ids or len(invoices) != len(ids):
         raise Http404

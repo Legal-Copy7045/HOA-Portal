@@ -85,6 +85,49 @@ class StandingApprovalStep(AppendOnlyModel):
         return f"{self.step} standing approval #{self.approval_id}"
 
 
+class ExpenseLineChange(AppendOnlyModel):
+    """An approver put a vendor's invoice or a member's expense claim on another
+    expense line (D-EXPENSE-LINE, ``operations.expense_lines``)."""
+
+    invoice = models.ForeignKey(
+        "operations.Invoice",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="line_changes",
+    )
+    claim = models.ForeignKey(
+        "operations.ReimbursementClaim",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="line_changes",
+    )
+    was = models.ForeignKey(
+        "operations.ExpenseCategory", on_delete=models.PROTECT, related_name="+"
+    )
+    now = models.ForeignKey(
+        "operations.ExpenseCategory", on_delete=models.PROTECT, related_name="+"
+    )
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(invoice__isnull=False, claim__isnull=True)
+                | models.Q(invoice__isnull=True, claim__isnull=False),
+                name="expense_line_change_of_one",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Expense line change #{self.pk}"
+
+
 class RoutineBillApproval(AppendOnlyModel):
     """The board's standing approval that approved an invoice, so no board member
     had to (D-ROUTINE-BILLS, ``operations.routine_bills``)."""

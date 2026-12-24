@@ -19,3 +19,7 @@
   since: "0.183.0"
   docs: docs/manual/finance.md
   match: ["^unit:ledger/tests/test_settle\\.py::", "^manual:a real bank line pays"]
+- feature: "The approver of an invoice moves it to another expense line first, recorded and with the budget checked on the new line; whoever entered, sent in or submitted an invoice never approves it, and an interest in the vendor bars every step"
+  since: "0.183.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_expense_lines\\.py::"]

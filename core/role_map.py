@@ -842,10 +842,10 @@ def _office_note(action: str) -> Note | None:
     if action not in board_matrix.narrowable():
         return None
     try:
-        ticked = board_matrix._read_or_cached().get(action)
+        ticked = board_matrix._read_or_cached().get(action, board_matrix.starting(action))
     except Exception:  # no database (start-up checks): nothing narrowed
         return None
-    if ticked is None:
+    if ticked == frozenset(board_matrix.COLUMN_KEYS):
         return None
     names = ", ".join(
         board_matrix.COLUMN_LABELS[c] for c in board_matrix.COLUMN_KEYS if c in ticked

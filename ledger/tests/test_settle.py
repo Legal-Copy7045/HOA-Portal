@@ -34,7 +34,8 @@ DAY = datetime.date(2026, 6, 10)
 
 @pytest.fixture
 def w():
-    FeatureSetting.objects.create(key="bank_feeds", enabled=True)
+    for key in ("bank_feeds", "books"):
+        FeatureSetting.objects.create(key=key, enabled=True)
     funds.ensure_default_categories()
     board = make_member(board=True)
     setup = AccountingSetup.get()
@@ -199,6 +200,17 @@ def test_a_line_naming_another_vendor_or_nobody_waits(w, text, why):
     held(why)
 
 
+def test_part_of_a_name_waits_until_a_person_matched_it_once(w):
+    w["lawns"] = Vendor.objects.create(name="Smith Tree Service")
+    bill(w, 30_000)
+    paid = line(w, 30_000, "ZELLE TO JOHN SMITH")
+    row = held("only part of this vendor's name")
+    settle.settle(paid, [row.choices[0].invoice], actor=w["board"])
+    bill(w, 31_000, number="B-2")
+    line(w, 31_000, "ZELLE TO JOHN SMITH", day=14)
+    assert settle.settle_waiting() == 1
+
+
 def test_a_vendor_with_no_approved_bill_waits(w):
     bill(w, state="pending_approval")
     line(w)
@@ -234,6 +246,8 @@ def test_a_closed_month_takes_nothing(w):
     invoice, paid = bill(w), line(w)
     close_june()
     assert settle.settle_waiting() == 0
+    (row,) = settle.waiting()
+    assert "closed month" in row.blocked  # so the page offers no button that is refused
     with pytest.raises(SettleError):
         settle.settle(paid, [invoice], actor=w["board"])
     assert state(invoice) == "approved"
@@ -435,3 +449,26 @@ def test_invoices_and_my_items_show_what_waits(w, client):
     assert 'data-testid="bank-payments"' not in page
     page = client.get(f"/finance/invoices/{invoice.pk}/").content.decode()
     assert "from the bank" in page.lower()
+
+
+def test_without_the_books_it_is_not_on(w):
+    FeatureSetting.objects.filter(key="books").update(enabled=False)
+    assert not settle.enabled() and "Books" in settle.not_ready()
+
+
+def test_an_undone_check_is_not_outstanding(w):
+    from ledger.books.close import _stale_check
+
+    bill(w)
+    line(w, text="CHECK 1042 BRAMBLEWICK LAWNS", check="1042")
+    settle.settle_waiting()
+    settle.undo(BankSettlement.objects.get(), actor=w["board"])
+    assert _stale_check(datetime.date(2026, 12, 31)).items == []
+
+
+def test_the_managers_page_links_nothing_they_cant_open(w, client):
+    bill(w)
+    line(w, 48_000)
+    client.force_login(w["manager"])
+    page = client.get("/finance/invoices/").content.decode()
+    assert "bank-payments" in page and "/settings/automations/" not in page
