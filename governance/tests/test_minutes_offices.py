@@ -103,6 +103,32 @@ def test_a_meeting_held_later_than_planned_has_the_board_of_that_day(w):  # noqa
     assert rows == {b[0].person.display_name: "Treasurer", b[1].person.display_name: "Director"}
 
 
+def test_a_consent_before_the_day_it_was_held_is_in_the_minutes(board):  # noqa: F811
+    """Adopted between the planned day and the day the meeting was really held."""
+    from governance.models_agenda import BoardDecision, BoardDecisionResult
+
+    meeting = _started(_agenda_meeting(board[0]))
+    item = agenda.add_item(
+        title="Paint the pavilion", meeting=meeting, needs_decision=True, actor=board[0]
+    )
+    held = timezone.now()
+    decision = BoardDecision.objects.create(
+        item=item, path="consent", text="Paint it.", rule="majority", sent_by=board[0]
+    )
+    BoardDecisionResult.objects.create(
+        decision=decision, outcome="adopted", decided_at=held - datetime.timedelta(days=3)
+    )
+    Meeting.objects.filter(pk=meeting.pk).update(starts_at=held - datetime.timedelta(days=7))
+    meeting.refresh_from_db()
+    assert agenda._decision_summary(item, with_names=False, meeting=meeting) is None
+    LiveMeeting.objects.create(
+        meeting=meeting, started_at=held, started_by=board[0], chair=board[0]
+    )
+    meeting = Meeting.objects.get(pk=meeting.pk)
+    summary = agenda._decision_summary(item, with_names=False, meeting=meeting)
+    assert summary["motion"] == "Paint it."
+
+
 def test_minutes_from_the_agenda_name_each_voter_with_their_office(board):  # noqa: F811
     """A meeting not run live has no attendance record: one line gives the
     offices, and the vote lists stay names only."""

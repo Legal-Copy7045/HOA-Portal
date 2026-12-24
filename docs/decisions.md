@@ -4818,12 +4818,12 @@ No new page, setting, approval rule or migration.
 4. **Verify** reads the footers of the first 500 pages, for ten seconds at most. Pages past that are counted, and no longer called missing or out of order.
 5. **A vote, election or survey refused while opening** (a document gone, the last candidate withdrawn) reads as not opened on the page that shows the refusal.
 6. **Acorn** reads "12x9 feet" as 12 feet by 9 feet. "12 by 9 square feet" and "6 by 9 in the yard" lend the first number no unit.
-7. **Minutes on paper:** an owner whose email failed and who chose paper before the next try gets a letter, once. If none of the approvers may send letters any more, another member now serving who may does. *Trade-off*: the letters then carry the name of a member who did not approve the minutes. The approval on record doesn't change.
+7. **Minutes on paper:** an owner whose email failed and who chose paper before the next try gets a letter, once. If none of the approvers may send letters any more, another member now serving who may does. *Trade-off*: the letters then carry the name of a member who did not approve the minutes. The approval on record doesn't change, and the audit log names that member as the one who made the letters, although the portal did it for them.
 8. **The audit log** says how many minutes emails really went (`meeting.minutes_emailed`), for each try, and how many did not (one that failed or that the message hold kept), beside whom they were meant for.
 
 From the leftovers of 0.174, 0.175 and 0.175.1 (#560, #565, #566):
 
-9. **Off-site copies follow Backup schedule** also when the storage was set up on Keys and connections: the nightly clean-up asks the portal instead of the server's file. A removal that stopped half way is finished on a later night, and every stored version goes, also where the storage won't list them. *Trade-off*: the first night may remove many old copies at once; the pause, the safety backups and the smallest number kept apply as on the page.
+9. **Off-site copies follow Backup schedule** also when the storage was set up on Keys and connections: the nightly clean-up asks the portal instead of the server's file. A removal that stopped half way is finished on a later night, and every stored version goes, also where the storage won't list them. One run removes at most 31, as on the server; the rest goes on the next nights, and a `HOLD` file on the server keeps the off-site copies too. *Trade-off*: the first nights may remove many old copies; the pause, the safety backups and the smallest number kept apply as on the page.
 10. **A result is marked as told after the email went**, so one that stopped half way is told on the next run. *Trade-off*: a server that dies between the two sends it twice.
 11. **A decision needs the version its page showed.** A page from before 0.174, or a report that came in after the page opened, records nothing and is read again first.
 12. **Merging people leaves no gap:** a seat, role or contact of the kept record that starts later no longer drops the duplicate's present one.
@@ -4845,10 +4845,10 @@ The points of the CodeRabbit sweep (#391, #392, #398, #399) that were still open
 1. **An account is read under the feed it has when the lines are stored.** A feed stopped or a connection removed while the bank was answering stores nothing and marks nothing failed.
 2. **A connection isn't removed while the server's own settings still hold its key**, since the feed would go on working from there.
 3. **Every line once:** the same bank ID in two accounts of one OFX file is two lines, the count is of lines really added, and a list longer than the portal reads is refused instead of cut.
-4. **A balance read during the day is not the day's closing balance.** Lines that arrive later the same day count on top of it. A statement's printed closing balance stands.
+4. **A balance read during the day is not the day's closing balance.** Lines that arrive later the same day count on top of it. A statement's printed closing balance stands. An answer that comes back after another sync stored that day's balance doesn't replace it.
 5. **A match isn't undone when the item it is matched to belongs to a closed month.** The month is reopened first.
-6. **A request to reverse an import can be closed without reversing:** whoever asked takes it back, or a board member refuses it, with a reason. Before, one mistaken request held the month close for good.
-7. **An import stored after a month was closed or reopened in the meantime** is checked again in both directions before anything is stored.
+6. **A request to reverse an import can be closed without reversing:** whoever asked takes it back, or a board member refuses it, with a reason. Before, one mistaken request held the month close for good. An import is never reversed on a request that was closed a moment earlier.
+7. **An import stored after a month was closed or reopened in the meantime** is checked again in both directions before anything is stored. Lines that came in meanwhile are left out as repeats, and a line a person left out stays out.
 8. **One job at a time per action:** a sync waits behind a refresh instead of being dropped, and a job that couldn't be queued isn't shown as waiting.
 
 **Operations**
@@ -4861,11 +4861,11 @@ The points of the CodeRabbit sweep (#391, #392, #398, #399) that were still open
 **Server scripts**
 
 13. **Release notes** keep every skipped version. Long ones are shortened, and the page says where the full text is.
-14. **A second run of the set-up script** never replaces the first one's secrets; a restart waits for a backup that began meanwhile; the file watch covers only paths that exist and takes in the backup key once it is made.
+14. **A second run of the set-up script** never replaces the first one's secrets; a restart waits for a backup or another server task that began meanwhile; the file watch covers only paths that exist and takes in the backup key once it is made.
 
 **From #565**
 
-15. **Owner setup totals: one owner's choice can't be worked out by adding and taking away.** The steps table shows how many passed and how many stopped. A card on the same page now hides its numbers when one or two owners passed the step, or stopped there after choosing. *Trade-off*: in a small community more of these numbers read as hidden. The two limits accepted in D-SETUP-FUNNEL stay.
+15. **Owner setup totals: one owner's choice can't be worked out by adding and taking away.** The steps table shows how many passed and how many stopped. A card on the same page now hides its numbers when one or two owners passed the step. One or two who stopped there are left out of the card, whether or not they chose, and it says so. *Trade-off*: in a small community more of these numbers read as hidden. The two limits accepted in D-SETUP-FUNNEL stay.
 16. **Compare portals**: the ARC approval wording never edited is compared as the standard wording; two project types that differ only in capitals are both kept; an account number may have a dot; reading the books adds no account to the chart; a test portal that can charge real money is listed also when the other file leaves that section out; a file too large to be read back isn't saved.
 17. **Minutes are of the day the meeting was held.** A live meeting started on another day than planned takes attendance, offices and quorum from that day's board, in the minutes and in the certified copy. The date printed as the meeting's own stays the planned one, as on the meeting's page.
 18. **Resolutions are found by the citation as shown**, and only the old reminder itself is taken off a citation: words the board wrote there stay.

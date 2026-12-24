@@ -2892,13 +2892,15 @@ def _decision_summary(item, *, with_names: bool, meeting=None) -> dict | None:
     if meeting is None:
         decision = latest_decision(item)
     else:
+        from governance import live_meeting
+
         decisions = BoardDecision.objects.filter(item=item).select_related("result").order_by("-pk")
         decision = (
             decisions.filter(meeting=meeting).first()
             or decisions.filter(
                 meeting__isnull=True,
                 result__outcome=DecisionOutcome.ADOPTED,
-                result__decided_at__date__lte=timezone.localtime(meeting.starts_at).date(),
+                result__decided_at__date__lte=live_meeting.board_day(meeting),
             ).first()
         )
     if decision is None:
@@ -2944,15 +2946,18 @@ def previous_board_meeting(meeting, *, kinds=(MeetingKind.BOARD, MeetingKind.EXE
 
 def actions_without_meeting(meeting) -> list[AgendaItem]:
     """Items adopted by written consent since the previous board meeting, up
-    to this one's start: listed in this meeting's minutes."""
+    to this one's start: listed in this meeting's minutes. Both are when the
+    meeting was held, so a postponed one neither misses nor repeats any."""
+    from governance import live_meeting
+
     since = previous_board_meeting(meeting)
     results = BoardDecisionResult.objects.filter(
         decision__path=DecisionPath.CONSENT,
         outcome=DecisionOutcome.ADOPTED,
-        decided_at__lte=meeting.starts_at,
+        decided_at__lte=live_meeting.held_at(meeting),
     )
     if since is not None:
-        results = results.filter(decided_at__gt=since.starts_at)
+        results = results.filter(decided_at__gt=live_meeting.held_at(since))
     ids = list(results.order_by("decided_at").values_list("decision__item_id", flat=True))
     by_id = {i.pk: i for i in _items().filter(pk__in=ids)}
     return [by_id[i] for i in ids if i in by_id]

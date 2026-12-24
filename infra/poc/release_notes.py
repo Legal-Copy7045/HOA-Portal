@@ -35,6 +35,7 @@ import sys
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 MAX_NOTES = 8000  # characters per release
 ACTION = re.compile(r"^(?:[-*]\s+)?action needed\s*:", re.I)  # core/update_notes.py's
+MORE = "- Action needed: read the full release notes on GitHub, too long to show here."
 MAX_TOTAL = 90000  # characters of JSON; psql variables travel on a command line
 PREVIEW_RE = re.compile(r"^preview/(\d{1,4}\.\d{1,4}\.\d{1,4})-(\d{1,4})$")
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -63,19 +64,21 @@ def unreleased(changelog: str) -> str:
     """The first ``## Unreleased...`` section of a CHANGELOG (the next
     release's draft notes), or ''."""
     m = re.search(r"^## Unreleased[^\n]*\n(?P<body>.*?)(?=^## |\Z)", changelog, re.M | re.S)
-    return cut(m.group("body").strip()) if m else ""
+    return m.group("body").strip() if m else ""
 
 
 def preview(tag: str, commit: str, changelog: str) -> dict:
     m = PREVIEW_RE.match(tag)
     if not m or not COMMIT_RE.match(commit):
         raise ValueError("bad preview")
+    notes = unreleased(changelog)
     return {
         "tag": tag,
         "version": m.group(1),
         "number": int(m.group(2)),
         "commit": commit,
-        "notes": unreleased(changelog),
+        "notes": cut(notes),
+        "short": cut(notes) != notes,
     }
 
 
@@ -108,18 +111,29 @@ def releases_url(remote: str) -> str:
 def actions_only(notes: str) -> str:
     """The "Action needed:" lines of a release's notes, with their
     continuation lines, as one list."""
-    out, open_ = [], False
+    out, open_, plain = [], False, False
+    own_list = False
+    gap = False  # a blank line since the action's last line
     for raw in notes.replace("\r", "").split("\n"):
         line = raw.strip()
-        if open_ and raw[:1].isspace() and re.match(r"[-*]\s", line):  # a step of the action
-            out[-1] += "\n  " + line
-        elif ACTION.match(line):
+        bullet = bool(re.match(r"([-*]|\d+[.)])\s", line))
+        if not line:
+            gap = True
+            continue
+        inside = open_ and raw[:1].isspace()
+        # "...:" is followed by its own list; a numbered line is always a step.
+        expects = open_ and out[-1].endswith(":") and (plain or not gap)
+        if ACTION.match(line) and not inside:
             out.append("- " + re.sub(r"^[-*]\s+", "", line))
-            open_ = True
-        elif not line or re.match(r"^([-*]\s|#)", line):
-            open_ = False
-        elif open_:
+            open_, plain, own_list = True, not bullet, False
+        elif bullet and open_ and (inside or own_list or line[0].isdigit() or expects):
+            own_list = own_list or not (inside or line[0].isdigit())
+            out[-1] += "\n  " + line
+        elif inside or (open_ and not (gap or bullet or line.startswith("#"))):
             out[-1] += " " + line
+        else:
+            open_ = False
+        gap = False
     return "\n".join(out)
 
 
@@ -136,9 +150,14 @@ def cut(notes: str) -> str:
         # Never cut inside an action: its own lines would be lost from both parts.
         whole = "\n".join(filter(None, (actions_only(kept), todo))) == every
         fits = not todo or len(kept) + len(todo) + 1 <= MAX_NOTES
-        if (whole and fits) or "\n" not in kept[:-1]:
-            tail = "\n" + todo if todo else ""
-            return (kept.rstrip()[: max(0, MAX_NOTES - len(tail))] + tail)[:MAX_NOTES]
+        if whole and fits:
+            return kept.rstrip() + ("\n" + todo if todo else "")
+        if whole and len(todo) < MAX_NOTES and "\n" not in kept[:-1] and not actions_only(kept):
+            tail = "\n" + todo if todo else ""  # one endless line: its end goes
+            return kept.rstrip()[: MAX_NOTES - len(tail)] + tail
+        if "\n" not in kept[:-1]:  # the steps alone are too long: never without saying so
+            room = MAX_NOTES - len(MORE) - 1
+            return (every or kept)[:room].rstrip() + "\n" + MORE
         kept = kept[: kept[:-1].rfind("\n") + 1]
 
 

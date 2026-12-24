@@ -97,10 +97,11 @@ _NOT_OVER = (
     + _OVER
     + "|"
     + _NO_PART
-    # "not over the annual cap or above the spending limit": the "not" covers both.
+    # "not over the annual cap or above the spending limit": the "not" covers both ("}+":
+    # and is never tried again as if it covered the first only).
     + r")(?:,?\s+(?:or|nor)\s+"
     + _OVER
-    + "){0,3}"
+    + "){0,3}+"
 )
 # A bracket about the rule for others, "(projects over the limit need an owner vote)", says
 # nothing about this one (#574). "(this project is over the limit)" does.

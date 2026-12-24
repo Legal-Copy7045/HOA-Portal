@@ -527,18 +527,16 @@ def parse_pdf_reading(result: dict) -> dict:
 # --- Preview -----------------------------------------------------------------------------
 
 
-def _store_preview(imp: StatementImport, lines: list[Parsed], skipped: int) -> None:
-    """Replace the draft lines and flag duplicates (D123, owner 2026-11-29).
+def _repeats(conn, lines) -> list[tuple[int | None, str]]:
+    """For each line, the line already in the account it repeats and how
+    ("same", "possible" or "") (D123, owner 2026-11-29).
 
     A duplicate is the same bank id, or the same account, posted date,
     amount, description and check number, counted: two identical $40 lines
     on one day in the file and one already in the books give one duplicate
     and one new line. The same amount and text on another date is never a
     duplicate. A line with the same date and amount as a SimpleFIN line
-    whose text differs is a *possible* duplicate. Duplicates start unticked
-    and are shown; a person decides each one."""
-    imp.lines.all().delete()
-    conn = imp.connection
+    whose text differs is a *possible* duplicate."""
     existing = BankTransaction.objects.filter(connection=conn, void__isnull=True)
     by_id = dict(
         existing.filter(bank_id__in=[x.bank_id for x in lines]).values_list("bank_id", "pk")
@@ -564,7 +562,7 @@ def _store_preview(imp: StatementImport, lines: list[Parsed], skipped: int) -> N
                 return pk
         return None
 
-    rows, dups = [], 0
+    out: list[tuple[int | None, str]] = []
     for x in lines:
         kind = ""
         dup = by_id.get(x.bank_id)
@@ -580,6 +578,16 @@ def _store_preview(imp: StatementImport, lines: list[Parsed], skipped: int) -> N
         else:
             dup = take(by_feed[(x.posted_on, x.amount_cents)])
             kind = "possible" if dup is not None else ""
+        out.append((dup, kind))
+    return out
+
+
+def _store_preview(imp: StatementImport, lines: list[Parsed], skipped: int) -> None:
+    """Replace the draft lines and flag duplicates (``_repeats``). They start
+    unticked and are shown; a person decides each one."""
+    imp.lines.all().delete()
+    rows, dups = [], 0
+    for x, (dup, kind) in zip(lines, _repeats(imp.connection, lines), strict=True):
         dups += dup is not None
         closed = _closed_problem(x.posted_on)
         rows.append(
@@ -617,17 +625,31 @@ def recheck_closed_months(imp: StatementImport) -> int:
     ticked lines get the closed-month problem now, so the preview shows which ones
     and the commit is refused until they are unticked. One reopened since
     loses the problem, and its lines left out for it are ticked again unless
-    they repeat a line already here; returns how many."""
+    they repeat a line that is here by now; returns how many."""
     ticked = 0
     with transaction.atomic():
         imp = _open(imp)
-        for line in imp.lines.filter(problem=CLOSED_MONTH):
-            if not _closed_problem(line.posted_on):
-                line.problem = ""
-                if not line.include and line.duplicate_of_id is None:
+        reopened = [
+            line
+            for line in imp.lines.filter(problem=CLOSED_MONTH)
+            if not _closed_problem(line.posted_on)
+        ]
+        found = {}
+        if any(not line.include and line.duplicate_of_id is None for line in reopened):
+            every = list(imp.lines.all())
+            found = {x.pk: r for x, r in zip(every, _repeats(imp.connection, every), strict=True)}
+        for line in reopened:
+            line.problem = ""
+            if not line.include and line.duplicate_of_id is None:
+                # Lines may have come in since the preview was built.
+                line.duplicate_of_id, line.duplicate_kind = found[line.pk]
+                if line.duplicate_of_id is None:
                     line.include = True
                     ticked += 1
-                line.save(update_fields=["problem", "include"])
+                else:
+                    imp.duplicates += 1
+                    imp.save(update_fields=["duplicates"])
+            line.save(update_fields=["problem", "include", "duplicate_of", "duplicate_kind"])
         # One a person left out stays as they left it, also once the month reopens.
         for line in imp.lines.filter(problem="", include=True):
             problem = _closed_problem(line.posted_on)
@@ -980,7 +1002,10 @@ def set_figures(
                 problem = "Outside the statement period"
             else:
                 problem = ""
-            problem = problem or _closed_problem(line.posted_on)
+            # Only a line that would be imported: one a person left out stays out
+            # when its month reopens (recheck_closed_months).
+            if not problem and (line.include or line.problem == CLOSED_MONTH):
+                problem = _closed_problem(line.posted_on)
             if problem != line.problem:
                 line.problem = problem
                 line.include = line.include and not problem
