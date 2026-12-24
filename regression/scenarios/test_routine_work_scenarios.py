@@ -58,18 +58,31 @@ def test_the_board_sees_the_switches_and_what_is_missing(on, as_, effects):
 
 @pytest.mark.scenario(FUNCTION)
 @pytest.mark.parametrize("who", ["manager", "sole_owner", "phone_only"])
-def test_nobody_else_gets_the_switches(on, as_, who):
+def test_nobody_else_gets_the_switches(on, as_, effects, who):
+    """Refused, with no switch shown; an owner's meeting page says nothing of what is missing."""
     client = as_(who)
-    assert client.get(reverse("automations")).status_code == 403
+    client.get(reverse("home"), follow=True)
+    effects.mark()
+    refused = client.get(reverse("automations"))
+    assert refused.status_code == 403
+    assert 'data-testid="auto-' not in refused.content.decode()
     if who != "manager":
         page = client.get(reverse("meeting_detail", args=[on.pk])).content.decode()
-        assert 'data-testid="meeting-prep"' not in page
+        assert "Community room" in page
+        assert 'data-testid="meeting-prep"' not in page and "Hire a plow" not in page
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario(FUNCTION, persona="anonymous")
-def test_a_visitor_is_sent_to_sign_in(on, as_):
-    response = as_("anonymous").get(reverse("automations"))
-    assert response.status_code == 302 and "login" in response["Location"]
+def test_a_visitor_is_sent_to_sign_in(on, as_, effects):
+    """They get the sign-in page, which names none of the switches."""
+    client = as_("anonymous")
+    effects.mark()
+    response = client.get(reverse("automations"), follow=True)
+    page = response.content.decode()
+    assert "login" in response.redirect_chain[0][0]
+    assert "Sign in" in page and 'data-testid="auto-' not in page
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario(FUNCTION, persona="sole_owner")

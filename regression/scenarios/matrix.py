@@ -2566,15 +2566,7 @@ FUNCTIONS += (
         "What the portal does by itself with meetings, requests, budgets, bank lines and small "
         "approvals: the board sees each switch and what is missing; an owner sees only the "
         "documents offered on their own request; everyone else is refused",
-        (
-            "meeting_prep_1224.yaml",
-            "arc_check_in_1224.yaml",
-            "routine_answers_1224.yaml",
-            "auto_budget_1224.yaml",
-            "learned_rules_1224.yaml",
-            "restore_test_1224.yaml",
-            "one_approver_1224.yaml",
-        ),
+        ("routine_work_1224.yaml",),
         ("president", "manager", "sole_owner", "phone_only", "anonymous"),
     ),
 )
