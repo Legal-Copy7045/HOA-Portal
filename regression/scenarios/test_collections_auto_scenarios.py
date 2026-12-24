@@ -32,12 +32,14 @@ def _act(client, home, action, **data):
 
 
 @pytest.mark.scenario(FUNCTION)
-def test_the_manager_holds_and_the_board_lifts(home, as_):
+def test_the_manager_holds_and_the_board_lifts(home, as_, effects):
     manager = as_("manager")
     assert _act(manager, home, "hold", reason="dispute").status_code == 302
     page = manager.get(reverse("lot_ledger", args=[home.pk])).content.decode()
     assert 'data-testid="collection-hold"' in page and "Lift the hold" not in page
+    effects.mark()
     assert _act(manager, home, "lifthold").status_code == 403
+    assert effects.nothing_changed(), effects.changes()
     assert collection_holds.in_force(home.pk) is not None
     assert _act(as_("president"), home, "lifthold").status_code == 302
     assert collection_holds.in_force(home.pk) is None
@@ -45,20 +47,29 @@ def test_the_manager_holds_and_the_board_lifts(home, as_):
 
 @pytest.mark.scenario(FUNCTION)
 @pytest.mark.parametrize("who", ["sole_owner", "phone_only"])
-def test_owners_neither_hold_nor_see_it(world, home, as_, who):
+def test_owners_neither_hold_nor_see_it(world, home, as_, effects, who):
     collection_holds.place(
         home, reason="hardship", note="Private words", actor=world.user("president")
     )
     client = as_(who)
+    effects.mark()
     assert _act(client, home, "lifthold").status_code in (403, 404)
+    assert _act(client, home, "hold", reason="dispute").status_code in (403, 404)
+    account = client.get(reverse("my_account")).content.decode()
+    assert "Private words" not in account and "collection-hold" not in account
+    assert effects.nothing_changed(), effects.changes()
     assert collection_holds.in_force(home.pk) is not None
-    assert "Private words" not in client.get(reverse("my_account")).content.decode()
 
 
 @pytest.mark.scenario(FUNCTION, persona="anonymous")
-def test_a_visitor_is_sent_to_sign_in(home, as_):
-    response = _act(as_("anonymous"), home, "hold", reason="dispute")
+def test_a_visitor_is_sent_to_sign_in(home, as_, effects):
+    client = as_("anonymous")
+    effects.mark()
+    response = _act(client, home, "hold", reason="dispute")
     assert response.status_code == 302 and "login" in response["Location"]
+    assert "Sign in" in client.get(response["Location"]).content.decode()
+    assert effects.nothing_changed(), effects.changes()
+    assert collection_holds.in_force(home.pk) is None
 
 
 @pytest.mark.scenario(FUNCTION)

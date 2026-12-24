@@ -5690,10 +5690,12 @@ def _c_run_reading(reading, items):
 
 @pytest.fixture
 def c_proposal(world, c_declaration):
-    """Set-up: a reading requested and run; one proposal for the late fee."""
+    """Set-up: a reading requested and run; one proposal for the late fee, which this
+    community has not recorded yet (the persona world has it, for the fee it charged)."""
     from community import docread
-    from community.models import RuleProposal
+    from community.models import GoverningRule, RuleProposal
 
+    GoverningRule.objects.filter(key="late_fee.cents").delete()
     with (
         mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"),
         mock.patch("core.ai.paid_key", return_value=True),
