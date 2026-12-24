@@ -32,6 +32,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import io
+import logging
 import re
 import secrets
 import textwrap
@@ -75,6 +76,9 @@ _HOW = {
     "walk_in": "Added by chair",
     "portal": "In the portal",
 }
+
+
+logger = logging.getLogger(__name__)
 
 
 class CopyError(ValueError):
@@ -171,10 +175,15 @@ def _file_problem(version) -> str:
     """Why the approved file's own pages can't go into a copy, said before anyone signs."""
     from documents import esign_pdf
 
-    with version.file.open("rb") as fh:
-        data = fh.read()
     try:
-        esign_pdf.page_count(data)
+        with version.file.open("rb") as fh:
+            data = fh.read()
+    except Exception as exc:  # the file store's own errors: away, or the file is missing
+        logger.warning("certified_minutes.file_not_read", extra={"exc_type": type(exc).__name__})
+        return "The minutes file can't be read right now. Try again in a few minutes."
+    try:
+        # The copy's own limit: nothing is added to sign (``_with_file``).
+        esign_pdf.page_count(data, limit=esign_pdf.MAX_PAGES)
     except esign_pdf.PdfProblem as exc:
         what, how = {
             "password": ("has a password", "Save it without one"),
@@ -437,9 +446,25 @@ _EVERYONE_BUT = re.compile(
     # "Everyone present, but Sam Roe joined by phone" excepts nobody.
     r"(?i:\s+(?:except(?:ing)?(?: for)?|excluding|other than|apart from"
     r"|with the exception of)|(?<!,)\s+but)\b:?\s*"
-    # To the end of the sentence, past the period of an initial or of "Jr.".
-    r"(?P<named>(?:[^.;]|(?<=\b[A-Z])\.|(?<=\b(?:Jr|Sr|Dr|Mr|Ms))\.(?=\s*[a-z,(]))*)(?P<rest>.*)$",
+    # "Everyone, except that Sam Roe left at 8" excepts nobody either.
+    r"(?!\s*that\b)"
+    # To the end of the sentence or to words about somebody else (", with Sam Roe
+    # presiding"), past the period of an initial, a title or "Jr." but not of "8 P.M.".
+    r"(?P<named>(?:(?!,?\s+(?:with(?=\s+[A-Z])|while|and that)\b)(?:[^.;]"
+    r"|(?<=\b[A-Z])(?<!\b[AP]\.M)\.|(?<=\b(?:Dr|Mr|Ms))\.|(?<=\bMrs)\."
+    r"|(?<=\b(?:Jr|Sr))\.(?=\s*[a-z,(])))*)"
+    r"(?P<rest>.*)$",
     re.S,
+)
+
+
+_IN_BRACKETS = re.compile(r"\([^)]*\)?")
+
+# Words that mean the whole board, not "all officers".
+_WHOLE_BOARD = re.compile(
+    r"^(?:every(?:one|body)|every (?:board )?(?:member|director)|(?:the )?(?:\w+ )?board"
+    r"|all(?!.*\b(?:officers|committee|owners)\b))\b",
+    re.I,
 )
 
 
@@ -449,7 +474,25 @@ def _said_of(line: str, there: bool) -> list[tuple[str, bool]]:
     match = _EVERYONE_BUT.match(said)
     if match is None:
         return [(line, there)]
-    return [(match["named"], not there), (f"{match['all']}. {match['rest']}", there)]
+    # What stands in brackets is about how or why: "(Sam Roe joined by phone)" excepts nobody.
+    aside = " ".join(_IN_BRACKETS.findall(match["named"]))
+    named = _IN_BRACKETS.sub(" ", match["named"])
+    return [(named, not there), (f"{match['all']}. {aside} {match['rest']}", there)]
+
+
+def _left_out(line: str, there: bool, attendance: list[dict], names, text: str) -> bool:
+    """Whether "everyone except Pat Lee" leaves unsaid that somebody else was not there
+    either: one the table has on the other side, whom no line of that side names."""
+    match = _EVERYONE_BUT.match(line[len(_PRESENT if there else _ABSENT) :].strip())
+    if match is None or not _WHOLE_BOARD.match(match["all"]):
+        return False
+    excepted = _said_of(line, there)[0][0]
+    if not _names_in(excepted, names):  # "all but one member": it doesn't say who
+        return False
+    other = _ABSENT if there else _PRESENT
+    said = [excepted, *(x for x in text.splitlines() if x.startswith(other))]
+    named = {pk for part in said for n in _names_in(part, names) for pk in names[n]}
+    return any(a["present"] is not there and a["person_id"] not in named for a in attendance)
 
 
 def _check_text(text: str, attendance: list[dict]) -> tuple[str, dict[int, str]]:
@@ -480,6 +523,12 @@ def _check_text(text: str, attendance: list[dict]) -> tuple[str, dict[int, str]]
                     f"The approved minutes give {name} another office. Match the minutes, or "
                     "correct them with a new version that the board approves."
                 )
+        if _left_out(line, there, attendance, names, text):
+            raise CopyError(
+                f"The approved minutes say everyone was {'present' if there else 'absent'} "
+                "except the members they name. Match the minutes, or correct them with a new "
+                "version that the board approves."
+            )
         how = _only_attendance(line[len(_PRESENT if there else _ABSENT) :], same, names)
         if how is None:
             kept.append(line)
