@@ -294,7 +294,7 @@ def test_only_paths_that_exist_are_watched(tmp_path):
 def test_the_backup_key_is_watched_once_it_is_made(tmp_path):
     text = (POC / "backup.sh").read_text()
     start = text.index('if [ ! -f "$KEY_FILE" ]; then')
-    block = text[start : text.index("\nfi\n", start) + 4]
+    block = text[start : text.index('mkdir -p "$BACKUP_ROOT"', start)]
     rules = tmp_path / "rules"
     rules.write_text("# rules\n")
     folder = _bin(tmp_path, augenrules="exit 0", openssl="echo TESTONLY")
@@ -303,6 +303,11 @@ def test_the_backup_key_is_watched_once_it_is_made(tmp_path):
     for _ in range(2):
         ran = _run(["bash", "-c", script], **env)
         assert ran.returncode == 0, ran.stderr
+    assert rules.read_text().count("hoa_backup_key") == 1
+    # A key put back from a recovery kit, on a server whose rules were written before.
+    rules.write_text("# rules\n")
+    ran = _run(["bash", "-c", script], **env)
+    assert ran.returncode == 0 and "Created" not in ran.stdout
     assert rules.read_text().count("hoa_backup_key") == 1
 
 

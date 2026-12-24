@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-oxdh6v",
- "reviewed_commit": "5731e6b5453bd30c80c07f7cb13fdbc18f4eff55",
- "reviewed_at": "2026-12-24 11:45 UTC",
- "reviewer": "stand-in",
+ "reviewed_commit": "911e3068a274e9a91cfc9346a5a47dee30a17e64",
+ "reviewed_at": "2026-12-24 11:49 UTC",
+ "reviewer": "release-security-review",
  "status": "done",
  "findings": [
   {
@@ -443,7 +443,25 @@
    "line": 2928,
    "outcome": "fixed",
    "note": "The period starts at the last meeting held before this one, by the day held; tested with two meetings held in reverse order."
+  },
+  {
+   "id": "BUG-101",
+   "severity": "low",
+   "title": "A consent adopted before a postponed meeting's planned day is in no minutes when a later-planned meeting is held and its minutes are written first (SIR-801 incomplete)",
+   "file": "governance/agenda.py",
+   "line": 2935,
+   "outcome": "fixed",
+   "note": "Only a meeting that was held counts as the one before; tested while the postponed one is still to come."
+  },
+  {
+   "id": "EXP-101",
+   "severity": "low",
+   "title": "On a server rebuilt from a recovery kit, the backup key may never be watched by the audit log",
+   "file": "infra/poc/server-secrets.sh",
+   "line": 430,
+   "outcome": "fixed",
+   "note": "Every backup run adds the watch when it is missing; tested with a key already there."
   }
  ],
- "passes": 2
+ "passes": 3
 }

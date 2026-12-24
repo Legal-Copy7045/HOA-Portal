@@ -1041,13 +1041,15 @@ def test_the_meeting_before_a_postponed_one_is_by_the_day_held(board):
     decided = BoardDecisionResult.objects.get(decision__item=item).decided_at
     day = datetime.timedelta(days=1)
     postponed, on_time = _meeting(board[0]), _meeting(board[0], days=9)
-    for meeting, planned, held in ((postponed, -4, 6), (on_time, 3, 3)):
+    for meeting, planned in ((postponed, 1), (on_time, 3)):
         Meeting.objects.filter(pk=meeting.pk).update(starts_at=decided + planned * day)
         meeting.refresh_from_db()
+    for meeting, held in ((on_time, 3), (postponed, 6)):
         LiveMeeting.objects.create(
             meeting=meeting, started_at=decided + held * day, started_by=board[0], chair=board[0]
         )
-    assert agenda.actions_without_meeting(on_time) == [item]
+        # Also while the postponed one is still to be held.
+        assert agenda.actions_without_meeting(on_time) == [item]
     assert agenda.actions_without_meeting(postponed) == []
 
 

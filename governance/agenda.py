@@ -2932,6 +2932,8 @@ def actions_without_meeting(meeting) -> list[AgendaItem]:
         Meeting.objects.filter(kind__in=[MeetingKind.BOARD, MeetingKind.EXECUTIVE])
         .exclude(status=MeetingStatus.CANCELLED)
         .exclude(pk=meeting.pk)
+        # Planned earlier but not held yet: it is still to come, not the one before.
+        .exclude(status=MeetingStatus.SCHEDULED, live__isnull=True)
         .annotate(held=Coalesce("live__started_at", "starts_at"))
         .filter(held__lt=until)
         .aggregate(last=Max("held"))["last"]
