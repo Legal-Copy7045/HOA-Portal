@@ -419,7 +419,7 @@ Typing a price never enters an invoice or changes the books.
 ### Have a service's monthly bill entered as an invoice
 for: invoice.from_service
 page: service_costs
-words: twilio amazon aws cloudflare bill invoice automatic monthly expense line outside service enter
+words: twilio amazon aws cloudflare bill invoice automatic monthly expense line enter
 1. Open [[Outside service costs]] from the Finance overview.
 2. Under [[Enter these bills as invoices]], open the service, choose its expense line and vendor, and start entering its bills.
 3. A few days after each month ends, the portal enters that month's real bill as an invoice. Another board member approves it.
