@@ -1,0 +1,190 @@
+{
+ "branch": "claude/project-thread-og9zjj",
+ "reviewed_commit": "b5246c40fbedd2f7434a99892df0414f8dc4972a",
+ "reviewed_at": "2026-12-24 04:12 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 1,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "Refused own-household letter leaves no audit record",
+   "file": "documents/add_views.py",
+   "line": 260,
+   "outcome": "fixed",
+   "note": "Checked before the form's transaction, so the denied record stays; tested"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "medium",
+   "title": "A held bill entered anyway does not warn the approver it looked like a duplicate",
+   "file": "operations/service_invoices.py",
+   "line": 513,
+   "outcome": "fixed",
+   "note": "The invoice keeps the duplicate warning and the approver is told; tested"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "'It's the same bill' also marks the next month's look-alike as answered",
+   "file": "operations/service_invoices.py",
+   "line": 509,
+   "outcome": "fixed",
+   "note": "The person picks which one it is; only that one is matched; tested"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "A refused own-household paper letter leaves no audit record",
+   "file": "documents/add_views.py",
+   "line": 260,
+   "outcome": "fixed",
+   "note": "Same as BUG-001"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "Adding a service as a vendor skips the board's vendor approval",
+   "file": "operations/service_invoices.py",
+   "line": 195,
+   "outcome": "fixed",
+   "note": "A vendor added there waits for the board when Vendor onboarding is on; tested"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "A held service bill entered anyway reaches the approver without the duplicate warning",
+   "file": "operations/service_invoices.py",
+   "line": 513,
+   "outcome": "fixed",
+   "note": "Same as BUG-002"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "Payment-change cautions on an uploaded PostGrid bill never reach the approver, and the bill is audited as not entered",
+   "file": "comms/papermail_views.py",
+   "line": 1171,
+   "outcome": "fixed",
+   "note": "The bill's cautions reach the difference invoice; its own audit entry; tested"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "The 15-page cut of a PDF can still contain content of the later pages",
+   "file": "documents/pdf_cut.py",
+   "line": 68,
+   "outcome": "fixed",
+   "note": "Pictures and patterns a page never draws are left out; tested"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "low",
+   "title": "Files the worker makes are audited as the board member's own act",
+   "file": "operations/service_invoices.py",
+   "line": 382,
+   "outcome": "fixed",
+   "note": "The portal's own page is recorded as the portal's; tested"
+  },
+  {
+   "id": "EXP-005",
+   "severity": "low",
+   "title": "The portal keeps entering invoices in the name of someone who has left the board",
+   "file": "operations/service_invoices.py",
+   "line": 220,
+   "outcome": "fixed",
+   "note": "The portal stops when whoever chose it leaves the board; tested"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "\"It's the same bill\" also uses up look-alikes the person never matched, so the next month's bill can be entered twice",
+   "file": "operations/service_invoices.py",
+   "line": 509,
+   "outcome": "fixed",
+   "note": "Same as BUG-003"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "Cloudflare periods that start on day 29-31 get a wrong end date, so an incomplete bill can be marked final and entered",
+   "file": "core/service_bills.py",
+   "line": 396,
+   "outcome": "fixed",
+   "note": "Closed only after the latest possible billing day; the next period's start or Cloudflare's own end date is used first; tested"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "decide() uses the expense line and vendor read before the lock",
+   "file": "operations/service_invoices.py",
+   "line": 493,
+   "outcome": "fixed",
+   "note": "The rule is locked and read again; a changed vendor is asked again"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The held-bill form does not send the amount the person saw",
+   "file": "operations/service_invoices.py",
+   "line": 502,
+   "outcome": "fixed",
+   "note": "The form posts the amount shown; another amount is refused; tested"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A refused own-household letter leaves no audit record",
+   "file": "documents/add_views.py",
+   "line": 260,
+   "outcome": "fixed",
+   "note": "Same as BUG-001"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Assigning the vendor on a new work order drops the added quote",
+   "file": "operations/finance_views.py",
+   "line": 509,
+   "outcome": "fixed",
+   "note": "The form keeps the added quote and returns to the estimate; tested"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Adding a vendor that needs no documents loses the way back to the document",
+   "file": "operations/finance_views.py",
+   "line": 290,
+   "outcome": "fixed",
+   "note": "The way back to the document also for a vendor that needs no documents; tested"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Leaving the read PostGrid bill's page strands the upload",
+   "file": "comms/papermail_views.py",
+   "line": 1105,
+   "outcome": "fixed",
+   "note": "PostGrid bills read but not entered are listed on its page; tested"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A file store that is down gives a server error instead of the message",
+   "file": "documents/add_document.py",
+   "line": 491,
+   "outcome": "fixed",
+   "note": "Any file store error is said plainly; tested"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "Twilio's page can list charges that don't add up to its total",
+   "file": "operations/service_invoices.py",
+   "line": 337,
+   "outcome": "fixed",
+   "note": "What the lines leave out is shown as Other; tested"
+  }
+ ]
+}
