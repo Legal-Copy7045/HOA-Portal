@@ -411,9 +411,9 @@ def test_the_records_never_change(w):
     done.note = "changed"
     with pytest.raises(AppendOnlyError):
         done.save()
-    for table in ("ledger_banksettlement", "ledger_banksettlementitem"):
+    for sql in ("DELETE FROM ledger_banksettlement", "DELETE FROM ledger_banksettlementitem"):
         with pytest.raises(DatabaseError), transaction.atomic(), connection.cursor() as cur:
-            cur.execute(f"DELETE FROM {table}")
+            cur.execute(sql)
 
 
 # --- The pages ----------------------------------------------------------------------------------
