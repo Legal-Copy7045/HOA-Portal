@@ -293,6 +293,7 @@
   "neighbor_address": {uses: 1, reason: "neighbor address"}
   "neighbor_sides": {uses: 2, reason: "SEC-002: one ARC request's neighboring homes, for its sign-off forms and asks (request opened in scope first); neighbor sides"}
   "neighbors_of": {uses: 2, reason: "SEC-002: one ARC request's neighboring homes, for its sign-off forms and asks (request opened in scope first); neighbors of lot"}
+  "open_objections": {uses: 1, reason: "how many neighbors object per request, a count only, for requests the caller already read through its own scope"}
   "owner_names": {uses: 1, reason: "neighbor names"}
   "prepare_signoffs": {uses: 1, reason: "prepare signoffs"}
   "recorded_answers": {uses: 1, reason: "signoff answers"}

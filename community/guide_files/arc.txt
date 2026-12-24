@@ -37,4 +37,4 @@ Under [[Messages]], [[Write a message]] to the owner, or tick [[Internal note (b
 ## Neighbors
 
 ### Neighbor acknowledgments
-[[Neighbor acknowledgments]] shows which neighbors have acknowledged the project. Under [[More options]], [[Ask another homeowner]], or [[Upload a signed paper form]] for a neighbor who signed on paper; [[Print a paper form]] prints one.
+[[Neighbor acknowledgments]] shows which neighbors have acknowledged the project. A neighbor who objects comes first, with a red [[Objects]] label and their comment; a notice at the top of the request links to it. Neighbors inform the committee, they don't decide. Under [[More options]], [[Ask another homeowner]], or [[Upload a signed paper form]] for a neighbor who signed on paper; [[Print a paper form]] prints one.

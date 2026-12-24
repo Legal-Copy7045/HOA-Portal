@@ -513,6 +513,11 @@ def _arc(item, ctx):
     with system_access("packet: the request's neighbor sign-off counts"):
         signoffs = list(req.signoffs.exclude(state=SignoffState.WITHDRAWN))
     if signoffs:
+        from arc.signoffs import open_objections
+
+        objecting = open_objections([req.pk]).get(req.pk, 0)
+        if objecting:
+            out.append(("normal", f"**Neighbors who object: {objecting}**"))
         counts = {}
         for s in signoffs:
             counts[s.get_state_display()] = counts.get(s.get_state_display(), 0) + 1

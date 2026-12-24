@@ -12,7 +12,7 @@ from django.utils import timezone
 from django.utils.html import escape
 from django.views.decorators.http import require_POST
 
-from arc import choices, permits, services
+from arc import choices, permits, services, signoffs
 from arc import notify as arc_notify
 from arc.models import OPEN_STATES, ArcRequest, ArcState, Decision, Position
 from arc.signoff_views import asked_of_me_waiting, panel_context
@@ -482,6 +482,13 @@ def arc_list(request):
     if not mine:
         for r in rows:
             r.waiting_on = services.waiting_on(r)
+        objecting = signoffs.open_objections(
+            r.pk for r in rows if r.state in signoffs.OBJECTION_STATES
+        )
+        for r in rows:
+            # Never pointed out to someone recused from the request.
+            if r.pk in objecting and not services.is_recused(request.user, r):
+                r.objections = objecting[r.pk]
     return render(
         request,
         "arc/list.html",

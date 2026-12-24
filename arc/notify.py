@@ -458,13 +458,14 @@ def send_permit_requested_email(request_id: int, about_id: int | None = None) ->
     return _send_return(subject, body, addresses, about_id)
 
 
-def late_acknowledgement(req) -> None:
+def late_acknowledgement(req, *, objects: bool = False) -> None:
     """0.48.0: a neighbor answered after the deadline, once the request had
     gone to the committee: the committee (not recused) is told, and the
-    request shows the late answer before it decides."""
+    request shows the late answer before it decides. ``objects``: the email
+    says that the neighbor objects."""
     from comms import threads
 
-    threads.notify_staff("arc", req, event="late_acknowledgement")
+    threads.notify_staff("arc", req, event="late_objection" if objects else "late_acknowledgement")
 
 
 def notify_changes_requested(req) -> None:

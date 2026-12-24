@@ -583,6 +583,7 @@ def items_for(user) -> list[Item]:
 
         from arc.models import ArcRequest, DecisionVote
         from arc.services import is_recused
+        from arc.signoffs import objection_words, open_objections
 
         arc = ArcRequest.objects.for_user(user)
         # BUG-005: requests referred to a board meeting, for the board's vote
@@ -663,9 +664,13 @@ def items_for(user) -> list[Item]:
             )
             # Owner 2026-12-09 (0.88.0): a committee member not recused keeps
             # their vote when the request is referred to a board meeting.
-            for r in arc.filter(state="in_review").order_by("review_due_on"):
-                if r.pk in taken or is_recused(user, r):
-                    continue
+            to_vote = [
+                r
+                for r in arc.filter(state="in_review").order_by("review_due_on")
+                if r.pk not in taken and not is_recused(user, r)
+            ]
+            objecting = open_objections(r.pk for r in to_vote)
+            for r in to_vote:
                 out.append(
                     Item(
                         "Architectural review",
@@ -675,7 +680,8 @@ def items_for(user) -> list[Item]:
                             f" · decision due {short_date(r.review_due_on)}"
                             if r.review_due_on
                             else ""
-                        ),
+                        )
+                        + (f" · {objection_words(objecting[r.pk])}" if r.pk in objecting else ""),
                         reverse("arc_detail", args=[r.pk]),
                         _due_tone(r.review_due_on, today),
                         r.review_due_on,
@@ -703,6 +709,7 @@ def items_for(user) -> list[Item]:
             if referred is None:
                 referred = list(arc.filter(referred_q))
             referred.sort(key=lambda r: (r.referred_at is None, r.referred_at, r.pk))
+            objecting = open_objections(r.pk for r in referred)
             for r in referred:
                 stage = "appeal" if r.state == "appeal" else "review"
                 voted = DecisionVote.objects.filter(
@@ -717,7 +724,8 @@ def items_for(user) -> list[Item]:
                         "Architectural review",
                         f"Request #{r.pk} · {r.title}",
                         "Your vote is needed at the board meeting"
-                        + (" (appeal)" if stage == "appeal" else ""),
+                        + (" (appeal)" if stage == "appeal" else "")
+                        + (f" · {objection_words(objecting[r.pk])}" if r.pk in objecting else ""),
                         reverse("arc_detail", args=[r.pk]) + "#votes",
                         "warning",
                     )

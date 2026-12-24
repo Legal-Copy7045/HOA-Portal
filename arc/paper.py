@@ -617,12 +617,13 @@ def return_to_inbox(scan: ArcPaperScan, actor, *, note: str, request=None) -> Ar
     return check
 
 
-def objection_marked_ids(req: ArcRequest) -> set[int]:
-    """Neighbors whose paper signature came with an objection written on it
-    (flagged for the committee; still only "acknowledged on paper")."""
+def objection_marked_ids(*reqs) -> set[int]:
+    """Neighbors on these requests (or request ids) whose paper signature came
+    with an objection written on it (flagged for the committee; still only
+    "acknowledged on paper")."""
     with system_access("arc paper objections"):
         out: set[int] = set()
-        for ids in ArcPaperCheck.objects.filter(scan__arc_request=req).values_list(
+        for ids in ArcPaperCheck.objects.filter(scan__arc_request__in=reqs).values_list(
             "objection_marked", flat=True
         ):
             out.update(int(i) for i in ids or [])
