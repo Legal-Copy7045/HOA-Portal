@@ -484,8 +484,8 @@
    "title": "Task history no longer says off-site copies are not set up after 'Remove old backups'",
    "file": "core/management/commands/prune_offsite_backups.py",
    "line": 19,
-   "outcome": "catch-up",
-   "note": "Wording of a task summary only; nothing is removed or kept wrongly",
+   "outcome": "fixed",
+   "note": "The sentence starts with 'Off-site:' again, and a test holds it",
    "issue": "#590"
   }
  ],
