@@ -170,3 +170,19 @@ def test_the_box_is_black_on_white(w):
     assert "1.6 w" in text and "0 G" in text  # a heavy black rule
     assert not re.search(r"\b(rg|RG|k|K)\b", text)  # no color to lose on a B&W printer
     assert set(re.findall(r"([\d.]+) g\b", text)) == {"0", "1"}  # black, and the code's white
+
+
+def test_no_box_when_an_earlier_approval_with_the_same_wording_was_acknowledged(w):
+    from arc.tests.test_approval_acknowledgement import _ack
+    from arc.tests.test_permit_approval import _upload
+
+    req, first = _decide(w, ArcState.APPROVED_PENDING_PERMIT, conditions="Township permit")
+    before = _text(_letter(req, first))
+    _ack(req, w["owner"])
+    assert _text(_letter(req, first)) == before and an.LETTER_ACK_TITLE in before
+    _upload(req, w["owner"])
+    req = services.ARC.apply(req, "submit_permit", actor=w["owner"])
+    final = services.decide_permit(req, outcome=ArcState.APPROVED, actor=w["reviewer"])
+    text = _text(_letter(req, final))
+    assert an.HEADING in text and an.LETTER_ACK_TITLE not in text and OLD not in text
+    assert "scan the code with your phone" in text  # the email box has its code again

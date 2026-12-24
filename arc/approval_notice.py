@@ -677,6 +677,14 @@ def letter_pdf(req, decision, *, private_address: bool = False) -> bytes:
         return decision_letter(req, decision, private_address=private_address)
 
 
+def covered_earlier(decision) -> bool:
+    """An earlier approval of the same request, sent with the same wording, was
+    acknowledged, so this one asks for nothing. This approval's own
+    acknowledgment never counts: its letter prints the same before and after."""
+    ack = acknowledgement_for(decision)
+    return ack is not None and ack.decision_id != decision.pk
+
+
 LETTER_ACK_TITLE = "Before you start: acknowledge this approval"
 
 
