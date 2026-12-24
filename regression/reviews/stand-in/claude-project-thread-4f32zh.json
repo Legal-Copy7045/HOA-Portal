@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-4f32zh",
- "reviewed_commit": "fa5b01ab96bb3b982031e0aa0bbc3a0f5ea67245",
- "reviewed_at": "2026-12-24 16:57 UTC",
+ "reviewed_commit": "d497e765aa309b0a9b37349fcff1ce567bb0ad3a",
+ "reviewed_at": "2026-12-24 18:37 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -85,6 +85,42 @@
    "file": "operations/reimbursements.py",
    "line": 782,
    "outcome": "fixed"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "medium",
+   "title": "When the board narrowed crediting to an office, its documented fallback never lets anyone credit that officer's own claim",
+   "file": "operations/claim_credit.py",
+   "line": 264,
+   "outcome": "fixed",
+   "note": "The narrowed permission is judged on the home or the claim, with the date the credit was asked for; tests UNIT-51040, 51041, 51043"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "medium",
+   "title": "A sale recorded late moves the claimant's credit onto the buyer's account, against the words they agreed to",
+   "file": "operations/claim_credit.py",
+   "line": 306,
+   "outcome": "fixed",
+   "note": "A claim's credit stays on the claimant's account when a sale is recorded late, like an online payment; test in test_a_moved_credit"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The kept words of agreement are rebuilt at submit, not the ones the claimant saw",
+   "file": "operations/claim_credit.py",
+   "line": 222,
+   "outcome": "fixed",
+   "note": "The form sends the words read; changed words are refused; test UNIT-51042"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The sole board member's banner, page and manuals still promise every board step alone, which claims now refuse",
+   "file": "core/sole_board.py",
+   "line": 50,
+   "outcome": "fixed",
+   "note": "Banner, two templates, manuals and reference name the exception"
   }
  ]
 }
