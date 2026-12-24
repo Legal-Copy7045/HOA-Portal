@@ -4715,3 +4715,29 @@ Left as they are: a paper copy that could not be made because an owner had no ma
 - **Vendor onboarding links.** A retry emails the same link (made from the link and the server's key, kept only as a keyed hash), so one that went before its note failed still works; one the message hold kept back is shown as held back.
 - **Recovery alerts.** A board member sent "Sign in to see your work" in place of the alert was not told, so a recovery is not finished on the strength of it, unless that address is the recovering person's own.
 - **Key rotation given up.** Once the old key is back in use, keys can be saved again at once (`rotate_credentials_kek --given-up`).
+
+## D-SWEEP-0177-2. The last open points of the catch-up issues (catch-up builder, 2026-12-23; #416, #426, #433, #443, #448, #524, #548 and single points of others)
+
+No new page, setting, approval or migration. What owners and the board notice: the first upcoming charge is never shown before the first charge day; an opening-balance load says which homes it left out and why; codes by phone read "available once owner accounts open".
+
+1. **An install of a checked release** asks GitHub again for that release's tag just before it installs, and installs nothing on a newer checkout.
+2. **A guided set-up script that has to undo** says what is true: the earlier settings are back, or they are not and the copy is kept at a named place. A copy that can't be read never takes settings out.
+3. **A restored portal** starts its worker only once the site answers.
+4. **Weather** is one of the hourly provider tests. A refused key or a used-up month shows on System administration.
+5. **A vendor in use** (#548) changes its type of work only when the board approves: the type decides which insurance and W-9 are asked for, so until then the choice stays on the request. Whoever approves reads that the type changes, that another vendor carries the same name (and whether a conflict of interest is on record there), and what changed since a vendor was sent without the form.
+6. **A document to sign** has at most 450 pages (#548), so that its signed copy with the certificate stays within the 500 the portal reads.
+7. **The runners of a help-when-needed list** take someone off it (#548). A place taken over from someone whose login is on hold ends the earlier sign-up, so lifting the hold never fills a shift twice.
+
+Left as it is, on purpose:
+
+- The link of an electronic ballot is stored after its email was accepted. The other order could leave a stored link nobody received, and the voter can ask for a new one.
+- A closing date corrected to an earlier day still renews when the sale was recorded. Dues posted between the two follow that time to the buyers, and money comes first. A reminder sent in those days is listed with the sellers' case.
+- Refunds from before 0.169 keep the split between charges they were booked with. Books are corrected by new entries, not rewritten.
+- A worker's or an older version's tries to send, after the code went back to an earlier release, are not counted together: going back is a server task done by hand with sending on hold.
+- The test database of our own test computer is refreshed by the rules it has. A stale copy fails a test run and can't reach the portal.
+- The record of a full test run lies in a folder that every job on that computer can write. The computer runs only this repository's jobs, so whoever could write there could change the tests too.
+- The check that switches between Homeowner and Board Mode on every page (`test_mode_switch_sweep`) keeps one number for the whole sweep: its cases are the list of pages, which changes with each release. Every other numbered test with several cases now has a number for each one.
+- A change of a vendor's address, name or email is not emailed to the board at once (#548). It is on record, and a payment soon after it is flagged before the money goes out.
+- The printed address of a check is not kept in the audit log, which holds no addresses (#548). The log has the check's amount and time, and the time of every change to the vendor's details.
+- A rain request whose email failed is not sent again by itself (#548): email already falls back to the second service, and the day before or on the day the request still short of helpers asks everybody who has not answered once more.
+- The signing page links to the page a signature goes on instead of showing its picture (#548). Pictures of pages are made for the sender only, and are deleted once the document is sent.

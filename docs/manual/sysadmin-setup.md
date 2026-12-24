@@ -914,7 +914,7 @@ The health checks run every 10 minutes on the server; a change (failure or recov
 | **Monthly assessment posting** (only when automatic) | A month's charge was not posted. | A board member posts it on Owner accounts. |
 | **Demo data** | Demo loading is switched on in production. | Switch `SEED_DEMO_ALLOWED` off on the server at once. |
 | **USPS tracking** | USPS refuses the sign-in, refuses every letter, or no check worked for a day. | Keys and connections → USPS → Test; check the Mailer ID. |
-| **Provider tests** (one per configured provider: Outgoing mail, Delivery reports, Bounce mailbox, Stripe, Bank feed, File store, Malware scanner, Gemini, USPS, Off-site backup bucket) | The hourly test of that provider failed. | **Test providers now**; fix that service on Keys and connections. |
+| **Provider tests** (one per configured provider: Outgoing mail, Delivery reports, Bounce mailbox, Stripe, Bank feed, File store, Malware scanner, Gemini, USPS, Off-site backup bucket, Weather) | The hourly test of that provider failed. | **Test providers now**; fix that service on Keys and connections. |
 
 ### 9.2 Incidents
 

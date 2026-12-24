@@ -42,6 +42,7 @@ from operations.volunteering_models import (
     ActivityState,
     CallState,
     VolunteerActivity,
+    VolunteerBackup,
     VolunteerCall,
     VolunteerCallAnswer,
     VolunteerNotice,
@@ -370,6 +371,8 @@ def answer(call, *, come: bool, actor, request=None) -> VolunteerCallAnswer:
         else:
             mine.coming, mine.at = come, timezone.now()
             mine.save(update_fields=["coming", "at"])
+        if come:
+            _make_room(call)
         count = len(coming(call))
         if come and count >= call.helpers_needed:
             transaction.on_commit(lambda: _tell_runners_enough(call))
@@ -383,6 +386,53 @@ def answer(call, *, come: bool, actor, request=None) -> VolunteerCallAnswer:
         metadata={"activity_id": call.activity_id, "call_id": call.pk, "coming": bool(come)},
     )
     return mine
+
+
+def remove_helper(activity, *, person_id: int, actor, request=None) -> None:
+    """The runners take someone off the list (they moved, or asked by phone).
+    The person is told, is no longer coming to the open requests, and may join
+    again."""
+    vol.require_runs(actor, activity)
+    vol._refuse_read_only(actor)
+    if activity.kind != ActivityKind.ON_CALL:
+        raise VolunteerError("This activity has no list to ask.")
+    with transaction.atomic():
+        # The requests before the person's own rows, as ``answer`` takes them.
+        for call in calls(activity, live=True):
+            call = _locked(call)
+            if call.state != CallState.OPEN or call.needed_on < timezone.localdate():
+                continue  # recorded a moment ago, or over: whoever came is still to record
+            with system_access("volunteering: the answer of someone taken off the list"):
+                VolunteerCallAnswer.objects.filter(
+                    call=call, person_id=person_id, coming=True
+                ).update(coming=False, at=timezone.now())
+        with system_access("volunteering: the runners take someone off the list"):
+            n = VolunteerBackup.objects.filter(
+                activity=activity, person_id=person_id, left_at__isnull=True
+            ).update(left_at=timezone.now())
+        if not n:
+            raise VolunteerError("They are not on the list any more.")
+        if person_id != vol.person_id(actor):
+            transaction.on_commit(lambda: _tell_removed(activity, person_id))
+        record_event(
+            "volunteer.backup_removed",
+            actor=actor,
+            request=request,
+            target=activity,
+            metadata={"activity_id": activity.pk},
+        )
+
+
+def _make_room(call) -> None:
+    """Someone took the place of a helper who can no longer volunteer (a login
+    on hold): that earlier yes ends, or lifting the hold would count both."""
+    answers = _answers(call)
+    here = {a.pk for a in coming(call, answers)}
+    gone = [a for a in answers if a.coming and a.pk not in here]
+    over = len(here) + len(gone) - call.helpers_needed
+    for a in sorted(gone, key=lambda a: a.at)[: max(over, 0)]:
+        a.coming = False
+        a.save(update_fields=["coming"])
 
 
 def cancel(call, *, note="", actor, request=None) -> VolunteerCall:
@@ -472,6 +522,18 @@ def _tell_canceled(call, person_ids) -> None:
         f"No longer needed: {call.activity.title}, {when(call)}",
         f"The request for help on {when(call)} is canceled, so you don't need to come.{why}",
         vol.link("volunteer_activity", call.activity_id),
+        time_bound=True,
+    )
+
+
+def _tell_removed(activity, person_id) -> None:
+    url = vol.link("volunteer_activity", activity.pk)
+    vol._send(
+        vol._emails_of([person_id]),
+        f"You're off the list: {activity.title}",
+        "The people running it took you off the list, so you won't be asked to help and are "
+        "not expected at any request still open. You can join again on its page.",
+        url,
         time_bound=True,
     )
 

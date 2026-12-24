@@ -7,7 +7,7 @@ elevated role (board seat, office, manager, ARC reviewer, auditor, sysadmin,
 the staff flags), now or within 30 days, is refused; the elevation guard
 still holds back a role given later; the board sees why codes are not
 offered (never the number); on production with the pre-launch message hold on,
-the option reads "available after go-live" and nothing is sent. No test
+the option reads "available once owner accounts open" and nothing is sent. No test
 touches the network: Twilio is a fake."""
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ pytestmark = pytest.mark.django_db
 NUMBER = "+12155550142"
 NUMBER_TYPED = "(215) 555-0142"
 CODE = "482913"
-GOLIVE = "Codes by text or phone call: available after go-live."
+GOLIVE = "Codes by text or phone call: available once owner accounts open."
 
 
 class FakeVerify:

@@ -29,7 +29,7 @@ def test_it_changes_only_the_three_address_settings_through_the_helper():
     written = set(re.findall(r"(?<![$\w])([A-Z][A-Z0-9_]{2,})\b", updates[0]))
     assert written == KEYS
     assert "KEYS=(DJANGO_ALLOWED_HOSTS DJANGO_CSRF_TRUSTED_ORIGINS PORTAL_BASE_URL)" in text
-    assert 'env_restore_keys .env "$BACKUP" "${KEYS[@]}"' in text
+    assert 'env_undo .env "$BACKUP" "address settings" "${KEYS[@]}"' in text
     assert "cp -p .env" not in text and "> .env" not in text
 
 

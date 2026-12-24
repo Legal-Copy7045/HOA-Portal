@@ -106,8 +106,9 @@ env_update .env EMAIL_PROVIDER smtp2go SMTP2GO_API_KEY "$KEY" SMTP2GO_REGION "$R
 unset KEY
 
 undo() {
-  env_restore_keys .env "$BACKUP" "${KEYS[@]}"
-  echo "$1 The previous email settings are back in .env (nothing else in it was changed); restarting." >&2
+  echo "$1" >&2
+  env_undo .env "$BACKUP" "email settings" "${KEYS[@]}" || true
+  echo "Restarting." >&2
   restart || true
   exit 1
 }

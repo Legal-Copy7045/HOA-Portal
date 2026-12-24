@@ -854,11 +854,12 @@ def _self_approved(since, names, changes, creators) -> list[Found]:
 def _new_vendors_without_w9(since, names, creators) -> list[Found]:
     """An invoice approved or paid for a vendor added within
     ``anomaly.new_vendor_days`` before the invoice was entered, while no W-9
-    is on file. Expense reimbursements (paid to the claimant through the
+    is on file. Left out: a vendor the board approved for work that asks for no
+    W-9 (an online service, a utility), and expense reimbursements (paid to the claimant through the
     system payee) are left out. Names no home: the vendor's creator and the
     invoice's entrant are its parties."""
     from operations.models import Invoice, ReimbursementInvoice
-    from operations.vendor_onboarding import w9_on_file
+    from operations.vendor_onboarding import not_asked, w9_on_file
 
     days = rule("anomaly.new_vendor_days") or 0
     if days <= 0:
@@ -876,7 +877,7 @@ def _new_vendors_without_w9(since, names, creators) -> list[Found]:
         if not 0 <= age <= days:
             continue
         if vendor.pk not in w9:
-            w9[vendor.pk] = w9_on_file(vendor)
+            w9[vendor.pk] = w9_on_file(vendor) or "w9" in not_asked(vendor)
         if w9[vendor.pk]:
             continue
         creator = creators.get(vendor.pk)

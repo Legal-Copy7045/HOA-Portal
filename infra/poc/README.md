@@ -184,7 +184,10 @@ failure puts back only those keys. Back to plain SMTP:
 
 Every set-*.sh script (the fallback for Keys and connections) edits `.env` through `lib.sh` (`env_update`): only
 its own keys change, every other line is kept, the file stays mode 600, and
-the `.env.before-*` copy is shredded when the script ends.
+the `.env.before-*` copy is shredded when the script ends. When a failure
+could not put the old values back, the script says so and keeps that copy as
+`.env.kept-*`: once the settings are right, delete it
+(`sudo shred -u .env.kept-*`), as it holds the old keys.
 
 ## Settings
 

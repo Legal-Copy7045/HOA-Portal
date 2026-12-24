@@ -102,6 +102,15 @@ def on() -> bool:
     )
 
 
+def first_setup() -> bool:
+    """The first setup after a fresh install, not setup mode entered or opened again."""
+    from core import request_cache
+    from core.models import SetupModeEvent
+
+    event = request_cache.remember("setup_mode.latest", latest)
+    return event is not None and event.kind == SetupModeEvent.Kind.STARTED
+
+
 def _audit(event, actor=None, request=None, outcome="success", **metadata):
     from audit.services import record_event
 

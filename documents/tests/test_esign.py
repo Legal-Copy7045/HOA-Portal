@@ -648,6 +648,19 @@ def completed(client, board, signer1, library_doc):
     return envelope
 
 
+def test_the_longest_document_that_can_be_sent_can_be_completed():
+    """Its signed copy is longer, by the certificate, than what may be sent, and Verify
+    reads that copy whole (``test_a_document_of_the_longest_length_gets_its_signed_copy``
+    signs one)."""
+    from documents import esign_pdf
+
+    assert esign_pdf.MAX_PAGES - esign_pdf.MAX_ORIGINAL >= 50
+    longest = real_pdf(pages=esign_pdf.MAX_ORIGINAL).read()
+    assert esign_pdf.page_count(longest) == esign_pdf.MAX_ORIGINAL
+    with pytest.raises(esign_pdf.PdfProblem, match="more than 450 pages"):
+        esign_pdf.page_count(real_pdf(pages=esign_pdf.MAX_ORIGINAL + 1).read())
+
+
 def _check(client, user, data: bytes, name="copy.pdf"):
     client.force_login(user)
     return client.post(

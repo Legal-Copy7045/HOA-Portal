@@ -48,9 +48,9 @@ KEEP_DAYS = 7
 ASK_AGAIN = datetime.timedelta(minutes=2)
 TRY_LATER = datetime.timedelta(seconds=10)  # after a drawing that failed in passing
 FOOT = 24.0  # a signature stays above the footer stamped on every page
-# Two signatures closer than this would print over each other: a typical one
-# covers about 100 of its box's 150 points, and is at most 20 high.
-NEAR_X, NEAR_Y = 100.0, 16.0
+# Two signatures closer than this could print over each other: the largest
+# picture covers about 104 of its box's 150 points, and is 20 high.
+NEAR_X, NEAR_Y = 104.0, 20.0
 MAX_JSON = 20_000
 
 PROBLEMS = {

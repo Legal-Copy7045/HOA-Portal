@@ -24,6 +24,7 @@ from __future__ import annotations
 import logging
 
 from django.conf import settings
+from django.db import transaction
 from django.urls import reverse
 
 from audit.services import record_event
@@ -202,7 +203,6 @@ def prepare(target: Vote | Election | AmendmentBallot, *, actor) -> int:
     second call sends and prepares nothing. A home whose notice email fails
     gets its letter after all (``_paper_after_failed_email``). Returns the
     number of homes in the batch (0: nothing prepared)."""
-    from django.db import transaction
 
     from core.locks import lock
 
@@ -347,13 +347,23 @@ def deliver_notice(send) -> None:
         return
     # The letters are a send of their own (Aikido PR 233): when making them
     # fails, only they are tried again, never the emails already sent.
+    _hand_on(send, target, failed)
+
+
+def _hand_on(send, target, lot_ids, *, sent_too: bool = False) -> None:
+    """Record a letters send for the homes no other one has. The check and the record
+    take turns per opening, so two workers never both post a home's letter
+    (catch-up #524). ``sent_too``: homes with a letter already are left out as well."""
     from comms import after_commit
     from comms.models import AfterCommitSend
+    from core.locks import lock
 
-    failed = _not_handed_on(send, failed)
-    if not failed:
-        return
-    after_commit.record(AfterCommitSend.VOTE_LETTERS, target=target, lot_ids=failed)
+    with transaction.atomic():
+        lock("governance.vote_letters", f"{send.target_type}:{send.target_id}")
+        left = set(lot_ids) - (lots_sent_letters(target) if sent_too else set())
+        left = _not_handed_on(send, left)
+        if left:
+            after_commit.record(AfterCommitSend.VOTE_LETTERS, target=target, lot_ids=left)
 
 
 def _not_handed_on(send, lot_ids) -> list[int]:
@@ -381,12 +391,7 @@ def letters_for_unsent_links(target, send, lot_ids) -> None:
     (``ballot_links.deliver``) get the letter, unless the opening's paper batch
     has them. Also a home where an owner without a login was sent the notice by
     email: that email may have failed too, and left the home to this one."""
-    from comms import after_commit
-    from comms.models import AfterCommitSend
-
-    left = _not_handed_on(send, set(lot_ids) - lots_sent_letters(target))
-    if left:
-        after_commit.record(AfterCommitSend.VOTE_LETTERS, target=target, lot_ids=left)
+    _hand_on(send, target, lot_ids, sent_too=True)
 
 
 def deliver_letters(send) -> None:
@@ -556,7 +561,6 @@ def _paper_after_failed_email(target_ref, lot_ids: list[int], *, has_login: bool
     """The homes whose voting notice email failed get the letter after all:
     a Paper mail batch of their own for this opening, which My items asks
     the board to send like any voting batch. Audit counts only."""
-    from django.db import transaction
 
     from comms import papermail
     from comms.models import MailingKind

@@ -35,7 +35,7 @@ def test_secret_scripts_remove_the_old_env_copy_after_a_passed_check(name):
     assert 'BACKUP="$(env_backup .env ' in script
     after_check = script.split("manage.py check_", 1)[1]
     assert 'env_discard_backup "$BACKUP"' in after_check
-    restore = script.index('env_restore_keys .env "$BACKUP"')
+    restore = script.index('env_undo .env "$BACKUP"')
     assert restore < script.rindex('env_discard_backup "$BACKUP"')
     assert "cp .env.before" not in script
 

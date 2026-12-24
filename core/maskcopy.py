@@ -800,12 +800,34 @@ class _Masker:
             "auto_requested = false"
         )
         c.execute("DELETE FROM core_testcopystate")
+        self.reseal_board_letters()
         from ledger.models import BankConnection
 
         status = BankConnection._meta.get_field("status")
         choices = {v for v, _ in (status.choices or [])}
         if "disconnected" in choices:
             c.execute("UPDATE ledger_bankconnection SET status = 'disconnected'")
+
+    def reseal_board_letters(self) -> None:
+        """A board letter's fingerprint is of its words, which were just replaced: made
+        again, so the copy's agreements still match their letters (catch-up #443)."""
+        import hashlib
+
+        from core.scoping import system_access
+        from documents.board_letters import canonical
+        from documents.models import BoardLetterVersion
+
+        with system_access("masked copy: board letters"):
+            rows = [
+                (hashlib.sha256(canonical(v).encode()).hexdigest(), v.pk)
+                for v in BoardLetterVersion.objects.using(self.alias).all()
+            ]
+        table = BoardLetterVersion._meta.db_table
+        with self.unguarded(table):
+            self.cursor.executemany(
+                f'UPDATE "{table}" SET sha256 = %s WHERE id = %s',  # noqa: S608  # nosec B608 - the model's own table
+                rows,
+            )
 
     def residual(self) -> list[str]:
         """Every table and column in the copy still holding a replaced value."""

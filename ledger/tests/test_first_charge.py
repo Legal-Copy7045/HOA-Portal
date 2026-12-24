@@ -433,3 +433,23 @@ def test_a_former_owners_notice_asks_only_for_what_is_not_held(w, monkeypatch):
     assert s.days_past_due == 60 and s.asked_days == 40  # the to-do's days (0.166 review)
     _subject, body, _certified = former_owners.notice_words(s, former_owners.NOTICES[0])
     assert "$50.00" in body and "$350.00" not in body
+
+
+@pytest.mark.parametrize(
+    ("first", "on", "due"),
+    [
+        (datetime.date(2027, 4, 15), datetime.date(2027, 2, 10), datetime.date(2027, 4, 15)),
+        (datetime.date(2027, 4, 15), datetime.date(2027, 4, 5), datetime.date(2027, 4, 15)),
+        (datetime.date(2027, 4, 1), datetime.date(2027, 2, 10), datetime.date(2027, 4, 1)),
+    ],
+)
+def test_the_first_upcoming_charge_is_never_before_the_first_charge_day(w, first, on, due):
+    """Catch-up #426 (SIR-608): the list said the 1st while the banner said the 15th."""
+    _rule("golive.first_charge_on", first.isoformat())
+    rows = services.upcoming_charges(0, lot_id=w["lot"].pk, on=on)
+    assert [r.due_on for r in rows] == [
+        due,
+        datetime.date(2027, 5, 1),
+        datetime.date(2027, 6, 1),
+    ]
+    assert rows[0].due_on == go_live.first_payment_on(first)

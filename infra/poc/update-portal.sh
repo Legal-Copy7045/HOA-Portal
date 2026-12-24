@@ -29,7 +29,7 @@
 # Each outcome ends with one "REASON: <word>" line and its own exit code, which
 # the update agent turns into plain words on System status (0.80.0):
 #   0 installed / already-current / docs-only   3 not-running-new
-#   4 newer-than-release   5 github-unreachable   6 local-edits
+#   4 newer-than-release, unfinished-newer   5 github-unreachable   6 local-edits
 #   7 diverged             8 no-release           9 checkout-broken
 #   10 preview-refused (the production stage)   11 preview-missing
 #   12 preview-not-integration  13 tag-moved (a release tag now at other code)
@@ -175,6 +175,16 @@ if [ -z "$REF" ]; then
       || stop 15 release-gone "Refusing: the release that was checked (${RELEASE_COMMIT:0:12}) is not a release on GitHub's main."
     echo "A newer release came out meanwhile; installing $TAG, the one that was checked."
   fi
+  if [ -n "$RELEASE_COMMIT" ]; then
+    # A fetch keeps a tag GitHub no longer has: a release taken back is not installed (#524).
+    REMOTE="$(g ls-remote --tags origin "refs/tags/$TAG")" || stop 5 github-unreachable "Could not ask GitHub about $TAG."
+    if [ -z "$REMOTE" ]; then
+      # Here too, or the next check would offer it again. A tag that comes back is compared
+      # with the commit it had (the seen tags above), like any other.
+      g tag -d "$TAG" >/dev/null 2>&1 || true
+      stop 15 release-gone "Refusing: the release that was checked ($TAG) is no longer on GitHub."
+    fi
+  fi
   TARGET="$TAG"
   LABEL="release $TAG"
   # Aikido #31: a release tag this machine saw at another commit has moved.
@@ -217,6 +227,14 @@ if [ -z "${PREVIEW:-}" ] && [ -z "$REF" ] && [ "$(g rev-parse HEAD)" != "$(g rev
    && g merge-base --is-ancestor "$TARGET" HEAD \
    && g merge-base --is-ancestor HEAD "origin/$WANT"; then
   # main's tip was deployed on purpose (--ref main) after the newest release.
+  # A pinned install puts on that release or nothing: never a rebuild of the newer code,
+  # and never a step back over a database it may already have changed (#524).
+  if [ -n "$RELEASE_COMMIT" ]; then
+    if ! running_is_current HEAD || ! DOWN="$(portal_services_down)" || [ -n "$DOWN" ]; then
+      stop 4 unfinished-newer "The checkout ($HERE) is newer than $LABEL, the release that was checked, but the portal runs $(running_label)${DOWN:+ and not every service is running ($DOWN)}; nothing was installed. Finish that deploy with update-portal.sh --ref main on the server."
+    fi
+    stop 4 newer-than-release "The checkout ($HERE) is newer than $LABEL, the release that was checked; nothing was installed. It moves on with the next release, or run update-portal.sh --ref main on the server."
+  fi
   # Left as it is only when the portal really runs it: an earlier --ref
   # deploy that stopped before its rebuild left web on an older version, and
   # this used to exit 0 without rebuilding (0.80.0); that deploy is finished now.

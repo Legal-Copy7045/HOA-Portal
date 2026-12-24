@@ -723,7 +723,7 @@ def test_nobody_off_the_board_sends_an_invitation(world, as_, effects, branded, 
 
 NUMBER_TYPED = "(215) 555-0142"
 NUMBER = "+12155550142"
-GOLIVE = "available after go-live"
+GOLIVE = "available once owner accounts open"
 
 
 class _Verify:

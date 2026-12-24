@@ -46,10 +46,18 @@ if [ "$TO" = remove_local ]; then
 fi
 
 echo "==> Restarting the web server and the worker so they open the new store"
-bash "$APP_DIR/infra/poc/restart-portal.sh"
+RESTARTED="$(mktemp)"
+trap 'rm -f "$RESTARTED"' EXIT
+bash "$APP_DIR/infra/poc/restart-portal.sh" | tee "$RESTARTED"
+# The last line is the one System administration shows: it says so too when the tunnel
+# connector could not be started (catch-up #503).
+TUNNEL_NOTE=""
+if grep -q "The tunnel connector could not be started" <<<"$(tail -n 1 "$RESTARTED")"; then
+  TUNNEL_NOTE=" The tunnel connector could not be started: people may not reach the site."
+fi
 "${COMPOSE[@]}" exec -T web python manage.py check_storage 2>&1 | grep -v '"level"' || true
 if [ "$TO" = r2 ]; then
-  echo "Done: files now live in Cloudflare R2; the server keeps its copies until you remove them."
+  echo "Done: files now live in Cloudflare R2; the server keeps its copies until you remove them.$TUNNEL_NOTE"
 else
-  echo "Done: files live in the server's own file store again."
+  echo "Done: files live in the server's own file store again.$TUNNEL_NOTE"
 fi

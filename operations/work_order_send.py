@@ -216,6 +216,13 @@ def _w9_on_file(vendor) -> bool:
     return w9_on_file(vendor)
 
 
+def _not_asked(vendor) -> set[str]:
+    """What this vendor's kind of work does not ask for, as for an online service."""
+    from operations.vendor_onboarding import not_asked
+
+    return not_asked(vendor)
+
+
 def _contracts(vendor, today) -> list:
     """The vendor's approved contracts that cover today."""
     from operations.models import Contract
@@ -247,7 +254,10 @@ def send_checks(wo: WorkOrder, plan: Plan | None = None) -> list[dict]:
             }
         )
     expires = _coi_expiry(vendor)
-    if expires is None:
+    spared = _not_asked(vendor)
+    if "coi_gl" in spared:
+        pass
+    elif expires is None:
         out.append(
             {
                 "key": "insurance_missing",
@@ -274,7 +284,7 @@ def send_checks(wo: WorkOrder, plan: Plan | None = None) -> list[dict]:
                 f"before the work is needed ({_day(wo.due_on)}).",
             }
         )
-    if not _w9_on_file(vendor):
+    if "w9" not in spared and not _w9_on_file(vendor):
         out.append(
             {
                 "key": "w9_missing",
@@ -458,9 +468,11 @@ def work_order_pdf(
             paras.append(("normal", f"{label}{pdf.plain(_file_name(attachment))} ({where})"))
         for attachment in named:
             paras.append(("normal", f"{pdf.plain(_file_name(attachment))} (ask us for a copy)"))
-    if vendor is not None:
+    spared = _not_asked(vendor) if vendor is not None else set()
+    contracts = _contracts(vendor, today) if vendor is not None and PRINT_CONTRACT_LINE else []
+    if vendor is not None and (contracts or not {"coi_gl", "w9"} <= spared):
         paras.append(("subheading", "Paperwork"))
-        for contract in _contracts(vendor, today) if PRINT_CONTRACT_LINE else []:
+        for contract in contracts:
             ends = f" to {_day(contract.ends_on)}" if contract.ends_on else ", no end date"
             paras.append(
                 (
@@ -474,7 +486,7 @@ def work_order_pdf(
             paras.append(
                 ("normal", f"Certificate of insurance on file, valid through {_day(expires)}.")
             )
-        else:
+        elif "coi_gl" not in spared:
             paras.append(
                 (
                     "normal",
@@ -483,7 +495,7 @@ def work_order_pdf(
             )
         if _w9_on_file(vendor):
             paras.append(("normal", "W-9 on file."))
-        else:
+        elif "w9" not in spared:
             paras.append(("normal", "**Please send a W-9 with your first invoice.**"))
     if plan.authorized:
         paras += [

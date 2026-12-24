@@ -686,3 +686,21 @@ def test_a_login_with_a_passkey_is_told_it_may_be_on_another_device():
     assert 'data-testid="passkey-ask-other-device"' in page
     assert "You have a passkey, but didn't use it this time." in page
     assert "Sign in faster on this device next time?" not in page
+
+
+def test_the_passkey_question_goes_by_its_own_width():
+    """Catch-up #416 (SIR-1001..1003): the short words beside an open menu too."""
+    css = (settings.BASE_DIR / "static/css/site.css").read_text()
+    assert ".passkey-ask-box { container: passkey-ask / inline-size; }" in css
+    rule = next(x for x in css.splitlines() if x.startswith("@container passkey-ask"))
+    assert ".wide-only { display: none; }" in rule and ".narrow-only { display: inline; }" in rule
+    page = (settings.BASE_DIR / "templates/base.html").read_text()
+    assert page.count('<div class="passkey-ask-box">') == page.count(
+        'class="alert info passkey-ask"'
+    )
+    for words in (
+        '<span class="wide-only">Sign in faster on this device next time?</span>',
+        '<span class="narrow-only">Sign in faster next time?</span>',
+        '<span class="narrow-only">Add a passkey on this device.</span>',
+    ):
+        assert words in page

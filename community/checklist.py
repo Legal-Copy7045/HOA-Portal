@@ -36,8 +36,8 @@ ALL = "all"  # the HelpMark key that hides the whole checklist
 SNOOZE = "snooze:"
 SNOOZE_DAYS = 30
 # Owner 2026-12-21 ("delay some of the messages to a later sign-in"): no Finish setting up
-# item in the visit where the owner setup wizard was finished (no sign-in since); it waits
-# for their next sign-in.
+# item right after the owner setup wizard was finished: it waits HOLD_HOURS, so it shows on
+# a later visit.
 
 
 HOLD_HOURS = 8

@@ -174,7 +174,7 @@ def test_each_run_gets_a_docker_network_of_its_own():
     """2026-12-22: two Docker engines on the PC (one per WSL distribution, one shared
     network) both gave their database 172.17.0.2, and one run reached the other's server."""
     script = Path(".github/scripts/test_database.sh").read_text()
-    assert 'docker network create --subnet "$subnet" "$PG_NAME"' in script
+    assert 'docker network create --label hoa-test-database --subnet "$subnet" "$PG_NAME"' in script
     assert 'docker run -d --name "$PG_NAME" --network "$PG_NAME"' in script
     assert "ip -4 route" in script  # another engine's networks show only there
     for workflow in ("ci.yml", "mutation.yml", "test-template.yml"):
@@ -720,3 +720,13 @@ def test_a_release_pull_request_and_the_changed_apps_are_named(tmp_path):
     assert out["apps"] == "shop"
     out = _changes_for(tmp_path / "again", ["shop/apps.py", "docs/claude/x.md"])
     assert out["release_pr"] == "false" and out["apps"] == "shop"
+
+
+def test_a_killed_jobs_database_is_removed_a_day_later():
+    """Catch-up #448 (SIR-513): only containers and networks this script made and labeled."""
+    script = Path(".github/scripts/test_database.sh").read_text()
+    assert script.count("--filter label=hoa-test-database") == 2
+    assert '--network "$PG_NAME" --label hoa-test-database' in script
+    assert "docker network create --label hoa-test-database" in script
+    assert "24 hours ago" in script and "until=24h" in script
+    assert "docker system prune" not in script and "container prune" not in script

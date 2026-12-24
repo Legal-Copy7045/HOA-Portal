@@ -164,6 +164,7 @@ def test_no_pipe_into_grep_q_decides_a_rebuild():
         (5, "github-unreachable"),
         (8, "no-release"),
         (4, "newer-than-release"),
+        (4, "unfinished-newer"),
         (7, "diverged"),
     ],
 )
@@ -198,6 +199,7 @@ def _ahead(
     ahead: bool = True,
     on_main: bool = True,
     down: str = "",
+    pinned: str = "",
 ) -> subprocess.CompletedProcess:
     """The decision from "is the checkout newer than the release" to the
     rebuild, with stand-ins: HEAD is ahead of the target (or not)."""
@@ -205,7 +207,8 @@ def _ahead(
 set -euo pipefail
 stop() {{ echo "$3" >&2; echo "REASON: $2"; exit "$1"; }}
 DOCS_ONLY_RE='^(docs/)'
-REF=""; FORCE={force}; OLD=abc1234; TARGET=v0.78.0; LABEL="release v0.78.0"; WANT=main
+REF=""; RELEASE_COMMIT="{pinned}"
+FORCE={force}; OLD=abc1234; TARGET=v0.78.0; LABEL="release v0.78.0"; WANT=main
 running_is_current() {{ {"return 0" if running_current else "return 1"}; }}
 running_label() {{ echo "v0.77.0 (189dae11)"; }}
 portal_services_down() {{ printf '%s' "{down}"; }}
@@ -227,6 +230,22 @@ g() {{
 echo REBUILD
 """
     return _bash(script)
+
+
+@pytest.mark.parametrize(
+    ("running", "down", "reason"),
+    [
+        (True, "", "newer-than-release"),
+        (False, "", "unfinished-newer"),
+        (True, "worker", "unfinished-newer"),
+    ],
+)
+def test_a_pinned_install_never_rebuilds_a_newer_checkout_and_says_why(running, down, reason):
+    """Catch-up #524: also with --force."""
+    for force in (0, 1):
+        done = _ahead(running_current=running, down=down, force=force, pinned="a" * 40)
+        assert done.returncode == 4, done.stderr
+        assert f"REASON: {reason}" in done.stdout and "REBUILD" not in done.stdout
 
 
 def test_a_checkout_newer_than_the_release_and_running_is_left_alone():
@@ -290,6 +309,7 @@ def _message(rc: int, reason: str) -> str:
         (0, "already-current", "found nothing to rebuild"),
         (3, "not-running-new", "built and started but did not answer in time"),
         (4, "newer-than-release", "a test version newer than this release"),
+        (4, "unfinished-newer", "that update did not finish"),
         (5, "github-unreachable", "could not reach GitHub"),
         (6, "local-edits", "has local changes"),
         (7, "diverged", "has changes this release does not have"),

@@ -121,6 +121,19 @@ def _filling(places) -> list[VolunteerShiftPlace]:
     return [p for p in places if vol._person_takes_part(p.person)]
 
 
+def _make_room(shift, actor) -> None:
+    """Someone took the place of a person who can no longer volunteer (a login
+    on hold): that earlier sign-up ends, or lifting the hold would fill the
+    shift twice. Nothing ends once it started: it says who was down for it."""
+    if starts_at(shift) <= timezone.now():
+        return
+    places = people_on(shift)
+    here = {p.pk for p in _filling(places)}
+    over = len(places) - shift.people_needed
+    for place in [p for p in places if p.pk not in here][: max(over, 0)]:
+        _end(place, actor)
+
+
 def summary(activities) -> dict[int, dict]:
     """For lists: the coming shifts of each activity and their places."""
     now = timezone.now()
@@ -428,6 +441,7 @@ def join(shift, *, actor, request=None) -> VolunteerShiftPlace:
             raise VolunteerError("Someone took the last place a moment ago. Choose another shift.")
         _refuse_over_share(shift, pid, own=True)
         place = VolunteerShiftPlace.objects.create(shift=shift, person_id=pid, added_by=actor)
+        _make_room(shift, actor)
     _audit("volunteer.shift_joined", shift, actor, request)
     return place
 
@@ -505,6 +519,7 @@ def add_person(shift, *, person, actor, request=None) -> VolunteerShiftPlace:
         if own:  # a runner is a volunteer like any other
             _refuse_over_share(shift, person.pk, own=True)
         place = VolunteerShiftPlace.objects.create(shift=shift, person_id=person.pk, added_by=actor)
+        _make_room(shift, actor)
         if not own and starts_at(shift) > timezone.now():
             transaction.on_commit(lambda: _tell_added(shift, person.pk))
     _audit("volunteer.shift_person_added", shift, actor, request)

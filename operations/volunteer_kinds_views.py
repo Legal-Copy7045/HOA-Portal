@@ -131,6 +131,7 @@ def activity_page(request, activity):
             "rows": ahead,
             "earlier": [r for r in rows if r not in ahead],
             "event": event if event is not None and not event.cancelled else None,
+            "event_canceled": activity.event_id is not None and activity.event.cancelled,
             "backup_count": len(svc.backups(activity)),
         }
         return render(request, "operations/volunteering/shift_activity.html", context)

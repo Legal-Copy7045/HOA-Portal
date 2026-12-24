@@ -555,3 +555,41 @@ def test_a_masked_copy_still_knows_an_opening_balance():
     kept = masker._ref("opening:42")
     assert kept.startswith("opening:masked") and "42" not in kept[:14]
     assert masker._ref("Morgan: 42").startswith("masked")
+
+
+def test_a_board_letters_fingerprint_matches_its_masked_words(production):
+    """Catch-up #443: an agreement in the copy is still about the words beside it."""
+    import hashlib
+
+    from community.tests.factories import make_member
+    from documents import board_letters
+    from documents.models import BoardLetterVersion
+
+    letter = board_letters.create(
+        actor=make_member(board=True),
+        recipient_name=REAL["name"],
+        recipient_address=f"14 {REAL['street']}\nAnytown, PA 19000",
+        subject="Notice",
+        salutation="Hello:",
+        body=REAL["violation"],
+        closing="Sincerely,",
+        certified_note=True,
+        signers=["board"],
+    )
+    with system_access("test"):
+        before = BoardLetterVersion.objects.get(letter=letter).sha256
+    maskcopy.mask("default")
+    with system_access("test"):
+        version = BoardLetterVersion.objects.get(letter=letter)
+    words = board_letters.canonical(version)
+    assert REAL["name"] not in words and version.sha256 != before
+    assert version.sha256 == hashlib.sha256(words.encode()).hexdigest()
+
+
+def test_board_letters_are_read_from_the_copy_never_the_live_database():
+    from django.utils.connection import ConnectionDoesNotExist
+
+    masker = maskcopy._Masker("default", b"s" * 32)
+    masker.alias = "no-such-copy"
+    with pytest.raises(ConnectionDoesNotExist):
+        masker.reseal_board_letters()

@@ -103,16 +103,28 @@ def test_a_skipped_paying_step_has_no_check_mark(client):
 
 def test_a_seat_without_a_home_waits_for_the_end_of_setup():
     """Stand-in SIR-1102: a Blank start seats the first board member before the register
-    import links their home, so "End their seat" waits for setup mode to end."""
+    import links their home, so "End their seat" waits for the first setup to end."""
     from core import my_items, setup_mode
 
     board = make_member(board=True)
-    with mock.patch.object(setup_mode, "on", return_value=True):
+    with mock.patch.object(setup_mode, "first_setup", return_value=True):
         titles = [i.title for i in my_items.items_for(board)]
         assert not any(t.startswith("End ") and t.endswith("board seat") for t in titles)
-    with mock.patch.object(setup_mode, "on", return_value=False):
+    with mock.patch.object(setup_mode, "first_setup", return_value=False):
         titles = [i.title for i in my_items.items_for(board)]
         assert any(t.startswith("End ") and t.endswith("board seat") for t in titles)
+
+
+def test_only_the_first_setup_hides_a_seat_without_a_home():
+    """Catch-up #416: not setup mode entered or opened again later."""
+    from core import setup_mode
+    from core.models import SetupModeEvent
+
+    kinds = SetupModeEvent.Kind
+    for kind in kinds:
+        SetupModeEvent.objects.create(kind=kind)
+        assert setup_mode.first_setup() is (kind == kinds.STARTED), kind
+    assert setup_mode.on() is False
 
 
 def test_the_summary_names_a_backup_when_the_owner_has_a_passkey():

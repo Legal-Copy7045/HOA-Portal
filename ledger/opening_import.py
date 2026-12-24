@@ -142,6 +142,28 @@ def loaded_lot_ids() -> set[int]:
         )
 
 
+def part_reversed_lot_ids(loaded: set[int]) -> set[int]:
+    """Of the homes still loaded, those with one of the two entries of one import reversed:
+    the other has to be reversed too before the home is loaded again (catch-up #426). A
+    whole import reversed and loaded again is fine."""
+    from ledger.models import LedgerEntry
+
+    with system_access("opening balances: already loaded"):
+        rows = list(
+            LedgerEntry.objects.unscoped("opening balances")
+            .filter(reference__startswith=REF_PREFIX, reverses__isnull=True, lot_id__in=loaded)
+            .values_list("lot_id", "reference", "reversed_by")
+        )
+    undone = {(lot, ref) for lot, ref, reversal in rows if reversal is not None}
+    return {lot for lot, ref, reversal in rows if reversal is None and (lot, ref) in undone}
+
+
+PART_REVERSED = (
+    "Left out: part of an earlier import is still on the account. Reverse that entry too, "
+    "then check the file again."
+)
+
+
 def _amount(text: str) -> int:
     text = (text or "").strip()
     if not text:
@@ -175,6 +197,7 @@ def check(data: bytes, *, as_of: datetime.date | None) -> Check:
     reader = csv.reader(io.StringIO(text))
     lots = _lots()
     loaded = loaded_lot_ids()
+    part = part_reversed_lot_ids(loaded)
     seen: set[int] = set()
     for number, cells in enumerate(reader, start=1):
         if not any(c.strip() for c in cells):
@@ -213,7 +236,7 @@ def check(data: bytes, *, as_of: datetime.date | None) -> Check:
                 # Board members' own homes are loaded by others in a second
                 # pass (D65), so the same file can be checked again: a home
                 # already loaded is left out, never posted twice.
-                row.skipped = "Already loaded: left out."
+                row.skipped = PART_REVERSED if lot.pk in part else "Already loaded: left out."
             seen.add(lot.pk)
         if not row.problem and not row.skipped and row.owed_cents and row.prepaid_cents:
             out.warnings.append(
@@ -357,7 +380,8 @@ def send(*, actor, request=None, lines, as_of: datetime.date, citation: str):
         rows = [r for r in rows if r[0] not in mine]
         if not rows:
             raise ImportError_(
-                "Every home in the file is your own: a different board member loads it."
+                "Every home in the file is your own: a different board member loads it. If "
+                "no other board member can, it waits until one joins the board."
             )
         owed = sum(o for _l, o, _p in rows)
         prepaid = sum(p for _l, _o, p in rows)
@@ -370,6 +394,7 @@ def send(*, actor, request=None, lines, as_of: datetime.date, citation: str):
                 "as_of": as_of.isoformat(),
                 "citation": citation,
                 "lines": [list(r) for r in rows],
+                "own_left_out": sorted(mine),
             },
             summary=(
                 f"Post opening balances for {len(rows)} home{'s' if len(rows) != 1 else ''}: "
@@ -420,7 +445,8 @@ def _apply(action) -> str:
         lines = [x for x in lines if x[0] not in mine]
         if not lines:
             return (
-                "Every home in it is your own: a different board member agrees; nothing was posted."
+                "Every home in it is your own: a different board member agrees; nothing was "
+                "posted. If no other board member can, it waits until one joins the board."
             )
     loaded = loaded_lot_ids()
     clash = [lot_id for lot_id, _o, _p in lines if lot_id in loaded]
@@ -487,6 +513,26 @@ def _url(action) -> str:
     return reverse("ledger_opening_import")
 
 
+def _left_out(action) -> str:
+    """For the board's "Took effect" email: the homes of the file still without their
+    balance (the sender's own, and those of whoever agreed; catch-up #426)."""
+    from community.models import Lot
+
+    payload = action.payload or {}
+    waiting = {int(x) for x in payload.get("own_left_out", [])}
+    waiting |= {int(line[0]) for line in payload.get("lines", [])}
+    waiting -= loaded_lot_ids()
+    if not waiting:
+        return ""
+    with system_access("opening balances: homes"):
+        labels = sorted(lot.label for lot in Lot.objects.filter(pk__in=waiting))
+    return (
+        f"Still to load, as a board member never posts their own home's balance: "
+        f"{', '.join(labels)}. Another board member checks the same file again to load "
+        f"{'them' if len(labels) != 1 else 'it'}."
+    )
+
+
 def register_delayed() -> None:
     from core import delayed
 
@@ -495,6 +541,7 @@ def register_delayed() -> None:
         delayed.Handler(
             apply=_apply,
             url=_url,
+            applied_note=_left_out,
             area="Books",
             rule_key=RULE,
             refuse_switched=True,
