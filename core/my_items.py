@@ -589,9 +589,7 @@ def items_for(user) -> list[Item]:
         # (read with the intake query when both apply: one query, not two), and
         # every appeal, referred or not (D-APPEAL-CLEAR, owner 2026-12-24).
         board_votes = can(user, "arc.appeal_decide")
-        referred_q = Q(state="in_review", referred_stage="review") | Q(
-            state="appeal"
-        )
+        referred_q = Q(state="in_review", referred_stage="review") | Q(state="appeal")
         referred = None
         if can(user, "arc.intake"):
             # 0.48.0: paper reminders for neighbors without a portal login.

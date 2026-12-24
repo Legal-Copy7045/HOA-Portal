@@ -35,9 +35,7 @@ submitted = test_arc.submitted
 
 def _deny(w, reasons="Too tall"):
     req = submitted(w)
-    decision = services.decide(
-        req, outcome=ArcState.DENIED, reasons=reasons, actor=w["reviewer"]
-    )
+    decision = services.decide(req, outcome=ArcState.DENIED, reasons=reasons, actor=w["reviewer"])
     req.refresh_from_db()
     return req, decision
 
@@ -80,6 +78,7 @@ def test_every_denial_letter_says_not_to_start_the_work(w):
     on_appeal = req.decisions.get(is_appeal=True)
     text = _letter(req, on_appeal)
     assert services.NO_WORK in text and "disagree" not in text
+    assert services.APPEAL_FINAL in text
     other = submitted(w)
     approved = services.decide(other, outcome=ArcState.APPROVED, actor=w["reviewer"])
     assert services.NO_WORK not in _letter(other, approved)
@@ -87,10 +86,11 @@ def test_every_denial_letter_says_not_to_start_the_work(w):
 
 def test_the_letter_boxes_the_appeal_and_stays_on_one_page(w):
     req, decision = _deny(w, reasons="\n\n".join(["The setback is ten feet here. " * 6] * 3))
-    due = notify.long_date(req.appeal_due_on)
+    due = services.long_date(req.appeal_due_on)
     text = _letter(req, decision)
     assert f"If you disagree: appeal by {due}" in text
-    assert f"open request #{req.pk}" in text and "Appeal to the board" in text
+    assert f"On request #{req.pk}, say why you disagree and press Appeal to the board." in text
+    assert "You can appeal once" in text
     assert page_total(services.decision_letter(req, decision)) == 1
 
 
@@ -112,6 +112,68 @@ def test_without_appeal_days_letter_and_email_name_no_deadline(w, outcome):
     assert _appeal(w, req).state == ArcState.APPEAL
 
 
+def test_the_letter_never_changes_after_it_was_sent(w):
+    """After the appeal, the committee's letter still gives its own deadline; a
+    denial from before this wording prints as it did."""
+    req, decision = _deny(w)
+    before = _letter(req, decision)
+    _appeal(w, req)
+    services.decide_appeal(req, outcome=ArcState.DENIED, reasons="We agree", actor=w["board"])
+    req.refresh_from_db()
+    assert req.appeal_due_on is None and _letter(req, decision) == before
+    old, denial = _deny(w)
+    denial.plain_appeal = False
+    text = _letter(old, denial)
+    assert services.NO_WORK not in text and "If you disagree" not in text
+    assert "You may appeal this decision to the board" in text
+
+
+# --- One appeal, then a final decision --------------------------------------------------------
+
+
+def _reachable(start) -> set:
+    seen, todo = set(), {start}
+    while todo:
+        state = todo.pop()
+        for t in services.ARC.transitions:
+            if state in t.sources and t.target not in seen:
+                seen.add(t.target)
+                todo.add(t.target)
+    return seen
+
+
+def test_one_appeal_only_from_every_state():
+    """No path leads from an appeal back to a decision that can be appealed."""
+    after = _reachable(ArcState.APPEAL)
+    assert after == {ArcState.APPEAL_DECIDED, ArcState.COMPLETED}
+
+
+@pytest.mark.parametrize("outcome", list(services.APPEAL_OUTCOMES))
+def test_one_appeal_only_whatever_the_board_decides(client, w, outcome):
+    req, _ = _deny(w)
+    _appeal(w, req)
+    with pytest.raises(WorkflowError):
+        _appeal(w, req)
+    services.decide_appeal(
+        req, outcome=outcome, reasons="Our view", conditions="Black only", actor=w["board"]
+    )
+    req.refresh_from_db()
+    assert req.state == ArcState.APPEAL_DECIDED
+    client.force_login(w["owner"])
+    client.post(reverse("arc_action", args=[req.pk, "appeal"]), {"note": "Again"})
+    req.refresh_from_db()
+    assert req.state == ArcState.APPEAL_DECIDED
+    page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
+    assert 'data-testid="wf-step-appeal"' not in page
+    final = "the board&#x27;s decision is final" in page or "the board's decision is final" in page
+    assert final is (outcome == ArcState.DENIED)
+    # Even if its state were ever put back, the decided appeal refuses another.
+    ArcRequest.objects.unscoped("t").filter(pk=req.pk).update(state=ArcState.DENIED)
+    req.refresh_from_db()
+    with pytest.raises(WorkflowError, match="already decided an appeal"):
+        _appeal(w, req)
+
+
 # --- The email -------------------------------------------------------------------------------
 
 
@@ -120,7 +182,7 @@ def test_the_denial_email_gives_the_deadline_steps_and_a_named_button(w):
     mail.outbox.clear()
     assert notify.send_decision_email(decision.pk) == 1
     message = mail.outbox[0]
-    due = notify.long_date(req.appeal_due_on)
+    due = services.long_date(req.appeal_due_on)
     assert f"Outcome: Denied\nAppeal by: {due}\n" in message.body
     assert "Do not start this work. It has not been approved." in message.body
     assert "Appeal to the board" in message.body and "Too tall" not in message.body
@@ -140,7 +202,7 @@ def test_a_denial_reaches_every_owner_who_chose_email_and_nobody_else(w):
     with system_access("t"):
         Ownership.objects.filter(person=former.person).update(end_date=days_ago(5))
         ContactProfile.objects.filter(person=paper.person).update(electronic_notice_consent=False)
-    req, decision = _deny(w)
+    _req, decision = _deny(w)
     mail.outbox.clear()
     notify.send_decision_email(decision.pk)
     assert _to() == sorted([w["owner"].email, chose.email])
@@ -171,6 +233,7 @@ def test_a_denied_appeal_says_not_to_start_and_offers_no_appeal(w):
     notify.send_decision_email(decision.pk)
     body = mail.outbox[0].body
     assert "Do not start this work." in body and "disagree" not in body
+    assert "This is the final decision on this request; it cannot be appealed again." in body
     assert list(mail.outbox[0].portal_buttons.values()) == ["Read the board's decision"]
 
 
@@ -184,7 +247,7 @@ def test_one_reminder_a_week_before_the_deadline(w):
     assert _run_reminders_in(req, 7) == 1
     message = mail.outbox[0]
     assert message.to == [w["owner"].email] and "One week left to appeal" in message.subject
-    assert f"Appeal by: {notify.long_date(req.appeal_due_on)}" in message.body
+    assert f"Appeal by: {services.long_date(req.appeal_due_on)}" in message.body
     assert appeals.appeal_link(req) in message.body
     assert _run_reminders_in(req, 6) == 0 and len(mail.outbox) == 1
     row = ApprovalReminder.objects.get(decision=decision)
@@ -231,7 +294,7 @@ def test_the_owner_appeals_in_a_section_of_its_own(client, w):
     url = reverse("arc_detail", args=[req.pk])
     page = client.get(url).content.decode()
     assert page.count('data-testid="wf-step-appeal"') == 1
-    assert f"If you disagree: appeal by {notify.long_date(req.appeal_due_on)}" in page
+    assert f"If you disagree: appeal by {services.long_date(req.appeal_due_on)}" in page
     assert "Why are you appealing?" in page and "30 days left." in page
     assert services.NO_WORK in page and 'data-testid="next-steps"' not in page
     assert page.index('data-testid="wf-step-appeal"') < page.index('data-testid="item-main"')

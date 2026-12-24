@@ -232,7 +232,8 @@ def test_the_page_button_and_letter_say_acknowledge_approval(client, w):
     assert ">Acknowledge Approval</button>" in page
     assert "Once you acknowledge, you may start the work" in page
     text = " ".join(pdf_text(services.decision_letter(req, decision)).split())
-    assert "(Acknowledge Approval) before you start the work" in text
+    assert "Before you start: acknowledge this approval" in text
+    assert "press Acknowledge Approval on request" in text
 
 
 def test_the_reminder_asks_the_same_way(w):

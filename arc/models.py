@@ -316,6 +316,11 @@ class Decision(AppendOnlyModel):
     at_board_meeting = models.CharField(
         max_length=200, blank=True, help_text="Minutes or resolution, when referred to a meeting."
     )
+    # D-APPEAL-CLEAR (owner 2026-12-24): the letter says plainly not to start
+    # denied work and how to appeal, by the date fixed here. False on decisions
+    # from before it, so a letter already sent prints the same again.
+    plain_appeal = models.BooleanField(default=False, db_default=False)
+    appeal_by = models.DateField(null=True, blank=True)
 
     class Meta:
         ordering = ["decided_at", "id"]
@@ -1016,6 +1021,10 @@ class DecisionNotice(AppendOnlyModel):
     )
     version = models.ForeignKey(ApprovalNoticeVersion, on_delete=models.PROTECT, related_name="+")
     text = models.TextField()
+    # How the letter asks for the acknowledgment: in a box under the decision
+    # (owner 2026-12-24), or, on approvals from before it (False), in a sentence
+    # after the wording, so a letter already sent prints the same again.
+    ack_box = models.BooleanField(default=False, db_default=False)
     created_at = models.DateTimeField(default=timezone.now)
 
     def __str__(self) -> str:

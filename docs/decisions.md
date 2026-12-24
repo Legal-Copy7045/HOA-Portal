@@ -2729,6 +2729,8 @@ The approved wording (`{association}` is the association's legal name from the c
 
 **Trade-off.** The acknowledgment is a record that the wording reached an owner who read it; it does not make the approval conditional on it, and the reminders end only by acknowledgment, closing, sale or a board member's stop (weekly after the first 30 days).
 
+**The letter's box (owner, 2026-12-24: "Make the Please Acknowledge part more obvious").** The sentence at the end of the letter was easy to miss. The request to acknowledge is now a bordered box right under the decision, with a QR code of the request's page and the portal's address, and the sentence is gone. The code holds only the page's address, so the sign-in still decides who gets in. Letters of approvals decided before this keep the sentence (`DecisionNotice.ack_box`), because a letter already sent must print the same again.
+
 ## D-SAVED-BANK. Pay from a saved bank account (owner, 2026-12-04)
 
 **Owner's decision.** Asked whether one-time bank payments could save the bank so Stripe's per-payment instant verification fee is not paid each time, the owner first chose Checkout's own "Save for future payments" (option 1). Stripe's documentation for the hosted page says "Checkout only prefills saved cards" (docs.stripe.com/payments/checkout/save-during-payment, hosted, full page), and the embedded form saves cards only, so a saved bank would not be offered again there. Given that, the owner chose (verbatim) "Pay from saved bank (Recommended)": on the first bank payment the homeowner ticks "Save this bank for future payments" in the portal and agrees to Stripe's standing debit authorization; later payments get a portal button "Pay $X from Chase ••1234", charged directly with no Stripe page and no new verification, the same way auto-pay already charges; a Remove button; removed on sale. Small-deposit verification (option 2) was not chosen: verification stays automatic.
@@ -5046,3 +5048,12 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 **A signed amendment ballot is not read by itself**: one the portal matched is its teller's alone; one it could not file but whose reference or QR code it can read stays in the Inbox with a note. Where Read documents is on, a late safety scan is followed by a second look for the reference before anything is read. Residual: a photo whose code can't be read, with no reference in the words, looks like any other file.
 
 **Trade-offs**: a home address or a neighbor's name in an emailed file goes to Google Gemini when the switch is on: the switch says so, and the privacy policy names it. A vendor with no email address on record always gets the sender warning until one bill from that address is approved.
+
+## D-APPEAL-CLEAR. Denials say not to start, and one plain appeal ends the matter (owner, 2026-12-24)
+
+The owner asked to see the denial letter and emails, then: "Build it all, make the appeal a bigger more obvious feature", "The denied letters need to state that the homeowner cannot start work" and "there should be a limit that an HO can appeal before a final decision so we're not in loops".
+
+- **What was missing**: a denial was emailed only to the applicant; the letter's appeal sentence was at its end, and absent with no appeal period set although the email promised it; nobody on the board was told of an appeal.
+- **Letters**: every denial says "Do not start this work. It has not been approved." right under the decision; the committee's has a box with the deadline and a code that opens the appeal form. A letter already sent never changes: `Decision.plain_appeal` marks the new wording and `Decision.appeal_by` keeps the date.
+- **One appeal per request**: the states already allowed only one; now a guard refuses a second whatever the states become, a test walks every path, and the letter, emails and page say that the board's decision is final. A new request for a changed project stays possible.
+- **Who is told**: a denial goes to the home's other owners who chose email; one reminder a week before the deadline; the board members who may decide are emailed and asked in My items.

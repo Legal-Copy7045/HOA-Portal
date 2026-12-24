@@ -1887,7 +1887,9 @@ def prefer_email_placed(kind: str, x: float, top: float, width: float) -> list:
     return [] if box is None else [PlacedPreferEmail(x, top, width, box)]
 
 
-def _prefer_email_ops(box: PreferEmailBox, x: float, top: float, width: float) -> list[str]:
+def _prefer_email_ops(
+    box: PreferEmailBox | ActionBox, x: float, top: float, width: float
+) -> list[str]:
     """The box from ``top`` down: a heavy rule round it (no fill), the QR
     code at the left, the text to its right in Helvetica / Helvetica-Bold,
     the title larger than the letter's own text."""
@@ -1909,6 +1911,67 @@ def _prefer_email_ops(box: PreferEmailBox, x: float, top: float, width: float) -
         ops += ["BT", f"{_num(tx)} {_num(y + 3)} Td", f"{font} {_num(size)} Tf"]
         ops += [f"({_escape(text)}) Tj", "ET"]
     return ops
+
+
+@dataclass(frozen=True)
+class ActionBox:
+    """The one thing the reader must do, in a heavy box in the letter's text
+    (owner 2026-12-24: "make the Please Acknowledge part more obvious"): drawn
+    as the prefer-email box is (black rule, no fill, so it reads the same in
+    black and white), the QR code at the left. ``how`` leads to ``address``
+    (large) and ``then`` says what to do there; ``note`` is small print below.
+    ``modules``: the QR code of the full address, or () for none. ``title``,
+    ``how`` and ``then`` are the portal's own words, never a person's."""
+
+    title: str
+    how: str
+    address: str
+    then: str
+    note: str = ""
+    modules: tuple = ()
+    module_pt: float = 1.5
+
+    def __post_init__(self):
+        for name in ("title", "how", "address", "then", "note"):
+            if not isinstance(getattr(self, name), str):
+                raise TypeError(f"The {name} is text.")
+        if self.modules != ():
+            QrBlock(self.modules, module_pt=self.module_pt)  # validates the matrix
+
+    def brief(self) -> ActionBox:
+        """The same words without the code, for a letter that would run over
+        its one sheet (``fit_one_page``)."""
+        how = self.how.replace(ACTION_SCAN, "").strip()
+        return dataclasses.replace(self, how=how[:1].upper() + how[1:], modules=())
+
+    def lines(self) -> tuple[tuple[str, float, str, float], ...]:
+        """(font, size, text, baseline step) from the top: whole, never cut."""
+        room = PAGE_W - 2 * HOUSE_MARGIN - (self.qr_side + 12 if self.modules else 0)
+        if self.modules:
+            words = [("/F1", 10, self.how, 14), ("/F2", _PE_TITLE_SIZE, self.address, 15.5)]
+            words.append(("/F1", 10, self.then, 13))
+        else:
+            words = [("/F1", 10, f"{self.how} {self.address} {self.then}", 12.5)]
+        words.insert(0, ("/F2", _PE_TITLE_SIZE, self.title, 15))
+        if self.note:
+            words.append(("/F1", _PE_SMALL, self.note, 11))
+        return tuple(
+            (font, size, line, step)
+            for font, size, text, step in words
+            for line in _wrap_whole(text, size, room, font == "/F2")
+        )
+
+    @property
+    def qr_side(self) -> float:
+        return (len(self.modules) + 8) * self.module_pt if self.modules else 0.0
+
+    @property
+    def height(self) -> float:
+        return max(sum(step for *_x, step in self.lines()), self.qr_side) + 2 * PREFER_EMAIL_PAD
+
+
+ACTION_SCAN = "Scan the code with your phone's camera, or"
+_ACTION_ABOVE, _ACTION_BELOW = 4, 8  # space round the box
 
 
 def _wrap_whole(text: str, size: float, width: float, bold: bool) -> list[str]:
@@ -2023,6 +2086,11 @@ def _lines(paragraphs: list, width: float = PAGE_W - 2 * MARGIN) -> list[tuple[s
                 raise TypeError("A prefer_email paragraph takes a PreferEmailBox.")
             out.append((style, text))
             continue
+        if style == "action":
+            if not isinstance(text, ActionBox):
+                raise TypeError("An action paragraph takes an ActionBox.")
+            out.append((style, text))
+            continue
         if style == "letterhead":
             if not isinstance(text, Letterhead):
                 raise TypeError("A letterhead paragraph takes a Letterhead (pdf.letterhead).")
@@ -2110,6 +2178,8 @@ def _height(style: str, payload, width: float) -> float:
         return payload.height
     if style == "prefer_email":
         return payload.height + PREFER_EMAIL_GAP
+    if style == "action":
+        return payload.height + _ACTION_ABOVE + _ACTION_BELOW
     if style == "qr":
         if payload.steps:
             return max(payload.side, _steps_height(payload, width)) + 8
@@ -2483,6 +2553,8 @@ def _page_ops(lines: list, margin: float, open_box: float | None, images: dict |
             ops += _signature_row_ops(payload, margin, y + payload.height)
         elif style == "prefer_email":
             ops += _prefer_email_ops(payload, margin, y + payload.height, width)
+        elif style == "action":
+            ops += _prefer_email_ops(payload, margin, y + _ACTION_BELOW + payload.height, width)
         elif style in ("gap", "space"):
             continue
         elif payload or style in _TEXT:
@@ -2567,6 +2639,7 @@ def render(
     on one page) and "qr" with a
     ``QrBlock`` instead of text. "letterhead" takes what ``letterhead()``
     returns: the association's logo and name on one line (D126, 0.52.0).
+    "action" takes an ``ActionBox``: what the reader must do.
 
     A letter that starts on its own first page (STAMPED) is set a little closer
     when that saves a page (``tidied``)."""
@@ -2656,12 +2729,15 @@ def fit_one_page(
     style (``_TIGHT_STEPS``: 10 pt, then 9.5 pt body text). If even the
     tightest step runs over and ``drop_last`` is given, the last
     ``drop_last`` paragraphs (an optional box such as the prefer-email box)
-    are left out before trying again. What still does not fit is rendered
+    are left out before trying again, and then an ``ActionBox`` is printed
+    without its code (``brief``). What still does not fit is rendered
     in the tightest style on as many pages as it takes: words are never cut."""
     paragraphs = list(paragraphs)
     attempts = [paragraphs]
     if drop_last and len(paragraphs) > drop_last:
         attempts.append(paragraphs[:-drop_last])
+    if any(style == "action" for style, _p in paragraphs):
+        attempts.append([(s, p.brief() if s == "action" else p) for s, p in attempts[-1]])
     for attempt in attempts:
         for step in (None, *_TIGHT_STEPS):
             token = _TIGHT.set(step)

@@ -98,7 +98,7 @@ The committee may approve it, approve it with conditions, deny it, or send it ba
 
 If the committee needs a township permit first, nothing is approved yet: upload the permit on the request's page and choose "Submit all Permits". If it is sent back, change the request and send it again.
 
-After an approval, the request's page shows "About this approval" under your description: tick "I have read and understand this" and choose "Acknowledge Approval". A denial or an approval with conditions can be appealed: under "If you disagree" on the request's page, say why and choose "Appeal to the board". Do not start denied work. When the work is done, mark the project complete; until then you get a reminder every few months.
+After an approval, the request's page shows "About this approval" under your description: tick "I have read and understand this" and choose "Acknowledge Approval". A denial or an approval with conditions can be appealed: under "If you disagree" on the request's page, say why and choose "Appeal to the board". You can appeal once: the board's decision is final. Do not start denied work. When the work is done, mark the project complete; until then you get a reminder every few months.
 
 ![Starting a home change request](owners-arc-new)
 

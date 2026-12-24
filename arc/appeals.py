@@ -127,7 +127,8 @@ def send_board_email(request_id: int) -> int:
 
 
 def _reminder_email(req, today: datetime.date) -> tuple[str, str]:
-    from arc.notify import _home, long_date
+    from arc.notify import _home
+    from arc.services import long_date
     from core.text import single_line
 
     title = single_line(req.title)
@@ -141,8 +142,9 @@ def _reminder_email(req, today: datetime.date) -> tuple[str, str]:
         f"The architectural committee denied the request \u201c{title}\u201d{at}. If you "
         "disagree, you can still appeal to the board.\n\n"
         f"Appeal by: {long_date(req.appeal_due_on)}\n\n"
-        "Sign in, say why you disagree and press Appeal to the board. If you accept the "
-        f"decision, there is nothing to do.\n\n{appeal_link(req)}\n\n-- \n{settings.SITE_NAME}"
+        "Sign in, say why you disagree and press Appeal to the board. You can appeal once: "
+        "the board's decision is final. If you accept the committee's decision, there is "
+        f"nothing to do.\n\n{appeal_link(req)}\n\n-- \n{settings.SITE_NAME}"
     )
     return subject[:200], body
 

@@ -151,7 +151,9 @@ NEXT_STEP = {
         "Get the township permit, then upload it on the request's page; the committee "
         "confirms it and gives the full approval."
     ),
-    "denied": "Do not start this work. It has not been approved. The decision letter gives the reasons.",
+    "denied": (
+        "Do not start this work. It has not been approved. The decision letter gives the reasons."
+    ),
 }
 
 # D-APPEAL-CLEAR (owner 2026-12-24): a denial's button says what it is for.
@@ -194,10 +196,6 @@ def _denial_button(decision) -> str:
     return APPEAL_DENIED_BUTTON if decision.is_appeal else DENIAL_BUTTON
 
 
-def long_date(day) -> str:
-    return f"{day:%B} {day.day}, {day.year}"
-
-
 def _letter_holds(decision) -> str:
     """What the decision letter holds beyond the outcome, for the email."""
     from arc.models import APPEALABLE, ArcState
@@ -223,7 +221,9 @@ def _denial_body(decision, req, happened: str) -> str:
     first, then the link, then how to appeal in steps. The reasons stay in the
     letter, behind the sign-in. With no deadline set (``arc.appeal_days``
     blank) it names none, as the letter does."""
-    due = req.appeal_due_on
+    from arc.services import long_date
+
+    due = decision.appeal_by or req.appeal_due_on
     by = f"Appeal by: {long_date(due)}\n" if due else ""
     send = f"Send it by {long_date(due)}. " if due else ""
     return (
@@ -232,7 +232,7 @@ def _denial_body(decision, req, happened: str) -> str:
         "If you disagree\n\n"
         "- Open the request with the link above.\n"
         "- Say why you disagree and press Appeal to the board.\n"
-        f"- {send}The board reviews your appeal and sends you a new decision.\n\n"
+        f"- {send}You can appeal once: the board's decision on your appeal is final.\n\n"
         f"-- \n{settings.SITE_NAME}"
     )
 
@@ -272,7 +272,8 @@ def decision_email(
         if decision.outcome == ArcState.DENIED:
             todo = (
                 "Do not start this work. It has not been approved. The board's decision letter "
-                "gives the reasons."
+                "gives the reasons. This is the final decision on this request; it cannot be "
+                "appealed again."
             )
     link = settings.PORTAL_BASE_URL + reverse("arc_detail", args=[req.pk])
     short_title = title if len(title) <= 60 else title[:59].rstrip() + "\u2026"
