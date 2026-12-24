@@ -296,3 +296,31 @@ def test_month_close_and_the_fee_schedule_know_an_uncited_fee_is_not_charged(f):
     with uncited(), mock.patch.object(fee_schedule, "_cited", return_value=(25_00, "")):
         assert "no board resolution" in close._late_fee_check("2027-07").skipped
         assert fee_schedule._late_fee({}, False).status == fee_schedule.NOT_CHARGED
+
+
+def test_a_typed_fee_counts_for_one_month_only(f):
+    on(f)
+    with time_machine.travel(datetime.datetime(2027, 8, 20, 16, tzinfo=datetime.UTC), tick=True):
+        BankConnection.objects.update(last_synced_at=timezone.now())
+        services.post_monthly_assessments(year=2027, month=8, actor=SYSTEM)
+        services.post_charge(
+            lot=f["late"],
+            kind=EntryKind.LATE_FEE,
+            amount_cents=25_00,
+            description="Late fee July",
+            posted_on=datetime.date(2027, 8, 2),
+            actor=f["board"],
+        )
+        late_fee_auto.run()
+        assert set(fees(f["late"]).values_list("period", flat=True)) == {"", "2027-08"}
+
+
+def test_the_board_sees_and_posts_last_months_fee_the_portal_left(f, client):
+    on(f)
+    with mock.patch("payments.bank_status.all_processing_cents", return_value=45_00):
+        late_fee_auto.run()
+    with time_machine.travel(datetime.datetime(2027, 8, 3, 16, tzinfo=datetime.UTC), tick=True):
+        assert [r["lot"] for r in late_fee_auto.rows(timezone.localdate())] == [f["late"]]
+        n = late_fee_auto.post_by_hand(timezone.localdate(), actor=f["board"])
+        assert n == 1 and fees().get().period == "2027-07"
+        assert late_fee_auto.rows(timezone.localdate()) == []

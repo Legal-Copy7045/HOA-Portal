@@ -91,35 +91,75 @@ def _problem(limits: dict, homes: int) -> str:
     return ""
 
 
-def _handled(first: datetime.date) -> set[int]:
-    """Homes whose fee for the month from ``first`` on a person decided already: waived
-    on Month close, or typed on the home's account (it names no month)."""
-    from ledger.books.close import waived_late_fee_lots
+def _typed(first: datetime.date) -> set[tuple[int, datetime.date]]:
+    """(lot id, day) of the late fees a person typed on a home's account since ``first``:
+    they name no month."""
     from ledger.models import EntryKind, LedgerEntry
 
     with system_access("automatic late fees: typed by a person"):
         typed = LedgerEntry.objects.filter(
             kind=EntryKind.LATE_FEE, period="", posted_by__isnull=False, posted_on__gte=first
         )
-        return waived_late_fee_lots(f"{first:%Y-%m}") | set(typed.values_list("lot_id", flat=True))
+        return set(typed.values_list("lot_id", "posted_on"))
 
 
 def _months(today: datetime.date, since: datetime.date) -> dict[tuple[int, int], list[dict]]:
     """{(year, month): the homes late} of the fees nobody decided yet: this month's, and
     last month's that fell due while it was on (a stop, or long grace days)."""
     from ledger import services
+    from ledger.books.close import waived_late_fee_lots
 
     this = today.replace(day=1)
     before = (this - datetime.timedelta(days=1)).replace(day=1)
+    typed = _typed(before)
+    month = datetime.timedelta(days=31)
+
+    def by_hand(r) -> bool:  # typed once this month was late and before the next one was
+        return any(
+            lot == r["lot"].pk and r["late_from"] <= day < r["late_from"] + month
+            for lot, day in typed
+        )
+
     out = {}
     for first in (before, this):
-        done = _handled(first)
+        waived = waived_late_fee_lots(f"{first:%Y-%m}")
         out[(first.year, first.month)] = [
             r
             for r in services.late_fee_candidates(year=first.year, month=first.month, on=today)
-            if r["lot"].pk not in done and (first == this or r["late_from"] >= since)
+            if r["lot"].pk not in waived
+            and not by_hand(r)
+            and (first == this or r["late_from"] >= since)
         ]
     return out
+
+
+def rows(today: datetime.date) -> list[dict]:
+    """The homes on Late this month: also last month's fees the portal still looks after,
+    so people can decide what it left to them."""
+    from ledger import services
+
+    if standing.shown(LATE_FEES) is None:
+        return services.late_fee_candidates(year=today.year, month=today.month)
+    return [r for late in _months(today, _since()).values() for r in late]
+
+
+def post_by_hand(today: datetime.date, *, actor, request=None) -> int:
+    """The board's button: every fee on that list."""
+    from ledger import services
+
+    if standing.in_force(LATE_FEES) is None:
+        return services.post_late_fees(
+            year=today.year, month=today.month, actor=actor, request=request
+        )
+    n = 0
+    for (year, month), late in _months(today, _since()).items():
+        if late:
+            every = services.late_fee_candidates(year=year, month=month, on=today)
+            skip = {r["lot"].pk for r in every} - {r["lot"].pk for r in late}
+            n += services.post_late_fees(
+                year=year, month=month, actor=actor, request=request, skip_lots=frozenset(skip)
+            )
+    return n
 
 
 def _former(rows: list[dict]) -> set[int]:

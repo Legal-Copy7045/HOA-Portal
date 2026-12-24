@@ -1748,7 +1748,8 @@
   "notice_emailed_message": {uses: 1, reason: "notice emailed count"}
 "ledger/collection_auto.py":
   "_asked": {uses: 1, reason: "automatic collection: homes with an open billing question are left to a person; ids only"}
-  "_first_not_mailed": {uses: 1, reason: "automatic collection: whether the first notice was marked mailed, else the second waits; ids only"}
+  "_first_days": {uses: 1, reason: "automatic collection: which cases have a first notice, for homes already due; ids and days only"}
+  "_first_mailed_on": {uses: 1, reason: "automatic collection: the day one case's first notice was mailed; a date, nothing shown"}
   "_last_steps": {uses: 1, reason: "automatic collection: the newest record per home, joined to the scoped timelines a page shows"}
   "_mail": {uses: 1, reason: "automatic collection: the letter the job made a moment ago, kept with its record"}
   "_plan_waits": {uses: 1, reason: "automatic collection: homes with a plan waiting are left to a person; ids only"}
@@ -1871,8 +1872,8 @@
   "post_interest": {uses: 1, reason: "the accounts the month's interest is posted to, to leave out the board member's own"}
   "recent_postings": {uses: 1, reason: "interest list"}
 "ledger/late_fee_auto.py":
-  "_handled": {uses: 1, reason: "automatic late fees: homes whose fee a person waived or typed this month; ids only"}
   "_posted": {uses: 1, reason: "automatic late fees: homes charged this month, counted against the board's limit"}
+  "_typed": {uses: 1, reason: "automatic late fees: fees a person typed lately, so none is charged twice; ids and days only"}
   "panel": {uses: 1, reason: "automatic late fees: what stopped the month and which homes wait, joined to the late list"}
   "recent": {uses: 1, reason: "automatic late fees: last six for the Automations page; no home named"}
 "ledger/legal.py":

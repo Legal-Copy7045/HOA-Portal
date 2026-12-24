@@ -488,3 +488,43 @@ def test_a_stop_ends_once_people_sent_the_notices(due):
     cp.take_step(due["lot_a"], cp.FIRST, actor=due["board"])
     collection_auto.run()
     assert collection_auto.stopped() is None
+
+
+def test_the_second_notice_counts_from_the_day_the_first_was_mailed(due):
+    from comms import papermail
+
+    result = cp.take_step(due["lot_a"], cp.FIRST, actor=due["board"])
+    papermail.record_mailed(result.mailing, mailed_on=TODAY(), actor=due["board"])
+    t = _second_due(due)
+    assert collection_auto._first_days([t]) == {t.lot.pk: TODAY()}
+    assert collection_auto._early([t], TODAY() + datetime.timedelta(days=9)) == {t.lot.pk}
+    assert collection_auto._early([t], TODAY() + datetime.timedelta(days=10)) == set()
+
+
+def test_a_first_notice_sent_from_the_case_page_counts_as_mailed(due):
+    from comms import document_send, papermail, sendable
+
+    result = cp.take_step(due["lot_a"], cp.FIRST, actor=due["board"], paper=False)
+    assert collection_auto._first_mailed_on(result.case.pk) is None
+    doc = sendable.collection_notice(f"{result.case.pk}-first", due["board"])
+    with mock.patch("comms.services.send_if_service_ready", return_value=("manual", {})):
+        mailing, _outcome, _service = document_send._mail(
+            doc, "first_class", actor=due["board"], request=None
+        )
+    papermail.record_mailed(mailing, mailed_on=TODAY(), actor=due["board"])
+    assert collection_auto._first_mailed_on(result.case.pk) == TODAY()
+    from comms import print_mail
+
+    collection_holds.place(due["lot_a"], reason="dispute", actor=due["board"])
+    assert print_mail.on_hold(mailing)
+
+
+def test_the_board_is_not_told_to_mail_what_a_hold_stopped(due):
+    on(due)
+    collection_auto.run()
+    collection_holds.place(due["lot_a"], reason="bankruptcy", actor=due["board"])
+    mail.outbox.clear()
+    with TestCase.captureOnCommitCallbacks(execute=True):
+        run_sends(ServiceSend.objects.unscoped("t").get().mailing)
+    told = [m for m in mail.outbox if "stopped by the hold" in m.subject]
+    assert told and "print and mail it" not in told[0].body

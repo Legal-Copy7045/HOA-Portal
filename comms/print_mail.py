@@ -917,10 +917,18 @@ def on_hold(mailing: Mailing) -> str:
     (D-COLLECT-AUTO), or "". Asked when Send is pressed and again by the worker."""
     from comms.models import CaseLetterCopy
     from ledger import collection_holds
+    from ledger.models import CollectionCase
 
+    doc = (mailing.shared_values or {}).get("document") or {}
     with system_access("collection notice: hold"):
         copy = CaseLetterCopy.objects.filter(mailing=mailing).select_related("letter__case").first()
-    return collection_holds.refusal(copy.letter.case.lot_id) if copy is not None else ""
+        lot_id = copy.letter.case.lot_id if copy is not None else None
+        if doc.get("kind") == "collection_notice":  # Send on the case page
+            case_id, _, which = str(doc.get("key", "")).partition("-")
+            if case_id.isdigit() and which != "statement":
+                case = CollectionCase.objects.filter(pk=case_id)
+                lot_id = case.values_list("lot_id", flat=True).first()
+    return collection_holds.refusal(lot_id) if lot_id else ""
 
 
 def check_send(

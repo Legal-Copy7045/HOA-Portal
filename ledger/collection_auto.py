@@ -25,7 +25,7 @@ import datetime
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Max
+from django.db.models import Max, Q
 from django.urls import reverse
 from django.utils import timezone
 
@@ -89,7 +89,8 @@ def _sent_by_hand() -> bool:
 
     with system_access("automatic collection notices"):
         rows = ProviderMailing.objects.filter(
-            mailing_id__in=CaseLetterCopy.objects.values("mailing_id"),
+            Q(mailing_id__in=CaseLetterCopy.objects.values("mailing_id"))
+            | Q(mailing__shared_values__document__kind="collection_notice"),
             provider=print_mail.POSTGRID,
             sent_by__isnull=False,
             pieces_count__gt=0,
@@ -158,33 +159,48 @@ def _plan_waits(lot_ids) -> set[int]:
         return {p.lot_id for p in plans if payment_plans.status(p) == "proposed"}
 
 
-def _first_not_mailed(lines) -> set[int]:
-    """Homes due a second notice whose first one never went on paper: PostGrid didn't
-    take it, or a person prepared it and didn't mail it."""
+def _first_mailed_on(case_id: int) -> datetime.date | None:
+    """The day the case's first notice went on paper, whether through Paper mail's copy
+    or Send on the case; None: PostGrid didn't take it, or nobody mailed it."""
     from comms import auto_mail
-    from comms.models import CaseLetterCopy, MailingEvent, MailingEventKind, ProviderMailing
+    from comms.models import (
+        CaseLetterCopy,
+        Mailing,
+        MailingEvent,
+        MailingEventKind,
+        ProviderMailing,
+    )
+    from ledger.models import LetterKind
+
+    with system_access("automatic collection: first notices mailed"):
+        copies = CaseLetterCopy.objects.filter(
+            letter__case_id=case_id, letter__kind=LetterKind.FIRST
+        ).values_list("mailing_id", flat=True)
+        sent = Mailing.objects.filter(
+            shared_values__document__kind="collection_notice",
+            shared_values__document__key=f"{case_id}-{LetterKind.FIRST.value}",
+        ).values_list("pk", flat=True)
+        ids = {*copies, *sent}
+        days = list(
+            MailingEvent.objects.filter(
+                mailing_id__in=ids, kind=MailingEventKind.MAILED
+            ).values_list("mailed_on", flat=True)
+        )
+        if not auto_mail.live_wanted():  # the test site: PostGrid took it, nothing is mailed
+            rows = ProviderMailing.objects.filter(mailing_id__in=ids)
+            days += [timezone.localdate(at) for at in rows.values_list("sent_at", flat=True)]
+    return min(days, default=None)
+
+
+def _first_days(lines) -> dict[int, datetime.date | None]:
+    """{lot id: the day its first notice was mailed} of the homes due a second one. A
+    stage carried over from the manager before has no letter here, and none to look for."""
     from ledger.models import CollectionLetter, LetterKind
 
     cases = {t.case.pk: t.lot.pk for t in lines if t.next_key == cp.SECOND and t.case}
     with system_access("automatic collection: first notices mailed"):
-        firsts = dict(
-            CollectionLetter.objects.filter(case_id__in=cases, kind=LetterKind.FIRST).values_list(
-                "pk", "case_id"
-            )
-        )
-        done = set(
-            MailingEvent.objects.filter(kind=MailingEventKind.MAILED).values_list(
-                "mailing_id", flat=True
-            )
-        )
-        if not auto_mail.live_wanted():  # the test site: PostGrid took it, nothing is mailed
-            done |= set(ProviderMailing.objects.values_list("mailing_id", flat=True))
-        mailed = CaseLetterCopy.objects.filter(
-            letter_id__in=firsts,
-            mailing_id__in=done,
-        )
-        went = set(mailed.values_list("letter_id", flat=True))
-    return {cases[case] for letter, case in firsts.items() if letter not in went}
+        have = CollectionLetter.objects.filter(case_id__in=cases, kind=LetterKind.FIRST)
+        return {cases[pk]: _first_mailed_on(pk) for pk in have.values_list("case_id", flat=True)}
 
 
 def concerns(lines: list[cp.Timeline], most_cents: int) -> dict[int, str]:
@@ -195,7 +211,7 @@ def concerns(lines: list[cp.Timeline], most_cents: int) -> dict[int, str]:
     out = payment_concerns(ids)
     out |= dict.fromkeys(_asked(ids), QUESTION)
     out |= dict.fromkeys(_plan_waits(ids), HAS_PLAN)
-    out |= dict.fromkeys(_first_not_mailed(lines), NOT_MAILED)
+    out |= {k: NOT_MAILED for k, day in _first_days(lines).items() if day is None}
     over = OVER.format(most=format_cents(most_cents))
     out |= {t.lot.pk: over for t in lines if t.past_due_cents > most_cents}
     out |= dict.fromkeys(board_homes() & set(ids), BOARD_HOME)
@@ -219,8 +235,20 @@ def _reminded_lately(lot_ids, today) -> set[int]:
 def _due(today: datetime.date) -> list[cp.Timeline]:
     """The homes with a step the portal may take today."""
     lines = [t for t in cp.timelines(today=today).values() if t.due and t.next_key in STEPS]
-    wait = _reminded_lately([t.lot.pk for t in lines if t.next_key == cp.FIRST], today)
-    return [t for t in lines if t.next_key != cp.FIRST or t.lot.pk not in wait]
+    early = _early(lines, today)
+    return [t for t in lines if t.lot.pk not in early]
+
+
+def _early(lines, today: datetime.date) -> set[int]:
+    """Homes whose step the portal takes a little later: a first notice a week after the
+    reminder, a second one the policy's notice days after the first was mailed."""
+    from community.rules import rule
+
+    days = datetime.timedelta(days=int(rule("collections.notice_days") or 10))
+    firsts = _first_days(lines)
+    return _reminded_lately([t.lot.pk for t in lines if t.next_key == cp.FIRST], today) | {
+        k for k, day in firsts.items() if day is not None and day + days > today
+    }
 
 
 # --- The run ------------------------------------------------------------------------------
@@ -366,10 +394,25 @@ def _tell_board(why: str) -> None:
 
 def failed(send) -> None:
     """PostGrid didn't take a notice that is on the case already: people mail it."""
+    from comms import print_mail
     from comms.notify import send_now
     from community.services import board_emails
 
     url = reverse("paper_mail_detail", args=[send.mailing_id])
+    if print_mail.on_hold(send.mailing):
+        send_now(
+            board_emails(),
+            subject="A collection notice was stopped by the hold",
+            body=(
+                "A home was put on hold before PostGrid took its collection notice, so the "
+                "letter was not mailed. Its email copy may have gone out already.\n\n"
+                "What to do: nothing while the hold stands. After it is lifted, look at the "
+                f"mailing:\n{settings.PORTAL_BASE_URL}{url}\n"
+            ),
+            board=True,
+            area="Collections",
+        )
+        return
     send_now(
         board_emails(),
         subject="A collection notice was not mailed",
@@ -417,7 +460,7 @@ def notes(lines) -> dict[int, tuple[bool, str]]:
     if not mine:
         return {}
     last = _last_steps()
-    late = _reminded_lately([t.lot.pk for t in mine if t.next_key == cp.FIRST], today)
+    late = _early(mine, today)
     halted = stopped() is not None
     out = {}
     for t in mine:

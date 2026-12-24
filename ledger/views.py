@@ -636,9 +636,7 @@ def ledger_home(request):
         today = timezone.localdate()
         _flash(
             request,
-            lambda: services.post_late_fees(
-                year=today.year, month=today.month, actor=request.user, request=request
-            ),
+            lambda: late_fee_auto.post_by_hand(today, actor=request.user, request=request),
             "Late fees posted to the homes on the late list.",
         )
         return redirect("ledger_home")
@@ -731,7 +729,7 @@ def ledger_home(request):
             "dues_lots": len(lots),
             "dues_total": dues * len(lots),
             "can_manage": policy.can(request.user, "ledger.manage"),
-            "late": services.late_fee_candidates(year=today.year, month=today.month),
+            "late": late_fee_auto.rows(today),
             "late_fee": rule_with_citation("late_fee.cents"),
             "late_auto": late_fee_auto.panel(today),
             "late_fee_cited": services.late_fee_cited(),
