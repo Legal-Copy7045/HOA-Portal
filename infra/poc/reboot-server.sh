@@ -32,12 +32,30 @@ busy() {
   fi
 }
 
+# The server agent's lock (portal-agent.sh): once held here, no server task runs
+# and none starts before the restart. The agent runs every minute, so this waits
+# a moment for it to finish.
+hold_agent() {
+  exec 9>"${HOA_AGENT_LOCK:-/run/hoa-portal-agent.lock}"
+  flock -w "${HOA_REBOOT_LOCK_WAIT:-50}" 9
+}
+
+# What the restart waits for now, or nothing (then the agent's lock is held).
+waiting_for() {
+  what="$(busy)"
+  [ -z "$what" ] || return 0
+  if ! hold_agent; then what="a server task"; return 0; fi
+  what="$(busy)"  # a backup may have begun while this waited
+  [ -z "$what" ] || flock -u 9
+}
+
 if [ "${1:-}" = "--now" ]; then
-  # The nightly backup may have started in the last minute: wait for it, up to
+  # The nightly backup may have started in the last minute, and while it runs the
+  # agent may have begun another server task: wait for both, up to
   # three hours, then give up: the marker says so, and the agent's next run
   # puts it on the task (host-tasks.sh host_task_after_reboot).
   tries="${HOA_REBOOT_TRIES:-180}"
-  while what="$(busy)"; [ -n "$what" ]; do
+  while waiting_for; [ -n "$what" ]; do
     if [ "$tries" -le 0 ]; then
       read -r id at _ <"$MARKER" || true
       printf '%s %s given-up\n' "${id:-}" "${at:-}" >"$MARKER"

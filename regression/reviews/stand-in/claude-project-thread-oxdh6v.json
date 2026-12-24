@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-oxdh6v",
- "reviewed_commit": "c9bc3dc88dd6047707868c54a2d4ff0064ccd37b",
- "reviewed_at": "2026-12-24 01:46 UTC",
+ "reviewed_commit": "8d26cdfa4ef2b0ac97e16eee9d15f430680ce033",
+ "reviewed_at": "2026-12-24 04:08 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -202,6 +202,115 @@
    "line": 95,
    "outcome": "fixed",
    "note": "Homes stay on the planned day everywhere; only the board and roles are of the day it was held"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "A refused or withdrawn reversal request still reads \"reversal requested\" on the Bank feed page",
+   "file": "templates/ledger/bank_feed.html",
+   "line": 56,
+   "outcome": "fixed",
+   "note": "Only an undecided request is shown as waiting; tested"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A line voided and imported again before the balance was read still cancels a later line of the same amount",
+   "file": "ledger/bankfeeds/services.py",
+   "line": 293,
+   "outcome": "fixed",
+   "note": "Lines put back before the balance no longer count as imported again; tested"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "info",
+   "title": "Draft notes of a preview are shortened without the page saying so",
+   "file": "infra/poc/release_notes.py",
+   "line": 66,
+   "outcome": "fixed",
+   "note": "The preview page says when its notes are shortened; tested"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "Lines of a reopened month are ticked although they are in the books since the preview",
+   "file": "ledger/bankfeeds/imports.py",
+   "line": 627,
+   "outcome": "fixed",
+   "note": "Repeats are looked up again when a month reopens; tested"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A line a person left out of a PDF statement is ticked again after the figures are corrected and its month is reopened",
+   "file": "ledger/bankfeeds/imports.py",
+   "line": 984,
+   "outcome": "fixed",
+   "note": "Corrected figures give the closed-month mark only to ticked lines; tested"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A real later line is left out of the day's closing balance when a reversed line of that day has the same amount",
+   "file": "ledger/bankfeeds/services.py",
+   "line": 292,
+   "outcome": "fixed",
+   "note": "Amount, words and check number must match, not the amount alone; tested"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "An older bank answer stored last replaces a newer balance, and its lines count as already in it",
+   "file": "ledger/bankfeeds/feed.py",
+   "line": 488,
+   "outcome": "fixed",
+   "note": "A balance stored while the bank was answering stands; tested"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A reversal can be recorded as made on a request that was just refused or taken back",
+   "file": "ledger/bankfeeds/views.py",
+   "line": 573,
+   "outcome": "fixed",
+   "note": "The request is looked up again under the lock; tested"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A restart that waited for a backup can cut off another server task",
+   "file": "infra/poc/reboot-server.sh",
+   "line": 30,
+   "outcome": "fixed",
+   "note": "The restart takes the server agent's lock first; tested"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Steps listed after a blank line, or without indent, under an action are lost from shortened notes",
+   "file": "infra/poc/release_notes.py",
+   "line": 108,
+   "outcome": "fixed",
+   "note": "Steps after a blank line and a plain line's own list are kept; tested"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The record of a decision still uses the planned day's offices and date while the minutes use the day the meeting was held",
+   "file": "governance/vote_record.py",
+   "line": 266,
+   "outcome": "fixed",
+   "note": "The record uses the day the meeting was held; tested"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "info",
+   "title": "Eight new tests are not matched by any feature of the catalogue",
+   "file": "regression/catalogue/catch_up_part35.yaml",
+   "line": 3,
+   "outcome": "fixed",
+   "note": "Patterns added for the eight tests"
   }
- ]
+ ],
+ "passes": 2
 }

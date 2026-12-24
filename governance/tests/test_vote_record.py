@@ -459,6 +459,24 @@ def test_votes_entered_days_later_keep_the_meetings_date_and_offices(client, boa
     assert {v.office for v in f.votes} == {"Director"}
 
 
+def test_votes_entered_for_a_meeting_held_later_are_of_the_day_it_was_held(client, board):
+    from governance.models import LiveMeeting, Meeting
+
+    meeting = governance_meeting(board[0])
+    item = agenda.add_item(
+        title="Repair the fence", meeting=meeting, needs_decision=True, actor=board[0]
+    )
+    held = meeting.starts_at
+    Meeting.objects.filter(pk=meeting.pk).update(starts_at=held - datetime.timedelta(days=14))
+    LiveMeeting.objects.create(
+        meeting=meeting, started_at=held, started_by=board[0], chair=board[0]
+    )
+    eligible, _ = agenda.voters(item)
+    agenda.record_meeting_votes(item, votes={p.pk: "approve" for p in eligible}, actor=board[0])
+    result = BoardDecisionResult.objects.get(decision=agenda.latest_decision(item))
+    assert vote_record.facts(result).decided_on == timezone.localdate(held)
+
+
 def test_a_record_is_never_offered_as_minutes(client, board):
     from governance import packets
 

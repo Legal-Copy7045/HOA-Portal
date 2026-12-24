@@ -283,18 +283,18 @@ def closing_cents(balance) -> int:
     that_day = BankTransaction.objects.filter(
         connection_id=balance.connection_id, posted_on=balance.as_of
     ).exclude(source=BankTransactionSource.ENTERED)
-    later = Counter(
-        that_day.filter(void__isnull=True, imported_at__gt=balance.recorded_at).values_list(
-            "amount_cents", flat=True
-        )
-    )
-    # A line imported again after a reversal was in the balance already.
-    again = Counter(
-        that_day.filter(void__isnull=False, imported_at__lte=balance.recorded_at).values_list(
-            "amount_cents", flat=True
-        )
-    )
-    return balance.balance_cents + sum((later - again).elements())
+    came = {"before": Counter(), "after": Counter(), "voided": Counter()}
+    for cents, text, check, at, void in that_day.values_list(
+        "amount_cents", "description", "check_number", "imported_at", "void"
+    ):
+        when = "before" if at <= balance.recorded_at else "after"
+        if void is None or when == "before":
+            came["voided" if void is not None else when][(cents, text.casefold(), check)] += 1
+    # A line imported again after a reversal was in the balance already: the same
+    # amount and words, and not one of those put back before the balance was read.
+    again = came["voided"] - came["before"]
+    later = came["after"] - again
+    return balance.balance_cents + sum(cents for cents, _text, _check in later.elements())
 
 
 def feed_balance(conn: BankConnection, on: datetime.date) -> int | None:

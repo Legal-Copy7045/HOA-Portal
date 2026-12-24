@@ -63,19 +63,21 @@ def unreleased(changelog: str) -> str:
     """The first ``## Unreleased...`` section of a CHANGELOG (the next
     release's draft notes), or ''."""
     m = re.search(r"^## Unreleased[^\n]*\n(?P<body>.*?)(?=^## |\Z)", changelog, re.M | re.S)
-    return cut(m.group("body").strip()) if m else ""
+    return m.group("body").strip() if m else ""
 
 
 def preview(tag: str, commit: str, changelog: str) -> dict:
     m = PREVIEW_RE.match(tag)
     if not m or not COMMIT_RE.match(commit):
         raise ValueError("bad preview")
+    notes = unreleased(changelog)
     return {
         "tag": tag,
         "version": m.group(1),
         "number": int(m.group(2)),
         "commit": commit,
-        "notes": unreleased(changelog),
+        "notes": cut(notes),
+        "short": cut(notes) != notes,
     }
 
 
@@ -108,18 +110,26 @@ def releases_url(remote: str) -> str:
 def actions_only(notes: str) -> str:
     """The "Action needed:" lines of a release's notes, with their
     continuation lines, as one list."""
-    out, open_ = [], False
+    out, open_, listed = [], False, False
+    gap = False  # a blank line since the action's last line
     for raw in notes.replace("\r", "").split("\n"):
         line = raw.strip()
-        if open_ and raw[:1].isspace() and re.match(r"[-*]\s", line):  # a step of the action
-            out[-1] += "\n  " + line
-        elif ACTION.match(line):
+        bullet = bool(re.match(r"[-*]\s", line))
+        if not line:
+            gap = True
+            continue
+        inside = open_ and raw[:1].isspace()
+        if ACTION.match(line) and not inside:
             out.append("- " + re.sub(r"^[-*]\s+", "", line))
-            open_ = True
-        elif not line or re.match(r"^([-*]\s|#)", line):
-            open_ = False
-        elif open_:
+            # A plain "Action needed: ...:" line may be followed by its own list.
+            open_, listed = True, not bullet and line.endswith(":")
+        elif bullet and (inside or (open_ and listed)):  # a step of the action
+            out[-1] += "\n  " + line
+        elif inside or (open_ and not (gap or bullet or line.startswith("#"))):
             out[-1] += " " + line
+        else:
+            open_ = False
+        gap = False
     return "\n".join(out)
 
 

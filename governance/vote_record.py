@@ -263,7 +263,9 @@ def facts(result: BoardDecisionResult, *, made_at=None) -> Facts:
         # decision was made at the meeting.
         moment = result.decided_at
         if decision.path == DecisionPath.MEETING and decision.meeting_id and not ballots:
-            moment = min(moment, decision.meeting.starts_at)
+            from governance import live_meeting
+
+            moment = min(moment, live_meeting.held_at(decision.meeting))
         decided_on = _local(moment).date()
         lines, disputes, questioned = [], [], False
         for v in votes:

@@ -48,6 +48,7 @@ from ledger.bankfeeds.simplefin import SimpleFINError
 from ledger.bankfeeds.stripe_fa import StripeFAError
 from ledger.models import (
     FEED_PROVIDERS,
+    BankBalance,
     BankConnection,
     BankConnectionStatus,
     BankProvider,
@@ -484,6 +485,7 @@ def _sync_one(source: FeedConnection, *, actor, request=None) -> dict:
     _budget(FetchKind.SYNC, actor, source)
     today = timezone.localdate()
     start, end = _window_start(conns, today), today + datetime.timedelta(days=1)
+    asked_at = timezone.now()
     try:
         snap = _fetch(
             source,
@@ -525,7 +527,19 @@ def _sync_one(source: FeedConnection, *, actor, request=None) -> dict:
                 continue
             lines, dropped = _drop_file_duplicates(c, account.lines, start)
             new, seen = _services().store_lines(c, lines, source=kind, actor=actor)
-            if account.balance_cents is not None and account.balance_on is not None:
+            # One stored while the bank was answering stands: this one may be older, and
+            # the lines just stored count on top of it (closing_cents).
+            newer = BankBalance.objects.filter(
+                connection=c,
+                as_of=account.balance_on,
+                source__in=FEED_SOURCES,
+                recorded_at__gt=asked_at,
+            )
+            if (
+                account.balance_cents is not None
+                and account.balance_on is not None
+                and not newer.exists()
+            ):
                 _services().store_balance(
                     c, BalanceInfo(account.balance_on, account.balance_cents), kind
                 )
