@@ -488,7 +488,8 @@ def _already_answered(request, form: dict, back: str):
 
     guidance = form["kind"] == "guidance"
     entry = cg.answer_to(form["question"], guidance=guidance)
-    typed = form["answer"].strip()
+    # As the guide saves it: a form sends its line breaks as two characters.
+    typed = form["answer"].replace("\r\n", "\n").strip()
     # Every wording sent with it too, so none of the group comes up as unanswered again.
     wordings = (entry.wordings or "").splitlines() if entry else []
     before = len(wordings)

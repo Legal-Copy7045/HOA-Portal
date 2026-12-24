@@ -640,7 +640,7 @@ def field_print(value) -> str:
 
 def _joined(theirs: str, mine: str) -> str:
     """Two texts written at the same time, both whole; words both have are there once."""
-    theirs, mine = (theirs or "").strip(), (mine or "").strip()[:NOTE_MAX]
+    theirs, mine = (theirs or "").strip(), (mine or "").strip()[:JOINED_MAX]
     if theirs in mine or mine in theirs:
         return max(theirs, mine, key=len)
     return f"{theirs}\n{mine}"
@@ -739,7 +739,8 @@ def save_answers(
             inspection.weather = " ".join(weather.split())[:120]
         if summary is not None:
             both = clash("summary", summary)
-            summary = summary.strip()[:NOTE_MAX]
+            # One the page showed may be two people's, longer than one can type at once.
+            summary = summary.strip()[: JOINED_MAX if "summary" in seen else NOTE_MAX]
             summary = _joined(inspection.summary, summary) if both else summary
             inspection.summary = summary[:JOINED_MAX]
         inspection.rating = rating or inspection.rating
@@ -1445,18 +1446,21 @@ def finding_to_violation(finding: Finding, *, lot, actor, request=None):
         plan = finding.inspection.plan
         done = finding.inspection.done_on
         source = owner_cost_source()
-        description = (
-            f"{finding.item_text}: {finding.note}\n\nFound by the {plan.title.lower()} on "
+        said = f"{finding.item_text}: {finding.note}"
+        found = (
+            f"\n\nFound by the {plan.title.lower()} on "
             f"{done:%B} {done.day}, {done.year}."
             + (f" {plan.citation}." if plan.citation else "")
             + (f" Under {source} the" if source else " The")
             + " owner pays the cost of putting right any "
             "alteration or obstruction of the stormwater facilities."
-        ).strip()
+        )
+        # A long note is cut, never the words that say who pays.
+        description = (said[: 4000 - len(found)] + found).strip()
         violation = compliance.report(
             lot=lot,
             category=ViolationCategory.STORMWATER,
-            description=description[:4000],
+            description=description,
             observed_on=done,
             actor=actor,
             request=request,

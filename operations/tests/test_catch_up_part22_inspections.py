@@ -189,6 +189,48 @@ def test_two_pages_that_changed_the_same_visit_lose_nothing(client, w):  # noqa:
     assert "their result was kept" in said.content.decode()
 
 
+def test_a_long_joined_text_can_be_edited_whole(client, w):  # noqa: F811
+    """0.177.0 review: the page let nobody save it before 1,000 characters were deleted."""
+    one = w["plan"].checklist[0]["key"]
+    inspection = svc.start_inspection(w["plan"], actor=w["board"])
+    client.force_login(w["board"])
+    url = reverse("inspection_detail", args=[inspection.pk])
+    assert client.get(url).content.decode().count('maxlength="10000"') == 0
+    joined = "a" * 1900 + "\n" + "b" * 1900
+    Inspection.objects.filter(pk=inspection.pk).update(
+        summary=joined, answers={one: {"result": "problem", "note": joined, "urgent": False}}
+    )
+    assert client.get(url).content.decode().count('maxlength="10000"') == 2
+    form = _page_form(client, url)
+    client.post(url, form | {"summary": joined + "!", f"n_{one}": joined + "?"})
+    inspection.refresh_from_db()
+    assert inspection.summary == joined + "!" and inspection.answers[one]["note"] == joined + "?"
+
+
+def test_answers_to_an_item_that_left_the_checklist_are_said(client, w):  # noqa: F811
+    """0.177.0 review: a rain-watch inspection follows its plan until someone begins it."""
+    plan, board = w["plan"], w["board"]
+    draft = Inspection.objects.create(
+        plan=plan, reason=Reason.STORM, storm_on=FIXED_DAY, round_due=FIXED_DAY
+    )
+    client.force_login(board)
+    url = reverse("inspection_detail", args=[draft.pk])
+    form = _page_form(client, url)
+    first = plan.checklist[0]
+    _change_plan(
+        plan,
+        board,
+        checklist_text=svc.checklist_text(
+            [{**first, "text": "Inlet and forebay"}, *plan.checklist[1:]]
+        ),
+    )
+    typed = {f"r_{first['key']}": "problem", f"n_{first['key']}": "Silt to the pipe"}
+    page = client.post(url, form | typed, follow=True).content.decode()
+    assert "1 answer was not saved" in page and "Silt to the pipe" in page
+    # Nothing typed for it: nothing to say.
+    assert "not saved" not in client.post(url, form, follow=True).content.decode()
+
+
 def test_drafts_begun_before_the_upgrade_keep_their_checklist(w):  # noqa: F811
     from importlib import import_module
 
@@ -325,6 +367,17 @@ def test_the_owners_cost_is_said_under_the_section_the_board_recorded(client, w)
     violation = svc.finding_to_violation(filed.findings.get(), lot=lot, actor=w["board"])
     assert "Under Declaration § 9.1 the owner pays" in violation.description
     assert "§ 3.3" not in violation.description
+
+
+def test_a_long_note_never_costs_the_words_that_say_who_pays(w):  # noqa: F811
+    from community.models import Lot
+
+    finding = _filed_problem(w).findings.get()
+    Finding.objects.filter(pk=finding.pk).update(note="x" * 3990)
+    lot = Lot.objects.unscoped("test").first()
+    violation = svc.finding_to_violation(finding, lot=lot, actor=w["board"])
+    assert len(violation.description) == 4000
+    assert violation.description.endswith("obstruction of the stormwater facilities.")
 
 
 # --- Dates -----------------------------------------------------------------------------------

@@ -624,7 +624,11 @@ def test_a_helper_only_one_or_two_people_have_is_not_kept_with_a_question(admin,
     _seed(outcome__answered=6, helper__marina=6, helper_unhelpful__marina=1)
     row = next(h for h in insights.insights(admin, 30)["helpers"] if h["key"] == "marina")
     assert row["questions_shown"] == "not shown" and row["people_shown"] == "fewer than 3"
-    assert row["helpful"] is None
+    assert row["helpful"] is None and row["people_width"] == 100
+    # Nor can it be worked out from the page's total: the next smallest is hidden with it.
+    _seed(helper__acorn=9, helper__basil=20)
+    rows = {h["key"]: h for h in insights.insights(admin, 30)["helpers"]}
+    assert [k for k, h in rows.items() if h["questions_shown"] == "not shown"] != ["marina"]
     for n in (1, 2):
         other = make_member(lots=[LotFactory(street_address=f"{n} Delta Court")])
         User.objects.filter(pk=other.pk).update(helper="marina")
@@ -655,6 +659,12 @@ def test_a_question_refused_while_the_ai_is_off_is_counted_as_unanswered(on, own
     with pytest.raises(assistant.AssistantError):
         assistant.ask("How tall can a fence be?", actor=owner)
     assert AssistantTally.objects.get(dimension="outcome").value == "failed"
+    # One person's first ten a day are kept, no more.
+    for _ in range(12):
+        with pytest.raises(assistant.AssistantError):
+            assistant.ask("Can my tenant Morgan Hillcrest use the pool?", actor=owner)
+    kept = AssistantQuestion.objects.filter(outcome="failed").values_list("text", flat=True)
+    assert len(kept) == 10 and not any("Hillcrest" in text for text in kept)
 
 
 def test_the_link_lists_every_question_the_count_covers(client, on, board):
@@ -711,6 +721,10 @@ def test_an_answer_typed_after_someone_elses_is_not_lost(client, both):
     )
     got = client.post(reverse("helper_insights_answer"), {**data, "wordings": long})
     assert got.status_code == 302
+    # Nor with a line break, which a form sends as two characters.
+    cg.save_answer(None, question="Is there a pool?", answer="No.\nTry the park.", actor=both)
+    again = {"question": "Is there a pool?", "answer": "No.\r\nTry the park."}
+    assert client.post(reverse("helper_insights_answer"), again).status_code == 302
 
 
 @pytest.mark.parametrize("first", ["answer", "guidance"])

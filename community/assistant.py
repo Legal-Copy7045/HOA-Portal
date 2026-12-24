@@ -51,7 +51,7 @@ from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
 from community import acorn_lines, assistant_mine, figures, howtos
-from core import contact_numbers, policy
+from core import contact_numbers, policy, rate_limit
 
 log = logging.getLogger(__name__)
 
@@ -124,6 +124,10 @@ def _periods(now=None):
     from comms import usage
 
     return usage.periods(now)
+
+
+# Questions of one person kept in a day while the AI can't be used.
+FAILED_KEPT = 10
 
 
 def uses(user, now=None) -> dict:
@@ -2098,15 +2102,18 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
     if not ai_usage.usable():
         from community import helpers
 
-        # Counted with the ones it couldn't answer, so an outage shows (#333 SIR-604).
-        _record_question(
-            scrub_unknown_names(scrub(raw)),
-            _audience(actor),
-            "failed",
-            [],
-            actor=actor,
-            request=request,
-        )
+        # Counted with the ones it couldn't answer, so an outage shows (#333 SIR-604): a
+        # person's first ones each day, as none of them counts against their own limit.
+        if not rate_limit.over(f"assistant-failed:{actor.pk}", FAILED_KEPT, window=86400):
+            ensure_library()  # the names to take out are found with its words
+            _record_question(
+                scrub_unknown_names(scrub(raw)),
+                _audience(actor),
+                "failed",
+                [],
+                actor=actor,
+                request=request,
+            )
         raise AssistantError(acorn_lines.unavailable(helpers.visit(request).helper))
     ensure_library()
     clean = scrub(typed)

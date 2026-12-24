@@ -679,7 +679,10 @@ def insights(user, days: int = 30, today: datetime.date | None = None) -> dict:
                 "default": choices is not None and k == choices["default"],
                 "people": people.get(k, 0),
                 "people_shown": people_shown(people.get(k, 0)),
-                "people_width": round(100 * people.get(k, 0) / top_people),
+                # One width for one or two people: an exact bar would tell which.
+                "people_width": min(100, round(100 * max(people[k], SMALL - 1) / top_people))
+                if people.get(k)
+                else 0,
                 "questions": asked_by.get(k, 0),
                 # One or two people's own number of questions is never shown (#333 BUG-002).
                 "questions_shown": "not shown"
@@ -694,6 +697,12 @@ def insights(user, days: int = 30, today: datetime.date | None = None) -> dict:
         key=lambda r: (-r["people"], -r["questions"], r["name"]),
     )
     helper_rows = [r for r in helper_rows if r["people"] or r["questions"] or len(keys) == 1]
+    hidden = [r for r in helper_rows if r["questions_shown"] == "not shown"]
+    shown = [r for r in helper_rows if r["questions"] and r not in hidden]
+    if len(hidden) == 1 and shown:
+        # The page's total less the others would tell the one number not shown.
+        least = min(shown, key=lambda r: r["questions"])
+        least.update(questions_shown="not shown", helpful=None)
 
     chart, bucket = _day_series(w)
     heat = _heat(w)

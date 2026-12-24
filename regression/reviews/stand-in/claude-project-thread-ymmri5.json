@@ -1,10 +1,10 @@
 {
- "branch": "part22-local",
- "reviewed_commit": "d6bad887aa4e5e94672e84ef2bbbf73cb0197454",
- "reviewed_at": "2026-12-22 23:14 UTC",
+ "branch": "claude/project-thread-ymmri5",
+ "reviewed_commit": "f70eacea1fc99cd53ce4c7723432ae46b94ea629",
+ "reviewed_at": "2026-12-24 02:11 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 2,
+ "passes": 4,
  "findings": [
   {
    "id": "SIR-001",
@@ -285,6 +285,97 @@
    "line": 1069,
    "outcome": "fixed",
    "note": "recorded in the step's transaction, once every check passed; tested"
+  },
+  {
+   "id": "SIR-041",
+   "severity": "low",
+   "title": "Helper insights still gives away the numbers it hides for one or two people",
+   "file": "community/assistant_insights.py",
+   "line": 682,
+   "outcome": "fixed",
+   "note": "one bar width under three people; a second row is hidden with a single hidden one; tested"
+  },
+  {
+   "id": "SIR-042",
+   "severity": "low",
+   "title": "Questions kept while the AI is off can keep a tenant's or guest's name when the library was never built",
+   "file": "community/assistant.py",
+   "line": 2102,
+   "outcome": "fixed",
+   "note": "the library is built first; tested"
+  },
+  {
+   "id": "SIR-541",
+   "severity": "low",
+   "title": "Saving the same multi-line answer twice opens the 'answered in the meantime' form with the answer doubled",
+   "file": "community/assistant_views.py",
+   "line": 501,
+   "outcome": "fixed",
+   "note": "line breaks compared as saved; tested"
+  },
+  {
+   "id": "SIR-542",
+   "severity": "low",
+   "title": "A capital improvement said to be under the limit is refused as a General vote for ordinary words about what is over a limit",
+   "file": "governance/vote_types.py",
+   "line": 134,
+   "outcome": "catch-up",
+   "note": "ordinary wording is refused with words that say how to file it, never let through",
+   "issue": "#574"
+  },
+  {
+   "id": "SIR-543",
+   "severity": "low",
+   "title": "A violation started from a finding with a long joined note loses the words that say the owner pays",
+   "file": "operations/inspections.py",
+   "line": 1459,
+   "outcome": "fixed",
+   "note": "the note is cut, never the closing words; tested"
+  },
+  {
+   "id": "SIR-544",
+   "severity": "low",
+   "title": "A joined note or summary over 2,000 characters can no longer be edited",
+   "file": "operations/inspections.py",
+   "line": 742,
+   "outcome": "fixed",
+   "note": "both fields and the server take the joined limit; tested"
+  },
+  {
+   "id": "SIR-545",
+   "severity": "low",
+   "title": "Answers typed on a rain-watch inspection are dropped without a word when the plan's checklist changed since the page was opened",
+   "file": "operations/inspection_views.py",
+   "line": 390,
+   "outcome": "fixed",
+   "note": "the page says what was not saved and repeats the note; tested"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "While the AI is unavailable, one person can store questions without any limit",
+   "file": "community/assistant.py",
+   "line": 2102,
+   "outcome": "fixed",
+   "note": "a person's first ten a day are kept; tested"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "Inspection notes joined from two people past 2,000 characters can't be edited, and the server cuts a joined summary to 2,000",
+   "file": "operations/inspections.py",
+   "line": 742,
+   "outcome": "fixed",
+   "note": "with SIR-544"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "The hidden question count of a helper with one or two users can be worked out by subtraction",
+   "file": "community/assistant_insights.py",
+   "line": 685,
+   "outcome": "fixed",
+   "note": "with SIR-041"
   }
  ]
 }

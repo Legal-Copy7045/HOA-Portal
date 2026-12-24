@@ -405,6 +405,26 @@ def _answers_from_post(request, inspection) -> dict:
     return out
 
 
+def _left_out(request, inspection) -> list[str]:
+    """What was typed for items that left the checklist since the page was drawn: an
+    inspection the rain watch opened follows its plan until someone begins it."""
+    known = {item["key"] for item in svc.checklist_of(inspection)}
+    out = []
+    for name in request.POST:
+        key = name[2:]
+        if not name.startswith("s_") or key in known or key in VISIT_FIELDS:
+            continue
+        note = request.POST.get(f"n_{key}", "")
+        sent = {
+            "result": request.POST.get(f"r_{key}", ""),
+            "note": note,
+            "urgent": request.POST.get(f"u_{key}") == "1",
+        }
+        if request.POST[name] != _shown_answer(sent) or request.FILES.getlist(f"p_{key}"):
+            out.append(" ".join(note.split())[:300])
+    return out
+
+
 def _text_from_post(request, name: str) -> str | None:
     """A text field of the visit, or None when it was left as the page showed it."""
     value = request.POST.get(name)
@@ -420,6 +440,7 @@ VISIT_FIELDS = ("weather", "summary", "rating")
 def _save_from_post(request, inspection) -> int:
     """Save the page's answers, then any photos picked with them (per item
     ``p_<key>``, for the visit ``p_``). Returns how many photos were added."""
+    left_out = _left_out(request, inspection)
     saved = svc.save_answers(
         inspection,
         actor=request.user,
@@ -437,6 +458,16 @@ def _save_from_post(request, inspection) -> int:
             "Someone else answered this since you opened the page, and their result was kept: "
             + "; ".join(saved.kept_results)
             + ". Everything else you entered was saved.",
+        )
+    if left_out:
+        n = len(left_out)
+        notes = "; ".join(f'"{note}"' for note in left_out if note)
+        messages.warning(
+            request,
+            f"The plan's checklist changed since you opened this page, so {n} "
+            f"answer{'s were' if n != 1 else ' was'} not saved, nor any photo with "
+            f"{'them' if n != 1 else 'it'}. Answer the new checklist below."
+            + (f" You had written: {notes}" if notes else ""),
         )
     picked = []
     for key in ["", *(i["key"] for i in svc.checklist_of(inspection))]:
@@ -548,6 +579,7 @@ def inspection_detail(request, pk):
             "rain": svc.inches(inspection.rain_hundredths),
             "results": Result,
             "ratings": Rating.choices,
+            "joined_max": svc.JOINED_MAX,
             "states": FindingState,
         },
     )
