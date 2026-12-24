@@ -1255,7 +1255,7 @@ FUNCTIONS += (
         "Operations",
         "The printed emergency access sheet: only the sysadmin prints it; the sysadmin or a "
         "board member confirms it is in the envelope; nobody else sees it",
-        ("emergency_sheet_1222.yaml",),
+        ("emergency_sheet_1222.yaml", "emergency_lines_1224.yaml"),
         ALL,
     ),
     F(

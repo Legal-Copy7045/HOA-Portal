@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-49433
+# highest issued: UNIT-49442
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -25779,3 +25779,12 @@ UNIT-49430: "core/tests/test_emergency_lines.py::test_a_pens_line_is_unchanged_w
 UNIT-49431: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[emergency_sheet_lines]"
 UNIT-49432: "core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_sign_in[emergency_sheet_lines]"
 UNIT-49433: "community/tests/test_clarity.py::test_every_sensitive_address_is_excluded[emergency_sheet_lines]"
+UNIT-49434: "core/tests/test_emergency_lines.py::test_what_looks_like_a_password_is_refused_and_nothing_is_saved[Safe, 83749283 11223344]"
+UNIT-49435: "core/tests/test_emergency_lines.py::test_what_looks_like_a_password_is_refused_and_nothing_is_saved[Passwords: hunter]"
+UNIT-49436: "core/tests/test_emergency_lines.py::test_what_looks_like_a_password_is_refused_and_nothing_is_saved[password Hunter2]"
+UNIT-49437: "core/tests/test_emergency_lines.py::test_what_looks_like_a_password_is_refused_and_nothing_is_saved[combination to the safe: 12-34-56]"
+UNIT-49438: "core/tests/test_emergency_lines.py::test_what_looks_like_a_password_is_refused_and_nothing_is_saved[P4ss.w0rd99]"
+UNIT-49439: "core/tests/test_emergency_lines.py::test_what_looks_like_a_password_is_refused_and_nothing_is_saved[Winter-2026]"
+UNIT-49440: "core/tests/test_emergency_lines.py::test_a_place_or_a_name_is_not_taken_for_a_password[2nd-floor closet, 12 Main St, zip code 17055]"
+UNIT-49441: "core/tests/test_emergency_lines.py::test_a_place_or_a_name_is_not_taken_for_a_password[Casey, cell:717-555-0100]"
+UNIT-49442: "core/tests/test_emergency_lines.py::test_a_line_of_a_service_no_longer_used_never_stops_the_printing"

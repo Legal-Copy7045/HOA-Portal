@@ -117,6 +117,12 @@ def test_what_the_association_does_not_have_is_left_off(admin, browser):
         pytest.param("sk_live_" + "x" * 12, id="a service key"),
         "in the safe, abcd1-efgh2",
         "kJ8vQ2mZ7pL4",
+        "Safe, 83749283 11223344",
+        "Passwords: hunter",
+        "password Hunter2",
+        "combination to the safe: 12-34-56",
+        "P4ss.w0rd99",
+        "Winter-2026",
     ],
 )
 def test_what_looks_like_a_password_is_refused_and_nothing_is_saved(admin, browser, text):
@@ -136,6 +142,8 @@ def test_what_looks_like_a_password_is_refused_and_nothing_is_saved(admin, brows
         "casey.doe2@example.com",
         "https://dash.example.com/login",
         "Drawer-2b, garage",
+        "2nd-floor closet, 12 Main St, zip code 17055",
+        "Casey, cell:717-555-0100",
     ],
 )
 def test_a_place_or_a_name_is_not_taken_for_a_password(text):
@@ -165,9 +173,18 @@ def test_only_a_sysadmin_after_a_fresh_check_sees_them(admin):
         assert client.get(reverse(PAGE)).status_code == 403
         assert client.post(reverse(PAGE), {"line-server": "x"}).status_code == 403
     client = _client(admin)
-    for asked in (client.get(reverse(PAGE)), client.post(reverse("emergency_sheet_print"))):
+    print_ = reverse("emergency_sheet_print")
+    sent = client.post(print_)
+    assert sent.status_code == 302 and sent["Location"] == print_
+    for asked in (client.get(reverse(PAGE)), client.get(print_)):
         assert asked.status_code == 302 and "reauthenticate" in asked["Location"]
     assert not EmergencySheet.objects.exists()
+    _fresh(client)  # back from the check: to the page, and nothing is printed by itself
+    assert client.get(print_)["Location"] == reverse("emergency_sheet")
+    assert not EmergencySheet.objects.exists()
+    client.get(reverse(PAGE))
+    assert AuditEvent.objects.filter(action="system.emergency_sheet_lines_viewed").count() == 1
+    client = _client(admin)
     # The sheet's own page, which the board opens too, never says them.
     assert words not in client.get(reverse("emergency_sheet")).content.decode()
     # A save without a fresh check never shows what others typed.
@@ -264,6 +281,13 @@ def test_a_line_nobody_can_open_is_asked_for_again_not_printed_blank(admin, brow
     assert "can&#x27;t be opened any more" in page or "can't be opened any more" in page
     assert _type(admin, server="") == 0 and EmergencySheetAnswer.objects.exists()
     assert _type(admin, server=SAFE) == 1
+    assert SAFE in _back(emergency_sheet.print_sheet(admin)[1])
+
+
+def test_a_line_of_a_service_no_longer_used_never_stops_the_printing(admin):
+    """The page doesn't list it, so nobody could put it right."""
+    _type(admin, stripe="In the safe", server=SAFE)
+    EmergencySheetAnswer.objects.filter(slot="stripe").update(copies={})
     assert SAFE in _back(emergency_sheet.print_sheet(admin)[1])
 
 

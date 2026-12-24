@@ -341,7 +341,7 @@ def emergency_sheet(request):
             "can_print": policy.can(request.user, "system.run_task"),
             "can_confirm": policy.can(request.user, "system.confirm_emergency_sheet"),
             "kit": kits.status(),
-            "typed": sheets.has_answers(),
+            "typed": sheets.has_answers(words=True),
             "check_months": sheets.CHECK_DAYS // 30,
             "events": sheets.EmergencySheetEvent.objects.exclude(
                 kind=sheets.Kind.REMINDED
@@ -357,10 +357,18 @@ def emergency_sheet_print(request):
     from core import emergency_sheet as sheets
 
     policy.require(request.user, "system.run_task")
+    # Asked for on a GET, then back to the page to print: a download sent again after the
+    # check would leave the person on a page that offers to send it once more.
+    guarded = sheets.has_answers()
+    fresh = not guarded or fresh_mfa.is_fresh(request)
     if request.method != "POST":
+        if not fresh:
+            return fresh_mfa.ask(request)
+        if guarded:
+            messages.info(request, "Confirmed. Now press Print emergency sheet.")
         return redirect("emergency_sheet")
-    if sheets.has_answers() and not fresh_mfa.is_fresh(request):
-        return fresh_mfa.ask(request)
+    if not fresh:
+        return redirect("emergency_sheet_print")
     try:
         sheet, data = sheets.print_sheet(request.user, request=request)
     except sheets.SheetError as exc:
@@ -386,6 +394,8 @@ def emergency_sheet_lines(request):
         return fresh_mfa.ask(request)
     groups, seen = sheets.lines_to_fill()
     error, problems = "", {}
+    if request.method != "POST" and seen:
+        sheets.record_seen(request.user, request=request)
     if request.method == "POST":
         typed = {
             line.slot: emergency_answers.Answer(

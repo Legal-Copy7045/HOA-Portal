@@ -57,7 +57,7 @@ PURPOSES: dict[str, tuple[str, str, str]] = {
     "emergency_sheet_print": (
         "print the emergency sheet",
         "backups",
-        "Next the sheet downloads, with where things are kept on its back.",
+        "Next you press Print emergency sheet; where things are kept is on its back.",
     ),
     "server_secret": (
         "change a server secret",

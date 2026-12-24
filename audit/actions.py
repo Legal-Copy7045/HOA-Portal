@@ -3505,6 +3505,10 @@ _SPECS = [
         "Emergency access sheet: where things are kept changed",
         "lines",
     ),
+    _spec(
+        "system.emergency_sheet_lines_viewed",
+        "Emergency access sheet: where things are kept opened",
+    ),
     _spec("system.emergency_sheet_stored", "Emergency access sheet put in its envelope", "sheet"),
     _spec("system.emergency_sheet_checked", "Emergency access sheet checked, still right", "sheet"),
     # D137: the disaster recovery test's result (outcome, step, times; never a value).

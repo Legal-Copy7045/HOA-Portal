@@ -26,10 +26,11 @@ import secrets
 from dataclasses import dataclass
 
 from django.db import transaction
+from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
 from core import credentials, pdf
-from core.models import EmergencySheetAnswer
+from core.models import EmergencySheet, EmergencySheetAnswer
 
 MAX_CHARS = 110
 PRINT_WIDTH, PRINT_SIZE, PRINT_LINES = (
@@ -58,15 +59,21 @@ class Answer:
 
 # --- Never a password ---------------------------------------------------------------------
 
-# "password: ...", "PIN 4471", "combination is 12-34-56"; not "the password is in the safe".
+# "password: ...", "PIN 4471", "combination to the safe: 12-34-56", "password Hunter2"; not
+# "the password is in the safe" or "zip code 17055".
 _NAMED = re.compile(
-    r"\b(?:pass ?(?:word|phrase|code)|pwd?|pin|code|combination|combo)\b\s*"
-    r"(?:[:=]\s*\S|(?:is\s+|#\s*)?\d)",
+    r"(?<!zip )(?<!area )(?<!postal )"
+    r"\b(?:pass ?(?:word|phrase|code)|pwd?|pin|code|combination|combo)s?\b"
+    r"(?:(?:\s+[a-z]+){0,3}\s*[:=]\s*\S|\s*(?:is\s+|are\s+|#\s*)?[^\s,;]*\d)",
     re.IGNORECASE,
 )
 _KEY = re.compile(r"\b(?:sk|rk|pk|whsec|ghp|gho|xox[abp]|AKIA|AIza)[_-]?[A-Za-z0-9_-]{8,}")
-_ADDRESS = re.compile(r"^(?:https?://)?[\w.+-]+(?:@[\w-]+)?(?:\.[\w-]+)+(?:/[\w./-]*)?$")
-_NUMBERED = re.compile(r"^[A-Za-z]+[-#/]\d{1,4}[A-Za-z]?$")  # Drawer-2b
+_ADDRESS = re.compile(
+    r"^(?:https?://\S+|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|[a-z0-9.-]+\.[a-z]{2,}(?:/\S*)?)$"
+)
+# Drawer-2b, 2nd-floor
+_NUMBERED = re.compile(r"^(?:[A-Za-z]+[-#/]\d{1,3}[A-Za-z]?|\d{1,3}(?:st|nd|rd|th)-[A-Za-z]+)$")
+_PHONE_DIGITS = {7, 10, 11}
 _FINE = {"1password", "1password's"}
 
 
@@ -75,6 +82,8 @@ def _looks_made_up(word: str) -> bool:
     if len(word) < 8 or word.lower() in _FINE or _ADDRESS.match(word) or _NUMBERED.match(word):
         return False
     lower, upper = any(c.islower() for c in word), any(c.isupper() for c in word)
+    if word.isdigit():
+        return len(word) not in _PHONE_DIGITS
     digit = any(c.isdigit() for c in word)
     symbol = any(not c.isalnum() for c in word)
     return digit and (lower or upper) and (lower + upper + symbol >= 2 or len(word) >= 16)
@@ -83,7 +92,10 @@ def _looks_made_up(word: str) -> bool:
 def looks_secret(text: str) -> bool:
     if _NAMED.search(text) or _KEY.search(text):
         return True
-    return any(_looks_made_up(w.strip(".,;:()\"'")) for w in text.split())
+    words = [w.strip(".,;:()\"'") for w in text.split()]
+    # "cell:717-555-0100" is two words; an address is one.
+    parts = [p for w in words for p in ([w] if _ADDRESS.match(w) else w.split(":"))]
+    return any(_looks_made_up(p) for p in parts)
 
 
 def printed(text: str) -> list[str]:
@@ -143,6 +155,14 @@ def _open(row, **keys) -> str | None:
 # --- Reading and saving -------------------------------------------------------------------
 
 
+def lock_lines() -> None:
+    """One print, save, confirmation or change of the server's keys at a time, held to the
+    end of the transaction: a line is never saved under a key being retired."""
+    from core.locks import lock
+
+    lock(EmergencySheet, 0)
+
+
 def rows() -> list[EmergencySheetAnswer]:
     return list(EmergencySheetAnswer.objects.order_by("slot"))
 
@@ -194,7 +214,7 @@ def save(typed: dict[str, Answer], actor, *, seen: str) -> int:
             raise AnswerError(str(exc)) from exc
         row = row or EmergencySheetAnswer(slot=slot)
         row.copies, row.unused = copies, answer.unused
-        row.revision, row.by = secrets.token_hex(16), actor
+        row.revision, row.by, row.at = secrets.token_hex(16), actor, timezone.now()
         row.save()
     return changed
 
@@ -205,7 +225,9 @@ def save(typed: dict[str, Answer], actor, *, seen: str) -> int:
 @sensitive_variables("text", "new_kek", "new_web_kek", "copies")
 def reseal(new_kek: str, new_web_kek: str = "") -> None:
     """Add copies under the new keys, inside the rotation's transaction. Those under the
-    keys in use stay, so the server can still go back to them."""
+    keys in use stay, so the server can still go back to them. A save waits for this one,
+    and then finds the keys being replaced."""
+    lock_lines()
     for row in EmergencySheetAnswer.objects.select_for_update().filter(unused=False):
         text = _open(row)
         if text is None:

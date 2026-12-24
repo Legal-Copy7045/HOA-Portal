@@ -469,7 +469,8 @@ def render(number: str, printed_at, printed_by: str, facts: Facts | None = None)
         )
 
     answers = emergency_answers.read(facts.saved)
-    if any(not a.readable for a in answers.values()):
+    shown = {*KIT_LINES, *PEOPLE_LINES, *map(slot_for, logins)}
+    if any(not a.readable for slot, a in answers.items() if slot in shown):
         raise SheetError(
             "Some of the lines typed in can't be opened any more. Open Where things are kept, "
             "type the marked ones again, then print."
@@ -522,23 +523,18 @@ def changes(sheet: EmergencySheet, now: list[Part] | None = None) -> list[str]:
     ]
 
 
-def _print_lock() -> None:
-    """One print or confirmation at a time, held to the end of the transaction."""
-    from core.locks import lock
-
-    lock(EmergencySheet, 0)
-
-
 def print_sheet(actor, *, request=None) -> tuple[EmergencySheet, bytes]:
     """A new numbered sheet: what it says is fingerprinted, the PDF is not kept."""
     from audit.services import record_event
-    from core import policy
+    from core import fresh_mfa, policy
 
     policy.require(actor, "system.run_task")
     with transaction.atomic():
-        _print_lock()
+        emergency_answers.lock_lines()
         salt = secrets.token_hex(16)
         facts = read_facts()
+        if facts.saved:  # it says where things are kept
+            fresh_mfa.require(request, error=SheetError)
         sheet = EmergencySheet.objects.create(
             printed_by=actor,
             release=settings.APP_RELEASE,
@@ -567,8 +563,17 @@ class Line:
     answer: emergency_answers.Answer
 
 
-def has_answers() -> bool:
-    return emergency_answers.EmergencySheetAnswer.objects.exists()
+def has_answers(*, words: bool = False) -> bool:
+    """Whether a line is saved; ``words``: other than "we don't have one"."""
+    saved = emergency_answers.EmergencySheetAnswer.objects.all()
+    return (saved.filter(unused=False) if words else saved).exists()
+
+
+def record_seen(actor, *, request=None) -> None:
+    """Someone opened the page that shows the typed lines."""
+    from audit.services import record_event
+
+    record_event("system.emergency_sheet_lines_viewed", actor=actor, request=request)
 
 
 def lines_to_fill() -> tuple[list[tuple[str, list[Line]]], str]:
@@ -604,7 +609,7 @@ def save_answers(actor, typed: dict, *, seen: str, request=None) -> int:
         if s in known
     }
     with transaction.atomic():
-        _print_lock()
+        emergency_answers.lock_lines()
         changed = emergency_answers.save(typed, actor, seen=seen)
         if changed:
             record_event(
@@ -709,7 +714,7 @@ def confirm(actor, number: str, kind: str, *, request=None) -> EmergencySheetEve
 
     policy.require(actor, "system.confirm_emergency_sheet")
     with transaction.atomic():
-        _print_lock()
+        emergency_answers.lock_lines()
         st = status()
         if kind == Kind.STORED:
             if _is(st["envelope"], number) and not st["changed"]:

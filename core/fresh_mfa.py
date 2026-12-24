@@ -355,6 +355,7 @@ REGISTRY: dict[str, str] = {
     # Owner 2026-12-24: the typed lines say where the keys to everything are kept.
     "core.browser_ops_views:emergency_sheet_lines": "See where things are kept (the emergency "
     "sheet's typed lines)",
+    "core.emergency_sheet:print_sheet": "Print the emergency sheet once lines are typed in",
     "core.browser_ops_views:emergency_sheet_print": "Print the emergency sheet once lines are "
     "typed in",
     "core.recovery_kit:take": "Download a recovery kit",
