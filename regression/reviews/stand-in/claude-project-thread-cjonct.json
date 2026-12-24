@@ -242,7 +242,8 @@
    "title": "The new own-matter refusal also covers open items, where the member is counted as someone else who can settle it",
    "file": "governance/live_meeting.py",
    "line": 1483,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "fac19816"
   },
   {
    "id": "SIR-602",
@@ -250,7 +251,8 @@
    "title": "A vote said to be under two limits in one phrase is now taken for one over the limit",
    "file": "governance/vote_types.py",
    "line": 165,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "fac19816"
   },
   {
    "id": "SIR-651",
@@ -258,7 +260,8 @@
    "title": "A disputed phone vote on an open item about a member is offered to that member, then refused, and can hold the minutes for good",
    "file": "governance/live_meeting.py",
    "line": 1484,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "fac19816"
   },
   {
    "id": "SIR-652",
@@ -266,7 +269,8 @@
    "title": "A project said to be 'not over the limit or above the cap' is now refused as a General vote",
    "file": "governance/vote_types.py",
    "line": 165,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "fac19816"
   }
  ]
 }

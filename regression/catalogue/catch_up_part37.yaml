@@ -1,7 +1,7 @@
 # Catch-up part 37 (D-SWEEP-0179-5): #568, #571, #574, #576, #580, #583.
 - feature: "A board member reads nothing of a private item about their own matter: its page, its vote record in the library, Verify, a disputed phone vote, the activity log and the email about its vote"
   since: "0.179.5"
-  match: ["^unit:governance/tests/test_catch_up_part37\\.py::test_(a_private_item|its_vote_record|a_record_made|the_closing_email|a_disputed_vote|the_activity_log|a_source_records)"]
+  match: ["^unit:governance/tests/test_catch_up_part37\\.py::test_(a_private_item|its_vote_record|a_record_made|the_closing_email|a_disputed_vote|a_dispute_on|the_activity_log|a_source_records)"]
 - feature: "Whoever added a correction to an executive session's minutes reads it back, also after another member adds one"
   since: "0.179.5"
   match: ["^unit:governance/tests/test_catch_up_part37\\.py::test_each_correction"]
