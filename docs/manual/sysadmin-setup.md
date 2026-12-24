@@ -836,6 +836,8 @@ Each from its own page; sysadmin, fresh check, a typed word and **a board member
 | **Repair the update agent** / **Repair the health check timer** (System administration → Repair) | Re-installs either one; when the agent is stopped, the health timer picks the request up. | Confirm |
 | **Reseed with demo data** (Site settings → Demo data; test portals only) | Replaces everything with a fictional dataset after a backup; real logins are kept. | Type **RESEED** |
 
+**When someone is using the portal** (D-BUSY): Restart the server, Restart the portal and Install now say how many people used the portal in the last 10 minutes, what type of member each is (board member, manager, committee member, owner, tenant and so on; never a name) and whether a live meeting is in progress. To go ahead anyway, check the box above the button; to spare them, choose tonight. If more people arrive after you opened the page, it asks once more. You are not counted yourself, and the page says when you are also signed in on another phone or computer. A page left open that only refreshes itself does not count as use. Restarts and updates scheduled for tonight go ahead without asking.
+
 ### 8.8 Updates and release notes (D25, D38, D141)
 
 **Where:** Server → System administration → **Check now**, then **Install now** or **Install tonight at 4:00** (the hour is `UPDATE_NIGHTLY_HOUR`, community time). Only release tags are offered (never unreleased code, D90).

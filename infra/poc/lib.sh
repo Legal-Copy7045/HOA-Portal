@@ -675,6 +675,8 @@ docs_only_between() {
   # --no-renames: a code file moved into docs/ lists its old path too (R-4).
   names="$(g diff --no-renames --name-only "$1" "$2" 2>/dev/null)" || return 1
   [ -n "$names" ] || return 0
+  # The manuals the help assistant quotes are in the image (D-ASSISTANT-MANUALS).
+  grep -qE '^docs/manual/(board|finance|arc|manager)\.md$' <<<"$names" && return 1
   ! grep -qvE "$DOCS_ONLY_RE" <<<"$names"
 }
 

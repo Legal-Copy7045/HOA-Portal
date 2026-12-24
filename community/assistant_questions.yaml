@@ -1,8 +1,9 @@
-# Which step-by-step guides each question should bring (D-ASSISTANT-PICK, owner 2026-12-23).
-# Score the helper before a change to it: `python3 regression/assistant/score.py` (the word search,
-# no key needed) and `--ai` (what Gemini picks; needs a test key in GEMINI_API_KEY).
+# Which step-by-step guides, or sections of the board's manuals, each question should bring
+# (D-ASSISTANT-PICK, D-ASSISTANT-MANUALS). Score the helper before and after a change to it with
+# the management command score_helper (docs/claude/assistant.md).
 # `as`: board (Board Mode) or owner. `guides`: every guide the answer needs, in working order;
-# `or`: another answer that is just as right; [] when no guide fits. Fictional questions only.
+# `or`: another answer that is just as right; [] when no guide fits. `sections`: manual sections,
+# any one of which answers it (no `sections`: none should be picked). Fictional questions only.
 - {as: board, ask: "How do I process an invoice from a vendor that isn't in the portal?", guides: ["Pay an invoice from a vendor who isn't in the portal yet"]}
 - {as: board, ask: "how do i proces an invioce from a vender thats not in the portal", guides: ["Pay an invoice from a vendor who isn't in the portal yet"]}
 - {as: board, ask: "hey how do i pay a bill for a company that's new", guides: ["Pay an invoice from a vendor who isn't in the portal yet"]}
@@ -58,3 +59,15 @@
 - {as: owner, ask: "How do I change the oil in my car?", guides: []}
 - {as: board, ask: "How do I fix my dishwasher?", guides: []}
 - {as: board, ask: "How many votes does each lot get?", guides: []}
+- {as: board, ask: "Why does a write-off need someone else to approve it?", guides: [], sections: ["Board manual: Approval rules"]}
+- {as: board, ask: "What happens if an owner's bank payment comes back?", guides: [], sections: ["Finance manual: Payments and automatic payments"]}
+- {as: board, ask: "What happens to the reserve transfer in November?", guides: [], sections: ["Finance manual: Reserves"]}
+- {as: board, ask: "Why can't the manager see the invitations?", guides: [], sections: ["Board manual: Invitations: inviting the owners", "Manager's manual: What the manager can do", "Manager's manual: Rules that affect the manager"]}
+- {as: board, ask: "what if we never reach a quorum during a live meeting", guides: [], sections: ["Board manual: Running the meeting live", "Board manual: Meetings"]}
+- {as: board, ask: "What happens when a neighbor never answers an ARC acknowledgment?", guides: [], sections: ["ARC manual: 2. Neighbor acknowledgments", "ARC manual: Setting it up"]}
+- {as: board, ask: "What happens if an invoice goes over the contract total?", guides: [], sections: ["Finance manual: Contracts and their totals", "Finance manual: Invoices and approvals"]}
+- {as: board, ask: "Can a closed month be changed later?", guides: [], sections: ["Finance manual: Month and year close", "Finance manual: Statements, reporting basis and year end"]}
+- {as: board, ask: "Who sees a document I share with one home after that home is sold?", guides: [], sections: ["Board manual: Documents for one home: who sees them"]}
+- {as: board, ask: "Why did a statement go by mail when they asked for email?", guides: [], sections: ["Board manual: Owner notices: one notice, one approval, email and paper", "Board manual: Paper mail", "Finance manual: Payments and automatic payments"]}
+- {as: board, ask: "What does the portal do when I'm the only board member?", guides: [], sections: ["Board manual: When you are the only board member"]}
+- {as: board, ask: "what is the difference between a formal vote and a survey", guides: [], sections: ["Board manual: Votes by type", "Board manual: Votes, elections and surveys"]}

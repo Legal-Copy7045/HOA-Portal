@@ -4987,3 +4987,32 @@ No warning time is given where nothing was read before: a new portal, or a key t
 **How**: Google has no way to ask which plan a key is on. The answer is an append-only `AIKeyPlan` with a one-way fingerprint of the key in use (never the key), so a new key asks again and an answer given on a page opened before the change is refused, on each server for itself. `core.ai.private_ready` says whether a paper may be sent, and `core.ai.only_on_a_paid_key` refuses at the last step.
 
 **The older readers**: see D-AI-PAID-KEY-OLDER.
+
+## D-BUSY. A warning before restarting a portal someone is using (owner, 2026-12-23)
+
+Owner: "can you add a warning to reboots on production if there's a strong indication that someone is currently using the portal?" and "can it identify what type of member it is (including myself)?"
+
+**How**: each signed-in browser has one short-lived row saying when it was last used and by what type of member (`core/busy.py`). Restart the server, Restart the portal and Install now read it and ask for one more tick while someone else is active.
+
+**Choices**:
+- *Active means a page opened or a form sent in the last 10 minutes.* A signed-in session alone says nothing (owners stay signed in for 90 days), and a tab that refreshes itself is not a person. *Trade-off*: someone reading or writing one long page for more than 10 minutes is missed.
+- *A live meeting warns by itself*, since the people in it mostly watch.
+- *Numbers by type of member, not names*: a sysadmin sees no owner data on System administration (D9).
+- *The reader is told apart and never warned about*, their other phone or computer included.
+- *A warning, not a block.* The check is made again when the button is pressed, and more people than the page showed asks again.
+- *All three pages*, not only the server's restart: each interrupts whoever is using the portal. The same on test systems, so it can be tried there.
+- *Left as they are*: restarts and updates scheduled for tonight, automatic installs (test systems only), the weekly update of the server's own software (Sunday, early morning) and the guarded tasks that change keys or restore a backup, which have their own confirmations. The server never restarts itself. Visitors who are not signed in are not counted, because robots would set the warning off.
+
+## D-ASSISTANT-MANUALS. The helper looks in the board's manuals (owner, 2026-12-23)
+
+**Why**: the how-tos say how to do a task. "Why does this need two people?" and "What happens if a payment comes back?" are answered only in the board's manuals, which the helper could not read. The owner asked for the manuals and deferred to this design.
+
+**How**: for a board member in Board Mode the AI also sees the manuals' section titles. When no guide, document or record answers, it names up to two sections; the portal sends their words in a second request and shows the passages the answer rests on, word for word, with the manual and section.
+
+**Choices**:
+- *How-tos and the governing documents come first*, and a line under each answer from a manual says so.
+- *Board members only*, each only the manuals their permissions cover. Owners have the Help guide.
+- *Left out*: sign-in security, keys, servers and how the portal is built. A passage with any of it is dropped whole, so some questions get no answer; the safer mistake.
+- *Today's settings*: a setting is quoted with its current value, not the manual's example.
+- *Two requests, only when needed*, instead of every manual passage with every question. The titles add about 2,000 tokens to a board member's question and a look-up about 2,500 more, together under a fifth of a cent at the Flash-Lite price.
+- *A score on the test site*: `score_helper` asks a set of made-up questions with the portal's own key and prints a score, tokens and seconds. Refused on a live portal, so it never uses the owners' allowance.

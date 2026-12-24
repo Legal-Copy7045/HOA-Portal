@@ -473,7 +473,7 @@ def system_update_review(request):
     from django.contrib import messages
     from django.shortcuts import redirect
 
-    from core import update_notes
+    from core import busy, update_notes
     from core.models import UpdateStatus
 
     policy.require(request.user, "system.view_status")
@@ -508,6 +508,10 @@ def system_update_review(request):
             )
         elif request.POST.get("latest_version", "") != rev.latest:
             error = "A newer version was found while you were reading. Read the notes below again."
+        elif action == "install_update" and (
+            why := busy.refusal(request, "The update was not installed")
+        ):
+            error = why
         else:
             return _update_action(request, action, review=rev)
     return render(
@@ -521,6 +525,7 @@ def system_update_review(request):
             "nightly_hour_label": f"{settings.UPDATE_NIGHTLY_HOUR % 12 or 12}:00 "
             f"{'am' if settings.UPDATE_NIGHTLY_HOUR < 12 else 'pm'}",
             "busy": status.state in ("requested", "running"),
+            "busy_now": busy.current(request),
             "scheduled": status.state == "scheduled",
         },
         status=400 if error else 200,

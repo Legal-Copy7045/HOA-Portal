@@ -196,6 +196,9 @@ MIDDLEWARE = [
     "accounts.middleware.RequireMFAMiddleware",
     # Owner 2026-12-21: owners stay signed in and may have a remembered device.
     "accounts.owner_session.OwnerSessionMiddleware",
+    # D-BUSY: who is active now, noted for the person's own login (outside the
+    # demo and preview middlewares below).
+    "core.busy.PresenceMiddleware",
     # D164: whether this session used a passkey or app (the elevation guard).
     "core.elevation.ElevationSessionMiddleware",
     # Demo mode (D97, POC only): after the real user's MFA check.
@@ -700,6 +703,8 @@ CONTENT_SECURITY_POLICY = {
 # portal; off in the test settings so other tests' query counts stay exact
 # (the site use tests switch it on).
 SITE_USE_RECORDING = True
+# Who is active now, for the warning before a restart (D-BUSY, core.busy).
+PRESENCE_RECORDING = True
 
 # --- Audit (decision D7) ------------------------------------------------------
 # Key for hashing identifiers we must not store in clear (unknown login emails).

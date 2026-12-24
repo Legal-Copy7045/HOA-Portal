@@ -145,6 +145,24 @@ def test_a_code_file_moved_into_docs_is_not_documentation_only(tmp_path):
     assert done.returncode == 1
 
 
+@needs_git
+@pytest.mark.parametrize("manual", ["board", "finance", "arc", "manager", "operations"])
+def test_a_manual_the_help_assistant_quotes_is_rebuilt(tmp_path, manual):
+    """It is in the image (D-ASSISTANT-MANUALS); every other page of docs is not."""
+    repo = tmp_path / "r"
+    (repo / "docs" / "manual").mkdir(parents=True)
+    _git(repo, "init", "-q", "-b", "main")
+    page = repo / "docs" / "manual" / f"{manual}.md"
+    shas = []
+    for text in ("one\n", "two\n"):
+        page.write_text(text)
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-q", "-m", "x")
+        shas.append(_git(repo, "rev-parse", "HEAD"))
+    done = _lib({"path": str(repo)}, f"docs_only_between {shas[0]} {shas[1]}")
+    assert done.returncode == (0 if manual == "operations" else 1)
+
+
 def test_no_pipe_into_grep_q_decides_a_rebuild():
     """The pattern that raced is gone from the update path."""
     for text in (UPDATE, (POC / "lib.sh").read_text()):

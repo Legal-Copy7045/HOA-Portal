@@ -1131,6 +1131,24 @@ ASSISTANT_PICK_RULES = (
     "the question and no passage does, leave the summary empty and set found to false."
 )
 
+# The board's manuals (D-ASSISTANT-MANUALS, owner 2026-12-23): a board member's question also
+# brings the manuals' sections by title. The AI picks where to look, and only then are those
+# sections' own words sent, in a second request (``manual``).
+ASSISTANT_SECTION_RULES = (
+    " MANUAL: last comes a list of the sections of the board's own manuals on how the portal "
+    "works, by title. When the question is why the portal does something, what happens in a case, "
+    "or what a part of the portal is for, and neither the passages nor a guide answer it, list in "
+    "sections the ids of the one or two sections most likely to, the likelier first. Leave "
+    "sections empty when a guide or a passage answers, when the question is about someone's own "
+    "records or about what the governing documents allow, and when no title fits."
+)
+ASSISTANT_MANUAL_RULES = (
+    " THESE PASSAGES are from the board's own manuals on how the portal works, and the person is a "
+    "board member. Say only how the portal works, never what the governing documents or the law "
+    "require, unless the passage itself says so. A setting written as "
+    "\u201cname\u201d (now: value) is today's value: give that. Set intent and related to none."
+)
+
 # Board guidance for Acorn (D-ACORN-GUIDANCE, owner 2026-12-21): added to the rules only when
 # the board wrote guidance for questions like this one. It ranks below every rule above.
 ASSISTANT_GUIDANCE_RULES = (
@@ -1202,6 +1220,7 @@ ASSISTANT_SCHEMA = {
         "related": {"type": "STRING", "enum": list(ASSISTANT_INTENTS)},
         "guidance": {"type": "ARRAY", "items": {"type": "STRING"}},
         "guides": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "sections": {"type": "ARRAY", "items": {"type": "STRING"}},
     },
     "required": ["found", "summary", "passages", "next_step", "intent"],
 }
@@ -1215,12 +1234,16 @@ def answer_question(
     thinking: str = "least",
     guidance: list[dict] | None = None,
     guides: list[dict] | None = None,
+    sections: list[dict] | None = None,
+    manual: bool = False,
 ) -> dict:
     """Ask Gemini to answer ``question`` from ``passages`` (dicts with id,
     label, text). ``guidance``: the board's notes for questions like this one
     (dicts with id and text), sent after the passages and ranked below the rules
     (D-ACORN-GUIDANCE). ``guides``: the step-by-step guides to pick from (dicts with id and
-    title, D-ASSISTANT-PICK). Returns the raw answer (a dict) for the caller to check.
+    title, D-ASSISTANT-PICK). ``sections``: the manuals' sections to pick from, the same way;
+    ``manual``: the passages are those sections' own words (D-ASSISTANT-MANUALS). Returns the raw
+    answer (a dict) for the caller to check.
     Raises AIError. Nothing is logged."""
     text = (
         "QUESTION: "
@@ -1232,6 +1255,11 @@ def answer_question(
     if guides:
         text += "\n\nGUIDES:\n" + "\n".join(f"[{g['id']}] {g['title']}" for g in guides)
         system += ASSISTANT_PICK_RULES
+    if sections:
+        text += "\n\nMANUAL:\n" + "\n".join(f"[{m['id']}] {m['title']}" for m in sections)
+        system += ASSISTANT_SECTION_RULES
+    if manual:
+        system += ASSISTANT_MANUAL_RULES
     if guidance:
         text += "\n\nBOARD GUIDANCE (below the rules):\n" + "\n\n".join(
             f"[{g['id']}]\n{g['text']}" for g in guidance
