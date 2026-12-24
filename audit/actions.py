@@ -2305,6 +2305,16 @@ _SPECS = [
         "files_attached",
     ),
     _spec("invoice.entered", "Invoice entered", "amount_cents"),
+    # D-BILL-READ: field names, warning keys and the model only, never a value.
+    _spec("invoice.bill_read", "Bill uploaded and read", "state", "fields", "model"),
+    _spec(
+        "invoice.bill_confirmed",
+        "Uploaded bill entered as a draft invoice",
+        "reading_id",
+        "warnings",
+    ),
+    _spec("invoice.warnings_confirmed", "Invoice typed in after confirming warnings", "warnings"),
+    _spec("invoice.bill_set_aside", "Uploaded bill set aside, not entered"),
     _spec("invoice.approval_given", "Invoice approval given", "have", "need", "warnings"),
     _spec("invoice.payment_recorded", "Invoice payment recorded", "amount_cents", "method"),
     # G-11 (owner 2026-12-12): the Treasurer signs the monthly disbursement register.

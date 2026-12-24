@@ -4755,3 +4755,23 @@ Left as it is, on purpose:
 **Not the books**: the page only shows figures. Stripe's payment fees already post by themselves and each mailing is already entered as an invoice; both say so on the page. What Stripe charges the account itself does not post, so it has its own row that says so.
 
 **Trade-offs**: Amazon has no permission narrower than the whole account's costs, so the portal's email user can also see what else that account spends; it is read only and optional. Cloudflare's billing connection is marked "alpha" by Cloudflare and may change: a changed answer shows as "can't be read", never as a wrong figure. Providers bill the account, so a test site on the same account is included. The Cloudflare token needs one sysadmin, as the weather key does: it can change nothing and sees no owner's data.
+
+## D-BILL-READ. An uploaded vendor bill is read into a draft invoice (owner, 2026-12-22)
+
+**Asked**: upload a bill, the portal reads it, a person checks and confirms, and a coded draft invoice goes to the board. "Can we do that for any bills?"
+
+**Decision**: yes, for any vendor's bill, on the Invoices page. Google Gemini reads the scanned-clean file; the board or the manager sees the bill beside a filled-in form, corrects it and saves a draft invoice with the bill attached. The invoice then follows the ordinary approval: nothing is submitted, approved or paid by the reading.
+
+**Fraud and mistakes**: a bill is an outsider's document. Its payee, its address and any notice of changed bank details are compared with the vendor on record; a difference, or a possible duplicate, stops the save until the person confirms those exact warnings, and the approving board member sees them again and must write why. Values the reader could not make out clearly count as a difference, never as "not printed". The first bill with an address or bank details the board has not seen is a warning too, as are a vendor whose record was changed in the last days (the anomaly checks' own window) and a bill the portal could not read. Words of a changed payment on the file itself count whatever the AI answers. Bank details are asked about on every bill that prints them; only the first also goes to the board as a warning. The reader never adds a vendor or touches a vendor's record.
+
+**The same rules as a typed-in invoice**: once a person has checked and saved it, the invoice needs the same approvals, and a contract pre-approves it on the same terms (owner, 2026-12-22: "I don't think an uploaded and read document should differ to a typed in document"). An earlier draft sent every uploaded bill to the board. Trade-off: when a contract pre-approves the invoice, the only person who sees a payment warning before approval is the one who confirmed it; it stays on the invoice.
+
+**Typed-in invoices get the warnings too** (owner, 2026-12-22, "Yes" to adding them): the duplicate checks, the costs the portal books by itself and a vendor record changed lately stop the save until confirmed, and the approving board member sees them and writes why (`Invoice.entry_flags`). The payee and address comparisons need the bill itself, so they stay with the upload. Invoices the portal enters itself (mailings, expense claims) ask nothing.
+
+**What is kept**: the file, the values read and who confirmed or set it aside. Not an account, card or tax number: digits that look like one are dropped, and only "bank details are printed on it" is kept. The portal therefore cannot tell whether a printed bank account differs from last time, and says so on the page.
+
+**Only new charges**: a balance brought forward was already entered with its own bill, so it is shown and never added. When a bill's figures do not add up, the amount is left empty for the person.
+
+**Without AI** (no key, busy, over the monthly limit, or a file whose scan did not finish): the page opens with an empty form; entering an invoice by hand is unchanged.
+
+**Trade-offs**: bills go to Google Gemini, as declarations pages do (D199); the page says so before the upload and the privacy policy names it. A name match can be wrong, so a close but not exact match is a warning too.

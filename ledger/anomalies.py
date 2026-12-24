@@ -142,6 +142,12 @@ def _norm_number(text: str) -> str:
     return s.lstrip("0") or s
 
 
+def normalized_number(text: str) -> str:
+    """An invoice number as the duplicate checks compare it (also used while a
+    bill is being entered, operations.bills)."""
+    return _norm_number(text)
+
+
 def _one_apart(a: str, b: str) -> bool:
     """Levenshtein distance at most one (both at least 4 characters)."""
     if min(len(a), len(b)) < 4 or abs(len(a) - len(b)) > 1:

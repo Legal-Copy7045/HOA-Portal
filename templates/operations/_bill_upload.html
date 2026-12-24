@@ -1,0 +1,10 @@
+{# D-BILL-READ: bills waiting to be checked, then the upload box. Expects: bill_form, ai_ready, open_bills #}
+{% load portal %}
+{% if open_bills %}<section class="card" id="bills" data-testid="open-bills" aria-labelledby="bills-h"><h2 id="bills-h">Bills to check</h2>
+  <ul class="list">{% for r in open_bills %}<li>{% icon "receipt" %}<div class="grow"><div><a href="{% url 'invoice_bill' r.reading.pk %}">{{ r.bill.vendor_name|default:r.file.original_filename|default:"Uploaded bill" }}</a>{% if r.bill.total_cents %} · {{ r.bill.total_cents|cents }}{% endif %}</div><div class="small muted">Uploaded {{ r.reading.created_at|date:"M j, Y" }} by {% actor_label r.reading.created_by %}. Not an invoice yet.</div></div><a class="btn secondary small" href="{% url 'invoice_bill' r.reading.pk %}">Check it</a></li>{% endfor %}</ul>
+</section>{% endif %}
+<section class="card" data-testid="bill-upload" aria-labelledby="bill-upload-h"><h2 id="bill-upload-h">Upload a bill</h2>
+  <p class="small">{% if ai_ready %}Any vendor's bill, as a PDF or a photo. The portal reads it and fills in the invoice for you to check. Nothing is saved as an invoice until you do.{% else %}Any vendor's bill, as a PDF or a photo. AI reading is off right now, so you fill in the details with the bill beside you.{% endif %}</p>
+  <form method="post" action="{% url 'invoice_bill_upload' %}" enctype="multipart/form-data" class="form-grid">{% csrf_token %}{{ bill_form }}<div class="form-actions"><button type="submit">{% if ai_ready %}Upload and read{% else %}Upload{% endif %}</button></div></form>
+  {% if ai_ready %}<p class="small muted">After its malware scan, the bill is sent to Google Gemini to be read, with a fixed instruction and nothing else.</p>{% endif %}
+</section>

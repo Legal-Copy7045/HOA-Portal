@@ -244,7 +244,7 @@ _RESET = {
         ReimbursementDecision ReimbursementInvoice VendorCheck VendorCheckEvent VendorProfile
         OnboardingRound OnboardingLink VendorFile VendorFileScan OnboardingSubmission
         OnboardingDecision VendorConflict VendorRequirement VendorTerms VendorFileDisposal
-        WorkOrderSend DeclarationsReading DisbursementRegisterSignature
+        WorkOrderSend DeclarationsReading BillReading DisbursementRegisterSignature
         VolunteerActivity VolunteerTurn VolunteerTurnChange VolunteerSwap VolunteerDone
         VolunteerBackup VolunteerTermsAcceptance VolunteerNotice
         VolunteerShift VolunteerShiftPlace VolunteerCall VolunteerCallAnswer
