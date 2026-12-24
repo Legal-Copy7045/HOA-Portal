@@ -200,4 +200,4 @@ def test_the_ballot_link_says_what_happens():
         mock.patch("governance.vote_documents.email_lines", return_value=""),
     ):
         _subject, body = ballot_links._email(target, "https://portal.example.test/ballot/x/")
-    assert "You will sign in first." in body and "confirm it is you" not in body
+    assert "You will sign in before you vote." in body and "confirm it is you" not in body

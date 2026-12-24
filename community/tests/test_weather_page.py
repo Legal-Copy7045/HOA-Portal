@@ -540,7 +540,7 @@ def test_a_dropped_connection_or_a_deep_body_is_a_weather_error():
 
     class Deep:
         def open(self, request, timeout):
-            return _Answer(b"[" * 20_000 + b"]" * 20_000)
+            return _Answer(b"[" * 200_000 + b"]" * 200_000)  # too deep for every Python
 
     with (
         mock.patch.object(weather, "_opener", return_value=Deep()),
