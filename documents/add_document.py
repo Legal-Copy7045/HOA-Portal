@@ -187,7 +187,7 @@ def run_key(added) -> str:
 def ai_ready() -> bool:
     from core import ai
 
-    return bool(ai.api_key())
+    return ai.private_ready()  # any paper may hold owners' details
 
 
 def _open_rows(added):

@@ -19,6 +19,7 @@ from documents import add_places as places
 from documents.models import AddedDocument
 from documents.services import DocumentError, scan_allows_download
 from documents.validation import download_filename
+from operations import bills
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +59,7 @@ def add_document(request):
         {
             "form": form,
             "ai_ready": adding.ai_ready(),
+            "ai_unconfirmed": bills.ai_unconfirmed(),
             "keep_days": adding.KEEP_DAYS,
             "read_pages": adding.READ_PAGES,
             "waiting": [

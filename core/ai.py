@@ -1313,6 +1313,7 @@ def sort_document(*, data: bytes = b"", content_type: str = "", text: str = "") 
     """Ask what a document is (``documents.add_document``). ``data`` is a PDF
     or a picture; ``text`` the words of a Word or text file. Returns the raw
     answer, which the caller checks. Raises AIError."""
+    only_on_a_paid_key()
     if text:
         part = {"text": "The file's text:\n" + text[:SORT_MAX_TEXT]}
     else:

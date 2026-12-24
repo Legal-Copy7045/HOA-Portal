@@ -74,6 +74,7 @@ def clean_scan(monkeypatch):
 @pytest.fixture
 def key(monkeypatch):
     monkeypatch.setattr(ai, "api_key", lambda: "test-key-not-real")
+    monkeypatch.setattr(ai, "paid_key", lambda: True)
 
 
 def put(actor, *, answer=None, place="", file=None, **kw):
@@ -1169,3 +1170,15 @@ def test_a_place_chosen_during_a_new_scan_keeps_the_file_here(board, key, monkey
     monkeypatch.setattr("documents.scanning.scan", scan)
     monkeypatch.setattr(adding, "begin", lambda *a, **k: pytest.fail("read anyway"))
     assert adding.rescan(added, actor=board).place == "library"
+
+
+def test_no_upload_goes_out_on_a_key_nobody_confirmed(client, manager, monkeypatch):
+    """D-AI-PAID-KEY: a paper may hold owners' details, so it is filed by hand."""
+    monkeypatch.setattr(ai, "api_key", lambda: "test-key-not-real")
+    monkeypatch.setattr(ai, "_post_with_retries", lambda *a, **kw: pytest.fail("sent"))
+    assert not adding.ai_ready()
+    with pytest.raises(ai.AIError, match="paid Gemini key"):
+        ai.sort_document(text="A letter")
+    client.force_login(manager)
+    page = client.get(reverse("add_document")).content.decode()
+    assert "ai-notice" not in page and "paid Google plan" in page

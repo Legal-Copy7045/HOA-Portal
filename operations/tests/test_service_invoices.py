@@ -658,6 +658,7 @@ def reader(monkeypatch):
     }
     raw = {k: {"value": v, "confidence": 95} for k, v in fake.items()}
     monkeypatch.setattr(ai, "api_key", lambda: "test-key-not-real")
+    monkeypatch.setattr(ai, "paid_key", lambda: True)
     monkeypatch.setattr(ai, "read_bill", lambda data, kind: raw)
     monkeypatch.setattr(attachments_mod, "scan", lambda f: (ScanResult.CLEAN, "test"))
     return raw
