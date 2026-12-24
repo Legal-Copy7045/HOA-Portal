@@ -175,8 +175,8 @@ def test_you_are_told_apart_and_never_warned_about(client, admin):
     client.get(reverse("system_restart"))
     _uses(admin, agent=PHONE)
     page = _page(client, "system_restart")
-    assert "You also used the portal on another phone" in page and "busy_ok" not in page
-    assert "Only you: nobody else" in page and "in this browser" not in page
+    assert "You also used the portal in another browser (phone)" in page and "busy_ok" not in page
+    assert "Only you: nobody else" in page and "Only you, in this" not in page
     _post(client, "portal")
     assert _started("portal")
 
