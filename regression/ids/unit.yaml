@@ -26083,3 +26083,8 @@ UNIT-51031: "operations/tests/test_claim_credit.py::test_their_own_claim_waits_f
 UNIT-51032: "operations/tests/test_claim_credit.py::test_the_only_board_member_never_pays_or_credits_their_own_claim"
 UNIT-51033: "operations/tests/test_claim_credit.py::test_an_owner_of_the_same_home_never_credits_it_not_even_alone_on_the_board"
 UNIT-51034: "operations/tests/test_claim_credit.py::test_the_only_board_member_still_decides_somebody_elses_claim"
+UNIT-51035: "operations/tests/test_claim_credit.py::test_a_claimant_whose_seat_ended_still_chooses"
+UNIT-51036: "operations/tests/test_claim_credit.py::test_no_credit_while_a_printed_check_may_be_on_its_way"
+UNIT-51037: "operations/tests/test_claim_credit.py::test_the_homes_ledger_points_to_the_claim_instead_of_reverse"
+UNIT-51038: "operations/tests/test_claim_credit.py::test_the_claimant_reads_that_it_will_be_credited"
+UNIT-51039: "operations/tests/test_claim_credit.py::test_the_only_board_members_refused_check_is_on_record"

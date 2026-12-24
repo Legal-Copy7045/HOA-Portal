@@ -332,7 +332,10 @@ def own_claim(actor, claim) -> bool:
     whose claim waits for another one."""
     if actor is SYSTEM or actor is None:
         return False
-    return claim.submitted_by_id == actor.pk or conflicts.is_own(actor, claim)
+    if claim.submitted_by_id == actor.pk:
+        return True
+    person_id = roles_for(actor).person_id  # read once per page, unlike conflicts.is_own
+    return person_id is not None and person_id == claim.claimant_id
 
 
 def own_claim_words(actor) -> str:
@@ -509,9 +512,13 @@ def claim_for_invoice(invoice) -> ReimbursementClaim | None:
 
 def _board_person_ids() -> set[int]:
     from community.models import BoardSeat
+    from core import request_cache
 
-    with system_access("board people"):
-        return set(BoardSeat.objects.active().values_list("person_id", flat=True))
+    def read() -> set[int]:
+        with system_access("board people"):
+            return set(BoardSeat.objects.active().values_list("person_id", flat=True))
+
+    return request_cache.remember("reimbursements.board_people", read)  # asked for every claim
 
 
 def payment_refusal(actor, claim) -> str:

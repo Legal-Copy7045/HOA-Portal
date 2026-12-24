@@ -128,12 +128,14 @@ def _is_claimant(actor, claim) -> bool:
     return actor is not SYSTEM and roles_for(actor).person_id == claim.claimant_id
 
 
-def _pending(claims) -> dict[int, ClaimCreditChoice]:
-    """Claim id -> the credit its claimant asked for and still waits for."""
+def _pending(claim=None) -> dict[int, ClaimCreditChoice]:
+    """Claim id -> the credit its claimant asked for and still waits for:
+    of one claim, or of all of them."""
     newest: dict[int, ClaimCreditChoice] = {}
+    of = {} if claim is None else {"claim": claim}
     with system_access("claim credit: what the claimants asked for"):
         for row in (
-            ClaimCreditChoice.objects.filter(claim__in=claims)
+            ClaimCreditChoice.objects.filter(**of)
             .select_related("account__lot", "credit")
             .order_by("pk")
         ):
@@ -150,7 +152,7 @@ def asked(claim, st: dict | None = None) -> ClaimCreditChoice | None:
     and they still own that home. After a sale, the claim is paid out."""
     if (st or state(claim))["status"] != "approved":
         return None
-    row = _pending([claim]).get(claim.pk)
+    row = _pending(claim).get(claim.pk)
     if row is None or row.account_id not in {h.account_id for h in homes(claim)}:
         return None
     return row
@@ -158,13 +160,17 @@ def asked(claim, st: dict | None = None) -> ClaimCreditChoice | None:
 
 def waiting(claims) -> dict[int, ClaimCreditChoice]:
     """``asked`` for many approved claims (claim id -> what was asked)."""
+    from core import request_cache
+
     if not claims:
         return {}
     by_id = {c.pk: c for c in claims}
+    # Read once per page: My items and its counts ask several times.
+    pending = request_cache.remember("claim_credit.pending", _pending)
     return {
         pk: row
-        for pk, row in _pending(claims).items()
-        if row.account_id in {h.account_id for h in homes(by_id[pk])}
+        for pk, row in pending.items()
+        if pk in by_id and row.account_id in {h.account_id for h in homes(by_id[pk])}
     }
 
 
@@ -428,9 +434,18 @@ def _with_copies(out: dict) -> dict:
     return out
 
 
-def journal_roles() -> dict[int, Invoice]:
+def journal_roles(entries) -> dict[int, Invoice]:
     """Account entry -> the claim's invoice it pays, copies of a moved entry
-    included (reversals follow their entry: the caller reads ``reverses_id``)."""
+    included (reversals follow their entry: the caller reads ``reverses_id``).
+    Read once per page, and only when ``entries`` has a credit at all."""
+    from core import request_cache
+
+    if not any("credit" in (e.kind, e.reverses.kind if e.reverses else "") for e in entries):
+        return {}
+    return request_cache.remember("claim_credit.journal_roles", _journal_roles)
+
+
+def _journal_roles() -> dict[int, Invoice]:
     return _with_copies(
         {
             row.entry_id: row.payment.invoice

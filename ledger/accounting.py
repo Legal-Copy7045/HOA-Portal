@@ -525,13 +525,16 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
 
     written_off = writeoffs.JournalRoles(entries)
 
-    paid_out = disbursements.journal_roles()
+    from core import request_cache
+
+    # Once per page: My items works out the books for several periods.
+    paid_out = request_cache.remember("disbursements.journal_roles", disbursements.journal_roles)
     # A member's expense claim put on their homeowner account (D-CLAIM-CREDIT):
     # what is owed to them (or, while the books don't have it, the expense)
     # against owner receivables. Its payment on the claim is the same event.
     from operations import claim_credit
 
-    claims_credited = claim_credit.journal_roles()
+    claims_credited = claim_credit.journal_roles(entries)
     from ledger.books import accrual as books_accrual
     from ledger.books import funds as books_funds
 
