@@ -47,6 +47,7 @@ from operations.reimbursements import (
     ReimbursementError,
     _clean,
     payment_refusal,
+    refuse_item,
     refuse_payment,
     state,
     tell_claimant,
@@ -195,12 +196,16 @@ def _refuse_printed(invoice) -> None:
         raise ReimbursementError(PRINTED)
 
 
-def ask(claim, *, account_id, agreed: str, actor, request=None) -> ClaimCreditChoice:
+def ask(
+    claim, *, account_id, agreed: str, actor, request=None, whole_cents: int | None = None
+) -> ClaimCreditChoice:
     """The claimant asks for the credit. ``agreed``: the words of ``agreement``
-    they checked on the page (empty when they did not)."""
+    they checked on the page (empty when they did not). ``whole_cents``: the
+    whole request's amount, when the claim is one item of several."""
     from community.services import _refuse_read_only
 
     # No permission but being the claimant: their seat may have ended since.
+    refuse_item(claim, whole_cents is not None)
     _refuse_read_only(actor)
     if not _is_claimant(actor, claim):
         raise ReimbursementError("Only the person who made the claim chooses how it is paid back.")
@@ -216,7 +221,8 @@ def ask(claim, *, account_id, agreed: str, actor, request=None) -> ClaimCreditCh
             raise ReimbursementError("Check the box to agree to how the credit works.")
         if asked(claim, st) is not None:
             raise ReimbursementError("You have already asked for this credit.")
-        words = agreement(home, claim.amount_cents - st["paid_cents"])
+        left = claim.amount_cents - st["paid_cents"]
+        words = agreement(home, left if whole_cents is None else whole_cents)
         if agreed != words:
             raise ReimbursementError(TERMS_CHANGED)
         _refuse_printed(st["invoice"])
@@ -237,8 +243,9 @@ def ask(claim, *, account_id, agreed: str, actor, request=None) -> ClaimCreditCh
     return row
 
 
-def ask_payout(claim, *, actor, request=None) -> ClaimCreditChoice:
+def ask_payout(claim, *, actor, request=None, whole: bool = False) -> ClaimCreditChoice:
     """The claimant changes their mind before the credit is made."""
+    refuse_item(claim, whole)
     if not _is_claimant(actor, claim):
         raise ReimbursementError("Only the person who made the claim chooses how it is paid back.")
     with transaction.atomic():
@@ -298,9 +305,10 @@ def _refuse(actor, claim, account, action: str, request, since=None) -> None:
         raise ReimbursementError(why)
 
 
-def credit(claim, *, choice_id, cents, actor, request=None) -> ClaimCredit:
+def credit(claim, *, choice_id, cents, actor, request=None, whole: bool = False) -> ClaimCredit:
     """Put the claim on the account the claimant chose. ``choice_id`` and
     ``cents`` are what the page showed: anything else now is refused."""
+    refuse_item(claim, whole)
     from ledger import services as ledger_services
     from operations import services as ops
 
@@ -376,8 +384,11 @@ def standing(claim) -> ClaimCredit | None:
     )
 
 
-def undo(claim, *, credit_id, reason: str, actor, request=None) -> ClaimCreditUndo:
+def undo(
+    claim, *, credit_id, reason: str, actor, request=None, whole: bool = False
+) -> ClaimCreditUndo:
     """Take the credit back: both sides reversed together, dated today."""
+    refuse_item(claim, whole)
     from ledger import services as ledger_services
     from operations.services import INVOICE
 

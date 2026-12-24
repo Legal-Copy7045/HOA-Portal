@@ -80,3 +80,4 @@ features:
   service_topups.yaml@0.182.0: ["Match a service's top-ups on the bank statement", "Enter PostGrid's monthly bill"]
   automations_1224.yaml@0.183.0: ["Let the portal handle routine bills by itself", "Check a bank payment the portal couldn't match", "Approve an invoice"]
   claim_credit.yaml@0.184.0: ["Get paid back for something you bought", "Pay back an expense claim"]
+  claim_requests.yaml@0.185.0: ["Get paid back for something you bought", "Pay back an expense claim", "Approve an expense claim"]

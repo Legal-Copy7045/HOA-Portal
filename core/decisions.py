@@ -301,7 +301,10 @@ def recused(user) -> list[dict]:
 
             with system_access("decisions: own reimbursements"):
                 claims = list(ReimbursementClaim.objects.all()[:200])
+            seen = set()
             for claim in claims:
+                if claim.request_id in seen:
+                    continue  # one line for a request with several items
                 if (
                     reimbursements.own_claim(user, claim)
                     and reimbursements.state(claim)["status"] == "awaiting"
@@ -314,6 +317,8 @@ def recused(user) -> list[dict]:
                             reimbursements.own_claim_words(user),
                         )
                     )
+                    if claim.request_id:
+                        seen.add(claim.request_id)
     if can(user, "agenda.decide"):
         from django.utils import timezone
 

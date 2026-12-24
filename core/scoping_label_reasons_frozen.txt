@@ -1192,7 +1192,6 @@ operations/reimbursements.py :: board_items :: 1
 operations/reimbursements.py :: claim_for_invoice :: 1
 operations/reimbursements.py :: decline :: 1
 operations/reimbursements.py :: payee_and_address :: 1
-operations/reimbursements.py :: tell_claimant :: 1
 operations/reimbursements.py :: withdraw :: 1
 operations/services.py :: _owner_spoke_last :: 1
 operations/services.py :: asker_names :: 1

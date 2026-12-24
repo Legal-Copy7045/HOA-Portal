@@ -1186,6 +1186,8 @@ PROTECTED = {
     "reimbursement_detail": ("GET", "claim_b"),
     "reimbursement_action": ("POST", "claim_b"),
     "reimbursement_file": ("GET", "claim_b"),
+    "reimbursement_request": ("GET", "claim_request_b"),
+    "reimbursement_request_action": ("POST", "claim_request_b"),
     "vendor_checks": ("GET", None),
     "vendor_checks_pdf": ("GET", None),
     "vendor_check_action": ("POST", "vendor_check"),
@@ -2133,6 +2135,18 @@ def build_world():
         actor=owner_b,
     )
     claim_b_file = attachments_for(claim_b).first()
+    from operations import claim_requests
+
+    item_b = {
+        "amount_cents": 800,
+        "spent_on": timezone.localdate(),
+        "payee": "Store B",
+        "category": claim_b.category,
+        "description": "One of several items",
+    }
+    claim_request_b = claim_requests.submit(
+        [{**item_b, "files": [pdf(f"b{n}.pdf")]} for n in (1, 2)], actor=claim_b.submitted_by
+    )
     operations_services.INVOICE.apply(invoice, "submit", actor=board)
     operations_services.approve(invoice, actor=board2)
     vendor_check = vendor_checks.issue(
@@ -2195,6 +2209,7 @@ def build_world():
         "writeoff_b": writeoff_b.pk,
         "claim_b": claim_b.pk,
         "claim_b_file": claim_b_file.pk,
+        "claim_request_b": claim_request_b.pk,
         "vendor_check": vendor_check.pk,
         "disbursement": disbursement.pk,
         "mailing": mailing.pk,
@@ -2727,6 +2742,8 @@ def _url(name, key, targets):
         kwargs["action"] = "cancel" if name == "special_assessment_action" else "approve"
     elif name == "reimbursement_action":
         kwargs["action"] = "approve"
+    elif name == "reimbursement_request_action":
+        kwargs["action"] = "decide"
     elif name == "reimbursement_file":
         kwargs["file_id"] = targets["claim_b_file"]
     elif name == "vendor_check_action":

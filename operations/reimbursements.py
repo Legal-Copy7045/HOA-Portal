@@ -31,6 +31,12 @@ through the safe upload path with the malware scan, ``documents.attachments``).
   board member is processed by another board member, never the manager.
   Or credited to the claimant's homeowner account, when they ask for that
   (D-CLAIM-CREDIT, ``operations.claim_credit``).
+* **Several items** on one request (D-CLAIM-ITEMS): each is a claim here, but
+  every step is taken on the request (``operations.claim_requests``), which
+  passes ``whole=True``; a step on one item alone is refused.
+* **The expense line** (D-EXPENSE-LINE): whoever approves may put a claim on
+  another line before anyone approved it (``change_line``); ``line_of`` is the
+  line it is on now.
 """
 
 from __future__ import annotations
@@ -211,7 +217,44 @@ def has_clean_receipt(claim) -> bool:
 # --- Submit, withdraw --------------------------------------------------------------------
 
 
-def submit(
+def submit(*, actor, request=None, startup: bool = False, **item) -> ReimbursementClaim:
+    """Submit a claim with its receipt(s): ``item`` as in ``checked_item``.
+    Each file is checked and scanned on upload; a file the scanner flags is
+    refused and nothing is kept."""
+    from documents.services import DocumentError
+
+    person_id = claimant_of(actor)
+    fields, files = checked_item(**item)
+    try:
+        with transaction.atomic():
+            claim = create(
+                fields,
+                files,
+                need=approvals_needed(fields["amount_cents"]),
+                person_id=person_id,
+                startup=startup,
+                actor=actor,
+                request=request,
+            )
+    except DocumentError as exc:
+        raise ReimbursementError(f"The receipt was not accepted: {exc}") from exc
+    submitted(claim, actor, request)
+    return claim
+
+
+def claimant_of(actor) -> int:
+    """The person who claims, when ``actor`` may."""
+    from community.services import _refuse_read_only
+
+    require(actor, "reimbursement.submit")
+    _refuse_read_only(actor)
+    person_id = roles_for(actor).person_id
+    if person_id is None:
+        raise ReimbursementError("Only someone in the community register can claim.")
+    return person_id
+
+
+def checked_item(
     *,
     amount_cents: int,
     spent_on: datetime.date,
@@ -219,23 +262,10 @@ def submit(
     category,
     description: str,
     files,
-    actor,
-    request=None,
-    startup: bool = False,
     covers_from: datetime.date | None = None,
     covers_months: int | None = None,
-) -> ReimbursementClaim:
-    """Submit a claim with its receipt(s). Each file is checked and scanned
-    on upload; a file the scanner flags is refused and nothing is kept."""
-    from community.services import _refuse_read_only
-    from documents.attachments import attach
-    from documents.services import DocumentError
-
-    require(actor, "reimbursement.submit")
-    _refuse_read_only(actor)
-    person_id = roles_for(actor).person_id
-    if person_id is None:
-        raise ReimbursementError("Only someone in the community register can claim.")
+) -> tuple[dict, list]:
+    """The claim's own fields and its receipts, or ``ReimbursementError``."""
     payee = _clean(payee, 120)
     description = (description or "").strip()[:2000]
     if not payee or not description:
@@ -252,25 +282,39 @@ def submit(
         raise ReimbursementError("Attach the receipt (a PDF or a photo).")
     if len(files) > 5:
         raise ReimbursementError("Attach at most 5 files.")
-    try:
-        with transaction.atomic():
-            claim = ReimbursementClaim.objects.create(
-                claimant_id=person_id,
-                submitted_by=actor,
-                amount_cents=amount_cents,
-                spent_on=spent_on,
-                payee=payee,
-                category=category,
-                description=description,
-                required_approvals=approvals_needed(amount_cents),
-                startup=bool(startup),
-                covers_from=covers_from,
-                covers_months=covers_months,
-            )
-            for f in files:
-                attach(claim, f, actor=actor, label=RECEIPT_LABEL, request=request)
-    except DocumentError as exc:
-        raise ReimbursementError(f"The receipt was not accepted: {exc}") from exc
+    fields = {
+        "amount_cents": amount_cents,
+        "spent_on": spent_on,
+        "payee": payee,
+        "category": category,
+        "description": description,
+        "covers_from": covers_from,
+        "covers_months": covers_months,
+    }
+    return fields, files
+
+
+def create(
+    fields, files, *, need, person_id, startup, actor, request=None, of=None
+) -> ReimbursementClaim:
+    """The claim and its receipts, in the caller's transaction. ``need``:
+    the approvals its amount, or its whole request's (``of``), calls for."""
+    from documents.attachments import attach
+
+    claim = ReimbursementClaim.objects.create(
+        claimant_id=person_id,
+        submitted_by=actor,
+        required_approvals=need,
+        startup=bool(startup),
+        request=of,
+        **fields,
+    )
+    for f in files:
+        attach(claim, f, actor=actor, label=RECEIPT_LABEL, request=request)
+    return claim
+
+
+def submitted(claim, actor, request) -> None:
     record_event(
         "reimbursement.submitted",
         actor=actor,
@@ -278,12 +322,20 @@ def submit(
         target=claim,
         metadata={
             "claim_id": claim.pk,
-            "amount_cents": amount_cents,
+            "amount_cents": claim.amount_cents,
             "need": claim.required_approvals,
             "startup": claim.startup,
+            **({"reimbursement_request_id": claim.request_id} if claim.request_id else {}),
         },
     )
-    return claim
+
+
+def refuse_item(claim, whole: bool) -> None:
+    """One item of a request takes no step alone (D-CLAIM-ITEMS)."""
+    if claim.request_id and not whole:
+        raise ReimbursementError(
+            "This is one item of a request with several: open the request and take the step there."
+        )
 
 
 def _period(covers_from, covers_months):
@@ -297,7 +349,8 @@ def _period(covers_from, covers_months):
     return covers_from, covers_months
 
 
-def withdraw(claim, *, actor, request=None) -> ReimbursementDecision:
+def withdraw(claim, *, actor, request=None, whole: bool = False) -> ReimbursementDecision:
+    refuse_item(claim, whole)
     if claim.submitted_by_id != actor.pk:
         raise ReimbursementError("Only the person who submitted the claim can withdraw it.")
     with transaction.atomic():
@@ -366,11 +419,88 @@ def _payee_vendor() -> Vendor:
     return vendor
 
 
-def approve(claim, *, note: str = "", actor, request=None) -> dict:
+def line_of(claim):
+    """The expense line the claim is on now (D-EXPENSE-LINE)."""
+    return lines_of([claim])[claim.pk]
+
+
+def lines_of(claims) -> dict:
+    """Claim id -> its expense line now: the approver's last change, or the
+    line it was submitted on."""
+    from operations.models import ExpenseLineChange
+
+    out = {c.pk: c.category for c in claims}
+    for change in (
+        ExpenseLineChange.objects.filter(claim_id__in=list(out))
+        .select_related("now")
+        .order_by("pk")
+    ):
+        out[change.claim_id] = change.now
+    return out
+
+
+def budget_of(claim, line=None, memo: dict | None = None) -> dict:
+    """The budget of the claim's expense line with this claim, as an invoice's
+    (``spending.budget_view``), and ``warning`` when it goes over."""
+    from operations import spending
+
+    line = line or line_of(claim)
+    view = spending.budget_view(
+        Invoice(category=line, invoice_date=claim.spent_on, amount_cents=claim.amount_cents), memo
+    )
+    warning = ""
+    if view["found"] and view["over"]:
+        warning = (
+            f"Over budget: this takes {', '.join(view['lines'])} "
+            f"{format_cents(view['over_by_cents'])} over its FY{view['fiscal_year']} budget."
+        )
+    return {**view, "warning": warning}
+
+
+def change_line(claim, category_id, *, actor, request=None):
+    """Whoever approves puts the claim on another expense line first; the
+    budget is then judged on that line. Not once someone approved it: an
+    approval is given for the line it saw. Never the claimant."""
+    from operations import expense_lines
+
+    require(
+        actor,
+        "reimbursement.approve",
+        matter=claim,
+        since=claim.created_at,
+        second=False,  # always before the first approval
+        request=request,
+    )
+    _refuse_own(actor, claim, "line", request)
+    with transaction.atomic():
+        lock(ReimbursementClaim, claim.pk)
+        st = state(claim)
+        if st["status"] != "awaiting":
+            raise ReimbursementError("Only the line of a claim waiting for approval can change.")
+        if st["have"]:
+            raise ReimbursementError(
+                "A board member has already approved this claim on its expense line. To change the "
+                "line, decline the claim and ask the claimant to send it again."
+            )
+        was = line_of(claim)
+        now = expense_lines.check(category_id, was.pk, error=ReimbursementError)
+        return expense_lines.record(was=was, now=now, claim=claim, actor=actor, request=request)
+
+
+def approve(
+    claim,
+    *,
+    note: str = "",
+    category_id: int | None = None,
+    actor,
+    request=None,
+    whole: bool = False,
+) -> dict:
     """One approval; the last one needed turns the claim into an approved
-    invoice ready to pay."""
+    invoice ready to pay. ``category_id``: the expense line the page showed."""
     from core import approval_rules
 
+    refuse_item(claim, whole)
     require(
         actor,
         "reimbursement.approve",
@@ -387,6 +517,9 @@ def approve(claim, *, note: str = "", actor, request=None) -> dict:
         raise ReimbursementError(
             "No receipt has passed the malware scan yet; approve once one has."
         )
+    warning = budget_of(claim)["warning"]
+    if warning and not note.strip():
+        raise ReimbursementError(f"{warning} Add a note saying why you approve it anyway.")
     with transaction.atomic():
         # Append-only: an advisory lock, never a row lock (core.locks).
         lock(ReimbursementClaim, claim.pk)
@@ -394,6 +527,11 @@ def approve(claim, *, note: str = "", actor, request=None) -> dict:
         st = state(claim)
         if st["status"] != "awaiting":
             raise ReimbursementError(waiting_only)
+        line = line_of(claim)
+        if category_id is not None and line.pk != category_id:
+            raise ReimbursementError(
+                "Its expense line was changed meanwhile. Check the budget again, then approve."
+            )
         if actor.pk in st["approvers"]:
             raise ReimbursementError(
                 approval_rules.refusal(
@@ -432,7 +570,7 @@ def approve(claim, *, note: str = "", actor, request=None) -> dict:
                 invoice_date=claim.spent_on,
                 amount_cents=claim.amount_cents,
                 description=f"Reimbursement claim #{claim.pk}: {claim.payee}"[:500],
-                category=claim.category,
+                category=line,
                 covers_from=claim.covers_from,
                 covers_months=claim.covers_months,
                 state="approved",
@@ -465,7 +603,8 @@ def approve(claim, *, note: str = "", actor, request=None) -> dict:
     return state(claim)
 
 
-def decline(claim, *, note: str, actor, request=None) -> dict:
+def decline(claim, *, note: str, actor, request=None, whole: bool = False) -> dict:
+    refuse_item(claim, whole)
     require(actor, "reimbursement.approve", second=False)  # D170 (EXP-002)
     waiting_only = "Only a claim waiting for your decision can be declined."
     note = _clean(note, 500)
@@ -547,6 +686,13 @@ def refuse_payment(actor, claim, action: str, request=None) -> None:
 
 def pay_by_transfer(claim, *, paid_on: datetime.date, reference: str, actor, request=None):
     """Record that the claim was paid by bank transfer (reference only)."""
+    refuse_item(claim, False)
+    reference = check_transfer(claim, paid_on, reference, actor, request)
+    with transaction.atomic():
+        return _transfer(claim, paid_on, reference, actor, request)
+
+
+def check_transfer(claim, paid_on, reference: str, actor, request) -> str:
     require(actor, "reimbursement.pay")
     refuse_payment(actor, claim, "pay", request)
     reference = _clean(reference, 40)
@@ -554,8 +700,7 @@ def pay_by_transfer(claim, *, paid_on: datetime.date, reference: str, actor, req
         raise ReimbursementError("Give the transfer's reference (never an account number).")
     if paid_on > timezone.localdate():
         raise ReimbursementError("The payment date cannot be in the future.")
-    with transaction.atomic():
-        return _transfer(claim, paid_on, reference, actor, request)
+    return reference
 
 
 def _transfer(claim, paid_on, reference, actor, request):
@@ -609,20 +754,11 @@ def tell_claimant(
     0.89.0: a payment by check (``operations.vendor_checks.issue``) says so,
     with the check's number when one is recorded, and (security review B-12)
     the amount this payment carried (``paid_cents``: what was left to pay,
-    after any earlier partial payment), never the claim's total as paid."""
-    from django.conf import settings
-
-    from comms.notify import send_now
-    from community.models import Person
-    from core.site_name import short_name
-
-    with system_access("reimbursement: claimant email"):
-        person = Person.objects.select_related("user").filter(pk=claim.claimant_id).first()
-    user = person.user if person is not None else None
-    if user is None or not user.is_active or not user.email:
+    after any earlier partial payment), never the claim's total as paid. An
+    item of a request with several is told of with its request."""
+    if claim.request_id:
         return
     amount = format_cents(claim.amount_cents)
-    url = f"{settings.PORTAL_BASE_URL}{reverse('reimbursement_detail', args=[claim.pk])}"
     can_credit = ""
     if what == "approved":
         from operations import claim_credit
@@ -634,6 +770,7 @@ def tell_claimant(
             )
     lines = {
         "approved": f"Your reimbursement claim of {amount} was approved; it will be paid next."
+        + line_words(claim)
         + can_credit,
         "declined": f"Your reimbursement claim of {amount} was declined. The reason: {note}",
         "paid": f"Your reimbursement claim of {amount} was paid.",
@@ -654,10 +791,40 @@ def tell_claimant(
         )
     elif what == "paid" and paid and paid_cents != claim.amount_cents:
         lines["paid"] = f"Your reimbursement claim of {amount} was paid: {paid} by transfer."
+    mail_claimant(
+        claim.claimant_id, what, lines[what], reverse("reimbursement_detail", args=[claim.pk])
+    )
+
+
+def line_words(claim) -> str:
+    """The approver changed its expense line: the claimant is told which."""
+    from operations import expense_lines
+
+    changes = expense_lines.changes(claim=claim)
+    if not changes:
+        return ""
+    return (
+        f" The board member who approves it moved it from {changes[0].was.name} to "
+        f"{changes[-1].now.name}; the amount is the same."
+    )
+
+
+def mail_claimant(person_id: int, what: str, text: str, path: str) -> None:
+    from django.conf import settings
+
+    from comms.notify import send_now
+    from community.models import Person
+    from core.site_name import short_name
+
+    with system_access("reimbursement: claimant email"):
+        person = Person.objects.select_related("user").filter(pk=person_id).first()
+    user = person.user if person is not None else None
+    if user is None or not user.is_active or not user.email:
+        return
     send_now(
         [user.email],
         subject=f"[{short_name()}] Reimbursement {what.replace('_', ' ')}"[:200],
-        body=f"{lines[what]}\n\n{url}\n\n-- \n{settings.SITE_NAME}",
+        body=f"{text}\n\n{settings.PORTAL_BASE_URL}{path}\n\n-- \n{settings.SITE_NAME}",
     )
 
 
@@ -711,7 +878,45 @@ def owed_to_people(rows_: list[dict]) -> dict:
 def rows(queryset) -> list[dict]:
     claims = list(queryset.select_related("claimant", "category"))
     by_id = states(claims)
-    return [{"claim": claim, "state": by_id[claim.pk]} for claim in claims]
+    lines = lines_of(claims)
+    return [{"claim": claim, "state": by_id[claim.pk], "line": lines[claim.pk]} for claim in claims]
+
+
+def units(claims, all_states: dict) -> list[dict]:
+    """What a list shows as one: a claim, or a request with its items
+    (D-CLAIM-ITEMS), in the order of ``claims``."""
+    from operations import claim_requests
+
+    grouped: dict = {}
+    for claim in claims:
+        grouped.setdefault(claim.request_id or f"claim {claim.pk}", []).append(claim)
+    out = []
+    for members in grouped.values():
+        members = sorted(members, key=lambda c: c.pk)
+        first = members[0]
+        st = all_states[first.pk]
+        unit = {
+            "claim": first,
+            "claims": members,
+            "amount_cents": first.amount_cents,
+            "state": {**st, "owed_cents": first.amount_cents - st["paid_cents"]},
+            "what": f"{first.payee} · {first.spent_on:%B %-d}",
+            "url": reverse("reimbursement_detail", args=[first.pk]),
+        }
+        if first.request_id:
+            unit.update(
+                amount_cents=sum(c.amount_cents for c in members),
+                state=claim_requests.together(members, all_states),
+                what=claim_requests.title(members),
+                url=reverse("reimbursement_request", args=[first.request_id]),
+            )
+        out.append(unit)
+    return out
+
+
+def _asked_credit(unit: dict, to_credit: dict):
+    """The credit its claimant waits for, or None."""
+    return next((to_credit[c.pk] for c in unit["claims"] if c.pk in to_credit), None)
 
 
 def board_items(user) -> list:
@@ -732,32 +937,32 @@ def board_items(user) -> list:
     to_credit = claim_credit.waiting(
         [c for c in claims if all_states[c.pk]["status"] == "approved"] if payer else []
     )
-    for claim in claims:
+    for unit in units(claims, all_states):
+        claim, st, url = unit["claim"], unit["state"], unit["url"]
         if own_claim(user, claim):
             continue
-        st = all_states[claim.pk]
-        url = reverse("reimbursement_detail", args=[claim.pk])
+        asked = _asked_credit(unit, to_credit)
         if st["status"] == "awaiting" and approver and user.pk not in st["approvers"]:
             items.append(
                 Item(
                     "Finance overview",
-                    f"Approve a reimbursement of {format_cents(claim.amount_cents)}",
-                    f"{claim.payee} · {claim.spent_on:%B %-d}"
+                    f"Approve a reimbursement of {format_cents(unit['amount_cents'])}",
+                    unit["what"]
                     + (f" · {st['have']} of {st['need']} approvals" if st["need"] > 1 else ""),
                     url,
                     "warning",
                     nav="reimbursements",
-                    decision=("reimbursement", claim.pk),
+                    # Several items are decided on the request, one by one.
+                    decision=() if claim.request_id else ("reimbursement", claim.pk),
                 )
             )
-        elif claim.pk in to_credit:
+        elif asked is not None:
             # Not the manager, nor an owner of the same home (D-CLAIM-CREDIT).
-            if not claim_credit.refusal(user, claim, to_credit[claim.pk].account):
-                left = claim.amount_cents - st["paid_cents"]
+            if not claim_credit.refusal(user, claim, asked.account, asked.created_at):
                 items.append(
                     Item(
                         "Finance overview",
-                        f"Credit an approved reimbursement of {format_cents(left)}",
+                        f"Credit an approved reimbursement of {format_cents(st['owed_cents'])}",
                         "The claimant asked for it on their homeowner account.",
                         url,
                         "info",
@@ -765,10 +970,11 @@ def board_items(user) -> list:
                     )
                 )
         elif st["status"] == "approved" and payer and not payment_refusal(user, claim):
+            cents = st["owed_cents"] if claim.request_id else claim.amount_cents
             items.append(
                 Item(
                     "Finance overview",
-                    f"Pay an approved reimbursement of {format_cents(claim.amount_cents)}",
+                    f"Pay an approved reimbursement of {format_cents(cents)}",
                     "By check from Checks, or record a bank transfer.",
                     url,
                     "info",
@@ -793,17 +999,16 @@ def claimant_items(user) -> list:
     to_credit = claim_credit.waiting(
         [c for c in claims if all_states[c.pk]["status"] == "approved"]
     )
-    for claim in claims:
-        st = all_states[claim.pk]
-        if st["status"] not in ("awaiting", "approved"):
+    for unit in units(claims, all_states):
+        if unit["state"]["status"] not in ("awaiting", "approved"):
             continue
         items.append(
             Item(
                 "My home",
-                f"Your reimbursement of {format_cents(claim.amount_cents)}: "
-                + label(st, claim.pk in to_credit).lower(),
-                f"{claim.payee} · {claim.spent_on:%B %-d}",
-                reverse("reimbursement_detail", args=[claim.pk]),
+                f"Your reimbursement of {format_cents(unit['amount_cents'])}: "
+                + label(unit["state"], _asked_credit(unit, to_credit) is not None).lower(),
+                unit["what"],
+                unit["url"],
                 "info",
                 # No menu entry since 0.43.0 (D95): counted in My items only.
                 nav="",

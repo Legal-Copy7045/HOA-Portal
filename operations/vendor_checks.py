@@ -69,6 +69,14 @@ class Payable:
     memo: str
     claim: object = None
     refusal: str = ""
+    # (invoice, still to pay) of the other items of the same request
+    # (D-CLAIM-ITEMS): one check pays them all; ``invoice`` stands for them.
+    more: tuple = ()
+
+    @property
+    def parts(self) -> list[tuple[Invoice, int]]:
+        rest = sum(cents for _invoice, cents in self.more)
+        return [(self.invoice, self.remaining_cents - rest), *self.more]
 
 
 def payee_for(invoice: Invoice) -> tuple[str, str, str, object]:
@@ -78,6 +86,8 @@ def payee_for(invoice: Invoice) -> tuple[str, str, str, object]:
     claim = claim_for_invoice(invoice)
     if claim is not None:
         name, address = payee_and_address(claim)
+        if claim.request_id:
+            return name, address, f"Reimbursement request #{claim.request_id}", claim
         return name, address, f"Reimbursement claim #{claim.pk}", claim
     vendor = invoice.vendor
     return vendor.name, vendor.address or "", f"Invoice {invoice.number}"[:60], None
@@ -99,10 +109,12 @@ def _refusal(actor, invoice, claim) -> str:
 
 
 def payables(actor=None) -> list[Payable]:
-    """Approved invoices with money still to pay, oldest first."""
+    """Approved invoices with money still to pay, oldest first. The items of
+    one reimbursement request are one payable."""
     from operations.services import paid_cents
 
     out = []
+    requests: dict[int, Payable] = {}
     for invoice in (
         Invoice.objects.filter(state="approved")
         .select_related("vendor")
@@ -112,6 +124,10 @@ def payables(actor=None) -> list[Payable]:
         if remaining <= 0:
             continue
         payee, mail_to, memo, claim = payee_for(invoice)
+        request_id = claim.request_id if claim is not None else None
+        if request_id in requests:
+            _join(requests[request_id], invoice, remaining)
+            continue
         refusal = _refusal(actor, invoice, claim) if actor is not None else ""
         if not refusal and claim is not None:
             # Asked for as a credit on their homeowner account (D-CLAIM-CREDIT).
@@ -134,7 +150,16 @@ def payables(actor=None) -> list[Payable]:
                 refusal,
             )
         )
+        if request_id:
+            requests[request_id] = out[-1]
     return out
+
+
+def _join(payable: Payable, invoice, cents: int) -> None:
+    """The oldest invoice stands for the request, whatever their dates."""
+    parts = sorted([*payable.parts, (invoice, cents)], key=lambda part: part[0].pk)
+    payable.invoice, payable.more = parts[0][0], tuple(parts[1:])
+    payable.remaining_cents += cents
 
 
 def _selected(invoice_ids, actor) -> list[Payable]:
@@ -202,9 +227,13 @@ def _held(rows, actor) -> list[Payable]:
     """``rows`` read again, one person at a time for each invoice until the transaction
     ends: printing its check with the record of what the paper says, and issuing with the
     check of that (#522)."""
-    ids = [p.invoice.pk for p in rows]
-    lock(Invoice, *ids)
-    return _selected(ids, actor)
+    lock(Invoice, *[invoice.pk for p in rows for invoice, _cents in p.parts])
+    return _selected([p.invoice.pk for p in rows], actor)
+
+
+def _lines(p: Payable) -> str:
+    names = {str(invoice.category) for invoice, _cents in p.parts}
+    return names.pop() if len(names) == 1 else f"{len(names)} expense lines"
 
 
 def _print(rows, *, on: datetime.date, actor, request) -> bytes:
@@ -222,7 +251,7 @@ def _print(rows, *, on: datetime.date, actor, request) -> bytes:
             amount_cents=p.remaining_cents,
             memo=p.memo,
             address=p.mail_to,
-            stub=f"{on.isoformat()} · {p.memo} · {p.invoice.category}"[:110],
+            stub=f"{on.isoformat()} · {p.memo} · {_lines(p)}"[:110],
             two_signatures=needs_two(p.remaining_cents, threshold),
         )
         for p in rows
@@ -288,29 +317,32 @@ def issue(
         if taken:
             raise VendorCheckError(f"Check number {sorted(taken)[0]} is already recorded.")
         for p, number in zip(rows, numbers, strict=True):
-            if issued_on < p.invoice.invoice_date:
+            if issued_on < max(invoice.invoice_date for invoice, _cents in p.parts):
                 raise VendorCheckError(
                     f"The check for {p.memo} cannot be dated before the invoice."
                 )
             try:
-                payment = ops.record_payment(
-                    p.invoice,
-                    paid_on=issued_on,
-                    method="check",
-                    amount_cents=p.remaining_cents,
-                    reference=number,
-                    note=f"Check #{number}",
-                    actor=actor,
-                    request=request,
-                    from_claim=True,
-                )
+                payments = [
+                    ops.record_payment(
+                        invoice,
+                        paid_on=issued_on,
+                        method="check",
+                        amount_cents=cents,
+                        reference=number,
+                        note=f"Check #{number}",
+                        actor=actor,
+                        request=request,
+                        from_claim=True,
+                    )
+                    for invoice, cents in p.parts
+                ]
             except ops.OperationsError as exc:
                 raise VendorCheckError(str(exc)) from exc
             try:
                 with transaction.atomic():
                     check = VendorCheck.objects.create(
                         invoice=p.invoice,
-                        payment=payment,
+                        payment=payments[0],
                         number=number,
                         issued_on=issued_on,
                         amount_cents=p.remaining_cents,
@@ -330,12 +362,22 @@ def issue(
                 metadata={
                     "check_id": check.pk,
                     "invoice_id": p.invoice.pk,
-                    "payment_id": payment.pk,
+                    "payment_id": payments[0].pk,
                     "amount_cents": check.amount_cents,
                 },
             )
             out.append(check)
-            if p.claim is not None:
+            if p.claim is not None and p.claim.request_id:
+                from operations import claim_requests
+
+                req = p.claim.request
+                claim_requests.record_payout(req, payments, actor=actor)
+                claim_requests.tell(
+                    req,
+                    "paid",
+                    f"{format_cents(check.amount_cents)} was paid by check #{number}.",
+                )
+            elif p.claim is not None:
                 # 0.89.0: the claimant hears their claim was paid by check, as
                 # a transfer tells them (sent after the commit, no bank details).
                 from operations.reimbursements import tell_claimant
@@ -472,7 +514,9 @@ def mark_cleared(check: VendorCheck, *, on=None, bank_transaction=None, actor, r
 
 def void_check(check: VendorCheck, *, reason: str, actor, request=None):
     """Void an issued, uncleared check (board only): a negative payment
-    reverses it and the invoice waits for payment again."""
+    reverses it and the invoice waits for payment again (a request's check:
+    each item's)."""
+    from operations.claim_requests import payments_with
     from operations.services import INVOICE
 
     require(actor, "vendor_check.void")
@@ -488,28 +532,32 @@ def void_check(check: VendorCheck, *, reason: str, actor, request=None):
         check_numbers.lock()
         if status(check) != "issued":
             raise VendorCheckError(NOT_VOIDABLE)
-        reversal = InvoicePayment.objects.create(
-            invoice=check.invoice,
-            paid_on=today,
-            method="check",
-            reference=check.number,
-            amount_cents=-check.amount_cents,
-            note=f"Check #{check.number} voided: {reason}"[:200],
-            recorded_by=actor,
-        )
+        reversals = [
+            InvoicePayment.objects.create(
+                invoice_id=paid.invoice_id,
+                paid_on=today,
+                method="check",
+                reference=check.number,
+                amount_cents=-paid.amount_cents,
+                note=f"Check #{check.number} voided: {reason}"[:200],
+                recorded_by=actor,
+            )
+            for paid in payments_with(check.payment)
+        ]
         event = VendorCheckEvent.objects.create(
             check_record=check,
             kind=VendorCheckEventKind.VOIDED,
             on=today,
             reason=reason,
-            reversal=reversal,
+            reversal=reversals[0],
             recorded_by=actor,
         )
-        invoice = Invoice.objects.get(pk=check.invoice_id)
-        if invoice.state == "paid":
-            INVOICE.apply(
-                invoice, "payment_voided", actor=SYSTEM, note=f"Check #{check.number} voided"
-            )
+        for back in reversals:
+            invoice = Invoice.objects.get(pk=back.invoice_id)
+            if invoice.state == "paid":
+                INVOICE.apply(
+                    invoice, "payment_voided", actor=SYSTEM, note=f"Check #{check.number} voided"
+                )
     record_event(
         "vendor_check.voided",
         actor=actor,
@@ -518,7 +566,7 @@ def void_check(check: VendorCheck, *, reason: str, actor, request=None):
         metadata={
             "check_id": check.pk,
             "amount_cents": check.amount_cents,
-            "reversal_id": reversal.pk,
+            "reversal_id": reversals[0].pk,
         },
     )
     return event

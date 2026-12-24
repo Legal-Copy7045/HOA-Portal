@@ -245,12 +245,12 @@ _RESET = {
         ComplianceItem CapitalProject CapitalProjectEvent CapitalProjectApproval ChangeOrder
         ChangeOrderDecision CapitalProjectLink InsuranceClaim InsuranceClaimEvent
         SettlementOffer SettlementApproval InsuranceMoney ReimbursementClaim
-        ReimbursementDecision ReimbursementInvoice ClaimCreditChoice ClaimCredit
-        ClaimCreditUndo VendorCheck VendorCheckEvent VendorProfile
-        OnboardingRound OnboardingLink VendorFile VendorFileScan OnboardingSubmission
-        OnboardingDecision VendorConflict VendorRequirement VendorTerms VendorFileDisposal
-        WorkOrderSend DeclarationsReading BillReading DisbursementRegisterSignature
-        ServiceInvoiceRule ServiceInvoice
+        ReimbursementRequest ReimbursementDecision ReimbursementInvoice RequestPayout
+        RequestPayoutItem ClaimCreditChoice ClaimCredit ClaimCreditUndo VendorCheck
+        VendorCheckEvent VendorProfile OnboardingRound OnboardingLink VendorFile
+        VendorFileScan OnboardingSubmission OnboardingDecision VendorConflict
+        VendorRequirement VendorTerms VendorFileDisposal WorkOrderSend DeclarationsReading
+        BillReading DisbursementRegisterSignature ServiceInvoiceRule ServiceInvoice
         ServiceBilling ServiceTopUpRule ServiceTopUpStep ServiceTopUp CertificateCheck
         StandingApproval StandingApprovalStep RoutineBillApproval
         ExpenseLineChange

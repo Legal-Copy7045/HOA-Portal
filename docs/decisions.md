@@ -5184,3 +5184,17 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 **Decision**: the claimant, and anyone who entered the claim for them, never approves, declines, credits or pays it. No setting changes that: not setup mode, the only board member's fallback, or an approval that has waited too long. Their claim waits for another board member, and the page says so. This narrows D177 for claims only.
 
 **Trade-off**: a board of one can't settle its own startup costs in the portal until a second member has a login. Nothing is lost: the claim stays on the books as owed once approved, and waits before that.
+
+## D-CLAIM-ITEMS. Several items on one reimbursement request (owner, 2026-12-24)
+
+**Asked**: "Do you have to do a reimbursement for each item or can you put multiple items on a reimbursement request?" and "The approver needs to be able to recategorise as needed."
+
+**Decision**: a request holds up to 10 items, each a claim of its own (amount, date, expense line, receipt, books). Every step is taken on the request: one decision that can decline single items with a reason, one check or bank transfer, or one step that credits the homeowner account (a line for each item). A step on one item alone is refused.
+
+**The approval limit** counts the request's total as submitted, also when an item is declined later. So putting an expense in parts never avoids the second approval.
+
+**The bank** sees one amount. The books keep one payment for each item, on its expense line, and `RequestPayout` holds them together: one bank line matches them whole, and undoing the match, or voiding the check, takes them all.
+
+**The expense line** (D-EXPENSE-LINE): whoever approves can change it until someone has approved. The budget is judged on the new line; a claim that goes over budget now needs a note to approve, as an invoice does. The claimant can never change it, and is told of the change.
+
+**Not chosen**: one invoice with several expense lines. The books, the budget, the 1099 worksheet and the register all read one line from an invoice.

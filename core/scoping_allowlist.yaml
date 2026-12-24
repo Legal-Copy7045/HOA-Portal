@@ -2111,6 +2111,8 @@
   "_pending": {uses: 1, reason: "which claims wait to be credited; the page or list has already checked who sees each claim, and only the claim's own row is used"}
   "_with_copies": {uses: 1, reason: "ids of the copies of a claim credit's own account entry, for the books and the home's ledger page; no person or amount is read"}
   "homes": {uses: 1, reason: "the homes the claimant is on the deed of, by the claim's own claimant id; shown to the claimant and to the board members who may credit it"}
+"operations/claim_requests.py":
+  "items": {uses: 1, reason: "every item of one request, after the page got that request through for_user or My items its own list; items share the request's claimant"}
 "operations/onboarding_views.py":
   "_render_review": {uses: 1, reason: "vendor conflict people"}
   "action": {uses: 1, reason: "vendor conflict link"}
@@ -2127,8 +2129,8 @@
   "board_items": {uses: 1, reason: "reimbursement items"}
   "claim_for_invoice": {uses: 1, reason: "claim of an invoice"}
   "decline": {uses: 1, reason: "claim lock"}
+  "mail_claimant": {uses: 1, reason: "the claimant's own email address, by the claim's claimant id, to tell them what was decided; shown to nobody"}
   "payee_and_address": {uses: 1, reason: "reimbursement payee"}
-  "tell_claimant": {uses: 1, reason: "reimbursement: claimant email"}
   "withdraw": {uses: 1, reason: "claim lock"}
 "operations/services.py":
   "_owner_spoke_last": {uses: 1, reason: "requests: who spoke last"}

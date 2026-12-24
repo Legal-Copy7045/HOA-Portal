@@ -7712,6 +7712,83 @@ def test_d_nobody_but_another_board_member_credits_a_claim(
     assert effects.audit("reimbursement.credited") == []
 
 
+def _d_requested(world, who, category):
+    """Set-up: one request with two items, $42.50 and $7.50."""
+    from documents.tests.helpers import pdf
+    from operations import claim_requests
+
+    row = {
+        "spent_on": timezone.localdate() - datetime.timedelta(days=3),
+        "category": category,
+        "description": "For the pavilion",
+    }
+    return claim_requests.submit(
+        [
+            {**row, "amount_cents": 4250, "payee": "Hardware store", "files": [pdf("a.pdf")]},
+            {**row, "amount_cents": 750, "payee": "Post office", "files": [pdf("b.pdf")]},
+        ],
+        actor=world.user(who),
+    )
+
+
+def _d_request_act(as_, who, req, action, data=None):
+    url = reverse("reimbursement_request_action", args=[req.pk, action])
+    return as_(who).post(url, data or {})
+
+
+def _d_decision(req, *approve):
+    from operations import claim_requests
+
+    pks = [c.pk for c in claim_requests.items(req)]
+    out = {"item": pks, "approve": [pks[n] for n in approve]}
+    return out | {f"reason-{pk}": "Not ours" for pk in pks if pk not in out["approve"]}
+
+
+@pytest.mark.scenario("reimbursement.claim", persona="committee_member")
+def test_d_a_request_with_two_items_is_decided_once_and_paid_once(world, as_, effects, d_category):
+    """D-CLAIM-ITEMS and D-EXPENSE-LINE: one item is declined, the other goes on
+    another expense line, and one transfer pays what was approved."""
+    from operations import claim_requests
+    from operations import reimbursements as rb
+    from operations.models import ExpenseCategory
+
+    other = ExpenseCategory.objects.create(code="5999", name="Persona supplies")
+    req = _d_requested(world, "committee_member", d_category)
+    first, second = claim_requests.items(req)
+    effects.mark()
+    _d_request_act(as_, "president", req, "line", {"item": first.pk, "category": other.pk})
+    _d_request_act(as_, "president", req, "decide", _d_decision(req, 0))
+    assert rb.invoice_for(first).category == other
+    assert [rb.state(c)["status"] for c in (first, second)] == ["approved", "declined"]
+    pay = {"paid_on": timezone.localdate().isoformat(), "reference": "ACH 1", "cents": 4250}
+    _d_request_act(as_, "treasurer", req, "transfer", pay)
+    assert claim_requests.state(req)["status"] == "paid"
+    [event] = effects.audit("expense_line.changed")
+    assert event.actor_id == world.user("president").pk
+
+
+@pytest.mark.scenario("reimbursement.claim")
+@pytest.mark.parametrize(
+    ("who", "status"),
+    [("president", 302), ("manager", 403), ("auditor", 403), ("sole_owner", 404)],
+)
+def test_d_nobody_but_another_board_member_decides_a_request(
+    world, as_, effects, d_category, who, status
+):
+    from operations import claim_requests
+
+    req = _d_requested(world, "president", d_category)
+    effects.mark()
+    decision = _d_request_act(as_, who, req, "decide", _d_decision(req, 0, 1))
+    assert decision.status_code == status
+    item = claim_requests.items(req)[0]
+    line = _d_request_act(as_, who, req, "line", {"item": item.pk, "category": d_category.pk})
+    assert line.status_code == status
+    assert claim_requests.state(req)["status"] == "awaiting"
+    assert effects.audit("reimbursement.approval_given") == []
+    assert effects.audit("expense_line.changed") == []
+
+
 D_PRESET_CENTS = {"high": 50_000, "medium": 100_000, "low": 250_000}
 
 

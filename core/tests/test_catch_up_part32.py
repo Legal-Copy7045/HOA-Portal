@@ -172,6 +172,7 @@ def test_a_decided_claim_write_off_reversal_and_purchase_say_so(monkeypatch):
     mine = SimpleNamespace(
         pk=1, proposed_by_id=actor.pk, submitted_by_id=actor.pk, recorded_by_id=actor.pk,
         proposed_at=None, created_at=None, recorded_at=None, is_credit=False,
+        request_id=None,
     )  # fmt: skip
     asked_for = []
     monkeypatch.setattr(approval_rules, "alone", lambda *a, **k: asked_for.append(a) or "")

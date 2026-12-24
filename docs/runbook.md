@@ -1195,7 +1195,8 @@ The association is self-managed, so these are the treasurer's (and the board's) 
 **Expense reimbursement** (a board member or committee member who paid an association expense: My reimbursements → Claim an expense, linked from the Finance overview and their committee's page, D95; owners on neither do not claim)
 1. Submit the amount, date, shop, category and description with the receipt.
 2. A board member other than the claimant approves (two above the set limit). Nobody approves, credits or pays their own claim, not even as the only board member: it waits for another one. A board member's claim is paid by another board member, never the manager.
-3. Pay by check from Checks, or "Record bank transfer" with the transfer's reference (never account numbers). If the claimant asked for a credit on their homeowner account instead, another board member chooses "Credit the account" on the claim: no cash is paid (D-CLAIM-CREDIT).
+3. Before anyone approves, an approver can move a claim to another expense line ("Change the expense line"); a request with several items is decided, paid or credited once (D-CLAIM-ITEMS).
+4. Pay by check from Checks, or "Record bank transfer" with the transfer's reference (never account numbers). If the claimant asked for a credit on their homeowner account instead, another board member chooses "Credit the account" on the claim: no cash is paid (D-CLAIM-CREDIT).
 
 **Checks** (Checks)
 1. Tick the approved invoices and reimbursements to pay; print them on the check stock ("Print checks (PDF)", 100% scale). Test the alignment first with Disbursements → Check printing → alignment page on plain paper; the positions are shared with refund checks.

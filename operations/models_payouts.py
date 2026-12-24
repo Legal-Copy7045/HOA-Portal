@@ -24,6 +24,35 @@ from core.append_only import AppendOnlyModel, ScopedAppendOnlyModel
 # --- Expense reimbursements -----------------------------------------------------------
 
 
+class ReimbursementRequest(ScopedAppendOnlyModel):
+    """Several expenses claimed together (D-CLAIM-ITEMS): each item is a claim
+    of its own, with its amount, date, expense line and receipt, and the
+    request is approved, paid or credited in one step
+    (``operations.claim_requests``)."""
+
+    scope_person_path = "claimant"
+    conflict_noun = "reimbursement claim"
+
+    claimant = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    # Of every item as submitted: the approvals needed are counted on this.
+    total_cents = models.BigIntegerField()
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(total_cents__gt=0), name="reimbursement_request_positive"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"reimbursement request #{self.pk}"
+
+
 class ReimbursementClaim(ScopedAppendOnlyModel):
     """Someone paid an association expense out of pocket and asks to be paid
     back. Scoped to the claimant (a committee member sees only
@@ -54,6 +83,14 @@ class ReimbursementClaim(ScopedAppendOnlyModel):
     # the first month and how many months, as on an invoice (prepaid, D138).
     covers_from = models.DateField(null=True, blank=True)
     covers_months = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Set when it is one item of a request with several (D-CLAIM-ITEMS).
+    request = models.ForeignKey(
+        ReimbursementRequest,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="items",
+    )
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -107,6 +144,32 @@ class ReimbursementInvoice(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"reimbursement invoice #{self.pk}"
+
+
+class RequestPayout(AppendOnlyModel):
+    """One check or transfer that paid a request's approved items: the bank
+    sees one amount, the books one payment for each item's expense line."""
+
+    request = models.ForeignKey(
+        ReimbursementRequest, on_delete=models.PROTECT, related_name="payouts"
+    )
+    paid_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"request payout #{self.pk}"
+
+
+class RequestPayoutItem(AppendOnlyModel):
+    payout = models.ForeignKey(RequestPayout, on_delete=models.PROTECT, related_name="items")
+    payment = models.OneToOneField(
+        "operations.InvoicePayment", on_delete=models.PROTECT, related_name="request_payout"
+    )
+
+    def __str__(self) -> str:
+        return f"request payout item #{self.pk}"
 
 
 class CreditWish(models.TextChoices):
@@ -206,7 +269,9 @@ class VendorCheck(AppendOnlyModel):
     """A check printed on the association's pre-printed stock (or written by
     hand) for an invoice: recorded when issued, with the ``InvoicePayment``
     it made. Check numbers are unique across every association check
-    (``ledger.check_numbers``)."""
+    (``ledger.check_numbers``). A check for a request with several items is for
+    all of them: ``payment`` is the first item's, and its ``RequestPayout``
+    lists the others."""
 
     invoice = models.ForeignKey(
         "operations.Invoice", on_delete=models.PROTECT, related_name="checks"
