@@ -1245,7 +1245,7 @@ ASKS_APPROVAL = "start-a-home-change-request-arc"  # the how-to whose steps ask 
 MANUAL_SAYS = "Here's what the manual says."
 MANUAL_LINE = (
     "This is how the portal works. The governing documents come first, and the board can change "
-    "who approves a step on Approval rules."
+    "who approves a step."
 )
 OTHERS_LINE = "That part of the portal's work is someone else's to do."
 

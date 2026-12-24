@@ -119,8 +119,19 @@ def test_an_optional_part_that_is_off_marks_that_part_and_not_the_section():
     FeatureSetting.objects.update_or_create(key="collections_legal", defaults={"enabled": False})
     every = manuals.passages(collections)
     marked = [p.text for p in every if p.label.endswith(manuals.OFF)]
-    assert any("Liens and legal collection" in text for text in marked)
-    assert len(marked) < len(every) / 2
+    assert len(marked) < len(every) / 2 and every[0].text not in marked
+    assert "Liens and legal collection (switched off now)" in " ".join(p.text for p in every)
+    # A section of several features is marked whole only when all of them are off.
+    votes = _section("Board manual: Votes, elections and surveys")
+    keys = ("votes", "elections", "surveys")
+    for off in (("elections",), keys):
+        for key in keys:
+            FeatureSetting.objects.update_or_create(key=key, defaults={"enabled": key not in off})
+        marks = [p.label.endswith(manuals.OFF) for p in manuals.passages(votes)]
+        assert all(marks) if off == keys else not marks[0]
+    reserves = _section("Finance manual: Reserves")
+    FeatureSetting.objects.update_or_create(key="reserves", defaults={"enabled": False})
+    assert all(p.label.endswith(manuals.OFF) for p in manuals.passages(reserves))
     signatures = _section("Board manual: Signatures")
     FeatureSetting.objects.update_or_create(key="esign", defaults={"enabled": False})
     assert all(p.label.endswith(manuals.OFF) for p in manuals.passages(signatures))

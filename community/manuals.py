@@ -44,11 +44,10 @@ MAX_TOPICS = 14
 
 PRIVATE = re.compile(
     r"\b(?:passkeys?|app check|fresh[ -]checks?|passwords?|"
-    r"sign-in (?:methods?|resets?)|(?:re-?)?authenticat\w*|(?:push|portal's) keys?|without a key|"
+    r"sign-in (?:methods?|resets?)|(?:re-?)?authenticat\w*|"
     r"recover(?:y|ing) (?:wait|code|method)\w*|recovery|two-step|"
     r"servers?|scripts?|command line|commands?|docker|databases?|back-?ups?|cloudflare|tunnel|"
-    r"API|(?:test|service|live|secret|API|restricted|Gemini) keys?|key's|key changes?|"
-    r"keys? and connections|"
+    r"API|(?<!arrow )keys?|"
     r"encrypt\w*|hash(?:es|ed)?|fingerprints?|certificate is set|seal certificate|"
     r"audit log|background (?:worker|jobs?)|SES|SMTP\w*|DNS|IP address\w*|network|"
     r"activation codes?|security level|system status|error reports?|pre-launch|initial setup mode|"
@@ -83,15 +82,18 @@ _SWITCHED = re.compile(
     r"(?<=\()(?:on|off), (?=[a-z])"
 )
 _FEATURE = re.compile(r"\b[Ff]eatures?:? \**([A-Z][\w' -]+)")
-# The feature a whole section belongs to: "Feature: Petty cash" in its opening paragraph, unless
-# that says a part of it needs none. "Feature **Liens**" there is about that part alone.
-_WHOLE = re.compile(r"\b[Ff]eatures?: \**([A-Z][\w' -]+)")
+# The features a whole section belongs to: "Feature: Petty cash" or "(feature Reserve plan, on)"
+# in its opening paragraph, unless that says a part of it needs none. "Feature **Liens**" there
+# is about that part alone.
+_WHOLE = re.compile(r"\b[Ff]eatures?(?:: \**| )([A-Z][\w', -]+)")
+_NAMED = re.compile(r"(\b[Ff]eatures?:? \**)([A-Z][\w', -]*\w)")
 # How a piece starts that leans on the one before it, which was left out.
 _LEANS = re.compile(
     r"(?:It|Its|That|This|They|Their|These|Those|The same|While it|Then|From then on|Until then|"
     r"Otherwise|Either|Both|After that)\b"
 )
 OFF = " (switched off on this portal)"
+NOW_OFF = " (switched off now)"
 _BLOCK = re.compile(r"^\s*(?:[-*]|\d{1,2}\.)\s+")
 _LEAD = re.compile(r"^\*\*([^*]{3,70}?)[.:]?\*\*")
 _SENTENCE = re.compile(r"(?<=[.!?;:])\s+(?=[A-Z\u201c\"*0-9])")
@@ -271,6 +273,12 @@ def _with_settings(text: str) -> str:
     return _DEFAULT.sub("", _RULE.sub(today, text))
 
 
+def _known(name: str) -> bool:
+    from core import features
+
+    return name.strip() in {f.label for f in features.FEATURES}
+
+
 def _is_off(*names: str) -> bool:
     """One of these is a feature of the portal that is switched off."""
     from core import features
@@ -336,11 +344,26 @@ def passages(section: Section) -> list[Passage]:
 
     title = re.sub(r"\s*\(.*", "", section.title)
     where = section.blocks[0] if section.blocks[0].startswith("**Where") else ""
-    all_off = _is_off(title, *([] if "needs no feature" in where else _WHOLE.findall(where)))
+    whole = [] if "needs no feature" in where else _WHOLE.findall(where)
+    named = [n for names in whole for n in names.split(",") if _known(n)]
+    all_off = _is_off(title) or bool(named and all(_is_off(n) for n in named))
+
+    def piece(block: str) -> tuple[str, str]:
+        """The label and the text: a section's opening paragraph says beside its name which of
+        the features it names is off; any other paragraph about one is marked as a whole."""
+        if all_off:
+            return section.label + OFF, block
+        if block == where:
+            return section.label, _NAMED.sub(
+                lambda m: m[1] + ",".join(n + NOW_OFF * _is_off(n) for n in m[2].split(",")),
+                block,
+            )
+        return section.label + (OFF if _is_off(*about(block)) else ""), block
+
     return [
-        Passage(section.label + (OFF if all_off or _is_off(*about(b)) else ""), p, section.title)
-        for b in section.blocks
-        for p in _quotable(b)
+        Passage(label, p, section.title)
+        for label, block in map(piece, section.blocks)
+        for p in _quotable(block)
     ]
 
 
