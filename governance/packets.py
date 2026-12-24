@@ -113,12 +113,15 @@ def attachment_choices(user, variant: str):
 
 
 def minutes_choices(user):
+    from governance.certified_minutes import document_ids
     from governance.vote_record import record_document_ids
 
     return (
         attachment_choices(user, PacketVariant.BOARD)
         .filter(category=Category.MINUTES)
-        .exclude(pk__in=record_document_ids())  # a vote record is not a meeting's minutes
+        # Neither a vote record nor a certified copy is a meeting's minutes.
+        .exclude(pk__in=record_document_ids())
+        .exclude(pk__in=document_ids())
     )
 
 

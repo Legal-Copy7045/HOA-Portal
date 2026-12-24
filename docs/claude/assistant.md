@@ -23,6 +23,8 @@ Code: `community/assistant.py` (library, search, asking), `community/assistant_m
   `amends`; it is sent with any section it changes and shown beside it, newest first.
 - The Community guide's filled topics and board answers (source `community`, everyone who may
   ask; "The Community guide" below, D-COMMUNITY-GUIDE).
+- Step-by-step how-tos (`community/howtos.py`, D-ASSISTANT-HOWTO; "Guiding people through a
+  task" below), on top of the passages and never in the library's table.
 - Never the internet: no tools, no search grounding; the prompt allows only the numbered
   passages. Quotes are copied by the portal from stored text (the AI returns passage
   ids); a summary whose numbers or words the passages don't support is dropped.
@@ -459,6 +461,32 @@ board?" / "Who is the treasurer?" (intent `board`, quick only, never an AI inten
 names never go to the AI). Sections: a bare "8.10" counts as a section only where it carries on
 its Article's numbering (`_numbered`; SPLIT_VERSION 4), so §§ 8.10-8.14 and 3.10 are their own
 passages instead of being filed under 8.9 and 3.9.
+
+## Guiding people through a task (D-ASSISTANT-HOWTO)
+
+Owner 2026-12-23: "I want him to know how to use the portal so he can guide people". Short tasks
+written from `docs/manual`, in `community/howto_files/*.txt` (format in `community/howtos.py`):
+who may do it (`for:`), its page (`page:`), its switch, search words, numbered steps.
+
+- Finding: `assistant.find_howtos` ranks the how-tos the person may use in memory (rare words
+  count most, the title and `words:` must cover the question). A how or where question
+  (`howtos.asks_how`) sends up to 3, first; any other question at most 1, last. The 8 passages
+  stay as they were, so a question sends about 600 tokens more at most.
+- Who: `howtos.keys_for`: the permission, the switch and the page's switch; `side: board` files
+  only in the board view. A board member in the homeowner view whose how question only Board Mode
+  answers is told to switch (`Answer.board_mode`, recorded as answered); nobody else is. A
+  committee member with no board or staff role also gets the tasks a committee takes.
+- Steps state no figure or approver that the board can change: they point to the page instead.
+- Showing: `Answer.steps`, drawn by `templates/community/assistant/steps.html` from the file's own
+  words with a button to the page. The AI picks the how-to and writes the line above; when that
+  line fails the checks, "Here's how: <title>." stands in for it. The person's own records fold
+  under the steps. A board how-to gets no "not my call" lead.
+- No script, command, security detail or how the portal is built; an owner's how-to never names
+  the payment supplier.
+- **With every change**: a new page or switch needs a how-to, or a reason in
+  `regression/howto_map.yaml`; so does each new catalogue entry (`file.yaml@version` under
+  `features:`; files under `not_persona` don't). Renaming a button or page a step names fails
+  `community/tests/test_howtos.py` until the step is put right.
 
 ## Helpers: Acorn or another friend (D-HELPERS)
 

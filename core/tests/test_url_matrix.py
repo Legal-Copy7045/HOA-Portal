@@ -858,6 +858,9 @@ PROTECTED = {
     # the meeting; an executive session, the board only.
     "meeting_join": ("GET", "executive_meeting"),
     "live_minutes": ("GET", "executive_meeting"),
+    # D-MINUTES-COPY: board and manager only; owners get 404.
+    "certified_minutes": ("GET", "executive_meeting"),
+    "certified_minutes_file": ("GET", "executive_meeting"),
     "action_item": ("GET", "action_item_b"),
     # Board agenda (D124): board and manager only; owners get 404.
     "board_agenda": ("GET", None),

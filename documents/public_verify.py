@@ -16,6 +16,8 @@ per client; audited without the address.
 A board vote record (D-VOTE-RECORD, ``R-`` code) is checked the same way:
 genuine with the decision's title, outcome and each member's name, office
 that day and vote; an executive-session decision's record is "no match".
+Certified minutes (D-MINUTES-COPY, ``M-`` code) too: the meeting, the approval,
+who certified the copy and each board member's office and attendance.
 """
 
 from __future__ import annotations
@@ -103,7 +105,7 @@ def certificate(code: str, *, request=None) -> tuple[bytes, str] | None:
 NO_MATCH_RECORDS = 60  # an hour, for everyone together: wrong guesses never fill the log
 
 
-def _record(outcome: str, envelope, request, *, vote_record=None) -> None:
+def _record(outcome: str, envelope, request, *, vote_record=None, copy=None) -> None:
     from core import rate_limit
 
     if outcome == "public_no_match" and rate_limit.over("verify-no-match", NO_MATCH_RECORDS):
@@ -113,6 +115,8 @@ def _record(outcome: str, envelope, request, *, vote_record=None) -> None:
     metadata = {"outcome": outcome, "envelope_id": envelope.pk if envelope else None}
     if vote_record is not None:
         metadata["record_id"] = vote_record.pk
+    if copy is not None:
+        metadata["copy_id"] = copy.pk
     record_event(
         "esign.verified",
         actor=None,
@@ -152,6 +156,25 @@ def _vote_record(record, by: str, request) -> Answer:
     )
 
 
+def _minutes_copy(copy, by: str, request) -> Answer:
+    """A certified copy of approved minutes (D-MINUTES-COPY): only what the
+    copy itself prints about the board; never the minutes' text."""
+    from core.scoping import system_access
+    from governance import certified_minutes
+
+    _record("public_minutes_genuine", None, request, copy=copy)
+    with system_access("public verify: a certified copy's meeting"):
+        return Answer(
+            True,
+            by,
+            title=certified_minutes.title_of(copy),
+            completed_on=certified_minutes.approved_on(copy.approval.meeting, copy.approval),
+            kind="minutes",
+            outcome=certified_minutes.status_words(copy),
+            votes=certified_minutes.attendance_words(copy),
+        )
+
+
 def check_file(data: bytes, *, request=None) -> Answer:
     """A copy, hashed in memory: genuine only when it is exactly a completed
     signed file."""
@@ -169,6 +192,11 @@ def check_file(data: bytes, *, request=None) -> Answer:
     record = vote_record.by_hash(digest)
     if record is not None:
         return _vote_record(record, "file", request)
+    from governance import certified_minutes
+
+    copy = certified_minutes.by_hash(digest)
+    if copy is not None:
+        return _minutes_copy(copy, "file", request)
     # A resale certificate issued here (D192) tells buyers to check it on
     # Verify: genuine only for the exact issued file; its date, nothing else.
     resale = esign._resale_check(data, digest, by_title=False)
@@ -185,7 +213,7 @@ def check_file(data: bytes, *, request=None) -> Answer:
 
 def normalize(code: str) -> str:
     code = "".join((code or "").split()).upper()
-    if code and not code.startswith(("S-", "R-")):
+    if code and not code.startswith(("S-", "R-", "M-")):
         code = "S-" + code
     return code
 
@@ -201,8 +229,17 @@ def _executive(envelope) -> bool:
 
 def check_code(code: str, *, request=None) -> Answer:
     """The code on the certificate page: genuine only for a completed signing
-    (``S-``), or on a board vote record's footer (``R-``, D-VOTE-RECORD)."""
+    (``S-``), or on the footer of a board vote record (``R-``, D-VOTE-RECORD)
+    or certified minutes (``M-``, D-MINUTES-COPY)."""
     code = normalize(code)
+    if code.startswith("M-"):
+        from governance import certified_minutes
+
+        copy = certified_minutes.by_code(code)
+        if copy is not None:
+            return _minutes_copy(copy, "code", request)
+        _record("public_no_match", None, request)
+        return Answer(False, "code")
     if code.startswith("R-"):
         from governance import vote_record
 

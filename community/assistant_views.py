@@ -18,7 +18,7 @@ from django.utils import timezone
 from django.utils.cache import patch_cache_control
 from django.views.decorators.http import require_POST
 
-from community import assistant, assistant_insights
+from community import assistant, assistant_insights, howtos
 from core import policy
 
 SESSION_KEY = "assistant_asked"
@@ -50,12 +50,16 @@ def _answer_text(answer) -> str:
     lines = []
     if answer.summary:
         lines.append(answer.summary)
+    for steps in answer.steps:
+        lines.append(f"{steps.title}:\n{steps.text}")
     for q in answer.quotes:
         lines.append(f"{q.label}: {q.text}")
     for mine in (answer.mine, answer.budget):
         if mine is not None:
             lines.append(mine.heading)
             lines += [line.text for line in mine.lines]
+    if answer.board_mode:
+        lines.append(f"The steps are in {answer.board_mode}.")
     if not lines:
         lines.append("Not found in the Help guide or the community's documents.")
     return "\n".join(lines)[:1500]
@@ -235,7 +239,8 @@ def _access(request) -> str:
 
     parts = (
         _stable(policy.roles_for(request.user)),
-        tuple(features.enabled(key, request) for key in CARRY_FEATURES),
+        # The steps of a how-to go with its switch too (D-ASSISTANT-HOWTO).
+        tuple(features.enabled(key, request) for key in (*CARRY_FEATURES, *howtos.switches())),
         _stable(navigation.mode_flips(request)),
     )
     return hashlib.sha256(repr(parts).encode()).hexdigest()

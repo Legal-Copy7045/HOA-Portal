@@ -168,3 +168,32 @@
 - {ask: "Can I fly a flag?", expect: "found: false"}
 - {ask: "Where do I keep my trash cans?", expect: "found: false"}
 - {ask: "Is there a pool or clubhouse?", expect: "found: false", note: "may quote § 4.1's list of common facilities"}
+# How-tos (D-ASSISTANT-HOWTO): the answer shows this how-to's steps and an Open button. `by: board`:
+# ask it as a board member in Board Mode; an owner asking the same gets no steps.
+- {ask: "How do I pass a resolution by written consent?", expect: "How to: Decide something by written consent", by: board}
+- {ask: "how do we vote outside a meeting", expect: "How to: Decide something by written consent", by: board}
+- {ask: "How do I write a Board letter?", expect: "How to: Write a Board letter to a person or company", by: board}
+- {ask: "How do I place signatures on a PDF?", expect: "How to: Place signatures on a PDF", by: board}
+- {ask: "how do i send a contract for signing", expect: "How to: Send a document for signature", by: board}
+- {ask: "How do I sign up for a volunteer shift?", expect: "How to: Volunteer for a turn or a shift", by: owner}
+- {ask: "How do I set up volunteer shifts?", expect: "How to: Set up a volunteer activity with turns or shifts", by: board}
+- {ask: "How do I fund the reserve?", expect: "How to: Set the reserve target and move money to the reserve", by: board}
+- {ask: "How do I mail letters through PostGrid?", expect: "How to: Send letters through PostGrid", by: board}
+- {ask: "where do I enter the PostGrid bill", expect: "How to: Enter PostGrid's monthly bill", by: board}
+- {ask: "How do I pay my dues in the portal?", expect: "How to: Make a one-time payment", by: owner}
+- {ask: "how do i stop autopay", expect: "How to: Set up, change or stop auto-pay", by: owner}
+- {ask: "How do I approve an invoice?", expect: "How to: Approve an invoice", by: board}
+- {ask: "how do I approve the minutes", expect: "How to: Finish and approve the minutes", by: board}
+- {ask: "How do I add my spouse?", expect: "How to: Add someone to your account", by: owner}
+- {ask: "how do I report a pothole", expect: "How to: Ask the board a question or report a problem", by: owner}
+- {ask: "where can I see who hasn't paid", expect: "How to: Follow up on overdue balances", by: board}
+- {ask: "how do I update the portal", expect: "How to: Install a portal update", by: board}
+- {ask: "How do I get approval for a shed?", expect: "How to: Start a home change request (ARC)", by: owner}
+- {ask: "How do I invite owners to sign up?", expect: "How to: Invite owners to the portal", by: board}
+- {ask: "How do I close the month?", expect: "How to: Close the month", by: board}
+- {ask: "How do I turn on dark mode in the portal?", expect: "How to: Change colors or use dark mode", by: owner}
+- {ask: "How do I change the bylaws?", expect: "How to: Create an amendment ballot", by: board}
+- {ask: "How do I set an approval rule?", expect: "How to: Change who has to approve something", by: board}
+- {ask: "How do I certify the minutes?", expect: "How to: Get a certified copy of the minutes for a bank", by: board}
+- {ask: "How do I get minutes for the bank?", expect: "How to: Get a certified copy of the minutes for a bank", by: board}
+- {ask: "How do I compare the test portal with the live one?", expect: "How to: Compare the live portal with the test portal", by: board}

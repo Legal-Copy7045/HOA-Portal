@@ -138,6 +138,10 @@ GENERATORS: dict[str, tuple[str, str]] = {
     ),
     "governance/live_minutes.py:_pdf": (NOT_MAILED, "meeting minutes"),
     "governance/attendance_log.py:as_pdf": (NOT_MAILED, "a meeting's attendance log, board only"),
+    "governance/certified_minutes.py:render": (
+        NOT_MAILED,
+        "the certified copy of approved minutes, downloaded for a bank (D-MINUTES-COPY)",
+    ),
     "governance/vote_record.py:render": (
         NOT_MAILED,
         "the board's record of an adopted decision, downloaded from its item",

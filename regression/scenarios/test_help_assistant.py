@@ -4,7 +4,7 @@ Each persona opens Ask Acorn and asks through the real page with Gemini faked:
 residents, the board and the manager get an answer quoted from the fictional
 Declaration; the auditor, the sysadmin and the former owner are refused with 403 and a
 visitor is sent to sign in. "What people asked" opens for board members only (no
-names). Asking adds a nameless question and one count; nothing else changes. All data
+names). Each is guided only through steps it may take (D-ASSISTANT-HOWTO). Asking adds a nameless question and one count; nothing else changes. All data
 is fictional."""
 
 from __future__ import annotations
@@ -79,6 +79,45 @@ def test_each_persona_asks_or_is_refused(world, as_, who, assistant_on):
         assert AssistantUse.objects.count() == 1
     review = client.get(reverse("assistant_asked"))
     assert review.status_code == (200 if who in REVIEWS else 403), (who, review.status_code)
+
+
+@pytest.mark.scenario(FUNCTION)
+@pytest.mark.parametrize("who", sorted(ASKS))
+def test_each_persona_is_guided_only_through_its_own_steps(world, as_, who, assistant_on):
+    """Asked how to do the board's work, a resident is never sent or shown its steps."""
+    from community import howtos
+    from core import policy
+
+    client, sent = as_(who), []
+
+    def guide(question, passages, pages, **_settings):
+        sent.extend(p["label"] for p in passages if p["label"].startswith("How to: "))
+        ids = [p["id"] for p in passages if p["label"].startswith("How to: ")][:1]
+        # A line that doesn't hold up: the portal's own steps show under its own words.
+        return {
+            "found": bool(ids),
+            "summary": "Fly to the moon.",
+            "passages": ids,
+            "next_step": "none",
+            "intent": "none",
+        }
+
+    asked = (
+        "How do I decide something by written consent?",
+        "How do I approve an invoice?",
+        "How do I ask the board a question?",
+    )
+    with mock.patch("core.ai.answer_question", side_effect=guide):
+        pages = [client.post(reverse("assistant"), {"question": q}) for q in asked]
+    assert all(page.status_code == 200 for page in pages), who
+    by_title = {f"How to: {h.title}": h for h in howtos.all_howtos()}
+    for label in sent:
+        howto = by_title[label]
+        assert any(policy.can(world.user(who), p) for p in howto.permissions), (who, label)
+        assert who not in ("sole_owner", "tenant", "view_only") or howto.side == "home", label
+    if who == "sole_owner":
+        shown = pages[-1].content.decode()
+        assert 'data-testid="assistant-steps"' in shown and "Fly to the moon" not in shown
 
 
 @pytest.mark.scenario(FUNCTION, persona="anonymous")

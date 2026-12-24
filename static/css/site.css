@@ -747,6 +747,9 @@ button.assistant-fab { position: fixed; right: 24px; bottom: calc(24px + var(--f
 .assistant-more-ask button.link { font-weight: 600; min-height: 44px; }
 .assistant-more[open] > summary { margin-bottom: .5rem; }
 .assistant-quote { border-left: 3px solid var(--green-600); background: var(--green-50); padding: .55rem .75rem; border-radius: 0 8px 8px 0; margin: .2rem 0 .7rem; }
+.assistant-steps { border: 1px solid var(--line); border-radius: 8px; padding: .55rem .75rem; margin: .2rem 0 .7rem; }
+.assistant-steps ol { margin: .2rem 0 .6rem; padding-left: 1.4rem; }
+.assistant-steps li { margin: 0 0 .35rem; }
 .assistant-mine { border: 1px solid var(--line); border-radius: 8px; padding: .55rem .75rem; margin: .2rem 0 .7rem; }
 .assistant-mine ul { margin: .2rem 0 .4rem; padding-left: 1.1rem; }
 .assistant-quote p { font-style: italic; color: var(--ink-2); white-space: pre-line; }

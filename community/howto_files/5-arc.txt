@@ -1,0 +1,50 @@
+side: board
+where: Board Mode
+---
+### Review and decide a home change request
+for: arc.decide
+page: arc_list
+words: arc review vote approve deny conditions committee architectural request decide reviewer
+1. Open [[ARC review queue]] (under Association) and open the request.
+2. Read the plans, the neighbors' answers and the messages.
+3. Under [[Vote on the decision]], choose the [[Outcome]], add conditions or reasons, and choose [[Record decision]].
+A denial needs the governing section it rests on. The page shows who can vote and how many must agree.
+
+### Check that a new ARC request is complete
+for: arc.intake
+page: arc_list
+words: completeness check incomplete return submitted start review arc
+1. Open [[ARC review queue]] (under Association) and open the submitted request.
+2. Check that the required plans and documents are there.
+3. Choose [[Complete: start review]], or [[Return as incomplete]] and say what is missing.
+
+### Check a township permit on an ARC request
+for: arc.decide
+page: arc_list
+words: township permit pending confirm return arc building permit
+1. Open [[ARC review queue]] (under Association) and open the request with the permit.
+2. Open the permit the owner uploaded.
+3. Confirm it, or return it with comments. One reviewer is enough.
+
+### Get the neighbors' answers on an ARC request
+for: arc.intake
+page: arc_list
+words: neighbor acknowledgment paper form signed upload remind neighbors
+1. Open [[ARC review queue]] (under Association) and open the request.
+2. Under [[Neighbor acknowledgments]], send a reminder by email, or [[Print a paper form]].
+3. For a form signed on paper, choose [[Upload a signed paper form]].
+
+### Mail an ARC decision letter
+for: arc.letter_mail
+page: arc_list
+words: decision letter approval letter mail send postgrid arc
+1. Open [[ARC review queue]] (under Association) and open the decided request.
+2. On the latest decision, choose [[Send by email]] or [[Send by paper mail]].
+
+### Decide an ARC appeal
+for: arc.appeal_decide
+page: arc_list
+words: appeal denied overturn uphold arc decision board
+1. Open [[ARC review queue]] (under Association) and open the appealed request.
+2. Read the decision and the owner's appeal, then record your vote.
+Only board members who took no part in the first decision can vote.

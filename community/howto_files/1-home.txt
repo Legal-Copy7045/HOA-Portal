@@ -1,0 +1,291 @@
+side: home
+where: Homeowner Mode
+---
+### Make a one-time payment
+for: payments.pay
+page: my_account
+feature: online_payments
+words: pay dues assessment bill online card bank debit credit pay now
+1. Open [[My account]] (under My home) and choose [[Make a one-time payment]].
+2. Type the amount, or open [[Pay only some charges]] and check the ones to pay.
+3. Choose [[Next: choose how to pay]] and pick a bank account, debit card or credit card. Any surcharge shows before you pay.
+4. Finish on the secure payment page. A receipt comes by email.
+
+### Set up, change or stop auto-pay
+for: payments.pay
+page: my_account
+feature: autopay
+words: autopay automatic payments recurring monthly annual yearly cancel turn off pause
+1. Open [[My account]] (under My home).
+2. Choose [[Set up monthly auto-pay]], or [[Set up annual auto-pay]] to pay once a year.
+3. Pick the bank account, debit card or credit card and follow its set-up button.
+4. To change or stop it later, open the same auto-pay button on My account. It then says whether auto-pay is on or paused.
+Auto-pay pays the regular assessment, never late fees.
+
+### Download a receipt or a statement
+for: ledger.view_own
+page: my_account
+words: receipt statement pdf taxes escrow refinance yearly summary proof of payment history
+1. Open [[My account]] (under My home).
+2. For a statement, use [[Download statement (PDF)]]. Open [[Statement for…]] for a whole year or the dates you choose.
+3. For the receipt of an online payment, press the receipt icon on that payment's line.
+
+### Start a home change request (ARC)
+for: arc.submit
+page: arc_list?mine=1
+words: architectural approval fence shed deck paint roof pool patio solar tree permission exterior change application form apply submit
+1. Open [[Home change requests (ARC)]] (under My home).
+2. Open [[Start a home change request (ARC)]] and choose the kind of project.
+3. Fill in [[Short name for the project]] and [[What you plan to do]], then choose [[Save and continue]].
+4. Add your plans and photos, then send it. If neighbors must be asked first, the page says so.
+You get an email at each step. Wait for the approval before you start the work.
+
+### Send an ARC request again after changes were requested
+for: arc.submit
+page: arc_list?mine=1
+words: sent back revise resubmit changes requested update plans township permit upload
+1. Open [[Home change requests (ARC)]] (under My home) and open your request.
+2. Read the committee's comments and change your request. Add plans or photos if they asked for them.
+3. Press [[Send it again]].
+If the committee is waiting for a township permit, upload the permit on the same page and choose [[Submit all Permits]].
+
+### Acknowledge an ARC approval or mark the project complete
+for: arc.submit
+page: arc_list?mine=1
+words: approved acknowledge finished done complete appeal denial denied
+1. Open [[Home change requests (ARC)]] (under My home) and open your request.
+2. Under [[About this approval]], check [[I have read and understand this]] and press [[Acknowledge Approval]].
+3. When the work is done, choose [[Mark my project complete]].
+A denial, or an approval with conditions, shows [[Appeal to the board]] until the appeal date.
+
+### Answer a neighbor's project request
+for: arc.submit
+page: arc_list?mine=1
+words: neighbor acknowledgment acknowledge asked of me review plans next door
+1. Open [[Home change requests (ARC)]] (under My home) and choose [[Asked of me]].
+2. Open the project, read the description and the plans.
+3. Say whether you have concerns, add a comment if you like, and send your answer.
+Your answer informs the committee. The committee decides.
+
+### Ask the board a question or report a problem
+for: request.submit
+page: requests?mine=1
+words: pothole streetlight pond contact board message complaint maintenance repair street light billing question issue help reach manager
+1. Open [[My requests]] (under My home).
+2. Pick what it is about, then write a [[Subject]] and the [[Details]]. Add photos if they help.
+3. Choose [[Send to the board]].
+The reply shows on the request's page and comes by email. Only you and the board see it, unless you check [[Share with my household]].
+
+### Ask to see association records
+for: records_request.submit
+page: requests?mine=1
+feature: records_requests
+words: records request inspect books documents financial copies
+1. Open [[My requests]] (under My home).
+2. Open [[Ask for records]], say which records you want to see, and send it.
+You are emailed when the board starts on it and when it is answered.
+
+### Ask for a topic at a board meeting
+for: agenda.request_topic
+page: requests?mine=1
+words: agenda topic discuss raise item meeting propose suggestion
+1. Open [[My requests]] (under My home).
+2. Open [[Ask for a board meeting topic]], describe the topic and send it.
+The board puts it on a meeting, answers it, or declines it with a reason.
+
+### Respond to a violation notice
+for: account.request_change
+page: violations?mine=1
+feature: violations
+words: violation notice letter fix cure hearing respond dispute disagree
+1. Open [[Violation notices]] (under My home) and open the notice.
+2. Read what it is about and the date to fix it by.
+3. Write your response on the same page. Any hearing shows there too.
+
+### Add someone to your account
+for: account.request_change
+page: my_lot
+words: spouse household member tenant renter contact partner family add person
+1. Open [[My home]] and open [[Ask to add someone]].
+2. Choose who they are, give their name and email, and choose [[Send to the board]].
+A board member approves it, then they get an email invitation.
+
+### Change the owners on the deed
+for: account.request_change
+page: my_lot
+words: co-owner deed trust remove owner death divorce quitclaim title
+1. Open [[My home]] and open [[Ask to change the owners on the deed]].
+2. Choose [[Add an owner]] or [[Remove an owner]], and give the deed date and the recorded deed.
+3. Send it to the board. A board member other than you approves it.
+Selling the home? Use [[Request a transfer to a new owner]] instead.
+
+### Tell the board you are selling your home
+for: account.request_change
+page: my_lot
+words: sell selling sale closing buyer transfer title company move moving resale certificate
+1. Open [[My home]] and choose [[Request a transfer to a new owner]].
+2. Give the expected closing date, and the buyers' names if you know them.
+3. Check [[Also ask for the resale certificate]] for the certificate your buyers must get.
+A board member records the sale with you. Until then you stay the owner.
+
+### Vote in an owners' vote or a board election
+for: vote.cast
+page: voting
+words: vote ballot cast election candidate amendment how to vote voting online
+1. Open [[Votes and surveys]] (under Votes & meetings).
+2. Open the vote or election that is waiting for you.
+3. Choose your answer and press [[Cast ballot]].
+
+### Name a proxy to vote for you
+for: vote.cast
+page: voting
+feature: elections
+words: proxy can't attend absent someone else vote for me
+1. Open [[Votes and surveys]] (under Votes & meetings) and open the election or the owners' meeting.
+2. Open [[Give a proxy for this meeting]] and name the person who will vote for your home.
+You can take a proxy back before it is used.
+
+### Answer a survey
+for: survey.respond
+page: surveys
+feature: surveys
+words: survey poll questionnaire opinion feedback
+1. Open [[Votes and surveys]] (under Votes & meetings).
+2. Open the survey, answer the questions and send your answers.
+
+### Join or check in at a meeting
+for: meeting.arrive
+page: meetings
+words: attend join live online zoom teams video check in qr code meeting link attendance
+1. While a meeting is live, press [[Join live meeting]] at the top of your Dashboard.
+2. For an online meeting, press [[Join the online meeting]] on the meeting's page. You are counted as attending.
+3. In the room, scan the check-in code on the shared screen with your phone and sign in.
+
+### RSVP to an event
+for: event.rsvp
+page: calendar
+feature: calendar
+words: rsvp event going party social bring food volunteer calendar household coming
+1. Open [[Calendar]] (under Votes & meetings) and open the event.
+2. Choose Going, Maybe or Not going for each person in your home, and choose [[Save my RSVP]].
+3. If the event has a bring list, sign up for an item under What to bring.
+[[Add to calendar]] puts the event in your own calendar.
+
+### Find a document
+for: document.view_owner
+page: documents
+words: declaration bylaws rules minutes governing documents forms download pdf covenants
+1. Open [[Documents]] in the menu.
+2. Type in [[Search documents]], or open a folder such as the meeting minutes.
+3. Open the document to read or download it.
+
+### See the budget and where the money goes
+for: budget.view_owner
+page: owner_budget
+feature: owner_budget
+words: budget spending reserve money finances operating costs percent funded
+1. Open [[Budget and money]] (under Documents).
+2. Pick the year to see the budget, what was spent so far, and the reserves.
+
+### Book a common area
+for: reservation.request
+page: reservations
+feature: reservations
+words: reserve booking book common area rent space
+1. Open [[Common area bookings]] (under Community).
+2. Choose the area, the day and the time, and send the booking.
+The page shows whether it is confirmed or waits for approval.
+
+### Write a vendor review
+for: vendor_review.write
+page: vendor_reviews
+feature: vendor_reviews
+words: contractor plumber landscaper recommend rating review business hired
+1. Open [[Vendor reviews]] (under Community).
+2. Choose [[Write a review]], pick the business or add it, give your rating and say how it went.
+3. Send it. The board checks each review before it shows.
+
+### Volunteer for a turn or a shift
+for: volunteer.take_part
+page: volunteer
+feature: volunteering
+words: volunteer shift turn lawn care clean-up day sign up help swap back out can't make it neighbors
+1. Open [[Volunteer]] (under Community) and open the activity.
+2. The first time, read the volunteer terms and accept them.
+3. Choose [[Take this turn]] on an open turn, or [[Sign up]] on a shift with places left. For help when needed, choose [[Join the list]].
+4. Can't make it? Open the same activity. Until the time shown there, you can back out of a turn or [[Leave]] a shift. After that, offer a swap or choose [[I can't make it]].
+
+### Record a volunteer turn as done
+for: volunteer.take_part
+page: volunteer
+feature: volunteering
+words: volunteer finished mark done photo mowed completed
+1. Open [[Volunteer]] (under Community) and open your turn.
+2. Choose [[Mark it done]], add a photo if it asks for one, and say what you covered.
+
+### Choose email or paper mail
+for: ledger.view_own
+page: my_profile
+words: paperless email mail paper statements notices letters delivery stop mail go paperless
+1. Open [[My profile]] at the bottom of the menu.
+2. Under [[Notices, statements and letters]], choose email or mail. One choice covers everything.
+
+### Update your phone, email or mailing address
+for: help.view
+page: my_profile
+words: contact details change phone number email address moved mailing address update
+1. Open [[My profile]] at the bottom of the menu.
+2. Under [[Contact details]], choose [[Edit contact details]].
+3. Change your emails, phones or mailing address and save.
+To change the email you sign in with, ask the board.
+
+### Turn text messages on or off
+for: sms.opt_in
+page: my_profile
+feature: sms
+words: text sms alerts reminders urgent stop texts phone
+1. Open [[My profile]] at the bottom of the menu and find [[Text messages]].
+2. Enter your number and the code texted to you.
+3. Switch each type of text on or off. Each switch saves as you tap it.
+
+### Add a passkey or change how you sign in
+for: help.view
+page: my_profile
+words: passkey authenticator app password recovery codes security sign in login two-step
+1. Open [[My profile]] at the bottom of the menu.
+2. Under [[Sign-in and security]], choose [[Manage sign-in]].
+3. Add a passkey or an authenticator app, see your recovery codes, or change your password.
+
+### Hide or show your details in the Neighbor directory
+for: account.request_change
+page: my_profile
+feature: directory
+words: directory privacy hide name photo neighbors listing lot map
+1. Open [[My profile]] at the bottom of the menu and find [[Neighbor directory]].
+2. Check [[Hide my details in the Directory]] to be left out, or leave it unchecked and choose whether to show your email, phone and photo.
+3. Choose [[Save listing]].
+
+### Change colors or use dark mode
+for: help.view
+page: my_profile
+words: dark mode light theme color scheme appearance contrast
+1. Open [[My profile]] at the bottom of the menu.
+2. Under [[Appearance]], choose light, dark or system and a color scheme.
+3. Choose [[Save appearance]].
+
+### Get alerts on your phone or computer
+for: help.view
+page: my_profile
+feature: push
+words: push notifications notification alert device phone computer browser
+1. On the device that should get the alerts, open [[My profile]] at the bottom of the menu.
+2. Under [[Notifications on this device]], choose [[Turn on for this device]] and allow notifications when the browser asks.
+3. [[Turn off for this device]] in the same place stops them.
+Alerts never show names or amounts, and they never replace official notices.
+
+### See your records after you sold your home
+for: history.view_own
+page: my_history
+words: former owner sold old history past statements records previous home
+1. Open [[My history]] in the menu.
+2. It shows your own records from the time you owned the home, with your statements. It is read-only.

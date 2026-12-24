@@ -1146,6 +1146,7 @@
   "slot_for": {uses: 1, reason: "SEC-002: an envelope's signer slots, read by the e-sign service after the envelope or slot was opened in scope (a signer only their own slot)"}
   "standing_sweep": {uses: 1, reason: "esign: seats for standing acknowledgements"}
   "state": {uses: 1, reason: "SEC-002: an envelope's signer slots, read by the e-sign service after the envelope or slot was opened in scope (a signer only their own slot)"}
+  "verify_copy": {uses: 1, reason: "A certified copy's meeting title, approval date and signer, after an exact match of the uploaded file, which prints them (D-MINUTES-COPY)"}
 "documents/esign_views.py":
   "signature_action": {uses: 2, reason: "SEC-002: an envelope's signer slots on its page, after the envelope was opened in scope; esign: replacement person"}
 "documents/home_documents.py":
@@ -1162,6 +1163,7 @@
   "executive_session_document_ids": {uses: 1, reason: "executive session documents"}
 "documents/public_verify.py":
   "_answer": {uses: 1, reason: "public Verify: names and offices of a completed signing whose file hash or code matched (D-VERIFY-PUBLIC)"}
+  "_minutes_copy": {uses: 1, reason: "public Verify: a certified copy whose file hash or code matched: its meeting title and dates, signer and the board's offices and attendance, all printed on the copy (D-MINUTES-COPY)"}
   "certificate": {uses: 1, reason: "public Verify: names, offices and signing times of a completed signing whose code matched, never private (D-ONE-SHEET)"}
 "documents/renewals.py":
   "send_reminders": {uses: 1, reason: "renewal reminders"}
@@ -1293,6 +1295,14 @@
   "_voters": {uses: 1, reason: "Current owners with a login, to email each their own ballot link when a vote opens; run by the worker, nothing shown"}
   "deliver": {uses: 2, reason: "The vote a send record names and who already has a link for it; run by the worker, nothing shown"}
   "resolve": {uses: 1, reason: "ballot link"}
+"governance/certified_minutes.py":
+  "_holders": {uses: 1, reason: "certified minutes: login ids of whoever holds the Secretary's or President's office now, to say who signs"}
+  "_known_names": {uses: 1, reason: "certified minutes: current names of the board members already on the attendance table, to compare it with the approved text"}
+  "_open_to_owners": {uses: 1, reason: "certified minutes: only whether the approved minutes are filed for owners; the page already required agenda.view"}
+  "_own_devices": {uses: 2, reason: "certified minutes: names, offices and times of the board members who approved these minutes, printed on the copy the Secretary signs"}
+  "approval_facts": {uses: 1, reason: "certified minutes: name and office of whoever recorded the approval, printed on the copy the Secretary signs"}
+  "certify": {uses: 1, reason: "certified minutes: the signer's own office, after minutes.adopt and may_sign"}
+  "rows_for": {uses: 1, reason: "certified minutes: the board on the day of one meeting (names, offices, attendance), for the Secretary's page and form (agenda.view, then may_sign)"}
 "governance/checkin.py":
   "_counted": {uses: 1, reason: "SEC-002: one meeting's check-ins and arrivals for the live meeting and its attendance list (meeting opened in scope first)"}
   "_record": {uses: 3, reason: "SEC-002: one meeting's check-ins and arrivals for the live meeting and its attendance list (meeting opened in scope first)"}
@@ -1384,6 +1394,7 @@
   "approve": {uses: 1, reason: "SEC-002: live ballots and minutes approvals of one meeting, for its minutes review"}
   "review_context": {uses: 1, reason: "SEC-002: live ballots and minutes approvals of one meeting, for its minutes review"}
 "governance/live_views.py":
+  "_certified_page": {uses: 1, reason: "certified minutes: the signer's own office, for the certificate they are about to sign"}
   "_person_from_post": {uses: 1, reason: "live meeting: a serving board member"}
 "governance/minutes_item.py":
   "_cast_live": {uses: 1, reason: "SEC-002: live ballots cast on one agenda item, recorded into its minutes"}
@@ -2089,7 +2100,7 @@
 "operations/vendor_checks.py":
   "clearing_suggestions": {uses: 1, reason: "bank feed for vendor checks"}
 "operations/vendor_onboarding.py":
-  "_enough_others": {uses: 1, reason: which members able to approve a vendor have a login that is on (0.173)}
+  "_enough_others": {uses: 1, reason: "which members able to approve a vendor have a login that is on (0.173)"}
   "_tell_inviter_activated": {uses: 1, reason: "vendor activated: who sent the link"}
   "conflicted_person_ids": {uses: 1, reason: "SEC-002: board members' declared vendor conflicts, for the board's vendor review"}
   "link_conflict": {uses: 1, reason: "SEC-002: board members' declared vendor conflicts, for the board's vendor review"}

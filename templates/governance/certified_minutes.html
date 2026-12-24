@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Certified copy: {{ m.title }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {# D-MINUTES-COPY: the Secretary confirms the attendance and signs; the board and the manager download the kept PDF. #}
+  <div class="crumbs"><a href="{% url 'meeting_detail' m.pk %}?step=minutes">{{ m.title }}</a> / Certified copy</div>
+  <div class="page-head"><div><h1>Certified copy of the minutes</h1>
+    <p class="subtitle">A PDF for a bank or anyone else who needs proof of what the board decided: the minutes, who attended and the office each held, how the board approved them, and the Secretary's certificate.</p>
+    <div class="meta"><span>{% icon "calendar" %}{{ m.starts_at|date:"l F j, Y" }}</span>{% if approval %}<span>Approved {{ approved_on|date:"M j, Y" }}</span>{% endif %}</div></div></div>
+  {% if copy %}<section class="card stack" data-testid="certified-copy"><h2>Ready to download</h2>
+    <p class="small">Code {{ copy.ref }}, signed by {{ copy.signer_name }}, {{ copy.signer_office }}, on {{ copy.signed_at|date:"M j, Y g:i A" }}.{% if verify_on %} Whoever you give it to can check it at <a href="{% url 'public_verify' %}">Verify a signed document</a>.{% endif %}</p>
+    <ul class="list small">{% for name, office, there in attendance %}<li><span class="grow">{{ name }} · {{ office }}</span><span>{{ there }}</span></li>{% endfor %}</ul>
+    <div class="form-actions"><a class="btn" href="{% url 'certified_minutes_file' m.pk %}" data-download data-testid="certified-download">{% icon "download" %} Download the certified copy (PDF)</a></div></section>{% endif %}
+  {% if refusal %}<div class="alert info" role="status" data-testid="certified-refusal">{% icon "info" %}<span>{{ refusal }}</span></div>
+  {% elif may_sign %}
+  {% if copy %}<details class="panel"{% if failed %} open{% endif %}><summary>Something is wrong? Sign a corrected copy</summary><div class="panel-body">{% endif %}
+  <form method="post" class="card stack" data-testid="certified-form">{% csrf_token %}<input type="hidden" name="replaces" value="{{ copy.pk|default:"" }}"><input type="hidden" name="approval" value="{{ approval.pk }}"><input type="hidden" name="listed" value="{{ listed }}">
+    <h2>Check who attended</h2>
+    <p class="small">Compare this with <a href="{% url 'document_detail' m.minutes_document_id %}">the approved minutes</a>. Offices are those held on the day of the meeting.</p>
+    {% for r in rows %}<fieldset class="stack" data-testid="certified-row"><legend>{{ r.name }}{% if r.office %} · {{ r.office }}{% endif %}</legend>
+      <label class="check"><input type="radio" name="there_{{ r.person_id }}" value="present" required{% if r.present is True %} checked{% endif %}><span>Present{% if r.joined %} <span class="muted">({{ r.joined }})</span>{% endif %}</span></label>
+      <label class="check"><input type="radio" name="there_{{ r.person_id }}" value="absent" required{% if r.present is False %} checked{% endif %}><span>Absent</span></label>
+      {% if r.optional %}<label class="check"><input type="radio" name="there_{{ r.person_id }}" value="none" required{% if r.left_out %} checked{% endif %}><span>Not on the board that day</span></label>{% endif %}
+      {% if r.offices %}<div class="field"><label for="office_{{ r.person_id }}">Office on that day</label><select id="office_{{ r.person_id }}" name="office_{{ r.person_id }}">{% for o in r.offices %}<option{% if o == r.suggested %} selected{% endif %}>{{ o }}</option>{% endfor %}</select><p class="help">The portal has no office on record for that day.</p></div>{% endif %}</fieldset>{% endfor %}
+    <h2>How the board approved them</h2>
+    <p data-testid="certified-how">{{ how }}</p>
+    <h2>Your certificate</h2>
+    <p data-testid="certified-words">{{ words }}</p>
+    <div class="form-actions"><button type="submit" data-testid="certified-sign">Sign and make the PDF</button></div>
+  </form>
+  {% if copy %}</div></details>{% endif %}
+  {% elif narrowed or not copy %}<div class="alert info" role="status" data-testid="certified-waiting">{% icon "info" %}<span>{% if narrowed %}You sign this copy, but Board permissions gives the approval of minutes to other offices only. The board can change that there.{% elif signer == "secretary" %}The Secretary signs this copy: ask them to open this page.{% else %}No Secretary can sign in to the portal, so the President signs this copy.{% endif %}{% if not copy %} You can download it here afterwards.{% endif %}</span></div>{% endif %}
+{% endblock %}

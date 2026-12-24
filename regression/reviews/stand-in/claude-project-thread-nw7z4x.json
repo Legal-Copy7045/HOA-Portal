@@ -1,0 +1,365 @@
+{
+ "branch": "claude/project-thread-nw7z4x",
+ "reviewed_commit": "03b8e81a2135e574efe0148807243a7b263df21f",
+ "reviewed_at": "2026-12-24 01:32 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "Approved words on the attendance lines are dropped from a copy certified as true and complete",
+   "file": "governance/certified_minutes.py",
+   "line": 325,
+   "outcome": "fixed",
+   "note": "21073666"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "A partly recorded board leaves members off the certified attendance, with no way to add them",
+   "file": "governance/certified_minutes.py",
+   "line": 208,
+   "outcome": "fixed",
+   "note": "21073666"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Two people can be certified as holding the same office on the day",
+   "file": "governance/certified_minutes.py",
+   "line": 267,
+   "outcome": "fixed",
+   "note": "21073666"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "Long names and combined offices are cut off in the certified tables",
+   "file": "governance/certified_minutes.py",
+   "line": 417,
+   "outcome": "fixed",
+   "note": "21073666"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The approved attendance line is dropped although it says more than the table",
+   "file": "governance/certified_minutes.py",
+   "line": 325,
+   "outcome": "fixed",
+   "note": "21073666"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "Names and offices are cut with an ellipsis on the certified PDF",
+   "file": "governance/certified_minutes.py",
+   "line": 417,
+   "outcome": "fixed",
+   "note": "21073666"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "Two different approval dates when the board's vote was typed in later",
+   "file": "governance/certified_minutes.py",
+   "line": 481,
+   "outcome": "fixed",
+   "note": "21073666"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The first copy can be signed for an approval the signer never saw",
+   "file": "governance/certified_minutes.py",
+   "line": 619,
+   "outcome": "fixed",
+   "note": "21073666"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Two board members with the same display name can block signing",
+   "file": "governance/certified_minutes.py",
+   "line": 285,
+   "outcome": "fixed",
+   "note": "21073666"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A Secretary without a login counts as no Secretary",
+   "file": "governance/certified_minutes.py",
+   "line": 161,
+   "outcome": "fixed",
+   "note": "21073666: the President signs while no Secretary has a sign-in; page, manual and decisions now say so"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "An approved PDF close to the upload limit can never be certified",
+   "file": "governance/certified_minutes.py",
+   "line": 639,
+   "outcome": "fixed",
+   "note": "21073666"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The signing form is shown while a disputed phone vote will refuse it",
+   "file": "governance/certified_minutes.py",
+   "line": 616,
+   "outcome": "fixed",
+   "note": "21073666"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "The certified table can contradict the approved minutes, although the code and decision say such an answer is refused",
+   "file": "governance/certified_minutes.py",
+   "line": 342,
+   "outcome": "fixed",
+   "note": "c6eb6344"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "A suspended Secretary blocks the copy: nobody can sign, and the page says to ask the Secretary",
+   "file": "governance/certified_minutes.py",
+   "line": 190,
+   "outcome": "fixed",
+   "note": "c6eb6344"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "An office corrected while the page is open is certified without the signer having seen it",
+   "file": "governance/certified_minutes.py",
+   "line": 290,
+   "outcome": "fixed",
+   "note": "c6eb6344"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "An attendance line that names someone as an exception is read backwards, so the true answer is refused",
+   "file": "governance/certified_minutes.py",
+   "line": 384,
+   "outcome": "catch-up",
+   "note": "a line the chair typed as an exception; refused, never wrong",
+   "issue": "#566"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "The page offers the form for a password-protected, unreadable or over-500-page PDF, then refuses at signing",
+   "file": "governance/certified_minutes.py",
+   "line": 125,
+   "outcome": "catch-up",
+   "note": "refused after Sign instead of before; nothing is made",
+   "issue": "#566"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "Only one person can ever sign certified minutes, and a Secretary who cannot sign in blocks the President too",
+   "file": "governance/certified_minutes.py",
+   "line": 198,
+   "outcome": "fixed",
+   "note": "c6eb6344"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "info",
+   "title": "Public Verify gives the code of the corrected copy to anyone holding a replaced one",
+   "file": "governance/certified_minutes.py",
+   "line": 831,
+   "outcome": "fixed",
+   "note": "c6eb6344"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "Hidden layers in uploaded minutes become visible in the certified copy",
+   "file": "governance/certified_minutes.py",
+   "line": 681,
+   "outcome": "fixed",
+   "note": "c6eb6344"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "A replaced copy's Verify answer hands out the new copy's code",
+   "file": "governance/certified_minutes.py",
+   "line": 831,
+   "outcome": "fixed",
+   "note": "c6eb6344"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "Making minutes board only, or a later phone-vote dispute, does not stop or flag an existing certified copy",
+   "file": "governance/live_views.py",
+   "line": 857,
+   "outcome": "fixed",
+   "note": "39ba469c"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "info",
+   "title": "The board's approval note is printed for outsiders without the signer seeing it first",
+   "file": "governance/certified_minutes.py",
+   "line": 439,
+   "outcome": "fixed",
+   "note": "c6eb6344"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "Making minutes board only, or a later phone-vote dispute, does not stop or flag an existing certified copy",
+   "file": "governance/certified_minutes.py",
+   "line": 862,
+   "outcome": "fixed",
+   "note": "39ba469c"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "A correct attendance line is refused when an office word is only part of what it says",
+   "file": "governance/certified_minutes.py",
+   "line": 361,
+   "outcome": "fixed",
+   "note": "39ba469c"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A board member whose name ends another member's name blocks every certified copy",
+   "file": "governance/certified_minutes.py",
+   "line": 358,
+   "outcome": "fixed",
+   "note": "39ba469c"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "When Board permissions narrow minutes.adopt, the wrong officer is named or nobody can sign",
+   "file": "governance/certified_minutes.py",
+   "line": 204,
+   "outcome": "fixed",
+   "history": [
+    "fixed: 39ba469c"
+   ],
+   "note": "18330262"
+  },
+  {
+   "id": "SIR-771",
+   "severity": "low",
+   "title": "\"How do I certify the minutes?\" finds the election how-to, never the certified copy",
+   "file": "community/howtos.py",
+   "line": 225,
+   "outcome": "fixed",
+   "note": "18330262"
+  },
+  {
+   "id": "SIR-772",
+   "severity": "low",
+   "title": "The certified copy how-to sends people to the Calendar's upcoming list, where a held meeting is not shown",
+   "file": "community/howto_files/2-meetings.txt",
+   "line": 117,
+   "outcome": "fixed",
+   "note": "18330262"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "medium",
+   "title": "Compare portals has no how-to and no reason, so a test of the merged branch fails",
+   "file": "regression/howto_map.yaml",
+   "line": 9,
+   "outcome": "fixed",
+   "note": "18330262"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "The minutes how-to names the wrong step for a live draft and a button uploaded minutes do not have",
+   "file": "community/howto_files/2-meetings.txt",
+   "line": 108,
+   "outcome": "fixed",
+   "note": "18330262"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "The certified-copy how-to promises a check address that is not printed while Electronic signatures is off",
+   "file": "community/howto_files/2-meetings.txt",
+   "line": 122,
+   "outcome": "fixed",
+   "note": "18330262"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "info",
+   "title": "No question checks that the certified-copy how-to is found",
+   "file": "regression/assistant/questions.yaml",
+   "line": 196,
+   "outcome": "fixed",
+   "note": "18330262"
+  },
+  {
+   "id": "SIR-901",
+   "severity": "low",
+   "title": "A Secretary who holds no board seat blocks every certified copy, and the page names the wrong reason",
+   "file": "governance/certified_minutes.py",
+   "line": 190,
+   "outcome": "fixed",
+   "note": "fixed in the commit after the review"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "low",
+   "title": "Questions about the chart of accounts now find the Compare portals how-to first",
+   "file": "community/howto_files/3-board.txt",
+   "line": 488,
+   "outcome": "fixed",
+   "note": "fixed in the commit after the review"
+  },
+  {
+   "id": "SIR-903",
+   "severity": "low",
+   "title": "The minutes how-to leaves out the button that sends the draft, and who may press it",
+   "file": "community/howto_files/2-meetings.txt",
+   "line": 110,
+   "outcome": "fixed",
+   "note": "fixed in the commit after the review"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "The minutes how-to stops at a radio button: it never says to press Send to the board for approval, or that only the chair can",
+   "file": "community/howto_files/2-meetings.txt",
+   "line": 110,
+   "outcome": "fixed",
+   "note": "fixed in the commit after the review"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "low",
+   "title": "Questions about the chart of accounts now find only Compare portals",
+   "file": "community/howto_files/3-board.txt",
+   "line": 488,
+   "outcome": "fixed",
+   "note": "fixed in the commit after the review"
+  },
+  {
+   "id": "SIR-803",
+   "severity": "info",
+   "title": "A Secretary narrowed by Board permissions is told why only before the first copy, not when a corrected copy is needed",
+   "file": "templates/governance/certified_minutes.html",
+   "line": 32,
+   "outcome": "fixed",
+   "note": "fixed in the commit after the review"
+  }
+ ]
+}

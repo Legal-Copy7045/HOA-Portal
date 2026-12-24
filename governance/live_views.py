@@ -770,6 +770,136 @@ def live_minutes(request, pk):
 
 
 @login_required
+def certified_minutes(request, pk):
+    """A certified PDF of approved minutes (D-MINUTES-COPY): the Secretary
+    confirms who was there and signs; the board and the manager download."""
+    from governance import certified_minutes as copies
+
+    meeting = _board_meeting(request, pk)
+    if request.method == "POST":
+        if not copies.may_sign(request.user):
+            raise Http404
+        answers = {
+            r.person_id: (
+                request.POST.get(f"there_{r.person_id}", ""),
+                request.POST.get(f"office_{r.person_id}", ""),
+            )
+            for r in copies.rows_for(meeting)
+        }
+        try:
+            copies.certify(
+                meeting,
+                answers=answers,
+                approval_id=_posted_id(request, "approval"),
+                replaces=_posted_id(request, "replaces"),
+                listed=request.POST.get("listed", ""),
+                actor=request.user,
+                request=request,
+            )
+        except copies.CopyError as exc:
+            messages.error(request, str(exc))
+            return _certified_page(request, meeting, answers, status=400)
+        messages.success(request, "Signed. The certified copy is ready to download.")
+        return redirect("certified_minutes", pk=meeting.pk)
+    return _certified_page(request, meeting)
+
+
+def _posted_id(request, name) -> int | None:
+    value = request.POST.get(name, "")
+    return int(value) if len(value) < 19 and value.isascii() and value.isdigit() else None
+
+
+def _certified_page(request, meeting, answers=None, *, status=200):
+    from core import capacity
+    from governance import certified_minutes as copies
+    from governance import vote_record
+
+    approval = copies.approval_of(meeting)
+    refusal = copies.refusal(meeting)
+    copy = copies.latest(approval)
+    may_sign = not refusal and copies.may_sign(request.user)
+    rows, words, how, listed = [], "", "", ""
+    if may_sign:
+        rows = copies.rows_for(meeting)
+        listed = copies.shown(rows)
+        how = copies.approval_facts(meeting, approval).words
+        for r in rows:
+            there, office = (answers or {}).get(r.person_id, ("", ""))
+            r.present = {"present": True, "absent": False}.get(there, r.present)
+            r.left_out = there == "none" if there else r.left_out
+            r.suggested = office or r.suggested
+        with system_access("certified minutes: the signer's office"):
+            office = vote_record._office_on(capacity.person_of(request.user), timezone.localdate())
+        words = copies.certificate_words(
+            office,
+            attached=copies.from_text(meeting, approval) is None,
+            day=timezone.localdate(meeting.starts_at),
+        )
+    return render(
+        request,
+        "governance/certified_minutes.html",
+        {
+            "m": meeting,
+            "approval": approval,
+            "approved_on": copies.approved_on(meeting, approval) if approval else None,
+            "refusal": refusal,
+            "copy": copy,
+            "attendance": copies.attendance_words(copy) if copy else [],
+            "may_sign": may_sign,
+            "narrowed": copies.narrowed(request.user),
+            "signer": copies.signer_office(),
+            "rows": rows,
+            "words": words,
+            "how": how,
+            "listed": listed,
+            "verify_on": vote_record.verify_on(),
+            "failed": answers is not None,
+        },
+        status=status,
+    )
+
+
+@login_required
+def certified_minutes_file(request, pk):
+    from django.http import FileResponse
+
+    from audit.services import record_event
+    from documents import services as documents
+    from governance import certified_minutes as copies
+
+    meeting = _board_meeting(request, pk)
+    copy = copies.latest(copies.approval_of(meeting))
+    if copy is None:
+        raise Http404
+    if not documents.downloadable(copy.version):
+        messages.error(
+            request,
+            "This file was disposed of under the records retention schedule. Its record is kept."
+            if documents.disposed(copy.version)
+            else "The certified copy can't be downloaded until it passes a malware scan. "
+            "Try again in a few minutes.",
+        )
+        return redirect("certified_minutes", pk=meeting.pk)
+    record_event(
+        "meeting.minutes_copy_opened",
+        actor=request.user,
+        request=request,
+        target=meeting,
+        metadata={"meeting_id": meeting.pk, "copy_id": copy.pk},
+    )
+    response = FileResponse(
+        copy.version.file.open("rb"),
+        as_attachment=True,
+        filename=f"certified-minutes-{copy.ref}.pdf",
+        content_type="application/pdf",
+    )
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+    return response
+
+
+@login_required
 def action_item(request, pk):
     """An action item from a meeting: the person it is assigned to (or the
     board or manager) reads it and marks it done. Anyone else: 404."""

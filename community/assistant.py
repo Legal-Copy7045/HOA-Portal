@@ -17,6 +17,9 @@ a link to the next step, or "Ask the board". The owner's rules:
   on the setup wizard's Governing documents step (``community.docread``)
   that owners can see. A document whose title says Draft or Proposed is left
   out (owner: drafts are ignored until adopted).
+* How-tos (D-ASSISTANT-HOWTO, owner 2026-12-23): "how do I send a written consent?" gets the
+  steps from ``community/howtos.py``, word for word, with a button to the page. The AI picks
+  which one fits and writes the short line above it, never a step.
 * A question that names one document ("what do the bylaws say about
   fences") is searched across ALL of them (owner 2026-12-17), and the answer
   says when the named document is silent.
@@ -47,7 +50,7 @@ from django.http import Http404
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
-from community import acorn_lines, assistant_mine, figures
+from community import acorn_lines, assistant_mine, figures, howtos
 from core import contact_numbers, policy
 
 log = logging.getLogger(__name__)
@@ -1333,6 +1336,7 @@ def scrub_unknown_names(text: str) -> str:
                 word[:1].isupper()
                 and not word.isupper()
                 and low not in library
+                and low not in howtos.own_words()
                 and low not in STOP
                 and low not in KEEP_CAPITALISED
                 # 0.138.0 review BUG-03: a product or brand word the owners' list knows
@@ -1453,7 +1457,63 @@ def allowed(user, request=None) -> dict:
     pages = []
     if helpdocs.enabled(request):
         pages = [t.slug for t in helpdocs.topics_for(user, request)]
-    return {"guides": slugs, "settings": settings, "approvals": approvals, "help": pages}
+    return {
+        "guides": slugs,
+        "settings": settings,
+        "approvals": approvals,
+        "help": pages,
+        # Step-by-step how-tos, each by its own permission and switch (D-ASSISTANT-HOWTO).
+        "howtos": howtos.keys_for(user, request, board_view=board_view),
+    }
+
+
+@dataclass(frozen=True)
+class HowToPassage:
+    """A how-to as the answer code reads any passage; never in the library's table."""
+
+    howto: howtos.HowTo
+    label: str
+    text: str
+    url: str
+    source: str = "howto"
+    kind: str = "howto"
+    section: str = ""
+    amends: str = ""
+    dated: object = None
+
+
+def find_howtos(question: str, keys: list[str]) -> list[HowToPassage]:
+    """The how-tos among ``keys`` that fit the question: a few when it asks how or where to do
+    something, else the closest one."""
+    # Every word typed, "bylaws" and "rule" too: ``terms`` leaves out what names a document.
+    plain = [w for w in WORD.findall(question.lower()) if w not in STOP and w != "removed"]
+    if not plain:
+        return []
+    found = howtos.search(
+        plain,
+        keys,
+        extra=[w for w in terms(question) if w not in plain],
+        limit=howtos.MAX_SENT if howtos.asks_how(question) else howtos.MAX_OTHER,
+    )
+    # No step numbers: they would vouch for a figure in the AI's line (``supported``).
+    return [
+        HowToPassage(
+            h, f"How to: {h.title}", re.sub(r"(?m)^\d+\. ", "- ", f"{h.title}\n{h.text}"), h.url
+        )
+        for h in found
+    ]
+
+
+def _on_the_other_side(question: str, user, request) -> bool:
+    """A board member in the homeowner view asked how to do something only Board Mode's how-tos
+    cover: worth saying, since the same question is answered there."""
+    if not howtos.asks_how(question) or not howtos.has_two_sides(user):
+        return False
+    if assistant_mine.board_side(user, request):
+        return False
+    here = set(howtos.keys_for(user, request, board_view=False))
+    there = [k for k in howtos.keys_for(user, request, board_view=True) if k not in here]
+    return bool(find_howtos(question, there))
 
 
 def find(question: str, limit: int = MAX_PASSAGES, *, scope: dict | None = None) -> list:
@@ -1511,6 +1571,24 @@ class Quote:
 
 
 @dataclass
+class Steps:
+    """A how-to as the answer shows it: its own words, never the AI's (D-ASSISTANT-HOWTO)."""
+
+    title: str
+    text: str
+    body: str  # the text with its [[button names]]
+    where: str  # "Board Mode": shown to a login with both sides
+    button: tuple[str, str]  # (label, url)
+
+    @property
+    def blocks(self) -> list[tuple[str, list[str]]]:
+        return [
+            (kind, [howtos.marked(line) for line in lines])
+            for kind, lines in howtos.split(self.body)
+        ]
+
+
+@dataclass
 class Answer:
     outcome: str  # answered, not_found, failed, about_me (Acorn's own look), playful (daft)
     summary: str = ""
@@ -1538,9 +1616,15 @@ class Answer:
     # D-ACORN-GUIDANCE: the summary rests (in part) on the board's guidance for Acorn, which is
     # never quoted; the answer says it comes from the board.
     guided: bool = False
+    # D-ASSISTANT-HOWTO: the steps the answer rests on, the best one first (open, the rest fold);
+    # ``board_mode``: a board member in the homeowner view asked for something done in Board Mode.
+    steps: list[Steps] = field(default_factory=list)
+    board_mode: str = ""  # that side's name ("Board Mode")
 
     @property
     def more_label(self) -> str:
+        if self.steps:
+            return "See the steps"
         if any(q.source == "document" for q in self.quotes):
             return "See more from the governing documents"
         if any(q.source == "community" for q in self.quotes):
@@ -1828,6 +1912,14 @@ def _quote(p) -> Quote:
     return Quote(p.label, text, p.url, cut, p.source)
 
 
+def _steps(passage: HowToPassage, user) -> Steps:
+    h = passage.howto
+    where = ""
+    if howtos.has_two_sides(user):
+        where = howtos.board_side_name(user) if h.side == "board" else h.where
+    return Steps(h.title, h.text, h.body, where, howtos.button(h))
+
+
 def pages_for(user, request=None) -> list[str]:
     """The page keys this person could be sent to: the AI picks from these."""
     return [k for k in sorted(NEXT_STEPS) if _next_step(k, user, request) is not None]
@@ -2006,7 +2098,12 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
     ensure_library()
     clean = scrub(typed)
     audience = _audience(actor)
-    passages = with_amendments(find(clean, scope=allowed(actor, request)))
+    scope = allowed(actor, request)
+    passages = with_amendments(find(clean, scope=scope))
+    # How-tos come on top of the passages, first when the question asks how (D-ASSISTANT-HOWTO).
+    steps = find_howtos(clean, scope["howtos"])
+    asks_how = howtos.asks_how(clean)
+    passages = steps + passages if asks_how else passages + steps
     guidance = _guidance_for(clean)
     answer = Answer(
         "not_found",
@@ -2063,6 +2160,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
             # Checked against the passages as written, shown in American spelling (Aikido PR 240);
             # a repeat of a note is looked for in both spellings (catch-up #551).
             summary = _sentences(str(result.get("summary") or ""))
+            shown = [p for p in cited if p.source == "howto"]
             if (
                 result.get("found") is True
                 and (cited or used)
@@ -2076,11 +2174,26 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                 answer = Answer(
                     "answered",
                     summary=american(summary),
-                    quotes=[_quote(p) for p in cited],
+                    quotes=[_quote(p) for p in cited if p.source != "howto"],
                     note=_silent_note(raw, cited),
-                    next_step=_next_step(str(result.get("next_step") or ""), actor, request),
-                    lead=_not_my_call(raw, summary, request),
+                    # Steps bring their own button.
+                    next_step=None
+                    if shown
+                    else _next_step(str(result.get("next_step") or ""), actor, request),
+                    # Pressing Approve in a board how-to is the asker's own call.
+                    lead=""
+                    if any(p.howto.side == "board" for p in shown)
+                    else _not_my_call(raw, summary, request),
                     guided=bool(used),
+                    steps=[_steps(p, actor) for p in shown],
+                )
+            elif result.get("found") is True and shown and asks_how:
+                # The line above them didn't hold up, but the steps are the portal's own.
+                cited = shown[:1]
+                answer = Answer(
+                    "answered",
+                    summary=f"Here's how: {shown[0].howto.title}.",
+                    steps=[_steps(shown[0], actor)],
                 )
             else:
                 cited = []
@@ -2096,11 +2209,17 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                 if mine is not None:
                     answer.outcome = "mine" if answer.outcome != "answered" else "answered"
                     answer.mine = mine
-            if answer.mine is None and intent in assistant_mine.INTENTS and intent != "none":
+            if answer.mine is not None and answer.steps and asks_how:
+                # "How do I change my auto-pay?": the steps lead, their own records fold.
+                answer.follow, answer.mine = answer.mine, None
+                answer.follow_label = assistant_mine.FOLLOW_LABELS.get(
+                    intent, answer.follow.heading
+                )
+            elif answer.mine is None and intent in assistant_mine.INTENTS and intent != "none":
                 # Their own records, but none the portal can show here: said plainly
                 # rather than with an unrelated card (owner 2026-12-18).
                 answer.cant_see = answer.outcome != "answered"
-            if answer.mine is None:
+            if answer.mine is None and answer.follow is None:
                 # A general question: the person's own records as a folded follow-on.
                 related = str(result.get("related") or "none")
                 if related in assistant_mine.FOLLOW_LABELS:
@@ -2123,17 +2242,21 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
             )
             if mine is not None:
                 answer.outcome, answer.mine, answer.cant_see = "mine", mine, False
+    unanswered = answer.outcome == "not_found" and answer.mine is None
+    if unanswered and _on_the_other_side(clean, actor, request):
+        answer.board_mode, answer.cant_see = howtos.board_side_name(actor), False
     answer.documents_asked = documents
     answer.question_id = _record_question(
         scrub_unknown_names(clean),
         audience,
-        answer.outcome,
+        # Told where the steps are: no gap for the board to fill.
+        "answered" if answer.board_mode else answer.outcome,
         cited,
         actor=actor,
         request=request,
         guidance=guidance,
     )
-    if answer.mine is not None and answer.outcome == "mine":
+    if answer.board_mode or (answer.mine is not None and answer.outcome == "mine"):
         answer.question_id = None  # nothing to rate: the portal's own figures
     # No audit event per question (claims review SEC-002): with the asker and
     # the moment it would name who asked a question the board reads without

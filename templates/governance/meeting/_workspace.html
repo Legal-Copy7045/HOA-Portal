@@ -138,6 +138,7 @@
       <p class="help">Attached minutes are a draft until the board approves them.</p>
       <button type="submit" class="secondary small">Mark minutes approved</button></form>
     {% elif minutes_approval %}<p class="small muted">{% icon "check" %} Minutes approved {{ minutes_approval.approved_on|short_date }}{% if minutes_approval.note %}: {{ minutes_approval.note }}{% endif %}.</p>
+      {% if can_certify %}<p><a class="btn secondary small" href="{% url 'certified_minutes' m.pk %}" data-testid="ws-certified">{% icon "file" %} Certified copy for a bank (PDF)</a></p>{% endif %}
     {% elif m.minutes_document_id %}<p class="small muted">Minutes attached. A board member marks them approved, usually at the next meeting.</p>{% endif %}
     {% if draft %}{% include "governance/meeting/_minutes_draft.html" %}{% endif %}
   {% endif %}
