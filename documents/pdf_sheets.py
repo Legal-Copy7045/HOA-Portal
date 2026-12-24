@@ -145,27 +145,34 @@ def _note_matrix(look, rect) -> tuple | None:
     return (sx, 0, 0, sy, to_left - left * sx, to_low - low * sy)
 
 
-def _marks(page) -> list:
-    """(the picture, its matrix) of everything marked on the page that shows."""
+def _mark(note) -> tuple | None:
     from pypdf.generic import StreamObject
 
-    found = []
-    notes = page["/Annots"].get_object() if "/Annots" in page else []
-    for note in list(notes)[:MAX_NOTES]:
-        note = note.get_object()
-        hidden = int(note.get("/F", 0)) & (2 | 32)  # Hidden, NoView
-        if hidden or note.get("/Subtype") in ("/Popup", "/Link") or "/AP" not in note:
-            continue
-        looks = note["/AP"].get_object()
-        look = looks["/N"].get_object() if "/N" in looks else None
-        if look is not None and not isinstance(look, StreamObject):  # one for each state
-            state = note.get("/AS")
-            look = look[state].get_object() if state in look else None
-        if not isinstance(look, StreamObject) or "/BBox" not in look or "/Rect" not in note:
-            continue
-        matrix = _note_matrix(look, note["/Rect"])
-        if matrix is not None:
-            found.append((look, matrix))
+    hidden = int(note.get("/F", 0)) & (2 | 32)  # Hidden, NoView
+    if hidden or note.get("/Subtype") in ("/Popup", "/Link") or "/AP" not in note:
+        return None
+    looks = note["/AP"].get_object()
+    look = looks["/N"].get_object() if "/N" in looks else None
+    if look is not None and not isinstance(look, StreamObject):  # one for each state
+        state = note.get("/AS")
+        look = look[state].get_object() if state in look else None
+    if not isinstance(look, StreamObject) or "/BBox" not in look or "/Rect" not in note:
+        return None
+    matrix = _note_matrix(look, note["/Rect"])
+    return (look, matrix) if matrix is not None else None
+
+
+def _marks(page) -> list:
+    """(the picture, its matrix) of everything marked on the page that shows.
+    An empty or broken mark is passed over: the page itself is still printed."""
+    notes, found = [], []
+    with contextlib.suppress(Exception):
+        notes = list(page["/Annots"].get_object())[:MAX_NOTES] if "/Annots" in page else []
+    for note in notes:
+        with contextlib.suppress(Exception):
+            mark = _mark(note.get_object())
+            if mark is not None:
+                found.append(mark)
     return found
 
 
@@ -253,6 +260,8 @@ def _upright(data: bytes):
         if not is_png:
             img.draft("RGB", (PHOTO_SIDE, PHOTO_SIDE))
         img.load()
+        if img.mode in ("RGB", "RGBA", "L", "CMYK"):  # small first: a copy of it all is large
+            img.thumbnail((PHOTO_SIDE, PHOTO_SIDE), Image.Resampling.LANCZOS)
         with contextlib.suppress(Exception):  # odd camera data: printed as it lies
             img = ImageOps.exif_transpose(img)
         if img.mode.startswith("I"):  # 16 bits of gray
@@ -312,6 +321,9 @@ def _child(kind: str, pages: int, seconds: int) -> int:
 
     resource.setrlimit(resource.RLIMIT_CPU, (seconds, seconds))
     resource.setrlimit(resource.RLIMIT_AS, (MEMORY, MEMORY))
+    # If the server runs out of memory, this process is stopped, never the web's.
+    with contextlib.suppress(OSError), open("/proc/self/oom_score_adj", "w") as fh:
+        fh.write("1000")
     try:
         data = sys.stdin.buffer.read()
         made = _photo_child(data) if kind == "photo" else _pdf_child(data, pages)
@@ -322,6 +334,8 @@ def _child(kind: str, pages: int, seconds: int) -> int:
         writer.write(out)
         if out.tell() > MAX_OUT:
             return TOO_LARGE
+    except MemoryError:
+        return TOO_LARGE
     except Exception:  # whatever an odd file raises: not printed
         return 1
     sys.stdout.buffer.write(f"{len(writer.pages)} {total}\n".encode() + out.getvalue())

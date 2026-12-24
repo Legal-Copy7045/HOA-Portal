@@ -132,7 +132,7 @@ def test_what_can_not_be_printed_is_named_on_the_form_with_the_reason(bare):
     form, sheets = _split(_print(bare))
     assert len(sheets) == 1 and "Attachment 1 of 1 good.jpg" in sheets[0]
     assert "Uploaded with this request, but not printed here:" in form
-    assert "quote.docx: this kind of file can't be printed here" in form
+    assert "quote.docx: files of this type can't be printed here" in form
     assert "locked.pdf: it is locked with a password" in form
     assert "layers.pdf: this PDF could not be printed here" in form
     assert "damaged.pdf: this PDF could not be printed here" in form
@@ -151,6 +151,7 @@ def test_only_what_a_neighbor_sees_online_is_printed(bare):
     assert not sheets
     for name in ("taken off", "permit.jpg", "signed.jpg"):
         assert name not in form
+    assert not any(form_files.prints(f) for f in signoffs.neighbor_files(bare["req"]))
     assert "unscanned.jpg: it has not passed the safety scan" in form
     assert "every page" in form  # nothing is attached: the whole form comes back
 
@@ -270,6 +271,18 @@ def test_odd_camera_data_does_not_stop_a_photo():
     at = raw.index(b"\x01\x12\x00\x03")
     raw[at + 2 : at + 8] = b"\x00\x02\xff\xff\xff\xff"
     assert pdf_sheets.photo(bytes(raw)).printed == 1
+
+
+def test_a_panorama_prints_and_a_broken_mark_costs_only_itself():
+    from pypdf.generic import NullObject
+
+    assert pdf_sheets.photo(_photo(size=(12000, 3000))).printed == 1
+
+    def broken(writer):
+        note = DictionaryObject({NameObject("/AP"): NullObject()})
+        writer.pages[0][NameObject("/Annots")] = ArrayObject([NullObject(), note])
+
+    assert pdf_sheets.sheets(_pdf("Plan", edit=broken), 5).printed == 1
 
 
 def test_a_wide_page_gets_a_sheet_on_its_side_and_nothing_is_enlarged():

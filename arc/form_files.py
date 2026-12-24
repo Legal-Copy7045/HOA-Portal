@@ -67,6 +67,15 @@ def distinct(req) -> list:
     return list(found.values())
 
 
+def prints(f) -> bool:
+    """Whether this file of the request comes behind the form, as far as can be
+    told without opening it (the card's words)."""
+    from arc.signoff_views import SIGNED_FORM_LABELS
+
+    kind = f.content_type == "application/pdf" or f.content_type in PHOTOS
+    return kind and f.label not in SIGNED_FORM_LABELS and _cleared(f)
+
+
 def _cleared(f) -> bool:
     from documents.attachments import current_scan
     from documents.services import scan_allows_download
@@ -125,7 +134,7 @@ def _sheets(f, name: str, room: int, bytes_left: int, seconds: float) -> Printed
         raise _NotPrinted("it has not passed the safety scan")
     is_pdf = f.content_type == "application/pdf"
     if not is_pdf and f.content_type not in PHOTOS:
-        raise _NotPrinted(f"this kind of file can't be printed here, {IN_PORTAL}")
+        raise _NotPrinted(f"files of this type can't be printed here, {IN_PORTAL}")
     try:
         with f.file.open("rb") as handle:
             data = handle.read()

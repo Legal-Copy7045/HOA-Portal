@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-jgbbiy",
- "reviewed_commit": "b5c9fef49b7a91b64fd8e78b96cc0f1313a6d93f",
- "reviewed_at": "2026-12-24 17:16 UTC",
+ "reviewed_commit": "673b5763a66871d963fd51849d6d95fa88fcae0e",
+ "reviewed_at": "2026-12-24 17:32 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 2,
+ "passes": 1,
  "findings": [
   {
    "id": "SIR-001",
@@ -131,6 +131,42 @@
    "line": 26,
    "outcome": "fixed",
    "note": "fixed with a test where behaviour changed"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "Panoramas and other wide or tall photos from about 28 megapixels fail in the limited process, though 50 are allowed",
+   "file": "documents/pdf_sheets.py",
+   "line": 257,
+   "outcome": "fixed",
+   "note": "fixed after the second round"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "One broken or empty mark on a page keeps the whole PDF off the form",
+   "file": "documents/pdf_sheets.py",
+   "line": 153,
+   "outcome": "fixed",
+   "note": "fixed after the second round"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "The card still says the plans follow the form when none of them can be printed",
+   "file": "arc/views.py",
+   "line": 735,
+   "outcome": "fixed",
+   "note": "fixed after the second round"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "low",
+   "title": "Two forms printed at once can still pass the web container's memory limit",
+   "file": "arc/form_files.py",
+   "line": 39,
+   "outcome": "fixed",
+   "note": "fixed after the second round"
   }
  ]
 }
