@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import datetime
 import io
+import re
 import tracemalloc
 import zipfile
 
@@ -18,6 +19,8 @@ from django.utils import timezone
 from audit.models import AuditEvent
 from comms import inbox, inbox_documents, inbox_parse, inbox_ui
 from comms.models import (
+    InboundAttachment,
+    InboundAttachmentScan,
     InboundEmail,
     InboxAction,
     InboxActionKind,
@@ -51,8 +54,9 @@ from core import ai, ai_usage
 from core.scoping import system_access
 from documents import add_document as adding
 from documents import add_places
-from documents.models import AddedDocument
+from documents.models import AddedDocument, ScanResult
 from documents.tests.helpers import real_pdf
+from governance.tests.test_amendment_paper import amendment_world, pw  # noqa: F401
 from governance.tests.test_catch_up_part37 import seats  # noqa: F401
 from governance.tests.test_catch_up_part38 import _attached
 from governance.tests.test_vote_record import board  # noqa: F401
@@ -465,6 +469,39 @@ def test_an_email_is_closed_with_its_paper_to_the_member_whose_matter_it_is(seat
     assert email.pk in seen(seats[2])
 
 
+def test_the_same_file_in_any_email_is_closed_to_that_member(seats, world):
+    """A contract or a certificate makes a library document too, and the paper may have
+    come twice: every email with the file is closed, and a copy opened before."""
+    item, paper = _attached(seats)
+    email = mail(subject="Fictional contract")
+    file = attach(email, real_pdf("contract.pdf"))
+    other = mail(subject="Fictional question")
+    copy = AddedDocument(created_by=seats[2], email_id=email.pk, email_file_id=file.pk)
+    copy.state, copy.ext, copy.size = AddedDocument.State.CHOOSE, "pdf", 10
+    copy.save()
+    sha = paper.current_version.sha256
+
+    def seen(user) -> set[int]:
+        return set(inbox_ui.visible_emails(user).values_list("pk", flat=True))
+
+    assert email.pk in seen(seats[2]) and adding.for_user(copy.pk, seats[2]) == copy
+    with system_access("t"):
+        again = mail(subject="Fictional contract, sent again")
+        same = InboundAttachment(
+            email=again, original_filename="contract.pdf", content_type="application/pdf"
+        )
+        same.size, same.sha256, same.scan_result = 10, sha, ScanResult.CLEAN
+        same.save()
+        late = AddedDocument(created_by=seats[2], email_id=again.pk, email_file_id=same.pk)
+        late.state, late.ext, late.size = AddedDocument.State.CHOOSE, "pdf", 10
+        late.save()
+    assert seen(seats[2]) == {email.pk, other.pk} and again.pk in seen(seats[0])
+    assert adding.for_user(late.pk, seats[2]) is None
+    with system_access("t"):
+        item.documents.remove(paper)
+    assert adding.for_user(late.pk, seats[2]) == late
+
+
 # --- The review of 0.181.0 -----------------------------------------------------------------------
 
 
@@ -482,6 +519,40 @@ def test_a_file_the_service_refuses_is_never_sent_for_free_again(
         inbox_documents.read_new(now=now, reader=read)
     assert len(read.sent) == 2  # what was read is kept and counted
     assert [bool(r.note) for r in rows(email)] == [False, True]
+
+
+def test_a_refused_file_counts_and_a_bad_answer_is_not_asked_again(world, bills_topic, monkeypatch):
+    monkeypatch.setattr(inbox_documents, "SENDER_LIMIT", 2)
+    for i in range(4):
+        bill_mail(bills_topic, sender=f"c{i}@any.example", auth=InboxAuth.NOT_CHECKED)
+    read = Reader(ai.AIError("The reading service returned something unexpected."))
+    for minutes in (0, 10, 20):
+        now = timezone.now() + datetime.timedelta(minutes=minutes)
+        inbox_documents.read_new(now=now, reader=read)
+    assert len(read.sent) == 2
+
+
+@pytest.mark.parametrize("fileable", [True, False])
+def test_a_ballot_with_a_late_scan_is_never_read(pw, inbox_on, monkeypatch, fileable):
+    from governance.models_amendment_paper import AmendmentPaperScan
+
+    topic = InboxTopicAddress.objects.create(
+        local_part="late", kind="bills", read_since=timezone.now() - datetime.timedelta(days=1)
+    )
+    monkeypatch.setattr(inbox_documents, "_share_left", lambda: True)
+    monkeypatch.setattr(inbox_documents, "SETTLE", datetime.timedelta(0))
+    ref = pw["ref"].text if fileable else re.sub(r"-[A-Z0-9]{8}$", "-ABCDEFGH", pw["ref"].text)
+    email = mail(topic=topic, hold=InboxHold.TOPIC, subject=f"Ballot {ref}")
+    file = attach(email, scan=ScanResult.ERROR)
+    InboundAttachmentScan.objects.create(attachment=file, result=ScanResult.CLEAN, scanner="t")
+    read = Reader(BILL)
+    for _ in range(2):
+        inbox_documents.read_new(reader=read)
+    with system_access("t"):
+        assert AmendmentPaperScan.objects.filter(email_id=email.pk).exists() is fileable
+    assert not read.sent and ["signed ballot" in r.note for r in rows(email)] == [True] * (
+        not fileable
+    )
 
 
 def test_an_email_the_service_fails_on_never_holds_up_the_next(

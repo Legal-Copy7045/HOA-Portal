@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-b92lt0",
  "reviewed_commit": "177585b6e9c84faf9687afbed296679fef7f6088",
- "reviewed_at": "2026-12-24 07:29 UTC",
- "reviewer": "stand-in",
+ "reviewed_at": "2026-12-24 07:49 UTC",
+ "reviewer": "release-security-review",
  "status": "done",
- "passes": 2,
+ "passes": 3,
  "findings": [
   {
    "id": "SIR-001",
@@ -156,6 +156,89 @@
    "title": "The sender warning has a gap when the email has no usable sender address",
    "file": "operations/bills.py",
    "line": 904,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "A file that was sent to the AI service and failed never counts towards the sender, domain or daily limit",
+   "file": "comms/inbox_documents.py",
+   "line": 165,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "An unreadable AI answer or a file too large counts as a passing failure, so it is tried up to 5 times",
+   "file": "comms/inbox_documents.py",
+   "line": 232,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "A signed amendment ballot the portal recognized but could not file is still sent to Gemini by itself",
+   "file": "comms/inbox_documents.py",
+   "line": 147,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "An email whose file was filed as a contract or insurance certificate stays open to the member whose own private matter it is",
+   "file": "comms/models.py",
+   "line": 2189,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "A signed amendment ballot that could not be matched is sent to Gemini by itself",
+   "file": "comms/inbox_documents.py",
+   "line": 147,
+   "outcome": "catch-up",
+   "note": "Fixed for every ballot whose reference or code can be read; a photo whose code can't be read and with no reference in the words still looks like any other file.",
+   "issue": "#616"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "low",
+   "title": "An emailed insurance policy or PDF bank statement can go to Gemini on a key nobody confirmed as paid",
+   "file": "documents/add_places.py",
+   "line": 189,
+   "outcome": "fixed",
+   "note": "The release notes and D-EMAIL-DOC now name the 14 days, the same rule as for an upload; the page says the file is sent before the person opens it."
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "An email whose file was filed as a contract, certificate or quote stays open to the board member whose own private matter that paper is",
+   "file": "comms/models.py",
+   "line": 2190,
+   "outcome": "fixed"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "medium",
+   "title": "Files the AI service refuses are not counted in the per-sender, per-domain or daily limits, so one stranger can keep the reader busy and new bills unread",
+   "file": "comms/inbox_documents.py",
+   "line": 165,
+   "outcome": "fixed"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "A second email with the same file, and an open copy, stay readable after the filed email is closed to the member",
+   "file": "comms/models.py",
+   "line": 2190,
+   "outcome": "fixed"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "low",
+   "title": "A signed ballot that arrives while the malware scanner is down is never matched later, then is sent to Gemini by itself",
+   "file": "comms/inbox_documents.py",
+   "line": 147,
    "outcome": "fixed"
   }
  ]

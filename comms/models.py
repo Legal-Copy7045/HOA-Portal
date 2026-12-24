@@ -2181,15 +2181,21 @@ def _staff_hidden(roles, user, path: str = ""):
     hidden |= Exists(ballot)
     # D-EMAIL-DOC with #606: a file of the email was filed in the library, where it is
     # now a paper of a private agenda item about this member's own matter. The library
-    # closes it to them, so the email it came in is closed too, words and files.
-    from documents.models import own_item_document_ids
+    # closes it to them, so the email it came in is closed too, words and files, and
+    # any email with the same file, whatever form it was filed with.
+    from documents.models import DocumentVersion, own_item_document_ids
 
     own = own_item_document_ids(user) if user is not None else ()
     if own:
-        filed = InboxAction.objects.unscoped("inbox: papers of one's own private matter").filter(
+        why = "inbox: papers of one's own private matter"
+        filed = InboxAction.objects.unscoped(why).filter(
             email_id=OuterRef(f"{path}pk"), subject_kind="document", subject_id__in=own
         )
-        hidden |= Exists(filed)
+        same = InboundAttachment.objects.unscoped(why).filter(
+            email_id=OuterRef(f"{path}pk"),
+            sha256__in=DocumentVersion.objects.filter(document_id__in=own).values("sha256"),
+        )
+        hidden |= Exists(filed) | Exists(same)
     return hidden
 
 

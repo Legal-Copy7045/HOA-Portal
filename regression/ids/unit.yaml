@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-49134
+# highest issued: UNIT-49138
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -25731,3 +25731,7 @@ UNIT-49131: "comms/tests/test_inbox_documents_review.py::test_new_mail_waits_for
 UNIT-49132: "comms/tests/test_inbox_documents_review.py::test_minutes_not_saved_keep_the_email_waiting"
 UNIT-49133: "comms/tests/test_inbox_documents_review.py::test_a_file_blocked_when_it_is_opened_stays_on_record"
 UNIT-49134: "comms/tests/test_inbox_documents_review.py::test_an_emailed_policy_is_saved_once_and_with_any_file"
+UNIT-49135: "comms/tests/test_inbox_documents_review.py::test_the_same_file_in_any_email_is_closed_to_that_member"
+UNIT-49136: "comms/tests/test_inbox_documents_review.py::test_a_refused_file_counts_and_a_bad_answer_is_not_asked_again"
+UNIT-49137: "comms/tests/test_inbox_documents_review.py::test_a_ballot_with_a_late_scan_is_never_read[True]"
+UNIT-49138: "comms/tests/test_inbox_documents_review.py::test_a_ballot_with_a_late_scan_is_never_read[False]"

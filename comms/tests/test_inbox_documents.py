@@ -309,7 +309,7 @@ def test_mail_that_is_never_read_by_itself(world, bills_topic, case):
 
 def test_each_email_is_read_once_even_when_it_fails(world, bills_topic):
     email, _ = bill_mail(bills_topic)
-    read = Reader(ai.AIError("The service is busy."))
+    read = Reader(ai.AIUnreachable("The service is busy."))
     soon = timezone.now() + datetime.timedelta(minutes=10)
     for now in (None, None, soon):  # a short failure: nothing noted, tried again after a wait
         inbox_documents.read_new(now=now, reader=read)

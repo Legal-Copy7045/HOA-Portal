@@ -141,7 +141,7 @@ def waiting(now=None):
         encrypted=False,
         imported_at__lte=now - SETTLE,
     ).filter(~Exists(InboundReading.objects.filter(email=OuterRef("pk"))))
-    # A signed ballot is its independent teller's alone: never sent anywhere.
+    # A signed ballot is its independent teller's alone (see _signed_ballot).
     from governance.models_amendment_paper import AmendmentPaperScan
 
     rows = rows.filter(~Exists(AmendmentPaperScan.objects.filter(email_id=OuterRef("pk"))))
@@ -205,6 +205,9 @@ def read_new(now=None, reader=None) -> dict:
                 continue
             if not today.room_for(email) or _tried(email, now):
                 continue
+            if _signed_ballot(email, files):
+                done += 1
+                continue
             again = now - email.imported_at < RETRY
             rows = read_email(email, reader=reader, retry=again)
             if not rows:
@@ -212,6 +215,25 @@ def read_new(now=None, reader=None) -> dict:
             today.add(email, sum(1 for r in rows if r.model_name))
             done += 1
     return {"state": "ok", "emails": done}
+
+
+def _signed_ballot(email, files) -> bool:
+    """A signed ballot is its independent teller's alone, never sent anywhere. One
+    whose scan came late is matched now; one the portal can't file (two homes, a
+    closed ballot) waits for a person, with a note, and is not read by itself."""
+    from documents.models import ScanResult
+    from governance import amendment_paper
+
+    late = any(a.scan_result != ScanResult.CLEAN for a in files)
+    if late and amendment_paper.from_inbox(email) is not None:
+        return True
+    if not amendment_paper.mentions_ballot(email):
+        return False
+    InboundReading.objects.create(
+        email=email,
+        note="This looks like a signed ballot, so it was not sent to be read.",
+    )
+    return True
 
 
 def _tried(email, now, *, wait: bool = False) -> bool:
@@ -229,7 +251,9 @@ def _tried(email, now, *, wait: bool = False) -> bool:
 
 def _passing(exc) -> bool:
     """A failure that may be over soon; a refusal of the file itself is not."""
-    return exc.status == 0 or exc.status == 429 or exc.status >= 500
+    from core.ai import AIUnreachable
+
+    return isinstance(exc, AIUnreachable) or exc.status == 429 or exc.status >= 500
 
 
 def read_email(email, *, actor=None, reader=None, retry=False) -> list[InboundReading]:
@@ -254,11 +278,12 @@ def read_email(email, *, actor=None, reader=None, retry=False) -> list[InboundRe
         for part in parts:
             try:
                 kind, details, note = _read_part(email, part, reader or ai.sort_document)
+                sent = not note
             except ai.AIError as exc:
                 if retry and not read and _passing(exc):
                     log.info("inbox documents left for the next run", extra={"email_id": email.pk})
                     return []
-                kind, details = "", {}
+                kind, details, sent = "", {}, True  # counts as a reading, though it failed
                 note = f"{NOT_READ['failed']} ({single_line(str(exc))[:150]})"
             read.append(
                 {
@@ -267,7 +292,7 @@ def read_email(email, *, actor=None, reader=None, retry=False) -> list[InboundRe
                     "kind": kind,
                     "details": details,
                     "note": note[:300],
-                    "model_name": "" if note else ai.current_model()[:64],
+                    "model_name": ai.current_model()[:64] if sent else "",
                     "requested_by": actor,
                 }
             )

@@ -33,8 +33,9 @@ A vendor's bill or a home change (ARC) request that arrives by email can open as
 ### Security
 
 - A bill from a sender who is not known for that vendor, or from an email with signs of phishing, must be confirmed on its form, and the approver sees the same warning.
-- Files are read only after a clean malware scan and only on a Gemini key confirmed as paid. Reading by itself is limited for each sender, each day and each month.
-- When a file filed from an email is a paper of a private agenda item about a board member's own matter, the email is closed to that member as the paper is in the library.
+- Files are read only after a clean malware scan and only on a Gemini key confirmed as paid, except that an insurance page or a bank statement a person opens may be read during the 14 days the portal gives the board to confirm the key. Reading by itself is limited for each sender, each day and each month.
+- When a file filed from an email is a paper of a private agenda item about a board member's own matter, the email, and any other email with the same file, is closed to that member as the paper is in the library.
+- An email that carries an amendment ballot's reference or code is never read by itself, also when its safety scan was late.
 - The privacy policy names the email that is read by Google Gemini.
 
 ## 0.180.0 — 2026-12-24

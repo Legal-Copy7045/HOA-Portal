@@ -267,6 +267,10 @@ class AIError(RuntimeError):
         self.status = status
 
 
+class AIUnreachable(AIError):
+    """The service gave no answer at all, so the same request may work later."""
+
+
 PROMPT = (
     "This is a scanned paper form on which neighbors sign to acknowledge that they have "
     "been told about a homeowner's proposed architectural alteration. Each signature block "
@@ -386,14 +390,14 @@ def _generate_json(
         ai_usage.record(
             feature, model, None, ok=False, held=held, maybe_billed=True, reason=_lost(exc)
         )
-        raise AIError("The reading service could not be reached.") from exc
+        raise AIUnreachable("The reading service could not be reached.") from exc
     except Exception as exc:
         # Any other failure (a reset connection, a cut-off reply) still
         # settles the reservation (release review BUG-003).
         model = tried_model(exc, model)
         log.warning("gemini request failed", extra={"exc_type": type(exc).__name__})
         ai_usage.record(feature, model, None, ok=False, held=held, maybe_billed=True, reason="lost")
-        raise AIError("The reading service could not be reached.") from exc
+        raise AIUnreachable("The reading service could not be reached.") from exc
     usage = payload.get("usageMetadata") if isinstance(payload, dict) else None
     try:
         text = payload["candidates"][0]["content"]["parts"][0]["text"]

@@ -353,6 +353,30 @@ class _Closed(Exception):
     """The ballot closed or was certified before the lock was taken."""
 
 
+def mentions_ballot(email) -> bool:
+    """A ballot's reference or QR code, valid or not, is in the email's words
+    or its released files."""
+    from arc import paper_qr
+    from comms import inbox
+
+    if _references_in(email.subject, "subject") or _references_in(email.text, "text"):
+        return True
+    for att in inbox.released_files(email)[:MAX_FILES]:
+        if att.size > paper_qr.MAX_BYTES:
+            continue
+        try:
+            with att.file.open("rb") as handle:
+                texts, _whole = paper_qr.read_texts(
+                    handle.read(paper_qr.MAX_BYTES + 1), att.content_type
+                )
+        except Exception as exc:  # one unreadable file: try the next
+            logger.info("amendment.paper_file_unreadable", extra={"exc_type": type(exc).__name__})
+            continue
+        if any(_references_in(text, "qr") for text in texts):
+            return True
+    return False
+
+
 def from_inbox(email) -> AmendmentPaperScan | None:
     """Match one new Inbox email to a home's paper ballot by its reference
     (subject, text, or a QR code in a released file). Exactly one valid

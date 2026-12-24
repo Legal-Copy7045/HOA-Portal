@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from audit.services import record_event
@@ -460,9 +461,13 @@ def expires_at(added) -> datetime.datetime:
 
 
 def open_uploads(user):
-    """The person's own unfinished uploads."""
+    """The person's own unfinished uploads. A copy from an email they may no longer
+    see (now a paper of their own private matter) is closed with it."""
+    from comms.models import InboundEmail
+
     _give_back_cut_off(AddedDocument.objects.filter(created_by=user))
     return AddedDocument.objects.filter(
+        Q(email_id__isnull=True) | Q(email_id__in=InboundEmail.objects.for_user(user).values("pk")),
         created_by=user,
         state__in=AddedDocument.OPEN,
         created_at__gt=timezone.now() - datetime.timedelta(days=KEEP_DAYS),
