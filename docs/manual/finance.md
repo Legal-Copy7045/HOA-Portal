@@ -255,7 +255,7 @@ Owners see the reserve summary on Budget and money.
 
 ## Historic data and "start the books where the history ends"
 
-**Where:** Finance overview → **Historic data** (feature on; D129, D139). The association's figures from before the portal, kept apart from the books and marked unaudited.
+**Where:** Finance overview → **Historic data** (feature Historic data, on; D129, D139). The association's figures from before the portal, kept apart from the books and marked unaudited.
 
 1. Download the template; fill it as [docs/historic-import-format.md](../historic-import-format.md) says (version 2: the basis, optional reconciling items; credits as negative amounts on their own category; no personal data).
 2. **Upload** the .zip (board or manager): type, size and malware checks.
@@ -276,7 +276,7 @@ Owners see the reserve summary on Budget and money.
 
 ## Anomaly checks (D106)
 
-**Where:** Finance overview → **Anomaly checks** (feature on). A daily check with plain rules: duplicate invoices, payments soon after a payee change, unusual amounts, large owner credits, bank balances without lines, funds below zero, reversal clusters, check number gaps. The manager and auditor see; the manager may run them; **only the board decides** each finding (dismiss with a reason, or open a task), never about one's own action or home. Thresholds on the wizard's Anomaly checks step.
+**Where:** Finance overview → **Anomaly checks** (feature Financial anomaly checks, on). A daily check with plain rules: duplicate invoices, payments soon after a payee change, unusual amounts, large owner credits, bank balances without lines, funds below zero, reversal clusters, check number gaps. The manager and auditor see; the manager may run them; **only the board decides** each finding (dismiss with a reason, or open a task), never about one's own action or home. Thresholds on the wizard's Anomaly checks step.
 
 ## Other finance features
 

@@ -98,7 +98,7 @@ def test_no_quote_gives_the_manuals_default_for_a_setting(monkeypatch):
         "Days neighbors are asked to respond within (now: TODAY): 1 to 90."
         in (quoted["Setting it up"])
     )
-    decision = quoted["5. Decision (two ARC reviewers agree)"]
+    decision = quoted["5. Decision"]
     assert "returns the request to the owner at once (\u201c" in decision
     everything = "\n".join(quoted.values())
     assert not re.search(r"default (?:\d|wait)|\b[a-z]+\.[a-z]+_[a-z_]+", everything)
@@ -144,6 +144,64 @@ def test_an_optional_part_that_is_off_marks_that_part_and_not_the_section():
         s.listed for s in manuals.all_sections()
     )
     assert not re.search(r"\((?:feature )?(?:on|off)(?:\)|, )", shown)
+
+
+@pytest.mark.django_db
+def test_a_section_named_otherwise_than_its_feature_is_marked_too():
+    for label, key in (
+        ("Board manual: Inspections and upkeep", "inspections"),
+        ("Finance manual: Anomaly checks", "anomaly_checks"),
+        (
+            'Finance manual: Historic data and "start the books where the history ends"',
+            "historic_import",
+        ),
+    ):
+        section = _section(label)
+        for on in (False, True):
+            FeatureSetting.objects.update_or_create(key=key, defaults={"enabled": on})
+            quoted = manuals.passages(section)
+            assert quoted and all(p.label.endswith(manuals.OFF) != on for p in quoted), (label, on)
+    # "(feature on)" is enough only right after the feature's own name.
+    for name in manuals.MANUALS:
+        text = (manuals.HERE / f"{name}.md").read_text(encoding="utf-8")
+        for before in re.findall(r"([^\n]*?)\(feature o(?:n|ff)\b", text):
+            named = re.search(r"\*\*([^*]+)\*\* $", before)
+            assert named and manuals._known(named.group(1)), (name, before[-80:])
+
+
+@pytest.mark.django_db
+def test_no_quote_is_cut_inside_brackets_or_quotation_marks():
+    cut = [
+        p.text[:160]
+        for p in _everything()
+        if p.text.count("(") != p.text.count(")") or p.text.count('"') % 2
+    ]
+    assert not cut, cut
+
+
+def test_a_rule_the_board_can_change_has_no_number_of_its_own_beside_it():
+    """0.180.0 review: "Two board members (... now: 3)" contradicts itself."""
+    text = (manuals.HERE / "arc.md").read_text(encoding="utf-8")
+    count = r"\b(?:one|two|three|second)\b[^.;(]{0,40}\(?`arc\.(?:appeal_)?approvals_required`"
+    assert not re.search(count, text, re.I)
+    assert "two ARC reviewers agree" not in text
+
+
+def test_nothing_the_portal_runs_needs_the_yaml_reader():
+    """The image installs requirements/base.txt only, and PyYAML is in dev.txt: ``score_helper``
+    could not start on the test site (0.180.0 review)."""
+    assert not re.search(r"(?im)^pyyaml", (ROOT / "requirements/base.txt").read_text())
+    skip = {"regression", "tests", ".github", ".venv", "scripts", "infra", "node_modules"}
+    found = [
+        str(path.relative_to(ROOT))
+        for app in ROOT.iterdir()
+        if app.is_dir() and app.name not in skip and not app.name.startswith(".")
+        for path in app.rglob("*.py")
+        if "tests" not in path.parts
+        and re.search(r"(?m)^\s*(?:import|from) yaml\b", path.read_text(encoding="utf-8"))
+    ]
+    # A developer's tool, run on a checkout and read by the guard tests only.
+    assert found == ["core/guard_inventory.py"], found
 
 
 @pytest.mark.django_db
