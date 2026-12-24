@@ -282,6 +282,7 @@ def _invoice_adopted(inv, resolution, actor, request) -> str:
     if (
         not _one_approval_completes(ops.INVOICE_RULE, need, have, actor, request, inv.created_at)
         or actor.pk in ops.submitters(inv)
+        or ops.own_interest(actor, inv)
         or _voted_against("invoice", inv.pk, actor)
     ):
         return f"{at}: recorded. " + _adopted_words("invoice", inv.pk, have, need, "invoice")

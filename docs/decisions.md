@@ -5159,7 +5159,7 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 
 **Still for a person**: any other vendor, line or fund, over the year's limit or the budget, a vendor whose record changed lately, a possible duplicate, a warning at entry, a bill under a contract, a conflict of interest of anyone who set it up, and an amount that needs more approvals than the list has.
 
-**Segregation of duties** (owner, 2026-12-24: "a submitter can't approve their own"): whoever entered, sent in or submitted a bill doesn't count among the people behind the list. A bill needs somebody else's approval, given on the list or by hand. The one exception is the same as by hand: initial setup mode, the only board member, or an approval rule the board set to one person.
+**Segregation of duties** (owner, 2026-12-24: "a submitter can't approve their own"): whoever entered, sent in or submitted a bill doesn't count among the people behind the list. A bill needs somebody else's approval, given on the list or by hand. The exceptions are the same as by hand (D-OWN-BILL).
 
 **The expected amount never moves by itself**: tolerance is always measured from what a person set. After three bills in a row above it, the next one goes to the board, so a slow climb is seen.
 
@@ -5191,8 +5191,18 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 
 **Decision**: whoever may approve a waiting invoice can first move it to another expense line, on the approval box. The page then checks the budget of the new line, and an approval over it needs a reason as before. Who moved it, from which line to which, is kept (append-only) and shown. Once a board member has approved, the line is fixed: an approval is for the line it saw. An approval sent from a page showing the old line is refused.
 
-**Submitter**: whoever entered an invoice, uploaded or forwarded its bill, or pressed Submit does not approve it or change its line. Before, only the person who entered it was barred. The exceptions stay those of Approval rules: initial setup mode and the only board member (alone, with a fresh passkey or app check, recorded and marked), or a rule the board set to one person. Submitting somebody else's entry is refused when too few board members would be left to approve it.
+**Submitter**: whoever entered an invoice, uploaded or forwarded its bill, or pressed Submit does not approve it or change its line. Before, only the person who entered it was barred. The exceptions are in D-OWN-BILL. Submitting somebody else's entry is refused when too few board members would be left to approve it.
 
 **An interest in the vendor** bars approving its bills, moving them, and proposing, approving or setting tolerances for it.
 
 **Shared**: `operations/expense_lines.py` keeps the change for invoices and members' expense claims.
+
+## D-OWN-BILL. Approving a bill one entered oneself (owner, 2026-12-24)
+
+**Asked**: "I don't know why someone couldn't process an invoice themselves", then yes to: up to a dollar limit the board sets, a second person above it, "As long as they aren't the vendor and there's no conflict of interest".
+
+**Decision**: the Approval rules row "Approve a vendor invoice" has its own value, "May approve a bill they entered, up to" ($500 suggested, off until the board sets it). Up to and including it, whoever entered a bill may approve it; above it, somebody who did not enter or submit it. Where two approvals are needed ($2,500 today) nothing changes. Setting or raising it is a loosening, lowering it applies at once. It is separate from the two-approval amount, which contracts share, so neither moves the other. While there is only one board member, that person may approve any bill they entered. Each time a fresh passkey or app check, recorded and marked. Setup mode alone no longer allows it for vendor bills.
+
+**Never**, at any amount and also as the only board member: a bill whose vendor's disclosure names them, that pays their own expense claim, or whose vendor has their own name or email address. Such a bill waits for somebody else. A contract approved by somebody with an interest in its vendor doesn't pre-approve its bills with that approval.
+
+**Trade-off**: below the amount one person can enter and approve a bill. The mark, the email to the board and the Treasurer's monthly register show it. A bill split in two isn't caught by the amount.

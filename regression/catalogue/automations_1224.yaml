@@ -23,3 +23,7 @@
   since: "0.183.0"
   docs: docs/manual/finance.md
   match: ["^unit:operations/tests/test_expense_lines\\.py::"]
+- feature: "A board member approves a bill they entered only up to the amount on Approval rules or as the only board member, with a fresh check, marked; never one of a vendor they are or have an interest in; the invoice page names who can approve it instead"
+  since: "0.183.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_own_bills\\.py::"]
