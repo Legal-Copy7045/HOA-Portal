@@ -242,6 +242,16 @@ words: locked out lost phone reset two-step sign in help owner can't log in reco
 3. Start the sign-in reset there and follow the steps on the page. Make sure you are talking to the right person first.
 Approval rules set whether a second board member must approve it.
 
+### Bring in a new board member after an election or a resignation
+for: seat.manage
+page: people
+words: new board member replace resigned left election won officer president treasurer secretary handover join bank signer whole job
+covers: Add a board member, office or role; Record who can sign at the bank
+1. Open [[People]] (under Association) and open the member who is leaving. Choose [[End seat]], and end any office they hold.
+2. Open the new member and choose [[Record a board seat]]. If they have an office, choose [[Record an office]] too.
+3. The seat may wait for another board member's approval. The page says whose.
+4. If the bank's signers change, ask the bank first, then choose [[Record a change]] under [[Bank signers]] on the Finance overview.
+
 ### Add a board member, office or role
 for: seat.manage
 page: people
@@ -274,11 +284,24 @@ words: activity log audit history who did what changes
 1. Open [[Activity log]] from the Association overview.
 2. Filter by person, area or action, or download the list.
 
+### Get a repair done, from the request to the payment
+for: workorder.manage
+page: work_orders
+feature: work_orders
+words: repair fix broken maintenance whole job streetlight drain pond sign
+covers: Add a vendor; Approve a vendor; Create a work order; Enter an invoice; Approve an invoice; Pay an approved invoice; Print or record a check
+1. If the vendor isn't in the portal, add it first under [[Vendors]] (under Property & vendors).
+2. Open [[Work orders]] (under Property & vendors) and make a new one: what is needed, where, and the vendor.
+3. Record the vendor's quote under [[Estimate]]. A board member who didn't enter it approves it.
+4. Mark the work order complete when the job is done.
+5. Enter the vendor's invoice under [[Invoices]] (under Finance), link it to the work order, attach the file and choose [[Submit]].
+6. Once the board has approved the invoice, pay the vendor and record the payment on its page.
+
 ### Create a work order
 for: workorder.manage
 page: work_orders
 feature: work_orders
-words: work order repair job vendor contractor estimate quote maintenance
+words: work order repair job estimate quote maintenance
 1. Open [[Work orders]] (under Property & vendors) and make a new one: what is needed, where, and the vendor.
 2. On its page, record the vendor's quote under [[Estimate]].
 3. A board member who didn't enter the estimate approves it.

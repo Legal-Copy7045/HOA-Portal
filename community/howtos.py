@@ -15,6 +15,7 @@ File format::
     page: board_agenda             the page's URL name, with an optional ?query
     feature: consents              optional: the switch it needs, besides the page's own
     words: other words people use  searched, never shown
+    covers: A task; Another task   for a whole job: the how-tos for its parts, in working order
     1. A numbered step with a [[Button or menu label]].
     A line of its own is a note.
 
@@ -24,6 +25,7 @@ flagged when the portal's change; the same tests fail when a menu page or a swit
 
 from __future__ import annotations
 
+import difflib
 import itertools
 import math
 import re
@@ -39,11 +41,11 @@ from core import features, navigation, policy
 
 HERE = Path(__file__).resolve().parent / "howto_files"
 LABEL = re.compile(r"\[\[([^\[\]\n]{1,80})\]\]")
-_FIELD = re.compile(r"^(for|page|feature|words): (.+)$")
+_FIELD = re.compile(r"^(for|page|feature|words|covers): (.+)$")
 _STEP = re.compile(r"^\d{1,2}\. (.+)$")
 KEY_CHARS = 40
-MAX_SENT = 3  # to the AI with a how or where question, besides the passages; else MAX_OTHER
-MAX_OTHER = 1
+MAX_PICKED = 4  # how-tos in one answer
+MAX_SEARCHED = 5  # looked at when searching by words
 
 
 @dataclass(frozen=True)
@@ -57,6 +59,7 @@ class HowTo:
     feature: str
     words: str
     body: str
+    covers: tuple[str, ...] = ()  # keys of its parts' how-tos, in the order the work is done
 
     @property
     def labels(self) -> tuple[str, ...]:
@@ -74,6 +77,10 @@ class HowTo:
             return reverse(name) + (f"?{query}" if query else "")
         except NoReverseMatch:
             return ""
+
+
+def _key(title: str) -> str:
+    return slugify(title)[:KEY_CHARS].strip("-")
 
 
 def _parse(name: str, text: str) -> list[HowTo]:
@@ -97,7 +104,7 @@ def _parse(name: str, text: str) -> list[HowTo]:
             raise ValueError(f"how-to {title!r}: needs for, page and its steps")
         out.append(
             HowTo(
-                key=slugify(title)[:KEY_CHARS].strip("-"),
+                key=_key(title),
                 title=title.strip(),
                 side=meta["side"],
                 where=meta.get("where", ""),
@@ -106,6 +113,7 @@ def _parse(name: str, text: str) -> list[HowTo]:
                 feature=fields.get("feature", ""),
                 words=fields.get("words", ""),
                 body="\n".join(lines),
+                covers=tuple(_key(t) for t in fields.get("covers", "").split(";") if t.strip()),
             )
         )
     return out
@@ -132,7 +140,14 @@ def open_to(howto: HowTo, user, request=None) -> bool:
             howto.page != "my_items"
             or any(policy.can(user, p) for p in navigation.MY_ITEMS_PERMISSIONS)
         )
-        and features.url_name_enabled(howto.page.partition("?")[0], request)
+        and in_use(howto, request)
+    )
+
+
+def in_use(howto: HowTo, request=None) -> bool:
+    """Whether its switch and its page's are on, whoever asks."""
+    return (
+        features.url_name_enabled(howto.page.partition("?")[0], request)
         and (not howto.feature or features.enabled(howto.feature, request))
         and bool(howto.url)
     )
@@ -216,16 +231,51 @@ def has_two_sides(user) -> bool:
 ASKS_HOW = re.compile(
     r"\b(?:how (?:do|can|to|would|should|does|might)|where (?:do|can|is|are|would|to)|where's|"
     r"walk me|show me|steps?|guide me|help me|teach me|what do i (?:press|click|do)|"
-    r"which (?:page|button|menu)|way to|"
+    r"which (?:page|button|menu)|way to|process (?:for|to)|"
     # "I need to", never "do I need to": that asks about a rule or a date.
     r"(?<!do )(?<!did )(?<!should )i(?: want| need| would like|'d like) to)\b",
     re.I,
 )
 _WORD = re.compile(r"[a-z0-9]+")
 _ENDING = re.compile(r"(?:ations?|ments?|ings?|ed|es|s|e|y|ies)$")
-TITLE_WEIGHT, TEXT_WEIGHT, EXTRA_WEIGHT = 3.0, 1.0, 0.3
-# How much of what was asked the title and search words must cover before a how-to is offered.
+TITLE_WEIGHT, NAME_WEIGHT, TEXT_WEIGHT, EXTRA_WEIGHT = 3.0, 1.0, 1.0, 0.3
+# How much of what was asked the title and search words must cover for a how-to to be offered.
 COVERS = 0.45
+# Words of the asking, not of the task (owner's question 2026-12-23: "How do I process an invoice
+# from a vendor that isn't in the portal?" found nothing).
+FILLER = frozenset(
+    """process processing handle handling deal dealing go going get getting got make making do
+    put start finish step steps guide walk page system website site app thing things way
+    someone somebody anyone people person one ones new currently yet already still
+    just really actually best right correct proper properly first last every everyone
+    isn aren wasn weren don doesn didn haven hadn can couldn won wouldn shouldn t s re ve ll d
+    im ive id dont doesnt isnt arent cant wont havent didnt whats hows wheres
+    hi hello hey thanks thank duncan acorn mine own use used using let lets""".split()  # noqa: SIM905
+)
+# Everyday words and the how-tos' own word for the same thing: as good as the word itself.
+SAME = {
+    "bill": "invoice", "bills": "invoice", "invoiced": "invoice",
+    "company": "vendor", "companies": "vendor", "contractor": "vendor", "contractors": "vendor",
+    "supplier": "vendor", "suppliers": "vendor", "business": "vendor", "landscaper": "vendor",
+    "plumber": "vendor", "electrician": "vendor", "plow": "vendor", "handyman": "vendor",
+    "hire": "vendor", "hiring": "vendor", "register": "add", "onboard": "add",
+    "create": "add", "enter": "add", "input": "add", "log": "record", "submit": "enter",
+    "dues": "charge assessment", "raise": "increase change",
+    "behind": "overdue", "hasn": "overdue", "hasnt": "overdue", "late": "overdue",
+    "chase": "overdue", "owes": "overdue",
+    "delinquent": "overdue", "unpaid": "overdue", "arrears": "overdue",
+    "organize": "schedule", "organise": "schedule", "hold": "schedule", "arrange": "schedule",
+    "sold": "sale", "sells": "sale", "selling": "sale", "buyer": "owner", "bought": "sale",
+    "homeowner": "owner", "homeowners": "owner", "resident": "owner", "residents": "owner",
+    "house": "home", "property": "home", "resigned": "remove", "replace": "remove add",
+    "reimburse": "paid back", "reimbursed": "paid back", "reimbursement": "paid back",
+    "reconcile": "match bank", "reconciling": "match bank", "repair": "work order",
+    "fix": "correct", "mistake": "correct", "wrong": "correct", "cancel": "void",
+    "paid": "pay", "pay": "paid", "decision": "decide", "fence": "arc", "shed": "arc",
+    "deck": "arc", "bylaws": "amendment",
+    "mail": "letter", "post": "letter", "neighbour": "neighbor", "cheque": "check",
+}  # fmt: skip
+_TYPO = 0.8  # how alike a misspelled word must be to one of the how-tos' own
 
 
 def asks_how(question: str) -> bool:
@@ -259,32 +309,156 @@ def _index() -> tuple[dict[str, tuple[frozenset[str], frozenset[str]]], dict[str
     return rows, {w: math.log(1 + len(rows) / n) for w, n in seen.items()}
 
 
-def search(words: list[str], keys: list[str], *, extra: list[str] = (), limit: int) -> list[HowTo]:
-    """The how-tos among ``keys`` that fit the question's ``words`` best, rare words counting
-    most. ``extra``: other words for the same things, which count for little. Read from the files
-    in memory: no table, no AI."""
+@cache
+def _vocabulary() -> tuple[str, ...]:
+    """The how-tos' own words, for a misspelled one."""
+    said = " ".join(f"{h.title} {h.words}" for h in all_howtos())
+    return tuple(sorted({w for w in _WORD.findall(said.lower()) if len(w) >= 4}))
+
+
+def _spelled(word: str) -> str:
+    """The how-tos' word a misspelled one stands for ("invioce"), else the word itself."""
+    if len(word) < 4 or word in SAME or _root(word) in _index()[1]:
+        return word
+    known = [w for w in (*_vocabulary(), *SAME) if w[0] == word[0]]
+    near = difflib.get_close_matches(word, known, n=1, cutoff=_TYPO)
+    return near[0] if near else word
+
+
+def _asked(words: list[str]) -> list[frozenset[str]]:
+    """Each word of the task asked about, as the roots that stand for it."""
+    out = []
+    for word in words:
+        if word in FILLER:
+            continue
+        word = _spelled(word)
+        roots = frozenset({_root(word), *(_root(w) for w in SAME.get(word, "").split())})
+        if roots not in out:
+            out.append(roots)
+    return out
+
+
+@dataclass(frozen=True)
+class Found:
+    howto: HowTo
+    good: bool  # covers enough of what was asked to be offered
+
+
+def search(words: list[str], keys: list[str], *, extra: list[str] = (), limit: int) -> list[Found]:
+    """The how-tos among ``keys`` that share a title or search word with the question, best
+    first, rare words counting most. ``extra``: other words for the same things, which count for
+    little. Read from the files in memory: no table, no AI."""
     rows, telling = _index()
-    asked = {_root(w) for w in words}
-    also = {_root(w) for w in extra} - asked
+    asked = _asked(words)
     if not asked:
         return []
-    most = max(telling.values(), default=1.0)
-    whole = sum(telling.get(w, most) for w in asked)
+    said = frozenset().union(*asked)
+    also = {_root(w) for w in extra} - said
+    unknown = max(telling.values(), default=1.0)  # a word no how-to uses
+
+    def worth(roots) -> float:
+        return max((telling[r] for r in roots if r in telling), default=0.0)
+
+    whole = sum(worth(roots) or unknown for roots in asked)
+    pairs = _pairs(words)
     found = []
     for n, key in enumerate(keys):
         title, body = rows[key]
-        covered = sum(telling[w] for w in asked & title)
-        covered += EXTRA_WEIGHT * sum(telling[w] for w in also & title)
-        if covered < COVERS * whole:
+        covered = sum(worth(roots & title) for roots in asked if roots & title)
+        if not covered:
             continue
-        score = TITLE_WEIGHT * covered + TEXT_WEIGHT * sum(telling[w] for w in asked & body)
+        near = covered + EXTRA_WEIGHT * sum(telling[w] for w in also & title)
+        score = TITLE_WEIGHT * near
+        score += TEXT_WEIGHT * sum(worth(roots & body) for roots in asked if roots & body)
         howto = get(key)
+        name = _roots(howto.title)  # its own title says more than its search words
+        score += NAME_WEIGHT * sum(worth(roots & name) for roots in asked if roots & name)
         beside = _pairs(_WORD.findall(howto.title.lower())) | _pairs(
             _WORD.findall(howto.words.lower())
         )
-        score += TITLE_WEIGHT * len(_pairs(words) & beside)
-        found.append((-score, n, key))
-    return [get(key) for _score, _n, key in sorted(found)[:limit]]
+        score += TITLE_WEIGHT * len(pairs & beside)
+        found.append((-score, n, Found(howto, near >= COVERS * whole)))
+    return [f for _score, _n, f in sorted(found, key=lambda x: x[:2])[:limit]]
+
+
+# --- A question or a job that takes several how-tos -------------------------------------------
+
+# Owner 2026-12-23: "It also needs to cope with those multi-step questions, how to pay an invoice
+# and how to create a vendor."
+_JOIN = re.compile(
+    r"\?+\s+|;\s*|\.\s+|\s*,?\s+(?:and then|and also|and|then|plus|as well as|followed by)\s+"
+    r"|\s*,\s*",
+    re.I,
+)
+
+
+def split_question(question: str) -> list[str]:
+    """The tasks a how question may ask about: "pay an invoice and create a vendor". A piece
+    needs a phrase of its own ("homes and owners" is no second task); whether each is a task is
+    settled by what it finds."""
+    pieces = [p.strip() for p in _JOIN.split(question) if p and p.strip()]
+    if not 2 <= len(pieces) <= MAX_PICKED:
+        return []
+    return pieces if all(len(_WORD.findall(p)) >= 2 for p in pieces) else []
+
+
+@cache
+def jobs() -> tuple[tuple[str, ...], ...]:
+    """Each whole job's parts, in the order the work is done."""
+    return tuple(h.covers for h in all_howtos() if h.covers)
+
+
+def _job_of(keys: list[str]) -> tuple[str, ...]:
+    """The job that holds most of these how-tos, when it holds two or more."""
+    best = max(jobs(), key=lambda job: len(set(job) & set(keys)), default=())
+    return best if len(set(best) & set(keys)) >= 2 else ()
+
+
+def in_order(howtos: list[HowTo]) -> list[HowTo]:
+    """In the order the work is done where a job says so; a whole job replaces its own parts."""
+    whole = {k for h in howtos for k in h.covers}
+    left = [h for h in howtos if h.key not in whole]
+    job = _job_of([h.key for h in left])
+    if not job:
+        return left
+    places = [n for n, h in enumerate(left) if h.key in job]
+    placed = sorted((left[n] for n in places), key=lambda h: job.index(h.key))
+    for n, howto in zip(places, placed, strict=True):
+        left[n] = howto
+    return left
+
+
+def one_job(howtos: list[HowTo]) -> bool:
+    """Whether they are parts of one job, not other ways to do the same thing."""
+    return bool(_job_of([h.key for h in howtos]))
+
+
+def between(howtos: list[HowTo]) -> list[HowTo]:
+    """The job's how-tos that come between these ones: a step someone may still have to take."""
+    keys = [h.key for h in howtos]
+    job = _job_of(keys)
+    at = [n for n, key in enumerate(job) if key in keys]
+    return [get(k) for k in job[at[0] : at[-1]] if k not in keys] if at else []
+
+
+_DOERS = (
+    (policy.BOARD, "a board member"),
+    (policy.MANAGER, "the manager"),
+    (policy.SYSADMIN, "a sysadmin"),
+    (policy.ARC_REVIEWER, "an ARC reviewer"),
+    (policy.OWNER, "the home's owner"),
+)
+
+
+def done_by(howto: HowTo, user, request=None) -> str:
+    """Who takes a task this person isn't shown the steps of."""
+    if open_to(howto, user, request):
+        if howto.side == "board":
+            return f"you do this in {board_side_name(user)}"
+        return "you do this yourself"
+    groups = frozenset().union(*(policy.PERMISSIONS[p] for p in howto.permissions))
+    name = next((words for group, words in _DOERS if group in groups), "someone else")
+    return f"{name} does this"
 
 
 # Pages no menu or overview lists, by the name their own link or heading has.

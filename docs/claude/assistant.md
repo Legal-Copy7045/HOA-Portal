@@ -24,7 +24,7 @@ Code: `community/assistant.py` (library, search, asking), `community/assistant_m
 - The Community guide's filled topics and board answers (source `community`, everyone who may
   ask; "The Community guide" below, D-COMMUNITY-GUIDE).
 - Step-by-step how-tos (`community/howtos.py`, D-ASSISTANT-HOWTO; "Guiding people through a
-  task" below), on top of the passages and never in the library's table.
+  task" below), picked by title and never in the library's table.
 - Never the internet: no tools, no search grounding; the prompt allows only the numbered
   passages. Quotes are copied by the portal from stored text (the AI returns passage
   ids); a summary whose numbers or words the passages don't support is dropped.
@@ -468,18 +468,31 @@ Owner 2026-12-23: "I want him to know how to use the portal so he can guide peop
 written from `docs/manual`, in `community/howto_files/*.txt` (format in `community/howtos.py`):
 who may do it (`for:`), its page (`page:`), its switch, search words, numbered steps.
 
-- Finding: `assistant.find_howtos` ranks the how-tos the person may use in memory (rare words
-  count most, the title and `words:` must cover the question). A how or where question
-  (`howtos.asks_how`) sends up to 3, first; any other question at most 1, last. The 8 passages
-  stay as they were, so a question sends about 600 tokens more at most.
+- Picking (D-ASSISTANT-PICK): with every question the AI gets the titles of the guides this
+  person may be shown (`assistant.guides_to_pick_from`; `ai.ASSISTANT_PICK_RULES`) and returns
+  up to 4 ids in `guides`. Ids not in the list count for nothing. No word search decides what it
+  may choose from. Cost: about 2,000 input tokens for a board member (under $0.001), 400 for an owner.
+- Several tasks: `howtos.in_order` puts them in working order from the `covers:` line of the
+  whole-job guides, which also stand in for their own parts; the answer says how many tasks there
+  are and numbers them (`Answer.in_parts`).
 - Who: `howtos.keys_for`: the permission, the switch and the page's switch; `side: board` files
-  only in the board view. A board member in the homeowner view whose how question only Board Mode
-  answers is told to switch (`Answer.board_mode`, recorded as answered); nobody else is. A
-  committee member with no board or staff role also gets the tasks a committee takes.
+  only in the board view. The board's and staff's list also holds the titles of tasks that aren't
+  theirs, or that they do in Board Mode: the answer names those and who does them
+  (`Answer.others`), never their steps. An owner's list holds only their own. A board member in
+  the homeowner view who asks only for Board Mode work is told to switch (`Answer.board_mode`,
+  recorded as answered). A committee member with no board or staff role also gets the tasks a
+  committee takes.
+- Fallback: when the AI picks none for a how question, fails, or can't be asked,
+  `assistant.search_howtos` finds the closest by words in memory (rare words count most;
+  `howtos.SAME` everyday words, `FILLER`, misspellings; each task in the question on its own).
+  They show as "this looks close" (`Answer.near`), still counted as unanswered.
+- Scoring: `regression/assistant/guides.yaml` holds realistic questions with the guides each
+  should bring. Before a change to the helper run `python3 regression/assistant/score.py` (the
+  search) and `--ai` (Gemini's picks, tokens and seconds; needs a test key).
 - Steps state no figure or approver that the board can change: they point to the page instead.
 - Showing: `Answer.steps`, drawn by `templates/community/assistant/steps.html` from the file's own
-  words with a button to the page. The AI picks the how-to and writes the line above; when that
-  line fails the checks, "Here's how: <title>." stands in for it. The person's own records fold
+  words with a button to the page. The portal writes the line above ("Here's how."; for "Can I
+  ...?" one that gives no yes or no), unless a passage answers the question too. The person's own records fold
   under the steps. A board how-to gets no "not my call" lead.
 - No script, command, security detail or how the portal is built; an owner's how-to never names
   the payment supplier.
