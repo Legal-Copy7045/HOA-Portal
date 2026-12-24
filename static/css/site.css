@@ -313,13 +313,15 @@ form.inline, form.inline-block { display: inline-flex; align-items: center; gap:
 .message.warning, .warning, .alert.warning { border-color: var(--warning-line); background: var(--warning-bg); }
 .alert.info { border-color: var(--info-line); background: var(--info-bg); }
 .alert .icon, .message .icon { margin-top: 2px; }
+/* Goes by its own width, not the window's: beside an open sidebar it is narrow on a wide screen too (catch-up #416). */
+.passkey-ask-box { container: passkey-ask / inline-size; }
 .alert.passkey-ask { display: grid; grid-template-columns: auto 1fr auto; align-items: center; }
 .alert.passkey-ask[hidden] { display: none; }
 .alert.passkey-ask > .icon { align-self: start; margin-top: 3px; }
 .passkey-ask-title, .passkey-ask-sub { display: block; }
 .passkey-ask .narrow-only { display: none; }
 .passkey-ask-actions { display: flex; align-items: center; gap: .75rem; }
-@media (max-width: 560px) { .alert.passkey-ask { grid-template-columns: auto 1fr; } .passkey-ask-actions { grid-column: 2; justify-content: flex-end; } .passkey-ask .wide-only { display: none; } .passkey-ask .narrow-only { display: inline; } }
+@container passkey-ask (max-width: 33rem) { .alert.passkey-ask { grid-template-columns: auto 1fr; } .passkey-ask-actions { grid-column: 2; justify-content: flex-end; } .passkey-ask .wide-only { display: none; } .passkey-ask .narrow-only { display: inline; } }
 
 /* ---------- Tables ---------- */
 .table-wrap, .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }

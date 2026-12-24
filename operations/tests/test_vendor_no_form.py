@@ -485,3 +485,205 @@ def test_after_the_rules_days_approve_asks_whoever_added_it_for_the_check(w):
     with mock.patch("core.approval_rules._escalated", return_value=True):
         assert "Approve for the board" in client.get(page).content.decode()
         assert _resume_url(client.post(action, HTTP_REFERER=f"http://testserver{page}"))
+
+
+# --- Leftovers of the 0.172.1 review (#548) --------------------------------------------------
+
+
+def _older(name="Old Mowers (demo)", **extra):
+    return Vendor.objects.create(name=name, email="old@example.test", active=True, **extra)
+
+
+def _review(w, rnd) -> str:
+    page = _client(w["b2"]).get(reverse("vendor_onboarding_review", args=[rnd.pk]))
+    assert page.status_code == 200
+    return page.content.decode()
+
+
+def _waiting(w, rnd) -> str:
+    """The line on My items and Decisions, where it can be approved too."""
+    (item,) = [i for i in vo.my_items(w["b2"]) if i.decision == ("vendor_activation", rnd.pk)]
+    return item.detail
+
+
+def test_the_type_of_work_of_a_vendor_in_use_changes_only_with_the_approval(w):
+    older = _older()
+    asked = vo.complete_onboarding(older, vendor_type=VendorType.ONLINE, actor=w["manager"])
+    # Asked and withdrawn, nothing is left of the manager's choice.
+    assert vo.profile_of(older) is None and "w9" in vo.required_documents(older)
+    vo.cancel_round(asked, actor=w["manager"])
+    assert vo.needs_w9(older) and vo.is_active(older)
+    asked = vo.complete_onboarding(older, vendor_type=VendorType.LANDSCAPING, actor=w["manager"])
+    assert "coi_gl" in vo.round_items(asked)
+    page = _review(w, asked)
+    assert "records the type of work as Landscaping" in page and "asks for:" in page
+    fill_and_submit(asked)
+    assert "records its type of work as Landscaping" in _waiting(w, asked)
+    _approve(asked, w)
+    assert vo.profile_of(older).vendor_type == VendorType.LANDSCAPING
+
+    again = vo.complete_onboarding(older, vendor_type=VendorType.UTILITY, actor=w["manager"])
+    assert vo.profile_of(older).vendor_type == VendorType.LANDSCAPING
+    assert vo.round_items(again) == [] and "coi_gl" in vo.required_documents(older)
+    assert "changes the type of work from" in _review(w, again)
+    fill_and_submit(again, {"entity_type": "c_corp"})
+    assert "changes its type of work from Landscaping" in _waiting(w, again)
+    _approve(again, w)
+    assert vo.profile_of(older).vendor_type == VendorType.UTILITY
+    assert vo.required_documents(older) == []
+
+
+def test_asking_for_the_form_says_which_work_it_is_for(w):
+    vendor = _add(w, email="vendor@example.test")
+    rnd = vendor.onboarding_rounds.get()
+    assert 'name="vendor_type"' in _review(w, rnd)
+    url = reverse("vendor_onboarding_action", args=[rnd.pk, "return"])
+    client = _client(w["b1"])
+    bad = client.post(url, {"reason": "Please fill it in", "vendor_type": "made-up"})
+    assert bad.status_code == 400 and "Choose the type of work" in bad.content.decode()
+    sent = client.post(url, {"reason": "Please fill it in", "vendor_type": VendorType.CONTRACTOR})
+    assert sent.status_code == 302
+    rnd.refresh_from_db()
+    assert rnd.status == RoundStatus.RETURNED and "coi_gl" in vo.round_items(rnd)
+    with pytest.raises(vo.OnboardingError, match="Upload"):
+        vo.submit(rnd)
+    fill_and_submit(rnd)
+    assert 'name="vendor_type"' not in _review(w, rnd)  # its own form: nothing to choose
+    _approve(rnd, w)
+    assert vo.profile_of(vendor).vendor_type == VendorType.CONTRACTOR
+
+
+def test_the_review_says_what_changed_since_it_was_sent(w):
+    vendor = _add(w, address="1 Demo Lane")
+    rnd = vendor.onboarding_rounds.get()
+    assert "Changed since it was sent" not in _review(w, rnd)
+    assert "Read before" not in _waiting(w, rnd)
+    Vendor.objects.filter(pk=vendor.pk).update(address="9 Other Road", services="")
+    page = _review(w, rnd)
+    assert "the mailing address is now 9 Other Road." in page
+    assert "the services are now (empty)." in page
+    line = _waiting(w, rnd)  # says so in short; the address itself stays on the page
+    assert "its details changed since it was sent" in line and "9 Other Road" not in line
+    _approve(rnd, w)
+    assert "Changed since it was sent" not in _review(w, rnd)
+
+
+def test_the_same_vendor_added_again_is_said_to_whoever_approves(w):
+    first = _older("Pond Pros, Inc. (demo)")
+    other = _older("Pond Prose (demo)")
+    named = Person.objects.unscoped("t").get(user=w["b1"])
+    vo.link_conflict(first, named, actor=w["b2"])
+    vendor = _add(w, name="pond pros inc (Demo)")
+    assert vo.same_name(vendor) == [first] and vo.same_name(other) == []
+    rnd = vendor.onboarding_rounds.get()
+    page = _review(w, rnd)
+    assert "another vendor with this name" in page and "conflict of interest on record" in page
+    assert "another vendor has this name" in _waiting(w, rnd)
+    vo.link_conflict(vendor, named, actor=w["b2"])
+    page = _review(w, rnd)
+    assert "another vendor with this name" in page
+    assert "conflict of interest on record" not in page
+
+
+@pytest.mark.parametrize(
+    ("one", "two", "same"),
+    [
+        ("Pond Pros LLC", "POND  PROS", True),
+        ("Mike's Mowing Co.", "Mikes Mowing", True),
+        ("Pond & Pros L.L.C.", "Pond and Pros Corporation", True),
+        ("Pond Pros", "Pond Prose", False),
+        ("Co", "Inc", False),
+        ("!!", "??", False),
+    ],
+)
+def test_names_that_count_as_the_same_vendor(w, one, two, same):
+    a, b = _older(one), _older(two)
+    assert (vo.same_name(a) == [b]) is same
+
+
+def test_nothing_is_asked_of_an_older_vendor_that_waits_for_the_board(w):
+    from core.my_items import items_for
+
+    older = _older()
+
+    def titles():
+        return [i.title for i in items_for(w["manager"]) if "Old Mowers" in i.title]
+
+    assert titles() == ["Complete onboarding for Old Mowers (demo)"]
+    rnd = vo.submit_without_form(older, vendor_type=VendorType.ONLINE, actor=w["manager"])
+    assert titles() == []
+    vo.decline(rnd, reason="Not now", actor=w["b1"])
+    assert titles() == ["Complete onboarding for Old Mowers (demo)"]
+
+
+def test_a_w9_is_not_asked_for_while_the_board_reviews(w, monkeypatch):
+    older = _older()
+    monkeypatch.setattr(vo, "vendors_missing_w9", lambda today=None: [older])
+    assert [i.title for i in vo.w9_my_items(w["manager"])] == [f"Request W-9 from {older.name}"]
+    vo.submit_without_form(older, vendor_type=VendorType.ONLINE, actor=w["manager"])
+    assert vo.w9_my_items(w["manager"]) == []
+
+
+def test_only_an_approved_kind_of_work_spares_the_paperwork(w):
+    vendor = _add(w)
+    assert vo.not_asked(vendor) == set() and vo.not_asked(_older()) == set()
+    _approve(vendor.onboarding_rounds.get(), w)
+    assert {"w9", "coi_gl"} <= vo.not_asked(vendor)
+    # An earlier version kept an older vendor's type as soon as it was asked for the form.
+    old = _older("Early Bird (demo)")
+    VendorProfile.objects.create(
+        vendor=old,
+        status=ProfileStatus.ACTIVE,
+        vendor_type=VendorType.ONLINE,
+        approved_at=old.created_at,
+    )
+    assert vo.not_asked(old) == set()
+
+
+def test_a_work_order_asks_an_online_service_for_no_insurance_or_w9(w):
+    from core.tests.pdftext import pdf_text
+    from operations import services, work_order_send
+
+    vendor = _add(w, email="vendor@example.test")
+    wo = services.create_work_order(title="Mail the letters", vendor=vendor, actor=w["manager"])
+
+    def asked():
+        keys = {row["key"] for row in work_order_send.send_checks(wo)}
+        read = " ".join(pdf_text(work_order_send.work_order_pdf(wo)).split())
+        assert ("Please send a W-9" in read) == ("w9_missing" in keys)
+        assert ("current certificate of insurance" in read) == ("insurance_missing" in keys)
+        return keys & {"insurance_missing", "w9_missing"}
+
+    assert asked() == {"insurance_missing", "w9_missing"}
+    _approve(vendor.onboarding_rounds.get(), w)
+    wo.vendor.refresh_from_db()
+    assert asked() == set()
+
+
+def test_a_new_vendor_address_is_never_saved_without_its_record(w, monkeypatch):
+    from operations import services
+
+    older = _older(address="1 Demo Lane")
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("the log is down")
+
+    monkeypatch.setattr(services, "record_event", broken)
+    with pytest.raises(RuntimeError):
+        services.save_vendor(
+            vendor=older, name=older.name, address="9 Other Road", actor=w["manager"]
+        )
+    older.refresh_from_db()
+    assert older.address == "1 Demo Lane"
+
+
+def test_a_tax_number_in_an_invited_vendors_name_is_refused(w):
+    with pytest.raises(vo.OnboardingError):
+        vo.invite_vendor(
+            name="Pond Pros 12-3456789",
+            email="vendor@example.test",
+            services="Pond care",
+            vendor_type=VendorType.OTHER,
+            actor=w["manager"],
+        )
+    assert not Vendor.objects.filter(email="vendor@example.test").exists()

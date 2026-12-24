@@ -9,6 +9,7 @@ import datetime
 import io
 import json
 import shutil
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -249,6 +250,39 @@ def test_a_place_at_the_edge_is_kept_inside_the_page_and_above_the_footer(
     for page in (0, 4, -1):
         with pytest.raises(esign.EsignError):
             esign_place.spots(data, pages, signers, {key: (page, 0.5, 0.5)})
+
+
+def test_two_pictures_of_the_largest_size_never_touch(library_doc, signer1, signer2):
+    from documents import signature_art
+
+    script = Path("static/js/signature-place.js").read_text()  # the page warns at the same distance
+    near = f"NEAR_X = {esign_place.NEAR_X:.0f}, NEAR_Y = {esign_place.NEAR_Y:.0f};"
+    assert near in script
+    data, pages = esign._sendable(library_doc.current_version)
+    signers, _ = esign.resolve([("person", person_of(u).pk) for u in (signer1, signer2)])
+    one, two = (person_of(u).pk for u in (signer1, signer2))
+    assert esign_place.NEAR_X >= signature_art.MAX_W * signature_art.PT_PER_PX
+    assert esign_place.NEAR_Y >= signature_art.PEN_HEIGHT
+    for x, y, fine in ((102, 0, False), (0, 18, False), (105, 0, True), (0, 21, True)):
+        where = {one: (1, 0.1, 0.5), two: (1, 0.1 + x / 612, 0.5 + y / 792)}
+        if fine:
+            assert all(esign_place.spots(data, pages, signers, where))
+        else:
+            with pytest.raises(esign.EsignError, match="on top of each other"):
+                esign_place.spots(data, pages, signers, where)
+
+
+def test_the_signing_page_links_to_the_page_the_signature_goes_on(
+    client, board, library_doc, signer1, asked
+):
+    draft = start(board, library_doc, [signer1])
+    envelope = esign_place.send(
+        draft, actor=board, places=places((signer1, 2, 0.1, 0.5)), seen=seen(draft)
+    )
+    fresh(client, signer1)
+    page = client.get(reverse("signature_sign", args=[slot_of(envelope, signer1).pk]))
+    link = reverse("signature_original", args=[envelope.pk]) + "#page=2"
+    assert f'href="{link}"' in page.content.decode()
 
 
 @pytest.mark.parametrize(

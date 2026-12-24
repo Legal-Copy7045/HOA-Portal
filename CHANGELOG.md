@@ -11,6 +11,41 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.177.2 — 2026-12-24
+
+Whoever approves a vendor reads what changed and whether another vendor has the same name. The runners of a volunteer list can take someone off it, a document sent for signature can always be completed, and opening balances, voting letters and server updates get corrections.
+
+### Added
+
+- The runners of a help-when-needed list can take someone off it.
+- The page to sign a document links to the page the signature goes on.
+- Weather is one of the hourly tests on System administration: a refused key or a used-up month shows there.
+
+### Changed
+
+- The type of work of a vendor in use changes only when the board approves. "Send the vendor the form" asks which work the form is for, and nobody is reminded while the vendor waits for the board.
+- Whoever approves a vendor reads whether its type of work changes, what changed since it was sent without the form, and whether another vendor has the same name or a conflict of interest on record.
+- An online service or a utility is asked for no insurance or W-9 on work orders or in the unusual payments check.
+- A document to sign has at most 450 pages, so its signed copy with the certificate always fits.
+- Codes by phone read "available once owner accounts open" until the board opens sign-ups.
+
+### Fixed
+
+- Loading opening balances names the homes that were left out, on the page and in the "Took effect" email, and says what to do for a home with one of two entries reversed.
+- The first upcoming charge is never shown before the portal's first charge day.
+- A box below zero is left empty in the 1099 file for the IRS.
+- A home's paper voting letter is never prepared twice when two sends run at once. An email about extra voting time that did not go is tried again when the message hold ends meanwhile.
+- A scanned document with too many pages no longer offers a second reading, and making its page pictures has a time limit.
+- A volunteer place taken over from someone on hold is never filled twice, and the shift page says when its event was canceled.
+- Two signatures placed on a document never touch.
+- A server set-up script that has to undo says whether the earlier settings are back, and keeps the copy when they are not.
+- A checked release that was taken back on GitHub is not installed from System administration, and a newer version on the server is never replaced by an older one.
+- A restored portal sends email only once the site answers, and a file store move says when the tunnel did not start.
+
+### Maintenance
+
+- Board letters in a masked test copy keep a matching fingerprint. The test tools keep each run's failed tests apart and remove a stopped job's test database after a day.
+
 ## 0.177.1 — 2026-12-24
 
 The help assistant finds its step-by-step guides from everyday questions. The member who runs a meeting never reads private notes about their own matter. Former owners always hear of a balance, two people never overwrite each other's minutes, and server updates, automatic payments and vendor checks get corrections.

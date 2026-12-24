@@ -122,8 +122,10 @@ SQL
 }
 
 start_portal() {
-  local web state=""
-  "${COMPOSE[@]}" start web worker 2>&1 || return 1
+  local web state=""  # start_portal web-only: the worker stays stopped
+  # The worker only once the site answers: it would send email that was waiting in a
+  # restore that is then put back (#524).
+  "${COMPOSE[@]}" start web 2>&1 || return 1
   web="$("${COMPOSE[@]}" ps -q web 2>/dev/null | head -1 | tr -cd '0-9a-f')"
   [ -n "$web" ] || return 1
   echo "==> Waiting for the web server to answer"
@@ -133,7 +135,8 @@ start_portal() {
     sleep 5
   done
   cloudflared_edge_only
-  [ "$state" = "healthy" ]
+  [ "$state" = "healthy" ] || return 1
+  [ "${1:-}" = web-only ] || "${COMPOSE[@]}" start worker 2>&1
 }
 
 finish() {
@@ -151,10 +154,16 @@ finish() {
     # Twice at most: the signal may have ended the first one's docker command.
     if [ -n "$SAFETY" ] && { load_backup "$BACKUP_ROOT/$SAFETY" || load_backup "$BACKUP_ROOT/$SAFETY"; }; then
       echo "Put back: the safety backup $SAFETY (the portal as it was before the restore)."
+      if ! start_portal; then
+        echo "The portal did not answer after the restart; see docker compose logs web."
+        "${COMPOSE[@]}" start worker >/dev/null 2>&1 || true  # put back already: nothing to hold it for
+      fi
     else
       echo "NOT put back: restore the safety backup ${SAFETY:-?} by hand (restore-portal.sh --local ${SAFETY:-<stamp>}); see docs/runbook.md."
+      # The database may be the half-restored one: its waiting email must not go out.
+      echo "The worker stays stopped until then, so no old email goes out."
+      start_portal web-only || echo "The portal did not answer after the restart; see docker compose logs web."
     fi
-    start_portal || echo "The portal did not answer after the restart; see docker compose logs web."
   fi
   remove_work
 }

@@ -222,6 +222,8 @@ env_restore_keys() {
   shift 2
   local -a keys=("$@") old=() had=() written=()
   n=${#keys[@]}
+  # A copy that can't be read says nothing about the keys: nothing is taken out (#524).
+  { [ -f "$backup" ] && cat -- "$backup" >/dev/null 2>&1; } || return 1
   for ((i = 0; i < n; i++)); do
     env_key_ok "${keys[i]}" || { echo "env_restore_keys: bad key ${keys[i]}" >&2; return 2; }
     had+=(0); old+=(""); written+=(0)
@@ -271,6 +273,26 @@ env_keep_backup() {
   kept="${1/.env.before-/.env.kept-}-$(date -u +%Y%m%d-%H%M%S)-$$"
   mv -n -- "$1" "$kept" || kept="$1"
   printf '%s\n' "$kept"
+}
+
+# env_undo <file> <backup> <what> <key>...: put the keys back and say what is true: the
+# previous <what> are in the file again, or they could not be written and the copy
+# stays under a name of its own (catch-up #516, SIR-703). Fails in the second case;
+# the caller then leaves the copy alone.
+env_undo() {
+  local file="$1" backup="$2" what="$3" kept
+  shift 3
+  if ! { [ -f "$backup" ] && cat -- "$backup" >/dev/null 2>&1; }; then
+    echo "ERROR: the copy of the previous $what is gone, so they could NOT be put back in .env: it holds the new values. Enter the right ones again." >&2
+    return 1
+  fi
+  if env_restore_keys "$file" "$backup" "$@"; then
+    echo "The previous $what are back in .env (nothing else in it was changed)." >&2
+    return 0
+  fi
+  kept="$(env_keep_backup "$backup")"
+  echo "ERROR: the previous $what could NOT be put back in .env. They are kept on this server, readable by root only, in $kept. Put them back by hand, then delete that file." >&2
+  return 1
 }
 
 # branch_allowed <branch> <ALLOW_BRANCH from .env>: installs come from main,
@@ -637,6 +659,8 @@ update_reason_message() {
       echo "Not installed: after the update the portal is still running $running, not $want. The new version was built and started but did not answer in time. Install it again; if this repeats, whoever manages the server should look at the update log. $see" ;;
     4:newer-than-release)
       echo "Not installed: the server already runs $running, a test version newer than this release that was put there on purpose. It moves on with the next release." ;;
+    4:unfinished-newer)
+      echo "Not installed: a version newer than this release was put on the server on purpose, but that update did not finish, so the portal runs $running or not every part of it is running. Whoever manages the server should finish it. $see" ;;
     5:github-unreachable)
       echo "Not installed: the server could not reach GitHub to fetch the release. Check the server's internet connection, then install it again." ;;
     6:local-edits)
@@ -1110,7 +1134,8 @@ Requires=docker.service
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/bash $APP_DIR/infra/poc/portal-agent.sh
-TimeoutStartSec=60min
+# The longest run: the image guard (10 minutes), then a restore (30) and its way back (25).
+TimeoutStartSec=75min
 UNIT
 cat > /etc/systemd/system/hoa-portal-agent.timer <<'UNIT'
 [Unit]

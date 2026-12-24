@@ -19,7 +19,7 @@
       {% if earlier %}<section class="card"><h2>Earlier requests</h2><ul class="list">{% for c in earlier %}<li><div class="grow"><a href="{% url 'volunteer_call' c.pk %}">{{ c.what }}</a><div class="small muted">{{ c.needed_on|date:"M j, Y" }}</div></div>{% if c.state == "done" %}{% status "done" "Done" %}{% else %}{% status "closed" "Canceled" %}{% endif %}</li>{% endfor %}</ul></section>{% endif %}
     </div>
     <aside>
-      <section class="card"><h2>On the list</h2>{% if backups %}<ul class="list">{% for b in backups %}<li><div class="grow">{{ b.person.display_name }}</div></li>{% endfor %}</ul>{% else %}<p class="small muted">Nobody yet.</p>{% endif %}</section>
+      <section class="card"><h2>On the list</h2>{% if backups %}<ul class="list">{% for b in backups %}<li><div class="grow">{{ b.person.display_name }}</div>{% if runs %}<form method="post" action="{% url 'volunteer_backup' activity.pk %}" class="inline">{% csrf_token %}<button type="submit" name="off" value="{{ b.person_id }}" class="link" aria-label="Take {{ b.person.display_name }} off the list">Take off</button></form>{% endif %}</li>{% endfor %}</ul>{% else %}<p class="small muted">Nobody yet.</p>{% endif %}</section>
       {% include "operations/volunteering/_job.html" %}
       <p class="small muted">{% if activity.rain_helpers %}Asks for {{ activity.rain_helpers }} helper{{ activity.rain_helpers|pluralize }} after heavy rain · {% endif %}{% if activity.photo_required %}a photo to record it{% else %}no photo needed{% endif %} · {% if activity.show_names %}helpers see each other's first names{% else %}names hidden from neighbors{% endif %}.</p>
     </aside>

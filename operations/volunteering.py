@@ -1421,12 +1421,14 @@ def mark_done(
 
 def join_backup(activity, *, actor, request=None) -> VolunteerBackup:
     pid = _ready_volunteer(actor)
-    if activity.kind != ActivityKind.TURNS and activity.state != ActivityState.OPEN:
-        raise VolunteerError("Sign-up is closed for this activity.")
     with transaction.atomic():
         from core.locks import lock
 
         lock(VolunteerActivity, activity.pk)
+        # The row lock closing takes, so a closing under way is waited for and read.
+        activity = VolunteerActivity.objects.select_for_update().get(pk=activity.pk)
+        if activity.kind != ActivityKind.TURNS and activity.state != ActivityState.OPEN:
+            raise VolunteerError("Sign-up is closed for this activity.")
         with system_access("volunteering: is this person on the backup list"):
             row = VolunteerBackup.objects.filter(
                 activity=activity, person_id=pid, left_at__isnull=True

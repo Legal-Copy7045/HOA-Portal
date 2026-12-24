@@ -291,6 +291,8 @@ def upcoming_charges(
     first = go_live.first_charge_on()
     if first is not None and (year, month) < (first.year, first.month):
         year, month = first.year, first.month
+    elif first is not None and on < first and (on.year, on.month) == (first.year, first.month):
+        year, month = first.year, first.month  # past the due day, but charged later in it
     first_year, first_month = year, month
     specials: list[UpcomingCharge] = []
     if installments and lot_id is not None:
@@ -318,6 +320,8 @@ def upcoming_charges(
         if month > 12:
             year, month = year + 1, 1
         due_on = datetime.date(year, month, day)
+        if first is not None and (year, month) == (first.year, first.month):
+            due_on = go_live.first_payment_on(first)  # never before the first charge (#426)
         if len(dues) >= months and (last_special is None or due_on > last_special):
             break
         amount = dues_amount_for(year, month) or 0

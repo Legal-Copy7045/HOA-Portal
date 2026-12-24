@@ -858,6 +858,8 @@ def iris_rows(year: int) -> list[list[str]]:
             ("1099-NEC", r["nec_cents"], 0),
             ("1099-MISC", r["rent_cents"], r["other_cents"]),
         ):
+            # A box below zero (a check of an earlier year voided this year) stays empty, as
+            # on the recipient's copy; the worksheet still shows it (#524).
             if box1 > 0 or box3 > 0:
                 out.append(
                     [
@@ -870,8 +872,8 @@ def iris_rows(year: int) -> list[list[str]]:
                         r["name"],
                         _address(v),
                         f"V{v.pk}",
-                        _c(box1) if box1 else "",
-                        _c(box3) if box3 else "",
+                        _c(box1) if box1 > 0 else "",
+                        _c(box3) if box3 > 0 else "",
                         "",
                     ]
                 )

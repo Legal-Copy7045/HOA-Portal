@@ -425,6 +425,7 @@ def test_the_masked_copy_resets_the_switch_on_the_test_box():
     masker = maskcopy._Masker.__new__(maskcopy._Masker)
     with connection.cursor() as cursor:
         masker.cursor = cursor
+        masker.alias = "default"
         masker.unguarded = lambda table: __import__("contextlib").nullcontext()
         masker.after()
     s = UpdateStatus.objects.get(pk=1)

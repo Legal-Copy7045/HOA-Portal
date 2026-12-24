@@ -90,17 +90,18 @@ def save_vendor(*, vendor=None, actor, request=None, **fields) -> Vendor:
     before = {k: getattr(vendor, k) for k in PAYEE_FIELDS} if vendor.pk else None
     for key, value in fields.items():
         setattr(vendor, key, value)
-    vendor.save()
     changed = before is not None and any(
         (before[k] or "").strip() != (getattr(vendor, k) or "").strip() for k in PAYEE_FIELDS
     )
-    record_event(
-        "vendor.saved",
-        actor=None if actor is SYSTEM else actor,
-        request=request,
-        target=vendor,
-        metadata={"payee_changed": changed},
-    )
+    with transaction.atomic():  # never a new address without its record
+        vendor.save()
+        record_event(
+            "vendor.saved",
+            actor=None if actor is SYSTEM else actor,
+            request=request,
+            target=vendor,
+            metadata={"payee_changed": changed},
+        )
     return vendor
 
 

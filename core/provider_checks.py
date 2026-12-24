@@ -465,6 +465,39 @@ def ai_request_worked(now=None) -> None:
     )
 
 
+WEATHER_EVERY = datetime.timedelta(hours=6)
+WEATHER_STALE_HOURS = 12
+
+
+def _weather_on() -> bool:
+    from core import weather
+
+    return weather.configured() and weather.location() is not None
+
+
+def _weather_due(newest, now) -> bool:
+    """Every six hours (the free plan counts reads by the month), and hourly while the
+    newest test failed."""
+    if newest is None or not newest.ok:
+        return True
+    return now - newest.at >= WEATHER_EVERY - datetime.timedelta(minutes=5)
+
+
+def _weather() -> Outcome:
+    """The key still works and the month's reads are not used up (catch-up #333): the
+    rain watch and the weather card only go quiet by themselves. A reading kept from the
+    last half hour counts, so this seldom costs a read."""
+    from core import weather
+
+    try:
+        found = weather.reading()
+    except weather.WeatherError as exc:
+        return bad("refused", str(exc))
+    if found is None:
+        return bad("not_read", "The weather could not be read: check the key and the location.")
+    return ok("Pirate Weather answers with this key.")
+
+
 @dataclass(frozen=True)
 class Provider:
     key: str
@@ -511,6 +544,14 @@ PROVIDERS = [
         lambda: _from_test("click2mail"),
     ),
     Provider("offsite", "Off-site backup bucket", _offsite_on, _offsite),
+    Provider(
+        "weather",
+        "Weather (Pirate Weather)",
+        _weather_on,
+        _weather,
+        due=lambda newest, now: _weather_due(newest, now),
+        stale_hours=WEATHER_STALE_HOURS,
+    ),
 ]
 BY_KEY = {p.key: p for p in PROVIDERS}
 

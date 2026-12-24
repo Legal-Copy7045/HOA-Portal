@@ -35,6 +35,7 @@ import os
 import shutil
 import subprocess  # nosec B404: fixed argument lists, no shell (see _run)
 import tempfile
+import time
 
 from django.conf import settings
 from django.core.files.base import ContentFile
@@ -55,6 +56,9 @@ CHUNK_PAGES = 8  # pages per Gemini request
 MAX_PAGES = 300
 OCR_TIMEOUT = 45 * 60  # seconds for OCRmyPDF on the whole file
 IMAGE_TIMEOUT = 60
+# All the page pictures of one reading: a page after it has no picture (the board opens the
+# document instead), so the longest run stays under STALE_MINUTES (catch-up #433 SIR-201).
+IMAGES_TIMEOUT = 2 * 3600
 IMAGE_DPI = 110
 STALE_MINUTES = 480  # a queued or running reading older than this no longer blocks: above
 # the longest run (OCR_TIMEOUT, then MAX_PAGES / CHUNK_PAGES Gemini requests; review SIR-502)
@@ -136,6 +140,19 @@ def _end_stale(source) -> None:
     )
 
 
+def _last(source):
+    """The newest reading of this scan, or None."""
+    return (
+        _models().ScanReading.objects.filter(version=source).order_by("-created_at", "-id").first()
+    )
+
+
+def _too_long(reading) -> bool:
+    """Whether it failed for the file's length: the same file can't get shorter."""
+    failed = _models().ScanReading.State.FAILED
+    return reading is not None and reading.state == failed and reading.error.startswith(TOO_LONG)
+
+
 def _due(source) -> bool:
     """Whether the sweep should start a reading of this scan now: never read,
     or the last one failed (an hour ago) or was read once only (six hours
@@ -150,7 +167,7 @@ def _due(source) -> bool:
         return False
     age = timezone.now() - last.created_at
     if last.state == m.ScanReading.State.FAILED:
-        if last.error.startswith(TOO_LONG):
+        if _too_long(last):
             return False  # the same file can't get shorter (stand-in SIR-603)
         return age >= datetime.timedelta(hours=RETRY_FAILED_HOURS)
     if last.state == m.ScanReading.State.DONE and last.pages and once_only_pages(last):
@@ -218,6 +235,9 @@ def request_again(document, *, actor, request=None):
     _end_stale(source_version(version))
     if _busy(source_version(version)):
         raise ScanTextError("The pages are being read already. Refresh in a few minutes.")
+    last = _last(source_version(version))
+    if _too_long(last):
+        raise ScanTextError(f"{last.error} Reading it again would end the same way.")
     reading = queue(document, actor=actor, request=request, again=True)
     if reading is None:
         raise ScanTextError("The file can be read once its malware scan has passed.")
@@ -418,13 +438,14 @@ def _store(reading, first, second, readers, note, data, searchable, output, imag
     m = _models()
     plans = []
     to_check = 0
+    pictures_until = time.monotonic() + IMAGES_TIMEOUT
     for number, raw in enumerate(first, start=1):
         # Compared exactly as stored, so a line's number is the stored page's line (SIR-001).
         text = scancompare.clean(raw, 40_000)
         other = second[number - 1] if number - 1 < len(second) else None
         runs = scancompare.compare(text, other) if other is not None else []
         to_check += len(runs)
-        picture = image(data, number) if runs else None
+        picture = image(data, number) if runs and time.monotonic() < pictures_until else None
         plans.append((number, text, other, runs, picture))
     # The pictures and copy already stored go again when the reading isn't kept (#433 SIR-508).
     with removed_on_failure() as written, transaction.atomic():
@@ -813,7 +834,7 @@ def status(document) -> dict | None:
         out.update(
             tone="warning",
             text=f"The scanned pages couldn't be read: {last.error}",
-            can_again=True,
+            can_again=not _too_long(last),
         )
         return out
     out["to_check"] = unchecked(done)

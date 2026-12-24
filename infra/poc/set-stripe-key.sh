@@ -51,9 +51,9 @@ echo "==> Checking the key with Stripe (read-only)"
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
 image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 if [ "$STARTED" -eq 0 ] || ! "${COMPOSE[@]}" exec -T web python manage.py check_stripe --server; then
-  env_restore_keys .env "$BACKUP" "${KEYS[@]}"
-  env_discard_backup "$BACKUP"
-  echo "The check failed (above). The previous Stripe settings are back in .env (nothing else in it was changed); restarting." >&2
+  echo "The check failed (above)." >&2
+  if env_undo .env "$BACKUP" "Stripe settings" "${KEYS[@]}"; then env_discard_backup "$BACKUP"; fi
+  echo "Restarting." >&2
   bash "$APP_DIR/infra/poc/start-portal.sh" >/dev/null || true
   exit 1
 fi

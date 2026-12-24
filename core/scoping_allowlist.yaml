@@ -1092,6 +1092,7 @@
 "core/manager_routing.py":
   "manager_serving.read": {uses: 1, reason: "who does the manager's work"}
 "core/maskcopy.py":
+  "_Masker.reseal_board_letters": {uses: 1, reason: "masked copy: each board letter's words, read only to make its fingerprint again; nothing leaves the copy"}
   "write_placeholders": {uses: 1, reason: "test copy placeholders"}
 "core/my_items.py":
   "_online_payment_items": {uses: 1, reason: "treasurer exists"}
@@ -1843,8 +1844,10 @@
 "ledger/opening_import.py":
   "_apply": {uses: 1, reason: "opening balances: the homes in a proposal a second board member agreed to, posted as the system"}
   "_clean_lines": {uses: 1, reason: "opening balances: every home's number and address to match the file's rows (board only)"}
+  "_left_out": {uses: 1, reason: "the board's Took effect email: the numbers of the homes of the file still without their balance (board only)"}
   "_lots": {uses: 1, reason: "opening balances: every home's number and address to match the file's rows (board only)"}
   "loaded_lot_ids": {uses: 2, reason: "opening balances: which homes already carry a carried-over balance (ids only)"}
+  "part_reversed_lot_ids": {uses: 2, reason: "which homes of the board's file have one of an import's two entries reversed: their numbers only"}
   "posted": {uses: 2, reason: "opening balances: carried-over entries on record, on the board's page"}
   "waiting_lines": {uses: 1, reason: "opening balances: home labels of a waiting proposal, for the board member asked to agree"}
 "ledger/opening_statements.py":
@@ -2117,6 +2120,7 @@
   "tasks": {uses: 2, reason: "SEC-002: Tasks and deadlines pages, behind task.manage and compliance.manage"}
 "operations/volunteer_calls.py":
   "_answers": {uses: 1, reason: "the answers to one request for help the reader may open (or the daily run); names follow the activity's names rule"}
+  "remove_helper": {uses: 2, reason: "The runners of one help-when-needed list end one named person's place on it and that person's open answers; who runs it is checked first."}
 "operations/volunteer_shifts.py":
   "_on": {uses: 1, reason: "who is on each shift of a visible activity; names follow the activity's names rule, neighbors get the count"}
   "_others": {uses: 1, reason: "one person's shifts of the same activity, to keep them off two at one time; their own when they sign up"}

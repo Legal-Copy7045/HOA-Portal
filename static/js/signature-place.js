@@ -11,7 +11,7 @@
 
   var ASK_EVERY = 700; // ms between two asks for a page still being drawn
   var GIVE_UP = 90000; // ms before saying it takes too long
-  var NEAR_X = 100, NEAR_Y = 16; // points: as documents/esign_place.py
+  var NEAR_X = 104, NEAR_Y = 20; // points: as documents/esign_place.py
 
   // Send for signature: the button says when a step follows.
   var choice = document.querySelector("[data-place-choice]");

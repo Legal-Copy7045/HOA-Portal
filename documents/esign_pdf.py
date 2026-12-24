@@ -19,7 +19,9 @@ from dataclasses import dataclass, field
 
 from core import pdf as portal_pdf
 
-MAX_PAGES = 500  # an original longer than this is refused; a copy is read up to it
+MAX_PAGES = 500  # a signed copy is read up to this page
+# An original longer than this is refused: its signed copy also holds the certificate.
+MAX_ORIGINAL = 450
 INSPECT_SECONDS = 10  # reading a copy's footers stops after this long (hostile files)
 FOOTER_SIZE = 7
 # A board letter's own footer (D-ONE-SHEET): how to check it, with the code; its
@@ -43,7 +45,7 @@ def _reader(data: bytes):
     return PdfReader(io.BytesIO(data), strict=False)
 
 
-def page_count(data: bytes, limit: int | None = MAX_PAGES) -> int:
+def page_count(data: bytes, limit: int | None = MAX_ORIGINAL) -> int:
     """Pages of a PDF to send. Refuses an unreadable, encrypted, empty or
     over-long file (``limit=None``: any length, for the portal's own signed
     copy)."""
@@ -52,7 +54,7 @@ def page_count(data: bytes, limit: int | None = MAX_PAGES) -> int:
         if reader.is_encrypted:
             raise PdfProblem("The PDF is password-protected: send an unprotected copy.")
         n = len(reader.pages)
-        for page in reader.pages[:MAX_PAGES]:
+        for page in reader.pages[:limit]:
             # A page whose size or turn can't be read can't be signed.
             _seen(page), page.rotation % 180
     except PdfProblem:

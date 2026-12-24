@@ -794,3 +794,29 @@ def test_the_reader_is_the_one_stopped_when_memory_runs_out(tmp_path):
     """#432 EXP-002: the worker and its other jobs stay."""
     done = scantext._run(["cat", "/proc/self/oom_score_adj"], cwd=str(tmp_path), timeout=10)
     assert done.stdout.strip() == b"1000"
+
+
+def test_a_file_with_too_many_pages_offers_no_second_reading(board, ai_key):
+    """Catch-up #433 (SIR-701): the same file can't get shorter."""
+    document = _upload(board)
+    with mock.patch.object(scantext, "MAX_PAGES", 1):
+        reading = _run(document, ocr=_ocr(), reader=_reader())
+    assert reading.error.startswith(scantext.TOO_LONG)
+    assert scantext.status(document)["can_again"] is False
+    with pytest.raises(scantext.ScanTextError, match="end the same way"):
+        scantext.request_again(document, actor=board)
+    # Any other failure may be tried again.
+    ScanReading.objects.filter(pk=reading.pk).update(error="Reading failed.")
+    assert scantext.status(document)["can_again"] is True
+
+
+def test_page_pictures_stop_after_their_time(board, ai_key):
+    """Catch-up #433 (SIR-201): the longest run stays under STALE_MINUTES."""
+    from community.models_scantext import ScanPage
+
+    document = _upload(board)
+    with mock.patch.object(scantext, "IMAGES_TIMEOUT", 0):
+        reading = _run(document, reader=_reader())
+    assert reading.state == ScanReading.State.DONE and reading.lines_to_check
+    assert not ScanPage.objects.filter(reading=reading).exclude(image="").exists()
+    assert (scantext.OCR_TIMEOUT + scantext.IMAGES_TIMEOUT) / 60 < scantext.STALE_MINUTES

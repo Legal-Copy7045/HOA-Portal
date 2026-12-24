@@ -33,6 +33,16 @@ set -euo pipefail
 : "${PG_IMAGE:?}" "${PG_NAME:?}" "${PGPORT:?}" "${PGPASSWORD:?}"
 docker rm -f "$PG_NAME" >/dev/null 2>&1 || true
 docker network rm "$PG_NAME" >/dev/null 2>&1 || true
+# What a killed job left on a PC that keeps its containers (catch-up #448): only this
+# script's own, found by their label, and only a day old (no run lasts that long).
+day_ago="$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%S)"
+for old in $(docker ps -aq --filter label=hoa-test-database 2>/dev/null); do
+  made_at="$(docker inspect -f '{{.Created}}' "$old" 2>/dev/null || true)"
+  if [ -n "$made_at" ] && [[ "$made_at" < "$day_ago" ]]; then
+    docker rm -f "$old" >/dev/null 2>&1 || true
+  fi
+done
+docker network prune -f --filter label=hoa-test-database --filter until=24h >/dev/null 2>&1 || true
 # Through Google's Docker Hub mirror first, Docker Hub when it has no copy (same digest).
 run_image="$(bash "$(dirname "$0")/pull_image.sh" "$PG_IMAGE")"
 # A workflow run: Docker picks the free port itself (no race between two
@@ -50,7 +60,7 @@ made=""
 for _ in 1 2 3 4 5 6 7 8; do
   subnet="10.231.$((slot / 16)).$((slot % 16 * 16))/28"
   if ! grep -qF "$subnet" <<<"$routes" \
-    && docker network create --subnet "$subnet" "$PG_NAME" >/dev/null 2>&1; then
+    && docker network create --label hoa-test-database --subnet "$subnet" "$PG_NAME" >/dev/null 2>&1; then
     made="$subnet"
     break
   fi
@@ -58,7 +68,7 @@ for _ in 1 2 3 4 5 6 7 8; do
 done
 [ -n "$made" ] || { echo "No free network for $PG_NAME" >&2; exit 1; }
 echo "Test database network: $made"
-docker run -d --name "$PG_NAME" --network "$PG_NAME" \
+docker run -d --name "$PG_NAME" --network "$PG_NAME" --label hoa-test-database \
   -p "$publish" \
   -e POSTGRES_PASSWORD="$PGPASSWORD" \
   --tmpfs /var/lib/postgresql/data:rw,size=16g \

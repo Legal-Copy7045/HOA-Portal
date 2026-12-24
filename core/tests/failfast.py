@@ -87,6 +87,12 @@ def _repository() -> str:
     return os.environ.get("GITHUB_REPOSITORY", "")
 
 
+def _run() -> str:
+    """The workflow run and attempt; "" by hand."""
+    run = os.environ.get("GITHUB_RUN_ID", "")
+    return f"{run}.{os.environ.get('GITHUB_RUN_ATTEMPT', '')}" if run else ""
+
+
 def read(path: Path | None) -> list[str]:
     """The ids recorded at ``path``; [] when there is nothing usable."""
     if path is None:
@@ -122,6 +128,8 @@ def collected_whole(path: Path | None) -> bool:
         return False
     if not isinstance(data, dict) or data.get("format") != FORMAT:
         return False
+    if data.get("run", "") != _run():
+        return False  # left by another run: this one never got as far as writing it (#448)
     return data.get("repository", "") == _repository() and data.get("collection_errors") == 0
 
 
@@ -135,6 +143,7 @@ def write(path: Path, nodeids, collection_errors: int = 0) -> None:
     data = {
         "format": FORMAT,
         "repository": _repository(),
+        "run": _run(),
         "failed": unique[:LIMIT],
         "collection_errors": collection_errors,
     }
