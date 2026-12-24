@@ -661,17 +661,20 @@ def test_a_board_member_confirms_the_paid_plan_once_for_the_key_in_use(client, b
     page = client.get(reverse("service_costs")).content.decode()
     assert "sc-gemini-paid" in page and "aistudio.google.com/projects" in page
     assert not ai.private_ready() and not bills.ai_ready() and bills.ai_unconfirmed()
-    client.post(reverse("service_costs"), {"action": "paid"})
-    client.post(reverse("service_costs"), {"action": "paid"})  # a second press adds nothing
+    mark = ai.key_mark()
+    assert f'name="key" value="{mark}"' in page
+    client.post(reverse("service_costs"), {"action": "paid", "key": mark})
+    client.post(reverse("service_costs"), {"action": "paid", "key": mark})  # adds nothing
     [row] = AIKeyPlan.objects.all()
     assert row.paid and row.by == board and "real" not in row.fingerprint
     assert ai.private_ready() and bills.ai_ready() and not bills.ai_unconfirmed()
     event = AuditEvent.objects.filter(action="core.ai_key_plan").latest("pk")
     assert event.metadata["paid"] is True and "fingerprint" not in event.metadata
     gemini("another-key-not-real")
+    client.post(reverse("service_costs"), {"action": "paid", "key": mark})  # said of the old key
     assert not ai.private_ready()  # a new key asks again
     gemini("test-key-not-real")
-    client.post(reverse("service_costs"), {"action": "not_paid"})
+    client.post(reverse("service_costs"), {"action": "not_paid", "key": mark})
     assert not ai.private_ready() and AIKeyPlan.objects.count() == 2
 
 

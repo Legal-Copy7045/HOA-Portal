@@ -16,6 +16,7 @@ is described in `docs/claude/development.md` (Release notes).
 A page shows what each outside service costs by month. Any vendor's bill can be uploaded: the portal reads it and fills in a draft invoice for a person to check. An invoice typed in by hand gets the same warnings about duplicates and changed vendors.
 
 - Action needed: After installing, a sysadmin adds the permission `ce:GetCostAndUsage` to the portal's Amazon user, so the page can show Amazon's own figures instead of an estimate. The steps are in the system administrator's manual, section 5.16.
+- Action needed: After installing, a board member opens Outside service costs from the Finance overview and confirms that the Gemini key is on a paid Google plan. Until then an uploaded bill is not sent to Google, and its invoice is filled in by hand.
 - Action needed: After installing, to see Cloudflare's charges a sysadmin creates a Cloudflare token that can only read billing and saves it on Keys and connections. This is optional and free.
 - Action needed: After installing, the board or a sysadmin types in the prices no service can report, such as the domain name and the bank feed, on Outside service costs.
 
@@ -31,6 +32,10 @@ A page shows what each outside service costs by month. Any vendor's bill can be 
 
 - An invoice typed in by hand that looks already entered, or whose vendor's record changed lately, asks for the same confirmation.
 - The public privacy policy says that vendors' bills are read by Google Gemini.
+
+### Security
+
+- Vendors' bills go to Google Gemini only after a board member confirms that the key in use is on a paid plan, where Google does not use what is sent to improve its products. A new key asks again.
 
 ## 0.177.2 — 2026-12-24
 

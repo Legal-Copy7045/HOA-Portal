@@ -97,8 +97,14 @@ def private_ready() -> bool:
     return bool(api_key()) and paid_key()
 
 
-def say_paid(paid: bool, *, actor, request=None) -> None:
-    """A board member's answer for the key in use; an earlier one is kept."""
+def key_mark() -> str:
+    """Names the key in use on a page, so an answer counts only for that key."""
+    return _fingerprint()[:16]
+
+
+def say_paid(paid: bool, *, shown: str, actor, request=None) -> None:
+    """A board member's answer for the key their page showed (``shown``, its
+    ``key_mark``); an earlier answer is kept."""
     from audit.services import record_event
     from core import policy
     from core.models import AIKeyPlan
@@ -106,6 +112,10 @@ def say_paid(paid: bool, *, actor, request=None) -> None:
     policy.require(actor, "community.manage_rules")
     if not api_key():
         raise AIError("No Gemini key is saved yet.")
+    if shown != key_mark():
+        raise AIError(
+            "The Gemini key was changed since you opened this page. Check its plan again."
+        )
     if paid == paid_key():
         return
     AIKeyPlan.objects.create(fingerprint=_fingerprint(), paid=paid, by=actor)
