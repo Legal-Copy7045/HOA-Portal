@@ -11,6 +11,26 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.175.1 — 2026-12-23
+
+Approved minutes can be given to a bank as one certified PDF, and the help assistant guides people through the portal step by step.
+
+### Added
+
+- Certified copy for a bank (PDF), under a meeting's Minutes once the board has approved them. It lists each board member with the office held on the day of the meeting and whether they were present, the minutes, how and when the board approved them, and the Secretary's certificate.
+- The Secretary checks who attended and signs. The board and the manager can then download the copy, which is also kept in the board's Certified minutes folder.
+- Uploaded minutes keep their own pages and get a cover page. Minutes of a live meeting are printed in full.
+- The bank can check a copy on the Verify page, by uploading it or by typing the code printed on it.
+- Asked how or where to do something, the help assistant shows numbered steps with a button to the page. About 160 short guides cover owners' tasks, meetings and votes, the board, finance, home change requests and server settings.
+
+### Changed
+
+- The help assistant offers a guide only to someone who may do the task. In Homeowner Mode a board member is told to switch to Board Mode for the board's tasks.
+
+### Security
+
+- Only the Secretary can sign, or the President while no Secretary can sign in to the portal. No copy is made for an executive session, or of minutes that only the board may read.
+
 ## 0.175.0 — 2026-12-23
 
 Meeting minutes give each board member's office, pages no longer add reminders to check with counsel, the board sees where owners stop while setting up their account, and the live and test portals can be compared setting by setting.

@@ -8,17 +8,18 @@
   {% if answer %}
     {% if answer.genuine %}
     {% if answer.kind == "record" %}<div class="alert success" role="status" data-testid="verify-record-genuine">{% icon "check" %}<span>{% if answer.by == "file" %}Genuine: this file is exactly the board vote record the portal made.{% else %}This code belongs to a board vote record. To check that your copy was not changed, upload the file.{% endif %}</span></div>
+    {% elif answer.kind == "minutes" %}<div class="alert success" role="status" data-testid="verify-minutes-genuine">{% icon "check" %}<span>{% if answer.by == "file" %}Genuine: this file is exactly the certified copy of the minutes the portal made.{% else %}This code belongs to a certified copy of minutes. To check that your copy was not changed, upload the file.{% endif %}</span></div>
     {% else %}<div class="alert success" role="status" data-testid="verify-genuine">{% icon "check" %}<span>{% if answer.by == "file" %}Genuine: this file is exactly the signed document the portal recorded.{% else %}This code belongs to a completed signing. To check that your copy was not changed, upload the file.{% endif %}</span></div>{% endif %}
     <section class="card"><dl class="facts">
       <dt>Document</dt><dd data-testid="verify-title">{{ answer.title }}</dd>
-      <dt>{% if answer.kind == "record" %}Decided{% elif answer.signers %}Completed{% else %}Issued{% endif %}</dt><dd>{{ answer.completed_on|date:"M j, Y" }}</dd>
-      {% if answer.outcome %}<dt>Outcome</dt><dd data-testid="verify-outcome">{{ answer.outcome }}</dd>{% endif %}
-      {% if answer.votes %}<dt>Votes</dt><dd><ul class="plain" data-testid="verify-votes">{% for name, office, vote in answer.votes %}<li>{{ name }} · {{ office }}: {{ vote }}</li>{% endfor %}</ul></dd>{% endif %}
+      <dt>{% if answer.kind == "minutes" %}Approved{% elif answer.kind == "record" %}Decided{% elif answer.signers %}Completed{% else %}Issued{% endif %}</dt><dd>{{ answer.completed_on|date:"M j, Y" }}</dd>
+      {% if answer.outcome %}<dt>{% if answer.kind == "minutes" %}Status{% else %}Outcome{% endif %}</dt><dd data-testid="verify-outcome">{{ answer.outcome }}</dd>{% endif %}
+      {% if answer.votes %}<dt>{% if answer.kind == "minutes" %}Board members{% else %}Votes{% endif %}</dt><dd><ul class="plain" data-testid="verify-votes">{% for name, office, vote in answer.votes %}<li>{{ name }} · {{ office }}: {{ vote }}</li>{% endfor %}</ul></dd>{% endif %}
       {% if answer.signers %}<dt>Signed by</dt><dd><ul class="plain">{% for name, office in answer.signers %}<li>{{ name }}{% if office %} · {{ office }}{% endif %}</li>{% endfor %}</ul></dd>{% endif %}
     </dl>
       {% if answer.code %}<form method="post" action="{% url 'public_certificate' %}" data-download>{% csrf_token %}<input type="hidden" name="code" value="{{ answer.code }}"><div class="form-actions"><button type="submit" class="block" data-testid="verify-certificate">{% icon "download" %} Download certificate (PDF)</button></div></form>{% endif %}</section>
     {% else %}
-    <div class="alert warning" role="status" data-testid="verify-no-match">{% icon "alert" %}<span>No match. {% if answer.by == "file" %}This file is not a signed document or certificate recorded here: it may have been changed, or it is a different copy.{% else %}No completed signing or board vote record has that code. Check it against the line at the foot of the letter, the certificate page or the record's footer.{% endif %}</span></div>
+    <div class="alert warning" role="status" data-testid="verify-no-match">{% icon "alert" %}<span>No match. {% if answer.by == "file" %}This file is not a signed document or certificate recorded here: it may have been changed, or it is a different copy.{% else %}No completed signing, board vote record or certified minutes has that code. Check it against the line at the foot of the letter, the certificate page or the record's footer.{% endif %}</span></div>
     {% endif %}
   {% elif error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
   {% if answer.genuine %}<h2>Check another</h2>{% endif %}

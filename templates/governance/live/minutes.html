@@ -21,6 +21,7 @@
     <aside class="stack">
       <section class="card stack" data-testid="minutes-approve"><h2>{% if minutes.published_at %}Published{% else %}Publish now, or approve next meeting{% endif %}</h2>
         {% if minutes.published_at %}<p class="small">Approved and published {{ minutes.published_at|date:"M j, Y g:i A" }}{% if minutes.document_id %}: <a href="{% url 'document_detail' minutes.document_id %}">open in Documents</a>{% endif %}.</p>
+          {% if m.kind != "executive" and m.kind != "committee" %}<p><a class="btn secondary small" href="{% url 'certified_minutes' m.pk %}">{% icon "file" %} Certified copy for a bank (PDF)</a></p>{% endif %}
         {% else %}
           {% if may_edit %}<form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="send">
             <label class="check"><input type="radio" name="mode" value="now"{% if minutes.mode != "next" %} checked{% endif %}><span><strong>Approve now</strong>: each board member reviews and approves on their own device; published when the majority approves.</span></label>

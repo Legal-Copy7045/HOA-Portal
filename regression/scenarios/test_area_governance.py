@@ -2027,6 +2027,63 @@ def test_b_only_the_board_and_manager_download_a_vote_record(world, as_, effects
 
 @pytest.mark.scenario("board.agenda")
 @pytest.mark.parametrize(
+    "who",
+    [
+        *P.BOARD,
+        "manager",
+        "auditor",
+        "sysadmin",
+        "arc_reviewer",
+        "sole_owner",
+        "tenant",
+        "authorized",
+        "former_owner",
+    ],
+)
+def test_b_only_the_secretary_signs_certified_minutes(world, as_, effects, who):
+    """D-MINUTES-COPY: the Secretary certifies approved minutes; the board and
+    the manager download them; everyone else gets 404; nobody is emailed."""
+    from core import pdf
+    from governance import certified_minutes as copies
+    from governance import services
+    from governance.models import CertifiedMinutes, Meeting
+
+    m = _b_meeting(world, started=True)
+    Meeting.objects.filter(pk=m.pk).update(status="held")
+    m.refresh_from_db()
+    data = pdf.render([("normal", "Typed minutes (persona)")])
+    president = world.user("president")
+    services.upload_minutes(
+        m,
+        file=SimpleUploadedFile("minutes.pdf", data, content_type="application/pdf"),
+        actor=president,
+    )
+    m.refresh_from_db()
+    services.approve_minutes(m, actor=president)
+    effects.mark()
+    page = reverse("certified_minutes", args=[m.pk])
+    answers = {f"there_{r.person_id}": "present" for r in copies.rows_for(m)}
+    answers["approval"] = copies.approval_of(m).pk
+    answers["listed"] = copies.shown(copies.rows_for(m))
+    signed = as_(who).post(page, answers)
+    assert signed.status_code == (302 if who == "secretary" else 404)
+    assert _b_count(CertifiedMinutes) == (1 if who == "secretary" else 0)
+    if who != "secretary":
+        assert _b_audited(effects) == []
+        as_("secretary").post(page, answers)
+    allowed = who in (*P.BOARD, "manager")
+    assert as_(who).get(page).status_code == (200 if allowed else 404)
+    response = as_(who).get(reverse("certified_minutes_file", args=[m.pk]))
+    assert response.status_code == (200 if allowed else 404)
+    if allowed:
+        assert b"".join(response.streaming_content).startswith(b"%PDF-")
+    [made] = effects.audit("meeting.minutes_certified")
+    assert set(made.metadata) == {"meeting_id", "copy_id"}
+    assert effects.emails == []
+
+
+@pytest.mark.scenario("board.agenda")
+@pytest.mark.parametrize(
     "who", [*P.BOARD, "manager", *B_HOMEOWNERS, *B_HOUSEHOLD, "former_owner", "auditor", "sysadmin"]
 )
 def test_b_only_the_board_and_manager_draft_a_motion_with_the_ai(world, as_, effects, who):

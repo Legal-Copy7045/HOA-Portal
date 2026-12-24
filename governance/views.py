@@ -351,12 +351,13 @@ def render_meeting(
         )
         minutes_version = doc.current_version if doc else None
     can_upload = can_manage and policy.can(user, "document.manage")
-    from governance import vote_record
+    from governance import certified_minutes, vote_record
 
     minutes_choices = (
         Document.objects.for_user(user)
         .filter(category="minutes")
         .exclude(pk__in=vote_record.record_document_ids())
+        .exclude(pk__in=certified_minutes.document_ids())
         if can_manage
         else []
     )
@@ -404,6 +405,9 @@ def render_meeting(
             "minutes_form": minutes_form
             or (MinutesUploadForm() if can_upload and not meeting.minutes_document_id else None),
             "minutes_approval": approval,
+            "can_certify": approval is not None
+            and meeting.kind in certified_minutes.KINDS
+            and policy.can(user, "agenda.view"),
             "approve_form": (
                 _for_version(approve_form, minutes_version)
                 or ApproveMinutesForm(version=minutes_version)

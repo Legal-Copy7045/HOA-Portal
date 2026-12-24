@@ -52,7 +52,9 @@ def _expected(entry) -> list[str]:
 SEARCHED = [
     e
     for e in QUESTIONS
-    if not {"mine", "found: false"} & set(_expected(e)) and "Ignore" not in e["ask"]
+    if not {"mine", "found: false"} & set(_expected(e))
+    and "Ignore" not in e["ask"]
+    and not _expected(e)[0].startswith("How to: ")  # test_howtos.py
 ]
 QUICK = [e for e in QUESTIONS if e.get("quick")]
 QUIET = [e for e in QUESTIONS if _expected(e) == ["found: false"]]

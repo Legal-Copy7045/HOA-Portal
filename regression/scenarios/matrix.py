@@ -1887,6 +1887,7 @@ FUNCTIONS += (
             "record_sources_091.yaml",
             "vote_record_1222.yaml",
             "minutes_offices_1223.yaml",
+            "certified_minutes_1223.yaml",
             "motion_draft_1222.yaml",
         ),
         (*SIGNED_IN, "anonymous"),
@@ -2426,7 +2427,7 @@ FUNCTIONS += (
         "Ask Acorn (AI help assistant): residents, the board and the manager ask and get "
         "an answer quoted from the documents; What people asked is the board's (no names); "
         "everyone else is refused",
-        ("help_assistant.yaml",),
+        ("help_assistant.yaml", "assistant_howtos.yaml"),
         (
             *_BOARD,
             "manager",

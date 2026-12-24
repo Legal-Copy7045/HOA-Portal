@@ -1559,6 +1559,14 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     # D-VOTE-RECORD: the random R- code and the file's hash, as SignedDocument.
     "governance.BoardDecisionRecord": {"ref": K, "sha256": K},
+    # D-MINUTES-COPY: names and offices as printed; the M- code and the hash.
+    "governance.CertifiedMinutes": {
+        "attendance": JSON_TEXT,
+        "ref": K,
+        "sha256": K,
+        "signer_name": TEXT,
+        "signer_office": TEXT,
+    },
     "governance.BoardDecisionResult": {"executive_number": K, "how": K, "outcome": K},
     "governance.BoardVote": {"choice": K, "how": K, "note": TEXT},
     "governance.LiveBallot": {"choice": K, "how": K},

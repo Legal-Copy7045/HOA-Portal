@@ -517,6 +517,34 @@ class AttendancePing(ScopedModel):
         return f"attendance ping #{self.pk}"
 
 
+class CertifiedMinutes(AppendOnlyModel):
+    """A PDF copy of approved minutes certified by the Secretary for a bank or
+    anyone else outside the association (D-MINUTES-COPY). ``attendance``: the
+    board on the day of the meeting as the signer confirmed it (name, office,
+    present), as printed. A correction is another copy; the latest counts."""
+
+    approval = models.ForeignKey(
+        "governance.MinutesApproval", on_delete=models.PROTECT, related_name="certified"
+    )
+    ref = models.CharField(max_length=12, unique=True)
+    document = models.ForeignKey("documents.Document", on_delete=models.PROTECT, related_name="+")
+    version = models.ForeignKey(
+        "documents.DocumentVersion", on_delete=models.PROTECT, related_name="+"
+    )
+    sha256 = models.CharField(max_length=64, db_index=True)
+    attendance = models.JSONField(default=list)
+    signer_name = models.CharField(max_length=200)
+    signer_office = models.CharField(max_length=200)
+    fresh_check = models.BooleanField(default=False)
+    signed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    signed_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"certified minutes #{self.pk}"
+
+
 class MinutesWithheld(AppendOnlyModel):
     """A board-only minutes document a member recused from one of that
     meeting's items never reads in the library (D65, D197; 0.118 review

@@ -164,6 +164,16 @@ urlpatterns = [
         name="meeting_checkin_action",
     ),
     path("meetings/<int:pk>/minutes/review/", lmv.live_minutes, name="live_minutes"),
+    path(
+        "meetings/<int:pk>/minutes/certified/",
+        lmv.certified_minutes,
+        name="certified_minutes",
+    ),
+    path(
+        "meetings/<int:pk>/minutes/certified/file/",
+        lmv.certified_minutes_file,
+        name="certified_minutes_file",
+    ),
     path("meetings/action-items/<int:pk>/", lmv.action_item, name="action_item"),
     path("meetings/<int:pk>/packet/", pv.meeting_packet, name="meeting_packet"),
     path(

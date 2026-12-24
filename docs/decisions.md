@@ -4646,3 +4646,28 @@ The corrections follow rules already decided (D44, D72, D121, D-LIVE). Six choic
 12. Does the volunteer protection law (42 Pa.C.S. § 8332.4) reach an association that files Form 1120-H?
 13. Is work on common areas "home improvement" under 73 P.S. § 517.1, and does renting areas to outsiders bring in the ADA?
 14. Which recorded amendments are in force, and do the federal and state law notes fit this Declaration?
+
+## D-MINUTES-COPY. A certified PDF of approved minutes for a bank (owner, 2026-12-23)
+
+**Owner's request** (Steve, 2026-12-23): "I'll also need to be able to generate a PDF of minutes, with the acceptance of the minutes, the attendees and their roles etc." He approved the mockup the same day ("This looks good"), with the Secretary's certificate and the Verify code.
+
+**How**: once a board or owners' meeting's minutes are approved, **Certified copy for a bank (PDF)** (`certified_minutes`, `governance/certified_minutes.py`) asks the Secretary to confirm who attended and to sign; the board and the manager then download it (`agenda.view`). Each copy is an append-only `CertifiedMinutes` with its SHA-256 and a random `M-` code, filed in the board-only "Certified minutes" folder; Verify (public and signed in) matches the file, and the public page also takes the code.
+
+**What it says**: the office each member held on the day of the meeting, present or absent; the approved text word for word for a live meeting, or the uploaded PDF's own pages behind a cover page; the approval (each member's vote or own-device approval, with office); the certificate. The table takes the place of the text's "Present (board)" and "Absent (board)" lines when they say nothing more than the table does; a line with anything else in it stays as approved. An answer that puts someone on the wrong line, or gives another office than the line does, is refused.
+
+**Choices**: the Secretary signs, the President only while no Secretary can sign in to the portal. The register's office for the day always stands; one is chosen only where the register has none (a meeting before the portal). A fresh passkey or authenticator check is recorded on the signature, not required, as for every electronic signature (D168). A correction is another copy, and the public page says the earlier one was replaced, without the new copy's code.
+
+**Trade-offs**: for uploaded minutes the attendance is the signer's word, since the portal has no record of it. Anyone holding a copy or its code sees on the public page the meeting's title and date, the approval, the signer and each board member's office and attendance, all of which the copy prints. Never for an executive session, or for minutes only the board may read.
+
+## D-ASSISTANT-HOWTO. The help assistant guides people through the portal (owner, 2026-12-23)
+
+**Owner's request** (Steve, 2026-12-23), after asking whether the helper knows how all the functionality works: "Yes, I want him to know how to use the portal so he can guide people."
+
+**How**: about 160 short how-tos written from the manuals (where to go, what to press, in what order). Asked how or where to do something, the helper shows the one that fits, word for word, with a button to its page.
+
+**Choices**:
+- *Short tasks, not the manuals themselves.* The manuals are long, mix steps with rules, reasons and server detail, and a cut piece of one reads badly as an answer. *Trade-off*: a second text to keep true, so tests fail when a step names a button no screen has, and when a new page, switch or feature has neither a how-to nor a reason.
+- *The AI never writes a step.* It picks the how-to and writes one line; the steps are the portal's own. A wrong pick shows the wrong task, never a made-up button.
+- *Each how-to has its own permission and switch*, checked before anything is searched, so an owner asking about the board's work is neither sent nor shown its steps. The switches are the live ones.
+- *Read from files, ranked in memory*: no table and no migration.
+- *Left out*: how the portal is built, security detail, scripts and commands. The auditor and a sysadmin with no board seat still can't ask the helper; that is unchanged.

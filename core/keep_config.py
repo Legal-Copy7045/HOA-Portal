@@ -277,7 +277,7 @@ _RESET = {
         LiveMeeting MeetingCheckIn LiveBallot PhoneVoteAnswer PhoneVoteDisputeResolution
         LivePhase LiveItemWork MeetingQR MeetingArrival MeetingArrivalReversal AttendanceEvent
         AttendancePing MeetingPlace
-        LiveMinutes LiveMinutesApproval MinutesWithheld ActionItem
+        LiveMinutes LiveMinutesApproval CertifiedMinutes MinutesWithheld ActionItem
         CommitteeSenderProposal CommitteeConversation BaseCalendarEntry
         CandidateSessionRequest CandidateSession MeetingRecording AmendmentReviewer
         AmendmentBallot Amendment AmendmentPaperCode AmendmentPaperScan AmendmentPaperCheck

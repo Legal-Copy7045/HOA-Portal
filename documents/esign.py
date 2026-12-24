@@ -1868,6 +1868,9 @@ class Verification:
     # D-VOTE-RECORD: a board vote record made by the portal (its facts).
     record: object = None
     record_facts: object = None
+    # D-MINUTES-COPY: a certified copy of approved minutes, and its words.
+    copy: object = None
+    copy_words: str = ""
 
 
 def _rate_ok(user) -> bool:
@@ -1923,6 +1926,16 @@ def verify_copy(data: bytes, *, actor, request=None) -> Verification:
                 record_facts=vote_record.facts(found.result),
             )
     if result is None:
+        from governance import certified_minutes
+
+        copy = certified_minutes.by_hash(digest)
+        if copy is not None:
+            with system_access("verify: a certified copy's meeting"):
+                words = (
+                    f"{certified_minutes.title_of(copy)}. {certified_minutes.status_words(copy)}"
+                )
+            result = Verification("minutes", fingerprint_matches=True, copy=copy, copy_words=words)
+    if result is None:
         # 0.108 review EXP-001: naming a certificate in a made-up title tells
         # only those who prepare certificates whether it exists.
         result = _resale_check(data, digest, by_title=policy.can(actor, "resale.manage"))
@@ -1941,6 +1954,7 @@ def verify_copy(data: bytes, *, actor, request=None) -> Verification:
             "envelope_id": result.envelope.pk if result.envelope else None,
             "resale_id": result.resale.pk if result.resale else None,
             **({"record_id": result.record.pk} if result.record is not None else {}),
+            **({"copy_id": result.copy.pk} if result.copy is not None else {}),
         },
     )
     return result

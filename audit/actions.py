@@ -2029,6 +2029,9 @@ _SPECS = [
         # D-ONE-AGENDA: approved by the board's vote on a later meeting's item.
         "decision_id",
     ),
+    # D-MINUTES-COPY (owner 2026-12-23): the certified PDF for a bank.
+    _spec("meeting.minutes_certified", "Certified minutes signed", "meeting_id", "copy_id"),
+    _spec("meeting.minutes_copy_opened", "Certified minutes downloaded", "meeting_id", "copy_id"),
     _spec(
         "meeting.minutes_approved_at_meeting",
         "Meeting minutes approved by a vote at a later meeting",
@@ -3919,6 +3922,7 @@ _SPECS = [
         "envelope_id",
         "resale_id",
         "record_id",
+        "copy_id",
     ),
     _spec("esign.seal_certificate_saved", "Document seal certificate saved", "change_id", "source"),
     # The test box and the masked production copy (D132). Ids, stamps and
