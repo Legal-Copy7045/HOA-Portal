@@ -140,7 +140,10 @@ OUTCOMES = (
     ("not_found", "Not in the documents"),
     ("failed", "Couldn't answer (service busy or an error)"),
 )
-AUDIENCES = (("resident", "Owners and residents"), ("board", "Board"), ("manager", "Manager"))
+# What ``assistant._audience`` records: the board and the manager together, since a kind with
+# one person in it would name them (#333). ``board`` and ``manager`` are older counts.
+AUDIENCES = (("resident", "Owners and residents"), ("staff", "Board and manager"))
+STAFF = ("staff", "board", "manager")
 DEVICES = (("phone", "On a phone"), ("computer", "On a computer"))
 GAPS = ("not_found", "failed")
 _PHONE = re.compile(r"Mobi|Android|iPhone|iPod", re.I)
@@ -175,6 +178,14 @@ def page_of(request) -> str:
         return "help"
     first = parts.path.strip("/").split("/", 1)[0]
     return _PAGE_BY_SEGMENT.get(first, "other")
+
+
+def helper_kept(key: str) -> str:
+    """The helper to keep on a stored question: none while only one or two people have it,
+    since it would tell who asked (#333 BUG-002)."""
+    if not key or _choices()["by_helper"].get(key, 0) < SMALL:
+        return ""
+    return key
 
 
 def helper_for(user, request=None) -> str:
@@ -343,10 +354,10 @@ def _choices() -> dict:
         by_helper[key] = by_helper.get(key, 0) + row["n"]
     asked = logins.filter(helper_asked=True)
     funnel = {
-        "asked": asked.count(),
-        "picked": asked.exclude(helper="").count(),
-        "kept": asked.filter(helper="").count(),
-        "not_yet": logins.filter(helper_asked=False).count(),
+        "asked": people_shown(asked.count()),
+        "picked": people_shown(asked.exclude(helper="").count()),
+        "kept": people_shown(asked.filter(helper="").count()),
+        "not_yet": people_shown(logins.filter(helper_asked=False).count()),
     }
     return {"by_helper": by_helper, "default": default, "funnel": funnel}
 
@@ -397,6 +408,10 @@ def _bars_svg(series: list[tuple[str, list[tuple[str, int]]]], colors: dict[str,
     )
 
 
+def _short(day: datetime.date, end: datetime.date, size: int) -> bool:
+    return (end - day).days + 1 < size
+
+
 def _day_series(w: Window):
     by_day = _by_day(w, "audience")
     buckets: list[tuple[str, list[tuple[str, int]]]] = []
@@ -404,7 +419,7 @@ def _day_series(w: Window):
     day = w.first
     while day <= w.last:
         end = min(day + datetime.timedelta(days=size - 1), w.last)
-        sums = {"resident": 0, "board": 0, "manager": 0}
+        sums = {"resident": 0}
         d = day
         while d <= end:
             for k, n in by_day.get(d, {}).items():
@@ -412,10 +427,14 @@ def _day_series(w: Window):
             d += datetime.timedelta(days=1)
         buckets.append(
             (
-                day.strftime("%b %-d"),
+                # A last, shorter stretch says how far it goes, never a whole week or month.
+                f"{day:%b} {day.day}"
+                + (
+                    f" ({(end - day).days + 1} days)" if size > 1 and _short(day, end, size) else ""
+                ),
                 [
                     ("resident", sums["resident"]),
-                    ("board", sums["board"] + sums["manager"]),
+                    ("board", sum(sums.get(k, 0) for k in STAFF)),
                 ],
             )
         )
@@ -542,9 +561,10 @@ def _months(today: datetime.date) -> dict:
     firsts.reverse()
     start = timezone.make_aware(datetime.datetime.combine(firsts[0], datetime.time.min))
     spent = dict.fromkeys(firsts, 0)
-    for at, micros in AIUsage.objects.filter(feature="assistant", at__gte=start).values_list(
-        "at", "cost_micros"
-    ):
+    # The nightly word learning is part of what the helper costs, though it answers nobody.
+    for at, micros in AIUsage.objects.filter(
+        feature__in=("assistant", "assistant_words"), at__gte=start
+    ).values_list("at", "cost_micros"):
         month = timezone.localtime(at).date().replace(day=1)
         if month in spent:
             spent[month] += micros
@@ -584,6 +604,7 @@ def _outcome_strip(outcome: dict[str, int], questions: int) -> list[dict]:
 
 def insights(user, days: int = 30, today: datetime.date | None = None) -> dict:
     """Everything the Helper insights page shows, for the last ``days`` days."""
+    from community.rules import rule
     from core import ai_usage, policy
 
     w = window(days, today)
@@ -660,7 +681,13 @@ def insights(user, days: int = 30, today: datetime.date | None = None) -> dict:
                 "people_shown": people_shown(people.get(k, 0)),
                 "people_width": round(100 * people.get(k, 0) / top_people),
                 "questions": asked_by.get(k, 0),
-                "helpful": _pct(h_good.get(k, 0), h_good.get(k, 0) + h_bad.get(k, 0)),
+                # One or two people's own number of questions is never shown (#333 BUG-002).
+                "questions_shown": "not shown"
+                if asked_by.get(k, 0) and people.get(k, 0) < SMALL
+                else asked_by.get(k, 0),
+                "helpful": None
+                if people.get(k, 0) < SMALL
+                else _pct(h_good.get(k, 0), h_good.get(k, 0) + h_bad.get(k, 0)),
             }
             for k in keys
         ),
@@ -674,12 +701,14 @@ def insights(user, days: int = 30, today: datetime.date | None = None) -> dict:
     limit = ai_usage.limit_cents() / 100
 
     def split(dim: str, pairs) -> list[dict]:
-        got = now_totals.get(dim, {})
+        got = dict(now_totals.get(dim, {}))
+        if dim == "audience":
+            got["staff"] = sum(got.pop(k, 0) for k in STAFF)
         total = sum(got.values())
         return [
             {"label": label, "count": got.get(k, 0), "pct": _pct(got.get(k, 0), total) or 0}
             for k, label in pairs
-            if got.get(k, 0) or k in ("resident", "board", "phone", "computer")
+            if got.get(k, 0) or k in ("resident", "staff", "phone", "computer")
         ]
 
     page_pairs = sorted(
@@ -701,9 +730,7 @@ def insights(user, days: int = 30, today: datetime.date | None = None) -> dict:
         "chart": chart,
         "bucket": bucket,
         "owners_count": now_totals.get("audience", {}).get("resident", 0),
-        "board_count": sum(
-            n for k, n in now_totals.get("audience", {}).items() if k in ("board", "manager")
-        ),
+        "board_count": sum(n for k, n in now_totals.get("audience", {}).items() if k in STAFF),
         "outcomes": _outcome_strip(outcome, questions),
         "helpers": helper_rows,
         "choices": choices,
@@ -711,6 +738,7 @@ def insights(user, days: int = 30, today: datetime.date | None = None) -> dict:
         "look": look,
         "unanswered": _unanswered(user, outcome, gaps, can_review, w),
         "can_review": can_review,
+        "keep_days": int(rule("assistant.keep_days") or 0),
         "heat": heat,
         "busiest": _busiest(heat),
         "who": split("audience", AUDIENCES),

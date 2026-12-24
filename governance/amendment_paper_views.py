@@ -208,6 +208,15 @@ def photo(request):
         return _page(request, ref)
     from core.uploads import limit_uploads
 
+    # Who and how often come first: nothing of the file is read for a browser that
+    # didn't open the link, or one over the limit (catch-up #316 EXP-002).
+    ref = _session_ref(request)
+    if ref is None:
+        return _neutral(request)
+    if _limited("post_ip", network_of(client_ip(request) or "-")) or _limited(
+        "post_ref", str(ref.pk)
+    ):
+        return _too_many(request)
     ok = limit_uploads(request, paper.MAX_FILE_BYTES)
     return _photo_post(request, ok)
 
@@ -217,10 +226,6 @@ def _photo_post(request, ok):
     ref = _session_ref(request)
     if ref is None:
         return _neutral(request)
-    if _limited("post_ip", network_of(client_ip(request) or "-")) or _limited(
-        "post_ref", str(ref.pk)
-    ):
-        return _too_many(request)
     if not ok or getattr(request, "upload_too_large", False):
         messages.error(
             request, f"Files must be {paper.MAX_FILE_BYTES // (1024 * 1024)} MB or smaller."

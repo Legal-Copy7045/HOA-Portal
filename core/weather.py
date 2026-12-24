@@ -53,6 +53,16 @@ RULE = "weather.location"
 # "40.70, -79.80": latitude then longitude, in decimal degrees.
 LOCATION_RE = re.compile(r"^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$")
 ICON_RE = re.compile(r"^[a-z0-9-]{1,40}$")
+# Icons that say nothing of a storm. The service documents its storm icons as part of a larger set
+# that is asked for separately, so a storm it only puts in words still counts (catch-up #337).
+_PLAIN = frozenset(
+    {
+        "", "clear-day", "clear-night", "partly-cloudy-day", "partly-cloudy-night",
+        "cloudy", "fog", "rain", "sleet", "snow", "wind",
+    }
+)  # fmt: skip
+_STORM_WORDS = re.compile(r"\b(thunderstorm|hail)s?\b", re.I)
+_MAYBE_WORDS = re.compile(r"\b(possible|chance|risk|slight|no)\b", re.I)
 # An alert's link: only a plain https page on a .gov host (the weather service's).
 ALERT_URL_RE = re.compile(r"^https://[a-z0-9.-]+\.gov/[^\s<>\"']{0,300}$")
 TIMEOUT = 20
@@ -160,8 +170,7 @@ def _number(value, low, high):
 
 
 def _current(raw: dict) -> dict:
-    icon = raw.get("icon") if isinstance(raw.get("icon"), str) else ""
-    icon = icon if ICON_RE.match(icon) else ""
+    icon = _icon(raw)
     summary = raw.get("summary") if isinstance(raw.get("summary"), str) else ""
     summary = " ".join(summary.split())[:80]
     return {
@@ -171,7 +180,7 @@ def _current(raw: dict) -> dict:
         "rain_in": _number(raw.get("precipIntensity"), 0, 20),  # this hour's rate
         "icon": icon,
         "summary": summary,
-        "is_day": (not icon.endswith("-night")) if icon else None,
+        "is_day": _is_day(raw),
     }
 
 
@@ -179,8 +188,24 @@ def _text(value, limit: int) -> str:
     return " ".join(value.split())[:limit] if isinstance(value, str) else ""
 
 
-def _icon(value) -> str:
+def _sent_icon(raw: dict) -> str:
+    value = raw.get("icon")
     return value if isinstance(value, str) and ICON_RE.match(value) else ""
+
+
+def _icon(raw: dict) -> str:
+    """The icon sent, or the storm the summary names when the icon doesn't."""
+    icon = _sent_icon(raw)
+    words = _text(raw.get("summary"), 160)
+    storm = _STORM_WORDS.search(words)
+    if storm and icon in _PLAIN and not _MAYBE_WORDS.search(words):
+        return storm[1].lower()
+    return icon
+
+
+def _is_day(raw: dict) -> bool | None:
+    icon = _sent_icon(raw)
+    return (not icon.endswith("-night")) if icon else None
 
 
 def _kind(value) -> str:
@@ -240,7 +265,7 @@ def _forecast(data: dict) -> dict:
         "hours": [
             {
                 "at": _at(h.get("time")),
-                "icon": _icon(h.get("icon")),
+                "icon": _icon(h),
                 "temp_f": _number(h.get("temperature"), -100, 150),
                 "chance": _number(h.get("precipProbability"), 0, 1.01) or 0.0,
                 "kind": _kind(h.get("precipType")),
@@ -250,7 +275,7 @@ def _forecast(data: dict) -> dict:
         "days": [
             {
                 "at": _at(d.get("time")),
-                "icon": _icon(d.get("icon")),
+                "icon": _icon(d),
                 "summary": _text(d.get("summary"), 80),
                 "high_f": _number(d.get("temperatureHigh"), -100, 150),
                 "low_f": _number(d.get("temperatureLow"), -100, 150),

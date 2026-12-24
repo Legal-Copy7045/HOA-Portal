@@ -754,6 +754,9 @@ def record_mailed(
                     by=None
                     if by_service or not getattr(actor, "is_authenticated", False)
                     else actor,
+                    sender=next(
+                        (u for u in (sender, actor) if getattr(u, "is_authenticated", False)), None
+                    ),
                 )
             if combine.is_combined(mailing):
                 combine.close_parts(

@@ -554,6 +554,7 @@
   "settle": {uses: 1, reason: "service settlement"}
   "skipped_letters": {uses: 1, reason: "service pieces"}
   "status_summary": {uses: 1, reason: "service status"}
+  "uncertain_letters": {uses: 1, reason: "service pieces of one mailing"}
   "unsettled": {uses: 1, reason: "service settlement"}
 "comms/push.py":
   "_drop_oldest_devices": {uses: 1, reason: "push: device cap"}
@@ -1750,6 +1751,7 @@
   "book_cents": {uses: 1, reason: "checks in the cash book"}
   "check_status": {uses: 1, reason: "disbursement state"}
   "checks_for_account": {uses: 1, reason: "checks for owners"}
+  "checks_pdf": {uses: 1, reason: "a sole board member's own-refund step, after checks_pdf refused what the actor may not print"}
   "clearing_suggestions": {uses: 1, reason: "bank feed for checks"}
   "decline": {uses: 1, reason: "disbursement decline"}
   "dormant_credits": {uses: 1, reason: "dormant credits"}
@@ -1771,7 +1773,7 @@
   "stale_checks": {uses: 1, reason: "stale checks"}
   "surplus_accounts": {uses: 1, reason: "surplus distribution"}
   "surplus_check_journal": {uses: 1, reason: "disbursement journal"}
-  "void_check": {uses: 3, reason: "own refund check; check to void; void check"}
+  "void_check": {uses: 2, reason: "own refund check; check to void; void check"}
 "ledger/double_payments.py":
   "_treasurer_or_board": {uses: 1, reason: "treasurer exists"}
   "flags": {uses: 1, reason: "double payment check"}
@@ -2223,6 +2225,7 @@
   "stopped_years": {uses: 1, reason: "one account's own stopped years, no person"}
   "waiting_for": {uses: 1, reason: "autopay review waiting"}
 "payments/bank_status.py":
+  "all_on_the_way": {uses: 1, reason: "what is still open once every payment on its way arrives; never per payer"}
   "all_processing_cents": {uses: 1, reason: "autopay shortfall: a sum of one home's payments on the way, never per payer"}
   "email_failed": {uses: 1, reason: "bank payment emails"}
   "email_returned": {uses: 1, reason: "bank payment emails"}

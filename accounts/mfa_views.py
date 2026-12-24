@@ -18,11 +18,18 @@ from django.shortcuts import redirect
 
 from accounts.mfa_adapter import STRONG
 
-LAST_ONE = (
-    "This is the only passkey or authenticator app you can sign in with now (a new one "
-    "works once its 24-hour wait is over), so it cannot be removed. "
-    "Add a new passkey (or an authenticator app) first, then remove this one."
-)
+
+def last_one(request) -> str:
+    """Why the only method that works cannot be removed, with the wait the board set when a
+    new one added from this session would have one (#503)."""
+    from accounts import new_methods
+
+    wait = new_methods.wait() if new_methods.needs_hold(request, request.user) else None
+    waits = f" (a new one works after {new_methods.hours_words(wait)})" if wait else ""
+    return (
+        f"This is the only passkey or authenticator app you can sign in with now{waits}, so it "
+        "cannot be removed. Add a new passkey (or an authenticator app) first, then remove it."
+    )
 
 
 class ListPasskeysView(ListWebAuthnView):
@@ -51,7 +58,7 @@ class RemovePasskeyView(RemoveWebAuthnView):
     def _refuse_last(self):
         if get_adapter().can_delete_authenticator(self.get_object()):
             return None
-        messages.error(self.request, LAST_ONE)
+        messages.error(self.request, last_one(self.request))
         return redirect("mfa_list_webauthn")
 
     def get(self, request, *args, **kwargs):

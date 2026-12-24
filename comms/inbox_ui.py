@@ -914,9 +914,31 @@ def make_new_item(email: InboundEmail, kind: str, actor, *, data: dict, request=
     from comms import inbox_staff_reply
 
     policy.require(actor, "inbox.act")
+    if kind in NEW_KINDS:
+        policy.require(actor, NEW_KINDS[kind][1])
+        _refuse_own_household(actor, data.get("person") or 0, request)
     with transaction.atomic():
         inbox_staff_reply._lock(email.pk)
         return _make_new_item(email, kind, actor, data=data, request=request)
+
+
+def _refuse_own_household(actor, person_id, request) -> None:
+    """Said before the transaction the item is saved in: refused inside it, the
+    audit's record of the refusal went with it (catch-up #499). The services
+    check again."""
+    from community.models import Person
+    from core import conflicts
+    from core.policy import roles_for
+
+    person = Person.objects.for_user(actor).filter(pk=person_id).first()
+    if person is None:
+        return
+    if roles_for(actor).person_id == person.pk or conflicts.shares_a_home(actor, person):
+        conflicts.audit_refusal(actor, person, area="Inbox", action="new_item", request=request)
+        raise InboxUIError(
+            "This email is about your own home, so you can't make it into an item. "
+            "Another board member will need to do it."
+        )
 
 
 ON_AN_ITEM = "This email is already part of an item."

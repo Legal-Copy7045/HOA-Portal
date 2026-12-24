@@ -27,10 +27,12 @@ from operations.inspection_models import (
 )
 
 _ROUNDS = [(12, "<"), (12, "<"), (pdf.FLEX, "<"), (10, "<")]
-_FIXES = [(10, "<"), (pdf.FLEX, "<"), (30, "<")]
+_FIXES = [(12, "<"), (pdf.FLEX, "<"), (30, "<")]
 _ITEMS = [(pdf.FLEX, "<"), (9, "<")]
 _MONEY = [(10, "<"), (pdf.FLEX, "<"), (pdf.MONEY_W, ">")]
 MAX_PHOTO_PAGES = 60
+MAX_YEARS = 5  # one package covers this many years at most (catch-up #315)
+_WHOLE = 200  # lines: a note or a reason is printed whole (catch-up #321)
 
 
 def _d(day) -> str:
@@ -85,6 +87,19 @@ def records_pdf(
         paras.append(("rowhead", pdf.grid(["Due", "Done", "Result", "Findings"], _ROUNDS)))
         rows = []  # (sort day, cells)
         answered = set()
+        # A round filed before or after this period was done, on that day (#321).
+        others = {
+            i.record.round_due: i.record
+            for i in Inspection.objects.filter(
+                plan=plan,
+                state=InspectionState.FILED,
+                record__round_due__gte=start,
+                record__round_due__lte=end,
+            )
+            .exclude(record__reason=Reason.STORM)
+            .exclude(pk__in=[i.pk for i in mine])
+            .select_related("record")
+        }
         for i in mine:
             r = i.record
             result = r.get_rating_display()
@@ -102,6 +117,11 @@ def records_pdf(
             rows.append((day, cells))
         for when in svc.due_dates(plan, start, end):
             if when in answered:
+                continue
+            if when in others:
+                r = others[when]
+                done = _d(timezone.localdate(r.filed_at))
+                rows.append((when, [_d(when), done, r.get_rating_display(), ""]))
                 continue
             late = when < timezone.localdate()
             rows.append((when, [_d(when), "", "Not done" if late else "Not due yet", ""]))
@@ -132,14 +152,16 @@ def records_pdf(
             if f.state == "fixed":
                 action = f"Fixed {_d(timezone.localdate(f.resolved_at))}"
             elif f.state == "closed":
-                action = f"Closed {_d(timezone.localdate(f.resolved_at))}: {f.resolution}"
+                action = f"Closed {_d(timezone.localdate(f.resolved_at))}"
             elif f.work_order_id and f.work_order.state != "cancelled":  # SIR-503
                 action = f"Work order WO-{f.work_order_id} open"
             else:
                 action = "Open" + (f", follow up {_d(f.follow_up_on)}" if f.follow_up_on else "")
             text = f"{f.item_text}: {f.note}" if f.note else f.item_text
-            cells = [_d(f.inspection.done_on)[:10], pdf.plain(text), pdf.plain(action)]
-            paras += [("row", r) for r in pdf.grid_rows(cells, _FIXES, max_lines=6)]
+            cells = [_d(f.inspection.done_on), pdf.plain(text), pdf.plain(action)]
+            paras += [("row", r) for r in pdf.grid_rows(cells, _FIXES, max_lines=_WHOLE)]
+            if f.state == "closed":  # under its row: the column would cut it (#321)
+                paras.append(("note", pdf.plain(f"Why it was closed: {f.resolution}")))
     else:
         paras.append(("row", "None found in this period."))
     if with_costs:
@@ -196,7 +218,7 @@ def records_pdf(
                 text = item["text"] + (f": {answer['note']}" if answer.get("note") else "")
                 paras += [
                     ("row", r)
-                    for r in pdf.grid_rows([pdf.plain(text), result], _ITEMS, max_lines=6)
+                    for r in pdf.grid_rows([pdf.plain(text), result], _ITEMS, max_lines=_WHOLE)
                 ]
         if record.summary:
             paras += [("gap", ""), *pdf.paragraphs(pdf.plain(record.summary))]

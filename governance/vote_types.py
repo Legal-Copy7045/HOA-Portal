@@ -66,16 +66,29 @@ def needed(percent: int, base: int) -> int:
 # near each other, so "the special assessment vote under the Declaration" or
 # "amend the pool rules" stay General.
 # "not under", "no longer within", "isn't below" the limit: over it (#457 BUG-006).
-_LIMIT = (
-    r"\b(?:under|below|within)\s+(?:the\s+|our\s+)?"
+_LIMIT_WORDS = (
+    r"\s+(?:the\s+|our\s+)?"
     r"(?:(?:(?:declaration|association|board)(?:['\u2019]s)?|annual|yearly|spending"
     r"|approx\.?|\$[\d,]+(?:\.\d{2})?)\s+)*"
     r"(?:limit|threshold|cap)\b"
 )
+_LIMIT = r"\b(?:under|below|within)" + _LIMIT_WORDS
+_NOT = r"\b(?:not|never|cannot|no\s+longer|\w+n['\u2019]t)\s+"
+# Verbs and small words between the "not" and the limit (#499: "cannot remain within").
 _NOT_UNDER = (
-    r"\b(?:not|never|cannot|no\s+longer|\w+n['\u2019]t)\s+"
-    r"(?:(?:quite|even|yet|be|been|is|kept|keep|stay|staying|fall|at|all)\s+){0,2}" + _LIMIT
+    _NOT + r"(?:(?:quite|even|yet|be|been|is|kept|keep|stay|staying|remain|remaining|fit|fitting"
+    r"|come|coming|go|get|land|hold|held|end|finish|fall|falling|in|up|at|all)\s+){0,3}" + _LIMIT
 )
+# Said to be over one limit: that names the type, whatever other limit it is under (#499).
+_OVER = r"\b(?:over|above|beyond|past|exceed(?:s|ed|ing)?|more\s+than|higher\s+than)" + _LIMIT_WORDS
+# "not to exceed", "no more than", "without going over" (the "no" and "without" only here).
+_SMALL = r"(?:(?:to|quite|even|yet|be|been|go|going|get|come|run|\w+ly)\s+){0,3}"
+_NOT_OVER = r"\b(?:not|never|cannot|no(?:\s+longer)?|without|\w+n['\u2019]t)\s+" + _SMALL + _OVER
+# "cannot be done without going over the limit": over it.
+# Not across a joining word: "not urgent and done without exceeding the limit" is under it.
+_NOT_WITHOUT = _NOT + r"(?:(?!(?:and|but|or|yet|so)\b)\w+\s+){0,5}without\s+" + _SMALL + _OVER
+# A full stop ends the sentence, but not in "$4,500.00" or "approx.".
+_IN_SENTENCE = r"(?:[^.;]|\.(?=\d)|(?<=\bapprox)\.)"
 _WORDS = r"(?:[\w.'§-]+\s+){0,3}?"  # at most three words between
 WORDING: tuple[tuple[str, re.Pattern], ...] = (
     (
@@ -117,9 +130,9 @@ WORDING: tuple[tuple[str, re.Pattern], ...] = (
         # names one (CodeRabbit sweep: any later "under" let it through).
         re.compile(
             r"\bcapital\s+improvements?\b"
-            # A full stop ends the sentence, but not in "$4,500.00" or "approx.".
-            rf"(?!(?:(?!{_NOT_UNDER})(?:[^.;]|\.(?=\d)|(?<=\bapprox)\.))*"
-            rf"{_LIMIT})",
+            rf"(?:(?={_IN_SENTENCE}*?{_NOT_WITHOUT})"
+            rf"|(?=(?:(?!{_NOT_OVER}){_IN_SENTENCE})*?{_OVER})"
+            rf"|(?!(?:(?!{_NOT_UNDER}){_IN_SENTENCE})*{_LIMIT}))",
             re.I,
         ),
     ),

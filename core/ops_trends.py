@@ -177,6 +177,10 @@ def memory(now=None) -> dict | None:
     total = max(r.mem_total_mb for r in rows) or 1
     used = [r.mem_used_mb for r in rows]
     last = rows[-1]
+    # "now" only while the agent reports (#333 SIR-506).
+    at = last.hour.astimezone(_zone())
+    fresh = (now or timezone.now()) - last.hour < datetime.timedelta(hours=3)
+    newest = "now" if fresh else f"{at:%b} {at.day}, {at:%-I %p}"
     return {
         "key": "memory",
         "title": "Memory in use",
@@ -185,10 +189,10 @@ def memory(now=None) -> dict | None:
         "limit_y": level(total * 0.9, low=0, high=total),
         "limit_label": "90%",
         "from": f"{rows[0].hour.astimezone(_zone()):%b} {rows[0].hour.astimezone(_zone()).day}",
-        "to": "now",
+        "to": newest,
         "note": f"Last {MEMORY_DAYS} days, every hour · swap {last.swap_used_mb} MB",
         "words": (
-            f"Memory in use over the last {MEMORY_DAYS} days: now "
+            f"Memory in use over the last {MEMORY_DAYS} days: {newest} "
             f"{last.mem_used_mb / 1024:.1f} of {last.mem_total_mb / 1024:.1f} GB, highest "
             f"{max(used) / 1024:.1f} GB."
         ),

@@ -42,13 +42,13 @@ def volunteer_reminders(timestamp: int) -> int:
 def inspection_reminders(timestamp: int) -> int:
     """D-INSPECT: inspection rounds coming due, due today or overdue."""
     from core import environment, features
-    from operations.inspections import send_reminders
+    from operations.inspections import send_owed_alerts, send_reminders
 
     if environment.paused("inspection_reminders"):  # the test box (D132)
         return 0
     if not features.enabled("inspections"):  # release 0.144 review SIR-004
         return 0
-    return send_reminders()
+    return send_owed_alerts() + send_reminders()
 
 
 @schedule.local("10 7,19 * * *")  # community time
@@ -57,11 +57,13 @@ def rain_watch(timestamp: int) -> int:
     """D-INSPECT: the day's rain at the community (Pirate Weather); after-storm inspections."""
     from core import environment, features
     from operations import rain_watch as watch
+    from operations.inspections import send_owed_alerts
 
     if environment.paused("rain_watch"):  # the test box (D132)
         return 0
     if not features.enabled("inspections"):  # release 0.144 review SIR-004
         return 0
+    send_owed_alerts()
     try:
         return watch.check()
     except watch.RainWatchError:

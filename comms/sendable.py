@@ -393,6 +393,7 @@ def invitation(key: str, user, *, final: bool = False) -> Document | None:
         source_url="rollout_letters",
         render=lambda final=False: rollout.invitation_letter_pdf(inv, final=final),
         after_mailed=lambda _lots, when, by: rollout.letter_went_out(inv, when, by),
+        names_sender=True,
         email_ok=False,
         classes=(FIRST_CLASS,),
     )

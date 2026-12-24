@@ -99,6 +99,8 @@ class Document:
     # asked, and its deadline starts, only then; a held or unsent mailing
     # starts nothing).
     after_mailed: Callable[[set, object, object], None] | None = field(repr=False, default=None)
+    # Its own record says which person mailed it, through the service too (#499).
+    names_sender: bool = False
     # Owner 2026-12-12: who may Send by paper mail. ``mail.print`` (board and
     # manager, through Paper mail) unless the kind names a narrower right of
     # its own (ARC decision letters: ``arc.letter_mail``, ARC reviewers too).
@@ -198,7 +200,11 @@ def _mailed_before(doc: Document) -> str:
                 continue
             if event is not None:
                 return "sent"
-            if service_send.pending(mailing) or service_send.to_check(mailing):
+            if (
+                service_send.pending(mailing)
+                or service_send.to_check(mailing)
+                or print_mail.uncertain_letters(mailing)  # it may have been mailed (#499)
+            ):
                 found = "sending"
             elif print_mail.none_sent(mailing):  # refused by the service: still to mail
                 found = found or "waiting"
@@ -634,12 +640,13 @@ def render_letter(spec: dict, letter: dict, *, final: bool) -> bytes | None:
         return None
 
 
-def mailing_mailed(mailing, when, by=None) -> None:
+def mailing_mailed(mailing, when, by=None, sender=None) -> None:
     """A mailing of a document was mailed (``papermail.record_mailed``):
     tell the document (``Document.after_mailed``), with the homes written
     to, and who marked it mailed (``by``: a person, or None when the
-    print-and-mail service reported it). A document that is gone, or has no
-    such step, is left alone."""
+    print-and-mail service reported it; ``sender`` pressed Send then, kept by
+    a document that names who mailed it, ``Document.names_sender``). A
+    document that is gone, or has no such step, is left alone."""
     from comms.papermail import DOCUMENT
 
     spec = (mailing.shared_values or {}).get(DOCUMENT)
@@ -652,7 +659,7 @@ def mailing_mailed(mailing, when, by=None) -> None:
     if doc.after_mailed is None:
         return
     lots = {int(g["lot"]) for g in (mailing.groups or []) if g.get("lot")}
-    doc.after_mailed(lots, when, by)
+    doc.after_mailed(lots, when, by or (sender if doc.names_sender else None))
 
 
 def matter_of(spec: dict):

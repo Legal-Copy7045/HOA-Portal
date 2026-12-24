@@ -609,8 +609,13 @@ def test_a_sale_recorded_late_ends_the_sellers_case_everywhere(w, client):
     FeatureSetting.objects.create(key="collections_legal", enabled=True)
     page = client.get(reverse("collection_detail", args=[case.pk])).content.decode()
     assert "<h3>Reprint</h3>" not in page and 'value="post_cost"' not in page
-    _owe(w, lot, 40)  # the buyers' own: no step for them from the seller's case
-    assert not cp.timeline(lot).next_key
+    # The buyers' own, 40 days late with the policy on: no step for them while the seller's
+    # case is open (#499: charged after the sale, or it would be the seller's too).
+    _policy(w["board"])
+    with time_machine.travel(timezone.now() + datetime.timedelta(days=41)):
+        _owe(w, lot, 40)
+        t = cp.timeline(lot)
+        assert t.past_due_cents and not t.next_key and "previous owners'" in t.status
     # Nor does it land on them once they have sold too.
     with time_machine.travel(timezone.now() + datetime.timedelta(days=30)):
         third = make_member(email="third@example.test")

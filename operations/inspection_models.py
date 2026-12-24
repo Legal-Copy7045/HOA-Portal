@@ -135,6 +135,11 @@ class Inspection(models.Model):
     storm_on = models.DateField(null=True, blank=True)
     rain_hundredths = models.PositiveSmallIntegerField(null=True, blank=True)
     weather = models.CharField(max_length=120, blank=True)
+    # The plan's checklist and places as they were when someone began it, so a later
+    # change to the plan never loses an answer (catch-up #321). Null: not begun yet
+    # (opened by the rain watch), so it still follows the plan.
+    checklist = models.JSONField(null=True, blank=True)
+    places = models.JSONField(null=True, blank=True)
     # {item key: {"result": ok|problem|na, "note": str, "urgent": bool}}
     answers = models.JSONField(default=dict, blank=True)
     rating = models.CharField(max_length=6, choices=Rating.choices, blank=True)
@@ -300,11 +305,16 @@ class RainReading(models.Model):
 
 class InspectionReminderMark(models.Model):
     """A reminder for one round, on one day, already handled (catch-up #265):
-    ``held`` once per board member whose copy went to their digest, ``done``
-    once the day's email went. Kept in the database, so a cache eviction or a
-    worker that stops never sends or holds it twice. The ids only."""
+    ``held`` once per board member whose copy went to their digest, ``sent``
+    once per person it was mailed to, ``done`` once everyone has it. An alert
+    sent as something happens (heavy rain, an urgent problem) also keeps ``due``
+    from the moment it is decided, so one that fails is sent again (#321). Kept in
+    the database, so a cache eviction or a worker that stops never sends or
+    holds it twice. The ids only."""
 
+    DUE = "due"
     HELD = "held"
+    SENT = "sent"
     DONE = "done"
 
     plan = models.ForeignKey(InspectionPlan, on_delete=models.CASCADE, related_name="+")

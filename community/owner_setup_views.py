@@ -543,7 +543,12 @@ def _act_helper(request, action):
         return None
 
     key = request.POST.get("helper", "")
-    key = "" if key == "default" else key
+    # The default is ticked to start with: keeping it is no pick of one's own, so the login
+    # goes on following the board's choice (#333 SIR-606).
+    if key == "default" or (
+        key == str(helpers.community_default().key) and not request.user.helper
+    ):
+        key = ""
     try:
         helpers.set_personal(request.user, key)
     except ValueError as exc:

@@ -4683,3 +4683,18 @@ No new page, setting or approval. The choices made on recommendation (Steve, 202
 5. **An emailed statement speaks to a login with no way in yet as to someone without one**, as the mailed statement does.
 
 Left as they are: a payment text is not checked again for a sale between queuing and sending (no amount, no address, minutes apart); a board member who switches between digest and email twice within one retry can get an inspection reminder twice; the email about a changed key is best effort, because the change also shows in the board's My items.
+
+## D-SWEEP-OLDER. The older open issues of 0.144 to 0.164 (catch-up builder, 2026-12-22)
+
+No new page or approval; one new setting (`inspection.owner_cost_source`, starts as before at Declaration § 3.3). The choices made on recommendation (Steve, 2026-12-19: "if you have questions, take your recommendation and keep going"):
+
+1. **Sign-in codes and password reset links go out just after the page answers**, so the time it takes says nothing about whether an address has an account. The pages say to everyone that email has trouble for half an hour after another of the portal's emails failed; a code or link asked for never changes them, because that would tell too.
+2. **An inspection keeps the checklist and places it was begun with.** A later change to the plan applies from the next inspection. One the rain watch opened follows the plan until someone begins it.
+3. **Notes and reports can be added to a filed inspection after its plan is retired**, by the people who could before.
+4. **An inspection email that failed is sent again for three days**, only to who missed it, then left to the next weekly reminder.
+5. **A records package covers five years at most.** A longer history is several packages.
+6. **Helper insights shows how often a helper is asked, and how well it answers, only when three or more people have it.** The words of questions show without saying who asked, as before.
+7. **A letter DocuPost could not confirm keeps its mailing open** until someone has looked at DocuPost's dashboard and marked it.
+8. **A vote about a capital improvement said to be over one limit is a capital improvement vote**, whatever other limit it is under.
+
+Left as they are: a paper copy that could not be made because an owner had no mailing address is not made later by itself (the notice's page says that owner got neither; its record of who got what on the day never changes); an announcement mailed on paper says in words how to volunteer, because paper has no button; a printed letter's code opens only its own page (0.145 review EXP-003); a Docker update undone because the tunnel stayed away while Cloudflare still answered is tried again a week later (0.167 review EXP-002).
