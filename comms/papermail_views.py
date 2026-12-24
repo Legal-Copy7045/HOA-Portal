@@ -717,8 +717,10 @@ def _service_context(request, mailing, closing) -> dict | None:
     out = {
         "sent": sent,
         "none_sent": sent is not None and print_mail.none_sent(mailing),
-        # Refused letters beside ones looked up: which to print differs by letter.
-        "none_went": settlement is not None and print_mail.none_went(sent),
+        # Statements DocuPost refused beside ones looked up: the mailing stays open.
+        "none_went": settlement is not None
+        and print_mail.partial_ok(mailing)
+        and print_mail.none_went(sent),
         "settlement": settlement,
         "rows": (rows := print_mail.piece_rows(sent) if sent else []),
         "uncertain": any(r.get("uncertain") and not r["checked"] for r in rows),

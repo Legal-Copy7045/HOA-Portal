@@ -614,6 +614,8 @@ def update_item(
             publish_outcome=item.publish_outcome and private,
         )
         _set_documents(item, document_ids, actor)
+        if locked.meeting_id:  # a paper added here can be closed to a packet's reader
+            recusal_check(locked.meeting_id)
         record_event(
             "agenda.item_changed",
             actor=_user(actor),

@@ -1503,15 +1503,20 @@ def owner_status() -> list[dict]:
     # Every name a place has had: one renamed while another still has its old name is found
     # by it (#574).
     had: dict[int, list] = {}
-    for pk, name, since in CommonArea.history.order_by("history_date", "history_id").values_list(
-        "id", "name", "history_date"
-    ):
+    added: dict[int, _dt.datetime] = {}
+    for pk, name, since, kind in CommonArea.history.order_by(
+        "history_date", "history_id"
+    ).values_list("id", "name", "history_date", "history_type"):
+        if pk not in had and kind == "+":
+            added[pk] = since
         had.setdefault(pk, []).append((since, name))
     rows = []
 
     def names_during(place, inspection) -> set[str]:
         """What the place was called while the inspection was made."""
         end = inspection.filed_at or timezone.now()
+        if place.pk in added and added[place.pk] > end:
+            return set()  # not there yet: another place had the name then
         names = {place.name} if place.pk not in had else set()
         for since, name in had.get(place.pk, []):
             if since <= inspection.started_at:

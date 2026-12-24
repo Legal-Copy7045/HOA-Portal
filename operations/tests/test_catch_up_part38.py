@@ -63,6 +63,18 @@ def test_a_place_renamed_before_never_takes_the_inspections_of_its_old_names_nex
     assert by_place[name]["last"] and not by_place["Old basin (demo)"]["last"]
 
 
+def test_a_new_place_never_shows_inspections_from_before_it_was_there(w):
+    """0.179.6 rebuilt review, SIR-703: it took a renamed place's old name."""
+    basin, name = w["basin"], w["basin"].name
+    _filed_problem(w)
+    basin.name = "Old basin (demo)"
+    basin.save()
+    twin = CommonArea.objects.create(name=name, kind="stormwater")
+    _change_plan(w["plan"], w["board"], places=[basin, twin])
+    by_place = {p: r for r in svc.owner_status() for p in r["places"].split(", ")}
+    assert by_place["Old basin (demo)"]["last"] and not by_place[name]["last"]
+
+
 def test_a_draft_takes_the_later_rain_only_of_its_own_place(w):
     assert rain_watch._open_storm(w["plan"], FIXED_DAY, 150, HERE)
     draft = Inspection.objects.get(reason=Reason.STORM)

@@ -33,7 +33,7 @@ A printed pay code that stopped because an owner signed up now says so and offer
 
 - Approved minutes that an earlier release replaced with a file made from the agenda are filed again as the newest version when the agenda is published again.
 - After-storm and urgent-finding emails that failed are sent again once, and only to the people who missed them.
-- A common area that was renamed keeps its past inspections under the name it had then.
+- A common area that was renamed keeps its past inspections under the name it had then, and a new area with the old name never shows them.
 - A sole board member's own refund leads to the sign-in check instead of a refusal with nothing to press.
 - A refund request that is already decided says so first.
 - The weather page keeps the night picture for an evening storm.
@@ -41,7 +41,7 @@ A printed pay code that stopped because an owner signed up now says so and offer
 ### Security
 
 - A board-only document attached to a private agenda item is closed in the library to the board member or manager the item is about, until it is also attached to an item they may read. Attaching a general board document to such an item closes it to them too.
-- A board packet no longer holds papers for a member from whom the library withholds them. That member gets their own copy without them, whoever built the packet.
+- A board packet no longer holds papers for a member from whom the library withholds them. That member gets their own copy without them, whoever built the packet. The manager gets one too, without a private item that is their own matter.
 - Approved minutes of an executive session, filed on a document attached earlier, are closed to members who stepped aside since.
 - Removing stored original emails, turning Anonymous mode off, noting a money difference in the books and any proposal that takes effect at once always ask for a sign-in check when one board member may finish them alone, and are recorded for the board.
 - The scan reader stops any program a scanned file left running.

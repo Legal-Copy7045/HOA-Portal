@@ -1,10 +1,10 @@
-# Security review: release 0.179.6 (`51fc6175..claude/project-thread-qmfzfg`)
+# Security review: release 0.179.6 (`077d3851..claude/project-thread-qmfzfg`)
 
 Release 0.179.6 is catch-up part 38: ended pay codes, own-matter papers, and what the reviews of 0.177 to 0.179.5 left.
 
 The review ran on 2026-12-24. Independent read-only reviewers (bugs, claims and exposure) worked from `run.py brief`, scoped to the change against 0.179.5; the whole codebase was audited for 0.178.0 the same day. A line-level logic pass ran beside them. The part had its own three rounds while it was built (`regression/reviews/stand-in/part38.json`). The record is `regression/reviews/stand-in/claude-project-thread-qmfzfg.json`.
 
-**Counts:** critical 0, high 0, medium 2, low 7, each point counted once. 30 of the 32 claims this change can affect held; own matters (CLM-015, CLM-016) did not in the board packet and in a waiting disposal, and do now.
+**Counts:** critical 0, high 0, medium 3, low 10, each point counted once. 30 of the 32 claims this change can affect held; own matters (CLM-015, CLM-016) did not in the board packet and in a waiting disposal, and do now.
 
 ## Fixed in this release
 
@@ -19,6 +19,13 @@ The review ran on 2026-12-24. Independent read-only reviewers (bugs, claims and 
 - **EXP-002 (low), first part:** the scan reader also stops a program whose first thread has ended.
 
 A second look at those fixes found six more low points, five fixed whole: the manager counts as a reader of the packet (SIR-602, SIR-652), a member's copy speaks of withheld draft minutes the same way throughout (SIR-653) and is made again when it lists a paper withheld since (SIR-651), and the page of a mailing DocuPost refused says which letters to print (SIR-601, SIR-654).
+
+The release was then rebuilt on 0.179.5 and reviewed again by two fresh reviewers. They found one more medium point and three low ones, all fixed:
+
+- **SIR-701, SIR-705 (medium):** the manager's own private item kept its words in their copy of the board packet, and its vote record and minutes were not closed to them. The manager is now treated as any other reader.
+- **SIR-702 (low):** the question on an unconfirmed letter of a notice said the mailing stays open, though the last letter marks it mailed.
+- **SIR-703 (low):** a new common area with a renamed one's old name showed the other's past inspections.
+- **SIR-704 (low):** a paper added while editing an agenda item did not make a member's packet copy again.
 
 ## Left for the catch-up releases
 

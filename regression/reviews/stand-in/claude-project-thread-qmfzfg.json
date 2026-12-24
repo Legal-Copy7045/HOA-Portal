@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-qmfzfg",
- "reviewed_commit": "bd5ca5dc5fac28907878ddd381d0795eef8dccd0",
- "reviewed_at": "2026-12-24 06:57 UTC",
+ "reviewed_commit": "ee479422a902394795da968a940434284f579686",
+ "reviewed_at": "2026-12-24 17:42 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -185,6 +185,51 @@
    "line": 2263,
    "outcome": "fixed",
    "note": "The page and the question say to print only the refused letters, not those looked up."
+  },
+  {
+   "id": "SIR-704",
+   "severity": "low",
+   "title": "Adding a paper to a private item by editing it never remakes the board packet, so the member's packet keeps a paper the library now closes to them",
+   "file": "governance/agenda.py",
+   "line": 616,
+   "outcome": "fixed",
+   "note": "Editing an item asks whether the packet must be made again (test)."
+  },
+  {
+   "id": "SIR-705",
+   "severity": "low",
+   "title": "The manager's new packet copy leaves out the papers of their own private item but still carries the item's description, motion and workflow files",
+   "file": "governance/packets.py",
+   "line": 884,
+   "outcome": "fixed",
+   "note": "Same point as SIR-701: the manager gets a copy without their own private item (test)."
+  },
+  {
+   "id": "SIR-701",
+   "severity": "medium",
+   "title": "The manager's own private item keeps its description and motion in the packet, also in the copy made for the manager",
+   "file": "governance/packet_sections.py",
+   "line": 738,
+   "outcome": "fixed",
+   "note": "The manager's own private items leave their packet copy, the vote record and the minutes, as on the item's page (test)."
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "For a notice, the question says the mailing stays open, but marking the last letter marks it mailed for good",
+   "file": "templates/comms/_paper_service.html",
+   "line": 20,
+   "outcome": "fixed",
+   "note": "The question names refused letters only for statements, which do stay open (test)."
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "A new common area that takes a renamed one's old name shows the other's past inspections to owners",
+   "file": "operations/inspections.py",
+   "line": 1521,
+   "outcome": "fixed",
+   "note": "A place added after an inspection never counts it (test)."
   }
  ]
 }
