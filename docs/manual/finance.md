@@ -94,11 +94,11 @@ Invoices of a vendor that is not approved or inactive (vendor onboarding) cannot
 
 ### Contracts and their totals
 
-**Where:** Property & vendors → **Contracts**. Enter the most per invoice and, optionally, the **contract total, not to exceed** for the whole term; both are fixed once the board approves the contract. The list and the contract page show spent against the total (approved invoices, paid or not), with a warning at 80% and at 100%. An invoice that would take the contract past its total is not pre-approved: it goes to the board with a warning and needs a note. An invoice over the budget, or over its work order's estimate by more than `workorder.estimate_over_percent` (10%), is not pre-approved either. When a recurring contract's invoice has not arrived within its month, quarter or year plus `contract.missing_invoice_grace_days` (15: a monthly contract after 45 days), the board and manager get a My item ("No invoice from … in 45 days").
+**Where:** Property & vendors → **Contracts** (feature Contracts, on). Enter the most per invoice and, optionally, the **contract total, not to exceed** for the whole term; both are fixed once the board approves the contract. The list and the contract page show spent against the total (approved invoices, paid or not), with a warning at 80% and at 100%. An invoice that would take the contract past its total is not pre-approved: it goes to the board with a warning and needs a note. An invoice over the budget, or over its work order's estimate by more than `workorder.estimate_over_percent` (10%), is not pre-approved either. When a recurring contract's invoice has not arrived within its month, quarter or year plus `contract.missing_invoice_grace_days` (15: a monthly contract after 45 days), the board and manager get a My item ("No invoice from … in 45 days").
 
 ### Work orders, quotes and estimates (no purchase orders)
 
-**Where:** Property & vendors → **Work orders** → a work order → **Estimate**. The manager or a board member records the vendor's quote: the amount and the quote file. A board member other than the one who entered it approves the estimate (never the manager, never a board member named in the vendor's conflict disclosure). A revised quote is a new estimate that needs its own approval. An estimate is approved only for the vendor who quoted it. Once an estimate is approved, the work order stays with that vendor: for another vendor, cancel it and make a new one. The association does **not** use purchase orders: the work order with its approved estimate is the authorization to spend. When the vendor's invoice comes in for the work order, its page compares it with the estimate and flags it when it is more than `workorder.estimate_over_percent` (10%) over; the invoice is still approved as usual.
+**Where:** Property & vendors → **Work orders** → a work order → **Estimate** (feature Work orders and vendors, on). The manager or a board member records the vendor's quote: the amount and the quote file. A board member other than the one who entered it approves the estimate (never the manager, never a board member named in the vendor's conflict disclosure). A revised quote is a new estimate that needs its own approval. An estimate is approved only for the vendor who quoted it. Once an estimate is approved, the work order stays with that vendor: for another vendor, cancel it and make a new one. The association does **not** use purchase orders: the work order with its approved estimate is the authorization to spend. When the vendor's invoice comes in for the work order, its page compares it with the estimate and flags it when it is more than `workorder.estimate_over_percent` (10%) over; the invoice is still approved as usual.
 
 ## Checks
 
@@ -229,7 +229,7 @@ Owners see the reserve summary on Budget and money.
 
 ## Month and year close (D70, D71)
 
-**Where:** Finance overview → **Month and year close**. Board closes; board and manager code and explain.
+**Where:** Finance overview → **Month and year close** (feature Books and month-end close, on). Board closes; board and manager code and explain.
 
 **By itself**: daily, new lines are coded by rules and unambiguous matches confirmed; from `books.close_day` (3rd) the portal checks last month and closes it when every check passes (`books.auto_close`). Once twelve months are closed, the year closes, tax filings are put on Recurring deadlines and the year-end package is built.
 

@@ -99,7 +99,7 @@ def test_no_quote_gives_the_manuals_default_for_a_setting(monkeypatch):
         in (quoted["Setting it up"])
     )
     decision = quoted["5. Decision"]
-    assert "returns the request to the owner at once (\u201c" in decision
+    assert "agree as the rule asks for (\u201c" in decision
     everything = "\n".join(quoted.values())
     assert not re.search(r"default (?:\d|wait)|\b[a-z]+\.[a-z]+_[a-z_]+", everything)
 
@@ -155,6 +155,10 @@ def test_a_section_named_otherwise_than_its_feature_is_marked_too():
             'Finance manual: Historic data and "start the books where the history ends"',
             "historic_import",
         ),
+        ("Finance manual: Month and year close", "books"),
+        ("Finance manual: Contracts and their totals", "contracts"),
+        ("Finance manual: Work orders, quotes and estimates (no purchase orders)", "work_orders"),
+        ("Board manual: Choosing the print-and-mail service", "print_mail_service"),
     ):
         section = _section(label)
         for on in (False, True):
@@ -182,7 +186,10 @@ def test_no_quote_is_cut_inside_brackets_or_quotation_marks():
 def test_a_rule_the_board_can_change_has_no_number_of_its_own_beside_it():
     """0.180.0 review: "Two board members (... now: 3)" contradicts itself."""
     text = (manuals.HERE / "arc.md").read_text(encoding="utf-8")
-    count = r"\b(?:one|two|three|second)\b[^.;(]{0,40}\(?`arc\.(?:appeal_)?approvals_required`"
+    count = (
+        r"\b(?:one|two|three|second)\b[^.;(]{0,90}"
+        r"\([^()`]*`arc\.(?:(?:appeal_)?approvals|return_votes)_required`"
+    )
     assert not re.search(count, text, re.I)
     assert "two ARC reviewers agree" not in text
 
