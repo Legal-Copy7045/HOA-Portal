@@ -5,6 +5,7 @@ fresh check; never a vendor they are or have an interest in."""
 from __future__ import annotations
 
 import datetime
+import re
 
 import pytest
 from django.utils import timezone
@@ -25,16 +26,8 @@ pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fixed_day")]
 
 @pytest.fixture
 def limit():
-    """Up to $500: whoever entered it. Above: one other board member."""
-    for setting, value in (
-        (ar.APPROVERS, ar.ONE),
-        (ar.APPROVERS_OVER, ar.OTHER),
-    ):
-        ar._record(services.INVOICE_RULE, setting, value, actor=None, how="test")
-    from community.services import set_rule
-    from core.policy import SYSTEM
-
-    set_rule(key="invoice.dual_approval_cents", value="50001", citation="Test", actor=SYSTEM)
+    """Up to $500: whoever entered it."""
+    ar._record(services.INVOICE_RULE, ar.OWN_UP_TO, 50_000, actor=None, how="test")
 
 
 @pytest.fixture
@@ -92,6 +85,42 @@ def test_until_a_limit_is_set_a_second_person_also_in_setup_mode(w, client):  # 
     with pytest.raises(OperationsError, match="other board members must approve it"):
         services.approve(invoice, actor=w["board"], request=fresh(w["board"]))
     assert "Your approval" not in page(client, w["board"], invoice)
+
+
+@pytest.mark.parametrize("own", [50_000, 900_000])
+def test_two_approvals_stay_two_and_contracts_dont_change(w, own):  # noqa: F811
+    ar._record(services.INVOICE_RULE, ar.OWN_UP_TO, own, actor=None, how="test")
+    invoice = mine(w, 250_000)
+    assert services.approvals_required(invoice) == 2
+    with pytest.raises(OperationsError, match="other board members must approve it"):
+        services.approve(invoice, actor=w["board"], request=fresh(w["board"]))
+    services.approve(invoice, actor=w["board2"])
+    assert state(invoice) == "pending_approval"  # the second is still missing
+    assert not ar.starter_may_approve("contract.approve", 10_000)
+    assert ar.threshold("contract.approve") == 250_000
+
+
+def test_setting_it_is_proposed_and_lowering_it_is_at_once(w, client):  # noqa: F811
+    from core.tests.test_setup_mode import _mfa
+
+    key, box = services.INVOICE_RULE, "own_up_to"
+    _mfa(client, w["board"])
+    url = "/settings/approval-rules/"
+    row = client.get(url).content.decode().split(f'data-key="{key}"')[1].split("</article>")[0]
+    assert "May approve a bill they entered, up to" in row and 'placeholder="off"' in row
+    name = next(n for n in re.findall(r'name="([^"]+)"', row) if n.endswith(box))
+    assert ar.value(key, ar.OWN_UP_TO) is None
+    client.post(url, {"key": key, name: "500"})
+    assert ar.value(key, ar.OWN_UP_TO) is None  # proposed, after the notice
+    assert [a.payload["changes"] for a in ar.pending()] == [
+        [{"key": key, "setting": box, "value": "50000"}]
+    ]
+    ar._record(key, ar.OWN_UP_TO, 50_000, actor=None, how="test")
+    assert f'name="{name}" value="500"' in client.get(url).content.decode()
+    client.post(url, {"key": key, name: "200"})
+    assert ar.value(key, ar.OWN_UP_TO) == 20_000
+    client.post(url, {"key": key, name: ""})
+    assert ar.value(key, ar.OWN_UP_TO) is None
 
 
 def test_the_only_board_member_approves_their_own(w, sole, client):  # noqa: F811
