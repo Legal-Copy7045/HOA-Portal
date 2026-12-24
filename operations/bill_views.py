@@ -69,7 +69,10 @@ def bill_upload(request):
         return redirect("invoices")
     if reading.invoice_id:
         messages.success(
-            request, "The bill was clear, so the portal entered it and sent it for approval."
+            request,
+            "The bill was clear, so the portal entered it, and it is approved as the board set up."
+            if reading.invoice.state == "approved"
+            else "The bill was clear, so the portal entered it and sent it for approval.",
         )
         return redirect("invoice_detail", pk=reading.invoice_id)
     return redirect(bills.check_url(reading))

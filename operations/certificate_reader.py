@@ -14,6 +14,7 @@ points are fixed words, and no value from the file is kept.
 from __future__ import annotations
 
 import datetime
+import logging
 import re
 
 from django.db import IntegrityError, transaction
@@ -27,11 +28,14 @@ from operations import vendor_onboarding as vo
 from operations.onboarding_models import (
     CertificateCheck,
     OnboardingDecision,
+    OnboardingRound,
     OnboardingSubmission,
     RoundMode,
     RoundStatus,
 )
 from operations.standing_specs import CERTIFICATES
+
+logger = logging.getLogger(__name__)
 
 ITEM = "coi_gl"
 ANSWERS = frozenset({"coi_gl_carrier", "coi_gl_amount_cents", "coi_gl_expires"})
@@ -63,8 +67,11 @@ def not_ready() -> str:
 
 
 def reads(rnd) -> standing.State | None:
-    """The approval under which the portal reads this round's certificate, or None."""
+    """The approval under which the portal reads this round's certificate, or None. A
+    round a person returned stays with people: they saw what the comparison can't."""
     if rnd.mode != RoundMode.UPDATE or list(rnd.items) != [ITEM]:
+        return None
+    if OnboardingDecision.objects.filter(submission__round=rnd).exists():
         return None
     return standing.in_force(CERTIFICATES)
 
@@ -160,8 +167,12 @@ def _read(submission) -> tuple[list[str], str]:
         return ["the malware check of the file isn't finished"], ""
     if not vendor_crypto.configured():
         return [UNREAD], ""
-    with vf.file.open("rb") as fh:
-        data = vendor_crypto.decrypt(fh.read(), vf.storage_name)
+    try:
+        with vf.file.open("rb") as fh:
+            data = vendor_crypto.decrypt(fh.read(), vf.storage_name)
+    except Exception as exc:  # the store or the key: the board looks, whatever it was
+        logger.warning("operations.certificate_unopened", extra={"exc_type": type(exc).__name__})
+        return [UNREAD], ""
     try:
         raw = ai.read_certificate(data)
     except ai.AIError:
@@ -180,6 +191,8 @@ def process(submission_id: int) -> str:
         )
         if submission is None or submission.round.status != RoundStatus.SUBMITTED:
             return "gone"
+        if unclear(submission):  # read before, but the email may not have gone
+            return _tell(submission)
         if CertificateCheck.objects.filter(submission=submission).exists():
             return "done"
         approval = reads(submission.round)
@@ -205,9 +218,17 @@ def process(submission_id: int) -> str:
         except vo.OnboardingError:
             found = ["the vendor's form changed while the portal read it"]
         if found:
-            vo._tell_board_submitted(submission.round, submission)
-            return "unclear"
+            return _tell(submission)
         return "accepted"
+
+
+def _tell(submission) -> str:
+    """Tell the board the form waits, unless somebody dealt with it meanwhile."""
+    rnd = OnboardingRound.objects.select_related("vendor").get(pk=submission.round_id)
+    if rnd.status != RoundStatus.SUBMITTED or vo.latest_submission(rnd) != submission:
+        return "gone"
+    vo._tell_board_submitted(rnd, submission)
+    return "unclear"
 
 
 # --- What people see ----------------------------------------------------------------------

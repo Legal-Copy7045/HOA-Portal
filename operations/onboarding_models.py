@@ -168,6 +168,8 @@ class OnboardingRound(models.Model):
     )
     created_at = models.DateTimeField(default=timezone.now)
     status_changed_at = models.DateTimeField(default=timezone.now)
+    # Canceled by the portal because it was no longer needed, not called off by a person.
+    closed_by_portal = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["-created_at", "-id"]

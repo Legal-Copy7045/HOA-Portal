@@ -264,7 +264,7 @@ def test_the_page_from_proposing_to_turning_off(w, client):
     assert r.url == f"{URL}#bills_routine" and reverse("automations") == URL
     row = StandingApproval.objects.get()
     assert row.limits == ROUTINE
-    assert "Waiting for another board member" in client.get(URL).content.decode()
+    assert "waiting for another board member" in client.get(URL).content.decode()
     client.force_login(w["treasurer"])
     page = client.get(URL).content.decode()
     # What waits is the first thing on the page.
@@ -296,3 +296,34 @@ def test_a_wrong_post_changes_nothing(w, client, post):
     client.force_login(w["director"])
     assert client.post(URL, post).status_code == 302
     assert not StandingApproval.objects.exists()
+
+
+def test_lowering_a_limit_keeps_the_officers_tolerance(w):
+    row = approved(w)
+    standing.set_tolerances(row.pk, {"tolerance_percent": 2}, actor=w["treasurer"])
+    with pytest.raises(StandingError, match="Nothing was changed"):
+        routine(w)
+    lower = routine(w, year_cents=500_000)
+    now = standing.in_force("bills_routine", w["vendor"].pk)
+    assert now.approval == lower and now.limits["tolerance_percent"] == 2
+    assert now.set_by is None  # nobody set it here: it was carried over
+    # Within the board's maximum, but outside what counts now: a second member decides.
+    routine(w, expected_cents=48_000, tolerance_percent=5, year_cents=500_000)
+    assert standing.in_force("bills_routine", w["vendor"].pk).approval == lower
+
+
+def test_a_lowered_one_keeps_its_people_and_resolution(w):
+    row = approved(w)
+    standing.cite(row.pk, note="Resolution 2027-02", actor=w["director"])
+    routine(w, actor="treasurer", year_cents=500_000)
+    lower = routine(w, actor="treasurer", year_cents=450_000)
+    st = standing.in_force("bills_routine", w["vendor"].pk)
+    assert st.approval == lower and st.resolution == "Resolution 2027-02"
+    assert st.people == {w["director"], w["president"]} and row.pk in st.chain
+
+
+def test_declining_on_an_old_page_never_turns_one_off(w, client):
+    row = approved(w)
+    client.force_login(w["treasurer"])
+    client.post(URL, {"action": "stop", "approval": row.pk, "seen": "waiting"})
+    assert standing.still(row.pk)

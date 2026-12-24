@@ -810,7 +810,9 @@ def run(send_id: int, *, attempt: int = 0) -> dict:
                 job,
             )
         if send.standing_id and not _still_approved(send):
-            return _fail(send, "The board stopped the automatic mailing of statements.", job)
+            return _fail(
+                send, "The board turned off or changed the automatic mailing of statements.", job
+            )
         if job.forgotten():
             name = print_mail.provider_name(send.provider)
             return _fail(send, f"The send stood still too long to go on through {name}.", job)

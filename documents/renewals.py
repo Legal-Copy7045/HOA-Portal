@@ -367,14 +367,15 @@ def due(today: datetime.date | None = None) -> list[Renewal]:
     return [r for r in tracked(today) if r.due]
 
 
-def _left_for_people(items: list[Renewal], today) -> list[Renewal]:
+def _left_for_people(items: list[Renewal], today, *, my_items: bool = False) -> list[Renewal]:
     """Without the vendors' certificates the portal asks for by itself
-    (D-VENDOR-CHASE); the Renewals page still lists them."""
+    (D-VENDOR-CHASE); the Renewals page still lists them. ``my_items``: nor those it
+    gave up on, which have their own line there."""
     if not any(r.kind == VENDOR for r in items):
         return items
     from operations import vendor_chase
 
-    asked = vendor_chase.handled_vendors(today)
+    asked = vendor_chase.handled_vendors(today, with_unanswered=my_items)
     return [r for r in items if r.kind != VENDOR or r.obj.pk not in asked]
 
 
@@ -431,7 +432,7 @@ def my_items(user, today=None) -> list:
     # WD-BOARD-016: a contract's renewal is the board's to decide; staff who
     # record renewals but never decide (the manager) prepare it for the board.
     decides = policy.can(user, "renewals.decide")
-    ready = _left_for_people([r for r in items if r.due], today)
+    ready = _left_for_people([r for r in items if r.due], today, my_items=True)
     for r in ready:
         verb = {
             POLICY: "Renew the policy or record the next term",

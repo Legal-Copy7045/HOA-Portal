@@ -122,6 +122,8 @@ class State:
     set_by: object = None  # the officer who set a tolerance last
     set_at: datetime.datetime | None = None
     tolerances: dict = field(default_factory=dict)
+    people: set = field(default_factory=set)  # the board members whose approval it is
+    chain: list[int] = field(default_factory=list)  # it and those it only lowered
 
     @property
     def limits(self) -> dict:
@@ -156,33 +158,44 @@ def state(approval: StandingApproval) -> State:
     for s in approval.steps.all():
         if s.step == Step.APPROVED:
             st.status, st.approved_by, st.approved_at = IN_FORCE, s.by, s.at
-            st.how = _how(approval, s)
+            _stands_on(st, s)
         elif s.step == Step.CITED:
             st.resolution = s.note
         elif s.step == Step.SET:
-            st.tolerances, st.set_by, st.set_at = s.values, s.by, s.at
+            st.tolerances = s.values
+            if s.how != How.LOWERED:  # carried over from the one before: nobody set it
+                st.set_by, st.set_at = s.by, s.at
         else:
             st.status = OVER
     return st
 
 
-def _how(approval: StandingApproval, step) -> str:
-    """How it was approved. One whose limits were only lowered stands on the
-    approval it replaced, so one set alone still shows as set alone."""
-    if step.how != How.LOWERED:
-        return step.how
-    before = (
-        StandingApprovalStep.objects.filter(
-            approval__kind=approval.kind,
-            approval__vendor_id=approval.vendor_id,
-            approval__pk__lt=approval.pk,
-            step=Step.APPROVED,
+def _stands_on(st: State, step) -> None:
+    """How it was approved and by whom. One whose limits were only lowered stands on
+    the approval it replaced: its people, its resolution and, when one person set
+    that one alone, that too."""
+    row = st.approval
+    st.how, st.people = step.how, {row.proposed_by, step.by}
+    st.chain.append(row.pk)
+    while step.how == How.LOWERED:
+        step = (
+            StandingApprovalStep.objects.filter(
+                approval__kind=row.kind,
+                approval__vendor_id=row.vendor_id,
+                approval__pk__lt=step.approval_id,
+                step=Step.APPROVED,
+            )
+            .select_related("approval__proposed_by", "by")
+            .order_by("-approval__pk")
+            .first()
         )
-        .exclude(how=How.LOWERED)
-        .order_by("-pk")
-        .first()
-    )
-    return before.how if before is not None else step.how
+        if step is None:
+            return
+        st.how, st.people = step.how, {step.approval.proposed_by, step.by}
+        st.chain.append(step.approval_id)
+        said = step.approval.steps.filter(step=Step.CITED).last()
+        if said is not None and not st.resolution:
+            st.resolution = said.note
 
 
 def states(kind: str | None = None, vendor_id: int | None = None) -> list[State]:
@@ -205,6 +218,20 @@ def shown(kind: str) -> State | None:
 
 def in_force(kind: str, vendor_id: int | None = None) -> State | None:
     return next((s for s in states(kind, vendor_id) if s.status == IN_FORCE), None)
+
+
+def on_since(kind: str, vendor_id: int | None = None) -> datetime.datetime | None:
+    """Since when it has been on without a break: a changed limit replaces the
+    approval, but doesn't turn it off."""
+    start = None
+    for s in StandingApprovalStep.objects.filter(
+        approval__kind=kind, approval__vendor_id=vendor_id, step__in=[Step.APPROVED, Step.ENDED]
+    ).order_by("pk"):
+        if s.step == Step.APPROVED:
+            start = start or s.at
+        elif s.how != How.REPLACED:
+            start = None
+    return start
 
 
 def still(approval_id: int) -> bool:
@@ -271,15 +298,28 @@ def _checked(spec: Spec, limits: dict) -> dict:
     return out
 
 
-def _tightens(spec: Spec, old: StandingApproval, category, limits: dict) -> bool:
-    """The change only narrows what is approved already: no second person."""
+def _carried(spec: Spec, on: State, limits: dict) -> dict:
+    """The tolerances an officer set, kept when the approval is replaced: a new
+    one never puts them back to the maximum by itself."""
+    return {
+        x.key: min(on.tolerances[x.key], limits[x.key])
+        for x in spec.limits
+        if x.tolerance and x.key in limits and x.key in on.tolerances
+    }
+
+
+def _tightens(spec: Spec, on: State, category, limits: dict) -> bool:
+    """The change only narrows what is approved already, and what counts now: no
+    second person."""
+    old = on.approval
     if old.category_id != (category.pk if category else None):
         return False
     if spec.loosens is not None:
         loosens = spec.loosens
         if isinstance(loosens, str):
             loosens = import_string(loosens)
-        return not loosens(old.limits, limits)
+        counts = {**limits, **_carried(spec, on, limits)}
+        return not loosens(old.limits, limits) and not loosens(on.limits, counts)
     return set(old.limits) <= set(limits) and all(limits[k] <= old.limits[k] for k in old.limits)
 
 
@@ -316,10 +356,18 @@ def propose(
         _lock(kind)
         now = states(kind, vendor_id)
         on = next((s for s in now if s.status == IN_FORCE), None)
-        tighter = on is not None and _tightens(spec, on.approval, category, limits)
+        tighter = on is not None and _tightens(spec, on, category, limits)
         for st in now:
             if st.status == WAITING:  # the newest proposal replaces it
                 _add(st.approval, Step.DECLINED, actor=actor, request=request, how=How.REPLACED)
+        if (
+            on is not None
+            and not on.alone
+            and actor in on.people  # another person behind the same limits is a change
+            and on.approval.limits == limits
+            and on.approval.category_id == (category.pk if category else None)
+        ):
+            raise StandingError("Nothing was changed.")
         row = StandingApproval.objects.create(
             kind=kind, vendor=vendor, category=category, limits=limits, proposed_by=actor
         )
@@ -346,10 +394,14 @@ def propose(
 
 
 def _approve(row: StandingApproval, actor, request, *, how: str) -> None:
+    carried = {}
     for st in states(row.kind, row.vendor_id):
         if st.status == IN_FORCE:
             _add(st.approval, Step.ENDED, actor=actor, request=request, how=How.REPLACED)
+            carried = _carried(SPECS[row.kind], st, row.limits)
     _add(row, Step.APPROVED, actor=actor, request=request, how=how)
+    if carried:
+        _add(row, Step.SET, actor=actor, request=request, how=How.LOWERED, values=carried)
 
 
 def _get(approval_id) -> StandingApproval:
@@ -395,8 +447,9 @@ def approve(approval_id, *, actor, request=None) -> StandingApproval:
     return row
 
 
-def stop(approval_id, *, actor, request=None) -> str:
-    """Decline (or withdraw) a waiting one, or turn off the one in force: which it was."""
+def stop(approval_id, *, seen: str = "", actor, request=None) -> str:
+    """Decline (or withdraw) a waiting one, or turn off the one in force: which it
+    was. ``seen``: which of the two the person's page showed."""
     row = _get(approval_id)
     require(actor, SPECS[row.kind].permission)
     with transaction.atomic():
@@ -405,6 +458,8 @@ def stop(approval_id, *, actor, request=None) -> str:
         was = state(row).status
         if was == OVER:
             raise StandingError("This has already ended.")
+        if seen and seen != was:
+            raise StandingError("It was approved meanwhile. Turn it off instead, if you want to.")
         step = Step.DECLINED if was == WAITING else Step.ENDED
         _add(row, step, actor=actor, request=request)
     return was

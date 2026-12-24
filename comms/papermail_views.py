@@ -504,7 +504,7 @@ def paper_mail_letters(request, pk):
         skipped = print_mail.skipped_letters(mailing)
         only = {x["index"] for x in skipped if not x["done"]}
         if skipped and not only:
-            messages.info(request, "Every letter the service did not take was mailed by hand.")
+            messages.info(request, "Every letter the service did not take is dealt with.")
             return redirect("paper_mail_detail", pk=mailing.pk)
         if not only:
             messages.info(request, "The service took every letter of this mailing.")

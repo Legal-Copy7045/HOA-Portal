@@ -24,6 +24,7 @@ from django.db.models import Sum
 from django.urls import reverse
 from django.utils import timezone
 
+from accounts.models import User
 from audit.services import record_event
 from core import conflicts
 from core.locks import lock
@@ -131,6 +132,8 @@ def problem(invoice, st: standing.State) -> str:
         return "it has a warning"
     if not view["budget"]["found"]:
         return "its expense line has no adopted budget"
+    if (bills.bill_view(invoice) or {}).get("amount_differs"):
+        return "the amount entered isn't the one read on the bill"
     if bills._vendor_changed(invoice.vendor):
         return "the vendor's record was changed lately"
     if _duplicate(invoice, [a.sha256 for a in attachments_for(invoice)]):
@@ -138,12 +141,16 @@ def problem(invoice, st: standing.State) -> str:
     # The standing approval stands in for the invoice's own, so it must carry as
     # many board approvals as the invoice would need (as SEC-002 for contracts).
     # Whoever approved it and has a conflict with the vendor by now doesn't count.
-    people = {p for p in (st.approval.proposed_by, st.approved_by) if p is not None}
-    if any(person_conflicted(p, invoice.vendor_id) for p in people):
+    if any(person_conflicted(p, invoice.vendor_id) for p in st.people):
         return "a board member who set it up has a conflict of interest with the vendor"
-    if invoice.entered_by is not None and person_conflicted(invoice.entered_by, invoice.vendor_id):
-        return "the person who entered it has a conflict of interest with the vendor"
-    if len(people) < services._approvals_by_rule(invoice):
+    mine = services.submitters(invoice)
+    if any(person_conflicted(u, invoice.vendor_id) for u in User.objects.filter(pk__in=mine)):
+        return "a person who entered or submitted it has a conflict of interest with the vendor"
+    # None of them counts, unless they could approve it alone by hand.
+    people = {p for p in st.people if p.pk not in mine or services.may_approve_own(p, invoice)}
+    if len(people) < services._approvals_by_rule(invoice) and not (
+        people and st.alone and all(services.may_approve_own(p, invoice) for p in people)
+    ):
         return "its amount needs more approvals than this list has"
     return ""
 
@@ -161,7 +168,7 @@ def _creeping(invoice, st: standing.State) -> bool:
     return (
         invoice.amount_cents > expected
         and len(before) == CREEP
-        and all(cents > expected and used == st.approval.pk for cents, used in before)
+        and all(cents > expected and used in st.chain for cents, used in before)
     )
 
 

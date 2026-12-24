@@ -26,6 +26,7 @@ from core.policy import SYSTEM
 from core.scoping import system_access
 from ledger import services as ledger
 from ledger import statement_checks
+from ledger.models import EntryKind, LedgerEntry
 from operations import standing
 from operations.models import Invoice
 from operations.standing_specs import STATEMENTS
@@ -439,9 +440,13 @@ def test_a_jump_counts_the_assessments_since_the_last_statement(s, monkeypatch):
     charge(lot, 200_00, on=TODAY)
     row = [(0, lot.pk, None)]
     months = [TODAY, TODAY]
-    assert not statement_checks.concerns(row, since=since, months=months, rise_cents=100_00)
+    assert not statement_checks.concerns(
+        row, since=since, months=months, rise_cents=100_00, seen_at=None
+    )
     charge(lot, 1, on=TODAY)
-    assert statement_checks.concerns(row, since=since, months=months, rise_cents=100_00)
+    assert statement_checks.concerns(
+        row, since=since, months=months, rise_cents=100_00, seen_at=None
+    )
 
 
 def test_owners_never_see_it(s):
@@ -449,3 +454,140 @@ def test_owners_never_see_it(s):
     on(s, batch_cents=100)
     go()
     assert not [i for i in items_for(owner) if i.area == "Paper mail"]
+
+
+# --- After the first review ---------------------------------------------------------------
+
+
+def rose(lot, seen_at, allowed=100_00):
+    since = TODAY - datetime.timedelta(days=30)
+    return statement_checks._rose(lot.pk, None, since, seen_at, allowed)
+
+
+def test_a_charge_dated_back_counts_as_new(s):
+    seen = timezone.now()
+    charge(s["lot_a"], 300_00)  # dated 70 days ago, recorded after the last statement
+    assert rose(s["lot_a"], seen) and not rose(s["lot_b"], seen)
+
+
+def test_a_special_assessment_installment_is_no_surprise(s):
+    with system_access("test"):
+        LedgerEntry.objects.create(
+            lot=s["lot_a"],
+            account_id=LedgerEntry.objects.filter(lot=s["lot_a"]).first().account_id,
+            posted_on=TODAY,
+            kind=EntryKind.SPECIAL_ASSESSMENT,
+            amount_cents=300_00,
+            description="Basin repair",
+        )
+    assert not rose(s["lot_a"], None)
+    charge(s["lot_a"], 101_00, on=TODAY)
+    assert rose(s["lot_a"], None)
+
+
+def test_a_payment_already_on_the_account_holds_nothing(s, monkeypatch):
+    from types import SimpleNamespace
+
+    from ledger.bankfeeds import matching, owner_hints
+
+    entry = ledger.record_payment(
+        lot=s["lot_a"],
+        amount_cents=25_00,
+        received_on=TODAY,
+        method="bank",
+        actor=s["board"],
+    )
+    line = SimpleNamespace(pk=1, amount_cents=25_00, posted_on=TODAY)
+    hint = SimpleNamespace(account_id=entry.account_id)
+    monkeypatch.setattr(matching, "unmatched_lines", lambda limit: [line])
+    monkeypatch.setattr(owner_hints, "suggestions", lambda lines: [{"line": line, "hint": hint}])
+    assert statement_checks._deposits(TODAY) == set()
+    line.amount_cents = 26_00  # another amount: not recorded yet
+    assert statement_checks._deposits(TODAY) == {entry.account_id}
+
+
+def test_a_board_member_never_closes_their_own_homes_statement(s, settings):
+    from core.conflicts import AUDIT_ACTION
+
+    live(s, settings)
+    on(s)
+    charge(s["lot_b"], 200_00, on=TODAY)
+    row = held(s, s["lot_b"], "went up")
+    mine = make_member(board=True, lots=[s["lot_b"]])
+    with pytest.raises(print_mail.PrintMailError):
+        print_mail.mark_held_mailed(row, actor=mine, not_needed=True)
+    assert not HeldStatementMark.objects.unscoped("test").exists()
+    assert AuditEvent.objects.filter(action=AUDIT_ACTION, actor=mine).exists()
+
+
+def test_a_lowered_limit_does_not_drop_the_month(s, monkeypatch):
+    on(s)
+    monthly_run()
+    monkeypatch.setattr(statement_autosend, "not_ready", lambda: "")
+    standing.propose(
+        STATEMENTS,
+        limits=LIMITS | {"batch_cents": 400_00},
+        category_id=s["postage"].pk,
+        actor=s["board"],
+    )
+    assert standing.in_force(STATEMENTS).limits["batch_cents"] == 400_00
+    assert statement_autosend.run() == StatementRun.QUEUED
+
+
+def test_turned_off_and_on_again_starts_anew(s):
+    first = on(s)
+    monthly_run()
+    standing.stop(first.pk, actor=s["board"])
+    turn_on(
+        STATEMENTS, by=s["board"], second=s["board2"], limits=LIMITS, category=s["postage"], days=0
+    )
+    assert statement_autosend.run() == "nothing" and not letters(s)
+
+
+def test_opening_statements_are_not_the_last_batch(s, monkeypatch):
+    print_mail.send(
+        paper_statements.prepare(actor=s["board"]), actor=s["board"], category=s["postage"]
+    )
+    assert len(statement_autosend._batches()) == 1
+    monkeypatch.setattr(paper_statements, "OPENING", batch().statement_period)
+    assert statement_autosend._batches() == []
+
+
+def test_a_batch_a_person_closed_meanwhile_is_no_failure(s, monkeypatch):
+    on(s)
+    monthly_run()
+
+    def closed(mailing, limits):
+        papermail.record_mailed(mailing, mailed_on=TODAY, actor=s["board"])
+        raise print_mail.PrintMailError("already marked as mailed")
+
+    monkeypatch.setattr(statement_autosend, "_checked", closed)
+    monkeypatch.setattr(statement_autosend.transaction, "atomic", _no_transaction)
+    mail.outbox.clear()
+    assert statement_autosend.run() == "nothing"
+    assert not runs().exists() and not mail.outbox
+
+
+def _no_transaction():
+    """The other person's step is its own transaction, so the job's never undoes it."""
+    from contextlib import nullcontext
+
+    return nullcontext()
+
+
+def test_the_automations_page_says_what_really_went(s):
+    on(s)
+    charge(s["lot_b"], 200_00, on=TODAY)
+    go()
+    assert "being sent" in statement_autosend.recent()[0][1]
+    run_sends(batch())
+    words = statement_autosend.recent()[0][1]
+    assert "5 sent" in words and "1 held back" in words
+
+
+def test_paper_mail_does_not_ask_to_print_what_the_portal_mails(s, client):
+    on(s)
+    monthly_run()
+    client.force_login(s["board"])
+    page = client.get(reverse("paper_mail")).content.decode()
+    assert "auto-statements-taking" in page and "print them and mark them mailed" not in page

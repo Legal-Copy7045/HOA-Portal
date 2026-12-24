@@ -594,6 +594,18 @@ def mark_held_mailed(held: HeldStatement, *, actor, request=None, not_needed: bo
     if not held.provider_mailing.live:
         # A test send mails nothing: no mark, and no paper fee on the account.
         raise PrintMailError("This was a test send: nothing of it is mailed.")
+    if not_needed:
+        from core import conflicts
+
+        # Whether a home gets its statement: never decided for one's own.
+        conflicts.refuse(
+            actor,
+            held.lot,
+            area="Paper mail",
+            action="held_not_needed",
+            request=request,
+            error=PrintMailError,
+        )
     with system_access("statements held back"), transaction.atomic():
         locks.lock(Mailing, held.provider_mailing.mailing_id)
         if HeldStatementMark.objects.filter(held=held).exists():

@@ -31,6 +31,7 @@ from django.utils import timezone
 from audit.services import record_event
 from comms import mailhold, paper_statements, papermail, print_mail, service_send
 from comms.models import (
+    HeldStatement,
     Mailing,
     MailingKind,
     ProviderMailing,
@@ -78,11 +79,17 @@ def _service_problem() -> str:
 
 
 def _batches():
-    """Statement batches PostGrid took, newest first."""
+    """A period's statement batches PostGrid took, newest first."""
     with system_access("paper statement batches"):
-        rows = ProviderMailing.objects.filter(
-            mailing__kind=MailingKind.STATEMENT, provider=print_mail.POSTGRID, pieces_count__gt=0
-        ).select_related("mailing")
+        rows = (
+            ProviderMailing.objects.filter(
+                mailing__kind=MailingKind.STATEMENT,
+                provider=print_mail.POSTGRID,
+                pieces_count__gt=0,
+            )
+            .exclude(mailing__statement_period=paper_statements.OPENING)
+            .select_related("mailing")
+        )
         return list((rows.filter(live=True) if _live_wanted() else rows).order_by("-sent_at"))
 
 
@@ -149,7 +156,7 @@ def _takes(period: dict) -> Mailing | None:
     if approval is None or _run_of(period["key"]) is not None:
         return None
     batch = _batch(period["key"])
-    if batch is None or batch.created_at < approval.approved_at:
+    if batch is None or batch.created_at < standing.on_since(STATEMENTS):
         return None
     return batch if timezone.now() - batch.created_at <= WITHIN else None
 
@@ -191,7 +198,14 @@ def unusual(mailing: Mailing, rise_cents: int) -> dict[int, str]:
         (x["index"], x["lot"].pk, paper_statements.letter_account(mailing, x))
         for x in papermail.letters(mailing)
     ]
-    return statement_checks.concerns(rows, since=since, months=months, rise_cents=rise_cents)
+    before = paper_statements.batch_for(paper_statements.current(since)["key"])
+    return statement_checks.concerns(
+        rows,
+        since=since,
+        seen_at=before.created_at if before is not None else None,
+        months=months,
+        rise_cents=rise_cents,
+    )
 
 
 # --- The run ------------------------------------------------------------------------------
@@ -262,6 +276,8 @@ def run(today: datetime.date | None = None) -> str:
                 return "nothing"  # a person pressed Send meanwhile
             _record(batch, row, StatementRun.QUEUED, send=send, **facts)
     except (Stopped, papermail.PaperMailError, print_mail.PrintMailError) as exc:
+        if _batch(period["key"]) != batch:
+            return "nothing"  # a person sent or closed it meanwhile
         why = str(exc) if isinstance(exc, Stopped) else _plain(exc)
         _record(batch, row, StatementRun.STOPPED, reason=why[:300])
         _tell_board(period, why)
@@ -339,16 +355,33 @@ def recent() -> list[tuple]:
         if row.outcome == StatementRun.STOPPED:
             words = f"{label}: not sent, {row.reason}"
         else:
-            words = f"{label}: {row.letters - row.held} sent, {format_cents(row.estimated_cents)}"
-            words += f"; {row.held} held back" if row.held else ""
-            end = service_send.end_step(row.send)
-            if end is not None and end.kind == ServiceSendStep.FAILED:
-                words = f"{label}: the send to PostGrid stopped"
+            words = f"{label}: {_went(row)}"
         out.append((row.at, words, _url(row)))
     return out
 
 
+def _went(row: StatementRun) -> str:
+    """What became of a batch the portal handed to the mail service."""
+    end = service_send.end_step(row.send)
+    if end is None:
+        return "being sent to PostGrid"
+    if end.kind == ServiceSendStep.FAILED:
+        return "the send to PostGrid stopped"
+    done = print_mail.provider_mailing(row.mailing)
+    if done is None:
+        return "sent"
+    with system_access("statements held back"):
+        held = HeldStatement.objects.filter(provider_mailing=done).count()
+    words = f"{done.pieces_count} sent, {format_cents(done.estimated_cents)}"
+    return f"{words}; {held} held back" if held else words
+
+
 def panel(waiting: bool) -> dict:
-    """For Paper mail: whether it is on, and what stopped (``waiting``: a statement
-    batch isn't mailed yet)."""
-    return {"on": standing.shown(STATEMENTS), "trouble": trouble() if waiting else None}
+    """For Paper mail (``waiting``: a statement batch isn't mailed yet): whether it is
+    on, what stopped, and whether the portal is about to mail the batch."""
+    on = standing.shown(STATEMENTS)
+    return {
+        "on": on,
+        "trouble": trouble() if waiting else None,
+        "taking": bool(waiting and on and _takes(paper_statements.current())),
+    }

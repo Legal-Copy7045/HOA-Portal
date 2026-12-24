@@ -287,3 +287,50 @@ def test_the_service_gets_only_a_pdf_and_only_on_a_paid_key(monkeypatch):
     monkeypatch.setattr(ai, "only_on_a_paid_key", lambda: None)
     with pytest.raises(ai.AIError, match="PDF"):
         ai.read_certificate(b"GIF89a")
+
+
+# --- After the first review ---------------------------------------------------------------
+
+
+def test_one_the_board_sent_back_stays_with_the_board(w):
+    on(w)
+    w["raw"] = answer(insurer="Someone Else")
+    rnd, sub = submitted(w)
+    process(sub)
+    vo.return_to_vendor(rnd, reason="It does not cover ponds.", actor=w["b1"])
+    w["raw"] = answer()
+    rnd.refresh_from_db()
+    again = vo.submit(rnd)
+    assert process(again) == "off"
+    rnd.refresh_from_db()
+    assert rnd.status == RoundStatus.SUBMITTED and expires(w) == OLD
+
+
+def test_a_file_that_cant_be_opened_goes_to_the_board(w, monkeypatch):
+    from operations import vendor_crypto
+
+    on(w)
+    _rnd, sub = submitted(w)
+
+    def broken(*args):
+        raise RuntimeError("no key")
+
+    monkeypatch.setattr(vendor_crypto, "decrypt", broken)
+    mail.outbox.clear()
+    assert process(sub) == "unclear"
+    assert reader.unclear(sub) == [reader.UNREAD] and mail.outbox
+    mail.outbox.clear()
+    assert process(sub) == "unclear" and mail.outbox  # tried again: the email may not have gone
+
+
+def test_nobody_is_told_of_a_form_decided_while_it_was_read(w, monkeypatch):
+    on(w)
+    rnd, sub = submitted(w)
+
+    def meanwhile(data):
+        vo.cancel_round(rnd, actor=w["b1"])
+        return answer(insurer="Someone Else")
+
+    monkeypatch.setattr(ai, "read_certificate", meanwhile)
+    mail.outbox.clear()
+    assert process(sub) == "gone" and not mail.outbox

@@ -1295,9 +1295,12 @@ def cancel_round(rnd: OnboardingRound, *, actor, request=None) -> None:
         rnd = OnboardingRound.objects.select_for_update().get(pk=rnd.pk)
         if rnd.status not in OPEN_ROUND_STATES:
             raise OnboardingError("This request is already closed.")
+        by_portal = actor is SYSTEM
+        if by_portal and rnd.status != RoundStatus.DRAFT:
+            raise OnboardingError("The vendor just sent this form in.")
         now = timezone.now()
         OnboardingRound.objects.filter(pk=rnd.pk).update(
-            status=RoundStatus.CANCELLED, status_changed_at=now
+            status=RoundStatus.CANCELLED, status_changed_at=now, closed_by_portal=by_portal
         )
         OnboardingLink.objects.filter(round=rnd, ended_at__isnull=True).update(
             ended_at=now, end_reason=LinkEnd.CANCELLED
@@ -1315,6 +1318,24 @@ def cancel_round(rnd: OnboardingRound, *, actor, request=None) -> None:
             approved_at__isnull=True,
             status__in=(ProfileStatus.SUBMITTED, ProfileStatus.RETURNED),
         ).update(status=ProfileStatus.INVITED, status_changed_at=now)
+
+
+def narrow_round(rnd: OnboardingRound, items: list[str]) -> None:
+    """The portal stops asking for the documents of its own request that arrived
+    another way (D-VENDOR-CHASE): ``items`` are the ones still missing."""
+    with transaction.atomic():
+        rnd = OnboardingRound.objects.select_for_update().get(pk=rnd.pk)
+        left = [i for i in rnd.items if i in items]
+        if rnd.status != RoundStatus.DRAFT or rnd.created_by_id is not None or not left:
+            raise OnboardingError("This request can't be changed now.")
+        dropped = len(rnd.items) - len(left)
+        OnboardingRound.objects.filter(pk=rnd.pk).update(items=left)
+        record_event(
+            "vendor.onboarding_narrowed",
+            actor=None,
+            target=rnd.vendor,
+            metadata={"round_id": rnd.pk, "dropped": dropped},
+        )
 
 
 def link_url(token: str) -> str:

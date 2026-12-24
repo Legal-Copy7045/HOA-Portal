@@ -132,9 +132,7 @@ def test_an_unscanned_bill_waits_and_is_entered_once_read(on, monkeypatch):
     assert bills.read_again(reading, actor=on["manager"]).invoice.state == "pending_approval"
 
 
-def test_a_first_bill_needs_a_person_unless_a_contract_covers_it(on):
-    Invoice.objects.update(state="void")
-    held(on, "first bill")
+def test_a_first_bill_needs_a_person_also_under_a_contract(on):
     contract = Contract.objects.create(
         vendor=on["vendor"],
         title="Mowing",
@@ -145,6 +143,11 @@ def test_a_first_bill_needs_a_person_unless_a_contract_covers_it(on):
         state="active",
         entered_by=on["manager"],
     )
+    was = dict(Invoice.objects.values_list("pk", "state"))
+    Invoice.objects.update(state="void")
+    held(on, "first bill")
+    for pk, state in was.items():
+        Invoice.objects.filter(pk=pk).update(state=state)
     bills.open_bills().update(set_aside_at=DAY, set_aside_by=on["manager"])
     assert upload(on).invoice.contract == contract
 

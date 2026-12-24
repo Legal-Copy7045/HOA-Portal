@@ -79,6 +79,11 @@ class Migration(migrations.Migration):
                 to=settings.AUTH_USER_MODEL,
             ),
         ),
+        migrations.AddField(
+            model_name="onboardinground",
+            name="closed_by_portal",
+            field=models.BooleanField(default=False),
+        ),
         migrations.AddConstraint(
             model_name="onboardingdecision",
             constraint=models.CheckConstraint(

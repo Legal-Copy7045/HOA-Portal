@@ -78,4 +78,4 @@ features:
   statement_autosend_1224.yaml@0.183.0: ["Have the paper statements mailed by themselves"]
   vendor_chase_1224.yaml@0.183.0: ["Let the portal ask vendors for certificates and W-9s"]
   service_topups.yaml@0.182.0: ["Match a service's top-ups on the bank statement", "Enter PostGrid's monthly bill"]
-  automations_1224.yaml@0.183.0: ["Let the portal handle routine bills by itself", "Check a bank payment the portal couldn't match"]
+  automations_1224.yaml@0.183.0: ["Let the portal handle routine bills by itself", "Check a bank payment the portal couldn't match", "Approve an invoice"]

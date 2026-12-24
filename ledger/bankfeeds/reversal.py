@@ -205,6 +205,7 @@ def reverse(
         ids = [x.pk for x in lines]
         # Payments these lines recorded on approved bills go too (D-BILL-SETTLE).
         settled = list(settle.standing().filter(transaction_id__in=ids))
+        paid = settle.BankSettlementItem.objects.filter(settlement__in=settled).count()
         for s in settled:
             try:
                 settle.take_back(s, actor=actor, request=request)
@@ -217,7 +218,7 @@ def reverse(
             reason=text,
             request=from_request,
             lines_voided=len(lines),
-            matches_undone=len(matches) + len(settled),
+            matches_undone=len(matches) + paid,
             entries_reversed=len(entries),
             reversed_by=actor,
         )
@@ -256,7 +257,7 @@ def reverse(
             "import_id": batch.statement_id,
             "connection_id": batch.connection_id,
             "lines": len(lines),
-            "matches": len(matches) + len(settled),
+            "matches": len(matches) + paid,
             "entries": len(entries),
         },
     )

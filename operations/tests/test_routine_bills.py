@@ -47,7 +47,7 @@ def w():
     return out
 
 
-def submit(w, *, number="PL-1", cents=52_000, day=DAY, file=True, **over):
+def submit(w, *, number="PL-1", cents=52_000, day=DAY, file=True, by=None, **over):
     invoice = services.create_invoice(
         vendor=over.pop("vendor", w["vendor"]),
         number=number,
@@ -59,7 +59,7 @@ def submit(w, *, number="PL-1", cents=52_000, day=DAY, file=True, **over):
     )
     if file:
         attach(invoice, text_pdf("bill.pdf", [f"Invoice {number}"]), actor=w["manager"])
-    services.INVOICE.apply(invoice, "submit", actor=w["manager"])
+    services.INVOICE.apply(invoice, "submit", actor=by or w["manager"])
     invoice.refresh_from_db()
     return invoice
 
@@ -208,6 +208,49 @@ def test_a_conflict_of_interest_of_whoever_set_it_up_needs_a_person(w, monkeypat
         vendor_onboarding, "person_conflicted", lambda user, vendor_id: user.pk == named
     )
     held(w, "conflict of interest")
+
+
+def alone(w):
+    """The list set up by one member, as in setup mode."""
+    standing.stop(w["row"].pk, actor=w["board"])
+    row = standing.StandingApproval.objects.create(
+        kind="bills_routine",
+        vendor=w["vendor"],
+        category=w["cat"],
+        limits=w["row"].limits,
+        proposed_by=w["board"],
+    )
+    row.steps.create(step="approved", how="alone", by=w["board"])
+
+
+def test_a_list_one_member_set_never_approves_that_members_own_bill(w, monkeypatch):
+    """Segregation of duties (owner 2026-12-24), as when approving by hand."""
+    alone(w)
+    held(w, "more approvals", actor=w["board"])
+    held(w, "more approvals", number="PL-4", cents=50_100, by=w["board"])  # they only submit it
+    assert submit(w, number="PL-2", cents=51_000).state == "approved"  # the manager's
+    # The only board member could approve it alone by hand too.
+    monkeypatch.setattr(services, "may_approve_own", lambda user, invoice: True)
+    assert submit(w, number="PL-3", cents=50_500, actor=w["board"]).state == "approved"
+
+
+def test_two_people_still_count_after_a_limit_was_lowered(w, monkeypatch):
+    standing.propose(
+        "bills_routine",
+        limits={**w["row"].limits, "year_cents": 140_000},
+        category_id=w["cat"].pk,
+        vendor=w["vendor"],
+        actor=w["board"],
+    )
+    monkeypatch.setattr(services, "_approvals_by_rule", lambda invoice: 2)
+    assert submit(w).state == "approved"
+    held(w, "more approvals", number="PL-2", cents=50_500, actor=w["board"])
+
+
+def test_an_amount_not_read_on_the_bill_needs_a_person(w, monkeypatch):
+    view = {"bill": None, "amount_differs": True, "notes": []}
+    monkeypatch.setattr(bills, "bill_view", lambda invoice: view)
+    held(w, "isn't the one read")
 
 
 def test_it_never_carries_more_approvals_than_the_board_gave(w, monkeypatch):

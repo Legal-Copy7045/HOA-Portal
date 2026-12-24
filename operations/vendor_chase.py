@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import datetime
 
-from django.db.models import Count, Max
+from django.db.models import Count, Max, Q
 from django.urls import reverse
 from django.utils import timezone
 
@@ -50,6 +50,17 @@ def not_ready() -> str:
     if not vendor_crypto.configured():
         return "The key that protects vendors' documents isn't set up."
     return ""
+
+
+def check_limits(limits: dict) -> None:
+    """The next email goes while the link in the last one still opens the form."""
+    from community.rules import rule
+
+    days = rule("vendor.onboarding_link_days")
+    if limits["every_days"] > days:
+        raise standing.StandingError(
+            f"The link in each email works for {days} days (Rules). Enter {days} days or fewer."
+        )
 
 
 def on() -> standing.State | None:
@@ -106,8 +117,10 @@ def _askable(wanted: dict[int, list[str]]) -> dict[int, list[str]]:
     for rnd in OnboardingRound.objects.filter(vendor_id__in=wanted):
         if rnd.status in OPEN_ROUND_STATES or rnd.created_at > now - days(QUIET_DAYS):
             skip.add(rnd.vendor_id)
-        elif rnd.status in (RoundStatus.CANCELLED, RoundStatus.DECLINED) and (
-            rnd.created_at > now - days(CALLED_OFF_DAYS)
+        elif (
+            rnd.status in (RoundStatus.CANCELLED, RoundStatus.DECLINED)
+            and not rnd.closed_by_portal
+            and rnd.created_at > now - days(CALLED_OFF_DAYS)
         ):
             items = rnd.items if rnd.mode == RoundMode.UPDATE else NAMES
             off |= {(rnd.vendor_id, i) for i in items}
@@ -122,14 +135,18 @@ def _askable(wanted: dict[int, list[str]]) -> dict[int, list[str]]:
 # --- The daily round ----------------------------------------------------------------------
 
 
+SENT = Count("links", filter=Q(links__sent_at__isnull=False))
+
+
 def _open_rounds():
-    """The portal's own requests the vendor hasn't answered."""
+    """The portal's own requests the vendor hasn't answered: ``tries`` to email it, the
+    ``emails`` that went out, and when the ``last`` try was."""
     return (
         OnboardingRound.objects.filter(
             created_by__isnull=True, mode=RoundMode.UPDATE, status=RoundStatus.DRAFT
         )
         .select_related("vendor")
-        .annotate(emails=Count("links"), last=Max("links__created_at"))
+        .annotate(tries=Count("links"), emails=SENT, last=Max("links__created_at"))
     )
 
 
@@ -150,13 +167,15 @@ def run(today: datetime.date | None = None) -> dict:
     with system_access("vendor reminders"):
         wanted = _wanted(today)
         for rnd in _open_rounds():
-            if rnd.emails >= EMAILS and _rested(rnd, every):
-                continue  # a person's now
+            missing = [i for i in rnd.items if i in wanted.get(rnd.vendor_id, ())]
             try:
-                if not set(rnd.items) & set(wanted.get(rnd.vendor_id, ())):
+                if not missing:
                     vo.cancel_round(rnd, actor=SYSTEM)  # it came another way, or isn't needed
                     done["closed"] += 1
-                elif rnd.emails < EMAILS and _rested(rnd, every):
+                    continue
+                if missing != rnd.items:
+                    vo.narrow_round(rnd, missing)
+                if rnd.tries < EMAILS and _rested(rnd, every):  # after that, a person's
                     vo.resend_link(rnd, actor=SYSTEM)
                     done["reminded"] += 1
             except vo.OnboardingError:
@@ -174,7 +193,7 @@ def run(today: datetime.date | None = None) -> dict:
 
 
 def _gave_up(rnd, every_days: int) -> bool:
-    return rnd.emails >= EMAILS and _rested(rnd, every_days)
+    return rnd.tries >= EMAILS and _rested(rnd, every_days)
 
 
 def items_words(items) -> str:
@@ -190,15 +209,25 @@ def unanswered(st: standing.State | None = None) -> list:
     return [r for r in _open_rounds().order_by("vendor__name") if _gave_up(r, every)]
 
 
-def handled_vendors(today: datetime.date | None = None) -> set[int]:
+def handled_vendors(
+    today: datetime.date | None = None, *, with_unanswered: bool = False
+) -> set[int]:
     """Vendors whose expiring certificate the portal is asking for, or will this
-    morning, so nobody else is asked to."""
-    if on() is None:
+    morning, so nobody else is asked to. ``with_unanswered``: also those it gave up on,
+    for My items, which says so in its own line (``my_items``)."""
+    st = on()
+    if st is None or not_ready():
         return set()
-    rounds = OnboardingRound.objects.filter(
-        created_by__isnull=True, status__in=OPEN_ROUND_STATES, mode=RoundMode.UPDATE
+    every = st.limits["every_days"]
+    asking = {
+        r.vendor_id
+        for r in _open_rounds()
+        if CERTIFICATE in r.items and (with_unanswered or not _gave_up(r, every))
+    }
+    sent_in = OnboardingRound.objects.filter(  # waits for the board already
+        created_by__isnull=True, status=RoundStatus.SUBMITTED, mode=RoundMode.UPDATE
     )
-    asking = {r.vendor_id for r in rounds if CERTIFICATE in r.items}
+    asking |= {r.vendor_id for r in sent_in if CERTIFICATE in r.items}
     if _can_send():
         coming = _askable(_wanted(today or timezone.localdate()))
         asking |= {pk for pk, items in coming.items() if CERTIFICATE in items}
@@ -215,7 +244,12 @@ def my_items(user) -> list:
         Item(
             "Vendors",
             f"{r.vendor.name} hasn't sent its {items_words(r.items)}",
-            f"The portal emailed it {r.emails} times. Call them, or cancel the request",
+            (
+                f"The portal emailed it {r.emails} time{'' if r.emails == 1 else 's'}. Call them, "
+                "or cancel the request"
+                if r.emails
+                else "The portal's emails to it could not be sent. Check its address, or call them"
+            ),
             reverse("vendor_onboarding_review", args=[r.pk]),
             "warning",
         )
@@ -228,7 +262,7 @@ def recent() -> list[tuple]:
     rounds = (
         OnboardingRound.objects.filter(created_by__isnull=True, mode=RoundMode.UPDATE)
         .select_related("vendor")
-        .annotate(emails=Count("links"))[:6]
+        .annotate(emails=SENT)[:6]
     )
     return [
         (

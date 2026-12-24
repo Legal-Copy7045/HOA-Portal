@@ -11,7 +11,7 @@
     {% if a.category or s.limit_words %}<ul class="small">{% if a.category %}<li>Expense line: {{ a.category }}</li>{% endif %}{% for label, value in s.limit_words %}<li>{{ label }}: {{ value }}</li>{% endfor %}</ul>{% endif %}
     <p class="small muted">Proposed by {{ a.proposed_by|person_name }} on {{ a.proposed_at|date:"M j, Y" }}.</p>
     <div class="actions">{% if w.may %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="approve"><input type="hidden" name="approval" value="{{ a.pk }}"><button type="submit">Approve</button></form>{% endif %}
-    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="stop"><input type="hidden" name="approval" value="{{ a.pk }}"><button type="submit" class="secondary">Decline</button></form></div>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="stop"><input type="hidden" name="approval" value="{{ a.pk }}"><input type="hidden" name="seen" value="waiting"><button type="submit" class="secondary">Decline</button></form></div>
   </section>{% endwith %}{% endfor %}
 
   <div class="alert info">{% icon "info" %}<span>Turning one on or raising a limit needs a second board member. Any board member can turn one off or lower a limit, at once. Tolerances, up to the most the board approved, are set by the offices chosen on <a href="{% url 'board_permissions' %}">Board permissions</a>.</span></div>

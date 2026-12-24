@@ -14,6 +14,7 @@ from django.utils import timezone
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core.my_items import items_for
+from core.policy import SYSTEM
 from operations import standing, vendor_chase
 from operations import vendor_onboarding as vo
 from operations.models import (
@@ -302,6 +303,8 @@ def test_the_vendors_page_shows_whom_the_portal_waits_for(w, client):
     assert b'data-testid="vendor-chase"' not in client.get(reverse("vendors")).content
     on(w)
     vendor_chase.run()
+    assert "the email hasn't gone out yet" in client.get(reverse("vendors")).content.decode()
+    send_links()
     page = client.get(reverse("vendors")).content.decode()
     assert 'data-testid="vendor-chase"' in page
     assert "Asked for its insurance certificate: 1 email" in page
@@ -314,3 +317,107 @@ def test_not_ready_says_why(w, settings):
     assert "key" in vendor_chase.not_ready()
     with pytest.raises(standing.StandingError, match="key that protects"):
         standing.propose(REMINDERS, limits={"every_days": 7}, actor=w["b1"])
+
+
+# --- After the first review ---------------------------------------------------------------
+
+
+def gave_up(w):
+    """Three emails went out and nobody answered."""
+    on(w)
+    vendor_chase.run()
+    rnd = rounds(w["vendor"]).get()
+    for _ in range(2):
+        send_links()
+        age(rnd, 7)
+        vendor_chase.run()
+    send_links()
+    age(rnd, 7)
+    return rnd
+
+
+def renewed(w):
+    from operations.models import VendorProfile
+
+    Vendor.objects.filter(pk=w["vendor"].pk).update(insurance_expires_on=days(365))
+    VendorProfile.objects.filter(vendor=w["vendor"]).update(coi_expires_on=days(365))
+
+
+def test_a_request_given_up_on_closes_when_the_certificate_comes_another_way(w):
+    rnd = gave_up(w)
+    renewed(w)
+    assert vendor_chase.run()["closed"] == 1
+    rnd.refresh_from_db()
+    assert rnd.status == RoundStatus.CANCELLED and rnd.closed_by_portal
+    assert not vendor_chase.unanswered()
+
+
+def test_after_giving_up_the_boards_renewal_emails_resume_with_one_line_in_my_items(w):
+    from documents import renewals
+
+    gave_up(w)
+    left = renewals._left_for_people(renewals.due(TODAY), TODAY)
+    assert [r for r in left if r.kind == renewals.VENDOR]
+    assert len([i for i in items_for(w["b1"]) if "Pond Pros" in i.title]) == 1
+
+
+def test_with_onboarding_switched_off_people_are_asked_again(w, monkeypatch):
+    on(w)
+    vendor_chase.run()
+    assert vendor_chase.handled_vendors() == {w["vendor"].pk}
+    monkeypatch.setattr(vo, "_feature_on", lambda: False)
+    assert vendor_chase.handled_vendors() == set()
+
+
+def test_the_portal_never_cancels_a_form_the_vendor_sent_in(w):
+    on(w)
+    vendor_chase.run()
+    rnd = rounds(w["vendor"]).get()
+    OnboardingRound.objects.filter(pk=rnd.pk).update(status=RoundStatus.SUBMITTED)
+    with pytest.raises(vo.OnboardingError):
+        vo.cancel_round(rnd, actor=SYSTEM)
+    vo.cancel_round(rnd, actor=w["b1"])
+    rnd.refresh_from_db()
+    assert rnd.status == RoundStatus.CANCELLED and not rnd.closed_by_portal
+
+
+def test_only_what_is_still_missing_is_asked_for_again(w):
+    Vendor.objects.filter(pk=w["vendor"].pk).update(w9_on_file=False)
+    paid(w["vendor"], w)
+    on(w)
+    vendor_chase.run()
+    rnd = rounds(w["vendor"]).get()
+    assert set(rnd.items) == {"w9", "coi_gl"}
+    renewed(w)
+    vendor_chase.run()
+    rnd.refresh_from_db()
+    assert rnd.items == ["w9"] and rnd.status == RoundStatus.DRAFT
+
+
+def test_its_own_closing_is_not_a_person_calling_it_off(w):
+    on(w)
+    vendor_chase.run()
+    rnd = rounds(w["vendor"]).get()
+    vo.cancel_round(rnd, actor=SYSTEM)
+    OnboardingRound.objects.filter(pk=rnd.pk).update(
+        created_at=timezone.now() - datetime.timedelta(days=40)
+    )
+    assert vendor_chase.run()["asked"] == 1
+
+
+def test_emails_that_never_went_out_are_not_called_emails(w):
+    on(w)
+    vendor_chase.run()
+    rnd = rounds(w["vendor"]).get()
+    for _ in range(2):
+        age(rnd, 7)
+        vendor_chase.run()
+    age(rnd, 7)
+    (item,) = vendor_chase.my_items(w["b1"])
+    assert "could not be sent" in item.detail
+
+
+def test_the_next_email_goes_while_the_last_link_still_works(w):
+    with pytest.raises(standing.StandingError, match="14 days"):
+        standing.propose(REMINDERS, limits={"every_days": 15}, actor=w["b1"])
+    standing.propose(REMINDERS, limits={"every_days": 14}, actor=w["b1"])

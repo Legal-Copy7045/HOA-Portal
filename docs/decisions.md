@@ -5073,7 +5073,7 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 
 **One batch by hand first**: it can't be turned on before one batch went through PostGrid by a person's click, so somebody has seen what arrives.
 
-**Anything unusual stops**. The whole batch waits for a person when it costs more than the limit, holds many more letters than the last one (over half more, and over five), more than half of it is out of the ordinary, the message hold is on, or PostGrid is off, not connected or on a test key. One home's statement is held back when its balance rose by more than the board's allowance on top of the assessments since the last one, a deposit at the bank may be that owner's payment, its account is with the attorney, its address can't be used, or its finished PDF fails the check of D-ONE-SHEET. All show in My items with the reason; a stopped batch is also emailed to the board. A held statement can be marked not needed.
+**Anything unusual stops**. The whole batch waits for a person when it costs more than the limit, holds many more letters than the last one (over half more, and over five), more than half of it is out of the ordinary, the message hold is on, or PostGrid is off, not connected or on a test key. One home's statement is held back when its balance rose by more than the board's allowance on top of the assessments and special assessment installments since the last one (a charge dated back counts too), a deposit at the bank may be that owner's payment and isn't on the account yet, its account is with the attorney, its address can't be used, or its finished PDF fails the check of D-ONE-SHEET. All show in My items with the reason; a stopped batch is also emailed to the board. A held statement can be marked not needed, but not by a board member for their own home.
 
 **Never twice**: once a period, and only a batch the portal prepared itself in the last two days. After that My items has asked people to mail it, and somebody may have printed it.
 
@@ -5085,9 +5085,9 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 
 **Asked**: step 6 of the automation review. Vendors marked as not needing insurance or a W-9 must never be asked.
 
-**Decision**: two automations the board turns on separately. **Asking**: before a certificate runs out (as many days ahead as the Renewals rule), or when a vendor with an approved or paid invoice has no W-9, the vendor is emailed its secure form, and reminded twice. Then My items says it hasn't answered. While the portal asks, the board gets no reminder of its own. A request somebody cancels, or a certificate set aside on Renewals, is not asked for again by the portal. A certificate that ran out over 60 days ago is a person's: the vendor may no longer be used.
+**Decision**: two automations the board turns on separately. **Asking**: before a certificate runs out (as many days ahead as the Renewals rule), or when a vendor with an approved or paid invoice has no W-9, the vendor is emailed its secure form, and reminded twice. Then My items says it hasn't answered and the board's own reminders resume. While the portal asks, the board gets none. A document that arrives another way is no longer asked for. A request somebody cancels, or a certificate set aside on Renewals, is not asked for again by the portal. A certificate that ran out over 60 days ago is a person's: the vendor may no longer be used.
 
-**Accepting**: when the answer is only a general liability certificate, Gemini reads it, and the portal accepts it when every point is clear: a certificate of liability insurance, naming the vendor and the association, with the insurer, limit and end date the vendor typed, a limit of at least the board's minimum, a normal term, and no days without cover. Anything else waits for the board with the points listed. The portal keeps the points, never what the file said.
+**Accepting**: when the answer is only a general liability certificate, Gemini reads it, and the portal accepts it when every point is clear: a certificate of liability insurance, naming the vendor and the association, with the insurer, limit and end date the vendor typed, a limit of at least the board's minimum, a normal term, and no days without cover. Anything else waits for the board with the points listed. Once a person returned a form, the vendor's next answer to it is the board's too. The portal keeps the points, never what the file said.
 
 **Never read**: a W-9 (it holds a tax ID), and anything on a Gemini key that isn't confirmed as paid (D-AI-PAID-KEY).
 
@@ -5107,6 +5107,8 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 
 **Decision**: Settings, **Automations** lists each automation with its switch, its limits, what still comes to a person and what it did lately. Everything starts off. Turning one on, adding a vendor or raising a limit needs a second board member (Approval rules, `automation.turn_on`). Any board member turns one off or lowers a limit alone, at once. Within the largest tolerance the board approved, the offices ticked for "Set the tolerance of an automation" on Board permissions (President and Treasurer at the start) set it alone, and the board is emailed each time.
 
+**A changed approval** keeps the tolerance an officer set, up to the new maximum. One that only lowers a limit stands on the approval it replaced: its people, its resolution.
+
 **One board member alone** (setup mode, or the only one): the Approval rules' usual fallback. What was set alone is marked, with a place for the board resolution that covers it.
 
 **Tolerance**: a percent, dollars or both; with both, the smaller amount counts.
@@ -5123,22 +5125,40 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 
 **Still for a person**: any other vendor, line or fund, over the year's limit or the budget, a vendor whose record changed lately, a possible duplicate, a warning at entry, a bill under a contract, a conflict of interest of anyone who set it up, and an amount that needs more approvals than the list has.
 
+**Segregation of duties** (owner, 2026-12-24: "a submitter can't approve their own"): whoever entered, sent in or submitted a bill doesn't count among the people behind the list. A bill needs somebody else's approval, given on the list or by hand. The one exception is the same as by hand: initial setup mode, the only board member, or an approval rule the board set to one person.
+
 **The expected amount never moves by itself**: tolerance is always measured from what a person set. After three bills in a row above it, the next one goes to the board, so a slow climb is seen.
 
 **Trade-off**: a wrong bill inside the tolerance is approved without a look. The year's limit bounds it, and a person sees every bill when paying it.
 
 ## D-BILL-AUTO. Clear bills enter themselves (owner, 2026-12-24)
 
-**Decision**: with it on, an uploaded or emailed bill that reads clearly, from a vendor the association has paid before, is entered on the vendor's usual line, linked to its contract and submitted. Anything unclear stays on Check the bill with the reason: a new vendor, new or changed payment details, a possible duplicate, or an amount above the usual by more than the limit.
+**Decision**: with it on, an uploaded or emailed bill that reads clearly, from a vendor whose bills the board has approved before, is entered on the vendor's usual line, linked to its contract and submitted. Anything unclear stays on Check the bill with the reason: a new vendor, new or changed payment details, a possible duplicate, or an amount above the usual by more than the limit.
+
+**A vendor's first bill** always waits, also under a contract: nobody has yet seen what its bills look like.
 
 **Bank details printed on a bill always go to a person**: the portal keeps no account numbers, so it can't compare them. A vendor that prints them on every bill is never entered by itself.
 
-**An emailed bill** is taken only from an address on the vendor's record or a board member's or the manager's own, with the sender's mail checks passed.
+**An emailed bill** is taken only from an address on a vendor's record, one that sent a bill the board approved, or a board member's or the manager's own, with the sender's mail checks passed. A bill from another address than the vendor's usual one still waits with that warning.
 
 ## D-BILL-SETTLE. The bank line is the payment (owner, 2026-12-24)
 
 **Decision**: a line on the primary operating account that names one vendor and is exactly one of its approved bills, or all its open bills together, records the payment and the match in one step. Another amount, two bills or two lines that fit, a line that doesn't name the vendor, and a payment with no bill wait at the top of Invoices.
 
+**Naming the vendor**: every telling word of its name, or two words where the name has two, or the words of a line a person matched to that vendor before, when they say who was paid and no other vendor fits. One shared word ("Smith") waits for a person once.
+
 **Another amount is never settled by itself here**: an ordinary bill is exact, so a difference is more likely a mistake. A vendor that charges for use has its own automation with a tolerance, and its exceptions are in the same list (`settle.OWN_MATCHERS`, `settle.MORE_ROWS`).
 
 **Undo** takes back the match and the payment together, as reversing records; the portal then leaves that line to people. Not in a closed month or on a reconciled statement. Reversing a wrong statement import takes its payments back too.
+
+## D-EXPENSE-LINE. The approver changes the expense line; nobody approves their own bill (owner, 2026-12-24)
+
+**Asked**: "The approver needs to be able to recategorise as needed." and "segregation of duties needs to play - a submitter can't approve their own".
+
+**Decision**: whoever may approve a waiting invoice can first move it to another expense line, on the approval box. The page then checks the budget of the new line, and an approval over it needs a reason as before. Who moved it, from which line to which, is kept (append-only) and shown. Once a board member has approved, the line is fixed: an approval is for the line it saw. An approval sent from a page showing the old line is refused.
+
+**Submitter**: whoever entered an invoice, uploaded or forwarded its bill, or pressed Submit does not approve it or change its line. Before, only the person who entered it was barred. The exceptions stay those of Approval rules: initial setup mode and the only board member (alone, with a fresh passkey or app check, recorded and marked), or a rule the board set to one person. Submitting somebody else's entry is refused when too few board members would be left to approve it.
+
+**An interest in the vendor** bars approving its bills, moving them, and proposing, approving or setting tolerances for it.
+
+**Shared**: `operations/expense_lines.py` keeps the change for invoices and members' expense claims.
