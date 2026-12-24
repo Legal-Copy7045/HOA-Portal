@@ -27,7 +27,8 @@ PATTERN = re.compile(
 # The printed emergency sheet (D-EMERGENCY-SHEET, owner 2026-12-22) names the commands to
 # type when no page opens. Its page and emails still name none: test_emergency_sheet.py
 # (test_the_page_names_no_command, test_the_email_goes_once_then_monthly_and_names_the_part).
-ALLOWED_FILES = {"core/emergency_sheet.py"}
+# community/manuals.py holds the filter that keeps such words out of the assistant's quotes.
+ALLOWED_FILES = {"core/emergency_sheet.py", "community/manuals.py"}
 ALLOWED_DIRS = {
     "docs",
     "infra",

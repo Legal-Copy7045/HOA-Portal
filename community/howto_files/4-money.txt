@@ -159,7 +159,7 @@ covers: Prepare next year's budget; Adopt a budget and tell owners; Post the mon
 2. Edit the lines, use [[Propose assessment amount]] to set the amount per home, then [[Balance to Zero]].
 3. Choose [[Send for board approval]]. The board normally decides it at a meeting owners may attend.
 4. Once the budget is adopted, the new amount is scheduled by itself.
-5. Another board member approves the drafted notice, so owners hear about it.
+5. Send the drafted notice for approval, so owners hear about it. Its page says who approves it.
 An increase above the yearly limit set from your documents needs an owners' vote first. The budget page says so.
 To change the amount during the year, restate the budget instead.
 

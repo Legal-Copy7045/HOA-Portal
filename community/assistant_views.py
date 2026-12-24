@@ -185,6 +185,7 @@ def about_acorn(request):
         _context(
             request,
             limits=assistant.limits(),
+            reads_manuals=policy.BOARD in policy.roles_for(request.user).groups,
             look_words=acorn_looks.about_me(request),
             # D-ACORN-WEATHER: whether the helper may mention the weather.
             weather_on=acorn_weather.on(),

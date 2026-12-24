@@ -81,6 +81,7 @@ WORDS = {
     "vendor_disposals": "Removing disposed vendor documents from the file store",
     "contact_retention": "Clearing contact details of people who left",
     "login_background_renditions": "Making smaller copies of the sign-in background",
+    "prune_presence": "Forgetting who was using the portal",
     "prune_site_use": "Deleting old site use counts and search words",
     "flush_secret_choices": "Recording secret ballots",  # nosec B105 (a task name)
     "sweep_secret_choices": "Recording secret ballots (hourly sweep)",  # nosec B105

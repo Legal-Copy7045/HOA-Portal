@@ -1,0 +1,72 @@
+{
+ "branch": "claude/project-thread-py1vt5",
+ "reviewed_commit": "fd7d62988ca2204f310f7ea98de1f82b4a7d27c4",
+ "reviewed_at": "2026-12-24 04:34 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "PortalPresence is not classified for the masked test copy, so every masked copy is refused",
+   "file": "core/models.py",
+   "line": 1118,
+   "outcome": "fixed",
+   "note": "Added to DROPPED and DROP_ORDER"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "PortalPresence is not classified for the masked test copy, so every copy is refused and the unit suite fails",
+   "file": "core/models.py",
+   "line": 1118,
+   "outcome": "fixed",
+   "note": "Same as SIR-001"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A meeting canceled (or marked held) while live keeps 'A live meeting is in progress' for up to 12 hours",
+   "file": "governance/live_meeting.py",
+   "line": 1812,
+   "outcome": "fixed",
+   "note": "Only scheduled meetings count"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A session key that changes while signed in leaves the old row, shown as the reader's 'another computer'",
+   "file": "core/busy.py",
+   "line": 219,
+   "outcome": "fixed",
+   "note": "The browser's mark is kept in its session and survives a new key"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "'Only you, in this browser' is shown together with 'You also used the portal on another computer'",
+   "file": "templates/core/partials/busy_now.html",
+   "line": 5,
+   "outcome": "fixed",
+   "note": "Wording follows the other browser"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The warning offers 'tonight' when tonight cannot be chosen",
+   "file": "templates/core/system_update_review.html",
+   "line": 31,
+   "outcome": "fixed",
+   "note": "Points to the scheduled time when there is one"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A page still being sent when someone signs out can put their row back, and an older write can move seen_at backwards",
+   "file": "core/busy.py",
+   "line": 108,
+   "outcome": "fixed",
+   "note": "Nothing is written once the session is gone; the time is taken when the page ends"
+  }
+ ]
+}

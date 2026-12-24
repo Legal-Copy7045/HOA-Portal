@@ -191,7 +191,8 @@ _RESET = {
         WorkflowEvent ErrorTally ErrorSignature IssueRecord AlertState DemoSeed DemoPersona OpsEvent
         OpsTally ProviderCheck GrowthSnapshot ServerSample Incident IncidentEntry IncidentClosure
         AIPlanWarning
-        AIKeyPlan DashboardVisit HostTaskDecision DrTest EmergencySheet EmergencySheetEvent
+        AIKeyPlan DashboardVisit PortalPresence HostTaskDecision DrTest EmergencySheet
+        EmergencySheetEvent
         BackgroundRun AIUsage AIUsageNotice ServiceBill ServiceBillRead
         ChainEpoch ChainSeal ChainWatermark ChainAnchor ChainVerification
     """,
