@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-242w9k",
- "reviewed_commit": "542718ccb44952cd58d87d74d732bbb461a9c8b6",
- "reviewed_at": "2026-12-24 06:33 UTC",
+ "reviewed_commit": "05065db8c85ad119ae817a7c2bda8b11fbfb6dd7",
+ "reviewed_at": "2026-12-24 07:40 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -278,6 +278,42 @@
     "catch-up:"
    ],
    "issue": "#591"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "The new number check runs before the length limit, so one hostile bill can hold a web worker for half a minute",
+   "file": "operations/bill_reader.py",
+   "line": 316,
+   "outcome": "fixed",
+   "note": "A value longer than the field allows is refused before the search."
+  },
+  {
+   "id": "SIR-702",
+   "severity": "info",
+   "title": "A number cut at a letter or a dash still counts as printed in full",
+   "file": "operations/bill_reader.py",
+   "line": 313,
+   "outcome": "catch-up",
+   "issue": "#591"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "info",
+   "title": "Cloudflare: an empty result of the wrong shape is still stored as zero",
+   "file": "core/service_bills.py",
+   "line": 358,
+   "outcome": "fixed",
+   "note": "Only a list or null counts as an answer."
+  },
+  {
+   "id": "SIR-704",
+   "severity": "info",
+   "title": "Two guides say 'Submit'; the invoice's button is 'Submit for approval'",
+   "file": "community/howto_files/4-money.txt",
+   "line": 11,
+   "outcome": "fixed",
+   "note": "Both guides name the button in full."
   }
  ]
 }

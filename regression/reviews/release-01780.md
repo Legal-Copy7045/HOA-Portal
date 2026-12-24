@@ -33,3 +33,12 @@ One fresh reviewer read what changed since the second round and how the release 
 
 - **SIR-601, SIR-602:** the guide for a new vendor's invoice uses the upload, and a question about paying a bill finds its own guide.
 - Left for a catch-up release (#591): SIR-603, rare printed forms of bank details.
+
+## After the first CI run
+
+The fixes for what CI and CodeRabbit found had a fresh reviewer of their own. **Counts:** critical 0, high 0, medium 0, low 1, info 3.
+
+- The PDF reader starts on a Python that finds its own library through the environment (the test computer's); it is given nothing else.
+- The key that was checked as paid is the one the bill is sent with; a masked test copy keeps no name from a bill; a changed Cloudflare answer is an error, never a zero.
+- **SIR-701, SIR-703, SIR-704:** an overlong bill number is refused before it is searched for; guides name the button in full.
+- Left for a catch-up release (#591): SIR-702.

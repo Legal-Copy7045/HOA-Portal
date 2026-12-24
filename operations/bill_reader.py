@@ -311,8 +311,9 @@ def _squeeze(text: str) -> str:
 
 
 def _number_printed(value: str, text: str) -> bool:
-    """Whether the bill's number stands in the text in full: "PL-20" is not
-    "in" PL-207. Spaces and commas inside it may differ."""
+    """Whether the bill's number stands in the text, never cut inside its
+    digits: "PL-20" is not "in" PL-207. Spaces and commas may differ. Only for
+    a value of a bill number's length: a long one would search for minutes."""
     marks = [re.escape(c) for c in _squeeze(value)]
     before = r"(?<!\d)" if marks and marks[0].isdigit() else ""
     after = r"(?!\d)" if marks and marks[-1].isdigit() else ""
@@ -355,7 +356,7 @@ def clean(raw, *, text: str = "", whole: bool = True, model_name: str = "") -> B
         if not text:
             found = True
         elif key == "invoice_number":
-            found = _number_printed(value, text)
+            found = len(value) <= limit and _number_printed(value, text)
         else:  # a name or address the file doesn't print was made up, or asked for
             found = not key.startswith("pay_to") or _printed(value, words)
         if sure and found and not _private(key, value) and len(value) <= limit:

@@ -434,7 +434,7 @@ def test_a_change_past_the_text_limit_is_never_a_full_reading():
 def test_a_number_cut_short_is_not_the_bills_number():
     text = "Pretend Lawns Invoice PL-207 Total 1,250.00"
     assert bill_reader.clean(answer(), text=text).invoice_number == "PL-207"
-    for wrong in ("PL-20", "07"):
+    for wrong in ("PL-20", "07", "PL-207" * 2_000):
         bill = bill_reader.clean(answer(invoice_number=wrong), text=text)
         assert bill.invoice_number == "" and "invoice_number" in bill.unclear
 

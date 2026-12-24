@@ -353,9 +353,9 @@ def read_cloudflare(now) -> dict:
         if answer.get("success") is not True:
             raise BillError("protocol")
         periods: dict[datetime.date, dict[str, int]] = {}
-        if "result" not in answer:  # a changed answer is an error, never a zero
-            raise BillError("protocol")
-        for line in _rows(answer["result"] or []):
+        # No lines may come as null; any other change is an error, never a zero.
+        lines = answer.get("result", False)
+        for line in _rows([] if lines is None else lines):
             _dollars_only(line.get("BillingCurrency"))
             began = _day(line.get("BillingPeriodStart") or line.get("ChargePeriodStart"))
             cost = line.get("BilledCost")
