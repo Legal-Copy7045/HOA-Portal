@@ -4821,3 +4821,25 @@ Left as it is, on purpose:
 **How**: Google has no way to ask which plan a key is on. The answer is an append-only `AIKeyPlan` with a one-way fingerprint of the key in use (never the key), so a new key asks again and an answer given on a page opened before the change is refused, on each server for itself. `core.ai.private_ready` says whether a paper may be sent, and `core.ai.only_on_a_paid_key` refuses at the last step.
 
 **Not yet**: bank statements, insurance declarations, scanned text and neighbor forms keep the written rule in the runbook until a later release warns first.
+
+## D-EMAIL-DOC. Bills and ARC requests by email (owner, 2026-12-24)
+
+**Asked**: "if I get an invoice, can I forward it to an email address and have the feature pick it up? and can we auto process ARCs from the inbox too?"
+
+**Decision**: yes to both, up to the filled-in form. An email to the association's inbox is read as an upload to Add a document is (D-ADD-DOC); its page says what each file looks like and one button opens the matching form filled in. A person checks it and saves. **"Auto process" was read as "read, sort and fill in", never "save with nobody checking"**: an email is a stranger's words, so nothing in one approves, pays, files, answers or changes anything.
+
+**Which mail**: each topic address (Community settings, Association inbox) has its own **Read documents** switch, off until the board turns it on, and only for mail that arrives afterwards. A new kind of address, Vendor bills (`invoices@`), is never in the list owners are given. Other mail is read only when a person presses **Read it and suggest**. `comms/inbox_documents.py`, the worker, every 2 minutes, apart from the mail reader so a slow AI service never holds up the mail.
+
+**What is read**: files that passed the malware scan (pictures under 20 KB are taken for a logo in a signature); the email's own words when it has no file, and for an ARC address both. At most 5 files an email, 100 readings a day by themselves, within the monthly AI allowance. The answer goes through the same checks as an upload's. A bill written only in an email becomes a PDF of that email.
+
+**A forwarded email is kept whole.** Until now the part under "Forwarded message" was cut off like the old text under a reply, so the board, and the phishing check, never saw what had been forwarded.
+
+**A bill keeps its email's warnings**: the Inbox's phishing reasons, and a sender whose address is not the vendor's on record, nor the sender of an earlier approved bill, nor a board member's or the manager's own checked address, must be confirmed on the bill's form and are shown to the approver. A bill the board forwarded says the portal can't check who sent it to them. Once saved it follows the same rules as a typed-in invoice.
+
+**An ARC request is made with "Make it a new item"**, which already keeps the sender's own words, proves who they are or marks it "Filed by staff", brings every file, and leaves the review clock to a board member or ARC reviewer. The reading only fills in the project, its type, the home and the owner. When the board forwards one, the owner and home named in it count, never the board member's own. A home's open ARC requests are shown first. A paper ARC request uploaded to Add a document gets its own form, under the same rule about the clock.
+
+**Once only**: each person opens their own copy, but a file is filed once; the email is filed when none of its documents wait, and says where each went. The same file in an earlier email is pointed out.
+
+**Only on a paid Gemini key**: an emailed file is read only once a board member has confirmed the key's plan (D-AI-PAID-KEY). Until then the switch can't be turned on and each form is filled in by hand. Taking names out first was not chosen: a scan or a photo can't be cleaned before it is read, and the form needs the name and the home.
+
+**Trade-offs**: a home address or a neighbor's name in an emailed file goes to Google Gemini when the switch is on: the switch says so, and the privacy policy names it. A vendor with no email address on record always gets the sender warning until one bill from that address is approved.

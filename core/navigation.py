@@ -401,7 +401,7 @@ SUBPAGES = {
     "rollout": ["rollout_send", "rollout_remind", "rollout_letters", "rollout_letters_mailed"],
     "tasks": ["compliance"],
     # D-ADD-DOC: opens from Documents and from a dashboard quick action.
-    "add_document": ["added_document", "added_letter"],
+    "add_document": ["added_document", "added_letter", "added_arc"],
     # 0.89.0 (owner 2026-12-09): Our community is also the old About the
     # community hub; Board and committees, the neighbor directory and the
     # committee workspaces (WT-008) open from its cards.
@@ -1639,6 +1639,7 @@ BOARD_ONLY_PAGES = frozenset(
         "add_document",
         "added_document",
         "added_letter",
+        "added_arc",
     }
 )
 

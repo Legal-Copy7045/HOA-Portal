@@ -747,7 +747,11 @@ STEPS: list[Step] = [
         "Inbox for the board and the manager to sort. In Community settings, Association "
         "inbox, set the management company name (owners see it on every board reply, or "
         '"The board" when blank), the topic addresses (arc@, finance@, records@, '
-        "board@), how long full original emails are kept, and the block list. What owners "
+        "board@, and invoices@ for vendors' bills, which owners are never shown), how long full "
+        "original emails are kept, and the block list. Read documents, beside each topic "
+        "address, sends the files in new mail to that address to Google Gemini and opens the "
+        "matching form filled in (a bill, an ARC request) for a person to check: off until the "
+        "board switches it on, and nothing is saved by itself. What owners "
         "see: board replies signed with that one name, never a board member's name; their "
         'own emailed replies marked "sent by email"; the topic addresses on the help '
         "page, in the welcome letter and in My requests. An email never approves, votes, "

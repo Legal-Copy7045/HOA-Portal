@@ -287,10 +287,20 @@ Upload any paper and the portal suggests where it belongs, then opens that form 
 | A vendor's insurance certificate | That vendor's insurance page, with the date it expires |
 | A bank statement | A statement import |
 | A letter from an owner or resident | A request for that home in the Inbox, with the letter attached. The person needs a login; without one, use a board task |
+| A request to change a home (ARC) | An ARC request for that home in the owner's name, with the paper attached. The review clock starts only when a board member or ARC reviewer marks it received complete |
 | An official or legal notice | A board task with the deadline and the notice, and a box to email the board |
 | Governing documents, minutes, anything else to keep | The document library's upload form, board only until you choose otherwise |
 
 Nothing is filed, sent or shown to owners before you save the form. Until then only you can see the file. It is deleted after 7 days if you don't finish, or at once with **Remove it now**.
+
+**By email (D-EMAIL-DOC)**: forward a bill, an ARC request or any other paper to the association's inbox and it is read the same way.
+
+1. Set it up once. The Gemini key must be on a paid Google plan: confirm it once on Finance → **Outside service costs**. Then open Settings → **Community settings** → **Association inbox** → **Topic addresses**. Add `invoices` tagged **Vendor bills**, then press **Read documents** beside it (and beside `arc` for ARC requests). Your mail provider must deliver that address to the association's mailbox: a catch-all does, otherwise add an alias there. Then run the inbox connection test on Keys and connections (a sysadmin): it says whether each address arrives.
+2. Forward the email, or give vendors the address. Within a few minutes it is in the **Inbox**; open it and look at **Documents**: what each file looks like and what was read.
+3. Press the button (**Fill in the invoice**, **Fill in the contract**...). The form opens filled in. Compare it with the file and save. Nothing is saved, approved, paid or answered before that, whatever the email says.
+4. For an ARC request the button is **Fill in the ARC request**: the owner's own words, with the project, its type, the home and the owner filled in. If the home already has an open request, the page says so first.
+
+A bill shows its email's warnings: possible phishing, or a sender the portal doesn't know for that vendor. Check them by calling the vendor on a number you already have, confirm on the form, and the approver sees them too. Mail to an address you haven't switched on is never sent to Google Gemini unless you press **Read it and suggest** on that email. The email stays in the Inbox until its last document is filed, then moves to Filed with a link to each.
 
 A bill, an insurance policy and a PDF bank statement are read again by Gemini when their form opens. If you chose to file by hand, the page tells you so first and links to the ordinary form.
 

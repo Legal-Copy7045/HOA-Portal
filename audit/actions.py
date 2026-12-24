@@ -3717,7 +3717,7 @@ _SPECS = [
     ),
     _spec("document.dated", "Document date set", "dated_on"),
     # Add a document (D-ADD-DOC): never the file's name or what it says.
-    _spec("document.added", "Document added to be sorted", "type", "scan", "by_hand"),
+    _spec("document.added", "Document added to be sorted", "type", "scan", "by_hand", "email_id"),
     _spec("document.added_read", "Added document read by AI", "kind", "fields", "model"),
     _spec(
         "document.added_filed",

@@ -134,6 +134,18 @@ PLACES = (
         PICTURES_AND_PDF | {"docx", "txt"},
     ),
     Place(
+        "arc",
+        "A request to change a home (ARC)",
+        "Opens an architectural (ARC) request for that home, filled in, with the paper attached. "
+        "The review clock starts only when a board member or ARC reviewer marks it received "
+        "complete.",
+        "Fill in the ARC request",
+        "added_arc",
+        ("arc.intake", "inbox.act"),
+        ("arc_request",),
+        PICTURES_AND_PDF,
+    ),
+    Place(
         "task",
         "An official or legal notice",
         "Opens a board task, filled in with the deadline and the notice attached. You choose "
@@ -155,6 +167,15 @@ PLACES = (
     ),
 )
 BY_KEY = {p.key: p for p in PLACES}
+# For an email these are made by the Inbox's "Make it a new item", which keeps
+# the sender's own words, their confirmed identity and every file: the place,
+# and the kind of item there (comms.inbox_ui.NEW_KINDS).
+FROM_THE_EMAIL = {"letter": "request", "arc": "arc"}
+
+
+def place_of(kind: str) -> Place | None:
+    """The place a kind of document (core.ai.SORT_KINDS) is suggested for."""
+    return next((p for p in PLACES if kind in p.kinds), None)
 
 
 def sent_to_ai(place: Place, added) -> bool:
@@ -176,8 +197,15 @@ def allowed(place: Place, user, request=None) -> bool:
 
 
 def places_for(added, user, request=None) -> list[Place]:
-    """The places this file can go, of those the person may use."""
-    return [p for p in PLACES if added.ext in p.types and allowed(p, user, request)]
+    """The places this file can go, of those the person may use. An email
+    from an owner becomes an item on its own page, in the sender's words."""
+    return [
+        p
+        for p in PLACES
+        if added.ext in p.types
+        and allowed(p, user, request)
+        and not (added.email_id is not None and p.key in FROM_THE_EMAIL)
+    ]
 
 
 def suggested(added, user, request=None) -> Place | None:
@@ -237,6 +265,36 @@ def match_vendor(name: str):
     """The one vendor on file with this name, or None."""
     found = vendors_named(name)
     return found[0] if len(found) == 1 else None
+
+
+def match_project_type(words: str) -> str:
+    """The board's own type of project that was meant ("fence", "Fences and
+    walls"), or ""."""
+    from arc.services import active_project_types
+
+    said = set(_name_key(words).split())
+    names = [t.name for t in active_project_types()]
+    same = [n for n in names if _name_key(n) == _name_key(words)]
+    near = [n for n in names if said and said <= set(_name_key(n).split())]
+    found = same or near
+    return found[0] if len(found) == 1 else ""
+
+
+def match_owner(name: str, lot):
+    """The one owner of ``lot`` with this name; a login isn't needed."""
+    from community.models import Ownership
+    from core.scoping import system_access
+
+    key = _name_key(name)
+    if not key or lot is None:
+        return None
+    with system_access("owner named on an ARC request"):
+        found = {
+            o.person_id: o.person
+            for o in Ownership.objects.active().filter(lot=lot).select_related("person")
+            if _name_key(o.person.display_name) == key
+        }
+    return next(iter(found.values())) if len(found) == 1 else None
 
 
 def match_home(added, user):
@@ -351,8 +409,8 @@ def open_place(added, choice: str = "", *, actor, request=None) -> str:
         return with_added(reverse("work_order_detail", args=[int(choice)]), added) + "#estimate"
     if place.key == "certificate":
         return with_added(reverse("renewal_vendor", args=[int(choice)]), added)
-    if place.key == "letter":
-        return reverse("added_letter", args=[added.pk])
+    if place.key in ("letter", "arc"):
+        return reverse(place.page, args=[added.pk])
     anchor = {"contract": "#new", "task": "#new", "library": "#new"}[place.key]
     return with_added(reverse(place.page), added) + anchor
 
@@ -363,7 +421,7 @@ def _start_bill(added, *, actor, request) -> str:
     try:
         reading = hand_over(
             added,
-            lambda file: bills.upload(file, actor=actor, request=request),
+            lambda file: bills.upload(file, actor=actor, request=request, email_id=added.email_id),
             actor=actor,
             request=request,
         )
@@ -543,6 +601,7 @@ def facts(added) -> list[tuple[str, str]]:
         ("insurer", "Insurance company"),
         ("person", "From"),
         ("home_address", "Home"),
+        ("project_type", "Project"),
         ("reference", "Reference"),
         ("document_date", "Dated"),
         ("starts_on", "Starts"),

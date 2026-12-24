@@ -33,6 +33,7 @@ import io
 import logging
 import re
 from contextlib import contextmanager
+from dataclasses import dataclass, field
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
@@ -68,6 +69,7 @@ TEXT_LIMITS = {
     "home_address": 200,
     "reference": 60,
     "about": 300,
+    "project_type": 60,
 }
 DATES = ("document_date", "starts_on", "ends_on", "deadline")
 MONEY = {"amount": "amount_cents", "total_amount": "total_cents"}
@@ -96,7 +98,21 @@ class AddError(DocumentError):
 # --- Uploading ----------------------------------------------------------------------------
 
 
-def upload(uploaded, *, actor, by_hand: bool = False, request=None) -> AddedDocument:
+@dataclass(frozen=True)
+class FromEmail:
+    """A copy of an Inbox email's file, with what was already read in it
+    (``comms.inbox_documents``). It is never sent to be sorted again."""
+
+    email_id: int
+    file_id: int | None
+    suggested: str = ""
+    details: dict = field(default_factory=dict)
+    read: bool = False
+
+
+def upload(
+    uploaded, *, actor, by_hand: bool = False, request=None, source: FromEmail | None = None
+) -> AddedDocument:
     """Keep the file and start reading it (or, by hand, go straight to the
     choice). Nothing is kept when the file is refused."""
     from documents.scanning import scan
@@ -122,6 +138,10 @@ def upload(uploaded, *, actor, by_hand: bool = False, request=None) -> AddedDocu
         by_hand=by_hand,
         created_by=actor,
     )
+    if source is not None:
+        added.email_id, added.email_file_id = source.email_id, source.file_id
+        added.suggested, added.details = source.suggested, source.details
+        added.by_hand = not source.read
     uploaded.seek(0)
     added.file.save("upload", uploaded, save=False)
     try:
@@ -134,7 +154,12 @@ def upload(uploaded, *, actor, by_hand: bool = False, request=None) -> AddedDocu
                 actor=actor,
                 request=request,
                 target=added,
-                metadata={"type": kind.ext, "scan": result, "by_hand": by_hand},
+                metadata={
+                    "type": kind.ext,
+                    "scan": result,
+                    "by_hand": added.by_hand,
+                    **({"email_id": source.email_id} if source is not None else {}),
+                },
             )
     except Exception:
         added.file.storage.delete(added.file.name)  # no row was kept, so no file is either
@@ -153,6 +178,10 @@ def _room(actor) -> None:
 
 def begin(added: AddedDocument, *, actor) -> None:
     """Recognize the file here, or ask the worker to read it, or say why not."""
+    if added.email_id is not None:  # read, or not, in the Inbox: never from here
+        if _clean(added) and added.ext in TABLES and _statement_table(added):
+            _choose(added, suggested="bank_statement")
+        return
     if added.by_hand:
         return
     if not _clean(added):
@@ -317,18 +346,22 @@ def read(added_id: int, *, actor, reader=None) -> str:
 
 def _to_send(added) -> dict | str:
     """What Gemini is given, or why nothing is (a key of ``NOT_READ``)."""
-    data = _bytes(added)
-    if added.ext in ("docx", "txt"):
+    return to_send(_bytes(added), added.ext, added.content_type)
+
+
+def to_send(data: bytes, ext: str, content_type: str) -> dict | str:
+    """The same for any file's bytes (also an Inbox email's)."""
+    if ext in ("docx", "txt"):
         from community.docread import extract_pages
 
-        text = "\n".join(extract_pages(data, added.content_type) or []).strip()
+        text = "\n".join(extract_pages(data, content_type) or []).strip()
         return {"text": text} if text else "empty"
-    if added.ext == "pdf":
+    if ext == "pdf":
         # Never more than the page said: a file that can't be cut isn't sent.
         data = first_pages(data, READ_PAGES)
         if data is None:
             return "failed"
-    return {"data": data, "content_type": added.content_type}
+    return {"data": data, "content_type": content_type}
 
 
 def clean(raw) -> tuple[str, dict]:
@@ -508,6 +541,7 @@ def filing(added: AddedDocument | None, *, actor, request=None):
         locked = AddedDocument.objects.select_for_update().filter(pk=added.pk).first()
         if locked is None or for_user(added.pk, actor) is None:
             raise AddError("This document was already filed or removed.")
+        _only_once(locked)
         step = Filing(as_upload(locked))
         yield step
         if step.record is not None:
@@ -523,6 +557,7 @@ def hand_over(added: AddedDocument, start, *, actor, request=None):
         locked = AddedDocument.objects.select_for_update().filter(pk=added.pk).first()
         if locked is None or for_user(added.pk, actor) is None:
             raise AddError("This document was already filed or removed.")
+        _only_once(locked)
         file = as_upload(locked)
         AddedDocument.objects.filter(pk=added.pk).update(
             state=AddedDocument.State.HANDING, handed_at=timezone.now()
@@ -537,6 +572,30 @@ def hand_over(added: AddedDocument, start, *, actor, request=None):
     with transaction.atomic():
         _filed(locked, record, actor=actor, request=request)
     return record
+
+
+def _only_once(added) -> None:
+    """Two people may each open an email's file; only one files it."""
+    if added.email_id is None:
+        return
+    lock("documents_added_email", added.email_id)
+    done = AddedDocument.objects.filter(
+        email_id=added.email_id,
+        email_file_id=added.email_file_id,
+        state__in=(AddedDocument.State.FILED, AddedDocument.State.HANDING),
+    ).exclude(pk=added.pk)
+    if done.exists():
+        raise AddError(
+            "Someone has already filed this from the email. Open the email in the Inbox to see "
+            "where it went."
+        )
+
+
+def made(label: str, pk) -> bool:
+    """Whether a record ("arc.arcrequest", 12) was made from an added document."""
+    return AddedDocument.objects.filter(
+        state=AddedDocument.State.FILED, filed_type=label, filed_id=str(pk)
+    ).exists()
 
 
 def _filed(added, record, *, actor, request) -> None:
@@ -554,6 +613,10 @@ def _filed(added, record, *, actor, request) -> None:
             "record_id": str(record.pk),
         },
     )
+    if added.email_id is not None:
+        from comms import inbox_documents
+
+        inbox_documents.filed(added, record, actor=actor, request=request)
 
 
 def _finish(added, state, **fields) -> None:

@@ -288,6 +288,7 @@ STARTER = re.compile(
 NOT_ELEVATIONS = {
     "community/reservations.py": "who may see their own booking request",
     "comms/threads.py": "a tenant reads their own request's thread",
+    "comms/inbox_documents.py": "says who else has an email's form open",
     "core/recovery_kit.py": "only the sysadmin who asked downloads the kit",
     "core/background.py": "a person sees their own background run",
     "core/decisions.py": "Decisions waiting lists items (the services decide)",

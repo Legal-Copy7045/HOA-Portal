@@ -1,0 +1,15 @@
+{# D-EMAIL-DOC: the email's documents, what was read in them, and the form each one opens. #}
+{% load portal %}<section class="card" id="documents" data-testid="inbox-documents"><h2>Documents</h2>
+  {% if documents_run %}<div id="documents-run">{% include "core/_background_panel.html" with bg=documents_run %}</div>{% endif %}
+  <ul class="list">{% for d in documents %}<li data-testid="document-{{ d.key }}"><div class="grow"><div class="title">{{ d.name }}</div>
+    {% if d.done %}<p class="small"><span class="status tone-success">Filed</span> See What was done, below.</p>
+    {% elif d.read %}{% if d.place %}<p>This looks like: <strong>{{ d.place.label }}</strong>{% if d.about %}. {{ d.about }}{% endif %}</p>{% else %}<p>The portal isn't sure what this is.{% if d.about %} {{ d.about }}{% endif %}</p>{% endif %}
+      {% if d.facts %}<p class="small muted">Read by AI: compare it with the {% if d.key == "text" %}email{% else %}file{% endif %}.</p><dl class="kv">{% for label, value in d.facts %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>{% endif %}
+    {% elif d.note %}<p class="small">{{ d.note }}</p>{% endif %}
+    {% if d.earlier and not d.done %}<p class="small"><span class="status tone-warning">Seen before</span> The same file came in <a href="{% url 'inbox_email' d.earlier %}">an earlier email</a>.</p>{% endif %}
+    {% if d.opened_by and not d.done %}<p class="small" data-testid="document-opened">{{ d.opened_by }} has opened the form for this.</p>{% endif %}
+    {% if may_act and state != "junk_deleted" and not d.done %}{% if d.make %}{% if new_kinds %}<p><a class="btn small" href="{% url 'inbox_new_item' email.pk %}?kind={{ d.make }}" data-testid="document-make">{{ d.place.button }}</a></p>{% endif %}
+      {% elif d.usable %}<form method="post" action="{% url 'inbox_use' email.pk %}">{% csrf_token %}<input type="hidden" name="document" value="{{ d.key }}"><button type="submit" class="small{% if not d.place or not d.read %} secondary{% endif %}" data-testid="document-use">{{ d.button }}</button></form>{% endif %}{% endif %}</div></li>{% endfor %}</ul>
+  {% if may_act and state != "junk_deleted" %}<p class="small muted">The form opens filled in. Nothing is saved until you check it and press its button.{% if documents_bill %} Opening a bill sends the file to Google Gemini to read every line of it.{% endif %}</p>
+    {% if may_read_documents %}<form method="post" action="{% url 'inbox_read' email.pk %}">{% csrf_token %}<button type="submit" class="secondary small" data-testid="documents-read">{% if documents_read %}Read again{% else %}Read it and suggest{% endif %}</button> <span class="small muted">Sends this email and its files to Google Gemini.</span></form>{% endif %}{% endif %}
+</section>

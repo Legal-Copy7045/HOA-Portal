@@ -1877,6 +1877,9 @@ class InboxTopicKind(models.TextChoices):
     FINANCE = "finance", "Account or payment question"
     RECORDS = "records", "Records request"
     GENERAL = "general", "General"
+    # D-EMAIL-DOC: where vendors, and the board forwarding them, send bills.
+    # Never in the list of addresses owners are given.
+    BILLS = "bills", "Vendor bills"
 
 
 class InboxHold(models.TextChoices):
@@ -1950,6 +1953,9 @@ class InboxTopicAddress(models.Model):
     created_at = models.DateTimeField(default=timezone.now)
     # Health: the last time the connection test's message to it arrived.
     last_seen_at = models.DateTimeField(null=True, blank=True)
+    # D-EMAIL-DOC: mail that arrives after this is read by the AI service, so
+    # its form opens filled in (comms.inbox_documents). Empty: never by itself.
+    read_since = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["local_part"]
@@ -2279,6 +2285,38 @@ class InboxPhishingCheck(ScopedAppendOnlyModel):
     @property
     def reason_list(self) -> list[str]:
         return [line for line in (self.reasons or "").split("\n") if line.strip()]
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return _inbox_scope(queryset, roles, "email__")
+
+
+class InboundReading(ScopedAppendOnlyModel):
+    """What the AI service read in one file of an email, or in its text when
+    ``attachment`` is empty (D-EMAIL-DOC, comms.inbox_documents): the kind of
+    document and a few checked values, only ever a suggestion. The newest row
+    counts. ``note``: why nothing was read, in the portal's own words."""
+
+    email = models.ForeignKey(InboundEmail, on_delete=models.PROTECT, related_name="readings")
+    attachment = models.ForeignKey(
+        InboundAttachment, null=True, blank=True, on_delete=models.PROTECT, related_name="readings"
+    )
+    kind = models.CharField(max_length=24, blank=True)  # core.ai.SORT_KINDS; "" when unsure
+    details = models.JSONField(default=dict, blank=True)  # documents.add_document.clean
+    note = models.CharField(max_length=300, blank=True)
+    model_name = models.CharField(max_length=64, blank=True)
+    # Who pressed "Read it"; empty when the address is read by itself.
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-at", "-id"]
+        indexes = [models.Index(fields=["email", "at"], name="inbound_reading_email")]
+
+    def __str__(self) -> str:
+        return f"inbound reading #{self.pk}"
 
     @classmethod
     def scope_for_owner(cls, queryset, roles):

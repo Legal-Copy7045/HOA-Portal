@@ -85,3 +85,26 @@ def _keep(run, *, start_again: bool = False, dealt_with: bool = False, **params)
     elif dealt_with:
         run.done = fields["done"] = (run.done or 0) + 1
     BackgroundRun.objects.filter(pk=run.pk).update(**fields)
+
+
+@background.register(
+    "comms.inbox_documents",
+    label="Reading the email's documents",
+    permission="inbox.act",
+    waiting_for="Gemini",
+)
+def inbox_documents(run, progress):
+    """ "Read it and suggest" on an Inbox email (D-EMAIL-DOC)."""
+    from django.http import Http404
+    from django.urls import reverse
+
+    from comms import inbox_documents as documents
+    from comms import inbox_ui
+
+    try:
+        email = inbox_ui.email_for(run.requested_by, run.params.get("email_id"))
+    except Http404:
+        raise background.RunError("This email is no longer there.") from None
+    progress.waiting("Gemini")
+    documents.read_email(email, actor=run.requested_by)
+    return "Read. Check what the portal suggests.", reverse("inbox_email", args=[email.pk])
