@@ -109,7 +109,7 @@ def panel_context(user, req: ArcRequest) -> dict:
 def _gemini_configured():
     from core import ai
 
-    return bool(ai.api_key())
+    return ai.papers_ready()
 
 
 @login_required

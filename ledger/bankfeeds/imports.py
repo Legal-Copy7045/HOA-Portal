@@ -102,7 +102,7 @@ def _user(actor):
 def ai_ready() -> bool:
     from core import ai
 
-    return bool(ai.api_key())
+    return ai.papers_ready()
 
 
 @dataclass
@@ -771,6 +771,13 @@ def start(
         raise BankFeedError("Choose a CSV, Excel (.xlsx), OFX, QFX or PDF statement.")
     if upload.size > MAX_BYTES[ext]:
         raise BankFeedError("The file is too large for a bank statement.")
+    from core import ai
+
+    if ext == "pdf" and ai.papers_stopped():
+        raise BankFeedError(
+            f"{ai.NOT_CONFIRMED} Until then, download the statement as CSV or Excel from the "
+            "bank's website and import that."
+        )
     if ext == "pdf" and not ai_ready():
         raise BankFeedError(
             "Reading a PDF statement needs the Gemini key: a sysadmin adds it on "
@@ -895,6 +902,8 @@ def _read(imp: StatementImport, *, actor) -> None:
         try:
             reading = parse_pdf_reading(ai.read_bank_statement(file_bytes(imp)))
         except ai.AIError as exc:
+            if ai.papers_stopped():
+                raise BankFeedError(f"{exc} Until then, import a CSV or Excel file.") from exc
             raise BankFeedError(f"{exc} Try again, or import a CSV or Excel file instead.") from exc
         if not reading["lines"]:
             raise BankFeedError("No transactions could be read from the PDF.")

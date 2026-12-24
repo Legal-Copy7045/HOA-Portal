@@ -4824,6 +4824,14 @@ Left as it is, on purpose:
 
 **Trade-offs**: the amount is what the service reports. Cloudflare's covers use above the free allowance, not fixed plan prices. The invoice says to compare it with the card or bank statement.
 
+## D-AI-PAID-KEY-OLDER. The older readers ask for the same answer, after a warning (catch-up builder, 2026-12-24)
+
+PDF bank statements, insurance declarations, scanned documents, the governing documents and signed neighbor forms follow D-AI-PAID-KEY too. A portal already in use is warned for 14 days from the update: a board member finds it in My items and beside each reader. During that time these papers are still read. Then they are not sent until a board member confirms, and are entered by hand (a bank statement as CSV or Excel; scanned text is read once, by the server's own reader, and again by Gemini after the answer).
+
+No warning time is given where nothing was read before: a new portal, or a key that took effect in the portal after the update (one changed in the server's `.env` can't be told apart, so it keeps the rest of the 14 days). A board member who answers "not paid" stops them at once. *Trade-off*: for those 14 days a paper can still go out on a free key, as it does today; stopping at once would break reading without anyone having been asked.
+
+The 14 days end early once a Gemini key is saved or removed in the portal, or the board has answered: what is in use after that was never the key the warning was about. A page of a scan that Gemini doesn't answer for when it is read again (busy, or the key isn't confirmed) keeps the earlier answer, so the lines the board checked stay in use.
+
 ## D-AI-PAID-KEY. People's papers go to Google only on a paid Gemini key (owner, 2026-12-17; built 2026-12-24)
 
 **Asked**: a free Gemini key is fine "as long as we don't pass identifiable info". Vendors' bills, and later uploaded and emailed papers, can hold owners' details, and the portal checked only that a key was saved.
@@ -4832,7 +4840,7 @@ Left as it is, on purpose:
 
 **How**: Google has no way to ask which plan a key is on. The answer is an append-only `AIKeyPlan` with a one-way fingerprint of the key in use (never the key), so a new key asks again and an answer given on a page opened before the change is refused, on each server for itself. `core.ai.private_ready` says whether a paper may be sent, and `core.ai.only_on_a_paid_key` refuses at the last step.
 
-**Not yet**: bank statements, insurance declarations, scanned text and neighbor forms keep the written rule in the runbook until a later release warns first.
+**The older readers**: see D-AI-PAID-KEY-OLDER.
 
 ## D-SWEEP-0179. What the reviews of 0.172.2 and 0.172.3 left (catch-up builder, 2026-12-23; #553, #556)
 
@@ -4980,4 +4988,3 @@ Every point of #391, #392, #398 and #399 was read again against the code: more t
 20. **Charge-backs:** a long description is shortened, never the rule; a rule too long for the statement is refused; the same press within five minutes makes one, unless the first was refused, withdrawn or reversed; one moved to the buyer after a sale can still be reversed.
 
 **Left as it is:** a yearly automatic payment closed by a change of month is paid month by month for that year and not promised for the new month (SIR-6253).
-

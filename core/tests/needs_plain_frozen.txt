@@ -135,7 +135,6 @@ ledger/models.py | No monthly amount is set in Community settings
 ledger/services.py | Set the late fee amount (with its citation) in Community settings firs
 ledger/services.py | Set the monthly {term} amount (with its citation) in Community setting
 ledger/services.py | The document seal could not be applied; nothing was issued. Check the 
-operations/declarations.py | The declarations page is attached. AI reading is off (no AI key on Key
 operations/finance_views.py | The server's vendor document key is not set up, so the form can't be s
 operations/vendor_crypto.py | This document can't be opened with the server's document key. The key 
 operations/vendor_crypto.py | Vendor documents can't be stored or opened: the server's document key 

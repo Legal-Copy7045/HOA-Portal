@@ -5682,6 +5682,7 @@ def _c_run_reading(reading, items):
 
     with (
         mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"),
+        mock.patch("core.ai.paid_key", return_value=True),
         mock.patch("core.ai.read_governing_documents", return_value=items),
     ):
         docread.run_reading(reading.pk)
@@ -5693,7 +5694,10 @@ def c_proposal(world, c_declaration):
     from community import docread
     from community.models import RuleProposal
 
-    with mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"):
+    with (
+        mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"),
+        mock.patch("core.ai.paid_key", return_value=True),
+    ):
         reading = docread.request_reading(actor=world.user("president"))
     _c_run_reading(reading, [_c_item()])
     [proposal] = _c_rows(RuleProposal, reading=reading)
@@ -5770,7 +5774,10 @@ def test_c_a_login_off_the_board_gets_403_on_the_step_and_nothing_is_listed_read
         ),
         (_c_step("late_fees"), {"proposal_action": f"reject:{c_proposal.pk}"}),
     ):
-        with mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"):
+        with (
+            mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"),
+            mock.patch("core.ai.paid_key", return_value=True),
+        ):
             assert client.post(url, data).status_code == 403, (who, data)
     assert _c_rows(GoverningSource, kind="bylaws") == []
     assert len(_c_rows(DocumentReading)) == readings
@@ -5805,6 +5812,7 @@ def test_c_reading_needs_the_gemini_key_and_with_it_is_queued_for_the_worker(
     effects.mark()
     with (
         mock.patch("core.ai.api_key", return_value=api_key),
+        mock.patch("core.ai.paid_key", return_value=True),
         mock.patch("community.tasks.read_governing_documents.defer") as defer,
     ):
         page = as_("president").get(_c_step()).content.decode()
@@ -5834,7 +5842,10 @@ def test_c_the_reading_keeps_only_known_rules_and_checks_each_quote_against_the_
     from community import docread
     from community.models import DocumentReading, RuleProposal
 
-    with mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"):
+    with (
+        mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"),
+        mock.patch("core.ai.paid_key", return_value=True),
+    ):
         reading = docread.request_reading(actor=world.user("president"))
     effects.mark()
     _c_run_reading(
@@ -5969,7 +5980,10 @@ def test_c_a_proposal_that_loosens_a_control_is_saved_alone_only_in_setup_mode(
     from community import docread
     from community.models import RuleProposal, RuleProposalDecision
 
-    with mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"):
+    with (
+        mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"),
+        mock.patch("core.ai.paid_key", return_value=True),
+    ):
         reading = docread.request_reading(actor=world.user("president"))  # set-up
     _c_run_reading(
         reading, [_c_item(key="invoice.dual_approval_cents", value="9000.00", confidence=95)]

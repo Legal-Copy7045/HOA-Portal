@@ -13,6 +13,7 @@
       {{ declarations_form }}
       <div class="form-actions"><button type="submit">{% if ai_ready %}Upload and fill in{% else %}Upload{% endif %}</button></div>
     </form>
-    {% if ai_ready %}<p class="small">After its malware scan, <strong>the page is sent to Google Gemini</strong> to read the policy details, with a fixed instruction and nothing else. You check every value before anything is saved.</p>{% else %}<p class="small muted">AI reading is off (a sysadmin adds the AI key on Keys and connections): the page is still kept with the policy, and you fill in the short form below by hand.</p>{% endif %}
+    {% gemini_papers as papers %}{% include "core/_gemini_papers.html" %}
+    {% if ai_ready %}<p class="small">After its malware scan, <strong>the page is sent to Google Gemini</strong> to read the policy details, with a fixed instruction and nothing else. You check every value before anything is saved.</p>{% else %}<p class="small muted">AI reading is off{% if not papers.stopped %} (a sysadmin adds the AI key on Keys and connections){% endif %}: the page is still kept with the policy, and you fill in the short form below by hand.</p>{% endif %}
   {% endif %}
 </section>

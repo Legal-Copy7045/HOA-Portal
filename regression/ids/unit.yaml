@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-49138
+# highest issued: UNIT-49149
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -25570,3 +25570,24 @@ UNIT-49135: "operations/tests/test_catch_up_part38.py::test_a_new_place_never_sh
 UNIT-49136: "comms/tests/test_catch_up_part38.py::test_only_statements_are_said_to_stay_open_for_refused_letters[True]"
 UNIT-49137: "comms/tests/test_catch_up_part38.py::test_only_statements_are_said_to_stay_open_for_refused_letters[False]"
 UNIT-49138: "governance/tests/test_catch_up_part38.py::test_a_builder_kept_from_the_draft_minutes_still_offers_them_to_the_board"
+UNIT-46388: "core/tests/test_gemini_papers.py::test_a_new_portal_sends_no_paper_before_the_answer"
+UNIT-46389: "core/tests/test_gemini_papers.py::test_they_go_on_while_the_warning_runs_and_stop_after_it"
+UNIT-46390: "core/tests/test_gemini_papers.py::test_the_answer_counts_at_once"
+UNIT-46391: "core/tests/test_gemini_papers.py::test_a_board_that_sees_a_free_plan_stops_them_at_once"
+UNIT-46392: "core/tests/test_gemini_papers.py::test_a_key_that_took_effect_after_the_warning_began_asks_at_once[-1-True]"
+UNIT-46393: "core/tests/test_gemini_papers.py::test_a_key_that_took_effect_after_the_warning_began_asks_at_once[1-False]"
+UNIT-46394: "core/tests/test_gemini_papers.py::test_no_key_says_nothing_about_a_plan"
+UNIT-46395: "core/tests/test_gemini_papers.py::test_the_board_is_told_in_my_items_and_on_the_pages[1]"
+UNIT-46396: "core/tests/test_gemini_papers.py::test_the_board_is_told_in_my_items_and_on_the_pages[20]"
+UNIT-46397: "core/tests/test_gemini_papers.py::test_a_pdf_statement_is_refused_with_the_way_on"
+UNIT-46398: "core/tests/test_gemini_papers.py::test_only_a_portal_already_in_use_is_warned"
+UNIT-46399: "core/tests/test_append_only_coverage.py::test_append_only_model_is_fully_protected[core.AIPlanWarning]"
+UNIT-49141: "core/tests/test_gemini_papers.py::test_a_key_removed_or_replaced_in_the_portal_ends_the_warning[set]"
+UNIT-49142: "core/tests/test_gemini_papers.py::test_a_key_removed_or_replaced_in_the_portal_ends_the_warning[clear]"
+UNIT-49143: "core/tests/test_gemini_papers.py::test_an_answer_ends_the_warning_for_every_other_key"
+UNIT-49144: "community/tests/test_scantext.py::test_reading_again_is_refused_while_gemini_cannot_be_asked"
+UNIT-49145: "community/tests/test_scantext.py::test_a_page_gemini_does_not_answer_for_again_keeps_the_boards_checks[busy]"
+UNIT-49146: "documents/tests/test_add_document.py::test_a_pdf_statement_that_cannot_be_read_says_so_before_the_import"
+UNIT-49147: "community/tests/test_scantext.py::test_a_page_gemini_does_not_answer_for_again_keeps_the_boards_checks[not confirmed]"
+UNIT-49148: "core/tests/test_gemini_papers.py::test_an_older_reader_sends_with_the_key_that_was_checked[confirmed]"
+UNIT-49149: "core/tests/test_gemini_papers.py::test_an_older_reader_sends_with_the_key_that_was_checked[warned]"

@@ -11,6 +11,27 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.179.7 — 2026-12-24
+
+Bank statements, insurance pages, scanned papers and signed forms go to Google Gemini only once a board member has confirmed that the portal's key is on a paid Google plan, as vendors' bills already do. A portal that already reads them goes on for 14 days after the update, and says so where the board will see it.
+
+- Action needed: After installing, a board member opens Outside service costs within 14 days and confirms that the Gemini key is on a paid Google plan. If nobody does, these papers are entered by hand from then on, until someone confirms it.
+
+### Changed
+
+- PDF bank statements, insurance declarations, scanned documents, the governing documents and signed neighbor forms wait for the same confirmation as vendors' bills. My items tells board members the last day they are read without it, and so does each page that reads them.
+- A new portal, or one whose Gemini key is saved or removed on Keys and connections after the update, asks at once instead of after 14 days.
+- When papers are not read, the page says what to do instead: a bank statement can be imported as a CSV or Excel file, and a scanned document is still read by the portal's own reader.
+- A board member can answer that the key is on a free plan, which stops these papers at once.
+
+### Fixed
+
+- Reading a scanned document again while Gemini is busy or can't be asked keeps the lines the board has already checked.
+
+### Security
+
+- On a free Google plan, Google may use what is sent and people may read it. After the 14 days, no paper that can name an owner is sent on a key whose plan nobody confirmed.
+
 ## 0.179.6 — 2026-12-24
 
 A printed pay code that stopped because an owner signed up now says so and offers to sign in and pay. Papers attached to a private agenda item are closed in the library to the board member the item is about, and several steps that one board member may finish alone always ask for a sign-in check.

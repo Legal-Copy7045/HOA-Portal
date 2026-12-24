@@ -1266,6 +1266,10 @@ def items_for(user) -> list[Item]:
         from ledger.books.opening import board_items as opening_items
 
         out.extend(opening_items(user))
+    if can(user, "community.manage_rules"):
+        from core.ai import board_items as gemini_plan_items
+
+        out.extend(gemini_plan_items(user))
     # The official reporting basis (D138): a change waiting for a second board member.
     if can(user, "books.basis_change"):
         from ledger.books.basis import board_items as basis_items

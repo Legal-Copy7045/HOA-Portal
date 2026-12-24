@@ -20,6 +20,7 @@ put in the URL. No personal data is logged.
 from __future__ import annotations
 
 import base64
+import datetime
 import hashlib
 import json
 import logging
@@ -27,6 +28,8 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
+
+from django.utils import timezone
 
 from core import credentials
 from core.outbound import http_request
@@ -75,6 +78,14 @@ def api_key() -> str:
     return credentials.get("GEMINI_API_KEY") or ""
 
 
+# The older readers warned this long before they stopped on an unconfirmed key.
+PAPERS_WARN_DAYS = 14
+NOT_CONFIRMED = (
+    "Papers are sent only on a paid Gemini key: a board member confirms it on "
+    "Outside service costs."
+)
+
+
 def _fingerprint(key: str) -> str:
     """Which key it is, as a one-way mark that is safe to keep."""
     return hashlib.sha256(b"gemini key plan:" + key.encode()).hexdigest()
@@ -83,9 +94,9 @@ def _fingerprint(key: str) -> str:
 def paid_key(key: str = "") -> bool:
     """Whether a board member confirmed that the key in use is on a paid plan
     (D-AI-PAID-KEY). On a free key Google may use what is sent and have people
-    read it. Vendors' bills and added documents go out only on a confirmed key;
-    statements, declarations, scans and neighbor forms still follow the runbook's
-    rule. ``key``: the one already read, so an answer never lands on another key."""
+    read it. Papers go out only on a confirmed key; the older readers first warned for
+    ``PAPERS_WARN_DAYS`` (``papers_ready``). ``key``: the one already read, so an answer
+    never lands on another key."""
     from core.models import AIKeyPlan
 
     key = key or api_key()
@@ -99,6 +110,55 @@ def private_ready() -> bool:
     """A key is set and people's own papers may be sent with it."""
     key = api_key()
     return bool(key) and paid_key(key)
+
+
+def papers_until() -> datetime.date | None:
+    """The last day the older readers (statements, declarations, scans, governing documents and
+    neighbor forms) read on a key nobody answered for: ``PAPERS_WARN_DAYS`` after the update
+    that began asking, and never for a key saved in the portal since, nor once a key was saved
+    or removed there or the board has answered: what is in use then is another key, or one from
+    the server's file nobody was warned about. None once it is over."""
+    from core.models import AIKeyPlan, AIPlanWarning
+
+    row = AIPlanWarning.objects.order_by("id").first()
+    if row is None:
+        return None
+    last = timezone.localdate(row.at) + datetime.timedelta(days=PAPERS_WARN_DAYS)
+    if timezone.localdate() > last:
+        return None
+    changed = any(
+        c.state == credentials.ACTIVE and c.change.service == "ai" and c.active_at > row.at
+        for c in credentials.state().changes
+    )
+    if changed or AIKeyPlan.objects.filter(at__gt=row.at).exists():
+        return None
+    return last
+
+
+def plan_said(key: str = "") -> bool | None:
+    """The board's answer about ``key`` (else the key in use); None while nobody gave one."""
+    from core.models import AIKeyPlan
+
+    row = AIKeyPlan.objects.filter(fingerprint=_fingerprint(key or api_key())).first()
+    return None if row is None else row.paid
+
+
+def papers_ready(key: str = "") -> bool:
+    """Whether the older readers may send a paper with the key in use, or with ``key``, the
+    one already read (D-AI-PAID-KEY-OLDER)."""
+    key = key or api_key()
+    return bool(key) and (paid_key(key) or papers_warned(key) is not None)
+
+
+def papers_warned(key: str = "") -> datetime.date | None:
+    """While they still read on a key nobody answered for: the last day they do."""
+    key = key or api_key()
+    return papers_until() if key and plan_said(key) is None else None
+
+
+def papers_stopped() -> bool:
+    """A key is saved, but papers wait for a board member to confirm its plan."""
+    return bool(api_key()) and not papers_ready()
 
 
 def key_mark() -> str:
@@ -121,7 +181,7 @@ def say_paid(paid: bool, *, shown: str, actor, request=None) -> None:
         raise AIError(
             "The Gemini key was changed since you opened this page. Check its plan again."
         )
-    if paid == paid_key(key):
+    if paid == plan_said(key):
         return
     AIKeyPlan.objects.create(fingerprint=_fingerprint(key), paid=paid, by=actor)
     record_event("core.ai_key_plan", actor=actor, request=request, metadata={"paid": paid})
@@ -134,11 +194,47 @@ def only_on_a_paid_key() -> str:
     if not key:
         raise AIError("No Gemini key is configured.")
     if not paid_key(key):
-        raise AIError(
-            "Papers are sent only on a paid Gemini key: a board member confirms it on "
-            "Outside service costs."
-        )
+        raise AIError(NOT_CONFIRMED)
     return key
+
+
+def only_papers_ready() -> str:
+    """The same last stop for the older readers, which warned first. Returns the key too."""
+    key = api_key()
+    if not key:
+        raise AIError("No Gemini key is configured.")
+    if not papers_ready(key):
+        raise AIError(NOT_CONFIRMED)
+    return key
+
+
+def board_items(user) -> list:
+    """My items: the older readers stop, or have stopped, until a board member answers."""
+    from django.urls import reverse
+
+    from core import policy
+    from core.my_items import Item
+
+    if not api_key() or not policy.can(user, "community.manage_rules") or plan_said() is not None:
+        return []
+    last = papers_until()
+    what = "Statements, insurance pages, governing documents, scans and signed forms"
+    detail = (
+        f"{what} stop being read by Gemini after {last:%B} {last.day} unless it is confirmed. "
+        "They are then entered by hand."
+        if last
+        else f"{what} aren't read by Gemini until it is confirmed. Enter them by hand until then."
+    )
+    return [
+        Item(
+            "Keys and connections",
+            "Say whether the Gemini key is on a paid Google plan",
+            detail,
+            reverse("service_costs") + "#gemini-plan",
+            tone="warning",
+            due=last,
+        )
+    ]
 
 
 def ping(model: str = "") -> None:
@@ -217,6 +313,7 @@ SCHEMA = {
 
 
 def read_signed_form(data: bytes, content_type: str, expected: list[dict]) -> list[dict]:
+    key = only_papers_ready()
     if content_type not in ALLOWED:
         raise AIError("Only PDF, PNG or JPEG scans can be read.")
     if len(data) > MAX_BYTES:
@@ -230,15 +327,17 @@ def read_signed_form(data: bytes, content_type: str, expected: list[dict]) -> li
             }
         },
     ]
-    items = _generate(parts, SCHEMA, timeout=90, feature="signed_form")
+    items = _generate(parts, SCHEMA, timeout=90, feature="signed_form", key=key)
     return [i for i in items if isinstance(i, dict)][:200]
 
 
-def _generate(parts: list[dict], schema: dict, *, timeout: int, feature: str) -> list:
+def _generate(
+    parts: list[dict], schema: dict, *, timeout: int, feature: str, key: str = ""
+) -> list:
     """One generateContent call asking for JSON that matches ``schema``.
     Returns the parsed top-level list; raises AIError (a message safe to
     show) for anything else. Nothing sent or returned is logged."""
-    items = _generate_json(parts, schema, timeout=timeout, feature=feature)
+    items = _generate_json(parts, schema, timeout=timeout, feature=feature, key=key)
     if not isinstance(items, list):
         raise AIError("The reading service returned something unexpected.")
     return items
@@ -511,6 +610,7 @@ def read_governing_documents(documents: list[dict], settings: list[dict]) -> lis
     the rule list (key, label, kind, help, allowed). Returns the raw items,
     which the caller validates in full (community.docread); nothing here is
     trusted."""
+    key = only_papers_ready()
     parts: list[dict] = [{"text": GOVERNING_PROMPT.format(settings=json.dumps(settings))}]
     size = 0
     for doc in documents:
@@ -532,7 +632,7 @@ def read_governing_documents(documents: list[dict], settings: list[dict]) -> lis
             parts.append({"text": doc.get("text", "")})
     if size > MAX_BYTES:
         raise AIError("The documents are too large to read in one go.")
-    return _generate(parts, GOVERNING_SCHEMA, timeout=180, feature="governing")
+    return _generate(parts, GOVERNING_SCHEMA, timeout=180, feature="governing", key=key)
 
 
 # --- Scanned governing documents (D-SCAN-TEXT, owner 2026-12-21) -----------------------------
@@ -571,13 +671,14 @@ def read_scanned_pages(data: bytes, pages: int) -> dict[int, str]:
     """Page number (1-based, within ``data``) -> the text Gemini read on it.
     ``data`` is a PDF of a few pages (the caller splits a long document).
     Pages missing from the answer are simply absent; the caller compares."""
+    key = only_papers_ready()
     if len(data) > MAX_BYTES:
         raise AIError("These pages are too large to send in one go.")
     parts = [
         {"text": SCAN_TEXT_PROMPT.format(pages=pages)},
         {"inline_data": {"mime_type": "application/pdf", "data": base64.b64encode(data).decode()}},
     ]
-    answer = _generate_json(parts, SCAN_TEXT_SCHEMA, timeout=240, feature="scan_text")
+    answer = _generate_json(parts, SCAN_TEXT_SCHEMA, timeout=240, feature="scan_text", key=key)
     rows = answer.get("pages") if isinstance(answer, dict) else None
     if not isinstance(rows, list):
         raise AIError("The reading service returned something unexpected.")
@@ -646,8 +747,7 @@ def read_bank_statement(data: bytes) -> dict:
     """Ask Gemini to read a statement PDF. Returns the raw proposal (a dict:
     period, balances as text, lines); the caller validates every value.
     Raises AIError. Nothing about the statement is logged."""
-    if not api_key():
-        raise AIError("No Gemini key is configured.")
+    key = only_papers_ready()
     if not data.startswith(b"%PDF-"):
         raise AIError("Only a PDF statement can be read.")
     if len(data) > MAX_BYTES:
@@ -661,7 +761,7 @@ def read_bank_statement(data: bytes) -> dict:
             }
         },
     ]
-    result = _generate_json(parts, STATEMENT_SCHEMA, timeout=120, feature="bank_statement")
+    result = _generate_json(parts, STATEMENT_SCHEMA, timeout=120, feature="bank_statement", key=key)
     if not isinstance(result, dict) or not isinstance(result.get("lines"), list):
         raise AIError("The reading service returned something unexpected.")
     result["lines"] = [x for x in result["lines"] if isinstance(x, dict)][:STATEMENT_MAX_LINES]
@@ -881,8 +981,7 @@ def read_declarations(data: bytes, content_type: str) -> dict:
     Returns the raw answer (a dict); the caller validates every value and
     drops what it does not know. Raises AIError. Nothing about the page is
     logged."""
-    if not api_key():
-        raise AIError("No Gemini key is configured.")
+    key = only_papers_ready()
     if content_type not in ALLOWED:
         raise AIError("Only a PDF, PNG or JPEG declarations page can be read.")
     if len(data) > MAX_BYTES:
@@ -891,7 +990,7 @@ def read_declarations(data: bytes, content_type: str) -> dict:
         {"text": DECLARATIONS_PROMPT},
         {"inline_data": {"mime_type": content_type, "data": base64.b64encode(data).decode()}},
     ]
-    result = _generate_json(parts, DECLARATIONS_SCHEMA, timeout=90, feature="declarations")
+    result = _generate_json(parts, DECLARATIONS_SCHEMA, timeout=90, feature="declarations", key=key)
     if not isinstance(result, dict):
         raise AIError("The reading service returned something unexpected.")
     if len(json.dumps(result)) > DECLARATIONS_RESPONSE_LIMIT:

@@ -16,3 +16,7 @@
   since: "0.178.0"
   docs: docs/manual/sysadmin-setup.md
   match: ["^unit:core/tests/test_service_costs\\.py::test_(a_board_member_confirms|a_bill_never|the_bill_goes|only_a_board_member)"]
+- feature: "The older readers (PDF bank statements, insurance pages, scanned and governing documents, signed neighbor forms) follow the same answer: a portal in use is warned for 14 days in My items and beside each reader, a new portal or key waits at once, and an answer of a free plan stops them"
+  since: "0.179.7"
+  docs: docs/manual/sysadmin-setup.md
+  match: ["^unit:core/tests/test_gemini_papers\\.py::"]

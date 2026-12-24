@@ -1151,6 +1151,24 @@ def test_a_refused_statement_leaves_no_import_behind(board):
     assert not StatementImport.objects.exclude(status=imports.ImportStatus.DISCARDED).exists()
 
 
+def test_a_pdf_statement_that_cannot_be_read_says_so_before_the_import(client, board, monkeypatch):
+    """0.179.7 review SIR-502."""
+    from ledger.bankfeeds import services
+
+    services.add_file_account(display_name="Checking (test)", actor=board)
+    added = put(board, place="statement")
+    url = reverse("added_document", args=[added.pk])
+    client.force_login(board)
+    assert "added-no-reader" in client.get(url).content.decode()  # no key at all
+    monkeypatch.setattr(ai, "api_key", lambda: "test-key-not-real")
+    monkeypatch.setattr(ai, "paid_key", lambda *_: False)
+    page = client.get(url).content.decode()
+    assert "added-no-reader" in page and "CSV or Excel" in page and "added-choice" not in page
+    monkeypatch.setattr(ai, "paid_key", lambda *_: True)
+    page = client.get(url).content.decode()
+    assert "added-no-reader" not in page and "added-choice" in page
+
+
 def test_who_sees_it_is_never_marked_as_read_from_the_file(client, board):
     added = put(board, answer={"kind": "other", "confidence": 90, "title": said("Map")})
     places.choose(added, "library", actor=board)

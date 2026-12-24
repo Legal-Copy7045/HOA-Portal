@@ -36,7 +36,7 @@ The Architectural Review Committee (ARC) decides owners' requests to change the 
 1. **ARC request types**: the types of project and what each must include (required submittals).
 2. **ARC approval wording**: the "About this approval" wording owners acknowledge on every approval.
 3. **Home neighbors**: record each home's neighbors once, from the development plan. They are pre-selected on every request. To enter them all at once, **Import home neighbors** (on the Home neighbors page and the Setup guide's Architectural review step) takes a spreadsheet with four columns of lot numbers: `lot`, `left_neighbor`, `right_neighbor`, `also_affected` (several, separated by commas). A blank cell means no neighbor on that side; each row is that home's own neighbors. Get the template (Excel or CSV) or **Download the current neighbors** to edit and upload again (unedited, it changes nothing). The check page lists any problem by row (an unknown lot, a home as its own neighbor, the same home left and right, a home twice, a lot with two rows, something that is not a lot number) and shows homes to set, neighbors to add and unchanged. Where a home already has a neighbor on a side and the file differs, both are shown, starting at **Keep the portal's (recommended)**; **Use the file's** changes it. Requests already started keep the neighbors they were sent to; the new neighbors apply to new requests.
-4. Optional: the Gemini key on Keys and connections, so scanned acknowledgment forms are read automatically ([sysadmin-setup.md](sysadmin-setup.md#56-gemini-the-key-and-the-ai-model)). Use a key on no-training terms before real signed forms are sent.
+4. Optional: the Gemini key on Keys and connections, so scanned acknowledgment forms are read automatically ([sysadmin-setup.md](sysadmin-setup.md#56-gemini-the-key-and-the-ai-model)). A board member first confirms on Outside service costs that the key is on a paid Google plan.
 5. The paper alteration form's return address and conditions: wizard step 1, Community details.
 
 ## The stages
@@ -58,7 +58,7 @@ Every neighbor gets the same email, however they were added: who is asking (the 
 The card's actions are one row: **Send by email** (emails the waiting neighbors with a portal login their review link; it reads "Send a reminder by email" once everyone has been asked), **Send by paper mail** with the mail class (board or manager: mails the paper form to each waiting neighbor's home through Paper mail and counts them as asked), and **Print a paper form**.
 
 - Neighbors with a login answer in the portal (**Asked of me**; the link needs sign-in).
-- Everyone else uses the **printable form**: printed, signed on paper, scanned and uploaded. With Gemini set, the scan is read and a person confirms it (unless automatic confirmation is on).
+- Everyone else uses the **printable form**: printed, signed on paper, scanned and uploaded. With a Gemini key confirmed as paid, the scan is read and a person confirms it (unless automatic confirmation is on).
 - Each acknowledgment records the capacity, for example "Owner of 12 Fictional Meadow Lane" (D142).
 - Reminders go out before the deadline. At the deadline the request proceeds (silent neighbors marked "No response after N reminders") or waits, as the rule says. A late answer is still recorded and shown as late.
 - **An acknowledgment never decides a request.** It tells the committee what the neighbors said.

@@ -146,6 +146,7 @@ def added_document(request, pk):
             "run": background.context(run) if run is not None else None,
             "place": place,
             "picked": bool(added.place),
+            "no_reader": place is not None and places.cannot_read(place, added),
             "warn_ai": place is not None and added.by_hand and places.sent_to_ai(place, added),
             "facts": places.facts(added),
             "choices": choices,

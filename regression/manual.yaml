@@ -31,7 +31,7 @@
   last: "2026-11-25: Milestone 1 deploy healthy"
 - key: gemini reads a scanned acknowledgement form
   check: "With GEMINI_API_KEY set on the POC, a hand-filled acknowledgement form is read into the right proposals."
-  steps: "Print an ARC request's acknowledgement form; fill two blocks by hand (one no objection, one object); scan or photograph it; upload it under 'Neighbor not online? Use the paper form'; press 'Read automatically'; refresh after a minute; confirm both."
+  steps: "First, a board member confirms the key's paid plan on Outside service costs. Print an ARC request's acknowledgement form; fill two blocks by hand (one no objection, one object); scan or photograph it; upload it under 'Neighbor not online? Use the paper form'; press 'Read automatically'; refresh after a minute; confirm both."
   last: ""
 - key: restore drill on the POC VM
   check: "The newest nightly backup restores into a throwaway copy and passes its checks."
@@ -436,7 +436,7 @@
   last: ""
 - key: keys and connections gemini real account
   check: "A Gemini API key entered on Keys and connections: the test looks up the model (nothing is sent to it); reading a scanned demo sign-off form then works without a restart; a wrong key is refused."
-  steps: "POC; a Gemini key for a test project; enter, test, save; upload a fictional scanned form on a demo ARC request."
+  steps: "POC; a Gemini key for a test project; enter, test, save; a board member confirms its paid plan on Outside service costs; upload a fictional scanned form on a demo ARC request."
   last: ""
 - key: keys and connections vendor key and kek
   check: "Make the vendor document key on Keys and connections (nothing typed or shown); a demo vendor's uploaded W-9 opens; Rotate keeps it readable and the worker re-encrypts it within minutes (check_vendor_key shows 0 under an old key); the database backup holds only ciphertext (pg_dump | grep for the last 8 characters finds nothing); with CREDENTIALS_KEK changed in .env and the portal recreated the page says the saved keys can't be read and the portal does not fall back to .env values for them; putting the old KEK back restores them."
@@ -516,7 +516,7 @@
   last: ""
 - key: gemini reads the governing documents into the setup wizard
   check: "With the Gemini key on Keys and connections (POC, fictional documents only), the Governing documents step reads the demo's Declaration, Bylaws and Rules and Regulations (or a fictional PDF over 10 MB, which goes as text) within two minutes into proposals beside the settings, each citing the article and page with a quote marked found; a quote and page checked by hand in the downloaded file match; Confirm saves the setting with that citation, an edit then confirm saves the edit, Reject changes nothing, and the audit log shows the rule keys but no document text (D103)."
-  steps: "POC, fictional data; Settings -> Community setup -> Governing documents -> Read the documents and propose settings; refresh; open Late fees and collections; confirm one, edit one, reject one; System status -> Audit log."
+  steps: "First, a board member confirms the key's paid plan on Outside service costs. POC, fictional data; Settings -> Community setup -> Governing documents -> Read the documents and propose settings; refresh; open Late fees and collections; confirm one, edit one, reject one; System status -> Audit log."
   last: ""
 - key: shorten an account recovery wait with two board members
   check: "With a demo owner's recovery waiting: board member A opens it from My items, Propose a shorter wait asks for the passkey (or app) first, then the identity check, note and reason (a note with an ID number is refused); the owner's addresses and the other board members get an email (and a text if opted in); board member B sees 'Approve or decline a shorter recovery wait' on My items and approves after a fresh passkey check; the owner's status page and the board page show the shorter time (about 2 hours away) and the strip shows 'Wait shortened by the board'; the owner can still cancel; A cannot approve their own proposal; a board member who co-owns the home sees 'in your own household' instead of the buttons. On a phone the pages fit the screen (D104)."
@@ -560,7 +560,7 @@
   last: ""
 - key: pdf statement read by gemini
   check: "A real (fictional-data) bank statement PDF imported with the Gemini key set: the page says the PDF is sent to Google Gemini; every line appears with its page; the statement period and balances are read; it balances or the difference is shown and blocks the import until fixed or missing lines are recorded; nothing is stored before Import; the file opens from the import page. Without the key the upload says how to add it and offers CSV."
-  steps: "POC with GEMINI_API_KEY on Keys and connections; Bank feed, Import a statement, choose a PDF statement with fictional figures; compare each line and the figures with the PDF; change one figure to see the difference block the import; record missing lines; import; open the file link. Remove the key and upload again."
+  steps: "First, a board member confirms the key's paid plan on Outside service costs. POC with GEMINI_API_KEY on Keys and connections; Bank feed, Import a statement, choose a PDF statement with fictional figures; compare each line and the figures with the PDF; change one figure to see the difference block the import; record missing lines; import; open the file link. Remove the key and upload again."
 - key: statement import reversal end to end
   check: "The wrong month's CSV imported (with the warning confirmed), one line matched and one coded; the manager asks for the reversal (the month close then waits); a board member reverses it with a reason: the lines are voided, the match undone and the coding reversed in that month, the import page shows Reversed and the file stays; importing the right file then adds every line with no duplicates; month totals on Find the difference are right."
   steps: "POC with demo data; import last month's CSV into the current month's period; confirm the warning; match and code a line; as the manager ask to reverse; check Month and year close; as a board member reverse; import the right file; open Find the difference for both months."
