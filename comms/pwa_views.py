@@ -296,7 +296,7 @@ class UrgentNoticeForm(forms.Form):
         help_text="Up to 300 characters. No names, addresses, amounts or anything "
         "about one home: put details on the portal.",
     )
-    link = forms.ChoiceField(label="Link to", help_text="Owners sign in to open it.")
+    link = forms.ChoiceField(label="Link to", help_text="People sign in to open it.")
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
