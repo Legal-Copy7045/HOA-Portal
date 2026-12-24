@@ -19,6 +19,7 @@ import pytest
 
 from community import scantext
 from core import pdf_reader
+from core.tests.script_env import loader_env
 from core.tests.test_image_pins import load_compose
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -274,7 +275,7 @@ def test_the_container_starts_without_the_portal(place):
         "bad = [m for m in sys.modules if m.split('.')[0] in ('django', 'environ', 'community')]; "
         "sys.exit(len(bad))"
     )
-    env = {"PATH": os.environ["PATH"]}
+    env = {**loader_env(), "PATH": os.environ["PATH"]}  # what this Python needs to start
     subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, check=True)  # noqa: S603  # nosec B603
     asked = subprocess.run(  # nosec B603
         [sys.executable, "-m", "core.pdf_reader", "ping"],

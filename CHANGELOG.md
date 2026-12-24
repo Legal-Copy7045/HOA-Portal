@@ -69,6 +69,7 @@ A board member who is recused from a private item no longer reads how it stands,
 - An officer without a board seat is no longer counted as a board member in certified minutes where the settings allow such officers.
 - Someone taken off a volunteer list keeps a yes for work that has begun or is due that day at no set time.
 - Each person who corrects the minutes of an executive session reads back their own correction.
+- The note that a permission for Amazon email is missing stays until someone tests the keys or a day has passed. The hourly check no longer clears it.
 
 ### Security
 
@@ -81,6 +82,8 @@ A board member who is recused from a private item no longer reads how it stands,
 
 - When a backup and the safety backup both fail to load, the portal stays stopped, and restarts, updates and set-up scripts wait until a restore has finished.
 - An update run by hand skips a release that was taken back and goes on to the newest one still there.
+- After a change of the server's key for service keys is given up, service keys can be saved again at once.
+- The development clean-up drops only test databases on its own machine and keeps every commit.
 
 ## 0.179.4 — 2026-12-24
 
@@ -88,7 +91,7 @@ Reminders the mail service failed on are sent again instead of being marked as s
 
 ### Changed
 
-- Deadline reminders, volunteer reminders and the email about a month not posted are tried again for about three hours when the mail service fails, and are marked as sent only once somebody got them.
+- Deadline reminders and volunteer reminders are tried again for about three hours when the mail service fails, and the email about a month not posted the next day. They are marked as sent only once somebody got them.
 - An estimate is approved on its own quote file. When that file can't be used, the page asks for the quote again.
 - A refund of the same amount as a card surcharge still owed back is refused, with the reason.
 - An update of the portal waits while another one is still running, then starts by itself.
@@ -107,6 +110,7 @@ Reminders the mail service failed on are sent again instead of being marked as s
 - A work order that the message hold keeps back is no longer shown as sent, and neither is a test email.
 - The disbursement register shows the Sign button only to someone whose signature is accepted.
 - The inspection plan finds its next date when the plan starts more than two years ahead.
+- When a closed month reopens, a bank import matches the lines the bank feed has word for word first, and a line a person left out stays out.
 
 ### Maintenance
 
@@ -156,11 +160,11 @@ Bank feeds count every line once and never change a closed month. A request to r
 
 Off-site backup copies follow the Backup schedule wherever their storage was set up. Decisions on vendor reviews are recorded only on what the page showed, results of server tasks are not lost when the server stops, and minutes, neighbor reminders, records retention and the masked test copy get corrections.
 
-- Action needed: Before installing, open Backup schedule and read how many off-site copies would be removed. The page counts the newest 60 copies only. The first nights after the update may remove many, up to 31 a night. To keep more, raise the numbers under Keep off-site, or add a bucket lock rule in Cloudflare for a copy to keep.
+- Action needed: Before installing, open Backup schedule and read how many off-site copies would be removed. The page counts the newest 60 copies only. The first nights after the update may remove many, up to 31 each time the clean-up runs. To keep more, raise the numbers under Keep off-site, or add a bucket lock rule in Cloudflare for a copy to keep.
 
 ### Changed
 
-- Off-site copies are kept and removed by the Backup schedule page also when the storage was set up on Keys and connections. A pause, the safety backups and the smallest number kept apply as shown there, and one night removes at most 31.
+- Off-site copies are kept and removed by the Backup schedule page also when the storage was set up on Keys and connections. A pause, the safety backups and the smallest number kept apply as shown there, and one run of the clean-up removes at most 31.
 - Records retention lists a document the reader may not open without its name, file name or reason, and does not tick it.
 - Compare portals says before saving which sections can't be read and are left out of the file.
 
@@ -218,7 +222,7 @@ A step that one board member may finish alone now always asks for a sign-in chec
 
 ### Security
 
-- Where the rules let one board member finish a step, the sign-in check is asked even when that rule's own check is off. Without it the step waits for approval.
+- Where the rules let one board member finish a step that otherwise needs a second person, also buying an investment, the sign-in check is asked even when that rule's own check is off. Without it the step waits for approval.
 - Scanned documents are opened in a separate container without a network, keys or settings. The update starts it by itself. While it is away, readings wait and are tried again, and the rest of the portal is not affected.
 
 ### Maintenance
@@ -228,8 +232,9 @@ A step that one board member may finish alone now always asks for a sign-in chec
 
 ## 0.179.0 — 2026-12-24
 
-The board and the manager get one place to add any document. The portal suggests what it is, opens the form that belongs to it filled in, and a person checks and saves it.
+The board and the manager get one place to add any document. The portal suggests what it is, opens the form that belongs to it filled in, and a person checks and saves it. The real monthly bills of Twilio, Amazon and Cloudflare can become invoices for the board to approve.
 
+- Action needed: After installing, a board member opens Outside service costs and chooses the expense line and the vendor for each service whose bills the portal should enter. Nothing is entered until then.
 - Action needed: After installing, try Add a document with a real contract, quote or letter, and compare what the form shows with the paper.
 
 ### Added
@@ -238,7 +243,10 @@ The board and the manager get one place to add any document. The portal suggests
 - Nothing is filed, sent or shown to owners until a person saves the form. What is saved follows the same rules and approvals as something typed in.
 - File it by hand keeps a document away from Google Gemini. The person then chooses what it is.
 - An unfinished upload is seen only by the person who added it, and is deleted after 7 days.
-- The help assistant guides people through adding a document.
+- Bills of outside services as invoices: once the board has chosen an expense line for Twilio, Amazon or Cloudflare, the portal enters one invoice for each finished month and submits it for the usual approval. It never enters an estimate, and it approves and pays nothing by itself.
+- A service's bill that looks already entered is held until a board member says which one it is, or enters it. Whoever approves it is told that it looked already entered.
+- PostGrid's monthly bill can be uploaded as a PDF. The month and the total are filled in for a person to check.
+- The help assistant guides people through adding a document and entering the services' bills.
 
 ### Changed
 
@@ -253,6 +261,7 @@ The board and the manager get one place to add any document. The portal suggests
 A page shows what each outside service costs by month. Any vendor's bill can be uploaded: the portal reads it and fills in a draft invoice for a person to check. An invoice typed in by hand gets the same warnings about duplicates and changed vendors.
 
 - Action needed: After installing, a sysadmin adds the permission `ce:GetCostAndUsage` to the portal's Amazon user, so the page can show Amazon's own figures instead of an estimate. The steps are in the system administrator's manual, section 5.16.
+- Action needed: After installing, a board member opens Outside service costs from the Finance overview and confirms that the Gemini key is on a paid Google plan. Until then an uploaded bill is not sent to Google, and its invoice is filled in by hand.
 - Action needed: After installing, to see Cloudflare's charges a sysadmin creates a Cloudflare token that can only read billing and saves it on Keys and connections. This is optional and free.
 - Action needed: After installing, the board or a sysadmin types in the prices no service can report, such as the domain name and the bank feed, on Outside service costs.
 
@@ -268,6 +277,10 @@ A page shows what each outside service costs by month. Any vendor's bill can be 
 
 - An invoice typed in by hand that looks already entered, or whose vendor's record changed lately, asks for the same confirmation.
 - The public privacy policy says that vendors' bills are read by Google Gemini.
+
+### Security
+
+- Vendors' bills go to Google Gemini only after a board member confirms that the key in use is on a paid plan, where Google does not use what is sent to improve its products. A new key asks again.
 
 ## 0.177.2 — 2026-12-24
 
@@ -306,12 +319,15 @@ Whoever approves a vendor reads what changed and whether another vendor has the 
 
 ## 0.177.1 — 2026-12-24
 
-The member who runs a meeting never reads private notes about their own matter. Former owners always hear of a balance, two people never overwrite each other's minutes, and server updates, automatic payments and vendor checks get corrections.
+The help assistant finds its step-by-step guides from everyday questions. The member who runs a meeting never reads private notes about their own matter. Former owners always hear of a balance, two people never overwrite each other's minutes, and server updates, automatic payments and vendor checks get corrections.
 
 ### Changed
 
 - A board member who chairs a meeting no longer reads or changes the private notes about their own matter: in the meeting, on the shared screen, in the minutes or in the filed PDF. Another board member finishes those minutes, and My items tells them.
 - Members present without voting are named by number in the result email, the minutes and the archive.
+- The help assistant picks from the list of guides itself, so everyday wording, contractions and typos no longer leave it without an answer.
+- Several tasks asked about at once are each shown, in working order, and the assistant names who does the parts that are not the reader's.
+- New guides cover a new vendor's first invoice, a repair, a home sale, the annual meeting, the monthly dues, a new board member, and voiding or correcting an invoice.
 - Each person who sends a reworded motion is told when its record's figures changed since, not only the first.
 - The approval count on the Board agenda list is as small as the rest of the row.
 - An automatic payment that could not be looked up for two weeks is told to the board, and is followed until it has an end.

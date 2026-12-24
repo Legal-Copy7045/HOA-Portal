@@ -162,6 +162,8 @@ DROPPED: frozenset[str] = frozenset(
         # and keys, so production's rows would call its sheet out of date.
         "core.EmergencySheet",
         "core.EmergencySheetEvent",
+        # D-AI-PAID-KEY: said about production's Gemini key; the test box has its own.
+        "core.AIKeyPlan",
     }
 )
 # Tables of apps that are installed only sometimes (the Django admin, behind
@@ -206,6 +208,7 @@ DROP_ORDER: tuple[str, ...] = (
     "comms.BoardNotice",
     "core.EmergencySheetEvent",
     "core.EmergencySheet",
+    "core.AIKeyPlan",
 )
 
 K = KEEP
@@ -756,6 +759,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "message": K,
         "flags": K,
     },
+    "operations.ServiceInvoiceRule": {"service": K, "trouble": K},
+    "operations.ServiceInvoice": {"service": K, "state": K, "matched": K},
     "operations.InsuranceClaimEvent": {"action": K, "from_state": K, "to_state": K, "note": TEXT},
     "operations.SettlementOffer": {"note": TEXT},
     "operations.InsuranceMoney": {"kind": K, "reference": REF},

@@ -234,6 +234,9 @@ def test_cloudflare_with_no_paid_use_is_zero(cloudflare, fake):
     fake.cloudflare = []
     service_bills.read_all(NOW)
     assert bill("cloudflare", DEC).amount_micros == 0
+    fake.answer["api.cloudflare.com"] = (200, {"success": True})  # no result at all
+    later = NOW + datetime.timedelta(days=8)
+    assert service_bills.read_all(later) == {"cloudflare": "protocol"}
 
 
 def test_a_period_just_ended_is_read_to_its_end_when_the_new_one_has_no_lines(cloudflare, fake):
@@ -242,6 +245,26 @@ def test_a_period_just_ended_is_read_to_its_end_when_the_new_one_has_no_lines(cl
     assert bill("cloudflare", NOV).amount_micros == 700_000 and bill("cloudflare", NOV).final
     assert bill("cloudflare", DEC).amount_micros == 0 and not bill("cloudflare", DEC).final
     assert fake.calls[-1]["url"].endswith("?from=2026-11-08&to=2026-12-07")
+
+
+def test_a_bill_whose_charges_stopped_early_still_becomes_final(cloudflare, monkeypatch):
+    """Charges only in a period's first days, and none since."""
+    asked = []
+
+    def answer(method, url, body, headers):
+        query = parse_qs(urlsplit(url).query)
+        lines = []
+        if query:
+            first, last = (datetime.date.fromisoformat(query[k][0]) for k in ("from", "to"))
+            asked.append((last - first).days)
+            lines = [_cf_line("2026-11-01")] if first <= datetime.date(2026, 11, 4) <= last else []
+        return 200, json.dumps({"success": True, "result": lines}).encode()
+
+    monkeypatch.setattr(service_bills, "transport", answer)
+    service_bills.read_all(datetime.datetime(2026, 12, 14, 15, tzinfo=datetime.UTC))
+    assert bill("cloudflare", NOV).amount_micros == 1_000_000 and bill("cloudflare", NOV).final
+    assert bill("cloudflare", DEC).amount_micros == 0 and not bill("cloudflare", DEC).final
+    assert max(asked) <= 30
 
 
 def test_a_late_billing_day_never_overwrites_an_older_month_with_a_piece_of_it(
@@ -256,6 +279,51 @@ def test_a_late_billing_day_never_overwrites_an_older_month_with_a_piece_of_it(
     service_bills.read_all(datetime.datetime(2027, 5, 3, 15, tzinfo=datetime.UTC))
     months = set(ServiceBill.objects.values_list("month", flat=True))
     assert months == {datetime.date(2027, 3, 1), datetime.date(2027, 4, 1)}
+
+
+def _cloudflare_says(monkeypatch, now_lines, earlier_lines):
+    def answer(method, url, body, headers):
+        lines = earlier_lines if "from=" in url else now_lines
+        return 200, json.dumps({"success": True, "result": lines}).encode()
+
+    monkeypatch.setattr(service_bills, "transport", answer)
+
+
+def _cf_line(start, **more):
+    return {"BillingPeriodStart": start, "BilledCost": 1, "ServiceName": "R2", **more}
+
+
+@pytest.mark.parametrize(("day", "final"), [(1, False), (2, False), (3, True)])
+def test_a_month_end_billing_day_is_final_only_once_it_must_be_over(
+    cloudflare, monkeypatch, day, final
+):
+    # Began February 28: it may bill on the 28th, 29th, 30th or 31st.
+    _cloudflare_says(monkeypatch, [], [_cf_line("2027-02-28")])
+    service_bills.read_all(datetime.datetime(2027, 4, day, 15, tzinfo=datetime.UTC))
+    kept = bill("cloudflare", datetime.date(2027, 2, 1))
+    assert kept.final is final and kept.ends_on == datetime.date(2027, 3, 30)
+
+
+def test_a_period_ends_the_day_before_the_next_one_starts(cloudflare, monkeypatch):
+    _cloudflare_says(monkeypatch, [_cf_line("2027-03-30")], [_cf_line("2027-02-28")])
+    service_bills.read_all(datetime.datetime(2027, 4, 5, 15, tzinfo=datetime.UTC))
+    kept = bill("cloudflare", datetime.date(2027, 2, 1))
+    assert kept.final and kept.ends_on == datetime.date(2027, 3, 29)
+
+
+def test_the_end_cloudflare_gives_is_used(cloudflare, monkeypatch):
+    line = _cf_line("2027-02-28", BillingPeriodEnd="2027-03-28T00:00:00Z")
+    _cloudflare_says(monkeypatch, [], [line])
+    service_bills.read_all(datetime.datetime(2027, 3, 31, 15, tzinfo=datetime.UTC))
+    kept = bill("cloudflare", datetime.date(2027, 2, 1))
+    assert kept.final and kept.ends_on == datetime.date(2027, 3, 27)
+
+
+def test_a_charge_with_no_billing_period_is_not_a_bill(cloudflare, monkeypatch):
+    line = {"ChargePeriodStart": "2026-12-08", "BilledCost": 1, "ServiceName": "R2"}
+    _cloudflare_says(monkeypatch, [line], [])
+    assert service_bills.read_all(NOW) == {"cloudflare": "protocol"}
+    assert not ServiceBill.objects.exists()
 
 
 def test_two_reads_never_run_at_once():
@@ -475,6 +543,7 @@ def test_small_amounts_are_never_shown_as_nothing():
     assert costs.dollars(3_000) == "under $0.01"
     assert costs.dollars(1_234_560_000) == "$1,234.56"
     assert costs.dollars(-50_000) == "-$0.05"
+    assert costs.dollars(-3_000) == "a credit under $0.01"
 
 
 # --- Typed prices ---------------------------------------------------------------------------
@@ -634,3 +703,82 @@ def test_it_opens_from_system_administration_and_from_finance(client, admin, boa
     client.force_login(board)
     assert URL in client.get(reverse("finance_overview")).content.decode()
     assert "Finance overview" in client.get(URL).content.decode()
+
+
+# --- Is the Gemini key on a paid plan? (D-AI-PAID-KEY) --------------------------------------------
+
+
+@pytest.fixture
+def gemini(monkeypatch):
+    """A key in use, which ``gemini("...")`` changes."""
+    from core import ai
+
+    def use(key):
+        monkeypatch.setattr(ai, "api_key", lambda: key)
+
+    use("test-key-not-real")
+    return use
+
+
+def test_a_board_member_confirms_the_paid_plan_once_for_the_key_in_use(client, board, gemini):
+    from audit.models import AuditEvent
+    from core import ai
+    from core.models import AIKeyPlan
+    from operations import bills
+
+    client.force_login(board)
+    page = client.get(reverse("service_costs")).content.decode()
+    assert "sc-gemini-paid" in page and "aistudio.google.com/projects" in page
+    assert not ai.private_ready() and not bills.ai_ready() and bills.ai_unconfirmed()
+    mark = ai.key_mark()
+    assert f'name="key" value="{mark}"' in page
+    client.post(reverse("service_costs"), {"action": "paid", "key": mark})
+    client.post(reverse("service_costs"), {"action": "paid", "key": mark})  # adds nothing
+    [row] = AIKeyPlan.objects.all()
+    assert row.paid and row.by == board and "real" not in row.fingerprint
+    assert ai.private_ready() and bills.ai_ready() and not bills.ai_unconfirmed()
+    event = AuditEvent.objects.filter(action="core.ai_key_plan").latest("pk")
+    assert event.metadata["paid"] is True and "fingerprint" not in event.metadata
+    gemini("another-key-not-real")
+    client.post(reverse("service_costs"), {"action": "paid", "key": mark})  # said of the old key
+    assert not ai.private_ready()  # a new key asks again
+    gemini("test-key-not-real")
+    client.post(reverse("service_costs"), {"action": "not_paid", "key": mark})
+    assert not ai.private_ready() and AIKeyPlan.objects.count() == 2
+
+
+def test_a_bill_never_goes_out_on_a_key_nobody_confirmed(gemini, monkeypatch):
+    from core import ai
+
+    monkeypatch.setattr(ai, "_post_with_retries", lambda *a, **kw: pytest.fail("sent"))
+    with pytest.raises(ai.AIError, match="paid Gemini key"):
+        ai.read_bill(b"%PDF-", "application/pdf")
+
+
+def test_the_bill_goes_with_the_key_that_was_checked(board, gemini, monkeypatch):
+    """A key replaced between the check and the send is never used for that bill."""
+    from core import ai
+
+    ai.say_paid(True, shown=ai.key_mark(), actor=board)
+    keys, sent = iter(["test-key-not-real"]), {}
+    monkeypatch.setattr(ai, "api_key", lambda: next(keys, "another-key-not-real"))
+
+    def post(model, data, key, timeout):
+        sent["key"] = key
+        raise TimeoutError
+
+    monkeypatch.setattr(ai, "_post_with_retries", post)
+    with pytest.raises(ai.AIError):
+        ai.read_bill(b"%PDF-", "application/pdf")
+    assert sent["key"] == "test-key-not-real"
+
+
+def test_only_a_board_member_says_the_plan_is_paid(client, admin, gemini):
+    from core import ai
+    from core.models import AIKeyPlan
+
+    client.force_login(admin)
+    page = client.get(reverse("service_costs")).content.decode()
+    assert "sc-gemini-plan" in page and "sc-gemini-paid" not in page
+    assert client.post(reverse("service_costs"), {"action": "paid"}).status_code == 403
+    assert not AIKeyPlan.objects.exists() and not ai.private_ready()

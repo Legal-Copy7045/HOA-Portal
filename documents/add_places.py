@@ -160,10 +160,12 @@ BY_KEY = {p.key: p for p in PLACES}
 def sent_to_ai(place: Place, added) -> bool:
     """Opening this place has the file read by Gemini (again). Said to a
     person who chose to file it by hand, before they press the button."""
-    from documents.add_document import ai_ready
+    from core import ai
 
-    reads = place.key in ("bill", "policy") or (place.key == "statement" and added.ext == "pdf")
-    return reads and ai_ready()
+    if place.key == "bill":
+        return ai.private_ready()
+    reads = place.key == "policy" or (place.key == "statement" and added.ext == "pdf")
+    return reads and bool(ai.api_key())
 
 
 def allowed(place: Place, user, request=None) -> bool:

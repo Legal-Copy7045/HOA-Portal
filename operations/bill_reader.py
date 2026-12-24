@@ -49,10 +49,12 @@ _CONTENT_TYPES = (
 _LONG_NUMBER = re.compile(r"\d{10,}")
 _MANY_DIGITS = re.compile(r"\d{13,}")
 _NAMED_NUMBER = re.compile(
-    r"\b(?:acct|account|a/c|checking|savings|routing|aba|iban|ein|ssn|tin|tax id"
-    r"|card)\b\D{0,12}\d{4}",
+    r"\b(?:acct|account|a/c|routing|aba|iban|ein|ssn|tin|tax id|card)\b\D{0,12}\d{4}"
+    # A year or a street number may follow these two in ordinary words.
+    r"|\b(?:checking|savings)\b\D{0,12}\d{5}",
     re.I,
 )
+_ALL_HOURS = re.compile(r"\b24\s*/\s*7(?:\s*/?\s*365)?\b")  # "24/7/365 Plumbing" is a name
 _AMOUNT = re.compile(r"(?<![\d.,])(\d{1,3}(?:,\d{3}){1,3}|\d{1,9})(?:\.(\d{2}))?(?!\d|[.,]\d)")
 # Words of a changed payment on the file itself, raised whatever the model
 # answered (a bill can carry words meant for the model). Matched on lower-case
@@ -76,7 +78,8 @@ _CHANGE_WORDS = re.compile(
 )
 # Bank or payment app details on the file itself, whatever the model answered.
 _BANK_WORDS = re.compile(
-    r"\b(?:routing (?:number|no|transit)|aba (?:number|no)|iban|swift code|zelle|venmo|cash ?app"
+    r"\b(?:routing (?:number|no|transit)|aba (?:number|no|routing)|iban|swift code|zelle|venmo"
+    r"|cash ?app|(?:routing|aba|rtn) \d{9}|swift (?=[a-z]*\d)[a-z0-9]{8,11}|by ach to"
     r"|(?:wire|ach)(?: transfer| payment)? (?:instructions|details|information))\b"
 )
 # Words that go with a place to pay, when the model says none is printed.
@@ -268,6 +271,7 @@ def _private(key: str, value: str) -> bool:
         return _tax_number(value) or bool(_MANY_DIGITS.search(_joined_digits(value)))
     if key in ("summary", "vendor_name", "pay_to_name"):
         # What a bill is for, or a name, never needs a long number, however parted.
+        value = _ALL_HOURS.sub(" x ", value)
         joined = re.sub(r"(?<=\d)[^0-9A-Za-z]{1,3}(?=\d)", "", _joined_digits(value))
         if re.search(r"\d{6,}", joined if key != "summary" else _joined_digits(value)):
             return True
@@ -306,6 +310,18 @@ def _squeeze(text: str) -> str:
     return re.sub(r"[\s,]+", "", text or "").casefold()
 
 
+def _number_printed(value: str, text: str) -> bool:
+    """Whether the bill's number stands in the text, never cut inside its
+    digits: "PL-20" is not "in" PL-207. Spaces and commas may differ. Only for
+    a value of a bill number's length: a long one would search for minutes."""
+    marks = [re.escape(c) for c in _squeeze(value)]
+    before = r"(?<!\d)" if marks and marks[0].isdigit() else ""
+    after = r"(?!\d)" if marks and marks[-1].isdigit() else ""
+    return bool(marks) and bool(
+        re.search(before + r"[\s,]*".join(marks) + after, (text or "").casefold())
+    )
+
+
 def _amounts(text: str) -> set[int]:
     """Every whole amount or number printed in the text, in cents: 250.00 is
     not "in" 1,250.00."""
@@ -326,7 +342,7 @@ def clean(raw, *, text: str = "", whole: bool = True, model_name: str = "") -> B
     words = _words_only(text)
     if not whole or not re.search(r"\d\.\d{2}(?!\d)|\$\s?\d", text):
         text = ""
-    flat, printed = _squeeze(text), _amounts(text)
+    printed = _amounts(text)
     for key, limit in TEXT_LIMITS.items():
         value, sure = _scalar(raw, key)
         if not value:
@@ -340,7 +356,7 @@ def clean(raw, *, text: str = "", whole: bool = True, model_name: str = "") -> B
         if not text:
             found = True
         elif key == "invoice_number":
-            found = _squeeze(value) in flat
+            found = len(value) <= limit and _number_printed(value, text)
         else:  # a name or address the file doesn't print was made up, or asked for
             found = not key.startswith("pay_to") or _printed(value, words)
         if sure and found and not _private(key, value) and len(value) <= limit:

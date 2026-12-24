@@ -11,8 +11,9 @@ outside service's cost this month and by month. Each figure says where it comes 
   can be read, Gemini, PostGrid letters);
 * ``TYPED``: a price a person typed in (a domain, the bank feed), or PostGrid's monthly bill.
 
-The page only shows figures. It never enters an invoice or posts to the books: a figure whose
-cost the books already hold (Stripe's fees, mailed letters) says so, so nobody enters it twice.
+A figure whose cost the books already hold (Stripe's fees, mailed letters) says so, so nobody
+enters it twice. The board may have a real bill of a closed month entered as an invoice
+(D-SERVICE-INVOICES, ``operations.service_invoices``); nothing else here reaches the books.
 Amounts are micros (millionths of a dollar), because a month of email can cost under a cent.
 """
 
@@ -68,10 +69,12 @@ class Row:
 
 
 def dollars(micros: int) -> str:
-    """ "$1.23"; under a cent but not zero, "under $0.01"."""
+    """ "$1.23"; under a cent but not zero, "under $0.01" (or a credit under it)."""
     cents = round(micros / MICROS_PER_CENT)
     if cents == 0 and micros > 0:
         return "under $0.01"
+    if cents == 0 and micros < 0:
+        return "a credit under $0.01"
     return f"-${-cents / 100:,.2f}" if cents < 0 else f"${cents / 100:,.2f}"
 
 

@@ -4714,7 +4714,19 @@ Left as they are: a paper copy that could not be made because an owner had no ma
 - **Vendor checks.** Printing with its record, and issuing with the check of the printed amount, take turns for each invoice. The portal knows the amount printed last, not the paper in hand: the page and the refusal say to destroy every earlier print.
 - **Vendor onboarding links.** A retry emails the same link (made from the link and the server's key, kept only as a keyed hash), so one that went before its note failed still works; one the message hold kept back is shown as held back.
 - **Recovery alerts.** A board member sent "Sign in to see your work" in place of the alert was not told, so a recovery is not finished on the strength of it, unless that address is the recovering person's own.
-- **Key rotation given up.** Once the old key is back in use, keys can be saved again at once (`rotate_credentials_kek --given-up`).
+
+## D-ASSISTANT-PICK. The AI picks the guides from their titles (owner, 2026-12-23)
+
+**Why**: "How do I process an invoice from a vendor that isn't in the portal?" got "my pages don't cover it". A word search chose which how-tos the AI saw, and words no how-to uses ("process", "isn't") counted most, so it was sent none. Owner: "It also needs to cope with those multi-step questions, how to pay an invoice and how to create a vendor."
+
+**How**: the AI gets the titles of every guide the person may be shown and returns the ones needed, in order. The portal checks them against that list, puts them in working order and shows their own steps. Parts someone else does are named with who does them.
+
+**Choices**:
+- *One request, not two*: the titles go with the question, so an answer takes no longer than one request.
+- *The word search stays as the fallback* when the AI is unavailable or picks none. On the question set written with this change it finds the right guides for 39 of 55 (21 of 55 before).
+- *Ready-written guides for whole jobs* (a new vendor's first invoice, a repair, a home sale, the annual meeting, the dues, a new board member) come before a list of their parts.
+- *The portal writes the line above the steps.* A summary by the AI still has to rest on a passage.
+- *Trade-off*: about 1,500 more input tokens for a board member's question, under a tenth of a cent.
 
 ## D-SWEEP-0177-2. The last open points of the catch-up issues (catch-up builder, 2026-12-23; #416, #426, #433, #443, #448, #524, #548 and single points of others)
 
@@ -4764,7 +4776,7 @@ Left as it is, on purpose:
 
 **Fraud and mistakes**: a bill is an outsider's document. Its payee, its address and any notice of changed bank details are compared with the vendor on record; a difference, or a possible duplicate, stops the save until the person confirms those exact warnings, and the approving board member sees them again and must write why. Values the reader could not make out clearly count as a difference, never as "not printed". The first bill with an address or bank details the board has not seen is a warning too, as are a vendor whose record was changed in the last days (the anomaly checks' own window) and a bill the portal could not read. Words of a changed payment on the file itself count whatever the AI answers. Bank details are asked about on every bill that prints them; only the first also goes to the board as a warning. The reader never adds a vendor or touches a vendor's record.
 
-**The same rules as a typed-in invoice**: once a person has checked and saved it, the invoice needs the same approvals, and a contract pre-approves it on the same terms (owner, 2026-12-22: "I don't think an uploaded and read document should differ to a typed in document"). An earlier draft sent every uploaded bill to the board. A contract never pre-approves an invoice with a confirmed warning, uploaded or typed in: the board approves it, as it does one over the budget, and that month's next invoice needs the board too.
+**The same rules as a typed-in invoice**: once a person has checked and saved it, the invoice needs the same approvals, and a contract pre-approves it on the same terms (owner, 2026-12-22: "I don't think an uploaded and read document should differ to a typed in document"). An earlier draft sent every uploaded bill to the board. A contract never pre-approves an invoice with a confirmed warning, uploaded or typed in (the routine reminder to compare bank details with the last bill is no such warning: a vendor paid by bank transfer prints them on every bill): the board approves it, as it does one over the budget, and that month's next invoice needs the board too.
 
 **Typed-in invoices get the warnings too** (owner, 2026-12-22, "Yes" to adding them): the duplicate checks, the costs the portal books by itself and a vendor record changed lately stop the save until confirmed, and the approving board member sees them and writes why (`Invoice.entry_flags`). The payee and address comparisons need the bill itself, so they stay with the upload. Invoices the portal enters itself (mailings, expense claims) ask nothing.
 
@@ -4786,15 +4798,47 @@ Left as it is, on purpose:
 
 **The answer is data**: a fixed list of kinds, strict dates and amounts, short single-line words, long numbers removed, nothing the model was under 70% sure of. Text in a document can't choose a place outside the list, set who sees it, or press a button.
 
-**Choices made**: only places the person may use are offered. Only the uploader sees an upload. It is kept 7 days, then the file and what was read are deleted; once filed, the sorter's copy goes at once. Only the first 15 pages of a PDF are sent to sort it; the bill, insurance policy and PDF statement readers then send the whole file, as they do when opened directly, and the page says so. A letter from someone with no login can't be a request in their name, so it becomes a board task. A notice's task has a checked box to email the board; the email never quotes the notice. No feature switch and no setup step: without an AI key the same page works by hand.
+**Choices made**: only places the person may use are offered. Only the uploader sees an upload. It is kept 7 days, then the file and what was read are deleted; once filed, the sorter's copy goes at once. Only the first 15 pages of a PDF are sent to sort it, without pictures those pages do not show; the bill, insurance policy and PDF statement readers then send the whole file, as they do when opened directly, and the page says so. A letter from someone with no login can't be a request in their name, so it becomes a board task. A notice's task has a checked box to email the board; the email never quotes the notice. No feature switch and no setup step: without an AI key the same page works by hand.
 
 **Trade-offs**: a bill, an insurance policy and a PDF statement are read twice, once to sort them and once by their own reader, which knows that paper better; both count toward the monthly AI limit. A file sent there by hand is not sent to Gemini without a second, plain warning. Deleted uploads stay in earlier backups until those run out. No approval-rules entry: the page takes no elevated action of its own.
+
+## D-SERVICE-INVOICES. Real monthly bills entered as coded invoices (owner, 2026-12-22)
+
+**Owner's request** (Steve, 2026-12-22): asked whether these charges need to be coded in the accounting, then "Yes" to having the portal draft a coded invoice for the board to approve when a service's real monthly bill comes in; and "Can we pull in postgrid real bill?".
+
+**What it does**: on Outside service costs a board member chooses, once for each of Twilio, Amazon and Cloudflare, the expense line and the vendor. From last month on, when a month's bill can no longer change, the portal enters one invoice for it and submits it to the normal invoice approval. Nothing is approved or paid by itself. This replaces D-SERVICE-COSTS' "figures only" for those three services, and only once the board has chosen.
+
+**Never entered**: an estimate, a typed price, an open month, a month before the choice, a bill of nothing. Not Stripe (its fees post by themselves) and not PostGrid (each mailing is entered already).
+
+**Who entered it**: the board member who chose the expense line, so another one approves it. If the vendor's conflict disclosure later names that member, or they leave the board, the portal stops until another one saves the choice (D65). A vendor added here waits for the board's approval like any other when Vendor onboarding is on (D-VENDOR-APPROVAL); its bills are entered after that. The invoice names no contract, so a contract never pre-approves it.
+
+**The invoice's file**: an invoice is never approved without a file, and these services do not let the portal fetch their own invoice. So the portal attaches a page it makes, "What Twilio reported for November 2026", with the amounts and the date they were read. It says it is not the service's own invoice.
+
+**Twice**: one invoice for each service and month, also after it is rejected or voided. A bill that looks already entered (the shared bill check, any invoice of that vendor from the billing period or the two weeks after, or the same amount under a similar vendor name) or that a member claimed as an expense is held until a board member picks which one it is, or enters it for approval. Entering it anyway tells whoever approves the invoice that it looked already entered, and they add a note, as for a bill typed in by hand. A bill matched to one month does not hold the next. If the service changes a held bill, the new amount is shown before it can be entered.
+
+**When it can't**: a month that can't be entered is told to the board on My items, tried again after the next read, and never stops a later month.
+
+**PostGrid**: it has no way to report its bill, so its PDF is uploaded on PostGrid's monthly bill, where the shared bill reader (D-BILL-READ) fills in the month and total to check. The month's step still enters only the difference from the estimates, and what looked wrong on the bill is shown to whoever approves that invoice.
+
+**Cloudflare's billing day**: a period that starts on the last day of a short month may bill on the 29th, 30th or 31st. Unless Cloudflare says where it ends, it counts as closed only after the latest of those.
+
+**Trade-offs**: the amount is what the service reports. Cloudflare's covers use above the free allowance, not fixed plan prices. The invoice says to compare it with the card or bank statement.
+
+## D-AI-PAID-KEY. People's papers go to Google only on a paid Gemini key (owner, 2026-12-17; built 2026-12-24)
+
+**Asked**: a free Gemini key is fine "as long as we don't pass identifiable info". Vendors' bills, and later uploaded and emailed papers, can hold owners' details, and the portal checked only that a key was saved.
+
+**Decision**: a board member confirms once, on Outside service costs, that the key is on a paid Google plan. Until then those papers are not sent and their forms are filled in by hand. Google's terms: on a free key it may use what is sent and have people read it; on a paid one it does not use it to improve its products.
+
+**How**: Google has no way to ask which plan a key is on. The answer is an append-only `AIKeyPlan` with a one-way fingerprint of the key in use (never the key), so a new key asks again and an answer given on a page opened before the change is refused, on each server for itself. `core.ai.private_ready` says whether a paper may be sent, and `core.ai.only_on_a_paid_key` refuses at the last step.
+
+**Not yet**: bank statements, insurance declarations, scanned text and neighbor forms keep the written rule in the runbook until a later release warns first.
 
 ## D-SWEEP-0179. What the reviews of 0.172.2 and 0.172.3 left (catch-up builder, 2026-12-23; #553, #556)
 
 No new page, setting, approval rule or migration.
 
-1. **One board member is enough, but never without the check** (security, #556): pressing Propose with a check that had gone old could finish a charge-back, journal entry, loan between funds, Stripe difference or charge reversal at once where the rule needs one board member and its own "fresh check" is off. The check is now always asked for a step one person finishes alone; without it the step waits for approval, where the button asks for it.
+1. **One board member is enough, but never without the check** (security, #556): pressing Propose with a check that had gone old could finish a charge-back, journal entry, loan between funds, Stripe difference, charge reversal or investment purchase at once where the rule needs one board member and its own "fresh check" is off. The check is now always asked for a step one person finishes alone; without it the step waits for approval, where the button asks for it. Steps that ask for no second person at all (a note on a month-end difference, for one) are left to #589.
 2. **The sole board member's own matter:** the pages said "confirm it's you" with nothing to press. They now show the button, and pressing it asks for the check. With a second board member nothing changes: nobody decides their own matter.
 3. **A step someone already decided says so** before any check is asked, and a refusal for that reason never offers one.
 4. **A letter to one former owner is no letter to another.** What went out this month is worked out person by person, so when one co-owner's email fails they still get their paper statement, once, whatever was made for the other. Two runs at the same moment can't leave someone out: the second looks again.
@@ -4804,7 +4848,7 @@ No new page, setting, approval rule or migration.
 8. **The chance of rain or snow** is said when it is under 50%: Pirate Weather's amounts are what falls if it comes, given separately from the chance (its API page, read 2026-12-23).
 9. **The off-site lock check and the cash flow forecast** each read everything as of one moment.
 10. **Board notices:** the moment kept as "told" is taken before the list is read. Somebody who joins the board in between may be told twice, never missed.
-11. **The scan reader has a container of its own** (D-SCAN-READER, security, #558). OCRmyPDF, Tesseract and Ghostscript, which open files other people made, no longer run in the worker, which holds the portal's keys. `scan-reader` is the same image with no network, no key, no setting and no database (`core/pdf_reader.py`, standard library only). The worker hands it a file over a Unix socket in a small folder kept in memory, takes back only text, a PDF or a picture up to a size, and trusts nothing it says. In production a reading waits for it and is tried again; it is never done in the worker instead. *Trade-off*: about 25 MB of memory while idle, and up to 512 MB while reading (the worker had to find that itself before). A crafted file that took the reader over could see later scans until the container restarts; it could reach no key, no other data and no network.
+11. **The scan reader has a container of its own** (D-SCAN-READER, security, #558). OCRmyPDF, Tesseract and Ghostscript, which open files other people made, no longer run in the worker, which holds the portal's keys. `scan-reader` is the same image with no network, no key, no setting and no database (`core/pdf_reader.py`, standard library only). The worker hands it a file over a Unix socket in a small folder kept in memory, takes back only text, a PDF or a picture up to a size, and trusts nothing it says. In production a reading waits for it and is tried again; it is never done in the worker instead. *Trade-off*: about 25 MB of memory while idle, and up to 512 MB while reading (the worker had to find that itself before). A crafted file that took the reader over could see or change later scans until the container restarts; it could reach no key, no other data and no network. What it changes is compared with the second reading, and the board checks the lines that differ.
 12. **An owner's reminder to mark a project complete** that reached one of two addresses is tried again at the other for three days, and nobody gets it twice.
 13. **A move of files to R2 that stopped halfway** left copies in the bucket. A document deleted afterwards is now deleted there too. Copies older than this fix are counted in the next move's result and left alone: the portal can't tell them from something else kept in that bucket.
 
@@ -4915,7 +4959,7 @@ Every point of #391, #392, #398 and #399 was read again against the code: more t
 
 **Emails the mail service failed on**
 
-8. Deadline reminders, volunteer reminders and the missed-month email were marked as sent even when the mail service was down. They are marked now only once somebody got them, and tried again for about three hours, without a second digest line. One held for a digest or by the message hold counts as handled. After-storm inspections and urgent findings already have their own second tries (`operations.inspections.send_owed_alerts`).
+8. Deadline reminders, volunteer reminders and the missed-month email were marked as sent even when the mail service was down. They are marked now only once somebody got them. The two reminders are tried again for about three hours, without a second digest line; the missed-month email goes with the next day's check. One held for a digest or by the message hold counts as handled. After-storm inspections and urgent findings already have their own second tries (`operations.inspections.send_owed_alerts`).
 
 **Projects, claims, work orders and the register**
 
@@ -4937,15 +4981,3 @@ Every point of #391, #392, #398 and #399 was read again against the code: more t
 
 **Left as it is:** a yearly automatic payment closed by a change of month is paid month by month for that year and not promised for the new month (SIR-6253).
 
-## D-ASSISTANT-PICK. The AI picks the guides from their titles (owner, 2026-12-23)
-
-**Why**: "How do I process an invoice from a vendor that isn't in the portal?" got "my pages don't cover it". A word search chose which how-tos the AI saw, and words no how-to uses ("process", "isn't") counted most, so it was sent none. Owner: "It also needs to cope with those multi-step questions, how to pay an invoice and how to create a vendor."
-
-**How**: the AI gets the titles of every guide the person may be shown and returns the ones needed, in order. The portal checks them against that list, puts them in working order and shows their own steps. Parts someone else does are named with who does them.
-
-**Choices**:
-- *One request, not two*: the titles go with the question, so an answer takes no longer than one request.
-- *The word search stays as the fallback* when the AI is unavailable or picks none. On the question set written with this change it finds the right guides for 39 of 55 (21 of 55 before).
-- *Ready-written guides for whole jobs* (a new vendor's first invoice, a repair, a home sale, the annual meeting, the dues, a new board member) come before a list of their parts.
-- *The portal writes the line above the steps.* A summary by the AI still has to rest on a passage.
-- *Trade-off*: about 1,500 more input tokens for a board member's question, under a tenth of a cent.

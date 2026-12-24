@@ -102,6 +102,7 @@ def reader(monkeypatch):
 
     fake = Fake()
     monkeypatch.setattr(ai, "api_key", lambda: "test-key-not-real")
+    monkeypatch.setattr(ai, "paid_key", lambda *a: True)
     monkeypatch.setattr(ai, "read_bill", fake)
     monkeypatch.setattr(attachments_mod, "scan", lambda f: (ScanResult.CLEAN, "test"))
     return fake
@@ -396,8 +397,23 @@ def test_a_name_never_keeps_a_long_number(value):
     assert {"vendor_name", "pay_to_name"} <= set(bill.unclear)
 
 
+@pytest.mark.parametrize("value", ["24/7/365 Plumbing", "Water savings program 2026"])
+def test_an_ordinary_name_with_figures_is_kept(value):
+    assert bill_reader.clean(answer(vendor_name=value, summary=value)).vendor_name == value
+    assert not bill_reader.holds_private_number(value)
+
+
 @pytest.mark.parametrize(
-    "words", ["Pay by ACH: Routing number on request", "Zelle to pay@example.test", "Wire details:"]
+    "words",
+    [
+        "Pay by ACH: Routing number on request",
+        "Zelle to pay@example.test",
+        "Wire details:",
+        "ABA/Routing #: 111111111 Account #: 22222222",
+        "Routing: 111111111",
+        "SWIFT: PRETUS33",
+        "Pay by ACH to account on file",
+    ],
 )
 def test_printed_bank_details_count_whatever_the_model_says(words):
     text = f"Pretend Lawns PL-207 total 1,250.00. {words}"
@@ -413,6 +429,31 @@ def test_a_change_past_the_text_limit_is_never_a_full_reading():
     assert text and not whole
     bill = bill_reader.clean(answer(), text=text, whole=whole)
     assert "payment_change" in bill.unclear
+
+
+def test_a_number_cut_short_is_not_the_bills_number():
+    text = "Pretend Lawns Invoice PL-207 Total 1,250.00"
+    assert bill_reader.clean(answer(), text=text).invoice_number == "PL-207"
+    for wrong in ("PL-20", "07", "PL-207" * 2_000):
+        bill = bill_reader.clean(answer(invoice_number=wrong), text=text)
+        assert bill.invoice_number == "" and "invoice_number" in bill.unclear
+
+
+def test_a_masked_copy_keeps_no_name_from_a_bill():
+    from core import maskcopy
+
+    read = dict.fromkeys(bill_reader.TEXT_LIMITS, "alice")
+    assert "alice" not in maskcopy._json_scrub(read).values()
+
+
+def test_the_pdf_reader_gets_no_setting_of_the_portals(monkeypatch):
+    from operations import pdf_text
+
+    monkeypatch.setenv("DJANGO_SECRET_KEY", "test-value-not-real")
+    monkeypatch.delenv("LD_LIBRARY_PATH", raising=False)
+    assert pdf_text._env() == {}
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/pretend/lib")
+    assert pdf_text._env() == {"LD_LIBRARY_PATH": "/pretend/lib"}
 
 
 def test_an_endless_number_is_no_amount():
@@ -464,6 +505,7 @@ def test_only_the_bill_and_a_fixed_instruction_are_sent(monkeypatch):
         return answer()
 
     monkeypatch.setattr(ai, "api_key", lambda: "test-key-not-real")
+    monkeypatch.setattr(ai, "paid_key", lambda *a: True)
     monkeypatch.setattr(ai, "_generate_json", fake)
     assert bill_reader.read(bill_pdf().read(), "bill.pdf").total_cents == 125_000
     assert sent["feature"] == "bill" and "bill" in ai_usage.FEATURES
@@ -1110,7 +1152,7 @@ def test_a_typed_duplicate_asks_before_saving(client, w):
     page = client.post(reverse("invoices"), _post(w)).content.decode()
     assert Invoice.objects.count() == 1
     # The form comes back at its own section, where the warning is.
-    assert 'id="by-hand" open' in page and 'action="#by-hand"' in page
+    assert 'class="panel" open id="by-hand"' in page and 'action="#by-hand"' in page
     assert "caution-duplicate" in page and reverse("invoice_detail", args=[first.pk]) in page
     assert 'value="PL-207"' in page and "caution-payment" not in page
     # A box checked for other warnings counts for nothing.

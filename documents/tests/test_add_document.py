@@ -74,6 +74,7 @@ def clean_scan(monkeypatch):
 @pytest.fixture
 def key(monkeypatch):
     monkeypatch.setattr(ai, "api_key", lambda: "test-key-not-real")
+    monkeypatch.setattr(ai, "paid_key", lambda *a: True)
 
 
 def put(actor, *, answer=None, place="", file=None, **kw):
@@ -264,7 +265,78 @@ def test_only_the_first_pages_are_sent():
     assert adding.first_pages(b"broken", adding.READ_PAGES) is None
 
 
-def test_the_request_treats_the_file_as_material(monkeypatch):
+def test_a_later_pages_picture_is_not_sent_along():
+    """A file can keep one list of pictures for all its pages."""
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import (
+        ArrayObject,
+        DecodedStreamObject,
+        DictionaryObject,
+        NameObject,
+        NumberObject,
+    )
+
+    writer = PdfWriter()
+
+    def stream(data, **keys):
+        made = DecodedStreamObject()
+        made.set_data(data)
+        for key, value in keys.items():
+            made[NameObject(f"/{key}")] = value
+        return writer._add_object(made)
+
+    form = {"Type": NameObject("/XObject"), "Subtype": NameObject("/Form")}
+    box = ArrayObject([NumberObject(n) for n in (0, 0, 72, 72)])
+    pictures = DictionaryObject()
+    pictures[NameObject("/Inner")] = stream(b"% INNER", BBox=box, **form)
+    pictures[NameObject("/First")] = stream(b"% FIRST\n/Inner Do", BBox=box, **form)
+    pictures[NameObject("/Late")] = stream(b"% LATE-PAGE", BBox=box, **form)
+
+    def masked(data):
+        mask = DictionaryObject({NameObject("/S"): NameObject("/Alpha")})
+        mask[NameObject("/G")] = stream(data, BBox=box, **form)
+        return DictionaryObject({NameObject("/SMask"): mask})
+
+    masks = DictionaryObject({NameObject("/GsFirst"): masked(b"/InMask Do")})
+    masks[NameObject("/GsLate")] = masked(b"% LATE-PAGE-MASK")
+    pictures[NameObject("/InMask")] = stream(b"% IN-MASK", BBox=box, **form)
+    fonts = DictionaryObject()
+    for name in ("First", "Late"):  # a font can be drawn, letter by letter
+        glyphs = DictionaryObject(
+            {NameObject("/a"): stream(f"% {name.upper()}-PAGE-FONT".encode())}
+        )
+        fonts[NameObject(f"/F{name}")] = DictionaryObject(
+            {NameObject("/Subtype"): NameObject("/Type3"), NameObject("/CharProcs"): glyphs}
+        )
+    lists = {NameObject("/XObject"): pictures, NameObject("/ExtGState"): masks}
+    lists[NameObject("/Font")] = fonts
+    shared = writer._add_object(DictionaryObject(lists))
+    # One drawn font names the file's whole list, the other has none of its own.
+    pictures[NameObject("/Glyph")] = stream(b"% GLYPH", BBox=box, **form)
+    fonts["/FFirst"][NameObject("/Resources")] = shared
+    letters = DictionaryObject({NameObject("/b"): stream(b"/Glyph Do")})
+    fonts[NameObject("/FBare")] = DictionaryObject(
+        {NameObject("/Subtype"): NameObject("/Type3"), NameObject("/CharProcs"): letters}
+    )
+    for number in range(adding.READ_PAGES + 1):
+        page = writer.add_blank_page(72, 72)
+        page[NameObject("/Resources")] = shared
+        last = number == adding.READ_PAGES
+        page[NameObject("/Contents")] = stream(
+            b"/GsLate gs /FLate 9 Tf /Late Do"
+            if last
+            else b"/GsFirst gs /FFirst 9 Tf /FBare 9 Tf /Fir#73t Do"
+        )
+    out = io.BytesIO()
+    writer.write(out)
+    assert b"LATE-PAGE" in out.getvalue()
+    sent = adding.first_pages(out.getvalue(), adding.READ_PAGES)
+    assert b"LATE-PAGE" not in sent and b"FIRST-PAGE-FONT" in sent
+    kept = PdfReader(io.BytesIO(sent)).pages[0]["/Resources"]["/XObject"]
+    assert set(kept) == {"/First", "/Inner", "/InMask", "/Glyph"}
+
+
+def test_the_request_treats_the_file_as_material(key, monkeypatch):
     sent = {}
 
     def fake(parts, schema, **kw):
@@ -693,6 +765,67 @@ def test_letter_becomes_that_homes_request(client, board):
     assert client.get(r.url).status_code == 200
 
 
+def test_a_letter_from_your_own_home_is_refused_and_recorded(client):
+    lot = LotFactory()
+    board, spouse = make_member(board=True, lots=[lot]), make_member(lots=[lot])
+    added = put(board, answer=letter_from(spouse, lot), place="letter")
+    client.force_login(board)
+    data = {
+        "added": added.pk,
+        "lot": lot.street_address,
+        "person": spouse.person.pk,
+        "request_type": "general",
+        "subject": "Drainage",
+        "description": "Water stands behind the house.",
+        "checked": "on",
+    }
+    page = client.post(reverse("added_letter", args=[added.pk]), data).content.decode()
+    assert "This letter is about your own home" in page
+    assert not OwnerRequest.objects.unscoped("test").exists()
+    assert AuditEvent.objects.filter(outcome="denied", metadata__action="new_item").count() == 1
+
+
+def test_a_file_store_that_fails_is_said_plainly(client, board, monkeypatch):
+    added = put(board, place="library")
+
+    def down(*args, **kwargs):
+        raise RuntimeError("store down")
+
+    monkeypatch.setattr(type(added.file), "open", down)
+    with pytest.raises(adding.AddError, match="could not be opened"):
+        adding.as_upload(added)
+    client.force_login(board)
+    assert client.get(reverse("added_file", args=[added.pk])).status_code == 404
+
+
+def test_a_quote_stays_with_its_work_order_when_the_vendor_is_assigned(client, board):
+    vendor = Vendor.objects.create(name="Hillcrest Paving")
+    wo = WorkOrder.objects.create(title="Patch the lot", requested_by=board)
+    added = put(board, answer={"kind": "quote", "confidence": 90}, place="quote")
+    client.force_login(board)
+    url = reverse("work_order_detail", args=[wo.pk])
+    page = client.get(url, {"added": added.pk}).content.decode()
+    assert page.count(f'name="added" value="{added.pk}"') == 2
+    r = client.post(url, {"vendor": vendor.pk, "added": added.pk})
+    assert r.url == f"{url}?added={added.pk}#estimate"
+    wo.refresh_from_db()
+    assert wo.vendor == vendor
+    # Given another place meanwhile, it is left out, and the page still opens.
+    AddedDocument.objects.filter(pk=added.pk).update(place="contract")
+    assert client.post(url, {"vendor": vendor.pk, "added": added.pk}).url == f"{url}#estimate"
+    r = client.post(reverse("work_order_send", args=[wo.pk]), {"added": added.pk})
+    assert r.url == f"{url}#send"
+    AddedDocument.objects.filter(pk=added.pk).update(place="quote")
+    # Sent next: the quote is still there. Once it is gone, the vendor can still be changed.
+    r = client.post(reverse("work_order_send", args=[wo.pk]), {"added": added.pk})
+    assert r.url == f"{url}?added={added.pk}#send"
+    adding.remove(added, actor=board)
+    other = Vendor.objects.create(name="Lakeview Paving")
+    assert client.post(url, {"vendor": other.pk, "added": added.pk}).url == url
+    wo.refresh_from_db()
+    assert wo.vendor == other
+
+
 def test_insurance_policy_goes_to_its_own_reader(board, monkeypatch):
     from operations import declarations
 
@@ -936,6 +1069,9 @@ def test_a_suggested_certificate_lets_the_vendor_be_added(client, board):
     r = client.post(reverse("vendors"), {"added": added.pk, "name": "Hillcrest Roofs"}, follow=True)
     assert Vendor.objects.get().name == "Hillcrest Roofs"
     assert "Vendor added" in r.content.decode()
+    # An online service goes straight to the board, and the document still waits here.
+    data = {"added": added.pk, "name": "Lakeview Hosting", "vendor_type": "online"}
+    assert client.post(reverse("vendors"), data).url == reverse("added_document", args=[added.pk])
     # Not from a place that names no vendor.
     places.choose(added, "library", actor=board)
     assert client.get(link).status_code == 404
@@ -1078,3 +1214,35 @@ def test_a_place_chosen_during_a_new_scan_keeps_the_file_here(board, key, monkey
     monkeypatch.setattr("documents.scanning.scan", scan)
     monkeypatch.setattr(adding, "begin", lambda *a, **k: pytest.fail("read anyway"))
     assert adding.rescan(added, actor=board).place == "library"
+
+
+def test_no_upload_goes_out_on_a_key_nobody_confirmed(client, manager, monkeypatch):
+    """D-AI-PAID-KEY: a paper may hold owners' details, so it is filed by hand."""
+    monkeypatch.setattr(ai, "api_key", lambda: "test-key-not-real")
+    monkeypatch.setattr(ai, "_post_with_retries", lambda *a, **kw: pytest.fail("sent"))
+    assert not adding.ai_ready()
+    with pytest.raises(ai.AIError, match="paid Gemini key"):
+        ai.sort_document(text="A letter")
+    client.force_login(manager)
+    page = client.get(reverse("add_document")).content.decode()
+    assert "ai-notice" not in page and "paid Google plan" in page
+
+
+def test_a_paper_is_sent_with_the_key_that_was_checked(monkeypatch):
+    """A key changed in between, whose plan nobody confirmed, gets nothing."""
+    sent = []
+    monkeypatch.setattr(ai, "only_on_a_paid_key", lambda: "checked-key-not-real")
+    monkeypatch.setattr(ai, "api_key", lambda: "later-key-not-real")
+    monkeypatch.setattr(ai, "_generate_json", lambda *a, key, **kw: sent.append(key) or {})
+    ai.sort_document(text="A letter")
+    assert sent == ["checked-key-not-real"]
+
+
+def test_the_pdf_cutter_gets_no_setting_of_the_portals(monkeypatch):
+    from documents import pdf_cut
+
+    monkeypatch.setenv("DJANGO_SECRET_KEY", "test-value-not-real")
+    monkeypatch.delenv("LD_LIBRARY_PATH", raising=False)
+    assert pdf_cut._env() == {}
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/pretend/lib")
+    assert pdf_cut._env() == {"LD_LIBRARY_PATH": "/pretend/lib"}

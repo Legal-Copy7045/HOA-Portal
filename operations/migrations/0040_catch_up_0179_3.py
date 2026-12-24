@@ -6,7 +6,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("operations", "0038_invoice_entry_flags"),
+        ("operations", "0039_service_invoices"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

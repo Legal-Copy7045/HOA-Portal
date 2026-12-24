@@ -35,7 +35,13 @@ def list_context(user) -> dict:
     for reading in bills.open_bills().select_related("created_by")[:50]:
         bill = bills.bill_of(reading)
         rows.append({"reading": reading, "bill": bill, "file": bills.attachment(reading)})
-    return {"bill_form": BillForm(), "ai_ready": bills.ai_ready(), "open_bills": rows}
+    ready = bills.ai_ready()
+    return {
+        "bill_form": BillForm(),
+        "ai_ready": ready,
+        "ai_unconfirmed": not ready and bills.ai_unconfirmed(),
+        "open_bills": rows,
+    }
 
 
 def _reading(request, pk):

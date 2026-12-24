@@ -2520,8 +2520,9 @@ FUNCTIONS += (
         "sysadmin.service_costs",
         "Staff",
         "Outside service costs: the board and the sysadmin see what each outside service costs "
-        "and type in a fixed price, which never enters the books; everyone else is refused",
-        ("service_costs.yaml",),
+        "and type in a fixed price, which never enters the books; only the board has a real "
+        "monthly bill entered as an invoice; everyone else is refused",
+        ("service_costs.yaml", "service_invoices.yaml"),
         ("sysadmin", "president", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     ),
 )
@@ -6242,7 +6243,7 @@ DECISIONS["sysadmin.helper_insights"] = D(
 DECISIONS["sysadmin.service_costs"] = D(
     ("manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     _NOT_WALKED,
-    ("system.service_costs",),
+    ("system.service_costs", "invoice.from_service"),
 )
 # D-SIGNIN-EASY (owner 2026-12-21): Sign-in insights and removing passwords, sysadmins only.
 DECISIONS["sysadmin.signin_insights"] = D(

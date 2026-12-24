@@ -7,10 +7,10 @@
   match: ["^unit:ledger/tests/test_catch_up_part35_bank\\.py::test_(a_balance_read|a_line_the_balance|a_days_later|a_file_imported_again|a_line_put_back|another_line_of|one_of_two|a_twin_that|a_statements_closing)"]
 - feature: "A match on an item of a closed month stays until the month is reopened; an import checks the closed months again before it stores"
   since: "0.179.3"
-  match: ["^unit:ledger/tests/test_catch_up_part35_bank\\.py::test_(a_match_on|the_same_match|every_kind|a_reopened|an_account_not|a_line_left_out|a_page_opened|a_reopened_line|a_pdf_line)"]
+  match: ["^unit:ledger/tests/test_catch_up_part35_bank\\.py::test_(a_match_on|the_same_match|every_kind|a_reopened|an_account_not|a_line_left_out|a_line_unticked|a_line_the_feed_has|a_page_opened|a_reopened_line|a_pdf_line)"]
 - feature: "A request to reverse an import can be taken back by whoever asked or refused by the board, and then no longer holds the month close"
   since: "0.179.3"
-  match: ["^unit:ledger/tests/test_catch_up_part35_bank\\.py::test_(a_refused_request|a_request_closed|the_person_who|a_board_member_sees)"]
+  match: ["^unit:ledger/tests/test_catch_up_part35_bank\\.py::test_(a_refused_request|a_request_closed|reversing_from|the_person_who|a_board_member_sees)"]
 - feature: "Bank feed jobs: a sync waits behind a refresh, and one that could not be queued is not shown as waiting"
   since: "0.179.3"
   match: ["^unit:ledger/tests/test_catch_up_part35_bank\\.py::test_(a_run_is|a_sync_is|a_job_that)"]

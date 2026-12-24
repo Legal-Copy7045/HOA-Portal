@@ -459,13 +459,16 @@ def _return_case(plan: PaymentPlan, *, note: str, close: bool = False) -> None:
 def cancel(plan: PaymentPlan, *, note: str, actor, request=None) -> PaymentPlan:
     """The board ends a current plan early; the case returns to its earlier state."""
     require(actor, "payment_plan.approve")
-    _refuse_own(actor, plan, "cancel", request)
+    ended = "This plan has already ended."
     if not (note or "").strip():
         raise PaymentPlanError("Say why the plan is canceled.")
+    if status(plan) not in ("proposed", "active"):  # before any check that couldn't help (#556)
+        raise PaymentPlanError(ended)
+    _refuse_own(actor, plan, "cancel", request)
     with transaction.atomic():
         st = status(plan)
         if st not in ("proposed", "active"):
-            raise PaymentPlanError("This plan has already ended.")
+            raise PaymentPlanError(ended)
         _event(plan, PlanEventKind.CANCELLED, actor=actor, note=note)
         if st == "active":
             _return_case(plan, note=f"Payment plan #{plan.pk} canceled: {note.strip()[:200]}")
