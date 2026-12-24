@@ -206,7 +206,9 @@ ended last year.
 Draft (GL-56), waiting for the first approval (PP-102, PP-103), waiting for a
 second approval (GL-60: approved once by the president), approved (GL-55),
 partly paid (PP-104), paid (PP-101), rejected (FI-9), void (GL-57) and
-approved in advance under the mowing contract (GL-M1).
+approved in advance under the mowing contract (GL-M1). One uploaded bill waits to
+be checked (GL-64 from Greenway Lawn): it asks for payment to a new address, so it
+cannot be saved as a draft invoice until the warning is confirmed.
 
 ### Meetings and governance (Community -> Calendar, Meetings, Resolutions and policies, Voting)
 

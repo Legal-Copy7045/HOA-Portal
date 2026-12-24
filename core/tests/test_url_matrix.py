@@ -624,6 +624,8 @@ PROTECTED = {
     # D-SIGNIN-EASY (owner 2026-12-21): Sign-in insights and removing passwords, sysadmins only.
     "signin_insights": ("GET", None),
     "password_purge": ("POST", None),
+    # D-SERVICE-COSTS (owner 2026-12-22): Outside service costs, board and sysadmin.
+    "service_costs": ("GET", None),
     "system_status": ("GET", None),
     # D141: the release notes review before an install (sysadmins; 403 for
     # everyone else, as System status).
@@ -975,6 +977,11 @@ PROTECTED = {
     "invoice_detail": ("GET", "invoice"),
     "invoice_action": ("POST", "invoice"),
     "invoice_file": ("GET", "invoice"),
+    # D-BILL-READ: an uploaded bill, its check page and file (invoice.enter).
+    "invoice_bill_upload": ("POST", None),
+    "invoice_bill": ("GET", None),
+    "invoice_bill_file": ("GET", None),
+    "invoice_bill_action": ("POST", None),
     "my_statement_pdf": ("GET", "lot_id_b"),
     # D202: the yearly summary, the reader's own eras only (another home: 404).
     "my_yearly_summary": ("GET", "lot_id_b"),
@@ -1460,6 +1467,9 @@ PK_ONE = {
     "person_delivery_decide",  # D-NOLOGIN: board only, refused before the request is read
     "renewal_policy",
     "renewal_declarations_file",
+    "invoice_bill",  # D-BILL-READ: invoice.enter first
+    "invoice_bill_file",
+    "invoice_bill_action",
     "records_disposal_decide",
     "records_disposal_agenda",
     "records_hold_release",
@@ -2616,6 +2626,8 @@ def _url(name, key, targets):
         kwargs["action"] = "cancel"
     elif name == "invoice_action":
         kwargs["action"] = "submit"
+    elif name == "invoice_bill_action":
+        kwargs |= {"pk": 1, "action": "again"}
     elif name == "invoice_file":
         kwargs["file_id"] = targets["invoice_file"]
     elif name == "work_order_file":
@@ -2862,6 +2874,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "sysadmin_home",
                 "helper_insights",
                 "signin_insights",
+                "service_costs",
                 "system_status",
                 "system_update_review",
                 "server_tasks",
@@ -2889,6 +2902,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "sysadmin_home",
                 "helper_insights",
                 "signin_insights",
+                "service_costs",
                 "system_update_review",
                 "invitations",
                 "keys_connections",
@@ -2921,6 +2935,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "sysadmin_home",
                 "helper_insights",
                 "signin_insights",
+                "service_costs",
                 "system_status",
                 "system_update_review",
                 "server_tasks",

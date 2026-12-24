@@ -1117,6 +1117,9 @@
   "ScopedModel.validate_constraints": {uses: 1, reason: "model validation"}
   "ScopedModel.validate_unique": {uses: 1, reason: "model validation"}
   "internal.decorator.wrapper": {uses: 1, reason: "the @internal decorator itself: passes on the decorated function's reason"}
+"core/service_costs.py":
+  "_amazon": {uses: 1, reason: "counts Amazon emails per month for the portal-wide cost page; no address, subject or home is read"}
+  "_postgrid": {uses: 1, reason: "sums mailing charges per month for the portal-wide cost page; no name, address or home is shown"}
 "core/sole_board.py":
   "_lot_number": {uses: 1, reason: "sole board: lot number"}
   "board_people_now": {uses: 1, reason: "sole board: members"}
@@ -2069,6 +2072,8 @@
 "operations/batch_approvals.py":
   "_get": {uses: 1, reason: "batch decision: the target record by id, before its own service checks the actor"}
   "_project_version": {uses: 1, reason: "the budget and resolution stored now, compared with what the page showed; only a mark of them leaves"}
+"operations/bills.py":
+  "_claims": {uses: 1, reason: "bill duplicate check with no reader: the portal's own check for a claim of the same amount and payee; a person's check reads for_user"}
 "operations/onboarding_views.py":
   "_render_review": {uses: 1, reason: "vendor conflict people"}
   "action": {uses: 1, reason: "vendor conflict link"}

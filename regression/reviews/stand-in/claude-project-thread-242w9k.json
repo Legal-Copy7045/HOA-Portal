@@ -1,0 +1,247 @@
+{
+ "branch": "claude/project-thread-242w9k",
+ "reviewed_commit": "473f1fb24ee574cab64aea106c26b87b89a88f97",
+ "reviewed_at": "2026-12-24 04:15 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "A vendor's name changed through onboarding never raises the 'record changed lately' warning",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2065,
+   "outcome": "fixed",
+   "note": "A name or address not known before counts as a changed payee when the board approves a vendor in use."
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "A broken character in the AI's answer passes the checks and would fail the upload page",
+   "file": "core/text.py",
+   "line": 19,
+   "outcome": "fixed",
+   "note": "A broken half character becomes a space in single_line."
+  },
+  {
+   "id": "BUG-003",
+   "severity": "info",
+   "title": "The decision says a contract pre-approves a bill with a confirmed payment warning; the code sends it to the board",
+   "file": "docs/decisions.md",
+   "line": 4767,
+   "outcome": "fixed",
+   "note": "Decision, manual and form hint corrected; the code was the safer one and stays."
+  },
+  {
+   "id": "SEC-001",
+   "severity": "info",
+   "title": "Docs say a contract pre-approves an uploaded bill with a confirmed payment warning; the code sends it to the board",
+   "file": "docs/decisions.md",
+   "line": 4767,
+   "outcome": "fixed",
+   "note": "As BUG-003."
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "A bank account number of 8 digits, or a card number in pairs, can pass the bill reader's filter into the stored name",
+   "file": "operations/bill_reader.py",
+   "line": 239,
+   "outcome": "fixed",
+   "note": "Names with six or more digits, however parted, are refused; the decision says best effort."
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "Padding in a bill's last page switches off the changed-payment-details check, and the file still counts as fully read",
+   "file": "operations/pdf_text.py",
+   "line": 68,
+   "outcome": "fixed",
+   "note": "A last page past the limit counts as not read to its end."
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "Bank details printed in a bill's own text raise no warning when the model answers no",
+   "file": "operations/bill_reader.py",
+   "line": 78,
+   "outcome": "fixed",
+   "history": [
+    "fixed: Words of bank or payment app details on the file count whatever the AI answers."
+   ],
+   "note": "More printed forms (routing, ABA, RTN, SWIFT, by ACH to) count."
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "A long grouped number in a PDF makes every reading of the bill end in a server error",
+   "file": "operations/bill_reader.py",
+   "line": 296,
+   "outcome": "fixed",
+   "note": "Oversized numbers are no amounts; an unforeseen value error is a failed reading with its message."
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A contract does not pre-approve an invoice that has any confirmed warning, though the decision, manual and docs say it does",
+   "file": "operations/spending.py",
+   "line": 448,
+   "outcome": "fixed",
+   "note": "As BUG-003: the same for uploaded and typed-in invoices; tested."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "After a flagged contract invoice is approved by the board, a second invoice for the same period is still pre-approved",
+   "file": "operations/spending.py",
+   "line": 448,
+   "outcome": "fixed",
+   "note": "An invoice of the contract sent to the board counts for its period."
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A PDF whose text runs past 200,000 characters on its last page passes as read to its end",
+   "file": "operations/pdf_text.py",
+   "line": 52,
+   "outcome": "fixed",
+   "note": "As EXP-001."
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The words-of-a-changed-payment check misses several common wordings",
+   "file": "operations/bill_reader.py",
+   "line": 61,
+   "outcome": "fixed",
+   "note": "The missed wordings are matched and tested."
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A file the AI says is not a bill at all ('other') is offered as a bill with no note",
+   "file": "operations/bill_reader.py",
+   "line": 147,
+   "outcome": "fixed",
+   "note": "The page says that it doesn't look like a bill."
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A broken Unicode character in the AI's answer makes the upload a server error and leaves the bill unread with no message",
+   "file": "operations/bill_reader.py",
+   "line": 195,
+   "outcome": "fixed",
+   "note": "As BUG-002."
+  },
+  {
+   "id": "SIR-507",
+   "severity": "info",
+   "title": "Uploaded bills waiting for their malware scan are listed as 'Other attachment'",
+   "file": "documents/scan_queue.py",
+   "line": 51,
+   "outcome": "fixed",
+   "note": "Uploaded vendor bill has its own words."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "The plan card says unconfirmed papers are not sent to Google, but bank statements, declarations pages and neighbor forms still are",
+   "file": "templates/core/ops/service_costs.html",
+   "line": 16,
+   "outcome": "fixed",
+   "note": "The card and the docstring say only vendors' bills are held back."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Docs now say a confirmed warning always goes to the board, but a confirmed 'compare the bank details' warning is still pre-approved by a contract",
+   "file": "docs/claude/security.md",
+   "line": 55,
+   "outcome": "fixed",
+   "note": "The texts name the routine compare reminder as the exception."
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A confirmed 'compare the bank details' warning does not stop contract pre-approval, though the docs now say any confirmed warning does",
+   "file": "operations/bills.py",
+   "line": 746,
+   "outcome": "fixed",
+   "note": "The texts name the routine compare reminder as the exception."
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The printed-bank-details check misses the most usual printed forms (EXP-002 is only partly fixed)",
+   "file": "operations/bill_reader.py",
+   "line": 78,
+   "outcome": "fixed",
+   "note": "More printed forms (routing, ABA, RTN, SWIFT, by ACH to) count."
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The Gemini plan card and paid_key() say papers are held back, but bank statements, declarations, scans and neighbor forms still go out on an unconfirmed key",
+   "file": "templates/core/ops/service_costs.html",
+   "line": 16,
+   "outcome": "fixed",
+   "note": "The card and the docstring say only vendors' bills are held back."
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "A demo reseed keeps the Gemini key but forgets that it was confirmed as paid",
+   "file": "core/keep_config.py",
+   "line": 193,
+   "outcome": "catch-up",
+   "issue": "#591"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "Contract pages still go by the old period rule: a month whose invoice the board has is shown as 'not yet'",
+   "file": "operations/services.py",
+   "line": 1783,
+   "outcome": "catch-up",
+   "issue": "#591"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "The new private-number rules drop ordinary names and descriptions",
+   "file": "operations/bill_reader.py",
+   "line": 269,
+   "outcome": "fixed",
+   "note": "24/7/365 and a year or street number after savings are kept."
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "Two new changed-payment wordings match ordinary service text",
+   "file": "operations/bill_reader.py",
+   "line": 75,
+   "outcome": "catch-up",
+   "issue": "#591"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "info",
+   "title": "The key is read again after the paid check, so an answer or a bill can land on a key replaced in between",
+   "file": "core/ai.py",
+   "line": 121,
+   "outcome": "catch-up",
+   "issue": "#591"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "info",
+   "title": "The manual bill check does not say that a board member must confirm the paid plan first",
+   "file": "regression/manual.yaml",
+   "line": 2658,
+   "outcome": "fixed",
+   "note": "MAN-1515 starts with the plan check."
+  }
+ ]
+}

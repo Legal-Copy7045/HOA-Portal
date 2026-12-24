@@ -377,6 +377,10 @@ def _area_cards(user, status: dict, tasks: dict) -> list[dict]:
         from accounts import signin_insights
 
         words["signins"] = signin_insights.card_word()
+    if policy.can(user, "system.service_costs"):
+        from core import service_costs
+
+        words["costs"] = service_costs.card_word()
     out = []
     for area in sysadmin.visible(user):
         word, tone = words.get(

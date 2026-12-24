@@ -881,6 +881,7 @@ NOT_COMPARED = {
     "core.SoleBoardAcknowledgement": _RECORD,
     "core.TestCopyState": "a run-time state",
     "core.RecoveryKitDeferral": _RECORD,
+    "core.ServicePrice": "prices typed in for each portal's own services",
     "comms.Tester": _PEOPLE,
     "comms.TestPhone": _PEOPLE,
     "comms.InboxBlockedSender": _PEOPLE,
