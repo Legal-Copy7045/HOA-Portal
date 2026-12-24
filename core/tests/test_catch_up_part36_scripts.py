@@ -109,6 +109,8 @@ keep_running_version; echo "[${APP_VERSION:-}]\"""",
     for script in ("server-secrets.sh", "make-production.sh", "set-portal-address.sh"):
         text = (POC / script).read_text()
         assert text.index("keep_running_version") < text.index("--force-recreate")
+    for script in ("set-ses.sh", "set-smtp2go.sh"):
+        assert "restart() {\n  keep_running_version\n" in (POC / script).read_text()
 
 
 def test_earlier_secret_keys_are_kept_without_another_program_seeing_one(tmp_path):

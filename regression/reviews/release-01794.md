@@ -20,6 +20,10 @@ The review ran on 2026-12-24. Independent read-only reviewers (bugs, claims and 
 
 BUG-003 and SIR-502, BUG-005, EXP-004, SIR-501, SIR-503, SIR-504, SIR-506: all low or info.
 
+## The fresh round on the rebuilt commit
+
+The release was rebuilt on 0.179.3's final code and two new reviewers read the whole change again (commit `9e3f6798`): critical 0, high 0, medium 0, low 7. Fixed: a settings file that can't be written stops the script again (SIR-001, SIR-511); the two email scripts keep the running version (SIR-512); an expired answer never replaces a bank payment under way (SIR-515); the release notes say when the missed-month email goes again (SIR-513). Left for #592: a reminder that first comes due between two tries (SIR-002, SIR-514), and `host-updates.sh` in SIR-512.
+
 ## Not reviewed
 
 The server scripts and the Cloudflare tool ran only against stand-ins, not on a real server or zone.

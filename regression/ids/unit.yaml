@@ -25436,3 +25436,5 @@ UNIT-48961: "core/tests/test_service_costs.py::test_a_bill_whose_charges_stopped
 UNIT-48990: "core/tests/test_catch_up_part32.py::test_refusing_a_closure_or_canceling_a_plan_looks_first[no reason]"
 UNIT-48991: "core/tests/test_catch_up_part32.py::test_refusing_a_closure_or_canceling_a_plan_looks_first[decided]"
 UNIT-48992: "ledger/tests/test_investments.py::test_a_purchase_one_member_may_finish_waits_without_the_check"
+UNIT-49091: "payments/tests/test_catch_up_part36.py::test_an_older_answer_never_ends_a_bank_payment_under_way"
+UNIT-49092: "core/tests/test_compose_together.py::test_a_settings_file_that_cannot_be_written_stops_the_script"

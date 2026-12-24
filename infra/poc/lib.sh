@@ -1012,6 +1012,7 @@ PORTAL_COMPOSE_FILE="docker-compose.yml:docker-compose.tunnel.yml"
 # ensure_compose_file <env file>: add COMPOSE_FILE=<both files> when the file
 # has no COMPOSE_FILE line (appended; no other line is touched). A line with
 # another value is replaced with env_update_now, which rewrites only that key.
+# env_locked runs it without the caller's stop on errors, so a failed write says so.
 ensure_compose_file() { env_locked ensure_compose_file_now "$@"; }
 ensure_compose_file_now() {
   local file="$1" line current="" found=0
@@ -1021,11 +1022,13 @@ ensure_compose_file_now() {
   if [ "$found" -eq 0 ]; then
     echo "Adding COMPOSE_FILE=$PORTAL_COMPOSE_FILE to .env (plain docker compose uses both files)"
     # Keep the last line intact when the file does not end with a newline.
-    if [ -s "$file" ] && [ -n "$(tail -c 1 "$file")" ]; then printf '\n' >>"$file"; fi
-    printf 'COMPOSE_FILE=%s\n' "$PORTAL_COMPOSE_FILE" >>"$file"
+    if [ -s "$file" ] && [ -n "$(tail -c 1 "$file")" ]; then
+      printf '\n' >>"$file" || return 1
+    fi
+    printf 'COMPOSE_FILE=%s\n' "$PORTAL_COMPOSE_FILE" >>"$file" || return 1
   elif [ "$current" != "$PORTAL_COMPOSE_FILE" ]; then
     echo "Setting COMPOSE_FILE=$PORTAL_COMPOSE_FILE in .env (was ${current:-empty})"
-    env_update_now "$file" COMPOSE_FILE "$PORTAL_COMPOSE_FILE"
+    env_update_now "$file" COMPOSE_FILE "$PORTAL_COMPOSE_FILE" || return 1
   fi
   return 0
 }

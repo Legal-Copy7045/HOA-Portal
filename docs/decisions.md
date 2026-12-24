@@ -4929,7 +4929,7 @@ Every point of #391, #392, #398 and #399 was read again against the code: more t
 
 **Emails the mail service failed on**
 
-8. Deadline reminders, volunteer reminders and the missed-month email were marked as sent even when the mail service was down. They are marked now only once somebody got them, and tried again for about three hours, without a second digest line. One held for a digest or by the message hold counts as handled. After-storm inspections and urgent findings already have their own second tries (`operations.inspections.send_owed_alerts`).
+8. Deadline reminders, volunteer reminders and the missed-month email were marked as sent even when the mail service was down. They are marked now only once somebody got them. The two reminders are tried again for about three hours, without a second digest line; the missed-month email goes with the next day's check. One held for a digest or by the message hold counts as handled. After-storm inspections and urgent findings already have their own second tries (`operations.inspections.send_owed_alerts`).
 
 **Projects, claims, work orders and the register**
 

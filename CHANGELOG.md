@@ -17,7 +17,7 @@ Reminders the mail service failed on are sent again instead of being marked as s
 
 ### Changed
 
-- Deadline reminders, volunteer reminders and the email about a month not posted are tried again for about three hours when the mail service fails, and are marked as sent only once somebody got them.
+- Deadline reminders and volunteer reminders are tried again for about three hours when the mail service fails, and the email about a month not posted the next day. They are marked as sent only once somebody got them.
 - An estimate is approved on its own quote file. When that file can't be used, the page asks for the quote again.
 - A refund of the same amount as a card surcharge still owed back is refused, with the reason.
 - An update of the portal waits while another one is still running, then starts by itself.

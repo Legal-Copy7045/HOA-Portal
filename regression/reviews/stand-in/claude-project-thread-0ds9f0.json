@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-0ds9f0",
- "reviewed_commit": "976457f5388702a2febd6bdfd8302299fc5633d8",
- "reviewed_at": "2026-12-24 04:17 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "9e3f6798924c760b3174dbe3a9685c9f218df68c",
+ "reviewed_at": "2026-12-24 13:01 UTC",
+ "reviewer": "stand-in",
  "status": "done",
- "passes": 4,
+ "passes": 2,
  "findings": [
   {
    "id": "BUG-001",
@@ -193,6 +193,71 @@
    "line": 380,
    "outcome": "fixed",
    "note": "The moved copy is followed to its first entry."
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "ensure_compose_file now reports success when COMPOSE_FILE could not be written",
+   "file": "infra/poc/lib.sh",
+   "line": 1029,
+   "outcome": "fixed",
+   "note": "ensure_compose_file reports a failed write; test added."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A reminder that first comes up on a retry is never put in anyone's digest and sends no phone notification",
+   "file": "comms/notify.py",
+   "line": 127,
+   "outcome": "catch-up",
+   "note": "Decided per run, not per notice; needs a mail failure and a notice first due before the retry.",
+   "issue": "#592"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "ensure_compose_file now reports success when .env could not be written",
+   "file": "infra/poc/lib.sh",
+   "line": 1015,
+   "outcome": "fixed",
+   "note": "Same as SIR-001."
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "set-ses.sh, set-smtp2go.sh and host-updates.sh still recreate the portal without its version",
+   "file": "infra/poc/lib.sh",
+   "line": 628,
+   "outcome": "fixed",
+   "note": "set-ses.sh and set-smtp2go.sh keep the running version; host-updates.sh is catch-up #592."
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "The missed-month email is not tried again for three hours as the release notes say",
+   "file": "ledger/autopost.py",
+   "line": 139,
+   "outcome": "fixed",
+   "note": "The changelog and decisions say the email goes the next day."
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "A notice that first comes up on a second try never reaches people on a digest or their phones",
+   "file": "comms/notify.py",
+   "line": 215,
+   "outcome": "catch-up",
+   "note": "Same as SIR-002.",
+   "issue": "#592"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "An older answer can still mark a bank payment that is processing as expired",
+   "file": "payments/checkout.py",
+   "line": 488,
+   "outcome": "fixed",
+   "note": "Expired never replaces a bank payment under way; test added."
   }
  ]
 }
