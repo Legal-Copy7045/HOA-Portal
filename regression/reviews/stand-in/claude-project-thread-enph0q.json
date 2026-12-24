@@ -1,0 +1,189 @@
+{
+ "branch": "claude/project-thread-enph0q",
+ "reviewed_commit": "05c6d332dfe4211995c27ea7dfc757902e56a1eb",
+ "reviewed_at": "2026-12-24 00:05 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "How-tos state fixed values that are settings: 48 hours to back out, a required photo, monthly statements",
+   "file": "community/howto_files/1-home.txt",
+   "line": 217,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "The violation-response how-to goes to household members and view-only contacts, who are refused",
+   "file": "community/howto_files/1-home.txt",
+   "line": 97,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Committee members never get the how-tos whose permission includes them",
+   "file": "community/howtos.py",
+   "line": 143,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "\"I'd like to...\" is never recognized as a how-to question",
+   "file": "community/howtos.py",
+   "line": 182,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "A \"switch to Board Mode\" reply is recorded as an unanswered question",
+   "file": "community/assistant.py",
+   "line": 2241,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "A how-to's step numbers let a made-up small figure pass the number check",
+   "file": "community/assistant.py",
+   "line": 1498,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Committee members never get the how-tos written for them",
+   "file": "community/howtos.py",
+   "line": 137,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Questions about changing the bylaws, Declaration or a rule can't find their how-to",
+   "file": "community/assistant.py",
+   "line": 1484,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Volunteer how-to promises a fixed 48 hours that each activity can change",
+   "file": "community/howto_files/1-home.txt",
+   "line": 217,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "How-tos offered to people whose page has no such control",
+   "file": "community/howto_files/1-home.txt",
+   "line": 97,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Steps that send people to the wrong place or a button that isn't there",
+   "file": "community/howto_files/1-home.txt",
+   "line": 239,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Two how-tos send the sysadmin through a Settings tile the sysadmin does not have",
+   "file": "community/howto_files/3-board.txt",
+   "line": 390,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The loan how-to states a two-person rule that is not the starting rule",
+   "file": "community/howto_files/4-money.txt",
+   "line": 180,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "No voting or proxy how-to while elections are on and owner votes are off",
+   "file": "community/howto_files/1-home.txt",
+   "line": 133,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "'Switch to Board Mode' is hidden behind the 'can't see that' line",
+   "file": "templates/community/assistant/exchange.html",
+   "line": 12,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The Board Mode answer is kept and counted as 'not found'",
+   "file": "community/assistant.py",
+   "line": 2240,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "A carried conversation keeps steps after their feature is switched off",
+   "file": "community/assistant_views.py",
+   "line": 205,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "asks_how misses \"I'd like to\" and takes \"do I need to\" for a how question",
+   "file": "community/howtos.py",
+   "line": 179,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "Portal page names are removed from the question before the AI sees it",
+   "file": "community/assistant.py",
+   "line": 1314,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "info",
+   "title": "howto_map.yaml gives the wrong how-to for ARC approval wording",
+   "file": "regression/howto_map.yaml",
+   "line": 26,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  }
+ ]
+}

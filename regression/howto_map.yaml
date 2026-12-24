@@ -16,14 +16,14 @@ pages:
   my_committees: The member's committees, read only
   community_projects: Projects the board shares, read only
   elections: Under Votes and surveys, covered there
-  voting: Under Votes and surveys, covered there
+  votes: Under Votes and surveys, covered there
   accounting: An overview of links, its pages have their own
   reports: A list of downloads
   payment_plans: Covered by "Set up a payment plan", from Collections
   retention: Covered by "Dispose of old records or place a legal hold"
   setup_home: Covered by "Go through the setup guide"
   arc_neighbors: Covered by "Set up ARC project types and home neighbors"
-  arc_approval_wording: Covered by "Change the wording of letters and certificates"
+  arc_approval_wording: Covered by "Set up ARC project types and home neighbors"
   server_approval_rules: Covered by "Change who has to approve something"
   paper_mail_settings: One form of settings, reached from Paper mail
   reservation_settings: One form of settings

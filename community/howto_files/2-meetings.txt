@@ -55,7 +55,7 @@ words: schedule meeting set date new board meeting executive session plan
 2. Fill in the title, type, start, end, and the place or the link to join.
 3. Check the waiting items to put on it.
 4. Check [[Draft the owners' notice now]] if owners must be told, and save.
-Another board member approves the notice before it goes out.
+The page says who approves the notice before it goes out.
 
 ### Schedule an owners' or committee meeting
 for: meeting.manage

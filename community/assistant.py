@@ -1336,6 +1336,7 @@ def scrub_unknown_names(text: str) -> str:
                 word[:1].isupper()
                 and not word.isupper()
                 and low not in library
+                and low not in howtos.own_words()
                 and low not in STOP
                 and low not in KEEP_CAPITALISED
                 # 0.138.0 review BUG-03: a product or brand word the owners' list knows
@@ -1484,18 +1485,23 @@ class HowToPassage:
 def find_howtos(question: str, keys: list[str]) -> list[HowToPassage]:
     """The how-tos among ``keys`` that fit the question: a few when it asks how or where to do
     something, else the closest one."""
-    words = terms(question)
-    asked = set(WORD.findall(question.lower()))
-    plain = [w for w in words if w in asked]
+    # Every word typed, "bylaws" and "rule" too: ``terms`` leaves out what names a document.
+    plain = [w for w in WORD.findall(question.lower()) if w not in STOP and w != "removed"]
     if not plain:
         return []
     found = howtos.search(
         plain,
         keys,
-        extra=[w for w in words if w not in asked],
+        extra=[w for w in terms(question) if w not in plain],
         limit=howtos.MAX_SENT if howtos.asks_how(question) else howtos.MAX_OTHER,
     )
-    return [HowToPassage(h, f"How to: {h.title}", f"{h.title}\n{h.text}", h.url) for h in found]
+    # No step numbers: they would vouch for a figure in the AI's line (``supported``).
+    return [
+        HowToPassage(
+            h, f"How to: {h.title}", re.sub(r"(?m)^\d+\. ", "- ", f"{h.title}\n{h.text}"), h.url
+        )
+        for h in found
+    ]
 
 
 def _on_the_other_side(question: str, user, request) -> bool:
@@ -2238,18 +2244,19 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                 answer.outcome, answer.mine, answer.cant_see = "mine", mine, False
     unanswered = answer.outcome == "not_found" and answer.mine is None
     if unanswered and _on_the_other_side(clean, actor, request):
-        answer.board_mode = howtos.board_side_name(actor)
+        answer.board_mode, answer.cant_see = howtos.board_side_name(actor), False
     answer.documents_asked = documents
     answer.question_id = _record_question(
         scrub_unknown_names(clean),
         audience,
-        answer.outcome,
+        # Told where the steps are: no gap for the board to fill.
+        "answered" if answer.board_mode else answer.outcome,
         cited,
         actor=actor,
         request=request,
         guidance=guidance,
     )
-    if answer.mine is not None and answer.outcome == "mine":
+    if answer.board_mode or (answer.mine is not None and answer.outcome == "mine"):
         answer.question_id = None  # nothing to rate: the portal's own figures
     # No audit event per question (claims review SEC-002): with the asker and
     # the moment it would name who asked a question the board reads without

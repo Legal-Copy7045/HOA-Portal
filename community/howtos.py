@@ -128,6 +128,11 @@ def open_to(howto: HowTo, user, request=None) -> bool:
     """Whether this person may take the step: its permission, its switch and its page's."""
     return (
         any(policy.can(user, p) for p in howto.permissions)
+        # My items is for people with board or staff work: others sign from the email's link.
+        and (
+            howto.page != "my_items"
+            or any(policy.can(user, p) for p in navigation.MY_ITEMS_PERMISSIONS)
+        )
         and features.url_name_enabled(howto.page.partition("?")[0], request)
         and (not howto.feature or features.enabled(howto.feature, request))
         and bool(howto.url)
@@ -136,12 +141,39 @@ def open_to(howto: HowTo, user, request=None) -> bool:
 
 def keys_for(user, request=None, *, board_view: bool) -> list[str]:
     """The how-tos this person's answers may use. The board's are left out of a board member's
-    homeowner view, as the board's Help guide is."""
+    homeowner view, as the board's Help guide is. A committee member with no board or staff role
+    has one view only, so the tasks a committee takes too (volunteers, inspections, signing,
+    claims) are in it."""
+    committee = not has_two_sides(user)
     return [
         h.key
         for h in all_howtos()
-        if (board_view or h.side == "home") and open_to(h, user, request)
+        if (board_view or h.side == "home" or (committee and _for_committees(h)))
+        and open_to(h, user, request)
     ]
+
+
+def _for_committees(howto: HowTo) -> bool:
+    return any(policy.COMMITTEE_MEMBER in policy.PERMISSIONS[p] for p in howto.permissions)
+
+
+@cache
+def own_words() -> frozenset[str]:
+    """The words of the how-tos and the page names, in lower case: the portal's, never a
+    person's name (``assistant.scrub_unknown_names``)."""
+    said = " ".join(f"{h.title} {h.words} {h.text}" for h in all_howtos())
+    said += " ".join([*_menu_labels().values(), *PAGE_NAMES.values()])
+    return frozenset(_WORD.findall(said.lower()))
+
+
+def switches() -> tuple[str, ...]:
+    """Every switch a how-to depends on, its page's included."""
+    found = {h.feature for h in all_howtos() if h.feature}
+    for h in all_howtos():
+        name = h.page.partition("?")[0]
+        found |= {features.BY_URL[name]} if name in features.BY_URL else set()
+        found |= set(features.ANY_OF.get(name, ()))
+    return tuple(sorted(found))
 
 
 def split(text: str) -> list[tuple[str, list[str]]]:
@@ -179,7 +211,9 @@ def has_two_sides(user) -> bool:
 ASKS_HOW = re.compile(
     r"\b(?:how (?:do|can|to|would|should|does|might)|where (?:do|can|is|are|would|to)|where's|"
     r"walk me|show me|steps?|guide me|help me|teach me|what do i (?:press|click|do)|"
-    r"which (?:page|button|menu)|i (?:want|need|would like|'d like) to|way to)\b",
+    r"which (?:page|button|menu)|way to|"
+    # "I need to", never "do I need to": that asks about a rule or a date.
+    r"(?<!do )(?<!did )(?<!should )i(?: want| need| would like|'d like) to)\b",
     re.I,
 )
 _WORD = re.compile(r"[a-z0-9]+")

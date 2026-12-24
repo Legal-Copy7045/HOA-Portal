@@ -64,7 +64,7 @@ The amount comes from the adopted budget. To change it, adopt or restate a budge
 for: statements.send
 page: paper_mail
 words: monthly statement mail email batch paper statements owners balance
-Statements go out once a month by themselves. Owners who chose email get theirs by email.
+Statements go out by themselves, as often as the board has set. Owners who chose email get theirs by email.
 1. For paper ones, open [[Paper mail]] from the Association overview and open the statements mailing.
 2. Print and mail it, or send it through the mail service, then mark it as mailed.
 Statements the portal held back show in My items, with what to check.
@@ -85,7 +85,7 @@ feature: payment_plans
 words: payment plan installments owner can't pay arrangement overdue
 1. Open [[Collections]] (under Finance) and open the home's case.
 2. Prepare the plan: the charges, the number of installments and the dates.
-3. Another board member approves it, then the owner agrees to it on My account.
+3. The page says who approves it. Then the owner agrees to it on My account.
 
 ### Record a returned check
 for: ledger.manage
@@ -102,7 +102,7 @@ feature: online_payments
 words: refund overpaid online payment give back too much stripe
 1. Open [[Owner accounts]] (under Finance), open the home and find the payment.
 2. In its actions, choose [[Refund this payment]] and give the amount and the reason.
-3. A different board member approves it.
+3. The page says who approves it and when.
 4. Follow the steps on the request's page to make the refund at the payment service. The portal then records it by itself.
 
 ### Pay an owner's credit back
@@ -177,7 +177,7 @@ page: interfund_loans
 words: loan between funds borrow from reserve operating repay
 1. Open [[Accounting]] (under Finance) and choose [[Loans between funds]].
 2. Propose the loan: the amount, what it is for, the resolution and the repayments.
-3. A different board member approves it.
+3. The page says who approves it and when.
 4. Make the transfer at the bank, then link the bank line in each account.
 
 ### Levy a special assessment
@@ -187,7 +187,7 @@ feature: special_assessments
 words: special assessment one-time charge levy installments every home
 1. Open [[Special assessments]] from the Finance overview and start a new one.
 2. Give the purpose, the amount, the installments and the board resolution. Large ones need an owners' vote first.
-3. Levy it, then choose [[Draft the owner notice]]. Another board member approves the notice.
+3. Levy it, then choose [[Draft the owner notice]]. The page says who approves the notice.
 
 ### Get paid back for something you bought
 for: reimbursement.submit
@@ -197,13 +197,13 @@ words: reimbursement expense claim receipt paid myself out of pocket startup cos
 1. Open [[Reimbursements]] from the Finance overview or your committee's page.
 2. Enter what you bought, the amount and the date, and attach the receipt.
 3. Check [[Startup cost]] if you paid it before the association had a bank account.
-Another board member approves it and records the payment.
+The page says who approves it. The payment is then recorded there.
 
 ### Import a bank statement
 for: bank_feed.import
 page: reconcile
 words: bank statement upload import csv ofx qfx pdf transactions
-1. Open [[Accounting]] (under Finance) and choose [[Reconcile a bank statement]].
+1. Open [[Accounting]] (under Finance) and choose [[Reconcile a statement]].
 2. Choose [[Upload a statement]] and pick the account, the period and the file.
 3. Check the preview, then import it. Nothing is stored before that.
 
@@ -361,7 +361,7 @@ page: investments
 words: investment cd certificate of deposit treasury reserve interest maturity
 1. Open [[Investments]] from the Finance overview.
 2. Record the investment: where it is, the amount, the rate and when it matures.
-3. Another board member approves it where the page asks for that.
+3. The page says who approves it and when.
 
 ### Load the opening balances
 for: ledger.credit_owner

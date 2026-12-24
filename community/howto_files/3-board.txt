@@ -37,7 +37,7 @@ page: board_letters
 words: annual letter year-end president letter owners facts sheet
 1. Open [[Board letters]] (under Publish & decide), choose [[New letter]] and then [[Annual Board Letter]].
 2. Check the facts sheet, leave out what you don't want, and approve it.
-3. Draft the letter and edit it. Another board member approves it.
+3. Draft the letter and edit it. The page says who approves it.
 4. The president signs it, then it can be published to every owner.
 Not sending one this year? Choose [[Not sending a letter this year?]] and say why.
 
@@ -248,7 +248,7 @@ page: people
 words: board seat officer president treasurer secretary vice president manager auditor arc reviewer committee appoint role grant
 1. Open [[People]] (under Association) and open the person.
 2. Record the board seat or office with its dates, or grant the role.
-3. A new board seat or sysadmin waits for another board member to approve it.
+3. A new board seat or sysadmin may wait for approval. The page says whose.
 
 ### Set up a committee
 for: committee.manage
@@ -330,6 +330,7 @@ words: inspection stormwater basin upkeep checklist storm findings photos facili
 2. Start the round that is due, or choose [[Log a storm]].
 3. Answer each item OK, Problem or N/A. Add a note and a photo for each problem.
 4. Choose [[File the inspection]]. Each problem becomes a finding you can turn into a work order.
+Committee members: use the button below, it isn't in your menu.
 
 ### Set up a volunteer activity with turns or shifts
 for: volunteer.run
@@ -340,6 +341,7 @@ words: volunteer shifts turns rota clean-up day lawn care organize new activity 
 2. Choose its type first: take turns, shifts on a set date, or help when needed.
 3. Write what the job is and the dates, then add the turns or shifts and how many people each needs.
 4. Neighbors sign up from Volunteer in Homeowner Mode.
+Committee members: use the button below, it isn't in your menu.
 
 ### Run volunteer shifts and record who came
 for: volunteer.run
@@ -349,6 +351,7 @@ words: volunteer shift add person remove attendance who came no show gap ask for
 1. Open [[Volunteering]] from the Property & vendors overview and open the activity.
 2. Open a turn or a shift to add someone or take them off.
 3. After it, record who came. For help when needed, ask the list for help from the same page.
+Committee members: use the button below, it isn't in your menu.
 
 ### Check a vendor review
 for: vendor_review.moderate
@@ -387,7 +390,7 @@ A few features, such as the AI helper, wait for a second board member. Some need
 for: approval_rules.view
 page: approval_rules
 words: approval rules two people second approval threshold waiting period one board member
-1. Open [[Settings]] and choose [[Approval rules]].
+1. Open [[Approval rules]] from Settings. A sysadmin finds it under Server.
 2. Find the action and choose who approves it, any waiting time and any amount.
 3. Save it. A stricter rule applies at once. A looser one waits out a notice during which any board member can cancel it.
 
@@ -407,7 +410,7 @@ words: arc request types submittals neighbors import acknowledgment wording conf
 2. Choose [[Home neighbors]] to say which homes are asked about each other's projects, one by one or from a spreadsheet.
 3. Choose [[ARC approval wording]] to change what owners acknowledge.
 
-### Put the logo and street names in place
+### Put the logo and sign-in picture in place
 for: branding.manage
 page: branding_settings
 words: logo picture brand sign-in page image
@@ -445,7 +448,7 @@ feature: records_retention
 words: retention delete old records legal hold destroy keep how long
 1. Open [[Settings]] and choose [[Records retention]].
 2. See which records are past their period, and propose what to dispose of.
-3. A second board member approves it. A legal hold keeps records until it is lifted.
+3. The page says who approves it and when. A legal hold keeps records until it is lifted.
 
 ### Approve a service key change
 for: system.approve_keys
@@ -476,5 +479,5 @@ words: lot map site plan street names lots
 for: config.export
 page: config_export
 words: export configuration settings copy file transfer import another portal
-1. Open [[Settings]] and choose [[Export configuration]].
+1. Open [[Export configuration]] from Settings. A sysadmin finds it on Keys and connections.
 2. Read what the file holds, set the passphrase that locks it, and choose [[Export]].

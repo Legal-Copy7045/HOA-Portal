@@ -474,7 +474,9 @@ who may do it (`for:`), its page (`page:`), its switch, search words, numbered s
   stay as they were, so a question sends about 600 tokens more at most.
 - Who: `howtos.keys_for`: the permission, the switch and the page's switch; `side: board` files
   only in the board view. A board member in the homeowner view whose how question only Board Mode
-  answers is told to switch (`Answer.board_mode`); nobody else is.
+  answers is told to switch (`Answer.board_mode`, recorded as answered); nobody else is. A
+  committee member with no board or staff role also gets the tasks a committee takes.
+- Steps state no figure or approver that the board can change: they point to the page instead.
 - Showing: `Answer.steps`, drawn by `templates/community/assistant/steps.html` from the file's own
   words with a button to the page. The AI picks the how-to and writes the line above; when that
   line fails the checks, "Here's how: <title>." stands in for it. The person's own records fold

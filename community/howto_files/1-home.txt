@@ -94,7 +94,7 @@ words: agenda topic discuss raise item meeting propose suggestion
 The board puts it on a meeting, answers it, or declines it with a reason.
 
 ### Respond to a violation notice
-for: lot.view_own
+for: account.request_change
 page: violations?mine=1
 feature: violations
 words: violation notice letter fix cure hearing respond dispute disagree
@@ -130,8 +130,7 @@ A board member records the sale with you. Until then you stay the owner.
 
 ### Vote in an owners' vote or a board election
 for: vote.cast
-page: votes
-feature: votes
+page: voting
 words: vote ballot cast election candidate amendment how to vote voting online
 1. Open [[Votes and surveys]] (under Votes & meetings).
 2. Open the vote or election that is waiting for you.
@@ -139,7 +138,7 @@ words: vote ballot cast election candidate amendment how to vote voting online
 
 ### Name a proxy to vote for you
 for: vote.cast
-page: votes
+page: voting
 feature: elections
 words: proxy can't attend absent someone else vote for me
 1. Open [[Votes and surveys]] (under Votes & meetings) and open the election or the owners' meeting.
@@ -214,7 +213,7 @@ words: volunteer shift turn lawn care clean-up day sign up help swap back out ca
 1. Open [[Volunteer]] (under Community) and open the activity.
 2. The first time, read the volunteer terms and accept them.
 3. Choose [[Take this turn]] on an open turn, or [[Sign up]] on a shift with places left. For help when needed, choose [[Join the list]].
-4. Can't make it? Open the same activity. Up to 48 hours before, you can back out of a turn or [[Leave]] a shift. After that, offer a swap or choose [[I can't make it]].
+4. Can't make it? Open the same activity. Until the time shown there, you can back out of a turn or [[Leave]] a shift. After that, offer a swap or choose [[I can't make it]].
 
 ### Record a volunteer turn as done
 for: volunteer.take_part
@@ -222,10 +221,10 @@ page: volunteer
 feature: volunteering
 words: volunteer finished mark done photo mowed completed
 1. Open [[Volunteer]] (under Community) and open your turn.
-2. Choose [[Mark it done]], add at least one photo and say what you covered.
+2. Choose [[Mark it done]], add a photo if it asks for one, and say what you covered.
 
 ### Choose email or paper mail
-for: help.view
+for: ledger.view_own
 page: my_profile
 words: paperless email mail paper statements notices letters delivery stop mail go paperless
 1. Open [[My profile]] at the bottom of the menu.
@@ -236,7 +235,7 @@ for: help.view
 page: my_profile
 words: contact details change phone number email address moved mailing address update
 1. Open [[My profile]] at the bottom of the menu.
-2. Under [[How we reach you]], choose [[Edit contact details]].
+2. Under [[Contact details]], choose [[Edit contact details]].
 3. Change your emails, phones or mailing address and save.
 To change the email you sign in with, ask the board.
 
@@ -258,7 +257,7 @@ words: passkey authenticator app password recovery codes security sign in login 
 3. Add a passkey or an authenticator app, see your recovery codes, or change your password.
 
 ### Hide or show your details in the Neighbor directory
-for: directory.view
+for: account.request_change
 page: my_profile
 feature: directory
 words: directory privacy hide name photo neighbors listing lot map

@@ -192,3 +192,5 @@
 - {ask: "How do I invite owners to sign up?", expect: "How to: Invite owners to the portal", by: board}
 - {ask: "How do I close the month?", expect: "How to: Close the month", by: board}
 - {ask: "How do I turn on dark mode in the portal?", expect: "How to: Change colors or use dark mode", by: owner}
+- {ask: "How do I change the bylaws?", expect: "How to: Create an amendment ballot", by: board}
+- {ask: "How do I set an approval rule?", expect: "How to: Change who has to approve something", by: board}

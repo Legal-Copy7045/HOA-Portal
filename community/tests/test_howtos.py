@@ -16,8 +16,9 @@ import yaml
 from django.conf import settings
 from django.urls import reverse
 
+from accounts.models import User
 from community import assistant, assistant_mine, howtos
-from community.tests.factories import LotFactory, make_member
+from community.tests.factories import LotFactory, days_ago, make_member
 from community.tests.test_acorn_american import BRITISH
 from core import ai, ai_usage, features, navigation, policy
 from core.models import ProviderCheck
@@ -261,6 +262,42 @@ def test_the_button_opens_for_everyone_who_gets_the_howto(switched_on, community
     assert pages and refused == {}
 
 
+def test_a_committee_member_gets_the_tasks_a_committee_takes(switched_on, community, client):
+    from governance.models import Committee, CommitteeMembership
+
+    committee = Committee.objects.create(name="Grounds (fictional)", created_by=community.board)
+    CommitteeMembership.objects.create(
+        committee=committee,
+        person=community.owner_a.person,
+        start_date=days_ago(5),
+        appointed_by=community.board,
+    )
+    member = User.objects.get(pk=community.owner_a.pk)
+    mine = _titles(member, board_view=False)
+    assert {
+        "Get paid back for something you bought",
+        "Run volunteer shifts and record who came",
+        "Record an inspection",
+    } <= mine
+    assert not mine & (set(BOARD_ONLY) - {"Set up a volunteer activity with turns or shifts"})
+    client.force_login(member)
+    for key in howtos.keys_for(member, board_view=False):
+        assert client.get(howtos.get(key).url).status_code in (200, 302), key
+
+
+def test_only_people_who_can_take_it_get_a_step(switched_on, community):
+    manager = _titles(community.manager, board_view=True)
+    assert not {"Choose email or paper mail", "Respond to a violation notice"} & manager
+
+
+def test_an_election_alone_keeps_the_voting_howto(switched_on, community):
+    from core.models import FeatureSetting
+
+    FeatureSetting.objects.filter(key__in=["votes", "surveys"]).update(enabled=False)
+    mine = _titles(community.owner_a, board_view=False)
+    assert {"Vote in an owners' vote or a board election", "Name a proxy to vote for you"} <= mine
+
+
 def test_a_switched_off_feature_has_no_howto(switched_on, community):
     from core.models import FeatureSetting
 
@@ -297,6 +334,34 @@ def test_a_question_about_the_rules_brings_at_most_one():
     for question in ("Can I have chickens?", "What is the fence height limit?", "what's up"):
         assert len(assistant.find_howtos(question, everything)) <= howtos.MAX_OTHER
     assert assistant.find_howtos("Can I have chickens?", everything) == []
+
+
+@pytest.mark.parametrize(
+    "question, how",
+    [
+        ("I'd like to pay my dues", True),
+        ("I\u2019d like to pay my dues", True),
+        ("I need to add my spouse", True),
+        ("Do I need to get approval for a fence?", False),
+        ("When do I need to pay my dues?", False),
+    ],
+)
+def test_what_counts_as_asking_how(question, how):
+    assert howtos.asks_how(question) is how
+
+
+def test_page_names_are_not_taken_for_a_persons(monkeypatch):
+    monkeypatch.setattr(assistant, "_library_words_cached", lambda: {"how", "change"})
+    asked = "How do I change the Branding for Quillfeather?"
+    assert assistant.scrub_unknown_names(asked) == "How do I change the Branding for [removed]?"
+
+
+@pytest.mark.django_db
+def test_step_numbers_never_vouch_for_a_figure():
+    howto = next(h for h in ALL if h.title == "Set up, change or stop auto-pay")
+    passage = assistant.find_howtos("How do I set up auto-pay?", [howto.key])[0]
+    line = "Auto-pay on My account pays the regular assessment 3 days late."
+    assert not assistant.supported(line, [passage])
 
 
 # --- The answer ------------------------------------------------------------------------------
@@ -394,6 +459,12 @@ def test_a_board_member_in_the_homeowner_view_is_told_to_switch(helper, monkeypa
     client.force_login(helper.board)
     page = client.post(reverse("assistant"), {"question": question})
     assert b'data-testid="assistant-board-mode"' in page.content
+    # Said even when the AI took it for a question about their own records, and no gap to fill.
+    from community.models import AssistantQuestion
+
+    _says(monkeypatch, "none", "", intent="arc_queue")
+    assert assistant.ask(question, actor=helper.board).board_mode == "Board Mode"
+    assert set(AssistantQuestion.objects.values_list("outcome", flat=True)) == {"answered"}
     # Never to an owner: it would only say there is something they can't open.
     assert not assistant.ask(question, actor=helper.owner_a).board_mode
 
