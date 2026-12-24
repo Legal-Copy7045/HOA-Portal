@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-nw7z4x",
- "reviewed_commit": "068157187e594055882b781a9f1529e44c0328cf",
- "reviewed_at": "2026-12-24 00:27 UTC",
+ "reviewed_commit": "03b8e81a2135e574efe0148807243a7b263df21f",
+ "reviewed_at": "2026-12-24 01:32 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -306,6 +306,60 @@
    "line": 196,
    "outcome": "fixed",
    "note": "18330262"
+  },
+  {
+   "id": "SIR-901",
+   "severity": "low",
+   "title": "A Secretary who holds no board seat blocks every certified copy, and the page names the wrong reason",
+   "file": "governance/certified_minutes.py",
+   "line": 190,
+   "outcome": "fixed",
+   "note": "fixed in the commit after the review"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "low",
+   "title": "Questions about the chart of accounts now find the Compare portals how-to first",
+   "file": "community/howto_files/3-board.txt",
+   "line": 488,
+   "outcome": "fixed",
+   "note": "fixed in the commit after the review"
+  },
+  {
+   "id": "SIR-903",
+   "severity": "low",
+   "title": "The minutes how-to leaves out the button that sends the draft, and who may press it",
+   "file": "community/howto_files/2-meetings.txt",
+   "line": 110,
+   "outcome": "fixed",
+   "note": "fixed in the commit after the review"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "The minutes how-to stops at a radio button: it never says to press Send to the board for approval, or that only the chair can",
+   "file": "community/howto_files/2-meetings.txt",
+   "line": 110,
+   "outcome": "fixed",
+   "note": "fixed in the commit after the review"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "low",
+   "title": "Questions about the chart of accounts now find only Compare portals",
+   "file": "community/howto_files/3-board.txt",
+   "line": 488,
+   "outcome": "fixed",
+   "note": "fixed in the commit after the review"
+  },
+  {
+   "id": "SIR-803",
+   "severity": "info",
+   "title": "A Secretary narrowed by Board permissions is told why only before the first copy, not when a corrected copy is needed",
+   "file": "templates/governance/certified_minutes.html",
+   "line": 32,
+   "outcome": "fixed",
+   "note": "fixed in the commit after the review"
   }
  ]
 }

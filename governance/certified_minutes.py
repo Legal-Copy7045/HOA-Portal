@@ -181,16 +181,18 @@ def from_text(meeting, approval) -> LiveMinutes | None:
 
 
 def _holders(office) -> set[int]:
-    """The logins of whoever holds ``office``, while switched on (not
-    suspended or locked)."""
+    """The logins of whoever holds ``office`` with a board seat (only the board
+    adopts minutes), while switched on (not suspended or locked)."""
     from community.models import OfficeHolding
+    from community.services import has_board_seat
 
     with system_access("certified minutes: who signs"):
-        return set(
-            OfficeHolding.objects.active()
-            .filter(office=office, person__user__is_active=True)
-            .values_list("person__user_id", flat=True)
+        holdings = OfficeHolding.objects.active().filter(
+            office=office, person__user__is_active=True
         )
+        return {
+            h.person.user_id for h in holdings.select_related("person") if has_board_seat(h.person)
+        }
 
 
 def signer_office() -> str:

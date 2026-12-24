@@ -23940,3 +23940,4 @@ UNIT-44850: "governance/tests/test_certified_minutes.py::test_a_secretary_withou
 UNIT-45171: "community/tests/test_howtos.py::test_a_question_finds_its_howto[How do I certify the minutes?-Get a certified copy of the minutes for a bank]"
 UNIT-45172: "community/tests/test_howtos.py::test_a_question_finds_its_howto[How do I get minutes for the bank?-Get a certified copy of the minutes for a bank]"
 UNIT-45173: "community/tests/test_howtos.py::test_a_question_finds_its_howto[How do I compare the test portal with the live one?-Compare the live portal with the test portal]"
+UNIT-44851: "governance/tests/test_certified_minutes.py::test_a_secretary_without_a_board_seat_leaves_it_to_the_president"

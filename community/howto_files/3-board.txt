@@ -485,7 +485,7 @@ words: export configuration settings copy file transfer import another portal
 ### Compare the live portal with the test portal
 for: config.export
 page: config_compare
-words: compare portals differences settings live production test chart of accounts match same
+words: compare portals differences settings live production test match same
 1. On the other portal, open [[Compare portals]] from Settings and choose [[Save this portal's settings]]. You get a small file.
 2. On this portal, open the same page and add that file under [[Settings file from the other portal]].
 3. Say which one is the live portal, then choose [[Compare]].

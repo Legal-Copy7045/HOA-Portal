@@ -29,5 +29,5 @@
     <div class="form-actions"><button type="submit" data-testid="certified-sign">Sign and make the PDF</button></div>
   </form>
   {% if copy %}</div></details>{% endif %}
-  {% elif not copy %}<div class="alert info" role="status" data-testid="certified-waiting">{% icon "info" %}<span>{% if narrowed %}You sign this copy, but Board permissions gives the approval of minutes to other offices only. The board can change that there.{% elif signer == "secretary" %}The Secretary signs this copy: ask them to open this page.{% else %}No Secretary can sign in to the portal, so the President signs this copy.{% endif %} You can download it here afterwards.</span></div>{% endif %}
+  {% elif narrowed or not copy %}<div class="alert info" role="status" data-testid="certified-waiting">{% icon "info" %}<span>{% if narrowed %}You sign this copy, but Board permissions gives the approval of minutes to other offices only. The board can change that there.{% elif signer == "secretary" %}The Secretary signs this copy: ask them to open this page.{% else %}No Secretary can sign in to the portal, so the President signs this copy.{% endif %}{% if not copy %} You can download it here afterwards.{% endif %}</span></div>{% endif %}
 {% endblock %}

@@ -478,6 +478,21 @@ def test_a_secretary_without_the_approval_of_minutes_is_told_why(officers, monke
     page = client.get(_page(m)).content.decode()
     assert "Board permissions gives the approval of minutes to other offices only" in page
     assert "ask them to open this page" not in page and 'data-testid="certified-sign"' not in page
+    # And after a first copy, in place of the form for a corrected one.
+    monkeypatch.setattr(copies.policy, "can", real)
+    client.post(_page(m), _answers(officers, m))
+    assert CertifiedMinutes.objects.count() == 1
+    monkeypatch.setattr(copies.policy, "can", can)
+    page = client.get(_page(m)).content.decode()
+    assert "Board permissions gives the approval of minutes to other offices only" in page
+    assert "You can download it here afterwards" not in page
+
+
+def test_a_secretary_without_a_board_seat_leaves_it_to_the_president(w):  # noqa: F811
+    _hold(w["board"][0], Office.PRESIDENT)
+    _hold(make_member(), Office.SECRETARY)
+    assert copies.signer_office() == Office.PRESIDENT
+    assert copies.may_sign(w["board"][0])
 
 
 def test_layers_switched_off_in_the_file_stay_off(officers):
