@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-51374
+# highest issued: UNIT-51398
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -25910,3 +25910,21 @@ UNIT-51371: "arc/tests/test_neighbor_objections.py::test_one_scanned_signature_i
 UNIT-51372: "arc/tests/test_neighbor_objections.py::test_the_applicant_never_reads_a_comment_an_answer_replaced"
 UNIT-51373: "comms/tests/test_text_people.py::test_a_login_switched_off_gets_no_text"
 UNIT-51374: "arc/tests/test_appeal_clear.py::test_one_login_is_asked_exactly_when_it_is_among_those_who_may_vote"
+UNIT-51381: "arc/tests/test_paper_sender.py::test_the_requester_stands_out_and_the_form_still_counts"
+UNIT-51382: "arc/tests/test_paper_sender.py::test_a_co_owner_of_the_requesting_home_is_the_requester"
+UNIT-51383: "arc/tests/test_paper_sender.py::test_a_neighbor_asked_is_a_homeowner_named_with_their_home"
+UNIT-51384: "arc/tests/test_paper_sender.py::test_another_homeowner_is_said_not_to_be_one_of_the_neighbors"
+UNIT-51385: "arc/tests/test_paper_sender.py::test_an_unknown_address_stands_out"
+UNIT-51386: "arc/tests/test_paper_sender.py::test_an_address_the_mail_server_did_not_confirm_is_matched_to_nobody"
+UNIT-51387: "arc/tests/test_paper_sender.py::test_someone_known_who_owns_no_home_is_called_what_they_are[manager-the community manager]"
+UNIT-51388: "arc/tests/test_paper_sender.py::test_someone_known_who_owns_no_home_is_called_what_they_are[board2-a board member]"
+UNIT-51389: "arc/tests/test_paper_sender.py::test_a_tenant_or_household_member_is_not_called_unknown[tenant-a tenant]"
+UNIT-51390: "arc/tests/test_paper_sender.py::test_a_tenant_or_household_member_is_not_called_unknown[authorized-a household member]"
+UNIT-51391: "arc/tests/test_paper_sender.py::test_a_shared_address_names_both_and_the_requester_leads"
+UNIT-51392: "arc/tests/test_paper_sender.py::test_only_people_who_may_check_the_form_see_who_sent_it"
+UNIT-51393: "arc/tests/test_paper_sender.py::test_the_sender_is_gone_once_checked_and_for_the_person_who_sent_it"
+UNIT-51394: "arc/tests/test_paper_sender.py::test_the_address_stays_out_of_logs_and_audit"
+UNIT-51395: "arc/tests/test_paper_sender.py::test_a_paper_application_says_who_sent_it[outsider-requester-Sent in by the requester.]"
+UNIT-51396: "arc/tests/test_paper_sender.py::test_a_paper_application_says_who_sent_it[left_owner-homeowner-not an owner of the home it was printed for]"
+UNIT-51397: "arc/tests/test_paper_sender.py::test_a_paper_application_says_who_sent_it[None-unknown-Sent in from an unknown email address.]"
+UNIT-51398: "arc/tests/test_paper_sender.py::test_an_owner_of_two_homes_is_named_with_the_one_that_matters"

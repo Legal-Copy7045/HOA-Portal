@@ -1120,6 +1120,27 @@ def test_a_a_reviewer_never_confirms_a_scan_they_emailed_themselves(world, as_, 
     assert len(_a_responses(a_paper["req"])) == 1
 
 
+@pytest.mark.scenario("arc.paper_inbox", persona="arc_reviewer")
+def test_a_the_checker_sees_the_requester_sent_the_form_in_and_can_still_confirm_it(
+    world, as_, effects, a_paper
+):
+    """D-ARC-SENDER: a note on what to look at, never a block."""
+    scan = _a_received(a_paper, sender=world["sole_owner"].email)
+    client = as_("arc_reviewer")
+    page = client.get(reverse("arc_detail", args=[a_paper["req"].pk])).content.decode()
+    assert "Sent in by the requester." in page
+    assert _a_confirm(client, world, a_paper, scan).status_code == 302
+    assert len(_a_responses(a_paper["req"])) == 1
+
+
+@pytest.mark.scenario("arc.paper_inbox", persona="sole_owner")
+def test_a_the_applicant_is_never_shown_who_sent_the_form_in(world, as_, effects, a_paper):
+    _a_received(a_paper, sender="someone.else@mail.example")
+    page = as_("sole_owner").get(reverse("arc_detail", args=[a_paper["req"].pk])).content.decode()
+    assert "being checked" in page
+    assert "Sent in" not in page and "someone.else@mail.example" not in page
+
+
 @pytest.mark.scenario("arc.paper_inbox")
 @pytest.mark.parametrize("who", ["manager", *BOARD])
 def test_a_staff_print_a_blank_application_naming_an_owner_of_that_home(
