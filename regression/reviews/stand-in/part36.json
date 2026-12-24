@@ -1,0 +1,279 @@
+{
+ "branch": "part36",
+ "reviewed_commit": "8fbe7a41b35de9e5a2db05be41af1c0b70dfc6d1",
+ "reviewed_at": "2026-12-24 02:39 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-4281",
+   "severity": "medium",
+   "title": "A failed fail-silent email is never counted as lost on SMTP2Go, Amazon SES or SMTP, so the reminders are still marked sent",
+   "file": "core/email.py",
+   "line": 426,
+   "outcome": "fixed",
+   "note": "counted where the message is handed to the service"
+  },
+  {
+   "id": "SIR-4282",
+   "severity": "low",
+   "title": "Proposing the same charge-back again within five minutes drops the newly attached document, or returns one already refused, and still says it was proposed",
+   "file": "ledger/chargebacks.py",
+   "line": 190,
+   "outcome": "fixed",
+   "note": "only a standing one counts; its missing file is attached"
+  },
+  {
+   "id": "SIR-4283",
+   "severity": "low",
+   "title": "A test-copy refresh that fails before touching the database erases who asked for it",
+   "file": "infra/poc/host-tasks.sh",
+   "line": 467,
+   "outcome": "fixed",
+   "note": "the row still there keeps its requester"
+  },
+  {
+   "id": "SIR-4284",
+   "severity": "low",
+   "title": "'Payment canceled. Nothing was charged.' is still said when the payment service did not answer",
+   "file": "payments/views.py",
+   "line": 236,
+   "outcome": "fixed",
+   "note": "no answer shows the waiting page"
+  },
+  {
+   "id": "SIR-4321",
+   "severity": "medium",
+   "title": "mail_tried() never counts a failure for a silent send, so a mail outage still marks reminders as sent",
+   "file": "core/email.py",
+   "line": 426,
+   "outcome": "fixed",
+   "note": "same as SIR-4281"
+  },
+  {
+   "id": "SIR-4322",
+   "severity": "medium",
+   "title": "The new stop buttons answer 404 in exactly the case they were added for (feature switched off)",
+   "file": "core/features.py",
+   "line": 494,
+   "outcome": "fixed",
+   "note": "both stop addresses are outside the feature gate"
+  },
+  {
+   "id": "SIR-4323",
+   "severity": "low",
+   "title": "A charge-back proposed again after it was withdrawn, refused or reversed is silently dropped",
+   "file": "ledger/chargebacks.py",
+   "line": 172,
+   "outcome": "fixed",
+   "note": "same as SIR-4282"
+  },
+  {
+   "id": "SIR-4324",
+   "severity": "low",
+   "title": "My items tells the board to approve an estimate the service now refuses",
+   "file": "operations/spending.py",
+   "line": 606,
+   "outcome": "fixed",
+   "note": "My items and the page judge each estimate on its own quote"
+  },
+  {
+   "id": "SIR-4325",
+   "severity": "low",
+   "title": "A receipt typed for another payment of the same amount is taken off when a deposit is linked",
+   "file": "operations/insurance_claims.py",
+   "line": 596,
+   "outcome": "fixed",
+   "note": "only within ten days, and the page says so"
+  },
+  {
+   "id": "SIR-4326",
+   "severity": "low",
+   "title": "A refresh from production that fails before touching the database loses who asked for it",
+   "file": "infra/poc/host-tasks.sh",
+   "line": 467,
+   "outcome": "fixed",
+   "note": "same as SIR-4283"
+  },
+  {
+   "id": "SIR-4327",
+   "severity": "low",
+   "title": "An automatic install refused because another update was running is recorded as tried and never retried",
+   "file": "infra/poc/portal-agent.sh",
+   "line": 665,
+   "outcome": "fixed",
+   "note": "the request stands and is not marked tried"
+  },
+  {
+   "id": "SIR-4328",
+   "severity": "low",
+   "title": "A pending surcharge refund on a payment older than 120 days is never read again",
+   "file": "payments/sync.py",
+   "line": 427,
+   "outcome": "fixed",
+   "note": "payments with a surcharge still owed are read again"
+  },
+  {
+   "id": "SIR-4329",
+   "severity": "low",
+   "title": "'Payment canceled. Nothing was charged.' is still said when Stripe could not be asked",
+   "file": "payments/views.py",
+   "line": 236,
+   "outcome": "fixed",
+   "note": "same as SIR-4284"
+  },
+  {
+   "id": "SIR-4330",
+   "severity": "low",
+   "title": "The 'before the feed's first line' date mixes all connected accounts",
+   "file": "ledger/bankfeeds/services.py",
+   "line": 359,
+   "outcome": "fixed",
+   "note": "the primary account's first line"
+  },
+  {
+   "id": "SIR-4331",
+   "severity": "low",
+   "title": "start-portal.sh still rewrites .env outside the new lock",
+   "file": "infra/poc/start-portal.sh",
+   "line": 84,
+   "outcome": "fixed",
+   "note": "env_update under the lock"
+  },
+  {
+   "id": "SIR-4332",
+   "severity": "low",
+   "title": "Each retry of a failed reminder adds the digest item and the push notification again",
+   "file": "operations/tasks.py",
+   "line": 9,
+   "outcome": "fixed",
+   "note": "a second try adds no digest line or notification"
+  },
+  {
+   "id": "SIR-4341",
+   "severity": "medium",
+   "title": "Linking a deposit takes a typed receipt off a second time when its correction is dated more than ten days from the deposit",
+   "file": "operations/insurance_claims.py",
+   "line": 604,
+   "outcome": "fixed",
+   "note": "a correction counts whatever its date"
+  },
+  {
+   "id": "SIR-4342",
+   "severity": "low",
+   "title": "A volunteer reminder run that stops on another error is retried as a second try, so digest members' reminders are recorded as sent but never reach them",
+   "file": "operations/tasks.py",
+   "line": 40,
+   "outcome": "fixed",
+   "note": "only a mail failure is tried again; a notice nobody got is not recorded"
+  },
+  {
+   "id": "SIR-4343",
+   "severity": "low",
+   "title": "A reopened claim whose offer was accepted can't be closed or paid again, and My items keeps asking to accept the offer the service now refuses",
+   "file": "operations/insurance_claims.py",
+   "line": 451,
+   "outcome": "fixed",
+   "note": "a reopened claim with its offer accepted can be closed; no item to accept it"
+  },
+  {
+   "id": "SIR-4371",
+   "severity": "medium",
+   "title": "A typed receipt already corrected on a later date is taken off a second time when its deposit is linked",
+   "file": "operations/insurance_claims.py",
+   "line": 604,
+   "outcome": "fixed",
+   "note": "same as SIR-4341"
+  },
+  {
+   "id": "SIR-4372",
+   "severity": "medium",
+   "title": "While a surcharge refund is pending, another refund is split first and part of the payment's refund never reaches the board",
+   "file": "payments/sync.py",
+   "line": 432,
+   "outcome": "fixed",
+   "note": "refunds after a pending surcharge refund wait for it"
+  },
+  {
+   "id": "SIR-4373",
+   "severity": "low",
+   "title": "A retry after any crash runs as 'again', so notices the first try never reached are recorded as sent without being told",
+   "file": "operations/tasks.py",
+   "line": 40,
+   "outcome": "fixed",
+   "note": "same as SIR-4342"
+  },
+  {
+   "id": "SIR-4374",
+   "severity": "low",
+   "title": "Each retry of a failed reminder adds the digest item again: the compliance reminder's next-day run still does (SIR-4332 incomplete)",
+   "file": "operations/services.py",
+   "line": 1937,
+   "outcome": "fixed",
+   "note": "tried again the same morning without a second digest line"
+  },
+  {
+   "id": "SIR-4375",
+   "severity": "low",
+   "title": "An error between the claim and the send leaves the missed-month email marked as sent for the month",
+   "file": "ledger/autopost.py",
+   "line": 125,
+   "outcome": "fixed",
+   "note": "another error gives the month back"
+  },
+  {
+   "id": "SIR-4376",
+   "severity": "low",
+   "title": "Payouts are judged with the newest line of any connected account, not the primary one (SIR-4330 fixed for the first line only)",
+   "file": "payments/sync.py",
+   "line": 654,
+   "outcome": "fixed",
+   "note": "newest line of the primary account too"
+  },
+  {
+   "id": "SIR-4377",
+   "severity": "low",
+   "title": "My items keeps asking to accept a settlement that is already accepted on a reopened claim",
+   "file": "operations/insurance_claims.py",
+   "line": 739,
+   "outcome": "fixed",
+   "note": "same as SIR-4343"
+  },
+  {
+   "id": "SIR-4378",
+   "severity": "low",
+   "title": "An estimate whose quote file is infected says 'Waiting for the malware scan, then approve it' forever",
+   "file": "operations/spending.py",
+   "line": 611,
+   "outcome": "fixed",
+   "note": "a refused file says to record the quote again"
+  },
+  {
+   "id": "SIR-4379",
+   "severity": "low",
+   "title": "An automatic install that waits for another update is still marked as tried (SIR-4327 incomplete)",
+   "file": "infra/poc/portal-agent.sh",
+   "line": 560,
+   "outcome": "fixed",
+   "note": "the earlier mark is put back"
+  },
+  {
+   "id": "SIR-4380",
+   "severity": "low",
+   "title": "A rollback puts the portal's routes before path-only and wildcard routes that came first, so the old routing is not restored",
+   "file": "infra/cloudflare/apply.py",
+   "line": 1288,
+   "outcome": "fixed",
+   "note": "rebuilt in the saved order"
+  },
+  {
+   "id": "SIR-4381",
+   "severity": "low",
+   "title": "'Payment canceled. Nothing was charged.' is still said for a payment Stripe could not find",
+   "file": "payments/views.py",
+   "line": 245,
+   "outcome": "fixed",
+   "note": "a payment that was not found shows its own page"
+  }
+ ]
+}

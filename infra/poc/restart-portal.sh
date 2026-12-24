@@ -54,6 +54,7 @@ WEB="$(web_id)"
 [ -n "$WEB" ] || { echo "The web container is not running." >&2; exit 1; }
 if ! { nets="$(web_networks "$WEB")" && grep -q '_edge$' <<<"$nets"; }; then
   echo "==> The web server is not on the tunnel's edge network: recreating it from both compose files"
+  keep_running_version
   "${COMPOSE[@]}" up -d --no-deps --force-recreate web
   WEB="$(web_id)"
 fi

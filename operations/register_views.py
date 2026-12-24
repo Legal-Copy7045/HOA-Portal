@@ -63,6 +63,6 @@ def disbursement_register(request):
             "month": month,
             "months": months,
             "can_sign": policy.can(request.user, reg.SIGN)
-            and reg.capacity_of(request.user, treasurer_paid=True) is not None,
+            and reg.may_sign(request.user, month, data["payments"]),
         },
     )

@@ -1700,12 +1700,11 @@
   "pending": {uses: 1, reason: "charge reversals waiting"}
   "propose": {uses: 1, reason: "charge reversal: entry state"}
   "propose_credit": {uses: 1, reason: "credit proposal: the account"}
-"ledger/chargeback_views.py":
-  "chargeback_detail": {uses: 1, reason: "charge-back reversed?"}
 "ledger/chargebacks.py":
   "_home": {uses: 1, reason: "own matter: the account a charge-back posts to"}
+  "_still_stands": {uses: 1, reason: "charge-back proposed again: whether the first one still stands on the account (a yes/no)"}
   "pending": {uses: 1, reason: "charge-backs waiting"}
-  "propose": {uses: 2, reason: "charge-back: the home's account; own matter: charge-back account"}
+  "propose": {uses: 3, reason: "charge-back: the home's account; own matter: charge-back account; the same charge-back a moment ago"}
   "recipients": {uses: 1, reason: "charge-back notice recipients"}
   "reverse": {uses: 1, reason: "charge-back entry"}
 "ledger/check_numbers.py":
@@ -2173,8 +2172,10 @@
 "operations/work_order_send.py":
   "_other_files": {uses: 1, reason: "work order files"}
   "_owner_lines": {uses: 1, reason: "work order access contact"}
+  "_quote_file": {uses: 1, reason: "work order quote: the file recorded with an estimate"}
   "_quote_for": {uses: 1, reason: "work order quote"}
   "_requests": {uses: 1, reason: "work order's requests"}
+  "quote_refused": {uses: 1, reason: "work order quote: whether its scan refused it (a yes/no)"}
 "payments/autopay.py":
   "_account": {uses: 1, reason: "autopay account"}
   "_bind": {uses: 1, reason: "autopay bind"}
@@ -2306,6 +2307,7 @@
   "refundable_entry_ids": {uses: 1, reason: "Home account page after payments.manage and the scoped lot: which of its rows are online payments that can be refunded"}
   "refunded_so_far": {uses: 1, reason: "after payments.manage, or the system poll: refunds Stripe reported for one payment, to cap the next refund"}
   "steps": {uses: 1, reason: "refund request page after payments.manage or refund_approve on the request: its own steps only"}
+  "stripe_amount": {uses: 1, reason: "refund request: whether a card surcharge is still owed back on this payment (a yes/no)"}
   "tell_owners": {uses: 1, reason: "system, no actor, once a refund is booked: reads the home's notice emails to tell its owners; nothing is shown"}
 "payments/saved_bank.py":
   "_end": {uses: 1, reason: "saved bank end"}

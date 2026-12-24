@@ -108,6 +108,11 @@ finish() {
 trap finish EXIT
 trap 'exit 143' TERM INT
 
+# Before anything is saved: a password or a key changed after it was saved would be lost.
+echo "==> Stopping the portal"
+STOPPED=1
+"${COMPOSE[@]}" stop web worker >/dev/null
+
 echo "==> Saving the real logins"
 save_private "$KEEP" manage_owner keep_logins export --out -
 python3 -I -c 'import json, sys; json.load(open(sys.argv[1]))' "$KEEP" \
@@ -117,10 +122,6 @@ echo "==> Saving the configuration (keys, testers, settings)"
 save_private "$CONFIG" manage_owner keep_config export --out -
 python3 -I -c 'import json, sys; json.load(open(sys.argv[1]))' "$CONFIG" \
   || { echo "The saved configuration is not readable: nothing was changed." >&2; exit 1; }
-
-echo "==> Stopping the portal"
-STOPPED=1
-"${COMPOSE[@]}" stop web worker >/dev/null
 
 echo "==> Emptying the database"
 # Table by table, then the schema (empty-database.sql, D98): one DROP SCHEMA
@@ -159,7 +160,7 @@ fi
 echo "==> Removing the replaced data's files"
 manage_owner clean_demo_files
 
-STOPPED=0
 echo "==> Starting the portal"
 "${COMPOSE[@]}" start web worker >/dev/null
+STOPPED=0
 echo "Reseeded with the $DATASET dataset. $KEPT $KEPT_CONFIG$ATTACHED"

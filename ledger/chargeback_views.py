@@ -157,13 +157,11 @@ def chargeback_detail(request, pk):
     entry = cb.decision.entry if state == Outcome.APPROVED else None
     reversed_ = False
     if entry is not None:
-        from ledger.models import LedgerEntry
+        from ledger.services import live_copy
 
-        reversed_ = (
-            LedgerEntry.objects.unscoped("charge-back reversed?")
-            .filter(reverses_id=entry.pk)
-            .exists()
-        )
+        # A move to another account also reverses the first entry: its copy is
+        # still charged, and can still be reversed (catch-up #399).
+        reversed_ = live_copy(entry) is None
     may_decide = policy.can(user, chargebacks.ACTION) and (
         # The sole board member's press asks for the check (#556).
         not own or sole_board.applies(user)

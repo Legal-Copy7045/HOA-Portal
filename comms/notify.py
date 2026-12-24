@@ -120,7 +120,10 @@ def hold_for_board_digest(
     if not modes:
         return set()
     from comms.models import BoardDigestItem
+    from core.email import sending_again
 
+    if sending_again():
+        return set(modes)  # collected at the first try
     if not link:
         found = _URL.search(body or "")
         link = found.group(0).rstrip(".,)") if found else settings.PORTAL_BASE_URL + "/my-items/"
@@ -206,8 +209,10 @@ def send_update(
 
     # Board and staff mail has its own digest and urgency rules (D133), checked
     # above: a weekly summary of updates never delays it.
+    from core.email import sending_again
+
     digest = {} if board or time_bound else _wants_digest(emails)
-    for user in digest.values():
+    for user in () if sending_again() else digest.values():
         DigestItem.objects.create(user=user, subject=subject[:200], link=link[:500])
     now = [e for e in sorted(emails) if e not in digest]
 
@@ -238,7 +243,8 @@ def send_update(
                     send_mail(subject, body, None, [email], fail_silently=True)
 
     transaction.on_commit(go)
-    _push(now, subject=subject, link=link)
+    if not sending_again():
+        _push(now, subject=subject, link=link)
 
 
 def wants_weekly_digest(user) -> bool:

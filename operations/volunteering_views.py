@@ -677,7 +677,8 @@ def volunteer_board(request):
         "operations/volunteering/board.html",
         {
             "rows": rows,
-            "can_create": policy.can(user, "volunteer.run") and bool(svc.runnable_committees(user)),
+            "can_create": policy.can(user, "volunteer.run")
+            and bool(ActivityForm(user=user, kind=ActivityKind.TURNS).fields["committee"].choices),
             "can_adopt": policy.can(user, "volunteer.terms_adopt"),
             "terms": svc.current_terms(),
         },

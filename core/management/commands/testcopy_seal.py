@@ -1,8 +1,10 @@
 """Encrypt a masked dump to the test box and upload it (D132, production).
 
-    pg_dump ... | python manage.py testcopy_seal --stamp <YYYY-MM-DDTHHMMZ>
+    { pg_dump ... && printf <end mark>; } \\
+      | python manage.py testcopy_seal --stamp <YYYY-MM-DDTHHMMZ>
 
-Reads the masked database dump on stdin (never a file), encrypts it to the
+Reads the masked database dump on stdin (never a file; one without the end
+mark ``testcopy.END_MARK`` was cut short and is refused), encrypts it to the
 test box's public key (Keys and connections), signs it with production's
 copy-signing key (MASKCOPY_SIGNING_SEED, the server's .env), writes only
 the sealed bytes to a private temporary file and uploads them to the backup
@@ -41,7 +43,7 @@ class Command(BaseCommand):
             os.chmod(path, 0o600)
             with os.fdopen(fd, "wb") as out:
                 size = testcopy.seal(
-                    sys.stdin.buffer,
+                    testcopy.WholeDump(sys.stdin.buffer),
                     out,
                     box_key=box_key,
                     signing_seed=settings.MASKCOPY_SIGNING_SEED,

@@ -283,7 +283,7 @@ def next_round(plan: InspectionPlan, today: _dt.date | None = None) -> _dt.date 
     done = answered_rounds(plan)
     turn = 31 * (plan.every_months or 0) if plan.schedule == Schedule.MONTHS else 0
     start = today - _dt.timedelta(days=max(366, turn))
-    end = today + _dt.timedelta(days=max(800, 2 * turn))
+    end = max(today, plan.starts_on) + _dt.timedelta(days=max(800, 2 * turn))
     for when in due_dates(plan, start, end):
         if when not in done:
             return when

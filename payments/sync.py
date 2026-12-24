@@ -203,11 +203,16 @@ def poll_recorded(now=None) -> int:
     from payments.refund_requests import watched_payment_ids
 
     # Beyond 120 days too: a payment with an approved refund not yet made
-    # (D-REFUND-REQUEST), or with a refund still pending (D-REFUND-RECEIPT).
+    # (D-REFUND-REQUEST), with a refund still pending (D-REFUND-RECEIPT), or with a
+    # surcharge still to be given back (its pending refund is not stored yet).
+    surcharges_due = PaymentAlert.objects.filter(
+        kind=AlertKind.SURCHARGE_REFUND, resolved_at__isnull=True
+    ).values("key")
     for payment in StripePayment.objects.filter(
         Q(recorded_at__gte=now - datetime.timedelta(days=WATCH_DAYS))
         | Q(pk__in=watched_payment_ids())
         | Q(pk__in=pending_payment_ids(now))
+        | Q(payment_intent_id__in=surcharges_due)
     ).select_related("lot", "entry", "checkout"):
         try:
             _watch(payment)
@@ -387,9 +392,19 @@ def _watch(payment: StripePayment) -> None:
                 "payments.refund_status_failed",
                 extra={"payment": payment.pk, "error": type(exc).__name__},
             )
+    due = _surcharge_due(payment)
     for refund in refunds:
         if refund.get("status") not in ("succeeded", "pending"):
             continue
+        if (
+            due is not None
+            and refund.get("status") == "pending"
+            and int(refund.get("amount") or 0) == payment.surcharge_cents
+        ):
+            # The surcharge on its way back: it may still fail, so its item stays and the
+            # refund is read again on the next check (catch-up #399). The ones after it
+            # wait too: refunds are split in the order they were made.
+            break
         # A pending refund is never recorded by itself (release 0.137.0, Aikido): it
         # may still fail. On a payment with an approved request it is left unseen
         # and read again on the next check (those payments are checked every 15
@@ -398,76 +413,95 @@ def _watch(payment: StripePayment) -> None:
         if refund.get("status") == "pending" and refund_requests.has_approved(payment):
             continue
         refund_id, amount = str(refund.get("id") or ""), int(refund.get("amount") or 0)
-        if not refund_id or not _event(payment, EventKind.REFUND_SEEN, refund_id, amount):
+        if not refund_id:
             continue
-        try:
-            refund_receipts.note_status(payment, refund_id, str(refund.get("status")), last4)
-        except Exception as exc:  # the receipt's status waits for the next check;
-            # the refund's recording and board item below must still happen.
-            logger.warning(
-                "payments.refund_status_failed",
-                extra={"payment": payment.pk, "error": type(exc).__name__},
-            )
-        record_event(
-            "payments.refund_seen",
-            actor=None,
-            target=payment.checkout,
-            metadata={"checkout_id": payment.checkout_id, "amount_cents": amount},
-        )
-        due = PaymentAlert.objects.filter(
-            kind=AlertKind.SURCHARGE_REFUND,
-            key=payment.payment_intent_id,
-            resolved_at__isnull=True,
-        ).first()
-        if due is not None and amount == payment.surcharge_cents:
-            PaymentAlert.objects.filter(pk=due.pk).update(
-                resolved_at=timezone.now(), resolution="Surcharge refund seen at Stripe."
-            )
-            continue
-        # An approved refund request for this amount (D-REFUND-REQUEST) is
-        # recorded on the account by itself; its item is made already done.
-        matched = refund_requests.on_refund_seen(payment, refund_id, amount)
-        detail = (
-            f"A refund of {format_cents(amount)} was made at Stripe for "
-            f"{payment.lot.label}. Record it on the home's account (reverse or adjust)."
-        )
-        if matched.get("recorded"):
-            detail = (
-                f"A refund of {format_cents(amount)} was made at Stripe for {payment.lot.label}."
-            )
-        alert = _alert(
-            AlertKind.REFUND,
-            refund_id,
-            lot_id=payment.lot_id,
-            amount=amount,
-            ref=payment.payment_intent_id,
-            detail=(detail + matched.get("note", ""))[:300],
-        )
-        if alert is not None and matched.get("recorded"):
-            PaymentAlert.objects.filter(pk=alert.pk).update(
-                resolved_at=timezone.now(), resolution=matched["recorded"][:300]
-            )
+        # The marker and all that follows from it, or nothing: a refund marked
+        # seen without its board item would never be read again (catch-up #399).
+        with transaction.atomic():
+            _refund_seen(payment, refund_id, amount, str(refund.get("status")), last4)
     for dispute in stripe_api.list_disputes(payment.charge_id).get("data") or []:
         if not isinstance(dispute, dict):
             continue
         dispute_id, amount = str(dispute.get("id") or ""), int(dispute.get("amount") or 0)
-        if not dispute_id or not _event(payment, EventKind.DISPUTE_SEEN, dispute_id, amount):
-            continue
-        record_event(
-            "payments.dispute_seen",
-            actor=None,
-            target=payment.checkout,
-            metadata={"checkout_id": payment.checkout_id},
+        if dispute_id:
+            with transaction.atomic():
+                _dispute_seen(payment, dispute_id, amount)
+
+
+def _surcharge_due(payment) -> PaymentAlert | None:
+    return PaymentAlert.objects.filter(
+        kind=AlertKind.SURCHARGE_REFUND,
+        key=payment.payment_intent_id,
+        resolved_at__isnull=True,
+    ).first()
+
+
+def _refund_seen(payment, refund_id: str, amount: int, status: str, last4: str) -> None:
+    from payments import refund_receipts, refund_requests
+
+    due = _surcharge_due(payment)
+    if not _event(payment, EventKind.REFUND_SEEN, refund_id, amount):
+        return
+    try:
+        refund_receipts.note_status(payment, refund_id, status, last4)
+    except Exception as exc:  # the receipt's status waits for the next check;
+        # the refund's recording and board item below must still happen.
+        logger.warning(
+            "payments.refund_status_failed",
+            extra={"payment": payment.pk, "error": type(exc).__name__},
         )
-        _alert(
-            AlertKind.DISPUTE,
-            dispute_id,
-            lot_id=payment.lot_id,
-            amount=amount,
-            ref=payment.payment_intent_id,
-            detail=f"The payer disputed {format_cents(amount)} for {payment.lot.label}. "
-            "Answer it in the Stripe dashboard, then record the outcome on the account.",
+    record_event(
+        "payments.refund_seen",
+        actor=None,
+        target=payment.checkout,
+        metadata={"checkout_id": payment.checkout_id, "amount_cents": amount},
+    )
+    if due is not None and amount == payment.surcharge_cents:
+        PaymentAlert.objects.filter(pk=due.pk).update(
+            resolved_at=timezone.now(), resolution="Surcharge refund seen at Stripe."
         )
+        return
+    # An approved refund request for this amount (D-REFUND-REQUEST) is
+    # recorded on the account by itself; its item is made already done.
+    matched = refund_requests.on_refund_seen(payment, refund_id, amount)
+    detail = (
+        f"A refund of {format_cents(amount)} was made at Stripe for "
+        f"{payment.lot.label}. Record it on the home's account (reverse or adjust)."
+    )
+    if matched.get("recorded"):
+        detail = f"A refund of {format_cents(amount)} was made at Stripe for {payment.lot.label}."
+    alert = _alert(
+        AlertKind.REFUND,
+        refund_id,
+        lot_id=payment.lot_id,
+        amount=amount,
+        ref=payment.payment_intent_id,
+        detail=(detail + matched.get("note", ""))[:300],
+    )
+    if alert is not None and matched.get("recorded"):
+        PaymentAlert.objects.filter(pk=alert.pk).update(
+            resolved_at=timezone.now(), resolution=matched["recorded"][:300]
+        )
+
+
+def _dispute_seen(payment, dispute_id: str, amount: int) -> None:
+    if not _event(payment, EventKind.DISPUTE_SEEN, dispute_id, amount):
+        return
+    record_event(
+        "payments.dispute_seen",
+        actor=None,
+        target=payment.checkout,
+        metadata={"checkout_id": payment.checkout_id},
+    )
+    _alert(
+        AlertKind.DISPUTE,
+        dispute_id,
+        lot_id=payment.lot_id,
+        amount=amount,
+        ref=payment.payment_intent_id,
+        detail=f"The payer disputed {format_cents(amount)} for {payment.lot.label}. "
+        "Answer it in the Stripe dashboard, then record the outcome on the account.",
+    )
 
 
 # --- Balance and payouts -------------------------------------------------------------------
@@ -625,13 +659,14 @@ def check_payouts_against_bank(payouts: list[StripePayout]) -> list[dict]:
     is found. Otherwise it needs a bank line of exactly its net amount, sign
     included (a negative payout is Stripe's withdrawal from the bank), within
     PAYOUT_BANK_DAYS of its arrival date, not already matched to something
-    else. Only dates the bank feed already covers are judged (no feed, or not
-    imported that far yet: nothing to say). Each bank line matches one payout
+    else. Only dates the bank feed covers are judged (no feed, not imported that
+    far yet, or from before its first line: nothing to say). Each bank line matches one payout
     at most. Returns problems as {"code", "id"}."""
     from ledger.bankfeeds import services as bank
 
     through = bank.lines_through()
-    if through is None:
+    first = bank.lines_from()
+    if through is None or first is None:
         return []
     matched = bank.matched_payouts()
     due = sorted(
@@ -641,6 +676,8 @@ def check_payouts_against_bank(payouts: list[StripePayout]) -> list[dict]:
             if p.status == "paid"
             and p.pk not in matched
             and p.arrival_date + datetime.timedelta(days=PAYOUT_BANK_DAYS) <= through
+            # Nor from before the feed's first line (catch-up #399).
+            and p.arrival_date - datetime.timedelta(days=PAYOUT_BANK_DAYS) >= first
         ),
         key=lambda p: (p.arrival_date, p.id),
     )
@@ -703,7 +740,7 @@ def reconcile(now=None) -> StripeReconciliation | None:
     # Differences two board members explained and closed are left out of the
     # count and the email; a new one, or the same one with other amounts, is
     # not (payments.differences, D-STRIPE-CLOSE).
-    from payments.differences import close_for_test_resets, split
+    from payments.differences import _settle_alerts, close_for_test_resets, split
 
     close_for_test_resets(problems, cfg.livemode)
     problems, closed = split(problems, cfg.livemode)
@@ -728,6 +765,9 @@ def reconcile(now=None) -> StripeReconciliation | None:
             f"({', '.join(sorted({p['code'] for p in problems}))}). See Online payments.",
         )
         _email_board_and_sysadmins(len(problems))
+    else:
+        # Earlier days' items have nothing left to say (catch-up #399).
+        _settle_alerts("The next daily check found no difference left.")
     return run
 
 

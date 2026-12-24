@@ -56,6 +56,7 @@ trap 'finish' EXIT
 recreate_app() {
   # "|| return 1": inside `if ! recreate_app` set -e is off, so without it a
   # failed start would be hidden by the next lines' success.
+  keep_running_version
   "${COMPOSE[@]}" up -d --no-deps --force-recreate --wait --wait-timeout 240 web worker || return 1
   cloudflared_edge_only
   egress_firewall_refresh

@@ -486,10 +486,17 @@ def start(
 
 
 def _set_state(checkout: PendingCheckout, state: str, **extra) -> None:
-    PendingCheckout.objects.unscoped("checkout state").filter(pk=checkout.pk).update(
-        state=state, state_changed_at=timezone.now(), **extra
-    )
-    checkout.state = state
+    """Never over a final state: another check may have recorded the payment
+    since this one read it from Stripe (catch-up #399)."""
+    rows = PendingCheckout.objects.unscoped("checkout state").filter(pk=checkout.pk)
+    if state in (CheckoutState.PROCESSING, CheckoutState.EXPIRED):
+        rows = rows.exclude(
+            state__in=[CheckoutState.PAID, CheckoutState.MISMATCH, CheckoutState.FAILED]
+        )
+    if rows.update(state=state, state_changed_at=timezone.now(), **extra):
+        checkout.state = state
+    else:
+        checkout.refresh_from_db(fields=["state"])
 
 
 # --- Checking with Stripe -------------------------------------------------------------------
@@ -624,6 +631,7 @@ def check(checkout: PendingCheckout, now=None) -> str:
     except stripe_api.StripeError as exc:
         # Stripe says there is no such session (another key or account):
         # the poller stops asking after telling the board (fixres BUG-005).
+        checkout.not_answered = True  # the state is as it was, not confirmed
         checkout.stripe_not_found = exc.status == 404 or exc.code == "bad_id"
         return checkout.state  # try again later
     try:
@@ -673,9 +681,12 @@ def _from_payment_intent(checkout: PendingCheckout, pi: dict) -> str:
         first = (
             PendingCheckout.objects.unscoped("checkout state")
             .filter(pk=checkout.pk)
-            .exclude(state=CheckoutState.FAILED)
+            .exclude(state__in=[CheckoutState.FAILED, CheckoutState.PAID])
             .update(state=CheckoutState.FAILED, state_changed_at=timezone.now())
         )
+        if not first:  # failed already, or paid since this was read
+            checkout.refresh_from_db(fields=["state"])
+            return checkout.state
         checkout.state = CheckoutState.FAILED
         if first:
             record_event(
@@ -709,6 +720,7 @@ def _from_payment_intent(checkout: PendingCheckout, pi: dict) -> str:
         _mismatch(checkout, exc.code)
         return checkout.state
     except stripe_api.StripeError:
+        checkout.not_answered = True
         return checkout.state
     _record(checkout, pi, charge)
     if checkout.save_bank and checkout.state == CheckoutState.PAID:
@@ -767,6 +779,16 @@ def _record(checkout: PendingCheckout, pi: dict, charge: dict) -> StripePayment 
         locked = PendingCheckout.objects.select_for_update().get(pk=checkout.pk)
         existing = StripePayment.objects.filter(payment_intent_id=pi["id"]).first()
         if existing is not None or locked.state == CheckoutState.PAID:
+            if (
+                existing is not None
+                and existing.checkout_id == locked.pk
+                and locked.state != CheckoutState.PAID
+            ):
+                # Its payment is recorded: the checkout says so too (catch-up #399).
+                PendingCheckout.objects.filter(pk=locked.pk).update(
+                    state=CheckoutState.PAID, state_changed_at=timezone.now()
+                )
+                checkout.state = CheckoutState.PAID
             return existing
         if locked.state in (CheckoutState.MISMATCH, CheckoutState.FAILED):
             return None

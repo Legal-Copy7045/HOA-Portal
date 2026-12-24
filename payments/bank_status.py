@@ -86,11 +86,11 @@ def processing(user, lot_id: int, since=None) -> list[dict]:
     ``roles.account_lot_ids``). Only payments started on today's ownership
     account, in the viewer's own time, like the receipts beside them
     (SEC-001): a buyer never sees the seller's payment, nor the seller the
-    buyer's. Automatic bank payments are included."""
+    buyer's. All of them: ``covers_balance`` adds them up. Automatic bank payments are included."""
     rows = _on_current_account(PendingCheckout.objects.for_user(user), lot_id)
     if since:
         rows = rows.filter(created_at__date__gte=since)
-    rows = list(rows.order_by("created_at", "id")[:12])
+    rows = list(rows.order_by("created_at", "id"))
     automatic = set(
         AutopayAttempt.objects.for_user(user)
         .filter(checkout_id__in=[r.pk for r in rows])

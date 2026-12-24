@@ -370,12 +370,32 @@ def matched_line_ids() -> set[int]:
     return set(active_matches().values_list("transaction_id", flat=True))
 
 
+def _payout_lines():
+    """The lines payouts are looked for among: the primary account's when it has any
+    (payouts land there; another account may go back or on further), else all."""
+    from ledger.books import funds
+
+    primary = funds.primary()
+    if primary is not None:
+        own = live_lines().filter(connection_id=primary.connection_id)
+        if own.exists():
+            return own
+    return live_lines()
+
+
+def lines_from() -> datetime.date | None:
+    """The oldest posted date the bank feed holds: nothing is known before it."""
+    from django.db.models import Min
+
+    return _payout_lines().aggregate(m=Min("posted_on"))["m"]
+
+
 def lines_through() -> datetime.date | None:
     """The newest posted date the bank feed holds, so callers only compare
     dates the bank has actually reported."""
     from django.db.models import Max
 
-    return live_lines().aggregate(m=Max("posted_on"))["m"]
+    return _payout_lines().aggregate(m=Max("posted_on"))["m"]
 
 
 # The SimpleFIN feed (D123) lives in feed.py; its entry points are offered here

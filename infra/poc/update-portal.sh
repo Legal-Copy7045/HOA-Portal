@@ -100,6 +100,11 @@ if [ -n "$PREVIEW" ]; then
 fi
 
 
+# One update at a time, the agent's or one started by hand: a second would move the
+# checkout under the first, which then takes the other's release for its own.
+exec 7<"$APP_DIR/.git"
+flock -n 7 || stop 16 update-running "Another update of the portal is still running; nothing was changed."
+
 # First, even when there is nothing to install (D91): plain `docker compose`
 # here uses both compose files, and cloudflared is on the edge network only
 # (security review E3/E9).

@@ -645,6 +645,7 @@ def check_setup(setup: AutopaySetup, now=None) -> str:
             )
         session = stripe_api.retrieve_setup_session(setup.session_id)
     except stripe_api.StripeError:
+        setup.not_answered = True
         return setup.state  # ask again later
     try:
         _verify_setup_session(setup, session)
@@ -881,9 +882,15 @@ def _detach(pm_id: str) -> None:
 
 
 @internal("autopay cancel")
-def _cancel(account, *, code: str, user=None, request=None) -> AutopayEvent | None:
+def _cancel(account, *, code: str, user=None, request=None, only=None) -> AutopayEvent | None:
+    """End the account's automatic payments. ``only``: the enrolment a check
+    was made on; one set up since is left alone (catch-up #399)."""
+    if only is not None:
+        _lock_account(account)
     before = state(account.pk)
     if before.status == OFF:
+        return None
+    if only is not None and (before.method is None or before.method.pk != only.pk):
         return None
     person_id = None
     if user is not None:
@@ -1825,7 +1832,7 @@ def _charge(
     if enroller is None or account.lot_id not in flow.payable_lot_ids(enroller):
         # The person who set it up can no longer pay for this home.
         with transaction.atomic():
-            _cancel(account, code="payer_left")
+            _cancel(account, code="payer_left", only=st.method)
         return None
     if schedule == ANNUAL:
         views, base = annual_amount(account.lot_id, account.pk, covers_from, covers_through)
@@ -2680,6 +2687,9 @@ def _stuck(attempt: AutopayAttempt, now) -> None:
     )
 
 
+SEARCH_PAGES = 20  # pages of 100 payments read when looking for an unanswered charge
+
+
 def _resolve_unanswered(attempt: AutopayAttempt, now) -> None:
     """Stripe did not answer when the charge was sent. Look for the
     PaymentIntent it may have made; if there is none, send it again (the
@@ -2692,17 +2702,26 @@ def _resolve_unanswered(attempt: AutopayAttempt, now) -> None:
         _failed(attempt, "no_payment_method")
         return
     since = int(checkout.created_at.timestamp()) - 300
-    page = stripe_api.list_payment_intents(
-        {"customer": event.customer_id, "created": {"gte": since}, "limit": 100}
-    )
-    for pi in page.get("data") or []:
-        if not isinstance(pi, dict):
-            continue
-        meta = pi.get("metadata") or {}
-        if meta.get("pending_checkout") == str(checkout.pk) and meta.get("nonce") == checkout.nonce:
-            if _bind(checkout, _id_of(pi)):
-                _read_back(attempt)
-            return
+    params = {"customer": event.customer_id, "created": {"gte": since}, "limit": 100}
+    for _ in range(SEARCH_PAGES):
+        page = stripe_api.list_payment_intents(params)
+        found = [pi for pi in page.get("data") or [] if isinstance(pi, dict)]
+        for pi in found:
+            meta = pi.get("metadata") or {}
+            if (
+                meta.get("pending_checkout") == str(checkout.pk)
+                and meta.get("nonce") == checkout.nonce
+            ):
+                if _bind(checkout, _id_of(pi)):
+                    _read_back(attempt)
+                return
+        if not page.get("has_more"):
+            break
+        if not found:
+            return  # an answer that can't be followed: nothing is sent again on it
+        params = {**params, "starting_after": _id_of(found[-1])}
+    else:
+        return  # not every payment was read: never sent twice on half a search
     still_due, owed = _still_due(attempt, now)
     if not still_due:
         _not_sent(attempt, owed, timezone.localdate(now))

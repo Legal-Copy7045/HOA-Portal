@@ -1,0 +1,46 @@
+# Catch-up part 36 (D-SWEEP-0179-4): what was still open of #391, #392, #398 and #399.
+- feature: "Server scripts change the settings file one at a time, an update never overlaps another, and a recreated portal keeps the version it ran"
+  since: "0.179.4"
+  match: ["^unit:core/tests/test_catch_up_part36_scripts\\.py::test_(two_scripts_|a_settings_file|a_recreated|earlier_secret|a_second_update|the_agent_installs|the_start_script)"]
+- feature: "A test copy is whole or not sent, its temporary database is said to be gone only when it is, and its task keeps its record"
+  since: "0.179.4"
+  match: ["^unit:core/tests/test_catch_up_part36_scripts\\.py::test_(a_refresh|another_tasks|a_whole_dump|a_dump_that|the_script_and|a_temporary)"]
+- feature: "The recovery test passes only when its copy is gone and the portal has its result; keys the portal overrides are not saved on the server"
+  since: "0.179.4"
+  match: ["^unit:core/tests/test_catch_up_part36_scripts\\.py::test_(a_docker|a_passed_test|the_portal_says|keys_typed|a_held_test|a_private_term)"]
+- feature: "Cloudflare set-up: a rollback leaves other services' routes and other zones alone, a second run keeps the first way back, a missing zone or a tunnel that is down fails the check"
+  since: "0.179.4"
+  match: ["^unit:core/tests/test_catch_up_part36_scripts\\.py::test_(a_rollback|a_second_cutover|a_zone|a_tunnel|a_bypass)"]
+- feature: "A reminder the mail service failed on is not marked as sent and goes again"
+  since: "0.179.4"
+  match: ["^unit:operations/tests/test_catch_up_part36\\.py::test_(what_became|a_second_try|only_a_mail|an_error_part|deadline_reminders|the_missed_month|volunteer_notices)"]
+- feature: "Two people changing the same project, claim, register or request at once: the later one works from what is there now"
+  since: "0.179.4"
+  match: ["^unit:operations/tests/test_catch_up_part36\\.py::test_(a_budget|a_reopened_claim|a_change_order|an_invalid|a_closed_claim|the_sign|a_signature|a_request)"]
+- feature: "Insurance money typed twice, or typed and then linked to its deposit, counts once"
+  since: "0.179.4"
+  match: ["^unit:operations/tests/test_catch_up_part36\\.py::test_(the_same_money|a_typed)"]
+- feature: "An estimate is approved on its own scanned quote, a vendor's address is saved with a work order that left, and a monthly deadline keeps its day"
+  since: "0.179.4"
+  match: ["^unit:operations/tests/test_catch_up_part36\\.py::test_(an_estimate|the_address|a_date)"]
+- feature: "A payer can turn off automatic payments and remove a saved bank while online payments are switched off or unavailable"
+  since: "0.179.4"
+  match: ["^unit:payments/tests/test_catch_up_part36\\.py::test_(a_payer|another_homes)"]
+- feature: "Two checks of one payment at once never undo a recorded payment, and a cancel page asks before it says nothing was charged"
+  since: "0.179.4"
+  match: ["^unit:payments/tests/test_catch_up_part36\\.py::test_(an_older|a_failed_answer|a_recorded|cancel|no_answer|a_payment_the|every_bank|automatic_payments)"]
+- feature: "Automatic payments: only the enrollment that was checked is ended, and a charge without an answer is never sent twice on half a search"
+  since: "0.179.4"
+  match: ["^unit:payments/tests/test_catch_up_part36\\.py::test_(only_the|an_unanswered|nothing_is|a_failed_debit)"]
+- feature: "Refunds and disputes: seen and told to the board together, a surcharge refund closes its item only once it went through, a failed one is never booked"
+  since: "0.179.4"
+  match: ["^unit:payments/tests/test_catch_up_part36\\.py::test_(a_refund|refunds_made|a_dispute|the_surcharge|no_reminder|an_old_payments)"]
+- feature: "The daily check against Stripe closes its earlier items once nothing is left, and a proposal whose difference went away can still be answered"
+  since: "0.179.4"
+  match: ["^unit:payments/tests/test_catch_up_part36\\.py::test_(a_clean|a_proposal)"]
+- feature: "Charge-backs: the rule is always whole on the statement, one press makes one, and one moved after a sale can still be reversed"
+  since: "0.179.4"
+  match: ["^unit:ledger/tests/test_catch_up_part36_books\\.py::test_(a_long_cost|a_rule|the_same_press|a_withdrawn|a_moved|a_file_sent)"]
+- feature: "Double payments pair each refund with the month that needs it; an owner suggestion never matches a withdrawn bank line or a closed month's deposit"
+  since: "0.179.4"
+  match: ["^unit:ledger/tests/test_catch_up_part36_books\\.py::test_(a_large|each_flagged|a_line|a_deposit|the_bank_is)"]

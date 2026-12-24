@@ -125,7 +125,16 @@ def capital_project_detail(request, pk):
         try:
             if action == "update":
                 form = ProjectForm(request.POST)
-                form.is_valid()
+                if not form.is_valid():
+                    raise cp.ProjectError(
+                        "Nothing was saved. "
+                        + " ".join(
+                            f"{form.fields[f].label or f}: {errors[0]}"
+                            if f in form.fields
+                            else str(errors[0])
+                            for f, errors in form.errors.items()
+                        )
+                    )
                 data = {k: v for k, v in form.cleaned_data.items() if k != "funding"}
                 pct = _int(request.POST.get("percent_complete"))
                 cp.update(
@@ -406,7 +415,7 @@ def insurance_claim_detail(request, pk):
                     line_id = int(request.POST.get("line") or 0)
                 except ValueError as exc:
                     raise ic.ClaimError("Choose the bank deposit.") from exc
-                ic.record_proceeds(
+                row = ic.record_proceeds(
                     claim,
                     line_id=line_id,
                     fund=request.POST.get("fund", ""),
@@ -414,6 +423,13 @@ def insurance_claim_detail(request, pk):
                     actor=user,
                     request=request,
                 )
+                if row.replaced is not None:
+                    messages.info(
+                        request,
+                        f"The receipt of the same amount typed for {row.replaced.on:%b %-d, %Y} "
+                        "was taken as this deposit and counts once. If it was another payment, "
+                        "record it again with its own reference.",
+                    )
             elif action == "upload":
                 policy.require(user, "insurance.record")
                 uploads = request.FILES.getlist("file")
