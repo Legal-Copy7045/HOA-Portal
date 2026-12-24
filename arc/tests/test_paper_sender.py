@@ -90,14 +90,14 @@ def test_a_neighbor_asked_is_a_homeowner_named_with_their_home(client, w):
     assert words.startswith("Sent in by a homeowner. Pat Paper, owner of ")
     with system_access("t"):
         assert w["right"].lot.label in words
-    assert "a neighbor asked about this request" in words
+    assert "on this request's list of neighbors" in words and "not on" not in words
 
 
 def test_another_homeowner_is_said_not_to_be_one_of_the_neighbors(client, w):
     received(w, sender=w["outsider"].email)
     kind, words, _ = note(client, w)
     assert kind == "homeowner" and w["far_lot"].label in words
-    assert "not one of the neighbors asked about this request" in words
+    assert "not on this request's list of neighbors" in words
 
 
 def test_an_unknown_address_stands_out(client, w):
@@ -146,6 +146,10 @@ def test_a_tenant_or_household_member_is_not_called_unknown(client, w, contact, 
     with system_access("t"):
         account = w["applicant_lot"].accounts.active().get()
     community.add_account_contact(account, person=person, kind=contact, actor=SYSTEM)
+    # Owning a home elsewhere does not hide that they live at the requesting one.
+    community.record_ownership(
+        person=person, lot=LotFactory(), start_date=days_ago(30), actor=SYSTEM
+    )
     received(w, sender="terry@mail.example")
     kind, words, _ = note(client, w)
     assert kind == "known" and words.startswith(f"Sent in by {role}. Terry Tenant, {role} at ")
@@ -198,7 +202,7 @@ def test_the_address_stays_out_of_logs_and_audit(client, w, caplog):
         (None, "unknown", "Sent in from an unknown email address."),
     ],
 )
-def test_a_paper_application_says_who_sent_it(client, w, sender, kind, words):
+def test_a_paper_application_says_who_sent_it(client, w, monkeypatch, sender, kind, words):
     from lxml import html
 
     ref = paper.issue_application_reference(w["far_lot"], w["outsider"].person, w["manager"])
@@ -210,6 +214,10 @@ def test_a_paper_application_says_who_sent_it(client, w, sender, kind, words):
     text = " ".join(found.text_content().split())
     assert found.get("data-sender") == kind and words in text
     assert "Check that an owner of the home filled in and signed" in text
+    # Only while it waits: once filed, a later sale must not reword it.
+    monkeypatch.setattr("comms.inbox.current_state", lambda email: "filed")
+    page = client.get(reverse("inbox_email", args=[emails()[0].pk])).content.decode()
+    assert 'data-testid="paper-application"' in page and 'data-testid="paper-sender"' not in page
 
 
 def test_an_owner_of_two_homes_is_named_with_the_one_that_matters(client, w):

@@ -61,7 +61,7 @@ class SenderNote:
 
 def for_request(email, req, asked_lot_ids: Collection[int]) -> SenderNote:
     """The note for a form filed on ``req``; ``asked_lot_ids``: the homes
-    asked to acknowledge it."""
+    on its list of neighbors to acknowledge it."""
     return _note(
         email,
         home_id=req.lot_id,
@@ -130,25 +130,29 @@ def _describe(person, home_id, applicant_id, asked, home_words) -> tuple[str, st
         return REQUESTER, "", f"{name}, owner of {_home(home_id)}, {home_words}"
     if applicant_id is not None and person.pk == applicant_id:
         return REQUESTER, "", f"{name}, who made the request"
-    if owned:
-        next_door = sorted(owned & asked) if asked else []
-        words = f"{name}, owner of {_home(next_door[0] if next_door else min(owned))}"
-        if next_door:
-            words += ", a neighbor asked about this request"
-        elif asked is not None:
-            words += ", not one of the neighbors asked about this request"
-        else:
-            words += f", not an owner of {home_words}"
-        return HOMEOWNER, "", words
-    for lots, role in (
+    contacts = (
         (roles.authorized_lot_ids, "a household member"),
         (roles.tenant_lot_ids, "a tenant"),
         (roles.account_lot_ids, "an account contact"),
-    ):
+    )
+    # Someone who lives at the requesting home, whatever else they own.
+    for lots, role in contacts:
+        if home_id in lots:
+            return KNOWN, role, f"{name}, {role} at {_home(home_id)}, {home_words}"
+    if owned:
+        listed = sorted(owned & asked) if asked else []
+        homes = " and ".join(_home(lot_id) for lot_id in listed or [min(owned)])
+        words = f"{name}, owner of {homes}"
+        if listed:
+            words += ", on this request's list of neighbors"
+        elif asked is not None:
+            words += ", not on this request's list of neighbors"
+        else:
+            words += f", not an owner of {home_words}"
+        return HOMEOWNER, "", words
+    for lots, role in contacts:
         if lots:
-            at = home_id if home_id in lots else min(lots)
-            words = f"{name}, {role} at {_home(at)}"
-            return KNOWN, role, f"{words}, {home_words}" if at == home_id else words
+            return KNOWN, role, f"{name}, {role} at {_home(min(lots))}"
     for group, role in _STAFF:
         if group in roles.groups:
             return KNOWN, role, f"{name}, {role}"
