@@ -4978,6 +4978,8 @@ PDF bank statements, insurance declarations, scanned documents, the governing do
 
 No warning time is given where nothing was read before: a new portal, or a key that took effect in the portal after the update (one changed in the server's `.env` can't be told apart, so it keeps the rest of the 14 days). A board member who answers "not paid" stops them at once. *Trade-off*: for those 14 days a paper can still go out on a free key, as it does today; stopping at once would break reading without anyone having been asked.
 
+The 14 days end early once a Gemini key is saved or removed in the portal, or the board has answered: what is in use after that was never the key the warning was about. A scan that both readers compared is not read again while Gemini can't be asked, so the lines the board checked stay in use.
+
 ## D-AI-PAID-KEY. People's papers go to Google only on a paid Gemini key (owner, 2026-12-17; built 2026-12-24)
 
 **Asked**: a free Gemini key is fine "as long as we don't pass identifiable info". Vendors' bills, and later uploaded and emailed papers, can hold owners' details, and the portal checked only that a key was saved.

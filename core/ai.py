@@ -112,8 +112,10 @@ def private_ready() -> bool:
 def papers_until() -> datetime.date | None:
     """The last day the older readers (statements, declarations, scans, governing documents and
     neighbor forms) read on a key nobody answered for: ``PAPERS_WARN_DAYS`` after the update
-    that began asking, and never for a key saved in the portal since. None once it is over."""
-    from core.models import AIPlanWarning
+    that began asking, and never for a key saved in the portal since, nor once a key was saved
+    or removed there or the board has answered: what is in use then is another key, or one from
+    the server's file nobody was warned about. None once it is over."""
+    from core.models import AIKeyPlan, AIPlanWarning
 
     row = AIPlanWarning.objects.order_by("id").first()
     if row is None:
@@ -121,12 +123,12 @@ def papers_until() -> datetime.date | None:
     last = timezone.localdate(row.at) + datetime.timedelta(days=PAPERS_WARN_DAYS)
     if timezone.localdate() > last:
         return None
-    state = credentials.state()
-    held = state.values.get("GEMINI_API_KEY")
-    if held is not None and held.change is not None:
-        began = next((c.active_at for c in state.changes if c.change.pk == held.change.pk), None)
-        if began is None or began > row.at:
-            return None
+    changed = any(
+        c.state == credentials.ACTIVE and c.change.service == "ai" and c.active_at > row.at
+        for c in credentials.state().changes
+    )
+    if changed or AIKeyPlan.objects.filter(at__gt=row.at).exists():
+        return None
     return last
 
 

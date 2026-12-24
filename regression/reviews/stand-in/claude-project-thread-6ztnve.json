@@ -1,0 +1,88 @@
+{
+ "branch": "claude/project-thread-6ztnve",
+ "reviewed_commit": "1d47bee68444b5f08d64b9c6357d4135d7840fc2",
+ "reviewed_at": "2026-12-24 07:12 UTC",
+ "reviewer": "release-security-review",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "info",
+   "title": "The simulation fakes a paid key but not the board's answer, so My items still asks for it",
+   "file": "regression/simulation/fakes.py",
+   "line": 415,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Reading a partly compared scan again while papers are stopped replaces it with an uncompared reading and drops the board's line checks",
+   "file": "community/scantext.py",
+   "line": 372,
+   "outcome": "fixed",
+   "note": "refused before queueing and again in the worker; the compared reading and its checks stay"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Add a document still offers a PDF bank statement's import while papers are stopped, and the import refuses it",
+   "file": "documents/add_places.py",
+   "line": 168,
+   "outcome": "fixed",
+   "note": "the page says so before the import, with the CSV or Excel way"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The board and manager manuals still say an AI connection is enough for a declarations page to be read",
+   "file": "docs/manual/board.md",
+   "line": 391,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "A Gemini key put in the server's .env during the 14 days sends papers unconfirmed, though the runbook says no form is sent until a board member confirms",
+   "file": "core/ai.py",
+   "line": 125,
+   "outcome": "fixed",
+   "note": "runbook, manual and release notes corrected; the .env case is the trade-off in D-AI-PAID-KEY-OLDER"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "info",
+   "title": "The security rules say these papers go only with a key confirmed as paid, without the 14-day exception",
+   "file": "docs/claude/security.md",
+   "line": 55,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "info",
+   "title": "The import page can stop saying that a PDF was sent to Google",
+   "file": "templates/ledger/bank_import_review.html",
+   "line": 8,
+   "outcome": "catch-up",
+   "issue": "#612"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "Removing the portal's Gemini key inside the 14-day window lets papers go out on the server's older .env key, which nobody confirmed",
+   "file": "core/ai.py",
+   "line": 125,
+   "outcome": "fixed",
+   "note": "a key saved or removed in the portal, or an answer, ends the 14 days"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "info",
+   "title": "The paid-plan check and the request read the key separately, so a key change between the two is not caught",
+   "file": "core/ai.py",
+   "line": 344,
+   "outcome": "catch-up",
+   "issue": "#612"
+  }
+ ]
+}

@@ -177,6 +177,21 @@ def _ai_ready() -> bool:
     return ai.papers_ready()
 
 
+def _would_lose_checks(earlier) -> str:
+    """Why a scan both readers compared isn't read again while Gemini can't be asked: the
+    single reading would take the place of the compared one and the lines the board checked
+    (0.179.7 review SIR-501). "" when it may be."""
+    from core import ai
+
+    if earlier is None or earlier.readers != _models().ScanReading.Readers.BOTH or _ai_ready():
+        return ""
+    return (
+        f"{ai.NOT_CONFIRMED} What was read and checked before is kept."
+        if ai.papers_stopped()
+        else "Gemini isn't set up (Keys and connections). What was read and checked before is kept."
+    )
+
+
 def queue(document, *, actor=None, request=None, again: bool = False):
     """Queue a reading of the document's current file (its scan, when the
     file is a searchable copy). ``again``: the board asked (a failed or
@@ -234,6 +249,8 @@ def request_again(document, *, actor, request=None):
     last = _last(source_version(version))
     if _too_long(last):
         raise ScanTextError(f"{last.error} Reading it again would end the same way.")
+    if why := _would_lose_checks(_finished(source_version(version))):
+        raise ScanTextError(why)
     reading = queue(document, actor=actor, request=request, again=True)
     if reading is None:
         raise ScanTextError("The file can be read once its malware scan has passed.")
@@ -313,12 +330,15 @@ def _finish_no_scan(reading) -> int:
 def _earlier(reading):
     """A finished earlier reading of the same scan: its first reading and
     searchable copy are used again (only the comparison is made again)."""
+    return _finished(reading.version, but=reading.pk)
+
+
+def _finished(source, but=None):
+    """The newest finished reading of a scan."""
     m = _models()
     return (
-        m.ScanReading.objects.filter(
-            version=reading.version, state=m.ScanReading.State.DONE, pages__gt=0
-        )
-        .exclude(pk=reading.pk)
+        m.ScanReading.objects.filter(version=source, state=m.ScanReading.State.DONE, pages__gt=0)
+        .exclude(pk=but)
         .order_by("-created_at", "-id")
         .first()
     )
@@ -356,6 +376,8 @@ def _read(reading, ocr, reader, image) -> int:
             "Split it and list the governing document part."
         )
     earlier = _earlier(reading)
+    if why := _would_lose_checks(earlier):  # the key stopped counting after this was queued
+        raise ScanTextError(why)
     searchable = None
     if earlier is not None:
         first = [p.tesseract for p in earlier.page_rows.order_by("number")]
