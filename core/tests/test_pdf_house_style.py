@@ -88,6 +88,7 @@ EXEMPT = {
     "ledger/disbursements.py#checks": "the same check stock and its alignment test",
     "documents/esign_pdf.py": "stamps the signing footer on the original's own pages",
     "documents/esign_seal.py": "a one-line seal test, never printed",
+    "comms/inbox_documents.py": "an email's own words kept as a file (D-EMAIL-DOC), not a letter",
     "reports/pdf.py": "builds core/report_pdf.ReportDoc",
     "operations/service_invoices.py": "builds core/report_pdf.ReportDoc (what a service reported)",
     "comms/paper_statements.py": "each statement is ledger/letters.py's, with its letterhead",

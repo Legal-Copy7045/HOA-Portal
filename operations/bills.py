@@ -84,6 +84,8 @@ APPROVER_WORDS = {
     "bank_details": "The bill prints bank or payment app details for the first time.",
     "vendor_changed": "The vendor's name, address or email on record was changed recently.",
     "unread": "The portal could not read this bill, so nothing on it was compared.",
+    "email_phishing": "The email this bill came in had a warning.",
+    "email_sender": "The bill was emailed from an address not known for the vendor.",
     "duplicate": "This bill looked like one already entered.",
     "service_posted": "The portal may already have entered this service's cost.",
 }
@@ -443,17 +445,26 @@ def bill_of(reading: BillReading) -> BillRead:
     return BillRead.from_json(reading.proposal if reading.state == BillState.READ else {})
 
 
-def upload(uploaded, *, actor, request=None, reader=None, allowed=None) -> BillReading:
+def upload(
+    uploaded, *, actor, request=None, reader=None, allowed=None, email_id=None
+) -> BillReading:
     """Keep the bill and, when its scan is clean and AI is on, read it.
     Raises ``documents.services.DocumentError`` when the file is refused
     (nothing is kept then). ``reader``: tests pass a fake for
     ``operations.bill_reader.read``. ``allowed``: fewer kinds of file than
     ``ALLOWED``."""
     require(actor, "invoice.enter")
+    from comms import inbox_documents
     from documents.attachments import attach
 
+    said = inbox_documents.notice(email_id)
     with transaction.atomic():
-        reading = BillReading.objects.create(state=BillState.NOT_SCANNED, created_by=actor)
+        reading = BillReading.objects.create(
+            state=BillState.NOT_SCANNED,
+            created_by=actor,
+            email_id=email_id,
+            email_sent_on=said is not None and said.forwarded_by is not None,
+        )
         attach(
             reading, uploaded, actor=actor, label=LABEL, allowed=allowed or ALLOWED, request=request
         )
@@ -828,6 +839,7 @@ def warnings(
     if vendor is not None:
         out = _payment_warnings(bill, vendor) + _vendor_changed(vendor)
         out += _service_warning(vendor, bill.vendor_name, user)
+    out += _email_warnings(reading, vendor)
     if reading.state in (BillState.FAILED, BillState.NOT_SCANNED):
         # Whoever wrote the file can make reading it fail. (AI switched off is
         # the association's own choice, the same as typing an invoice in.)
@@ -853,10 +865,62 @@ def warnings(
     return out
 
 
+def _email_warnings(reading: BillReading, vendor) -> list[Caution]:
+    """A bill that came by email: the Inbox's phishing reasons, and a sender
+    not known for this vendor (nor the board or manager sending it on)."""
+    from comms import inbox_documents
+
+    said = inbox_documents.notice(reading.email_id)
+    if said is None:
+        return []
+    out = []
+    link = (reverse("inbox_email", args=[reading.email_id]), "Open the email")
+    if said.reasons:
+        out.append(
+            Caution(
+                "email_phishing",
+                PAYMENT,
+                "Check the email this bill came in. " + " ".join(said.reasons),
+                *link,
+            )
+        )
+    if vendor is not None and said.forwarded_by is None:
+        known = {(vendor.email or "").strip().casefold()}
+        known |= inbox_documents.senders(
+            BillReading.objects.filter(
+                invoice__vendor=vendor,
+                invoice__state__in=("approved", "paid"),
+                invoice__approvals__decision=ApprovalDecision.APPROVE,
+                email_id__isnull=False,
+                email_sent_on=False,
+            ).values_list("email_id", flat=True)
+        )
+        known.discard("")
+        if said.address.casefold() not in known:
+            out.append(
+                Caution(
+                    "email_sender",
+                    PAYMENT,
+                    f"The bill was emailed from {said.address}, which isn't an address the portal "
+                    f"knows for {vendor.name}.",
+                    *link,
+                )
+            )
+    return out
+
+
 def notes(reading: BillReading) -> list[str]:
     """What is worth knowing but needs no confirmation."""
+    from comms import inbox_documents
+
     bill = bill_of(reading)
     out = list(bill.warnings)
+    said = inbox_documents.notice(reading.email_id)
+    if said is not None and said.forwarded_by:
+        out.append(
+            f"{said.forwarded_by} forwarded this bill by email. The portal can't check who sent "
+            "it to them."
+        )
     if bill.bank_details:
         out.append(
             "The bill prints bank or payment app details. The portal doesn't keep them, so it "
@@ -937,6 +1001,7 @@ def confirm(reading: BillReading, *, confirmed: dict, actor, request=None, **fie
     ``confirmed``: group -> the token of the box they ticked. Refused when a
     warning that applies now was not among those they confirmed."""
     from core.locks import lock
+    from documents.add_document import record_saved
     from documents.attachments import attach
     from documents.services import DocumentError
     from operations import services
@@ -975,6 +1040,7 @@ def confirm(reading: BillReading, *, confirmed: dict, actor, request=None, **fie
             target=invoice,
             metadata={"reading_id": reading.pk, "warnings": reading.flags},
         )
+        record_saved(reading, actor=actor, request=request)
     return invoice
 
 

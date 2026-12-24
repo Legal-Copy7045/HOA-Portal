@@ -361,6 +361,17 @@
   "return_paper_form": {uses: 1, reason: "inbox paper form returned"}
   "thread_of_about": {uses: 1, reason: "inbox arc decision thread"}
   "with_current_state": {uses: 1, reason: "inbox state annotation"}
+"comms/inbox_documents.py":
+  "deleted": {uses: 1, reason: "Yes or no, under the email's lock: a document is never filed from an email deleted as junk, whoever holds its open copy"}
+  "filed": {uses: 1, reason: "The one email a person opened a form from: marks its file as filed for everyone, after their own permission was checked"}
+  "notice": {uses: 1, reason: "The phishing reasons and sender of the one email a bill came from, for the person already allowed to see that bill"}
+  "read_email": {uses: 1, reason: "The worker, or a person with inbox.act, reads one email's own files; what is read is shown only on that email's page"}
+  "read_new": {uses: 1, reason: "The worker, as the portal: new mail to the addresses the board switched reading on for; no person to scope by"}
+  "rows_for": {uses: 1, reason: "The files and readings of the one email the person's own Inbox scope already opened"}
+  "sent_on": {uses: 1, reason: "Yes or no: a board member's or the manager's checked address sent it, so their own name and home are not filled in"}
+  "senders": {uses: 1, reason: "Addresses that sent bills the board approved, to compare with a new bill's sender; yes or no reaches the page"}
+  "start_reading": {uses: 1, reason: "How often this one email was read, to name the next run; a number only"}
+  "use": {uses: 1, reason: "One email's own file, copied for a person with inbox.act and document.add; a file of another email is 404"}
 "comms/inbox_filing.py":
   "_last_activity": {uses: 1, reason: "inbox picker activity"}
   "_lot_ids": {uses: 1, reason: "inbox picker homes"}
@@ -1133,6 +1144,8 @@
   "_own_accounts": {uses: 1, reason: "timeline: the viewer's own former accounts, to keep their history"}
 "core/views.py":
   "_feature_open_items": {uses: 1, reason: "feature switch-off warning (counts only)"}
+"documents/add_places.py":
+  "match_owner": {uses: 1, reason: "The owner a paper ARC request names, to fill in the form for a board member or the manager, who see every home"}
 "documents/board_letters.py":
   "live_service_category": {uses: 1, reason: "postgrid true-up: the expense line of the month's latest board letter mailed live"}
   "live_service_estimates_cents": {uses: 1, reason: "postgrid true-up: the month's total of estimates for board letters mailed live (a sum only)"}

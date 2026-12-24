@@ -290,3 +290,95 @@ def added_letter(request, pk):
             messages.success(request, "Request made, with the letter attached.")
             return redirect("request_detail", pk=item.pk)
     return render(request, "documents/add/letter.html", {"form": form, "added": added})
+
+
+class ArcPaperForm(forms.Form):
+    """An owner's paper request to change their home, as an ARC request."""
+
+    lot = HomeField(label="Home")
+    person = PersonChoiceField(queryset=Person.objects.none(), label="The owner who asked")
+    title = forms.CharField(label="Project", max_length=200)
+    project_type = forms.ChoiceField(label="Type of project", required=False)
+    description = forms.CharField(
+        label="Details",
+        max_length=9_000,
+        widget=forms.Textarea(attrs={"rows": 5}),
+        help_text="What the paper asks for, in short. The owner can read this.",
+    )
+    checked = forms.BooleanField(
+        label="I checked who asked and which home it is about",
+        help_text="The request is made in their name and says it was filed from a paper.",
+    )
+
+    def __init__(self, *args, user, **kwargs):
+        from arc.services import active_project_types
+
+        super().__init__(*args, **kwargs)
+        self.fields["lot"].queryset = Lot.objects.for_user(user).order_by(
+            "street_address", "number"
+        )
+        self.fields["person"].queryset = Person.objects.for_user(user).filter(
+            merged_into__isnull=True
+        )
+        names = [t.name for t in active_project_types()] or ["Other"]
+        self.fields["project_type"].choices = [
+            ("", "Not sure: leave it for the review"),
+            *((n, n) for n in names),
+        ]
+
+
+FROM_PAPER = "(Filed by the board or manager from the owner's paper, which is attached.)\n\n"
+
+
+@login_required
+def added_arc(request, pk):
+    policy.require(request.user, "arc.intake")
+    policy.require(request.user, "inbox.act")
+    from arc import services as arc
+    from documents.attachments import attach
+    from operations import services as operations
+
+    added = _mine(request, pk)
+    if added.place != "arc":
+        raise Http404
+    initial = None
+    if request.method != "POST":
+        lot = places.match_home(added, request.user)
+        person = places.match_owner(added.details.get("person", ""), lot)
+        initial = {
+            "lot": lot,
+            "person": person.pk if person else None,
+            "title": added.details.get("title", ""),
+            "project_type": places.match_project_type(added.details.get("project_type", "")),
+        }
+    form = ArcPaperForm(request.POST or None, user=request.user, initial=initial)
+    if request.method != "POST" and added.details:
+        for name in ("lot", "person", "title", "project_type"):
+            if form.initial.get(name):
+                form.fields[name].help_text = places.FROM_FILE
+    if request.method == "POST" and form.is_valid():
+        data = dict(form.cleaned_data)
+        del data["checked"]
+        data["description"] = FROM_PAPER + data["description"]
+        try:
+            # Before the transaction, so the audit keeps the refusal.
+            operations.refuse_own_household(
+                request.user, data["person"], arc.ArcError, what="paper", request=request
+            )
+            with adding.filing(added, actor=request.user, request=request) as step:
+                item = arc.create_request_for_owner(actor=request.user, request=request, **data)
+                attach(
+                    item,
+                    step.file,
+                    actor=request.user,
+                    label="Request received on paper",
+                    allowed=set(places.BY_KEY["arc"].types),
+                    request=request,
+                )
+                step.done(item)
+        except (DocumentError, arc.ArcError) as exc:
+            form.add_error(None, str(exc))
+        else:
+            messages.success(request, "ARC request made, with the paper attached.")
+            return redirect("arc_detail", pk=item.pk)
+    return render(request, "documents/add/arc.html", {"form": form, "added": added})

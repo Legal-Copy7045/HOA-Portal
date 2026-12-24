@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}ARC request on paper · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'add_document' %}">Add a document</a> / <a href="{% url 'added_document' added.pk %}">{{ added.original_filename }}</a> / ARC request</div>
+  <div class="page-head"><div><h1>ARC request on paper</h1><p class="subtitle">Makes an architectural (ARC) request in the name of the owner who asked, with the paper attached. The review clock starts only when a board member or ARC reviewer marks it received complete.</p></div></div>
+  <section class="card"><form method="post" class="form-grid" data-testid="arc-form">{% csrf_token %}{% include "documents/add/_from_file.html" %}{% include "partials/form_errors.html" %}{{ form }}<div class="form-actions"><button type="submit">Make the ARC request</button></div></form></section>
+{% endblock %}

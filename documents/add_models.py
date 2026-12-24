@@ -54,6 +54,10 @@ class AddedDocument(models.Model):
     # The record it was filed in, e.g. "operations.contract" and its id.
     filed_type = models.CharField(max_length=50, blank=True)
     filed_id = models.CharField(max_length=32, blank=True)
+    # D-EMAIL-DOC: a copy of a file from an Inbox email (its comms ids; no file
+    # id means the email's own text). The email itself stays in the Inbox.
+    email_id = models.PositiveBigIntegerField(null=True, blank=True)
+    email_file_id = models.PositiveBigIntegerField(null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
@@ -63,7 +67,10 @@ class AddedDocument(models.Model):
 
     class Meta:
         ordering = ["-created_at", "-id"]
-        indexes = [models.Index(fields=["created_by", "state"], name="added_document_open")]
+        indexes = [
+            models.Index(fields=["created_by", "state"], name="added_document_open"),
+            models.Index(fields=["email_id"], name="added_document_email"),
+        ]
 
     def __str__(self) -> str:
         return f"added document #{self.pk}"
@@ -71,6 +78,13 @@ class AddedDocument(models.Model):
     @property
     def is_open(self) -> bool:
         return self.state in self.OPEN
+
+    @property
+    def email_notice(self):
+        """Who sent the email it came in, and its warnings (None without one)."""
+        from comms import inbox_documents
+
+        return inbox_documents.notice(self.email_id)
 
     def delete(self, *args, **kwargs):
         raise PermissionError("An added document is finished, never deleted; its file is.")

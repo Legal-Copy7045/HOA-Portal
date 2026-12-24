@@ -17,6 +17,7 @@ urlpatterns = [
     path("documents/add/<int:pk>/", add_views.added_document, name="added_document"),
     path("documents/add/<int:pk>/file/", add_views.added_file, name="added_file"),
     path("documents/add/<int:pk>/letter/", add_views.added_letter, name="added_letter"),
+    path("documents/add/<int:pk>/arc/", add_views.added_arc, name="added_arc"),
     path("documents/<int:pk>/", views.detail, name="document_detail"),
     path("documents/folders/new/", views.folder_create, name="folder_create"),
     path("documents/<int:pk>/move/", views.document_move, name="document_move"),

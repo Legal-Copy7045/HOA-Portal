@@ -826,6 +826,8 @@ def _delete_file(name: str) -> bool:
 def delete_junk(email: InboundEmail, actor, *, request=None) -> InboxAction:
     """Delete junk: hidden from the portal, its stored original and files
     removed; the worker moves the message to the mailbox's Trash."""
+    from documents import add_document
+
     policy.require(actor, "inbox.junk")
     # The add and file steps take the same lock: an email that became part of a
     # record meanwhile is never deleted.
@@ -847,6 +849,9 @@ def delete_junk(email: InboundEmail, actor, *, request=None) -> InboxAction:
         )
         files = [email.original.name] + [a.file.name for a in email.attachments.all()]
         transaction.on_commit(lambda: [_delete_file(n) for n in files])
+        transaction.on_commit(
+            lambda: add_document.email_deleted(email.pk, actor=actor, request=request)
+        )
     record_event(
         "inbox.junk_deleted",
         actor=actor,

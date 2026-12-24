@@ -50,6 +50,10 @@ class BillReading(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     set_aside_at = models.DateTimeField(null=True, blank=True)
+    # D-EMAIL-DOC: the Inbox email it came in (a comms id), whose warnings follow it.
+    email_id = models.PositiveBigIntegerField(null=True, blank=True)
+    # The board or the manager sent it on: their address isn't the vendor's.
+    email_sent_on = models.BooleanField(default=False)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )

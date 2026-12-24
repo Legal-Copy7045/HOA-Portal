@@ -1230,6 +1230,7 @@ PROTECTED = {
     "added_document": ("GET", None),
     "added_file": ("GET", None),
     "added_letter": ("GET", None),
+    "added_arc": ("GET", None),
     "document_compare": ("GET", "lot_b_document"),
     "renewals": ("GET", None),
     "renewal_policy_new": ("GET", None),
@@ -1425,6 +1426,10 @@ PROTECTED = {
     # comms/tests/test_inbox_topic_move_086.py). Owners get 403.
     "inbox_staff_reply": ("GET", None),
     "inbox_move_topic": ("POST", None),
+    # D-EMAIL-DOC (comms/tests/test_inbox_documents.py).
+    "inbox_read": ("POST", None),
+    "inbox_use": ("POST", None),
+    "inbox_topic_reading": ("POST", None),
     "inbox_link": ("POST", None),
     "inbox_file": ("POST", None),
     "inbox_block": ("POST", None),
@@ -1524,6 +1529,9 @@ PK_ONE = {
     "inbox_block",
     "inbox_delete",
     "inbox_topic_toggle",
+    "inbox_topic_reading",
+    "inbox_read",
+    "inbox_use",
     "inbox_unblock",
     "inbox_claim",
     "inbox_release",
@@ -2553,7 +2561,7 @@ def _url(name, key, targets):
         kwargs["style"] = "dancing"
     elif name == "task_close":
         kwargs["status"] = "done"
-    elif name in ("added_document", "added_file", "added_letter"):
+    elif name in ("added_document", "added_file", "added_letter", "added_arc"):
         kwargs["pk"] = 1  # none exists here: the uploader rule is in test_add_document.py
     elif name == "task_file":
         kwargs.update(pk=1, file_id=1)

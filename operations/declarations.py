@@ -582,6 +582,9 @@ def mark_filed(reading: DeclarationsReading, document) -> None:
             document=document
         )
         reading.document = document
+        from documents.add_document import record_saved
+
+        record_saved(reading, actor=reading.created_by)
 
 
 def prefill(reading: DeclarationsReading, *, kind: str | None = None, coverage=None) -> dict:

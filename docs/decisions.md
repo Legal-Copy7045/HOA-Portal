@@ -5016,3 +5016,29 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 - *Today's settings*: a setting is quoted with its current value, not the manual's example.
 - *Two requests, only when needed*, instead of every manual passage with every question. The titles add about 2,000 tokens to a board member's question and a look-up about 2,500 more, together under a fifth of a cent at the Flash-Lite price.
 - *A score on the test site*: `score_helper` asks a set of made-up questions with the portal's own key and prints a score, tokens and seconds. Refused on a live portal, so it never uses the owners' allowance.
+
+## D-EMAIL-DOC. Bills and ARC requests by email (owner, 2026-12-24)
+
+**Asked**: "if I get an invoice, can I forward it to an email address and have the feature pick it up? and can we auto process ARCs from the inbox too?"
+
+**Decision**: yes to both, up to the filled-in form. An email to the association's inbox is read as an upload to Add a document is (D-ADD-DOC); its page says what each file looks like and one button opens the matching form filled in. A person checks it and saves. **"Auto process" was read as "read, sort and fill in", never "save with nobody checking"**: an email is a stranger's words, so nothing in one approves, pays, files, answers or changes anything.
+
+**Which mail**: each topic address (Community settings, Association inbox) has its own **Read documents** switch, off until the board turns it on, and only for mail that arrives afterwards. A new kind of address, Vendor bills (`invoices@`), is never in the list owners are given. Other mail is read only when a person presses **Read it and suggest**. `comms/inbox_documents.py`, the worker, every 2 minutes, apart from the mail reader so a slow AI service never holds up the mail.
+
+**What is read**: files that passed the malware scan (pictures under 20 KB are taken for a logo in a signature); the email's own words when it has no file, and for an ARC address both. At most 5 files an email and 100 readings a day by themselves: 20 from one sender, 40 from one mail domain, and never past half the month's AI allowance, so a stranger's mail can't use up what people need. When the AI service fails, new mail is tried again for 30 minutes. The answer goes through the same checks as an upload's. A bill written only in an email becomes a PDF of that email.
+
+**A forwarded email is kept whole.** Until now the part under "Forwarded message" was cut off like the old text under a reply, so the board, and the phishing check, never saw what had been forwarded.
+
+**A bill keeps its email's warnings**: the Inbox's phishing reasons, and a sender whose address is not the vendor's on record, nor the sender of an earlier approved bill, nor a board member's or the manager's own checked address, must be confirmed on the bill's form and are shown to the approver. A bill the board forwarded says the portal can't check who sent it to them. Once saved it follows the same rules as a typed-in invoice.
+
+**An ARC request is made with "Make it a new item"**, which already keeps the sender's own words, proves who they are or marks it "Filed by staff", brings every file, and leaves the review clock to a board member or ARC reviewer. The reading only fills in the project, its type, the home and the owner. When the board forwards one, the owner and home named in it count, never the board member's own. A home's open ARC requests are shown first. A paper ARC request uploaded to Add a document gets its own form, under the same rule about the clock.
+
+**Once only**: each person opens their own copy, but a file is filed once. A form that was opened and not saved reads "Opened, not saved yet", with **Go on with it**; the email is filed only when each of its documents is saved, and says where each went. Deleting the email ends any copy still open. The same file in an earlier email is pointed out.
+
+**What the AI writes is never the portal's word**: its one sentence about a file is shown as unchecked, and dropped when it holds a link or an email address, so a hostile file can't put a payment address on the page.
+
+**Only on a paid Gemini key**: an emailed file is read only once a board member has confirmed the key's plan (D-AI-PAID-KEY). Until then the switch can't be turned on and each form is filled in by hand. Taking names out first was not chosen: a scan or a photo can't be cleaned before it is read, and the form needs the name and the home.
+
+**A paper of a member's own private matter**: once a file filed from an email is attached to a private agenda item about a board member, the library closes it to them, and so the whole email is closed to them too: its words often say what the file does.
+
+**Trade-offs**: a home address or a neighbor's name in an emailed file goes to Google Gemini when the switch is on: the switch says so, and the privacy policy names it. A vendor with no email address on record always gets the sender warning until one bill from that address is approved.

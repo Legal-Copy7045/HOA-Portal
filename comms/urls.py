@@ -175,6 +175,9 @@ urlpatterns = [
         inbox_views.inbox_to_question,
         name="inbox_to_question",
     ),
+    # D-EMAIL-DOC: an email's documents, read and opened in their own form.
+    path("board/inbox/<int:pk>/read/", inbox_views.inbox_read, name="inbox_read"),
+    path("board/inbox/<int:pk>/use/", inbox_views.inbox_use, name="inbox_use"),
     path("board/inbox/<int:pk>/link/", inbox_views.inbox_link, name="inbox_link"),
     path("board/inbox/<int:pk>/file/", inbox_views.inbox_file, name="inbox_file"),
     path("board/inbox/<int:pk>/block/", inbox_views.inbox_block, name="inbox_block"),
@@ -192,6 +195,11 @@ urlpatterns = [
     path("board/inbox/settings/", inbox_views.inbox_settings_save, name="inbox_settings_save"),
     path("board/inbox/topics/", inbox_views.inbox_topic_add, name="inbox_topic_add"),
     path("board/inbox/topics/<int:pk>/", inbox_views.inbox_topic_toggle, name="inbox_topic_toggle"),
+    path(
+        "board/inbox/topics/<int:pk>/reading/",
+        inbox_views.inbox_topic_reading,
+        name="inbox_topic_reading",
+    ),
     path("board/inbox/blocked/<int:pk>/", inbox_views.inbox_unblock, name="inbox_unblock"),
     path("board/inbox/purge/", inbox_views.inbox_purge, name="inbox_purge"),
     path(
