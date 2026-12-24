@@ -3,8 +3,8 @@
 ``first_pages`` runs this file as a separate Python with a processor, memory
 and time limit, one at a time, like ``operations/pdf_text.py``. A page is
 rebuilt from what draws it alone (``KEEP``): its links are left out, because
-a link would bring the page it points to along, and so are pictures and
-patterns the page never draws (a file can keep one list of them for all its
+a link would bring the page it points to along, and so are pictures, patterns
+and masks the page never draws (a file can keep one list of them for all its
 pages). The child imports nothing of the portal.
 """
 
@@ -21,6 +21,8 @@ SECONDS = 15
 MEMORY = 384 * 1024 * 1024
 SHORT_ENOUGH = 10  # the child's exit code: send the file as it is
 KEEP = ("/Type", "/Contents", "/Resources", "/MediaBox", "/CropBox", "/Rotate", "/UserUnit")
+# The lists a file can share between its pages. The last holds masks, which are drawings too.
+SHARED = ("/XObject", "/Pattern", "/ExtGState")
 _one = threading.Lock()
 
 
@@ -67,7 +69,7 @@ def _drawn(owner, content: bytes, resources, depth: int = 0) -> None:
     if depth > 5:
         raise ValueError("drawings inside drawings")
     used = _names(content)
-    lists = {k: resources[k].get_object() for k in ("/XObject", "/Pattern") if k in resources}
+    lists = {k: resources[k].get_object() for k in SHARED if k in resources}
     kept: dict = {k: {} for k in lists}
     looked: set = set()
     more = True
@@ -80,6 +82,9 @@ def _drawn(owner, content: bytes, resources, depth: int = 0) -> None:
                 kept[key][name] = entries.raw_get(name)
                 more = True
                 item = entries[name]
+                if key == "/ExtGState":
+                    mask = item.get("/SMask")
+                    item = mask.get("/G") if isinstance(mask, DictionaryObject) else None
                 if isinstance(item, StreamObject) and item.get("/Subtype") != "/Image":
                     if id(item) in looked:
                         continue

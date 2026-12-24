@@ -14,7 +14,7 @@ from django.utils import timezone
 from pypdf import PdfReader
 
 from audit.models import AuditEvent
-from comms import postgrid_trueup
+from comms import papermail_views, postgrid_trueup
 from comms.models import PostGridTrueUp
 from community.models import BoardSeat, Role
 from community.tests.factories import LotFactory, make_member
@@ -35,6 +35,7 @@ from operations.models import (
     ServiceInvoiceRule,
     Vendor,
 )
+from operations.onboarding_models import OnboardingRound
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fixed_day")]
 FIXED_DAY = datetime.date(2026, 12, 22)
@@ -315,6 +316,12 @@ def test_a_vendor_added_here_waits_for_the_board(w, onboarding_on):
     rule = si.set_rule("twilio", category_id=w["cat"].pk, actor=w["board"], add_vendor=True)
     assert not rule.vendor.active and "waits for the board" in si.problem(rule)
     assert si.enter_all() == 0 and not Invoice.objects.exists()
+    # The expense line can be corrected meanwhile; adding it twice says why not.
+    other = ExpenseCategory.objects.create(code="6160", name="Messages")
+    rule = _rule(w, vendor_id=rule.vendor_id, category_id=other.pk)
+    assert rule.category == other
+    with pytest.raises(si.ServiceInvoiceError, match="waits for the board"):
+        _rule(w, vendor_id=None, add_vendor=True)
     rule.vendor.active = True
     rule.vendor.save()
     assert si.enter_all() == 1
@@ -570,13 +577,12 @@ def test_the_page_never_preselects_another_vendor(client, w, twilio, onboarding_
     assert "Add Twilio to the vendor list" in client.get(url).content.decode()
     data = {"service": "twilio", "category": str(w["cat"].pk), "vendor": "new"}
     html = _post(client, action="invoice-rule", **data).content.decode()
-    assert "Twilio is added and waits for the board&#x27;s approval as a vendor" in html
+    assert "Twilio waits for the board&#x27;s approval as a vendor" in html
+    assert "Twilio (waits for approval)" in html
+    OnboardingRound.objects.update(status="cancelled")
     html = client.get(url).content.decode()
     assert '<option value="">Choose one</option>' in html
-    assert (
-        "approval as a vendor. The portal enters" in html
-        and "Add Twilio to the vendor list" not in html
-    )
+    assert "no longer active" in html and "Add Twilio to the vendor list" not in html
 
 
 def test_a_crafted_post_is_refused_plainly(client, w, twilio):
@@ -758,6 +764,11 @@ def test_postgrids_page_shows_the_readers_warnings_and_reads_again(client, w, re
     monkeypatch.setattr(ai, "read_bill", down)
     html = _read(client)
     assert "Try reading it again" in html
+    # Left unread, it is still listed, and entering it so tells the approver.
+    reading = BillReading.objects.get()
+    listed = client.get(reverse("postgrid_bill")).content.decode()
+    assert f"?reading={reading.pk}" in listed and "Not read" in listed
+    assert papermail_views._postgrid_warnings(reading) == ["unread"]
     monkeypatch.setattr(ai, "read_bill", good)
     data = {"action": "again", "reading": str(BillReading.objects.get().pk)}
     html = client.post(reverse("postgrid_bill"), data, follow=True).content.decode()

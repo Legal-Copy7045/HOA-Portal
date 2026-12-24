@@ -501,7 +501,7 @@ def work_order_detail(request, pk):
         vendor = get_object_or_404(Vendor, pk=request.POST.get("vendor"))
         page = reverse("work_order_detail", args=[wo.pk])
         # D-ADD-DOC: a quote opened with the page is still there afterwards.
-        added = add_document.from_request(request, "quote")
+        added = add_document.for_user(request.POST.get("added") or "", request.user)
         if added is not None:
             page += f"?added={added.pk}"
         try:
@@ -645,7 +645,9 @@ def work_order_send(request, pk):
         note = " The email is saved on the vendor's record." if sent.saved_to_vendor else ""
         what = "Authorized work order" if sent.mode == wos.AUTHORIZED else "Request for quote"
         messages.success(request, f"{what} WO-{wo.pk} sent to {sent.vendor.name}.{note}")
-    return redirect(reverse("work_order_detail", args=[wo.pk]) + "#send")
+    added = add_document.for_user(request.POST.get("added") or "", request.user)
+    query = f"?added={added.pk}" if added is not None else ""
+    return redirect(reverse("work_order_detail", args=[wo.pk]) + query + "#send")
 
 
 @login_required

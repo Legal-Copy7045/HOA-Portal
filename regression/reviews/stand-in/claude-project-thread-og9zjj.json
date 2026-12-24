@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-og9zjj",
- "reviewed_commit": "b5246c40fbedd2f7434a99892df0414f8dc4972a",
- "reviewed_at": "2026-12-24 04:12 UTC",
+ "reviewed_commit": "45972c086597611e4ed55c6f6653ce0ab38134fd",
+ "reviewed_at": "2026-12-24 04:18 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 1,
+ "passes": 2,
  "findings": [
   {
    "id": "BUG-001",
@@ -65,18 +65,24 @@
    "severity": "low",
    "title": "Payment-change cautions on an uploaded PostGrid bill never reach the approver, and the bill is audited as not entered",
    "file": "comms/papermail_views.py",
-   "line": 1171,
+   "line": 1136,
    "outcome": "fixed",
-   "note": "The bill's cautions reach the difference invoice; its own audit entry; tested"
+   "history": [
+    "fixed: The bill's cautions reach the difference invoice; its own audit entry; tested"
+   ],
+   "note": "The bill's cautions, and that it could not be read, reach the difference invoice; tested"
   },
   {
    "id": "EXP-003",
    "severity": "low",
    "title": "The 15-page cut of a PDF can still contain content of the later pages",
    "file": "documents/pdf_cut.py",
-   "line": 68,
+   "line": 70,
    "outcome": "fixed",
-   "note": "Pictures and patterns a page never draws are left out; tested"
+   "history": [
+    "fixed: Pictures and patterns a page never draws are left out; tested"
+   ],
+   "note": "Pictures, patterns and masks a page never draws are left out; tested"
   },
   {
    "id": "EXP-004",
@@ -164,9 +170,12 @@
    "severity": "low",
    "title": "Leaving the read PostGrid bill's page strands the upload",
    "file": "comms/papermail_views.py",
-   "line": 1105,
+   "line": 1147,
    "outcome": "fixed",
-   "note": "PostGrid bills read but not entered are listed on its page; tested"
+   "history": [
+    "fixed: PostGrid bills read but not entered are listed on its page; tested"
+   ],
+   "note": "Every PostGrid upload not entered is listed on its page, read or not; tested"
   },
   {
    "id": "SIR-509",
@@ -185,6 +194,60 @@
    "line": 337,
    "outcome": "fixed",
    "note": "What the lines leave out is shown as Other; tested"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "The paid-plan answer is recorded for whichever Gemini key is in use when the button is pressed, not the one the person was shown",
+   "file": "core/ai.py",
+   "line": 100,
+   "outcome": "fixed",
+   "note": "The form names the key it asked about; another key is refused; tested"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "'Nothing is sent outside the portal' is untrue while the Gemini key is saved but not confirmed as paid",
+   "file": "templates/documents/add/upload.html",
+   "line": 14,
+   "outcome": "fixed",
+   "note": "The page now says which readers still send"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "While an added vendor waits for the board's approval, its expense line can't be changed and the page advises making the vendor active",
+   "file": "operations/service_invoices.py",
+   "line": 195,
+   "outcome": "fixed",
+   "note": "The waiting vendor stays chosen and its line can be changed; tested"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "low",
+   "title": "Confirming the paid plan applies to whichever key is saved at that moment, not the one the person saw",
+   "file": "core/ai.py",
+   "line": 100,
+   "outcome": "fixed",
+   "note": "Same as SIR-603"
+  },
+  {
+   "id": "SIR-706",
+   "severity": "low",
+   "title": "Sending the work order after 'Assign and send to vendor' still drops the added quote",
+   "file": "operations/finance_views.py",
+   "line": 648,
+   "outcome": "fixed",
+   "note": "Sending keeps the quote; tested"
+  },
+  {
+   "id": "SIR-707",
+   "severity": "low",
+   "title": "A vendor can't be assigned from an open page once its added quote is filed, removed or expired",
+   "file": "operations/finance_views.py",
+   "line": 504,
+   "outcome": "fixed",
+   "note": "An upload that is gone is ignored; tested"
   }
  ]
 }

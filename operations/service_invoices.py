@@ -150,6 +150,10 @@ def set_rule(
     vendor = None
     if not add_vendor:
         vendor = vendor_choices().filter(pk=vendor_id).first() if vendor_id else None
+        if vendor is None and vendor_id:
+            # The one it has, still waiting for the board: the line can be changed.
+            mine = _rules().filter(service=service, vendor_id=vendor_id).first()
+            vendor = mine.vendor if mine and waiting_for_approval(mine.vendor) else None
         if vendor is None:
             raise ServiceInvoiceError("Choose the vendor.")
         _refuse_own(actor, vendor, "service_rule", request)
@@ -189,6 +193,10 @@ def _add_vendor(service: str, actor, request) -> Vendor:
     from operations.onboarding_models import VendorType
 
     there = _named(service, Vendor.objects.order_by("-active", "pk"))
+    if there and waiting_for_approval(there[0]):
+        raise ServiceInvoiceError(
+            f"{there[0].name} is already added and waits for the board's approval as a vendor."
+        )
     if there:
         raise ServiceInvoiceError(
             f"{there[0].name} is already on the vendor list. "
@@ -616,7 +624,10 @@ def page(user) -> dict:
             continue
         on = rule is not None and rule.active
         # Never another vendor's name shown as if it had been chosen.
-        chosen = rule.vendor if rule and rule.vendor.active else suggested_vendor(service)
+        waits = rule is not None and waiting_for_approval(rule.vendor)
+        chosen = (
+            rule.vendor if waits or (rule and rule.vendor.active) else suggested_vendor(service)
+        )
         rows.append(
             {
                 "service": service,
@@ -625,6 +636,7 @@ def page(user) -> dict:
                 "on": on,
                 "problem": problem(rule) if on else "",
                 "vendor": chosen,
+                "waits": waits,
                 "can_add": not _named(service, everyone),
                 "done": done.get(service, []),
             }

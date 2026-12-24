@@ -1133,11 +1133,14 @@ def _postgrid_again(request) -> None:
         raise trueup.TrueUpError(str(exc)) from exc
 
 
-def _postgrid_warnings(bill) -> list[str]:
+def _postgrid_warnings(reading) -> list[str]:
     """What is odd about the bill itself (keys of ``bills.APPROVER_WORDS``)."""
     from comms.print_mail import POSTGRID, PROVIDER_NAMES
     from operations import bills
 
+    if reading.state in ("failed", "not_scanned"):  # its writer can cause that
+        return ["unread"]
+    bill = bills.bill_of(reading)
     found = ["payment_change"] if bill.payment_change else []
     if bill.vendor_name and not bills.similar_name(bill.vendor_name, PROVIDER_NAMES[POSTGRID]):
         found.append("vendor_name")
@@ -1145,15 +1148,16 @@ def _postgrid_warnings(bill) -> list[str]:
 
 
 def _postgrid_open() -> list[dict]:
-    """PostGrid's uploaded bills not entered yet, to go on with."""
+    """PostGrid's uploaded bills not entered yet, to go on with, and those
+    nobody's name was read on: they may be PostGrid's."""
     from comms.print_mail import POSTGRID, PROVIDER_NAMES
     from operations import bills
 
     return [
         {"reading": reading, "bill": bill}
         for reading in bills.open_bills()[:50]
-        if (bill := bills.bill_of(reading)).vendor_name
-        and bills.similar_name(bill.vendor_name, PROVIDER_NAMES[POSTGRID])
+        if not (bill := bills.bill_of(reading)).vendor_name
+        or bills.similar_name(bill.vendor_name, PROVIDER_NAMES[POSTGRID])
     ]
 
 
@@ -1164,7 +1168,7 @@ def _postgrid_context(reading, bill) -> dict:
     ready = bills.ai_ready()
     if reading is None:
         return {"ai_ready": ready, "open_bills": _postgrid_open()}
-    cautions, found = bills.notes(reading), _postgrid_warnings(bill)
+    cautions, found = bills.notes(reading), _postgrid_warnings(reading)
     if "payment_change" in found:
         cautions.insert(0, bills.APPROVER_WORDS["payment_change"])
     if "vendor_name" in found:
@@ -1196,7 +1200,7 @@ def _postgrid_record(request, month, cents):
                 month=month,
                 bill_cents=cents,
                 bill_file=bill_file,
-                warnings=_postgrid_warnings(bills.bill_of(reading)) if reading else (),
+                warnings=_postgrid_warnings(reading) if reading else (),
                 actor=user,
                 request=request,
             )

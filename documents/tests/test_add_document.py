@@ -291,19 +291,31 @@ def test_a_later_pages_picture_is_not_sent_along():
     pictures[NameObject("/Inner")] = stream(b"% INNER", BBox=box, **form)
     pictures[NameObject("/First")] = stream(b"% FIRST\n/Inner Do", BBox=box, **form)
     pictures[NameObject("/Late")] = stream(b"% LATE-PAGE", BBox=box, **form)
-    shared = writer._add_object(DictionaryObject({NameObject("/XObject"): pictures}))
+
+    def masked(data):
+        mask = DictionaryObject({NameObject("/S"): NameObject("/Alpha")})
+        mask[NameObject("/G")] = stream(data, BBox=box, **form)
+        return DictionaryObject({NameObject("/SMask"): mask})
+
+    masks = DictionaryObject({NameObject("/GsFirst"): masked(b"/InMask Do")})
+    masks[NameObject("/GsLate")] = masked(b"% LATE-PAGE-MASK")
+    pictures[NameObject("/InMask")] = stream(b"% IN-MASK", BBox=box, **form)
+    lists = {NameObject("/XObject"): pictures, NameObject("/ExtGState"): masks}
+    shared = writer._add_object(DictionaryObject(lists))
     for number in range(adding.READ_PAGES + 1):
         page = writer.add_blank_page(72, 72)
         page[NameObject("/Resources")] = shared
         last = number == adding.READ_PAGES
-        page[NameObject("/Contents")] = stream(b"/Late Do" if last else b"/Fir#73t Do")
+        page[NameObject("/Contents")] = stream(
+            b"/GsLate gs /Late Do" if last else b"/GsFirst gs /Fir#73t Do"
+        )
     out = io.BytesIO()
     writer.write(out)
     assert b"LATE-PAGE" in out.getvalue()
     sent = adding.first_pages(out.getvalue(), adding.READ_PAGES)
     assert b"LATE-PAGE" not in sent
     kept = PdfReader(io.BytesIO(sent)).pages[0]["/Resources"]["/XObject"]
-    assert set(kept) == {"/First", "/Inner"}
+    assert set(kept) == {"/First", "/Inner", "/InMask"}
 
 
 def test_the_request_treats_the_file_as_material(monkeypatch):
@@ -780,6 +792,14 @@ def test_a_quote_stays_with_its_work_order_when_the_vendor_is_assigned(client, b
     assert r.url == f"{url}?added={added.pk}#estimate"
     wo.refresh_from_db()
     assert wo.vendor == vendor
+    # Sent next: the quote is still there. Once it is gone, the vendor can still be changed.
+    r = client.post(reverse("work_order_send", args=[wo.pk]), {"added": added.pk})
+    assert r.url == f"{url}?added={added.pk}#send"
+    adding.remove(added, actor=board)
+    other = Vendor.objects.create(name="Lakeview Paving")
+    assert client.post(url, {"vendor": other.pk, "added": added.pk}).url == url
+    wo.refresh_from_db()
+    assert wo.vendor == other
 
 
 def test_insurance_policy_goes_to_its_own_reader(board, monkeypatch):

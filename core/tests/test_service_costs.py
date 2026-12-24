@@ -706,17 +706,22 @@ def test_a_board_member_confirms_the_paid_plan_once_for_the_key_in_use(client, b
     page = client.get(reverse("service_costs")).content.decode()
     assert "sc-gemini-paid" in page and "aistudio.google.com/projects" in page
     assert not ai.private_ready() and not bills.ai_ready() and bills.ai_unconfirmed()
-    client.post(reverse("service_costs"), {"action": "paid"})
-    client.post(reverse("service_costs"), {"action": "paid"})  # a second press adds nothing
+    client.post(reverse("service_costs"), {"action": "paid", "key": ai.key_mark()})
+    # A second press adds nothing.
+    client.post(reverse("service_costs"), {"action": "paid", "key": ai.key_mark()})
     [row] = AIKeyPlan.objects.all()
     assert row.paid and row.by == board and "real" not in row.fingerprint
     assert ai.private_ready() and bills.ai_ready() and not bills.ai_unconfirmed()
     event = AuditEvent.objects.filter(action="core.ai_key_plan").latest("pk")
     assert event.metadata["paid"] is True and "fingerprint" not in event.metadata
+    asked = ai.key_mark()
     gemini("another-key-not-real")
     assert not ai.private_ready()  # a new key asks again
+    # An answer about the old key is never taken for the new one.
+    r = client.post(reverse("service_costs"), {"action": "paid", "key": asked}, follow=True)
+    assert "just changed" in r.content.decode() and not ai.private_ready()
     gemini("test-key-not-real")
-    client.post(reverse("service_costs"), {"action": "not_paid"})
+    client.post(reverse("service_costs"), {"action": "not_paid", "key": ai.key_mark()})
     assert not ai.private_ready() and AIKeyPlan.objects.count() == 2
 
 
@@ -735,5 +740,6 @@ def test_only_a_board_member_says_the_plan_is_paid(client, admin, gemini):
     client.force_login(admin)
     page = client.get(reverse("service_costs")).content.decode()
     assert "sc-gemini-plan" in page and "sc-gemini-paid" not in page
-    assert client.post(reverse("service_costs"), {"action": "paid"}).status_code == 403
+    data = {"action": "paid", "key": ai.key_mark()}
+    assert client.post(reverse("service_costs"), data).status_code == 403
     assert not AIKeyPlan.objects.exists() and not ai.private_ready()
