@@ -389,13 +389,15 @@ def read_cloudflare(now) -> dict:
     else:
         # Nothing to pay yet in this period: the last month's lines say when
         # the period before began, which is then read whole.
-        recent = read(today - 30 * day, today)
+        # Its last charge can be up to two months old; 31 days are asked for at a time.
+        recent = read(today - 30 * day, today) or read(today - 61 * day, today - 31 * day)
         if recent:
             began = max(recent)
             ended = ends.get(began) or _latest_end(began)
             found[began] = read(began, min(ended - day, today)).get(began, {})
-            if ended <= today:
+            while ended <= today:
                 found[ended] = {}
+                ended = _latest_end(ended)
         else:
             found[first_of(today)] = {}
     return {

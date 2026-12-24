@@ -311,12 +311,21 @@ def test_a_later_pages_picture_is_not_sent_along():
     lists = {NameObject("/XObject"): pictures, NameObject("/ExtGState"): masks}
     lists[NameObject("/Font")] = fonts
     shared = writer._add_object(DictionaryObject(lists))
+    # One drawn font names the file's whole list, the other has none of its own.
+    pictures[NameObject("/Glyph")] = stream(b"% GLYPH", BBox=box, **form)
+    fonts["/FFirst"][NameObject("/Resources")] = shared
+    letters = DictionaryObject({NameObject("/b"): stream(b"/Glyph Do")})
+    fonts[NameObject("/FBare")] = DictionaryObject(
+        {NameObject("/Subtype"): NameObject("/Type3"), NameObject("/CharProcs"): letters}
+    )
     for number in range(adding.READ_PAGES + 1):
         page = writer.add_blank_page(72, 72)
         page[NameObject("/Resources")] = shared
         last = number == adding.READ_PAGES
         page[NameObject("/Contents")] = stream(
-            b"/GsLate gs /FLate 9 Tf /Late Do" if last else b"/GsFirst gs /FFirst 9 Tf /Fir#73t Do"
+            b"/GsLate gs /FLate 9 Tf /Late Do"
+            if last
+            else b"/GsFirst gs /FFirst 9 Tf /FBare 9 Tf /Fir#73t Do"
         )
     out = io.BytesIO()
     writer.write(out)
@@ -324,7 +333,7 @@ def test_a_later_pages_picture_is_not_sent_along():
     sent = adding.first_pages(out.getvalue(), adding.READ_PAGES)
     assert b"LATE-PAGE" not in sent and b"FIRST-PAGE-FONT" in sent
     kept = PdfReader(io.BytesIO(sent)).pages[0]["/Resources"]["/XObject"]
-    assert set(kept) == {"/First", "/Inner", "/InMask"}
+    assert set(kept) == {"/First", "/Inner", "/InMask", "/Glyph"}
 
 
 def test_the_request_treats_the_file_as_material(key, monkeypatch):
@@ -801,6 +810,12 @@ def test_a_quote_stays_with_its_work_order_when_the_vendor_is_assigned(client, b
     assert r.url == f"{url}?added={added.pk}#estimate"
     wo.refresh_from_db()
     assert wo.vendor == vendor
+    # Given another place meanwhile, it is left out, and the page still opens.
+    AddedDocument.objects.filter(pk=added.pk).update(place="contract")
+    assert client.post(url, {"vendor": vendor.pk, "added": added.pk}).url == f"{url}#estimate"
+    r = client.post(reverse("work_order_send", args=[wo.pk]), {"added": added.pk})
+    assert r.url == f"{url}#send"
+    AddedDocument.objects.filter(pk=added.pk).update(place="quote")
     # Sent next: the quote is still there. Once it is gone, the vendor can still be changed.
     r = client.post(reverse("work_order_send", args=[wo.pk]), {"added": added.pk})
     assert r.url == f"{url}?added={added.pk}#send"

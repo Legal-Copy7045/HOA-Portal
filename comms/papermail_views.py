@@ -1144,6 +1144,10 @@ def _postgrid_warnings(reading) -> list[str]:
     found = ["payment_change"] if bill.payment_change else []
     if bill.vendor_name and not bills.similar_name(bill.vendor_name, PROVIDER_NAMES[POSTGRID]):
         found.append("vendor_name")
+    if bill.pay_to_name and not bills.similar_name(bill.pay_to_name, PROVIDER_NAMES[POSTGRID]):
+        found.append("pay_to_name")
+    if any(key in bill.unclear for key in bills.PAY_TO):
+        found.append("pay_to_unclear")
     return found
 
 
@@ -1169,8 +1173,9 @@ def _postgrid_context(reading, bill) -> dict:
     if reading is None:
         return {"ai_ready": ready, "open_bills": _postgrid_open()}
     cautions, found = bills.notes(reading), _postgrid_warnings(reading)
-    if "payment_change" in found:
-        cautions.insert(0, bills.APPROVER_WORDS["payment_change"])
+    for key in ("pay_to_unclear", "pay_to_name", "payment_change"):
+        if key in found:
+            cautions.insert(0, bills.APPROVER_WORDS[key])
     if "vendor_name" in found:
         cautions.insert(0, "The name on this bill isn't PostGrid's.")
     return {

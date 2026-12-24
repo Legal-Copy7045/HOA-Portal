@@ -247,6 +247,26 @@ def test_a_period_just_ended_is_read_to_its_end_when_the_new_one_has_no_lines(cl
     assert fake.calls[-1]["url"].endswith("?from=2026-11-08&to=2026-12-07")
 
 
+def test_a_bill_whose_charges_stopped_early_still_becomes_final(cloudflare, monkeypatch):
+    """Charges only in a period's first days, and none since."""
+    asked = []
+
+    def answer(method, url, body, headers):
+        query = parse_qs(urlsplit(url).query)
+        lines = []
+        if query:
+            first, last = (datetime.date.fromisoformat(query[k][0]) for k in ("from", "to"))
+            asked.append((last - first).days)
+            lines = [_cf_line("2026-11-01")] if first <= datetime.date(2026, 11, 4) <= last else []
+        return 200, json.dumps({"success": True, "result": lines}).encode()
+
+    monkeypatch.setattr(service_bills, "transport", answer)
+    service_bills.read_all(datetime.datetime(2026, 12, 14, 15, tzinfo=datetime.UTC))
+    assert bill("cloudflare", NOV).amount_micros == 1_000_000 and bill("cloudflare", NOV).final
+    assert bill("cloudflare", DEC).amount_micros == 0 and not bill("cloudflare", DEC).final
+    assert max(asked) <= 30
+
+
 def test_a_late_billing_day_never_overwrites_an_older_month_with_a_piece_of_it(
     cloudflare, monkeypatch
 ):

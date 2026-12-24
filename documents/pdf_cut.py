@@ -74,11 +74,27 @@ def _read(entries, key: str):
     return entries[key] if key in entries else None  # noqa: SIM401 - its get() does not follow
 
 
+def _drawing(key: str, item) -> bytes | None:
+    """What an entry of a list draws; None for a picture or a plain font."""
+    from pypdf.generic import DictionaryObject, StreamObject
+
+    if key == "/Font":  # one drawn letter by letter, or not
+        letters = _read(item, "/CharProcs") if isinstance(item, DictionaryObject) else None
+        if not isinstance(letters, DictionaryObject):
+            return None
+        return b"\n".join(
+            letters[name].get_data() for name in letters if isinstance(letters[name], StreamObject)
+        )
+    if isinstance(item, StreamObject) and _read(item, "/Subtype") != "/Image":
+        return item.get_data()
+    return None
+
+
 def _drawn(owner, content: bytes, resources, depth: int = 0) -> None:
     """Give ``owner`` (a page, or a drawing on it) a list of only the pictures
     and patterns its drawing names, also through drawings inside it that have
     no list of their own."""
-    from pypdf.generic import DictionaryObject, NameObject, StreamObject
+    from pypdf.generic import DictionaryObject, NameObject
 
     if depth > 5:
         raise ValueError("drawings inside drawings")
@@ -99,15 +115,15 @@ def _drawn(owner, content: bytes, resources, depth: int = 0) -> None:
                 if key == "/ExtGState":
                     mask = _read(item, "/SMask")
                     item = _read(mask, "/G") if isinstance(mask, DictionaryObject) else None
-                if isinstance(item, StreamObject) and _read(item, "/Subtype") != "/Image":
-                    if id(item) in looked:
-                        continue
-                    looked.add(id(item))
-                    own = _read(item, "/Resources")
-                    if own is not None:
-                        _drawn(item, item.get_data(), own, depth + 1)
-                    else:
-                        used |= _names(item.get_data())
+                drawn = _drawing(key, item)
+                if drawn is None or id(item) in looked:
+                    continue
+                looked.add(id(item))
+                own = _read(item, "/Resources")
+                if own is not None:
+                    _drawn(item, drawn, own, depth + 1)
+                else:
+                    used |= _names(drawn)
     small = DictionaryObject({k: resources.raw_get(k) for k in resources})
     for key in lists:
         small[NameObject(key)] = DictionaryObject(kept[key])

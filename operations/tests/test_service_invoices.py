@@ -588,6 +588,11 @@ def test_the_page_never_preselects_another_vendor(client, w, twilio, onboarding_
     html = _post(client, action="invoice-rule", **data).content.decode()
     assert "Twilio waits for the board&#x27;s approval as a vendor" in html
     assert "Twilio (waits for approval)" in html
+    Vendor.objects.filter(name="Twilio").update(name="Text service")
+    html = client.get(url).content.decode()
+    assert "Text service (waits for approval)" in html
+    assert "Add Twilio to the vendor list" not in html
+    Vendor.objects.filter(name="Text service").update(name="Twilio")
     OnboardingRound.objects.update(status="cancelled")
     html = client.get(url).content.decode()
     assert '<option value="">Choose one</option>' in html
@@ -662,6 +667,8 @@ def reader(monkeypatch):
     fake = {
         "document_kind": "bill",
         "vendor_name": "PostGrid",
+        "pay_to_name": "",
+        "pay_to_address": "",
         "period_start": "2026-11-01",
         "period_end": "2026-11-30",
         "new_charges": "$41.25",
@@ -680,7 +687,8 @@ def reader(monkeypatch):
 
 
 def _pdf(name="postgrid.pdf"):
-    return text_pdf(name, ("PostGrid", "Nov 1, 2026 to Nov 30, 2026", "Total $41.25"))
+    payee = "Pay to Hillcrest Holdings"
+    return text_pdf(name, ("PostGrid", payee, "Nov 1, 2026 to Nov 30, 2026", "Total $41.25"))
 
 
 def _read(client):
@@ -764,6 +772,12 @@ def test_postgrids_page_shows_the_readers_warnings_and_reads_again(client, w, re
     html = _read(client)
     assert "The name on this bill isn&#x27;t PostGrid&#x27;s." in html
     assert "payment details have changed" in html
+    BillReading.objects.all().delete()
+    reader["pay_to_name"] = {"value": "Hillcrest Holdings", "confidence": 95}
+    reader["pay_to_address"] = {"value": "1 Pretend Way", "confidence": 5}
+    assert "payment to a different name" in _read(client)
+    found = papermail_views._postgrid_warnings(BillReading.objects.get())
+    assert {"pay_to_name", "pay_to_unclear"} <= set(found)
     BillReading.objects.all().delete()
 
     def down(data, kind):
