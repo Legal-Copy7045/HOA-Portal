@@ -8,7 +8,7 @@ from __future__ import annotations
 import datetime
 import io
 import re
-import subprocess
+import subprocess  # nosec B404 - one fixed command, no shell
 import sys
 import tracemalloc
 import zipfile
@@ -725,7 +725,9 @@ def test_the_worker_knows_the_name_of_the_reading_in_the_audit_log():
         "import django; django.setup(); import comms.tasks, comms.inbox_documents; "
         "from audit import actions; assert 'inbox.document_read' in actions.ACTIONS"
     )
-    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)  # noqa: S603
+    done = subprocess.run(  # noqa: S603  # nosec B603
+        [sys.executable, "-c", code], capture_output=True, text=True, timeout=60
+    )
     assert done.returncode == 0, done.stderr[-500:]
 
 
