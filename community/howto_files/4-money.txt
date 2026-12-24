@@ -5,9 +5,20 @@ where: Board Mode
 for: invoice.enter
 page: invoices
 words: invoice bill vendor enter new pay supplier upload submit
-1. Open [[Invoices]] (under Finance) and enter the vendor, amount, category and fund.
-2. Attach the invoice file and wait for its malware scan.
-3. Choose [[Submit]] so the board can approve it.
+1. Open [[Invoices]] (under Finance), open [[Enter an invoice by hand]], fill in the vendor, amount, category and fund, and choose [[Save as draft]].
+2. If the portal warns about a duplicate or a vendor changed lately, check it first, then check the box to confirm.
+3. Attach the invoice file and wait for its malware scan.
+4. Choose [[Submit]] so the board can approve it.
+
+### Upload a vendor's bill
+for: invoice.enter
+page: invoices
+words: upload bill read photo scan pdf draft invoice fill in automatically vendor
+1. Open [[Invoices]] (under Finance). Under [[Upload a bill]], choose the PDF or photo and upload it.
+2. Compare each value on [[Check the bill]] with the bill itself. If the vendor is new, add it under Vendors first.
+3. Read every warning. If the bank details look new, call the vendor on a number you already have before you confirm.
+4. Choose [[Save as draft invoice]], then submit it so the board can approve it.
+A duplicate or something that isn't a bill: choose [[Set aside]]. No invoice is made from it.
 
 ### Approve an invoice
 for: invoice.approve
@@ -395,3 +406,12 @@ feature: cashflow_forecast
 words: cash flow forecast twelve months run out money ahead projection what if
 1. Open [[Cash-flow forecast]] from the Finance overview.
 2. To try a change, fill in [[What if… (not saved)]] and choose [[Show]]. What you try is never saved.
+
+### See what the outside services cost
+for: system.service_costs
+page: service_costs
+words: outside services cost twilio amazon cloudflare postgrid stripe gemini price month spend texts email hosting
+1. Open [[Outside service costs]] from the Finance overview. The sysadmin finds it on System administration.
+2. Read this month and last month. Each figure says whether it was billed, estimated or typed in.
+3. For a service that can't report its price, such as a domain name, fill in its name and price under [[Prices you type in]] and choose [[Add the price]].
+Nothing here enters an invoice or changes the books.

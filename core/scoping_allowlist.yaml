@@ -1119,7 +1119,7 @@
   "internal.decorator.wrapper": {uses: 1, reason: "the @internal decorator itself: passes on the decorated function's reason"}
 "core/service_costs.py":
   "_amazon": {uses: 1, reason: "counts Amazon emails per month for the portal-wide cost page; no address, subject or home is read"}
-  "_mail_rows": {uses: 1, reason: "sums mailing charges per month for the portal-wide cost page; no name, address or home is shown"}
+  "_postgrid": {uses: 1, reason: "sums mailing charges per month for the portal-wide cost page; no name, address or home is shown"}
 "core/sole_board.py":
   "_lot_number": {uses: 1, reason: "sole board: lot number"}
   "board_people_now": {uses: 1, reason: "sole board: members"}
