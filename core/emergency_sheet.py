@@ -101,6 +101,7 @@ ACCOUNTS: dict[str, str] = {
     "livepatch": "Ubuntu Pro (server updates)",
     "heartbeat": "Checkly (outside monitoring)",
     "weather": "Pirate Weather",
+    "cloudflare_billing": "",  # Cloudflare is always listed below
     "payments_live": "",
     "test_box": "",
 }

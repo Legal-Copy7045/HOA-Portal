@@ -421,6 +421,7 @@ SUBPAGES = {
         "sysadmin_area",
         "helper_insights",
         "signin_insights",
+        "service_costs",
         "password_purge",
         "system_status",
         "server_tasks",
@@ -515,6 +516,9 @@ SUBPAGES = {
         # Historic data (D129) and the board's Finance insights (D130).
         "historic_import",
         "finance_insights",
+        # D-SERVICE-COSTS: from the overview's card for the board; System
+        # administration's for a sysadmin (OWN_SUBPAGES).
+        "service_costs",
         # Financial controls (0.55.0).
         "bank_signers",
         "finance_duties",

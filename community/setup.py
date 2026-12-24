@@ -953,6 +953,8 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
         "heartbeat",
         # The weather for the rain watch and the helper (2026-12-19).
         "weather",
+        # Cloudflare's bill for Outside service costs (D-SERVICE-COSTS).
+        "cloudflare_billing",
         # The test box's public key (D132).
         "test_box",
     ),

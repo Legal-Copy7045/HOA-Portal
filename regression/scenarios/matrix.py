@@ -2499,6 +2499,17 @@ FUNCTIONS += (
         ("sysadmin", "president", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     ),
 )
+# D-SERVICE-COSTS (owner 2026-12-22): Outside service costs (test_service_costs_scenarios.py)
+FUNCTIONS += (
+    F(
+        "sysadmin.service_costs",
+        "Staff",
+        "Outside service costs: the board and the sysadmin see what each outside service costs "
+        "and type in a fixed price, which never enters the books; everyone else is refused",
+        ("service_costs.yaml",),
+        ("sysadmin", "president", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    ),
+)
 # 0.95.0: the Act 115 of 2022 meeting rules (test_meeting_statute_095.py)
 FUNCTIONS += (
     F(
@@ -6168,6 +6179,12 @@ DECISIONS["sysadmin.helper_insights"] = D(
     ("president", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     _NOT_WALKED,
     ("system.helper_insights",),
+)
+# D-SERVICE-COSTS (owner 2026-12-22): Outside service costs, the board's and the sysadmin's.
+DECISIONS["sysadmin.service_costs"] = D(
+    ("manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    _NOT_WALKED,
+    ("system.service_costs",),
 )
 # D-SIGNIN-EASY (owner 2026-12-21): Sign-in insights and removing passwords, sysadmins only.
 DECISIONS["sysadmin.signin_insights"] = D(

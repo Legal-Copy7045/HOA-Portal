@@ -884,6 +884,14 @@ def _d136_problems(service_key: str, values: dict, merged: dict) -> list[str]:
     key = values.get("PIRATE_WEATHER_API_KEY")
     if key and not re.match(r"^[A-Za-z0-9_-]{16,64}$", key):
         problems.append("A Pirate Weather key is 16 to 64 letters, digits, dashes or underscores.")
+    account = values.get("CLOUDFLARE_BILLING_ACCOUNT_ID")
+    if account and not re.match(r"^[0-9a-f]{32}$", account):
+        problems.append("A Cloudflare account ID is 32 digits and lowercase letters a to f.")
+    token = values.get("CLOUDFLARE_BILLING_TOKEN")
+    if token and not re.match(r"^[A-Za-z0-9_-]{30,120}$", token):
+        problems.append(
+            "A Cloudflare API token is 30 or more letters, digits, dashes or underscores."
+        )
     if service_key == "payments_live" and values.get("PAYMENTS_LIVE_ALLOWED") == "true":
         from core import browser_ops
 
@@ -1466,7 +1474,27 @@ def _weather() -> TestResult:
     return passed("Pirate Weather answered with this key." + words)
 
 
+def _cloudflare_billing() -> TestResult:
+    """One read of the billing period under way (the worker runs it: the
+    token is the worker's only)."""
+    import datetime
+
+    from django.utils import timezone
+
+    from core import service_bills, service_costs
+
+    try:
+        found = service_bills.read_cloudflare(timezone.now().astimezone(datetime.UTC))
+    except service_bills.BillError as exc:
+        return failed(exc.code, service_bills.words("cloudflare", exc.code))
+    newest = found[max(found)][0]
+    return passed(
+        f"Cloudflare showed the bill: {service_costs.dollars(newest)} so far this billing period."
+    )
+
+
 TESTERS = {
+    "cloudflare_billing": _cloudflare_billing,
     "livepatch": _livepatch,
     "heartbeat": _heartbeat,
     "weather": _weather,

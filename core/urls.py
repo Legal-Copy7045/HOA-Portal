@@ -13,6 +13,7 @@ from core import (
     hub_views,
     preview,
     resume_views,
+    service_costs_views,
     sysadmin_views,
 )
 from core import browser_ops_views as ops_views
@@ -75,6 +76,8 @@ urlpatterns = [
     # D-SYSADMIN (owner 2026-12-18): the dashboard and its area pages.
     path("ops/", sysadmin_views.sysadmin_home, name="sysadmin_home"),
     path("ops/area/<slug:slug>/", sysadmin_views.sysadmin_area, name="sysadmin_area"),
+    # D-SERVICE-COSTS (owner 2026-12-22): what the outside services cost; board and sysadmin.
+    path("ops/costs/", service_costs_views.service_costs, name="service_costs"),
     path("ops/status/", system_status, name="system_status"),
     path("ops/update/review/", system_update_review, name="system_update_review"),
     path("ops/status/restart/", system_restart, name="system_restart"),
