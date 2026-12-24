@@ -29,8 +29,10 @@ def test_an_owner_adds_an_iphone_photo_to_their_request(world, as_, effects, who
 
 @pytest.mark.scenario("arc.request")
 @pytest.mark.parametrize("who", ["tenant", "former_owner"])
-def test_someone_elses_request_takes_no_photo_from_them(world, as_, who):
+def test_someone_elses_request_takes_no_photo_from_them(world, as_, effects, who):
     req = _arc(world, "two_lots")
+    effects.mark()
     response = as_(who).post(reverse("arc_attach", args=[req.pk]), {"file": [photo()]})
     assert response.status_code in (403, 404)
     assert _files(req) == []
+    assert effects.nothing_changed(), effects.changes()
