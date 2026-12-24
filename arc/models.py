@@ -1016,6 +1016,10 @@ class DecisionNotice(AppendOnlyModel):
     )
     version = models.ForeignKey(ApprovalNoticeVersion, on_delete=models.PROTECT, related_name="+")
     text = models.TextField()
+    # How the letter asks for the acknowledgment: in a box under the decision
+    # (owner 2026-12-24), or, on approvals from before it (False), in a sentence
+    # after the wording, so a letter already sent prints the same again.
+    ack_box = models.BooleanField(default=False, db_default=False)
     created_at = models.DateTimeField(default=timezone.now)
 
     def __str__(self) -> str:

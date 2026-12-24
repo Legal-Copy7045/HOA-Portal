@@ -27,3 +27,6 @@
 - feature: "D-ARC-APPEAL (owner 2026-12-12): only a denial or an approval with conditions may be appealed; a plain approval (by the committee, deemed, or the full approval after the permit) has no appeal date, no Appeal to the board step, no appeal paragraph in the letter and no 'how to appeal' in the email, and an older stored date is hidden and refused; the owner's acknowledgment sits front and centre on the request page, after the description and before the decisions, with Appeal to the board and the permit upload after it; the approval email's What to do starts with the acknowledgment and its button and the page's read Acknowledge Approval"
   since: "0.100.0"
   match: ["^unit:arc/tests/test_appeal_only_when_imposed.py::", "^walkthrough:flow: ARC request to decision"]
+- feature: "An approval's letter asks for the acknowledgment once, in a black box right under the decision with a QR code (the request's page, sign-in needed, the letter's only code) and the portal's address; one sheet and a clear address area in every layout; a home without an account is told how to get one; the board's own wording never loses or repeats it; a denial has none; letters of earlier approvals print as they were sent"
+  since: "0.181.0"
+  match: ["^unit:arc/tests/test_approval_letter_box.py::"]

@@ -201,7 +201,7 @@ def record_for(decision):
         return None
     version = current_version()
     return DecisionNotice.objects.create(
-        decision=decision, version=version, text=fill(version.text)
+        decision=decision, version=version, text=fill(version.text), ack_box=True
     )
 
 
@@ -675,6 +675,37 @@ def letter_pdf(req, decision, *, private_address: bool = False) -> bytes:
 
     with system_access("ARC approval: the letter"):
         return decision_letter(req, decision, private_address=private_address)
+
+
+LETTER_ACK_TITLE = "Before you start: acknowledge this approval"
+
+
+def letter_box(req):
+    """The box under the decision on an approval's letter: the code opens the
+    request's acknowledgment behind the normal sign-in (the address holds only
+    the request's number, never a secret)."""
+    from core import pdf
+    from core.qr import matrix
+
+    note = ""
+    if pdf.home_audience(req.lot) == pdf.PE_NO_ACCOUNT:
+        # Only a signed-in owner acknowledges: how a home without one gets in.
+        invite, contact = pdf.invite_address(), pdf.board_contact()
+        note = (
+            f"No account yet? Activate it first with your invitation letter's code at {invite}."
+            if invite
+            else f"No account yet? Ask for your invitation first: {contact}."
+            if contact
+            else "No account yet? Ask the board for your invitation first."
+        )
+    return pdf.ActionBox(
+        title=LETTER_ACK_TITLE,
+        how=f"{pdf.ACTION_SCAN} sign in at",
+        address=pdf.portal_address(),
+        then=f"and press {ACK_BUTTON} on request #{req.pk}.",
+        note=note,
+        modules=matrix(_ack_link(req)),
+    )
 
 
 def letter_filename(req, decision) -> str:

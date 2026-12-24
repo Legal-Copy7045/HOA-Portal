@@ -1350,6 +1350,10 @@
   check: "An ARC approval's email arrives in a real mailbox (desktop and phone mail apps) with the decision letter attached as a PDF that opens; the email and the letter both show About this approval with the association's name, and the link opens the request page after sign-in at About this approval (D-ARC-ACK)."
   steps: "POC with fictional data, a tester owner address on the Testers list; approve a test request with the committee member and wait for the worker."
   last: "not done yet"
+- key: arc approval letter box code scanned from paper
+  check: "On a printed approval letter (black and white) the box Before you start: acknowledge this approval stands out right under the decision, a phone camera reads its code from the paper, and after sign-in the request's page opens with Acknowledge Approval; the letter is one sheet (D-ARC-ACK)."
+  steps: "Test box; approve a request of a home with a login; print the letter and one sent by Paper mail; scan with a phone; repeat signed out."
+  last: "not done yet"
 - key: arc approval acknowledgment on a phone
   check: "On a phone (390 px) the owner's request page shows About this approval in full, the I have read and understand this box and the Acknowledge Approval button are easy to tap, nothing scrolls sideways, and after Acknowledge the card reads Acknowledged by <name> on <date> for the owner and for the board (D-ARC-ACK)."
   steps: "Demo POC; an owner login and a board login; an approved request of that owner's home."
