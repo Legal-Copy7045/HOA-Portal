@@ -9,12 +9,19 @@ from django.urls import reverse
 
 from core.scoping import system_access
 from documents.models import Document
-from governance import agenda, agenda_sources, live_minutes, vote_record, vote_types
+from governance import (
+    agenda,
+    agenda_sources,
+    live_meeting,
+    live_minutes,
+    vote_record,
+    vote_types,
+)
 from governance import certified_minutes as copies
 from governance.models import AgendaItem, LiveMinutes
 from governance.tests.test_certified_minutes import _answers, _approve_all, _page, _published
 from governance.tests.test_certified_minutes import officers as officers
-from governance.tests.test_live_meeting_090 import _arc_world, _client
+from governance.tests.test_live_meeting_090 import _arc_world, _client, _item, _post, _running
 from governance.tests.test_live_meeting_090 import w as w
 from governance.tests.test_live_recusal_0118 import _whole_executive
 from governance.tests.test_vote_record import _consent, _rules_before_0870  # noqa: F401
@@ -246,7 +253,102 @@ def test_other_ways_to_say_not_over_the_limit(said):
         UNDER + " (projects over the limit need an owner vote, as the pool does)",
         UNDER + ", part of it goes over the annual cap",
         UNDER + " (projects over the limit need an owner vote), but over the annual cap",
+        "Pool capital improvement: each phase is within the annual cap and no phase is over the "
+        "annual cap, but the total is over the spending limit",
     ],
 )
 def test_what_goes_over_a_limit_keeps_its_own_type(said):
     assert vote_types.wording_refusal("general", said)
+
+
+def test_a_long_bracket_that_never_closes_is_read_at_once():
+    """0.179.5 review BUG-001: each "vote" doubled the time, and an owner's topic can hold 200
+    characters of them."""
+    import time
+
+    start = time.monotonic()
+    for word in ("vote ", "voted ", "owners' ", "the ", "to the "):
+        said = "Capital improvement (projects over the limit need an " + word * 400 + "x"
+        assert vote_types.named_types(said, said)
+    assert vote_types.named_types("Capital improvement " + "no phase is over the cap " * 80)
+    assert time.monotonic() - start < 5
+
+
+def _disputed(w):
+    """b[2] disputes the phone vote recorded for them on b[1]'s own private item."""
+    from governance.models import BoardVote, PhoneVoteAnswer
+
+    b = w["board"]
+    m, c = _running(w, present=2)
+    item = _item(m, b[0], title="Fictional collections matter", private=True, lot=w["lots"][1])
+    _post(c[0], m, "phase", executive="1")
+    _post(c[0], m, "phone_present", person=b[2].person.pk)
+    _post(c[0], m, "item", item=item.pk)
+    _post(c[0], m, "open_vote")
+    decision = live_meeting.open_decision(m)
+    _post(c[0], m, "cast", choice="approve", decision=decision.pk)
+    _post(c[0], m, "phone_vote", person=b[2].person.pk, choice="approve", decision=decision.pk)
+    _post(c[0], m, "close_vote")
+    vote = BoardVote.objects.unscoped("test").get(decision=decision, person=b[2].person)
+    c[2].post(
+        reverse("phone_votes"),
+        {"action": "dispute", "vote": vote.pk, "note": "Fictional: I said no."},
+    )
+    return c, PhoneVoteAnswer.objects.unscoped("test").get(vote=vote)
+
+
+def test_a_disputed_vote_on_ones_own_private_matter_is_settled_by_another(w, monkeypatch):
+    """0.179.5 review SEC-001: the page showed the member how a colleague voted on it."""
+    from audit.models import AuditEvent
+    from core import my_items
+
+    c, answer = _disputed(w)
+    b, url = w["board"], reverse("phone_votes")
+    settle = {"action": "resolve", "answer": answer.pk, "outcome": "revote", "note": ""}
+    assert "Fictional: I said no." in c[0].get(url).content.decode()
+    assert "Fictional: I said no." not in c[1].get(url).content.decode()
+    assert [len(live_meeting.disputes_waiting(b[n])) for n in (0, 1)] == [1, 0]
+    waits = [any("disputed" in str(vars(i)) for i in my_items.items_for(b[n])) for n in (0, 1)]
+    assert waits == [True, False]
+    c[1].post(url, settle)
+    assert live_meeting.open_disputes().exists()
+    assert AuditEvent.objects.filter(actor=b[1], metadata__action="live_settle_dispute").exists()
+    # With nobody else to settle it, it can't hold the minutes for good.
+    with monkeypatch.context() as alone:
+        alone.setattr(live_meeting, "_others_can_settle", lambda answer: False)
+        assert len(live_meeting.disputes_waiting(b[1])) == 1
+    c[0].post(url, settle)
+    assert not live_meeting.open_disputes().exists()
+
+
+def test_the_activity_log_keeps_the_votes_on_ones_own_private_matter(w):
+    """0.179.5 review SEC-002: who voted how, on the page and in the spreadsheet."""
+    from audit.views import RECUSED_WORDS
+
+    c, _answer = _disputed(w)
+    url = reverse("activity_log")
+
+    def rows(n, name):
+        page = c[n].get(url, {"days": "all"}).content.decode()
+        return [r for r in page.split('data-testid="activity-row"')[1:] if name in r]
+
+    for name in ("meeting.vote_cast", "meeting.vote_closed", "meeting.phone_vote_disputed"):
+        assert rows(0, name) and not any(RECUSED_WORDS in r for r in rows(0, name)), name
+        assert rows(1, name) and all(RECUSED_WORDS in r for r in rows(1, name)), name
+    # The rest of the meeting stays readable to them.
+    assert not any(RECUSED_WORDS in r for r in rows(1, "meeting.live_started"))
+
+
+def test_a_source_records_item_is_withheld_in_the_activity_log_too(seats, monkeypatch):
+    """An item made from a record (a collection case) has no home of its own to ask about."""
+    from audit.views import RECUSED_WORDS
+
+    item, _decision = _private_own(seats)
+    with system_access("t"):
+        AgendaItem.objects.filter(pk=item.pk).update(subject_lot=None)
+    monkeypatch.setattr(agenda, "is_own_item", lambda user, i: user.pk == seats[2].pk)
+    url = reverse("activity_log")
+    for n, hidden in ((0, False), (2, True)):
+        page = _client(seats[n]).get(url).content.decode()
+        rows = [r for r in page.split('data-testid="activity-row"')[1:] if "agenda." in r]
+        assert rows and any(RECUSED_WORDS in r for r in rows) is hidden

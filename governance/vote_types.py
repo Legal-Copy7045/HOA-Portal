@@ -108,8 +108,10 @@ _OTHERS = re.compile(
     + r"\s+(?:would\s+|must\s+|will\s+|always\s+)?(?:need|require|go\s+to|have\s+to)s?\b"
     # Then the vote they need and nothing more: a bracket that goes on may speak of this one
     # ("..., as the pool does").
-    r"\s+(?:to\s+)?(?:(?:a|an|the|have|get|be|go)\s+)*(?:(?:separate|full|owners?['\u2019]?|members?['\u2019]?|majority"
-    r"|community|association|own|vote|voted?|approval|approved|consent|put|on|of|by|to|the|all|their)\s*)+[.]?\s*\)",
+    # Possessive ("*+", "++"): a word is never tried a second way, so a long title that never
+    # closes its bracket costs no more than reading it once.
+    r"\s+(?:to\s+)?(?:(?:a|an|the|have|get|be|go)\s+)*+(?:(?:separate|full|owners?['\u2019]?|members?['\u2019]?|majority"
+    r"|community|association|own|voted?|approval|approved|consent|put|on|of|by|to|the|all|their)\b['\u2019]?\s*)++[.]?\s*\)",
     re.I,
 )
 # "cannot be done without going over the limit": over it.
@@ -159,7 +161,8 @@ WORDING: tuple[tuple[str, re.Pattern], ...] = (
         re.compile(
             r"\bcapital\s+improvements?\b"
             rf"(?:(?={_IN_SENTENCE}*?{_NOT_WITHOUT})"
-            rf"|(?=(?:(?!{_NOT_OVER}){_IN_SENTENCE})*?{_OVER})"
+            # A phase said not to be over is passed by whole; what follows it still counts.
+            rf"|(?=(?:{_NOT_OVER}|(?!{_NOT_OVER}){_IN_SENTENCE})*?{_OVER})"
             rf"|(?!(?:(?!{_NOT_UNDER}){_IN_SENTENCE})*{_LIMIT}))",
             re.I,
         ),

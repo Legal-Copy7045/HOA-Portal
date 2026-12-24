@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-49101
+# highest issued: UNIT-49106
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -25375,3 +25375,8 @@ UNIT-46345: "core/tests/test_server_scripts_fail_safe.py::test_an_update_to_a_re
 UNIT-46346: "governance/tests/test_catch_up_part37.py::test_what_goes_over_a_limit_keeps_its_own_type[said5]"
 UNIT-46347: "community/tests/test_howtos.py::test_ending_automatic_payments_reads_right_with_online_payments_on"
 UNIT-46348: "core/tests/test_server_scripts_fail_safe.py::test_a_marker_that_cannot_be_written_never_stops_the_way_back"
+UNIT-49102: "governance/tests/test_catch_up_part37.py::test_what_goes_over_a_limit_keeps_its_own_type[said6]"
+UNIT-49103: "governance/tests/test_catch_up_part37.py::test_a_long_bracket_that_never_closes_is_read_at_once"
+UNIT-49104: "governance/tests/test_catch_up_part37.py::test_a_disputed_vote_on_ones_own_private_matter_is_settled_by_another"
+UNIT-49105: "governance/tests/test_catch_up_part37.py::test_the_activity_log_keeps_the_votes_on_ones_own_private_matter"
+UNIT-49106: "governance/tests/test_catch_up_part37.py::test_a_source_records_item_is_withheld_in_the_activity_log_too"
