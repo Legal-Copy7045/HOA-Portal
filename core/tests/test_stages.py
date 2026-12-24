@@ -522,7 +522,7 @@ def test_derived_paths(monkeypatch):
     )
     s = strip(ReimbursementClaim(), board)
     assert labels(s) == [("Submitted", "done"), ("Approved", "current"), ("Paid", "future")]
-    assert s.next_who == "The board or manager: pay it"
+    assert s.next_who == "The board or manager: pay it back"
     monkeypatch.setattr(
         reimbursements, "state", lambda c: {"status": "declined", "need": 1, "have": 0}
     )

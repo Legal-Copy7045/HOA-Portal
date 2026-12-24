@@ -1187,7 +1187,6 @@ ledger/writeoffs.py :: year_rows :: 1
 ledger/year_end.py :: operating_available :: 1
 operations/onboarding_views.py :: _render_review :: 1
 operations/onboarding_views.py :: action :: 1
-operations/reimbursements.py :: _board_person_ids :: 1
 operations/reimbursements.py :: approve :: 1
 operations/reimbursements.py :: board_items :: 1
 operations/reimbursements.py :: claim_for_invoice :: 1

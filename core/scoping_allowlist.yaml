@@ -2107,6 +2107,10 @@
   "_claims": {uses: 1, reason: "bill duplicate check with no reader: the portal's own check for a claim of the same amount and payee; a person's check reads for_user"}
 "operations/certificate_reader.py":
   "process": {uses: 1, reason: "the worker reads one submitted vendor certificate by its id (no signed-in actor)"}
+"operations/claim_credit.py":
+  "_pending": {uses: 1, reason: "which claims wait to be credited; the page or list has already checked who sees each claim, and only the claim's own row is used"}
+  "_with_copies": {uses: 1, reason: "ids of the copies of a claim credit's own account entry, for the books and the home's ledger page; no person or amount is read"}
+  "homes": {uses: 1, reason: "the homes the claimant is on the deed of, by the claim's own claimant id; shown to the claimant and to the board members who may credit it"}
 "operations/onboarding_views.py":
   "_render_review": {uses: 1, reason: "vendor conflict people"}
   "action": {uses: 1, reason: "vendor conflict link"}
@@ -2118,7 +2122,7 @@
   "payments": {uses: 1, reason: "the association's own vendor payments for the month; the view checks the register view permission first"}
   "waited": {uses: 1, reason: "only the newest record time of the association's own vendor payments in the month, for the acting-signer wait; sign() requires register.sign first"}
 "operations/reimbursements.py":
-  "_board_person_ids": {uses: 1, reason: "board people"}
+  "_board_person_ids.read": {uses: 1, reason: "person ids of the active board seats, only to tell whether a claimant is on the board; nothing is shown"}
   "approve": {uses: 1, reason: "claim lock"}
   "board_items": {uses: 1, reason: "reimbursement items"}
   "claim_for_invoice": {uses: 1, reason: "claim of an invoice"}

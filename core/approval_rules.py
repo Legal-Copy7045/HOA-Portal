@@ -45,7 +45,8 @@ is emailed.
 
 The one fixed rule: own matters (D65, ``core/conflicts.py``). Nobody
 approves their own matter, payment or reset (the sole board member excepted,
-D177, but not for their own expense claim, D-CLAIM-DUTIES). It is shown on the page and cannot be edited.
+D177, but not for their own expense claim, D-CLAIM-DUTIES). It is shown on the
+page and cannot be edited.
 """
 
 from __future__ import annotations
