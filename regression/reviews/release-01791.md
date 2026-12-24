@@ -1,8 +1,8 @@
-# Security review: release 0.179.1 (`289868ef..claude/project-thread-b3p3ka`)
+# Security review: release 0.179.1 (`dcc0ae56..claude/project-thread-b3p3ka`)
 
 Release 0.179.1 is catch-up part 32: the sign-in check of steps one board member finishes alone, the scan reader in its own container, and corrections to statements, the weather page, the help assistant and file moves.
 
-The review ran on 2026-12-24. Independent read-only reviewers (bugs, claims and exposure) worked from `run.py brief`, scoped to the change against 0.179.0; the whole codebase was audited for 0.177.0 the same day. A line-level logic pass ran beside them. The part had two reviews of its own while it was built. The record is `regression/reviews/stand-in/claude-project-thread-b3p3ka.json`.
+The review ran on 2026-12-24. Independent read-only reviewers (bugs, claims and exposure) worked from `run.py brief`, scoped to the change against 0.179.0 (then at `289868ef`); the whole codebase was audited for 0.177.0 the same day. A line-level logic pass ran beside them. The part had two reviews of its own while it was built. The record is `regression/reviews/stand-in/claude-project-thread-b3p3ka.json`.
 
 **Counts:** critical 0, high 0, medium 2 (both failing guard lists after the merge, no fault in the product; fixed), low 8 (6 fixed, 2 queued in part), info 4. Of the 27 claims this change can affect, 25 held; the other two are SEC-002 and SEC-003 below. bandit is clean, and pip-audit reports nothing beyond the recorded exception.
 
