@@ -624,11 +624,12 @@ running_commit() {
 # keep_running_version: for a script that only recreates web and worker. Compose
 # gives them APP_VERSION from its own environment: the version they already say,
 # as their image does not change. A web that doesn't answer names none, and the
-# checkout may be ahead of the image: nothing is claimed then.
+# checkout may be ahead of the image: nothing is claimed then, nor for "dev", which is
+# no commit.
 keep_running_version() {
   local now
   now="$(running_commit)"
-  [ -z "$now" ] || export APP_VERSION="$now"
+  [ "${#now}" -lt 7 ] || export APP_VERSION="$now"
 }
 
 # running_is_current <revision>: succeeds when the running web container

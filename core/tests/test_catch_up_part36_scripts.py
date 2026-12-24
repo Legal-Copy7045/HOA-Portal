@@ -95,7 +95,7 @@ env_update "$2" NEW 1 9<&-""",
 # --- Containers made again keep their version; keys never on a command line -------------------
 
 
-@pytest.mark.parametrize("says,want", [("abc1234", "abc1234"), ("", "")])
+@pytest.mark.parametrize("says,want", [("abc1234", "abc1234"), ("", ""), ("dev", "")])
 def test_a_recreated_portal_keeps_the_version_it_ran(tmp_path, says, want):
     done = _bash(
         """source "$1"; APP_DIR="$2"; COMPOSE=(stand_in)

@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-0ds9f0",
- "reviewed_commit": "9e3f6798924c760b3174dbe3a9685c9f218df68c",
- "reviewed_at": "2026-12-24 13:01 UTC",
+ "reviewed_commit": "b90294f777a6fd28fe969a8669491c106661bb84",
+ "reviewed_at": "2026-12-24 13:03 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -258,6 +258,15 @@
    "line": 488,
    "outcome": "fixed",
    "note": "Expired never replaces a bank payment under way; test added."
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "The email scripts turn a running version of \"dev\" into \"de\"",
+   "file": "infra/poc/set-ses.sh",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "Only a commit is exported; test case added."
   }
  ]
 }
