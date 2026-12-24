@@ -435,8 +435,12 @@ def test_a_click_after_the_letter_was_made_never_makes_a_second(w):
     _kept(w["seller_person"])
     before = former_owners.standing(w["closed"], TODAY)
     former_owners.take_step(w["closed"], "statement", actor=w["board"])
+    sent, posted_to = former_owners._sent(w["closed"]), {w["seller_person"].pk}
     with (
         mock.patch.object(former_owners, "standing", return_value=before),
+        # As they were before the other request's letter, then as they are under the lock.
+        mock.patch.object(former_owners, "_sent", side_effect=[{}, sent]),
+        mock.patch.object(former_owners, "_posted_to", side_effect=[set(), posted_to]),
         pytest.raises(former_owners.FormerOwnerError, match="sent already"),
     ):
         former_owners.take_step(w["closed"], "statement", actor=w["board"])
@@ -567,6 +571,29 @@ def test_a_second_letter_marked_not_sent_is_made_again_by_hand_only(w, monkeypat
     assert not former_owners.standing(w["closed"], TODAY).statement_due
     with pytest.raises(former_owners.FormerOwnerError):
         former_owners.take_step(w["closed"], "statement", actor=w["board"])
+
+
+def test_a_letter_to_one_never_hides_another_nothing_reached(w, monkeypatch):
+    """0.177.1 BUG-004, SIR-505: the newest row alone was read."""
+    from django.core.mail import EmailMessage
+
+    with system_access("test"):
+        casey = PersonFactory(display_name="Casey Seller", email="casey@example.com")
+        robin = PersonFactory(display_name="Robin Seller", email="robin@example.com")
+    people = [w["seller_person"], casey, robin]
+    monkeypatch.setattr(former_owners, "former_owners", lambda a: people)
+    for person in people:
+        _consent(person)
+    _kept(w["seller_person"])
+    monkeypatch.setattr(EmailMessage, "send", mock.Mock(side_effect=OSError("away")))
+    former_owners.email_statements(year=TODAY.year, month=TODAY.month)
+    assert former_owners.standing(w["closed"], TODAY).not_mailed
+    _kept(casey)
+    former_owners.take_step(w["closed"], "statement", actor=w["board"])
+    now = former_owners.standing(w["closed"], TODAY)
+    assert now.not_mailed and not now.statement_due and robin.pk in now.missed
+    _kept(robin)
+    assert former_owners.standing(w["closed"], TODAY).statement_due
 
 
 def test_a_notice_without_a_mailing_address_stays_due(w, client):

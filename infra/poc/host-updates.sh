@@ -210,7 +210,10 @@ run() {
     for pkg in "${upgrade[@]}"; do record_pkg "$pkg" updated "${OLD[$pkg]}" "${NEW[$pkg]}"; done
     if [ "$OUTAGE" -eq 1 ]; then
       record_run updated-unchecked
-      for pkg in "${upgrade[@]}"; do echo "$pkg ${OLD[$pkg]} ${NEW[$pkg]}"; done >"$UNCHECKED"
+      # Only Docker's packages: the tunnel says nothing about intrusion monitoring, checked above.
+      for pkg in "${upgrade[@]}"; do
+        [ "$pkg" = falco ] || echo "$pkg ${OLD[$pkg]} ${NEW[$pkg]}"
+      done >"$UNCHECKED"
       again_later recheck
       echo "Updated; the tunnel could not be checked during the outage: ${upgrade[*]}"
     else
@@ -265,9 +268,12 @@ recheck() {
   local -a upgrade=() rollback=()
   declare -A OLD=() NEW=()
   [ -s "$UNCHECKED" ] || return 0
-  if [ -e "$PAUSED" ]; then echo "Paused ($PAUSED); not checking."; return 0; fi
+  if [ -e "$PAUSED" ]; then echo "Paused ($PAUSED); not checking."; again_later recheck; return 0; fi
   exec 8>"$LOCK"
   if ! flock -w 1800 8; then again_later recheck; return 0; fi
+  # Again: it may have been paused, or checked by the weekly run, during the wait.
+  if [ -e "$PAUSED" ]; then echo "Paused ($PAUSED); not checking."; again_later recheck; return 0; fi
+  [ -s "$UNCHECKED" ] || return 0
   while read -r pkg old new; do
     [[ "$pkg" =~ ^[a-z0-9.-]+$ && -n "$old" && -n "$new" ]] || continue
     if [ "$(installed_version "$pkg")" != "$new" ]; then

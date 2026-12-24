@@ -4971,7 +4971,12 @@ def _owners_on(lot: Lot, day: datetime.date, at: datetime.datetime | None) -> li
             Q(end_date__isnull=True) | Q(end_date__gte=day)
         )
     else:
-        rows = rows.active(day)
+        between = rows.filter(start_date=day, end_date=day)
+        stayed = sale_day_split(lot.pk, day, last=True) if split is not None else None
+        if stayed is not None and split <= at < stayed and between:
+            rows = between  # sold twice that day: whoever had it between the two sales
+        else:
+            rows = rows.active(day)
     return list(rows.order_by("start_date", "pk"))
 
 

@@ -202,3 +202,13 @@ def test_a_first_owner_who_sells_the_same_day_keeps_that_morning():
     _sale(lot, transfer_date=DAY, recorded_at=_at(DAY, 15))
     _added(lot, board, "The buyer's (test)", _at(DAY, 17))
     assert _seen(first, lot) == {"Before it was recorded (test)", "After it was recorded (test)"}
+
+
+def test_a_letter_between_two_sales_of_one_day_names_the_middle_owner(home):
+    """0.177.1 SEC-002: it named the last buyer."""
+    lot, _board, seller = home
+    middle = _sale(lot, transfer_date=DAY, recorded_at=_at(DAY, 10))
+    last = _sale(lot, transfer_date=DAY, recorded_at=_at(DAY, 15))
+    with time_machine.travel(_at(DAY + datetime.timedelta(days=3), 12), tick=False):
+        for hour, owner in ((9, seller), (12, middle), (16, last)):
+            assert community.letter_owner_ids(lot, _at(DAY, hour)) == [owner.person.pk], hour

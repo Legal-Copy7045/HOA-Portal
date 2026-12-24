@@ -544,15 +544,28 @@ def kept_from(meeting, user) -> bool:
     if sole_board.applies(user):
         return False
     here = _private_items(meeting)
-    return any(
-        r["item"].pk in here and agenda.is_own_item(user, r["item"]) for r in _rows(meeting)
-    ) or agenda.private_notes_withheld(meeting, user)
+    if any(r["item"].pk in here and agenda.is_own_item(user, r["item"]) for r in _rows(meeting)):
+        return True
+    # A private written consent, or an item no longer listed, is only in a board-only part.
+    minutes = minutes_of(meeting)
+    if minutes is not None and not minutes.private and meeting.kind != MeetingKind.EXECUTIVE:
+        return False
+    return agenda.private_notes_withheld(meeting, user)
 
 
 def _nobody_free(meeting) -> bool:
-    """Every serving board member who can sign in is kept from a part of these minutes."""
+    """Every serving board member who could finish these minutes is kept from a part of them."""
     users = [p.user for p in agenda.serving_people() if p.user_id and p.user.is_active]
-    return all(kept_from(meeting, u) for u in users)
+    return all(kept_from(meeting, u) for u in users if can(u, "minutes.adopt"))
+
+
+def _chair_serves(live_row) -> bool:
+    person = agenda._person(live_row.chair)
+    return (
+        person is not None
+        and live_row.chair.is_active
+        and person.pk in {p.pk for p in agenda.serving_people()}
+    )
 
 
 def _may_edit(meeting, actor) -> bool:
@@ -567,13 +580,11 @@ def _may_edit(meeting, actor) -> bool:
         return False
     if live_row is None:
         return False
-    chair_person = agenda._person(live_row.chair)
-    chair_serves = (
-        chair_person is not None and chair_person.pk in serving and live_row.chair.is_active
-    )
     if live_row.chair_id == actor.pk:
         return not kept_from(meeting, actor) or _nobody_free(meeting)
-    if chair_serves and (not kept_from(meeting, live_row.chair) or _nobody_free(meeting)):
+    if _chair_serves(live_row) and (
+        not kept_from(meeting, live_row.chair) or _nobody_free(meeting)
+    ):
         return False
     return not kept_from(meeting, actor) or _nobody_free(meeting)
 
@@ -623,7 +634,7 @@ def edit(meeting, *, text, private="", seen=None, actor, request=None) -> LiveMi
         if kept or private is None:
             private = minutes.private  # never read, so never replaced
         if kept and meeting.kind == MeetingKind.EXECUTIVE:
-            text = f"{minutes.text}\n\nCorrection: {text}"
+            text = f"{minutes.text}\n\n{CORRECTION} {text}"
             if len(text) > TEXT_MAX:
                 raise MinutesError("The minutes are full: shorten the correction.")
         if text == minutes.text and private == minutes.private:
@@ -1342,6 +1353,9 @@ _SHARED_EXECUTIVE = re.compile(r"^(General|Action items) \(executive session\):"
 _SHARED_WHOLE = re.compile(r"^(General|Action items):")
 
 
+# What ``edit`` adds at the end when nobody may read the whole text.
+CORRECTION = "Correction:"
+
 _BLANK_LINES = re.compile(r"\n(?:[ \t]*\n)+")
 
 
@@ -1361,6 +1375,27 @@ def _shared_headings(meeting, private: bool) -> set[str]:
     ):
         out.add("Action items")
     return out
+
+
+def _closing(meeting, blocks: list[str]) -> int:
+    """Where the line an executive session's text ends with is (``len(blocks)``: not there):
+    after it come only the corrections ``edit`` added."""
+    last = max(
+        (n for n, b in enumerate(blocks) if _SECTION_STARTS[-1].match(b.split("\n", 1)[0])),
+        default=len(blocks),
+    )
+    after = blocks[last + 1 :]
+    return last if not after or after[0].startswith(CORRECTION) else len(blocks)
+
+
+def _corrections(meeting, user, blocks: list[str]) -> list[str]:
+    """The corrections at the end of an executive session's minutes: whoever wrote them reads
+    them; to another member kept from a part they may be about that part, so only that
+    there is one shows."""
+    minutes = minutes_of(meeting)
+    if not blocks or (minutes is not None and minutes.edited_by_id == user.pk):
+        return blocks
+    return [CORRECTION + "\n" + RECUSED_LINE]
 
 
 def text_for(meeting, user, text: str, *, private: bool = False) -> str:
@@ -1393,7 +1428,11 @@ def text_for(meeting, user, text: str, *, private: bool = False) -> str:
     last = heads[items[-1].pk].pattern if whole_executive and items else ""
     passed = False
     blocks = _BLANK_LINES.split(text)
-    for n, block in enumerate(blocks, 1):
+    closing = _closing(meeting, blocks) if whole_executive else len(blocks)
+    for n, block in enumerate(blocks):
+        if n == closing:
+            out += [block, *_corrections(meeting, user, blocks[n + 1 :])]
+            break
         head = block.split("\n", 1)[0]
         hit = next((pk for pk, rx in heads.items() if rx.match(head)), None)
         shared = pattern.match(head) if pattern is not None else None
@@ -1408,8 +1447,6 @@ def text_for(meeting, user, text: str, *, private: bool = False) -> str:
         if in_shared:
             if hit in own_ids:
                 found.add(hit)
-            if n == len(blocks) and _SECTION_STARTS[-1].match(head):
-                out.append(block)
             continue
         if hit is not None:
             last = "" if heads[hit].pattern == last else last
@@ -1539,8 +1576,8 @@ def _unpublished() -> list[LiveMinutes]:
 
 
 def to_finish(user) -> list[LiveMinutes]:
-    """Minutes the chair can't finish, a private item being their own matter, that this
-    board member can check and send (My items)."""
+    """Minutes the chair can't finish (``finish_reason``) that this board member can check
+    and send (My items)."""
     if not can(user, "minutes.adopt"):
         return []
     out = []
@@ -1551,11 +1588,17 @@ def to_finish(user) -> list[LiveMinutes]:
         if (
             live_row is not None
             and live_row.chair_id not in (None, user.pk)
-            and (not live_row.chair.is_active or kept_from(minutes.meeting, live_row.chair))
             and _may_edit(minutes.meeting, user)
         ):
             out.append(minutes)
     return out
+
+
+def finish_reason(minutes) -> str:
+    """Why another board member finishes them (``to_finish``)."""
+    if _chair_serves(live.live_of(minutes.meeting)):
+        return "A private item is the chair's own matter, so another board member does it"
+    return "The chair no longer serves on the board, so another board member does it"
 
 
 def waiting_for(user) -> list[LiveMinutes]:

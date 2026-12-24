@@ -615,3 +615,164 @@ def test_an_executive_sessions_minutes_take_a_correction_from_a_recused_member(w
     c[1].post(url, {"action": "edit", "text": "The vote was two to one."})
     after = LiveMinutes.objects.get(meeting=m).text
     assert after == before + "\n\nCorrection: The vote was two to one."
+    # 0.177.1 SIR-501: whoever added it reads it back, after the adjournment; to another
+    # member kept from a part, only that there is one.
+    page = c[1].get(url).content.decode()
+    assert "two to one" in page and "Adjourned " in page and NOTE not in page
+    agenda.AgendaItem.objects.unscoped("t").filter(meeting=m).update(subject_lot=w["lots"][2])
+    other = live_minutes.text_for(m, b[2], after)
+    assert "two to one" not in other and "Correction:" in other and "Adjourned " in other
+
+
+def _shared_note(w, **item):
+    """A running board meeting whose shared executive notes speak of b[1]'s own home."""
+    m, c = _running(w)
+    row = _item(m, w["board"][0], title=TITLE, lot=w["lots"][1], **item)
+    _post(c[0], m, "phase", executive="1")
+    _post(c[0], m, "save_general", xhr=True, general=NOTE, private="1")
+    return m, c, row
+
+
+@pytest.mark.parametrize("how", ["taken off", "sent again", "by consent"])
+def test_an_item_that_leaves_a_running_meeting_still_keeps_its_subject_out(w, how):
+    """0.177.1 EXP-001: only a withdrawn item did."""
+    from governance.models import AgendaState, DecisionPath, LiveMeeting
+    from governance.tests.test_meetings_0131 import _meeting
+
+    m, c, item = _shared_note(w, private=True)
+    b = w["board"]
+    if how == "taken off":
+        agenda.remove_from_meeting(item, actor=b[0])
+    else:
+        with system_access("test"):
+            type(item).objects.filter(pk=item.pk).update(state=AgendaState.FAILED)
+        item.refresh_from_db()
+        if how == "sent again":
+            agenda.send(
+                item,
+                path=DecisionPath.MEETING,
+                motion_text="Moved: decide it.",
+                meeting=_meeting(b[0], ago=-5),
+                actor=b[0],
+            )
+        else:
+            agenda.send(
+                item, path=DecisionPath.CONSENT, motion_text="Moved: decide it.", actor=b[0]
+            )
+    item.refresh_from_db()
+    assert item.meeting_id != m.pk
+    assert agenda.private_notes_withheld(m, b[1]) and not agenda.private_notes_withheld(m, b[2])
+    LiveMeeting.objects.filter(meeting=m).update(chair=b[1])
+    assert NOTE not in c[1].get(reverse("meeting_live", args=[m.pk])).content.decode()
+    _post(c[1], m, "end_review")
+    assert NOTE in LiveMinutes.objects.get(meeting=m).private
+    assert NOTE not in c[1].get(reverse("live_minutes", args=[m.pk])).content.decode()
+
+
+@pytest.mark.parametrize("how", ["withdrawn", "tabled"])
+def test_the_meeting_pages_minutes_step_keeps_the_same_notes_back(w, how):
+    """0.177.1 BUG-001, BUG-002: it asked only about the items still on the agenda."""
+    m, c, item = _shared_note(w, private=True)
+    b = w["board"]
+    if how == "withdrawn":
+        agenda.withdraw_item(item, actor=b[0])
+    else:
+        _post(c[0], m, "item", item=item.pk)
+        _post(c[0], m, "table", item=item.pk)
+    _post(c[0], m, "end_review")
+    MeetingMinutesNotes.objects.update_or_create(
+        meeting=m, defaults={"private_notes": NOTE, "updated_by": b[0]}
+    )
+    assert agenda.minutes_draft(m, viewer=b[1])["private_notes_withheld"]
+    assert not agenda.minutes_draft(m, viewer=b[2])["private_notes_withheld"]
+    assert not agenda.minutes_draft(m)["private_notes_withheld"]
+    url = reverse("meeting_detail", args=[m.pk])
+    assert NOTE not in c[1].get(url).content.decode()
+
+
+def test_a_private_action_on_a_public_item_keeps_the_shared_notes_back(w):
+    """0.177.1 EXP-003: the minutes had it so, the notes did not."""
+    m, _c, item = _shared_note(w)
+    b = w["board"]
+    assert not agenda.private_notes_withheld(m, b[1])
+    live_chair.add_action(
+        m,
+        item_id=item.pk,
+        text="Ask the lawyer.",
+        assignee_id=b[0].pk,
+        due_on=timezone.localdate(),
+        actor=b[0],
+    )
+    assert agenda.private_notes_withheld(m, b[1]) and not agenda.private_notes_withheld(m, b[2])
+
+
+def test_a_private_consent_never_locks_minutes_that_say_nothing_of_it(w, monkeypatch):
+    """0.177.1 SIR-502: an owners' meeting's minutes have no board-only part."""
+    m, c, _item_row = _shared_note(w)
+    b = w["board"]
+    _post(c[0], m, "save_general", xhr=True, general="", private="1")
+    _post(c[0], m, "end_review")
+    about_me = _item(m, b[0], title="Consent about a home", private=True, lot=w["lots"][1])
+    with system_access("test"):
+        type(about_me).objects.filter(pk=about_me.pk).update(meeting=None, subject_lot=w["lots"][1])
+    about_me.refresh_from_db()
+    monkeypatch.setattr(agenda, "actions_without_meeting", lambda meeting: [about_me])
+    assert agenda.private_notes_withheld(m, b[1])
+    LiveMinutes.objects.filter(meeting=m).update(private="")
+    with system_access("test"):
+        type(about_me).objects.filter(meeting=m).update(subject_lot=None)
+    assert not live_minutes.kept_from(m, b[1])
+    LiveMinutes.objects.filter(meeting=m).update(private="Something")
+    assert live_minutes.kept_from(m, b[1])
+
+
+def test_minutes_of_a_chair_no_longer_on_the_board_are_another_members_task(w):
+    """0.177.1 SIR-503: with a login that still works nobody was told, and the reason given
+    was always the chair's own matter."""
+    from community.models import BoardSeat
+    from core import my_items
+
+    _m, _c, item = _ended_with_own(w)
+    b = w["board"]
+    detail = "A private item is the chair's own matter, so another board member does it"
+
+    def told():
+        rows = my_items.items_for(b[2])
+        return [i.detail for i in rows if i.title.startswith("Check and send the min")]
+
+    assert told() == [detail]
+    with system_access("test"):
+        type(item).objects.filter(pk=item.pk).update(subject_lot=w["lots"][0])
+    assert told() == []
+    with system_access("test"):
+        BoardSeat.objects.filter(person__user=b[1]).update(
+            ended_on=timezone.localdate(), end_reason="resigned"
+        )
+    assert told() == ["The chair no longer serves on the board, so another board member does it"]
+
+
+def test_only_members_who_may_adopt_count_as_free_to_finish_the_minutes(w, monkeypatch):
+    """0.177.1 SIR-507: one who can't finish them held them for good."""
+    m, _c, _i = _ended_with_own(w)
+    b = w["board"]
+    monkeypatch.setattr(live_minutes, "kept_from", lambda meeting, u: u.pk != b[2].pk)
+    assert not live_minutes._nobody_free(m)
+    real = live_minutes.can
+    monkeypatch.setattr(
+        live_minutes,
+        "can",
+        lambda u, a: not (u.pk == b[2].pk and a == "minutes.adopt") and real(u, a),
+    )
+    assert live_minutes._nobody_free(m)
+
+
+def test_the_count_of_approved_items_leaves_out_ones_own_matter(w):
+    """0.177.1 SIR-509: it told the outcome the row withheld."""
+    b = w["board"]
+    m, c = _running(w)
+    item = _item(m, b[0], title="Fence at 2 Alpha Way", private=True, lot=w["lots"][1])
+    _post(c[0], m, "phase", executive="1")
+    _vote_through(m, c, item, choices=("approve", None, "approve"))
+    url = reverse("meeting_live", args=[m.pk])
+    assert c[1].get(url).context["progress"]["approved"] == 0
+    assert c[2].get(url).context["progress"]["approved"] == 1

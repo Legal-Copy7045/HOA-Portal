@@ -47,7 +47,7 @@ _PIECE = (
 _VALUE = (
     r"((?:(?P<esc>\\+)\"(?:(?!(?<!\\)(?P=esc)\").)*(?:(?P=esc)\"|$)"
     r"|\"(?:[^\"\\]|\\.)*(?:\"|\\?$)|'(?:[^'\\]|\\.)*(?:'|\\?$))"
-    r"(?:(?![,;:}\])])" + _PIECE + r")*|" + _PIECE.replace("esc2", "esc3") + r"+)"
+    r"(?:(?![,}\]])" + _PIECE + r")*|" + _PIECE.replace("esc2", "esc3") + r"+)"
 )
 # NAME=value / NAME: value where the name says key, token, password, pass,
 # pw, secret, credential, auth, access or passphrase (DJANGO_SECRET_KEY=...,

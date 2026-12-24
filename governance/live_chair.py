@@ -1196,7 +1196,7 @@ def _progress(rows) -> dict:
     items = [r for r in rows if r["item"] is not None]
     done = sum(1 for r in items if handled(r))
     now = sum(1 for r in items if r["state"] in ("Now", "Voting"))
-    approved = sum(1 for r in items if r["state"] == "Approved")
+    approved = sum(1 for r in items if r["state"] == "Approved" and not r.get("own"))
     return {
         "approved": approved,
         "done": done,

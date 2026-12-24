@@ -184,6 +184,16 @@ def test_what_is_joined_on_to_a_closing_quote_is_hidden_too():
     for line in ('KEY="a"ZQ done', "KEY='ab'\\''ZQ' done", "KEY='a'\"'\"'Z Q' done"):
         assert update_log.clean_line(line) == "KEY=[hidden] done", line
     assert update_log.clean_line("KEY='a'\"Z Q") == "KEY=[hidden]"
+    # 0.177.1 BUG-003, EXP-004, SEC-001: ":", ";" and ")" don't end a word.
+    for value in (
+        '"abc":def',
+        '"ab":"Zq7 tail"',
+        '"ab"cd)Zq7tail',
+        '"ab;cd"ef;Zq7tail',
+        r"\"ab\":Zq",
+    ):
+        assert update_log.clean_line(f"API_KEY={value} done") == "API_KEY=[hidden] done", value
+        assert update_log.clean_line(f"api_key: {value} done") == "api_key: [hidden] done", value
 
 
 def test_what_follows_a_hidden_value_still_reads():

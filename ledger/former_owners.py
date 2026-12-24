@@ -229,10 +229,10 @@ def _on_paper(account: Account, period: str) -> tuple[set[int], set[int]]:
     return stand, not_sent - stand
 
 
-def _email_missed(sent: dict, today: datetime.date) -> frozenset[int]:
+def _email_missed(account: Account, sent: dict, today: datetime.date) -> frozenset[int]:
     """The people this month's statement email did not reach, whatever paper they got since:
-    named on the email's own row, or, when it reached nobody at all, on the row that says
-    so, until a later run's email got to them."""
+    named on the email's own row, or, when it reached nobody at all, on a row that says
+    so (a co-owner's later letter doesn't change it), until a later run's email got to them."""
     month = _period(today)
     mails = [
         row
@@ -240,8 +240,15 @@ def _email_missed(sent: dict, today: datetime.date) -> frozenset[int]:
         if kind == STATEMENT_EMAIL and _period(row.sent_on) == month
     ]
     missed = {person for row in mails for person in row.missed or []}
-    kept = sent.get((STATEMENT_AGAIN, month))
-    if kept is not None and kept.mailing_id is None:
+    notes = []
+    if (STATEMENT_AGAIN, month) in sent:
+        with system_access("former owner notices"):
+            notes = list(
+                FormerOwnerNotice.objects.filter(
+                    account=account, kind=STATEMENT_AGAIN, period=month, mailing_id__isnull=True
+                )
+            )
+    for kept in notes:
         later = [set(row.missed or []) for row in mails if row.created_at > kept.created_at]
         missed |= set(kept.missed or []).intersection(*later)
     return frozenset(missed)
@@ -273,7 +280,7 @@ def standing(account: Account, today: datetime.date | None = None) -> Standing:
     sent = _sent(account)
     month = _period(today)
     written, not_sent = _on_paper(account, month)
-    failed = _email_missed(sent, today)
+    failed = _email_missed(account, sent, today)
     # ... and whoever this month's letter was addressed to, once it was marked not
     # sent: an email that reached nobody leaves no row of its own (SIR-3161).
     s.missed = failed | not_sent
@@ -635,7 +642,7 @@ def _note_missed(account: Account, s: Standing, missed: frozenset[int], today) -
         lock("ledger_former_owner_statement", account.pk)
         written, not_sent = _on_paper(account, month)
         sent = _sent(account)
-        left = missed - written - not_sent - _email_missed(sent, today)
+        left = missed - written - not_sent - _email_missed(account, sent, today)
         if not left:
             return
         last = sent.get((STATEMENT_AGAIN, month))

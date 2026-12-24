@@ -1255,16 +1255,19 @@ def _former_moments(person, periods) -> tuple:
     return tuple(out)
 
 
-def sale_day_split(lot_id: int, day: datetime.date) -> datetime.datetime | None:
+def sale_day_split(
+    lot_id: int, day: datetime.date, *, last: bool = False
+) -> datetime.datetime | None:
     """When the sale of a home on ``day`` was recorded, if on the day itself:
     before it the day is the seller's, from it the buyer's. With no buyer
     recorded that day, when the seller's end was recorded (as
-    ``_former_moments``). None when no ownership ended on ``day``."""
+    ``_former_moments``). None when no ownership ended on ``day``. ``last``: for a home
+    sold twice that day, when the sale to the owner who stayed was recorded."""
     from django.db.models import Min
 
     from community.models import Ownership
 
-    split = _buyer_recorded_moments({(lot_id, day)}).get((lot_id, day))
+    split = _buyer_recorded_moments({(lot_id, day)}, last=last).get((lot_id, day))
     if split is not None:
         return split
     ended = Ownership.objects.filter(lot_id=lot_id, end_date=day).values_list("pk", flat=True)

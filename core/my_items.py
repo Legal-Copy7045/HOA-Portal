@@ -868,7 +868,7 @@ def items_for(user) -> list[Item]:
                 Item(
                     "Board agenda",
                     "Check and send the minutes of " + short_date(when),
-                    "A private item is the chair's own matter, so another board member does it",
+                    live_minutes.finish_reason(minutes),
                     reverse("live_minutes", args=[minutes.meeting_id]),
                     "warning",
                 )

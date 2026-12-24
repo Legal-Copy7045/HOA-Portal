@@ -524,7 +524,7 @@ def _current_owner_q(model, lot, since, owners):
     label = model._meta.label
     on = "noticed_at" if label == "compliance.Violation" else "created_at"
     era = Q(**{"lot_id": lot.pk, f"{on}__date__gte": since})
-    recorded = None if label == "documents.Document" else sale_day_split(lot.pk, since)
+    recorded = None if label == "documents.Document" else sale_day_split(lot.pk, since, last=True)
     if recorded is not None:
         # The sale day: only what came once the transfer was recorded, as their pages do.
         era &= Q(**{f"{on}__gte": recorded}) | Q(**{f"{on}__date__gt": since})

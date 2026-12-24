@@ -34,13 +34,15 @@ The member who runs a meeting never reads private notes about their own matter. 
 - Printing and issuing a vendor's check take turns, so two people cannot do both at once for one invoice.
 - A vendor's sign-up link stays valid when only the note about its email failed, and an email that was held back is shown as held back.
 - An emailed paper ballot of several pages that could not all be read stays in the Inbox.
-- A server update kept during a Cloudflare outage is checked again until its tunnel could be checked.
+- A server update kept during a Cloudflare outage is checked again until its tunnel could be checked, also after updates were paused.
+- Minutes whose chair left the board are listed in My items for another board member.
 - The off-site lock check says that it could not test a lock when the refusal gives no reason and the storage reports no number of days it keeps files.
 
 ### Security
 
 - An account recovery is not finished on the strength of a board alert that only asked a member to sign in.
-- A member recused from a private item never reads the shared notes or action items, however the minutes' headings are edited.
+- A member recused from a private item never reads the shared notes or action items, however the minutes' headings are edited, also once the item was taken off, tabled or sent to another meeting.
+- For a home sold twice in one day, a letter names the owner of that hour, and the yearly summary mailed to the last buyer leaves out the middle owner's records.
 - Secrets written in several quoted pieces are hidden whole in the update log.
 
 ## 0.177.0 — 2026-12-23

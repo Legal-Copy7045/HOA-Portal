@@ -1384,6 +1384,7 @@ def _send_consent(item, text, captured, actor, request):
             documents=_doc_hashes(item),
             sent_by=actor,
         )
+        _note_on_running(item, actor)
         _items().filter(pk=item.pk).update(motion_text=text, meeting=None, **captured)
         _set_state(
             item, AgendaState.SENT, f"Written consent open until {_when(decision.closes_at)}"
@@ -1471,6 +1472,7 @@ def _send_to_meeting(item, text, captured, meeting, actor, request):
     _check_meeting_open(meeting)
     with transaction.atomic():
         _lock_sendable(item)
+        _note_on_running(item, actor)
         _items().filter(pk=item.pk).update(
             motion_text=text,
             meeting=meeting,
@@ -1616,6 +1618,24 @@ def schedule_with_items(
     return meeting, items, notice
 
 
+def _note_on_running(item, actor) -> None:
+    """Before an item leaves a meeting that is running: keep that it was on it, so what was
+    said about it in executive session stays kept from whoever it concerns
+    (``private_notes_withheld``)."""
+    from governance.models import LiveItemWork, LiveMeeting
+
+    if item.meeting_id is None:
+        return
+    if not LiveMeeting.objects.filter(meeting_id=item.meeting_id, ended_at__isnull=True).exists():
+        return
+    # As old as the item: the newest row is the one read for the outcome the chair chose.
+    LiveItemWork.objects.get_or_create(
+        meeting_id=item.meeting_id,
+        item=item,
+        defaults={"updated_by": _user(actor), "updated_at": item.created_at},
+    )
+
+
 def remove_from_meeting(item, *, actor, request=None):
     """Take an item off a meeting's agenda before its vote is recorded."""
     require(actor, "agenda.send")
@@ -1626,6 +1646,7 @@ def remove_from_meeting(item, *, actor, request=None):
         now = _locked(item)
         if now.meeting_id is None or now.state not in (AgendaState.SENT, AgendaState.PROPOSED):
             raise AgendaError("This item is not waiting on a meeting.")
+        _note_on_running(now, actor)
         _items().filter(pk=item.pk).update(meeting=None)
         _set_state(item, AgendaState.PROPOSED, "Taken off the meeting's agenda")
         record_event(
@@ -1774,6 +1795,7 @@ def bring_forward(item, meeting, *, actor, request=None) -> AgendaItem:
         note = f"Brought forward from the floor at the meeting of {when}"
         if earlier is not None:
             note += f"; it was on the meeting of {_day(timezone.localdate(earlier.starts_at))}"
+        _note_on_running(now, actor)
         _items().filter(pk=item.pk).update(
             meeting=meeting,
             position=_next_position(meeting),
@@ -2923,7 +2945,10 @@ def _reads_private(viewer):
 
 def private_notes_withheld(meeting, viewer) -> bool:
     """The executive session notes are one text about every private item, so a
-    member recused from any of them doesn't read or replace it."""
+    member recused from any of them doesn't read or replace it: the items on the agenda
+    now, those that were on it once the meeting began (withdrawn, tabled, taken off or
+    sent elsewhere since) and public ones with an action added in executive session."""
+    from governance import live_chair
     from governance.models import LiveMeeting
 
     reads = _reads_private(viewer)
@@ -2938,6 +2963,17 @@ def private_notes_withheld(meeting, viewer) -> bool:
                 private=True,
                 state=AgendaState.WITHDRAWN,
                 state_changed_at__gte=began,
+            )
+        )
+        frozen = _frozen_numbers(meeting)
+        was_private = [pk for pk, label in frozen.items() if label.startswith(PRIVATE_MARK)]
+        acted_on = [
+            a.item_id for a in live_chair.meeting_actions(meeting) if a.private and a.item_id
+        ]
+        private += list(
+            _items().filter(
+                Q(private=True, pk__in=[*frozen, *live_chair.works(meeting)])
+                | Q(pk__in=[*was_private, *acted_on])
             )
         )
     return not all(reads(i) for i in private)
@@ -2984,7 +3020,7 @@ def minutes_draft(meeting, *, viewer=None) -> dict:
         "public": public,
         "private": private,
         "notes": notes,
-        "private_notes_withheld": any(r.get("withheld") for r in private),
+        "private_notes_withheld": viewer is not None and private_notes_withheld(meeting, viewer),
         "without_meeting": consents,
         # Guided meeting (D-LIVE): who was present and how, with the office
         # each held on the day of the meeting (D-MINUTES-OFFICES).

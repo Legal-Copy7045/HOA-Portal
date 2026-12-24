@@ -711,3 +711,39 @@ def test_a_restart_starts_the_newer_connector_already_installed():
     assert script.rstrip().endswith('the site answers.$TUNNEL_NOTE"')
     # One that started and never connects is named too (#515).
     assert script.index(start) < script.index("! tunnel_connected; then")
+
+
+@needs_bash
+@pytest.mark.parametrize("when", ["before", "during the wait"])
+def test_a_check_paused_meanwhile_undoes_nothing_and_looks_again(host, when):
+    """0.177.1 SIR-504: it asked only before it waited its turn, and never looked again."""
+    _pkgs(host, **DOCKER)
+    _cands(host, docker_ce="5:29.2.0-1", docker_ce_cli="5:29.2.0-1")
+    _tunnel_away(host)
+    (host / "cloudflare_down").touch()
+    _run(host)
+    (host / "later.log").unlink()
+    (host / "cloudflare_down").unlink()  # the check would undo the update now
+    paused = host / "paused"
+    if when == "before":
+        paused.touch()
+    else:
+        flock = host / "bin" / "flock"
+        flock.write_text(f"#!/bin/bash\ntouch {paused}\n")
+        flock.chmod(0o755)
+    result = _run(host, "recheck", env={"HOST_UPDATES_PAUSED": str(paused)})
+    assert "not checking" in result.stdout
+    assert "allow-downgrades" not in (host / "apt.log").read_text()
+    assert _state(host, "unchecked") and _later(host).rstrip().endswith(" recheck")
+
+
+@needs_bash
+def test_a_check_after_an_outage_leaves_intrusion_monitoring_alone(host):
+    """0.177.1 SIR-508: a tunnel that stayed away took a good Falco update back too."""
+    _pkgs(host, **DOCKER, falco="0.41.0")
+    _cands(host, docker_ce="5:29.2.0-1", falco="0.42.0")
+    _tunnel_away(host)
+    (host / "cloudflare_down").touch()
+    _run(host)
+    assert _state(host, "run").startswith("updated-unchecked ")
+    assert _state(host, "unchecked") == "docker-ce 5:29.1.0-1 5:29.2.0-1"
