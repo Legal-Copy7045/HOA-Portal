@@ -2100,6 +2100,7 @@
 "ledger/yearly_summary_views.py":
   "_owner_lot": {uses: 1, reason: "yearly summary: the home fetched only after the roles show the reader's own current or former time with it"}
 "operations/batch_approvals.py":
+  "_claim_line": {uses: 1, reason: "the claim's expense line now, to refuse an approval of a line the page no longer shows"}
   "_get": {uses: 1, reason: "batch decision: the target record by id, before its own service checks the actor"}
   "_project_version": {uses: 1, reason: "the budget and resolution stored now, compared with what the page showed; only a mark of them leaves"}
   "_vendor_version": {uses: 1, reason: "the vendor's record as a hash, to refuse an approval of what the page no longer shows"}

@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-4f32zh",
  "reviewed_commit": "c855d316dd555173c385d193eb57680b862297ea",
- "reviewed_at": "2026-12-24 20:06 UTC",
+ "reviewed_at": "2026-12-24 20:13 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -12,8 +12,7 @@
    "title": "A claimant who has left the board or committee cannot take back a requested credit, so their claim can no longer be paid out",
    "file": "operations/claim_credit.py",
    "line": 220,
-   "outcome": "fixed",
-   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
+   "outcome": "fixed"
   },
   {
    "id": "SIR-002",
@@ -21,8 +20,7 @@
    "title": "A claim can be credited while a printed, unrecorded check for it is outstanding",
    "file": "operations/claim_credit.py",
    "line": 286,
-   "outcome": "fixed",
-   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
+   "outcome": "fixed"
   },
   {
    "id": "SIR-003",
@@ -30,8 +28,7 @@
    "title": "The sole board member's refused check on their own claim is not audited",
    "file": "operations/vendor_checks.py",
    "line": 150,
-   "outcome": "fixed",
-   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
+   "outcome": "fixed"
   },
   {
    "id": "SIR-501",
@@ -39,8 +36,7 @@
    "title": "A claim can be credited while a check already printed for it is on its way",
    "file": "operations/claim_credit.py",
    "line": 269,
-   "outcome": "fixed",
-   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
+   "outcome": "fixed"
   },
   {
    "id": "SIR-502",
@@ -48,8 +44,7 @@
    "title": "A claimant who left the board or committee is offered the credit but gets a 403, and cannot undo a request",
    "file": "operations/claim_credit.py",
    "line": 465,
-   "outcome": "fixed",
-   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
+   "outcome": "fixed"
   },
   {
    "id": "SIR-503",
@@ -57,8 +52,7 @@
    "title": "claim_credit.yaml is not mapped to a persona function, so the catalogue guard fails CI",
    "file": "regression/catalogue/claim_credit.yaml",
    "line": 1,
-   "outcome": "fixed",
-   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
+   "outcome": "fixed"
   },
   {
    "id": "SIR-504",
@@ -66,8 +60,7 @@
    "title": "A transfer can be recorded although the claimant has just asked for a credit",
    "file": "operations/reimbursements.py",
    "line": 553,
-   "outcome": "fixed",
-   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
+   "outcome": "fixed"
   },
   {
    "id": "SIR-505",
@@ -75,8 +68,7 @@
    "title": "The only board member's refused check on their own claim leaves no audit record",
    "file": "operations/vendor_checks.py",
    "line": 150,
-   "outcome": "fixed",
-   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
+   "outcome": "fixed"
   },
   {
    "id": "SIR-506",
@@ -84,8 +76,7 @@
    "title": "The owner ledger offers Reverse on a claim's credit, which the service always refuses",
    "file": "templates/ledger/lot.html",
    "line": 69,
-   "outcome": "fixed",
-   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
+   "outcome": "fixed"
   },
   {
    "id": "SIR-507",
@@ -93,8 +84,7 @@
    "title": "The claimant's My items still says 'approved, to be paid' after they asked for a credit",
    "file": "operations/reimbursements.py",
    "line": 782,
-   "outcome": "fixed",
-   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
+   "outcome": "fixed"
   },
   {
    "id": "SIR-508",
@@ -103,7 +93,7 @@
    "file": "operations/claim_credit.py",
    "line": 264,
    "outcome": "fixed",
-   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
+   "note": "The narrowed permission is judged on the home or the claim, with the date the credit was asked for; tests UNIT-51040, 51041, 51043"
   },
   {
    "id": "SIR-509",
@@ -112,7 +102,7 @@
    "file": "operations/claim_credit.py",
    "line": 306,
    "outcome": "fixed",
-   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
+   "note": "A claim's credit stays on the claimant's account when a sale is recorded late, like an online payment; test in test_a_moved_credit"
   },
   {
    "id": "SIR-510",
@@ -121,7 +111,7 @@
    "file": "operations/claim_credit.py",
    "line": 222,
    "outcome": "fixed",
-   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
+   "note": "The form sends the words read; changed words are refused; test UNIT-51042"
   },
   {
    "id": "SIR-511",
@@ -130,7 +120,7 @@
    "file": "core/sole_board.py",
    "line": 50,
    "outcome": "fixed",
-   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
+   "note": "Banner, two templates, manuals and reference name the exception"
   },
   {
    "id": "SIR-512",
@@ -138,7 +128,8 @@
    "title": "A refused own-home credit or undo on a request with several items leaves no audit record",
    "file": "operations/claim_requests.py",
    "line": 301,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
   },
   {
    "id": "SIR-513",
@@ -146,7 +137,8 @@
    "title": "Items on the same expense line are each judged alone, so the page and the first of two approvers miss that the request goes over budget",
    "file": "operations/payout_views.py",
    "line": 204,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
   },
   {
    "id": "SIR-514",
@@ -154,7 +146,8 @@
    "title": "Decisions waiting for you approves a claim without the line check",
    "file": "operations/batch_approvals.py",
    "line": 40,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
   },
   {
    "id": "SIR-004",
@@ -189,7 +182,8 @@
    "title": "A refused credit or undo on a request with several items leaves no audit record",
    "file": "operations/claim_requests.py",
    "line": 301,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
   },
   {
    "id": "SIR-516",
@@ -197,7 +191,8 @@
    "title": "After a refused decision the page checks every item again and drops the reasons, so an item meant to be declined is easily approved",
    "file": "templates/operations/reimbursement_request.html",
    "line": 16,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
   },
   {
    "id": "SIR-517",
@@ -205,7 +200,8 @@
    "title": "Each item's budget is judged without the request's other items on the same line",
    "file": "operations/reimbursements.py",
    "line": 442,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
   },
   {
    "id": "SIR-518",
@@ -213,7 +209,8 @@
    "title": "A request withdrawn after one item was declined shows as Declined, and the claimant is never told why that item was",
    "file": "operations/claim_requests.py",
    "line": 64,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
   },
   {
    "id": "SIR-519",
@@ -221,7 +218,8 @@
    "title": "The page of a request never shows a credit that was undone, nor its reason",
    "file": "operations/claim_requests.py",
    "line": 353,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
   },
   {
    "id": "SIR-520",
@@ -229,7 +227,8 @@
    "title": "My items cuts its claims mid-request, so a long list shows a request with the wrong amount",
    "file": "operations/reimbursements.py",
    "line": 995,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
   },
   {
    "id": "SIR-521",
@@ -237,7 +236,8 @@
    "title": "The claimant is told a claim moved from a line to the same line when the approver moved it back",
    "file": "operations/reimbursements.py",
    "line": 799,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
   },
   {
    "id": "SIR-522",
@@ -245,7 +245,8 @@
    "title": "A refused item is named by its place among the filled items, not by the number on the form",
    "file": "operations/claim_requests.py",
    "line": 110,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
   },
   {
    "id": "SIR-523",
@@ -253,7 +254,8 @@
    "title": "An error in item 2 or later is missing from the error summary and can sit in a closed section",
    "file": "templates/operations/reimbursement_new.html",
    "line": 8,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
   },
   {
    "id": "SIR-524",
@@ -261,7 +263,8 @@
    "title": "Receipts of earlier items stay in the file store when a later item is refused",
    "file": "operations/reimbursements.py",
    "line": 297,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
   },
   {
    "id": "SIR-525",
@@ -269,7 +272,8 @@
    "title": "A digit such as a superscript two in a form value answers with a 500",
    "file": "operations/payout_views.py",
    "line": 352,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Fixed with a test in operations/tests/test_claim_requests.py"
   }
  ]
 }
