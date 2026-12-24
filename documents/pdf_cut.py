@@ -60,6 +60,11 @@ def _names(content: bytes) -> set[bytes]:
     }
 
 
+def _read(entries, key: str):
+    """The value itself, also when the file keeps it elsewhere (or None)."""
+    return entries[key] if key in entries else None  # noqa: SIM401 - its get() does not follow
+
+
 def _drawn(owner, content: bytes, resources, depth: int = 0) -> None:
     """Give ``owner`` (a page, or a drawing on it) a list of only the pictures
     and patterns its drawing names, also through drawings inside it that have
@@ -83,15 +88,15 @@ def _drawn(owner, content: bytes, resources, depth: int = 0) -> None:
                 more = True
                 item = entries[name]
                 if key == "/ExtGState":
-                    mask = item.get("/SMask")
-                    item = mask.get("/G") if isinstance(mask, DictionaryObject) else None
-                if isinstance(item, StreamObject) and item.get("/Subtype") != "/Image":
+                    mask = _read(item, "/SMask")
+                    item = _read(mask, "/G") if isinstance(mask, DictionaryObject) else None
+                if isinstance(item, StreamObject) and _read(item, "/Subtype") != "/Image":
                     if id(item) in looked:
                         continue
                     looked.add(id(item))
-                    own = item.get("/Resources")
+                    own = _read(item, "/Resources")
                     if own is not None:
-                        _drawn(item, item.get_data(), own.get_object(), depth + 1)
+                        _drawn(item, item.get_data(), own, depth + 1)
                     else:
                         used |= _names(item.get_data())
     small = DictionaryObject({k: resources.raw_get(k) for k in resources})

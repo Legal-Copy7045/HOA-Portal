@@ -68,9 +68,11 @@ def _bill(service="twilio", month=NOV, dollars="3.10", final=True):
 
 def _rule(w, service="twilio", **over):
     mine = si.suggested_vendor(service) if service in si.VENDORS else None
-    if mine is None and service in si.VENDORS and "add_vendor" not in over:
+    if mine is None and service in si.VENDORS and not {"add_vendor", "vendor_id"} & set(over):
         mine = Vendor.objects.create(name=si.VENDORS[service])
     vendor = {"vendor_id": mine.pk} if mine else {"add_vendor": True}
+    if "vendor_id" in over:
+        vendor = {}
     fields = {"category_id": w["cat"].pk, "actor": w["board"], **vendor, **over}
     return si.set_rule(service, **fields)
 
