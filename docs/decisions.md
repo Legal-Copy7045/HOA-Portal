@@ -5041,6 +5041,6 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 
 **A paper of a member's own private matter**: once a file filed from an email is attached to a private agenda item about a board member, the library closes it to them, and so the whole email is closed to them too: its words often say what the file does. Any other email with the same file is closed too, and a copy they had opened.
 
-**A signed amendment ballot is not read by itself**: one the portal matched is its teller's alone; one it could not file but whose reference or QR code it can read stays in the Inbox with a note. A late safety scan is followed by a second look for the reference. Residual: a photo whose code can't be read, with no reference in the words, looks like any other file.
+**A signed amendment ballot is not read by itself**: one the portal matched is its teller's alone; one it could not file but whose reference or QR code it can read stays in the Inbox with a note. Where Read documents is on, a late safety scan is followed by a second look for the reference before anything is read. Residual: a photo whose code can't be read, with no reference in the words, looks like any other file.
 
 **Trade-offs**: a home address or a neighbor's name in an emailed file goes to Google Gemini when the switch is on: the switch says so, and the privacy policy names it. A vendor with no email address on record always gets the sender warning until one bill from that address is approved.

@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-b92lt0",
- "reviewed_commit": "177585b6e9c84faf9687afbed296679fef7f6088",
- "reviewed_at": "2026-12-24 07:49 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "3b9894b0374d484e62b60e73a3cb33bb0805ca58",
+ "reviewed_at": "2026-12-24 07:58 UTC",
+ "reviewer": "stand-in",
  "status": "done",
- "passes": 3,
+ "passes": 2,
  "findings": [
   {
    "id": "SIR-001",
@@ -239,6 +239,104 @@
    "title": "A signed ballot that arrives while the malware scanner is down is never matched later, then is sent to Gemini by itself",
    "file": "comms/inbox_documents.py",
    "line": 147,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "A refused key, retired model or used-up allowance marks every new email as failed at once and uses up the day's limits",
+   "file": "comms/inbox_documents.py",
+   "line": 256,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-007",
+   "severity": "low",
+   "title": "A signed ballot after five other files, or past page 4 of a scan, is still sent to Gemini by itself",
+   "file": "governance/amendment_paper.py",
+   "line": 364,
+   "outcome": "catch-up",
+   "note": "Needs an unusual email; the limit is written in D-EMAIL-DOC or #616.",
+   "issue": "#616"
+  },
+  {
+   "id": "SIR-008",
+   "severity": "low",
+   "title": "An email whose own words were filed as a contract or certificate stays open to the member whose private matter it is",
+   "file": "comms/models.py",
+   "line": 2194,
+   "outcome": "catch-up",
+   "note": "Needs an unusual email; the limit is written in D-EMAIL-DOC or #616.",
+   "issue": "#616"
+  },
+  {
+   "id": "SIR-009",
+   "severity": "info",
+   "title": "An email still moves to Filed while a file read as 'other' was never saved (SIR-507 fixed for two of its three kinds)",
+   "file": "comms/inbox_documents.py",
+   "line": 733,
+   "outcome": "not-real",
+   "note": "On purpose: 'other' means the portal recognized nothing (a flyer, a notice in small print), and such a file never holds up an email whose documents are saved."
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "The second look for a ballot whose scan came late runs only on addresses with Read documents on, and only within the first hour",
+   "file": "comms/inbox_documents.py",
+   "line": 227,
+   "outcome": "catch-up",
+   "note": "Needs an unusual email; the limit is written in D-EMAIL-DOC or #616.",
+   "issue": "#616"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "A ballot after five other pictures is not looked at, but is sent to Gemini",
+   "file": "governance/amendment_paper.py",
+   "line": 364,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "A first part that was never sent stops the retry for the next one",
+   "file": "comms/inbox_documents.py",
+   "line": 283,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "A refused key, a retired model or a used-up allowance is taken as a refusal of the file, so new mail is marked failed for good",
+   "file": "comms/inbox_documents.py",
+   "line": 256,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "low",
+   "title": "The retry time counts from the email's arrival, so mail first read after 30 minutes gets no retry",
+   "file": "comms/inbox_documents.py",
+   "line": 211,
+   "outcome": "catch-up",
+   "note": "Needs an unusual email; the limit is written in D-EMAIL-DOC or #616.",
+   "issue": "#616"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "low",
+   "title": "SIR-507 is not fixed for a file read as 'other': the email still moves to Filed without it",
+   "file": "comms/inbox_documents.py",
+   "line": 733,
+   "outcome": "not-real",
+   "note": "On purpose: 'other' means the portal recognized nothing (a flyer, a notice in small print), and such a file never holds up an email whose documents are saved."
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "An unexpected error while matching a late ballot stops automatic reading for all newer mail",
+   "file": "comms/inbox_documents.py",
+   "line": 228,
    "outcome": "fixed"
   }
  ]

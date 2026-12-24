@@ -17,6 +17,7 @@ The review ran on 2026-12-24. Three independent read-only reviewers (bugs, claim
 
 - **SEC-002, what is left of it (low):** a photographed ballot whose code can't be read, sent with no reference in its words, looks like any other file.
 - Four low points of the stand-in review: SIR-005, SIR-502, SIR-508 and SIR-512.
+- Four low points of the second stand-in round, which looked at the fixes above and found nothing medium or higher: SIR-007, SIR-008, SIR-514 and SIR-518. Five others were fixed; SIR-009 and SIR-520 are the intended behavior.
 
 ## Not this release's
 

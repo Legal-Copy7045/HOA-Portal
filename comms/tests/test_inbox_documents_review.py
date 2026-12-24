@@ -555,6 +555,16 @@ def test_a_ballot_with_a_late_scan_is_never_read(pw, inbox_on, monkeypatch, file
     )
 
 
+@pytest.mark.parametrize("status", [403, 404])
+def test_a_refused_key_or_model_leaves_new_mail_for_the_next_run(world, bills_topic, status):
+    email, _ = bill_mail(bills_topic)
+    inbox_documents.read_new(reader=Reader(ai.AIError("Refused.", status)))
+    assert not rows(email)
+    soon = timezone.now() + datetime.timedelta(minutes=10)
+    inbox_documents.read_new(now=soon, reader=Reader(BILL))
+    assert [r.kind for r in rows(email)] == ["bill"]
+
+
 def test_an_email_the_service_fails_on_never_holds_up_the_next(
     world,
     bills_topic,

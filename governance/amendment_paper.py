@@ -353,15 +353,14 @@ class _Closed(Exception):
     """The ballot closed or was certified before the lock was taken."""
 
 
-def mentions_ballot(email) -> bool:
+def mentions_ballot(email, files) -> bool:
     """A ballot's reference or QR code, valid or not, is in the email's words
-    or its released files."""
+    or in one of ``files``, the ones that would be read."""
     from arc import paper_qr
-    from comms import inbox
 
     if _references_in(email.subject, "subject") or _references_in(email.text, "text"):
         return True
-    for att in inbox.released_files(email)[:MAX_FILES]:
+    for att in files:
         if att.size > paper_qr.MAX_BYTES:
             continue
         try:

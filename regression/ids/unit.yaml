@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-49138
+# highest issued: UNIT-49140
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -25735,3 +25735,5 @@ UNIT-49135: "comms/tests/test_inbox_documents_review.py::test_the_same_file_in_a
 UNIT-49136: "comms/tests/test_inbox_documents_review.py::test_a_refused_file_counts_and_a_bad_answer_is_not_asked_again"
 UNIT-49137: "comms/tests/test_inbox_documents_review.py::test_a_ballot_with_a_late_scan_is_never_read[True]"
 UNIT-49138: "comms/tests/test_inbox_documents_review.py::test_a_ballot_with_a_late_scan_is_never_read[False]"
+UNIT-49139: "comms/tests/test_inbox_documents_review.py::test_a_refused_key_or_model_leaves_new_mail_for_the_next_run[403]"
+UNIT-49140: "comms/tests/test_inbox_documents_review.py::test_a_refused_key_or_model_leaves_new_mail_for_the_next_run[404]"

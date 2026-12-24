@@ -205,7 +205,7 @@ def read_new(now=None, reader=None) -> dict:
                 continue
             if not today.room_for(email) or _tried(email, now):
                 continue
-            if _signed_ballot(email, files):
+            if _signed_ballot(email, [a for a in files if _ext(a) in READABLE][:MAX_FILES]):
                 done += 1
                 continue
             again = now - email.imported_at < RETRY
@@ -224,10 +224,13 @@ def _signed_ballot(email, files) -> bool:
     from documents.models import ScanResult
     from governance import amendment_paper
 
-    late = any(a.scan_result != ScanResult.CLEAN for a in files)
-    if late and amendment_paper.from_inbox(email) is not None:
-        return True
-    if not amendment_paper.mentions_ballot(email):
+    if any(a.scan_result != ScanResult.CLEAN for a in files):
+        try:
+            if amendment_paper.from_inbox(email) is not None:
+                return True
+        except Exception as exc:  # one email never stops the others
+            log.warning("inbox ballot not matched", extra={"exc_type": type(exc).__name__})
+    if not amendment_paper.mentions_ballot(email, files):
         return False
     InboundReading.objects.create(
         email=email,
@@ -250,10 +253,12 @@ def _tried(email, now, *, wait: bool = False) -> bool:
 
 
 def _passing(exc) -> bool:
-    """A failure that may be over soon; a refusal of the file itself is not."""
+    """A failure that is not the file's: the service could not be reached or was busy, or
+    it refuses every file (a refused key, a retired model, no allowance left)."""
     from core.ai import AIUnreachable
 
-    return isinstance(exc, AIUnreachable) or exc.status == 429 or exc.status >= 500
+    others = exc.status in (401, 403, 404, 429) or exc.status >= 500
+    return isinstance(exc, AIUnreachable) or others or not ready()
 
 
 def read_email(email, *, actor=None, reader=None, retry=False) -> list[InboundReading]:
@@ -280,10 +285,12 @@ def read_email(email, *, actor=None, reader=None, retry=False) -> list[InboundRe
                 kind, details, note = _read_part(email, part, reader or ai.sort_document)
                 sent = not note
             except ai.AIError as exc:
-                if retry and not read and _passing(exc):
+                passing = _passing(exc)
+                if retry and passing and not any(r["model_name"] for r in read):
                     log.info("inbox documents left for the next run", extra={"email_id": email.pk})
                     return []
-                kind, details, sent = "", {}, True  # counts as a reading, though it failed
+                kind, details = "", {}
+                sent = not passing  # a refused file counts toward the limits
                 note = f"{NOT_READ['failed']} ({single_line(str(exc))[:150]})"
             read.append(
                 {
