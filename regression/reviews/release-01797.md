@@ -4,7 +4,7 @@ Release 0.179.7: the older Gemini readers wait for a board member to confirm the
 
 The review ran on 2026-12-24. Independent read-only reviewers (design, claims and exposure) worked from the briefs, scoped to the change against 0.179.6 with 0.179.0; the whole codebase was audited for 0.179.4 the same day. A line-level logic pass ran beside them. The change had its own two rounds while it was built (`regression/reviews/stand-in/part38-paid.json`). The record is `regression/reviews/stand-in/claude-project-thread-6ztnve.json`.
 
-**Counts:** critical 0, high 0, medium 1, low 4, info 4. All 12 claims this change can affect held. bandit is clean on the changed files, and pip-audit reports nothing beyond the recorded exception.
+**Counts:** critical 0, high 0, medium 1, low 4, info 4 in the first round; two more looks at the fixes found 1 medium, 3 low and 1 info more, each point counted once. All 12 claims this change can affect held. bandit is clean on the changed files, and pip-audit reports nothing beyond the recorded exception.
 
 ## Fixed in this release
 
@@ -16,7 +16,7 @@ The review ran on 2026-12-24. Independent read-only reviewers (design, claims an
 
 ## Left for the catch-up releases (#612)
 
-- SEC-003, EXP-002: info.
+- SIR-201 (low) and SEC-003, EXP-002, SIR-202 (info).
 
 ## Accepted
 

@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-6ztnve",
- "reviewed_commit": "1d47bee68444b5f08d64b9c6357d4135d7840fc2",
- "reviewed_at": "2026-12-24 07:17 UTC",
+ "reviewed_commit": "aeafc066d59ac9676a465db14472c3159e5b91c3",
+ "reviewed_at": "2026-12-24 07:18 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 2,
+ "passes": 1,
  "findings": [
   {
    "id": "SIR-001",
@@ -128,6 +128,24 @@
    "line": 815,
    "outcome": "fixed",
    "note": "the button is hidden while Gemini can't be asked"
+  },
+  {
+   "id": "SIR-201",
+   "severity": "low",
+   "title": "Read again is still offered while Gemini can't be asked when no page of the scan was compared",
+   "file": "community/scantext.py",
+   "line": 826,
+   "outcome": "catch-up",
+   "issue": "#612"
+  },
+  {
+   "id": "SIR-202",
+   "severity": "info",
+   "title": "A re-reading that keeps Gemini's earlier answers doesn't keep the page pictures",
+   "file": "community/scantext.py",
+   "line": 417,
+   "outcome": "catch-up",
+   "issue": "#612"
   }
  ]
 }
