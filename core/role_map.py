@@ -347,6 +347,8 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
         "Money: bills and payments",
         {
             "invoice.enter": "Enter a vendor invoice",
+            "invoice.from_service": "Choose the expense line for the outside services' monthly "
+            "bills",
             "invoice.approve": "Approve a vendor invoice",
             "invoice.record_payment": "Record that an invoice was paid",
             "contract.manage": "Record and manage contracts",

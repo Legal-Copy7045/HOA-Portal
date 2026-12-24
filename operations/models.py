@@ -704,6 +704,11 @@ from operations.declarations_models import (  # noqa: E402, F401
     DeclarationsReading,
     DeclarationsState,
 )
+from operations.service_invoice_models import (  # noqa: E402, F401
+    ServiceInvoice,
+    ServiceInvoiceRule,
+    ServiceInvoiceState,
+)
 
 # --- The Treasurer's monthly disbursement register (G-11, owner 2026-12-12) -------------
 

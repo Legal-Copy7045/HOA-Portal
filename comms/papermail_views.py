@@ -8,6 +8,7 @@ scoped manager (owners' scope is always empty), so anyone else gets 403 or
 from __future__ import annotations
 
 import datetime
+from urllib.parse import urlencode
 
 from django import forms
 from django.contrib import messages
@@ -1005,6 +1006,7 @@ def postgrid_bill(request):
     from comms.models import PostGridTrueUp
     from core.money import parse_cents
     from core.scoping import system_access
+    from operations import bills
 
     user = request.user
     if not (policy.can(user, "mail.print") and policy.can(user, "invoice.enter")):
@@ -1021,6 +1023,10 @@ def postgrid_bill(request):
                     row, reason=request.POST.get("reason", ""), actor=user, request=request
                 )
                 messages.success(request, f"{row.month:%B %Y} can be entered again.")
+            elif action == "read":
+                return _postgrid_read(request)
+            elif action == "again":
+                _postgrid_again(request)
             else:
                 raw = (request.POST.get("month") or "").strip()
                 try:
@@ -1031,13 +1037,7 @@ def postgrid_bill(request):
                     cents = parse_cents(request.POST.get("bill", ""))
                 except ValueError as exc:
                     raise trueup.TrueUpError("Enter PostGrid's bill total, e.g. 41.25.") from exc
-                row = trueup.record(
-                    month=month,
-                    bill_cents=cents,
-                    bill_file=request.FILES.get("bill_file"),
-                    actor=user,
-                    request=request,
-                )
+                row = _postgrid_record(request, month, cents)
                 if row.invoice_id:
                     messages.success(
                         request,
@@ -1061,7 +1061,17 @@ def postgrid_bill(request):
                     messages.success(request, "PostGrid's bill matches the estimates.")
         except trueup.TrueUpError as exc:
             messages.error(request, str(exc))
+        # A bill still open (the entry was refused) stays on the page.
+        kept = _postgrid_reading(request.POST.get("reading"), user)
+        if kept:
+            query = urlencode({"reading": kept.pk, "month": request.POST.get("month") or ""})
+            return redirect(f"{reverse('postgrid_bill')}?{query}")
         return redirect("postgrid_bill")
+    # A PDF bill the portal read (D-SERVICE-INVOICES): its month and total to check.
+    reading, bill = _postgrid_reading(request.GET.get("reading"), user), None
+    if reading:
+        bill = bills.bill_of(reading)
+        default_month = bill.month or default_month
     month_raw = request.GET.get("month") or f"{default_month:%Y-%m}"
     try:
         shown = datetime.date.fromisoformat(month_raw + "-01")
@@ -1075,8 +1085,95 @@ def postgrid_bill(request):
             "estimate_cents": trueup.estimated_cents(shown),
             "rows": trueup.history(),
             "this_month": f"{today:%Y-%m}",
+            "reading": reading,
+            "bill": bill,
+            "total_text": f"{bill.total_cents / 100:.2f}" if bill and bill.total_cents else "",
+            **_postgrid_context(reading, bill),
         },
     )
+
+
+def _postgrid_reading(raw, user):
+    """An uploaded bill still open, by its number in the address; else None."""
+    from operations import bills
+
+    pk = _int(raw)
+    reading = bills.for_user(pk, user) if pk else None
+    return reading if reading and not reading.invoice_id and not reading.set_aside_at else None
+
+
+def _postgrid_read(request):
+    """Upload PostGrid's PDF bill and have the shared reader fill in the month
+    and the total (nothing is entered until the person does)."""
+    from comms import postgrid_trueup as trueup
+    from documents.services import DocumentError
+    from operations import bills
+
+    uploaded = request.FILES.get("bill_file")
+    if uploaded is None:
+        raise trueup.TrueUpError("Choose PostGrid's PDF bill first.")
+    try:
+        reading = bills.upload(uploaded, actor=request.user, request=request, allowed={"pdf"})
+    except DocumentError as exc:
+        raise trueup.TrueUpError(str(exc)) from exc
+    return redirect(f"{reverse('postgrid_bill')}?reading={reading.pk}")
+
+
+def _postgrid_again(request) -> None:
+    """Read it once more, after a late malware scan or a failure."""
+    from comms import postgrid_trueup as trueup
+    from operations import bills
+
+    reading = _postgrid_reading(request.POST.get("reading"), request.user)
+    if reading is None:
+        raise trueup.TrueUpError("That uploaded bill is already dealt with.")
+    try:
+        bills.read_again(reading, actor=request.user, request=request)
+    except bills.BillError as exc:
+        raise trueup.TrueUpError(str(exc)) from exc
+
+
+def _postgrid_context(reading, bill) -> dict:
+    """What the page shows about an uploaded bill."""
+    from comms.print_mail import POSTGRID, PROVIDER_NAMES
+    from operations import bills
+
+    ready = bills.ai_ready()
+    if reading is None:
+        return {"ai_ready": ready}
+    cautions = bills.notes(reading)
+    if bill.payment_change:
+        cautions.insert(0, bills.APPROVER_WORDS["payment_change"])
+    if bill.vendor_name and not bills.similar_name(bill.vendor_name, PROVIDER_NAMES[POSTGRID]):
+        cautions.insert(0, "The name on this bill isn't PostGrid's.")
+    return {
+        "ai_ready": ready,
+        "bill_cautions": cautions,
+        "bill_opens": bills.can_open(bills.attachment(reading)),
+        "can_read_again": ready and reading.state != "read" and reading.message != bills.INFECTED,
+    }
+
+
+def _postgrid_record(request, month, cents):
+    """Enter the month. A bill uploaded to be read is filed on it and leaves
+    the bills still to enter, in the same transaction."""
+    from comms import postgrid_trueup as trueup
+    from operations import bills
+
+    user, bill_file = request.user, request.FILES.get("bill_file")
+    reading = _postgrid_reading(request.POST.get("reading"), user)
+    if request.POST.get("reading") and reading is None:
+        raise trueup.TrueUpError("That uploaded bill is already dealt with.")
+    try:
+        with transaction.atomic():
+            if reading:
+                bill_file = bills.file_copy(reading)
+                bills.set_aside(reading, actor=user, request=request)
+            return trueup.record(
+                month=month, bill_cents=cents, bill_file=bill_file, actor=user, request=request
+            )
+    except bills.BillError as exc:
+        raise trueup.TrueUpError(str(exc)) from exc
 
 
 def _paper_fee_context(mailing, closing) -> dict | None:

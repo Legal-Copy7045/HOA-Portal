@@ -89,6 +89,7 @@ EXEMPT = {
     "documents/esign_pdf.py": "stamps the signing footer on the original's own pages",
     "documents/esign_seal.py": "a one-line seal test, never printed",
     "reports/pdf.py": "builds core/report_pdf.ReportDoc",
+    "operations/service_invoices.py": "builds core/report_pdf.ReportDoc (what a service reported)",
     "comms/paper_statements.py": "each statement is ledger/letters.py's, with its letterhead",
     "governance/amendment_paper.py": "the booklet and coded ballot printed after the cover letter "
     "(governance/paper_voting.py), which carries the letterhead (D-AMEND-PAPER)",
