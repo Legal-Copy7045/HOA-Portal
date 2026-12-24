@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-74xnra",
- "reviewed_commit": "5258a95e289ab87c4203d5046163a6bec89f74ce",
- "reviewed_at": "2026-12-24 02:48 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "8ae24b45f5a78fbcbbbd6949db112c87cc91f9bb",
+ "reviewed_at": "2026-12-24 02:55 UTC",
+ "reviewer": "stand-in",
  "status": "done",
- "passes": 3,
+ "passes": 1,
  "findings": [
   {
    "id": "SIR-501",
@@ -166,6 +166,54 @@
    "title": "The new log cleaner shows the rest of a secret when ':', ';' or ')' follows a closing quote, which the previous version hid",
    "file": "infra/poc/update_log.py",
    "line": 50,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-551",
+   "severity": "low",
+   "title": "A board member who can't act still counts as free: a chair who may not finish the minutes still blocks everyone else (SIR-507's fix is incomplete)",
+   "file": "governance/live_minutes.py",
+   "line": 585,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-552",
+   "severity": "low",
+   "title": "My items still gives a false reason when the chair's login is off (SIR-503's fix is incomplete)",
+   "file": "governance/live_minutes.py",
+   "line": 1601,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-553",
+   "severity": "low",
+   "title": "A correction that ends with an 'Adjourned ...' paragraph is shown whole to the other recused members",
+   "file": "governance/live_minutes.py",
+   "line": 1383,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-554",
+   "severity": "low",
+   "title": "Whoever corrected an executive session's minutes last also reads every earlier correction by others",
+   "file": "governance/live_minutes.py",
+   "line": 1396,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-555",
+   "severity": "low",
+   "title": "Making a private item public opens the executive session notes about it to the member it concerns",
+   "file": "governance/agenda.py",
+   "line": 2969,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-556",
+   "severity": "low",
+   "title": "The second of two sales in one day, recorded the next day: a letter sent to the middle owner names the last buyer",
+   "file": "core/policy.py",
+   "line": 1270,
    "outcome": "fixed"
   }
  ]

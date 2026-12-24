@@ -2966,15 +2966,18 @@ def private_notes_withheld(meeting, viewer) -> bool:
             )
         )
         frozen = _frozen_numbers(meeting)
-        was_private = [pk for pk, label in frozen.items() if label.startswith(PRIVATE_MARK)]
+        been_here = [*frozen, *live_chair.works(meeting)]
+        # Private then, whatever the item is now: all of an executive session's.
+        was_private = [
+            pk
+            for pk in been_here
+            if meeting.kind == MeetingKind.EXECUTIVE or frozen.get(pk, "").startswith(PRIVATE_MARK)
+        ]
         acted_on = [
             a.item_id for a in live_chair.meeting_actions(meeting) if a.private and a.item_id
         ]
         private += list(
-            _items().filter(
-                Q(private=True, pk__in=[*frozen, *live_chair.works(meeting)])
-                | Q(pk__in=[*was_private, *acted_on])
-            )
+            _items().filter(Q(private=True, pk__in=been_here) | Q(pk__in=[*was_private, *acted_on]))
         )
     return not all(reads(i) for i in private)
 

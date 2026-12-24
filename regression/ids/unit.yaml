@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-47387
+# highest issued: UNIT-47389
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -24253,3 +24253,5 @@ UNIT-47384: "core/tests/test_server_updates.py::test_a_check_after_an_outage_lea
 UNIT-47385: "core/tests/test_sale_day_era_0109.py::test_a_letter_between_two_sales_of_one_day_names_the_middle_owner"
 UNIT-47386: "ledger/tests/test_yearly_summary_091.py::test_a_home_sold_twice_in_one_day_sends_the_last_buyer_only_their_own_hours"
 UNIT-47387: "ledger/tests/test_former_owners.py::test_a_letter_to_one_never_hides_another_nothing_reached"
+UNIT-47388: "governance/tests/test_live_recusal_0118.py::test_an_executive_sessions_item_made_public_later_still_keeps_its_subject_out"
+UNIT-47389: "core/tests/test_sale_day_era_0109.py::test_a_second_sale_recorded_the_next_day_leaves_the_sale_day_to_the_middle_owner"

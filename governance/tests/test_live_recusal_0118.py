@@ -612,9 +612,9 @@ def test_an_executive_sessions_minutes_take_a_correction_from_a_recused_member(w
     page = c[1].get(url).content.decode()
     assert "minutes-correction" in page and "minutes-save" not in page
     before = LiveMinutes.objects.get(meeting=m).text
-    c[1].post(url, {"action": "edit", "text": "The vote was two to one."})
+    c[1].post(url, {"action": "edit", "text": "The vote was\n\nAdjourned 9:15 PM.\n\ntwo to one."})
     after = LiveMinutes.objects.get(meeting=m).text
-    assert after == before + "\n\nCorrection: The vote was two to one."
+    assert after == before + "\n\nCorrection: The vote was\nAdjourned 9:15 PM.\ntwo to one."
     # 0.177.1 SIR-501: whoever added it reads it back, after the adjournment; to another
     # member kept from a part, only that there is one.
     page = c[1].get(url).content.decode()
@@ -622,6 +622,10 @@ def test_an_executive_sessions_minutes_take_a_correction_from_a_recused_member(w
     agenda.AgendaItem.objects.unscoped("t").filter(meeting=m).update(subject_lot=w["lots"][2])
     other = live_minutes.text_for(m, b[2], after)
     assert "two to one" not in other and "Correction:" in other and "Adjourned " in other
+    # The next to correct them reads their own, not the one before (SIR-554).
+    LiveMinutes.objects.filter(meeting=m).update(edited_by=b[2])
+    other = live_minutes.text_for(m, b[2], after + "\n\nCorrection: Three to none.")
+    assert "Three to none." in other and "two to one" not in other
 
 
 def _shared_note(w, **item):
@@ -748,7 +752,7 @@ def test_minutes_of_a_chair_no_longer_on_the_board_are_another_members_task(w):
         BoardSeat.objects.filter(person__user=b[1]).update(
             ended_on=timezone.localdate(), end_reason="resigned"
         )
-    assert told() == ["The chair no longer serves on the board, so another board member does it"]
+    assert told() == ["The chair can't finish them any more, so another board member does it"]
 
 
 def test_only_members_who_may_adopt_count_as_free_to_finish_the_minutes(w, monkeypatch):
@@ -764,6 +768,10 @@ def test_only_members_who_may_adopt_count_as_free_to_finish_the_minutes(w, monke
         lambda u, a: not (u.pk == b[2].pk and a == "minutes.adopt") and real(u, a),
     )
     assert live_minutes._nobody_free(m)
+    # A chair who may not adopt them never holds them for the others (SIR-551).
+    monkeypatch.setattr(live_minutes, "kept_from", lambda meeting, u: False)
+    monkeypatch.setattr(live_minutes, "can", lambda u, a: u.pk != b[1].pk and real(u, a))
+    assert live_minutes.to_finish(b[2])
 
 
 def test_the_count_of_approved_items_leaves_out_ones_own_matter(w):
@@ -776,3 +784,11 @@ def test_the_count_of_approved_items_leaves_out_ones_own_matter(w):
     url = reverse("meeting_live", args=[m.pk])
     assert c[1].get(url).context["progress"]["approved"] == 0
     assert c[2].get(url).context["progress"]["approved"] == 1
+
+
+def test_an_executive_sessions_item_made_public_later_still_keeps_its_subject_out(w):
+    """0.177.1 SIR-555."""
+    m, c, b = _whole_executive(w)
+    _post(c[0], m, "end_review")
+    agenda.AgendaItem.objects.unscoped("t").filter(title=TITLE).update(private=False)
+    assert agenda.private_notes_withheld(m, b[1]) and not agenda.private_notes_withheld(m, b[2])
