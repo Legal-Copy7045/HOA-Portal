@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-qmfzfg",
- "reviewed_commit": "3b282432763239f264b70f22fee5b2591b39b336",
- "reviewed_at": "2026-12-24 18:02 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "caff941b639154babc9992f7ae69f738b72ba733",
+ "reviewed_at": "2026-12-24 18:04 UTC",
+ "reviewer": "stand-in",
  "status": "done",
- "passes": 3,
+ "passes": 1,
  "findings": [
   {
    "id": "SIR-501",
@@ -334,6 +334,26 @@
    "line": 3400,
    "outcome": "fixed",
    "note": "Only an approval of a file owners may read is filed for them (test)."
+  },
+  {
+   "id": "SIR-901",
+   "severity": "low",
+   "title": "Making an item private does not remake the packet when nobody is recused, so the auditor keeps the full packet with that item",
+   "file": "governance/packets.py",
+   "line": 979,
+   "outcome": "catch-up",
+   "note": "Older than this release; the packet is built again by hand.",
+   "issue": "615"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "info",
+   "title": "A rebuild that fails after an item is made private is not tried again on later changes",
+   "file": "governance/packets.py",
+   "line": 993,
+   "outcome": "catch-up",
+   "note": "Older than this release; the packet is built again by hand.",
+   "issue": "615"
   }
  ]
 }

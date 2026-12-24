@@ -4,7 +4,7 @@ Release 0.179.6 is catch-up part 38: ended pay codes, own-matter papers, and wha
 
 The review ran on 2026-12-24. Independent read-only reviewers (bugs, claims and exposure) worked from `run.py brief`, scoped to the change against 0.179.5; the whole codebase was audited for 0.178.0 the same day. A line-level logic pass ran beside them. The part had its own three rounds while it was built (`regression/reviews/stand-in/part38.json`). The record is `regression/reviews/stand-in/claude-project-thread-qmfzfg.json`.
 
-**Counts:** critical 0, high 0, medium 4, low 16, each point counted once. 30 of the 32 claims this change can affect held; own matters (CLM-015, CLM-016) did not in the board packet and in a waiting disposal, and do now.
+**Counts:** critical 0, high 0, medium 4, low 17, each point counted once. 30 of the 32 claims this change can affect held; own matters (CLM-015, CLM-016) did not in the board packet and in a waiting disposal, and do now.
 
 ## Fixed in this release
 
@@ -42,6 +42,7 @@ The security review (bugs, claims, exposure) and a second look then ran on that 
 - **SIR-651, second part (low):** a board packet of another meeting, built before a paper became withheld, still names that paper's title in the member's copy until it is built again.
 
 - **SIR-801 (low):** executive minutes and packets filed before this release stay readable to a manager whose own private item they cover, until filed or built again.
+- **SIR-901 (low), SIR-902 (info), from a last look at the fixes:** an item made private stays in the auditor's packet, and in an owner packet published with it, until the packet is built again; a failed rebuild is not tried again. Older than this release.
 - **BUG-102 (info):** the update log shows the end of one unusual form of a quoted secret.
 
 ## Not reviewed
