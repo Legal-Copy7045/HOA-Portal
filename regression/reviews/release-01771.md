@@ -1,4 +1,4 @@
-# Security review: release 0.177.1 (`004f61da..claude/project-thread-74xnra`)
+# Security review: release 0.177.1 (`1e211aed..claude/project-thread-74xnra`)
 
 Release 0.177.1 holds catch-up part 25 and the open points of 0.169.0: a chair never reads private notes about their own matter, former owners are always told of a balance, two people never overwrite each other's minutes, and corrections to server updates, automatic payments, vendor checks and the sale day of a home. It also carries the help assistant's choice of guides by title (#582).
 
