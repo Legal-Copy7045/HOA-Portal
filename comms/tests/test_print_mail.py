@@ -27,7 +27,7 @@ from comms.tests.worker import run_sends
 from community import services as community
 from community.models import CommunityProfile, Role
 from community.tests.factories import LotFactory, make_member
-from core import features
+from core import features, pdf_check
 from core.append_only import AppendOnlyError
 from core.my_items import items_for
 from core.policy import SYSTEM
@@ -65,6 +65,12 @@ class FakePostGrid:
             key = headers.get("Idempotency-Key")
             if key in self.orders:  # PostGrid answers a repeat with the first order
                 return 200, json.dumps(self.orders[key]).encode()
+            if b"top_first_page" in data:
+                # PostGrid cancels a letter with anything where it prints the
+                # addresses, also what can't be seen (owner 2026-12-23).
+                start = data.index(b"Content-Type: application/pdf\r\n\r\n") + 33
+                sent = data[start : data.rindex(b"\r\n--")]
+                assert pdf_check.address_zone_empty(sent), "content in the address region"
             if self.fail_letter_after is not None and len(self.orders) >= self.fail_letter_after:
                 return 422, json.dumps({"error": {"type": "invalid_request"}}).encode()
             self.n += 1

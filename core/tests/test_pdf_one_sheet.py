@@ -11,7 +11,7 @@ import pytest
 from pypdf import PdfReader
 
 from community.models import CommunityProfile
-from core import pdf, pdf_pages
+from core import pdf, pdf_check, pdf_pages
 
 pytestmark = pytest.mark.django_db
 
@@ -214,19 +214,31 @@ def test_other_layouts_are_unchanged_by_a_later_heading():
         assert "Casey Morgan | December" not in PdfReader(io.BytesIO(data)).pages[1].extract_text()
 
 
-def test_the_copy_that_is_sent_covers_only_the_zone():
+def test_the_copy_that_is_sent_leaves_out_only_the_addresses():
+    """Taken out, not covered: PostGrid cancels a letter with anything there."""
     with pdf.layout(pdf.STAMPED):
         data = pdf.render(_letter(14), title="t")
-    sent = PdfReader(io.BytesIO(pdf_pages.clear_address_zone(data)))
-    ops = sent.pages[0].get_contents().get_data().decode("latin-1")
-    box = f"0 {792 - pdf.ZONE_BOTTOM:g} {pdf.ZONE_RIGHT:g} {pdf.ZONE_BOTTOM:g} re"
-    assert box in ops and ops.index(box) > ops.rindex("Tj")  # drawn last, over the addresses
-    assert len(sent.pages) == len(PdfReader(io.BytesIO(data)).pages)
-    assert box not in sent.pages[1].get_contents().get_data().decode("latin-1")
+    sent = pdf_pages.clear_address_zone(data)
+    ours, theirs = _placed(data), _placed(sent)
+
+    def there(row):
+        return row[0] < pdf.ZONE_RIGHT and row[1] < pdf.ZONE_BOTTOM
+
+    assert any(there(row) for row in ours[0]) and pdf_check.address_zone_empty(sent)
+    assert theirs == [[row for row in ours[0] if not there(row)], *ours[1:]]
+    before, after = (
+        [
+            x
+            for x in PdfReader(io.BytesIO(x)).pages[0].get_contents().get_data().split()
+            if x == b"re"
+        ]
+        for x in (data, sent)
+    )
+    assert before == after  # no box over them either
 
 
 def test_the_copy_sent_to_postgrid_carries_no_broken_seal():
-    """Its address zone is blanked, so the seal wouldn't hold (SIR-510)."""
+    """Its addresses are taken out, so the seal wouldn't hold (SIR-510)."""
     from pypdf import PdfWriter
     from pypdf.generic import ArrayObject, DictionaryObject, NameObject
 
