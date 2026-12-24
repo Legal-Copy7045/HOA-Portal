@@ -5062,3 +5062,19 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 **Location and date stay in the file**, as they do today in a JPEG added in the same places: for a violation they are part of the evidence. Places that remove them (vendor reviews, volunteer turns, inspection photos, profile photos, the sign-in page picture) still do.
 
 **A hostile file**: the original must pass the malware scan before it is opened, then a separate process with no keys or settings converts it, one at a time, with limits on memory, processor time and pixels (50 million: a phone's largest setting is 48; 25 million in an email, because the worker has less memory and phones take 24 or fewer unless asked). If that process fails, only that photo is refused, with the reason. When the scanner gives no answer the photo is refused for now, because it can't be opened unscanned; in an email it is marked not kept and the sender must send it again. One email gets about a minute of converting; later HEICs in it are marked not kept.
+
+## D-ARC-PAPER-FILES. The paper form brings the plans and photos (owner, 2026-12-24)
+
+**Asked**: "the ARC PDF for paper signatures should include the uploaded documents too."
+
+**Decision**: the form a person prints is followed by the request's plans and photos, each page labeled with the form's reference, its number and the file's name. They are exactly the files a neighbor sees online, so permits, signed forms, files taken off the draft and files the safety scan has not passed stay out. Identical files are printed once.
+
+**Choices**:
+- *The mailed form goes without them.* Five sheets fit one ordinary envelope, and every waiting neighbor gets a copy, so attachments would raise the postage of each. It says where to see them.
+- *Only the form's own pages come back.* The code that matches an emailed scan is on the form's first page and only a scan's first four pages are read for it, so a scan of every page still works.
+- *A file that can't be printed never stops the form*: it is named with the reason. Word files are not converted. A PDF with layers switched off is refused, because a copy would show them.
+- *Limits*: 40 pages of attachments, 20 from one PDF, 25 seconds for all.
+- *Every file is opened in a process of its own* with time and memory limits and no keys. Of a PDF only what is drawn is copied: no links, scripts or attached files. Marks someone drew on the plan are kept. Photos are saved afresh, without the place or camera.
+- *Each file printed is recorded* as a download of it.
+
+**Trade-offs**: a page is shrunk a little to make room for its label, so nobody should measure from it; the form says so. A comment that another program left without a picture of itself is not printed.

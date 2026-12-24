@@ -23,7 +23,7 @@
       {% send_document "arc_signoff_form" obj.pk compact=True %}
       <a class="btn secondary" href="{% url 'arc_signoff_form' obj.pk %}">{% icon "download" %} Print a paper form</a>
     </div>
-    <p class="small muted">{% if obj.state == "neighbors" %}Email goes to neighbors with a portal login: they review and answer online. Mail sends the paper form to each waiting neighbor's home. {% endif %}A neighbor who doesn't use the portal can sign the paper form instead.</p>
+    <p class="small muted">{% if obj.state == "neighbors" %}Email goes to neighbors with a portal login: they review and answer online. Mail sends the paper form, without the plans and photos, to each waiting neighbor's home. {% endif %}A neighbor who doesn't use the portal can sign the paper form instead.{% if signoff_has_plans %} The form you print has the plans and photos after it; <a href="{% url 'arc_signoff_form' obj.pk %}?files=0" data-testid="signoff-form-alone">print the form without them</a> to save paper.{% endif %}</p>
     <details class="panel"{% for m in messages %}{% if "upload-signed-form" in m.extra_tags %} open{% endif %}{% endfor %}><summary>More options</summary><div class="panel-body">
       <h3>Ask another homeowner</h3>
       <form method="post" action="{% url 'arc_signoff_action' obj.pk 'add_lot' %}" class="inline-form">{% csrf_token %}<div class="grow"><label for="signoff-lot">Homeowner's address</label>{% include "partials/home_picker.html" with name="lot" id="signoff-lot" required=True placeholder="Type part of an address" %}</div><button type="submit" class="secondary small">Add</button></form>

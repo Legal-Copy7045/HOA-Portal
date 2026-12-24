@@ -245,6 +245,49 @@ def test_a_reviewer_adding_their_own_home_is_refused_and_nothing_changes(
     assert not arc.is_recused(world.user("arc_reviewer"), a_review)
 
 
+def _a_with_photo(world, req):
+    import io
+
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from PIL import Image
+
+    from documents.attachments import attach
+
+    raw = io.BytesIO()
+    Image.new("RGB", (60, 40), "green").save(raw, "JPEG")
+    photo = SimpleUploadedFile("back yard.jpg", raw.getvalue(), content_type="image/jpeg")
+    attach(req, photo, actor=world.user("sole_owner"))
+
+
+@pytest.mark.scenario("arc.acknowledgements")
+@pytest.mark.parametrize("who", ["sole_owner", "manager", "president"])
+def test_a_the_printed_form_brings_the_plans_and_photos(world, as_, effects, a_review, who):
+    """D-ARC-PAPER-FILES: for a neighbor who signs on paper."""
+    import io
+
+    from pypdf import PdfReader
+
+    _a_with_photo(world, a_review)
+    effects.mark()
+    response = as_(who).get(reverse("arc_signoff_form", args=[a_review.pk]))
+    assert response.status_code == 200
+    pages = [p.extract_text() for p in PdfReader(io.BytesIO(response.content)).pages]
+    assert "Attachment 1 of 1" in pages[-1] and "back yard.jpg" in pages[-1]
+    (event,) = effects.audit("attachment.downloaded")
+    assert event.actor_id == world.user(who).pk and event.metadata["view"] == "paper form"
+    assert effects.emails == []
+
+
+@pytest.mark.scenario("arc.acknowledgements")
+@pytest.mark.parametrize("who", ["joint_a", "paper_owner"])
+def test_a_other_owners_never_print_the_form_with_its_plans(world, as_, effects, a_review, who):
+    _a_with_photo(world, a_review)
+    effects.mark()
+    response = as_(who).get(reverse("arc_signoff_form", args=[a_review.pk]))
+    assert response.status_code == _a_scope_code(who, 403)
+    assert effects.audit("attachment.downloaded") == []
+
+
 def _a_add_by_hand(client, req, lot):
     return client.post(reverse("arc_signoff_action", args=[req.pk, "add_lot"]), {"lot": lot.label})
 

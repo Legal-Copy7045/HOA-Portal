@@ -639,18 +639,32 @@ def online_line() -> str:
     return settings.PORTAL_BASE_URL + reverse("signoffs_mine")
 
 
-def form_paper_block(ref: ArcPaperReference, *, application: bool = False) -> dict:
+def form_paper_block(
+    ref: ArcPaperReference, *, application: bool = False, attachments: bool = False
+) -> dict:
     """What the printed form says about sending it back: the reference (large
-    type and QR), the inbox address, and answering online instead."""
+    type and QR), the inbox address, and answering online instead.
+    ``attachments``: plans and photos are printed after the form, and need not
+    come back (a reader looks at a scan's first pages only)."""
     from comms import inbox
     from core.qr import matrix
 
     address = inbox.paper_forms_address()
     text = ref.text
-    if address:
+    if address and attachments:
+        steps = (
+            "Sign, then scan or photograph the form's own pages (not the attachments) and "
+            f"email them to {address} with {text} in the subject."
+        )
+    elif address:
         steps = (
             f"Sign, then scan or photograph every page and email it to {address} "
             f"with {text} in the subject."
+        )
+    elif attachments:
+        steps = (
+            "Sign, then return the form's own pages (not the attachments) to the association "
+            "as described above."
         )
     else:
         steps = "Sign, then return every page to the association as described above."
