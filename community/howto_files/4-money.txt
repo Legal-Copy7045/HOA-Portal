@@ -9,6 +9,20 @@ words: invoice bill vendor enter new pay supplier upload submit
 2. Attach the invoice file and wait for its malware scan.
 3. Choose [[Submit]] so the board can approve it.
 
+### Pay an invoice from a vendor who isn't in the portal yet
+for: invoice.enter
+page: vendors
+feature: work_orders
+words: process invoice bill new vendor company contractor supplier not set up missing unlisted first time whole job add then pay
+covers: Add a vendor; Approve a vendor; Enter an invoice; Approve an invoice; Pay an approved invoice
+1. Open [[Vendors]] (under Property & vendors), open [[Add a vendor]], fill it in and choose [[Add vendor]]. An online service or a utility needs no insurance or W-9.
+2. For any other vendor, keep [[Send the onboarding form]] checked if it shows, and wait for the vendor to send it back.
+3. A board member approves the vendor on the same page. An invoice can't be approved or paid before that.
+4. Open [[Invoices]] (under Finance), open [[Enter an invoice]], choose the vendor and save.
+5. On the invoice's page, attach the file. Once its malware scan is done, choose [[Submit]].
+6. The board approves it on that page or under Decisions waiting for you. Normally that isn't the person who entered it.
+7. Pay the vendor from the bank or by check, then [[Record payment]] on the invoice's page. The portal doesn't move the money.
+
 ### Approve an invoice
 for: invoice.approve
 page: invoices
@@ -17,6 +31,16 @@ words: approve invoice bill payment authorize reject dual approval
 2. Read [[Before you approve]]: the budget line, the contract and the estimate.
 3. Approve it, or reject it with a note. Over budget or over the contract, you must say why.
 A large invoice needs two board members. The amount is on Approval rules.
+
+### Cancel or correct an invoice
+for: invoice.enter, invoice.approve
+page: invoices
+words: void cancel correct mistake wrong amount duplicate reject change delete invoice bill
+1. Open [[Invoices]] (under Finance) and open the invoice.
+2. If nobody has approved it yet, choose [[Void]] with a note. A board member can also [[Reject]] one that is waiting for approval.
+3. If it is approved but not paid, a board member chooses [[Void the approved invoice]] with a note. The books reverse its cost.
+4. If it is still owed, enter it again with the right details. The same vendor's number can't be used twice, so add a letter to it, for example 1042-A.
+An invoice is never deleted, so the record stays.
 
 ### Pay an approved invoice
 for: invoice.record_payment
@@ -114,6 +138,18 @@ words: refund credit former owner surplus distribution check disbursement seller
 2. Propose an owner refund, or a surplus distribution with its resolution.
 3. A board member who didn't propose it approves it.
 4. Write the check and choose [[Mark as issued]] with its number and date.
+
+### Raise or change the monthly dues
+for: budget.draft
+page: budgets
+words: raise increase lower change monthly dues assessment amount charge per home whole process
+covers: Prepare next year's budget; Adopt a budget and tell owners; Post the monthly charge
+1. The amount comes from the budget. Open [[Budgets]] from the Finance overview and start or open the draft for the year.
+2. Edit the lines, use [[Propose assessment amount]] to set the amount per home, then [[Balance to Zero]].
+3. Choose [[Send for board approval]]. The board normally decides it at a meeting owners may attend.
+4. Once the budget is adopted, the new amount is scheduled by itself.
+5. Another board member approves the drafted notice, so owners hear about it.
+To change the amount during the year, restate the budget instead.
 
 ### Prepare next year's budget
 for: budget.draft
@@ -242,6 +278,18 @@ words: tax 1120-h irs return 1099 accountant worksheet
 1. Open [[Tax worksheet]] from the Finance overview and pick the year.
 2. Check the tests at the top. Each figure is labeled with its line on Form 1120-H.
 3. Copy the figures to the form or send the PDF to your accountant. The portal files nothing.
+
+### Handle the sale of a home from start to finish
+for: ownership.manage
+page: lot_list
+words: home sold sale closing seller buyer new owner whole process steps resale certificate transfer invite credit
+covers: Prepare a resale certificate; Record a sale to a new owner; Invite owners to the portal; Pay an owner's credit back
+1. If the seller or the title company needs a resale certificate, prepare and issue it under [[Resale certificates]] on the Finance overview.
+2. After the closing, open [[Homes and owners]] (under Association), open the home and choose [[Transfer to new owner]], or [[Start the transfer]] on the owners' sale request.
+3. Enter the closing date and the new owners, check it and record it.
+4. Invite the new owners under [[Invitations]] (under Association) if they have no login yet.
+5. If the seller's account has a credit, propose an owner refund under [[Disbursements]] on the Finance overview.
+You can't record the sale of your own home. Another board member does that.
 
 ### Prepare a resale certificate
 for: resale.manage

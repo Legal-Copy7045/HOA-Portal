@@ -64,4 +64,5 @@ switches:
 from: "0.175.1"
 features:
   assistant_howtos.yaml@0.175.1: guide_only
+  assistant_howtos.yaml@0.177.1: guide_only
   certified_minutes_1223.yaml@0.175.1: ["Finish and approve the minutes", "Get a certified copy of the minutes for a bank"]

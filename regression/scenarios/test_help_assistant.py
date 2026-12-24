@@ -9,6 +9,7 @@ is fictional."""
 
 from __future__ import annotations
 
+import html
 from unittest import mock
 
 import pytest
@@ -90,18 +91,20 @@ def test_each_persona_is_guided_only_through_its_own_steps(world, as_, who, assi
 
     client, sent = as_(who), []
 
-    def guide(question, passages, pages, **_settings):
-        sent.extend(p["label"] for p in passages if p["label"].startswith("How to: "))
-        ids = [p["id"] for p in passages if p["label"].startswith("How to: ")][:1]
+    def guide(question, passages, pages, *, guides=(), **_settings):
+        sent.extend(g["title"] for g in guides)
         # A line that doesn't hold up: the portal's own steps show under its own words.
         return {
-            "found": bool(ids),
+            "found": True,
             "summary": "Fly to the moon.",
-            "passages": ids,
+            "passages": [],
+            "guides": [g["id"] for g in guides if g["title"] in picks],
             "next_step": "none",
             "intent": "none",
         }
 
+    picks = {"Decide something by written consent", "Approve an invoice"}
+    picks.add("Ask the board a question or report a problem")
     asked = (
         "How do I decide something by written consent?",
         "How do I approve an invoice?",
@@ -110,11 +113,16 @@ def test_each_persona_is_guided_only_through_its_own_steps(world, as_, who, assi
     with mock.patch("core.ai.answer_question", side_effect=guide):
         pages = [client.post(reverse("assistant"), {"question": q}) for q in asked]
     assert all(page.status_code == 200 for page in pages), who
-    by_title = {f"How to: {h.title}": h for h in howtos.all_howtos()}
-    for label in sent:
-        howto = by_title[label]
-        assert any(policy.can(world.user(who), p) for p in howto.permissions), (who, label)
-        assert who not in ("sole_owner", "tenant", "view_only") or howto.side == "home", label
+    by_title = {h.title: h for h in howtos.all_howtos()}
+    for title in sent:
+        howto = by_title[title]
+        assert who not in ("sole_owner", "tenant", "view_only") or howto.side == "home", title
+    # The steps shown are only ever those this person may take.
+    text = html.unescape("".join(page.content.decode() for page in pages))
+    shown = [t for t in picks if f"<strong>{t}</strong>" in text.split("assistant-others")[0]]
+    for title in shown:
+        howto = by_title[title]
+        assert any(policy.can(world.user(who), p) for p in howto.permissions), (who, title)
     if who == "sole_owner":
         shown = pages[-1].content.decode()
         assert 'data-testid="assistant-steps"' in shown and "Fly to the moon" not in shown
