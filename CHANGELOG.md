@@ -66,9 +66,13 @@ Bank statements, insurance pages, scanned papers and signed forms go to Google G
 ### Changed
 
 - PDF bank statements, insurance declarations, scanned documents, the governing documents and signed neighbor forms wait for the same confirmation as vendors' bills. My items tells board members the last day they are read without it, and so does each page that reads them.
-- A new portal, or a Gemini key saved after the update, asks at once instead of after 14 days.
+- A new portal, or one whose Gemini key is saved or removed on Keys and connections after the update, asks at once instead of after 14 days.
 - When papers are not read, the page says what to do instead: a bank statement can be imported as a CSV or Excel file, and a scanned document is still read by the portal's own reader.
 - A board member can answer that the key is on a free plan, which stops these papers at once.
+
+### Fixed
+
+- Reading a scanned document again while Gemini is busy or can't be asked keeps the lines the board has already checked.
 
 ### Security
 

@@ -614,7 +614,8 @@ board members can sign in to each, with MFA):
    ```
 
    Then a board member confirms on Outside service costs that the key is on
-   a paid Google plan; until then no form is sent.
+   a paid Google plan. Until then no form is sent, except in the 14 days
+   after the update that began asking (My items says until when).
 
    A board member or the manager confirms each signature it reads. To accept
    confident readings automatically, switch on "Accept automatically read

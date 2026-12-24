@@ -161,3 +161,37 @@ def test_the_retention_item_names_no_record_withheld_from_a_reader(seats, monkey
         ctx = packet_sections.Context(None, actor, packet_sections.BOARD, timezone.localdate())
         _summary, paras = packet_sections.DETAILS["records_retention"](None, ctx)
         assert paper.title not in str(paras) and "own matter" in str(paras)
+
+
+def test_a_copy_that_lists_a_paper_withheld_since_is_made_again(seats):
+    """0.179.6 second look, SIR-651 and SIR-653: also the draft minutes for approval."""
+    from governance import packets
+    from governance.models import MeetingPacket
+    from governance.models_live import MinutesWithheld
+    from governance.tests.test_live_meeting_090 import _meeting
+
+    item, paper = _attached(seats)
+    meeting = _meeting(seats[0])
+    with system_access("t"):
+        AgendaItem.objects.filter(pk=item.pk).update(meeting=meeting)
+        Document.objects.filter(pk=paper.pk).update(category="minutes")
+        item.documents.clear()
+        packets.build_packet(meeting, variant="board", minutes_id=paper.pk, actor=seats[0])
+        copies = MeetingPacket.objects.filter(meeting=meeting, variant="recused", member=seats[2])
+        assert paper.pk in set(copies.values_list("items__document_id", flat=True))
+        assert not packets.rebuild_for_new_recusals(meeting.pk)
+        MinutesWithheld.objects.create(document=paper, member=seats[2])
+        assert packets.rebuild_for_new_recusals(meeting.pk)
+        newest = copies.order_by("-pk").first()
+        assert paper.pk not in set(newest.items.values_list("document_id", flat=True))
+        assert not packets.rebuild_for_new_recusals(meeting.pk)
+
+
+def test_the_manager_reads_the_board_packet_too(seats):
+    """0.179.6 second look, SIR-602."""
+    from community.tests.factories import make_member
+    from core import policy
+
+    manager = make_member(roles=[policy.MANAGER])
+    assert {manager, seats[0], seats[2]} <= packet_sections.readers()
+    assert seats[0] in packet_sections.readers(seats[0])

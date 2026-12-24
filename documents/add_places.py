@@ -189,6 +189,13 @@ def sent_to_ai(place: Place, added) -> bool:
     return reads and ai.papers_ready()
 
 
+def cannot_read(place: Place, added) -> bool:
+    """A PDF statement while papers aren't sent to Gemini: its import would refuse the file."""
+    from core import ai
+
+    return place.key == "statement" and added.ext == "pdf" and not ai.papers_ready()
+
+
 def allowed(place: Place, user, request=None) -> bool:
     """The form behind this place is one this person may use now."""
     return all(can(user, p) for p in place.permissions) and features.url_name_enabled(

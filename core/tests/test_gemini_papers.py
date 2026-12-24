@@ -104,6 +104,25 @@ def test_a_key_that_took_effect_after_the_warning_began_asks_at_once(monkeypatch
     assert len(ai.board_items(make_member(board=True))) == 1
 
 
+@pytest.mark.parametrize("kind", ["set", "clear"])
+def test_a_key_removed_or_replaced_in_the_portal_ends_the_warning(key, kind):
+    """What is left in the server's file then was never the key the warning was about."""
+    row = _asked(1)
+    assert ai.papers_ready()
+    CredentialChange.objects.create(
+        service="ai", kind=kind, requested_at=row.at + datetime.timedelta(hours=1)
+    )
+    credentials.forget()
+    assert ai.api_key() and ai.papers_stopped() and _stopped()
+
+
+def test_an_answer_ends_the_warning_for_every_other_key(key, settings):
+    _asked(1)
+    ai.say_paid(True, shown=ai.key_mark(), actor=make_member(board=True))
+    settings.GEMINI_API_KEY = "another-test-key"  # nosec B105 - fictional
+    assert ai.papers_stopped() and _stopped()
+
+
 def test_no_key_says_nothing_about_a_plan(settings):
     settings.GEMINI_API_KEY = ""
     _asked(20)

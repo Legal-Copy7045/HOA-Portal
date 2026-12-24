@@ -1,0 +1,190 @@
+{
+ "branch": "claude/project-thread-qmfzfg",
+ "reviewed_commit": "bd5ca5dc5fac28907878ddd381d0795eef8dccd0",
+ "reviewed_at": "2026-12-24 06:57 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A passing file-store failure is remembered for 30 days, so no certified copy of those minutes can be made",
+   "file": "governance/certified_minutes.py",
+   "line": 186,
+   "outcome": "fixed",
+   "note": "Only an answer about the file itself is kept; a store that was away is asked again (test)."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Looking up one uncertain statement marks the whole mailing mailed also when DocuPost refused every other letter",
+   "file": "comms/print_mail.py",
+   "line": 2248,
+   "outcome": "fixed",
+   "note": "A mailing of which nothing went and a letter was refused stays open for a person to print and mark (test)."
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "With \"0 days after\", the backup list is told a turn has ended on its last day, while the holder still has it",
+   "file": "operations/volunteering.py",
+   "line": 1736,
+   "outcome": "fixed",
+   "note": "The day after at the earliest, for both emails (test)."
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Publishing the agenda again ends in a server error when the approved file can't be read",
+   "file": "governance/agenda.py",
+   "line": 3408,
+   "outcome": "fixed",
+   "note": "A store that is away gives words to try again; a file that is gone leaves the document as it is (test)."
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "A momentary file-store failure blocks certified minutes for 30 days",
+   "file": "governance/certified_minutes.py",
+   "line": 175,
+   "outcome": "fixed",
+   "note": "Only an answer about the file itself is kept; a store that was away is asked again (test)."
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "Looking up one unconfirmed statement marks a mailing mailed although DocuPost sent none of it",
+   "file": "comms/print_mail.py",
+   "line": 2247,
+   "outcome": "fixed",
+   "note": "A mailing of which nothing went and a letter was refused stays open for a person to print and mark (test)."
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "The signed copy of a withheld record can still be proposed and confirmed for disposal by the member it is about",
+   "file": "documents/retention.py",
+   "line": 465,
+   "outcome": "fixed",
+   "note": "Signed copies count as the record they were made from (test)."
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "A packet a member builds lists to them the titles of records withheld from them",
+   "file": "governance/packet_sections.py",
+   "line": 371,
+   "outcome": "fixed",
+   "note": "The item names no record withheld from one of its readers (test)."
+  },
+  {
+   "id": "SEC-001",
+   "severity": "medium",
+   "title": "A board packet built by a member puts board-only papers withheld from that member into the packet they then read",
+   "file": "governance/packet_sections.py",
+   "line": 759,
+   "outcome": "fixed",
+   "note": "Every member's copy leaves out what the library withholds from them, whoever builds the packet (test)."
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "The packet's records-retention section now names papers withheld from the member who builds it",
+   "file": "governance/packet_sections.py",
+   "line": 371,
+   "outcome": "fixed",
+   "note": "The item names no record withheld from one of its readers (test)."
+  },
+  {
+   "id": "SEC-003",
+   "severity": "low",
+   "title": "A disposal proposed by a member still takes effect in their name after the notice when the record is their own matter",
+   "file": "documents/retention.py",
+   "line": 715,
+   "outcome": "fixed",
+   "note": "The notice stops with a reason; another member confirms (test)."
+  },
+  {
+   "id": "SEC-004",
+   "severity": "medium",
+   "title": "A passing file-store error blocks certifying minutes for 30 days",
+   "file": "governance/certified_minutes.py",
+   "line": 186,
+   "outcome": "fixed",
+   "note": "Only an answer about the file itself is kept; a store that was away is asked again (test)."
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "A board packet still hands a member the executive minutes or vote record withheld from them, now also when they build it themselves",
+   "file": "governance/packet_sections.py",
+   "line": 759,
+   "outcome": "fixed",
+   "note": "Every member's copy leaves out what the library withholds from them, whoever builds the packet (test)."
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "The new clean-up of the scan reader can be avoided by the program it is meant to stop",
+   "file": "core/pdf_reader.py",
+   "line": 139,
+   "outcome": "fixed",
+   "note": "A program whose first thread ended is stopped too (test). Holding the socket open is left for the catch-up releases: it needs a working exploit of the reader first."
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "A statement a person found was mailed is offered for printing again when DocuPost refused the others",
+   "file": "comms/print_mail.py",
+   "line": 2263,
+   "outcome": "fixed",
+   "note": "The page and the question say to print only the refused letters, not those looked up."
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "A manager's own-matter papers are still named in a board packet that someone else builds",
+   "file": "governance/packets.py",
+   "line": 934,
+   "outcome": "fixed",
+   "note": "One list of the packet's readers, the manager included (test)."
+  },
+  {
+   "id": "SIR-651",
+   "severity": "low",
+   "title": "A packet already built keeps naming a paper withheld from a member afterwards when they already have a copy, or when the withholding came from another meeting",
+   "file": "governance/packets.py",
+   "line": 966,
+   "outcome": "fixed",
+   "note": "A copy that lists a paper withheld since is made again (test); a packet of another meeting, built before, is left for the catch-up releases: it names the title only."
+  },
+  {
+   "id": "SIR-652",
+   "severity": "low",
+   "title": "The packet still names withheld papers to the manager when a board member builds it",
+   "file": "governance/packets.py",
+   "line": 934,
+   "outcome": "fixed",
+   "note": "One list of the packet's readers, the manager included (test)."
+  },
+  {
+   "id": "SIR-653",
+   "severity": "low",
+   "title": "A member's copy says the draft minutes are in the packet and, elsewhere, that they are withheld",
+   "file": "governance/packets.py",
+   "line": 880,
+   "outcome": "fixed",
+   "note": "The item's own line says so too in that member's copy."
+  },
+  {
+   "id": "SIR-654",
+   "severity": "low",
+   "title": "After an unconfirmed statement is looked up and found mailed, the page tells the person to print and mail the whole batch",
+   "file": "comms/print_mail.py",
+   "line": 2263,
+   "outcome": "fixed",
+   "note": "The page and the question say to print only the refused letters, not those looked up."
+  }
+ ]
+}

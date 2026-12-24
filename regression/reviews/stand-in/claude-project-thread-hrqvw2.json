@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-hrqvw2",
  "reviewed_commit": "e60f909f3f27a06865a2201b71c854d54718bd37",
- "reviewed_at": "2026-12-24 07:16 UTC",
- "reviewer": "release-security-review",
+ "reviewed_at": "2026-12-24 08:55 UTC",
+ "reviewer": "stand-in",
  "status": "done",
- "passes": 3,
+ "passes": 1,
  "findings": [
   {
    "id": "BUG-001",
@@ -93,7 +93,8 @@
    "title": "bandit ends with exit code 1, so the ci stage and the required check fail",
    "file": "core/tests/test_catch_up_part38.py",
    "line": 127,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Fixed in 0.179.6's own branch, taken in here"
   },
   {
    "id": "SEC-003",
@@ -103,6 +104,41 @@
    "line": 49,
    "outcome": "fixed",
    "note": "Same as EXP-001"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "Regression: with the Reserve plan feature off, none of the Reserves section is marked as switched off any more",
+   "file": "community/manuals.py",
+   "line": 339,
+   "outcome": "fixed",
+   "note": "The (feature Reserve plan, on) wording is read; tested"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "The Collections opening paragraph is now labelled 'Collections (switched off on this portal)' on every portal where legal collection is off, its default",
+   "file": "community/manuals.py",
+   "line": 341,
+   "outcome": "fixed",
+   "note": "The opening paragraph names the part that is off instead of being marked"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "Votes, elections and surveys: turning off Votes marks elections and surveys as off too, and turning off Elections or Surveys marks nothing",
+   "file": "community/manuals.py",
+   "line": 88,
+   "outcome": "fixed",
+   "note": "Every feature named is read; whole only when all are off; tested"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "info",
+   "title": "Some pieces that depend on a left-out piece are still quoted, one of them new with this change",
+   "file": "community/manuals.py",
+   "line": 91,
+   "outcome": "open"
   }
  ]
 }

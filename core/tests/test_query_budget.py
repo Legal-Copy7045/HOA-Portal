@@ -199,7 +199,7 @@ BUDGETS = {
     (
         "board",
         "my_lot",
-    ): 215,  # 0.179.6 +1 (#606, papers of one's own matter), 0.181.0 +1 (their email)
+    ): 215,  # 0.179.0 +1; 0.179.6 +1 (#606, papers of one's own matter); note above
     ("manager", "home"): 121,  # 0.56.0: 84, 0.57.0: 98 (D162), 0.60.0: 110; 0.88.0 +4; live +1
     ("manager", "my_items"): 80,  # 0.55.0: 68, 0.56.0: 64; 0.88.0 +5
     ("manager", "finance_overview"): 126,  # 0.55.0: 120, 0.56.0: 109
@@ -235,8 +235,7 @@ BUDGETS = {
         "board",
         "board_agenda",
     ): 240,  # 0.88.0 +4; 0.89.0: 215 in any order; 0.108.0 +1; 0.110.0 +2; 0.122 +1; 0.123 +2
-    # 0.179.6 +1 (board and manager): papers of one's own private items (#606).
-    # 0.181.0 +1: the email such a paper came in.
+    # 0.179.0 +1. 0.179.6 +1 (board and manager): papers of one's own private items (#606).
     # 0.123 +1 (board and manager): from Dec 17 the Forms 1099 topic (45 days before
     # Jan 31) is due and the page asks once whether it was raised this cycle.
     # D-NOLOGIN (0.131.0) +1: My items asks whether an email request waits.

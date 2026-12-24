@@ -17,9 +17,11 @@ The review ran on 2026-12-24. Three independent read-only reviewers (bugs, claim
 - **EXP-003, SEC-001 (low):** the standard privacy policy names the short-lived record of who is using the portal.
 - **EXP-004 (low):** the release notes no longer name a command.
 
+A second look at those fixes found three lows in the marks for features that are off (SIR-601 to SIR-603), all fixed, and one info point left as it is (SIR-604): a few quoted passages still follow one that was left out.
+
 ## Not this release's
 
-- **SEC-002 (low):** bandit reports two lines of a test that came with 0.179.6; that release fixes them.
+- **SEC-002 (low):** bandit reported two lines of a test that came with 0.179.6; fixed there.
 
 ## Not reviewed
 
