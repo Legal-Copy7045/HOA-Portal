@@ -238,6 +238,8 @@
   "waiting": {uses: 1, reason: "arc paper waiting scan"}
   "waiting_count": {uses: 1, reason: "arc paper waiting"}
   "waiting_requests": {uses: 1, reason: "arc paper waiting requests"}
+"arc/paper_sender.py":
+  "_home": {uses: 1, reason: "the label of one home, for the note on who emailed a form; only people who may check the form read it"}
 "arc/services.py":
   "_acknowledgment_note": {uses: 1, reason: "the request's own acknowledgment, read for a request already in scope"}
   "_add_neighbors_as_affected": {uses: 2, reason: "neighbors are affected lots; affected lots"}
