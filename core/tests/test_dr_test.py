@@ -528,7 +528,7 @@ def test_backup_sh_writes_and_copies_the_manifest():
     assert text.index("backup_manifest 2>") < text.index("pg_dump")
     assert text.index("pg_dump") < text.index("backup_manifest --merge")
     assert text.index("MANIFEST.json") < text.index('backup_mac.py" sign')
-    assert "SHA256SUMS HMAC-SHA256 APP_VERSION MANIFEST.json" in text
+    assert "KEEP APP_VERSION MANIFEST.json db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256;" in text
 
 
 # --- The server script: refusals and teardown whatever happens ------------------------

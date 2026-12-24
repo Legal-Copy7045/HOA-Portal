@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess  # nosec B404
 import sys
@@ -117,6 +118,67 @@ def test_the_notes_are_never_cut_inside_an_action():
         assert agent.actions_only(got) == agent.actions_only(action), filler
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "- Action needed: before installing:\n\n  - step one\n\n  - step two\n\n- other",
+        "Action needed: before installing:\n\n- step one\n- step two\n\n### Fixed\n\n- other",
+        "- Action needed: before installing:\n  - step one\n  - step two\nPlain words\n- other",
+        "Action needed: before\ninstalling:\n\n- step one\n- step two\n\n### Fixed\n\n- other",
+    ],
+    ids=["blank-lines", "own-list", "indented", "wrapped"],
+)
+def test_steps_after_a_blank_line_stay_with_their_action(text):
+    agent = _load(POC / "release_notes.py")
+    steps = "- Action needed: before installing:\n  - step one\n  - step two"
+    got = agent.actions_only(text)
+    assert got.replace(" Plain words", "") == steps
+    assert "other" not in got
+
+
+def test_numbered_steps_stay_and_steps_too_long_to_show_are_never_cut_unsaid():
+    agent = _load(POC / "release_notes.py")
+    text = "- Action needed: do both:\n\n  1. save the key\n  2. restart\n\n- other"
+    steps = "- Action needed: do both:\n  1. save the key\n  2. restart"
+    assert agent.actions_only(text) == steps
+    many = "\n".join(f"- Action needed: fictional step {n} of a very long list" for n in range(300))
+    got = agent.cut(many)
+    assert len(got) <= agent.MAX_NOTES and got.endswith("\n" + agent.MORE)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "- Action needed: do both:\n1. save the key\n2. restart\n- other",
+        "- Action needed: do both:\n\n1. save the key\n2. restart\n\n- other",
+        "Action needed: do both\n1. save the key\n2. restart\n\n- other",
+        "- Action needed: do both:\n- save the key\n- restart\n\n### Fixed\n\n- other",
+    ],
+    ids=["directly-under", "after-a-blank-line", "no-colon", "bullets"],
+)
+def test_steps_that_are_not_indented_stay_with_their_action(text):
+    agent = _load(POC / "release_notes.py")
+    got = agent.actions_only(text)
+    steps = [re.sub(r"^\s*(-|\d\.) ", "", line) for line in got.splitlines()[1:]]
+    assert steps[:2] == ["save the key", "restart"]
+
+
+def test_a_preview_says_when_its_notes_are_shortened():
+    from core import release_preview
+
+    agent = _load(POC / "release_notes.py")
+    long = "## Unreleased\n\n" + "\n".join(f"- Change {n}" for n in range(900))
+    assert agent.preview("preview/1.0.1-1", "a" * 40, long)["short"] is True
+    short = agent.preview("preview/1.0.1-1", "a" * 40, "## Unreleased\n\n- One\n")
+    assert short["short"] is False and short["notes"] == "- One"
+
+    class Status:
+        preview = agent.preview("preview/1.0.1-1", "a" * 40, long)
+
+    with override_settings(DEPLOYMENT_STAGE="poc"):
+        assert release_preview.available(Status()).shortened
+
+
 @override_settings(APP_RELEASE="0.1.0")
 def test_the_page_says_where_shortened_notes_are():
     class Status:
@@ -134,7 +196,9 @@ def test_the_page_says_where_shortened_notes_are():
 
     page = render_to_string("core/system_update_review.html", {"review": found, "SHORT_NAME": "P"})
     assert page.count('data-testid="notes-short"') == 1
-    assert "These notes are shortened. Everything that has to be done is shown." in page
+    assert (
+        "These notes are shortened. The lines marked Action needed say what has to be done." in page
+    )
 
 
 # --- Nightly walk marker and the site watcher ------------------------------------------------
@@ -256,7 +320,7 @@ def test_a_second_make_env_never_replaces_the_first_ones_secrets(tmp_path):
     assert out.read_text() == "first"
 
 
-def _reboot(tmp_path, busy_checks: int, tries: int = 5):
+def _reboot(tmp_path, busy_checks: int, tries: int = 5, lock=None):
     script = tmp_path / "reboot-server.sh"
     shutil.copy(POC / "reboot-server.sh", script)
     marker, log = tmp_path / "marker", tmp_path / "log"
@@ -273,6 +337,9 @@ echo $((n - 1)) >{tmp_path}/left"""
         HOA_REBOOT_MARKER=str(marker),
         HOA_REBOOT_TRIES=str(tries),
         HOA_REBOOT_WAIT="0",
+        HOA_REBOOT_TASK_WAIT="0",
+        HOA_REBOOT_LOCK_WAIT="1",
+        HOA_AGENT_LOCK=str(lock or tmp_path / "agent.lock"),
     )
     return ran, marker.exists(), log.exists()
 
@@ -289,3 +356,14 @@ def test_the_restart_is_given_up_when_the_backup_does_not_end(tmp_path):
     # The agent reads it on its next run and says so on the task.
     assert not restarted and marker
     assert (tmp_path / "marker").read_text() == "21 1700000000 given-up\n"
+
+
+def test_the_restart_never_cuts_off_another_server_task(tmp_path):
+    import fcntl
+
+    lock = tmp_path / "held.lock"
+    with lock.open("w") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        ran, marker, restarted = _reboot(tmp_path, busy_checks=0, tries=1, lock=lock)
+    assert ran.returncode == 3 and "a server task" in ran.stderr
+    assert marker and not restarted

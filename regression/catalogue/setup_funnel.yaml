@@ -14,7 +14,7 @@
 - feature: "The setup totals are for the board only, never show a name or home, hide small numbers so that what an owner chose can't be worked out from them (two limits accepted in D-SETUP-FUNNEL: when every owner did the same the total says so, and so does reading the page before and after one named owner passes a step), and never follow the page's dates or role"
   since: "0.175.0"
   docs: docs/decisions.md
-  match: ["^unit:analytics/tests/test_setup_funnel\\.py::test_(small_outcomes|the_step_table_never|a_step_passed_by_one|one_who_stopped|the_dates_and_role|only_the_board|the_page_shows)"]
+  match: ["^unit:analytics/tests/test_setup_funnel\\.py::test_(small_outcomes|the_step_table_never|a_step_passed_by_one|one_who_stopped|the_dates_and_role|only_the_board|the_page_shows|a_card_reads_the_same)"]
 - feature: "Setup steps opened and passed are counted by phone or computer as anonymous daily totals, once per step and visit, never a practice run"
   since: "0.175.0"
   docs: docs/decisions.md

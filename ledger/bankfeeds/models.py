@@ -376,6 +376,11 @@ class ImportBatch(AppendOnlyModel):
     def __str__(self) -> str:
         return f"import batch #{self.pk}"
 
+    @property
+    def reversal_waiting(self) -> bool:
+        """Someone asked to reverse it, and that is not decided yet."""
+        return self.requests.filter(decision__isnull=True).exists()
+
 
 class ImportReversalRequest(AppendOnlyModel):
     """A request to reverse a batch (the manager may ask; the board reverses)."""

@@ -191,6 +191,12 @@ def reverse(
         # Append-only: an advisory lock, never a row lock (core.locks).
         lock(ImportBatch, batch.pk)
         batch = ImportBatch.objects.get(pk=batch.pk)
+        # The request may have been closed while this waited for the lock.
+        if from_request is not None and not open_requests().filter(pk=from_request.pk).exists():
+            raise BankFeedError(
+                "The request to reverse this import was just closed. Read its reason, then "
+                "reverse the import again if it is still wrong."
+            )
         problems = blockers(batch)
         if problems:
             raise BankFeedError(" ".join(problems))

@@ -534,3 +534,124 @@ def test_a_charge_posted_while_the_account_is_read_waits_for_the_next_look(w, mo
     assert allocation.charges(lot.pk) == []
     assert allocation.open_before(lot.pk, day + DAY) == 0
     assert LedgerEntry.objects.unscoped("test").filter(lot=lot).exists()
+
+
+# --- Release review of 0.179.3 -----------------------------------------------------------------
+
+
+def _day_line(w, bank_id, cents, words):
+    line = TransactionInfo(bank_id, datetime.date(2026, 3, 9), cents, words, "")
+    services.store_lines(w["conn"], [line], source="csv", actor=w["board"])
+
+
+def _reversed_file(w, words=b"DEPOSIT"):
+    csv = b"Date,Description,Amount\n2026-03-09," + words + b",5.00\n"
+    _commit(w, _import(w, csv), confirm=True)
+    batch = ImportBatch.objects.filter(connection=w["conn"]).latest("pk")
+    return lambda: reversal.reverse(batch, reason="Wrong columns chosen", actor=w["board"])
+
+
+def test_a_line_put_back_before_the_balance_does_not_hide_a_later_one(w):
+    """Reversed and imported again, then the balance, then another equal deposit."""
+    _reversed_file(w)()
+    _day_line(w, "file:again", 500, "DEPOSIT")
+    _sync_balance(w, datetime.date(2026, 3, 9), 1000)
+    _day_line(w, "file:other", 500, "DEPOSIT")
+    assert services.feed_balance(w["conn"], datetime.date(2026, 3, 9)) == 1500
+
+
+def test_one_of_two_equal_lines_imported_again_is_not_added(w):
+    """Both were in the balance; one is reversed after it and comes in again."""
+    undo = _reversed_file(w)
+    _day_line(w, "file:twin", 500, "DEPOSIT")
+    _sync_balance(w, datetime.date(2026, 3, 9), 1000)
+    undo()
+    _day_line(w, "file:again", 500, "DEPOSIT")
+    assert services.feed_balance(w["conn"], datetime.date(2026, 3, 9)) == 1000
+
+
+def test_a_twin_that_was_there_all_along_is_not_the_line_put_back(w):
+    """One of two equal lines is reversed, then the balance has both, then it
+    comes in again."""
+    undo = _reversed_file(w)
+    _day_line(w, "file:twin", 500, "DEPOSIT")
+    undo()
+    _sync_balance(w, datetime.date(2026, 3, 9), 1000)
+    _day_line(w, "file:again", 500, "DEPOSIT")
+    assert services.feed_balance(w["conn"], datetime.date(2026, 3, 9)) == 1000
+
+
+def test_another_line_of_the_same_amount_counts_after_a_wrong_file(w):
+    undo = _reversed_file(w, b"WRONG FILE")
+    _sync_balance(w, datetime.date(2026, 3, 9), 1000)
+    undo()
+    _day_line(w, "file:real", 500, "DUES LOT 12")
+    assert services.feed_balance(w["conn"], datetime.date(2026, 3, 9)) == 1500
+
+
+def test_an_older_answer_never_replaces_a_balance_stored_meanwhile(fw, bridge, monkeypatch):  # noqa: F811
+    conn = _mapped(fw)
+    feed.sync(actor=fw["board"])
+    first = BankBalance.objects.get(connection=conn)
+    # The next answer is slow; another sync stores its balance of that day meanwhile.
+    newer = BalanceInfo(first.as_of, first.balance_cents + 500)
+    _during_the_answer(
+        monkeypatch, bridge, lambda: services.store_balance(conn, newer, first.source)
+    )
+    feed.sync(actor=fw["board"])
+    assert BankBalance.objects.filter(connection=conn).count() == 2
+    assert BankBalance.objects.latest("pk").balance_cents == newer.balance_cents
+
+
+def test_a_request_closed_meanwhile_is_never_the_reason_of_a_reversal(w):
+    _imp, batch, req = _requested(w)
+    reversal.decide(req, reason="It is the right statement", actor=w["manager"])
+    with pytest.raises(BankFeedError, match="was just closed"):
+        reversal.reverse(batch, reason="Wrong file", actor=w["board"], from_request=req)
+    assert not reversal.is_reversed(batch)
+
+
+def test_a_refused_request_is_not_shown_as_waiting_on_bank_feed(client, w):
+    _imp, _batch, req = _requested(w)
+    client.force_login(w["board"])
+    assert "reversal requested" in client.get(reverse("bank_feed")).content.decode()
+    reversal.decide(req, reason="It is the right statement", actor=w["board"])
+    assert "reversal requested" not in client.get(reverse("bank_feed")).content.decode()
+
+
+def test_a_reopened_line_that_came_in_meanwhile_stays_out(w):
+    closed = _close_month(10)
+    imp = _import(w, _csv((2026, 10)))
+    _reopen(w, closed)
+    row = imp.lines.first()
+    here = BankTransaction.objects.create(
+        connection=w["conn"],
+        source="csv",
+        bank_id=row.bank_id,
+        posted_on=row.posted_on,
+        amount_cents=row.amount_cents,
+        description=row.description,
+    )
+    assert imports.recheck_closed_months(imp) == files.HOMES - 1
+    row.refresh_from_db()
+    imp.refresh_from_db()
+    assert not row.include and row.duplicate_of == here and row.duplicate_kind == "same"
+    assert imp.duplicates == 1
+
+
+def test_a_pdf_line_left_out_stays_out_after_the_figures_are_corrected(w):
+    imp = _import(w, _csv((2026, 10)))
+    type(imp).objects.filter(pk=imp.pk).update(kind="pdf")
+    imp.refresh_from_db()
+    left_out = imp.lines.first()
+    imp.lines.filter(pk=left_out.pk).update(include=False)
+    closed = _close_month(10)
+    first, last = files._month(10)
+    imports.set_figures(
+        imp, period_start=first, period_end=last, opening_cents=0, closing_cents=1, actor=w["board"]
+    )
+    assert imp.lines.filter(problem=imports.CLOSED_MONTH).count() == files.HOMES - 1
+    _reopen(w, closed)
+    assert imports.recheck_closed_months(imp) == files.HOMES - 1
+    left_out.refresh_from_db()
+    assert not left_out.include

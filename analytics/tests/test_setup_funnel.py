@@ -373,10 +373,39 @@ def test_one_who_stopped_with_an_outcome_is_not_the_gap_between_two_totals(board
     _chose(_at("home", active=active))
     for _ in range(4):
         _at("home")
-    numbers = _numbers(_report(board)["reach"])
+    card = _report(board)["reach"]
+    numbers = _numbers(card)
     assert numbers["left"] == numbers["now"] == services.HIDDEN
-    # At least one outcome is hidden too, so the shown ones never add up to it.
-    assert services.HIDDEN in (numbers["Chose email or mail"], numbers["skipped"])
+    outcomes = (numbers["Chose email or mail"], numbers["skipped"])
+    if active:  # alone at the step: left out of every number, and the card says so
+        assert card["apart"] and outcomes == ("4", "3")
+    else:  # one of five: an outcome is hidden, so the shown ones never add up to it
+        assert not card["apart"] and services.HIDDEN in outcomes
+
+
+@pytest.mark.parametrize("stopped", [1, 2])
+def test_a_card_reads_the_same_whatever_the_few_who_stopped_chose(stopped):
+    """Roll-out names them: every number of the card, the hidden ones too, and the
+    step table must not depend on whether they chose."""
+
+    def page(chose, went_on, with_choice, active):
+        def one(n, at):
+            opened = frozenset({"home", "reach"})
+            return setup_funnel._Owner(n, n, opened, opened - {at}, at, not at, bool(at) and active)
+
+        passed = [one(n, "") for n in range(chose + went_on)]
+        few = [one(100 + n, "reach") for n in range(stopped)]
+        who = set(range(chose)) | {100 + n for n in range(with_choice)}
+        owners = passed + few
+        card = setup_funnel._card(owners, "reach", [("Chose", who)])
+        return card, setup_funnel._step_row(owners, "reach")
+
+    for chose in range(6):
+        for went_on in range(6):
+            for active in (False, True):
+                pages = [page(chose, went_on, n, active) for n in range(stopped + 1)]
+                assert all(p == pages[0] for p in pages), (chose, went_on)
+                assert "0" not in _numbers(pages[0][0]).values()
 
 
 def test_the_dates_and_role_never_narrow_what_owners_chose(board):

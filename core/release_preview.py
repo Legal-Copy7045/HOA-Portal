@@ -65,6 +65,7 @@ class Preview:
     commit: str
     notes: str
     seen_at: datetime.datetime | None
+    shortened: bool = False
 
     @property
     def short(self) -> str:
@@ -127,6 +128,7 @@ def available(status=None) -> Preview | None:
         commit=commit,
         notes=str(data.get("notes") or "")[:MAX_NOTES],
         seen_at=seen_at,
+        shortened=data.get("short") is True,
     )
 
 

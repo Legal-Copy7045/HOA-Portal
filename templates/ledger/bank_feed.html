@@ -53,7 +53,7 @@
             <div class="field"><label for="ai">Bank</label><input id="ai" name="institution_name" maxlength="80"></div>
             <div class="field"><label for="al">Last four digits of the account number</label><input id="al" name="last_four" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" size="5"><p class="small muted">Only the last four: the portal never keeps full account or routing numbers.</p></div>
             <div class="form-actions"><button type="submit" class="secondary">Add account</button></div></form></div></details>
-        {% if imports %}<h3>Recent imports</h3><ul class="list">{% for i in imports %}<li><span class="grow"><a href="{% url 'bank_import_review' i.pk %}">{{ i.get_kind_display }} · {{ i.connection.label }}</a><br><span class="small muted">{{ i.uploaded_at|short_date }} · {{ i.get_status_display }}{% if i.status == "committed" %} · {{ i.new_lines }} new{% if i.batch.reversal %} · <strong>reversed</strong> {{ i.batch.reversal.reversed_at|short_date }}{% elif i.batch.requests.exists %} · reversal requested{% endif %}{% endif %}</span></span></li>{% endfor %}</ul>{% endif %}
+        {% if imports %}<h3>Recent imports</h3><ul class="list">{% for i in imports %}<li><span class="grow"><a href="{% url 'bank_import_review' i.pk %}">{{ i.get_kind_display }} · {{ i.connection.label }}</a><br><span class="small muted">{{ i.uploaded_at|short_date }} · {{ i.get_status_display }}{% if i.status == "committed" %} · {{ i.new_lines }} new{% if i.batch.reversal %} · <strong>reversed</strong> {{ i.batch.reversal.reversed_at|short_date }}{% elif i.batch.reversal_waiting %} · reversal requested{% endif %}{% endif %}</span></span></li>{% endfor %}</ul>{% endif %}
       </section>{% endif %}
     </aside>
   </div>
