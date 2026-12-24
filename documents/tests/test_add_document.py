@@ -1161,10 +1161,10 @@ def test_a_pdf_statement_that_cannot_be_read_says_so_before_the_import(client, b
     client.force_login(board)
     assert "added-no-reader" in client.get(url).content.decode()  # no key at all
     monkeypatch.setattr(ai, "api_key", lambda: "test-key-not-real")
-    monkeypatch.setattr(ai, "paid_key", lambda: False)
+    monkeypatch.setattr(ai, "paid_key", lambda *_: False)
     page = client.get(url).content.decode()
     assert "added-no-reader" in page and "CSV or Excel" in page and "added-choice" not in page
-    monkeypatch.setattr(ai, "paid_key", lambda: True)
+    monkeypatch.setattr(ai, "paid_key", lambda *_: True)
     page = client.get(url).content.decode()
     assert "added-no-reader" not in page and "added-choice" in page
 

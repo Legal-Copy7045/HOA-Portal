@@ -282,7 +282,7 @@ def board():
 def reader(monkeypatch):
     monkeypatch.setattr(attachments_mod, "scan", lambda f: (ScanResult.CLEAN, "test"))
     monkeypatch.setattr(ai, "api_key", lambda: "test-key-not-real")
-    monkeypatch.setattr(ai, "paid_key", lambda: True)
+    monkeypatch.setattr(ai, "paid_key", lambda *_: True)
     fake = FakeReader()
     monkeypatch.setattr(ai, "read_declarations", fake)
     return fake
