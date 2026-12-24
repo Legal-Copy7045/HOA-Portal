@@ -1486,6 +1486,9 @@ class ServiceBill(models.Model):
 
     service = models.CharField(max_length=20)
     month = models.DateField()  # the 1st of the month
+    # The billing period, when it is not the calendar month; both days are in it.
+    starts_on = models.DateField(null=True, blank=True)
+    ends_on = models.DateField(null=True, blank=True)
     amount_micros = models.BigIntegerField()  # below zero when credits exceed the use
     lines = models.JSONField(default=list, blank=True)  # [[the provider's name for it, micros]]
     final = models.BooleanField(default=False)

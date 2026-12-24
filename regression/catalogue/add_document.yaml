@@ -1,0 +1,9 @@
+# Add a document (D-ADD-DOC), owner 2026-12-22. `match` runs over "<stage>:<check>".
+- feature: "Add a document: any upload is recognized or asked about, and the right form opens filled in (bill, contract, quote, policy, certificate, statement, letter, notice, library), filed once and only by its save"
+  since: "0.179.0"
+  docs: docs/manual/board.md
+  match: ["^unit:documents/tests/test_add_document\\.py::test_", "^scenarios:scenarios: add_document::", "^manual:add a document read by the real Gemini"]
+- feature: "Add a document privacy: the uploader alone sees it, nothing goes to Gemini by hand or before a clean scan, deleted after 7 days, never quoted in the audit log or board email"
+  since: "0.179.0"
+  docs: docs/claude/security.md
+  match: ["^unit:documents/tests/test_add_document\\.py::test_(an_upload_is|another_persons|an_unscanned|filed_by_hand|by_hand|unfinished|removing|the_audit|notice_becomes)"]

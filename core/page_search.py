@@ -19,6 +19,7 @@ from core.search import LIMIT, Result, contains, register
 # with the permission their page checks.
 EXTRA = (
     ("Server tasks", "server_tasks", "system.view_tasks"),
+    ("Add a document", "add_document", "document.add"),
     # D-SYSADMIN: no longer menu entries; they open from System administration.
     ("Incidents", "incidents", "system.run_task"),
     ("Error reports", "error_reports", "system.view_status"),
@@ -38,6 +39,8 @@ KEYWORDS = {
     # Both types of board letter (D-LETTER-TYPES).
     "board_letters": "annual board letter yearly year-end president letter to owners "
     "write a letter company vendor",
+    "add_document": "upload file scan paper contract quote certificate insurance letter notice "
+    "statement sort",
     "server_tasks": "backup backups restore drill restart update install host security "
     "upkeep maintenance server vm",
     "keys_connections": "keys api key smtp smtp2go ses amazon aws email relay stripe teller usps "

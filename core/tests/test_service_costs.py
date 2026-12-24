@@ -247,6 +247,26 @@ def test_a_period_just_ended_is_read_to_its_end_when_the_new_one_has_no_lines(cl
     assert fake.calls[-1]["url"].endswith("?from=2026-11-08&to=2026-12-07")
 
 
+def test_a_bill_whose_charges_stopped_early_still_becomes_final(cloudflare, monkeypatch):
+    """Charges only in a period's first days, and none since."""
+    asked = []
+
+    def answer(method, url, body, headers):
+        query = parse_qs(urlsplit(url).query)
+        lines = []
+        if query:
+            first, last = (datetime.date.fromisoformat(query[k][0]) for k in ("from", "to"))
+            asked.append((last - first).days)
+            lines = [_cf_line("2026-11-01")] if first <= datetime.date(2026, 11, 4) <= last else []
+        return 200, json.dumps({"success": True, "result": lines}).encode()
+
+    monkeypatch.setattr(service_bills, "transport", answer)
+    service_bills.read_all(datetime.datetime(2026, 12, 14, 15, tzinfo=datetime.UTC))
+    assert bill("cloudflare", NOV).amount_micros == 1_000_000 and bill("cloudflare", NOV).final
+    assert bill("cloudflare", DEC).amount_micros == 0 and not bill("cloudflare", DEC).final
+    assert max(asked) <= 30
+
+
 def test_a_late_billing_day_never_overwrites_an_older_month_with_a_piece_of_it(
     cloudflare, monkeypatch
 ):
@@ -259,6 +279,51 @@ def test_a_late_billing_day_never_overwrites_an_older_month_with_a_piece_of_it(
     service_bills.read_all(datetime.datetime(2027, 5, 3, 15, tzinfo=datetime.UTC))
     months = set(ServiceBill.objects.values_list("month", flat=True))
     assert months == {datetime.date(2027, 3, 1), datetime.date(2027, 4, 1)}
+
+
+def _cloudflare_says(monkeypatch, now_lines, earlier_lines):
+    def answer(method, url, body, headers):
+        lines = earlier_lines if "from=" in url else now_lines
+        return 200, json.dumps({"success": True, "result": lines}).encode()
+
+    monkeypatch.setattr(service_bills, "transport", answer)
+
+
+def _cf_line(start, **more):
+    return {"BillingPeriodStart": start, "BilledCost": 1, "ServiceName": "R2", **more}
+
+
+@pytest.mark.parametrize(("day", "final"), [(1, False), (2, False), (3, True)])
+def test_a_month_end_billing_day_is_final_only_once_it_must_be_over(
+    cloudflare, monkeypatch, day, final
+):
+    # Began February 28: it may bill on the 28th, 29th, 30th or 31st.
+    _cloudflare_says(monkeypatch, [], [_cf_line("2027-02-28")])
+    service_bills.read_all(datetime.datetime(2027, 4, day, 15, tzinfo=datetime.UTC))
+    kept = bill("cloudflare", datetime.date(2027, 2, 1))
+    assert kept.final is final and kept.ends_on == datetime.date(2027, 3, 30)
+
+
+def test_a_period_ends_the_day_before_the_next_one_starts(cloudflare, monkeypatch):
+    _cloudflare_says(monkeypatch, [_cf_line("2027-03-30")], [_cf_line("2027-02-28")])
+    service_bills.read_all(datetime.datetime(2027, 4, 5, 15, tzinfo=datetime.UTC))
+    kept = bill("cloudflare", datetime.date(2027, 2, 1))
+    assert kept.final and kept.ends_on == datetime.date(2027, 3, 29)
+
+
+def test_the_end_cloudflare_gives_is_used(cloudflare, monkeypatch):
+    line = _cf_line("2027-02-28", BillingPeriodEnd="2027-03-28T00:00:00Z")
+    _cloudflare_says(monkeypatch, [], [line])
+    service_bills.read_all(datetime.datetime(2027, 3, 31, 15, tzinfo=datetime.UTC))
+    kept = bill("cloudflare", datetime.date(2027, 2, 1))
+    assert kept.final and kept.ends_on == datetime.date(2027, 3, 27)
+
+
+def test_a_charge_with_no_billing_period_is_not_a_bill(cloudflare, monkeypatch):
+    line = {"ChargePeriodStart": "2026-12-08", "BilledCost": 1, "ServiceName": "R2"}
+    _cloudflare_says(monkeypatch, [line], [])
+    assert service_bills.read_all(NOW) == {"cloudflare": "protocol"}
+    assert not ServiceBill.objects.exists()
 
 
 def test_two_reads_never_run_at_once():

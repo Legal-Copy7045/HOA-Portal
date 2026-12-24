@@ -3,12 +3,12 @@
 - feature: "The worker reads what Twilio, Amazon and Cloudflare charge once a week, or on Read the bills now (Amazon at most once a day, because it charges a cent a read); fixed hosts, no redirects, a failure kept as a code with plain words and the last figure kept"
   since: "0.178.0"
   docs: docs/claude/operations.md
-  match: ["^unit:core/tests/test_service_costs\\.py::test_(twilio_keeps|one_twilio|twilio_parts|amazon_asks|amazon_is_never|a_refused_amazon|amazon_pages|cloudflare_reads|cloudflare_with|a_period_just|a_late_billing|two_reads|every_failure|one_failure|nothing_is_read|a_redirect|the_weekly_task)", "^manual:service costs read real bills"]
+  match: ["^unit:core/tests/test_service_costs\\.py::test_(twilio_keeps|one_twilio|twilio_parts|amazon_asks|amazon_is_never|a_refused_amazon|amazon_pages|cloudflare_reads|cloudflare_with|a_period_just|a_late_billing|a_month_end|a_period_ends|the_end_cloud|a_charge_with|two_reads|every_failure|one_failure|nothing_is_read|a_redirect|the_weekly_task)", "^manual:service costs read real bills"]
 - feature: "Cloudflare costs key: a billing token that can only read, tested first, opened by the worker only"
   since: "0.178.0"
   docs: docs/manual/sysadmin-setup.md
   match: ["^unit:core/tests/test_service_costs\\.py::test_(only_the_worker|the_cloudflare_test|a_badly_formed)"]
-- feature: "Outside service costs page for the board and the sysadmin: this month and by month, every figure marked Billed, Estimated or Typed in, bills that can't be read first with their fix, services already in the books marked, typed prices added, stopped or removed; no invoice or ledger row is ever made"
+- feature: "Outside service costs page for the board and the sysadmin: this month and by month, every figure marked Billed, Estimated or Typed in, bills that can't be read first with their fix, services already in the books marked, typed prices added, stopped or removed; a typed price never makes an invoice or ledger row"
   since: "0.178.0"
   docs: docs/manual/operations.md
   match: ["^unit:core/tests/test_service_costs\\.py::test_(amazon_is_an_estimate|email_sent|ai_use|only_live_stripe|postgrid_is|letters_mailed|every_connection|totals_split|small_amounts|a_yearly|a_bad_price|stopping|a_price_that|the_board_and|the_page_says|a_bill_that|read_now|nothing_on|it_opens)", "^unit:core/tests/test_url_matrix\\.py::.*\\[service_costs\\]", "^scenarios:scenarios: service_costs_scenarios::"]

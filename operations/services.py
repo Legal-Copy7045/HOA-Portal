@@ -1056,18 +1056,19 @@ def submit_request(
     return req
 
 
-def _refuse_own_household(actor, person, error) -> None:
+def refuse_own_household(actor, person, error, *, what="email", request=None) -> None:
     """Staff never make an item for themselves or their own household with
-    staff powers (D65): they use the owner paths."""
+    staff powers (D65): they use the owner paths. A caller with a transaction
+    open around the item calls it before, so the audit record stays."""
     from core.policy import roles_for
 
     if roles_for(actor).person_id == person.pk or conflicts.shares_a_home(actor, person):
-        conflicts.audit_refusal(actor, person, area="Inbox", action="new_item")
-        raise error(
+        conflicts.audit_refusal(actor, person, area="Inbox", action="new_item", request=request)
+        words = (
             "This email is about your own home, so you can't make it into an item. "
             "Another board member will need to do it."
         )
-    conflicts.record_own_step(actor, person, area="Inbox", action="new_item", household=True)
+        raise error(words.replace("email", what, 1))
 
 
 def submit_request_for_person(
@@ -1076,7 +1077,8 @@ def submit_request_for_person(
     """The board or the manager makes an owner request from an email to the
     association (Inbox, "Make it a new item", 0.70.0): in the name of the
     person who wrote, for a home they may raise requests for, exactly as if
-    they had asked on the portal. Only from the Inbox's Save button."""
+    they had asked on the portal. Only from the Inbox's Save button and Add a
+    document's letter form, which marks it as filed from a paper letter."""
     from community.models import Person
 
     require(actor, "request.manage")
@@ -1093,7 +1095,8 @@ def submit_request_for_person(
     user = person.user
     if not _may_raise_for(user, lot.pk):
         raise OperationsError("That person cannot raise requests for this home.")
-    _refuse_own_household(actor, person, OperationsError)
+    refuse_own_household(actor, person, OperationsError, request=request)
+    conflicts.record_own_step(actor, person, area="Inbox", action="new_item", household=True)
     if request_type not in RequestType.values:
         raise OperationsError("Choose what type of request this is.")
     subject = " ".join((subject or "").split())[:200]

@@ -410,6 +410,14 @@ FUNCTIONS: tuple[Function, ...] = (
         ),
     ),
     F(
+        "documents.add",
+        "Documents",
+        "Add a document: board and manager upload, a suggestion, a filled-in form; nobody else "
+        "sees the upload",
+        ("add_document.yaml",),
+        _ACTORS,
+    ),
+    F(
         "document.visibility",
         "Documents",
         "A home's document for that home and the board side only; board documents for the board side only",
@@ -2512,8 +2520,9 @@ FUNCTIONS += (
         "sysadmin.service_costs",
         "Staff",
         "Outside service costs: the board and the sysadmin see what each outside service costs "
-        "and type in a fixed price, which never enters the books; everyone else is refused",
-        ("service_costs.yaml",),
+        "and type in a fixed price, which never enters the books; only the board has a real "
+        "monthly bill entered as an invoice; everyone else is refused",
+        ("service_costs.yaml", "service_invoices.yaml"),
         ("sysadmin", "president", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     ),
 )
@@ -2964,6 +2973,11 @@ MODULES: dict[str, tuple[str, ...]] = {
     "board.actions": ("documents/renewals.py", "core/decisions.py"),
     # --- end part B ---
     # --- governance area part C (B084, fork c) ---
+    "documents.add": (
+        "documents/add_document.py",
+        "documents/add_places.py",
+        "documents/add_views.py",
+    ),
     "esign.envelope": ("documents/esign.py", "documents/esign_views.py"),
     "esign.seal": ("documents/esign_seal.py", "core/credentials.py", "core/keys_views.py"),
     "board.annual_letter_flow": (
@@ -3608,6 +3622,11 @@ DECISIONS: dict[str, Decision] = {
         ),
         _NOT_WALKED,
         ("records_request.submit",),
+    ),
+    "documents.add": D(
+        tuple(k for k in _ACTORS if k not in (*_BOARD, "manager")),
+        "No login of their own (sole_no_login, paper_no_login, household_no_login, vendor)",
+        ("document.add",),
     ),
     "document.visibility": D(
         (
@@ -6196,7 +6215,7 @@ DECISIONS["sysadmin.helper_insights"] = D(
 DECISIONS["sysadmin.service_costs"] = D(
     ("manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     _NOT_WALKED,
-    ("system.service_costs",),
+    ("system.service_costs", "invoice.from_service"),
 )
 # D-SIGNIN-EASY (owner 2026-12-21): Sign-in insights and removing passwords, sysadmins only.
 DECISIONS["sysadmin.signin_insights"] = D(

@@ -400,6 +400,8 @@ SUBPAGES = {
     # old Invitations page); the old addresses redirect there.
     "rollout": ["rollout_send", "rollout_remind", "rollout_letters", "rollout_letters_mailed"],
     "tasks": ["compliance"],
+    # D-ADD-DOC: opens from Documents and from a dashboard quick action.
+    "add_document": ["added_document", "added_letter"],
     # 0.89.0 (owner 2026-12-09): Our community is also the old About the
     # community hub; Board and committees, the neighbor directory and the
     # committee workspaces (WT-008) open from its cards.
@@ -745,6 +747,14 @@ SECTION_HUBS = {
                 "document.manage",
                 "Governing documents, minutes, financials and forms.",
                 True,
+            ),
+            (
+                "Add a document",
+                "add_document",
+                "plus",
+                "document.add",
+                "Upload anything and be shown where it belongs, with the form filled in.",
+                False,
             ),
             (
                 "Resolutions and policies",
@@ -1621,7 +1631,16 @@ NEUTRAL_PAGES = frozenset({"meeting_detail", "meeting_packet"})
 # on the same page drawn for the other side).
 VIEW_PAGES = frozenset({"meeting_detail"})
 # Board pages reached from My items and the dashboard rather than the menu.
-BOARD_ONLY_PAGES = frozenset({"approvals", "decisions", "vendor_review_vendor_edit"})
+BOARD_ONLY_PAGES = frozenset(
+    {
+        "approvals",
+        "decisions",
+        "vendor_review_vendor_edit",
+        "add_document",
+        "added_document",
+        "added_letter",
+    }
+)
 
 
 @functools.lru_cache(maxsize=1)

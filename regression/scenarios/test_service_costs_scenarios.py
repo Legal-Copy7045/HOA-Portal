@@ -45,6 +45,24 @@ def test_the_board_and_the_sysadmin_see_costs_and_type_a_price(world, as_, effec
 
 
 @pytest.mark.scenario(FUNCTION)
+@pytest.mark.parametrize("who", ["president", "sysadmin"])
+def test_only_the_board_has_a_services_bills_entered(world, as_, who):
+    """D-SERVICE-INVOICES: the sysadmin sees the costs, never this choice."""
+    from operations.models import ExpenseCategory, ServiceInvoiceRule
+
+    line = ExpenseCategory.objects.create(code="6155", name="Software")
+    choice = {
+        "action": "invoice-rule",
+        "service": "twilio",
+        "category": str(line.pk),
+        "vendor": "new",
+    }
+    response = as_(who).post(reverse("service_costs"), choice)
+    assert response.status_code == (302 if who == "president" else 403)
+    assert ServiceInvoiceRule.objects.exists() is (who == "president")
+
+
+@pytest.mark.scenario(FUNCTION)
 @pytest.mark.parametrize("who", REFUSED)
 def test_everyone_else_is_refused(world, as_, effects, who):
     effects.mark()

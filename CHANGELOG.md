@@ -11,6 +11,32 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.179.0 — 2026-12-24
+
+The board and the manager get one place to add any document. The portal suggests what it is, opens the form that belongs to it filled in, and a person checks and saves it. The real monthly bills of Twilio, Amazon and Cloudflare can become invoices for the board to approve.
+
+- Action needed: After installing, a board member opens Outside service costs and chooses the expense line and the vendor for each service whose bills the portal should enter. Nothing is entered until then.
+- Action needed: After installing, try Add a document with a real contract, quote or letter, and compare what the form shows with the paper.
+
+### Added
+
+- Add a document, on the dashboard and on Documents: upload a bill, contract, quote, insurance paper, bank statement, letter, notice or anything else to keep. Google Gemini suggests where it belongs, and the form that already does that job opens filled in.
+- Nothing is filed, sent or shown to owners until a person saves the form. What is saved follows the same rules and approvals as something typed in.
+- File it by hand keeps a document away from Google Gemini. The person then chooses what it is.
+- An unfinished upload is seen only by the person who added it, and is deleted after 7 days.
+- Bills of outside services as invoices: once the board has chosen an expense line for Twilio, Amazon or Cloudflare, the portal enters one invoice for each finished month and submits it for the usual approval. It never enters an estimate, and it approves and pays nothing by itself.
+- A service's bill that looks already entered is held until a board member says which one it is, or enters it. Whoever approves it is told that it looked already entered.
+- PostGrid's monthly bill can be uploaded as a PDF. The month and the total are filled in for a person to check.
+- The help assistant guides people through adding a document and entering the services' bills.
+
+### Changed
+
+- The public privacy policy says that documents added this way are read by Google Gemini.
+
+### Fixed
+
+- A bank statement file with a made-up row number can no longer hold up the portal, and a file that can't be read leaves no unfinished import behind.
+
 ## 0.178.0 — 2026-12-24
 
 A page shows what each outside service costs by month. Any vendor's bill can be uploaded: the portal reads it and fills in a draft invoice for a person to check. An invoice typed in by hand gets the same warnings about duplicates and changed vendors.

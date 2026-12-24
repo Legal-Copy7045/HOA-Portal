@@ -463,7 +463,17 @@ words: outside services cost twilio amazon cloudflare postgrid stripe gemini pri
 1. Open [[Outside service costs]] from the Finance overview. The sysadmin finds it on System administration.
 2. Read this month and last month. Each figure says whether it was billed, estimated or typed in.
 3. For a service that can't report its price, such as a domain name, fill in its name and price under [[Prices you type in]] and choose [[Add the price]].
-Nothing here enters an invoice or changes the books.
+Typing a price never enters an invoice or changes the books.
+
+### Have a service's monthly bill entered as an invoice
+for: invoice.from_service
+page: service_costs
+words: twilio amazon aws cloudflare bill invoice automatic monthly expense line enter
+1. Open [[Outside service costs]] from the Finance overview.
+2. Under [[Enter these bills as invoices]], open the service, choose its expense line and vendor, and start entering its bills.
+3. A few days after each month ends, the portal enters that month's real bill as an invoice. Another board member approves it.
+4. When the page asks [[Is this bill already entered?]], press [[It's the same bill]] beside the one it is, or [[Enter it for approval]].
+The first bill entered is last month's. Estimates are never entered.
 
 ### Confirm that the Gemini key is on a paid plan
 for: community.manage_rules
@@ -472,4 +482,4 @@ words: gemini google key tier free confirm ai reading off
 1. In Google AI Studio, open Projects with the association's Google account. The Billing Tier column shows whether the key's project is paid.
 2. Open [[Outside service costs]] from the Finance overview.
 3. If it is paid, choose [[This key is on a paid Google plan]].
-Until this is confirmed, vendors' bills are not sent to Google and you fill in the invoice by hand. A new key asks again.
+Until this is confirmed, vendors' bills and added documents are not sent to Google and you fill in the form by hand. A new key asks again.
