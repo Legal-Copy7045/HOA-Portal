@@ -52,11 +52,11 @@ Bank feeds count every line once and never change a closed month. A request to r
 
 Off-site backup copies follow the Backup schedule wherever their storage was set up. Decisions on vendor reviews are recorded only on what the page showed, results of server tasks are not lost when the server stops, and minutes, neighbor reminders, records retention and the masked test copy get corrections.
 
-- Action needed: Before installing, open Backup schedule and read how many off-site copies would be removed. The page counts the newest 60 copies only. The first nights after the update may remove many, up to 31 a night. To keep more, raise the numbers under Keep off-site, or add a bucket lock rule in Cloudflare for a copy to keep.
+- Action needed: Before installing, open Backup schedule and read how many off-site copies would be removed. The page counts the newest 60 copies only. The first nights after the update may remove many, up to 31 each time the clean-up runs. To keep more, raise the numbers under Keep off-site, or add a bucket lock rule in Cloudflare for a copy to keep.
 
 ### Changed
 
-- Off-site copies are kept and removed by the Backup schedule page also when the storage was set up on Keys and connections. A pause, the safety backups and the smallest number kept apply as shown there, and one night removes at most 31.
+- Off-site copies are kept and removed by the Backup schedule page also when the storage was set up on Keys and connections. A pause, the safety backups and the smallest number kept apply as shown there, and one run of the clean-up removes at most 31.
 - Records retention lists a document the reader may not open without its name, file name or reason, and does not tick it.
 - Compare portals says before saving which sections can't be read and are left out of the file.
 

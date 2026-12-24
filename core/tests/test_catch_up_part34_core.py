@@ -157,7 +157,8 @@ def test_no_off_site_storage_means_no_off_site_clean_up(monkeypatch, capsys):
     monkeypatch.setattr(offsite, "configured", lambda: False)
     monkeypatch.setattr(offsite, "listed", lambda *a: pytest.fail("nothing to list"))
     call_command("prune_offsite_backups")
-    assert "nothing to remove" in capsys.readouterr().out
+    # Task history keeps only the lines that start this way (infra/poc/host-tasks.sh).
+    assert capsys.readouterr().out.startswith("Off-site: not set up, nothing to remove")
 
 
 # --- A server task's result ----------------------------------------------------------------
