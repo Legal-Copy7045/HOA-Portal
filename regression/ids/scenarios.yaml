@@ -6868,3 +6868,8 @@ SCN-7825: "scenarios: email_documents::test_nobody_else_opens_an_emailed_documen
 SCN-7826: "scenarios: email_documents::test_nobody_else_opens_an_emailed_document[view_only]"
 SCN-7827: "scenarios: email_documents::test_nobody_else_opens_an_emailed_document[unenrolled]"
 SCN-7828: "scenarios: email_documents::test_nobody_else_opens_an_emailed_document[anonymous]"
+SCN-8046: "scenarios: area_governance::test_a_the_printed_form_brings_the_plans_and_photos[sole_owner]"
+SCN-8047: "scenarios: area_governance::test_a_the_printed_form_brings_the_plans_and_photos[manager]"
+SCN-8048: "scenarios: area_governance::test_a_the_printed_form_brings_the_plans_and_photos[president]"
+SCN-8049: "scenarios: area_governance::test_a_other_owners_never_print_the_form_with_its_plans[joint_a]"
+SCN-8050: "scenarios: area_governance::test_a_other_owners_never_print_the_form_with_its_plans[paper_owner]"

@@ -1,0 +1,6 @@
+# The plans and photos behind the ARC paper form (D-ARC-PAPER-FILES), owner 2026-12-24. `match` runs over
+# "<stage>:<check>".
+- feature: "ARC paper form: the request's plans and photos follow it, PDFs page by page and photos upright, labeled, identical files once; only what a neighbor sees online; a file that can't be printed is named with the reason; the mailed form stays short; a scan of every page is still matched"
+  since: "0.181.0"
+  docs: docs/manual/arc.md
+  match: ["^unit:arc/tests/test_form_files\\.py::", "^scenarios:scenarios: area_governance::test_a_(the_printed_form_brings|other_owners_never_print)"]

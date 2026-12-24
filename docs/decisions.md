@@ -5046,3 +5046,19 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 **A signed amendment ballot is not read by itself**: one the portal matched is its teller's alone; one it could not file but whose reference or QR code it can read stays in the Inbox with a note. Where Read documents is on, a late safety scan is followed by a second look for the reference before anything is read. Residual: a photo whose code can't be read, with no reference in the words, looks like any other file.
 
 **Trade-offs**: a home address or a neighbor's name in an emailed file goes to Google Gemini when the switch is on: the switch says so, and the privacy policy names it. A vendor with no email address on record always gets the sender warning until one bill from that address is approved.
+
+## D-ARC-PAPER-FILES. The paper form brings the plans and photos (owner, 2026-12-24)
+
+**Asked**: "the ARC PDF for paper signatures should include the uploaded documents too."
+
+**Decision**: the form a person prints is followed by the request's plans and photos, each page labeled with the form's reference, its number and the file's name. They are exactly the files a neighbor sees online, so permits, signed forms, files taken off the draft and files the safety scan has not passed stay out. Identical files are printed once.
+
+**Choices**:
+- *The mailed form goes without them.* Five sheets fit one ordinary envelope, and every waiting neighbor gets a copy, so attachments would raise the postage of each. It says where to see them.
+- *Only the form's own pages come back.* The code that matches an emailed scan is on the form's first page and only a scan's first four pages are read for it, so a scan of every page still works.
+- *A file that can't be printed never stops the form*: it is named with the reason. Word files are not converted. A PDF with layers switched off is refused, because a copy would show them.
+- *Limits*: 40 pages of attachments, 20 from one PDF, 25 seconds for all.
+- *A PDF is opened in a process of its own* with time and memory limits and no keys, and only what is drawn is copied: no links, scripts or attached files. Marks someone drew on the plan are kept. Photos are saved afresh, without the place or camera.
+- *Each file printed is recorded* as a download of it.
+
+**Trade-offs**: a page is shrunk a little to make room for its label, so nobody should measure from it; the form says so. A comment that another program left without a picture of itself is not printed.
