@@ -716,9 +716,12 @@ def _service_context(request, mailing, closing) -> dict | None:
     out = {
         "sent": sent,
         "none_sent": sent is not None and print_mail.none_sent(mailing),
+        # Refused letters beside ones looked up: which to print differs by letter.
+        "none_went": settlement is not None and print_mail.none_went(sent),
         "settlement": settlement,
         "rows": (rows := print_mail.piece_rows(sent) if sent else []),
         "uncertain": any(r.get("uncertain") and not r["checked"] for r in rows),
+        "looked_up": any(r.get("uncertain") and r["checked"] for r in rows),
         # Send pressed: the worker's progress, then its result (owner 2026-12-04).
         "send": service_send.panel(mailing),
         # Letters the service did not take: printed by hand (owner 2026-12-04).

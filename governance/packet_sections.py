@@ -366,7 +366,6 @@ def _retention(item, ctx):
     from documents import retention
     from documents.models import Document
     from documents.own_matters import withheld_as_own_matter
-    from governance import agenda
 
     due = retention.due(ctx.as_of)
     visible = set(
@@ -393,8 +392,8 @@ def _retention(item, ctx):
     if not rows:
         out.append(("normal", "No record is past its retention period."))
     # Everyone reads this item, so a record withheld from one of them is not named (#606).
-    readers = {p.user for p in agenda.serving_people() if p.user_id is not None} | {ctx.actor}
-    unnamed = set().union(*(withheld_as_own_matter(u) for u in readers)) if rows else set()
+    people = readers(ctx.actor) if rows else ()
+    unnamed = set().union(*(withheld_as_own_matter(u) for u in people))
     for d in rows[:MAX_ROWS]:
         if d.held:
             action = "Keep: under a legal hold"
@@ -723,6 +722,17 @@ def details_for(item) -> Details | None:
     if key.startswith("govcal:"):
         return _govcal
     return None
+
+
+def readers(builder=None) -> set:
+    """Everyone who reads the board packet: the serving board members and the manager with a
+    login, and whoever builds it."""
+    from core.manager_routing import who_must_act
+    from governance import agenda
+
+    out = {p.user for p in agenda.serving_people() if p.user_id is not None}
+    out |= set(who_must_act("meeting.view_executive"))
+    return out | {builder} if getattr(builder, "pk", None) is not None else out
 
 
 def recused_members(meeting) -> dict:

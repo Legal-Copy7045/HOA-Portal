@@ -18,9 +18,12 @@ The review ran on 2026-12-24. Independent read-only reviewers (bugs, claims and 
 - **SIR-504 (low):** publishing the agenda again gave an error page while the file store was away.
 - **EXP-002 (low), first part:** the scan reader also stops a program whose first thread has ended.
 
+A second look at those fixes found six more low points, five fixed whole: the manager counts as a reader of the packet (SIR-602, SIR-652), a member's copy speaks of withheld draft minutes the same way throughout (SIR-653) and is made again when it lists a paper withheld since (SIR-651), and the page of a mailing DocuPost refused says which letters to print (SIR-601, SIR-654).
+
 ## Left for the catch-up releases
 
 - **EXP-002, second part (low):** a program that already took over the scan reader can put off the clean-up by holding the reader's socket open. The container has no network or keys.
+- **SIR-651, second part (low):** a board packet of another meeting, built before a paper became withheld, still names that paper's title in the member's copy until it is built again.
 
 ## Not reviewed
 

@@ -846,6 +846,9 @@ def build_packet(
     return packet
 
 
+OWN_MINUTES = "The draft minutes for approval are withheld from you: they cover your own matter."
+
+
 def _recused_copies(
     meeting, sections, items, *, actor, request, minutes_note, finance, counts
 ) -> int:
@@ -873,11 +876,19 @@ def _recused_copies(
     built = 0
     for member, own in sorted(recused.items(), key=lambda kv: kv[0].pk):
         shut = closed.get(member, set())
+        # The minutes offered for approval may be the ones withheld.
+        no_minutes = any(i["role"] == "minutes" and i["document"].pk in shut for i in items)
         mine = tuple(
             [
                 packet_sections.withheld(x)
                 if x.item.pk in own
-                else replace(x, documents=[d for d in x.documents if d.pk not in shut])
+                else replace(
+                    x,
+                    documents=[d for d in x.documents if d.pk not in shut],
+                    paragraphs=[("normal", OWN_MINUTES)]
+                    if no_minutes and x.item.source_key == "minutes"
+                    else x.paragraphs,
+                )
                 for x in part
             ]
             for part in sections
@@ -886,8 +897,6 @@ def _recused_copies(
             d.pk for part in sections for x in part if x.item.pk in own for d in x.documents
         } - {d.pk for part in mine for x in part for d in x.documents}
         hidden |= shut
-        # The minutes offered for approval may be the ones withheld.
-        no_minutes = any(i["role"] == "minutes" and i["document"].pk in hidden for i in items)
         kept = [
             {**item, "position": position}
             for position, item in enumerate(
@@ -900,10 +909,7 @@ def _recused_copies(
             meeting,
             PacketVariant.RECUSED,
             kept,
-            minutes_note="The draft minutes for approval are withheld from you: they cover your "
-            "own matter."
-            if no_minutes
-            else minutes_note,
+            minutes_note=OWN_MINUTES if no_minutes else minutes_note,
             finance=finance,
             counts=counts,
             sections=mine,
@@ -925,15 +931,13 @@ def _recused_copies(
 
 def _closed_to(ids: set[int], *, also=None) -> dict:
     """{user: {document ids}} of the packet's papers that the library withholds from a
-    board member, or from whoever builds it, as their own matter (#606): executive minutes, a
-    vote record, or a paper of another meeting's private item."""
+    reader of the board packet as their own matter (#606): executive minutes, a vote record,
+    or a paper of another meeting's private item."""
     from documents.own_matters import withheld_as_own_matter
-    from governance import agenda
+    from governance import packet_sections
 
-    people = {p.user for p in agenda.serving_people() if p.user_id is not None}
-    if getattr(also, "pk", None) is not None:
-        people.add(also)
-    found = {user: ids & withheld_as_own_matter(user) for user in people} if ids else {}
+    people = packet_sections.readers(also) if ids else ()
+    found = {user: ids & withheld_as_own_matter(user) for user in people}
     return {user: shut for user, shut in found.items() if shut}
 
 
@@ -956,14 +960,20 @@ def rebuild_for_new_recusals(meeting_id) -> bool:
     if meeting.status == MeetingStatus.CANCELLED:
         return False
     recused = packet_sections.recused_members(meeting)
-    have = set(
-        MeetingPacket.objects.filter(
-            meeting=meeting, variant=PacketVariant.RECUSED, built_at__gte=latest.built_at
-        ).values_list("member_id", flat=True)
+    copies = MeetingPacket.objects.filter(
+        meeting=meeting, variant=PacketVariant.RECUSED, built_at__gte=latest.built_at
     )
+    have = set(copies.values_list("member_id", flat=True))
+    held = {
+        (member, doc)
+        for member, doc in copies.values_list("member_id", "items__document_id")
+        if doc is not None
+    }
     rows = list(latest.items.all())
     closed = _closed_to({r.document_id for r in rows}, also=latest.built_by)
-    if all(user.pk in have for user in [*recused, *closed]):
+    # A copy that still lists a paper withheld since is made again too.
+    stale = any((user.pk, doc) in held for user, docs in closed.items() for doc in docs)
+    if not stale and all(user.pk in have for user in [*recused, *closed]):
         return False
     minutes = next((r.document_id for r in rows if r.role == "minutes"), None)
     try:

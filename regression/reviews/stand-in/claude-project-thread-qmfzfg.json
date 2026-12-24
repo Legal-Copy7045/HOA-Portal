@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-qmfzfg",
- "reviewed_commit": "f28980066ae8f4656c05ce92753bafc86237fb7e",
- "reviewed_at": "2026-12-24 06:54 UTC",
+ "reviewed_commit": "bd5ca5dc5fac28907878ddd381d0795eef8dccd0",
+ "reviewed_at": "2026-12-24 06:57 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 4,
+ "passes": 2,
  "findings": [
   {
    "id": "SIR-501",
@@ -131,6 +131,60 @@
    "line": 139,
    "outcome": "fixed",
    "note": "A program whose first thread ended is stopped too (test). Holding the socket open is left for the catch-up releases: it needs a working exploit of the reader first."
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "A statement a person found was mailed is offered for printing again when DocuPost refused the others",
+   "file": "comms/print_mail.py",
+   "line": 2263,
+   "outcome": "fixed",
+   "note": "The page and the question say to print only the refused letters, not those looked up."
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "A manager's own-matter papers are still named in a board packet that someone else builds",
+   "file": "governance/packets.py",
+   "line": 934,
+   "outcome": "fixed",
+   "note": "One list of the packet's readers, the manager included (test)."
+  },
+  {
+   "id": "SIR-651",
+   "severity": "low",
+   "title": "A packet already built keeps naming a paper withheld from a member afterwards when they already have a copy, or when the withholding came from another meeting",
+   "file": "governance/packets.py",
+   "line": 966,
+   "outcome": "fixed",
+   "note": "A copy that lists a paper withheld since is made again (test); a packet of another meeting, built before, is left for the catch-up releases: it names the title only."
+  },
+  {
+   "id": "SIR-652",
+   "severity": "low",
+   "title": "The packet still names withheld papers to the manager when a board member builds it",
+   "file": "governance/packets.py",
+   "line": 934,
+   "outcome": "fixed",
+   "note": "One list of the packet's readers, the manager included (test)."
+  },
+  {
+   "id": "SIR-653",
+   "severity": "low",
+   "title": "A member's copy says the draft minutes are in the packet and, elsewhere, that they are withheld",
+   "file": "governance/packets.py",
+   "line": 880,
+   "outcome": "fixed",
+   "note": "The item's own line says so too in that member's copy."
+  },
+  {
+   "id": "SIR-654",
+   "severity": "low",
+   "title": "After an unconfirmed statement is looked up and found mailed, the page tells the person to print and mail the whole batch",
+   "file": "comms/print_mail.py",
+   "line": 2263,
+   "outcome": "fixed",
+   "note": "The page and the question say to print only the refused letters, not those looked up."
   }
  ]
 }
