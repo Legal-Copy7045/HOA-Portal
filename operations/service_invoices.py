@@ -539,7 +539,7 @@ def decide(
     with transaction.atomic():
         # The rule first, as when the worker enters bills; read again, because
         # its vendor and expense line can have changed since.
-        rule = _rules().select_for_update(of=("self",)).get(pk=rule.pk)
+        rule = ServiceInvoiceRule.objects.select_for_update().get(pk=rule.pk)
         if rule.vendor_id != vendor_id:
             raise ServiceInvoiceError("Its vendor was just changed. Look at it again.")
         lock(BillReading, 0)
