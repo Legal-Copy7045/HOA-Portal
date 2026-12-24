@@ -500,6 +500,12 @@ def _review(w, rnd) -> str:
     return page.content.decode()
 
 
+def _waiting(w, rnd) -> str:
+    """The line on My items and Decisions, where it can be approved too."""
+    (item,) = [i for i in vo.my_items(w["b2"]) if i.decision == ("vendor_activation", rnd.pk)]
+    return item.detail
+
+
 def test_the_type_of_work_of_a_vendor_in_use_changes_only_with_the_approval(w):
     older = _older()
     asked = vo.complete_onboarding(older, vendor_type=VendorType.ONLINE, actor=w["manager"])
@@ -520,6 +526,7 @@ def test_the_type_of_work_of_a_vendor_in_use_changes_only_with_the_approval(w):
     assert vo.round_items(again) == [] and "coi_gl" in vo.required_documents(older)
     assert "changes the type of work from" in _review(w, again)
     fill_and_submit(again, {"entity_type": "c_corp"})
+    assert "changes its type of work from Landscaping" in _waiting(w, again)
     _approve(again, w)
     assert vo.profile_of(older).vendor_type == VendorType.UTILITY
     assert vo.required_documents(older) == []
@@ -549,10 +556,13 @@ def test_the_review_says_what_changed_since_it_was_sent(w):
     vendor = _add(w, address="1 Demo Lane")
     rnd = vendor.onboarding_rounds.get()
     assert "Changed since it was sent" not in _review(w, rnd)
+    assert "Read before" not in _waiting(w, rnd)
     Vendor.objects.filter(pk=vendor.pk).update(address="9 Other Road", services="")
     page = _review(w, rnd)
     assert "the mailing address is now 9 Other Road." in page
     assert "the services are now (empty)." in page
+    line = _waiting(w, rnd)  # says so in short; the address itself stays on the page
+    assert "its details changed since it was sent" in line and "9 Other Road" not in line
     _approve(rnd, w)
     assert "Changed since it was sent" not in _review(w, rnd)
 
@@ -567,6 +577,7 @@ def test_the_same_vendor_added_again_is_said_to_whoever_approves(w):
     rnd = vendor.onboarding_rounds.get()
     page = _review(w, rnd)
     assert "another vendor with this name" in page and "conflict of interest on record" in page
+    assert "another vendor has this name" in _waiting(w, rnd)
     vo.link_conflict(vendor, named, actor=w["b2"])
     page = _review(w, rnd)
     assert "another vendor with this name" in page

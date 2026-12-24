@@ -965,6 +965,55 @@ def submit_without_form(
     return rnd
 
 
+# What a vendor's record held when it was sent without the form, and its field now.
+SENT_AS = (
+    ("legal_name", "name is", "name"),
+    ("contact_name", "contact name is", "contact_name"),
+    ("contact_email", "email address is", "email"),
+    ("contact_phone", "phone number is", "phone"),
+    ("remit_address", "mailing address is", "address"),
+    ("services", "services are", "services"),
+)
+
+
+def changed_since(rnd: OnboardingRound, answers: dict) -> list[tuple[str, str]]:
+    """What on the vendor's record is no longer as it was sent, and what it is now."""
+    out = []
+    for key, words, field in SENT_AS:
+        now = (getattr(rnd.vendor, field) or "").strip()
+        if now != (answers.get(key) or "").strip() and (now or key != "remit_address"):
+            out.append((words, " ".join(now.split()) or "(empty)"))
+    return out
+
+
+def changes_type(profile: VendorProfile | None, vtype: str) -> bool:
+    """Whether the approval changes the kind of work of a vendor in use."""
+    return bool(profile and profile.approved_at is not None and profile.vendor_type != vtype)
+
+
+def approval_flags(rnd: OnboardingRound, submission: OnboardingSubmission | None) -> list[str]:
+    """What the review page warns of, in short, for whoever approves from Decisions:
+    no names, addresses or reasons, as the line may go into an email."""
+    answers = (submission.answers if submission else None) or {}
+    direct = without_form(submission)
+    out = []
+    if direct and earlier_refusal(rnd):
+        out.append("the board returned or declined it before")
+    if direct and changed_since(rnd, answers):
+        out.append("its details changed since it was sent")
+    if rnd.mode == RoundMode.FULL:
+        vtype = answers.get("vendor_type") if direct else round_vendor_type(rnd)
+        profile = profile_of(rnd.vendor)
+        if changes_type(profile, vtype):
+            new = dict(VendorType.choices).get(vtype, vtype)
+            out.append(
+                f"changes its type of work from {profile.get_vendor_type_display()} to {new}"
+            )
+    if same_name(rnd.vendor):
+        out.append("another vendor has this name")
+    return out
+
+
 def without_form(submission: OnboardingSubmission | None) -> bool:
     """Sent to the board by the association, not filled in by the vendor."""
     return bool(submission is not None and (submission.answers or {}).get("without_form"))
@@ -3062,6 +3111,7 @@ def my_items(user) -> list:
             have = len(approvers(submission)) if submission else 0
             own = approval_rules.needs_second(RULE) and started_by(rnd, user)
             sent = rnd.created_by_id == user.pk
+            flags = approval_flags(rnd, submission)
             out.append(
                 Item(
                     "Vendors",
@@ -3072,7 +3122,8 @@ def my_items(user) -> list:
                         else ""
                     )
                     + f"{have} of {approvals_needed()} approvals · submitted "
-                    f"{short_date(timezone.localdate(rnd.status_changed_at))}",
+                    f"{short_date(timezone.localdate(rnd.status_changed_at))}"
+                    + (f" · Read before you approve: {'; '.join(flags)}" if flags else ""),
                     reverse("vendor_onboarding_review", args=[rnd.pk]),
                     "warning",
                     decision=("vendor_activation", rnd.pk),

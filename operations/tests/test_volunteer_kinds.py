@@ -1382,6 +1382,8 @@ def test_the_runners_take_someone_off_the_list(
         assert "Choose who to take off" in page
     vol.join_backup(helpers_list, actor=owner)  # welcome back
     assert len(vol.backups(helpers_list)) == 2
+    # Asked again, not taken for a "not this time" they never gave.
+    assert [v["call"].pk for v in calls.waiting_for(owner)] == [call.pk]
 
 
 def test_someone_taken_off_the_list_still_counts_for_a_day_that_is_over(helpers_list, chair, owner):
@@ -1391,6 +1393,16 @@ def test_someone_taken_off_the_list_still_counts_for_a_day_that_is_over(helpers_
     with time_machine.travel(_at(call.needed_on + datetime.timedelta(days=1)), tick=False):
         calls.remove_helper(helpers_list, person_id=_person(owner).pk, actor=chair)
         assert vol.backups(helpers_list) == [] and len(calls.coming(call)) == 1
+
+    # Later on the day itself too: they came, and the work is still to be recorded.
+    vol.join_backup(helpers_list, actor=owner)
+    early = _ask(helpers_list, chair, needed_on=FIXED_DAY, needed_time=datetime.time(9, 0))
+    late = _ask(helpers_list, chair, needed_on=FIXED_DAY, needed_time=datetime.time(18, 0))
+    for asked in (early, late):
+        calls.answer(asked, come=True, actor=owner)
+    with time_machine.travel(_at(FIXED_DAY, 12), tick=False):
+        calls.remove_helper(helpers_list, person_id=_person(owner).pk, actor=chair)
+        assert len(calls.coming(early)) == 1 and calls.coming(late) == []
 
 
 def test_taking_someone_off_a_list_is_the_runners_alone(helpers_list, cleanup, owner, board, chair):
