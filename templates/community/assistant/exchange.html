@@ -13,7 +13,7 @@
   {% elif answer.near %}<p data-testid="assistant-near">I'm not sure I have exactly that, but this looks close:</p>
   {% for s in answer.near %}<details class="assistant-more" data-testid="assistant-near-steps"><summary>{{ s.title }}</summary>{% include "community/assistant/steps.html" %}</details>{% endfor %}{% include "community/assistant/others.html" %}
   {% elif answer.outcome == "failed" and not answer.board_mode %}<p data-testid="assistant-busy">{% acorn_line "busy" %}</p>
-  {% elif answer.board_mode %}<p data-testid="assistant-board-mode">That's something you do in {{ answer.board_mode }}. Switch to it at the top of the page or menu and ask me again, and I'll show you the steps.</p>
+  {% elif answer.board_mode %}<p data-testid="assistant-board-mode">That looks like something you do in {{ answer.board_mode }}. Switch to it at the top of the page or menu and ask me again, and I'll show you the steps.</p>
   {% elif answer.serious %}<p data-testid="assistant-not-found">{% acorn_line "serious" %}</p>
   {% elif answer.off_topic %}<p data-testid="assistant-off-topic">{% acorn_line "off_topic" %}</p>{% else %}<p data-testid="assistant-not-found">{% acorn_line "not_found" %}</p>{% endif %}
   {% if not refusal and answer.outcome != "failed" %}{% if answer.budget %}{% include "community/assistant/mine.html" with mine=answer.budget testid="budget" %}{% endif %}

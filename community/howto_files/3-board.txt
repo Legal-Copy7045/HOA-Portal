@@ -301,7 +301,7 @@ covers: Add a vendor; Approve a vendor; Create a work order; Enter an invoice; A
 for: workorder.manage
 page: work_orders
 feature: work_orders
-words: work order repair job vendor contractor estimate quote maintenance
+words: work order repair job estimate quote maintenance
 1. Open [[Work orders]] (under Property & vendors) and make a new one: what is needed, where, and the vendor.
 2. On its page, record the vendor's quote under [[Estimate]].
 3. A board member who didn't enter the estimate approves it.

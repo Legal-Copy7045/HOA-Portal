@@ -537,15 +537,15 @@ def test_an_owner_is_never_sent_a_board_howto(helper, monkeypatch):
 
 
 def test_a_board_member_in_the_homeowner_view_is_told_to_switch(helper, monkeypatch, client):
-    _says(monkeypatch)
     question = "How do I send letters through PostGrid?"
+    _says(monkeypatch, "Send letters through PostGrid")
     client.force_login(helper.board)
     page = client.post(reverse("assistant"), {"question": question})
     assert b'data-testid="assistant-board-mode"' in page.content
     # Said even when the AI took it for a question about their own records, and no gap to fill.
     from community.models import AssistantQuestion
 
-    _says(monkeypatch, intent="arc_queue")
+    _says(monkeypatch, "Send letters through PostGrid", intent="arc_queue")
     assert assistant.ask(question, actor=helper.board).board_mode == "Board Mode"
     assert set(AssistantQuestion.objects.values_list("outcome", flat=True)) == {"answered"}
     # Never to an owner: it would only say there is something they can't open.
@@ -556,6 +556,12 @@ def test_the_owners_question_is_answered_in_both_views(helper, monkeypatch, clie
     question = WORDINGS[NEW_VENDOR][0]
     _says(monkeypatch)
     client.force_login(helper.board)
+    page = client.post(reverse("assistant"), {"question": question})
+    text = html.unescape(page.content.decode())
+    assert (
+        f"<strong>{NEW_VENDOR}</strong>: you do this in Board Mode." in text
+    )  # the search's guess
+    _says(monkeypatch, NEW_VENDOR)
     page = client.post(reverse("assistant"), {"question": question})
     assert b'data-testid="assistant-board-mode"' in page.content
     _board_view(monkeypatch)
@@ -588,7 +594,13 @@ def test_can_i_is_never_answered_with_a_bare_heres_how(helper, monkeypatch):
     title = "Start a home change request (ARC)"
     _says(monkeypatch, title)
     answer = assistant.ask("Can I put in a fence?", actor=helper.owner_a)
-    assert answer.steps and answer.summary == assistant.LEAVE_LINE
+    assert answer.steps and answer.summary == assistant.APPROVAL_LINE
+    # A "can" that asks no permission isn't told there is no yes or no.
+    _says(monkeypatch, "Make a one-time payment")
+    answer = assistant.ask("Can I pay my dues online?", actor=helper.owner_a)
+    assert answer.summary == assistant.LEAVE_LINE
+    answer = assistant.ask("Can you show me how to pay my dues?", actor=helper.owner_a)
+    assert answer.summary == assistant.STEPS_LINE
     # With a rule to rest on, the rule leads and the approval is still not the helper's call.
     monkeypatch.setattr(assistant, "supported", lambda *a: True)
     says = "You need approval from the Architectural Review Committee first."
@@ -616,6 +628,32 @@ def test_several_tasks_show_every_guide_in_working_order(helper, monkeypatch, cl
     _says(monkeypatch, "Add a vendor", NEW_VENDOR)
     answer = assistant.ask("How do I add a vendor and pay the bill?", actor=helper.board)
     assert [s.title for s in answer.steps] == [NEW_VENDOR] and not answer.in_parts
+
+
+def test_two_ways_to_do_one_thing_are_not_numbered(helper, monkeypatch):
+    _says(monkeypatch, "Make a one-time payment", "Set up, change or stop auto-pay")
+    answer = assistant.ask("How do I pay my dues?", actor=helper.owner_a)
+    assert len(answer.steps) == 2 and not answer.in_parts
+
+
+def test_a_whole_job_someone_cannot_do_leaves_the_parts_they_can(helper, monkeypatch):
+    _board_view(monkeypatch)
+    _says(monkeypatch, "Handle the sale of a home from start to finish")
+    answer = assistant.ask("What do I do when a home is sold?", actor=helper.manager)
+    assert "Prepare a resale certificate" in [s.title for s in answer.steps]
+    assert ("Record a sale to a new owner", "a board member does this") in answer.others
+
+
+def test_a_guess_about_board_mode_is_not_counted_as_an_answer(helper, monkeypatch):
+    from community.models import AssistantQuestion
+
+    _says(monkeypatch)
+    # Their own homeowner steps come first in the homeowner view.
+    answer = assistant.ask("How do I pay my late fee?", actor=helper.board)
+    assert not answer.board_mode
+    answer = assistant.ask("How do I approve an invoice?", actor=helper.board)
+    assert answer.board_mode == "Board Mode"
+    assert set(AssistantQuestion.objects.values_list("outcome", flat=True)) == {"not_found"}
 
 
 def test_parts_someone_else_does_are_named_without_their_steps(helper, monkeypatch, client):
@@ -705,4 +743,4 @@ def test_the_question_set_names_real_guides_and_the_search_keeps_its_score():
     for case in cases:
         assert set(case["guides"]) | set(case.get("or") or []) <= titles, case["ask"]
     right = sum(score.found_by_search(case) for case in cases)
-    assert len(cases) >= 50 and right >= 38, right
+    assert len(cases) >= 50 and right >= 39, right

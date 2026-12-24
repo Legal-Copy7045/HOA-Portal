@@ -10,6 +10,7 @@ is fictional."""
 from __future__ import annotations
 
 import html
+import re
 from unittest import mock
 
 import pytest
@@ -116,10 +117,13 @@ def test_each_persona_is_guided_only_through_its_own_steps(world, as_, who, assi
     by_title = {h.title: h for h in howtos.all_howtos()}
     for title in sent:
         howto = by_title[title]
-        assert who not in ("sole_owner", "tenant", "view_only") or howto.side == "home", title
+        # Board and staff also get the titles of others' tasks; a resident only their own.
+        if who in ("sole_owner", "tenant", "view_only"):
+            assert any(policy.can(world.user(who), p) for p in howto.permissions), title
     # The steps shown are only ever those this person may take.
     text = html.unescape("".join(page.content.decode() for page in pages))
-    shown = [t for t in picks if f"<strong>{t}</strong>" in text.split("assistant-others")[0]]
+    text = re.sub(r'data-testid="assistant-others">.*?</p>', "", text)
+    shown = [t for t in picks if f"<strong>{t}</strong>" in text]
     for title in shown:
         howto = by_title[title]
         assert any(policy.can(world.user(who), p) for p in howto.permissions), (who, title)

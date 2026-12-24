@@ -5,7 +5,7 @@ where: Homeowner Mode
 for: payments.pay
 page: my_account
 feature: online_payments
-words: pay dues assessment bill online card bank debit credit pay now
+words: late fee pay dues assessment bill online card bank debit credit pay now
 1. Open [[My account]] (under My home) and choose [[Make a one-time payment]].
 2. Type the amount, or open [[Pay only some charges]] and check the ones to pay.
 3. Choose [[Next: choose how to pay]] and pick a bank account, debit card or credit card. Any surcharge shows before you pay.

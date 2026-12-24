@@ -15,8 +15,8 @@
 - feature: "The AI picks the how-tos by title from those the person may be shown, whatever words were used; only ids from that list count; 'Can I ...?' is never answered with a bare 'Here's how'; when the AI is unavailable or picks none, the closest how-tos by words are offered as close, and the question still counts as unanswered (D-ASSISTANT-PICK)"
   since: "0.177.1"
   docs: docs/claude/assistant.md
-  match: ["^unit:community/tests/test_howtos\\.py::test_(the_ai_|can_i_is|close_howtos|without_the_ai|everyday|the_owners_question|search_offers|the_question_set|a_question_about_something)"]
+  match: ["^unit:community/tests/test_howtos\\.py::test_(the_ai_|can_i_is|close_howtos|without_the_ai|everyday|the_owners_question|search_offers|the_question_set|a_question_about_something|a_guess)"]
 - feature: "A question about several tasks, or a job that takes several how-tos, shows each one in working order; a whole-job how-to stands in for its parts; parts someone else does are named with who does them, never with their steps"
   since: "0.177.1"
   docs: docs/claude/assistant.md
-  match: ["^unit:community/tests/test_howtos\\.py::test_(several_tasks|parts_someone|a_part_done|a_whole_job)"]
+  match: ["^unit:community/tests/test_howtos\\.py::test_(several_tasks|two_ways|a_whole_job_someone|parts_someone|a_part_done|a_whole_job)"]

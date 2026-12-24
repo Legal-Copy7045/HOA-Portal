@@ -316,7 +316,6 @@ def _vocabulary() -> tuple[str, ...]:
     return tuple(sorted({w for w in _WORD.findall(said.lower()) if len(w) >= 4}))
 
 
-@cache
 def _spelled(word: str) -> str:
     """The how-tos' word a misspelled one stands for ("invioce"), else the word itself."""
     if len(word) < 4 or word in SAME or _root(word) in _index()[1]:

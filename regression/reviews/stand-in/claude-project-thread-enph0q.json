@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-enph0q",
- "reviewed_commit": "05c6d332dfe4211995c27ea7dfc757902e56a1eb",
- "reviewed_at": "2026-12-24 00:05 UTC",
+ "reviewed_commit": "30338d75cb0d20c9f50efae0629ac7560cb85ae7",
+ "reviewed_at": "2026-12-24 03:17 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -184,6 +184,186 @@
    "line": 26,
    "outcome": "fixed",
    "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "The new-vendor invoice guide tells people to wait for a vendor approval that doesn't exist while vendor onboarding is off",
+   "file": "community/howto_files/4-money.txt",
+   "line": 20,
+   "outcome": "fixed",
+   "note": "Wording follows the vendor's page; no approval promised"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "\"Can you show me how to...\" is answered \"I can't tell you yes or no\"",
+   "file": "community/assistant.py",
+   "line": 2239,
+   "outcome": "fixed",
+   "note": "Neutral line unless the pick is the approval request; how questions excluded; test"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "A word-search guess is stated as fact in the homeowner view: \"That's something you do in Board Mode\", and is counted as answered",
+   "file": "community/assistant.py",
+   "line": 2293,
+   "outcome": "fixed",
+   "note": "Worded as a guess, counted as unanswered unless the AI picked it; test"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "low",
+   "title": "Without the AI, \"how do I create a vendor\" brings \"Create a work order\"",
+   "file": "community/howtos.py",
+   "line": 262,
+   "outcome": "fixed",
+   "note": "Work order search words narrowed"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "The misspelling cache keeps every word people type, without a limit",
+   "file": "community/howtos.py",
+   "line": 319,
+   "outcome": "fixed",
+   "note": "Cache removed"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "low",
+   "title": "\"Cancel or correct an invoice\" leaves out that whoever entered it can't void it once approved",
+   "file": "community/howto_files/4-money.txt",
+   "line": 41,
+   "outcome": "fixed",
+   "note": "Step says a board member who didn't enter it"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "'Switch to Board Mode' is lost when a passage also gives an answer",
+   "file": "community/assistant.py",
+   "line": 2295,
+   "outcome": "fixed",
+   "note": "Named with 'you do this in Board Mode'"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "The word search tells board members a homeowner's own question is Board Mode work",
+   "file": "community/assistant.py",
+   "line": 2294,
+   "outcome": "fixed",
+   "note": "Own steps come first in the homeowner view; test"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "low",
+   "title": "Any two guides are announced as tasks to do 'in this order', also two ways to do one thing",
+   "file": "community/assistant.py",
+   "line": 2245,
+   "outcome": "fixed",
+   "note": "Numbered only for one job or tasks asked together; test"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "low",
+   "title": "'Can you show me how...?' and 'Can I pay online?' get 'I can't tell you yes or no'",
+   "file": "community/assistant.py",
+   "line": 2239,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-516"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "low",
+   "title": "A whole-job guide the person can't use removes the part they can",
+   "file": "community/howtos.py",
+   "line": 420,
+   "outcome": "fixed",
+   "note": "Whole job replaced by its parts; test"
+  },
+  {
+   "id": "SIR-526",
+   "severity": "low",
+   "title": "The new-vendor guide says an invoice only can't be approved or paid before the vendor's approval; it can't be entered",
+   "file": "community/howto_files/4-money.txt",
+   "line": 20,
+   "outcome": "fixed",
+   "note": "Says it can't be chosen until approved"
+  },
+  {
+   "id": "SIR-527",
+   "severity": "low",
+   "title": "The dues guide leaves out the owners' vote needed above the yearly cap",
+   "file": "community/howto_files/4-money.txt",
+   "line": 149,
+   "outcome": "fixed",
+   "note": "Owners' vote named"
+  },
+  {
+   "id": "SIR-528",
+   "severity": "low",
+   "title": "The invoice guide sends the board member who entered it to a Void they are refused",
+   "file": "community/howto_files/4-money.txt",
+   "line": 41,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-520"
+  },
+  {
+   "id": "SIR-529",
+   "severity": "low",
+   "title": "The home sale guide points to Resale certificates and Disbursements when those switches are off",
+   "file": "community/howto_files/4-money.txt",
+   "line": 287,
+   "outcome": "fixed",
+   "note": "Says if in use"
+  },
+  {
+   "id": "SIR-530",
+   "severity": "low",
+   "title": "Steps shown while the AI is off are never counted, though the docs say they are",
+   "file": "community/assistant.py",
+   "line": 2132,
+   "outcome": "fixed",
+   "note": "Recorded as failed"
+  },
+  {
+   "id": "SIR-531",
+   "severity": "low",
+   "title": "Without the AI, the owner's own two-task question brings 'Create a work order', not 'Add a vendor'",
+   "file": "community/howtos.py",
+   "line": 262,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-518; scored in guides.yaml"
+  },
+  {
+   "id": "SIR-532",
+   "severity": "low",
+   "title": "A mixed answer of own records and someone else's task is labeled 'See more from the Help guide'",
+   "file": "community/assistant.py",
+   "line": 1645,
+   "outcome": "fixed",
+   "note": "Own label"
+  },
+  {
+   "id": "SIR-533",
+   "severity": "low",
+   "title": "score.py says the word search needs only no key, but it stops without a database",
+   "file": "regression/assistant/score.py",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "Runs without a database; one AI error no longer stops it"
+  },
+  {
+   "id": "SIR-534",
+   "severity": "low",
+   "title": "Words people type stay in the server's memory without limit",
+   "file": "community/howtos.py",
+   "line": 319,
+   "outcome": "fixed",
+   "note": "Cache removed"
   }
  ]
 }

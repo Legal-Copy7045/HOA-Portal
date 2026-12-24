@@ -4680,7 +4680,7 @@ The corrections follow rules already decided (D44, D72, D121, D-LIVE). Six choic
 
 **Choices**:
 - *One request, not two*: the titles go with the question, so an answer takes no longer than one request.
-- *The word search stays as the fallback* when the AI is unavailable or picks none. On the question set written with this change it finds the right guides for 38 of 55 (21 of 55 before).
+- *The word search stays as the fallback* when the AI is unavailable or picks none. On the question set written with this change it finds the right guides for 39 of 55 (21 of 55 before).
 - *Ready-written guides for whole jobs* (a new vendor's first invoice, a repair, a home sale, the annual meeting, the dues, a new board member) come before a list of their parts.
 - *The portal writes the line above the steps.* A summary by the AI still has to rest on a passage.
 - *Trade-off*: about 1,500 more input tokens for a board member's question, under a tenth of a cent.

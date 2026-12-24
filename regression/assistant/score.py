@@ -73,11 +73,19 @@ def main() -> int:
     import django
 
     django.setup()
+    from community import assistant
+
+    assistant.learned = lambda: {}  # the search reads no learned words, so it needs no database
+    from core import ai
+
     use_ai = "--ai" in sys.argv[1:]
     good, seconds, everything = 0, 0.0, cases()
     for case in everything:
         start = time.monotonic()
-        titles = by_ai(case) if use_ai else by_search(case)
+        try:
+            titles = by_ai(case) if use_ai else by_search(case)
+        except ai.AIError as exc:  # one busy reply must not lose the whole score
+            titles = [f"(no answer: {exc})"]
         seconds += time.monotonic() - start
         ok = right(case, titles) if use_ai else found_by_search(case)
         good += ok

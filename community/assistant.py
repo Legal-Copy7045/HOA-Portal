@@ -1231,7 +1231,10 @@ ABOUT_A_DOCUMENT = frozenset(
 MAX_HELP_PASSAGES = 2
 MAX_NEAR = 2  # how-tos offered when the AI found no answer
 STEPS_LINE = "Here's how."
-LEAVE_LINE = "I can't tell you yes or no, but this is where to start."  # "Can I put in a fence?"
+# Over the steps for a "Can I ...?" question: never words that read as permission.
+LEAVE_LINE = "This is where to start."
+APPROVAL_LINE = "I can't tell you yes or no, but this is how to ask."
+ASKS_APPROVAL = "start-a-home-change-request-arc"  # the how-to whose steps ask for approval
 OTHERS_LINE = "That part of the portal's work is someone else's to do."
 
 
@@ -1483,6 +1486,13 @@ def guides_to_pick_from(user, scope: dict, request=None) -> list[howtos.HowTo]:
     return [h for h in howtos.all_howtos() if h.key in keys]
 
 
+def closest(question: str, choices: list[howtos.HowTo], scope: dict) -> list[howtos.HowTo]:
+    """The fallback's guess: the steps this person may take where they are, and what fits best of
+    all when that is done elsewhere."""
+    here = search_howtos(question, [h for h in choices if h.key in scope["howtos"]])
+    return list(dict.fromkeys([*here, *search_howtos(question, choices)[: 1 if here else None]]))
+
+
 def search_howtos(question: str, among: list[howtos.HowTo]) -> list[howtos.HowTo]:
     """The fallback when the AI can't be asked or picks nothing: the how-tos whose words fit the
     question well, each task in it looked up on its own ("add a vendor and pay their invoice")."""
@@ -1509,13 +1519,18 @@ class Shown:
 
     howtos: list[howtos.HowTo] = field(default_factory=list)  # their steps, in working order
     others: list[tuple[str, str]] = field(default_factory=list)  # (task, who does it)
-    board_mode: bool = False  # all of it is this person's own, in Board Mode
+    board_mode: bool = False  # all of it is this person's own, in Board Mode (``others`` names it)
 
 
 def shown_to(user, picked: list[howtos.HowTo], scope: dict, request=None) -> Shown:
     """What to show for the how-tos picked: the steps of those the person may take here, and by
     name only the parts they can't, those between two shown ones included."""
-    ordered = howtos.in_order(picked)[: howtos.MAX_PICKED]
+    mine_keys, wanted = set(scope["howtos"]), []
+    for h in picked[: howtos.MAX_PICKED]:
+        # A whole job that isn't theirs to do: its parts, when some of them are.
+        parts = h.key not in mine_keys and mine_keys & set(h.covers)
+        wanted += [howtos.get(k) for k in h.covers] if parts else [h]
+    ordered = howtos.in_order([h for h in dict.fromkeys(wanted) if howtos.in_use(h, request)])
     mine = [h for h in ordered if h.key in scope["howtos"]]
     rest = [h for h in ordered if h not in mine]
     if mine and (howtos.has_two_sides(user) or scope["settings"]):
@@ -1524,9 +1539,9 @@ def shown_to(user, picked: list[howtos.HowTo], scope: dict, request=None) -> Sho
             for h in howtos.between(mine)
             if h.key not in scope["howtos"] and h not in rest and howtos.in_use(h, request)
         ]
-    if rest and not mine and all(howtos.open_to(h, user, request) for h in rest):
-        return Shown(board_mode=True)
-    return Shown(mine, [(h.title, howtos.done_by(h, user, request)) for h in rest])
+    others = [(h.title, howtos.done_by(h, user, request)) for h in rest]
+    here = bool(mine) or not rest or not all(howtos.open_to(h, user, request) for h in rest)
+    return Shown(mine[: howtos.MAX_PICKED], others, board_mode=not here)
 
 
 def find(question: str, limit: int = MAX_PASSAGES, *, scope: dict | None = None) -> list:
@@ -1645,6 +1660,8 @@ class Answer:
     def more_label(self) -> str:
         if self.steps:
             return "See the steps"
+        if self.others:
+            return "See who does it"
         if any(q.source == "document" for q in self.quotes):
             return "See more from the governing documents"
         if any(q.source == "community" for q in self.quotes):
@@ -1945,7 +1962,7 @@ def _near(clean: str, user, request=None) -> Answer | None:
         return None
     scope = allowed(user, request)
     shown = shown_to(
-        user, search_howtos(clean, guides_to_pick_from(user, scope, request)), scope, request
+        user, closest(clean, guides_to_pick_from(user, scope, request), scope), scope, request
     )
     if shown.board_mode:
         return Answer("not_found", board_mode=howtos.board_side_name(user))
@@ -2130,8 +2147,10 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         from community import helpers
 
         near = _near(scrub(typed), actor, request)
-        if near is not None:
-            return near  # the portal's own steps need no AI
+        if near is not None:  # the portal's own steps need no AI; counted as not answered
+            question = scrub_unknown_names(scrub(typed))
+            _record_question(question, _audience(actor), "failed", [], actor=actor, request=request)
+            return near
         raise AssistantError(acorn_lines.unavailable(helpers.visit(request).helper))
     ensure_library()
     clean = scrub(typed)
@@ -2141,7 +2160,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
     # The step-by-step how-tos: the AI picks from their titles, the portal shows their steps.
     asks_how = howtos.asks_how(clean)
     choices = guides_to_pick_from(actor, scope, request)
-    likely = search_howtos(clean, choices)
+    likely = closest(clean, choices, scope)
     shown = Shown()
     guidance = _guidance_for(clean)
     answer = Answer(
@@ -2233,16 +2252,22 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                     else _not_my_call(raw, summary, request),
                     guided=bool(used),
                 )
-            elif shown.howtos or shown.others:
+            elif shown.howtos or (shown.others and not shown.board_mode):
                 # The how-tos answer it: the portal's own line stands over their steps.
                 cited = []
-                line = LEAVE_LINE if ASKS_LEAVE.search(raw) else STEPS_LINE
+                line = STEPS_LINE
+                if ASKS_LEAVE.search(raw) and not asks_how:
+                    asks = any(h.key == ASKS_APPROVAL for h in shown.howtos)
+                    line = APPROVAL_LINE if asks else LEAVE_LINE
                 answer = Answer("answered", summary=line if shown.howtos else OTHERS_LINE)
             else:
                 cited = []
             if answer.outcome == "answered":
                 answer.steps = [_steps(h, actor) for h in shown.howtos]
-                answer.in_parts = len(shown.howtos) > 1
+                # Numbered only when they are tasks of one job or were asked about together.
+                answer.in_parts = len(shown.howtos) > 1 and bool(
+                    howtos.one_job(shown.howtos) or howtos.split_question(clean)
+                )
                 answer.others = shown.others
             # Stage 2: the AI only names the kind of question; the figures
             # come from the person's own records and never go to the AI.
@@ -2290,7 +2315,8 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
             if mine is not None:
                 answer.outcome, answer.mine, answer.cant_see = "mine", mine, False
     unanswered = answer.outcome == "not_found" and answer.mine is None
-    if unanswered and asks_how and not shown.board_mode:
+    guessed = unanswered and asks_how and not shown.board_mode
+    if guessed:
         shown = shown_to(actor, likely, scope, request)  # the AI picked none: the closest ones
     if unanswered and shown.board_mode:
         answer.board_mode, answer.cant_see = howtos.board_side_name(actor), False
@@ -2302,7 +2328,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         scrub_unknown_names(clean),
         audience,
         # Told where the steps are: no gap for the board to fill.
-        "answered" if answer.board_mode else answer.outcome,
+        "answered" if answer.board_mode and not guessed else answer.outcome,
         [*cited, *(SimpleNamespace(label=f"How to: {s.title}") for s in answer.steps)],
         actor=actor,
         request=request,
