@@ -2,7 +2,7 @@
 {% load portal %}
 {% block title %}System administration · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  {# D-SYSADMIN (owner 2026-12-18): one dashboard in place of System administration, Incidents and Error reports; what needs you first, each area on its own page. #}
+  {# D-SYSADMIN (owner 2026-12-18): one dashboard in place of System status, Server tasks, Incidents and Error reports; what needs you first, each area on its own page. #}
   <div class="page-head"><div><h1>System administration</h1><p class="subtitle">The server at a glance: what needs you comes first, and each area has its own page. Sysadmins do not see owner data (decision D9).</p></div>
     <div class="actions"><a class="btn secondary" href="{% url 'keys_connections' %}">{% icon "key" %} Keys and connections</a><a class="btn secondary" href="{% url 'suspended_logins' %}">{% icon "lock" %} Suspended logins</a><a class="btn secondary" href="{% url 'invitations' %}">{% icon "send" %} Invitations</a></div></div>
   {% if agent_warning %}{% include "core/partials/agent_down.html" %}{% endif %}

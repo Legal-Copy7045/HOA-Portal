@@ -523,12 +523,16 @@ class VolunteerCall(models.Model):
 
 class VolunteerCallAnswer(ScopedModel):
     """One helper's current answer to one call: coming or not this time.
-    Changed in place while the call is open; each answer is audited."""
+    Changed in place while the call is open; each answer is audited.
+    ``ended_at``: a yes that ended without them saying so (taken off the list,
+    or someone took their place while their login was on hold): no answer of
+    theirs, so they may be asked again (#580)."""
 
     call = models.ForeignKey(VolunteerCall, on_delete=models.PROTECT, related_name="+")
     person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
     coming = models.BooleanField()
     at = models.DateTimeField(default=timezone.now)
+    ended_at = models.DateTimeField(null=True, blank=True)
 
     objects = ScopedQuerySet.as_manager()
     scope_person_path = "person"

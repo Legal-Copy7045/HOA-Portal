@@ -618,7 +618,7 @@ def _test_and_maybe_save(request, svc, form, values, action):
             )
             return None
     else:
-        result = credential_checks.run(svc.key, values)
+        result = credential_checks.run_for_person(svc.key, values)
         record_event(
             "system.credential_tested",
             actor=request.user,
@@ -716,7 +716,7 @@ def _use_for_sending(request, svc):
     if not credentials.note_test(request.user):
         messages.error(request, "Too many tests in the last hour. Try again later.")
         return redirect("keys_service", service=svc.key)
-    result = credential_checks.run(svc.key, {})
+    result = credential_checks.run_for_person(svc.key, {})
     from audit.services import record_event
 
     record_event(

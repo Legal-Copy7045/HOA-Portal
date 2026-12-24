@@ -1911,13 +1911,17 @@ def verify_copy(data: bytes, *, actor, request=None) -> Verification:
         if original is not None:
             result = Verification("original", original, fingerprint_matches=True)
     if result is None:
-        from governance import vote_record
+        from governance import agenda, vote_record
 
         found = vote_record.by_hash(digest)
         # An executive-session decision's record is confirmed only to those
         # who read executive sessions (the auditor never does).
         if found is not None and (
-            not vote_record.is_private(found) or policy.can(actor, "meeting.view_executive")
+            not vote_record.is_private(found)
+            or (
+                policy.can(actor, "meeting.view_executive")
+                and not agenda.withheld_from(actor, found.result.decision.item)
+            )
         ):
             result = Verification(
                 "record",

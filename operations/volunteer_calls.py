@@ -127,6 +127,8 @@ def call_view(call, user) -> dict:
     yes = coming(call, answers)
     pid = vol.person_id(user)
     mine = next((a for a in answers if pid is not None and a.person_id == pid), None)
+    if mine is not None and mine.ended_at is not None:
+        mine = None  # a yes others ended is not their "not this time" (#580)
     board_side = vol.sees_board_side(user, call.activity)
     names = vol.names_for(user, call.activity)
     left = max(call.helpers_needed - len(yes), 0)
@@ -360,7 +362,7 @@ def answer(call, *, come: bool, actor, request=None) -> VolunteerCallAnswer:
         if call.needed_on < timezone.localdate():
             raise VolunteerError("The day for this request has passed.")
         was = mine is not None and mine.coming
-        if mine is not None and mine.coming == come:
+        if mine is not None and mine.coming == come and mine.ended_at is None:
             return mine
         if come and call.activity.state != ActivityState.OPEN:
             raise VolunteerError("Sign-up is closed for this activity.")
@@ -369,10 +371,10 @@ def answer(call, *, come: bool, actor, request=None) -> VolunteerCallAnswer:
         if mine is None:
             mine = VolunteerCallAnswer.objects.create(call=call, person_id=pid, coming=come)
         else:
-            mine.coming, mine.at = come, timezone.now()
-            mine.save(update_fields=["coming", "at"])
+            mine.coming, mine.at, mine.ended_at = come, timezone.now(), None
+            mine.save(update_fields=["coming", "at", "ended_at"])
         if come:
-            _make_room(call)
+            _make_room(call, actor, request)
         count = len(coming(call))
         if come and count >= call.helpers_needed:
             transaction.on_commit(lambda: _tell_runners_enough(call))
@@ -388,6 +390,15 @@ def answer(call, *, come: bool, actor, request=None) -> VolunteerCallAnswer:
     return mine
 
 
+def _begun(call) -> bool:
+    """Its day is over or, today, its time has come; one for today without a time may have been
+    done already (#580). Whoever was coming is still to be recorded, so nobody's yes ends."""
+    now = timezone.localtime()
+    if call.needed_on != now.date():
+        return call.needed_on < now.date()
+    return call.needed_time is None or call.needed_time <= now.time()
+
+
 def remove_helper(activity, *, person_id: int, actor, request=None) -> None:
     """The runners take someone off the list (they moved, or asked by phone).
     The person is told, is no longer coming to the open requests, and may join
@@ -396,19 +407,23 @@ def remove_helper(activity, *, person_id: int, actor, request=None) -> None:
     vol._refuse_read_only(actor)
     if activity.kind != ActivityKind.ON_CALL:
         raise VolunteerError("This activity has no list to ask.")
+    kept_today: list[str] = []
     with transaction.atomic():
         # The requests before the person's own rows, as ``answer`` takes them.
         for call in calls(activity, live=True):
             call = _locked(call)
-            now = timezone.localtime()
-            begun = call.needed_on == now.date() and call.needed_time is not None
-            begun = begun and call.needed_time <= now.time()
-            if call.state != CallState.OPEN or call.needed_on < now.date() or begun:
-                continue  # recorded a moment ago, or over: whoever came is still to record
+            begun = _begun(call)
             with system_access("volunteering: the answer of someone taken off the list"):
-                VolunteerCallAnswer.objects.filter(
+                theirs = VolunteerCallAnswer.objects.filter(
                     call=call, person_id=person_id, coming=True
-                ).update(coming=False, at=timezone.now())
+                )
+                if call.state != CallState.OPEN or begun:
+                    # Recorded a moment ago, or over: whoever came is still to record.
+                    today = call.needed_on == timezone.localdate()
+                    if today and call.state == CallState.OPEN and theirs.exists():
+                        kept_today.append(when(call))
+                    continue
+                theirs.update(coming=False, ended_at=timezone.now())
         with system_access("volunteering: the runners take someone off the list"):
             n = VolunteerBackup.objects.filter(
                 activity=activity, person_id=person_id, left_at__isnull=True
@@ -416,7 +431,7 @@ def remove_helper(activity, *, person_id: int, actor, request=None) -> None:
         if not n:
             raise VolunteerError("They are not on the list any more.")
         if person_id != vol.person_id(actor):
-            transaction.on_commit(lambda: _tell_removed(activity, person_id))
+            transaction.on_commit(lambda: _tell_removed(activity, person_id, kept=kept_today))
         record_event(
             "volunteer.backup_removed",
             actor=actor,
@@ -426,16 +441,28 @@ def remove_helper(activity, *, person_id: int, actor, request=None) -> None:
         )
 
 
-def _make_room(call) -> None:
+def _make_room(call, actor, request) -> None:
     """Someone took the place of a helper who can no longer volunteer (a login
-    on hold): that earlier yes ends, or lifting the hold would count both."""
+    on hold): that earlier yes ends, or lifting the hold would count both.
+    Each is audited, and told: they may still think they are expected (#580).
+    Nothing ends once it began: they may have come."""
+    if _begun(call):
+        return
     answers = _answers(call)
     here = {a.pk for a in coming(call, answers)}
     gone = [a for a in answers if a.coming and a.pk not in here]
     over = len(here) + len(gone) - call.helpers_needed
     for a in sorted(gone, key=lambda a: a.at)[: max(over, 0)]:
-        a.coming = False
-        a.save(update_fields=["coming"])
+        a.coming, a.ended_at = False, timezone.now()
+        a.save(update_fields=["coming", "ended_at"])
+        record_event(
+            "volunteer.call_answer_ended",
+            actor=actor,
+            request=request,
+            target=call,
+            metadata={"activity_id": call.activity_id, "call_id": call.pk},
+        )
+        transaction.on_commit(lambda pid=a.person_id: _tell_replaced(call, pid))
 
 
 def cancel(call, *, note="", actor, request=None) -> VolunteerCall:
@@ -529,12 +556,28 @@ def _tell_canceled(call, person_ids) -> None:
     )
 
 
-def _tell_removed(activity, person_id) -> None:
+def _tell_replaced(call, person_id) -> None:
+    vol._send(
+        vol._emails_of([person_id], also_off=True),
+        f"You don't need to come: {call.activity.title}, {when(call)}",
+        f"You had said you can help on {when(call)}. Your login can't take part in volunteering "
+        "at the moment, so someone else took your place and you are not expected. If you have a "
+        "question about your login, contact the board.",
+        "",  # no link: the login may not open the page
+        time_bound=True,
+    )
+
+
+def _tell_removed(activity, person_id, *, kept=()) -> None:
     url = vol.link("volunteer_activity", activity.pk)
     vol._send(
         vol._emails_of([person_id]),
         f"You're off the list: {activity.title}",
-        "The people running it took you off the list, so you won't be asked to help and are "
+        "The people running it took you off the list, so you won't be asked to help. You are "
+        f"still down for {' and '.join(kept)}: tell them if you can't. You are not expected at "
+        "any other request. You can join again on its page."
+        if kept
+        else "The people running it took you off the list, so you won't be asked to help and are "
         "not expected at any request still open. You can join again on its page.",
         url,
         time_bound=True,
@@ -588,7 +631,7 @@ def send_reminders(today) -> int:
             and vol._once(a, None, f"call_short:{call.pk}")
         ):
             if a.state == ActivityState.OPEN:
-                answered = {x.person_id for x in answers}
+                answered = {x.person_id for x in answers if x.ended_at is None}
                 _tell_asked(call, [p.pk for p in helpers(a) if p.pk not in answered], again=True)
             vol._send(
                 vol.runner_emails(a),

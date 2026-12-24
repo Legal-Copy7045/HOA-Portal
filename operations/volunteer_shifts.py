@@ -121,10 +121,11 @@ def _filling(places) -> list[VolunteerShiftPlace]:
     return [p for p in places if vol._person_takes_part(p.person)]
 
 
-def _make_room(shift, actor) -> None:
+def _make_room(shift, actor, request) -> None:
     """Someone took the place of a person who can no longer volunteer (a login
     on hold): that earlier sign-up ends, or lifting the hold would fill the
-    shift twice. Nothing ends once it started: it says who was down for it."""
+    shift twice. Nothing ends once it started: it says who was down for it.
+    Each is audited, and told: they may still think they are expected (#580)."""
     if starts_at(shift) <= timezone.now():
         return
     places = people_on(shift)
@@ -132,6 +133,8 @@ def _make_room(shift, actor) -> None:
     over = len(places) - shift.people_needed
     for place in [p for p in places if p.pk not in here][: max(over, 0)]:
         _end(place, actor)
+        _audit("volunteer.shift_place_ended", shift, actor, request)
+        transaction.on_commit(lambda pid=place.person_id: _tell_replaced(shift, pid))
 
 
 def summary(activities) -> dict[int, dict]:
@@ -441,7 +444,7 @@ def join(shift, *, actor, request=None) -> VolunteerShiftPlace:
             raise VolunteerError("Someone took the last place a moment ago. Choose another shift.")
         _refuse_over_share(shift, pid, own=True)
         place = VolunteerShiftPlace.objects.create(shift=shift, person_id=pid, added_by=actor)
-        _make_room(shift, actor)
+        _make_room(shift, actor, request)
     _audit("volunteer.shift_joined", shift, actor, request)
     return place
 
@@ -519,7 +522,7 @@ def add_person(shift, *, person, actor, request=None) -> VolunteerShiftPlace:
         if own:  # a runner is a volunteer like any other
             _refuse_over_share(shift, person.pk, own=True)
         place = VolunteerShiftPlace.objects.create(shift=shift, person_id=person.pk, added_by=actor)
-        _make_room(shift, actor)
+        _make_room(shift, actor, request)
         if not own and starts_at(shift) > timezone.now():
             transaction.on_commit(lambda: _tell_added(shift, person.pk))
     _audit("volunteer.shift_person_added", shift, actor, request)
@@ -608,6 +611,18 @@ def _tell_taken_off(shift, person_id) -> None:
         f"You're off a shift: {shift.activity.title}",
         f"You are no longer down for {when(shift)}{_label(shift)}.",
         _page(shift),
+        time_bound=True,
+    )
+
+
+def _tell_replaced(shift, person_id) -> None:
+    vol._send(
+        vol._emails_of([person_id], also_off=True),
+        f"You're off a shift: {shift.activity.title}",
+        f"You were down for {when(shift)}{_label(shift)}. Your login can't take part in "
+        "volunteering at the moment, so someone else took your place and you are not expected. "
+        "If you have a question about your login, contact the board.",
+        "",  # no link: the login may not open the page
         time_bound=True,
     )
 

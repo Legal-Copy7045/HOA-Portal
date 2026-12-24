@@ -6,4 +6,4 @@
 - feature: "Certified minutes access and Verify: signed by the Secretary only, downloaded by the board and the manager only; matched by file or code on Verify; never an executive session's business"
   since: "0.175.1"
   docs: docs/decisions.md
-  match: ["^unit:governance/tests/test_certified_minutes\\.py::test_(who_signs|verify_|executive|an_executive)", "^scenarios:area_governance::test_b_only_the_secretary_signs_certified_minutes"]
+  match: ["^unit:governance/tests/test_certified_minutes\\.py::test_(who_signs|verify_|executive|an_executive)", "^scenarios:scenarios: area_governance::test_b_only_the_secretary_signs_certified_minutes"]

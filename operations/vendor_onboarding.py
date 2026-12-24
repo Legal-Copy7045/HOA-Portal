@@ -38,6 +38,7 @@ import base64
 import datetime
 import hashlib
 import hmac
+import json
 import logging
 import re
 from dataclasses import dataclass
@@ -991,6 +992,46 @@ def changes_type(profile: VendorProfile | None, vtype: str) -> bool:
     return bool(profile and profile.approved_at is not None and profile.vendor_type != vtype)
 
 
+def coverage_gaps(answers: dict) -> tuple[list[str], list[str]]:
+    """(limits below the board's minimum, certificates that have expired), in words."""
+    from community.rules import rule
+    from core.money import format_cents
+
+    low, expired = [], []
+    for key, rule_key, label in (
+        ("coi_gl_amount_cents", "vendor.min_general_liability_cents", "General liability"),
+        ("coi_auto_amount_cents", "vendor.min_auto_liability_cents", "Auto liability"),
+    ):
+        minimum = rule(rule_key)
+        have = answers.get(key)
+        if minimum and have and int(have) < minimum:
+            low.append(
+                f"{label} limit {format_cents(int(have))} is below the board's minimum "
+                f"{format_cents(minimum)}."
+            )
+    today = timezone.localdate()
+    for key, label in (
+        ("coi_gl_expires", "General liability"),
+        ("coi_auto_expires", "Auto liability"),
+        ("workers_comp_expires", "Workers' compensation"),
+    ):
+        d = _date(answers.get(key))
+        if d and d < today:
+            expired.append(f"{label} certificate has expired ({d:%b %-d, %Y}).")
+    return low, expired
+
+
+def approved_version(rnd: OnboardingRound) -> str:
+    """What an approval is of, for the page that shows it: the submission, the kind of work
+    and, for a vendor sent without the form, its record as it is now (#580)."""
+    submission = latest_submission(rnd)
+    vendor = Vendor.objects.get(pk=rnd.vendor_id)
+    parts = [submission.pk if submission else 0, round_vendor_type(rnd)]
+    if without_form(submission):
+        parts += [(getattr(vendor, field) or "").strip() for _key, _words, field in SENT_AS]
+    return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:16]
+
+
 def approval_flags(rnd: OnboardingRound, submission: OnboardingSubmission | None) -> list[str]:
     """What the review page warns of, in short, for whoever approves from Decisions:
     no names, addresses or reasons, as the line may go into an email."""
@@ -1013,6 +1054,11 @@ def approval_flags(rnd: OnboardingRound, submission: OnboardingSubmission | None
             )
     if same_name(rnd.vendor):
         out.append("another vendor has this name")
+    low, expired = coverage_gaps(answers)
+    if low:
+        out.append("an insurance limit is below the board's minimum")
+    if expired:
+        out.append("an insurance certificate has expired")
     return out
 
 
@@ -1966,7 +2012,11 @@ def _refuse_conflicted_on(actor, vendor, request) -> None:
         )
 
 
-def approve(rnd: OnboardingRound, *, actor, note: str = "", request=None) -> OnboardingRound:
+def approve(
+    rnd: OnboardingRound, *, actor, note: str = "", request=None, seen: str = ""
+) -> OnboardingRound:
+    """One board member's approval. ``seen``: the ``approved_version`` on the page they
+    decided on."""
     submission = latest_submission(rnd)
     require(
         actor,
@@ -1980,6 +2030,11 @@ def approve(rnd: OnboardingRound, *, actor, note: str = "", request=None) -> Onb
         rnd = OnboardingRound.objects.select_for_update().get(pk=rnd.pk)
         if rnd.status != RoundStatus.SUBMITTED:
             raise OnboardingError("Only a submitted onboarding can be approved.")
+        Vendor.objects.select_for_update().get(pk=rnd.vendor_id)  # its record stands still
+        if seen and seen != approved_version(rnd):
+            raise OnboardingError(
+                "The vendor's record changed after this page opened: read it again, then decide."
+            )
         problem = approval_refusal(rnd, actor, request)
         if problem:
             raise OnboardingError(problem)
@@ -3158,6 +3213,7 @@ def my_items(user) -> list:
                     reverse("vendor_onboarding_review", args=[rnd.pk]),
                     "warning",
                     decision=("vendor_activation", rnd.pk),
+                    seen=approved_version(rnd),
                 )
             )
     if policy.can(user, "vendor.onboarding_invite"):

@@ -216,7 +216,9 @@ def save_item(
             # request, a violation, D204): only one its source offers.
             choices = {k for k, _label in outcome_choices(item)}
             if not choices:
-                raise LiveMeetingError("This item has no outcome to record on its page.")
+                raise LiveMeetingError(
+                    _outcomes_blocked(item) or "This item has no outcome to record on its page."
+                )
             if record_outcome and record_outcome not in choices:
                 raise LiveMeetingError("Choose the outcome the motion decides.")
             if work.record_outcome:  # left blank, it can still be said once
@@ -1133,6 +1135,7 @@ def extend_board(out: dict, meeting, user, request) -> dict:
         )
         out["procedural"] = current.kind == agenda.PROCEDURAL_KIND
         out["record_choices"] = outcome_choices(current)
+        out["record_blocked"] = "" if out["record_choices"] else _outcomes_blocked(current)
         # Owner 2026-12-12: once the item's vote is closed here, the chair
         # sees the result read-only, not the motion box and item buttons.
         last = (
@@ -1154,6 +1157,16 @@ def outcome_choices(item) -> list:
     source = agenda_sources.source_for(item)
     obj = agenda_sources.source_object(item) if source is not None else None
     return list(source.outcomes(obj)) if obj is not None else []
+
+
+def _outcomes_blocked(item) -> str:
+    """Why an item whose motion records an outcome offers none now, or ""."""
+    from governance import agenda_sources
+
+    source = agenda_sources.source_for(item)
+    if source is None or source.key != "arc_referral":
+        return ""
+    return agenda_sources.blocked_reason(item)
 
 
 HANDLED = ("Approved", "Not approved", "Discussed", "No action", "Tabled", "Done")

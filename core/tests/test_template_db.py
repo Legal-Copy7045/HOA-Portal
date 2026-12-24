@@ -161,10 +161,15 @@ def test_a_dump_the_other_runner_removed_never_stops_a_run(tmp_path, monkeypatch
     kept = tmp_path / "a.dump"
     kept.write_bytes(b"x")
     gone = tmp_path / "gone.dump"
-    folder = SimpleNamespace(glob=lambda _pattern: [kept, gone])
-    monkeypatch.setattr(store, "folder", folder)
+    listed = []
+
+    def glob(self, pattern):
+        listed.append(self)
+        return iter([kept, gone])
+
+    monkeypatch.setattr(type(tmp_path), "glob", glob)
     store.prune(keep=kept)
-    assert kept.exists()
+    assert kept.exists() and listed == [tmp_path]
 
 
 def test_the_store_keeps_the_newest_dumps(tmp_path):

@@ -35,6 +35,7 @@
 #   12 preview-not-integration  13 tag-moved (a release tag now at other code)
 #   14 service-down (new version up, a required service is not)
 #   15 release-gone (--release-commit names no release on main)
+#   17 half-restored (a restore did not finish; restore-portal.sh first)
 #   2 a bad option; anything else: a step failed (see the messages above it).
 set -euo pipefail
 trap 'echo "ERROR: update-portal.sh stopped at line $LINENO (exit $?)." >&2' ERR
@@ -104,6 +105,7 @@ fi
 # checkout under the first, which then takes the other's release for its own.
 exec 7<"$APP_DIR/.git"
 flock -n 7 || stop 16 update-running "Another update of the portal is still running; nothing was changed."
+! half_restored || stop 17 half-restored "Refusing: $(half_restored_words)"
 
 # First, even when there is nothing to install (D91): plain `docker compose`
 # here uses both compose files, and cloudflared is on the edge network only
@@ -186,18 +188,23 @@ if [ -z "$REF" ]; then
       || stop 15 release-gone "Refusing: the release that was checked (${RELEASE_COMMIT:0:12}) is not a release on GitHub's main."
     echo "A newer release came out meanwhile; installing $TAG, the one that was checked."
   fi
-  if [ -n "$RELEASE_COMMIT" ]; then
-    # A fetch keeps a tag GitHub no longer has: a release taken back is not installed (#524).
+  while :; do
+    # A fetch keeps a tag GitHub no longer has: a release taken back is not installed (#524),
+    # nor by an update run by hand, which goes on to the newest one still there (#580).
     REMOTE="$(g ls-remote --tags origin "refs/tags/$TAG")" || stop 5 github-unreachable "Could not ask GitHub about $TAG."
-    if [ -z "$REMOTE" ]; then
-      tag_commit_known "$TAG" "$(g rev-parse "$TAG^{commit}")" "${TAG_SEEN_FILE:-/var/lib/hoa-portal/release-tags}" \
-        || stop 13 tag-moved "Refusing: $TAG points at different code than when this server first saw it."
-      # Here too, or the next check would offer it again. A tag that comes back is compared
-      # with the commit it had (the seen tags above), like any other.
-      g tag -d "$TAG" >/dev/null 2>&1 || true
-      stop 15 release-gone "Refusing: the release that was checked ($TAG) is no longer on GitHub."
-    fi
-  fi
+    [ -z "$REMOTE" ] || break
+    tag_commit_known "$TAG" "$(g rev-parse "$TAG^{commit}")" "${TAG_SEEN_FILE:-/var/lib/hoa-portal/release-tags}" \
+      || stop 13 tag-moved "Refusing: $TAG points at different code than when this server first saw it."
+    # Here too, or the next check would offer it again. A tag that comes back is compared
+    # with the commit it had (the seen tags above), like any other.
+    g tag -d "$TAG" >/dev/null 2>&1 || true
+    [ -z "$RELEASE_COMMIT" ] || stop 15 release-gone "Refusing: the release that was checked ($TAG) is no longer on GitHub."
+    echo "$TAG was taken back on GitHub: not installed."
+    GONE="$TAG"
+    TAG="$(g tag --merged "origin/main" --list 'v*' | pick_release_tag)" \
+      || stop 8 no-release "No other release on GitHub's main; nothing to install."
+    [ "$TAG" != "$GONE" ] || stop 9 checkout-broken "Could not remove the tag $GONE from this checkout."
+  done
   TARGET="$TAG"
   LABEL="release $TAG"
   # Aikido #31: a release tag this machine saw at another commit has moved.
@@ -254,6 +261,10 @@ if [ -z "${PREVIEW:-}" ] && [ -z "$REF" ] && [ "$(g rev-parse HEAD)" != "$(g rev
   if [ "$FORCE" -eq 0 ] && running_is_current HEAD && DOWN="$(portal_services_down)" && [ -z "$DOWN" ]; then
     echo "The checkout ($HERE) is newer than $LABEL (deployed on purpose with --ref); leaving it." >&2
     stop 4 newer-than-release "It moves on with the next release, or run again with --ref main."
+  fi
+  # An update to a release GitHub has since taken back, stopped halfway: never finished (#580).
+  if ! running_is_current HEAD && BACK="$(release_taken_back "$(g rev-parse HEAD)" "${TAG_SEEN_FILE:-/var/lib/hoa-portal/release-tags}")"; then
+    stop 15 release-gone "The checkout is at $BACK, a release that was taken back on GitHub; the portal runs $(running_label) and nothing was installed. The next release goes on over it, or run update-portal.sh --ref main on the server."
   fi
   echo "The checkout ($HERE) is newer than $LABEL (deployed on purpose with --ref), but the portal is running $(running_label)${DOWN:+, and not every service is running ($DOWN)}: finishing that deploy. Rebuilding and restarting at $HERE."
   AHEAD=1

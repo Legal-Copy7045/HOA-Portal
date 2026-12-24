@@ -292,6 +292,24 @@ def _meeting_of(objs: dict, model, depth: int = 0) -> dict:
     return out
 
 
+def _items_of(objs: dict, model, depth: int = 0) -> dict:
+    """pk -> the agenda item each record is or belongs to (a decision, a vote, an action
+    item), or None."""
+    from core.scoping import system_access
+    from governance.models_agenda import AgendaItem
+
+    if model is AgendaItem:
+        return dict(objs)
+    attr, parent = _parent_field(model)
+    if not attr or depth > 2:
+        return dict.fromkeys(objs)
+    ids = {getattr(o, attr) for o in objs.values()} - {None}
+    with system_access("activity log: which agenda item a record belongs to"):
+        parents = parent._default_manager.in_bulk(list(ids))
+    up = _items_of(parents, parent, depth + 1)
+    return {pk: up.get(getattr(o, attr)) for pk, o in objs.items()}
+
+
 def _visible_meetings(user, ids: set, seen: dict) -> set:
     """Of these meeting ids, the ones this viewer may read (Meeting.for_user), asked once each."""
     from governance.models import Meeting
@@ -317,9 +335,20 @@ def _withhold(user, events) -> None:
     from arc.services import is_recused
     from core import conflicts
     from core.scoping import ScopedModel, system_access
+    from governance import agenda
     from governance.models import Meeting
 
     meetings_seen: dict[int, bool] = {}
+    items_seen: dict[int, bool] = {}
+
+    def _own_private(item) -> bool:
+        """A private item that is this reader's own matter, asked once each (#576)."""
+        if item is None or not item.private:
+            return False
+        if item.pk not in items_seen:
+            items_seen[item.pk] = agenda.withheld_from(user, item)
+        return items_seen[item.pk]
+
     wanted: dict[str, set[str]] = {}
     for e in events:
         if e.target_type and e.target_id:
@@ -356,8 +385,9 @@ def _withhold(user, events) -> None:
                 if belongs.get(pk, (None, False))[0] in visible | {None}
                 and (executive or not belongs.get(pk, (None, False))[1])
             }
+        items = _items_of(found, model)
         for pk, obj in found.items():
-            if pk not in readable:
+            if pk not in readable or _own_private(items.get(pk)):
                 hidden.add((label, str(pk)))
                 continue
             try:
@@ -373,58 +403,84 @@ def _withhold(user, events) -> None:
     # private agenda item (item_id), a decision, an action item or a phone vote answer of one
     # (decision_id, action_id, answer_id), or an executive phase; without executive access
     # those events are withheld too, even on an ordinary board meeting (only those events:
-    # the meeting's others stay).
+    # the meeting's others stay). A board member reads them, but never those of a private
+    # item that is their own matter: who voted how, and the count.
     meeting_label = Meeting._meta.label_lower
     by_meta: set[int] = set()
-    if not policy.can(user, "meeting.view_executive"):
-        from governance.models_agenda import AgendaItem, BoardDecision
-        from governance.models_live import ActionItem, PhoneVoteAnswer
+    from governance.models_agenda import AgendaItem, BoardDecision
+    from governance.models_live import ActionItem, PhoneVoteAnswer
 
-        def _live(e):
-            if (e.target_type or "").lower() != meeting_label:
-                return None
-            return e.metadata if isinstance(e.metadata, dict) else {}
+    def _live(e):
+        if (e.target_type or "").lower() != meeting_label:
+            return None
+        return e.metadata if isinstance(e.metadata, dict) else {}
 
-        keys = {"item_id": set(), "decision_id": set(), "action_id": set(), "answer_id": set()}
-        for e in events:
-            meta = _live(e)
-            for key, ids in keys.items():
-                if meta is not None and str(meta.get(key, "")).isdigit():
-                    ids.add(int(meta[key]))
-        private = {key: set() for key in keys}
-        if any(keys.values()):
-            with system_access("activity log: private agenda items"):
-                private["item_id"] = set(
-                    AgendaItem._default_manager.filter(
-                        pk__in=keys["item_id"], private=True
-                    ).values_list("pk", flat=True)
-                )
-                private["decision_id"] = set(
-                    BoardDecision._default_manager.filter(
-                        pk__in=keys["decision_id"], item__private=True
-                    ).values_list("pk", flat=True)
-                )
-                private["answer_id"] = set(
-                    PhoneVoteAnswer._default_manager.filter(
-                        pk__in=keys["answer_id"], vote__decision__item__private=True
-                    ).values_list("pk", flat=True)
-                )
-                private["action_id"] = set(
-                    ActionItem._default_manager.filter(pk__in=keys["action_id"])
-                    .filter(Q(private=True) | Q(item__private=True))
-                    .values_list("pk", flat=True)
-                )
-        for e in events:
-            meta = _live(e)
-            if meta is None:
-                continue
-            named = any(
-                str(meta.get(key, "")).isdigit() and int(meta[key]) in private[key] for key in keys
+    keys = {"item_id": set(), "decision_id": set(), "action_id": set(), "answer_id": set()}
+    for e in events:
+        meta = _live(e)
+        for key, ids in keys.items():
+            if meta is not None and str(meta.get(key, "")).isdigit():
+                ids.add(int(meta[key]))
+    private = {key: set() for key in keys}
+    executive = policy.can(user, "meeting.view_executive")
+    if any(keys.values()) and executive:
+        with system_access("activity log: private agenda items"):
+            named_items = {
+                "item_id": AgendaItem._default_manager.filter(pk__in=keys["item_id"]),
+                "decision_id": BoardDecision._default_manager.filter(
+                    pk__in=keys["decision_id"]
+                ).select_related("item"),
+                "answer_id": PhoneVoteAnswer._default_manager.filter(
+                    pk__in=keys["answer_id"]
+                ).select_related("vote__decision__item"),
+                "action_id": ActionItem._default_manager.filter(
+                    pk__in=keys["action_id"]
+                ).select_related("item"),
+            }
+            item_of = {
+                "item_id": lambda o: o,
+                "decision_id": lambda o: o.item,
+                "answer_id": lambda o: o.vote.decision.item,
+                "action_id": lambda o: o.item,
+            }
+            about = {key: {o.pk: item_of[key](o) for o in qs} for key, qs in named_items.items()}
+        private = {
+            key: {pk for pk, item in rows.items() if _own_private(item)}
+            for key, rows in about.items()
+        }
+    if not executive and any(keys.values()):
+        with system_access("activity log: private agenda items"):
+            private["item_id"] = set(
+                AgendaItem._default_manager.filter(
+                    pk__in=keys["item_id"], private=True
+                ).values_list("pk", flat=True)
             )
-            # Both directions of a phase change (into and out of the executive session).
-            phase = getattr(e, "action", "") == "meeting.live_phase"
-            if meta.get("executive") is True or named or phase:
-                by_meta.add(id(e))
+            private["decision_id"] = set(
+                BoardDecision._default_manager.filter(
+                    pk__in=keys["decision_id"], item__private=True
+                ).values_list("pk", flat=True)
+            )
+            private["answer_id"] = set(
+                PhoneVoteAnswer._default_manager.filter(
+                    pk__in=keys["answer_id"], vote__decision__item__private=True
+                ).values_list("pk", flat=True)
+            )
+            private["action_id"] = set(
+                ActionItem._default_manager.filter(pk__in=keys["action_id"])
+                .filter(Q(private=True) | Q(item__private=True))
+                .values_list("pk", flat=True)
+            )
+    for e in events:
+        meta = _live(e)
+        if meta is None:
+            continue
+        named = any(
+            str(meta.get(key, "")).isdigit() and int(meta[key]) in private[key] for key in keys
+        )
+        # Both directions of a phase change (into and out of the executive session).
+        phase = getattr(e, "action", "") == "meeting.live_phase"
+        if named or (not executive and (meta.get("executive") is True or phase)):
+            by_meta.add(id(e))
     for e in events:
         if (e.target_type, e.target_id) in hidden or id(e) in by_meta:
             e.withheld = True

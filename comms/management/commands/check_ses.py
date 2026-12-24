@@ -40,6 +40,7 @@ class Command(BaseCommand):
             state = ses.check_key()
         except ses.SesError as exc:
             raise CommandError(f"The check failed: {exc.words}.") from exc
+        ses.ask_tracking_again()
         mode = "production" if state["production"] else "sandbox (verified addresses only)"
         quota = state["daily_quota"]
         self.stdout.write(

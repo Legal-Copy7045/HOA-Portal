@@ -144,8 +144,27 @@ def open_to(howto: HowTo, user, request=None) -> bool:
     )
 
 
+# Switches whose buttons My account hides while no payment can be taken (no usable key).
+PAY_ONLINE = ("online_payments", "autopay")
+# Their own steps for ending automatic payments then: the button My account shows instead
+# (payments/hub.py ``ending``).
+END_AUTOPAY = "turn-off-automatic-payments"
+
+
 def in_use(howto: HowTo, request=None) -> bool:
     """Whether its switch and its page's are on, whoever asks."""
+    from payments.services import online_payments_enabled
+
+    if (
+        howto.feature in PAY_ONLINE
+        and howto.page == "my_account"
+        and not online_payments_enabled(request)
+    ):
+        return False
+    if howto.key == END_AUTOPAY and (
+        online_payments_enabled(request) and features.enabled("autopay", request)
+    ):
+        return False
     return (
         features.url_name_enabled(howto.page.partition("?")[0], request)
         and (not howto.feature or features.enabled(howto.feature, request))
@@ -165,6 +184,15 @@ def keys_for(user, request=None, *, board_view: bool) -> list[str]:
         if (board_view or h.side == "home" or (committee and _for_committees(h)))
         and open_to(h, user, request)
     ]
+
+
+def may_take(user) -> list[str]:
+    """The permissions behind the how-tos that this person holds now (the board can change
+    some of them on Board permissions)."""
+    return sorted(
+        {p for h in all_howtos() for p in h.permissions if policy.can(user, p)}
+        | {p for p in navigation.MY_ITEMS_PERMISSIONS if policy.can(user, p)}
+    )
 
 
 def _for_committees(howto: HowTo) -> bool:

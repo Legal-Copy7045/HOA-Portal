@@ -4666,7 +4666,7 @@ The corrections follow rules already decided (D44, D72, D121, D-LIVE). Six choic
 **How**: about 160 short how-tos written from the manuals (where to go, what to press, in what order). Asked how or where to do something, the helper shows the one that fits, word for word, with a button to its page.
 
 **Choices**:
-- *Short tasks, not the manuals themselves.* The manuals are long, mix steps with rules, reasons and server detail, and a cut piece of one reads badly as an answer. *Trade-off*: a second text to keep true, so tests fail when a step names a button no screen has, and when a new page, switch or feature has neither a how-to nor a reason.
+- *Short tasks, not the manuals themselves.* The manuals are long, mix steps with rules, reasons and server detail, and a cut piece of one reads badly as an answer. *Trade-off*: a second text to keep true, so tests fail when a step names a button no screen has, and when a menu page, a hub card or a switch has neither a how-to nor a reason (a new page off the menus is not caught).
 - *The AI never writes a step.* It picks the how-to and writes one line; the steps are the portal's own. A wrong pick shows the wrong task, never a made-up button.
 - *Each how-to has its own permission and switch*, checked before anything is searched, so an owner asking about the board's work is neither sent nor shown its steps. The switches are the live ones.
 - *Read from files, ranked in memory*: no table and no migration.
@@ -4702,6 +4702,7 @@ Left as they are: a paper copy that could not be made because an owner had no ma
 ## D-SWEEP-0169. What the reviews of 0.167 to 0.169 left (catch-up part 25, 2026-12-23; #503, #512, #515, #516, #522)
 
 - **Server updates.** An update kept during an outage at Cloudflare is checked again every six hours until the tunnel could be checked, and undone if the tunnel stays away while Cloudflare can be reached. One undone although the tunnel stayed away without it too was not the cause: it is tried again once, six hours later; the same versions undone twice wait for the weekly run. A later check that finds something other than the tunnel away undoes nothing and looks again. A restart of the portal says when the tunnel is not connected.
+- **Amazon email.** The note that the tracking permission is missing goes away only after a person pressed Test (or with its day), never by the hourly check.
 - **Voting links.** The audit log has one row for the links to be emailed and one for each round of sending, with how many went and how many didn't. A reminder's link is no proof that the opening email went: at worst somebody gets both.
 - **Automatic payments.** One Stripe could not be asked about (a refused key) is told to the board after two weeks and is looked at however old it is, until it has an end.
 - **Votes recorded at a meeting.** Members present without voting are named by number in the email, on the item, in the minutes, the archive and the audit log.
@@ -4913,6 +4914,19 @@ The points of the CodeRabbit sweep (#391, #392, #398, #399) that were still open
 17. **Minutes are of the day the meeting was held.** A live meeting started on another day than planned takes attendance, offices and quorum from that day's board, in the minutes and in the certified copy. The date printed as the meeting's own stays the planned one, as on the meeting's page.
 18. **Resolutions are found by the citation as shown**, and only the old reminder itself is taken off a citation: words the board wrote there stay.
 
+## D-SWEEP-0179-5. What the reviews of 0.175.1 to 0.177.2 left (catch-up builder, 2026-12-24; #515, #522, #568, #571, #574, #576, #580, #583)
+
+What the board notices: a member recused from a private item no longer reads it on its own page.
+
+1. **Private items of one's own matter** (#576) are withheld from that member: the item's page (title only), the vote record PDF, its copy in the library, the signed-in Verify page, its votes in the activity log, a disputed phone vote on it (another member settles it) and the email that its vote closed. Not yet: a board-only document attached to the item stays listed in the library (catch-up, before 1.0.0). D65 left viewing open; the live meeting, the packet and the minutes already withheld them, and the owner decided for the chair "No, never their own matter" (2026-12-23). *Trade-off*: that member can't prepare or comment on the item. Open items are unchanged, and the sole board member still reads all (D177). A nightly job withholds a record when a matter becomes someone's own later.
+2. **Corrections to executive minutes**: the author of each correction is kept, so each reads back their own. Corrections made before this keep the old rule (the last editor's).
+3. **Certified minutes** (#571): with `OFFICERS_REQUIRE_BOARD_SEAT` off, an officer without a seat is never counted as a board member. A copy is called ready only once it can be downloaded, the earlier one stays valid until then, and a certified copy never leaves the board's folders.
+4. **A vendor is approved as the page showed it** (#580): a change of its record meanwhile asks the approver to read it again. The line where it is approved also says expired insurance or a limit below the board's minimum.
+5. **A restore that can't be undone** (#580): when the backup and the safety backup both fail to load, the portal stays stopped. *Trade-off*: the site is down until someone runs the restore on the server; before, it answered on a half-restored database, where old sign-ins worked. The same marker stops restarts, updates and set-up scripts. An update run by hand skips a release taken back on GitHub.
+6. **Volunteers** (#580): someone whose place was taken while their login was on hold is told by email, and it is audited. Taken off a list, they keep a yes for today that has no time or has begun: the work may be done.
+7. **The daily Stripe check** (#583) fails rather than stop short at its page limit, and looks up to 400 days back for a payment without its balance line.
+8. **The assistant** (#571, #574, #576): payment steps are offered only while payments can be taken; a kept conversation ends when Board permissions change; before the library is first built, unknown capitalized words are removed too.
+
 ## D-SWEEP-0179-4. The last open points of the CodeRabbit sweep (catch-up builder, 2026-12-24)
 
 Every point of #391, #392, #398 and #399 was read again against the code: more than half had been fixed or solved since. This release has the rest. No new page, setting, approval rule or migration.
@@ -4950,3 +4964,16 @@ Every point of #391, #392, #398 and #399 was read again against the code: more t
 20. **Charge-backs:** a long description is shortened, never the rule; a rule too long for the statement is refused; the same press within five minutes makes one, unless the first was refused, withdrawn or reversed; one moved to the buyer after a sale can still be reversed.
 
 **Left as it is:** a yearly automatic payment closed by a change of month is paid month by month for that year and not promised for the new month (SIR-6253).
+
+## D-ASSISTANT-PICK. The AI picks the guides from their titles (owner, 2026-12-23)
+
+**Why**: "How do I process an invoice from a vendor that isn't in the portal?" got "my pages don't cover it". A word search chose which how-tos the AI saw, and words no how-to uses ("process", "isn't") counted most, so it was sent none. Owner: "It also needs to cope with those multi-step questions, how to pay an invoice and how to create a vendor."
+
+**How**: the AI gets the titles of every guide the person may be shown and returns the ones needed, in order. The portal checks them against that list, puts them in working order and shows their own steps. Parts someone else does are named with who does them.
+
+**Choices**:
+- *One request, not two*: the titles go with the question, so an answer takes no longer than one request.
+- *The word search stays as the fallback* when the AI is unavailable or picks none. On the question set written with this change it finds the right guides for 39 of 55 (21 of 55 before).
+- *Ready-written guides for whole jobs* (a new vendor's first invoice, a repair, a home sale, the annual meeting, the dues, a new board member) come before a list of their parts.
+- *The portal writes the line above the steps.* A summary by the AI still has to rest on a passage.
+- *Trade-off*: about 1,500 more input tokens for a board member's question, under a tenth of a cent.

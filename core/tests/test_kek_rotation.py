@@ -178,3 +178,12 @@ def test_a_message_held_during_the_rotation_fails_the_check(saved, monkeypatch):
     monkeypatch.setattr(kek_rotation, "_unopenable_held", lambda: 1)
     with pytest.raises(kek_rotation.RotationError, match="held while the key was being replaced"):
         kek_rotation.verify()
+
+
+def test_keys_can_be_saved_again_once_a_rotation_is_given_up(saved):
+    """#522: after the old key was put back, saving a key was refused for 15 minutes."""
+    kek_rotation.reseal(NEW)
+    with pytest.raises(credentials.CredentialError):
+        _save_gemini(saved, "TESTONLY-gemini-key-111111111111")
+    call_command("rotate_credentials_kek", "--given-up")
+    _save_gemini(saved, "TESTONLY-gemini-key-111111111111")

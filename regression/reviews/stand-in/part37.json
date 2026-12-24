@@ -1,0 +1,208 @@
+{
+ "branch": "part37",
+ "reviewed_commit": "86c244955c5e567ec3d390c9f96ead591d22578d",
+ "reviewed_at": "2026-12-24 04:04 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-4401",
+   "severity": "medium",
+   "title": "A recused board member still sees the outcome and running tally of the private item about them",
+   "file": "templates/governance/agenda/item_own.html",
+   "line": 7,
+   "outcome": "fixed",
+   "note": "The own-item page and the Board agenda list show Withheld: your own matter, with no stage, count or note."
+  },
+  {
+   "id": "SIR-4402",
+   "severity": "low",
+   "title": "An update run by hand can still build a release it just said was taken back",
+   "file": "infra/poc/update-portal.sh",
+   "line": 202,
+   "outcome": "fixed",
+   "note": "The update stops with release-gone when the checkout is at a seen release whose tag is gone."
+  },
+  {
+   "id": "SIR-4403",
+   "severity": "low",
+   "title": "The bracket rule removes the whole bracket, also words saying this project is over the limit",
+   "file": "governance/vote_types.py",
+   "line": 104,
+   "outcome": "fixed",
+   "note": "A bracket about others is ignored only when nothing in it speaks of this one or of another limit passed."
+  },
+  {
+   "id": "SIR-4451",
+   "severity": "medium",
+   "title": "The restore marker outlives a restore that worked, and the advice it prints then loses newer records",
+   "file": "infra/poc/restore-portal.sh",
+   "line": 272,
+   "outcome": "fixed",
+   "note": "The marker goes as soon as the backup is loaded whole, and is written again before the way back empties the database."
+  },
+  {
+   "id": "SIR-4452",
+   "severity": "medium",
+   "title": "After a half-finished restore, an off-site backup can't be fetched when its keys were entered in the portal",
+   "file": "infra/poc/restore-portal.sh",
+   "line": 84,
+   "outcome": "fixed",
+   "note": "An unreadable bucket has its own message, which names BACKUP_S3_* in .env while the database is half restored; the runbook too."
+  },
+  {
+   "id": "SIR-4453",
+   "severity": "low",
+   "title": "Someone who may already have helped today loses their yes and is told not to come",
+   "file": "operations/volunteer_calls.py",
+   "line": 437,
+   "outcome": "fixed",
+   "note": "Nobody's yes ends once the request has begun; one shared test."
+  },
+  {
+   "id": "SIR-4454",
+   "severity": "low",
+   "title": "The email to a replaced volunteer links to a page that refuses them",
+   "file": "operations/volunteer_calls.py",
+   "line": 549,
+   "outcome": "fixed",
+   "note": "Both emails go without a link."
+  },
+  {
+   "id": "SIR-4455",
+   "severity": "low",
+   "title": "The email about being taken off a list says a cancelled place later today still stands",
+   "file": "operations/volunteer_calls.py",
+   "line": 567,
+   "outcome": "fixed",
+   "note": "The email names the requests they are still down for."
+  },
+  {
+   "id": "SIR-4456",
+   "severity": "low",
+   "title": "A recused member is still emailed to read and comment on the private item their page now withholds",
+   "file": "governance/agenda.py",
+   "line": 740,
+   "outcome": "fixed",
+   "note": "Offline discussion, comment, reply and disputed phone vote emails leave out a member the item is withheld from."
+  },
+  {
+   "id": "SIR-4457",
+   "severity": "low",
+   "title": "A kept conversation still shows payment steps after the key that takes payments is gone",
+   "file": "community/assistant_views.py",
+   "line": 248,
+   "outcome": "fixed",
+   "note": "Whether payments can be taken is part of what a kept conversation depends on."
+  },
+  {
+   "id": "SIR-4458",
+   "severity": "low",
+   "title": "No steps for stopping auto-pay while the button to stop it is on the page",
+   "file": "community/howtos.py",
+   "line": 148,
+   "outcome": "fixed",
+   "note": "Turn off automatic payments has its own how-to, offered while auto-pay cannot be used."
+  },
+  {
+   "id": "SIR-4459",
+   "severity": "low",
+   "title": "Verify calls a corrected copy 'not ready yet' after its file was disposed of",
+   "file": "governance/certified_minutes.py",
+   "line": 967,
+   "outcome": "fixed",
+   "note": "A corrected copy disposed of since reads as replaced."
+  },
+  {
+   "id": "SIR-4460",
+   "severity": "low",
+   "title": "Account warnings let go after the hold are counted as urgent notices",
+   "file": "comms/texts.py",
+   "line": 386,
+   "outcome": "fixed",
+   "note": "Held texts are kept as urgent or text, and only urgent ones count."
+  },
+  {
+   "id": "SIR-4501",
+   "severity": "medium",
+   "title": "A recused board member still sees the outcome of their own private item on the meeting's Agenda step and in the archive search",
+   "file": "templates/governance/meeting/_workspace.html",
+   "line": 34,
+   "outcome": "fixed",
+   "note": "The meeting's agenda, items brought forward, items to decide and the archive search withhold it too; the archive matches such an item by its title only."
+  },
+  {
+   "id": "SIR-4502",
+   "severity": "low",
+   "title": "If the restore marker can't be written again, the way back to the safety backup never runs",
+   "file": "infra/poc/restore-portal.sh",
+   "line": 164,
+   "outcome": "fixed",
+   "note": "The marker is written through a second file and a failed write never stops the way back."
+  },
+  {
+   "id": "SIR-4503",
+   "severity": "low",
+   "title": "The new how-to says online payments are off when only automatic payments are",
+   "file": "community/howto_files/1-home.txt",
+   "line": 31,
+   "outcome": "fixed",
+   "note": "The words are right with online payments on or off."
+  },
+  {
+   "id": "SIR-4551",
+   "severity": "medium",
+   "title": "A marker that can't be written stops the way back: the safety backup is never loaded",
+   "file": "infra/poc/restore-portal.sh",
+   "line": 164,
+   "outcome": "fixed",
+   "note": "As SIR-4502; the first write happens before the portal is stopped and refuses with nothing changed."
+  },
+  {
+   "id": "SIR-4552",
+   "severity": "low",
+   "title": "The bracket rule still drops a bracket that says this project is one of those over the limit",
+   "file": "governance/vote_types.py",
+   "line": 109,
+   "outcome": "fixed",
+   "note": "Only a bracket that ends with the rule for others is ignored."
+  },
+  {
+   "id": "SIR-4553",
+   "severity": "low",
+   "title": "The new how-to says online payments are off when only auto-pay is",
+   "file": "community/howto_files/1-home.txt",
+   "line": 31,
+   "outcome": "fixed",
+   "note": "As SIR-4503."
+  },
+  {
+   "id": "SIR-4554",
+   "severity": "low",
+   "title": "A running release that was taken back is no longer restarted when one of its services is down, nor with --force",
+   "file": "infra/poc/update-portal.sh",
+   "line": 266,
+   "outcome": "fixed",
+   "note": "Refused only when the portal does not run that release yet."
+  },
+  {
+   "id": "SIR-4555",
+   "severity": "low",
+   "title": "Urgent texts held before this release are never counted once let go",
+   "file": "comms/texts.py",
+   "line": 388,
+   "outcome": "fixed",
+   "note": "The count goes by what the text was when let go, so those held before count too."
+  },
+  {
+   "id": "SIR-4556",
+   "severity": "low",
+   "title": "A second restore that loads but does not start tells the person to restore a backup that is not there",
+   "file": "infra/poc/restore-portal.sh",
+   "line": 174,
+   "outcome": "fixed",
+   "note": "It says the backup is loaded and how to start the portal."
+  }
+ ]
+}

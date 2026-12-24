@@ -239,11 +239,16 @@ def _access(request) -> str:
     import hashlib
 
     from core import features, navigation
+    from payments.services import online_payments_enabled
 
     parts = (
         _stable(policy.roles_for(request.user)),
+        # Board permissions can change what a role may do (#571).
+        tuple(howtos.may_take(request.user)),
         # The steps of a how-to go with its switch too (D-ASSISTANT-HOWTO).
         tuple(features.enabled(key, request) for key in (*CARRY_FEATURES, *howtos.switches())),
+        # Nor steps to pay once no payment can be taken (no usable key).
+        online_payments_enabled(request),
         _stable(navigation.mode_flips(request)),
     )
     return hashlib.sha256(repr(parts).encode()).hexdigest()

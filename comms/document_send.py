@@ -187,7 +187,7 @@ def _already_mailed(doc: Document) -> bool:
 def _mailed_before(doc: Document) -> str:
     """ "sent" once a mailing of this document went out, "sending" while the mail service
     has it or may have it, "waiting" while one waits in Paper mail, else ""."""
-    from comms import papermail, print_mail, service_send
+    from comms import combine, papermail, print_mail, service_send
     from comms.models import Mailing, ProviderMailing
 
     found = ""
@@ -199,6 +199,11 @@ def _mailed_before(doc: Document) -> str:
             if event is not None and event.kind == "discarded":
                 continue
             if event is not None:
+                return "sent"
+            # In a combined mailing, that one has the news (#583).
+            mailing = combine.holder(mailing) or mailing
+            event = papermail.closing_event(mailing)
+            if event is not None and event.kind != "discarded":
                 return "sent"
             if (
                 service_send.pending(mailing)

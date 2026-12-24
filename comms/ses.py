@@ -503,8 +503,14 @@ def check_key() -> dict:
     attributes (no email is sent, no report is read or deleted)."""
     state = account()
     state["waiting"] = queue_waiting()
-    _note_tracking_refused(False)  # the policy may have been changed: ask again
     return state
+
+
+def ask_tracking_again() -> None:
+    """A person tested the keys: the policy may have been changed, so the next email asks
+    Amazon again. The hourly check never does, or the note that the permission is missing
+    would go away by itself (#515)."""
+    _note_tracking_refused(False)
 
 
 class SesBackend(BaseEmailBackend):
