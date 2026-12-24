@@ -1,7 +1,7 @@
 // A board vote with a recusal (D201; the director on a phone from 0.98.0): a director asks the board, as an owner, about their own
 // home (a private topic); the president sends it for written consent (no meeting); the director
-// is recused (their own matter, D65): no Approve or Object, not counted, not in their decisions
-// waiting; every other board member signs on their own device and the consent is adopted.
+// is recused (their own matter, D65): only the title, no Approve or Object, not counted, not in their
+// decisions waiting; every other board member signs on their own device and the consent is adopted.
 // Another owner never reaches the private item.
 module.exports = {
   key: 'board_vote',
@@ -45,9 +45,11 @@ module.exports = {
     await t.step('director', 'is recused: no Approve or Object, not waiting on them', async () => {
       const d = await t.as('director');
       await d.go(url);
-      await d.see("This is your own home's agenda item");
-      await d.see('You abstain on it and are not counted');
-      await d.notSee(/\bApprove\b(?! the side fence)/);
+      // A private item of one's own matter: its title only (D-SWEEP-0179-5).
+      await d.see("You're recused: this is your own matter");
+      await d.see('Its details and its vote are withheld here');
+      await d.notSee(motion);
+      await d.notSee(/\bApprove\b/);
       if (await d.page.locator(`main form[action$="/sign/"]`).count()) throw new Error('the recused director has a signing form');
       // Decisions waiting for you lists it under Recused only, never as waiting.
       await d.go('/board/agenda/decisions/');
@@ -95,10 +97,11 @@ module.exports = {
       await p.notSee('Send for board approval');
     });
 
-    await t.step('director', 'reads the result, still without a vote', async () => {
+    await t.step('director', 'is still not told how the vote went', async () => {
       const d = await t.as('director');
       await d.go(url);
-      await d.see(/Adopted/);
+      await d.see("You're recused: this is your own matter");
+      await d.notSee(/Adopted/);
       if (await d.page.locator(`main form[action$="/sign/"]`).count()) throw new Error('the recused director has a signing form');
     });
   },
