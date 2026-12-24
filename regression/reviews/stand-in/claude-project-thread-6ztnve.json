@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-6ztnve",
  "reviewed_commit": "1d47bee68444b5f08d64b9c6357d4135d7840fc2",
- "reviewed_at": "2026-12-24 07:12 UTC",
- "reviewer": "release-security-review",
+ "reviewed_at": "2026-12-24 07:17 UTC",
+ "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
  "findings": [
@@ -83,6 +83,51 @@
    "line": 344,
    "outcome": "catch-up",
    "issue": "#612"
+  },
+  {
+   "id": "SIR-101",
+   "severity": "medium",
+   "title": "A compared, checked scan is still replaced by a single reading when Gemini is ready but fails",
+   "file": "community/scantext.py",
+   "line": 408,
+   "outcome": "fixed",
+   "note": "a page Gemini doesn't answer for again keeps its earlier answer, busy or not confirmed"
+  },
+  {
+   "id": "SIR-102",
+   "severity": "low",
+   "title": "The sweep spends its four tries on a refusal that cannot change until the key is confirmed",
+   "file": "community/scantext.py",
+   "line": 379,
+   "outcome": "fixed",
+   "note": "the worker refuses nothing any more, so no try is used up"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "A compared scan and the board's line checks are still replaced by a single reading when Gemini is ready but fails",
+   "file": "community/scantext.py",
+   "line": 408,
+   "outcome": "fixed",
+   "note": "a page Gemini doesn't answer for again keeps its earlier answer, busy or not confirmed"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "After a refused re-reading the sweep repeats it hourly until its tries are used up, so the scan is not read again once the key is confirmed",
+   "file": "community/scantext.py",
+   "line": 168,
+   "outcome": "fixed",
+   "note": "the worker refuses nothing any more, so no try is used up"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "The setup page still offers Read again for a partly compared scan while the service always refuses it",
+   "file": "community/scantext.py",
+   "line": 815,
+   "outcome": "fixed",
+   "note": "the button is hidden while Gemini can't be asked"
   }
  ]
 }
