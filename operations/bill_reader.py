@@ -49,9 +49,11 @@ _CONTENT_TYPES = (
 _LONG_NUMBER = re.compile(r"\d{10,}")
 _MANY_DIGITS = re.compile(r"\d{13,}")
 _NAMED_NUMBER = re.compile(
-    r"\b(?:acct|account|a/c|routing|aba|iban|ein|ssn|tin|tax id|card)\b\D{0,12}\d{4}", re.I
+    r"\b(?:acct|account|a/c|checking|savings|routing|aba|iban|ein|ssn|tin|tax id"
+    r"|card)\b\D{0,12}\d{4}",
+    re.I,
 )
-_AMOUNT = re.compile(r"(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d{1,9})(?:\.(\d{2}))?(?!\d|[.,]\d)")
+_AMOUNT = re.compile(r"(?<![\d.,])(\d{1,3}(?:,\d{3}){1,3}|\d{1,9})(?:\.(\d{2}))?(?!\d|[.,]\d)")
 # Words of a changed payment on the file itself, raised whatever the model
 # answered (a bill can carry words meant for the model). Matched on lower-case
 # words with one space between them (``_words_only``).
@@ -67,6 +69,15 @@ _CHANGE_WORDS = re.compile(
     rf"|\bnew (?:{_PAY} {_THING}|{_THING} {_THING})\b"
     rf"|\b(?:our|a|to) new (?:bank|account|remit(?:tance)? address)\b"
     rf"|\baccount has (?:been )?{_CHANGED}\b"
+    rf"|\b{_PAY}(?: {_THING})+ (?:is|are) now\b"
+    rf"|\bupdate (?:our|your records with our) (?:\w+ )?{_PAY}\b"
+    r"|\bto our new (?:\w+ )?address\b|\bnew address (?:is|below)\b"
+    r"|\b(?:new|following) account (?:below|from now on)\b|\bwe (?:have|ve) moved\b"
+)
+# Bank or payment app details on the file itself, whatever the model answered.
+_BANK_WORDS = re.compile(
+    r"\b(?:routing (?:number|no|transit)|aba (?:number|no)|iban|swift code|zelle|venmo|cash ?app"
+    r"|(?:wire|ach)(?: transfer| payment)? (?:instructions|details|information))\b"
 )
 # Words that go with a place to pay, when the model says none is printed.
 _PLACE_WORDS = re.compile(
@@ -149,6 +160,10 @@ def _warnings(bill: BillRead) -> list[str]:
             "This looks like a statement of account, which can list bills already entered: "
             "enter the bill itself if you have it."
         )
+    elif bill.document_kind == "other":
+        out.append(
+            "This doesn't look like a bill: check that something is owed before entering it."
+        )
     if bill.already_paid or bill.document_kind == "receipt":
         out.append(
             "This bill says it is already paid, or is charged automatically. If a board member "
@@ -212,7 +227,7 @@ def parse_date(value: str) -> datetime.date | None:
 
 def parse_cents(value: str) -> int | None:
     """Exact cents from a strictly formatted positive amount, else None."""
-    match = re.fullmatch(r"\$?\s?(\d{1,3}(?:,\d{3})+|\d{1,9})(?:\.(\d{2}))?", value, re.ASCII)
+    match = re.fullmatch(r"\$?\s?(\d{1,3}(?:,\d{3}){1,3}|\d{1,9})(?:\.(\d{2}))?", value, re.ASCII)
     if match is None:
         return None
     cents = int(match.group(1).replace(",", "")) * 100 + int(match.group(2) or 0)
@@ -251,8 +266,11 @@ def _private(key: str, value: str) -> bool:
         # A bill's own number may be long (a utility's): only a card's length
         # or a tax ID's form is refused.
         return _tax_number(value) or bool(_MANY_DIGITS.search(_joined_digits(value)))
-    if key == "summary" and re.search(r"\d{6,}", _joined_digits(value)):
-        return True  # what a bill is for never needs a long number
+    if key in ("summary", "vendor_name", "pay_to_name"):
+        # What a bill is for, or a name, never needs a long number, however parted.
+        joined = re.sub(r"(?<=\d)[^0-9A-Za-z]{1,3}(?=\d)", "", _joined_digits(value))
+        if re.search(r"\d{6,}", joined if key != "summary" else _joined_digits(value)):
+            return True
     return holds_private_number(value)
 
 
@@ -374,6 +392,8 @@ def clean(raw, *, text: str = "", whole: bool = True, model_name: str = "") -> B
         out[key] = answer in ("yes", "y", "true")
         if not out[key] and answer not in ("no", "n", "false"):
             unclear.append(key)
+    if _BANK_WORDS.search(words):
+        out["bank_details"] = True
     if _CHANGE_WORDS.search(words):
         out["payment_change"] = True
     elif not whole:

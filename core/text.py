@@ -7,9 +7,10 @@ import unicodedata
 
 def single_line(value: str | None) -> str:
     """One line of plain text: every control or line/paragraph separator
-    becomes a space (review C6: a newline in a title broke email subjects)."""
+    becomes a space (review C6: a newline in a title broke email subjects), and so does
+    half of a broken character, which the database refuses."""
     out = []
     for ch in value or "":
         category = unicodedata.category(ch)
-        out.append(" " if category in ("Cc", "Cf", "Zl", "Zp") else ch)
+        out.append(" " if category in ("Cc", "Cf", "Cs", "Zl", "Zp") else ch)
     return " ".join("".join(out).split())

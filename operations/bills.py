@@ -19,7 +19,8 @@ draft invoice goes to the board for approval, for any vendor's bill.
    submitted, approved or paid here. The confirmed warnings are kept
    (``flags``) and shown to the board before it approves. From then on it
    is an invoice like one typed in: the same approvals, and a contract
-   pre-approves it on the same terms (owner 2026-12-22).
+   pre-approves it on the same terms (owner 2026-12-22): never one with a
+   confirmed warning, uploaded or typed in.
 
 Logs and audit carry ids, states, field names and warning keys, never a value
 from the bill.
@@ -487,7 +488,7 @@ def _read(reading: BillReading, *, actor, request, reader) -> BillReading:
         except ai.AIError as exc:
             state = BillState.FAILED
             message = f"{READ_FAILED} ({single_line(str(exc))[:100]})"[:200]
-        except OSError:
+        except (OSError, ValueError):  # ValueError: an answer or a file nobody foresaw
             state, message = BillState.FAILED, READ_FAILED
         else:
             proposal, model = bill.as_json(), bill.model_name[:64]
@@ -617,7 +618,8 @@ def _suggest_books(vendor, bill: BillRead, initial: dict, why: dict) -> None:
         initial["contract"] = contracts[0].pk
         why["contract"] = (
             "This vendor's only active contract: within its cap and the first for its period, the "
-            "invoice is pre-approved. Clear it if the bill is for other work."
+            "invoice is pre-approved, unless you confirm a warning. Clear it if the bill is for "
+            "other work."
         )
     if category is not None:
         initial["category"], initial["fund"] = category.pk, fund

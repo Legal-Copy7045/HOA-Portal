@@ -53,6 +53,7 @@ AREAS = {
     "compliance.violation": "Violation photo",
     "operations.ownerrequest": "Owner request photo",
     "operations.invoice": "Invoice",
+    "operations.billreading": "Uploaded vendor bill",
     "operations.workorder": "Work order attachment",
     "community.accountchangerequest": "Recorded deed (account change)",
     "ledger.resalerequest": "Resale certificate",

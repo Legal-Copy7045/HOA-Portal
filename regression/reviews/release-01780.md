@@ -1,0 +1,18 @@
+# Security review: release 0.178.0 (`c4ab93ea..claude/project-thread-242w9k`)
+
+Release 0.178.0 holds Outside service costs, uploaded vendor bills read into draft invoices, and the same warnings on invoices typed in by hand.
+
+The review ran on 2026-12-24. Independent read-only reviewers (bugs, claims and exposure) worked from `run.py brief`, scoped to the change against 0.177.2; the whole codebase was audited for 0.177.0 the same day. A line-level logic pass ran beside them. The three parts had their own reviews while they were built. The record is `regression/reviews/stand-in/claude-project-thread-242w9k.json`.
+
+**Counts:** critical 0, high 0, medium 3 (all fixed), the rest low or info (all fixed). All 20 claims this change can affect held. bandit is clean, gitleaks finds nothing in the change, and pip-audit reports nothing beyond the recorded exception.
+
+## Fixed in this release
+
+- **EXP-001 (medium), SIR-503:** a bill whose last page runs past the text limit no longer passes as read to its end, so words about changed payment details can't be hidden there.
+- **SIR-501 (medium), BUG-003, SEC-001:** the decision and the manual said that a contract pre-approves an invoice with a confirmed warning. The code sends it to the board, for uploaded and typed-in invoices alike. That is safer and stays; the text is corrected and tested.
+- **SIR-502 (medium):** an invoice the board approved itself counts for its contract period, so a second one that month is not pre-approved.
+- **EXP-002, SIR-504 (low):** more wordings of changed payment details, and printed bank or payment app details, are noticed whatever the AI answers.
+- **SEC-002 (low):** a name with a long number in it is not kept.
+- **EXP-003, BUG-002, SIR-506 (low):** an endless number or a broken character no longer ends in an error page.
+- **BUG-001 (low):** a vendor's new name or first address, approved through its form, counts as a changed payee.
+- **SIR-505, SIR-507 (low, info):** a file that is no bill says so, and a bill waiting for its malware scan has its own name in the list.

@@ -2067,6 +2067,22 @@ def _activate(rnd, submission, *, request=None) -> None:
         and (vendor.address or "").strip()
         and vendor_changes["address"].strip() != vendor.address.strip()
     )
+    if vendor.active:
+        # A vendor in use: a name or an address not known before counts as well.
+        # Bills are compared with these (operations.bills).
+        from operations.bills import same_address, same_name
+
+        names = [vendor.name, profile.legal_name, profile.dba]
+        places = [vendor.address, profile.remit_address]
+        payee_changed = payee_changed or any(
+            (new or "").strip() and not any(same(new, old) for old in known)
+            for new, known, same in (
+                (changes.get("legal_name"), names, same_name),
+                (changes.get("dba"), names, same_name),
+                (changes.get("remit_address"), places, same_address),
+                (vendor_changes.get("address"), places, same_address),
+            )
+        )
     Vendor.objects.filter(pk=vendor.pk).update(**vendor_changes)
     OnboardingRound.objects.filter(pk=rnd.pk).update(
         status=RoundStatus.APPROVED, status_changed_at=now

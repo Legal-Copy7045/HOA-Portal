@@ -228,6 +228,29 @@ def test_the_board_or_manager_records_a_received_w9_for_the_board_to_approve(w, 
     )
 
 
+def test_a_w9_with_another_name_counts_as_a_changed_payee(w):
+    from operations.bills import typed_warnings
+
+    def recorded(vendor_name, name):
+        vendor = _older_vendor(vendor_name)
+        answers = {
+            "legal_name": name, "entity_type": "smllc", "tin_type": "ssn", "tin_last4": "0002",
+            "w9_revision_confirmed": True,
+        }  # fmt: skip
+        rnd = vo.record_w9(vendor, uploaded=pdf(), answers=answers, actor=w["manager"])
+        _approve(w, rnd)
+        done = AuditEvent.objects.filter(action="vendor.onboarding_activated").latest("id")
+        asked = typed_warnings(
+            vendor=vendor, number="N-1", amount_cents=100, invoice_date=timezone.localdate(),
+            user=w["manager"],
+        )  # fmt: skip
+        return done.metadata["payee_changed"], [c.key for c in asked]
+
+    assert recorded("Hedge Helpers (demo)", "Hedge Helpers LLC (demo)") == (False, [])
+    changed = recorded("Pretend Hedges (demo)", "Somebody Else Inc (demo)")
+    assert changed == (True, ["vendor_changed"])
+
+
 def test_whoever_records_a_w9_does_not_approve_it(w):
     vendor = _older_vendor()
     rnd = vo.record_w9(

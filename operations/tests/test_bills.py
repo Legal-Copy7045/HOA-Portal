@@ -321,6 +321,7 @@ def test_a_scan_or_photo_has_no_text_to_compare(data, content_type):
         "SSN 123\u201145\u20116789",
         "Acct 12345678",
         "Routing 0210 00021",
+        "Pretend checking 12345678",
     ],
 )
 def test_account_card_and_tax_numbers_are_never_kept(value):
@@ -353,6 +354,9 @@ def test_dates_are_not_private_numbers(value):
         "Our bank details: changed", "We have updated our bank details",
         "Payment instructions have recently been updated",
         "Our bank account has changed", "Updated remittance address below",
+        "Our remittance address is now PO Box 7", "Please update our banking information",
+        "Send payments to our new address", "Please use the new account below", "We've moved!",
+        "Please use the following account from now on",
     ],
 )  # fmt: skip
 def test_words_of_a_payment_change_count_whatever_the_model_says(words):
@@ -369,6 +373,7 @@ def test_words_of_a_payment_change_count_whatever_the_model_says(words):
         "Statement of account\nUpdated 12/01/2026",
         "New sod on the basin bank",
         "Payment terms net 30",
+        "Please update your service address",
     ],
 )
 def test_ordinary_words_are_no_payment_change(words):
@@ -380,6 +385,54 @@ def test_ordinary_words_are_no_payment_change(words):
 def test_an_answer_that_is_not_a_no_is_never_taken_as_no(value):
     bill = bill_reader.clean(answer(payment_change=value))
     assert bill.payment_change or "payment_change" in bill.unclear
+
+
+@pytest.mark.parametrize(
+    "value", ["Pretend Bank 12345678", "Pretend 41-11 11-11 11-11 11-11", "Pretend 1234 5678"]
+)
+def test_a_name_never_keeps_a_long_number(value):
+    bill = bill_reader.clean(answer(vendor_name=value, pay_to_name=value))
+    assert bill.vendor_name == bill.pay_to_name == ""
+    assert {"vendor_name", "pay_to_name"} <= set(bill.unclear)
+
+
+@pytest.mark.parametrize(
+    "words", ["Pay by ACH: Routing number on request", "Zelle to pay@example.test", "Wire details:"]
+)
+def test_printed_bank_details_count_whatever_the_model_says(words):
+    text = f"Pretend Lawns PL-207 total 1,250.00. {words}"
+    assert bill_reader.clean(answer(), text=text).bank_details
+    assert not bill_reader.clean(answer(), text=text.replace(words, "")).bank_details
+
+
+def test_a_change_past_the_text_limit_is_never_a_full_reading():
+    from operations.demo_files import text_pdf
+
+    lines = ["Pretend filler line " * 20] * 600 + ["Our bank details have changed"]
+    text, whole = bill_reader.own_text(text_pdf("b.pdf", lines).read(), "application/pdf")
+    assert text and not whole
+    bill = bill_reader.clean(answer(), text=text, whole=whole)
+    assert "payment_change" in bill.unclear
+
+
+def test_an_endless_number_is_no_amount():
+    text = "Pretend Lawns PL-207 total 1,250.00 and 1" + ",111" * 2000
+    assert bill_reader.clean(answer(), text=text).total_cents == 125_000
+    assert bill_reader.parse_cents("1" + ",111" * 2000) is None
+
+
+def test_half_a_character_is_never_stored(w, reader):
+    reader.raw = answer(summary="Mow\ud800ing")
+    reading = bills.upload(scanned(), actor=w["manager"])
+    reading.refresh_from_db()
+    assert reading.state == BillState.READ
+    assert bills.bill_of(reading).summary == "Mow ing"
+
+
+def test_a_file_that_is_no_bill_says_so():
+    assert "doesn't look like a bill" in " ".join(
+        bill_reader.clean(answer(document_kind="other")).warnings
+    )
 
 
 def test_what_the_bill_itself_warns_about():
@@ -887,6 +940,28 @@ def test_the_board_sees_a_confirmed_warning_and_must_say_why(client, w, reader):
     services.approve(inv, note="Confirmed by phone", actor=w["board"])
     inv.refresh_from_db()
     assert inv.state == "approved"
+
+
+def test_a_contract_never_pre_approves_a_confirmed_warning(w, reader):
+    contract = services.create_contract(
+        vendor=w["vendor"], title="Mowing", category=w["cat"], schedule="monthly",
+        amount_cap_cents=200_000, starts_on=DAY.replace(day=1), citation="2026-01",
+        actor=w["manager"],
+    )  # fmt: skip
+    services.approve_contract(contract, note="Minutes of June 1", actor=w["board"])
+    states = []
+    for number, flags in (("W-1", "vendor_changed"), ("W-2", "")):
+        inv = services.create_invoice(
+            actor=w["manager"], **_fields(w, number=number, contract=contract)
+        )
+        attach_sample_invoice(inv, w["manager"])
+        Invoice.objects.filter(pk=inv.pk).update(entry_flags=flags)
+        inv.refresh_from_db()
+        services.INVOICE.apply(inv, "submit", actor=w["manager"])
+        inv.refresh_from_db()
+        states.append((inv.state, inv.contract_period))
+    # The month's second bill needs the board too, although the first holds no period.
+    assert states == [("pending_approval", ""), ("pending_approval", "")]
 
 
 def test_an_uploaded_bill_is_approved_like_a_typed_in_invoice(w, reader):

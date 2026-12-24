@@ -47,9 +47,11 @@ def pdf_text(data: bytes) -> tuple[str, bool]:
         out, whole = b"", False
     finally:
         _one.release()
+    text = out.decode("utf-8", "replace")
+    whole = whole and len(text) <= MAX_TEXT
     if not whole:
         log.warning("pdf text not read to its end")
-    return out.decode("utf-8", "replace")[:MAX_TEXT], whole
+    return text[:MAX_TEXT], whole
 
 
 def _child() -> int:
@@ -68,10 +70,12 @@ def _child() -> int:
             if i >= PAGES or size >= MAX_TEXT:
                 return CUT_SHORT
             text = page.extract_text() or ""
-            size += len(text)
+            size += len(text) + 1
             # Page by page, so what was read before a failure is kept.
             sys.stdout.buffer.write((text + "\n").encode("utf-8", "replace"))
             sys.stdout.buffer.flush()
+        if size > MAX_TEXT:  # the last page went past what is kept
+            return CUT_SHORT
     except Exception:  # whatever an odd file raises: not read to its end
         return CUT_SHORT
     return 0
