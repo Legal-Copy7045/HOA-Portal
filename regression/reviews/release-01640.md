@@ -6,7 +6,7 @@ The review ran on 2026-12-22. Three independent read-only reviewers (bugs, claim
 
 **Counts (first round, the three reviewers):** critical 0, high 0, medium 2, low 12, info 2; the logic pass added 2 medium and 4 low. The later rounds found nothing critical or high. bandit is clean; pip-audit reports nothing beyond the recorded exception. 15 of the 20 statements held; the other five were fixed or reworded.
 
-**Can a letter be mailed twice?** A letter PostGrid or DocuPost never answered for is asked for again with its own key within a day, so the service answers with the letter it has. After that, after a change of service or between a test and a live key, or when a cancel is not confirmed, nothing is sent and the mailing cannot be closed as not sent until a person has looked at the service's dashboard and said so. Everything was checked against simulated services: no letter was sent through the real PostGrid, DocuPost or Click2Mail.
+**Can a letter be mailed twice?** A letter PostGrid or DocuPost never answered for is asked for again with its own key within a day, so the service answers with the letter it has. After that, after a change of service or key, or when a cancel is not confirmed, nothing is sent and the mailing cannot be closed as not sent until a person has looked at the service's dashboard and said so. Everything was checked against simulated services: no letter was sent through the real PostGrid, DocuPost or Click2Mail.
 
 ## Fixed in this release
 

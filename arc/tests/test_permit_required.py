@@ -640,15 +640,18 @@ def test_a_board_meeting_is_offered_no_approval_it_could_not_record(w, kinds, mo
     from governance import agenda_sources
 
     req = _req(w, ["Fence"])
+    req.referred_stage = services.vote_stage(req)  # it waits for the board's meeting
     offered = {k for k, _label in agenda_sources._arc_outcomes(req)}
     assert not offered & set(services.FULL_APPROVALS)
     assert {ArcState.APPROVED_PENDING_PERMIT, ArcState.DENIED} <= offered
     req.state = ArcState.APPEAL  # an appeal has no "pending permit" or "send back"
+    req.referred_stage = services.vote_stage(req)
     assert [k for k, _label in agenda_sources._arc_outcomes(req)] == [ArcState.DENIED]
     monkeypatch.setattr(services, "permit_gap", lambda r: [])
     offered = {k for k, _label in agenda_sources._arc_outcomes(req)}
     assert offered == set(services.APPEAL_OUTCOMES)
     req.state = ArcState.IN_REVIEW
+    req.referred_stage = services.vote_stage(req)
     offered = {k for k, _label in agenda_sources._arc_outcomes(req)}
     assert set(services.FULL_APPROVALS) <= offered
     assert ArcState.APPROVED_PENDING_PERMIT not in offered  # nothing left to upload
