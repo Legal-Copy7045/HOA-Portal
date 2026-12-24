@@ -2120,6 +2120,7 @@
 "operations/views.py":
   "_deadlines": {uses: 4, reason: "SEC-002: Tasks and deadlines pages, behind task.manage and compliance.manage"}
   "task_close": {uses: 1, reason: "SEC-002: Tasks and deadlines pages, behind task.manage and compliance.manage"}
+  "task_file": {uses: 1, reason: "a board task's attached notice, behind task.manage; a committee's own task is left out (404)"}
   "tasks": {uses: 2, reason: "SEC-002: Tasks and deadlines pages, behind task.manage and compliance.manage"}
 "operations/volunteer_calls.py":
   "_answers": {uses: 1, reason: "the answers to one request for help the reader may open (or the daily run); names follow the activity's names rule"}

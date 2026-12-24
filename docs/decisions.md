@@ -4775,3 +4775,17 @@ Left as it is, on purpose:
 **Without AI** (no key, busy, over the monthly limit, or a file whose scan did not finish): the page opens with an empty form; entering an invoice by hand is unchanged.
 
 **Trade-offs**: bills go to Google Gemini, as declarations pages do (D199); the page says so before the upload and the privacy policy names it. A name match can be wrong, so a close but not exact match is a warning too.
+
+## D-ADD-DOC. One place to add any document (owner, 2026-12-22)
+
+**Asked**: "would that extend to any document? Upload it, Gemini works out what it is, it suggests what to do with it?" and "yeah do that - and I'd want it to suggest, then if agreed, prepopulate whatever is needed."
+
+**How**: Add a document (`document.add`, board and manager; `documents/add_document.py`, `add_places.py`, `add_views.py`). The file is checked, scanned and kept privately (`AddedDocument`). Gemini says what kind it is and copies out a few facts (`core.ai.sort_document`); bank files are recognized without it. The person agrees or picks another place, and the portal's own form opens filled in. Saving that form files the document, once, under that form's own permission and approvals. What is saved is the same as if it had been typed in: same service, same approvals, same visibility (owner 2026-12-23: "I don’t think an uploaded and read document should differ to a typed in document.").
+
+**Two rules the owner approved**: it only suggests, and a person confirms before anything is filed, sent or shown to owners; and the page says the file goes to Google Gemini, with a choice to file it by hand.
+
+**The answer is data**: a fixed list of kinds, strict dates and amounts, short single-line words, long numbers removed, nothing the model was under 70% sure of. Text in a document can't choose a place outside the list, set who sees it, or press a button.
+
+**Choices made**: only places the person may use are offered. Only the uploader sees an upload. It is kept 7 days, then the file and what was read are deleted; once filed, the sorter's copy goes at once. Only the first 15 pages of a PDF are sent to sort it; the bill, insurance policy and PDF statement readers then send the whole file, as they do when opened directly, and the page says so. A letter from someone with no login can't be a request in their name, so it becomes a board task. A notice's task has a checked box to email the board; the email never quotes the notice. No feature switch and no setup step: without an AI key the same page works by hand.
+
+**Trade-offs**: a bill, an insurance policy and a PDF statement are read twice, once to sort them and once by their own reader, which knows that paper better; both count toward the monthly AI limit. A file sent there by hand is not sent to Gemini without a second, plain warning. Deleted uploads stay in earlier backups until those run out. No approval-rules entry: the page takes no elevated action of its own.

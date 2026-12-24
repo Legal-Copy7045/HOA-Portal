@@ -40,6 +40,7 @@ from django.utils import timezone
 
 from audit.services import record_event
 from core.policy import SYSTEM, require
+from documents.validation import ARCHIVE_ERRORS
 from ledger.bankfeeds import csvfile, ofx
 from ledger.bankfeeds.base import (
     BalanceInfo,
@@ -180,32 +181,58 @@ def _cell_text(value) -> str:
             exact = Decimal(repr(value))
         except InvalidOperation:
             return ""
+        if abs(exact) >= 10**20:  # no money: a long number typed as one
+            return format(exact, "f") if exact.is_finite() and exact.adjusted() < 60 else ""
         cents = exact.quantize(Decimal("0.01"))
         return format(cents if abs(exact - cents) < Decimal("0.00000001") else exact, "f")
     return str(value)[:500]
 
 
-def xlsx_rows(data: bytes) -> list[list[str]]:
-    """The first sheet's rows as text (header first), capped."""
-    import zipfile
+# What a damaged workbook raises; broken XML is a SyntaxError.
+_NOT_A_WORKBOOK = (
+    *ARCHIVE_ERRORS,
+    KeyError,
+    IndexError,
+    TypeError,
+    AttributeError,
+    SyntaxError,
+    ArithmeticError,
+)
+_UNREADABLE = "The file is not a readable Excel workbook."
+EXCEL_ROWS = 1_048_576  # the most a real sheet has; a made-up row number stops here
+HEAD_ROWS = 100
+
+
+def xlsx_rows(data: bytes, *, head: bool = False) -> list[list[str]]:
+    """The first sheet's rows as text (header first), capped. ``head``: only
+    the first line that isn't blank, looked for near the top."""
 
     from openpyxl import load_workbook
 
     try:
         book = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
-    except (zipfile.BadZipFile, KeyError, ValueError, OSError, TypeError) as exc:
-        raise BankFeedError("The file is not a readable Excel workbook.") from exc
+    except _NOT_A_WORKBOOK as exc:
+        raise BankFeedError(_UNREADABLE) from exc
     try:
         sheet = book.worksheets[0] if book.worksheets else None
         if sheet is None:
             raise BankFeedError("The workbook has no sheet.")
         rows: list[list[str]] = []
-        for raw in sheet.iter_rows(values_only=True, max_col=MAX_COLUMNS):
+        most = HEAD_ROWS if head else EXCEL_ROWS
+        for raw in sheet.iter_rows(values_only=True, max_row=most, max_col=MAX_COLUMNS):
             if len(rows) > MAX_ROWS:
                 raise BankFeedError("The file has too many lines.")
+            if not any(v is not None for v in raw):
+                continue
             cells = [_cell_text(v) for v in raw[:MAX_COLUMNS]]
             if any(c.strip() for c in cells):
                 rows.append(cells)
+                if head:
+                    return rows
+    except _NOT_A_WORKBOOK as exc:
+        if isinstance(exc, BankFeedError):
+            raise
+        raise BankFeedError(_UNREADABLE) from exc
     finally:
         book.close()
     if len(rows) < 2:
@@ -745,8 +772,8 @@ def start(
     try:
         _read(imp, actor=actor)
     except BankFeedError:
-        if kind != ImportKind.CSV and kind != ImportKind.XLSX:
-            discard(imp, actor=actor, request=request)
+        # Nothing in it can be read, so no unfinished import is left behind.
+        discard(imp, actor=actor, request=request)
         raise
     return StatementImport.objects.get(pk=imp.pk)
 

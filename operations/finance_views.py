@@ -13,7 +13,7 @@ from community.models import CommonArea
 from core import approval_rules, conflicts, phones, policy
 from core.money import MoneyField
 from core.workflow import WorkflowError
-from documents import attachments
+from documents import add_document, add_places, attachments
 from documents.services import DocumentError
 from governance import record_sources
 from operations import bill_views, bills, services, spending, vendor_crypto
@@ -259,6 +259,8 @@ def vendors(request):
     from core import features
 
     _view_finance(request)
+    # D-ADD-DOC: a vendor the added document names, before its own form.
+    added = add_places.naming_vendor(request)
     form = AddVendorForm(
         request.POST or None,
         offer_onboarding=_offers_onboarding(request),
@@ -297,10 +299,24 @@ def vendors(request):
                 )
             else:
                 vendor = services.save_vendor(actor=request.user, request=request, **data)
+            if added is not None:
+                if vendor.active:
+                    messages.success(request, "Vendor added. Now finish the document.")
+                else:
+                    until = add_document.expires_at(added)
+                    messages.warning(
+                        request,
+                        "Vendor added, but forms can't choose it until the vendor is approved. The "
+                        f"document waits here until {until:%B} {until.day}; after that, add it "
+                        "again.",
+                    )
+                return redirect("added_document", pk=added.pk)
             return redirect("vendor_detail", pk=vendor.pk)
         except (vo.OnboardingError, services.OperationsError) as exc:
             form.add_error(None, str(exc))
     # Invalid: the page is shown again with what was typed and the errors.
+    if added is not None and not form.is_bound:
+        add_places.fill(form, added, "vendor")
     soon = timezone.localdate() + timezone.timedelta(days=30)
     rows = list(Vendor.objects.all())
     spared = vo.not_needed(VendorProfile.objects.all())
@@ -312,6 +328,7 @@ def vendors(request):
         {
             "vendors": rows,
             "form": form,
+            "added": added,
             "soon": soon,
             "today": timezone.localdate(),
             "can_manage": policy.can(request.user, "vendor.manage"),
@@ -415,10 +432,19 @@ def vendor_detail(request, pk):
 @login_required
 def work_orders(request):
     _view_finance(request)
+    added = add_document.from_request(request, "quote")
     form = WorkOrderForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         wo = services.create_work_order(actor=request.user, request=request, **form.cleaned_data)
+        if added is not None:  # next, the quote itself as its estimate
+            messages.success(request, "Work order made. Now check the quote's amount.")
+            return redirect(
+                add_places.with_added(reverse("work_order_detail", args=[wo.pk]), added)
+                + "#estimate"
+            )
         return redirect("work_order_detail", pk=wo.pk)
+    if added is not None and not form.is_bound:
+        add_places.fill(form, added, "work_order")
     from core.lists import csv_response, filter_list, paginate, wants_csv
 
     rows, tools = filter_list(
@@ -458,6 +484,8 @@ def work_orders(request):
             "tools": tools,
             "can_export": True,
             "form": form,
+            "added": added,
+            "vendor_note": add_places.vendor_note(added) if added is not None else None,
             "can_manage": policy.can(request.user, "workorder.manage"),
         },
     )
@@ -515,6 +543,10 @@ def _estimate_context(request, wo) -> dict:
     latest = spending.latest_estimate(wo)
     unapproved = latest if latest is not None and latest != view["estimate"] else None
     block = spending.estimate_block_reason(unapproved, request.user) if unapproved else None
+    added = add_document.from_request(request, "quote")
+    form = EstimateForm(initial={"vendor_id": wo.vendor_id})
+    if added is not None:
+        add_places.fill(form, added, "estimate")
     return {
         "estimate": view,
         "estimate_pending": unapproved,
@@ -527,7 +559,8 @@ def _estimate_context(request, wo) -> dict:
         "estimate_block": block
         if unapproved is not None and policy.can(request.user, "invoice.approve")
         else "",
-        "estimate_form": EstimateForm(initial={"vendor_id": wo.vendor_id}),
+        "estimate_form": form,
+        "added": added,
     }
 
 
@@ -539,13 +572,20 @@ def work_order_action(request, pk, action):
         _view_finance(request)
         try:
             if action == "estimate":
+                added = add_document.from_request(request, "quote")
                 form = EstimateForm(request.POST, request.FILES)
+                if added is not None:
+                    form.fields["quote"].required = False
                 if not form.is_valid():
                     raise spending.SpendingError("Enter the quoted amount and attach the quote.")
                 values = dict(form.cleaned_data)
                 if "vendor_id" not in request.POST:  # the page always says it, also as none
                     del values["vendor_id"]
-                spending.record_estimate(wo, actor=request.user, request=request, **values)
+                with add_document.filing(added, actor=request.user, request=request) as step:
+                    values["quote"] = values["quote"] or step.file
+                    step.done(
+                        spending.record_estimate(wo, actor=request.user, request=request, **values)
+                    )
                 messages.success(request, "Estimate recorded. A board member approves it.")
             else:
                 estimate = spending.latest_estimate(wo)
@@ -556,8 +596,13 @@ def work_order_action(request, pk, action):
                     request=request,
                 )  # fmt: skip
                 messages.success(request, "Estimate approved.")
-        except spending.SpendingError as exc:
+        except (spending.SpendingError, add_document.AddError) as exc:
             messages.error(request, str(exc))
+            if action == "estimate" and added is not None:  # still waiting: the form again
+                return redirect(
+                    add_places.with_added(reverse("work_order_detail", args=[wo.pk]), added)
+                    + "#estimate"
+                )
         return redirect("work_order_detail", pk=wo.pk)
     try:
         if action not in services.WORK_ORDER.transitions:
@@ -872,16 +917,55 @@ def invoice_file(request, pk, file_id):
 
 @login_required
 def contracts(request):
+    from core import features
+    from documents import renewals
+    from documents import services as documents
+    from documents.models import Category, Visibility
+    from documents.renewal_views import TermsForm
+    from documents.services import DocumentError
+
     _view_finance(request)
+    added = add_document.from_request(request, "contract")
     form = ContractForm(request.POST or None)
+    # D-ADD-DOC: with the signed contract at hand, its renewal terms and the
+    # file are saved in the same step (Renewals keeps both).
+    # With Renewals off, the signed file goes to the library, board only.
+    renewals_on = features.url_name_enabled("renewal_contract", request)
+    terms = (
+        TermsForm(request.POST or None, request.FILES or None)
+        if added is not None and renewals_on
+        else None
+    )
+    if added is not None:
+        add_places.fill(form, added, "contract")
+        if terms is not None:
+            add_places.fill(terms, added, "contract")
     if request.method == "POST":
         policy.require(request.user, "contract.manage")
-        if form.is_valid():
+        if form.is_valid() and (terms is None or terms.is_valid()):
             try:
-                contract = services.create_contract(
-                    actor=request.user, request=request, **form.cleaned_data
-                )
-            except services.OperationsError as exc:
+                with add_document.filing(added, actor=request.user, request=request) as step:
+                    contract = services.create_contract(
+                        actor=request.user, request=request, **form.cleaned_data
+                    )
+                    if terms is not None:
+                        data = terms.cleaned_data
+                        data["file"] = data["file"] or step.file
+                        renewals.save_contract_terms(
+                            contract, actor=request.user, request=request, **data
+                        )
+                    elif added is not None:
+                        documents.create_document(
+                            title=f"Contract: {contract.vendor.name}, {contract.title}"[:200],
+                            category=Category.CONTRACTS,
+                            visibility=Visibility.BOARD,
+                            dated_on=contract.starts_on,
+                            file=step.file,
+                            actor=request.user,
+                            request=request,
+                        )
+                    step.done(contract)
+            except (services.OperationsError, renewals.RenewalError, DocumentError) as exc:
                 form.add_error(None, str(exc))
             else:
                 messages.success(request, "Contract entered. Another board member approves it.")
@@ -893,7 +977,14 @@ def contracts(request):
     return render(
         request,
         "operations/contracts.html",
-        {"rows": rows, "form": form, "can_manage": policy.can(request.user, "contract.manage")},
+        {
+            "rows": rows,
+            "form": form,
+            "terms": terms,
+            "added": added,
+            "vendor_note": add_places.vendor_note(added) if added is not None else None,
+            "can_manage": policy.can(request.user, "contract.manage"),
+        },
     )
 
 

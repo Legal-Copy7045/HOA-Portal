@@ -410,6 +410,14 @@ FUNCTIONS: tuple[Function, ...] = (
         ),
     ),
     F(
+        "documents.add",
+        "Documents",
+        "Add a document: board and manager upload, a suggestion, a filled-in form; nobody else "
+        "sees the upload",
+        ("add_document.yaml",),
+        _ACTORS,
+    ),
+    F(
         "document.visibility",
         "Documents",
         "A home's document for that home and the board side only; board documents for the board side only",
@@ -2964,6 +2972,11 @@ MODULES: dict[str, tuple[str, ...]] = {
     "board.actions": ("documents/renewals.py", "core/decisions.py"),
     # --- end part B ---
     # --- governance area part C (B084, fork c) ---
+    "documents.add": (
+        "documents/add_document.py",
+        "documents/add_places.py",
+        "documents/add_views.py",
+    ),
     "esign.envelope": ("documents/esign.py", "documents/esign_views.py"),
     "esign.seal": ("documents/esign_seal.py", "core/credentials.py", "core/keys_views.py"),
     "board.annual_letter_flow": (
@@ -3608,6 +3621,11 @@ DECISIONS: dict[str, Decision] = {
         ),
         _NOT_WALKED,
         ("records_request.submit",),
+    ),
+    "documents.add": D(
+        tuple(k for k in _ACTORS if k not in (*_BOARD, "manager")),
+        "No login of their own (sole_no_login, paper_no_login, household_no_login, vendor)",
+        ("document.add",),
     ),
     "document.visibility": D(
         (

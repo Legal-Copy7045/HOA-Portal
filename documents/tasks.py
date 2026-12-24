@@ -23,6 +23,15 @@ def scan_sweep(timestamp: int) -> int:
     return scan_queue.sweep()
 
 
+@schedule.local("47 2 * * *")  # nightly, 02:47 community time
+@app.task(queue="maintenance", queueing_lock="added_documents_purge")
+def added_documents_purge(timestamp: int) -> int:
+    """Delete files from Add a document that nobody filed within 7 days (D-ADD-DOC)."""
+    from documents import add_document
+
+    return add_document.purge()
+
+
 # Renewals and records retention (D72).
 
 

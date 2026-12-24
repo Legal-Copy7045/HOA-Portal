@@ -143,6 +143,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "document.view_owner": COMMUNITY,
     "document.view_board": frozenset({BOARD, AUDITOR, MANAGER}),
     "document.manage": frozenset({BOARD, MANAGER}),
+    # D-ADD-DOC (owner 2026-12-22): upload any file and be shown where it
+    # belongs; each form it opens still asks for its own permission.
+    "document.add": frozenset({BOARD, MANAGER}),
     # D194 (reviewer Q3, 2026-12-10): "Goes with the home" is a board decision;
     # the manager sees the state read-only.
     "document.goes_with_home": frozenset({BOARD}),

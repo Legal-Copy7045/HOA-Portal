@@ -13,6 +13,7 @@ The manager's menu has no homeowner side unless the manager also owns a home; wo
 | Violations | Association → Violations | Record, send notices, follow up | Decide, mark cured |
 | Records requests | Association → Inbox → **Records requests** filter (or Association → Records requests) | Acknowledge, share library documents the owner can already open, mark fulfilled or deny (each emails the owner) | — |
 | Resale certificates | Finance overview → Resale certificates; My items | Start preparing, issue the certificate | — |
+| Add a document | Dashboard → Add a document, or on Documents | Upload any paper; the portal suggests where it goes and fills in the form ([steps](board.md#add-a-document-d-add-doc)) | — |
 | Tasks and deadlines | Association → Tasks and deadlines | Create and close tasks; recurring deadlines | — |
 | Homes and owners | Association → Homes and owners | Read; add account contacts | Ownership, seats, roles, invitations |
 | Paper mail | Association → Paper mail | Prepare, print, combine mailings into one envelope per home, mark as mailed | Paper mail settings |

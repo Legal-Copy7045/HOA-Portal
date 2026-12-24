@@ -242,6 +242,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "event.rsvp_names": "See who answered an RSVP",
             "task.manage": "Manage recurring deadlines and board tasks",
             "document.view_board": "Open board-only documents",
+            "document.add": "Add any document and be shown where it belongs",
             "document.manage": "Add and organize documents",
             "document.goes_with_home": "Decide which home documents go to the next owner",
             "esign.view": "See documents sent for signature",

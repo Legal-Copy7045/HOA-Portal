@@ -260,6 +260,9 @@ _TONES = {
         "open",
         "pending",
         "queued",
+        "reading",  # an added document being sorted (D-ADD-DOC)
+        "choose",
+        "handing",
         "sending",  # a text message being handed over (D-TEXT-CHOICES)
         "scheduled",
         "draft",
