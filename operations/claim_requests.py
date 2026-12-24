@@ -27,6 +27,7 @@ import datetime
 from django.db import transaction
 from django.urls import reverse
 
+from core.leftover_files import removed_on_failure
 from core.locks import lock
 from core.money import format_cents
 from core.policy import can, require
@@ -34,6 +35,7 @@ from core.scoping import system_access
 from operations import claim_credit
 from operations import reimbursements as rb
 from operations.models import (
+    ClaimCreditUndo,
     ReimbursementClaim,
     ReimbursementRequest,
     RequestPayout,
@@ -61,10 +63,9 @@ def together(claims, states: dict) -> dict:
     """The request's state from its items' (``reimbursements.states``): the
     step it waits for, and what is approved, paid and credited in all."""
     sts = [states[c.pk] for c in claims]
-    status = next(
-        (s for s in ("awaiting", "approved", "paid") if any(st["status"] == s for st in sts)),
-        "withdrawn" if all(st["status"] == "withdrawn" for st in sts) else "declined",
-    )
+    # Withdrawn after one of two approvers declined an item: withdrawn as a whole.
+    order = ("awaiting", "approved", "paid", "withdrawn", "declined")
+    status = next(s for s in order if any(st["status"] == s for st in sts))
     waiting = [st for st in sts if st["status"] == status]
     approved = [c for c in claims if states[c.pk]["status"] in ("approved", "paid")]
     return {
@@ -88,6 +89,21 @@ def state(req) -> dict:
     return together(claims, rb.states(claims))
 
 
+def budgets(claims, lines: dict, memo: dict | None = None) -> dict:
+    """Claim id -> the budget of its expense line, with every other of
+    ``claims`` on the same line and year counted in (``reimbursements.budget_of``)."""
+    memo = {} if memo is None else memo
+    out = {c.pk: rb.budget_of(c, lines[c.pk], memo) for c in claims}
+    alike: dict = {}
+    for c in claims:
+        alike.setdefault((lines[c.pk].pk, out[c.pk]["fiscal_year"]), []).append(c)
+    for group in alike.values():
+        if len(group) > 1:
+            cents = sum(c.amount_cents for c in group)
+            out |= {c.pk: rb.budget_of(c, lines[c.pk], memo, cents=cents) for c in group}
+    return out
+
+
 def title(claims) -> str:
     """Such as "3 items: Hardware store, Post office"."""
     shops = list(dict.fromkeys(c.payee for c in claims))
@@ -98,7 +114,8 @@ def title(claims) -> str:
 
 
 def submit(rows: list[dict], *, startup: bool = False, actor, request=None):
-    """Submit the items (each as ``reimbursements.checked_item``) together."""
+    """Submit the items (each as ``reimbursements.checked_item``) together.
+    ``number``: the item's own on the form, when one before it is empty."""
     from documents.services import DocumentError
 
     person_id = rb.claimant_of(actor)
@@ -107,20 +124,23 @@ def submit(rows: list[dict], *, startup: bool = False, actor, request=None):
     if len(rows) > MAX_ITEMS:
         raise ReimbursementError(f"Put at most {MAX_ITEMS} items on one request.")
     checked = []
-    for number, row in enumerate(rows, 1):
+    for place, row in enumerate(rows, 1):
+        number = row.get("number", place)
         try:
-            checked.append(rb.checked_item(**row))
+            fields = rb.checked_item(**{k: v for k, v in row.items() if k != "number"})
+            checked.append((number, *fields))
         except ReimbursementError as exc:
             raise ReimbursementError(f"Item {number}: {exc}") from exc
-    total = sum(fields["amount_cents"] for fields, _files in checked)
+    total = sum(fields["amount_cents"] for _number, fields, _files in checked)
     if total > rb.MAX_CENTS:
         raise ReimbursementError(f"A request is at most {format_cents(rb.MAX_CENTS)}.")
     need = rb.approvals_needed(total)
-    with transaction.atomic():
+    with removed_on_failure() as written, transaction.atomic():
+        transaction.on_commit(written.clear)
         req = ReimbursementRequest.objects.create(
             claimant_id=person_id, submitted_by=actor, total_cents=total
         )
-        for number, (fields, files) in enumerate(checked, 1):
+        for number, fields, files in checked:
             try:
                 claim = rb.create(
                     fields,
@@ -131,6 +151,7 @@ def submit(rows: list[dict], *, startup: bool = False, actor, request=None):
                     actor=actor,
                     request=request,
                     of=req,
+                    written=written,
                 )
             except DocumentError as exc:
                 raise ReimbursementError(
@@ -150,6 +171,10 @@ def withdraw(req, *, actor, request=None) -> None:
             raise ReimbursementError("Only a claim waiting for approval can be withdrawn.")
         for claim in waiting:
             rb.withdraw(claim, actor=actor, request=request, whole=True)
+        declined = _item_lines(req, only="declined")
+        if declined:  # the first of two approvers declined them: not told of yet
+            text = "you withdrew it. A board member had declined:"
+            tell(req, "withdrawn", text + "\n\n" + "\n".join(declined))
 
 
 def _locked(req, status: str) -> list[ReimbursementClaim]:
@@ -177,6 +202,11 @@ def decide(req, choices: dict[int, dict], *, note: str = "", actor, request=None
             raise ReimbursementError("Only a claim waiting for approval can be decided.")
         if {c.pk for c in waiting} != set(choices):
             raise ReimbursementError(CHANGED)
+        approved = [c for c in waiting if choices[c.pk]["approve"]]
+        over = [b["warning"] for b in budgets(approved, rb.lines_of(approved)).values()]
+        if any(over) and not note.strip():
+            words = " ".join(dict.fromkeys(w for w in over if w))
+            raise ReimbursementError(f"{words} Add a note saying why you approve it anyway.")
         for number, claim in enumerate(items(req), 1):
             choice = choices.get(claim.pk)
             if choice is None:
@@ -286,9 +316,11 @@ def ask_payout(req, *, actor, request=None) -> None:
 
 def credit(req, *, choice_id, cents, actor, request=None) -> None:
     """``choice_id`` (the first item's) and ``cents`` (in all) as the page showed."""
-    first = items(req)[0]
-    require(actor, "reimbursement.pay")
-    rb.refuse_payment(actor, first, "credit", request)
+    first, shown = next(((c, a) for c in items(req) if (a := claim_credit.asked(c))), (None, None))
+    if shown is None:
+        require(actor, "reimbursement.pay")
+        raise ReimbursementError(claim_credit.CHANGED)
+    claim_credit.require_may(actor, first, shown.account, "credit", request, shown.created_at)
     with transaction.atomic():
         claims = _locked(req, "approved")
         asked = {c.pk: claim_credit.asked(c) for c in claims}
@@ -321,8 +353,9 @@ def standing_credits(req) -> list:
 
 def undo_credit(req, *, credit_id, reason: str, actor, request=None) -> None:
     claims = items(req)
-    require(actor, "reimbursement.pay")
-    rb.refuse_payment(actor, claims[0], "undo_credit", request)
+    now = standing_credits(req)
+    account = now[0].choice.account if now else None
+    claim_credit.require_may(actor, claims[0], account, "undo_credit", request)
     with transaction.atomic():
         lock(ReimbursementClaim, *[c.pk for c in claims])
         rows = standing_credits(req)
@@ -346,11 +379,36 @@ def undo_credit(req, *, credit_id, reason: str, actor, request=None) -> None:
         )
 
 
+def undone_credits(claims) -> list[dict]:
+    """The credits taken back, each step once with its total, oldest first."""
+    steps: list[dict] = []
+    seen: set = set()
+    for row in (
+        ClaimCreditUndo.objects.filter(credit__choice__claim__in=claims)
+        .select_related("undone_by", "credit__choice")
+        .order_by("pk")
+    ):
+        claim_id = row.credit.choice.claim_id
+        if not steps or claim_id in seen:  # an item comes back: a later step
+            seen = set()
+            steps.append(
+                {
+                    "credit": {"amount_cents": 0},
+                    "undone_by": row.undone_by,
+                    "reason": row.reason,
+                    "created_at": row.created_at,
+                }
+            )
+        seen.add(claim_id)
+        steps[-1]["credit"]["amount_cents"] += row.credit.amount_cents
+    return steps
+
+
 def credit_page(req, claims, states: dict, st: dict, user) -> dict:
     """What the request's page shows about the credit, as ``claim_credit.page``."""
     from operations import vendor_checks
 
-    out: dict = {"option": claim_credit.option_words(), "undone": []}
+    out: dict = {"option": claim_credit.option_words(), "undone": undone_credits(claims)}
     rows = standing_credits(req) if st["credited_cents"] else []
     if rows:
         out["credited"] = {
@@ -400,12 +458,15 @@ def tell(req, what: str, text: str) -> None:
     )
 
 
-def _tell_decided(req, now: dict) -> None:
+def _item_lines(req, only: str = "") -> list[str]:
+    """A line for each item (in the state ``only``): approved, or why not."""
     claims = items(req)
     states = rb.states(claims)
     lines = []
     for claim in claims:
         st = states[claim.pk]
+        if only and st["status"] != only:
+            continue
         words = f"- {claim.payee}, {format_cents(claim.amount_cents)}: "
         if st["status"] == "declined":
             reason = next(d.note for d in st["decisions"] if d.decision == "decline")
@@ -413,9 +474,13 @@ def _tell_decided(req, now: dict) -> None:
         else:
             words += "approved." + rb.line_words(claim)
         lines.append(words)
+    return lines
+
+
+def _tell_decided(req, now: dict) -> None:
     if now["status"] == "approved":
         text = f"{format_cents(now['approved_cents'])} was approved; it will be paid next."
-        if claim_credit.homes(claims[0]):
+        if claim_credit.homes(items(req)[0]):
             text += (
                 " If you would rather have it as a credit, open the request and choose "
                 f'"{claim_credit.option_words()}".'
@@ -423,4 +488,4 @@ def _tell_decided(req, now: dict) -> None:
         what = "approved"
     else:
         text, what = "it was declined.", "declined"
-    tell(req, what, text + "\n\n" + "\n".join(lines))
+    tell(req, what, text + "\n\n" + "\n".join(_item_lines(req)))

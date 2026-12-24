@@ -305,6 +305,15 @@ def _refuse(actor, claim, account, action: str, request, since=None) -> None:
         raise ReimbursementError(why)
 
 
+def require_may(actor, claim, account, action: str, request, since=None) -> None:
+    """Every check of who may credit ``claim``, or undo it. Called before any
+    transaction starts, a whole request's too, so a refusal stays on record."""
+    require(actor, "reimbursement.pay")
+    matter = _matter(actor, claim, account, since)
+    require(actor, PERMISSION, matter=matter, since=since, request=request)
+    _refuse(actor, claim, account, action, request, since)
+
+
 def credit(claim, *, choice_id, cents, actor, request=None, whole: bool = False) -> ClaimCredit:
     """Put the claim on the account the claimant chose. ``choice_id`` and
     ``cents`` are what the page showed: anything else now is refused."""
@@ -312,13 +321,10 @@ def credit(claim, *, choice_id, cents, actor, request=None, whole: bool = False)
     from ledger import services as ledger_services
     from operations import services as ops
 
-    require(actor, "reimbursement.pay")
     shown = asked(claim)
     account = shown.account if shown else None
     since = shown.created_at if shown else None
-    matter = _matter(actor, claim, account, since)
-    require(actor, PERMISSION, matter=matter, since=since, request=request)
-    _refuse(actor, claim, account, "credit", request, since)
+    require_may(actor, claim, account, "credit", request, since)
     try:
         with transaction.atomic():
             lock(ReimbursementClaim, claim.pk)
@@ -392,11 +398,9 @@ def undo(
     from ledger import services as ledger_services
     from operations.services import INVOICE
 
-    require(actor, "reimbursement.pay")
     now = standing(claim)
     account = now.choice.account if now else None
-    require(actor, PERMISSION, matter=_matter(actor, claim, account), request=request)
-    _refuse(actor, claim, account, "undo_credit", request)
+    require_may(actor, claim, account, "undo_credit", request)
     reason = _clean(reason, 150)
     if not reason:
         raise ReimbursementError("Give the reason for undoing the credit.")

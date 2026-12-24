@@ -13,10 +13,10 @@
     <p class="small">One decision for the whole request. Clear the check mark of an item you decline and say why.</p>
     <form method="post" action="{{ to.decide }}" data-confirm="{% acting_confirm "Record this decision? Checked items are approved; the others are declined." %}">{% csrf_token %}
       <ul class="list">{% for r in waiting %}<li><div class="grow"><input type="hidden" name="item" value="{{ r.claim.pk }}"><input type="hidden" name="line-{{ r.claim.pk }}" value="{{ r.line.pk }}">
-        <label class="choice"><input type="checkbox" name="approve" value="{{ r.claim.pk }}" checked><span>Approve {{ r.claim.amount_cents|cents }} paid to {{ r.claim.payee }} <span class="small muted">{{ r.line }}</span></span></label>
+        <label class="choice"><input type="checkbox" name="approve" value="{{ r.claim.pk }}"{% if r.sent.approve %} checked{% endif %}><span>Approve {{ r.claim.amount_cents|cents }} paid to {{ r.claim.payee }} <span class="small muted">{{ r.line }}</span></span></label>
         {% if r.budget.warning %}<p class="small" data-testid="item-over-budget">{{ r.budget.warning }}</p>{% endif %}
-        <div class="field"><label for="reason-{{ r.claim.pk }}">Reason, if you decline it</label><input id="reason-{{ r.claim.pk }}" name="reason-{{ r.claim.pk }}" maxlength="500"></div></div></li>{% endfor %}</ul>
-      <div class="field"><label for="request-note">Note on the approval (needed when an item goes over budget)</label><input id="request-note" name="note" maxlength="500"></div>
+        <div class="field"><label for="reason-{{ r.claim.pk }}">Reason, if you decline it</label><input id="reason-{{ r.claim.pk }}" name="reason-{{ r.claim.pk }}" maxlength="500" value="{{ r.sent.reason }}"></div></div></li>{% endfor %}</ul>
+      <div class="field"><label for="request-note">Note on the approval (needed when an item goes over budget)</label><input id="request-note" name="note" maxlength="500" value="{{ note }}"></div>
       <div class="form-actions"><button type="submit">{% icon "check" %} {% for_board "Record the decision" %}</button></div></form></section>{% endif %}
   {% if pay_refusal and not credit.homes and not credit.asked %}<p class="board-note">{{ pay_refusal }}</p>{% endif %}
   {% if can_pay %}<section class="card"><h2>Pay {{ owed_cents|cents }}</h2>
@@ -43,6 +43,7 @@
       <li><span class="grow">Needs {{ st.need }} approval{{ st.need|pluralize }} from board members other than the claimant, counted on the request's total; {{ st.have }} so far</span></li>
       {% if st.approved_cents %}<li><span class="grow">Approved {{ st.approved_cents|cents }}; paid so far {{ st.paid_cents|cents }}{% if st.credited_cents %}, of it {{ st.credited_cents|cents }} as a credit, no cash{% endif %}{% if owed_cents %}; {{ owed_cents|cents }} still owed to {{ req.claimant.display_name }} (on the books under 2150 Due to board and committee members until paid){% endif %}</span></li>{% endif %}
       {% if credit.credited %}<li data-testid="claim-credited"><span class="grow">{{ credit.credited.amount_cents|cents }} credited to the homeowner account of {{ credit.credited.choice.account.lot.label }} by {% actor_label credit.credited.credited_by %}. No cash was paid.</span><span class="muted">{{ credit.credited.created_at|short_date }}</span></li>{% endif %}
+      {% for u in credit.undone %}<li data-testid="claim-credit-undone"><span class="grow">Credit of {{ u.credit.amount_cents|cents }} undone by {% actor_label u.undone_by %}: {{ u.reason }}</span><span class="muted">{{ u.created_at|short_date }}</span></li>{% endfor %}
     </ul></section>
   {% if can_withdraw %}<form method="post" action="{{ to.withdraw }}" data-confirm="Withdraw this request? None of it will be paid.">{% csrf_token %}<button type="submit" class="secondary">Withdraw my request</button></form>{% endif %}
   {% include "operations/_claim_credit_undo.html" %}

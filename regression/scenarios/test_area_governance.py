@@ -7780,7 +7780,8 @@ def test_d_nobody_but_another_board_member_decides_a_request(
     req = _d_requested(world, "president", d_category)
     effects.mark()
     decision = _d_request_act(as_, who, req, "decide", _d_decision(req, 0, 1))
-    assert decision.status_code == status
+    # Their own: refused on the page, which keeps what they filled in.
+    assert decision.status_code == (400 if status == 302 else status)
     item = claim_requests.items(req)[0]
     line = _d_request_act(as_, who, req, "line", {"item": item.pk, "category": d_category.pk})
     assert line.status_code == status

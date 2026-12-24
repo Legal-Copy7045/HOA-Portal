@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-51081
+# highest issued: UNIT-51090
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -26141,3 +26141,12 @@ UNIT-51078: "community/tests/test_clarity.py::test_every_sensitive_address_is_ex
 UNIT-51079: "community/tests/test_clarity.py::test_every_sensitive_address_is_excluded[reimbursement_request_action]"
 UNIT-51080: "core/tests/test_demo_review_045_walk.py::test_every_operations_url_is_refused_while_switched[reimbursement_request]"
 UNIT-51081: "core/tests/test_demo_review_045_walk.py::test_every_operations_url_is_refused_while_switched[reimbursement_request_action]"
+UNIT-51082: "operations/tests/test_claim_requests.py::test_a_co_owners_refused_step_on_a_request_is_on_record"
+UNIT-51083: "operations/tests/test_claim_requests.py::test_a_refused_decision_comes_back_as_it_was_filled_in"
+UNIT-51084: "operations/tests/test_claim_requests.py::test_a_withdrawn_request_says_so_and_why_an_item_was_declined"
+UNIT-51085: "operations/tests/test_claim_requests.py::test_my_items_never_shows_part_of_a_request"
+UNIT-51086: "operations/tests/test_claim_requests.py::test_a_line_moved_back_is_no_move"
+UNIT-51087: "operations/tests/test_claim_requests.py::test_the_form_names_the_item_by_its_own_number"
+UNIT-51088: "operations/tests/test_claim_requests.py::test_a_refused_receipt_leaves_no_file_of_an_earlier_item"
+UNIT-51089: "operations/tests/test_claim_requests.py::test_a_hand_made_number_is_no_server_error"
+UNIT-51090: "operations/tests/test_claim_requests.py::test_a_decision_from_my_items_is_for_the_line_it_named"

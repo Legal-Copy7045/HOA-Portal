@@ -157,7 +157,9 @@ def reimbursement_new(request):
                 if not f.has_changed():
                     raise rb.ReimbursementError(f"Fill in item {f.number}, or take its file out.")
             rows = [_item(form, request.FILES.getlist("receipts"))]
-            rows += [_item(f, request.FILES.getlist(f.receipts)) for f in used]
+            rows += [
+                _item(f, request.FILES.getlist(f.receipts)) | {"number": f.number} for f in used
+            ]
             startup = form.cleaned_data["startup"]
             if used:
                 req = claim_requests.submit(
@@ -179,7 +181,7 @@ def reimbursement_new(request):
         {
             "form": form,
             "more": more,
-            "used": len(used),
+            "open_to": max((f.number for f in used), default=0),
             "threshold": threshold,
             "citation": citation,
         },
@@ -350,7 +352,7 @@ def reimbursement_action(request, pk, action):
 
 
 def _number(text) -> int | None:
-    return int(text) if (text or "").isdigit() else None
+    return int(text) if (text or "").isdecimal() and len(text) < 19 else None
 
 
 def _request(request, pk) -> ReimbursementRequest:
@@ -361,7 +363,12 @@ def _request(request, pk) -> ReimbursementRequest:
 
 @login_required
 def reimbursement_request(request, pk):
-    req = _request(request, pk)
+    return _request_page(request, _request(request, pk))
+
+
+def _request_page(request, req, sent: dict | None = None):
+    """``sent``: a decision that was refused, shown again as it was filled in
+    (claim id -> its choice), so no item goes back to "approve" by itself."""
     user = request.user
     claims = claim_requests.items(req)
     states = rb.states(claims)
@@ -376,7 +383,8 @@ def reimbursement_request(request, pk):
         and user.pk not in st["approvers"]
     )
     lines = rb.lines_of(claims)
-    memo: dict = {}
+    waiting = [c for c in claims if states[c.pk]["status"] == "awaiting"] if can_decide else []
+    budgets = claim_requests.budgets(waiting, lines)
     rows = [
         {
             "claim": c,
@@ -389,7 +397,9 @@ def reimbursement_request(request, pk):
             "topups_alike": service_topups.like_topups([c.payee], c.amount_cents, c.spent_on)
             if can_decide
             else [],
-            **_line_choice(c, lines[c.pk], states[c.pk], can_decide, memo),
+            "budget": budgets.get(c.pk, {}),
+            "lines": expense_lines.choices() if c in waiting and not states[c.pk]["have"] else [],
+            "sent": (sent or {}).get(c.pk) or {"approve": True, "reason": ""},
         }
         for c in claims
     ]
@@ -424,7 +434,9 @@ def reimbursement_request(request, pk):
             and "asked" not in credit,
             "pay_refusal": refusal if st["status"] == "approved" else "",
             "today": timezone.localdate(),
+            "note": request.POST.get("note", "") if sent else "",
         },
+        status=400 if sent else 200,
     )
 
 
@@ -433,22 +445,19 @@ def reimbursement_request(request, pk):
 def reimbursement_request_action(request, pk, action):
     req = _request(request, pk)
     post, who = request.POST, {"actor": request.user, "request": request}
+    choices: dict = {}
     try:
         if action == "decide":
             approved = set(post.getlist("approve"))
-            claim_requests.decide(
-                req,
-                {
-                    _number(item): {
-                        "approve": item in approved,
-                        "reason": post.get(f"reason-{item}", ""),
-                        "line": _number(post.get(f"line-{item}")),
-                    }
-                    for item in post.getlist("item")
-                },
-                note=post.get("note", ""),
-                **who,
-            )
+            choices = {
+                _number(item): {
+                    "approve": item in approved,
+                    "reason": post.get(f"reason-{item}", ""),
+                    "line": _number(post.get(f"line-{item}")),
+                }
+                for item in post.getlist("item")
+            }
+            claim_requests.decide(req, choices, note=post.get("note", ""), **who)
             messages.success(request, "Decision recorded.")
         elif action == "line":
             item = next(
@@ -498,6 +507,8 @@ def reimbursement_request_action(request, pk, action):
             raise Http404
     except rb.ReimbursementError as exc:
         messages.error(request, str(exc))
+        if choices:
+            return _request_page(request, req, choices)
     return redirect("reimbursement_request", pk=req.pk)
 
 

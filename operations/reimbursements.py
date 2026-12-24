@@ -50,6 +50,7 @@ from django.utils import timezone
 import ledger.finance_gaps_audit  # noqa: F401  (registers the audit actions)
 from audit.services import record_event
 from core import conflicts
+from core.leftover_files import removed_on_failure
 from core.locks import lock
 from core.money import format_cents
 from core.policy import BOARD, SYSTEM, can, require, roles_for
@@ -226,7 +227,8 @@ def submit(*, actor, request=None, startup: bool = False, **item) -> Reimburseme
     person_id = claimant_of(actor)
     fields, files = checked_item(**item)
     try:
-        with transaction.atomic():
+        with removed_on_failure() as written, transaction.atomic():
+            transaction.on_commit(written.clear)
             claim = create(
                 fields,
                 files,
@@ -235,6 +237,7 @@ def submit(*, actor, request=None, startup: bool = False, **item) -> Reimburseme
                 startup=startup,
                 actor=actor,
                 request=request,
+                written=written,
             )
     except DocumentError as exc:
         raise ReimbursementError(f"The receipt was not accepted: {exc}") from exc
@@ -295,10 +298,11 @@ def checked_item(
 
 
 def create(
-    fields, files, *, need, person_id, startup, actor, request=None, of=None
+    fields, files, *, need, person_id, startup, actor, request=None, of=None, written: list
 ) -> ReimbursementClaim:
     """The claim and its receipts, in the caller's transaction. ``need``:
-    the approvals its amount, or its whole request's (``of``), calls for."""
+    the approvals its amount, or its whole request's (``of``), calls for.
+    ``written``: gets each stored file, removed when the transaction fails."""
     from documents.attachments import attach
 
     claim = ReimbursementClaim.objects.create(
@@ -310,7 +314,8 @@ def create(
         **fields,
     )
     for f in files:
-        attach(claim, f, actor=actor, label=RECEIPT_LABEL, request=request)
+        kept = attach(claim, f, actor=actor, label=RECEIPT_LABEL, request=request)
+        written.append(kept.file)
     return claim
 
 
@@ -439,19 +444,24 @@ def lines_of(claims) -> dict:
     return out
 
 
-def budget_of(claim, line=None, memo: dict | None = None) -> dict:
+def budget_of(claim, line=None, memo: dict | None = None, *, cents: int | None = None) -> dict:
     """The budget of the claim's expense line with this claim, as an invoice's
-    (``spending.budget_view``), and ``warning`` when it goes over."""
+    (``spending.budget_view``), and ``warning`` when it goes over. ``cents``:
+    what its request puts on the line together, more than this claim."""
     from operations import spending
 
     line = line or line_of(claim)
     view = spending.budget_view(
-        Invoice(category=line, invoice_date=claim.spent_on, amount_cents=claim.amount_cents), memo
+        Invoice(
+            category=line, invoice_date=claim.spent_on, amount_cents=cents or claim.amount_cents
+        ),
+        memo,
     )
     warning = ""
     if view["found"] and view["over"]:
+        what = "these items together take" if cents else "this takes"
         warning = (
-            f"Over budget: this takes {', '.join(view['lines'])} "
+            f"Over budget: {what} {', '.join(view['lines'])} "
             f"{format_cents(view['over_by_cents'])} over its FY{view['fiscal_year']} budget."
         )
     return {**view, "warning": warning}
@@ -801,7 +811,7 @@ def line_words(claim) -> str:
     from operations import expense_lines
 
     changes = expense_lines.changes(claim=claim)
-    if not changes:
+    if not changes or changes[0].was_id == changes[-1].now_id:  # none, or moved back
         return ""
     return (
         f" The board member who approves it moved it from {changes[0].was.name} to "
@@ -882,6 +892,16 @@ def rows(queryset) -> list[dict]:
     return [{"claim": claim, "state": by_id[claim.pk], "line": lines[claim.pk]} for claim in claims]
 
 
+def _whole(queryset, newest: int) -> list:
+    """The newest claims, with every item of a request that has one of them."""
+    claims = list(queryset[:newest])
+    requests = {c.request_id for c in claims if c.request_id}
+    if requests:
+        rest = queryset.filter(request_id__in=requests)
+        claims += rest.exclude(pk__in=[c.pk for c in claims])
+    return claims
+
+
 def units(claims, all_states: dict) -> list[dict]:
     """What a list shows as one: a claim, or a request with its items
     (D-CLAIM-ITEMS), in the order of ``claims``."""
@@ -930,13 +950,14 @@ def board_items(user) -> list:
     if not (approver or payer):
         return items
     with system_access("reimbursement items"):
-        claims = list(ReimbursementClaim.objects.select_related("claimant")[:200])
+        claims = _whole(ReimbursementClaim.objects.select_related("claimant"), 200)
         all_states = states(claims)
     from operations import claim_credit
 
     to_credit = claim_credit.waiting(
         [c for c in claims if all_states[c.pk]["status"] == "approved"] if payer else []
     )
+    lines = lines_of([c for c in claims if all_states[c.pk]["status"] == "awaiting"])
     for unit in units(claims, all_states):
         claim, st, url = unit["claim"], unit["state"], unit["url"]
         if own_claim(user, claim):
@@ -948,12 +969,14 @@ def board_items(user) -> list:
                     "Finance overview",
                     f"Approve a reimbursement of {format_cents(unit['amount_cents'])}",
                     unit["what"]
+                    + ("" if claim.request_id else f" · {lines[claim.pk]}")
                     + (f" · {st['have']} of {st['need']} approvals" if st["need"] > 1 else ""),
                     url,
                     "warning",
                     nav="reimbursements",
                     # Several items are decided on the request, one by one.
                     decision=() if claim.request_id else ("reimbursement", claim.pk),
+                    seen="" if claim.request_id else str(lines[claim.pk].pk),
                 )
             )
         elif asked is not None:
@@ -992,7 +1015,7 @@ def claimant_items(user) -> list:
     if person_id is None or not can(user, "reimbursement.submit"):
         return []
     items = []
-    claims = list(ReimbursementClaim.objects.for_user(user).filter(claimant_id=person_id)[:50])
+    claims = _whole(ReimbursementClaim.objects.for_user(user).filter(claimant_id=person_id), 50)
     all_states = states(claims)
     from operations import claim_credit
 

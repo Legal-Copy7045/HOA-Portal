@@ -71,8 +71,8 @@ def _decide(w, req, who="board2", declined=(), **kw):  # noqa: F811
     return cr.decide(req, choices, actor=getattr(w, who), **kw)
 
 
-def _ask(w, req, who="steve"):  # noqa: F811
-    account_id = _account(w.home)
+def _ask(w, req, who="steve", lot=None):  # noqa: F811
+    account_id = _account(lot or w.home)
     claims = cr.items(req)
     [home] = [h for h in cc.homes(claims[0]) if h.account_id == account_id]
     words = cc.agreement(home, cr.state(req)["owed_cents"])
@@ -503,3 +503,141 @@ def test_a_new_owner_never_sees_the_sellers_request(client, w, tools):  # noqa: 
     assert client.get(reverse("reimbursement_request", args=[req.pk])).status_code == 404
     _decide(w, req)
     assert cc.homes(cr.items(req)[0]) == []  # and no credit to a home they sold
+
+
+# --- From the independent review ----------------------------------------------------------------
+
+
+def test_a_co_owners_refused_step_on_a_request_is_on_record(client, w, tools):  # noqa: F811
+    """The request's own transaction would take the record back."""
+    req = _request(w, tools, who="member")
+    _decide(w, req)
+    choice = _ask(w, req, who="member", lot=w.joint)
+    refused = AuditEvent.objects.filter(action="policy.own_matter_refused", actor=w.spouse)
+    with pytest.raises(rb.ReimbursementError, match="your own home"):
+        cr.credit(req, choice_id=choice.pk, cents=TOTAL, actor=w.spouse)
+    assert refused.count() == 1
+    cr.credit(req, choice_id=choice.pk, cents=TOTAL, actor=w.board2)
+    row = cr.standing_credits(req)[0]
+    with pytest.raises(rb.ReimbursementError, match="your own home"):
+        cr.undo_credit(req, credit_id=row.pk, reason="No", actor=w.spouse)
+    assert refused.count() == 2
+    cr.undo_credit(req, credit_id=row.pk, reason="Pay it instead", actor=w.board2)
+    client.force_login(w.board2)
+    page = client.get(reverse("reimbursement_request", args=[req.pk])).content.decode()
+    assert "Credit of $190.00 undone by" in page and "Pay it instead" in page
+
+
+def test_a_refused_decision_comes_back_as_it_was_filled_in(client, w, tools):  # noqa: F811
+    """Together the two items on one line go over its budget, neither alone."""
+    _budget({w.category: A, tools: B + C - 1})
+    req = _request(w, tools)
+    first, second, third = cr.items(req)
+    data = {
+        "item": [first.pk, second.pk, third.pk],
+        "approve": [second.pk, third.pk],
+        f"reason-{first.pk}": "Not for the association",
+        f"line-{first.pk}": w.category.pk,
+        f"line-{second.pk}": tools.pk,
+        f"line-{third.pk}": tools.pk,
+    }
+    client.force_login(w.board2)
+    page = client.get(reverse("reimbursement_request", args=[req.pk])).content.decode()
+    assert page.count("these items together take") == 4  # by the check mark and on each item
+    act = reverse("reimbursement_request_action", args=[req.pk, "decide"])
+    answer = client.post(act, data)
+    page = answer.content.decode()
+    assert answer.status_code == 400 and "Add a note saying why" in page
+    assert f'value="{first.pk}">' in page and f'value="{first.pk}" checked' not in page
+    assert f'value="{second.pk}" checked' in page and "Not for the association" in page
+    assert cr.state(req)["status"] == "awaiting"
+    client.post(act, {**data, "note": "Agreed at the meeting"})
+    assert cr.state(req)["approved_cents"] == B + C
+
+
+def test_a_withdrawn_request_says_so_and_why_an_item_was_declined(
+    w,  # noqa: F811
+    tools,
+    django_capture_on_commit_callbacks,
+):
+    req = _request(w, tools, cents=(200000, B, C))
+    _decide(w, req, declined=(1,))
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        cr.withdraw(req, actor=w.steve)
+    assert cr.state(req)["status"] == "withdrawn"
+    assert "Hardware store" in mail.outbox[0].body and "Not ours" in mail.outbox[0].body
+
+
+def test_my_items_never_shows_part_of_a_request(w, tools):  # noqa: F811
+    _request(w, tools)
+    claims = ReimbursementClaim.objects.unscoped("t")
+    assert len(rb._whole(claims.all(), 1)) == len(rb._whole(claims.all(), 2)) == 3
+
+
+def test_a_line_moved_back_is_no_move(w, tools):  # noqa: F811
+    claim = _claim(w)
+    rb.change_line(claim, tools.pk, actor=w.board2)
+    assert "moved it" in rb.line_words(claim)
+    rb.change_line(claim, w.category.pk, actor=w.board2)
+    assert rb.line_words(claim) == ""
+
+
+def test_the_form_names_the_item_by_its_own_number(client, w, tools):  # noqa: F811
+    client.force_login(w.steve)
+    url = reverse("reimbursement_new")
+    base = {
+        "spent_on": TODAY.isoformat(),
+        "description": "Supplies",
+        "amount_cents": "10.00",
+        "payee": "Store",
+        "category": tools.pk,
+    }
+    third = {f"i3-{k}": v for k, v in base.items()}
+    page = client.post(url, {**base, **third, "receipts": pdf("a.pdf")}).content.decode()
+    assert "Item 3: Attach the receipt" in page and page.count('span-row" data-testid') == 9
+    assert page.count('data-testid="more-item" open') == 2  # item 2 too: 3 sits inside it
+    bad = {**third, "i3-amount_cents": "ten"}
+    page = client.post(url, {**base, **bad, "receipts": pdf("a.pdf")}).content.decode()
+    assert "Item 3: nothing has been saved yet" in page and "#id_i3-amount_cents" in page
+
+
+def test_a_refused_receipt_leaves_no_file_of_an_earlier_item(w, tools, monkeypatch):  # noqa: F811
+    from documents import attachments
+    from documents.services import DocumentError
+
+    stored, real = [], attachments.attach
+
+    def attach(claim, f, **kw):
+        if stored:
+            raise DocumentError("The file was flagged by the malware scanner.")
+        stored.append(real(claim, f, **kw).file)
+        return type("Kept", (), {"file": stored[0]})
+
+    monkeypatch.setattr(attachments, "attach", attach)
+    with pytest.raises(rb.ReimbursementError, match="Item 2: the receipt was not accepted"):
+        _request(w, tools)
+    assert stored and not stored[0].storage.exists(stored[0].name)
+
+
+def test_a_hand_made_number_is_no_server_error(client, w, tools):  # noqa: F811
+    req = _request(w, tools)
+    client.force_login(w.board2)
+    url = reverse("reimbursement_request_action", args=[req.pk, "decide"])
+    for text in ("²", "9" * 40, ""):
+        assert client.post(url, {"item": [text]}).status_code == 400
+
+
+def test_a_decision_from_my_items_is_for_the_line_it_named(w, tools):  # noqa: F811
+    from core import batch_decisions
+    from operations import batch_approvals  # noqa: F401  (registers)
+
+    claim = _claim(w)
+    [item] = [i for i in rb.board_items(w.board2) if i.decision]
+    assert str(w.category) in item.detail and item.seen == str(w.category.pk)
+    rb.change_line(claim, tools.pk, actor=w.spouse)
+    handler = batch_decisions.HANDLERS["reimbursement"]
+    with pytest.raises(rb.ReimbursementError, match="changed meanwhile"):
+        handler(claim.pk, batch_decisions.APPROVE, "", w.board2, None, seen=item.seen)
+    handler(claim.pk, batch_decisions.APPROVE, "", w.board2, None, seen=str(tools.pk))
+    assert rb.state(claim)["status"] == "approved"

@@ -22,7 +22,9 @@ pytestmark = pytest.mark.django_db
 )
 def test_the_claimant_is_emailed_each_outcome(django_capture_on_commit_callbacks, what, words):
     claimant = make_member(email="claimant@example.com")
-    claim = SimpleNamespace(pk=41, amount_cents=1800, claimant_id=claimant.person.pk)
+    claim = SimpleNamespace(
+        pk=41, amount_cents=1800, claimant_id=claimant.person.pk, request_id=None
+    )
     with django_capture_on_commit_callbacks(execute=True):
         rb.tell_claimant(claim, what, "Too late")
     (message,) = mail.outbox
@@ -35,7 +37,9 @@ def test_a_claimant_without_an_active_login_gets_nothing(django_capture_on_commi
     claimant = make_member(email="gone@example.com")
     claimant.is_active = False
     claimant.save(update_fields=["is_active"])
-    claim = SimpleNamespace(pk=42, amount_cents=100, claimant_id=claimant.person.pk)
+    claim = SimpleNamespace(
+        pk=42, amount_cents=100, claimant_id=claimant.person.pk, request_id=None
+    )
     with django_capture_on_commit_callbacks(execute=True):
         rb.tell_claimant(claim, "paid")
     assert mail.outbox == []
