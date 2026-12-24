@@ -176,7 +176,16 @@ def test_no_box_when_an_earlier_approval_with_the_same_wording_was_acknowledged(
     from arc.tests.test_approval_acknowledgement import _ack
     from arc.tests.test_permit_approval import _upload
 
-    req, first = _decide(w, ArcState.APPROVED_PENDING_PERMIT, conditions="Township permit")
+    # As before D-ARC-RETURN: the conditional approval was a decision of its own.
+    req, _ = _decide(w, ArcState.APPROVED_PENDING_PERMIT, conditions="Township permit")
+    first = services._record_decision(
+        req,
+        outcome=ArcState.APPROVED_PENDING_PERMIT,
+        reasons="",
+        conditions="Township permit",
+        citation="",
+        actor=w["reviewer"],
+    )
     before = _text(_letter(req, first))
     _ack(req, w["owner"])
     assert _text(_letter(req, first)) == before and an.LETTER_ACK_TITLE in before
