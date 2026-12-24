@@ -625,15 +625,15 @@ def _documents_context(email, user, state) -> dict:
     if not inbox_documents.worth_showing(rows, state, inbox_ui.may_act(user)):
         rows = []
     run = background.latest(inbox_documents.READ_RUN, f"{email.pk}/") if rows else None
-    if run is not None and run.state == "done":
-        run = None
+    panel = background.shown(run) if run is not None and run.state != "done" else None
     may_read = bool(rows) and inbox_ui.may_act(user) and inbox_documents.ready()
     return {
         "documents": rows,
         "documents_bill": any(r.place and r.place.key == "bill" for r in rows),
+        "may_make": {k for k, _label in inbox_ui.new_kinds_for(user)},
         "documents_read": any(r.read or r.note for r in rows),
-        "documents_run": background.context(run) if run is not None else None,
-        "may_read_documents": may_read and run is None and not email.encrypted,
+        "documents_run": panel,
+        "may_read_documents": may_read and (run is None or run.finished) and not email.encrypted,
     }
 
 
@@ -663,7 +663,11 @@ def inbox_use(request, pk):
     try:
         return redirect(
             inbox_documents.use(
-                email, request.POST.get("document", ""), actor=request.user, request=request
+                email,
+                request.POST.get("document", ""),
+                actor=request.user,
+                place=request.POST.get("place"),
+                request=request,
             )
         )
     except (inbox_documents.DocumentsError, AddError) as exc:

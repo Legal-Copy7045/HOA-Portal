@@ -143,7 +143,7 @@ PLACES = (
         "added_arc",
         ("arc.intake", "inbox.act"),
         ("arc_request",),
-        PICTURES_AND_PDF,
+        PICTURES_AND_PDF | {"docx", "txt"},
     ),
     Place(
         "task",
@@ -272,10 +272,13 @@ def match_project_type(words: str) -> str:
     walls"), or ""."""
     from arc.services import active_project_types
 
-    said = set(_name_key(words).split())
+    def stems(text: str) -> set[str]:  # "Fence" is meant by "Fences and walls"
+        return {re.sub(r"(?<=\w{3})s$", "", w) for w in _name_key(text).split()}
+
+    said = stems(words)
     names = [t.name for t in active_project_types()]
     same = [n for n in names if _name_key(n) == _name_key(words)]
-    near = [n for n in names if said and said <= set(_name_key(n).split())]
+    near = [n for n in names if said and said <= stems(n)]
     found = same or near
     return found[0] if len(found) == 1 else ""
 

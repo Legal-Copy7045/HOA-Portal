@@ -336,6 +336,7 @@ def added_arc(request, pk):
     policy.require(request.user, "inbox.act")
     from arc import services as arc
     from documents.attachments import attach
+    from operations import services as operations
 
     added = _mine(request, pk)
     if added.place != "arc":
@@ -360,6 +361,10 @@ def added_arc(request, pk):
         del data["checked"]
         data["description"] = FROM_PAPER + data["description"]
         try:
+            # Before the transaction, so the audit keeps the refusal.
+            operations.refuse_own_household(
+                request.user, data["person"], arc.ArcError, what="paper", request=request
+            )
             with adding.filing(added, actor=request.user, request=request) as step:
                 item = arc.create_request_for_owner(actor=request.user, request=request, **data)
                 attach(

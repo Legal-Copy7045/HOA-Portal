@@ -71,4 +71,4 @@ features:
   service_costs.yaml@0.178.0: ["See what the outside services cost", "Confirm that the Gemini key is on a paid plan"]
   add_document.yaml@0.179.0: ["Add any document and let the portal sort it"]
   service_invoices.yaml@0.179.0: ["Have a service's monthly bill entered as an invoice"]
-  email_documents_1224.yaml@0.180.0: ["Turn an emailed bill or ARC request into a filled-in form", "Have emailed documents read when they arrive"]
+  email_documents_1224.yaml@0.181.0: ["Turn an emailed bill or ARC request into a filled-in form", "Have emailed documents read when they arrive"]

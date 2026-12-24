@@ -845,6 +845,12 @@ def new_item_prefill(email: InboundEmail, kind: str, actor) -> dict:
     lot_id = lots[0].pk if len(lots) == 1 else None
     person_id = person.pk if person is not None else None
     if kind == "arc":
+        from comms import inbox_documents
+
+        if inbox_documents.sent_on(email):
+            # D-EMAIL-DOC: the board or the manager sent it on for an owner:
+            # never the sender's own name or home.
+            lot_id = person_id = None
         # 0.71.0: a blank paper application matched by its reference names the
         # home (and the owner) it was printed for. Only a prefill: the person
         # is still confirmed on Save (filed by staff unless the email is
@@ -869,13 +875,9 @@ def new_item_prefill(email: InboundEmail, kind: str, actor) -> dict:
         # D-EMAIL-DOC: what was read in the email and its files. The words
         # stay the sender's own; the home and person only where nothing surer
         # is known.
-        from comms import inbox_documents
-
         read = inbox_documents.arc_values(email, actor, lot_id=lot_id)
         values["title"] = read.get("title") or subject
         values["project_type"] = read.get("project_type", "")
-        if read.get("sent_on"):  # forwarded by the board: never their own home
-            lot_id = person_id = None
         values["lot"] = lot_id or read.get("lot")
         values["person"] = person_id or read.get("person")
         values["from_files"] = bool(read)
@@ -908,7 +910,7 @@ def _copy_attachments(email: InboundEmail, obj, actor, request) -> int:
                     upload,
                     actor=actor,
                     label="From email",
-                    allowed={"pdf", "png", "jpg", "jpeg"},
+                    allowed={"pdf", "png", "jpg", "jpeg", "docx", "txt"},
                     request=request,
                 )
             copied += 1
@@ -1086,7 +1088,9 @@ def item_url(kind: str, pk) -> str:
         "bill": "invoice_bill",
         "document": "document_detail",
         "contract": "contract_detail",
-        "vendor": "vendor_detail",
+        "vendor": "renewal_vendor",
+        "policy": "renewal_policy",
+        "bank_import": "bank_import_review",
     }.get(kind)
     if not name or pk is None:
         return ""

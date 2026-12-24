@@ -322,12 +322,12 @@ def forwarded_text(text: str, subject: str) -> str:
     above the same "From: ... Subject: ..." block a reply has."""
     lines = text.split("\n")
     head = next((i for i, line in enumerate(lines) if _FORWARD_HEAD.match(line)), None)
-    if head is None:
-        if not _FORWARD_SUBJECT.match(subject or ""):
+    start = _quote_start(lines)
+    if head is None or (start is not None and start < head):
+        # A forward further down is part of what a reply quotes.
+        if start is None or not _FORWARD_SUBJECT.match(subject or ""):
             return ""
-        head = _quote_start(lines)
-        if head is None:
-            return ""
+        head = start
     # Apple Mail puts "> " in front of every line it sends on.
     lines[head + 1 :] = [re.sub(r"^\s*> ?", "", line) for line in lines[head + 1 :]]
     return "\n".join(lines).strip()

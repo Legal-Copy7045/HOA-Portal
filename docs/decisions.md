@@ -4830,7 +4830,7 @@ Left as it is, on purpose:
 
 **Which mail**: each topic address (Community settings, Association inbox) has its own **Read documents** switch, off until the board turns it on, and only for mail that arrives afterwards. A new kind of address, Vendor bills (`invoices@`), is never in the list owners are given. Other mail is read only when a person presses **Read it and suggest**. `comms/inbox_documents.py`, the worker, every 2 minutes, apart from the mail reader so a slow AI service never holds up the mail.
 
-**What is read**: files that passed the malware scan (pictures under 20 KB are taken for a logo in a signature); the email's own words when it has no file, and for an ARC address both. At most 5 files an email, 100 readings a day by themselves, within the monthly AI allowance. The answer goes through the same checks as an upload's. A bill written only in an email becomes a PDF of that email.
+**What is read**: files that passed the malware scan (pictures under 20 KB are taken for a logo in a signature); the email's own words when it has no file, and for an ARC address both. At most 5 files an email and 100 readings a day by themselves: 20 from one sender, 40 from one mail domain, and never past half the month's AI allowance, so a stranger's mail can't use up what people need. When the AI service fails, new mail is tried again for 30 minutes. The answer goes through the same checks as an upload's. A bill written only in an email becomes a PDF of that email.
 
 **A forwarded email is kept whole.** Until now the part under "Forwarded message" was cut off like the old text under a reply, so the board, and the phishing check, never saw what had been forwarded.
 
@@ -4838,7 +4838,9 @@ Left as it is, on purpose:
 
 **An ARC request is made with "Make it a new item"**, which already keeps the sender's own words, proves who they are or marks it "Filed by staff", brings every file, and leaves the review clock to a board member or ARC reviewer. The reading only fills in the project, its type, the home and the owner. When the board forwards one, the owner and home named in it count, never the board member's own. A home's open ARC requests are shown first. A paper ARC request uploaded to Add a document gets its own form, under the same rule about the clock.
 
-**Once only**: each person opens their own copy, but a file is filed once; the email is filed when none of its documents wait, and says where each went. The same file in an earlier email is pointed out.
+**Once only**: each person opens their own copy, but a file is filed once. A form that was opened and not saved reads "Opened, not saved yet", with **Go on with it**; the email is filed only when each of its documents is saved, and says where each went. Deleting the email ends any copy still open. The same file in an earlier email is pointed out.
+
+**What the AI writes is never the portal's word**: its one sentence about a file is shown as unchecked, and dropped when it holds a link or an email address, so a hostile file can't put a payment address on the page.
 
 **Only on a paid Gemini key**: an emailed file is read only once a board member has confirmed the key's plan (D-AI-PAID-KEY). Until then the switch can't be turned on and each form is filled in by hand. Taking names out first was not chosen: a scan or a photo can't be cleaned before it is read, and the form needs the name and the home.
 

@@ -239,9 +239,14 @@ def test_a_forwarded_bill_from_mailbox_to_a_filled_in_form(
     reading = BillReading.objects.get()
     assert r.url == bills.check_url(reading) and reading.email_id == email.pk
     assert reading.invoice_id is None  # nothing is entered until the form is saved
+    # Opened, not saved: it stays in the Inbox, with the way back to its page.
+    assert inbox.current_state(email) == InboxState.INBOX
+    page = client.get(reverse("inbox_email", args=[email.pk])).content.decode()
+    assert "Opened, not saved yet" in page and bills.check_url(reading) in page
+    enter(reading, vendor)
     assert inbox.current_state(email) == InboxState.FILED
     page = client.get(reverse("inbox_email", args=[email.pk])).content.decode()
-    assert "Filed" in page and bills.check_url(reading) in page
+    assert "Opened, not saved yet" not in page and "See What was done" in page
 
 
 # --- What is read by itself -------------------------------------------------------------------
@@ -304,10 +309,14 @@ def test_mail_that_is_never_read_by_itself(world, bills_topic, case):
 def test_each_email_is_read_once_even_when_it_fails(world, bills_topic):
     email, _ = bill_mail(bills_topic)
     read = Reader(ai.AIError("The service is busy."))
-    inbox_documents.read_new(reader=read)
-    inbox_documents.read_new(reader=read)
+    for _ in range(2):  # a short failure of the service: nothing noted, tried again
+        inbox_documents.read_new(reader=read)
+    assert len(read.sent) == 2 and not rows(email)
+    later = timezone.now() + datetime.timedelta(hours=1)
+    for _ in range(2):  # then once more, and no more
+        inbox_documents.read_new(now=later, reader=read)
     [row] = rows(email)
-    assert len(read.sent) == 1 and row.kind == "" and "busy" in row.note
+    assert len(read.sent) == 3 and row.kind == "" and "busy" in row.note
 
 
 def test_reading_stops_at_the_limits(world, bills_topic, monkeypatch):
@@ -362,7 +371,9 @@ def test_details_only_in_the_words_are_read_and_become_a_file(
     monkeypatch.setattr(ai, "read_bill", read_bill)
     client.force_login(world["manager"])
     client.post(reverse("inbox_use", args=[email.pk]), {"document": "text"})
-    assert BillReading.objects.get().email_id == email.pk
+    reading = BillReading.objects.get()
+    assert reading.email_id == email.pk
+    enter(reading, vendor)
     assert inbox.current_state(email) == InboxState.FILED
 
 
@@ -510,6 +521,26 @@ def opened_bill(email, actor, monkeypatch, **said_):
     return BillReading.objects.latest("pk")
 
 
+def enter(reading, vendor, actor=None, **over):
+    """A person checks the bill's page and saves the draft invoice."""
+    from operations.models import ExpenseCategory
+
+    actor = actor or reading.created_by
+    fields = {
+        "vendor": vendor,
+        "number": f"PL-{reading.pk}",
+        "invoice_date": datetime.date(2026, 6, 10),
+        "amount_cents": 125_000,
+        **over,
+    }
+    found = bills.warnings(reading, user=actor, **fields)
+    ticks = {g: bills.token(found, g) for g in (bills.PAYMENT, bills.DUPLICATE)}
+    category = ExpenseCategory.objects.first() or ExpenseCategory.objects.create(
+        code="5200", name="Grounds"
+    )
+    return bills.confirm(reading, confirmed=ticks, actor=actor, category=category, **fields)
+
+
 def cautions(reading, vendor) -> list:
     return bills.warnings(
         reading,
@@ -601,22 +632,26 @@ def test_an_uploaded_bill_has_no_email_warnings(world, vendor, monkeypatch):
 def test_an_email_stays_until_its_last_document_is_filed(
     world,
     bills_topic,
+    vendor,
     monkeypatch,
 ):
     email, first = bill_mail(bills_topic, file=bill_pdf("One"))
     second = attach(email, bill_pdf("Two"), name="two.pdf")
     attach(email, bill_pdf("Terms"), name="terms.pdf")
-    inbox_documents.read_new(reader=Reader(BILL, BILL, {"kind": "unsure", "confidence": 20}))
+    inbox_documents.read_new(reader=Reader(BILL, BILL, {"kind": "other", "confidence": 90}))
     monkeypatch.setattr(ai, "read_bill", lambda data, content_type: answer())
     inbox_documents.use(email, str(first.pk), actor=world["board"])
+    enter(BillReading.objects.get(), vendor)
     assert inbox.current_state(email) == InboxState.INBOX
     done = {r.key: r.done for r in inbox_documents.rows_for(email, world["board"])}
     assert done[str(first.pk)] and not done[str(second.pk)]
     inbox_documents.use(email, str(second.pk), actor=world["manager"])
+    assert inbox.current_state(email) == InboxState.INBOX
+    enter(BillReading.objects.latest("pk"), vendor)
     assert inbox.current_state(email) == InboxState.FILED
     with system_access("test"):
         done = InboxAction.objects.filter(email=email, kind=InboxActionKind.FILE_UNDER)
-        assert {a.subject_kind for a in done} == {"bill"} and done.count() == 2
+        assert {a.subject_kind for a in done} == {"bill"} and done.count() == 4  # opened, saved
 
 
 def test_two_people_never_file_the_same_file(world, bills_topic, monkeypatch):
@@ -639,8 +674,9 @@ def test_two_people_never_file_the_same_file(world, bills_topic, monkeypatch):
     with pytest.raises(adding.AddError, match="already filed"):
         add_places.open_place(copies[1], actor=copies[1].created_by)
     assert BillReading.objects.count() == 1
-    with pytest.raises(inbox_documents.DocumentsError, match="already filed"):
-        inbox_documents.use(email, str(att.pk), actor=world["board2"])
+    # A bill opened and not saved: anyone who enters invoices goes on with it.
+    url = inbox_documents.use(email, str(att.pk), actor=world["board2"])
+    assert url == bills.check_url(BillReading.objects.get())
 
 
 def test_the_same_file_in_an_earlier_email_is_said(client, world, bills_topic):

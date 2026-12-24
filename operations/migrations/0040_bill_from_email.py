@@ -14,4 +14,9 @@ class Migration(migrations.Migration):
             name="email_id",
             field=models.PositiveBigIntegerField(blank=True, null=True),
         ),
+        migrations.AddField(
+            model_name="billreading",
+            name="email_sent_on",
+            field=models.BooleanField(default=False),
+        ),
     ]

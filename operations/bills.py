@@ -454,11 +454,16 @@ def upload(
     ``operations.bill_reader.read``. ``allowed``: fewer kinds of file than
     ``ALLOWED``."""
     require(actor, "invoice.enter")
+    from comms import inbox_documents
     from documents.attachments import attach
 
+    said = inbox_documents.notice(email_id)
     with transaction.atomic():
         reading = BillReading.objects.create(
-            state=BillState.NOT_SCANNED, created_by=actor, email_id=email_id
+            state=BillState.NOT_SCANNED,
+            created_by=actor,
+            email_id=email_id,
+            email_sent_on=said is not None and said.forwarded_by is not None,
         )
         attach(
             reading, uploaded, actor=actor, label=LABEL, allowed=allowed or ALLOWED, request=request
@@ -887,6 +892,7 @@ def _email_warnings(reading: BillReading, vendor) -> list[Caution]:
                 invoice__state__in=("approved", "paid"),
                 invoice__approvals__decision=ApprovalDecision.APPROVE,
                 email_id__isnull=False,
+                email_sent_on=False,
             ).values_list("email_id", flat=True)
         )
         known.discard("")
@@ -995,6 +1001,7 @@ def confirm(reading: BillReading, *, confirmed: dict, actor, request=None, **fie
     ``confirmed``: group -> the token of the box they ticked. Refused when a
     warning that applies now was not among those they confirmed."""
     from core.locks import lock
+    from documents.add_document import record_saved
     from documents.attachments import attach
     from documents.services import DocumentError
     from operations import services
@@ -1033,6 +1040,7 @@ def confirm(reading: BillReading, *, confirmed: dict, actor, request=None, **fie
             target=invoice,
             metadata={"reading_id": reading.pk, "warnings": reading.flags},
         )
+        record_saved(reading, actor=actor, request=request)
     return invoice
 
 
