@@ -26,6 +26,7 @@ from comms.tests.test_sms import (  # noqa: F401 - fixtures
 from community import services as community
 from community import terms
 from community.models import Ownership
+from community.tests.factories import make_member
 from core.policy import SYSTEM
 from core.scoping import system_access
 from ledger import services as ledger
@@ -125,14 +126,14 @@ def test_choices_need_a_confirmed_number(w, sms_on):
     assert _profile(w["owner"]) is None or not _profile(w["owner"]).sms_dues
 
 
-def test_only_an_owner_and_only_their_own_choices(client, w, fake, sms_on):
+def test_only_your_own_choices_and_only_with_a_home_or_role(client, w, fake, sms_on):
     _opt_in(w["owner"], NUMBER, fake)
     _opt_in(w["other"], OTHER, fake)
     client.force_login(w["other"])
     client.post(reverse("sms_choices"), {"payments": "on"})
     assert community.text_choices(w["owner"]) == {"urgent": True, "dues": False, "payments": False}
     with pytest.raises(PermissionDenied):
-        community.set_text_choices(user=w["board"], choices={"dues": True})
+        community.set_text_choices(user=make_member(), choices={"dues": True})
     client.logout()
     assert client.post(reverse("sms_choices"))["Location"].startswith(reverse("account_login"))
 

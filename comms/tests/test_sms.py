@@ -267,7 +267,7 @@ def test_board_sends_an_urgent_text_to_current_owners_who_opted_in(
 
     client.force_login(w["board"])
     page = client.get(reverse("urgent_notice"))
-    assert page.status_code == 200 and b"1 owner opted in" in page.content
+    assert page.status_code == 200 and b"1 person opted in" in page.content
     with (
         mock.patch("comms.tasks.send_urgent_sms.defer") as defer,
         django_capture_on_commit_callbacks(execute=True),
@@ -569,5 +569,5 @@ def test_no_one_opted_in_refuses_the_text_before_publishing(client, w, fake, sms
 
     client.force_login(w["board"])
     page = _announce(client, send_text="on").content.decode()
-    assert "No owners have opted in" in page
+    assert "Nobody has opted in" in page
     assert not Announcement.objects.exists()

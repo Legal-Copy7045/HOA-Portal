@@ -12,7 +12,7 @@
       <div class="form-actions"><button type="submit">Confirm</button></div>
     </form>
   {% endif %}
-  <p class="small muted">Optional. Urgent community notices (a water main break, a road closure), with a link to sign in for details, never your balance or anything personal. Once your number is confirmed you can also turn on {% term "term" %} reminders and payment messages. You can also remove your number here to turn them all off. {% include "comms/partials/text_consent.html" %}</p>
+  <p class="small muted">Optional. Urgent community notices (a water main break, a road closure), with a link to sign in for details, never your balance or anything personal. {% if pays %}Once your number is confirmed you can also turn on {% term "term" %} reminders and payment messages. {% endif %}You can also remove your number here to turn them all off. {% include "comms/partials/text_consent.html" %}</p>
   {% include "comms/partials/text_sender.html" %}
   {% if sms_number %}
     <p class="small">Texts go to your number {{ sms_number }}. <a href="#text-choices">Choose which texts you get</a>.</p>
@@ -41,7 +41,7 @@
 {% elif sms_number %}
 <div class="reach-section text-alerts" id="texts">
   <h3>Text alerts</h3>
-  <p class="small">{% if texts_on %}Texts go only to a home's current owners, and this login isn't one of them. Your cell number {{ sms_number }} is still stored.{% else %}Texts are switched off for the community right now. Your cell number {{ sms_number }} is still stored{% if texts_wanted %}, and texts would go to it again if they are switched back on{% endif %}.{% endif %}</p>
+  <p class="small">{% if texts_on %}Texts go only to people with a home here, the board and the manager, and this login isn't one of them now. Your cell number {{ sms_number }} is still stored.{% else %}Texts are switched off for the community right now. Your cell number {{ sms_number }} is still stored{% if texts_wanted %}, and texts would go to it again if they are switched back on{% endif %}.{% endif %}</p>
   <form method="post" action="{% url 'sms_stop' %}">{% csrf_token %}<button type="submit" class="secondary small">Stop texts and remove my number</button></form>
 </div>
 {% endif %}

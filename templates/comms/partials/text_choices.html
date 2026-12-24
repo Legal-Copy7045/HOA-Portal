@@ -5,12 +5,12 @@
   <div class="card-head"><div><h2>Text messages</h2>
     {% if text_choices %}<p class="small muted">Texts go to your number {{ sms_number }}. <a href="#texts">Change it</a></p>{% endif %}</div>
     {% include "comms/partials/text_sender.html" %}</div>
-  {% if text_owners_only %}
-    <p class="small" data-testid="text-owners-only">Only a home's current owners choose texts. This login isn't one of them, so there are no choices here.</p>
+  {% if text_nobody %}
+    <p class="small" data-testid="text-nobody">Texts are for people with a home here, the board and the manager. This login isn't one of them, so there are no choices here.</p>
   {% elif text_choices %}
     {% if not texts_ready %}<p class="small" data-testid="texts-not-sent">Text messages aren't set up right now, so none are sent. Your choices are kept.</p>{% endif %}
     <form method="post" action="{% url 'sms_choices' %}" data-autosubmit data-testid="text-choices-form">{% csrf_token %}
-      <div class="grid grid-3">
+      <div class="{% if text_choices|length > 1 %}grid grid-3{% endif %}">
         {% for row in text_choices %}<label class="switch-row" for="text-{{ row.kind }}"><span class="switch-words"><strong>{{ row.label }}</strong><span class="small muted" id="text-{{ row.kind }}-help">{{ row.help }}</span></span><input type="checkbox" class="switch" id="text-{{ row.kind }}" name="{{ row.kind }}" value="on"{% if row.on %} checked{% endif %} aria-describedby="text-{{ row.kind }}-help"></label>{% endfor %}
       </div>
       <div class="form-actions" data-autosubmit-button><button type="submit">Save text choices</button></div>
@@ -22,7 +22,7 @@
   {% elif not texts_ready %}
     <p class="small">Text messages aren't set up yet.</p>
   {% else %}
-    <p class="small">Confirm your cell number, then choose your texts here with a switch for each: {% for kind in text_kinds %}<strong>{{ kind }}</strong>{% if not forloop.last %}, {% endif %}{% endfor %}. Confirming it turns on urgent notices only.</p>
+    <p class="small">Confirm your cell number, then {% if text_kinds|length > 1 %}choose your texts here with a switch for each: {% for kind in text_kinds %}<strong>{{ kind }}</strong>{% if not forloop.last %}, {% endif %}{% endfor %}. Confirming it turns on urgent notices only.{% else %}switch <strong>{{ text_kinds.0 }}</strong> on or off here. Confirming it turns them on.{% endif %}</p>
     <div class="form-actions"><a class="btn secondary" href="#texts" data-testid="text-choices-start">{% icon "message" %} Add my cell number</a></div>
   {% endif %}
   {% if text_need %}<p class="small" data-testid="text-need">{% need text_need %}</p>{% endif %}

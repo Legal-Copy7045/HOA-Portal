@@ -118,10 +118,12 @@ class AnnouncementForm(forms.Form):
             self.add_error("send_text", "Text messages are not set up yet (no provider).")
             return data
         if not self.opted_in:
-            self.add_error("send_text", "No owners have opted in to text messages yet.")
+            self.add_error("send_text", "Nobody has opted in to text messages yet.")
             return data
         if data.get("audience") != Audience.MEMBERS:
-            self.add_error("send_text", "Texts go to owners: choose all owners as the audience.")
+            self.add_error(
+                "send_text", "Texts go to everyone who opted in: choose all owners as the audience."
+            )
             return data
         try:
             data["text_message"] = sms.check_message(

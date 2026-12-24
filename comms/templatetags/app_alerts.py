@@ -31,7 +31,7 @@ def text_alerts_panel(context):
     (comms.sms). Nothing about texts shows while the "sms" feature is off,
     except a number still stored, which can always be removed (R2-008)."""
     from comms import sms, text_info
-    from community.services import sms_settings, text_choices
+    from community.services import sms_settings, text_choices, text_kinds
     from core import policy
 
     request = context["request"]
@@ -45,6 +45,7 @@ def text_alerts_panel(context):
     if out["sms_on"]:
         # Also while texts are on: the code for a changed number.
         out["sms_pending"] = sms.pending(user)
+        out["pays"] = "dues" in text_kinds(user)
         out["note"] = request.session.pop(sms.NOTE_KEY, None)
         out["sms_ready"] = sms.can_send()
         out["text_from"] = text_info.shown_number() if out["sms_ready"] else ""
@@ -54,12 +55,12 @@ def text_alerts_panel(context):
 @register.simple_tag(takes_context=True)
 def text_choices_panel(context):
     """My profile's Text messages card: a switch per kind of text for the
-    signed-in owner, only while texts are on. When there is nothing to switch
+    signed-in person, only while texts are on. When there is nothing to switch
     the card says why (owner 2026-12-24): what is still missing, to those who
-    can set it up, and that the choices are for owners, to a board member or
-    sysadmin without a home."""
+    can set it up, and that this login has no choices, to someone who sets the
+    portal up but has no home here and isn't on the board."""
     from comms import sms, text_info, texts
-    from community.services import sms_settings, text_choices
+    from community.services import sms_settings, text_choices, text_kinds
     from core import policy
 
     user = context["request"].user
@@ -69,14 +70,15 @@ def text_choices_panel(context):
     ready = sms.can_send()
     need = sms.setup_need() if sets_up and not ready else None
     if not policy.can(user, "sms.opt_in"):
-        return {"show_text_choices": sets_up, "text_owners_only": True, "text_need": need}
+        return {"show_text_choices": sets_up, "text_nobody": True, "text_need": need}
     chosen = text_choices(user)
+    kinds = text_kinds(user)
     return {
         "show_text_choices": True,
         "texts_ready": ready,
         "text_from": text_info.shown_number() if ready else "",
         "sms_number": sms.masked(sms_settings(user)[0]),
-        "text_choices": texts.switches(chosen) if chosen is not None else None,
-        "text_kinds": [row["label"] for row in texts.switches({})],
+        "text_choices": texts.switches(chosen, kinds) if chosen is not None else None,
+        "text_kinds": [row["label"] for row in texts.switches({}, kinds)],
         "text_need": need,
     }

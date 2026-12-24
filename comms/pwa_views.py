@@ -326,7 +326,8 @@ def urgent_notice(request):
         else:
             messages.success(
                 request,
-                f"Sending to {notice.recipients} owner{'s' if notice.recipients != 1 else ''}.",
+                f"Sending to {notice.recipients} "
+                f"{'people' if notice.recipients != 1 else 'person'}.",
             )
             return redirect("urgent_notice")
     from comms import texts
@@ -339,6 +340,7 @@ def urgent_notice(request):
             "form": form,
             "opted_in": len(sms_recipients()),
             "can_send": sms.can_send(),
+            "text_need": sms.setup_need(),
             "notices": UrgentNotice.objects.select_related("sent_by")[:20],
             "stop_note": sms.STOP_NOTE,
             "chosen": text_choice_counts(),

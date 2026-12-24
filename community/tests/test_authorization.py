@@ -318,6 +318,7 @@ MEMBER_READS = {
                 "volunteer.take_part",  # D-VOLUNTEER: take a turn, swap, sign the terms
                 "budget.view_owner",
                 "sms.opt_in",
+                "sms.payment_texts",
                 "reservation.request",
                 "survey.respond",
                 "event.rsvp",
