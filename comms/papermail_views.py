@@ -228,7 +228,7 @@ def paper_mail(request):
             "bounced": _bounced(),
             "statements": paper_statements.status(),
             "auto": statement_autosend.panel(
-                any(m.closing is None and papermail.encloses_statement(m) for m in mailings)
+                any(m.closing is None and m.kind == "statement" for m in mailings)
             ),
         },
     )

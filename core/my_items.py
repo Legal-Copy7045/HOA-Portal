@@ -1992,7 +1992,7 @@ def _paper_mail_items() -> list[Item]:
     from comms import owner_comms, papermail
 
     mailings = list(papermail.open_mailings())
-    statements_wait = any(papermail.encloses_statement(m) for m in mailings)
+    statements_wait = any(m.kind == "statement" for m in mailings)
     if mailings:
         held = owner_comms.held_mailing_ids()
         mailings = [m for m in mailings if m.pk not in held]
