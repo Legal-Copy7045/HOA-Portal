@@ -6,6 +6,8 @@ The review ran on 2026-12-24. Independent read-only reviewers (design, claims an
 
 **Counts:** critical 0, high 0, medium 1, low 4, info 4 in the first round; two more looks at the fixes found 1 medium, 3 low and 1 info more, each point counted once. All 12 claims this change can affect held. bandit is clean on the changed files, and pip-audit reports nothing beyond the recorded exception.
 
+A fourth look, by a fresh reviewer at the release rebuilt on 0.179.6's final version (`d31dfc1e`), found nothing in the product and two points in tests (SIR-701 medium, SIR-702 low), both fixed. There the older readers also took over 0.179's rule that a paper is sent only with the key that was checked.
+
 ## Fixed in this release
 
 - **SIR-501 (medium):** reading a scan again while Gemini can't be asked keeps the compared pages and the lines the board checked. Older than this release for a portal without a key. A second look at the first fix (SIR-101, SIR-601, medium) had it also cover a Gemini that is busy, and it leaves nothing for the worker to retry in vain (SIR-102, SIR-602, SIR-603, low).
