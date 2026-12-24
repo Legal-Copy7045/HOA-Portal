@@ -1,0 +1,172 @@
+{
+ "branch": "claude/project-thread-74xnra",
+ "reviewed_commit": "5258a95e289ab87c4203d5046163a6bec89f74ce",
+ "reviewed_at": "2026-12-24 02:48 UTC",
+ "reviewer": "release-security-review",
+ "status": "done",
+ "passes": 3,
+ "findings": [
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "A correction added to an executive session's minutes is hidden from the member who added it, and from every recused reader",
+   "file": "governance/live_minutes.py",
+   "line": 1411,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A private written consent since the last meeting locks the chair out of minutes that say nothing about it",
+   "file": "governance/live_minutes.py",
+   "line": 549,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "My items gives a false reason when the chair's login is off, and tells nobody when the chair left the board",
+   "file": "governance/live_minutes.py",
+   "line": 1554,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A recheck ignores a pause set while it waits for the lock, and a pause ends the rechecks for good",
+   "file": "infra/poc/host-updates.sh",
+   "line": 268,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A second letter made by hand makes My items forget another former owner whose statement reached them neither way",
+   "file": "ledger/former_owners.py",
+   "line": 243,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "On a home sold twice in one day the yearly summary still gives the last buyer the middle owner's hours",
+   "file": "core/policy.py",
+   "line": 1267,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A board member who can't act still counts as free, so minutes can wait for a person who can't finish them",
+   "file": "governance/live_minutes.py",
+   "line": 554,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A recheck that undoes a Docker update also downgrades Falco, which had been checked",
+   "file": "infra/poc/host-updates.sh",
+   "line": 213,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The live page's approved count still tells a recused member how their own private item was decided",
+   "file": "governance/live_chair.py",
+   "line": 1199,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "The minutes notes box still shows the executive session notes to a member recused from an item withdrawn during the meeting",
+   "file": "governance/agenda.py",
+   "line": 2987,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "medium",
+   "title": "Executive session notes open to a recused member once their private item is tabled to a later meeting",
+   "file": "governance/agenda.py",
+   "line": 2931,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "The new secret pattern leaves the rest of a value visible after a closing quote followed by ':' or ';'",
+   "file": "core/log_clean.py",
+   "line": 35,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "A former owner reached neither by email nor on paper drops out of My items once a co-owner gets the later letter",
+   "file": "ledger/former_owners.py",
+   "line": 242,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "The new log cleaner shows the rest of a secret after a quoted piece followed by a colon (regression)",
+   "file": "core/log_clean.py",
+   "line": 34,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "A home sold twice in one day: the last buyer's mailed yearly summary still includes the middle owner's hours",
+   "file": "core/policy.py",
+   "line": 1267,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "low",
+   "title": "A recused board member, the chair included, can still read on the agenda item's page what the live meeting and minutes now withhold",
+   "file": "governance/agenda_views.py",
+   "line": 550,
+   "outcome": "catch-up",
+   "note": "older; needs the owner's decision (D65 or D-SWEEP-0169)",
+   "issue": "#576"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "Taking a private item off the agenda during the live meeting opens the executive session notes to the member it is about",
+   "file": "governance/agenda.py",
+   "line": 2924,
+   "outcome": "fixed"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "The Minutes step of the meeting page still shows the executive session notes to a member recused from a withdrawn or tabled private item",
+   "file": "governance/agenda.py",
+   "line": 2987,
+   "outcome": "fixed"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "A chair recused from a public item discussed in executive session still reads the executive notes on the live page",
+   "file": "governance/live_chair.py",
+   "line": 1061,
+   "outcome": "fixed"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "low",
+   "title": "The new log cleaner shows the rest of a secret when ':', ';' or ')' follows a closing quote, which the previous version hid",
+   "file": "infra/poc/update_log.py",
+   "line": 50,
+   "outcome": "fixed"
+  }
+ ]
+}
