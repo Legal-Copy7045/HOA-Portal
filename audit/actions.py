@@ -1454,6 +1454,29 @@ _SPECS = [
         "limit_cents",
     ),
     _spec(
+        "core.service_bills_requested",
+        "The outside services' bills asked for now (Outside service costs)",
+        "queued",
+    ),
+    _spec(
+        "core.ai_key_plan",
+        "A board member said whether the Gemini key is on a paid Google plan",
+        "paid",
+    ),
+    _spec(
+        "core.service_price_added",
+        "An outside service's price typed in on Outside service costs",
+        "amount_cents",
+        "per",
+        "first_month",
+    ),
+    _spec(
+        "core.service_price_ended",
+        "An outside service's typed price stopped, or removed as a mistake",
+        "mistake",
+        "last_month",
+    ),
+    _spec(
         "feature.switch_refused",
         "Sign-in feature switch refused (no fresh second factor)",
         "feature",
@@ -2287,6 +2310,16 @@ _SPECS = [
         "files_attached",
     ),
     _spec("invoice.entered", "Invoice entered", "amount_cents"),
+    # D-BILL-READ: field names, warning keys and the model only, never a value.
+    _spec("invoice.bill_read", "Bill uploaded and read", "state", "fields", "model"),
+    _spec(
+        "invoice.bill_confirmed",
+        "Uploaded bill entered as a draft invoice",
+        "reading_id",
+        "warnings",
+    ),
+    _spec("invoice.warnings_confirmed", "Invoice typed in after confirming warnings", "warnings"),
+    _spec("invoice.bill_set_aside", "Uploaded bill set aside, not entered"),
     _spec("invoice.approval_given", "Invoice approval given", "have", "need", "warnings"),
     _spec("invoice.payment_recorded", "Invoice payment recorded", "amount_cents", "method"),
     # G-11 (owner 2026-12-12): the Treasurer signs the monthly disbursement register.

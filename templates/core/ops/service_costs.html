@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Outside service costs · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {# D-SERVICE-COSTS (owner 2026-12-22): every outside service's cost, each figure saying where it comes from. Figures only: nothing here enters an invoice or the books. #}
+  <nav class="crumbs" aria-label="Breadcrumb">{% if from_admin %}<a href="{% url 'sysadmin_home' %}">System administration</a>{% else %}<a href="{% url 'finance_overview' %}">Finance overview</a>{% endif %} / </nav>
+  <div class="page-head"><div><h1>Outside service costs</h1><p class="subtitle">What the services behind the portal cost, by month. These are figures to look at: nothing here enters an invoice or the books.</p></div>
+    <div class="actions"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="read"><button type="submit" class="secondary" data-busy="Reading…" data-testid="sc-read">Read the bills now</button></form></div></div>
+
+  {% if problems %}<section class="card tone-warning" data-testid="sc-problems"><h2>Bills the portal can't read</h2>
+    <ul class="stack">{% for p in problems %}<li data-testid="sc-problem-{{ p.key }}">{{ p.words|place_links:request.user }} <span class="small muted">Tried {{ p.at|date:"M j, g:i A" }}.</span></li>{% endfor %}</ul>
+  </section>{% endif %}
+
+  {% if ai_key %}<section class="card" id="gemini-plan" data-testid="sc-gemini-plan"><h2>Is the Gemini key on a paid Google plan?</h2>
+    {% if ai_paid %}<p><span class="status tone-success">Paid plan confirmed</span> Vendors' bills may be sent to Google Gemini to be read. A new key asks again.</p>
+    {% else %}<p><span class="status tone-warning">Not confirmed</span> Until a board member confirms it, vendors' bills are not sent to Google and you fill in their invoices by hand. This does not cover the other papers Gemini reads yet, such as bank statements and scanned forms: use those only on a paid plan. On a free plan Google may use what is sent to improve its products, and people may read it.</p>
+    <p class="small">To check, open <a href="https://aistudio.google.com/projects" rel="noopener noreferrer" target="_blank">Projects in Google AI Studio</a>, signed in to the association's Google account. The <strong>Billing Tier</strong> column shows a paid tier for the key's project. "Set up billing" there means it is free.</p>{% endif %}
+    {% if can_say_paid %}<form method="post">{% csrf_token %}<input type="hidden" name="key" value="{{ ai_mark }}"><input type="hidden" name="action" value="{% if ai_paid %}not_paid{% else %}paid{% endif %}"><button type="submit"{% if ai_paid %} class="secondary small"{% endif %} data-testid="sc-gemini-{% if ai_paid %}not-{% endif %}paid">{% if ai_paid %}It's no longer on a paid plan{% else %}This key is on a paid Google plan{% endif %}</button></form>{% elif not ai_paid %}<p class="small muted">A board member confirms it here.</p>{% endif %}
+  </section>{% endif %}
+
+  <div class="grid grid-4 stats" data-testid="sc-totals">
+    <div class="stat"><div class="label">{{ this_month|date:"F" }} so far</div><div class="value" data-testid="sc-total">{{ total }}</div><div class="hint">{{ total_last }} in {{ last_month|date:"F" }}</div></div>
+    <div class="stat"><div class="label">Billed</div><div class="value">{{ billed }}</div><div class="hint">The service's own figure</div></div>
+    <div class="stat"><div class="label">Estimated</div><div class="value">{{ estimated }}</div><div class="hint">Our count at its public price</div></div>
+    <div class="stat"><div class="label">Typed in</div><div class="value">{{ typed }}</div><div class="hint">Fixed prices and entered bills</div></div>
+  </div>
+
+  <section class="card" data-testid="sc-current"><h2>This month and last month</h2>
+    {% if current %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Service</th><th class="num">{{ this_month|date:"F" }}</th><th>Where it's from</th><th class="num">{{ last_month|date:"F" }}</th><th>Last read</th></tr></thead>
+      <tbody>{% for c in current %}<tr data-testid="sc-row-{{ c.row.key }}">
+        <td class="cell-title">{{ c.row.name }}{% if c.row.what %}<div class="small muted">{{ c.row.what }}{% if c.row.link == "postgrid_bill" and can_bill %} <a href="{% url 'postgrid_bill' %}">Enter the bill</a>{% endif %}</div>{% endif %}
+          {% if c.row.in_books %}<div class="small" data-testid="sc-in-books">{{ c.row.in_books }}: don't enter it again.</div>{% endif %}
+          {% if c.row.note %}<div class="small muted">{{ c.row.note }}</div>{% endif %}
+          {% if c.lines %}<details><summary class="small">What it's made of</summary><ul class="small">{% for name, amount in c.lines %}<li>{{ name }}: {{ amount }}</li>{% endfor %}</ul></details>{% endif %}</td>
+        <td class="num" data-label="{{ this_month|date:'F' }}">{% if c.now %}{{ c.now.amount }}{% else %}–{% endif %}</td>
+        <td data-label="Where it's from">{% with f=c.now|default:c.last %}{% if f %}<span class="badge tone-{{ f.tone }}">{{ f.word }}</span>{% if f.note %} <span class="small muted">{{ f.note }}</span>{% endif %}{% else %}<span class="small muted">No figure yet</span>{% endif %}{% endwith %}</td>
+        <td class="num" data-label="{{ last_month|date:'F' }}">{% if c.last %}{{ c.last.amount }}{% else %}–{% endif %}</td>
+        <td class="small" data-label="Last read">{% if c.row.read_at %}{{ c.row.read_at|date:"M j, g:i A" }}{% elif c.now.kind == "typed" %}–{% elif c.now %}Live{% else %}–{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}{% include "partials/empty.html" with icon="chart" title="No outside services connected yet" %}{% endif %}
+    <p class="small muted">Billed figures are read every Monday, because Amazon charges a cent each time its bill is read (about 5 cents a month). Providers bill the whole account, so a test site on the same account is included.</p>
+    {% if can_connect_cloudflare %}<p class="small" data-testid="sc-cloudflare">Cloudflare's bill isn't connected. It needs a free token that can only read billing{% if can_keys %}: <a href="{% url 'keys_service' 'cloudflare_billing' %}">add it</a>{% else %}; a sysadmin adds it on Keys and connections{% endif %}.</p>{% endif %}
+  </section>
+
+  {% if history %}<section class="card" data-testid="sc-history"><h2>By month</h2>
+    <div class="table-wrap"><table class="stack-sm"><thead><tr><th>Service</th>{% for m in months %}<th class="num">{{ m|date:"M Y" }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for h in history %}<tr><td class="cell-title">{{ h.name }}</td>{% for m, c in h.cells %}<td class="num" data-label="{{ m|date:'M' }}">{% if c %}{{ c.amount }}{% if c.kind == "estimated" %}<abbr title="Estimated">*</abbr>{% endif %}{% else %}–{% endif %}</td>{% endfor %}</tr>{% endfor %}
+      <tr data-testid="sc-history-total"><td class="cell-title"><strong>Total</strong></td>{% for m, t in history_totals %}<td class="num" data-label="{{ m|date:'M' }}"><strong>{{ t }}</strong></td>{% endfor %}</tr></tbody></table></div>
+    <p class="small muted">* Estimated.</p></section>{% endif %}
+
+  <div class="split">
+    <section class="card" id="prices" data-testid="sc-prices"><h2>Prices you type in</h2>
+      <p class="small muted">For services that can't report their price, such as the domain name, the server or a paid plan.</p>
+      {% if prices %}<ul class="list">{% for p in prices %}<li data-testid="sc-price"><span class="grow"><strong>{{ p.name }}</strong><br><span class="small muted">{{ p.amount_cents|cents }} {{ p.get_per_display }}, from {{ p.first_month|date:"F Y" }}{% if p.last_month %} to {{ p.last_month|date:"F Y" }}{% endif %}</span></span>
+        {% if not p.last_month and p.first_month <= this_month %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="stop"><input type="hidden" name="price" value="{{ p.pk }}"><button type="submit" class="secondary small" aria-label="Stop {{ p.name }} after this month">Stop after this month</button></form>{% endif %}
+        <form method="post" data-confirm="Remove this price from every month? Use this for a mistake.">{% csrf_token %}<input type="hidden" name="action" value="remove"><input type="hidden" name="price" value="{{ p.pk }}"><button type="submit" class="secondary small" aria-label="Remove {{ p.name }}">Remove</button></form></li>{% endfor %}</ul>{% endif %}
+      <form method="post" class="form-grid" data-testid="sc-add">{% csrf_token %}<input type="hidden" name="action" value="add">
+        <div class="field"><label for="sc-name">Service</label><input id="sc-name" name="name" maxlength="80" required></div>
+        <div class="field"><label for="sc-amount">Price in dollars</label><input id="sc-amount" name="amount" inputmode="decimal" placeholder="12.50" required></div>
+        <div class="field"><label for="sc-per">Charged</label><select id="sc-per" name="per"><option value="month">Every month</option><option value="year">Every year</option></select></div>
+        <div class="field"><label for="sc-first">First month</label><select id="sc-first" name="first_month">{% for m in first_months %}<option value="{{ m|date:'Y-m' }}"{% if m == this_month %} selected{% endif %}>{{ m|date:"F Y" }}</option>{% endfor %}</select></div>
+        <div class="form-actions"><button type="submit">Add the price</button></div>
+      </form>
+    </section>
+    {% if quiet %}<aside class="card" data-testid="sc-quiet"><h2>No bill to read</h2><ul class="small stack">{% for words in quiet %}<li>{{ words }}</li>{% endfor %}</ul></aside>{% endif %}
+  </div>
+{% endblock %}

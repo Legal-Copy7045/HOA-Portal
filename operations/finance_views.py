@@ -16,7 +16,7 @@ from core.workflow import WorkflowError
 from documents import attachments
 from documents.services import DocumentError
 from governance import record_sources
-from operations import services, spending, vendor_crypto
+from operations import bill_views, bills, services, spending, vendor_crypto
 from operations import vendor_onboarding as vo
 from operations.models import (
     Contract,
@@ -619,11 +619,21 @@ def work_order_pdf(request, pk):
 def invoices(request):
     _view_finance(request)
     form = InvoiceForm(request.POST or None)
+    cautions = []
     if request.method == "POST" and form.is_valid():
         try:
-            inv = services.create_invoice(actor=request.user, request=request, **form.cleaned_data)
-        except services.OperationsError as exc:
+            inv = bills.enter_by_hand(
+                confirmed=bill_views.ticked(request),
+                actor=request.user,
+                request=request,
+                **form.cleaned_data,
+            )
+        except (bills.BillError, services.OperationsError) as exc:
             form.add_error(None, str(exc))
+            keys = ("vendor", "number", "amount_cents", "invoice_date")
+            values = {k: form.cleaned_data[k] for k in keys}
+            found = bills.typed_warnings(user=request.user, **values)
+            cautions = bills.grouped(found, bill_views.ticked(request))
         else:
             messages.success(
                 request,
@@ -669,11 +679,14 @@ def invoices(request):
             "tools": tools,
             "can_export": True,
             "form": form,
+            "cautions": cautions,
             "state": state,
             "states": ["draft", "pending_approval", "approved", "paid", "rejected", "void"],
             "can_enter": policy.can(request.user, "invoice.enter"),
             "has_categories": ExpenseCategory.objects.filter(active=True).exists(),
             "reserve_categories": _reserve_categories(),
+            # D-BILL-READ: upload a bill; the bills not entered yet.
+            **bill_views.list_context(request.user),
         },
     )
 
@@ -705,6 +718,7 @@ def invoice_detail(request, pk):
             "accrual": _accrual_view(inv),
             # 0.55: budget line, contract and work order estimate before approval.
             "check": spending.approval_view(inv),
+            "bill_view": bills.bill_view(inv),
             "w9_warning": vo.invoice_w9_warning(inv),
             "fund_hint": _fund_hint(inv) if inv.state in ("draft", "pending_approval") else "",
             "can_books": policy.can(user, "invoice.enter")

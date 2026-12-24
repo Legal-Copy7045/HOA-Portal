@@ -11,6 +11,32 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.178.0 — 2026-12-24
+
+A page shows what each outside service costs by month. Any vendor's bill can be uploaded: the portal reads it and fills in a draft invoice for a person to check. An invoice typed in by hand gets the same warnings about duplicates and changed vendors.
+
+- Action needed: After installing, a sysadmin adds the permission `ce:GetCostAndUsage` to the portal's Amazon user, so the page can show Amazon's own figures instead of an estimate. The steps are in the system administrator's manual, section 5.16.
+- Action needed: After installing, a board member opens Outside service costs from the Finance overview and confirms that the Gemini key is on a paid Google plan. Until then an uploaded bill is not sent to Google, and its invoice is filled in by hand.
+- Action needed: After installing, to see Cloudflare's charges a sysadmin creates a Cloudflare token that can only read billing and saves it on Keys and connections. This is optional and free.
+- Action needed: After installing, the board or a sysadmin types in the prices no service can report, such as the domain name and the bank feed, on Outside service costs.
+
+### Added
+
+- Outside service costs, for the board and the sysadmin: this month and the five before it for Twilio, Amazon, Cloudflare, Stripe, PostGrid, Google Gemini and any price typed in. Each figure is marked Billed, Estimated or Typed in. The page never enters an invoice or changes the books.
+- The bills of Twilio, Amazon and Cloudflare are read once a week, or with Read the bills now. A bill that can't be read says why and what to do.
+- Upload a bill on the Invoices page: a PDF or photo is scanned for malware, read by Google Gemini and shown beside a filled-in form. Nothing becomes an invoice until a person saves the draft, and it then needs the usual approval.
+- A bill that asks for payment to another name or address, prints new bank details or looks already entered can't be saved until the person confirms the warning. The board member who approves sees it too and writes why.
+- The help assistant guides people through uploading a bill and reading the service costs.
+
+### Changed
+
+- An invoice typed in by hand that looks already entered, or whose vendor's record changed lately, asks for the same confirmation.
+- The public privacy policy says that vendors' bills are read by Google Gemini.
+
+### Security
+
+- Vendors' bills go to Google Gemini only after a board member confirms that the key in use is on a paid plan, where Google does not use what is sent to improve its products. A new key asks again.
+
 ## 0.177.2 — 2026-12-24
 
 Whoever approves a vendor reads what changed and whether another vendor has the same name. The runners of a volunteer list can take someone off it, a document sent for signature can always be completed, and opening balances, voting letters and server updates get corrections.

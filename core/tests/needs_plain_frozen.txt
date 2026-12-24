@@ -106,6 +106,9 @@ core/make_production.py | After the switch, enter the live restricted key on Key
 core/management/commands/testcopy_seal.py | No test box public key on Keys and connections.
 core/record_chain.py | Nothing was repaired automatically. Follow the incident response proce
 core/role_map.py | every key and connection change on Keys and connections (pins and swit
+core/service_bills.py | Cloudflare refused the billing token. It needs the account permission 
+core/service_bills.py | Twilio refused the saved keys. Its test credentials can't read a bill;
+core/service_bills.py | {name} refused the saved key. Check it on Keys and connections.
 core/testcopy_tasks.py | Paste the test box's public key on Keys and connections first.
 core/testcopy_tasks.py | Set production's copy-signing key first (on Keys and connections).
 core/views.py | Check the email settings on Keys and connections (see Outgoing email b

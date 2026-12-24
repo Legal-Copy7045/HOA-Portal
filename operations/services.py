@@ -398,11 +398,13 @@ def _contract_period(invoice) -> str:
     if approval_view(invoice)["warnings"]:
         return ""
     period = contract.period_for(invoice.invoice_date)
-    taken = (
-        Invoice.objects.filter(contract=contract, contract_period=period)
-        .exclude(state__in=["void", "rejected"])
-        .exclude(pk=invoice.pk)
-        .exists()
+    others = Invoice.objects.filter(contract=contract).exclude(pk=invoice.pk)
+    others = others.exclude(state__in=["void", "rejected"])
+    # Also one the board has, or approved, itself (a confirmed warning, over the
+    # budget): it holds no contract_period, and its month is still billed.
+    sent = others.filter(contract_period="").exclude(state="draft")
+    taken = others.filter(contract_period=period).exists() or any(
+        contract.period_for(day) == period for day in sent.values_list("invoice_date", flat=True)
     )
     return "" if taken else period
 

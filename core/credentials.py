@@ -810,6 +810,34 @@ SERVICES: tuple[Service, ...] = (
             ),
         ),
     ),
+    # D-SERVICE-COSTS (owner 2026-12-22): what Cloudflare charges, for Outside
+    # service costs. A read-only billing token that can change nothing and see
+    # no owner data: one sysadmin, like the weather key. The worker's only.
+    Service(
+        "cloudflare_billing",
+        "Cloudflare costs (billing token)",
+        "Lets the portal read what Cloudflare charges for use above its free allowance, once a "
+        "week, for Outside service costs. The token can only read billing: it can't change "
+        "anything. Free. Saved encrypted; only the worker can read it.",
+        (
+            Field(
+                "CLOUDFLARE_BILLING_ACCOUNT_ID",
+                "Account ID",
+                TEXT,
+                "Cloudflare dashboard -> your account -> Copy account ID (32 letters and digits).",
+                max_length=32,
+            ),
+            Field(
+                "CLOUDFLARE_BILLING_TOKEN",
+                "API token",
+                SECRET,
+                "Cloudflare dashboard -> Manage account -> Account API tokens -> Create token "
+                "-> Custom token with one permission: Account, Billing, Read.",
+                max_length=120,
+            ),
+        ),
+        endpoint=("CLOUDFLARE_BILLING_ACCOUNT_ID",),
+    ),
     Service(
         "payments_live",
         "Allow live payments",
@@ -1027,6 +1055,8 @@ WORKER_ONLY = frozenset(
         # 2026-12-19: the worker reads the weather (core.weather); web shows
         # only what the worker last read (the shared cache and RainReading).
         "PIRATE_WEATHER_API_KEY",
+        # D-SERVICE-COSTS: the worker reads the bill (core.service_bills).
+        "CLOUDFLARE_BILLING_TOKEN",
     }
 )
 # Owner decision 2026-12-02 (D-KEYS): every bank connection's secret (each

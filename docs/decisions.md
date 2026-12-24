@@ -4752,3 +4752,47 @@ Left as it is, on purpose:
 - The printed address of a check is not kept in the audit log, which holds no addresses (#548). The log has the check's amount and time, and the time of every change to the vendor's details.
 - A rain request whose email failed is not sent again by itself (#548): email already falls back to the second service, and the day before or on the day the request still short of helpers asks everybody who has not answered once more.
 - The signing page links to the page a signature goes on instead of showing its picture (#548). Pictures of pages are made for the sender only, and are deleted once the document is sent.
+
+## D-SERVICE-COSTS. What the outside services cost, on one page (owner, 2026-12-22)
+
+**Owner's request** (Steve, 2026-12-22): "Can we ingest the billing details from all our third parties? (Twilio, postgrid etc)", then "Pull in all the different outside services. I don't need daily numbers if weekly is cheaper to get (such as SES)".
+
+**What it does**: Outside service costs (System administration for a sysadmin, Finance overview for the board) shows each service's cost this month and by month. Every figure says whether the service itself billed it, the portal estimated it or a person typed it in, and when it was last read.
+
+**Where each figure comes from** (checked in the providers' documentation on 2026-12-22): Twilio's usage records and Amazon's Cost Explorer with the keys already saved; Cloudflare's billable usage with a new token that can only read billing; Stripe's fees from what the portal already copies; Gemini and Amazon email (until its bill can be read) as estimates; PostGrid as an estimate until its monthly bill is entered, because PostGrid's connection has no price or bill in it. The bank feed, a domain or a server have no way to report a price: a person types it in.
+
+**Cost**: Amazon charges $0.01 for each read of its bill. The portal reads weekly, about 5 cents a month, and never again within a day of a good read, however often the button is pressed. The others are free.
+
+**Not the books**: the page only shows figures. Stripe's payment fees already post by themselves and each mailing is already entered as an invoice; both say so on the page. What Stripe charges the account itself does not post, so it has its own row that says so.
+
+**Trade-offs**: Amazon has no permission narrower than the whole account's costs, so the portal's email user can also see what else that account spends; it is read only and optional. Cloudflare's billing connection is marked "alpha" by Cloudflare and may change: a changed answer shows as "can't be read", never as a wrong figure. Providers bill the account, so a test site on the same account is included. The Cloudflare token needs one sysadmin, as the weather key does: it can change nothing and sees no owner's data.
+
+## D-BILL-READ. An uploaded vendor bill is read into a draft invoice (owner, 2026-12-22)
+
+**Asked**: upload a bill, the portal reads it, a person checks and confirms, and a coded draft invoice goes to the board. "Can we do that for any bills?"
+
+**Decision**: yes, for any vendor's bill, on the Invoices page. Google Gemini reads the scanned-clean file; the board or the manager sees the bill beside a filled-in form, corrects it and saves a draft invoice with the bill attached. The invoice then follows the ordinary approval: nothing is submitted, approved or paid by the reading.
+
+**Fraud and mistakes**: a bill is an outsider's document. Its payee, its address and any notice of changed bank details are compared with the vendor on record; a difference, or a possible duplicate, stops the save until the person confirms those exact warnings, and the approving board member sees them again and must write why. Values the reader could not make out clearly count as a difference, never as "not printed". The first bill with an address or bank details the board has not seen is a warning too, as are a vendor whose record was changed in the last days (the anomaly checks' own window) and a bill the portal could not read. Words of a changed payment on the file itself count whatever the AI answers. Bank details are asked about on every bill that prints them; only the first also goes to the board as a warning. The reader never adds a vendor or touches a vendor's record.
+
+**The same rules as a typed-in invoice**: once a person has checked and saved it, the invoice needs the same approvals, and a contract pre-approves it on the same terms (owner, 2026-12-22: "I don't think an uploaded and read document should differ to a typed in document"). An earlier draft sent every uploaded bill to the board. A contract never pre-approves an invoice with a confirmed warning, uploaded or typed in (the routine reminder to compare bank details with the last bill is no such warning: a vendor paid by bank transfer prints them on every bill): the board approves it, as it does one over the budget, and that month's next invoice needs the board too.
+
+**Typed-in invoices get the warnings too** (owner, 2026-12-22, "Yes" to adding them): the duplicate checks, the costs the portal books by itself and a vendor record changed lately stop the save until confirmed, and the approving board member sees them and writes why (`Invoice.entry_flags`). The payee and address comparisons need the bill itself, so they stay with the upload. Invoices the portal enters itself (mailings, expense claims) ask nothing.
+
+**What is kept**: the file, the values read and who confirmed or set it aside. Not an account, card or tax number: digits that look like one are dropped (best effort), and only "bank details are printed on it" is kept. The portal therefore cannot tell whether a printed bank account differs from last time, and says so on the page.
+
+**Only new charges**: a balance brought forward was already entered with its own bill, so it is shown and never added. When a bill's figures do not add up, the amount is left empty for the person.
+
+**Without AI** (no key, busy, over the monthly limit, or a file whose scan did not finish): the page opens with an empty form; entering an invoice by hand is unchanged.
+
+**Trade-offs**: bills go to Google Gemini, as declarations pages do (D199); the page says so before the upload and the privacy policy names it. A name match can be wrong, so a close but not exact match is a warning too.
+
+## D-AI-PAID-KEY. People's papers go to Google only on a paid Gemini key (owner, 2026-12-17; built 2026-12-24)
+
+**Asked**: a free Gemini key is fine "as long as we don't pass identifiable info". Vendors' bills, and later uploaded and emailed papers, can hold owners' details, and the portal checked only that a key was saved.
+
+**Decision**: a board member confirms once, on Outside service costs, that the key is on a paid Google plan. Until then those papers are not sent and their forms are filled in by hand. Google's terms: on a free key it may use what is sent and have people read it; on a paid one it does not use it to improve its products.
+
+**How**: Google has no way to ask which plan a key is on. The answer is an append-only `AIKeyPlan` with a one-way fingerprint of the key in use (never the key), so a new key asks again, on each server for itself. `core.ai.private_ready` says whether a paper may be sent, and `core.ai.only_on_a_paid_key` refuses at the last step.
+
+**Not yet**: bank statements, insurance declarations, scanned text and neighbor forms keep the written rule in the runbook until a later release warns first.

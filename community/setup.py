@@ -798,6 +798,7 @@ STEPS: list[Step] = [
         "release runs on the test box before production installs it. Everything "
         "else about the server is on the Server and email step.",
         groups=("Server warnings", "Releases"),
+        links=(("The Gemini key's plan", "service_costs", "system.service_costs"),),
         optional=True,
     ),
     Step(
@@ -953,6 +954,8 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
         "heartbeat",
         # The weather for the rain watch and the helper (2026-12-19).
         "weather",
+        # Cloudflare's bill for Outside service costs (D-SERVICE-COSTS).
+        "cloudflare_billing",
         # The test box's public key (D132).
         "test_box",
     ),

@@ -113,6 +113,13 @@ AREAS: tuple[Area, ...] = (
         "Email sent against the limits, delivery reports and AI spend.",
     ),
     Area(
+        "costs",
+        "Outside service costs",
+        "system.service_costs",
+        "What Twilio, Amazon, Cloudflare and the other services cost, by month.",
+        url_name="service_costs",
+    ),
+    Area(
         "errors",
         "Errors and jobs",
         "system.view_status",

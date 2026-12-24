@@ -75,6 +75,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "system.view_status": frozenset({SYSADMIN}),
     # Helper insights (D-HELPER-INSIGHTS, owner 2026-12-18): inside System administration.
     "system.helper_insights": frozenset({SYSADMIN}),
+    # D-SERVICE-COSTS (owner 2026-12-22): what the outside services cost, and the
+    # prices typed in there. Figures only: never the books.
+    "system.service_costs": frozenset({BOARD, SYSADMIN}),
     # D-SIGNIN-EASY (owner 2026-12-21): failed sign-ins (counts) and passwords.
     "system.signin_insights": frozenset({SYSADMIN}),
     "system.password_purge": frozenset({SYSADMIN}),

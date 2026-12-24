@@ -389,6 +389,10 @@ def _bank_signers(ctx) -> str:
     return f"{_n(n, 'signer')} on the bank accounts." if n else "No signers recorded yet."
 
 
+def _service_costs(ctx) -> str:
+    return "Texts, email, hosting and the rest, by month."
+
+
 def _duties(ctx) -> str:
     return "Who can enter, approve, sign and reconcile."
 
@@ -457,6 +461,7 @@ WHEN = {
     "invoices": "When a vendor's bill comes in and must be approved before it is paid.",
     "reimbursements": "When a volunteer paid for something and should be paid back.",
     "vendor_checks": "When a paper check to a vendor is written, signed or mailed.",
+    "service_costs": "When you want to see what texts, email, hosting and mailing cost.",
     "disbursements": "When money goes out to many homes at once, such as refunds.",
     "budgets": "When next year's budget is drafted, or this year's is checked.",
     "financial_statements": "When the board or owners need the official monthly reports.",
@@ -626,6 +631,16 @@ CARDS: tuple[Card, ...] = (
         "disbursement.view",
         _disbursements,
         ("disbursements",),
+    ),
+    # D-SERVICE-COSTS (owner 2026-12-22): figures only, never an entry in the books.
+    Card(
+        WE_OWE,
+        "Outside service costs",
+        "service_costs",
+        "chart",
+        "system.service_costs",
+        _service_costs,
+        (),
     ),
     # Vendors is under Property & vendors, not here too (owner 2026-12-02: one
     # menu place per page).

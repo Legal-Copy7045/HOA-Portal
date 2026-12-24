@@ -160,6 +160,8 @@ DROPPED: frozenset[str] = frozenset(
         # and keys, so production's rows would call its sheet out of date.
         "core.EmergencySheet",
         "core.EmergencySheetEvent",
+        # D-AI-PAID-KEY: said about production's Gemini key; the test box has its own.
+        "core.AIKeyPlan",
     }
 )
 # Tables of apps that are installed only sometimes (the Django admin, behind
@@ -204,6 +206,7 @@ DROP_ORDER: tuple[str, ...] = (
     "comms.BoardNotice",
     "core.EmergencySheetEvent",
     "core.EmergencySheet",
+    "core.AIKeyPlan",
 )
 
 K = KEEP
@@ -689,6 +692,7 @@ FIELDS: dict[str, dict[str, str]] = {
     "operations.Contract": {"title": TEXT, "schedule": K, "citation": K, "state": K},
     "operations.Invoice": {
         "contract_period": K,
+        "entry_flags": K,
         "number": K,
         "description": TEXT,
         "state": K,
@@ -743,6 +747,15 @@ FIELDS: dict[str, dict[str, str]] = {
         "fields_found": K,
         "model_name": K,
         "message": K,
+    },
+    # D-BILL-READ: values read from a vendor's bill (names, a mailing address).
+    "operations.BillReading": {
+        "state": K,
+        "proposal": JSON_TEXT,
+        "fields_found": K,
+        "model_name": K,
+        "message": K,
+        "flags": K,
     },
     "operations.InsuranceClaimEvent": {"action": K, "from_state": K, "to_state": K, "note": TEXT},
     "operations.SettlementOffer": {"note": TEXT},
@@ -1433,6 +1446,10 @@ FIELDS: dict[str, dict[str, str]] = {
     "core.IncidentEntry": {"kind": K, "severity": K, "text": TEXT},
     "core.ProviderCheck": {"code": K, "provider": K, "words": K},
     "core.AIUsage": {"feature": K, "model": K, "reason": K},
+    # D-SERVICE-COSTS: a provider's own names for what it charges; a typed name.
+    "core.ServiceBill": {"service": K, "lines": K},
+    "core.ServiceBillRead": {"service": K, "code": K},
+    "core.ServicePrice": {"name": TEXT, "per": K},
     # D-ASSISTANT: the library is rebuilt from the (masked) documents: the
     # fingerprint is cleared so the first question rebuilds it.
     "community.AssistantLibrary": {"fingerprint": CLEAR},

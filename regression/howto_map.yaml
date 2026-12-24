@@ -67,3 +67,6 @@ features:
   assistant_howtos.yaml@0.177.1: guide_only
   certified_minutes_1223.yaml@0.175.1: ["Finish and approve the minutes", "Get a certified copy of the minutes for a bank"]
   own_page_mail_1223.yaml@0.176.0: nothing_to_do
+  bill_reader_1222.yaml@0.178.0: ["Upload a vendor's bill"]
+  typed_invoice_warnings_1223.yaml@0.178.0: ["Enter an invoice"]
+  service_costs.yaml@0.178.0: ["See what the outside services cost", "Confirm that the Gemini key is on a paid plan"]

@@ -1,9 +1,9 @@
 from django.urls import path, re_path
 
+from operations import bill_views, register_views, views
 from operations import finance_views as fv
 from operations import inspection_views as iv
 from operations import onboarding_views as ov
-from operations import register_views, views
 from operations import request_views as rv
 from operations import volunteer_kinds_views as kv
 from operations import volunteering_views as vv
@@ -120,6 +120,15 @@ urlpatterns = [
         name="contract_action",
     ),
     path("finance/invoices/", fv.invoices, name="invoices"),
+    # D-BILL-READ: upload a bill, check what was read, save a draft invoice.
+    path("finance/invoices/bill/", bill_views.bill_upload, name="invoice_bill_upload"),
+    path("finance/invoices/bill/<int:pk>/", bill_views.bill_check, name="invoice_bill"),
+    path("finance/invoices/bill/<int:pk>/file/", bill_views.bill_file, name="invoice_bill_file"),
+    re_path(
+        r"^finance/invoices/bill/(?P<pk>[0-9]+)/do/(?P<action>again|set_aside)/$",
+        bill_views.bill_action,
+        name="invoice_bill_action",
+    ),
     # G-11: the Treasurer's monthly disbursement register.
     path(
         "finance/disbursement-register/",
