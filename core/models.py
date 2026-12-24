@@ -1118,7 +1118,7 @@ class DashboardVisit(models.Model):
 class PortalPresence(models.Model):
     """A signed-in browser's latest use (D-BUSY, ``core.busy``), for the warning
     before a restart. The latest moment only: no page, address or history.
-    ``key`` is a keyed hash of the session, never the session itself. Removed
+    ``key`` is a random mark, never the session itself. Removed
     on signing out and half an hour after the last use."""
 
     key = models.CharField(max_length=64, primary_key=True)

@@ -106,6 +106,7 @@ DEFAULT_VALUES: dict[tuple[str, str], tuple[str, str]] = {
 DROPPED: frozenset[str] = frozenset(
     {
         "sessions.Session",
+        "core.PortalPresence",  # who is using this portal now (D-BUSY)
         "procrastinate.ProcrastinateJob",
         "procrastinate.ProcrastinateEvent",
         "procrastinate.ProcrastinatePeriodicDefer",
@@ -176,6 +177,7 @@ DROP_ORDER: tuple[str, ...] = (
     "core.CredentialValue",
     "core.CredentialChange",
     "sessions.Session",
+    "core.PortalPresence",
     "account.EmailConfirmation",
     "accounts.AuthenticatorHold",
     "mfa.Authenticator",

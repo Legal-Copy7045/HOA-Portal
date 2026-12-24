@@ -1815,7 +1815,9 @@ def running_now(now=None) -> bool:
     (``core.busy``), whoever asks."""
     now = timezone.now() if now is None else now
     return LiveMeeting.objects.filter(
-        ended_at__isnull=True, started_at__gte=now - datetime.timedelta(hours=DASHBOARD_HOURS)
+        ended_at__isnull=True,
+        started_at__gte=now - datetime.timedelta(hours=DASHBOARD_HOURS),
+        meeting__status=MeetingStatus.SCHEDULED,
     ).exists()
 
 

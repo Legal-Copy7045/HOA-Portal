@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime
 
 import pytest
+from django.conf import settings
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -175,6 +176,7 @@ def test_you_are_told_apart_and_never_warned_about(client, admin):
     _uses(admin, agent=PHONE)
     page = _page(client, "system_restart")
     assert "You also used the portal on another phone" in page and "busy_ok" not in page
+    assert "Only you: nobody else" in page and "in this browser" not in page
     _post(client, "portal")
     assert _started("portal")
 
@@ -191,15 +193,20 @@ def test_a_live_meeting_warns_by_itself(client, admin, monkeypatch):
 
 def test_a_meeting_counts_until_it_ends_or_is_left_open_all_day(admin):
     from governance.live_meeting import running_now
-    from governance.models import Meeting
+    from governance.models import Meeting, MeetingStatus
     from governance.models_live import LiveMeeting
 
     now = timezone.now()
     assert not running_now()
     meeting = Meeting.objects.create(title="Board meeting", starts_at=now, created_by=admin)
-    live = LiveMeeting.objects.create(meeting=meeting, started_by=admin, started_at=now)
+    live = LiveMeeting.objects.create(
+        meeting=meeting, started_by=admin, chair=admin, started_at=now
+    )
     assert running_now()
     assert not running_now(now + datetime.timedelta(hours=13))
+    Meeting.objects.filter(pk=meeting.pk).update(status=MeetingStatus.CANCELLED)
+    assert not running_now()
+    Meeting.objects.filter(pk=meeting.pk).update(status=MeetingStatus.SCHEDULED)
     LiveMeeting.objects.filter(pk=live.pk).update(ended_at=now)
     assert not running_now()
 
@@ -224,17 +231,38 @@ def test_one_row_that_moves_forward_and_holds_no_session(owner):
     assert PortalPresence.objects.get().seen_at > before.seen_at
 
 
+def test_a_new_session_key_is_still_the_same_browser(owner):
+    """A changed password gives the session a new key."""
+    client = _uses(owner)
+    session = client.session
+    old = session.session_key
+    session.cycle_key()
+    client.cookies[settings.SESSION_COOKIE_NAME] = session.session_key
+    assert session.session_key != old
+    client.get(reverse("home"))
+    assert PortalPresence.objects.count() == 1
+
+
 def test_signing_out_removes_it_and_old_rows_are_pruned(owner):
     client = _uses(owner)
     client.logout()  # the test client's own: sends no request
     client = _uses(owner)
-    PortalPresence.objects.exclude(key=busy._key(client.session.session_key)).delete()
+    PortalPresence.objects.exclude(key=busy._key(client.session)).delete()
     client.post(reverse("account_logout"))
     assert not PortalPresence.objects.exists()
     _uses(owner, ago=29)
     assert busy.prune() == 0
     PortalPresence.objects.update(seen_at=timezone.now() - datetime.timedelta(minutes=31))
     assert busy.prune() == 1
+
+
+def test_a_slow_page_that_ends_after_signing_out_brings_nothing_back(owner):
+    client = _uses(owner)
+    row = PortalPresence.objects.values("key", "user_id", "role", "device", "seen_at").get()
+    session = client.session
+    client.post(reverse("account_logout"))
+    busy._write(row, session)
+    assert not PortalPresence.objects.exists()
 
 
 def test_a_signed_out_visitor_is_not_noted(client):

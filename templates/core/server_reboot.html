@@ -18,7 +18,7 @@
       <fieldset class="field"><legend>When</legend>
         <label class="choice"><input type="radio" name="when" value="now" checked> Now</label>
         <label class="choice"><input type="radio" name="when" value="tonight"> Tonight at {{ tonight|date:"g:i A" }}</label></fieldset>
-      {% include "core/partials/busy_now.html" with go="Restart now anyway" quieter="or choose tonight" %}
+      {% if st.scheduled %}{% include "core/partials/busy_now.html" with go="Restart now anyway" quieter="or leave it for the time it is scheduled" %}{% else %}{% include "core/partials/busy_now.html" with go="Restart now anyway" quieter="or choose tonight" %}{% endif %}
       <div class="field"><label for="id_confirm">Type {{ spec.word }} to confirm</label><input id="id_confirm" name="confirm" autocomplete="off" spellcheck="false" maxlength="20" required></div>
       <div class="inline-form"><button type="submit" class="danger">Restart the server</button><a class="btn secondary" href="{% sysadmin_url %}">Cancel</a></div>
     </form>

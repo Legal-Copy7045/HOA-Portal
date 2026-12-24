@@ -7,4 +7,4 @@
 - feature: "Who is active now: one short-lived row per signed-in browser, by type of member, yourself told apart, never a name, a page or the session; pages that refresh themselves do not count; gone on signing out"
   since: "0.179.6"
   docs: docs/claude/security.md
-  match: ["^unit:core/tests/test_busy\\.py::test_(each_type|no_name|you_are_told|a_tab|one_row|signing_out|a_signed_out|a_fault)"]
+  match: ["^unit:core/tests/test_busy\\.py::test_(each_type|no_name|you_are_told|a_tab|one_row|a_new_session|a_slow_page|signing_out|a_signed_out|a_fault)"]

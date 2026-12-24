@@ -7,7 +7,7 @@ currently using the portal?", and "can it identify what type of member it is
   used, the login, the type of member and phone or computer. Never a page, an address or a
   history: the same row moves forward with each page, signing out removes it, and rows older
   than ``KEEP`` are deleted (``core.tasks.prune_presence``). The browser's session is stored
-  only as a keyed hash, which can't be turned back into a sign-in.
+  only as a random mark of its own (or a keyed hash), which can't be turned back into a sign-in.
 * **What counts as use**: a page opened or a form sent within ``WINDOW``. A tab left open
   that refreshes itself (``live-poll.js`` and the background-run follower say so in
   ``X-Requested-With``) does not count; a live meeting in progress is its own line, since
@@ -23,11 +23,12 @@ from __future__ import annotations
 
 import datetime
 import logging
+import secrets
 from collections import Counter
 from dataclasses import dataclass
 
 from django.conf import settings
-from django.contrib.auth.signals import user_logged_out
+from django.contrib.auth.signals import user_logged_in, user_logged_out
 from django.db import transaction
 from django.dispatch import receiver
 from django.utils import timezone
@@ -56,8 +57,25 @@ TYPES = (
 # --- Noting use -----------------------------------------------------------------------------
 
 
-def _key(session_key: str) -> str:
-    return salted_hmac("core.busy", session_key, algorithm="sha256").hexdigest()
+MARK = "_presence"  # this browser's random mark, held in its own session
+
+
+def _key(session) -> str:
+    """This browser's row. The mark is given at sign-in and stays when the session
+    key changes (a new password), so one browser never counts as two; a session
+    from before has a keyed hash of its session key."""
+    if session is None or not session.session_key:
+        return ""
+    return session.get(MARK) or (
+        salted_hmac("core.busy", session.session_key, algorithm="sha256").hexdigest()
+    )
+
+
+@receiver(user_logged_in, dispatch_uid="core.busy.signed_in")
+def _signed_in(sender, request=None, **kwargs) -> None:
+    session = getattr(request, "session", None)
+    if session is not None and settings.PRESENCE_RECORDING:
+        session[MARK] = secrets.token_hex(32)
 
 
 def _counts_as_use(request, response) -> bool:
@@ -80,15 +98,15 @@ def observe(request, response) -> None:
     try:
         # While demo-switched (D97) the person at the keyboard is the real login.
         user = getattr(request, "demo_real_user", None) or getattr(request, "user", None)
-        session_key = getattr(getattr(request, "session", None), "session_key", None)
-        if not getattr(user, "is_authenticated", False) or not session_key:
+        key = _key(getattr(request, "session", None))
+        if not getattr(user, "is_authenticated", False) or not key:
             return
         if not _counts_as_use(request, response):
             return
         from analytics.recorder import device_of, role_of
 
         row = {
-            "key": _key(session_key),
+            "key": key,
             "user_id": user.pk,
             "role": role_of(user),
             "device": device_of(request.headers.get("User-Agent", "")),
@@ -98,18 +116,22 @@ def observe(request, response) -> None:
         logger.warning("presence not noted", extra={"error_type": type(exc).__name__})
         return
 
+    session = request.session
     closers = getattr(response, "_resource_closers", None)
     if isinstance(closers, list):
-        closers.append(lambda: _write(row))
+        closers.append(lambda: _write(row, session))
     else:
-        _write(row)
+        _write(row, session)
 
 
-def _write(row: dict) -> None:
+def _write(row: dict, session) -> None:
     from core.models import PortalPresence
 
     try:
         with transaction.atomic():
+            # A slow page that ends after its browser signed out brings nothing back.
+            if not session.exists(session.session_key):
+                return
             PortalPresence.objects.bulk_create(
                 [PortalPresence(**row)],
                 update_conflicts=True,
@@ -137,12 +159,12 @@ class PresenceMiddleware:
 def _signed_out(sender, request=None, **kwargs) -> None:
     from core.models import PortalPresence
 
-    session_key = getattr(getattr(request, "session", None), "session_key", None)
-    if not session_key or not settings.PRESENCE_RECORDING:
+    key = _key(getattr(request, "session", None))
+    if not key or not settings.PRESENCE_RECORDING:
         return
     try:
         with transaction.atomic():
-            PortalPresence.objects.filter(key=_key(session_key)).delete()
+            PortalPresence.objects.filter(key=key).delete()
     except Exception as exc:  # signing out always works
         logger.warning("presence not removed", extra={"error_type": type(exc).__name__})
 
@@ -207,7 +229,7 @@ def current(request, now=None) -> Busy:
 
     now = now or timezone.now()
     real = getattr(request, "demo_real_user", None) or request.user
-    own_key = _key(request.session.session_key or "")
+    own_key = _key(request.session)
     known = {key for key, _one, _many in TYPES}
     people: dict[int, str] = {}
     newest = None
