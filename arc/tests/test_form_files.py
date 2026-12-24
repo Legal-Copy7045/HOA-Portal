@@ -15,6 +15,7 @@ from pypdf.generic import (
     NameObject,
     NumberObject,
     RectangleObject,
+    TextStringObject,
 )
 
 from arc import form_files, paper, paper_qr, services, signoffs
@@ -135,7 +136,7 @@ def test_what_can_not_be_printed_is_named_on_the_form_with_the_reason(bare):
     assert "locked.pdf: it is locked with a password" in form
     assert "layers.pdf: this PDF could not be printed here" in form
     assert "damaged.pdf: this PDF could not be printed here" in form
-    assert "broken.jpg: the photo could not be read" in form
+    assert "broken.jpg: this photo could not be printed here" in form
 
 
 def test_only_what_a_neighbor_sees_online_is_printed(bare):
@@ -157,6 +158,14 @@ def test_only_what_a_neighbor_sees_online_is_printed(bare):
 def test_a_request_without_files_asks_for_them(bare):
     form, sheets = _split(_print(bare))
     assert not sheets and "Please attach a drawing" in form and "already on file" not in form
+
+
+def test_an_unscanned_copy_does_not_hide_the_same_file_scanned(bare):
+    with mock.patch("documents.attachments.scan", return_value=(ScanResult.ERROR, "")):
+        _add(bare, "first.jpg", _photo())
+    _add(bare, "second.jpg", _photo())
+    form, sheets = _split(_print(bare))
+    assert len(sheets) == 1 and "second.jpg" in sheets[0] and "first.jpg" not in form
 
 
 # --- Limits -------------------------------------------------------------------------------
@@ -182,11 +191,25 @@ def test_no_time_left_names_the_files_and_the_form_is_still_made(bare, monkeypat
     assert not form_files._one.locked()
 
 
-def test_a_huge_photo_is_refused_before_it_is_decoded(bare, monkeypatch):
-    monkeypatch.setattr(form_files, "MAX_PIXELS", 100)
-    _add(bare, "big.jpg", _photo())
+def test_a_huge_photo_is_named_not_printed(bare):
+    _add(bare, "big.png", _photo(size=(5100, 5000), fmt="PNG"))
     form, _sheets = _split(_print(bare))
-    assert "big.jpg: the photo is too large to print here" in form
+    assert "big.png: it is too large to print here" in form
+
+
+def test_sheets_that_would_fill_the_memory_are_left_out(bare, monkeypatch):
+    monkeypatch.setattr(form_files, "MAX_BYTES", 10)
+    _add(bare, "one.jpg", _photo())
+    form, sheets = _split(_print(bare))
+    assert not sheets and "one.jpg: the files are too large to print together" in form
+
+
+def test_a_second_form_at_the_same_moment_does_not_wait_long(bare, monkeypatch):
+    monkeypatch.setattr(form_files, "WAIT", 0)
+    _add(bare, "one.jpg", _photo())
+    with form_files._one:
+        form, sheets = _split(_print(bare))
+    assert not sheets and "one.jpg: the portal was busy" in form
 
 
 def test_the_file_store_losing_a_file_does_not_stop_the_form(bare):
@@ -207,10 +230,46 @@ def test_a_photo_is_upright_and_carries_nothing_hidden():
     exif[0x010F] = "CameraMaker"
     raw = _photo(size=(80, 40), exif=exif)
     assert b"CameraMaker" in raw
-    sheet = form_files._photo_sheet(raw)
+    sheet = pdf_sheets.photo(raw).data
     assert b"CameraMaker" not in sheet and b"Exif" not in sheet
     (picture,) = PdfReader(io.BytesIO(sheet)).pages[0].images
     assert picture.image.size == (40, 80)
+
+
+def _pixels(raw):
+    (picture,) = PdfReader(io.BytesIO(pdf_sheets.photo(raw).data)).pages[0].images
+    return picture.image.convert("L")
+
+
+def test_pictures_of_every_kind_print_as_they_look():
+    from PIL import Image, ImageDraw
+
+    def png(img, **kw):
+        out = io.BytesIO()
+        img.save(out, "PNG", **kw)
+        return out.getvalue()
+
+    assert _pixels(png(Image.new("RGBA", (20, 20), (0, 0, 0, 0)))).getpixel((9, 9)) > 250
+    assert 120 < _pixels(png(Image.new("I;16", (20, 20), 32768))).getpixel((9, 9)) < 136
+    # A two-color scan of a plan: thin lines get lighter when it shrinks, never vanish.
+    plan = Image.new("1", (3300, 400), 1)
+    for x in range(50, 3300, 130):
+        ImageDraw.Draw(plan).line([(x, 0), (x, 400)], fill=0)
+    small = _pixels(png(plan))
+    dark = [small.getpixel((x, 90)) < 200 for x in range(small.width)]
+    lines = sum(a and not b for a, b in zip(dark, [False, *dark], strict=False))
+    assert lines == len(range(50, 3300, 130))
+
+
+def test_odd_camera_data_does_not_stop_a_photo():
+    from PIL import Image
+
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    raw = bytearray(_photo(exif=exif))
+    at = raw.index(b"\x01\x12\x00\x03")
+    raw[at + 2 : at + 8] = b"\x00\x02\xff\xff\xff\xff"
+    assert pdf_sheets.photo(bytes(raw)).printed == 1
 
 
 def test_a_wide_page_gets_a_sheet_on_its_side_and_nothing_is_enlarged():
@@ -256,7 +315,10 @@ def test_marks_on_a_plan_are_printed_and_links_and_scripts_are_not():
         notes = [note("/FreeText", "new fence"), note("/FreeText", "secret", 2)]
         notes.append(note("/Link", "clickhere"))
         writer.pages[0][NameObject("/Annots")] = ArrayObject(notes)
-        writer.add_js("app.alert('x')")
+        script = {"/S": NameObject("/JavaScript"), "/JS": TextStringObject("app.alert('x')")}
+        writer.root_object[NameObject("/OpenAction")] = DictionaryObject(
+            {NameObject(k): v for k, v in script.items()}
+        )
 
     made = pdf_sheets.sheets(_pdf("Plan", edit=mark), 5)
     reader = PdfReader(io.BytesIO(made.data))
@@ -264,7 +326,7 @@ def test_marks_on_a_plan_are_printed_and_links_and_scripts_are_not():
     text = page.extract_text()
     assert "Plan" in text and "new fence" in text
     assert "secret" not in text and "clickhere" not in text
-    assert "/Annots" not in page and "/Names" not in reader.trailer["/Root"]
+    assert "/Annots" not in page and "/OpenAction" not in reader.trailer["/Root"]
     assert b"app.alert" not in made.data
 
 

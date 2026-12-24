@@ -1,0 +1,136 @@
+{
+ "branch": "claude/project-thread-jgbbiy",
+ "reviewed_commit": "b5c9fef49b7a91b64fd8e78b96cc0f1313a6d93f",
+ "reviewed_at": "2026-12-24 17:16 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "high",
+   "title": "Any PNG on the request makes the paper form a server error",
+   "file": "arc/form_files.py",
+   "line": 147,
+   "outcome": "fixed",
+   "note": "fixed with a test where behaviour changed"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "A photo with odd camera data, or a file store error, stops the whole form",
+   "file": "arc/form_files.py",
+   "line": 167,
+   "outcome": "fixed",
+   "note": "fixed with a test where behaviour changed"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "medium",
+   "title": "Small crafted files can use up the web container's memory",
+   "file": "arc/form_files.py",
+   "line": 218,
+   "outcome": "fixed",
+   "note": "fixed with a test where behaviour changed"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "Repeated prints can tie up every web thread",
+   "file": "arc/form_files.py",
+   "line": 81,
+   "outcome": "fixed",
+   "note": "fixed with a test where behaviour changed"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "A second, scanned copy of a file is dropped when the first copy is not cleared",
+   "file": "arc/form_files.py",
+   "line": 66,
+   "outcome": "fixed",
+   "note": "fixed with a test where behaviour changed"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "A 16-bit grayscale PNG prints as a blank white page",
+   "file": "arc/form_files.py",
+   "line": 163,
+   "outcome": "fixed",
+   "note": "fixed with a test where behaviour changed"
+  },
+  {
+   "id": "SIR-007",
+   "severity": "low",
+   "title": "The 'mail a paper reminder' link now downloads the form with all attachments",
+   "file": "core/my_items.py",
+   "line": 611,
+   "outcome": "fixed",
+   "note": "fixed with a test where behaviour changed"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Any PNG among the plans makes the paper form a 500 page",
+   "file": "arc/form_files.py",
+   "line": 147,
+   "outcome": "fixed",
+   "note": "fixed with a test where behaviour changed"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A photo with odd camera data raises errors _photo does not catch, so the form is a 500 page",
+   "file": "arc/form_files.py",
+   "line": 167,
+   "outcome": "fixed",
+   "note": "fixed with a test where behaviour changed"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "The new _label function fails the letter-routes guard, so CI fails",
+   "file": "arc/form_files.py",
+   "line": 239,
+   "outcome": "fixed",
+   "note": "fixed with a test where behaviour changed"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "My items tells staff to print and mail the form, but its link now brings all the attachments",
+   "file": "core/my_items.py",
+   "line": 611,
+   "outcome": "fixed",
+   "note": "fixed with a test where behaviour changed"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Thin lines vanish from a black-and-white or palette PNG plan",
+   "file": "arc/form_files.py",
+   "line": 154,
+   "outcome": "fixed",
+   "note": "fixed with a test where behaviour changed"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "An unscanned first copy hides an identical copy that passed the scan",
+   "file": "arc/form_files.py",
+   "line": 66,
+   "outcome": "fixed",
+   "note": "fixed with a test where behaviour changed"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The card says the plans follow the form when the only file is a signed form",
+   "file": "templates/arc/_signoffs.html",
+   "line": 26,
+   "outcome": "fixed",
+   "note": "fixed with a test where behaviour changed"
+  }
+ ]
+}

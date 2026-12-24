@@ -1089,7 +1089,7 @@ def signoff_form_pdf(
     files = form_files.gather(req, actor=actor, request=request) if with_files else None
     if files is not None:
         files_words = _form_files_words(files)
-    elif form_files.distinct(req):
+    elif neighbor_files(req).exists():
         files_words = {"not_with_this_copy": FILES_NOT_ENCLOSED}
     else:
         files_words = {}

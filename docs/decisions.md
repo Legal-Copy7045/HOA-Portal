@@ -5058,7 +5058,7 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 - *Only the form's own pages come back.* The code that matches an emailed scan is on the form's first page and only a scan's first four pages are read for it, so a scan of every page still works.
 - *A file that can't be printed never stops the form*: it is named with the reason. Word files are not converted. A PDF with layers switched off is refused, because a copy would show them.
 - *Limits*: 40 pages of attachments, 20 from one PDF, 25 seconds for all.
-- *A PDF is opened in a process of its own* with time and memory limits and no keys, and only what is drawn is copied: no links, scripts or attached files. Marks someone drew on the plan are kept. Photos are saved afresh, without the place or camera.
+- *Every file is opened in a process of its own* with time and memory limits and no keys. Of a PDF only what is drawn is copied: no links, scripts or attached files. Marks someone drew on the plan are kept. Photos are saved afresh, without the place or camera.
 - *Each file printed is recorded* as a download of it.
 
 **Trade-offs**: a page is shrunk a little to make room for its label, so nobody should measure from it; the form says so. A comment that another program left without a picture of itself is not printed.

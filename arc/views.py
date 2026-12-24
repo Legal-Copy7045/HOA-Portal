@@ -15,7 +15,7 @@ from django.views.decorators.http import require_POST
 from arc import choices, permits, services
 from arc import notify as arc_notify
 from arc.models import OPEN_STATES, ArcRequest, ArcState, Decision, Position
-from arc.signoff_views import asked_of_me_waiting, panel_context
+from arc.signoff_views import SIGNED_FORM_LABELS, asked_of_me_waiting, panel_context
 from audit.services import record_event
 from community.models import Lot
 from core import conflicts, policy
@@ -731,6 +731,8 @@ def arc_detail(request, pk):
             "decision_delivery": arc_notify.delivery_for(req, user),
             "decision_unsent": arc_notify.unsent_for(req, user),
             "files": files,
+            # Whether the printed paper form has anything behind it (arc.form_files).
+            "signoff_has_plans": any(f.label not in SIGNED_FORM_LABELS for f in files),
             "revisions": req.revisions.all(),
             "can_attach": can_attach,
             "deliberation": deliberation,

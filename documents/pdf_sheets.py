@@ -1,18 +1,20 @@
-"""An untrusted PDF's pages on US letter sheets, to print behind a form of the
+"""Untrusted PDFs and photos on US letter sheets, to print behind a form of the
 portal's own (D-ARC-PAPER-FILES).
 
-``sheets`` runs this file as a separate Python with a processor, memory and
-time limit, like ``documents/pdf_cut.py``. Each page becomes one drawing on a
-sheet of its own, shrunk to fit under a strip left free for a label. Only what
-draws the page is taken along: links, scripts, form fields and attached files
-stay behind, but what someone marked on the page (a drawn fence line, a typed
-note) is an annotation with a picture of its own, and that is drawn. A file
-with layers switched off is refused: copied, its hidden layers would show.
-The child imports nothing of the portal.
+``sheets`` (a PDF) and ``photo`` run this file as a separate Python with a
+processor, memory and time limit, like ``documents/pdf_cut.py``. A photo is
+turned upright and saved afresh: no place, date or camera goes along. Each page
+of a PDF becomes one drawing on a sheet of its own, shrunk to fit under a strip
+left free for a label. Only what draws the page is taken along: links, scripts,
+form fields and attached files stay behind, but what someone marked on the page
+(a drawn fence line, a typed note) is an annotation with a picture of its own,
+and that is drawn. A file with layers switched off is refused: copied, its
+hidden layers would show. The child imports nothing of the portal.
 """
 
 from __future__ import annotations
 
+import contextlib
 import io
 import logging
 import subprocess  # nosec B404 - one fixed command, no shell
@@ -21,7 +23,12 @@ from dataclasses import dataclass
 
 SECONDS = 15
 MEMORY = 384 * 1024 * 1024
-LOCKED = 11  # the child's exit code: it needs a password
+MAX_OUT = 30 * 1024 * 1024  # the child gives nothing back above this
+LOCKED, TOO_LARGE = 11, 12  # the child's exit codes
+
+MAX_PIXELS = 50_000_000  # a photo is refused above this, before it is decoded
+MAX_PNG_PIXELS = 25_000_000  # a PNG can't be decoded smaller, as a JPEG can
+PHOTO_SIDE = 1650  # about 200 dots an inch across the sheet
 
 SHORT, LONG = 612.0, 792.0  # US letter, points
 EDGE = 36.0  # white at the sides and the foot
@@ -35,14 +42,24 @@ class Sheets:
     printed: int = 0
     total: int = 0
     locked: bool = False
+    too_large: bool = False
 
 
 def sheets(data: bytes, pages: int, *, seconds: float = SECONDS) -> Sheets:
     """At most ``pages`` first pages of ``data``, each on its own sheet."""
+    return _run("pdf", data, int(pages), seconds)
+
+
+def photo(data: bytes, *, seconds: float = SECONDS) -> Sheets:
+    """A JPEG or PNG, upright and as large as an upright sheet allows."""
+    return _run("photo", data, 1, seconds)
+
+
+def _run(kind: str, data: bytes, pages: int, seconds: float) -> Sheets:
     seconds = max(1, min(SECONDS, int(seconds)))
     try:
         done = subprocess.run(  # noqa: S603  # nosec B603
-            [sys.executable, "-I", __file__, str(int(pages)), str(seconds)],
+            [sys.executable, "-I", __file__, kind, str(pages), str(seconds)],
             input=data,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
@@ -51,10 +68,14 @@ def sheets(data: bytes, pages: int, *, seconds: float = SECONDS) -> Sheets:
             env={},
         )
     except (subprocess.TimeoutExpired, OSError) as exc:
-        logging.getLogger(__name__).warning("pdf not laid", extra={"exc_type": type(exc).__name__})
+        logging.getLogger(__name__).warning("not laid out", extra={"exc_type": type(exc).__name__})
         return Sheets(b"")
     if done.returncode != 0:
-        return Sheets(b"", locked=done.returncode == LOCKED)
+        return Sheets(
+            b"",
+            locked=done.returncode == LOCKED,
+            too_large=done.returncode == TOO_LARGE,
+        )
     counts, _, made = done.stdout.partition(b"\n")
     printed, total = (int(n) for n in counts.split())
     return Sheets(made, printed, total)
@@ -205,25 +226,102 @@ def _lay(writer, page) -> None:
     sheet[NameObject("/Contents")] = writer._add_object(stream("\n".join([*ops, "Q"]).encode()))
 
 
-def _child(pages: int, seconds: int) -> int:
+def _pdf_child(data: bytes, pages: int) -> tuple[object, int] | int:
+    import pypdf
+
+    reader = pypdf.PdfReader(io.BytesIO(data))
+    if reader.is_encrypted and not reader.decrypt(""):
+        return LOCKED
+    total = len(reader.pages)
+    if not total or _hides_layers(reader):
+        return 1
+    writer = pypdf.PdfWriter()
+    for page in reader.pages[:pages]:
+        _lay(writer, page)
+    return writer, total
+
+
+def _upright(data: bytes):
+    """The photo in plain colors, no larger than it prints; None: too large."""
+    from PIL import Image, ImageOps
+
+    # A phone's multi-picture JPEG ("MPO") opens as a JPEG.
+    with Image.open(io.BytesIO(data), formats=("JPEG", "PNG")) as img:
+        is_png = img.format == "PNG"
+        if img.width * img.height > (MAX_PNG_PIXELS if is_png else MAX_PIXELS):
+            return None  # from the header, before decoding
+        if not is_png:
+            img.draft("RGB", (PHOTO_SIDE, PHOTO_SIDE))
+        img.load()
+        with contextlib.suppress(Exception):  # odd camera data: printed as it lies
+            img = ImageOps.exif_transpose(img)
+        if img.mode.startswith("I"):  # 16 bits of gray
+            img = img.convert("I").point(lambda v: v * (1 / 256)).convert("L")
+        # Colors first: lines of a two-color or palette plan shrink softly, never vanish.
+        clear = img.mode in ("RGBA", "LA", "PA", "P") or "transparency" in img.info
+        img = img.convert("RGBA" if clear else "RGB")
+        img.thumbnail((PHOTO_SIDE, PHOTO_SIDE), Image.Resampling.LANCZOS)
+        bare = Image.new("RGB", img.size, "white")  # the pixels alone
+        bare.paste(img, mask=img.getchannel("A") if clear else None)
+        return bare
+
+
+def _photo_child(data: bytes) -> tuple[object, int] | int:
+    from pypdf import PdfWriter
+    from pypdf.generic import (
+        DecodedStreamObject,
+        DictionaryObject,
+        NameObject,
+        NumberObject,
+        StreamObject,
+    )
+
+    img = _upright(data)
+    if img is None:
+        return TOO_LARGE
+    jpeg = io.BytesIO()
+    img.save(jpeg, "JPEG", quality=82)
+    picture = StreamObject()
+    picture._data = jpeg.getvalue()
+    picture.update(
+        {
+            NameObject("/Type"): NameObject("/XObject"),
+            NameObject("/Subtype"): NameObject("/Image"),
+            NameObject("/Width"): NumberObject(img.width),
+            NameObject("/Height"): NumberObject(img.height),
+            NameObject("/ColorSpace"): NameObject("/DeviceRGB"),
+            NameObject("/BitsPerComponent"): NumberObject(8),
+            NameObject("/Filter"): NameObject("/DCTDecode"),
+        }
+    )
+    scale = min((SHORT - 2 * EDGE) / img.width, (LONG - EDGE - LABEL_H) / img.height)
+    w, h = img.width * scale, img.height * scale
+    writer = PdfWriter()
+    sheet = writer.add_blank_page(width=SHORT, height=LONG)
+    content = DecodedStreamObject()
+    place = _numbers((w, 0, 0, h, (SHORT - w) / 2, LONG - LABEL_H - h))
+    content.set_data(f"q {place} cm /Photo Do Q".encode())
+    drawn = DictionaryObject({NameObject("/Photo"): writer._add_object(picture)})
+    sheet[NameObject("/Resources")] = DictionaryObject({NameObject("/XObject"): drawn})
+    sheet[NameObject("/Contents")] = writer._add_object(content)
+    return writer, 1
+
+
+def _child(kind: str, pages: int, seconds: int) -> int:
     import resource
 
     resource.setrlimit(resource.RLIMIT_CPU, (seconds, seconds))
     resource.setrlimit(resource.RLIMIT_AS, (MEMORY, MEMORY))
-    import pypdf
-
     try:
-        reader = pypdf.PdfReader(io.BytesIO(sys.stdin.buffer.read()))
-        if reader.is_encrypted and not reader.decrypt(""):
-            return LOCKED
-        total = len(reader.pages)
-        if not total or _hides_layers(reader):
-            return 1
-        writer = pypdf.PdfWriter()
-        for page in reader.pages[:pages]:
-            _lay(writer, page)
+        data = sys.stdin.buffer.read()
+        made = _photo_child(data) if kind == "photo" else _pdf_child(data, pages)
+        if isinstance(made, int):
+            return made
+        writer, total = made
         out = io.BytesIO()
         writer.write(out)
+        if out.tell() > MAX_OUT:
+            return TOO_LARGE
     except Exception:  # whatever an odd file raises: not printed
         return 1
     sys.stdout.buffer.write(f"{len(writer.pages)} {total}\n".encode() + out.getvalue())
@@ -231,4 +329,4 @@ def _child(pages: int, seconds: int) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(_child(int(sys.argv[1]), int(sys.argv[2])))
+    sys.exit(_child(sys.argv[1], int(sys.argv[2]), int(sys.argv[3])))
