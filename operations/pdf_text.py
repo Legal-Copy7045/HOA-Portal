@@ -27,9 +27,12 @@ _one = threading.Lock()
 def pdf_text(data: bytes) -> tuple[str, bool]:
     """(the file's own text, whether all of it was read). ("", True): a scan
     or a photo, with no text in it."""
+    from core.pdf_reader import shut_out_children
+
     log = logging.getLogger(__name__)
     if not _one.acquire(timeout=SECONDS):
         return "", False
+    shut_out_children()  # it runs as this user: nothing of the portal's to read in /proc
     try:
         done = subprocess.run(  # noqa: S603  # nosec B603
             [sys.executable, "-I", __file__],
