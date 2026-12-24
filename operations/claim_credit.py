@@ -125,11 +125,7 @@ def homes(claim) -> list[Home]:
 
 
 def _is_claimant(actor, claim) -> bool:
-    return (
-        actor is not SYSTEM
-        and claim.submitted_by_id == actor.pk
-        and roles_for(actor).person_id == claim.claimant_id
-    )
+    return actor is not SYSTEM and roles_for(actor).person_id == claim.claimant_id
 
 
 def _pending(claims) -> dict[int, ClaimCreditChoice]:
