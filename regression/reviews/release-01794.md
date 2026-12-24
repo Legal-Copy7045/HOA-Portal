@@ -26,6 +26,8 @@ The release was rebuilt on 0.179.3's final code and two new reviewers read the w
 
 A second look at those fixes (commit `b90294f7`) found one low, fixed: a portal that says "dev" claims no version (SIR-516).
 
+Six points from CodeRabbit's review of 0.179.3 were then added (bank imports, a lock, the backup key's audit rule) and reviewed on their own: medium and above 0, low 2, info 1, all left for #592 (SIR-517, SIR-518, SIR-519).
+
 ## Not reviewed
 
 The server scripts and the Cloudflare tool ran only against stand-ins, not on a real server or zone.
