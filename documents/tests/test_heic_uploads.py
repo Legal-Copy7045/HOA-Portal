@@ -236,6 +236,31 @@ def test_one_photo_at_a_time_in_every_process(monkeypatch, tmp_path):
     assert heic.to_jpeg(heic_bytes()).startswith(b"\xff\xd8\xff")  # free again
 
 
+def test_photos_never_hold_every_place_of_the_site(monkeypatch):
+    monkeypatch.setattr(heic, "PLACE_WAIT", 0.01)
+    with heic.PLACES, heic.PLACES, pytest.raises(heic.HeicError, match="Try again in a minute"):
+        heic.to_jpeg(heic_bytes())
+    assert heic.to_jpeg(heic_bytes()).startswith(b"\xff\xd8\xff")  # both free again
+
+
+def test_a_program_it_starts_can_not_read_the_portals_settings():
+    """In a process of its own: the mark stays for good."""
+    import subprocess  # nosec B404
+    import sys
+
+    code = (
+        "import ctypes\n"
+        "from documents import heic\n"
+        "try:\n    heic.to_jpeg(b'nothing')\n"
+        "except heic.HeicError:\n    pass\n"
+        "print(ctypes.CDLL(None).prctl(3, 0, 0, 0, 0))\n"
+    )
+    done = subprocess.run(  # noqa: S603  # nosec B603
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    assert done.stdout.strip() == "0"
+
+
 def test_a_ballot_photo_is_converted_before_the_ballot_is_locked(monkeypatch):
     from types import SimpleNamespace
 
@@ -393,6 +418,9 @@ def test_a_webp_becomes_an_upright_jpeg_of_its_first_picture():
         assert img.format == "JPEG" and img.size == (64, 32)
         red, green, blue = img.convert("RGB").getpixel((8, 16))
         assert blue > 200 and red < 60 and green < 60
+    for way in (None, 1, 6):  # its date stays, whichever way it was held
+        dated = opened(heic.to_jpeg(webp_bytes(orientation=way)))
+        assert dated.getexif()[0x0132] == "2026:12:01 09:30:00"
     turned = opened(heic.to_jpeg(webp_bytes(orientation=6)))
     assert turned.size == (32, 64)
     assert turned.getexif().get(0x0112, 1) == 1  # never turned twice

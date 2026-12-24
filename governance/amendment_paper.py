@@ -387,6 +387,7 @@ def from_inbox(email) -> AmendmentPaperScan | None:
     found = _references_in(email.subject, "subject") + _references_in(email.text, "text")
     files = inbox.released_files(email)
     unread = one_page = False
+    lost = inbox.lost_photo(email)
     if files:
         # Every file is read, also when a reference was found already: an email with
         # two homes' ballots stays in the Inbox, never filed on the first one's home.
@@ -427,7 +428,7 @@ def from_inbox(email) -> AmendmentPaperScan | None:
         )
         return None
     ref, where = next(iter(refs.values()))
-    if unread and not one_page:
+    if lost or (unread and not one_page):
         # A file, or a page of the only one, that nobody read may be another
         # home's ballot: a person looks (#522).
         record_event(

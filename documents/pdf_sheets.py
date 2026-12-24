@@ -9,7 +9,9 @@ left free for a label. Only what draws the page is taken along: links, scripts,
 form fields and attached files stay behind, but what someone marked on the page
 (a drawn fence line, a typed note) is an annotation with a picture of its own,
 and that is drawn. A file with layers switched off is refused: copied, its
-hidden layers would show. The child imports nothing of the portal.
+hidden layers would show. ``join`` puts the sheets behind the form in the same
+kind of child: they are still somebody's file, and a small one can take a lot of
+memory to read. The child imports nothing of the portal.
 """
 
 from __future__ import annotations
@@ -26,6 +28,13 @@ MEMORY = 384 * 1024 * 1024
 MAX_OUT = 30 * 1024 * 1024  # the child gives nothing back above this
 LOCKED, TOO_LARGE = 11, 12  # the child's exit codes
 
+# What a drawing may use (PDF 32000-1, table 33); anything else is not taken along.
+DRAWS = ("/ExtGState", "/ColorSpace", "/Pattern", "/Shading", "/XObject", "/Font", "/Properties")
+# Where files, scripts and details about a page or a picture hang.
+HIDDEN = ("/Metadata", "/PieceInfo", "/AF", "/EF", "/JS", "/LastModified")
+# Lists whose keys are names the file chose: a font may be called /JS.
+NAMED = (*DRAWS, "/CharProcs", "/Colorants")
+
 MAX_PIXELS = 50_000_000  # a photo is refused above this, before it is decoded
 MAX_PNG_PIXELS = 25_000_000  # a PNG can't be decoded smaller, as a JPEG can
 PHOTO_SIDE = 1650  # about 200 dots an inch across the sheet
@@ -41,6 +50,7 @@ class Sheets:
     data: bytes  # a PDF of the printed pages; b"" when there are none
     printed: int = 0
     total: int = 0
+    wide: tuple[bool, ...] = ()  # for each page: is its sheet on its side
     locked: bool = False
     too_large: bool = False
 
@@ -55,7 +65,19 @@ def photo(data: bytes, *, seconds: float = SECONDS) -> Sheets:
     return _run("photo", data, 1, seconds)
 
 
+def join(form: bytes, attached: list[bytes], *, upright: bytes, wide: bytes) -> bytes:
+    """``form``, then the sheets of ``attached``, each with the next page of
+    ``upright`` or ``wide`` (the labels for sheets that way) drawn over it.
+    b"" when that can't be done."""
+    parts = [form, upright, wide, *attached]
+    head = " ".join(str(len(p)) for p in parts).encode() + b"\n"
+    return _run("join", head + b"".join(parts), 0, SECONDS).data
+
+
 def _run(kind: str, data: bytes, pages: int, seconds: float) -> Sheets:
+    from core.pdf_reader import shut_out_children
+
+    shut_out_children()  # the child runs as this user: nothing of ours to read in /proc
     seconds = max(1, min(SECONDS, int(seconds)))
     try:
         done = subprocess.run(  # noqa: S603  # nosec B603
@@ -77,8 +99,8 @@ def _run(kind: str, data: bytes, pages: int, seconds: float) -> Sheets:
             too_large=done.returncode == TOO_LARGE,
         )
     counts, _, made = done.stdout.partition(b"\n")
-    printed, total = (int(n) for n in counts.split())
-    return Sheets(made, printed, total)
+    printed, total, wide = counts.decode().split()
+    return Sheets(made, int(printed), int(total), tuple(w == "1" for w in wide))
 
 
 def fit(width: float, height: float) -> tuple[float, float, float, float, float]:
@@ -176,6 +198,44 @@ def _marks(page) -> list:
     return found
 
 
+def _without_details(jpeg: bytes) -> bytes:
+    """A JPEG without its EXIF, XMP and comments (place, camera, date)."""
+    kept, at = [jpeg[:2]], 2
+    while jpeg[:2] == b"\xff\xd8" and jpeg[at : at + 1] == b"\xff" and at + 4 <= len(jpeg):
+        marker, size = jpeg[at + 1], int.from_bytes(jpeg[at + 2 : at + 4], "big")
+        if marker == 0xDA or size < 2:  # the picture itself, or not a segment
+            break
+        if marker not in (0xE1, 0xED, 0xFE):
+            kept.append(jpeg[at : at + 2 + size])
+        at += 2 + size
+    return b"".join(kept) + jpeg[at:]
+
+
+def _strip(root) -> None:
+    """Take out of everything ``root`` leads to what a page doesn't draw."""
+    from pypdf.generic import ArrayObject, DictionaryObject, NameObject, StreamObject
+
+    waiting, seen = [(root, False)], set()
+    while waiting:
+        one, named = waiting.pop()
+        one = one.get_object()
+        if id(one) in seen or not isinstance(one, (ArrayObject, DictionaryObject)):
+            continue
+        seen.add(id(one))
+        if isinstance(one, ArrayObject):
+            waiting += [(item, False) for item in one]
+            continue
+        for key in HIDDEN:
+            if key in one and not named:
+                del one[NameObject(key)]
+        if isinstance(one, StreamObject):
+            packed = one.get("/Filter")
+            packed = list(packed) if isinstance(packed, ArrayObject) else [packed]
+            if packed == ["/DCTDecode"]:
+                one._data = _without_details(one._data)
+        waiting += [(one.raw_get(key), key in NAMED) for key in one]
+
+
 def _numbers(values) -> str:
     return " ".join(f"{float(v):.5f}" for v in values)
 
@@ -214,7 +274,12 @@ def _lay(writer, page) -> None:
     drawing[NameObject("/Subtype")] = NameObject("/Form")
     drawing[NameObject("/BBox")] = ArrayObject(FloatObject(v) for v in box)
     resources = page["/Resources"].get_object() if "/Resources" in page else DictionaryObject()
-    drawing[NameObject("/Resources")] = resources.clone(writer)
+    used = DictionaryObject()
+    for key in DRAWS:
+        if key in resources:
+            used[NameObject(key)] = resources.raw_get(key)
+    _strip(used)
+    drawing[NameObject("/Resources")] = used.clone(writer)
     drawn = DictionaryObject({NameObject("/Page"): writer._add_object(drawing)})
     ops = [
         f"q {_numbers((scale, 0, 0, scale, left, bottom))} cm",
@@ -223,6 +288,7 @@ def _lay(writer, page) -> None:
         "/Page Do",
     ]
     for n, (look, matrix) in enumerate(_marks(page)):
+        _strip(look)
         copy = look.clone(writer)
         copy[NameObject("/Type")] = NameObject("/XObject")
         copy[NameObject("/Subtype")] = NameObject("/Form")
@@ -316,6 +382,24 @@ def _photo_child(data: bytes) -> tuple[object, int] | int:
     return writer, 1
 
 
+def _join_child(data: bytes) -> tuple[object, int]:
+    from pypdf import PdfReader, PdfWriter
+
+    head, _, rest = data.partition(b"\n")
+    parts = []
+    for size in (int(n) for n in head.split()):
+        parts.append(io.BytesIO(rest[:size]))
+        rest = rest[size:]
+    form, upright, wide, *attached = parts
+    writer = PdfWriter(clone_from=form)
+    upright, wide = iter(PdfReader(upright).pages), iter(PdfReader(wide).pages)
+    for one in attached:
+        for sheet in PdfReader(one).pages:
+            on_its_side = sheet.mediabox.width > sheet.mediabox.height
+            writer.add_page(sheet).merge_page(next(wide if on_its_side else upright))
+    return writer, len(writer.pages)
+
+
 def _child(kind: str, pages: int, seconds: int) -> int:
     import resource
 
@@ -326,7 +410,10 @@ def _child(kind: str, pages: int, seconds: int) -> int:
         fh.write("1000")
     try:
         data = sys.stdin.buffer.read()
-        made = _photo_child(data) if kind == "photo" else _pdf_child(data, pages)
+        if kind == "join":
+            made = _join_child(data)
+        else:
+            made = _photo_child(data) if kind == "photo" else _pdf_child(data, pages)
         if isinstance(made, int):
             return made
         writer, total = made
@@ -338,7 +425,8 @@ def _child(kind: str, pages: int, seconds: int) -> int:
         return TOO_LARGE
     except Exception:  # whatever an odd file raises: not printed
         return 1
-    sys.stdout.buffer.write(f"{len(writer.pages)} {total}\n".encode() + out.getvalue())
+    wide = "".join(str(int(p.mediabox.width > p.mediabox.height)) for p in writer.pages)
+    sys.stdout.buffer.write(f"{len(writer.pages)} {total} {wide}\n".encode() + out.getvalue())
     return 0
 
 

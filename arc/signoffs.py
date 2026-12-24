@@ -1231,44 +1231,48 @@ def signoff_form_pdf(
             {"heading": f"{side} neighbor: name and address", "recorded": [], "reference": ""}
             for side in ("Left", "Right")
         ]
-    files = form_files.gather(req, actor=actor, request=request) if with_files else None
-    if files is not None:
-        files_words = _form_files_words(files)
-    elif neighbor_files(req).exists():
-        files_words = {"not_with_this_copy": FILES_NOT_ENCLOSED}
-    else:
-        files_words = {}
-    attached = bool(files and files.printed)
     reference = paper.reference_for_request(req, actor)
-    form = form_pdf.draw_form(
-        {
-            "legal_name": profile.legal_name,
-            "reference": f"ARC-{req.pk}",
-            "files": files_words,
-            "return_to": profile.arc_form_return_to
-            or "Please return the completed form to the association's management office.",
-            "owner": applicant.display_name,
-            "start": form_pdf.long_date(req.planned_start),
-            "address": req.lot.legal_label,
-            "finish": form_pdf.long_date(req.planned_completion),
-            "phone": contact.phone if contact else "",
-            "email": email or "",
-            "types": [(t, t.lower() in chosen) for t in types],
-            "other_type": ", ".join(
-                n for n in req.type_names if n.lower() not in [t.lower() for t in types]
-            ),
-            "locations": [(label, v in req.location_codes) for v, label in LOCATIONS],
-            "location_detail": req.location_detail or "",
-            "scope": f"{req.title}. {req.description}"[:1800],
-            "materials": (req.materials or "")[:1200],
-            "neighbors": neighbors,
-            "conditions": profile.arc_form_conditions or DEFAULT_CONDITIONS,
-            # 0.71.0: the reference, its QR code and how to email the signed
-            # form to the association's inbox (arc.paper).
-            "paper": paper.form_paper_block(reference, attachments=attached),
-        }
-    )
-    return form_files.behind(form, files, reference=reference.text) if attached else form
+    data = {
+        "legal_name": profile.legal_name,
+        "reference": f"ARC-{req.pk}",
+        "return_to": profile.arc_form_return_to
+        or "Please return the completed form to the association's management office.",
+        "owner": applicant.display_name,
+        "start": form_pdf.long_date(req.planned_start),
+        "address": req.lot.legal_label,
+        "finish": form_pdf.long_date(req.planned_completion),
+        "phone": contact.phone if contact else "",
+        "email": email or "",
+        "types": [(t, t.lower() in chosen) for t in types],
+        "other_type": ", ".join(
+            n for n in req.type_names if n.lower() not in [t.lower() for t in types]
+        ),
+        "locations": [(label, v in req.location_codes) for v, label in LOCATIONS],
+        "location_detail": req.location_detail or "",
+        "scope": f"{req.title}. {req.description}"[:1800],
+        "materials": (req.materials or "")[:1200],
+        "neighbors": neighbors,
+        "conditions": profile.arc_form_conditions or DEFAULT_CONDITIONS,
+    }
+
+    def draw(words: dict, *, attachments: bool = False) -> bytes:
+        # 0.71.0: the reference, its QR code and how to email the signed
+        # form to the association's inbox (arc.paper).
+        block = paper.form_paper_block(reference, attachments=attachments)
+        return form_pdf.draw_form({**data, "files": words, "paper": block})
+
+    if not with_files:
+        left = {"not_with_this_copy": FILES_NOT_ENCLOSED}
+        return draw(left if neighbor_files(req).exists() else {})
+    files = form_files.gather(req)
+    if files.printed:
+        form = draw(_form_files_words(files), attachments=True)
+        whole = form_files.behind(form, files, reference=reference.text)
+        if whole is not None:
+            form_files.record(req, files, actor=actor, request=request)
+            return whole
+        files = form_files.not_joined(files)
+    return draw(_form_files_words(files))
 
 
 def application_form_pdf(ref, *, owner_name: str = "", neighbor_names: bool = True) -> bytes:

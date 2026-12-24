@@ -359,6 +359,7 @@
   "file_on_arc_request": {uses: 1, reason: "inbox paper form filed"}
   "issue_reply_code": {uses: 1, reason: "inbox reply code"}
   "known_addresses": {uses: 1, reason: "inbox known addresses"}
+  "lost_photo": {uses: 1, reason: "Yes or no: a photo in this one email was not kept; for the worker, no person to scope by"}
   "people_for_address": {uses: 1, reason: "inbox sender match"}
   "released_files": {uses: 1, reason: "inbox paper form files"}
   "return_amendment_paper": {uses: 1, reason: "inbox: a paper ballot the teller returns goes back to the inbox item it came from (ids only)"}
