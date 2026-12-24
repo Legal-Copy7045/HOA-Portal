@@ -10,7 +10,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from arc import services, signoffs
+from arc import signoffs
 from arc.models import (
     ArcRequest,
     ArcState,
@@ -299,9 +299,11 @@ def arc_signoff_form(request, pk):
     req = _arc(request, pk)
     if not (signoffs.can_arrange(request.user, req) or policy.can(request.user, "arc.view_all")):
         raise PermissionDenied
-    return attachments.pdf_response(
-        signoffs.signoff_form_pdf(req, actor=request.user), f"ARC-{req.pk}-signoffs.pdf"
+    # "?files=0": the form alone, for whoever has the plans already.
+    data = signoffs.signoff_form_pdf(
+        req, actor=request.user, with_files=request.GET.get("files") != "0", request=request
     )
+    return attachments.pdf_response(data, f"ARC-{req.pk}-signoffs.pdf")
 
 
 # --- The neighbor's side (portal) ---------------------------------------------------
@@ -422,32 +424,15 @@ def signoff_file(request, pk, file_id):
         req,
         file_id,
         exclude_labels=SIGNED_FORM_LABELS,
-        exclude_ids=_hidden_from_neighbors(req),
+        exclude_ids=signoffs.hidden_from_neighbors(req),
     )
-
-
-def _hidden_from_neighbors(req) -> set[int]:
-    """Files a neighbor never sees: those the applicant took off, and the
-    township permits (Aikido #15, owner 2026-12-16: neighbors see the plans
-    only, never permit papers)."""
-    permits = (
-        attachments.attachments_for(req)
-        .filter(label__startswith=services.PERMIT_LABEL)
-        .values_list("pk", flat=True)
-    )
-    return set(services.removed_file_ids(req)) | set(permits)
 
 
 def _answer_context(signoff, *, can_answer, token=None):
     req = signoff.arc_request
-    files = (
-        attachments.attachments_for(req)
-        .exclude(label__in=SIGNED_FORM_LABELS)
-        .exclude(pk__in=_hidden_from_neighbors(req))
-    )
     from documents.services import scan_allows_download
 
-    files = list(files)
+    files = list(signoffs.neighbor_files(req))
     for f in files:
         f.thumbnail = f.content_type.startswith("image/") and scan_allows_download(
             attachments.current_scan(f)

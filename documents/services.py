@@ -19,7 +19,7 @@ from documents.models import (
     Visibility,
 )
 from documents.scanning import detail_of, scan
-from documents.validation import UploadRejected, check_upload, safe_filename
+from documents.validation import UploadInfected, UploadRejected, safe_filename, take_upload
 
 
 class DocumentError(ValueError):
@@ -54,7 +54,10 @@ def _store_version(
     allowed: set[str] | None = None,
 ) -> DocumentVersion:
     try:
-        kind = check_upload(uploaded, allowed=allowed)
+        uploaded, kind = take_upload(uploaded, allowed=allowed)
+    except UploadInfected as exc:
+        record_infected(document, actor=actor, request=request)
+        raise InfectedUpload(str(exc)) from exc
     except UploadRejected as exc:
         raise DocumentError(str(exc)) from exc
     digest = hashlib.sha256()
@@ -132,26 +135,31 @@ def create_document(
         lot = None
     if not title.strip():
         raise DocumentError("A document needs a title.")
-    with transaction.atomic():
-        document = Document.objects.create(
-            title=title.strip()[:200],
-            category=category,
-            visibility=visibility,
-            lot=lot,
-            folder=folder,
-            committee=committee,
-            description=description,
-            dated_on=dated_on,
-            created_by=None if _is_system(actor) else actor,
-        )
-        _store_version(document, file, actor=actor, request=request)
-        record_event(
-            "document.created",
-            actor=None if _is_system(actor) else actor,
-            request=request,
-            target=document,
-            metadata={"visibility": visibility, "category": category},
-        )
+    try:
+        with transaction.atomic():
+            document = Document.objects.create(
+                title=title.strip()[:200],
+                category=category,
+                visibility=visibility,
+                lot=lot,
+                folder=folder,
+                committee=committee,
+                description=description,
+                dated_on=dated_on,
+                created_by=None if _is_system(actor) else actor,
+            )
+            _store_version(document, file, actor=actor, request=request)
+            record_event(
+                "document.created",
+                actor=None if _is_system(actor) else actor,
+                request=request,
+                target=document,
+                metadata={"visibility": visibility, "category": category},
+            )
+    except InfectedUpload:
+        # Its audit record went with the document that was undone.
+        record_infected(None, actor=actor, request=request)
+        raise
     document.refresh_from_db()
     return document
 

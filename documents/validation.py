@@ -17,10 +17,32 @@ import zlib
 from dataclasses import dataclass, replace
 
 from django.conf import settings
+from django.core.files.uploadedfile import SimpleUploadedFile
+
+from documents import heic
 
 
 class UploadRejected(ValueError):
-    pass
+    """``reason``: a word for the record (``InboundAttachment.quarantine_reason``)."""
+
+    reason = "type"
+
+
+class UploadInfected(UploadRejected):
+    """The malware scan flagged a photo before it was converted. ``outcome``:
+    the scan's own answer."""
+
+    reason = "infected"
+
+    def __init__(self, outcome):
+        super().__init__("The file was flagged by the malware scanner and was not stored.")
+        self.outcome = outcome
+
+
+class UploadNotScanned(UploadRejected):
+    """A photo that has to be converted got no answer from the malware scan."""
+
+    reason = "not_scanned"
 
 
 @dataclass(frozen=True)
@@ -185,17 +207,115 @@ ARCHIVE_ERRORS = (
 )
 
 
-def check_upload(uploaded, *, allowed: set[str] | None = None) -> FileType:
+def _extension(uploaded) -> str:
     name = (uploaded.name or "").lower()
-    ext = name.rsplit(".", 1)[-1] if "." in name else ""
-    allowed = allowed or set(TYPES) - EXPLICIT_ONLY
-    if ext not in allowed:
-        raise UploadRejected(f"Only these file types are accepted: {', '.join(sorted(allowed))}.")
+    return name.rsplit(".", 1)[-1] if "." in name else ""
+
+
+def _check_size(uploaded) -> None:
     if uploaded.size > settings.DOCUMENT_MAX_BYTES:
         mb = settings.DOCUMENT_MAX_BYTES // (1024 * 1024)
         raise UploadRejected(f"Files must be {mb} MB or smaller.")
     if uploaded.size == 0:
         raise UploadRejected("The file is empty.")
+
+
+# What to do with a file people often have but no place takes: the endings,
+# what it is, and what it can be saved as (only what the place accepts is named).
+_INSTEAD = (
+    ({"dwg", "dxf", "dwf", "skp", "rvt"}, "the drawing", ("pdf",)),
+    ({"tif", "tiff", "bmp", "gif", "avif", "dng"}, "the picture", ("pdf", "jpg")),
+    ({"doc", "docm", "dot", "odt", "rtf", "pages"}, "the document", ("docx", "pdf")),
+    ({"xls", "xlsm", "xlsb", "ods", "numbers"}, "the spreadsheet", ("xlsx", "csv", "pdf")),
+    ({"ppt", "pptx", "key", "odp"}, "the slides", ("pdf",)),
+)
+_VIDEO = {"mp4", "mov", "m4v", "avi", "wmv", "mkv", "webm", "3gp", "mpg", "mpeg"}
+_SAVE_AS = {
+    "pdf": "a PDF",
+    "jpg": "a JPEG",
+    "docx": "a Word .docx file",
+    "xlsx": "an Excel .xlsx file",
+    "csv": "a CSV file",
+}
+
+
+def _instead(ext: str, allowed) -> str:
+    """What to upload instead of a file of this kind, or ''."""
+    if ext in _VIDEO and "jpg" in allowed:
+        return " Videos are not taken: upload a few photos instead."
+    for endings, thing, targets in _INSTEAD:
+        names = [_SAVE_AS[t] for t in targets if t in allowed]
+        if ext in endings and names:
+            return f" Save {thing} as {' or '.join(names)} and upload that."
+    return ""
+
+
+def _wrong_type(ext: str, allowed) -> UploadRejected:
+    return UploadRejected(
+        f"Only these file types are accepted: {', '.join(sorted(allowed))}."
+        + _instead(ext, allowed)
+    )
+
+
+def take_upload(uploaded, *, allowed: set[str] | None = None, max_pixels: int = heic.MAX_PIXELS):
+    """``check_upload`` for a place that keeps the file: ``(file, kind)``, where
+    ``file`` is what to scan, hash and store. Wherever a JPEG is accepted, so is
+    a HEIC or WebP photo: it is scanned, converted (``documents.heic``) and handed back
+    as a JPEG, and the original is not kept (D-HEIC). Phones and computers often
+    give a photo the wrong one of the two endings, so its content decides."""
+    allowed = allowed or set(TYPES) - EXPLICIT_ONLY
+    if "jpg" not in allowed:
+        return uploaded, check_upload(uploaded, allowed=allowed)
+    ext = _extension(uploaded)
+    if ext not in allowed | heic.EXTENSIONS:
+        raise _wrong_type(ext, allowed | heic.EXTENSIONS)
+    if ext in heic.EXTENSIONS or ext in ("jpg", "jpeg", "png"):
+        _check_size(uploaded)
+        uploaded.seek(0)
+        found = heic.sniff(uploaded.read(16))
+        uploaded.seek(0)
+        stem = os.path.basename(uploaded.name).rsplit(".", 1)[0] or "photo"
+        if found in heic.KINDS:
+            uploaded = SimpleUploadedFile(
+                f"{stem}.jpg", _converted(uploaded, max_pixels), "image/jpeg"
+            )
+        elif ext in heic.EXTENSIONS:
+            real = {"jpeg": "jpg", "png": "png"}.get(found)
+            if real not in allowed:
+                refused = UploadRejected(heic.UNREADABLE_WORDS)
+                refused.reason = "unreadable"
+                raise refused
+            uploaded.name = f"{stem}.{real}"
+    return uploaded, check_upload(uploaded, allowed=allowed)
+
+
+def _converted(uploaded, max_pixels: int) -> bytes:
+    from documents import scanning
+    from documents.models import ScanResult
+    from documents.services import scan_allows_download
+
+    outcome = scanning.scan(uploaded)  # before anything decodes it
+    if outcome[0] == ScanResult.INFECTED:
+        raise UploadInfected(outcome)
+    if not scan_allows_download(outcome[0]):
+        raise UploadNotScanned(
+            "The photo could not be checked for malware just now. Try again in a few minutes."
+        )
+    uploaded.seek(0)
+    try:
+        return heic.to_jpeg(uploaded.read(), max_pixels=max_pixels)
+    except heic.HeicError as exc:
+        refused = UploadRejected(str(exc))
+        refused.reason = exc.reason
+        raise refused from exc
+
+
+def check_upload(uploaded, *, allowed: set[str] | None = None) -> FileType:
+    ext = _extension(uploaded)
+    allowed = allowed or set(TYPES) - EXPLICIT_ONLY
+    if ext not in allowed:
+        raise _wrong_type(ext, allowed)
+    _check_size(uploaded)
     kind = replace(TYPES[ext], ext=ext)
     uploaded.seek(0)
     head = uploaded.read(8192)

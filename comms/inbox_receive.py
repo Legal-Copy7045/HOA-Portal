@@ -17,6 +17,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import logging
+import time
 
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
@@ -49,6 +50,9 @@ logger = logging.getLogger(__name__)
 
 # Attachments: the same allowed types as uploads (documents.validation).
 ALLOWED_TYPES = {"pdf", "png", "jpg", "jpeg", "docx", "xlsx", "txt", "csv"}
+# A HEIC (phone) or WebP photo becomes a JPEG in a second or two. Photos made to be slow
+# never hold up everyone's mail: past this, one email's others are not kept.
+CONVERT_SECONDS = 60
 BODY_NOTE = "\n\n(Shortened: the full text is in the Inbox.)"
 # An email a staff member put on a thread as their own internal note (the
 # sender is not confirmed as the person): never shown as the owner's words.
@@ -88,31 +92,51 @@ def _store(field, name: str, data: bytes) -> None:
         raise StorageDown(type(exc).__name__) from exc
 
 
-def _scan_attachment(email: InboundEmail, item) -> InboundAttachment:
+def _to_convert(item) -> bool:
+    from documents import heic
+
+    return heic.sniff(item.data[:16]) in heic.KINDS
+
+
+def _scan_attachment(email: InboundEmail, item, *, convert: bool = True) -> InboundAttachment:
+    """``convert``: a HEIC or WebP photo may still be made a JPEG (D-HEIC)."""
+    from documents import heic
     from documents.models import ScanResult
     from documents.scanning import detail_of, scan
-    from documents.validation import UploadRejected, check_upload, safe_filename
+    from documents.validation import (
+        UploadRejected,
+        safe_filename,
+        take_upload,
+    )
 
     data = item.data
     upload = SimpleUploadedFile(item.filename or "attachment", data, item.content_type)
-    sha = hashlib.sha256(data).hexdigest()
+    kind, outcome, reason = None, None, "type"
     try:
-        kind = check_upload(upload, allowed=ALLOWED_TYPES)
-    except UploadRejected:
-        kind = None
+        if _to_convert(item) and not convert:
+            reason = "not_converted"
+        else:
+            upload, kind = take_upload(
+                upload, allowed=ALLOWED_TYPES, max_pixels=heic.WORKER_MAX_PIXELS
+            )
+            data = upload.read()  # a HEIC photo is a JPEG from here on (D-HEIC)
+    except UploadRejected as exc:
+        outcome, reason = getattr(exc, "outcome", None), exc.reason
+    sha = hashlib.sha256(data).hexdigest()
     name = safe_filename(item.filename or "attachment", kind.ext if kind else "bin")[:200]
     if kind is None:
-        # Not an allowed type: held, never stored on its own (the original
-        # still holds it until it is purged).
+        # Not an allowed type, or a photo that was not converted: held,
+        # never stored on its own (the original still holds it until it is purged).
         return InboundAttachment.objects.create(
             email=email,
             original_filename=name,
             content_type="application/octet-stream",
             size=len(data),
             sha256=sha,
-            scan_result=ScanResult.UNSCANNED,
+            scan_result=outcome[0] if outcome else ScanResult.UNSCANNED,
+            scan_detail=detail_of(outcome) if outcome else "",
             quarantined=True,
-            quarantine_reason="type",
+            quarantine_reason=reason,
         )
     upload.seek(0)
     outcome = scan(upload)
@@ -239,8 +263,12 @@ def store(
                     people.insert(0, match.person)
                 for person in people[:10]:
                     InboundEmailPerson.objects.create(email=email, person=person)
+                converting = 0.0  # seconds spent on this email's photos
                 for item in parsed.attachments:
-                    attachment = _scan_attachment(email, item)
+                    began = time.monotonic()
+                    attachment = _scan_attachment(email, item, convert=converting < CONVERT_SECONDS)
+                    if _to_convert(item):
+                        converting += time.monotonic() - began
                     if attachment.file:
                         written.append(attachment.file.name)
                 if message is not None:

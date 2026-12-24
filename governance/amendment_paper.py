@@ -499,6 +499,17 @@ def from_inbox(email) -> AmendmentPaperScan | None:
     return scan
 
 
+def _ready(uploaded):
+    """The file as it will be kept: a HEIC photo is converted here, before the
+    ballot is locked, so a slow one never holds up the count (D-HEIC)."""
+    from documents.validation import UploadRejected, take_upload
+
+    try:
+        return take_upload(uploaded, allowed=FILE_TYPES)[0]
+    except UploadRejected as exc:
+        raise PaperBallotError(str(exc)) from exc
+
+
 def _attach(scan: AmendmentPaperScan, uploaded, *, actor, request=None):
     from documents import attachments
     from documents.services import DocumentError
@@ -548,6 +559,7 @@ def add_photo(ref: AmendmentPaperCode, uploaded, *, request=None) -> AmendmentPa
         raise PaperBallotError("Choose a photo or a PDF of the signed ballot.")
     if uploaded.size > MAX_FILE_BYTES:
         raise PaperBallotError(f"Files must be {MAX_FILE_BYTES // (1024 * 1024)} MB or smaller.")
+    uploaded = _ready(uploaded)
     with transaction.atomic():
         ballot = _hold_ballot(ballot.pk)
         if not receiving(ballot):
@@ -615,6 +627,7 @@ def add_mailed(
         )
     if uploaded.size > MAX_FILE_BYTES:
         raise PaperBallotError(f"Files must be {MAX_FILE_BYTES // (1024 * 1024)} MB or smaller.")
+    uploaded = _ready(uploaded)
     from core.locks import lock
 
     with transaction.atomic():

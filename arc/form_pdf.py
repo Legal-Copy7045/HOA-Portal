@@ -287,6 +287,40 @@ def paper_row(paper: dict) -> Row:
     return Row(height + 4, draw)
 
 
+WANTED = (
+    "a drawing of the proposed alteration, including a site or plot plan, material samples, "
+    "photographs, manufacturer's literature and color chips (if applicable), and two 'before' "
+    "pictures of the area"
+)
+
+
+def additional_information(files: dict | None) -> list[str]:
+    """Item 9. ``files``: the request's plans and photos (``printed`` and
+    ``left_out`` lines, or ``not_with_this_copy``); None on a blank paper
+    application, which has no request yet."""
+    if files is None:
+        return [
+            f"Please attach {WANTED}. Files you uploaded with this request in the owner "
+            "portal are already on file: no need to send them again."
+        ]
+    if files.get("not_with_this_copy"):
+        return [files["not_with_this_copy"]]
+    printed, left_out = files.get("printed") or [], files.get("left_out") or []
+    if not printed and not left_out:
+        return [f"Please attach {WANTED}."]
+    lines = []
+    if printed:
+        lines += [
+            "The plans and photos uploaded with this request follow this form. Drawings may be "
+            "reduced to fit the page, so don't measure from them:",
+            *printed,
+        ]
+    if left_out:
+        lines += ["Uploaded with this request, but not printed here:", *left_out]
+    lines.append(f"If it is not among them, please attach {WANTED}.")
+    return lines
+
+
 def draw_form(data: dict) -> bytes:
     """``data``: what ``arc.signoffs.signoff_form_pdf`` gathers."""
     (_style, block), *_rest = pdf.letterhead(data["legal_name"])
@@ -403,17 +437,10 @@ def draw_form(data: dict) -> bytes:
         flow.block(rows, keep_first=len(rows))
     flow.space(12)
 
-    flow.block(
-        heading("9.", "Additional information")
-        + paragraph(
-            "Please attach a drawing of the proposed alteration, including a site or plot "
-            "plan, material samples, photographs, manufacturer's literature and color chips "
-            "(if applicable), and two 'before' pictures of the area. Files you uploaded with "
-            "this request in the owner portal are already on file: no need to send them again.",
-            x=LEFT + NUM_W,
-            width=WIDTH - NUM_W,
-        )
-    )
+    rows = heading("9.", "Additional information")
+    for line in additional_information(data.get("files")):
+        rows += paragraph(line, x=LEFT + NUM_W, width=WIDTH - NUM_W)
+    flow.block(rows)
     flow.space(10)
     flow.block(
         heading("10.", "Conditions")

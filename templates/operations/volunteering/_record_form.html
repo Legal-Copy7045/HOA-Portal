@@ -5,8 +5,8 @@
   <fieldset><legend>Who helped?</legend>{% for value, name, on in choices %}<label class="check"><input type="checkbox" name="helpers" value="{{ value }}"{% if on %} checked{% endif %}> {{ name }}</label>{% endfor %}
     {% if offer_me %}<label class="check"><input type="checkbox" name="include_me" value="1"> I did it too</label>{% endif %}</fieldset>
   <div class="field"><label for="photos">Photos {% if activity.photo_required %}(at least one, after the job){% else %}(optional){% endif %}</label>
-  <input type="file" name="photos" id="photos" accept="image/jpeg,image/png,image/heic,image/heif" multiple {% if activity.photo_required %}required{% endif %}>
-  <p class="small muted">Up to 4 photos, JPEG, PNG or HEIC. Location and camera details are removed.</p></div>
+  <input type="file" name="photos" id="photos" accept="image/jpeg,image/png,image/heic,image/heif,image/webp" multiple {% if activity.photo_required %}required{% endif %}>
+  <p class="small muted">Up to 4 photos, JPEG, PNG, HEIC or WebP. Location and camera details are removed.</p></div>
   <div class="field"><label for="hours">Time spent (optional)</label>
   <div class="inline-fields"><input type="number" name="hours" id="hours" min="0" max="24" inputmode="numeric" aria-label="Hours"> h <input type="number" name="minutes" min="0" max="59" inputmode="numeric" aria-label="Minutes"> min</div></div>
   <div class="field"><label for="note">Anything to note? (optional)</label>
