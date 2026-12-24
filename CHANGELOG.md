@@ -47,7 +47,9 @@ Inspections keep the checklist they were begun with and never lose what two peop
 
 ## 0.176.0 — 2026-12-23
 
-Owners can end automatic payments and remove a saved bank while online payments are off, and pages and emails say plainly when no payment is taken. Corrections to texts, paper mail, volunteer sign-up and statements follow.
+Owners can end automatic payments and remove a saved bank while online payments are off, and pages and emails say plainly when no payment is taken. A statement mailed to one home on its own now carries its own pay code, and letters and statements sent through PostGrid no longer hold hidden text where PostGrid prints the addresses. Corrections to texts, paper mail, volunteer sign-up and statements follow.
+
+- Action needed: After installing on the test site, send one home's statement with the PostGrid test key and check on PostGrid's dashboard that it is not canceled, and that the statement has its own pay code. Send no real letters or statements through PostGrid before that.
 
 ### Added
 
@@ -63,6 +65,9 @@ Owners can end automatic payments and remove a saved bank while online payments 
 
 ### Fixed
 
+- Letters and statements sent through PostGrid no longer hold hidden text where PostGrid prints the addresses. PostGrid canceled a test statement with "Content found overlapping address region", and that text is the likely reason.
+- A statement mailed to one home on its own, also one of a past month, has its own pay code and QR code on the copy that is mailed.
+- The foot of a page no longer shows a line with nothing under it, and a long charge name on a statement no longer wraps for its month.
 - With live payments off, the Keys and connections page, initial setup mode and the emails to the board say that no payment is taken, and switching off what was already off says that nothing changes.
 - The server's check of the Stripe key accepts a live key that waits for live payments to be switched on.
 - When the text service does not answer in time, the page says that a code may still arrive instead of saying that none was sent.

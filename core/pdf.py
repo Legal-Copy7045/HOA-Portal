@@ -930,7 +930,7 @@ PLAIN_ADDRESS_W = 3.6 * 72
 # zone and the letter starts below it. The portal's own copy prints both
 # addresses in the zone, the recipient as near Paper mail's window as the zone
 # allows (``window_in_zone``), so the same page can be printed and mailed by hand;
-# ``comms.postgrid`` blanks the zone on the copy it sends.
+# ``comms.postgrid`` takes them out of the copy it sends.
 WINDOW, PLAIN, STAMPED = "window", "plain", "stamped"
 ZONE_RIGHT = 3.75 * 72 + 4  # nothing of ours but the addresses left of this...
 ZONE_BOTTOM = 2.85 * 72  # ...and above this (points from the top)
@@ -1314,13 +1314,6 @@ def window_in_zone(recipient=()) -> bool:
         and _STAMP_TOP_MIN <= top <= _STAMP_TOP_MAX
         and block.top >= top - ADDRESS_LEAD / 2
     )
-
-
-def address_zone_cover() -> bytes:
-    """A page with only a white rectangle over the STAMPED layout's address
-    zone (``core.pdf_pages.clear_address_zone``)."""
-    box = f"0 {_num(PAGE_H - ZONE_BOTTOM)} {_num(ZONE_RIGHT)} {_num(ZONE_BOTTOM)} re"
-    return _document([["q", "1 g", box, "f", "Q"]], PAGE_W, PAGE_H, "Address zone")
 
 
 def _clamped(value, low: float, high: float, what: str) -> float:
@@ -2746,7 +2739,7 @@ def footer_items(lines, number: int, total: int, margin: float = MARGIN) -> list
     association's contact lines (centred, joined by " | ") and, on a
     document of more than one page, "Page x of n" at the right."""
     y = footer_baseline(margin)
-    items: list = [Line(margin, y + 10, PAGE_W - margin, y + 10)]
+    items: list = []
     page = f"Page {number} of {total}" if total > 1 else ""
     room = PAGE_W - 2 * margin - (2 * text_width(page, FOOTER_SIZE) + 24 if page else 0)
     text = fit_text(" | ".join(str(x) for x in lines), FOOTER_SIZE, max(room, 40))
@@ -2754,6 +2747,8 @@ def footer_items(lines, number: int, total: int, margin: float = MARGIN) -> list
         items.append(Text(PAGE_W / 2, y, text, size=FOOTER_SIZE, align="center"))
     if page:
         items.append(Text(PAGE_W - margin, y, page, size=FOOTER_SIZE, align="right"))
+    if items:  # never a line with nothing under it
+        items.insert(0, Line(margin, y + 10, PAGE_W - margin, y + 10))
     return items
 
 

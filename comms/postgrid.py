@@ -519,7 +519,7 @@ def create_letter(
     sending again returns the first order, never a second one. ``address_page``:
     False for a letter whose first page leaves the address zone to PostGrid
     (``core.pdf.STAMPED``); the portal's own copy shows the addresses there, so
-    they are covered first."""
+    they are taken out first: it cancels a letter with anything there."""
     if mailing_class not in MAILING_CLASSES:
         raise ValueError("mailing class")
     if not address_page:
