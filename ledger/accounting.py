@@ -1210,9 +1210,9 @@ def uncleared(as_of: datetime.date) -> dict:
     gone = _cleared_ids("payment") | undone_payment_ids()
     payments = [
         p
-        for p in InvoicePayment.cash.filter(
-            paid_on__gt=since, paid_on__lte=as_of
-        ).select_related("invoice__vendor")
+        for p in InvoicePayment.cash.filter(paid_on__gt=since, paid_on__lte=as_of).select_related(
+            "invoice__vendor"
+        )
         if p.pk not in gone
     ]
     returned = [e for e in _returned_items(since, as_of) if e.pk not in _cleared_ids("returned")]
