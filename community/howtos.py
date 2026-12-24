@@ -32,8 +32,7 @@ from functools import cache
 from pathlib import Path
 
 from django.urls import NoReverseMatch, reverse
-from django.utils.html import escape
-from django.utils.safestring import mark_safe
+from django.utils.html import format_html, format_html_join
 from django.utils.text import slugify
 
 from core import features, navigation, policy
@@ -192,7 +191,13 @@ def split(text: str) -> list[tuple[str, list[str]]]:
 
 def marked(line: str) -> str:
     """One line for the page, escaped, with its button and menu names in bold."""
-    return mark_safe(LABEL.sub(r"<strong>\1</strong>", escape(line)))  # noqa: S308 (escaped first)
+    parts = LABEL.split(line)  # plain, name, plain, name, ..., plain
+    pairs = zip(parts[::2], [*parts[1::2], ""], strict=True)
+    return format_html_join(
+        "",
+        "{}{}",
+        ((plain, format_html("<strong>{}</strong>", b) if b else "") for plain, b in pairs),
+    )
 
 
 def board_side_name(user) -> str:
