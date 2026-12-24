@@ -23,6 +23,7 @@ Architectural (ARC) decisions are plainer. A denial says not to start the work a
 - One reminder email goes out a week before the appeal deadline, while the denial has not been appealed.
 - Board members who may decide an appeal are emailed when an owner files one, and are asked in My items until they vote.
 - Household members, tenants, view-only contacts, board members and the manager can sign up for urgent texts without owning a home. Reminders and payment texts are only for owners and household members.
+- Whoever checks an ARC paper form that came by email sees who sent it: the requester, a homeowner by name and home, or an address not on the association's records.
 - The Text messages card on My profile says what is missing when there is nothing to switch on.
 
 ### Changed
