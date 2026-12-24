@@ -19,4 +19,9 @@ class Migration(migrations.Migration):
             name="email_sent_on",
             field=models.BooleanField(default=False),
         ),
+        migrations.AddField(
+            model_name="declarationsreading",
+            name="saved_at",
+            field=models.DateTimeField(blank=True, null=True),
+        ),
     ]

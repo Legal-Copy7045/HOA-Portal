@@ -93,6 +93,7 @@ class Reader:
 def ai_on(monkeypatch):
     monkeypatch.setattr(ai, "api_key", lambda: "test-key-not-real")
     monkeypatch.setattr(ai, "paid_key", lambda: True)
+    monkeypatch.setattr(inbox_documents, "SETTLE", datetime.timedelta(0))
     for name in ("documents.scanning.scan", "documents.attachments.scan"):
         monkeypatch.setattr(name, lambda f: (ScanResult.CLEAN, "test"))
 
@@ -309,8 +310,9 @@ def test_mail_that_is_never_read_by_itself(world, bills_topic, case):
 def test_each_email_is_read_once_even_when_it_fails(world, bills_topic):
     email, _ = bill_mail(bills_topic)
     read = Reader(ai.AIError("The service is busy."))
-    for _ in range(2):  # a short failure of the service: nothing noted, tried again
-        inbox_documents.read_new(reader=read)
+    soon = timezone.now() + datetime.timedelta(minutes=10)
+    for now in (None, None, soon):  # a short failure: nothing noted, tried again after a wait
+        inbox_documents.read_new(now=now, reader=read)
     assert len(read.sent) == 2 and not rows(email)
     later = timezone.now() + datetime.timedelta(hours=1)
     for _ in range(2):  # then once more, and no more

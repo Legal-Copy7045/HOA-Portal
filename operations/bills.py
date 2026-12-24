@@ -902,7 +902,9 @@ def _email_warnings(reading: BillReading, vendor) -> list[Caution]:
                     "email_sender",
                     PAYMENT,
                     f"The bill was emailed from {said.address}, which isn't an address the portal "
-                    f"knows for {vendor.name}.",
+                    f"knows for {vendor.name}."
+                    if said.address
+                    else "The email this bill came in has no sender address that can be checked.",
                     *link,
                 )
             )

@@ -437,7 +437,7 @@ def test_an_email_is_closed_with_its_paper_to_the_member_whose_matter_it_is(seat
     it was filed from is closed too: its page, its files and the Inbox's lists."""
     item, paper = _attached(seats)
     email = mail(subject="Fictional case letter")
-    file = attach(email, real_pdf(), "letter.pdf")
+    file = attach(email, real_pdf("letter.pdf"))
     other = mail(subject="Fictional question")
     with system_access("t"):
         InboxAction.objects.create(
@@ -458,8 +458,112 @@ def test_an_email_is_closed_with_its_paper_to_the_member_whose_matter_it_is(seat
         reverse("inbox_attachment", args=[email.pk, file.pk]),
     ]
     for user, status in ((seats[0], 200), (seats[2], 404)):
-        enter(client, user)
+        client.force_login(user)
         assert [client.get(p).status_code for p in pages] == [status, status]
     with system_access("t"):
         item.documents.remove(paper)
     assert email.pk in seen(seats[2])
+
+
+# --- The review of 0.181.0 -----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("refused", [ai.AIError("Refused.", 400), ai.AIError("Busy.", 503)])
+def test_a_file_the_service_refuses_is_never_sent_for_free_again(
+    world,
+    bills_topic,
+    refused,
+):
+    email, _ = bill_mail(bills_topic)
+    attach(email, real_pdf("second.pdf"))
+    read = Reader(BILL, refused)
+    for minutes in (0, 10, 20):
+        now = timezone.now() + datetime.timedelta(minutes=minutes)
+        inbox_documents.read_new(now=now, reader=read)
+    assert len(read.sent) == 2  # what was read is kept and counted
+    assert [bool(r.note) for r in rows(email)] == [False, True]
+
+
+def test_an_email_the_service_fails_on_never_holds_up_the_next(
+    world,
+    bills_topic,
+    monkeypatch,
+):
+    monkeypatch.setattr(inbox_documents, "MAX_EMAILS", 1)
+    bad, _ = bill_mail(bills_topic)
+    good, _ = bill_mail(bills_topic)
+    inbox_documents.read_new(reader=Reader(ai.AIError("Busy.", 503)))
+    inbox_documents.read_new(reader=Reader(BILL))
+    assert rows(good) and not rows(bad)
+
+
+def test_new_mail_waits_for_the_look_for_a_signed_ballot(
+    world,
+    bills_topic,
+    monkeypatch,
+):
+    monkeypatch.setattr(inbox_documents, "SETTLE", datetime.timedelta(minutes=1))
+    email, _ = bill_mail(bills_topic)
+    inbox_documents.read_new(reader=Reader(BILL))
+    assert not rows(email)
+    later = timezone.now() + datetime.timedelta(minutes=2)
+    inbox_documents.read_new(now=later, reader=Reader(BILL))
+    assert rows(email)
+
+
+def test_minutes_not_saved_keep_the_email_waiting(world, bills_topic):
+    email, _ = bill_mail(bills_topic)
+    inbox_documents.read_email(email, reader=Reader({"kind": "minutes", "confidence": 95}))
+    assert left(email)
+
+
+def test_a_file_blocked_when_it_is_opened_stays_on_record(
+    world,
+    bills_topic,
+    monkeypatch,
+):
+    from documents.models import ScanResult
+
+    email, att = bill_mail(bills_topic)
+    monkeypatch.setattr("documents.scanning.scan", lambda f: (ScanResult.INFECTED, "test"))
+    with pytest.raises(adding.AddError, match="malware"):
+        inbox_documents.use(email, str(att.pk), actor=world["board"])
+    assert AuditEvent.objects.filter(action="document.upload_blocked").count() == 1
+
+
+def test_an_emailed_policy_is_saved_once_and_with_any_file(
+    client,
+    world,
+    bills_topic,
+    monkeypatch,
+):
+    from documents.models import InsurancePolicy
+
+    monkeypatch.setattr("operations.declarations.ai_ready", lambda: False)
+    email, att = bill_mail(bills_topic)
+    policy = {"kind": "insurance_policy", "confidence": 95}
+    inbox_documents.read_email(email, reader=Reader(policy))
+    readings = {}
+    for who in ("board", "manager"):
+        inbox_documents.use(email, str(att.pk), actor=world[who])
+        add_places.open_place(AddedDocument.objects.latest("pk"), "new", actor=world[who])
+        readings[who] = DeclarationsReading.objects.latest("pk")
+    codes = []
+    for who in ("board", "manager"):
+        client.force_login(world[who])
+        form = {
+            "reading": readings[who].pk,
+            "kind": "property",
+            "carrier": "Fictional Mutual",
+            "coverage_cents": "750,000",
+            "starts_on": "2026-07-01",
+            "ends_on": "2027-07-01",
+            "file": real_pdf("whole-policy.pdf"),  # not the page that was read
+        }
+        response = client.post(reverse("renewal_policy_new"), form)
+        codes.append(response.status_code)
+    assert codes == [302, 200] and "already filed this" in response.content.decode()
+    assert InsurancePolicy.objects.count() == 1
+    assert inbox.current_state(email) == InboxState.FILED
+    [row] = inbox_documents.rows_for(email, world["board"])
+    assert row.done and not row.started

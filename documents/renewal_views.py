@@ -519,6 +519,8 @@ def policy_new(request):
         data = dict(form.cleaned_data)
         data["parts"], data["lines"] = _coverage_data(part_set, line_set)
         data.pop("reading", None)
+        from operations import declarations
+
         file, document = data.pop("file"), None
         from_page = file is None and reading is not None
         if from_page:
@@ -529,21 +531,21 @@ def policy_new(request):
                 file = declarations_file_upload(reading)
                 from_page = file is not None
         try:
-            created = renewals.record_policy(
-                actor=request.user,
-                request=request,
-                renews=renews,
-                file=file,
-                document=document,
-                **data,
-            )
+            with add_document.saving(reading):
+                created = renewals.record_policy(
+                    actor=request.user,
+                    request=request,
+                    renews=renews,
+                    file=file,
+                    document=document,
+                    **data,
+                )
+                if from_page:  # another file chosen on the form is not the page read
+                    declarations.mark_filed(reading, created.document)
+                declarations.mark_saved(reading, actor=request.user, request=request)
         except (renewals.RenewalError, DocumentError) as exc:
             form.add_error(None, str(exc))
         else:
-            if from_page:  # another file chosen on the form is not the page read
-                from operations import declarations
-
-                declarations.mark_filed(reading, created.document)
             messages.success(request, "Policy recorded.")
             if (
                 created.kind == PolicyKind.PACKAGE
@@ -605,16 +607,20 @@ def policy_detail(request, pk):
             if file is None and reading is not None:
                 file = declarations_file_upload(reading)
                 from_page = file is not None
+            from operations import declarations
+
             try:
-                renewals.update_policy(obj, actor=request.user, request=request, file=file, **data)
+                with add_document.saving(reading):
+                    renewals.update_policy(
+                        obj, actor=request.user, request=request, file=file, **data
+                    )
+                    if from_page:
+                        obj.refresh_from_db()
+                        declarations.mark_filed(reading, obj.document)
+                    declarations.mark_saved(reading, actor=request.user, request=request)
             except (renewals.RenewalError, DocumentError) as exc:
                 form.add_error(None, str(exc))
             else:
-                if from_page:
-                    from operations import declarations
-
-                    obj.refresh_from_db()
-                    declarations.mark_filed(reading, obj.document)
                 messages.success(request, "Policy saved.")
                 return redirect("renewal_policy", pk=obj.pk)
     if can_record and part_set is None:

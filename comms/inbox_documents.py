@@ -67,6 +67,8 @@ DOMAIN_LIMIT = 40
 # Of the month's AI allowance: mail from outside never uses up the rest.
 ALLOWANCE_SHARE = 50  # percent
 RETRY = datetime.timedelta(minutes=30)  # how long new mail is tried when the AI service fails
+RETRY_WAIT = datetime.timedelta(minutes=8)  # an email waits this long between two tries
+SETTLE = datetime.timedelta(minutes=1)  # the reader first looks for a signed ballot in new mail
 LATE_DAYS = 2  # older mail (the worker was off) is left for a person to ask for
 SCAN_WAIT = datetime.timedelta(hours=1)  # how long a file may wait for its scan
 SMALL_PICTURE = 20_000  # bytes: a logo in a signature, not a document
@@ -137,7 +139,12 @@ def waiting(now=None):
         hold__in=(InboxHold.TOPIC, InboxHold.OTHER),
         noise="",
         encrypted=False,
+        imported_at__lte=now - SETTLE,
     ).filter(~Exists(InboundReading.objects.filter(email=OuterRef("pk"))))
+    # A signed ballot is its independent teller's alone: never sent anywhere.
+    from governance.models_amendment_paper import AmendmentPaperScan
+
+    rows = rows.filter(~Exists(AmendmentPaperScan.objects.filter(email_id=OuterRef("pk"))))
     return in_state(rows, InboxState.INBOX).order_by("imported_at", "pk")
 
 
@@ -196,13 +203,33 @@ def read_new(now=None, reader=None) -> dict:
             files = _files(email)
             if _scan_waiting(files) and now - email.imported_at < SCAN_WAIT:
                 continue
-            if not today.room_for(email):
+            if not today.room_for(email) or _tried(email, now):
                 continue
             again = now - email.imported_at < RETRY
             rows = read_email(email, reader=reader, retry=again)
+            if not rows:
+                _tried(email, now, wait=True)
             today.add(email, sum(1 for r in rows if r.model_name))
             done += 1
     return {"state": "ok", "emails": done}
+
+
+def _tried(email, now, *, wait: bool = False) -> bool:
+    """Whether the email was tried a moment ago and the AI service failed, so
+    that one email never holds up the others. ``wait``: note that it was."""
+    from django.core.cache import cache
+
+    key = f"inbox-documents-tried:{email.pk}"
+    if wait:
+        until = (now + RETRY_WAIT).timestamp()
+        cache.set(key, until, int(RETRY.total_seconds()))
+        return True
+    return now.timestamp() < (cache.get(key) or 0)
+
+
+def _passing(exc) -> bool:
+    """A failure that may be over soon; a refusal of the file itself is not."""
+    return exc.status == 0 or exc.status == 429 or exc.status >= 500
 
 
 def read_email(email, *, actor=None, reader=None, retry=False) -> list[InboundReading]:
@@ -210,7 +237,8 @@ def read_email(email, *, actor=None, reader=None, retry=False) -> list[InboundRe
     or came to the ARC address. Every part gets a row, with a note when it
     could not be read, so mail is never read again and again; all of them at
     once, so a restart part way leaves none. ``retry``: when the AI service
-    fails, record nothing, and the next run tries again. ``reader``: tests
+    fails at the first part, record nothing, and a later run tries again; once
+    a part was read, nothing is read twice. ``reader``: tests
     pass a fake in place of ``core.ai.sort_document``."""
     from core import ai
 
@@ -227,7 +255,7 @@ def read_email(email, *, actor=None, reader=None, retry=False) -> list[InboundRe
             try:
                 kind, details, note = _read_part(email, part, reader or ai.sort_document)
             except ai.AIError as exc:
-                if retry:
+                if retry and not read and _passing(exc):
                     log.info("inbox documents left for the next run", extra={"email_id": email.pk})
                     return []
                 kind, details = "", {}
@@ -489,20 +517,21 @@ def use(email, key: str, *, actor, place: str | None = None, request=None) -> st
         named = add_places.place_of(reading.kind) if read else None
         if place is not None and place != (named.key if named is not None else ""):
             raise DocumentsError("This page had changed: look at it again.")
-        for copy in add_document.copies_of(email.pk).filter(email_file_id=pk):
-            came_of = add_document.outcome(copy)
-            if came_of == add_document.SAVED:
-                raise DocumentsError("This was already filed.")
-            if came_of == add_document.BUSY:
-                raise DocumentsError("This is being opened now. Try again in a minute.")
-            if came_of == add_document.STARTED:
-                if add_document.may_go_on(copy, actor):
-                    return add_document.started_page(copy)
-                if add_document.taken(copy):
-                    raise DocumentsError("Someone else has opened this and not saved it yet.")
+        if page := _going_on(email, pk, actor):
+            return page
+    refused = None
     with transaction.atomic():
         lock("inbox_document_opened", actor.pk)  # a double press makes one copy
-        added = _copy(email, part, reading if read else None, named, actor, request)
+        with system_access("inbox document opened"):
+            page = _going_on(email, pk, actor)  # the first press may be further by now
+        if page:
+            return page
+        try:
+            added = _copy(email, part, reading if read else None, named, actor, request)
+        except add_document.AddError as exc:
+            refused = exc  # raised once the record of a blocked file is kept
+    if refused is not None:
+        raise refused
     # The person agreed to the place this page named; one that still asks
     # something (which account, which vendor) asks it on the next page.
     going = add_places.current(added, actor, request)
@@ -517,6 +546,25 @@ def use(email, key: str, *, actor, place: str | None = None, request=None) -> st
 
                 messages.error(request, str(exc))
     return reverse("added_document", args=[added.pk])
+
+
+def _going_on(email, file_id, actor) -> str:
+    """The page where ``actor`` finishes this file's form, when it was opened
+    already; "" when nobody has it. Refused when it is filed or someone else's."""
+    from documents import add_document
+
+    for copy in add_document.copies_of(email.pk).filter(email_file_id=file_id):
+        came_of = add_document.outcome(copy)
+        if came_of == add_document.SAVED:
+            raise DocumentsError("This was already filed.")
+        if came_of == add_document.BUSY:
+            raise DocumentsError("This is being opened now. Try again in a minute.")
+        if came_of == add_document.STARTED:
+            if add_document.may_go_on(copy, actor):
+                return add_document.started_page(copy)
+            if add_document.taken(copy):
+                raise DocumentsError("Someone else has opened this and not saved it yet.")
+    return ""
 
 
 def _copy(email, part, reading, named, actor, request):
@@ -549,9 +597,15 @@ def _copy(email, part, reading, named, actor, request):
             ),
         )
     if named is not None:  # opened before: the button they pressed now counts
-        added.suggested, added.details, added.place = reading.kind, dict(reading.details), ""
-        added.by_hand, added.state = False, AddedDocument.State.CHOOSE
-        added.save(update_fields=["suggested", "details", "place", "by_hand", "state"])
+        # Only while it is open: never over the hand-over of an earlier press.
+        AddedDocument.objects.filter(pk=added.pk, state__in=AddedDocument.OPEN).update(
+            suggested=reading.kind,
+            details=dict(reading.details),
+            place="",
+            by_hand=False,
+            state=AddedDocument.State.CHOOSE,
+        )
+        added.refresh_from_db()
     return added
 
 
@@ -651,8 +705,7 @@ def _left(email) -> bool:
             continue
         if reading is None or reading.note or not reading.kind:
             return True
-        place = place_of(reading.kind)
-        if place is not None and place.key != "library":
+        if reading.kind != "other":  # minutes and governing documents count too
             return True
     words = read.get(None)
     if words is None or words.note or None in done or words.kind in kinds:
@@ -764,7 +817,7 @@ def open_arc_requests(lot_id, user) -> list:
     project doesn't become a second request."""
     from arc.models import OPEN_STATES, ArcRequest
 
-    if not lot_id:
+    if not str(lot_id or "").isdecimal():
         return []
     return list(
         ArcRequest.objects.for_user(user)

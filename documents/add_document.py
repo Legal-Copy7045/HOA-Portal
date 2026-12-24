@@ -179,7 +179,8 @@ def _room(actor) -> None:
 def begin(added: AddedDocument, *, actor) -> None:
     """Recognize the file here, or ask the worker to read it, or say why not."""
     if added.email_id is not None:  # read, or not, in the Inbox: never from here
-        if _clean(added) and added.ext in TABLES and _statement_table(added):
+        table = added.ext in TABLES and _clean(added) and _statement_table(added)
+        if _clean(added) and (added.ext in BANK_FILES or table):
             _choose(added, suggested="bank_statement")
         return
     if added.by_hand:
@@ -626,8 +627,8 @@ def outcome(added) -> str:
     if added.filed_type == "operations.declarationsreading":
         from operations.models import DeclarationsReading
 
-        done = DeclarationsReading.objects.get(pk=added.filed_id).document_id
-        return SAVED if done else STARTED
+        page = DeclarationsReading.objects.get(pk=added.filed_id)
+        return SAVED if page.document_id or page.saved_at else STARTED
     if added.filed_type == "ledger.statementimport":
         from ledger.bankfeeds.models import StatementImport
 
@@ -668,15 +669,40 @@ def may_go_on(added, user) -> bool:
     return can(user, needs)
 
 
-def record_saved(record, *, actor, request=None) -> None:
-    """A bill, policy or bank statement was saved from its own page: the
-    email it came in, if any, is told."""
-    added = AddedDocument.objects.filter(
+def _emailed(record) -> AddedDocument | None:
+    """The copy of an email's file this record was started from, if any."""
+    return AddedDocument.objects.filter(
         state=AddedDocument.State.FILED,
         filed_type=record._meta.label_lower,
         filed_id=str(record.pk),
         email_id__isnull=False,
     ).first()
+
+
+@contextmanager
+def saving(record):
+    """Save a policy from the page read for it. When that page came by email,
+    two people may each have it open: only one saves it, in one transaction
+    under the email's lock. Any other save is left as it is."""
+    added = _emailed(record) if record is not None else None
+    if added is None:
+        yield
+        return
+    with transaction.atomic():
+        lock("documents_added_email", added.email_id)
+        others = copies_of(added.email_id).filter(email_file_id=added.email_file_id)
+        if any(outcome(c) == SAVED for c in others.exclude(pk=added.pk)):
+            raise AddError(
+                "Someone has already filed this from the email. Open the email in the Inbox to "
+                "see where it went."
+            )
+        yield
+
+
+def record_saved(record, *, actor, request=None) -> None:
+    """A bill, policy or bank statement was saved from its own page: the
+    email it came in, if any, is told."""
+    added = _emailed(record)
     if added is not None:
         from comms import inbox_documents
 

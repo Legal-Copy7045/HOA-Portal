@@ -1,0 +1,162 @@
+{
+ "branch": "claude/project-thread-b92lt0",
+ "reviewed_commit": "177585b6e9c84faf9687afbed296679fef7f6088",
+ "reviewed_at": "2026-12-24 07:29 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "An email with one part the AI service always refuses is re-read up to 15 times, outside every daily limit",
+   "file": "comms/inbox_documents.py",
+   "line": 232,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Automatic reading can send a signed amendment ballot to Gemini before it is matched",
+   "file": "comms/inbox_documents.py",
+   "line": 127,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Two people can each record the same emailed policy page: the once-only check does not cover it",
+   "file": "documents/add_document.py",
+   "line": 658,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "The audit record of a file blocked as malware is rolled back when it is opened from an email",
+   "file": "comms/inbox_documents.py",
+   "line": 505,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "More than 500 waiting emails from one sender hide all newer mail from automatic reading",
+   "file": "comms/inbox_documents.py",
+   "line": 193,
+   "outcome": "catch-up",
+   "note": "Low: needs a flood or two people at the same moment, or is a missing link",
+   "issue": "#616"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A file the AI service refuses is sent again every 2 minutes for 30 minutes, outside every per-sender and per-day limit",
+   "file": "comms/inbox_documents.py",
+   "line": 201,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Daily limits are checked before an email and not during it, so they are overshot by up to 5",
+   "file": "comms/inbox_documents.py",
+   "line": 199,
+   "outcome": "catch-up",
+   "note": "Low: needs a flood or two people at the same moment, or is a missing link",
+   "issue": "#616"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A double press on an email document's button can make two copies, or write over the first press's hand-over",
+   "file": "comms/inbox_documents.py",
+   "line": 504,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "A policy saved without the emailed page as its library file leaves the email 'Opened, not saved yet' for good",
+   "file": "documents/renewal_views.py",
+   "line": 546,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A policy's page opened by one person can still be saved after another person filed the same emailed file",
+   "file": "operations/declarations.py",
+   "line": 579,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Filing a policy's email runs outside a transaction, so the email's lock is released at once",
+   "file": "operations/declarations.py",
+   "line": 587,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "An email moves to Filed while a file read as minutes, a governing document or 'other' was never saved",
+   "file": "comms/inbox_documents.py",
+   "line": 655,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Deleting an email as junk while its bill is being read leaves the bill, or an open copy, behind",
+   "file": "documents/add_document.py",
+   "line": 688,
+   "outcome": "catch-up",
+   "note": "Low: needs a flood or two people at the same moment, or is a missing link",
+   "issue": "#616"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "An emailed OFX or QFX file is not recognized as a bank statement",
+   "file": "documents/add_document.py",
+   "line": 182,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "A forwarded email checked later is judged on the trimmed text, without the part that was forwarded",
+   "file": "comms/inbox_phishing.py",
+   "line": 538,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "A home that is not a number now gives a server error on 'Make it a new item' for an ARC request",
+   "file": "comms/inbox_documents.py",
+   "line": 771,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A notice filed as a board task has no link from its email",
+   "file": "comms/inbox_documents.py",
+   "line": 76,
+   "outcome": "catch-up",
+   "note": "Low: needs a flood or two people at the same moment, or is a missing link",
+   "issue": "#616"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "info",
+   "title": "The sender warning has a gap when the email has no usable sender address",
+   "file": "operations/bills.py",
+   "line": 904,
+   "outcome": "fixed"
+  }
+ ]
+}

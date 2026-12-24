@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-49130
+# highest issued: UNIT-49134
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -25724,3 +25724,10 @@ UNIT-48093: "comms/tests/test_inbox_documents_review.py::test_a_forward_inside_a
 UNIT-48094: "comms/tests/test_inbox_documents_review.py::test_one_word_finds_the_boards_plural_type"
 UNIT-48095: "comms/tests/test_inbox_documents_review.py::test_the_history_links_to_what_was_made"
 UNIT-48096: "comms/tests/test_inbox_documents_review.py::test_an_email_is_closed_with_its_paper_to_the_member_whose_matter_it_is"
+UNIT-48097: "comms/tests/test_inbox_documents_review.py::test_a_file_the_service_refuses_is_never_sent_for_free_again[refused0]"
+UNIT-48098: "comms/tests/test_inbox_documents_review.py::test_a_file_the_service_refuses_is_never_sent_for_free_again[refused1]"
+UNIT-48099: "comms/tests/test_inbox_documents_review.py::test_an_email_the_service_fails_on_never_holds_up_the_next"
+UNIT-49131: "comms/tests/test_inbox_documents_review.py::test_new_mail_waits_for_the_look_for_a_signed_ballot"
+UNIT-49132: "comms/tests/test_inbox_documents_review.py::test_minutes_not_saved_keep_the_email_waiting"
+UNIT-49133: "comms/tests/test_inbox_documents_review.py::test_a_file_blocked_when_it_is_opened_stays_on_record"
+UNIT-49134: "comms/tests/test_inbox_documents_review.py::test_an_emailed_policy_is_saved_once_and_with_any_file"
