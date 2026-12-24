@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-51402
+# highest issued: UNIT-51403
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -25971,3 +25971,4 @@ UNIT-49148: "core/tests/test_gemini_papers.py::test_an_older_reader_sends_with_t
 UNIT-49149: "core/tests/test_gemini_papers.py::test_an_older_reader_sends_with_the_key_that_was_checked[warned]"
 UNIT-51401: "operations/tests/test_catch_up_part39.py::test_an_approval_of_a_vendor_with_the_form_ends_with_a_new_name_or_email"
 UNIT-51402: "governance/tests/test_catch_up_part39.py::test_the_nightly_check_makes_no_second_copy_for_a_sole_board_member"
+UNIT-51403: "arc/tests/test_catch_up_part39.py::test_the_recused_homes_are_read_once_for_a_page"
