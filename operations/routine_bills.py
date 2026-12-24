@@ -97,6 +97,7 @@ def year_spent(vendor_id: int, day: datetime.date, *, but=None) -> int:
 
 def problem(invoice, st: standing.State) -> str:
     """Why ``st`` doesn't approve ``invoice``, in words for the board, or ""."""
+    from core import approval_rules
     from documents.attachments import attachments_for
     from operations import bills, services, spending
     from operations.vendor_onboarding import is_active, person_conflicted
@@ -149,7 +150,9 @@ def problem(invoice, st: standing.State) -> str:
     # None of them counts, unless they could approve it alone by hand.
     people = {p for p in st.people if p.pk not in mine or services.may_approve_own(p, invoice)}
     if len(people) < services._approvals_by_rule(invoice) and not (
-        people and st.alone and all(services.may_approve_own(p, invoice) for p in people)
+        people
+        and st.alone
+        and all(approval_rules.could_fall_back(services.INVOICE_RULE, p) for p in people)
     ):
         return "its amount needs more approvals than this list has"
     return ""

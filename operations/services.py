@@ -4,7 +4,7 @@ from django.utils import timezone
 
 from audit.services import record_event
 from core import conflicts
-from core.policy import require
+from core.policy import can, require
 from operations.models import BoardTask, TaskStatus
 
 
@@ -391,7 +391,11 @@ def _contract_period(invoice) -> str:
     # must carry as many board approvals as this invoice would need (review
     # SEC-002). Contracts approved by one member before that rule keep
     # pre-approving only invoices below the two-approver threshold.
-    if len(contract_approvers(contract)) < _approvals_by_rule(invoice):
+    # Whoever has an interest in the vendor doesn't count (D-OWN-BILL).
+    from accounts.models import User
+
+    gave = User.objects.filter(pk__in=contract_approvers(contract))
+    if sum(not own_interest(u, invoice) for u in gave) < _approvals_by_rule(invoice):
         return ""
     # Never past the contract's total (not to exceed): such an invoice needs
     # the usual approvals, with the warning on its page (0.55).
@@ -462,15 +466,94 @@ def sent_by(user):
     ) | Q(bill_reading__created_by=user)
 
 
-def may_approve_own(user, invoice) -> bool:
-    """Whether ``user`` could approve their own entry by the approval rule now: set
-    to one person, in initial setup mode, or as the only board member."""
-    from core import setup_mode, sole_board
+def _own_alone_may(user, invoice) -> bool:
+    """For a page: the only board member, or the row's waiting days have passed."""
+    from core import approval_rules
 
-    return (
-        _starter_may_approve(INVOICE_RULE, invoice.amount_cents)
-        or setup_mode.may_use_alone(user)
-        or sole_board.applies(user)
+    return approval_rules.could_fall_back(
+        INVOICE_RULE, user, started_at=invoice.created_at, setup=False
+    )
+
+
+def may_approve_own(user, invoice) -> bool:
+    """Whether ``user`` may approve a bill they entered or submitted (D-OWN-BILL, owner
+    2026-12-24): up to the amount on Approval rules, or as the only board member. Not
+    by setup mode, and never a vendor of their own."""
+    allowed = _starter_may_approve(INVOICE_RULE, invoice.amount_cents)
+    return (allowed or _own_alone_may(user, invoice)) and not own_interest(user, invoice)
+
+
+def own_interest(user, invoice) -> str:
+    """Why ``user`` never approves this bill, at any amount and also as the only board
+    member (owner 2026-12-24: "As long as they aren't the vendor and there's no
+    conflict of interest"), or ""."""
+    if user is None or user is SYSTEM:
+        return ""
+    if conflicts.is_own(user, invoice):
+        return "You are named in this vendor's conflict-of-interest disclosure"
+    from core.people import display_name
+    from operations.reimbursements import claim_for_invoice
+
+    claim = claim_for_invoice(invoice)
+    if claim is not None and conflicts.is_own(user, claim):
+        return "This bill pays your own expense claim"
+    vendor = invoice.vendor
+    name = display_name(user).casefold().split()
+    email = (user.email or "").casefold()
+    if (name and vendor.name.casefold().split() == name) or (
+        email and (vendor.email or "").strip().casefold() == email
+    ):
+        return "This vendor has your name or email address"
+    return ""
+
+
+def _refuse_own_interest(actor, invoice, action: str, request) -> None:
+    """Before any transaction, so the audit record stays (D65)."""
+    why = own_interest(actor, invoice)
+    if why:
+        conflicts.audit_refusal(actor, invoice, area="invoice", action=action, request=request)
+        raise OperationsError(f"{why}, so another board member approves it.")
+
+
+def who_can_approve(invoice) -> list:
+    """The board members who can approve a waiting invoice now, by login."""
+    from accounts.models import User
+    from core.sole_board import board_people_now
+
+    given, mine = approvers(invoice), submitters(invoice)
+    board = User.objects.filter(person__in=board_people_now(), is_active=True).order_by("pk")
+    return [
+        u
+        for u in board
+        if u.pk not in given
+        and (u.pk not in mine or may_approve_own(u, invoice))
+        and can(u, "invoice.approve", second=bool(given))
+        and not own_interest(u, invoice)
+    ]
+
+
+def _own_alone(actor, invoice, request) -> str:
+    """The basis on which ``actor`` decides their own bill alone, with a fresh check: the
+    only board member, or after the row's waiting days; or ""."""
+    from core import approval_rules
+
+    return approval_rules.fallback(
+        INVOICE_RULE, actor, request, started_at=invoice.created_at, setup=False
+    )
+
+
+def _own_refusal(actor, invoice, words: str, request) -> str:
+    """``words``, with the check when only that is missing."""
+    from core import fresh_resume, sole_board
+
+    if not _own_alone_may(actor, invoice):
+        return words
+    if sole_board.applies(actor):
+        return f"{words} {fresh_resume.offer(sole_board.fresh_needed_words(), request=request)}"
+    return fresh_resume.offer(
+        f"{words.rstrip('.')}, or confirm it's you (passkey or authenticator app) to complete "
+        "it alone.",
+        request=request,
     )
 
 
@@ -486,7 +569,7 @@ def _leaves_enough(invoice, actor) -> None:
     board = set(User.objects.filter(person__in=board_people_now()).values_list("pk", flat=True))
     left = board - submitters(invoice)
     need = _approvals_by_rule(invoice)
-    enough_without = actor.pk in board and len(left) + 1 >= need
+    enough_without = actor.pk in board and (not left or len(left) + 1 >= need)
     if len(left) < need and enough_without and not may_approve_own(actor, invoice):
         raise OperationsError(
             f"This invoice needs {need} approval{'s' if need > 1 else ''}, and whoever submits it "
@@ -869,7 +952,6 @@ def change_expense_line(invoice: Invoice, category_id, *, actor, request=None) -
     """Whoever approves the invoice puts it on another expense line first. The
     budget is then judged on that line. Not once a board member approved it: an
     approval is given for the line it saw (as the fund and period, BUG-002)."""
-    from core import approval_rules
     from operations import expense_lines
 
     require(
@@ -880,6 +962,7 @@ def change_expense_line(invoice: Invoice, category_id, *, actor, request=None) -
         second=False,  # always before the first approval, so the board's narrowing applies
         request=request,
     )
+    _refuse_own_interest(actor, invoice, "line", request)
     conflicts.refuse(
         actor, invoice, area="invoice", action="line", request=request, error=OperationsError
     )
@@ -896,15 +979,15 @@ def change_expense_line(invoice: Invoice, category_id, *, actor, request=None) -
         if (
             actor.pk in submitters(invoice)
             and not _starter_may_approve(INVOICE_RULE, invoice.amount_cents)
-            and not approval_rules.fallback(
-                INVOICE_RULE, actor, request, started_at=invoice.created_at
-            )
+            and not _own_alone(actor, invoice, request)
         ):
             raise OperationsError(
-                approval_rules.refusal(
-                    INVOICE_RULE,
+                _own_refusal(
+                    actor,
+                    invoice,
                     f"You {_their_step(invoice, actor)} this invoice; whoever approves it "
                     "changes its line.",
+                    request,
                 )
             )
         was = invoice.category
@@ -930,6 +1013,7 @@ def approve(
         second=bool(approvers(invoice) - {actor.pk}),
         request=request,
     )
+    _refuse_own_interest(actor, invoice, "approve", request)
     _vendor_may_be_paid(invoice, actor, request)
     # The row's fresh check, when the board switched it on, for every
     # approver, not only one completing it alone (CodeRabbit sweep).
@@ -954,14 +1038,23 @@ def approve(
                 "Its expense line was changed meanwhile. Check the budget again, then approve."
             )
         started = actor.pk in submitters(invoice)
-        entrant = started and not _starter_may_approve(INVOICE_RULE, invoice.amount_cents)
-        short = entrant or len(approvers(invoice)) + 1 < approvals_required(invoice)
-        alone = short and approval_rules.fallback(
-            INVOICE_RULE, actor, request, started_at=invoice.created_at
-        )
-        problem = None if alone else _not_entrant(invoice, actor)
-        if problem:
-            raise OperationsError(approval_rules.refusal(INVOICE_RULE, problem))
+        if started:  # up to the amount on Approval rules (below), or the only board member
+            alone = _own_alone(actor, invoice, request)
+            if not alone and not _starter_may_approve(INVOICE_RULE, invoice.amount_cents):
+                raise OperationsError(
+                    _own_refusal(
+                        actor,
+                        invoice,
+                        f"You {_their_step(invoice, actor)} this invoice; other board members "
+                        "must approve it.",
+                        request,
+                    )
+                )
+        else:
+            short = len(approvers(invoice)) + 1 < approvals_required(invoice)
+            alone = short and approval_rules.fallback(
+                INVOICE_RULE, actor, request, started_at=invoice.created_at
+            )
         if actor.pk in approvers(invoice):
             raise OperationsError(
                 approval_rules.refusal(

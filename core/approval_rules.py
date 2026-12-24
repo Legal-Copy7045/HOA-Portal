@@ -70,6 +70,7 @@ APPROVER_ORDER = {ONE: 0, OTHER: 1, TWO: 2}
 APPROVERS = "approvers"
 APPROVERS_OVER = "approvers_over"
 THRESHOLD = "threshold"
+OWN_UP_TO = "own_up_to"  # D-OWN-BILL: the starter may approve up to this amount
 WAIT = "wait_hours"
 FALLBACK_SETUP = "fallback_setup"
 FALLBACK_SOLE = "fallback_sole"
@@ -81,6 +82,7 @@ SETTINGS = (
     APPROVERS,
     APPROVERS_OVER,
     THRESHOLD,
+    OWN_UP_TO,
     WAIT,
     FALLBACK_SETUP,
     FALLBACK_SOLE,
@@ -93,6 +95,7 @@ SETTING_WORDS = {
     APPROVERS: "Who approves",
     APPROVERS_OVER: "Who approves at or above the amount",
     THRESHOLD: "Amount from which more approvals are needed",
+    OWN_UP_TO: "May approve a bill they entered, up to",
     WAIT: "Wait or notice",
     FALLBACK_SETUP: "Alone in initial setup mode",
     FALLBACK_SOLE: "Alone as the sole board member",
@@ -112,7 +115,8 @@ LOOSEN_KIND = "approval_rules.loosen"
 # The fixed rule, shown on the page, never a setting.
 OWN_MATTER = (
     "Nobody approves their own matter, payment or reset: their own home, account, claim, "
-    "payout or sign-in. The only exception is a board's only member."
+    "payout or sign-in. The only exception is a board's only member, "
+    "and never for a bill of a vendor they are or have an interest in."
 )
 
 
@@ -172,6 +176,7 @@ def _entry(
     start=None,
     high_before=False,
     window=None,
+    own_up_to=False,
     **extra,
 ) -> Entry:
     """``start``: the owner's starting values (2026-12-08,
@@ -186,6 +191,8 @@ def _entry(
     if threshold:
         per[APPROVERS_OVER] = _vals(over)
         per[THRESHOLD] = dict.fromkeys(LEVELS, None)  # read from the governing rule
+    if own_up_to:
+        per[OWN_UP_TO] = _vals(None)  # off until the board sets it
     if wait is not None:
         per[WAIT] = _vals(wait)
     if setup is not None:  # None: no fallbacks (nobody approves; a wait only)
@@ -617,7 +624,12 @@ _ENTRIES: tuple[Entry, ...] = (
         over=TWO,
         threshold="invoice.dual_approval_cents",
         allowed=(ONE, OTHER, TWO),
-        decision="D150, D170",
+        own_up_to=True,
+        decision="D150, D170, D-OWN-BILL",
+        note="'May approve a bill they entered, up to' includes that amount ($500 is suggested; "
+        "blank is off) and never replaces a second approval where two are needed. Setup mode "
+        "never lets anyone approve their own; being the only board member does. Nobody approves "
+        "a bill of a vendor they are or have an interest in.",
     ),
     _entry(
         "automation.turn_on",
@@ -1312,8 +1324,15 @@ def approvals_needed(key: str, amount_cents: int | None = None) -> int:
 
 
 def starter_may_approve(key: str, amount_cents: int | None = None) -> bool:
-    """The setting is ``one``: the one who started it may complete it."""
-    return approvers(key, amount_cents) == ONE
+    """The setting is ``one``, or the amount is within the row's own limit for the
+    starter (D-OWN-BILL; never where two approve): they may complete it."""
+    who = approvers(key, amount_cents)
+    if who == ONE:
+        return True
+    if who == TWO or amount_cents is None or OWN_UP_TO not in REGISTRY[key].settings:
+        return False
+    limit = value(key, OWN_UP_TO)
+    return limit is not None and amount_cents <= limit
 
 
 def needs_second(key: str, amount_cents: int | None = None) -> bool:
@@ -1417,14 +1436,19 @@ def _escalated(key: str, started_at) -> bool:
     return bool(days) and timezone.now() - started_at >= datetime.timedelta(days=int(days))
 
 
-def fallback(key: str, actor, request, *, started_at=None) -> str:
+def fallback(key: str, actor, request, *, started_at=None, setup=True) -> str:
     """Why ``actor`` may complete a step that needs another person alone,
     by the row's fallbacks: "setup_mode", "sole_board", "after" (escalated
-    after N days) or "" (not alone)."""
+    after N days) or "" (not alone). ``setup`` False: not by setup mode."""
     e = REGISTRY[key]
     if getattr(request, _WAITED_ATTR, None) is not None:
         setattr(request, _WAITED_ATTR, None)  # it was another step's (a batch, #556)
-    if FALLBACK_SETUP in e.settings and value(key, FALLBACK_SETUP) and _setup_alone(actor, request):
+    if (
+        setup
+        and FALLBACK_SETUP in e.settings
+        and value(key, FALLBACK_SETUP)
+        and _setup_alone(actor, request)
+    ):
         return BASIS_SETUP
     if FALLBACK_SOLE in e.settings and value(key, FALLBACK_SOLE) and _sole_alone(actor, request):
         return BASIS_SOLE
@@ -1531,7 +1555,7 @@ def decide_offered(key: str, user, starter_id, *, started_at=None, amount_cents=
     )
 
 
-def could_fall_back(key: str, actor, *, started_at=None) -> bool:
+def could_fall_back(key: str, actor, *, started_at=None, setup=True) -> bool:
     """For a page: whether ``fallback`` would let ``actor`` finish alone once
     any check it asks for is done, whoever started the step (also someone who
     approved it already, when it needed a second approval)."""
@@ -1541,7 +1565,8 @@ def could_fall_back(key: str, actor, *, started_at=None) -> bool:
     if not _board(actor):
         return False
     if (
-        FALLBACK_SETUP in e.settings
+        setup
+        and FALLBACK_SETUP in e.settings
         and value(key, FALLBACK_SETUP)
         and setup_mode.may_use_alone(actor)
     ):
@@ -1811,6 +1836,8 @@ def _strictness(key: str, setting: str, v):
     if setting == THRESHOLD:
         v = threshold_effective(key, v)
         return float("-inf") if v is None else -int(v)
+    if setting == OWN_UP_TO:
+        return float("inf") if v is None else -int(v)
     if setting == WAIT:
         return int(v or 0)
     if setting in (FALLBACK_SETUP, FALLBACK_SOLE):
@@ -1910,16 +1937,17 @@ def clean(key: str, setting: str, raw):
         if isinstance(raw, bool):
             return raw
         return str(raw).lower() in ("1", "true", "on", "yes")
-    if setting == THRESHOLD:
+    if setting in (THRESHOLD, OWN_UP_TO):
         if raw in (None, ""):
-            return ""  # the security level's preset (no amount where there is none)
+            # A threshold: the security level's preset (no amount where there is none).
+            return "" if setting == THRESHOLD else None
         try:
             cents = int(raw)
         except (TypeError, ValueError):
             raise ApprovalRuleError(f"{e.name}: enter an amount in whole cents.") from None
         if cents < 0:
             raise ApprovalRuleError(f"{e.name}: the amount cannot be negative.")
-        return cents
+        return (cents or None) if setting == OWN_UP_TO else cents
     if raw in (None, ""):
         if setting in (ESCALATE, FRESH_MINUTES):
             return None
@@ -2246,7 +2274,9 @@ def show_value(e: Entry, setting: str, v) -> str:
             OTHER: f"one {role} who did not start it",
             TWO: f"two {role}s, neither the one who started it",
         }.get(v, str(v))
-    if setting == THRESHOLD:
+    if setting == OWN_UP_TO and v is None:
+        return "off"
+    if setting in (THRESHOLD, OWN_UP_TO):
         if v == "":
             return "the security level's amount"
         if v is None:
