@@ -89,8 +89,11 @@ def reimbursements(request):
         claims = own_records(claims, user).filter(claimant_id=person_id)
     startup_only = request.GET.get("startup") == "1"
     all_rows = rb.rows(claims)
+    to_credit = claim_credit.waiting(
+        [r["claim"] for r in all_rows if r["state"]["status"] == "approved"]
+    )
     for r in all_rows:
-        r["label"] = rb.label(r["state"])
+        r["label"] = rb.label(r["state"], r["claim"].pk in to_credit)
     rows = [r for r in all_rows if r["claim"].startup] if startup_only else all_rows
     return render(
         request,
@@ -167,7 +170,7 @@ def reimbursement_detail(request, pk):
         {
             "claim": claim,
             "st": st,
-            "label": rb.label(st),
+            "label": rb.label(st, "asked" in credit),
             "credit": credit,
             "owed_cents": claim.amount_cents - st["paid_cents"],
             "files": files,

@@ -145,9 +145,10 @@ def _selected(invoice_ids, actor) -> list[Payable]:
     for p in rows:
         if p.refusal:
             from core import conflicts
+            from operations.reimbursements import own_claim
 
             if p.claim is not None:
-                if conflicts.own_matter(actor, p.claim):
+                if own_claim(actor, p.claim):
                     conflicts.audit_refusal(actor, p.claim, area="vendor_check", action="check")
             elif p.refusal == OWN_VENDOR:
                 conflicts.audit_refusal(actor, p.invoice, area="invoice", action="check")
@@ -171,6 +172,11 @@ def _printed_cents(invoice) -> int | None:
         prints = prints.filter(occurred_at__gt=last.created_at)
     newest = prints.order_by("-occurred_at", "-pk").first()
     return int(newest.metadata["amount_cents"]) if newest is not None else None
+
+
+def printed_unrecorded(invoice) -> bool:
+    """A paper check for this invoice may be on its way: printed, not recorded yet."""
+    return _printed_cents(invoice) is not None
 
 
 def _refuse_changed_since_printing(rows) -> None:
@@ -394,11 +400,16 @@ def _refused_own(actor, check: VendorCheck, action: str, request=None) -> None:
     attempt is in the audit log (#514). The sole board member's step is not taken, and so
     not recorded as approved alone."""
     from core import conflicts, sole_board
-    from operations.reimbursements import claim_for_invoice
+    from operations.reimbursements import claim_for_invoice, own_claim
 
+    claim = claim_for_invoice(check.invoice)
+    if claim is not None:  # not even the only board member (D-CLAIM-DUTIES)
+        if own_claim(actor, claim):
+            _claim_refusal(actor, check, action, request)
+        return
     if sole_board.applies(actor):
         return
-    if conflicts.own_matter(actor, claim_for_invoice(check.invoice) or check.invoice):
+    if conflicts.own_matter(actor, check.invoice):
         _claim_refusal(actor, check, action, request)
 
 

@@ -179,12 +179,16 @@ STATUS_LABELS = {
     "paid": "Paid",
 }
 CREDITED_LABEL = "Credited to the homeowner account"
+TO_CREDIT_LABEL = "Approved, to be credited"
 
 
-def label(st: dict) -> str:
-    """The claim's status in words: how it was paid back, when by credit alone."""
+def label(st: dict, to_credit: bool = False) -> str:
+    """The claim's status in words: how it was paid back, when by credit alone.
+    ``to_credit``: its claimant asked for a credit instead of being paid."""
     if st["status"] == "paid" and st["credited_cents"] >= st["paid_cents"]:
         return CREDITED_LABEL
+    if to_credit and st["status"] == "approved":
+        return TO_CREDIT_LABEL
     return STATUS_LABELS[st["status"]]
 
 
@@ -536,8 +540,6 @@ def refuse_payment(actor, claim, action: str, request=None) -> None:
 
 def pay_by_transfer(claim, *, paid_on: datetime.date, reference: str, actor, request=None):
     """Record that the claim was paid by bank transfer (reference only)."""
-    from operations import services as ops
-
     require(actor, "reimbursement.pay")
     refuse_payment(actor, claim, "pay", request)
     reference = _clean(reference, 40)
@@ -545,11 +547,19 @@ def pay_by_transfer(claim, *, paid_on: datetime.date, reference: str, actor, req
         raise ReimbursementError("Give the transfer's reference (never an account number).")
     if paid_on > timezone.localdate():
         raise ReimbursementError("The payment date cannot be in the future.")
+    with transaction.atomic():
+        return _transfer(claim, paid_on, reference, actor, request)
+
+
+def _transfer(claim, paid_on, reference, actor, request):
+    from operations import claim_credit
+    from operations import services as ops
+
+    # Under the claim's lock, as when its claimant asks for a credit.
+    lock(ReimbursementClaim, claim.pk)
     st = state(claim)
     if st["status"] != "approved":
         raise ReimbursementError("Only an approved, unpaid claim can be paid.")
-    from operations import claim_credit
-
     waits = claim_credit.blocks_payout(claim)
     if waits:
         raise ReimbursementError(waits)
@@ -771,6 +781,11 @@ def claimant_items(user) -> list:
     items = []
     claims = list(ReimbursementClaim.objects.for_user(user).filter(claimant_id=person_id)[:50])
     all_states = states(claims)
+    from operations import claim_credit
+
+    to_credit = claim_credit.waiting(
+        [c for c in claims if all_states[c.pk]["status"] == "approved"]
+    )
     for claim in claims:
         st = all_states[claim.pk]
         if st["status"] not in ("awaiting", "approved"):
@@ -779,7 +794,7 @@ def claimant_items(user) -> list:
             Item(
                 "My home",
                 f"Your reimbursement of {format_cents(claim.amount_cents)}: "
-                + STATUS_LABELS[st["status"]].lower(),
+                + label(st, claim.pk in to_credit).lower(),
                 f"{claim.payee} · {claim.spent_on:%B %-d}",
                 reverse("reimbursement_detail", args=[claim.pk]),
                 "info",

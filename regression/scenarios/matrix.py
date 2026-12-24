@@ -2116,7 +2116,7 @@ FUNCTIONS += (
         "Expense claims: board and committee members only, never approve or pay their own "
         "(D66), approvals by the security level or the board's rule, scoped to the claimant; "
         "startup costs owed to the member until repaid (D-ADVANCES)",
-        ("claims_044.yaml", "startup_costs.yaml"),
+        ("claims_044.yaml", "startup_costs.yaml", "claim_credit.yaml"),
         tuple(
             k
             for k in ALL

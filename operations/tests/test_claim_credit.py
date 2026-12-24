@@ -569,3 +569,67 @@ def test_the_only_board_member_still_decides_somebody_elses_claim(w):
     _alone(w)
     rb.approve(claim, actor=w.steve, request=fresh(w.steve))
     assert rb.state(claim)["status"] == "approved"
+
+
+# --- Found by the review of the branch ----------------------------------------------------------
+
+
+def test_a_claimant_whose_seat_ended_still_chooses(w, client):
+    """Being the claimant is enough: a request they can't take back would block the payout."""
+    claim = _claim(w)
+    _alone(w, stays="board2")
+    _ask(w, claim)
+    client.force_login(w.steve)
+    html = client.get(reverse("reimbursement_detail", args=[claim.pk])).content.decode()
+    assert "Pay me back instead" in html
+    client.post(reverse("reimbursement_action", args=[claim.pk, "askpayout"]))
+    assert cc.asked(claim) is None
+    rb.pay_by_transfer(claim, paid_on=TODAY, reference="TRF-1", actor=w.board2)
+    assert rb.state(claim)["status"] == "paid"
+
+
+def test_no_credit_while_a_printed_check_may_be_on_its_way(w, client):
+    claim = _claim(w)
+    invoice = rb.state(claim)["invoice"]
+    vc.checks_pdf([invoice.pk], on=TODAY, actor=w.board2)
+    with pytest.raises(rb.ReimbursementError, match="check was printed"):
+        _ask(w, claim)
+    client.force_login(w.steve)
+    html = client.get(reverse("reimbursement_detail", args=[claim.pk])).content.decode()
+    assert "claim-credit-printed" in html and "claim-credit-ask" not in html
+    # The way out the page gives: record the check, void it, then ask.
+    (check,) = vc.issue([invoice.pk], first_number="7001", issued_on=TODAY, actor=w.board2)
+    vc.void_check(check, reason="Destroyed", actor=w.board2)
+    _ask(w, claim)
+    _credit(w, claim)
+    assert rb.label(rb.state(claim)) == rb.CREDITED_LABEL
+    assert _balance(w.home) == -CENTS
+
+
+def test_the_homes_ledger_points_to_the_claim_instead_of_reverse(w, client):
+    claim, row = _credited(w)
+    assert cc.claims_on(w.home) == {row.entry_id: claim.pk} and cc.claims_on(w.joint) == {}
+    client.force_login(w.board2)
+    html = client.get(reverse("lot_ledger", args=[w.home.pk])).content.decode()
+    assert "Undo it from the claim" in html and "Reverse this entry" not in html
+
+
+def test_the_claimant_reads_that_it_will_be_credited(w, client):
+    claim = _claim(w)
+    assert "approved, to be paid" in rb.claimant_items(w.steve)[0].title
+    _ask(w, claim)
+    assert "approved, to be credited" in rb.claimant_items(w.steve)[0].title
+    client.force_login(w.steve)
+    for page in (reverse("reimbursements"), reverse("reimbursement_detail", args=[claim.pk])):
+        assert rb.TO_CREDIT_LABEL in client.get(page).content.decode()
+
+
+def test_the_only_board_members_refused_check_is_on_record(w):
+    claim = _claim(w)
+    _alone(w)
+    with (
+        sole_board.serving(fresh(w.steve)),
+        pytest.raises(vc.VendorCheckError, match="own claim"),
+    ):
+        vc.checks_pdf([rb.state(claim)["invoice"].pk], on=TODAY, actor=w.steve)
+    assert AuditEvent.objects.filter(action="policy.own_matter_refused").exists()

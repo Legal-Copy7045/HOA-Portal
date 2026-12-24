@@ -55,6 +55,10 @@ from operations.reimbursements import (
 PERMISSION = "ledger.credit_owner"  # the board, as for any credit on an account
 OPTION = "Credit my homeowner account to offset future {terms}"
 NOT_OWNER = "Only a claim of someone who owns a home here can be credited to a homeowner account."
+PRINTED = (
+    "A check was printed for this claim, so it can't be credited now. If the check was destroyed, "
+    "a board member records it on Checks and voids it there; then the credit can be asked for."
+)
 CHANGED = "The claimant has not asked for this credit, or changed their mind. Open the claim again."
 
 
@@ -178,11 +182,21 @@ def blocks_payout(claim) -> str:
     )
 
 
+def _refuse_printed(invoice) -> None:
+    """No credit while a paper check may be on its way: it would pay the claim
+    twice. Holds the lock printing and recording a check take."""
+    from operations import vendor_checks
+
+    lock(Invoice, invoice.pk)
+    if vendor_checks.printed_unrecorded(invoice):
+        raise ReimbursementError(PRINTED)
+
+
 def ask(claim, *, account_id, agreed: bool, actor, request=None) -> ClaimCreditChoice:
     """The claimant asks for the credit, agreeing to what it means."""
     from community.services import _refuse_read_only
 
-    require(actor, "reimbursement.submit")
+    # No permission but being the claimant: their seat may have ended since.
     _refuse_read_only(actor)
     if not _is_claimant(actor, claim):
         raise ReimbursementError("Only the person who made the claim chooses how it is paid back.")
@@ -198,6 +212,7 @@ def ask(claim, *, account_id, agreed: bool, actor, request=None) -> ClaimCreditC
             raise ReimbursementError("Check the box to agree to how the credit works.")
         if asked(claim, st) is not None:
             raise ReimbursementError("You have already asked for this credit.")
+        _refuse_printed(st["invoice"])
         row = ClaimCreditChoice.objects.create(
             claim=claim,
             wish=CreditWish.CREDIT,
@@ -217,7 +232,6 @@ def ask(claim, *, account_id, agreed: bool, actor, request=None) -> ClaimCreditC
 
 def ask_payout(claim, *, actor, request=None) -> ClaimCreditChoice:
     """The claimant changes their mind before the credit is made."""
-    require(actor, "reimbursement.submit")
     if not _is_claimant(actor, claim):
         raise ReimbursementError("Only the person who made the claim chooses how it is paid back.")
     with transaction.atomic():
@@ -286,6 +300,7 @@ def credit(claim, *, choice_id, cents, actor, request=None) -> ClaimCredit:
             left = claim.amount_cents - st["paid_cents"]
             if str(left) != str(cents):
                 raise ReimbursementError("What is left to pay changed. Open the claim again.")
+            _refuse_printed(st["invoice"])
             entry = ledger_services.post_credit(
                 lot=choice.account.lot,
                 account_id=choice.account_id,
@@ -401,15 +416,10 @@ def undo(claim, *, credit_id, reason: str, actor, request=None) -> ClaimCreditUn
 # --- For the ledger ------------------------------------------------------------------------
 
 
-def journal_roles() -> dict[int, Invoice]:
-    """Account entry -> the claim's invoice it pays, copies of a moved entry
-    included (reversals follow their entry: the caller reads ``reverses_id``)."""
+def _with_copies(out: dict) -> dict:
+    """``out`` (account entry -> anything) with the copies of a moved entry."""
     from ledger.models import LedgerEntry
 
-    out = {
-        row.entry_id: row.payment.invoice
-        for row in ClaimCredit.objects.select_related("payment__invoice__category")
-    }
     frontier = list(out)
     with system_access("claim credits: moved copies"):
         while frontier:
@@ -420,6 +430,25 @@ def journal_roles() -> dict[int, Invoice]:
                     out[pk] = out[source]
                     frontier.append(pk)
     return out
+
+
+def journal_roles() -> dict[int, Invoice]:
+    """Account entry -> the claim's invoice it pays, copies of a moved entry
+    included (reversals follow their entry: the caller reads ``reverses_id``)."""
+    return _with_copies(
+        {
+            row.entry_id: row.payment.invoice
+            for row in ClaimCredit.objects.select_related("payment__invoice__category")
+        }
+    )
+
+
+def claims_on(lot) -> dict[int, int]:
+    """Account entry of this home -> the claim it pays (the home's ledger page
+    points there instead of offering to reverse it)."""
+    return _with_copies(
+        dict(ClaimCredit.objects.filter(entry__lot=lot).values_list("entry_id", "choice__claim_id"))
+    )
 
 
 def refuse_reversal(entry, error=ReimbursementError) -> None:
@@ -440,6 +469,8 @@ def refuse_reversal(entry, error=ReimbursementError) -> None:
 
 def page(claim, st: dict, user) -> dict:
     """What the claim's page shows about the credit."""
+    from operations import vendor_checks
+
     out: dict = {"option": option_words()}
     row = standing(claim)
     if row is not None:
@@ -463,5 +494,9 @@ def page(claim, st: dict, user) -> dict:
             why_not=why if can(user, "reimbursement.pay") else "",
         )
     elif st["status"] == "approved" and _is_claimant(user, claim):
-        out["homes"] = [{"home": h, "words": agreement(h, left)} for h in homes(claim)]
+        found = homes(claim)
+        if found and vendor_checks.printed_unrecorded(st["invoice"]):
+            out["printed"] = PRINTED
+        else:
+            out["homes"] = [{"home": h, "words": agreement(h, left)} for h in found]
     return out
