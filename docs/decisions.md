@@ -4764,7 +4764,7 @@ Left as it is, on purpose:
 
 **Fraud and mistakes**: a bill is an outsider's document. Its payee, its address and any notice of changed bank details are compared with the vendor on record; a difference, or a possible duplicate, stops the save until the person confirms those exact warnings, and the approving board member sees them again and must write why. Values the reader could not make out clearly count as a difference, never as "not printed". The first bill with an address or bank details the board has not seen is a warning too, as are a vendor whose record was changed in the last days (the anomaly checks' own window) and a bill the portal could not read. Words of a changed payment on the file itself count whatever the AI answers. Bank details are asked about on every bill that prints them; only the first also goes to the board as a warning. The reader never adds a vendor or touches a vendor's record.
 
-**The same rules as a typed-in invoice**: once a person has checked and saved it, the invoice needs the same approvals, and a contract pre-approves it on the same terms (owner, 2026-12-22: "I don't think an uploaded and read document should differ to a typed in document"). An earlier draft sent every uploaded bill to the board. A contract never pre-approves an invoice with a confirmed warning, uploaded or typed in: the board approves it, as it does one over the budget, and that month's next invoice needs the board too.
+**The same rules as a typed-in invoice**: once a person has checked and saved it, the invoice needs the same approvals, and a contract pre-approves it on the same terms (owner, 2026-12-22: "I don't think an uploaded and read document should differ to a typed in document"). An earlier draft sent every uploaded bill to the board. A contract never pre-approves an invoice with a confirmed warning, uploaded or typed in (the routine reminder to compare bank details with the last bill is no such warning: a vendor paid by bank transfer prints them on every bill): the board approves it, as it does one over the budget, and that month's next invoice needs the board too.
 
 **Typed-in invoices get the warnings too** (owner, 2026-12-22, "Yes" to adding them): the duplicate checks, the costs the portal books by itself and a vendor record changed lately stop the save until confirmed, and the approving board member sees them and writes why (`Invoice.entry_flags`). The payee and address comparisons need the bill itself, so they stay with the upload. Invoices the portal enters itself (mailings, expense claims) ask nothing.
 
@@ -4786,7 +4786,7 @@ Left as it is, on purpose:
 
 **The answer is data**: a fixed list of kinds, strict dates and amounts, short single-line words, long numbers removed, nothing the model was under 70% sure of. Text in a document can't choose a place outside the list, set who sees it, or press a button.
 
-**Choices made**: only places the person may use are offered. Only the uploader sees an upload. It is kept 7 days, then the file and what was read are deleted; once filed, the sorter's copy goes at once. Only the first 15 pages of a PDF are sent to sort it; the bill, insurance policy and PDF statement readers then send the whole file, as they do when opened directly, and the page says so. A letter from someone with no login can't be a request in their name, so it becomes a board task. A notice's task has a checked box to email the board; the email never quotes the notice. No feature switch and no setup step: without an AI key the same page works by hand.
+**Choices made**: only places the person may use are offered. Only the uploader sees an upload. It is kept 7 days, then the file and what was read are deleted; once filed, the sorter's copy goes at once. Only the first 15 pages of a PDF are sent to sort it, without pictures those pages do not show; the bill, insurance policy and PDF statement readers then send the whole file, as they do when opened directly, and the page says so. A letter from someone with no login can't be a request in their name, so it becomes a board task. A notice's task has a checked box to email the board; the email never quotes the notice. No feature switch and no setup step: without an AI key the same page works by hand.
 
 **Trade-offs**: a bill, an insurance policy and a PDF statement are read twice, once to sort them and once by their own reader, which knows that paper better; both count toward the monthly AI limit. A file sent there by hand is not sent to Gemini without a second, plain warning. Deleted uploads stay in earlier backups until those run out. No approval-rules entry: the page takes no elevated action of its own.
 
@@ -4949,3 +4949,35 @@ Every point of #391, #392, #398 and #399 was read again against the code: more t
 - *Ready-written guides for whole jobs* (a new vendor's first invoice, a repair, a home sale, the annual meeting, the dues, a new board member) come before a list of their parts.
 - *The portal writes the line above the steps.* A summary by the AI still has to rest on a passage.
 - *Trade-off*: about 1,500 more input tokens for a board member's question, under a tenth of a cent.
+
+## D-SERVICE-INVOICES. Real monthly bills entered as coded invoices (owner, 2026-12-22)
+
+**Owner's request** (Steve, 2026-12-22): asked whether these charges need to be coded in the accounting, then "Yes" to having the portal draft a coded invoice for the board to approve when a service's real monthly bill comes in; and "Can we pull in postgrid real bill?".
+
+**What it does**: on Outside service costs a board member chooses, once for each of Twilio, Amazon and Cloudflare, the expense line and the vendor. From last month on, when a month's bill can no longer change, the portal enters one invoice for it and submits it to the normal invoice approval. Nothing is approved or paid by itself. This replaces D-SERVICE-COSTS' "figures only" for those three services, and only once the board has chosen.
+
+**Never entered**: an estimate, a typed price, an open month, a month before the choice, a bill of nothing. Not Stripe (its fees post by themselves) and not PostGrid (each mailing is entered already).
+
+**Who entered it**: the board member who chose the expense line, so another one approves it. If the vendor's conflict disclosure later names that member, or they leave the board, the portal stops until another one saves the choice (D65). A vendor added here waits for the board's approval like any other when Vendor onboarding is on (D-VENDOR-APPROVAL); its bills are entered after that. The invoice names no contract, so a contract never pre-approves it.
+
+**The invoice's file**: an invoice is never approved without a file, and these services do not let the portal fetch their own invoice. So the portal attaches a page it makes, "What Twilio reported for November 2026", with the amounts and the date they were read. It says it is not the service's own invoice.
+
+**Twice**: one invoice for each service and month, also after it is rejected or voided. A bill that looks already entered (the shared bill check, any invoice of that vendor from the billing period or the two weeks after, or the same amount under a similar vendor name) or that a member claimed as an expense is held until a board member picks which one it is, or enters it for approval. Entering it anyway tells whoever approves the invoice that it looked already entered, and they add a note, as for a bill typed in by hand. A bill matched to one month does not hold the next. If the service changes a held bill, the new amount is shown before it can be entered.
+
+**When it can't**: a month that can't be entered is told to the board on My items, tried again after the next read, and never stops a later month.
+
+**PostGrid**: it has no way to report its bill, so its PDF is uploaded on PostGrid's monthly bill, where the shared bill reader (D-BILL-READ) fills in the month and total to check. The month's step still enters only the difference from the estimates, and what looked wrong on the bill is shown to whoever approves that invoice.
+
+**Cloudflare's billing day**: a period that starts on the last day of a short month may bill on the 29th, 30th or 31st. Unless Cloudflare says where it ends, it counts as closed only after the latest of those.
+
+**Trade-offs**: the amount is what the service reports. Cloudflare's covers use above the free allowance, not fixed plan prices. The invoice says to compare it with the card or bank statement.
+
+## D-AI-PAID-KEY. People's papers go to Google only on a paid Gemini key (owner, 2026-12-17; built 2026-12-24)
+
+**Asked**: a free Gemini key is fine "as long as we don't pass identifiable info". Vendors' bills, and later uploaded and emailed papers, can hold owners' details, and the portal checked only that a key was saved.
+
+**Decision**: a board member confirms once, on Outside service costs, that the key is on a paid Google plan. Until then those papers are not sent and their forms are filled in by hand. Google's terms: on a free key it may use what is sent and have people read it; on a paid one it does not use it to improve its products.
+
+**How**: Google has no way to ask which plan a key is on. The answer is an append-only `AIKeyPlan` with a one-way fingerprint of the key in use (never the key), so a new key asks again and an answer given on a page opened before the change is refused, on each server for itself. `core.ai.private_ready` says whether a paper may be sent, and `core.ai.only_on_a_paid_key` refuses at the last step.
+
+**Not yet**: bank statements, insurance declarations, scanned text and neighbor forms keep the written rule in the runbook until a later release warns first.

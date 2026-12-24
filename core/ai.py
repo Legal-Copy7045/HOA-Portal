@@ -20,6 +20,7 @@ put in the URL. No personal data is logged.
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import logging
 import re
@@ -72,6 +73,63 @@ def current_model() -> str:
 def api_key() -> str:
     """The Gemini key: Keys and connections (D93), else GEMINI_API_KEY."""
     return credentials.get("GEMINI_API_KEY") or ""
+
+
+def _fingerprint() -> str:
+    """Which key is in use, as a one-way mark that is safe to keep."""
+    return hashlib.sha256(b"gemini key plan:" + api_key().encode()).hexdigest()
+
+
+def paid_key() -> bool:
+    """Whether a board member confirmed that the key in use is on a paid plan
+    (D-AI-PAID-KEY). On a free key Google may use what is sent and have people
+    read it. Vendors' bills and added documents go out only on a confirmed key; statements,
+    declarations, scans and neighbor forms still follow the runbook's rule."""
+    from core.models import AIKeyPlan
+
+    if not api_key():
+        return False
+    row = AIKeyPlan.objects.filter(fingerprint=_fingerprint()).first()
+    return row is not None and row.paid
+
+
+def private_ready() -> bool:
+    """A key is set and people's own papers may be sent with it."""
+    return bool(api_key()) and paid_key()
+
+
+def key_mark() -> str:
+    """Names the key in use on a page, so an answer counts only for that key."""
+    return _fingerprint()[:16]
+
+
+def say_paid(paid: bool, *, shown: str, actor, request=None) -> None:
+    """A board member's answer for the key their page showed (``shown``, its
+    ``key_mark``); an earlier answer is kept."""
+    from audit.services import record_event
+    from core import policy
+    from core.models import AIKeyPlan
+
+    policy.require(actor, "community.manage_rules")
+    if not api_key():
+        raise AIError("No Gemini key is saved yet.")
+    if shown != key_mark():
+        raise AIError(
+            "The Gemini key was changed since you opened this page. Check its plan again."
+        )
+    if paid == paid_key():
+        return
+    AIKeyPlan.objects.create(fingerprint=_fingerprint(), paid=paid, by=actor)
+    record_event("core.ai_key_plan", actor=actor, request=request, metadata={"paid": paid})
+
+
+def only_on_a_paid_key() -> None:
+    """The last stop before a person's paper goes out, whoever asked."""
+    if api_key() and not paid_key():
+        raise AIError(
+            "Papers are sent only on a paid Gemini key: a board member confirms it on "
+            "Outside service costs."
+        )
 
 
 def ping(model: str = "") -> None:
@@ -893,6 +951,7 @@ def read_bill(data: bytes, content_type: str) -> dict:
     """Ask Gemini to read one bill (PDF, PNG, JPEG, or a CSV sent as text).
     Returns the raw answer, which ``operations.bill_reader`` checks in full;
     nothing here is trusted. Raises AIError. Nothing of the bill is logged."""
+    only_on_a_paid_key()
     if content_type == "text/csv":
         if len(data) > BILL_TEXT_MAX:
             raise AIError("The file is too large to read automatically.")
@@ -1281,6 +1340,7 @@ def sort_document(*, data: bytes = b"", content_type: str = "", text: str = "") 
     """Ask what a document is (``documents.add_document``). ``data`` is a PDF
     or a picture; ``text`` the words of a Word or text file. Returns the raw
     answer, which the caller checks. Raises AIError."""
+    only_on_a_paid_key()
     if text:
         part = {"text": "The file's text:\n" + text[:SORT_MAX_TEXT]}
     else:

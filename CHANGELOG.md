@@ -228,8 +228,9 @@ A step that one board member may finish alone now always asks for a sign-in chec
 
 ## 0.179.0 — 2026-12-24
 
-The board and the manager get one place to add any document. The portal suggests what it is, opens the form that belongs to it filled in, and a person checks and saves it.
+The board and the manager get one place to add any document. The portal suggests what it is, opens the form that belongs to it filled in, and a person checks and saves it. The real monthly bills of Twilio, Amazon and Cloudflare can become invoices for the board to approve.
 
+- Action needed: After installing, a board member opens Outside service costs and chooses the expense line and the vendor for each service whose bills the portal should enter. Nothing is entered until then.
 - Action needed: After installing, try Add a document with a real contract, quote or letter, and compare what the form shows with the paper.
 
 ### Added
@@ -238,7 +239,10 @@ The board and the manager get one place to add any document. The portal suggests
 - Nothing is filed, sent or shown to owners until a person saves the form. What is saved follows the same rules and approvals as something typed in.
 - File it by hand keeps a document away from Google Gemini. The person then chooses what it is.
 - An unfinished upload is seen only by the person who added it, and is deleted after 7 days.
-- The help assistant guides people through adding a document.
+- Bills of outside services as invoices: once the board has chosen an expense line for Twilio, Amazon or Cloudflare, the portal enters one invoice for each finished month and submits it for the usual approval. It never enters an estimate, and it approves and pays nothing by itself.
+- A service's bill that looks already entered is held until a board member says which one it is, or enters it. Whoever approves it is told that it looked already entered.
+- PostGrid's monthly bill can be uploaded as a PDF. The month and the total are filled in for a person to check.
+- The help assistant guides people through adding a document and entering the services' bills.
 
 ### Changed
 
@@ -253,6 +257,7 @@ The board and the manager get one place to add any document. The portal suggests
 A page shows what each outside service costs by month. Any vendor's bill can be uploaded: the portal reads it and fills in a draft invoice for a person to check. An invoice typed in by hand gets the same warnings about duplicates and changed vendors.
 
 - Action needed: After installing, a sysadmin adds the permission `ce:GetCostAndUsage` to the portal's Amazon user, so the page can show Amazon's own figures instead of an estimate. The steps are in the system administrator's manual, section 5.16.
+- Action needed: After installing, a board member opens Outside service costs from the Finance overview and confirms that the Gemini key is on a paid Google plan. Until then an uploaded bill is not sent to Google, and its invoice is filled in by hand.
 - Action needed: After installing, to see Cloudflare's charges a sysadmin creates a Cloudflare token that can only read billing and saves it on Keys and connections. This is optional and free.
 - Action needed: After installing, the board or a sysadmin types in the prices no service can report, such as the domain name and the bank feed, on Outside service costs.
 
@@ -268,6 +273,10 @@ A page shows what each outside service costs by month. Any vendor's bill can be 
 
 - An invoice typed in by hand that looks already entered, or whose vendor's record changed lately, asks for the same confirmation.
 - The public privacy policy says that vendors' bills are read by Google Gemini.
+
+### Security
+
+- Vendors' bills go to Google Gemini only after a board member confirms that the key in use is on a paid plan, where Google does not use what is sent to improve its products. A new key asks again.
 
 ## 0.177.2 — 2026-12-24
 

@@ -20,7 +20,8 @@ draft invoice goes to the board for approval, for any vendor's bill.
    (``flags``) and shown to the board before it approves. From then on it
    is an invoice like one typed in: the same approvals, and a contract
    pre-approves it on the same terms (owner 2026-12-22): never one with a
-   confirmed warning, uploaded or typed in.
+   confirmed warning, uploaded or typed in (the ``bank_compare`` reminder,
+   asked on every bill of a vendor paid by bank transfer, is not one).
 
 Logs and audit carry ids, states, field names and warning keys, never a value
 from the bill.
@@ -119,6 +120,11 @@ def _words(name: str) -> tuple[str, ...]:
 
 def same_name(a: str, b: str) -> bool:
     return bool(_words(a)) and _words(a) == _words(b)
+
+
+def similar_name(a: str, b: str) -> bool:
+    """The same name, or one holding the whole of the other."""
+    return same_name(a, b) or _close_name(a, b)
 
 
 def _close_name(a: str, b: str) -> bool:
@@ -393,10 +399,17 @@ def _claims(names: list[str], amount_cents: int, day, user) -> list[Duplicate]:
 # --- Upload and reading -------------------------------------------------------------------------
 
 
+def ai_unconfirmed() -> bool:
+    """A key is saved, but nobody said it is a paid one (D-AI-PAID-KEY)."""
+    from core import ai
+
+    return bool(ai.api_key()) and not ai.paid_key()
+
+
 def ai_ready() -> bool:
     from core import ai, ai_usage
 
-    return bool(ai.api_key()) and ai_usage.available()
+    return ai.private_ready() and ai_usage.available()
 
 
 def can_open(att) -> bool:
@@ -430,17 +443,20 @@ def bill_of(reading: BillReading) -> BillRead:
     return BillRead.from_json(reading.proposal if reading.state == BillState.READ else {})
 
 
-def upload(uploaded, *, actor, request=None, reader=None) -> BillReading:
+def upload(uploaded, *, actor, request=None, reader=None, allowed=None) -> BillReading:
     """Keep the bill and, when its scan is clean and AI is on, read it.
     Raises ``documents.services.DocumentError`` when the file is refused
     (nothing is kept then). ``reader``: tests pass a fake for
-    ``operations.bill_reader.read``."""
+    ``operations.bill_reader.read``. ``allowed``: fewer kinds of file than
+    ``ALLOWED``."""
     require(actor, "invoice.enter")
     from documents.attachments import attach
 
     with transaction.atomic():
         reading = BillReading.objects.create(state=BillState.NOT_SCANNED, created_by=actor)
-        attach(reading, uploaded, actor=actor, label=LABEL, allowed=ALLOWED, request=request)
+        attach(
+            reading, uploaded, actor=actor, label=LABEL, allowed=allowed or ALLOWED, request=request
+        )
     return _read(reading, actor=actor, request=request, reader=reader)
 
 
@@ -478,7 +494,7 @@ def _read(reading: BillReading, *, actor, request, reader) -> BillReading:
         state, message = BillState.NOT_SCANNED, INFECTED
     elif att is None or current_scan(att) != ScanResult.CLEAN:
         state, message = BillState.NOT_SCANNED, MESSAGES[BillState.NOT_SCANNED]
-    elif not ai.api_key():
+    elif not ai.private_ready():
         state, message = BillState.AI_OFF, MESSAGES[BillState.AI_OFF]
     else:
         try:
@@ -618,7 +634,8 @@ def _suggest_books(vendor, bill: BillRead, initial: dict, why: dict) -> None:
         initial["contract"] = contracts[0].pk
         why["contract"] = (
             "This vendor's only active contract: within its cap and the first for its period, the "
-            "invoice is pre-approved, unless you confirm a warning. Clear it if the bill is for "
+            "invoice is pre-approved, unless a warning sends it to the board. Clear it if the "
+            "bill is for "
             "other work."
         )
     if category is not None:
@@ -751,7 +768,7 @@ def _payment_warnings(bill: BillRead, vendor) -> list[Caution]:
 STRIPE = ("Stripe", "Stripe Payments", "Stripe Payments Company")
 
 
-def _service_warning(vendor, printed_name: str = "") -> list[Caution]:
+def _service_warning(vendor, printed_name: str = "", user=None) -> list[Caution]:
     """Costs the portal books by itself: the print-and-mail services'
     mailings and the card processor's fees."""
     from comms.print_mail import POSTGRID, PROVIDER_NAMES
@@ -784,6 +801,21 @@ def _service_warning(vendor, printed_name: str = "") -> list[Caution]:
                 "Stripe's fees already post to the books by themselves.",
             )
         ]
+    from operations import service_invoices
+
+    if service_invoices.entered_by_portal(vendor):
+        # The manager enters bills but can't open that page.
+        sees = user is not None and can(user, "system.service_costs")
+        link = (reverse("service_costs"), "Outside service costs") if sees else ()
+        return [
+            Caution(
+                "service_posted",
+                DUPLICATE,
+                "The portal enters this vendor's monthly bill by itself, from the vendor's own "
+                "figures.",
+                *link,
+            )
+        ]
     return []
 
 
@@ -795,7 +827,7 @@ def warnings(
     out: list[Caution] = []
     if vendor is not None:
         out = _payment_warnings(bill, vendor) + _vendor_changed(vendor)
-        out += _service_warning(vendor, bill.vendor_name)
+        out += _service_warning(vendor, bill.vendor_name, user)
     if reading.state in (BillState.FAILED, BillState.NOT_SCANNED):
         # Whoever wrote the file can make reading it fail. (AI switched off is
         # the association's own choice, the same as typing an invoice in.)
@@ -885,7 +917,7 @@ def token(found: list[Caution], group: str) -> str:
 # --- Confirm or set aside -------------------------------------------------------------------------
 
 
-def _file_copy(reading: BillReading):
+def file_copy(reading: BillReading):
     from documents.attachments import current_scan
     from documents.models import ScanResult
 
@@ -910,7 +942,7 @@ def confirm(reading: BillReading, *, confirmed: dict, actor, request=None, **fie
     from operations import services
 
     require(actor, "invoice.enter")
-    upload_copy = _file_copy(reading)
+    upload_copy = file_copy(reading)
     with transaction.atomic():
         # One bill at a time (key 0 is no bill's), so two people can't enter the
         # same one side by side, for one vendor or two, before the other's shows.
@@ -962,7 +994,7 @@ def typed_warnings(*, vendor, number: str, amount_cents, invoice_date, user) -> 
     types the address a bill prints, so that is only compared on an upload."""
     if vendor is None or same_number(vendor, number):
         return []  # a number used before is refused outright
-    out = _vendor_changed(vendor) + _service_warning(vendor)
+    out = _vendor_changed(vendor) + _service_warning(vendor, user=user)
     for dup in possible_duplicates(
         vendor=vendor,
         number=number,
@@ -993,16 +1025,22 @@ def enter_by_hand(*, confirmed: dict, actor, request=None, **fields) -> Invoice:
         _must_be_confirmed(found, confirmed)
         invoice = services.create_invoice(actor=actor, request=request, **fields)
         if found:
-            invoice.entry_flags = ",".join(sorted({w.key for w in found}))
-            invoice.save(update_fields=["entry_flags"])
-            record_event(
-                "invoice.warnings_confirmed",
-                actor=actor,
-                request=request,
-                target=invoice,
-                metadata={"warnings": invoice.entry_flags},
-            )
+            note_warnings(invoice, {w.key for w in found}, actor=actor, request=request)
     return invoice
+
+
+def note_warnings(invoice, keys, *, actor, request=None) -> None:
+    """Keep the warnings (``APPROVER_WORDS``) a person went past when entering
+    an invoice: whoever approves it is told."""
+    invoice.entry_flags = ",".join(sorted(keys))
+    invoice.save(update_fields=["entry_flags"])
+    record_event(
+        "invoice.warnings_confirmed",
+        actor=actor,
+        request=request,
+        target=invoice,
+        metadata={"warnings": invoice.entry_flags},
+    )
 
 
 def grouped(found: list[Caution], confirmed: dict) -> list[dict]:
@@ -1020,8 +1058,9 @@ def grouped(found: list[Caution], confirmed: dict) -> list[dict]:
     ]
 
 
-def set_aside(reading: BillReading, *, actor, request=None) -> BillReading:
-    """Not entered (a duplicate, not a bill): off the list, the file kept."""
+def set_aside(reading: BillReading, *, actor, request=None, filed=False) -> BillReading:
+    """Not entered (a duplicate, not a bill): off the list, the file kept.
+    ``filed``: PostGrid's, entered with its month instead."""
     require(actor, "invoice.enter")
     with transaction.atomic():
         reading = BillReading.objects.select_for_update().get(pk=reading.pk)
@@ -1029,7 +1068,8 @@ def set_aside(reading: BillReading, *, actor, request=None) -> BillReading:
             raise BillError("This bill is already dealt with.")
         reading.set_aside_by, reading.set_aside_at = actor, timezone.now()
         reading.save(update_fields=["set_aside_by", "set_aside_at"])
-        record_event("invoice.bill_set_aside", actor=actor, request=request, target=reading)
+        action = "invoice.bill_filed" if filed else "invoice.bill_set_aside"
+        record_event(action, actor=actor, request=request, target=reading)
     return reading
 
 

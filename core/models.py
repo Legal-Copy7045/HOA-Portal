@@ -1486,6 +1486,9 @@ class ServiceBill(models.Model):
 
     service = models.CharField(max_length=20)
     month = models.DateField()  # the 1st of the month
+    # The billing period, when it is not the calendar month; both days are in it.
+    starts_on = models.DateField(null=True, blank=True)
+    ends_on = models.DateField(null=True, blank=True)
     amount_micros = models.BigIntegerField()  # below zero when credits exceed the use
     lines = models.JSONField(default=list, blank=True)  # [[the provider's name for it, micros]]
     final = models.BooleanField(default=False)
@@ -1567,6 +1570,23 @@ class AIUsageNotice(models.Model):
 
     def __str__(self) -> str:
         return f"AI use {self.percent}% of the monthly limit"
+
+
+class AIKeyPlan(AppendOnlyModel):
+    """A board member's answer to "is this Gemini key on a paid Google plan?"
+    (D-AI-PAID-KEY). ``fingerprint`` ties it to the key it was given for,
+    never the key itself, so a new key asks again; the newest row counts."""
+
+    fingerprint = models.CharField(max_length=64)
+    paid = models.BooleanField()
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-id"]
+
+    def __str__(self) -> str:
+        return f"Gemini key said to be {'paid' if self.paid else 'free'}"
 
 
 class EmergencySheet(AppendOnlyModel):

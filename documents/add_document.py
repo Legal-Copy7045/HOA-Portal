@@ -187,7 +187,7 @@ def run_key(added) -> str:
 def ai_ready() -> bool:
     from core import ai
 
-    return bool(ai.api_key())
+    return ai.private_ready()  # any paper may hold owners' details
 
 
 def _open_rows(added):
@@ -488,8 +488,10 @@ def as_upload(added) -> SimpleUploadedFile:
         )
     try:
         data = _bytes(added)
-    except (OSError, ValueError) as exc:
-        raise AddError("The file could not be opened. Upload it again.") from exc
+    except Exception as exc:  # whatever the file store raises
+        raise AddError(
+            "The file could not be opened. Try again in a few minutes, or upload it again."
+        ) from exc
     return SimpleUploadedFile(added.original_filename, data, content_type=added.content_type)
 
 

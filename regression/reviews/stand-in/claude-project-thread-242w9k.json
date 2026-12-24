@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-242w9k",
- "reviewed_commit": "ae6117209892adc9f19c1b023845871206e97f52",
- "reviewed_at": "2026-12-24 03:14 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "473f1fb24ee574cab64aea106c26b87b89a88f97",
+ "reviewed_at": "2026-12-24 04:15 UTC",
+ "reviewer": "stand-in",
  "status": "done",
- "passes": 4,
+ "passes": 2,
  "findings": [
   {
    "id": "BUG-001",
@@ -65,9 +65,12 @@
    "severity": "low",
    "title": "Bank details printed in a bill's own text raise no warning when the model answers no",
    "file": "operations/bill_reader.py",
-   "line": 374,
+   "line": 78,
    "outcome": "fixed",
-   "note": "Words of bank or payment app details on the file count whatever the AI answers."
+   "history": [
+    "fixed: Words of bank or payment app details on the file count whatever the AI answers."
+   ],
+   "note": "More printed forms (routing, ABA, RTN, SWIFT, by ACH to) count."
   },
   {
    "id": "EXP-003",
@@ -140,6 +143,105 @@
    "line": 51,
    "outcome": "fixed",
    "note": "Uploaded vendor bill has its own words."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "The plan card says unconfirmed papers are not sent to Google, but bank statements, declarations pages and neighbor forms still are",
+   "file": "templates/core/ops/service_costs.html",
+   "line": 16,
+   "outcome": "fixed",
+   "note": "The card and the docstring say only vendors' bills are held back."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Docs now say a confirmed warning always goes to the board, but a confirmed 'compare the bank details' warning is still pre-approved by a contract",
+   "file": "docs/claude/security.md",
+   "line": 55,
+   "outcome": "fixed",
+   "note": "The texts name the routine compare reminder as the exception."
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A confirmed 'compare the bank details' warning does not stop contract pre-approval, though the docs now say any confirmed warning does",
+   "file": "operations/bills.py",
+   "line": 746,
+   "outcome": "fixed",
+   "note": "The texts name the routine compare reminder as the exception."
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The printed-bank-details check misses the most usual printed forms (EXP-002 is only partly fixed)",
+   "file": "operations/bill_reader.py",
+   "line": 78,
+   "outcome": "fixed",
+   "note": "More printed forms (routing, ABA, RTN, SWIFT, by ACH to) count."
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The Gemini plan card and paid_key() say papers are held back, but bank statements, declarations, scans and neighbor forms still go out on an unconfirmed key",
+   "file": "templates/core/ops/service_costs.html",
+   "line": 16,
+   "outcome": "fixed",
+   "note": "The card and the docstring say only vendors' bills are held back."
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "A demo reseed keeps the Gemini key but forgets that it was confirmed as paid",
+   "file": "core/keep_config.py",
+   "line": 193,
+   "outcome": "catch-up",
+   "issue": "#591"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "Contract pages still go by the old period rule: a month whose invoice the board has is shown as 'not yet'",
+   "file": "operations/services.py",
+   "line": 1783,
+   "outcome": "catch-up",
+   "issue": "#591"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "The new private-number rules drop ordinary names and descriptions",
+   "file": "operations/bill_reader.py",
+   "line": 269,
+   "outcome": "fixed",
+   "note": "24/7/365 and a year or street number after savings are kept."
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "Two new changed-payment wordings match ordinary service text",
+   "file": "operations/bill_reader.py",
+   "line": 75,
+   "outcome": "catch-up",
+   "issue": "#591"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "info",
+   "title": "The key is read again after the paid check, so an answer or a bill can land on a key replaced in between",
+   "file": "core/ai.py",
+   "line": 121,
+   "outcome": "catch-up",
+   "issue": "#591"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "info",
+   "title": "The manual bill check does not say that a board member must confirm the paid plan first",
+   "file": "regression/manual.yaml",
+   "line": 2658,
+   "outcome": "fixed",
+   "note": "MAN-1515 starts with the plan check."
   }
  ]
 }

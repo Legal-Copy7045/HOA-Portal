@@ -416,7 +416,7 @@ Keep both keys in the password manager too. Changing either marks the recovery k
 
 **Reading documents (Gemini)** reads the governing documents for the setup wizard, scanned neighbor acknowledgment forms and PDF bank statements; it also drafts the Annual Board Letter. A person confirms everything it reads (D103).
 
-1. In Google AI Studio, create an API key for a Google Cloud project the association owns. Use terms that **do not use submitted data for training** (a paid tier or an agreement that says so) before sending real signed documents; until then leave the key empty and read forms by hand. The portal calls only the Gemini API (`generativelanguage.googleapis.com`, the "Generative Language API" in Google Cloud), so you can restrict the key to that one API in the Google Cloud console's credentials page.
+1. In Google AI Studio, create an API key for a Google Cloud project the association owns. Use terms that **do not use submitted data for training** (a paid tier or an agreement that says so) before sending real signed documents; until then leave the key empty and read forms by hand. The portal calls only the Gemini API (`generativelanguage.googleapis.com`, the "Generative Language API" in Google Cloud), so you can restrict the key to that one API in the Google Cloud console's credentials page. Once billing is on, a board member opens Finance → **Outside service costs** and presses **This key is on a paid Google plan**. Until then vendors' bills are not sent to Google and are entered by hand. A new key asks again.
 2. Keys and connections → **Reading documents (Gemini)** → **Gemini API key**. The test asks Gemini to look up the model; nothing is sent.
 3. **AI model (Gemini)**: which model is used. Not a secret: **Change the model** keeps the saved key. Type a model id such as `gemini-flash-lite-latest` (letters, digits, dots, dashes and underscores, at most 64). **Test and save** must pass: a model Gemini does not know is refused ("Gemini has no model called ..."). **Use the default** removes the saved id (the server's `GEMINI_MODEL`, else the built-in default). The board is emailed with the old and new model. Same approval rule as the key.
 
@@ -473,7 +473,7 @@ An outside service that expects a ping from the portal every few minutes and ema
 
 ### 5.16 Outside service costs (Amazon's permission and Cloudflare's billing token)
 
-**Where:** System administration → **Outside service costs** (board members: Finance overview). It shows what each outside service costs this month and by month, and says where each figure comes from: **Billed** (the service's own figure), **Estimated** (the portal's count at the public price) or **Typed in**. Nothing there enters an invoice or the books.
+**Where:** System administration → **Outside service costs** (board members: Finance overview). It shows what each outside service costs this month and by month, and says where each figure comes from: **Billed** (the service's own figure), **Estimated** (the portal's count at the public price) or **Typed in**. Only the board can have a real monthly bill entered as an invoice there.
 
 - **Twilio**: nothing to set up. The saved Account SID and auth token read the bill.
 - **Amazon**: add `ce:GetCostAndUsage` to the portal's IAM user (section 5.2, step 4). If the page says Cost Explorer isn't switched on, open **Cost Explorer** once in the AWS billing console; figures appear about a day later. Amazon charges $0.01 each time its bill is read, so the portal reads once a week: about 5 cents a month.

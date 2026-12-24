@@ -518,7 +518,7 @@ The file holds no service keys, people, homes or balances.
 ### Add any document and let the portal sort it
 for: document.add
 page: add_document
-words: add document upload file scan paper letter contract quote certificate insurance notice statement sort where goes
+words: add document upload file scan paper letter quote agreement certificate insurance notice statement sort where goes
 1. Open [[Add a document]] from the dashboard or from Documents, and choose the file.
 2. Choose [[Read it and suggest]] to send it to Google Gemini. For anything that shouldn't go to an outside service, choose [[File it by hand]].
 3. Read what it looks like. Agree, or open [[It's something else]] and choose.

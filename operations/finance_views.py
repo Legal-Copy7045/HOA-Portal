@@ -287,7 +287,9 @@ def vendors(request):
                 messages.success(
                     request, "Vendor added. It needs no documents, only the board's approval."
                 )
-                return redirect("vendor_onboarding_review", pk=vendor.onboarding_rounds.get().pk)
+                if added is None:
+                    review = vendor.onboarding_rounds.get()
+                    return redirect("vendor_onboarding_review", pk=review.pk)
             elif features.enabled(vo.FEATURE, request):
                 vendor = vo.add_vendor_unapproved(
                     fields=data, vendor_type=vendor_type, actor=request.user, request=request
@@ -497,16 +499,21 @@ def work_order_detail(request, pk):
     wo = get_object_or_404(WorkOrder, pk=pk)
     if request.method == "POST":
         vendor = get_object_or_404(Vendor, pk=request.POST.get("vendor"))
+        page = reverse("work_order_detail", args=[wo.pk])
+        # D-ADD-DOC: a quote opened with the page is still there afterwards.
+        added = add_document.for_user(request.POST.get("added") or "", request.user)
+        if added is not None:
+            page += f"?added={added.pk}"
         try:
             services.set_work_order_vendor(wo, vendor, actor=request.user, request=request)
         except services.OperationsError as exc:
             messages.error(request, str(exc))
-            return redirect("work_order_detail", pk=wo.pk)
+            return redirect(page)
         # "Assign and send to vendor" (owner 2026-11-30): the send's own form
         # opens next, ready to send.
         if request.POST.get("then") == "send":
-            return redirect(reverse("work_order_detail", args=[wo.pk]) + "#send")
-        return redirect("work_order_detail", pk=wo.pk)
+            return redirect(page + "#send")
+        return redirect(page + ("#estimate" if added is not None else ""))
     from operations import work_order_send as wos
 
     sends = wos.history(wo)
@@ -647,7 +654,9 @@ def work_order_send(request, pk):
             )
         else:
             messages.success(request, f"{what} WO-{wo.pk} sent to {sent.vendor.name}.{note}")
-    return redirect(reverse("work_order_detail", args=[wo.pk]) + "#send")
+    added = add_document.for_user(request.POST.get("added") or "", request.user)
+    query = f"?added={added.pk}" if added is not None else ""
+    return redirect(reverse("work_order_detail", args=[wo.pk]) + query + "#send")
 
 
 @login_required
