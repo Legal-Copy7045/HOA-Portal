@@ -2315,6 +2315,7 @@ _SPECS = [
     ),
     _spec("invoice.warnings_confirmed", "Invoice typed in after confirming warnings", "warnings"),
     _spec("invoice.bill_set_aside", "Uploaded bill set aside, not entered"),
+    _spec("invoice.bill_filed", "Uploaded PostGrid bill filed with its month"),
     # D-SERVICE-INVOICES: an outside service's monthly bill.
     _spec(
         "invoice.service_rule_set",

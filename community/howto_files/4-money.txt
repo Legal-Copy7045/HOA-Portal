@@ -423,5 +423,5 @@ words: twilio amazon aws cloudflare bill invoice automatic monthly expense line 
 1. Open [[Outside service costs]] from the Finance overview.
 2. Under [[Enter these bills as invoices]], open the service, choose its expense line and vendor, and start entering its bills.
 3. A few days after each month ends, the portal enters that month's real bill as an invoice. Another board member approves it.
-4. When the page asks [[Is this bill already entered?]], choose [[It's the same bill]] or [[Enter it for approval]].
+4. When the page asks [[Is this bill already entered?]], press [[It's the same bill]] beside the one it is, or [[Enter it for approval]].
 The first bill entered is last month's. Estimates are never entered.

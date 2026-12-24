@@ -25,7 +25,7 @@ The board and the manager get one place to add any document. The portal suggests
 - File it by hand keeps a document away from Google Gemini. The person then chooses what it is.
 - An unfinished upload is seen only by the person who added it, and is deleted after 7 days.
 - Bills of outside services as invoices: once the board has chosen an expense line for Twilio, Amazon or Cloudflare, the portal enters one invoice for each finished month and submits it for the usual approval. It never enters an estimate, and it approves and pays nothing by itself.
-- A service's bill that looks already entered is held until a board member says whether it is the same one.
+- A service's bill that looks already entered is held until a board member says which one it is, or enters it. Whoever approves it is told that it looked already entered.
 - PostGrid's monthly bill can be uploaded as a PDF. The month and the total are filled in for a person to check.
 - The help assistant guides people through adding a document and entering the services' bills.
 

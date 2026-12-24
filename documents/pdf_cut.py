@@ -3,14 +3,16 @@
 ``first_pages`` runs this file as a separate Python with a processor, memory
 and time limit, one at a time, like ``operations/pdf_text.py``. A page is
 rebuilt from what draws it alone (``KEEP``): its links are left out, because
-a link would bring the page it points to along. The child imports nothing of
-the portal.
+a link would bring the page it points to along, and so are pictures and
+patterns the page never draws (a file can keep one list of them for all its
+pages). The child imports nothing of the portal.
 """
 
 from __future__ import annotations
 
 import io
 import logging
+import re
 import subprocess  # nosec B404 - one fixed command, no shell
 import sys
 import threading
@@ -48,6 +50,51 @@ def first_pages(data: bytes, pages: int) -> bytes | None:
     return done.stdout if done.returncode == 0 and done.stdout else None
 
 
+def _names(content: bytes) -> set[bytes]:
+    """Every name in a drawing ("#41" is how one spells the letter A)."""
+    return {
+        re.sub(rb"#([0-9A-Fa-f]{2})", lambda m: bytes([int(m[1], 16)]), name)
+        for name in re.findall(rb"/([^\s/()<>\[\]{}%]+)", content)
+    }
+
+
+def _drawn(owner, content: bytes, resources, depth: int = 0) -> None:
+    """Give ``owner`` (a page, or a drawing on it) a list of only the pictures
+    and patterns its drawing names, also through drawings inside it that have
+    no list of their own."""
+    from pypdf.generic import DictionaryObject, NameObject, StreamObject
+
+    if depth > 5:
+        raise ValueError("drawings inside drawings")
+    used = _names(content)
+    lists = {k: resources[k].get_object() for k in ("/XObject", "/Pattern") if k in resources}
+    kept: dict = {k: {} for k in lists}
+    looked: set = set()
+    more = True
+    while more:  # a drawing can name others in the same list
+        more = False
+        for key, entries in lists.items():
+            for name in entries:
+                if name in kept[key] or name[1:].encode() not in used:
+                    continue
+                kept[key][name] = entries.raw_get(name)
+                more = True
+                item = entries[name]
+                if isinstance(item, StreamObject) and item.get("/Subtype") != "/Image":
+                    if id(item) in looked:
+                        continue
+                    looked.add(id(item))
+                    own = item.get("/Resources")
+                    if own is not None:
+                        _drawn(item, item.get_data(), own.get_object(), depth + 1)
+                    else:
+                        used |= _names(item.get_data())
+    small = DictionaryObject({k: resources.raw_get(k) for k in resources})
+    for key in lists:
+        small[NameObject(key)] = DictionaryObject(kept[key])
+    owner[NameObject("/Resources")] = small
+
+
 def _child(pages: int) -> int:
     import resource
 
@@ -65,6 +112,10 @@ def _child(pages: int) -> int:
         for page in reader.pages[:pages]:
             for key in [k for k in page if k not in KEEP and k != "/Parent"]:
                 del page[key]
+            contents = page.get_contents()
+            if "/Resources" in page:
+                drawing = contents.get_data() if contents is not None else b""
+                _drawn(page, drawing, page["/Resources"].get_object())
             writer.add_page(page)
         out = io.BytesIO()
         writer.write(out)

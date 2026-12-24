@@ -115,6 +115,13 @@ def _invoices(request, action: str) -> None:
             actor=request.user,
             request=request,
         )
+        if si.waiting_for_approval(rule.vendor):
+            messages.success(
+                request,
+                f"{rule.vendor.name} is added and waits for the board's approval as a vendor. Its "
+                f"bills are entered after that, from {rule.first_month:%B %Y} on.",
+            )
+            return
         messages.success(
             request,
             f"{si.VENDORS[service]}'s monthly bills are entered on {rule.category} from "
@@ -126,7 +133,11 @@ def _invoices(request, action: str) -> None:
     else:
         same = action == "held-same"
         row = si.decide(
-            _pk(request.POST.get("bill")), same=same, actor=request.user, request=request
+            _pk(request.POST.get("bill")),
+            same_as=request.POST.get("match", "") if same else None,
+            cents=_pk(request.POST.get("cents")),
+            actor=request.user,
+            request=request,
         )
         messages.success(
             request,

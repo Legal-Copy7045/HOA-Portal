@@ -1,6 +1,8 @@
 """Add a document (D-ADD-DOC): upload, what it is, and where it goes. The
 form it goes to is the portal's own (documents.add_places)."""
 
+import logging
+
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -17,6 +19,8 @@ from documents import add_places as places
 from documents.models import AddedDocument
 from documents.services import DocumentError, scan_allows_download
 from documents.validation import download_filename
+
+logger = logging.getLogger(__name__)
 
 
 class AddForm(forms.Form):
@@ -162,7 +166,8 @@ def added_file(request, pk):
         raise Http404
     try:
         stream = added.file.open("rb")
-    except OSError:
+    except Exception as exc:  # whatever the file store raises
+        logger.warning("documents.added_unopened", extra={"exc_type": type(exc).__name__})
         raise Http404 from None
     record_event("document.added_opened", actor=request.user, request=request, target=added)
     inline = added.ext in adding.PICTURES_AND_PDF
@@ -257,6 +262,13 @@ def added_letter(request, pk):
             data = dict(form.cleaned_data)
             del data["checked"]
             data["description"] = FROM_LETTER + data["description"]
+            operations.refuse_own_household(
+                request.user,
+                data["person"],
+                operations.OperationsError,
+                what="letter",
+                request=request,
+            )
             with adding.filing(added, actor=request.user, request=request) as step:
                 item = operations.submit_request_for_person(
                     actor=request.user, request=request, **data

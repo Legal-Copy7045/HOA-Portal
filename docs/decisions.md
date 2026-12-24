@@ -4786,7 +4786,7 @@ Left as it is, on purpose:
 
 **The answer is data**: a fixed list of kinds, strict dates and amounts, short single-line words, long numbers removed, nothing the model was under 70% sure of. Text in a document can't choose a place outside the list, set who sees it, or press a button.
 
-**Choices made**: only places the person may use are offered. Only the uploader sees an upload. It is kept 7 days, then the file and what was read are deleted; once filed, the sorter's copy goes at once. Only the first 15 pages of a PDF are sent to sort it; the bill, insurance policy and PDF statement readers then send the whole file, as they do when opened directly, and the page says so. A letter from someone with no login can't be a request in their name, so it becomes a board task. A notice's task has a checked box to email the board; the email never quotes the notice. No feature switch and no setup step: without an AI key the same page works by hand.
+**Choices made**: only places the person may use are offered. Only the uploader sees an upload. It is kept 7 days, then the file and what was read are deleted; once filed, the sorter's copy goes at once. Only the first 15 pages of a PDF are sent to sort it, without pictures those pages do not show; the bill, insurance policy and PDF statement readers then send the whole file, as they do when opened directly, and the page says so. A letter from someone with no login can't be a request in their name, so it becomes a board task. A notice's task has a checked box to email the board; the email never quotes the notice. No feature switch and no setup step: without an AI key the same page works by hand.
 
 **Trade-offs**: a bill, an insurance policy and a PDF statement are read twice, once to sort them and once by their own reader, which knows that paper better; both count toward the monthly AI limit. A file sent there by hand is not sent to Gemini without a second, plain warning. Deleted uploads stay in earlier backups until those run out. No approval-rules entry: the page takes no elevated action of its own.
 
@@ -4798,14 +4798,16 @@ Left as it is, on purpose:
 
 **Never entered**: an estimate, a typed price, an open month, a month before the choice, a bill of nothing. Not Stripe (its fees post by themselves) and not PostGrid (each mailing is entered already).
 
-**Who entered it**: the board member who chose the expense line, so another one approves it. If the vendor's conflict disclosure later names that member, the portal stops until another one saves the choice (D65). The invoice names no contract, so a contract never pre-approves it.
+**Who entered it**: the board member who chose the expense line, so another one approves it. If the vendor's conflict disclosure later names that member, or they leave the board, the portal stops until another one saves the choice (D65). A vendor added here waits for the board's approval like any other when Vendor onboarding is on (D-VENDOR-APPROVAL); its bills are entered after that. The invoice names no contract, so a contract never pre-approves it.
 
 **The invoice's file**: an invoice is never approved without a file, and these services do not let the portal fetch their own invoice. So the portal attaches a page it makes, "What Twilio reported for November 2026", with the amounts and the date they were read. It says it is not the service's own invoice.
 
-**Twice**: one invoice for each service and month, also after it is rejected or voided. A bill that looks already entered (the shared bill check, any invoice of that vendor from the billing period or the two weeks after, or the same amount under a similar vendor name) or that a member claimed as an expense is held until a board member says whether it is the same one. A bill matched to one month does not hold the next. If the service changes a held bill, the new amount is shown before it can be entered.
+**Twice**: one invoice for each service and month, also after it is rejected or voided. A bill that looks already entered (the shared bill check, any invoice of that vendor from the billing period or the two weeks after, or the same amount under a similar vendor name) or that a member claimed as an expense is held until a board member picks which one it is, or enters it for approval. Entering it anyway tells whoever approves the invoice that it looked already entered, and they add a note, as for a bill typed in by hand. A bill matched to one month does not hold the next. If the service changes a held bill, the new amount is shown before it can be entered.
 
 **When it can't**: a month that can't be entered is told to the board on My items, tried again after the next read, and never stops a later month.
 
-**PostGrid**: it has no way to report its bill, so its PDF is uploaded on PostGrid's monthly bill, where the shared bill reader (D-BILL-READ) fills in the month and total to check. The month's step still enters only the difference from the estimates.
+**PostGrid**: it has no way to report its bill, so its PDF is uploaded on PostGrid's monthly bill, where the shared bill reader (D-BILL-READ) fills in the month and total to check. The month's step still enters only the difference from the estimates, and what looked wrong on the bill is shown to whoever approves that invoice.
+
+**Cloudflare's billing day**: a period that starts on the last day of a short month may bill on the 29th, 30th or 31st. Unless Cloudflare says where it ends, it counts as closed only after the latest of those.
 
 **Trade-offs**: the amount is what the service reports. Cloudflare's covers use above the free allowance, not fixed plan prices. The invoice says to compare it with the card or bank statement.

@@ -1016,16 +1016,22 @@ def enter_by_hand(*, confirmed: dict, actor, request=None, **fields) -> Invoice:
         _must_be_confirmed(found, confirmed)
         invoice = services.create_invoice(actor=actor, request=request, **fields)
         if found:
-            invoice.entry_flags = ",".join(sorted({w.key for w in found}))
-            invoice.save(update_fields=["entry_flags"])
-            record_event(
-                "invoice.warnings_confirmed",
-                actor=actor,
-                request=request,
-                target=invoice,
-                metadata={"warnings": invoice.entry_flags},
-            )
+            note_warnings(invoice, {w.key for w in found}, actor=actor, request=request)
     return invoice
+
+
+def note_warnings(invoice, keys, *, actor, request=None) -> None:
+    """Keep the warnings (``APPROVER_WORDS``) a person went past when entering
+    an invoice: whoever approves it is told."""
+    invoice.entry_flags = ",".join(sorted(keys))
+    invoice.save(update_fields=["entry_flags"])
+    record_event(
+        "invoice.warnings_confirmed",
+        actor=actor,
+        request=request,
+        target=invoice,
+        metadata={"warnings": invoice.entry_flags},
+    )
 
 
 def grouped(found: list[Caution], confirmed: dict) -> list[dict]:
@@ -1043,8 +1049,9 @@ def grouped(found: list[Caution], confirmed: dict) -> list[dict]:
     ]
 
 
-def set_aside(reading: BillReading, *, actor, request=None) -> BillReading:
-    """Not entered (a duplicate, not a bill): off the list, the file kept."""
+def set_aside(reading: BillReading, *, actor, request=None, filed=False) -> BillReading:
+    """Not entered (a duplicate, not a bill): off the list, the file kept.
+    ``filed``: PostGrid's, entered with its month instead."""
     require(actor, "invoice.enter")
     with transaction.atomic():
         reading = BillReading.objects.select_for_update().get(pk=reading.pk)
@@ -1052,7 +1059,8 @@ def set_aside(reading: BillReading, *, actor, request=None) -> BillReading:
             raise BillError("This bill is already dealt with.")
         reading.set_aside_by, reading.set_aside_at = actor, timezone.now()
         reading.save(update_fields=["set_aside_by", "set_aside_at"])
-        record_event("invoice.bill_set_aside", actor=actor, request=request, target=reading)
+        action = "invoice.bill_filed" if filed else "invoice.bill_set_aside"
+        record_event(action, actor=actor, request=request, target=reading)
     return reading
 
 

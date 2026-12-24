@@ -184,7 +184,9 @@ def set_rule(
 
 
 def _add_vendor(service: str, actor, request) -> Vendor:
-    from operations import services
+    from core import features
+    from operations import services, vendor_onboarding
+    from operations.onboarding_models import VendorType
 
     there = _named(service, Vendor.objects.order_by("-active", "pk"))
     if there:
@@ -192,12 +194,19 @@ def _add_vendor(service: str, actor, request) -> Vendor:
             f"{there[0].name} is already on the vendor list. "
             + ("Choose it." if there[0].active else "Make it active again, then choose it.")
         )
-    return services.save_vendor(
-        name=VENDORS[service],
-        notes="Added by the portal to enter this service's monthly bills.",
-        actor=actor,
-        request=request,
-    )
+    fields = {
+        "name": VENDORS[service],
+        "notes": "Added by the portal to enter this service's monthly bills.",
+    }
+    if not features.enabled(vendor_onboarding.FEATURE, request):
+        return services.save_vendor(actor=actor, request=request, **fields)
+    # D-VENDOR-APPROVAL: a vendor added here waits for the board like any other.
+    try:
+        return vendor_onboarding.add_vendor_without_form(
+            fields=fields, vendor_type=VendorType.ONLINE, actor=actor, request=request
+        )
+    except vendor_onboarding.OnboardingError as exc:
+        raise ServiceInvoiceError(str(exc)) from exc
 
 
 def stop_rule(service: str, *, actor, request=None) -> None:
@@ -217,6 +226,16 @@ def stop_rule(service: str, *, actor, request=None) -> None:
         )
 
 
+def waiting_for_approval(vendor) -> bool:
+    """Added, and the board hasn't said yes or no yet."""
+    from operations.onboarding_models import OPEN_ROUND_STATES, OnboardingRound
+
+    return (
+        not vendor.active
+        and OnboardingRound.objects.filter(vendor=vendor, status__in=OPEN_ROUND_STATES).exists()
+    )
+
+
 def _blocked(rule: ServiceInvoiceRule) -> str:
     """Why this service's bills can't be entered as chosen, or ""."""
     from operations.vendor_onboarding import person_conflicted
@@ -224,7 +243,14 @@ def _blocked(rule: ServiceInvoiceRule) -> str:
     if not rule.category.active:
         return "Its expense line is no longer used. Choose another one."
     if not rule.vendor.active:
+        if waiting_for_approval(rule.vendor):
+            return (
+                f"{rule.vendor.name} waits for the board's approval as a vendor. The portal enters "
+                "the bills once it is approved."
+            )
         return "Its vendor is no longer active. Choose another one."
+    if not can(rule.set_by, PERMISSION):
+        return "Whoever chose it is no longer on the board. A board member needs to save it again."
     if person_conflicted(rule.set_by, rule.vendor_id):
         # D65: they may not advance this vendor's invoices, so the portal
         # doesn't in their name either.
@@ -335,6 +361,9 @@ def bill_page(bill) -> bytes:
         ),
     )
     rows = [Row([str(label), dollars(int(micros))]) for label, micros in bill.lines]
+    rest = bill.amount_micros - sum(int(micros) for _label, micros in bill.lines)
+    if rows and rest:
+        rows.append(Row(["Other", dollars(rest)]))
     # The invoice's own amount, to the cent.
     rows.append(Row(["Total", format_cents(_cents(bill))], kind="total"))
     doc.table([Col("Charge"), Col("Amount", right=True)], rows)
@@ -379,7 +408,8 @@ def _create(rule, bill, *, sender, actor, request=None) -> Invoice:
         attach(
             invoice,
             SimpleUploadedFile(f"{number}.pdf", bill_page(bill), content_type="application/pdf"),
-            actor=sender,
+            # The page is the portal's own unless a person pressed the button.
+            actor=None if actor is SYSTEM else actor,
             label=f"What {name} reported",
             allowed={"pdf"},
             request=request,
@@ -484,33 +514,49 @@ def _vendors(row: ServiceInvoice, rule: ServiceInvoiceRule) -> list[Vendor]:
     return list({v.pk: v for v in (row.vendor, rule.vendor)}.values())
 
 
-def decide(pk, *, same: bool, actor, request=None) -> ServiceInvoice:
-    """A held bill: it is the one already entered (``same``), or enter it."""
+def decide(
+    pk, *, actor, same_as: str | None = None, cents: int | None = None, request=None
+) -> ServiceInvoice:
+    """A held bill: it is ``same_as`` (the ``key`` of one it looks like), or
+    enter it for ``cents``, the amount the person was shown."""
+    from operations import bills
+
     require(actor, PERMISSION)
     row = ServiceInvoice.objects.filter(pk=pk, state=ServiceInvoiceState.HELD).first()
     if row is None:
         raise ServiceInvoiceError(DEALT_WITH)
     rule = _rules().get(service=row.service)
     _refuse_own(actor, rule.vendor, "service_bill", request)
-    changed = False
+    vendor_id, changed = rule.vendor_id, False
     with transaction.atomic():
+        # The rule first, as when the worker enters bills; read again, because
+        # its vendor and expense line can have changed since.
+        rule = _rules().select_for_update(of=("self",)).get(pk=rule.pk)
+        if rule.vendor_id != vendor_id:
+            raise ServiceInvoiceError("Its vendor was just changed. Look at it again.")
         lock(BillReading, 0)
         row = ServiceInvoice.objects.select_for_update(of=("self",)).get(pk=row.pk)
         if row.state != ServiceInvoiceState.HELD:
             raise ServiceInvoiceError(DEALT_WITH)
         bill = _bill(row)
-        if not same and row.amount_cents != max(_cents(bill), 0):
+        now = max(_cents(bill), 0)
+        if same_as is None and not cents == row.amount_cents == now:
             # The service changed it since: kept, shown, and asked again.
-            row.amount_cents, changed = max(_cents(bill), 0), True
+            row.amount_cents, changed = now, True
             row.save(update_fields=["amount_cents"])
         else:
-            if same:
-                row.state = ServiceInvoiceState.SAME
-                row.matched = [_key(d) for d in look_alikes(bill, _vendors(row, rule))]
+            alike = [_key(d) for d in look_alikes(bill, _vendors(row, rule))]
+            if same_as is not None:
+                if same_as not in alike:
+                    raise ServiceInvoiceError("Choose which one it is from the list.")
+                row.state, row.matched = ServiceInvoiceState.SAME, [same_as]
             else:
                 if not rule.category.active or not rule.vendor.active:
-                    raise ServiceInvoiceError(problem(rule))
+                    raise ServiceInvoiceError(_blocked(rule))
                 row.invoice = _create(rule, bill, sender=actor, actor=actor, request=request)
+                if alike:
+                    # Whoever approves it is told, as for a bill entered by hand.
+                    bills.note_warnings(row.invoice, {"duplicate"}, actor=actor, request=request)
                 row.state = ServiceInvoiceState.ENTERED
             row.decided_by, row.decided_at = actor, timezone.now()
             row.save(update_fields=["state", "matched", "invoice", "decided_by", "decided_at"])
@@ -540,7 +586,10 @@ def held(user) -> list[dict]:
             "row": row,
             "name": VENDORS[row.service],
             "amount": format_cents(row.amount_cents),
-            "alike": look_alikes(_bill(row), _vendors(row, rules[row.service]), user),
+            "alike": [
+                {"key": _key(d), "text": d.text, "url": d.url}
+                for d in look_alikes(_bill(row), _vendors(row, rules[row.service]), user)
+            ],
         }
         for row in _held_rows()
     ]

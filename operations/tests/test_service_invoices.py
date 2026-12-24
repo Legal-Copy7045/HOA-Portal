@@ -16,7 +16,7 @@ from pypdf import PdfReader
 from audit.models import AuditEvent
 from comms import postgrid_trueup
 from comms.models import PostGridTrueUp
-from community.models import Role
+from community.models import BoardSeat, Role
 from community.tests.factories import LotFactory, make_member
 from core import ai, my_items
 from core.models import ServiceBill
@@ -67,9 +67,19 @@ def _bill(service="twilio", month=NOV, dollars="3.10", final=True):
 
 def _rule(w, service="twilio", **over):
     mine = si.suggested_vendor(service) if service in si.VENDORS else None
+    if mine is None and service in si.VENDORS and "add_vendor" not in over:
+        mine = Vendor.objects.create(name=si.VENDORS[service])
     vendor = {"vendor_id": mine.pk} if mine else {"add_vendor": True}
     fields = {"category_id": w["cat"].pk, "actor": w["board"], **vendor, **over}
     return si.set_rule(service, **fields)
+
+
+def _same(row, dup, **who):
+    return si.decide(row.pk, same_as=f"invoice:{dup.pk}", **who)
+
+
+def _enter(row, **who):
+    return si.decide(row.pk, cents=row.amount_cents, **who)
 
 
 def _typed(w, vendor, *, number="T-1", cents=310, day=NOV_30):
@@ -163,10 +173,10 @@ def test_only_services_with_a_real_bill_can_be_chosen(w):
         with pytest.raises(si.ServiceInvoiceError):
             _rule(w, service)
     with pytest.raises(si.ServiceInvoiceError):
-        _rule(w, category_id=None)
+        _rule(w, category_id=None, add_vendor=True)
     ExpenseCategory.objects.update(active=False)
     with pytest.raises(si.ServiceInvoiceError):
-        _rule(w)
+        _rule(w, add_vendor=True)
     assert not ServiceInvoiceRule.objects.exists() and not Vendor.objects.exists()
 
 
@@ -225,11 +235,11 @@ def test_a_bill_already_typed_in_is_held_not_entered_twice(w, cents, day):
     assert row.state == "held"
     assert any("looks already entered" in i.title for i in my_items.items_for(w["board2"]))
     assert not any("looks already" in i.title for i in my_items.items_for(w["manager"]))
-    si.decide(row.pk, same=True, actor=w["board2"])
+    _same(row, typed, actor=w["board2"])
     si.enter_all()
     assert Invoice.objects.count() == 1
     with pytest.raises(si.ServiceInvoiceError):
-        si.decide(row.pk, same=False, actor=w["board"])
+        _enter(row, actor=w["board"])
 
 
 def test_a_members_expense_claim_for_the_same_bill_holds_it(w):
@@ -252,9 +262,91 @@ def test_a_held_bill_that_is_another_one_is_entered_by_whoever_says_so(w):
     _typed(w, Vendor.objects.create(name="Twilio"), cents=999)
     _bill()
     _rule(w)
-    row = si.decide(ServiceInvoice.objects.get().pk, same=False, actor=w["board2"])
+    row = _enter(ServiceInvoice.objects.get(), actor=w["board2"])
     assert row.invoice.entered_by == w["board2"] and row.invoice.state == "pending_approval"
     assert row.invoice.amount_cents == 310
+
+
+def test_whoever_approves_it_is_told_it_looked_already_entered(w):
+    from operations import bills
+
+    _typed(w, Vendor.objects.create(name="Twilio"))
+    _bill()
+    _rule(w)
+    invoice = _enter(ServiceInvoice.objects.get(), actor=w["board2"]).invoice
+    assert [key for key, _words in bills.approver_warnings(invoice)] == ["bill_duplicate"]
+    event = AuditEvent.objects.get(action="invoice.warnings_confirmed")
+    assert event.metadata["warnings"] == "duplicate"
+
+
+def test_only_the_invoice_chosen_is_matched(client, w):
+    vendor = Vendor.objects.create(name="Twilio")
+    first = _typed(w, vendor)
+    second = _typed(w, vendor, number="T-2", cents=125, day=DEC.replace(day=3))
+    _bill()
+    _rule(w)
+    row = ServiceInvoice.objects.get()
+    assert len(row.matched) == 2
+    for wrong in ("", "invoice:999999", f"claim:{first.pk}"):
+        with pytest.raises(si.ServiceInvoiceError, match="Choose which one"):
+            si.decide(row.pk, same_as=wrong, actor=w["board2"])
+    client.force_login(w["board2"])
+    html = client.get(reverse("service_costs")).content.decode()
+    assert f'value="invoice:{first.pk}"' in html and f'value="invoice:{second.pk}"' in html
+    _post(client, action="held-same", bill=str(row.pk), match=f"invoice:{first.pk}")
+    row.refresh_from_db()
+    assert row.state == "same" and row.matched == [f"invoice:{first.pk}"]
+    # The other one is December's, and still holds it.
+    _bill(month=DEC, dollars="1.25")
+    si.enter_all()
+    held = ServiceInvoice.objects.get(month=DEC)
+    assert held.state == "held" and held.matched == [f"invoice:{second.pk}"]
+
+
+@pytest.fixture
+def onboarding_on():
+    from core.models import FeatureSetting
+
+    FeatureSetting.objects.create(key="vendor_onboarding", enabled=True)
+
+
+def test_a_vendor_added_here_waits_for_the_board(w, onboarding_on):
+    _bill()
+    rule = si.set_rule("twilio", category_id=w["cat"].pk, actor=w["board"], add_vendor=True)
+    assert not rule.vendor.active and "waits for the board" in si.problem(rule)
+    assert si.enter_all() == 0 and not Invoice.objects.exists()
+    rule.vendor.active = True
+    rule.vendor.save()
+    assert si.enter_all() == 1
+
+
+def test_with_vendor_onboarding_off_an_added_vendor_is_used_at_once(w):
+    _bill()
+    rule = si.set_rule("twilio", category_id=w["cat"].pk, actor=w["board"], add_vendor=True)
+    assert rule.vendor.active and Invoice.objects.count() == 1
+
+
+def test_nothing_is_entered_for_someone_who_left_the_board(w):
+    _rule(w)
+    _bill()
+    with system_access("test"):
+        seat = BoardSeat.objects.filter(person=w["board"].person)
+        seat.update(ended_on=timezone.localdate(), end_reason="resigned")
+    assert si.enter_all() == 0
+    assert "no longer on the board" in si.problem(ServiceInvoiceRule.objects.get())
+    _rule(w, actor=w["board2"])
+    assert Invoice.objects.get().entered_by == w["board2"]
+
+
+def test_the_file_is_the_portals_own_and_adds_up(w):
+    bill = _bill()
+    bill.lines = [["Text messages", 2_000_000]]
+    bill.save()
+    _rule(w)
+    file = attachments_mod.attachments_for(Invoice.objects.get()).get()
+    assert file.uploaded_by is None
+    text = PdfReader(io.BytesIO(si.bill_page(bill))).pages[0].extract_text()
+    assert "Other" in text and "$1.10" in text
 
 
 def test_last_months_own_invoice_never_holds_this_months(w):
@@ -294,7 +386,7 @@ def test_cloudflares_own_billing_period_is_used(w):
     _rule(w, "cloudflare")
     row = ServiceInvoice.objects.get()
     assert row.state == "held" and row.matched == [f"invoice:{typed.pk}"]
-    inv = si.decide(row.pk, same=False, actor=w["board2"]).invoice
+    inv = _enter(row, actor=w["board2"]).invoice
     assert inv.invoice_date == DEC.replace(day=15)
     assert "November 16, 2026 to December 15, 2026" in inv.description
 
@@ -303,7 +395,7 @@ def test_a_bill_matched_to_one_month_never_holds_the_next(w):
     typed = _typed(w, Vendor.objects.create(name="Twilio"), day=DEC.replace(day=3))
     _bill()
     _rule(w)
-    si.decide(ServiceInvoice.objects.get().pk, same=True, actor=w["board2"])
+    _same(ServiceInvoice.objects.get(), typed, actor=w["board2"])
     _bill(month=DEC)
     si.enter_all()
     assert Invoice.objects.exclude(pk=typed.pk).get().number == "TWILIO-2026-12"
@@ -315,7 +407,7 @@ def test_a_held_bill_still_shows_its_match_after_another_vendor_is_chosen(w):
     _rule(w)
     other = Vendor.objects.create(name="Lakeview Messaging")
     _rule(w, vendor_id=other.pk)
-    assert [d.pk for d in si.held(w["board"])[0]["alike"]] == [typed.pk]
+    assert [d["key"] for d in si.held(w["board"])[0]["alike"]] == [f"invoice:{typed.pk}"]
 
 
 def test_a_held_bill_the_service_changed_is_shown_again_before_it_is_entered(w):
@@ -326,10 +418,13 @@ def test_a_held_bill_the_service_changed_is_shown_again_before_it_is_entered(w):
     bill.save()
     row = ServiceInvoice.objects.get()
     with pytest.raises(si.ServiceInvoiceError, match=r"changed this bill to \$4.20"):
-        si.decide(row.pk, same=False, actor=w["board2"])
+        _enter(row, actor=w["board2"])
     row.refresh_from_db()
     assert row.state == "held" and row.amount_cents == 420
-    assert si.decide(row.pk, same=False, actor=w["board2"]).invoice.amount_cents == 420
+    # Someone else's page still shows the old amount.
+    with pytest.raises(si.ServiceInvoiceError, match="Check it"):
+        si.decide(row.pk, cents=310, actor=w["board"])
+    assert _enter(row, actor=w["board2"]).invoice.amount_cents == 420
 
 
 def test_a_month_that_cannot_be_entered_is_told_and_never_stops_the_next(w, monkeypatch):
@@ -369,7 +464,8 @@ def test_a_refused_file_is_said_on_the_page_and_the_bill_stays_held(client, w, m
     client.force_login(w["board2"])
     bill = str(ServiceInvoice.objects.get().pk)
     assert (
-        "That file was refused." in _post(client, action="held-enter", bill=bill).content.decode()
+        "That file was refused."
+        in _post(client, action="held-enter", bill=bill, cents="310").content.decode()
     )
     assert ServiceInvoice.objects.get().state == "held" and Invoice.objects.count() == 1
 
@@ -381,7 +477,7 @@ def test_a_voided_invoice_with_the_months_number_never_blocks_it(w):
     _rule(w)
     row = ServiceInvoice.objects.get()
     if row.state == "held":
-        row = si.decide(row.pk, same=False, actor=w["board2"])
+        row = _enter(row, actor=w["board2"])
     assert row.invoice.number == "TWILIO-2026-11-2"
 
 
@@ -412,9 +508,9 @@ def test_nobody_the_vendors_disclosure_names_has_its_bills_entered(w, named_in_d
     row = ServiceInvoice.objects.create(
         service="twilio", month=OCT, amount_cents=1, state="held", vendor=vendor
     )
-    for same in (True, False):
-        with pytest.raises(si.ServiceInvoiceError):
-            si.decide(row.pk, same=same, actor=w["board"])
+    for answer in ({"same_as": "invoice:1"}, {"cents": 1}):
+        with pytest.raises(si.ServiceInvoiceError, match=r"disclosure|conflict"):
+            si.decide(row.pk, actor=w["board"], **answer)
     row.refresh_from_db()
     assert row.state == "held"
 
@@ -456,25 +552,31 @@ def test_the_board_chooses_answers_and_stops_on_the_page(client, w, twilio):
     assert html.index('data-testid="sc-held"') < html.index('data-testid="sc-totals"')
     assert "Invoice T-1 from Twilio" in html
     bill = str(ServiceInvoice.objects.get().pk)
-    html = _post(client, action="held-enter", bill=bill).content.decode()
+    assert (
+        "press the button again"
+        in _post(client, action="held-enter", bill=bill, cents="9").content.decode()
+    )
+    html = _post(client, action="held-enter", bill=bill, cents="310").content.decode()
     assert "TWILIO-2026-11" in html and 'data-testid="sc-held"' not in html
     assert "already dealt with" in _post(client, action="held-same", bill=bill).content.decode()
     _post(client, action="invoice-stop", service="twilio")
     assert not ServiceInvoiceRule.objects.get().active
 
 
-def test_the_page_never_preselects_another_vendor(client, w, twilio):
+def test_the_page_never_preselects_another_vendor(client, w, twilio, onboarding_on):
     Vendor.objects.create(name="Acme Landscaping")
     client.force_login(w["board"])
     url = reverse("service_costs")
     assert "Add Twilio to the vendor list" in client.get(url).content.decode()
     data = {"service": "twilio", "category": str(w["cat"].pk), "vendor": "new"}
     html = _post(client, action="invoice-rule", **data).content.decode()
-    assert "The portal enters each month&#x27;s bill" in html or "enters each month's bill" in html
-    Vendor.objects.filter(name="Twilio").update(active=False)
+    assert "Twilio is added and waits for the board&#x27;s approval as a vendor" in html
     html = client.get(url).content.decode()
     assert '<option value="">Choose one</option>' in html
-    assert "no longer active" in html and "Add Twilio to the vendor list" not in html
+    assert (
+        "approval as a vendor. The portal enters" in html
+        and "Add Twilio to the vendor list" not in html
+    )
 
 
 def test_a_crafted_post_is_refused_plainly(client, w, twilio):
@@ -511,7 +613,7 @@ def test_only_the_board_chooses_or_answers(client, w, twilio, who):
     for call in (
         lambda: _rule(w, actor=w[who]),
         lambda: si.stop_rule("twilio", actor=w[who]),
-        lambda: si.decide(row.pk, same=True, actor=w[who]),
+        lambda: si.decide(row.pk, same_as="invoice:1", actor=w[who]),
     ):
         with pytest.raises(PermissionDenied):
             call()
@@ -599,6 +701,27 @@ def test_entering_postgrids_read_bill_files_it_once(client, w, reader, monkeypat
     assert "already dealt with" in html
     with system_access("test"):
         assert PostGridTrueUp.objects.count() == 1
+
+
+def test_a_doubt_about_postgrids_bill_reaches_whoever_approves_it(client, w, reader, monkeypatch):
+    from comms import print_mail
+    from operations import bills
+
+    monkeypatch.setattr(print_mail, "default_category", lambda: w["cat"])
+    reader["payment_change"] = {"value": "yes", "confidence": 95}
+    client.force_login(w["manager"])
+    _read(client)
+    reading = BillReading.objects.get()
+    # Left and come back to later: the bill is still offered.
+    html = client.get(reverse("postgrid_bill")).content.decode()
+    assert 'data-testid="postgrid-open"' in html and f"?reading={reading.pk}" in html
+    data = {"month": "2026-11", "bill": "41.25", "reading": str(reading.pk)}
+    client.post(reverse("postgrid_bill"), data)
+    found = bills.approver_warnings(Invoice.objects.get())
+    assert [key for key, _words in found] == ["bill_payment_change"]
+    assert AuditEvent.objects.filter(action="invoice.bill_filed").count() == 1
+    assert not AuditEvent.objects.filter(action="invoice.bill_set_aside").exists()
+    assert "postgrid-open" not in client.get(reverse("postgrid_bill")).content.decode()
 
 
 def test_a_refused_month_keeps_postgrids_bill_waiting(client, w, reader, monkeypatch):

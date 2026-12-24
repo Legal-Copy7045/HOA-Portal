@@ -2,12 +2,12 @@
 - feature: "Outside services' bills as invoices: the board chooses an expense line and vendor once for Twilio, Amazon or Cloudflare; each closed month's real bill becomes one coded invoice waiting for another board member's approval; never an estimate, an open month, Stripe or a mail service"
   since: "0.179.0"
   docs: docs/manual/finance.md
-  match: ["^unit:operations/tests/test_service_invoices\\.py::test_(a_closed|the_invoice_carries|another_board|an_estimate|nothing_is|a_month_is|only_services|the_vendor|the_worker|a_retired|a_vendor_is|a_month_that|a_voided|nobody_the|the_page_never|the_database|only_the_board|a_crafted|the_board_chooses)", "^manual:a service's real bill becomes an invoice"]
+  match: ["^unit:operations/tests/test_service_invoices\\.py::test_(a_closed|with_vendor|the_file|a_vendor_added|the_invoice_carries|another_board|an_estimate|nothing_is|a_month_is|only_services|the_vendor|the_worker|a_retired|a_vendor_is|a_month_that|a_voided|nobody_the|the_page_never|the_database|only_the_board|a_crafted|the_board_chooses)", "^manual:a service's real bill becomes an invoice"]
 - feature: "A service's bill that looks already entered, or that a member claimed as an expense, is held until a board member answers; an uploaded bill of a vendor the portal enters warns"
   since: "0.179.0"
   docs: docs/manual/finance.md
-  match: ["^unit:operations/tests/test_service_invoices\\.py::test_(a_bill_already|a_bill_matched|a_name|cloudflares|a_members|a_held|a_refused_file|last_months|a_bill_uploaded)"]
+  match: ["^unit:operations/tests/test_service_invoices\\.py::test_(a_bill_already|a_bill_matched|a_name|cloudflares|a_members|a_held|a_refused_file|last_months|a_bill_uploaded|whoever_approves|only_the_invoice)"]
 - feature: "PostGrid's monthly bill: its uploaded PDF fills in the month and total to check, is filed with the month and never makes a second invoice"
   since: "0.179.0"
   docs: docs/manual/finance.md
-  match: ["^unit:operations/tests/test_service_invoices\\.py::test_(postgrids|entering_postgrids|a_refused_month)"]
+  match: ["^unit:operations/tests/test_service_invoices\\.py::test_(postgrids|entering_postgrids|a_refused_month|a_doubt)"]

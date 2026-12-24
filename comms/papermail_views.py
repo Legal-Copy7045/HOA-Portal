@@ -1133,18 +1133,41 @@ def _postgrid_again(request) -> None:
         raise trueup.TrueUpError(str(exc)) from exc
 
 
+def _postgrid_warnings(bill) -> list[str]:
+    """What is odd about the bill itself (keys of ``bills.APPROVER_WORDS``)."""
+    from comms.print_mail import POSTGRID, PROVIDER_NAMES
+    from operations import bills
+
+    found = ["payment_change"] if bill.payment_change else []
+    if bill.vendor_name and not bills.similar_name(bill.vendor_name, PROVIDER_NAMES[POSTGRID]):
+        found.append("vendor_name")
+    return found
+
+
+def _postgrid_open() -> list[dict]:
+    """PostGrid's uploaded bills not entered yet, to go on with."""
+    from comms.print_mail import POSTGRID, PROVIDER_NAMES
+    from operations import bills
+
+    return [
+        {"reading": reading, "bill": bill}
+        for reading in bills.open_bills()[:50]
+        if (bill := bills.bill_of(reading)).vendor_name
+        and bills.similar_name(bill.vendor_name, PROVIDER_NAMES[POSTGRID])
+    ]
+
+
 def _postgrid_context(reading, bill) -> dict:
     """What the page shows about an uploaded bill."""
-    from comms.print_mail import POSTGRID, PROVIDER_NAMES
     from operations import bills
 
     ready = bills.ai_ready()
     if reading is None:
-        return {"ai_ready": ready}
-    cautions = bills.notes(reading)
-    if bill.payment_change:
+        return {"ai_ready": ready, "open_bills": _postgrid_open()}
+    cautions, found = bills.notes(reading), _postgrid_warnings(bill)
+    if "payment_change" in found:
         cautions.insert(0, bills.APPROVER_WORDS["payment_change"])
-    if bill.vendor_name and not bills.similar_name(bill.vendor_name, PROVIDER_NAMES[POSTGRID]):
+    if "vendor_name" in found:
         cautions.insert(0, "The name on this bill isn't PostGrid's.")
     return {
         "ai_ready": ready,
@@ -1168,9 +1191,14 @@ def _postgrid_record(request, month, cents):
         with transaction.atomic():
             if reading:
                 bill_file = bills.file_copy(reading)
-                bills.set_aside(reading, actor=user, request=request)
+                bills.set_aside(reading, actor=user, request=request, filed=True)
             return trueup.record(
-                month=month, bill_cents=cents, bill_file=bill_file, actor=user, request=request
+                month=month,
+                bill_cents=cents,
+                bill_file=bill_file,
+                warnings=_postgrid_warnings(bills.bill_of(reading)) if reading else (),
+                actor=user,
+                request=request,
             )
     except bills.BillError as exc:
         raise trueup.TrueUpError(str(exc)) from exc

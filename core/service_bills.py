@@ -347,6 +347,8 @@ def read_cloudflare(now) -> dict:
         raise BillError("refused")
     headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
     base = f"{CLOUDFLARE}/accounts/{account}/billable-usage"
+    today, day = now.date(), datetime.timedelta(days=1)
+    ends: dict[datetime.date, datetime.date] = {}  # the day after a period, where it is said
 
     def read(first: datetime.date | None = None, last: datetime.date | None = None) -> dict:
         query = f"?{urllib.parse.urlencode({'from': first, 'to': last})}" if first else ""
@@ -356,7 +358,12 @@ def read_cloudflare(now) -> dict:
         periods: dict[datetime.date, dict[str, int]] = {}
         for line in _rows(answer.get("result") or []):
             _dollars_only(line.get("BillingCurrency"))
-            began = _day(line.get("BillingPeriodStart") or line.get("ChargePeriodStart"))
+            # Never the day of the charge instead: that is a piece of a period.
+            began = _day(line.get("BillingPeriodStart"))
+            if line.get("BillingPeriodEnd"):
+                ends[began] = _day(line["BillingPeriodEnd"])
+                if not began < ends[began] <= began + 32 * day:
+                    raise BillError("protocol")
             cost = line.get("BilledCost")
             cost = line.get("ContractedCost") if cost is None else cost
             parts = periods.setdefault(began, {})
@@ -364,7 +371,6 @@ def read_cloudflare(now) -> dict:
             parts[name] = parts.get(name, 0) + _micros(cost or 0)
         return periods
 
-    today, day = now.date(), datetime.timedelta(days=1)
     current = read()
     found: dict[datetime.date, dict[str, int]] = {}
     if current:
@@ -377,13 +383,14 @@ def read_cloudflare(now) -> dict:
         before = [s for s in earlier if since <= s < began]
         if before:
             found[max(before)] = earlier[max(before)]
+            ends[max(before)] = began
     else:
         # Nothing to pay yet in this period: the last month's lines say when
         # the period before began, which is then read whole.
         recent = read(today - 30 * day, today)
         if recent:
             began = max(recent)
-            ended = _on_a_month(began)
+            ended = ends.get(began) or _latest_end(began)
             found[began] = read(began, min(ended - day, today)).get(began, {})
             if ended <= today:
                 found[ended] = {}
@@ -393,9 +400,9 @@ def read_cloudflare(now) -> dict:
         first_of(start): (
             sum(parts.values()),
             _top(parts),
-            _over(_on_a_month(start), now),
+            _over(ends.get(start) or _latest_end(start), now),
             start,
-            _on_a_month(start) - day,
+            (ends.get(start) or _latest_end(start)) - day,
         )
         for start, parts in sorted(found.items())
     }
@@ -406,6 +413,15 @@ def _on_a_month(day: datetime.date) -> datetime.date:
     after = add_months(first_of(day), 1)
     last = add_months(after, 1) - datetime.timedelta(days=1)
     return after.replace(day=min(day.day, last.day))
+
+
+def _latest_end(began: datetime.date) -> datetime.date:
+    """The day after the last day a period can have. One that starts on the
+    last day of a short month may bill on the 29th, 30th or 31st."""
+    if (began + datetime.timedelta(days=1)).day == 1:
+        after = add_months(first_of(began), 1)
+        return add_months(after, 1) - datetime.timedelta(days=1)
+    return _on_a_month(began)
 
 
 def _back_a_month(day: datetime.date) -> datetime.date:

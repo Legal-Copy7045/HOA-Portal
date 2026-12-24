@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-48941
+# highest issued: UNIT-48958
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -24981,3 +24981,20 @@ UNIT-48938: "operations/tests/test_service_invoices.py::test_a_refused_month_kee
 UNIT-48939: "operations/tests/test_service_invoices.py::test_postgrids_page_shows_the_readers_warnings_and_reads_again"
 UNIT-48940: "operations/tests/test_service_invoices.py::test_postgrids_bill_with_no_period_or_with_ai_off_is_typed"
 UNIT-48941: "operations/tests/test_service_invoices.py::test_postgrids_bill_is_a_pdf_and_only_theirs_to_open"
+UNIT-48942: "operations/tests/test_service_invoices.py::test_whoever_approves_it_is_told_it_looked_already_entered"
+UNIT-48943: "operations/tests/test_service_invoices.py::test_only_the_invoice_chosen_is_matched"
+UNIT-48944: "operations/tests/test_service_invoices.py::test_a_vendor_added_here_waits_for_the_board"
+UNIT-48945: "operations/tests/test_service_invoices.py::test_with_vendor_onboarding_off_an_added_vendor_is_used_at_once"
+UNIT-48946: "operations/tests/test_service_invoices.py::test_nothing_is_entered_for_someone_who_left_the_board"
+UNIT-48947: "operations/tests/test_service_invoices.py::test_the_file_is_the_portals_own_and_adds_up"
+UNIT-48948: "operations/tests/test_service_invoices.py::test_a_doubt_about_postgrids_bill_reaches_whoever_approves_it"
+UNIT-48949: "documents/tests/test_add_document.py::test_a_later_pages_picture_is_not_sent_along"
+UNIT-48950: "documents/tests/test_add_document.py::test_a_letter_from_your_own_home_is_refused_and_recorded"
+UNIT-48951: "documents/tests/test_add_document.py::test_a_file_store_that_fails_is_said_plainly"
+UNIT-48952: "documents/tests/test_add_document.py::test_a_quote_stays_with_its_work_order_when_the_vendor_is_assigned"
+UNIT-48953: "core/tests/test_service_costs.py::test_a_month_end_billing_day_is_final_only_once_it_must_be_over[1-False]"
+UNIT-48954: "core/tests/test_service_costs.py::test_a_month_end_billing_day_is_final_only_once_it_must_be_over[2-False]"
+UNIT-48955: "core/tests/test_service_costs.py::test_a_month_end_billing_day_is_final_only_once_it_must_be_over[3-True]"
+UNIT-48956: "core/tests/test_service_costs.py::test_a_period_ends_the_day_before_the_next_one_starts"
+UNIT-48957: "core/tests/test_service_costs.py::test_the_end_cloudflare_gives_is_used"
+UNIT-48958: "core/tests/test_service_costs.py::test_a_charge_with_no_billing_period_is_not_a_bill"
