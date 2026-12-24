@@ -45,7 +45,7 @@ Draft → Neighbor acknowledgments → Submitted → In review (→ Changes requ
 
 ### 1. Draft (owner)
 
-My home → **Home change requests (ARC)** → **Start a home change request**: the type of project, the description and the required files (each upload is checked and scanned). Owners can edit a draft. While the request is a draft, the owner can **Remove** a plan or photo uploaded by mistake (Plans and photos). The file is kept on record ("Removed from the draft") but is no longer shown to anyone or sent with the request; if the neighbors had already acknowledged the plans, they are asked again. After the draft is sent on, files can only be added.
+My home → **Home change requests (ARC)** → **Start a home change request**: the type of project, the description and the required files (each upload is checked and scanned; PDFs and photos, iPhone HEIC photos included: a HEIC photo is kept as a JPEG). Owners can edit a draft. While the request is a draft, the owner can **Remove** a plan or photo uploaded by mistake (Plans and photos). The file is kept on record ("Removed from the draft") but is no longer shown to anyone or sent with the request; if the neighbors had already acknowledged the plans, they are asked again. After the draft is sent on, files can only be added.
 
 If an upload is refused (a file type that is not accepted, a file that fails the scan, too many files), the error shows beside the upload you used (Plans and photos, Township permits, a signed paper form) as well as at the top of the page, and the page opens there.
 

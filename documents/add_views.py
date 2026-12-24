@@ -16,6 +16,7 @@ from community.models import Lot, Person
 from core import policy
 from documents import add_document as adding
 from documents import add_places as places
+from documents.heic import EXTENSIONS
 from documents.models import AddedDocument
 from documents.services import DocumentError, scan_allows_download
 from documents.validation import download_filename
@@ -28,11 +29,11 @@ class AddForm(forms.Form):
     file = forms.FileField(
         label="The document",
         help_text=(
-            "PDF, photo (PNG or JPG), Word (.docx), Excel (.xlsx), CSV, text, or a bank's OFX or "
-            "QFX file. Up to 25 MB."
+            "PDF, photo (JPG, PNG or HEIC), Word (.docx), Excel (.xlsx), CSV, text, or a bank's "
+            "OFX or QFX file. Up to 25 MB."
         ),
         widget=forms.ClearableFileInput(
-            attrs={"accept": ",".join(f".{ext}" for ext in sorted(adding.ALLOWED))}
+            attrs={"accept": ",".join(f".{ext}" for ext in sorted(adding.ALLOWED | EXTENSIONS))}
         ),
     )
 

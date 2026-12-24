@@ -32,7 +32,7 @@ from django.urls import reverse
 from audit.services import record_event
 from community.models import BrandLogo, LoginBackground
 from core.policy import require
-from documents.validation import UploadRejected, check_upload
+from documents.validation import UploadRejected, check_upload, take_upload
 
 MAX_SIDE = 2560
 VARIANTS = (LoginBackground.Variant.DESKTOP, LoginBackground.Variant.PHONE)
@@ -106,7 +106,7 @@ def set_login_background(
     if uploaded.size > MAX_UPLOAD_BYTES:
         raise BrandingError(f"Pictures must be {MAX_UPLOAD_BYTES // (1024 * 1024)} MB or smaller.")
     try:
-        check_upload(uploaded, allowed={"jpg", "jpeg", "png"})
+        uploaded, _kind = take_upload(uploaded, allowed={"jpg", "jpeg", "png"})
     except UploadRejected as exc:
         raise BrandingError(str(exc)) from exc
     _scan_gate(uploaded)

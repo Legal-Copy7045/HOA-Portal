@@ -27,7 +27,7 @@
         </tr>{% endwith %}{% endfor %}
         </tbody></table></div></div>
       <p class="small muted">Debits must equal credits. Bank accounts, owner {% explain "receivables" "receivables" %} and Stripe clearing are not offered: bank lines, owner accounts and online payments keep them. Lines in different funds get the books' due-to and due-from lines.</p>
-      <div class="field"><label for="je-doc">Supporting document (PDF or picture)</label><input id="je-doc" type="file" name="document" accept=".pdf,.png,.jpg,.jpeg"></div>
+      <div class="field"><label for="je-doc">Supporting document (PDF or picture)</label><input id="je-doc" type="file" name="document" accept=".pdf,.png,.jpg,.jpeg,.heic,.heif"></div>
       <div class="save-bar"><button type="submit">Save the entry</button>{% if row_count < max_rows %}<button type="submit" name="more" value="1" class="secondary" formnovalidate data-add-row>{% icon "plus" %} Add another line</button>{% endif %}</div>
     </form></section>{% endif %}
   <section class="card" data-testid="journal-list"><h2>Entries</h2>

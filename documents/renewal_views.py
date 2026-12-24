@@ -172,7 +172,7 @@ class DeclarationsForm(forms.Form):
 
     file = forms.FileField(
         label="Declarations page (PDF or image)",
-        widget=forms.ClearableFileInput(attrs={"accept": ".pdf,.png,.jpg,.jpeg"}),
+        widget=forms.ClearableFileInput(attrs={"accept": ".pdf,.png,.jpg,.jpeg,.heic,.heif"}),
     )
     renews = forms.IntegerField(required=False, widget=forms.HiddenInput)
     policy = forms.IntegerField(required=False, widget=forms.HiddenInput)

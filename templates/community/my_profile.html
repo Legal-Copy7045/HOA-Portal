@@ -8,8 +8,8 @@
       <summary class="avatar avatar-lg" aria-label="{% if photo_url %}Change or remove your profile photo{% else %}Add a profile photo{% endif %}" data-testid="photo-button">{% if photo_url %}<img src="{{ photo_url }}" alt="" width="72" height="72">{% else %}<span aria-hidden="true">{{ initials }}</span>{% endif %}<span class="avatar-badge" aria-hidden="true">{% icon "camera" %}</span></summary>
       <div class="photo-form card">
         <form method="post" action="{% url 'my_photo' %}" enctype="multipart/form-data" data-testid="photo-form">{% csrf_token %}
-          <label for="photo-file">{% if photo_url %}A new photo{% else %}Your photo{% endif %} (JPEG or PNG, up to 5 MB)</label>
-          <input id="photo-file" type="file" name="photo" accept="image/jpeg,image/png" required>
+          <label for="photo-file">{% if photo_url %}A new photo{% else %}Your photo{% endif %} (JPEG, PNG or HEIC, up to 5 MB)</label>
+          <input id="photo-file" type="file" name="photo" accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" required>
           <p class="small muted">Cropped to a square. Only you see it{% if is_owner %}, and the neighbor directory when you're listed and choose to show it{% endif %}.</p>
           <div class="form-actions"><button type="submit">Save photo</button></div>
         </form>

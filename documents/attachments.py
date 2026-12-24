@@ -16,7 +16,7 @@ from core.locks import lock
 from documents.models import Attachment, ScanResult
 from documents.scanning import detail_of, scan
 from documents.services import DocumentError, scan_allows_download
-from documents.validation import UploadRejected, check_upload, download_filename, safe_filename
+from documents.validation import UploadRejected, download_filename, safe_filename, take_upload
 
 IMAGES_AND_PDF = {"pdf", "png", "jpg", "jpeg"}
 logger = logging.getLogger(__name__)
@@ -62,7 +62,7 @@ def attach(
     owner's own allowance), checked under the same lock as the overall cap so
     parallel uploads cannot pass it (review R2-006)."""
     try:
-        kind = check_upload(uploaded, allowed=allowed or IMAGES_AND_PDF)
+        uploaded, kind = take_upload(uploaded, allowed=allowed or IMAGES_AND_PDF)
     except UploadRejected as exc:
         raise DocumentError(str(exc)) from exc
     digest = hashlib.sha256()

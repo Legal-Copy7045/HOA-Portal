@@ -38,6 +38,7 @@ from community.vendor_reviews import ReviewError, _one_line, notify_writer
 from core import conflicts, policy
 from core.scoping import internal, system_access
 from documents import attachments
+from documents.heic import sniff
 from documents.models import ScanResult
 from documents.services import DocumentError, scan_allows_download
 
@@ -45,8 +46,6 @@ State = ReviewPhoto.State
 FULL, THUMB = "full", "thumb"
 DEFAULT_MAX_SIDE = 1600
 DEFAULT_QUALITY = 80
-# Content brands of HEIC/HEIF files (ISO base media "ftyp" box).
-_HEIF_BRANDS = {b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1"}
 
 
 class PhotoError(ReviewError):
@@ -54,17 +53,6 @@ class PhotoError(ReviewError):
 
 
 # --- Content type, decoding, re-encoding --------------------------------------------------
-
-
-def sniff(head: bytes) -> str:
-    """The kind of picture by its first bytes: jpeg, png, heic or ''."""
-    if head.startswith(b"\xff\xd8\xff"):
-        return "jpeg"
-    if head.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "png"
-    if head[4:8] == b"ftyp" and head[8:12] in _HEIF_BRANDS:
-        return "heic"
-    return ""
 
 
 def _heif_ready() -> bool:
@@ -136,7 +124,7 @@ def reencode(data: bytes, *, side: int | None = None, q: int | None = None) -> d
             thumb, _w, _h = _jpeg(img, THUMB_SIDE, q)
     except PhotoError:
         raise
-    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+    except (OSError, ValueError, SyntaxError, RuntimeError, Image.DecompressionBombError) as exc:
         raise PhotoError(
             "That photo could not be read. Try another JPEG, PNG or HEIC photo."
         ) from exc

@@ -346,12 +346,13 @@ def _file_copy(ballot: AmendmentBallot, uploaded, on: datetime.date, *, actor, r
     details from the directory, so owners read the amendment on the
     as-amended pages instead (0.141 release review EXP-002)."""
     from community import docread
+    from documents import heic
     from documents import services as documents
     from documents.models import Category, Visibility
 
     ext = (uploaded.name or "").rsplit(".", 1)[-1].lower() if "." in (uploaded.name or "") else ""
-    if ext not in FILE_TYPES:
-        raise RecordError("The recorded copy must be a PDF or a photo (PNG or JPG).")
+    if ext not in FILE_TYPES | heic.EXTENSIONS:
+        raise RecordError("The recorded copy must be a PDF or a photo (JPG, PNG or HEIC).")
     try:
         document = documents.create_document(
             title=f"Amendment recorded {on:%B %-d, %Y}: {single_line(ballot.title)}"[:200],

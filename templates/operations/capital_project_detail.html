@@ -41,7 +41,7 @@
   </div><aside>
     <section class="card"><h3>Photos, permits and documents</h3>
       {% if files %}<ul class="list">{% for f in files %}<li><a class="grow" href="{% url 'capital_project_file' obj.pk f.pk %}">{% icon "download" %} {{ f.original_filename }}</a></li>{% endfor %}</ul>{% else %}<p class="muted small">None yet.</p>{% endif %}
-      {% if can_manage %}<form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="do" value="upload"><label for="proj-file" class="small">Add files (PDF or photos)</label><input id="proj-file" type="file" name="file" multiple accept=".pdf,.png,.jpg,.jpeg"><button type="submit" class="secondary small">Upload</button></form>{% endif %}
+      {% if can_manage %}<form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="do" value="upload"><label for="proj-file" class="small">Add files (PDF or photos)</label><input id="proj-file" type="file" name="file" multiple accept=".pdf,.png,.jpg,.jpeg,.heic,.heif"><button type="submit" class="secondary small">Upload</button></form>{% endif %}
     </section>
     {% if can_manage %}<section class="card"><h3>Details</h3><form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="do" value="update">{{ edit_form }}
       <div class="field"><label for="pct">Percent complete</label><input id="pct" name="percent_complete" type="number" min="0" max="100" value="{{ obj.percent_complete }}"></div>

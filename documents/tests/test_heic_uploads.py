@@ -1,0 +1,309 @@
+"""HEIC photos in every photo upload (D-HEIC): scanned, converted to an upright
+JPEG before anything keeps or reads them, refused in plain words. Pictures are
+drawn here; nothing comes from a real phone."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+
+import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.urls import reverse
+
+from audit.models import AuditEvent
+from community.tests.factories import LotFactory, make_member
+from core.scoping import system_access
+from documents import heic, validation
+from documents import services as documents
+from documents.models import Attachment, Category, ScanResult, Visibility
+from documents.scanning import ScanOutcome
+
+pytestmark = pytest.mark.django_db
+
+
+def heic_bytes(size=(64, 32), *, orientation=None, place=False) -> bytes:
+    """Left half blue, right half red."""
+    import pillow_heif
+    from PIL import Image
+
+    pillow_heif.register_heif_opener()
+    img = Image.new("RGB", size, "red")
+    img.paste("blue", (0, 0, size[0] // 2, size[1]))
+    exif = Image.Exif()
+    exif[0x0132] = "2026:12:01 09:30:00"
+    if orientation:
+        exif[0x0112] = orientation
+    if place:
+        exif.get_ifd(0x8825)[1] = "N"
+        exif.get_ifd(0x8825)[2] = (10.0, 20.0, 30.0)
+    out = io.BytesIO()
+    img.save(out, "HEIF", exif=exif.tobytes())
+    return out.getvalue()
+
+
+def photo(name="IMG_0042.HEIC", data=None, **options) -> SimpleUploadedFile:
+    return SimpleUploadedFile(name, data or heic_bytes(**options), content_type="image/heic")
+
+
+def opened(data: bytes):
+    from PIL import Image
+
+    img = Image.open(io.BytesIO(data))
+    img.load()
+    return img
+
+
+@pytest.fixture
+def w():
+    from arc import services as arc
+
+    lot = LotFactory()
+    owner = make_member(lots=[lot])
+    return {
+        "lot": lot,
+        "owner": owner,
+        "other": make_member(lots=[LotFactory()]),
+        "board": make_member(board=True),
+        "req": arc.create_request(lot=lot, title="Deck", description="Cedar", actor=owner),
+    }
+
+
+def _scan(monkeypatch, result):
+    monkeypatch.setattr("documents.scanning.scan", lambda f: ScanOutcome(result, "test"))
+
+
+# --- What is kept ---------------------------------------------------------------------------
+
+
+def test_an_arc_photo_is_kept_as_a_jpeg_and_opens_on_the_page(client, w):
+    client.force_login(w["owner"])
+    response = client.post(
+        reverse("arc_attach", args=[w["req"].pk]), {"file": [photo()]}, follow=True
+    )
+    assert "File added." in response.content.decode()
+    kept = Attachment.objects.get(owner_type="arc.arcrequest", owner_id=str(w["req"].pk))
+    with kept.file.open("rb") as handle:
+        data = handle.read()
+    assert (kept.content_type, kept.original_filename) == ("image/jpeg", "IMG_0042.jpg")
+    assert opened(data).format == "JPEG" and opened(data).size == (64, 32)
+    # The hash and the size are the stored file's, not the original's.
+    assert (kept.sha256, kept.size) == (hashlib.sha256(data).hexdigest(), len(data))
+
+
+def test_the_jpeg_is_upright_and_keeps_its_date_and_place():
+    upload, kind = validation.take_upload(photo(orientation=6, place=True))
+    img = opened(upload.read())
+    assert kind.ext == "jpg" and img.size == (32, 64)
+    assert img.getpixel((5, 5))[2] > 200 and img.getpixel((5, 58))[0] > 200  # blue on top
+    exif = img.getexif()
+    assert exif.get(0x0112, 1) == 1  # never turned twice
+    assert exif[0x0132] == "2026:12:01 09:30:00"
+    assert exif.get_ifd(0x8825)[2] == (10.0, 20.0, 30.0)
+
+
+@pytest.mark.parametrize("name", ["scan.jpg", "scan.JPEG", "scan.heif", "scan.heic"])
+def test_the_content_decides_not_the_name(name):
+    upload, kind = validation.take_upload(photo(name))
+    assert (upload.name, kind.content_type) == ("scan.jpg", "image/jpeg")
+    assert upload.read(3) == b"\xff\xd8\xff"
+
+
+@pytest.mark.parametrize(("form", "ext"), [("JPEG", "jpg"), ("PNG", "png")])
+def test_an_ordinary_picture_named_heic_is_kept_as_it_is(form, ext):
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.new("RGB", (8, 8)).save(out, form)
+    upload, kind = validation.take_upload(photo("a.heic", out.getvalue()))
+    assert (upload.name, kind.ext) == (f"a.{ext}", ext) and upload.read() == out.getvalue()
+
+
+def test_the_library_takes_one(w):
+    document = documents.create_document(
+        title="Entrance sign",
+        category=Category.OTHER,
+        visibility=Visibility.BOARD,
+        file=photo("sign.heic"),
+        actor=w["board"],
+    )
+    version = document.current_version
+    assert (version.content_type, version.original_filename) == ("image/jpeg", "sign.jpg")
+
+
+def test_add_a_document_takes_one(w):
+    from documents import add_document
+
+    added = add_document.upload(photo("bill.heic"), actor=w["board"], by_hand=True)
+    assert (added.ext, added.content_type) == ("jpg", "image/jpeg")
+    assert added.original_filename == "bill.jpg"
+
+
+def test_a_profile_photo_takes_one_and_keeps_no_place(w):
+    from community import profile_photo
+
+    profile = profile_photo.set_photo(photo(size=(900, 600), place=True), actor=w["owner"])
+    with profile.photo.open("rb") as handle:
+        img = opened(handle.read())
+    assert img.format == "JPEG" and img.size[0] == img.size[1] and not dict(img.getexif())
+
+
+def test_a_violation_photo_is_taken_with_its_date(client, w):
+    from compliance import services as compliance
+
+    violation = compliance.report(
+        lot=w["lot"], category="trash", description="Bins at curb", actor=w["board"]
+    )
+    client.force_login(w["board"])
+    client.post(reverse("violation_photo", args=[violation.pk]), {"file": [photo()]})
+    kept = Attachment.objects.get(owner_type="compliance.violation", owner_id=str(violation.pk))
+    with kept.file.open("rb") as handle:
+        assert opened(handle.read()).getexif()[0x0132] == "2026:12:01 09:30:00"
+
+
+# --- What is refused ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("allowed", [{"pdf"}, {"csv", "xlsx"}, {"txt"}])
+def test_places_without_photos_still_refuse_one(allowed):
+    with pytest.raises(validation.UploadRejected, match="Only these file types"):
+        validation.take_upload(photo(), allowed=allowed)
+
+
+def test_the_logo_still_refuses_one(w):
+    from community import branding
+
+    with pytest.raises(branding.BrandingError):
+        branding.set_logo(photo(), actor=w["board"])
+
+
+def test_a_refused_type_names_heic_among_the_ones_taken():
+    with pytest.raises(validation.UploadRejected, match="heic, heif, jpeg, jpg, pdf, png"):
+        validation.take_upload(
+            SimpleUploadedFile("a.exe", b"MZ"), allowed={"pdf", "png", "jpg", "jpeg"}
+        )
+
+
+@pytest.mark.parametrize(
+    "data", [b"not a photo", b"\x00\x00\x00\x18ftypheic" + b"x" * 200, "half"], ids=["words", "header", "half"]
+)
+def test_a_damaged_photo_says_what_to_do(client, w, data):
+    if data == "half":
+        whole = heic_bytes((640, 480))
+        data = whole[: len(whole) // 2]
+    client.force_login(w["owner"])
+    page = client.post(
+        reverse("arc_attach", args=[w["req"].pk]), {"file": [photo(data=data)]}, follow=True
+    ).content.decode()
+    assert "This HEIC photo could not be read. Save it as a JPEG" in page
+    assert not Attachment.objects.filter(owner_type="arc.arcrequest").exists()
+
+
+def test_too_many_pixels_are_refused_before_decoding(monkeypatch):
+    data = bytearray(heic_bytes())
+    at = data.index(b"ispe") + 8
+    data[at : at + 8] = (20_000).to_bytes(4) + (20_000).to_bytes(4)
+    with pytest.raises(heic.HeicError, match="over 50 megapixels"):
+        heic.to_jpeg(bytes(data))
+
+
+def test_an_infected_photo_is_never_opened(w, monkeypatch):
+    _scan(monkeypatch, ScanResult.INFECTED)
+    monkeypatch.setattr(heic, "to_jpeg", lambda data: pytest.fail("opened"))
+    with pytest.raises(documents.InfectedUpload):
+        documents.create_document(
+            title="Sign",
+            category=Category.OTHER,
+            visibility=Visibility.BOARD,
+            file=photo(),
+            actor=w["board"],
+        )
+    assert AuditEvent.objects.filter(action="document.upload_blocked").count() == 1
+
+
+def test_no_answer_from_the_scanner_is_not_opened_either(monkeypatch):
+    _scan(monkeypatch, ScanResult.ERROR)
+    monkeypatch.setattr(heic, "to_jpeg", lambda data: pytest.fail("opened"))
+    with pytest.raises(validation.UploadNotScanned, match="Try again in a few minutes"):
+        validation.take_upload(photo())
+
+
+def test_the_converter_stopped_part_way_asks_to_try_again(monkeypatch):
+    import subprocess
+
+    done = subprocess.CompletedProcess([], -9, stdout=b"")
+    monkeypatch.setattr(heic.subprocess, "run", lambda *a, **k: done)
+    with pytest.raises(heic.HeicError, match="Try again in a minute"):
+        heic.to_jpeg(b"x")
+
+
+def test_the_converter_gets_no_settings_or_keys(monkeypatch):
+    import subprocess
+
+    seen = {}
+
+    def run(args, **options):
+        seen.update(options, args=args)
+        return subprocess.CompletedProcess(args, 0, stdout=b"\xff\xd8\xff")
+
+    monkeypatch.setattr(heic.subprocess, "run", run)
+    heic.to_jpeg(b"x")
+    assert seen["env"] == {} and "-I" in seen["args"] and seen["timeout"] <= 30
+
+
+# --- By email -------------------------------------------------------------------------------
+
+
+def _received(*files):
+    from comms import inbox_receive
+    from comms.models import InboundAttachment
+    from comms.tests.test_inbox_ui import mail
+
+    email = mail()
+    for name, data, options in files:
+        item = type("Item", (), {"filename": name, "data": data, "content_type": "image/heic"})
+        inbox_receive._scan_attachment(email, item, **options)
+    with system_access("test"):
+        return email, list(InboundAttachment.objects.filter(email=email).order_by("pk"))
+
+
+def test_an_emailed_photo_is_kept_as_a_jpeg(w):
+    data = heic_bytes()
+    _email, [kept] = _received(("form.heic", data, {}))
+    with kept.file.open("rb") as handle:
+        stored = handle.read()
+    assert not kept.quarantined and kept.content_type == "image/jpeg"
+    assert kept.original_filename == "form.jpg" and opened(stored).format == "JPEG"
+    assert (kept.sha256, kept.size) == (hashlib.sha256(stored).hexdigest(), len(stored))
+
+
+def test_the_same_emailed_photo_twice_is_the_same_file(w):
+    data = heic_bytes()
+    _email, [one, two] = _received(("a.heic", data, {}), ("b.heic", data, {}))
+    assert one.sha256 == two.sha256
+
+
+@pytest.mark.parametrize(
+    ("result", "reason", "words"),
+    [
+        (ScanResult.INFECTED, "infected", "Blocked: failed the safety scan"),
+        (ScanResult.ERROR, "not_scanned", "the safety scan did not answer"),
+        (None, "type", "a photo it could not read"),
+    ],
+    ids=["infected", "no_answer", "unreadable"],
+)
+def test_an_email_with_a_refused_photo_says_why(client, w, monkeypatch, result, reason, words):
+    from django.template.loader import render_to_string
+
+    if result:
+        _scan(monkeypatch, result)
+    _email, [kept] = _received(("a.heic", heic_bytes() if result else b"nothing", {}))
+    assert kept.quarantined and kept.quarantine_reason == reason and not kept.file
+    template = render_to_string("comms/_file_blocked.html", {"f": kept})
+    assert words in template
+
+
+def test_an_email_with_slow_photos_stops_converting(w, monkeypatch):
+    monkeypatch.setattr(heic, "to_jpeg", lambda data: pytest.fail("opened"))
+    _email, [kept] = _received(("a.heic", heic_bytes(), {"convert": False}))
+    assert kept.quarantined and not kept.file

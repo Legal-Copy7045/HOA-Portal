@@ -406,7 +406,7 @@ class ContactAddRequestForm(_AddedPersonForm):
     reason = forms.CharField(label="Reason (optional)", required=False, max_length=500)
 
 
-DEED_HELP = "A scan or photo of the deed as recorded (PDF, JPG or PNG)."
+DEED_HELP = "A scan or photo of the deed as recorded (PDF, JPG, PNG or HEIC)."
 
 
 class OwnerAddRequestForm(_AddedPersonForm):

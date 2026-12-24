@@ -37,8 +37,8 @@
         <form method="post" enctype="multipart/form-data">{% csrf_token %}
           <input type="hidden" name="variant" value="{{ slot.variant }}">
           <label for="bg-{{ slot.variant }}">Upload a new picture</label>
-          <input id="bg-{{ slot.variant }}" type="file" name="image" accept="image/jpeg,image/png" required>
-          <p class="help">{{ slot.hint }} JPEG or PNG, up to {{ max_mb }} MB. It is resized and its hidden details (location, camera) are removed.</p>
+          <input id="bg-{{ slot.variant }}" type="file" name="image" accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" required>
+          <p class="help">{{ slot.hint }} JPEG, PNG or HEIC, up to {{ max_mb }} MB. It is resized and its hidden details (location, camera) are removed.</p>
           <div class="form-actions"><button type="submit">Upload</button></div>
         </form>
         {% if slot.image %}

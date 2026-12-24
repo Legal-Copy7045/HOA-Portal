@@ -1,0 +1,1 @@
+<span class="status tone-danger">{% if f.quarantine_reason == "type" %}Not kept: a file type the portal does not take, or a photo it could not read{% elif f.quarantine_reason == "not_scanned" %}Not kept: the safety scan did not answer. Ask the sender to send it again{% else %}Blocked: failed the safety scan{% endif %}</span>

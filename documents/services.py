@@ -19,7 +19,7 @@ from documents.models import (
     Visibility,
 )
 from documents.scanning import detail_of, scan
-from documents.validation import UploadRejected, check_upload, safe_filename
+from documents.validation import UploadInfected, UploadRejected, safe_filename, take_upload
 
 
 class DocumentError(ValueError):
@@ -54,7 +54,10 @@ def _store_version(
     allowed: set[str] | None = None,
 ) -> DocumentVersion:
     try:
-        kind = check_upload(uploaded, allowed=allowed)
+        uploaded, kind = take_upload(uploaded, allowed=allowed)
+    except UploadInfected as exc:
+        record_infected(document, actor=actor, request=request)
+        raise InfectedUpload(str(exc)) from exc
     except UploadRejected as exc:
         raise DocumentError(str(exc)) from exc
     digest = hashlib.sha256()

@@ -17,10 +17,26 @@ import zlib
 from dataclasses import dataclass, replace
 
 from django.conf import settings
+from django.core.files.uploadedfile import SimpleUploadedFile
+
+from documents import heic
 
 
 class UploadRejected(ValueError):
     pass
+
+
+class UploadInfected(UploadRejected):
+    """The malware scan flagged a photo before it was converted. ``outcome``:
+    the scan's own answer."""
+
+    def __init__(self, outcome):
+        super().__init__("The file was flagged by the malware scanner and was not stored.")
+        self.outcome = outcome
+
+
+class UploadNotScanned(UploadRejected):
+    """A photo that has to be converted got no answer from the malware scan."""
 
 
 @dataclass(frozen=True)
@@ -185,17 +201,76 @@ ARCHIVE_ERRORS = (
 )
 
 
-def check_upload(uploaded, *, allowed: set[str] | None = None) -> FileType:
+def _extension(uploaded) -> str:
     name = (uploaded.name or "").lower()
-    ext = name.rsplit(".", 1)[-1] if "." in name else ""
-    allowed = allowed or set(TYPES) - EXPLICIT_ONLY
-    if ext not in allowed:
-        raise UploadRejected(f"Only these file types are accepted: {', '.join(sorted(allowed))}.")
+    return name.rsplit(".", 1)[-1] if "." in name else ""
+
+
+def _check_size(uploaded) -> None:
     if uploaded.size > settings.DOCUMENT_MAX_BYTES:
         mb = settings.DOCUMENT_MAX_BYTES // (1024 * 1024)
         raise UploadRejected(f"Files must be {mb} MB or smaller.")
     if uploaded.size == 0:
         raise UploadRejected("The file is empty.")
+
+
+def _wrong_type(allowed) -> UploadRejected:
+    return UploadRejected(f"Only these file types are accepted: {', '.join(sorted(allowed))}.")
+
+
+def take_upload(uploaded, *, allowed: set[str] | None = None):
+    """``check_upload`` for a place that keeps the file: ``(file, kind)``, where
+    ``file`` is what to scan, hash and store. Wherever a JPEG is accepted, so is
+    a HEIC photo: it is scanned, converted (``documents.heic``) and handed back
+    as a JPEG, and the original is not kept (D-HEIC). Phones and computers often
+    give a photo the wrong one of the two endings, so its content decides."""
+    allowed = allowed or set(TYPES) - EXPLICIT_ONLY
+    if "jpg" not in allowed:
+        return uploaded, check_upload(uploaded, allowed=allowed)
+    ext = _extension(uploaded)
+    if ext not in allowed | heic.EXTENSIONS:
+        raise _wrong_type(allowed | heic.EXTENSIONS)
+    if ext in heic.EXTENSIONS or ext in ("jpg", "jpeg"):
+        _check_size(uploaded)
+        uploaded.seek(0)
+        found = heic.sniff(uploaded.read(16))
+        uploaded.seek(0)
+        stem = os.path.basename(uploaded.name).rsplit(".", 1)[0] or "photo"
+        if found == "heic":
+            uploaded = SimpleUploadedFile(f"{stem}.jpg", _converted(uploaded), "image/jpeg")
+        elif ext in heic.EXTENSIONS:
+            real = {"jpeg": "jpg", "png": "png"}.get(found)
+            if real not in allowed:
+                raise UploadRejected(heic.UNREADABLE_WORDS)
+            uploaded.name = f"{stem}.{real}"
+    return uploaded, check_upload(uploaded, allowed=allowed)
+
+
+def _converted(uploaded) -> bytes:
+    from documents import scanning
+    from documents.models import ScanResult
+    from documents.services import scan_allows_download
+
+    outcome = scanning.scan(uploaded)  # before anything decodes it
+    if outcome[0] == ScanResult.INFECTED:
+        raise UploadInfected(outcome)
+    if not scan_allows_download(outcome[0]):
+        raise UploadNotScanned(
+            "The photo could not be checked for malware just now. Try again in a few minutes."
+        )
+    uploaded.seek(0)
+    try:
+        return heic.to_jpeg(uploaded.read())
+    except heic.HeicError as exc:
+        raise UploadRejected(str(exc)) from exc
+
+
+def check_upload(uploaded, *, allowed: set[str] | None = None) -> FileType:
+    ext = _extension(uploaded)
+    allowed = allowed or set(TYPES) - EXPLICIT_ONLY
+    if ext not in allowed:
+        raise _wrong_type(allowed)
+    _check_size(uploaded)
     kind = replace(TYPES[ext], ext=ext)
     uploaded.seek(0)
     head = uploaded.read(8192)
