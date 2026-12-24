@@ -2,7 +2,7 @@
 
 The review ran on 2026-12-24. Three independent read-only reviewers (bugs, claims and exposure) worked from `run.py brief`, scoped to the change against 0.182.0, and a fourth made the line-level logic pass. Each of the three features had its own two-pass review while it was built. The record is `regression/reviews/stand-in/claude-project-thread-b6mbpg.json`.
 
-**Counts of the release review:** critical 0, high 0, medium 0, low 11, info 1, each point counted once (three were found by two reviewers). All 53 claims held: 17 were read in depth and 36 spot-checked. bandit reports nothing; pip-audit reports nothing beyond the recorded exception.
+**Counts of the release review:** critical 0, high 0, medium 0, low 12, info 1, each point counted once (three were found by two reviewers). All 53 claims held: 17 were read in depth and 36 spot-checked. bandit reports nothing; pip-audit reports nothing beyond the recorded exception.
 
 ## Fixed in this release
 
