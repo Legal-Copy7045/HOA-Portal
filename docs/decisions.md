@@ -5103,7 +5103,7 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 
 **A letter to someone who just paid** is the risk. The job runs after the day's bank news, not at all when that news is old, and leaves a home alone while a payment is under way or an unmatched bank deposit may be theirs. A payment made that same afternoon can still cross with the letter; the letter says what was owed on its date.
 
-**Our choices**: a first notice waits a week after the reminder email, also when the policy's days are closer together; the portal never opens a legal step.
+**Our choices**: a first notice waits a week after the reminder email, also when the policy's days are closer together; a second notice waits until the first was really mailed, plus the policy's days between them; the portal never opens a legal step.
 
 ## D-LATE-FEE-AUTO. Late fees need a resolution, and can then post by themselves (owner, 2026-12-24)
 
@@ -5119,7 +5119,7 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 
 **Asked**: step 17: "adopting the budget or calling the meeting approves its standard notice. Email and paper go out together, with the estimated cost shown at the decision", for standard wording only.
 
-**Decision**: an automation with the most a notice may cost to mail and how many days before a board meeting it goes (never fewer than the notice rule). The budget's page, its agenda item and the meeting's notice step show the date, the numbers and the estimate. The adopted budget's notice goes the next working day, which leaves time to stop it.
+**Decision**: an automation with the most a notice may cost to mail and how many days before a board meeting it goes (never fewer than the notice rule). The budget's page, its agenda item and the meeting's notice step show the date, the numbers and the estimate. The adopted budget's notice goes the next working day, which leaves time to stop it. A meeting's notice whose day falls on a weekend goes the Friday before, never later than the notice rule allows.
 
 **Changing the words is drafting it yourself**: any draft a person made for that budget or meeting, even one canceled, makes the notice a person's.
 
