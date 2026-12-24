@@ -368,8 +368,8 @@
   "read_email": {uses: 1, reason: "The worker, or a person with inbox.act, reads one email's own files; what is read is shown only on that email's page"}
   "read_new": {uses: 1, reason: "The worker, as the portal: new mail to the addresses the board switched reading on for; no person to scope by"}
   "rows_for": {uses: 1, reason: "The files and readings of the one email the person's own Inbox scope already opened"}
-  "sent_on": {uses: 1, reason: "Yes or no: a board member's or the manager's checked address sent it, so their own name and home are not filled in"}
   "senders": {uses: 1, reason: "Addresses that sent bills the board approved, to compare with a new bill's sender; yes or no reaches the page"}
+  "sent_on": {uses: 1, reason: "Yes or no: a board member's or the manager's checked address sent it, so their own name and home are not filled in"}
   "start_reading": {uses: 1, reason: "How often this one email was read, to name the next run; a number only"}
   "use": {uses: 2, reason: "One email's own file, copied for a person with inbox.act and document.add; a file of another email is 404"}
 "comms/inbox_filing.py":
@@ -545,11 +545,11 @@
   "paper_mail_held_mailed": {uses: 1, reason: "the held statement of a mailing the page already checked the reader may see; marking asks for mail.print"}
   "postgrid_bill": {uses: 1, reason: "postgrid true-up"}
 "comms/postgrid_trueup.py":
-  "_expense_account": {uses: 1, reason: "postgrid true-up"}
-  "_standing": {uses: 1, reason: "postgrid true-up"}
-  "estimated_cents": {uses: 1, reason: "postgrid true-up"}
+  "Covered.__init__": {uses: 1, reason: "Which mailings are on a PostGrid bill already: numbers and dates only; every caller asked for mail.print or invoice.enter, or shows totals to the board"}
   "history": {uses: 1, reason: "postgrid true-up"}
-  "record": {uses: 1, reason: "postgrid true-up"}
+  "open_pieces": {uses: 1, reason: "The mailings no bill covers yet, for whoever may enter PostGrid's bill: number, day, pieces and estimate, never a name or home"}
+  "record": {uses: 2, reason: "After mail.print and invoice.enter: whether this bill, or its number, was entered before"}
+  "reverse": {uses: 1, reason: "After mail.print and invoice.enter: whether the entry being corrected is still in force"}
 "comms/print_mail.py":
   "_refuse_own_one": {uses: 1, reason: "own matter: the collection case of the letter, so nobody sends paper mail about their own case"}
   "case_letter": {uses: 1, reason: "case letter copy"}
@@ -1147,8 +1147,7 @@
 "documents/add_places.py":
   "match_owner": {uses: 1, reason: "The owner a paper ARC request names, to fill in the form for a board member or the manager, who see every home"}
 "documents/board_letters.py":
-  "live_service_category": {uses: 1, reason: "postgrid true-up: the expense line of the month's latest board letter mailed live"}
-  "live_service_estimates_cents": {uses: 1, reason: "postgrid true-up: the month's total of estimates for board letters mailed live (a sum only)"}
+  "live_service_events": {uses: 1, reason: "Board letters mailed live through PostGrid: their number, day and estimate for its bills, never the letter or who it went to"}
 "documents/demo_renewals.py":
   "_board": {uses: 1, reason: "demo renewals: board logins"}
 "documents/esign.py":
