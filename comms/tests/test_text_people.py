@@ -250,3 +250,16 @@ def test_a_held_urgent_text_is_not_released_after_the_role_ends(people, fake, sm
             ):
                 outcomes[who] = mailhold_release._release_one(mock.Mock(), held, mock.Mock())
     assert outcomes == {"tenant": ("released", "urgent"), "auditor": ("skipped", "not_current")}
+
+
+def test_a_login_switched_off_gets_no_text(people):
+    _all_on(people)
+    before = community.sms_recipients()
+    assert _number("manager") in before
+    counted = community.text_choice_counts()["urgent"]
+    with system_access("t"):
+        type(people["manager"]).objects.filter(pk=people["manager"].pk).update(is_active=False)
+        person = Person.objects.get(user=people["manager"])
+    assert community.sms_recipients() == [n for n in before if n != _number("manager")]
+    assert community.text_choice_counts()["urgent"] == counted - 1
+    assert not community.gets_urgent_texts(person)

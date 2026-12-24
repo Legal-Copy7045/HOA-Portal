@@ -39,7 +39,8 @@ Architectural (ARC) decisions are plainer. A denial says not to start the work a
 ### Security
 
 - The link to a home or the role is read again before every text, so texts stop when it ends.
-- A board member recused from a request gets no notice or label about its objections.
+- Texts also stop when the person's login is switched off.
+- A board member recused from a request is not pointed to its objections: no notice, no mark in the queue, nothing in My items and no email.
 
 ## 0.182.0 — 2026-12-24
 

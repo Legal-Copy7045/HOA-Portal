@@ -3,7 +3,7 @@
 {% if appeal_filed %}
 <section class="card appeal-card" id="appeal" data-testid="appeal-filed" aria-labelledby="appeal-h">
   <h2 id="appeal-h">{% if owner_view %}Your appeal to the board{% else %}The owner's appeal{% endif %}</h2>
-  <p class="small muted">Sent {{ appeal_filed.created_at|date:"M j, Y" }} by {% actor_label appeal_filed.actor %}</p>
+  <p class="small muted">Sent {{ appeal_filed.created_at|date:"M j, Y" }} by {% if owner_view and appeal_filed.actor_id != user.pk %}an owner of the home{% else %}{% actor_label appeal_filed.actor %}{% endif %}</p>
   <div class="notice" data-testid="appeal-reason">{{ appeal_filed.note|linebreaks }}</div>
   {% if owner_view %}<p>The board is reviewing it. Its final decision will show on this page, and is emailed to owners who chose email. Please do not start the work until then.</p>{% endif %}
 </section>

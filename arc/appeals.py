@@ -102,6 +102,7 @@ def send_board_email(request_id: int) -> int:
         )
         + f"\n{appeal_link(req)}\n\n-- \n{settings.SITE_NAME}"
     )
+    button = "Read the appeal" if meeting else "Read the appeal and vote"
     sent, failed = 0, None
     for email in emails:
         if bounces.address_hash(email) in told:
@@ -113,7 +114,7 @@ def send_board_email(request_id: int) -> int:
                     subject=f"Appeal to decide: ARC request #{req.pk}",
                     body=body,
                     fail_silently=False,
-                    buttons={appeal_link(req): "Read the appeal and vote"},
+                    buttons={appeal_link(req): button},
                     area="Architectural review",
                     audience=emails,
                 )

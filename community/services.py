@@ -3448,9 +3448,11 @@ def text_kinds(user) -> tuple[str, ...]:
 def _text_people(kind: str):
     """Who may get this kind of text today, as a filter on ``person_id``: the
     people ``text_kinds`` offers it to. Read again at every send, so texts stop
-    when someone's link to the home, or their role, ends."""
+    when someone's link to the home, or their role, ends, or their login is
+    switched off."""
     on = today()
     contacts = AccountContact.objects.active(on).filter(open_account_q(on=on))
+    active = Q(person__user__is_active=True)  # never a login that is switched off
     if kind != "urgent":
         contacts = contacts.filter(kind=ContactKind.AUTHORIZED)
     people = Q(person__in=Ownership.objects.active(on).values("person_id")) | Q(
@@ -3463,7 +3465,7 @@ def _text_people(kind: str):
             .filter(role=Role.MANAGER)
             .values("person_id")
         )
-    return people
+    return active & people
 
 
 def text_choices(user) -> dict | None:

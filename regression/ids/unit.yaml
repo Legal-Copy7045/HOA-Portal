@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-51368
+# highest issued: UNIT-51373
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -25898,3 +25898,8 @@ UNIT-51365: "arc/tests/test_appeal_clear.py::test_the_board_is_asked_in_my_items
 UNIT-51366: "arc/tests/test_appeal_clear.py::test_the_board_members_who_may_decide_are_emailed"
 UNIT-51367: "arc/tests/test_appeal_clear.py::test_the_board_job_is_saved_with_the_appeal"
 UNIT-51368: "arc/tests/test_appeal_clear.py::test_a_retry_after_one_failure_emails_only_who_was_missed"
+UNIT-51369: "arc/tests/test_neighbor_objections.py::test_an_objection_after_a_paper_form_is_named_to_the_committee"
+UNIT-51370: "arc/tests/test_neighbor_objections.py::test_the_objection_stays_marked_while_a_permit_is_checked"
+UNIT-51371: "arc/tests/test_neighbor_objections.py::test_one_scanned_signature_is_recorded_once"
+UNIT-51372: "arc/tests/test_neighbor_objections.py::test_the_applicant_never_reads_a_comment_an_answer_replaced"
+UNIT-51373: "comms/tests/test_text_people.py::test_a_login_switched_off_gets_no_text"

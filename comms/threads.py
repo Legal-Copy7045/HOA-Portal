@@ -648,6 +648,11 @@ STAFF_EVENTS = {
         "A neighbor objected after the deadline on {name}.",
         "Read the objection on the request's page before the committee decides.",
     ),
+    "new_objection": (
+        "neighbor objection",
+        "A neighbor objected on {name}.",
+        "Read the objection on the request's page before the committee decides.",
+    ),
 }
 COMMITTEE_EVENT = (
     "new message",

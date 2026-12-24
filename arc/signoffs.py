@@ -828,10 +828,12 @@ def respond(
 
 def pass_on(signoff: SignoffRequest, response: SignoffResponse, *, objects: bool) -> None:
     """After an answer is recorded: the committee is told of a late one, and
-    the request goes on once nobody is waiting. ``objects``: the answer
-    objects, or the paper form had an objection on it."""
-    if response.was_late:
-        _tell_committee_late(signoff, objects=objects)
+    of any objection that comes once the request is with it (a home that signed
+    on paper can still object online); the request goes on once nobody is
+    waiting. ``objects``: the answer objects, or the paper form had an
+    objection on it."""
+    if response.was_late or objects:
+        _tell_committee(signoff, objects=objects, late=response.was_late)
     submit_if_acknowledged(signoff.arc_request)
 
 
@@ -910,6 +912,8 @@ OBJECTION_STATES = (
     ArcState.NEIGHBORS,
     ArcState.SUBMITTED,
     ArcState.IN_REVIEW,
+    ArcState.APPROVED_PENDING_PERMIT,
+    ArcState.PERMIT_REVIEW,
     ArcState.APPEAL,
 )
 
@@ -1508,6 +1512,10 @@ def confirm_proposal(
         raise SignoffError("The form this was read from was removed from the request.")
     objects = proposal.position == PROPOSAL_OBJECTION_MARKED
     with transaction.atomic():
+        # One answer per signature: a second click at the same moment waits here.
+        locked = SignoffProposal.objects.select_for_update().get(pk=proposal.pk)
+        if locked.state != "pending":
+            raise SignoffError("This has already been dealt with.")
         response = respond(
             proposal.signoff,
             position=SignoffState.ACKNOWLEDGED,
@@ -1685,15 +1693,15 @@ def _tell_neighbors_moved_on(req: ArcRequest, lapsed: list) -> None:
             )
 
 
-def _tell_committee_late(signoff, *, objects: bool = False) -> None:
-    """A late answer: the committee sees it before it decides (shown on the
-    request), and the request's reviewers are told."""
+def _tell_committee(signoff, *, objects: bool, late: bool) -> None:
+    """A late answer, or an objection, once the request is with the committee:
+    it is shown on the request, and the request's reviewers are told."""
     req = signoff.arc_request
     if req.state not in (ArcState.SUBMITTED, ArcState.IN_REVIEW, ArcState.APPEAL):
         return
     from arc import notify
 
-    notify.late_acknowledgement(req, objects=objects)
+    notify.late_acknowledgement(req, objects=objects, late=late)
 
 
 def run_deadlines(today=None) -> dict:

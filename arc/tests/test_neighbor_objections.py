@@ -384,3 +384,74 @@ def test_two_owners_on_one_scan_and_only_the_one_who_marked_it_objects(
     card = _cards(_page(client, w["board"], w))[0]
     assert "Pat Paper" in card.split('data-testid="signed-as"')[1].split("</span>")[0]
     assert "Casey Paper" in card.split('data-testid="earlier-answers"')[1]
+
+
+def test_an_objection_after_a_paper_form_is_named_to_the_committee(
+    w, monkeypatch, django_capture_on_commit_callbacks
+):
+    # Not late (they had signed on paper), but the request is already in review.
+    rows = _sent(w, django_capture_on_commit_callbacks)
+    _paper(rows[w["portal_lot"].pk], make_member(roles=[Role.MANAGER]))
+    _in_review(w)
+    told = []
+    monkeypatch.setattr(
+        "comms.threads.notify_staff", lambda kind, obj, *, event: told.append(event)
+    )
+    _object(w, signoffs_by_lot(w))
+    assert told == ["new_objection"]
+    from comms.threads import STAFF_EVENTS
+
+    assert "objected on" in STAFF_EVENTS["new_objection"][1]
+
+
+def signoffs_by_lot(w):
+    with system_access("t"):
+        return {s.lot_id: s for s in SignoffRequest.objects.filter(arc_request=w["req"])}
+
+
+def test_the_objection_stays_marked_while_a_permit_is_checked(
+    client, w, django_capture_on_commit_callbacks
+):
+    rows = _sent(w, django_capture_on_commit_callbacks)
+    _object(w, rows)
+    with system_access("t"):
+        type(w["req"]).objects.filter(pk=w["req"].pk).update(state=ArcState.PERMIT_REVIEW)
+    assert "objection-notice" in _page(client, w["board"], w)
+    reviewer = make_member(roles=[Role.ARC_REVIEWER])
+    (item,) = [i for i in items_for(reviewer) if "township permit" in i.detail]
+    assert "1 neighbor objection" in item.detail
+
+
+def test_one_scanned_signature_is_recorded_once(w, django_capture_on_commit_callbacks):
+    rows = _sent(w, django_capture_on_commit_callbacks)
+    signoff = rows[w["paper_lot"].pk]
+    _mark_on_paper(w, signoff)
+    with system_access("t"):
+        stale = SignoffProposal.objects.select_related("reading", "signoff").get(signoff=signoff)
+        answers = signoff.responses.count()
+    stale.state = "pending"  # read before the first click was saved
+    with pytest.raises(signoffs.SignoffError, match="already been dealt with"):
+        signoffs.confirm_proposal(stale, actor=make_member(roles=[Role.MANAGER]))
+    with system_access("t"):
+        assert signoff.responses.count() == answers
+
+
+def test_the_applicant_never_reads_a_comment_an_answer_replaced(
+    client, w, django_capture_on_commit_callbacks
+):
+    rows = _sent(w, django_capture_on_commit_callbacks)
+    _object(w, rows, comment="Your fence is ugly.")
+    with system_access("t"):
+        SignoffRequest.objects.filter(pk=rows[w["portal_lot"].pk].pk).update(
+            state=SignoffState.PENDING
+        )
+    signoffs.respond(
+        signoffs_by_lot(w)[w["portal_lot"].pk],
+        position="approved",
+        signer_name="Nina",
+        channel="portal",
+        actor=w["neighbor"],
+    )
+    assert "Your fence is ugly." in _page(client, w["board"], w)
+    page = _page(client, w["applicant"], w)
+    assert 'data-testid="earlier-answers"' in page and "ugly" not in page

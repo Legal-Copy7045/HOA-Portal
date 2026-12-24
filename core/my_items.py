@@ -688,14 +688,19 @@ def items_for(user) -> list[Item]:
                     )
                 )
             # D119: a township permit the owner sent, waiting for the check.
-            for r in arc.filter(state="permit_review").order_by("state_changed_at"):
-                if is_recused(user, r):
-                    continue
+            to_check = [
+                r
+                for r in arc.filter(state="permit_review").order_by("state_changed_at")
+                if not is_recused(user, r)
+            ]
+            objecting = open_objections(r.pk for r in to_check)
+            for r in to_check:
                 out.append(
                     Item(
                         "Architectural review",
                         f"Request #{r.pk} · {r.title}",
-                        "Check the township permit and give the full approval",
+                        "Check the township permit and give the full approval"
+                        + (f" · {objection_words(objecting[r.pk])}" if r.pk in objecting else ""),
                         reverse("arc_detail", args=[r.pk]) + "#permit",
                         "warning",
                     )
