@@ -271,7 +271,7 @@ BUDGETS = {
     (
         "board",
         "our_community",
-    ): 210,  # 0.81.0 review; 0.88.0 +4; 0.90.0 +2; 0.108.0 +1; 0.141.0 +1; 0.144.0 +2
+    ): 211,  # 0.81.0 review; 0.88.0 +4; 0.90.0 +2; 0.108.0 +1; 0.141.0 +1; 0.144.0 +2; 0.177.0 +1
     # 0.89.0: Board and committees with photos and directory-shared contacts.
     ("owner", "board_and_committees"): 60,  # 57 measured with fixed data
     ("board", "board_and_committees"): 204,  # 187 measured with fixed data; D-LETTERS +1
