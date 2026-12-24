@@ -7,6 +7,7 @@
     <div><h1>Invoices</h1><p class="subtitle">Under the threshold one board member who didn't enter the invoice approves; at or above it, two different board members.</p></div>
     <div class="actions"><a class="btn secondary" href="{% url 'payables_aging' %}" data-testid="to-payables">{% icon "receipt" %} What the association owes</a><a class="btn secondary" href="{% url 'treasurer_register' %}" data-testid="to-register">{% icon "file" %} Disbursement register</a></div>
   </div>
+  {% if bank_payments %}{% include "operations/_bank_payments.html" %}{% endif %}
   {% if can_enter and has_categories %}{% include "operations/_bill_upload.html" %}{% endif %}
   <div data-swap-region id="results" class="swap-anchor">
   <nav class="filters" aria-label="Invoice status" data-swap>

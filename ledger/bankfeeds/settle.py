@@ -1,0 +1,682 @@
+"""Bank lines that pay approved bills (D-BILL-SETTLE, owner 2026-12-24).
+
+A person pays a bill at the bank; the bank line then records the payment here.
+
+* ``settle``: one bank line pays one vendor's approved invoices, exactly. It
+  records a payment for each and matches them to the line, in one transaction,
+  or refuses with a reason. The one way a bank line pays bills: a service with
+  its own rules (PostGrid's mailings) picks the invoices and calls it too.
+* ``settle_waiting``: with the automation ``bills_pay`` on (Automations), the portal
+  settles by itself a line that names one vendor and fits one of its bills, or
+  all of its open bills together. It runs with every import, sync and daily
+  close, before the coding rules.
+* ``waiting``: the rest, for a person: another amount, more than one bill or
+  line that fits, a line that does not name the vendor, a payment with no bill.
+* ``undo``: takes the whole settlement back. The invoices wait for payment
+  again and the portal never settles that line by itself again.
+
+No money moves here, and only the account the association pays bills from is
+read. Audit metadata carries ids, counts and amounts, never a bank description.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import Counter
+from dataclasses import dataclass, field
+
+from django.db import transaction
+from django.utils.module_loading import import_string
+
+from audit.services import record_event
+from core import conflicts, features
+from core.money import format_cents
+from core.policy import SYSTEM, can, require
+from ledger.bankfeeds import matching
+from ledger.models import (
+    AccountingSetup,
+    BankMatch,
+    BankSettlement,
+    BankSettlementItem,
+    BankTransaction,
+)
+
+KIND = "bills_pay"  # operations.standing
+DAYS_BEFORE = 5  # a line may post this long before the bill's date
+DAYS_AFTER = 120  # and this long after it
+RECENT = 5  # shown on Automations
+LEARN_FROM = 500  # confirmed matches read for the words of a vendor's bank lines
+# Vendors that settle their own bank lines: functions taking bank lines and
+# returning the ids to leave to them. Named here so nothing settles a line twice.
+OWN_MATCHERS = ("operations.service_topups.held_line_ids",)
+
+# Words that say nothing about who was paid.
+_BANK_WORDS = frozenset(
+    [
+        "ach",
+        "auto",
+        "bank",
+        "bill",
+        "billpay",
+        "card",
+        "ccd",
+        "check",
+        "chk",
+        "credit",
+        "debit",
+        "deposit",
+        "direct",
+        "electronic",
+        "online",
+        "paid",
+        "payment",
+        "payments",
+        "payee",
+        "pmt",
+        "pos",
+        "ppd",
+        "purchase",
+        "recurring",
+        "ref",
+        "transfer",
+        "trn",
+        "vendor",
+        "web",
+        "wire",
+        "withdrawal",
+    ]
+)
+_COMMON_WORDS = frozenset(
+    [
+        "american",
+        "association",
+        "associates",
+        "brothers",
+        "center",
+        "city",
+        "commercial",
+        "community",
+        "construction",
+        "contracting",
+        "contractors",
+        "county",
+        "customer",
+        "department",
+        "development",
+        "east",
+        "electric",
+        "electrical",
+        "energy",
+        "enterprises",
+        "first",
+        "general",
+        "group",
+        "home",
+        "homes",
+        "insurance",
+        "landscape",
+        "landscaping",
+        "lawn",
+        "maintenance",
+        "management",
+        "national",
+        "north",
+        "office",
+        "park",
+        "paving",
+        "penn",
+        "pennsylvania",
+        "plumbing",
+        "power",
+        "professional",
+        "property",
+        "quality",
+        "security",
+        "service",
+        "services",
+        "snow",
+        "solutions",
+        "south",
+        "state",
+        "supply",
+        "systems",
+        "township",
+        "united",
+        "utilities",
+        "water",
+        "west",
+    ]
+)
+
+
+class SettleError(ValueError):
+    """A refusal with a message safe to show."""
+
+
+def enabled() -> bool:
+    from operations import standing
+
+    return features.enabled("bank_feeds") and standing.in_force(KIND) is not None
+
+
+def not_ready() -> str:
+    """Why the automation can't be turned on yet, or ""."""
+    if not features.enabled("bank_feeds"):
+        return "Turn on Bank feeds first, on Features."
+    if not matching.paying_connection_ids():
+        return "Choose the primary operating account on Bank feeds first."
+    return ""
+
+
+def recent() -> list[tuple]:
+    """(when, words, url) of what it recorded lately, newest first."""
+    from django.urls import reverse
+
+    rows = (
+        standing()
+        .filter(settled_by__isnull=True)
+        .prefetch_related("items__payment__invoice__vendor")
+    )
+    out = []
+    for done in rows.order_by("-pk")[:RECENT]:
+        invoices = [i.payment.invoice for i in done.items.all()]
+        out.append(
+            (
+                done.settled_at,
+                f"{invoices[0].vendor.name}: {format_cents(-done.transaction.amount_cents)} "
+                f"recorded for invoice {', '.join(i.number for i in invoices)}",
+                reverse("invoice_detail", args=[invoices[0].pk]),
+            )
+        )
+    return out
+
+
+# --- Whose payment a line is --------------------------------------------------------
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", re.sub(r"['\u2019.]", "", (text or "").casefold()))
+
+
+def _signature(line) -> tuple[str, ...]:
+    """The words of a line that stay the same from one payment to the next."""
+    return tuple(w for w in _words(line.description) if w.isalpha() and w not in _BANK_WORDS)
+
+
+def _score(line_words: list[str], name: str) -> int:
+    """How many words of a vendor's name the line carries; 0 when they could be
+    anyone's. The bank cuts long descriptions, so its last word may be cut short."""
+    from operations.bills import _NOISE
+
+    mine = [w for w in _words(name) if w not in _NOISE]
+    seen = set(line_words)
+    last = line_words[-1] if line_words else ""
+    found = [w for w in mine if w in seen or (len(last) >= 5 and w.startswith(last))]
+    telling = any(
+        len(w) >= 4 and w not in _COMMON_WORDS and w not in _BANK_WORDS and not w.isdigit()
+        for w in found
+    )
+    if not telling and (len(mine) < 2 or len(found) < len(mine)):
+        return 0
+    return len(found)
+
+
+class _Names:
+    """Which vendor a bank line names: the words of its name, or the same words
+    as a line a person matched to that vendor before. None when unsure."""
+
+    def __init__(self):
+        from operations.models import InvoicePayment, Vendor
+        from operations.onboarding_models import VendorProfile
+
+        self.vendors = {v.pk: v for v in Vendor.objects.all()}
+        self.names = {pk: [v.name] for pk, v in self.vendors.items()}
+        for pk, legal, dba in VendorProfile.objects.values_list("vendor_id", "legal_name", "dba"):
+            self.names[pk] += [n for n in (legal, dba) if n]
+        self.learned: dict[tuple, set[int]] = {}
+        confirmed = list(
+            matching.active_matches()
+            .filter(kind="payment", confirmed_by__isnull=False)
+            .select_related("transaction")
+            .order_by("-pk")[:LEARN_FROM]
+        )
+        paid = dict(
+            InvoicePayment.objects.filter(pk__in=[m.object_id for m in confirmed]).values_list(
+                "pk", "invoice__vendor_id"
+            )
+        )
+        for m in confirmed:
+            words = _signature(m.transaction)
+            if m.object_id in paid and any(len(w) >= 4 for w in words):
+                self.learned.setdefault(words, set()).add(paid[m.object_id])
+
+    def vendor(self, line):
+        words = _words(line.description)
+        scores = {pk: max(_score(words, n) for n in names) for pk, names in self.names.items()}
+        best = max(scores.values(), default=0)
+        if best:
+            top = [pk for pk, score in scores.items() if score == best]
+            return self.vendors[top[0]] if len(top) == 1 else None
+        known = self.learned.get(_signature(line), set())
+        return self.vendors[next(iter(known))] if len(known) == 1 else None
+
+
+# --- The lines and the bills ----------------------------------------------------------
+
+
+@dataclass
+class Bill:
+    """An approved invoice and what is still to pay on it."""
+
+    invoice: object
+    remaining: int
+
+
+def open_bills() -> list[Bill]:
+    """Approved invoices not paid in full. Never one that pays a member's
+    expense claim: that is paid from the claim (D66, D77)."""
+    from django.db.models import Sum
+
+    from operations.models import Invoice, ReimbursementInvoice
+
+    claims = ReimbursementInvoice.objects.values("invoice_id")
+    rows = (
+        Invoice.objects.filter(state="approved")
+        .exclude(pk__in=claims)
+        .select_related("vendor")
+        .annotate(paid_cents=Sum("payments__amount_cents"))
+        .order_by("invoice_date", "pk")
+    )
+    bills = [Bill(i, i.amount_cents - (i.paid_cents or 0)) for i in rows]
+    return [b for b in bills if b.remaining > 0]
+
+
+def _near(bill: Bill, line) -> bool:
+    gap = (line.posted_on - bill.invoice.invoice_date).days
+    return -DAYS_BEFORE <= gap <= DAYS_AFTER
+
+
+def _elsewhere(lines) -> set[int]:
+    """Lines a vendor's own matcher deals with."""
+    out: set[int] = set()
+    for path in OWN_MATCHERS:
+        out |= import_string(path)(lines)
+    return out
+
+
+def _lines() -> list[BankTransaction]:
+    """Money out of the paying account that nothing else explains."""
+    from ledger.books import coding
+
+    paying = matching.paying_connection_ids()
+    if not paying:
+        return []
+    lines = [x for x in coding.unhandled_lines(connection_ids=paying) if x.amount_cents < 0]
+    if not lines:
+        return []
+    held = _elsewhere(lines)
+    lines = [x for x in lines if x.pk not in held]
+    # A payment or check already recorded: the bank feed's own match.
+    return [r["line"] for r in matching.suggestions(lines, limit=1) if not r["candidates"]]
+
+
+@dataclass
+class Waiting:
+    """A bank line that may pay a bill. ``ready``: nobody needs to look."""
+
+    line: BankTransaction
+    why: str = ""
+    vendor: object = None
+    choices: list[Bill] = field(default_factory=list)  # each pays the line exactly
+    part: list[Bill] = field(default_factory=list)  # bills larger than the line
+    together: list[Bill] = field(default_factory=list)  # all of them, paid by the line
+
+    @property
+    def cents(self) -> int:
+        return -self.line.amount_cents
+
+    @property
+    def ready(self) -> bool:
+        return not self.why
+
+    @property
+    def bills(self) -> list[Bill]:
+        return self.together or self.choices
+
+    def named_open_bill(self) -> bool:
+        return self.vendor is not None and bool(self.choices or self.part or self.together)
+
+
+def _look(line, bills: list[Bill], names: _Names, undone: set[int]) -> Waiting | None:
+    """What ``line`` pays; None when it has nothing to do with a bill."""
+    row = Waiting(line, vendor=names.vendor(line))
+    near = [b for b in bills if _near(b, line)]
+    exact = [b for b in near if b.remaining == row.cents]
+    mine = [b for b in near if row.vendor and b.invoice.vendor_id == row.vendor.pk]
+    named = [b for b in exact if b in mine]
+    if named:
+        row.choices = named
+        if len(named) > 1:
+            row.why = "More than one of this vendor's bills has this amount."
+    elif len(mine) > 1 and sum(b.remaining for b in mine) == row.cents:
+        row.together = mine
+    elif exact:
+        row.choices = exact
+        row.why = (
+            f"The amount fits, but the bank line names {row.vendor.name}."
+            if row.vendor
+            else "The amount fits, but the bank line doesn't clearly name the vendor."
+        )
+    elif mine:
+        row.part = [b for b in mine if b.remaining > row.cents]
+        owed = " and ".join(format_cents(b.remaining) for b in mine[:3])
+        row.why = f"The amount differs: {owed} is open on {row.vendor.name}'s bills."
+    elif row.vendor:
+        row.why = f"No approved bill from {row.vendor.name} is waiting for a payment."
+    else:
+        return None
+    if line.pk in undone:
+        row.why = "It was recorded as a payment before and undone."
+    return row
+
+
+def _blocked(row: Waiting) -> str:
+    """Why a clear fit can't be recorded now, or ""."""
+    from ledger.books import periods
+    from operations.services import payment_block_reason
+
+    if periods.is_closed(row.line.posted_on):
+        return "The bank line is in a closed month."
+    return next((p for b in row.bills if (p := payment_block_reason(b.invoice))), "")
+
+
+def _all_rows() -> list[Waiting]:
+    lines = _lines()
+    if not lines:
+        return []
+    names, bills = _Names(), open_bills()
+    undone = set(
+        BankSettlement.objects.filter(undoes__isnull=False).values_list("transaction_id", flat=True)
+    )
+    rows = [r for r in (_look(x, bills, names, undone) for x in lines) if r is not None]
+    wanted = Counter(b.invoice.pk for r in rows if r.ready for b in r.bills)
+    for r in rows:
+        if r.ready and any(wanted[b.invoice.pk] > 1 for b in r.bills):
+            r.why = "More than one bank line fits this bill: it may have been paid twice."
+        elif r.ready:
+            r.why = _blocked(r)
+    return rows
+
+
+def waiting() -> list[Waiting]:
+    """The bank lines a person looks at; empty while the automation is off."""
+    return [r for r in _all_rows() if not r.ready] if enabled() else []
+
+
+def held_for_person() -> set[int]:
+    """Lines naming a vendor with an open bill: a coding rule would book the
+    cost a second time, so it leaves them."""
+    return {r.line.pk for r in waiting() if r.named_open_bill()}
+
+
+# --- Recording -------------------------------------------------------------------------
+
+
+def _method(line) -> str:
+    number = (line.check_number or "").strip()
+    return "check" if number or "check" in _words(line.description)[:1] else "ach"
+
+
+def settle(
+    line: BankTransaction, invoices, *, actor, note: str = "", part: bool = False, request=None
+) -> BankSettlement:
+    """Record ``line`` as the payment of ``invoices`` (one vendor's, approved)
+    and match it, or refuse with ``SettleError``. What is still to pay on them
+    must add up to the line, unless ``part``: then the line is a part payment
+    of one larger invoice, which needs a note."""
+    from operations import services as operations
+
+    require(actor, "invoice.record_payment")
+    require(actor, "bank_feed.match")
+    by_itself = actor is SYSTEM
+    note = " ".join((note or "").split())[:200]
+    ids = sorted({i.pk for i in invoices})
+    if not ids:
+        raise SettleError("Choose the invoice this bank line pays.")
+    for invoice in invoices:  # D65: before the transaction, so the audit record stays
+        conflicts.refuse(
+            actor, invoice, area="invoice", action="settle", request=request, error=SettleError
+        )
+    cents = -line.amount_cents
+    if cents <= 0:
+        raise SettleError("Only money paid out can pay a bill.")
+    with transaction.atomic():
+        # One lock for matching, coding, closing and reconciling.
+        AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
+        _line_free(line)
+        bills = [b for b in open_bills() if b.invoice.pk in ids]
+        if len(bills) != len(ids):
+            raise SettleError("Only approved invoices that are not paid yet can be paid.")
+        if len({b.invoice.vendor_id for b in bills}) != 1:
+            raise SettleError("One bank line pays the bills of one vendor.")
+        if part:
+            if len(bills) != 1 or bills[0].remaining <= cents:
+                raise SettleError("A part payment is for one invoice larger than the bank line.")
+            if len(note) < 3:
+                raise SettleError("Add a note saying why only part of the invoice was paid.")
+        elif sum(b.remaining for b in bills) != cents:
+            raise SettleError("The invoices don't add up to the bank line's amount.")
+        done = BankSettlement.objects.create(
+            transaction=line, settled_by=None if by_itself else actor, note=note
+        )
+        number = "".join(re.findall(r"\d", line.check_number or ""))
+        for b in bills:
+            try:
+                payment = operations.record_payment(
+                    b.invoice,
+                    paid_on=line.posted_on,
+                    method=_method(line),
+                    amount_cents=cents if part else b.remaining,
+                    reference=number if len(number) <= 8 else "",
+                    note=note or "Recorded from the bank statement",
+                    actor=actor,
+                    request=request,
+                )
+            except operations.OperationsError as exc:
+                raise SettleError(str(exc)) from exc
+            match = BankMatch.objects.create(
+                transaction=line,
+                kind="payment",
+                object_id=payment.pk,
+                confirmed_by=None if by_itself else actor,
+            )
+            BankSettlementItem.objects.create(settlement=done, payment=payment, match=match)
+        record_event(
+            "bank_feed.bill_paid",
+            actor=None if by_itself else actor,
+            request=request,
+            target=done,
+            metadata={
+                "line_id": line.pk,
+                "invoices": len(bills),
+                "amount_cents": cents,
+                "part": part,
+                "automatic": by_itself,
+            },
+        )
+    return done
+
+
+def _line_free(line) -> None:
+    """The line still counts, is not used, and its month is open."""
+    from ledger.bankfeeds import services as bank_services
+    from ledger.books import coding
+    from ledger.books.close import refuse_match_into_closed
+
+    if bank_services.is_voided(line.pk):
+        raise SettleError(bank_services.VOIDED_LINE)  # BUG-004
+    if line.pk in coding.handled_line_ids():
+        raise SettleError("This bank line is already matched or coded.")
+    if line.connection_id not in matching.paying_connection_ids():
+        raise SettleError("Bills are paid from the primary operating account only.")
+    refuse_match_into_closed(line, line.posted_on, error=SettleError)  # D70
+
+
+def settle_waiting() -> int:
+    """Settle, with the automation on, every line nobody needs to look at."""
+    if not enabled():
+        return 0
+    done = 0
+    for row in _all_rows():
+        if not row.ready:
+            continue
+        try:
+            settle(row.line, [b.invoice for b in row.bills], actor=SYSTEM)
+        except SettleError:
+            continue
+        done += 1
+    return done
+
+
+# --- Undoing ---------------------------------------------------------
+
+
+def standing():
+    return BankSettlement.objects.filter(undoes__isnull=True, undone_by__isnull=True)
+
+
+def of_match(match: BankMatch) -> BankSettlement | None:
+    """The standing settlement a match is part of."""
+    return standing().filter(items__match=match).first()
+
+
+def undone_payment_ids() -> set[int]:
+    """Payments taken back and their reversals: together nothing, so neither
+    waits for the bank or can be matched."""
+    items = BankSettlementItem.objects.all()
+    return set(
+        items.filter(settlement__undone_by__isnull=False).values_list("payment_id", flat=True)
+    ) | set(items.filter(settlement__undoes__isnull=False).values_list("payment_id", flat=True))
+
+
+def undo(done: BankSettlement, *, actor, request=None) -> BankSettlement:
+    """Take a settlement back: its matches, its payments, in one step."""
+    require(actor, "invoice.record_payment")
+    require(actor, "bank_feed.match")
+    for item in done.items.select_related("payment__invoice"):
+        conflicts.refuse(
+            actor,
+            item.payment.invoice,
+            area="invoice",
+            action="settle_undo",
+            request=request,
+            error=SettleError,
+        )
+    return take_back(done, actor=actor, request=request)
+
+
+def take_back(done: BankSettlement, *, actor, request=None) -> BankSettlement:
+    """``undo`` without the person's own checks: reversing a wrong statement
+    import takes back every payment its lines recorded (board only there)."""
+    from ledger.books.periods import is_closed
+    from ledger.models import ReconciledItem
+    from operations import services as operations
+
+    with transaction.atomic():
+        AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
+        if not standing().filter(pk=done.pk).exists():
+            raise SettleError("This payment is already undone.")
+        items = list(done.items.select_related("payment", "match"))
+        paid = [i.payment_id for i in items]
+        if ReconciledItem.objects.filter(kind="payment", object_id__in=paid).exists():
+            raise SettleError("This payment is on a reconciled statement, so it stays.")
+        if is_closed(done.transaction.posted_on):
+            raise SettleError("This bank line is in a closed month, so its payment stays.")
+        back = BankSettlement.objects.create(
+            transaction_id=done.transaction_id, undoes=done, settled_by=actor
+        )
+        for item in items:
+            try:
+                reversal = operations.reverse_payment(
+                    item.payment,
+                    note="Not this invoice's payment: undone",
+                    actor=actor,
+                    request=request,
+                )
+            except operations.OperationsError as exc:
+                raise SettleError(str(exc)) from exc
+            match = BankMatch.objects.create(
+                transaction_id=done.transaction_id,
+                kind="payment",
+                object_id=item.payment_id,
+                undoes=item.match,
+                confirmed_by=actor,
+            )
+            BankSettlementItem.objects.create(settlement=back, payment=reversal, match=match)
+        record_event(
+            "bank_feed.bill_payment_undone",
+            actor=actor,
+            request=request,
+            target=done,
+            metadata={"line_id": done.transaction_id, "invoices": len(items)},
+        )
+    return back
+
+
+# --- Shown on Invoices and in My items ------------------------------------------------
+
+
+def may_settle(user) -> bool:
+    return can(user, "invoice.record_payment") and can(user, "bank_feed.match")
+
+
+def page(user) -> list[Waiting]:
+    """The lines to look at, without another person's to decide (D65)."""
+    if not may_settle(user):
+        return []
+    rows = waiting()
+    for r in rows:
+        r.choices = [b for b in r.choices if not conflicts.bars_decision(user, b.invoice)]
+        r.part = [b for b in r.part if not conflicts.bars_decision(user, b.invoice)]
+        if any(conflicts.bars_decision(user, b.invoice) for b in r.together):
+            r.together = []
+    return rows
+
+
+def line_for(line_id) -> BankTransaction | None:
+    from ledger.bankfeeds import services as bank_services
+
+    return bank_services.live_lines().filter(pk=line_id or 0).first()
+
+
+def settled_payments(invoice) -> dict[int, BankMatch]:
+    """payment id -> its match, for payments a bank line recorded and nobody undid."""
+    return {
+        i.payment_id: i.match
+        for i in BankSettlementItem.objects.filter(
+            payment__invoice=invoice, settlement__in=standing()
+        ).select_related("match", "settlement")
+    }
+
+
+def my_items(user) -> list:
+    from django.urls import reverse
+
+    from core.my_items import Item
+
+    if not enabled() or not may_settle(user):
+        return []
+    count = len(waiting())
+    if not count:
+        return []
+    return [
+        Item(
+            "Invoices",
+            f"{count} bank payment{'' if count == 1 else 's'} to check",
+            "Another amount, more than one bill that fits, or no bill.",
+            f"{reverse('invoices')}#bank-payments",
+            "warning",
+            nav="invoices",
+            icon="receipt",
+        )
+    ]

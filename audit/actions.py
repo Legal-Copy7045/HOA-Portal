@@ -2352,6 +2352,7 @@ _SPECS = [
     ),
     _spec("invoice.approval_given", "Invoice approval given", "have", "need", "warnings"),
     _spec("invoice.payment_recorded", "Invoice payment recorded", "amount_cents", "method"),
+    _spec("invoice.payment_reversed", "Invoice payment undone", "amount_cents", "payment_id"),
     # G-11 (owner 2026-12-12): the Treasurer signs the monthly disbursement register.
     _spec(
         "finance.register_signed",
@@ -2964,6 +2965,22 @@ _SPECS = [
         "connection_id",
         "kind",
         "object_id",
+    ),
+    # D-BILL-SETTLE: ids and amounts only, never the bank's description.
+    _spec(
+        "bank_feed.bill_paid",
+        "Bank line recorded as the payment of approved invoices",
+        "line_id",
+        "invoices",
+        "amount_cents",
+        "part",
+        "automatic",
+    ),
+    _spec(
+        "bank_feed.bill_payment_undone",
+        "Payment recorded from a bank line undone",
+        "line_id",
+        "invoices",
     ),
     _spec("bank_feed.match_undone", "Bank line match undone", "kind", "object_id"),
     # 0.48.0: the year-end reserve process as three board resolutions.
@@ -3747,6 +3764,29 @@ _SPECS = [
         "until",
     ),
     _spec("document.dated", "Document date set", "dated_on"),
+    # D-AUTOMATIONS: keys, ids and numbers only.
+    _spec(
+        "standing.proposed",
+        "Automation, or a new limit for one, proposed",
+        "kind",
+        "vendor_id",
+        "category_id",
+        "limits",
+    ),
+    _spec(
+        "standing.step",
+        "Automation approved, declined, turned off or its tolerance set",
+        "kind",
+        "step",
+        "how",
+        "values",
+    ),
+    _spec(
+        "invoice.routine_approved",
+        "Invoice approved under the board's routine bills",
+        "approval_id",
+        "amount_cents",
+    ),
     # D-SERVICE-TOPUPS: ids and amounts only, never the bank's description.
     _spec("service.paid_how_set", "How an outside service is paid was set", "service", "how"),
     _spec(

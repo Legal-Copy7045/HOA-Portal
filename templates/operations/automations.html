@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Automations · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}Automations</nav>
+  <div class="page-head"><div><h1>Automations</h1>
+    <p class="subtitle">What the portal does by itself, within the limits the board approves. Everything else waits for a person.</p></div></div>
+
+  {% for w in waiting %}{% with s=w.state a=w.state.approval %}<section class="card tone-warning" data-testid="auto-waiting-{{ a.kind }}"><h2>{% if w.may %}Approve: {% else %}Waiting for another board member: {% endif %}{{ s.spec.title|lower }}{% if a.vendor %}, {{ a.vendor.name }}{% endif %}</h2>
+    <p>{{ s.spec.does }}</p>
+    {% if a.category or s.limit_words %}<ul class="small">{% if a.category %}<li>Expense line: {{ a.category }}</li>{% endif %}{% for label, value in s.limit_words %}<li>{{ label }}: {{ value }}</li>{% endfor %}</ul>{% endif %}
+    <p class="small muted">Proposed by {{ a.proposed_by|person_name }} on {{ a.proposed_at|date:"M j, Y" }}.</p>
+    <div class="actions">{% if w.may %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="approve"><input type="hidden" name="approval" value="{{ a.pk }}"><button type="submit">Approve</button></form>{% endif %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="stop"><input type="hidden" name="approval" value="{{ a.pk }}"><button type="submit" class="secondary">Decline</button></form></div>
+  </section>{% endwith %}{% endfor %}
+
+  <div class="alert info">{% icon "info" %}<span>Turning one on or raising a limit needs a second board member. Any board member can turn one off or lower a limit, at once. Tolerances, up to the most the board approved, are set by the offices chosen on <a href="{% url 'board_permissions' %}">Board permissions</a>.</span></div>
+
+  {% for e in entries %}<section class="card" id="{{ e.spec.kind }}" data-testid="auto-{{ e.spec.kind }}"><h2>{{ e.spec.title }} {% if e.on %}<span class="badge tone-success">On</span>{% else %}<span class="badge">Off</span>{% endif %}</h2>
+    <p>{{ e.spec.does }}</p>
+    {% if e.spec.exceptions %}<p class="small"><strong>Still comes to a person:</strong> {{ e.spec.exceptions }}</p>{% endif %}
+    {% for o in e.on %}{% with s=o.state a=o.state.approval %}<div class="panel-body" data-testid="auto-on-{{ a.pk }}">
+      {% if a.vendor %}<h3>{{ a.vendor.name }}</h3>{% endif %}
+      {% if a.category or s.limit_words %}<ul class="small">{% if a.category %}<li>Expense line: {{ a.category }}</li>{% endif %}{% for label, value in s.limit_words %}<li>{{ label }}: {{ value }}</li>{% endfor %}</ul>{% endif %}
+      <p class="small muted">{% if s.alone %}Set by {{ s.approved_by|person_name }} alone on {{ s.approved_at|date:"M j, Y" }}.{% else %}Proposed by {{ a.proposed_by|person_name }}, approved by {{ s.approved_by|person_name }} on {{ s.approved_at|date:"M j, Y" }}.{% endif %}{% if s.set_by %} Tolerance set by {{ s.set_by|person_name }} on {{ s.set_at|date:"M j, Y" }}.{% endif %}{% if s.resolution %} Board resolution: {{ s.resolution }}.{% endif %}</p>
+      <div class="actions"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="stop"><input type="hidden" name="approval" value="{{ a.pk }}"><button type="submit" class="secondary small"{% if a.vendor %} aria-label="Turn off for {{ a.vendor.name }}"{% endif %}>Turn off</button></form></div>
+      {% if s.alone and not s.resolution %}<form method="post" class="form-grid" data-testid="auto-cite-{{ a.pk }}">{% csrf_token %}<input type="hidden" name="action" value="cite"><input type="hidden" name="approval" value="{{ a.pk }}">
+        <div class="field"><label for="ci-{{ a.pk }}">Board resolution that covers it</label><input id="ci-{{ a.pk }}" name="note" maxlength="300" required placeholder="e.g. Resolution 2027-02, January 12, 2027"></div>
+        <div class="form-actions"><button type="submit" class="secondary">Add the resolution</button></div></form>{% endif %}
+      {% if o.tolerances %}<form method="post" class="form-grid" data-testid="auto-tolerance-{{ a.pk }}">{% csrf_token %}<input type="hidden" name="action" value="tolerance"><input type="hidden" name="approval" value="{{ a.pk }}">
+        {% with "to-"|add:a.kind|add:"-"|add:o.key as prefix %}{% include "operations/_standing_fields.html" with fields=o.tolerances %}{% endwith %}
+        <div class="form-actions"><button type="submit" class="secondary">Set the tolerance</button></div></form>{% endif %}
+      {% if o.fields %}<details><summary>Change what the board approved</summary><form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="propose"><input type="hidden" name="kind" value="{{ a.kind }}">{% if a.vendor %}<input type="hidden" name="vendor" value="{{ a.vendor.pk }}">{% endif %}
+        {% if e.spec.expense_line %}<div class="field"><label for="ec-{{ a.pk }}">Expense line</label><select id="ec-{{ a.pk }}" name="category" required>{% for c in categories %}<option value="{{ c.pk }}"{% if c.pk == a.category_id %} selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>{% endif %}
+        {% with "ch-"|add:a.kind|add:"-"|add:o.key as prefix %}{% include "operations/_standing_fields.html" with fields=o.fields %}{% endwith %}
+        <div class="form-actions"><button type="submit" class="secondary">Propose the change</button></div></form></details>{% endif %}
+    </div>{% endwith %}{% endfor %}
+    {% if e.recent %}<h3>Lately</h3><ul class="small" data-testid="auto-recent-{{ e.spec.kind }}">{% for when, words, link in e.recent %}<li>{{ when|date:"M j, Y" }}: {% if link %}<a href="{{ link }}">{{ words }}</a>{% else %}{{ words }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+    {% if e.not_ready %}<p class="small" data-testid="auto-not-ready-{{ e.spec.kind }}">{% icon "info" %} It can't be turned on yet. {{ e.not_ready }}</p>
+    {% elif e.spec.per_vendor and not vendors or e.spec.expense_line and not categories %}<p class="small">Add a vendor and an expense line first.</p>
+    {% elif e.spec.per_vendor or not e.on %}<form method="post" class="form-grid" data-testid="auto-form-{{ e.spec.kind }}">{% csrf_token %}<input type="hidden" name="action" value="propose"><input type="hidden" name="kind" value="{{ e.spec.kind }}">
+      {% if e.spec.per_vendor %}<div class="field"><label for="v-{{ e.spec.kind }}">Vendor</label><select id="v-{{ e.spec.kind }}" name="vendor" required><option value="">Choose one</option>{% for v in vendors %}<option value="{{ v.pk }}">{{ v.name }}</option>{% endfor %}</select></div>{% endif %}
+      {% if e.spec.expense_line %}<div class="field"><label for="c-{{ e.spec.kind }}">Expense line</label><select id="c-{{ e.spec.kind }}" name="category" required><option value="">Choose one</option>{% for c in categories %}<option value="{{ c.pk }}">{{ c }}</option>{% endfor %}</select></div>{% endif %}
+      {% with "n-"|add:e.spec.kind as prefix %}{% include "operations/_standing_fields.html" with fields=e.fields %}{% endwith %}
+      <div class="form-actions"><button type="submit" class="secondary">{% if e.spec.per_vendor %}Propose this vendor{% else %}Propose turning it on{% endif %}</button></div></form>{% endif %}
+    <p class="small"><a href="{{ e.spec.url }}">See its work</a></p>
+  </section>{% endfor %}
+
+  <section class="card" data-testid="auto-elsewhere"><h2>Set on other pages</h2>
+    <ul class="list">{% for x in elsewhere %}<li><a class="grow" href="{{ x.url }}">{{ x.title }}</a>{% if x.on %}<span class="badge tone-success">On</span>{% else %}<span class="badge">Off</span>{% endif %}</li>{% endfor %}</ul></section>
+{% endblock %}

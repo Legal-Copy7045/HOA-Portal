@@ -349,6 +349,8 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "invoice.enter": "Enter a vendor invoice",
             "invoice.from_service": "Say how the outside services are paid, and enter their "
             "bills or match their top-ups",
+            "automation.set_tolerances": "Set an automation's tolerance, up to the most the board "
+            "approved",
             "invoice.approve": "Approve a vendor invoice",
             "invoice.record_payment": "Record that an invoice was paid",
             "contract.manage": "Record and manage contracts",

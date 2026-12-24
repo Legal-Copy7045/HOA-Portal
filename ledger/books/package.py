@@ -309,10 +309,10 @@ def _bank_lines(start, end, who) -> bytes:
     from ledger.bankfeeds.services import live_lines
     from ledger.books.models import GLEntry
 
-    matches = {
-        m.transaction_id: m
-        for m in active_matches().filter(transaction__posted_on__range=(start, end))
-    }
+    # A line that paid several bills at once has a match for each (D-BILL-SETTLE).
+    matches: dict[int, list] = {}
+    for m in active_matches().filter(transaction__posted_on__range=(start, end)).order_by("pk"):
+        matches.setdefault(m.transaction_id, []).append(m)
     coded: dict[int, list] = {}
     for g in (
         GLEntry.objects.filter(transaction__posted_on__range=(start, end))
@@ -329,9 +329,9 @@ def _bank_lines(start, end, who) -> bytes:
         .order_by("posted_on", "id")
     ):
         how, by, when = "Not matched or coded", "", ""
-        m = matches.get(line.pk)
-        if m is not None:
-            how = f"Matched: {m.get_kind_display()} #{m.object_id}"
+        for m in matches.get(line.pk, [])[:1]:
+            also = "".join(f", #{x.object_id}" for x in matches[line.pk][1:])
+            how = f"Matched: {m.get_kind_display()} #{m.object_id}{also}"
             by, when = who(m.confirmed_by_id), _d(m.confirmed_at)
         for g in coded.get(line.pk, []):
             if g.reverses_id:

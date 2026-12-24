@@ -1,6 +1,6 @@
 from django.urls import path, re_path
 
-from operations import bill_views, register_views, views
+from operations import bill_views, register_views, standing_views, views
 from operations import finance_views as fv
 from operations import inspection_views as iv
 from operations import onboarding_views as ov
@@ -120,6 +120,7 @@ urlpatterns = [
         fv.contract_action,
         name="contract_action",
     ),
+    path("settings/automations/", standing_views.automations, name="automations"),
     path("finance/invoices/", fv.invoices, name="invoices"),
     # D-BILL-READ: upload a bill, check what was read, save a draft invoice.
     path("finance/invoices/bill/", bill_views.bill_upload, name="invoice_bill_upload"),

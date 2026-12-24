@@ -620,6 +620,16 @@ _ENTRIES: tuple[Entry, ...] = (
         decision="D150, D170",
     ),
     _entry(
+        "automation.turn_on",
+        A_MONEY,
+        "Turn on an automation or raise its limit",
+        "One person letting the portal approve, record or send things without anyone looking.",
+        approvers=OTHER,
+        decision="D-AUTOMATIONS",
+        note="Any board member turns one off, or lowers a limit, at once. A tolerance within the "
+        "approved limit is set by the offices on Board permissions.",
+    ),
+    _entry(
         "service.topup",
         A_MONEY,
         "Approve a service's top-up rule and its limits",

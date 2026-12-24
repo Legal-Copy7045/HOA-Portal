@@ -553,6 +553,12 @@ def items_for(user) -> list[Item]:
     out.extend(spending.my_items(user, today))
     # A service's top-up rule to approve, and its bank lines to check.
     out.extend(service_topups.my_items(user))
+    # Bank lines that may pay a bill (D-BILL-SETTLE), an automation to approve.
+    from ledger.bankfeeds import settle
+    from operations import standing
+
+    out.extend(standing.my_items(user))
+    out.extend(settle.my_items(user))
     # A work order's estimate and a draft contract waiting for a board
     # member's approval (2026-12-12 sweep).
     out.extend(spending.approval_items(user))

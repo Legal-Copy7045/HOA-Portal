@@ -178,6 +178,7 @@ def reverse(
 ) -> ImportReversal:
     """Reverse the whole batch: void its lines, undo their matches, reverse
     their coding. Board only."""
+    from ledger.bankfeeds import settle
     from ledger.bankfeeds.matching import active_matches
     from ledger.books.coding import coded_entries
     from ledger.books.models import GLEntry
@@ -202,6 +203,13 @@ def reverse(
             raise BankFeedError(" ".join(problems))
         lines = _lines(batch)
         ids = [x.pk for x in lines]
+        # Payments these lines recorded on approved bills go too (D-BILL-SETTLE).
+        settled = list(settle.standing().filter(transaction_id__in=ids))
+        for s in settled:
+            try:
+                settle.take_back(s, actor=actor, request=request)
+            except settle.SettleError as exc:
+                raise BankFeedError(str(exc)) from exc
         matches = list(active_matches().filter(transaction_id__in=ids))
         entries = list(coded_entries().filter(transaction_id__in=ids))
         reversal = ImportReversal.objects.create(
@@ -209,7 +217,7 @@ def reverse(
             reason=text,
             request=from_request,
             lines_voided=len(lines),
-            matches_undone=len(matches),
+            matches_undone=len(matches) + len(settled),
             entries_reversed=len(entries),
             reversed_by=actor,
         )
@@ -248,7 +256,7 @@ def reverse(
             "import_id": batch.statement_id,
             "connection_id": batch.connection_id,
             "lines": len(lines),
-            "matches": len(matches),
+            "matches": len(matches) + len(settled),
             "entries": len(entries),
         },
     )

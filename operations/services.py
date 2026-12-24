@@ -357,6 +357,10 @@ def _fix_required_approvals(obj, actor) -> None:
             metadata={"contract_id": obj.contract_id, "period": period},
         )
         return
+    from operations import routine_bills
+
+    if routine_bills.approve_if_routine(obj):  # D-ROUTINE-BILLS
+        return
     Invoice.objects.filter(pk=obj.pk).update(required_approvals=_approvals_by_rule(obj))
 
 
@@ -578,16 +582,17 @@ INVOICE = Workflow(
             confirm="Record this invoice as paid in full?",
             guard=_fully_paid,
         ),
-        # D77: a voided vendor check reopens a paid invoice for a new payment.
-        # Taken only by operations/vendor_checks.py (as SYSTEM).
+        # D77: a voided vendor check, or an undone bank match (D-BILL-SETTLE),
+        # reopens a paid invoice for a new payment. Taken only by
+        # operations/vendor_checks.py and reverse_payment (as SYSTEM).
         Transition(
             "payment_voided",
             {"paid"},
             "approved",
             "invoice.record_payment",
-            "Check voided: awaiting payment again",
+            "Payment voided: awaiting payment again",
             guard=lambda obj, actor: (
-                None if actor is SYSTEM else NotForYou("Recorded when a check is voided.")
+                None if actor is SYSTEM else NotForYou("Recorded when a payment is voided.")
             ),
         ),
         Transition(
@@ -669,7 +674,7 @@ def create_invoice(
                 fund=fund,
                 covers_from=covers_from,
                 covers_months=covers_months,
-                entered_by=sender or actor,
+                entered_by=sender or (None if actor is SYSTEM else actor),
             )
     except IntegrityError as exc:
         raise OperationsError("This vendor already has an invoice with that number.") from exc
@@ -949,11 +954,11 @@ def record_payment(
             reference=reference[:40],
             note=note[:200],
             amount_cents=amount_cents,
-            recorded_by=actor,
+            recorded_by=None if actor is SYSTEM else actor,
         )
         record_event(
             "invoice.payment_recorded",
-            actor=actor,
+            actor=None if actor is SYSTEM else actor,
             request=request,
             target=invoice,
             metadata={"amount_cents": amount_cents, "method": method},
@@ -961,6 +966,37 @@ def record_payment(
         if paid_cents(invoice) >= invoice.amount_cents:
             INVOICE.apply(invoice, "mark_paid", actor=actor, request=request)
     return payment
+
+
+def reverse_payment(payment: InvoicePayment, *, note: str, actor, request=None) -> InvoicePayment:
+    """Take back a payment recorded from a bank line that was not this invoice's
+    (``ledger.bankfeeds.settle.undo``, the only caller): the same day's negative
+    payment, and the invoice waits for its payment again. Month still open."""
+    require(actor, "invoice.record_payment")
+    from ledger.books.periods import refuse_closed
+
+    refuse_closed(payment.paid_on, error=OperationsError, what="The payment date")
+    with transaction.atomic():
+        invoice = Invoice.objects.select_for_update().get(pk=payment.invoice_id)
+        reversal = InvoicePayment.objects.create(
+            invoice=invoice,
+            paid_on=payment.paid_on,
+            method=payment.method,
+            reference=payment.reference,
+            note=note[:200],
+            amount_cents=-payment.amount_cents,
+            recorded_by=None if actor is SYSTEM else actor,
+        )
+        record_event(
+            "invoice.payment_reversed",
+            actor=None if actor is SYSTEM else actor,
+            request=request,
+            target=invoice,
+            metadata={"amount_cents": payment.amount_cents, "payment_id": payment.pk},
+        )
+        if invoice.state == "paid":
+            INVOICE.apply(invoice, "payment_voided", actor=SYSTEM, note=note)
+    return reversal
 
 
 def ensure_workflow_error_is_operations_error(exc: WorkflowError) -> OperationsError:

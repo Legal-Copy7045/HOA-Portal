@@ -194,7 +194,7 @@ def read_new(now=None, reader=None) -> dict:
     now = now or timezone.now()
     if not _share_left():
         return {"state": "off"}
-    done = 0
+    done, found = 0, []
     with system_access("inbox documents read by themselves"):
         today = _Today(now)
         for email in waiting(now)[:500]:  # one sender's flood never hides the rest
@@ -214,7 +214,24 @@ def read_new(now=None, reader=None) -> dict:
                 _tried(email, now, wait=True)
             today.add(email, sum(1 for r in rows if r.model_name))
             done += 1
+            found += [r for r in rows if r.kind == "bill" and not r.note and r.attachment_id]
+    _take_bills(found)
     return {"state": "ok", "emails": done}
+
+
+def _take_bills(readings) -> None:
+    """Bills in mail to the bills address go on by themselves while the board
+    has that on (``operations.bill_auto``); the rest wait in the Inbox."""
+    from operations import bill_auto
+
+    for r in readings:
+        if r.email.topic_kind != InboxTopicKind.BILLS:
+            continue
+        try:
+            with system_access("emailed bill taken in"):
+                bill_auto.take_from_email(r.email, r.attachment)
+        except Exception as exc:  # one bill never stops the others
+            log.warning("emailed bill not taken in", extra={"exc_type": type(exc).__name__})
 
 
 def _signed_ballot(email, files) -> bool:
@@ -778,6 +795,19 @@ def notice(email_id) -> Notice | None:
 
 
 def _staff_sender(email) -> str | None:
+    """The name of the board member or manager who sent it (``_staff_person``)."""
+    person = _staff_person(email)
+    return person.display_name if person is not None else None
+
+
+def staff_user(email):
+    """The login of the board member or manager who sent it, or None."""
+    with system_access("who sent a bill on"):
+        person = _staff_person(email)
+    return person.user if person is not None else None
+
+
+def _staff_person(email):
     """The board member or manager who sent it: the mail server checked the
     sender and the address is their own login's, nobody else's."""
     from comms import inbox
@@ -791,7 +821,7 @@ def _staff_sender(email) -> str | None:
     person = people[0]
     if not policy.can(person.user, "document.add"):  # the board and the manager, never a grant
         return None
-    return person.display_name
+    return person
 
 
 def senders(email_ids) -> set[str]:

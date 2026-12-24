@@ -16,7 +16,8 @@ from core.workflow import WorkflowError
 from documents import add_document, add_places, attachments
 from documents.services import DocumentError
 from governance import record_sources
-from operations import bill_views, bills, services, spending, vendor_crypto
+from ledger.bankfeeds import settle
+from operations import bill_views, bills, routine_bills, services, spending, vendor_crypto
 from operations import vendor_onboarding as vo
 from operations.models import (
     Contract,
@@ -748,6 +749,8 @@ def invoices(request):
             "can_enter": policy.can(request.user, "invoice.enter"),
             "has_categories": ExpenseCategory.objects.filter(active=True).exists(),
             "reserve_categories": _reserve_categories(),
+            # D-BILL-SETTLE: bank lines that may pay a bill, for a person to look at.
+            "bank_payments": settle.page(request.user),
             # D-BILL-READ: upload a bill; the bills not entered yet.
             **bill_views.list_context(request.user),
         },
@@ -769,7 +772,9 @@ def invoice_detail(request, pk):
         {
             "obj": inv,
             "approvals": inv.approvals.select_related("approver"),
-            "payments": inv.payments.all(),
+            "payments": _payments(inv, user),
+            # D-ROUTINE-BILLS: approved under the board's list, or why it wasn't.
+            "routine": routine_bills.shown(inv),
             "paid": services.paid_cents(inv),
             "needed": services.approvals_required(inv),
             "files": attachments.attachments_for(inv),
@@ -870,6 +875,16 @@ def invoice_action(request, pk, action):
     except (services.OperationsError, WorkflowError, DocumentError, KeyError) as exc:
         messages.error(request, str(exc) or "Something was missing.")
     return redirect("invoice_detail", pk=inv.pk)
+
+
+def _payments(inv, user) -> list[dict]:
+    """The invoice's payments; one a bank line recorded can be taken back here."""
+    settled = settle.settled_payments(inv)
+    may = bool(settled) and settle.may_settle(user) and not conflicts.bars_decision(user, inv)
+    return [
+        {"payment": p, "from_bank": p.pk in settled, "undo": settled.get(p.pk) if may else None}
+        for p in inv.payments.all()
+    ]
 
 
 def _save_books_if_changed(inv, request) -> None:

@@ -96,7 +96,30 @@ def test_every_box_is_ticked_by_default(board):
     assert board_matrix.current() == {}
     for user in (board.treasurer, board.d1):
         for action in board_matrix.board_actions():
-            assert policy.can(user, action), action
+            assert policy.can(user, action) or action in board_matrix.DEFAULTS, action
+
+
+def test_an_automations_tolerance_starts_with_the_president_and_the_treasurer(board):
+    """Owner 2026-12-24: "Don't make it one role, the president as well, and this
+    should be in the permissions matrix"; the board gives it to others there."""
+    action = "automation.set_tolerances"
+    assert policy.can(board.treasurer, action) and policy.can(board.president, action)
+    assert not policy.can(board.d1, action)
+    narrow(automation__set_tolerances=["president", "treasurer", "director"])
+    policy.invalidate_roles()
+    assert policy.can(board.d1, action)
+    # Every box ticked is a change here too, and is kept.
+    everyone = list(board_matrix.COLUMN_KEYS)
+    assert board_matrix.clean({action: everyone}) == {action: frozenset(everyone)}
+    assert board_matrix.clean({action: ["treasurer", "president"]}) == {}
+    row = board_matrix.changes({}, {action: frozenset(everyone)})[0]
+    assert row["before"] == "President, Treasurer" and row["after"] == "Every board member"
+
+
+def test_any_board_member_sets_a_tolerance_while_both_offices_are_vacant():
+    director = make_member(board=True)
+    assert policy.can(director, "automation.set_tolerances")
+    assert not policy.can(make_member(roles=[Role.MANAGER]), "automation.set_tolerances")
 
 
 def test_the_matrix_lists_the_board_actions_only():
