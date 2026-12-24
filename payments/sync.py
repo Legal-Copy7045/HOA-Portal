@@ -126,12 +126,13 @@ def close_before_first_charge() -> int:
     from ledger import go_live
     from payments.pay_codes import _expire_at_stripe
 
-    if go_live.before_first_charge() is None or not config().available:
-        return 0
+    cfg = config()
+    if go_live.before_first_charge() is None or not (cfg.available or cfg.held):
+        return 0  # with live payments off too: an open page can still be paid
     count = 0
     for checkout in (
         PendingCheckout.objects.filter(
-            state=CheckoutState.OPEN, livemode=config().livemode, session_id__isnull=False
+            state=CheckoutState.OPEN, livemode=cfg.livemode, session_id__isnull=False
         )
         .exclude(session_id="")
         .filter(expires_at__gt=timezone.now())
@@ -516,12 +517,18 @@ def _store_bt(bt: dict, livemode: bool) -> None:
 
 
 def sync_balance(now=None, days: int = 7) -> dict:
-    """Daily: copy the Stripe balance lines and paid-out payouts."""
+    """Daily: copy the Stripe balance lines and paid-out payouts of the last ``days``
+    days, further back when the check last ran before that (live payments were off:
+    a page already open could still be paid; #480 SIR-528)."""
     cfg = config()
     if not cfg.available:
         return {"balance": 0, "payouts": 0}
     now = now or timezone.now()
-    since = int((now - datetime.timedelta(days=days)).timestamp())
+    start = now - datetime.timedelta(days=days)
+    last = StripeReconciliation.objects.order_by("-ran_at").values_list("ran_at", flat=True).first()
+    if last is not None:
+        start = min(start, last - datetime.timedelta(days=days))
+    since = int(start.timestamp())
     seen = 0
     window = {"created": {"gte": since}, "expand": ["data.source"]}
     for bt in _paged(stripe_api.list_balance_transactions, window):

@@ -1697,6 +1697,12 @@ GUIDES["assistant.weather"] = Guide(
     "The Act says nothing about it; a look-and-feel choice for the help assistant.",
     "On: board decision recorded in the minutes.",
 )
+GUIDES["inspection.owner_cost_source"] = Guide(
+    "Declaration (68 Pa.C.S. § 5307(a))",
+    "An owner is liable for damage to the common elements they cause, as the declaration and "
+    "§ 5307 say; the notice names the section you enter.",
+    "Declaration § 3.3, or leave it blank to name no section.",
+)
 GUIDES["weather.read_minutes"] = Guide(
     BOARD,
     "The Act says nothing about it; how often the weather is read for the portal.",

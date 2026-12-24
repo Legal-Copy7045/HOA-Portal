@@ -1,0 +1,14 @@
+# Catch-up part 21 (2026-12-22): what was left of the review and CodeRabbit follow-ups of 0.158 to
+# 0.164. `since` is set by the release that ships it.
+- feature: "With live payments off, canceling automatic payments, removing a saved bank and closing an unpaid page still work, and every page and email says that no payment is taken (#480, #482)"
+  since: "0.176"
+  match: ["^unit:payments/tests/test_catch_up_part21\\.py::"]
+- feature: "Texts, letters and voting emails: an answer that never came is not called unsent, a reminder switched off stops, a refused letter is not called unanswered, a second copy by mail is asked about (#461, #466, #470, #475, #482, #490)"
+  since: "0.176"
+  match: ["^unit:comms/tests/test_catch_up_part21_comms\\.py::", "^unit:community/tests/test_email_followups\\.py::test_a_hold_switched_on_after"]
+- feature: "Password lockout: an IPv6 network counts as one address (#490)"
+  since: "0.176"
+  match: ["^unit:accounts/tests/test_signin\\.py::test_the_lockout_counts_an_ipv6_network_once$"]
+- feature: "Small corrections: closing volunteer sign-up ends waiting offers and trades, open invoices as of a past date keep those voided later, a meeting is offered no ARC approval it could not record, a removed photo's file is deleted later when the store is away (#411, #481, #482)"
+  since: "0.176"
+  match: ["^unit:operations/tests/test_volunteering\\.py::test_(closing_sign_up_ends|an_offer_left_from_before|a_request_made_while_sign_up_closes)", "^unit:reports/tests/test_report_pdfs\\.py::test_an_invoice_closed_after_the_date", "^unit:arc/tests/test_permit_required\\.py::test_a_board_meeting_is_offered_no_approval", "^unit:community/tests/test_profile_photo\\.py::test_a_photo_file_the_store", "^unit:community/tests/test_getting_started_flow\\.py::test_the_urgent_texts_step", "^unit:ledger/tests/test_statement_email\\.py::test_a_login_with_no_way_in"]

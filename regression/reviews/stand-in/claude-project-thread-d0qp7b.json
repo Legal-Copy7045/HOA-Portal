@@ -1,0 +1,299 @@
+{
+ "branch": "claude/project-thread-d0qp7b",
+ "reviewed_commit": "6d2371b6a6d3fad3538adcc9aafb3299babda3c5",
+ "reviewed_at": "2026-12-24 00:03 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-6501",
+   "severity": "medium",
+   "title": "Owners still have no button to stop automatic payments or remove a saved bank while online payments are off",
+   "file": "payments/views.py",
+   "line": 830,
+   "outcome": "fixed",
+   "note": "fixed in 2333c2073"
+  },
+  {
+   "id": "SIR-6502",
+   "severity": "low",
+   "title": "A dropped reply from the text service still says no code was sent; a failed connection says one may be on its way",
+   "file": "comms/sms.py",
+   "line": 177,
+   "outcome": "fixed",
+   "note": "fixed in 2333c2073"
+  },
+  {
+   "id": "SIR-6503",
+   "severity": "low",
+   "title": "An offer or trade asked for at the moment sign-up closes survives the close and is live again on reopening",
+   "file": "operations/volunteering.py",
+   "line": 461,
+   "outcome": "fixed",
+   "note": "fixed in 2333c2073"
+  },
+  {
+   "id": "SIR-6551",
+   "severity": "medium",
+   "title": "With live payments off, no page offers the cancel and remove actions this branch enables",
+   "file": "payments/views.py",
+   "line": 826,
+   "outcome": "fixed",
+   "note": "fixed in 2333c2073"
+  },
+  {
+   "id": "SIR-6552",
+   "severity": "low",
+   "title": "A swap or offer asked for while sign-up closes survives the closing",
+   "file": "operations/volunteering.py",
+   "line": 892,
+   "outcome": "fixed",
+   "note": "fixed in 2333c2073"
+  },
+  {
+   "id": "SIR-6553",
+   "severity": "low",
+   "title": "'Send it again?' is offered to a reviewer whose second send is always refused",
+   "file": "comms/document_send.py",
+   "line": 298,
+   "outcome": "fixed",
+   "note": "fixed in 2333c2073"
+  },
+  {
+   "id": "SIR-6554",
+   "severity": "low",
+   "title": "The page says a letter 'was already sent by paper mail' when it only waits in Paper mail",
+   "file": "templates/comms/partials/send_document.html",
+   "line": 5,
+   "outcome": "fixed",
+   "note": "fixed in 2333c2073"
+  },
+  {
+   "id": "SIR-6555",
+   "severity": "low",
+   "title": "A connection dropped after the text was handed over is still called 'no code was sent', and a connect timeout is not",
+   "file": "comms/sms.py",
+   "line": 177,
+   "outcome": "fixed",
+   "note": "fixed in 2333c2073"
+  },
+  {
+   "id": "SIR-6556",
+   "severity": "low",
+   "title": "The answer for texts switched off meanwhile can't be reached: the feature gate answers 404 first",
+   "file": "comms/pwa_views.py",
+   "line": 196,
+   "outcome": "fixed",
+   "note": "fixed in 2333c2073"
+  },
+  {
+   "id": "SIR-6557",
+   "severity": "low",
+   "title": "The yearly auto-pay form still opens by its address when a sale is on record",
+   "file": "payments/hub.py",
+   "line": 133,
+   "outcome": "fixed",
+   "note": "fixed in 2333c2073"
+  },
+  {
+   "id": "SIR-6558",
+   "severity": "low",
+   "title": "The runbook's go-live step 5 has a broken sentence after the edit",
+   "file": "docs/runbook.md",
+   "line": 1136,
+   "outcome": "fixed",
+   "note": "fixed in 2333c2073"
+  },
+  {
+   "id": "SIR-6559",
+   "severity": "info",
+   "title": "The payment provider's description still says a held key is used only for the key test's two reads",
+   "file": "payments/providers.py",
+   "line": 14,
+   "outcome": "fixed",
+   "note": "fixed in 2333c2073"
+  },
+  {
+   "id": "SIR-6601",
+   "severity": "low",
+   "title": "Three existing tests still expect 404 from addresses this branch takes out of the feature gate",
+   "file": "core/features.py",
+   "line": 281,
+   "outcome": "fixed",
+   "note": "fixed in the commit after 2333c2073"
+  },
+  {
+   "id": "SIR-6602",
+   "severity": "low",
+   "title": "The page says a letter 'was already sent by paper mail' when it only waits in Paper mail",
+   "file": "comms/document_send.py",
+   "line": 196,
+   "outcome": "fixed",
+   "note": "fixed in the commit after 2333c2073"
+  },
+  {
+   "id": "SIR-6651",
+   "severity": "medium",
+   "title": "Three existing tests still expect 404 for the pages this branch takes out of the feature gate, so the required check fails",
+   "file": "core/features.py",
+   "line": 283,
+   "outcome": "fixed",
+   "note": "fixed in the commit after 2333c2073"
+  },
+  {
+   "id": "SIR-6652",
+   "severity": "low",
+   "title": "The card for ending payments says a paused automatic payment works again when payments are switched on",
+   "file": "templates/payments/_ending.html",
+   "line": 4,
+   "outcome": "fixed",
+   "note": "fixed in the commit after 2333c2073"
+  },
+  {
+   "id": "SIR-6653",
+   "severity": "low",
+   "title": "A text service error whose body stalls or is cut off still escapes send() as a 500",
+   "file": "comms/sms.py",
+   "line": 171,
+   "outcome": "fixed",
+   "note": "fixed in the commit after 2333c2073"
+  },
+  {
+   "id": "SIR-6654",
+   "severity": "info",
+   "title": "The no-yearly note promises monthly payments even when automatic payments are off",
+   "file": "payments/hub.py",
+   "line": 163,
+   "outcome": "fixed",
+   "note": "fixed in the commit after 2333c2073"
+  },
+  {
+   "id": "SIR-6655",
+   "severity": "info",
+   "title": "The new volunteering test is matched by no catalogue entry",
+   "file": "regression/catalogue/catch_up_part21.yaml",
+   "line": 14,
+   "outcome": "fixed",
+   "note": "fixed in the commit after 2333c2073"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "With no usable Stripe key, ending automatic payments or a saved bank says it was removed from the payment provider, but nothing is detached or recorded",
+   "file": "payments/autopay.py",
+   "line": 865,
+   "outcome": "fixed",
+   "note": "fa31729b"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "An urgent text held before opening and released later is never counted in the month's texts",
+   "file": "comms/texts.py",
+   "line": 385,
+   "outcome": "catch-up",
+   "note": "a count on the board's page only; the release note was corrected",
+   "issue": "#568"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "info",
+   "title": "The security reference still says a held live Stripe key is used only for two reads",
+   "file": "docs/claude/security.md",
+   "line": 48,
+   "outcome": "fixed",
+   "note": "fa31729b"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "With no usable Stripe key, ending a saved bank or automatic payments promises removal at the provider but silently skips it",
+   "file": "payments/autopay.py",
+   "line": 865,
+   "outcome": "fixed",
+   "note": "fa31729b"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "On an appeal, the board meeting is still offered outcomes that are refused after the vote",
+   "file": "governance/agenda_sources.py",
+   "line": 588,
+   "outcome": "fixed",
+   "note": "fa31729b"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Closing sign-up can deadlock with a swap being accepted",
+   "file": "operations/volunteering.py",
+   "line": 533,
+   "outcome": "fixed",
+   "note": "fa31729b"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Offers on activities closed before this release come back to life when sign-up reopens",
+   "file": "operations/volunteering.py",
+   "line": 533,
+   "outcome": "fixed",
+   "note": "fa31729b"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The new card promises removal at the payment provider also when there is no usable key, and nothing is removed",
+   "file": "payments/autopay.py",
+   "line": 865,
+   "outcome": "fixed",
+   "note": "fa31729b"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A cut-off answer to the delivery check still gives an error page after the code was sent",
+   "file": "comms/sms.py",
+   "line": 200,
+   "outcome": "fixed",
+   "note": "fa31729b"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "info",
+   "title": "Removals, pin changes and replaced keys also read 'Saved; no payment is taken with it'",
+   "file": "core/credentials.py",
+   "line": 1391,
+   "outcome": "fixed",
+   "note": "fa31729b"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "A board meeting is offered 'approved pending permit' when no permit is missing, and recording it is always refused",
+   "file": "governance/agenda_sources.py",
+   "line": 596,
+   "outcome": "fixed",
+   "note": "9c85d9c4"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "A referred request no longer waiting for the board still offers every review outcome, all refused after the vote",
+   "file": "governance/agenda_sources.py",
+   "line": 596,
+   "outcome": "catch-up",
+   "note": "older than this release; refused with a clear message, nothing is recorded wrongly",
+   "issue": "#568"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "info",
+   "title": "The live-key decision says the two ending calls use the held key 'for two fixed reads'",
+   "file": "docs/decisions.md",
+   "line": 4264,
+   "outcome": "fixed",
+   "note": "9c85d9c4"
+  }
+ ]
+}

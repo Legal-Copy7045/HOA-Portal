@@ -1,4 +1,5 @@
 from django.conf import settings
+from procrastinate import RetryStrategy
 from procrastinate.contrib.django import app
 
 from community.services import board_emails
@@ -68,6 +69,18 @@ NOTICES = {
     "Someone other than the owner may have been trying it. Contact the owner directly; "
     "start a new reset once you are sure who you are speaking to.",
 }
+
+
+PHOTO_RETRY = RetryStrategy(max_attempts=10, exponential_wait=4)  # over two weeks
+
+
+@app.task(queue="maintenance", retry=PHOTO_RETRY)
+def delete_photo_file(name: str) -> None:
+    """The file of a photo already taken off its profile, when the file store didn't answer
+    the first time: tried until the store confirms (#481). The name is random."""
+    from django.core.files.storage import default_storage
+
+    default_storage.delete(name)
 
 
 @app.task(queue="email", retry=3)

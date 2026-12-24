@@ -690,7 +690,7 @@
   steps: "POC, fictional data, three board logins with passkeys; Dashboard -> Decisions waiting for you; repeat on a phone."
   last: ""
 - key: stripe key change confirmed in person
-  check: "A sysadmin enters the first Stripe test key: in use at once, the board told; replacing it with another key of the same account emails every board member 'Unusual activity: confirm in person'; another board member opens the change, sees the warning, cannot confirm without the tick, confirms with the tick and a passkey and the new key is in use at once; the initiator sees 'another board member has to decide'; on the production VM only, the first live key after a test key emails 'Live payments switched on' (D135)."
+  check: "A sysadmin enters the first Stripe test key: in use at once, the board told; replacing it with another key of the same account emails every board member 'Unusual activity: confirm in person'; another board member opens the change, sees the warning, cannot confirm without the tick, confirms with the tick and a passkey and the new key is in use at once; the initiator sees 'another board member has to decide'; on the production VM only, the first live key after a test key emails 'Live payments switched on', or 'Live key saved, not in use yet' while Allow live payments is off (D135, D-LIVE-KEY-EARLY)."
   steps: "POC, fictional Stripe test-mode account, a sysadmin and two board logins with passkeys; System status -> Keys and connections -> Online payments (Stripe); the board mailboxes."
   last: ""
 

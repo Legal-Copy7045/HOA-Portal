@@ -284,10 +284,14 @@ def keep_text(to: str, body: str, rows, *, signin: bool = False, about: str = ""
     if signin:
         keep_none(rows, reason=SIGNIN)
         return
+    from comms import sms
+
+    # Told now: the site's name, which starts an urgent text, may change while it waits.
+    urgent = sms.is_urgent(body)
     for row in rows:
         _store(
             row,
-            content={"v": 1, "to": to, "body": body},
+            content={"v": 1, "to": to, "body": body, "urgent": urgent},
             summary={"subject": body[:160], "address": f"…{to[-4:]}" if to else ""},
             person=_person_for_number(to),
             source=about,
@@ -819,7 +823,9 @@ def _release_one(release, held, payload) -> tuple[str, str]:
         # sms_opt_in is urgent notices alone; an account alert goes to a person
         # with any kind of text on (D-TEXT-CHOICES).
         if contact is None or not (
-            contact.sms_opt_in if sms.is_urgent(content["body"]) else contact.wants_texts
+            contact.sms_opt_in
+            if content.get("urgent", sms.is_urgent(content["body"]))
+            else contact.wants_texts
         ):
             return "skipped", "no_consent"
         try:

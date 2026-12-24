@@ -337,6 +337,7 @@
   "tail_until": {uses: 1, reason: "delivery reports"}
 "comms/document_send.py":
   "_email": {uses: 1, reason: "document send: the emailed copy"}
+  "_mailed_before": {uses: 1, reason: "whether this one document was mailed or waits in Paper mail; only for someone who may mail it, no recipient shown"}
   "_people": {uses: 1, reason: "document send: people"}
   "chosen_way": {uses: 1, reason: "document send: notice choice"}
   "mail_groups": {uses: 1, reason: "document send: postal address"}
@@ -2129,7 +2130,7 @@
   "_refuse_if_done": {uses: 1, reason: "whether a turn the caller already holds or runs is marked done (an existence check, nothing returned)"}
   "accepted": {uses: 1, reason: "the reader's own acceptance of the terms (filtered to their own person id)"}
   "answer_swap": {uses: 2, reason: "reads the swap being answered (only the person asked may answer, checked right after) and whether its asker still takes part"}
-  "ask_swap": {uses: 2, reason: "the target turn of a trade (same activity, any volunteer may ask) and whether the asker has a waiting request"}
+  "ask_swap": {uses: 3, reason: "the activity's state under lock, the target turn of a trade (same activity, any volunteer may ask) and whether the asker has a waiting request"}
   "assignable_people": {uses: 1, reason: "people who accepted the terms, for a runner's assign list; require_runs was checked by the page"}
   "backups": {uses: 1, reason: "the activity's backup list: a count for everyone, names only on the board side (sees_board_side)"}
   "changes": {uses: 1, reason: "the activity's change log shown only on the board side (volunteer_manage checks sees_board_side)"}
@@ -2141,7 +2142,7 @@
   "leave_backup": {uses: 1, reason: "ends the person's own backup entry (filtered to their own person id)"}
   "mark_done": {uses: 2, reason: "who holds the turn (an id) for the holder-or-runner check before any photo is read, and whether the locked turn already has a done record"}
   "runner_emails": {uses: 1, reason: "addresses of the activity's committee members for alerts; the worker and services have no reader"}
-  "set_state": {uses: 1, reason: "whether an activity has its turns yet before opening; the runner check ran first"}
+  "set_state": {uses: 2, reason: "whether an activity has its turns yet before opening, and ending its waiting offers and trades at closing; the runner check ran first"}
   "swap_for": {uses: 1, reason: "one swap, then returned only to the asker, the person asked, any volunteer for an open offer, or the board side"}
   "take_offer": {uses: 1, reason: "row-locks the offer being taken; refuses the asker and ended offers"}
   "turn_for": {uses: 1, reason: "one turn of an activity the reader may see (activity_for checks it); holders show by first name only"}
@@ -2241,6 +2242,9 @@
   "describe": {uses: 1, reason: "stripe difference: amounts"}
 "payments/failure_alerts.py":
   "figures": {uses: 1, reason: "payment failure figures"}
+"payments/hub.py":
+  "ending": {uses: 1, reason: "the payer's own home (checked first): whether automatic payments or a saved bank can be ended"}
+  "panel": {uses: 1, reason: "whether a sale is on record for the home the page is about; its view already checked the payer may pay for it"}
 "payments/models.py":
   "PaymentAlert.account_ids": {uses: 4, reason: "payment alert: every account its payment is or was on (moves included), so a board member is refused their own matter; account IDs only, never shown"}
   "RefundRequest.conflict_of_interest": {uses: 1, reason: "whose payment it is and every account it was on, to refuse an own matter"}

@@ -515,7 +515,13 @@ def _apply_reopen(action) -> str:
         f"{_name(approver)} agreed, so it is on again for at most {REOPEN_HOURS} hours. Until "
         "it ends, either of them, with a fresh passkey or app check, can approve anything that "
         "needs a second person, and notice periods take effect at once. Disbursement checks "
-        "and new live payment keys are refused; owners' payments keep working. It ends after "
+        "and new live payment keys are refused; "
+        + (
+            "live payments are off and can't be switched on until it ends"
+            if _live_payments_off()
+            else "owners' payments keep working"
+        )
+        + ". It ends after "
         f"{REOPEN_HOURS} hours, when the new Setup guide run is complete, or when a board "
         "member ends it.",
     )
@@ -713,6 +719,7 @@ def banner(request) -> dict | None:
         data = {
             "text": BANNER,
             "reopened": reopened(),
+            "payments_off": _live_payments_off(),
             "fresh": fresh_mfa.is_fresh(request),
             "board": _board(user),
         }
@@ -734,6 +741,14 @@ def solo_history(limit: int = 50) -> list:
     )
 
 
+def _live_payments_off() -> bool:
+    """On the live portal with Allow live payments off: a reopened setup mode then keeps
+    nobody's payments working (#482 SIR-6104)."""
+    from payments import providers
+
+    return providers.live_payments_wait()
+
+
 def status() -> dict:
     row = latest()
     return {
@@ -744,5 +759,6 @@ def status() -> dict:
         "reentry_allowed": reentry_allowed(),
         "pending_reopen": pending_reopen(),
         "reopened": reopened(),
+        "payments_off": _live_payments_off(),
         "at": timezone.now(),
     }

@@ -725,10 +725,8 @@ def test_an_owner_of_two_homes_gets_one_extension_email(
     with django_capture_on_commit_callbacks(execute=True):
         window.extend(vote, closes_at=vote.closes_at + 2 * DAY, reason="Snow day", actor=board)
     assert [m.to[0] for m in mailoutbox].count("casey.m@example.com") == 1
-    assert (
-        list(AfterCommitSend.objects.filter(kind=AfterCommitSend.VOTE_EXTENSION, lot_ids__len=1))
-        == []
-    )
+    rows = AfterCommitSend.objects.filter(kind=AfterCommitSend.VOTE_EXTENSION)
+    assert not [row.pk for row in rows if len(row.lot_ids or []) == 1]
 
 
 def test_an_extension_email_accepted_for_no_one_is_not_counted_as_sent(
@@ -748,3 +746,27 @@ def test_an_extension_email_accepted_for_no_one_is_not_counted_as_sent(
     (main,) = AfterCommitSend.objects.filter(kind=AfterCommitSend.VOTE_EXTENSION)
     assert list(main.attempts.values_list("done", flat=True)) == [False]
     assert not AuditEvent.objects.filter(action="vote.extension_emailed_without_login").exists()
+
+
+def test_a_hold_switched_on_after_the_send_excuses_no_extension_email(
+    mailoutbox, django_capture_on_commit_callbacks
+):
+    """#482: a copy that did not go for another reason is tried again, though the message
+    hold came on before anyone looked."""
+    _owner(LotFactory(), "Casey Madeup", "casey.m@example.com", consent=True)
+    with django_capture_on_commit_callbacks(execute=True):
+        vote, board = _vote(opened=True)
+    held = []
+
+    def fails(*args, **kwargs):
+        held.append(True)
+        return 0
+
+    with (
+        mock.patch("django.core.mail.send_mail", side_effect=fails),
+        mock.patch("comms.mailhold.held_on_purpose", side_effect=lambda address: bool(held)),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        window.extend(vote, closes_at=vote.closes_at + 2 * DAY, reason="Snow day", actor=board)
+    (main,) = AfterCommitSend.objects.filter(kind=AfterCommitSend.VOTE_EXTENSION)
+    assert held and list(main.attempts.values_list("done", flat=True)) == [False]

@@ -197,6 +197,7 @@ def test_a_held_text_is_kept(production, people):
         "v": 1,
         "to": "+12155550123",
         "body": "Water off Tuesday",
+        "urgent": False,
     }
 
 

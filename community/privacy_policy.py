@@ -206,12 +206,14 @@ def services() -> list[tuple[str, str]]:
 
 
 def edit_context(text: str | None = None, error: str = "") -> dict:
+    row = _saved()  # the wording and its version from one read, so neither is another's
+    shown = row.body if row is not None and row.body else STANDARD
     return {
-        "form_body": body() if text is None else text,
+        "form_body": shown if text is None else text,
         "edit_error": error,
         "max_text": MAX_TEXT,
         "history": history(),
-        "version": version(),
+        "version": str(row.pk if row is not None else 0),
     }
 
 

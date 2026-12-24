@@ -108,7 +108,9 @@ def test_bad_numbers_are_refused(raw):
 
 def test_text_pages_are_off_until_the_board_switches_them_on(client, w, fake):
     client.force_login(w["owner"])
-    assert client.post(reverse("sms_start"), {"number": "215-555-0123"}).status_code == 404
+    response = client.post(reverse("sms_start"), {"number": "215-555-0123"})
+    assert response["Location"] == reverse("my_profile")
+    assert not SmsVerification.objects.unscoped("t").exists()
     assert "Receive text alerts" not in client.get(reverse("my_profile")).content.decode()
     assert fake.sent == []
 
@@ -453,7 +455,9 @@ def test_number_can_be_removed_while_texts_are_switched_off(client, w, fake, sms
     assert "switched off for the community" in page
     assert reverse("sms_stop") in page and "Stop texts and remove my number" in page
     assert reverse("sms_start") not in page  # no new sign-ups while off
-    assert client.post(reverse("sms_start"), {"number": "215-555-0199"}).status_code == 404
+    before = len(fake.sent)
+    client.post(reverse("sms_start"), {"number": "215-555-0199"})
+    assert len(fake.sent) == before
     response = client.post(reverse("sms_stop"))
     assert response.status_code == 302
     profile = _profile(w["owner"])

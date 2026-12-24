@@ -860,8 +860,13 @@ def _enrol(setup: AutopaySetup, details: dict) -> AutopayEvent | None:
 def _detach(pm_id: str) -> None:
     """Remove the payment method from the Stripe Customer (needs the key's
     PaymentMethods write permission). Best effort: a failure is logged by
-    code and audited; nothing is charged to a cancelled enrolment anyway."""
-    if not pm_id or not config().available:
+    code and audited, also when no key can be used; nothing is charged to a
+    cancelled enrolment anyway."""
+    if not pm_id:
+        return
+    cfg = config()
+    if not (cfg.available or cfg.held):
+        record_event("payments.autopay_detach_failed", actor=None, metadata={"code": "no_key"})
         return
     try:
         stripe_api.detach_payment_method(pm_id)
@@ -1529,8 +1534,11 @@ def will_pay(account_id, period: str) -> bool:
     if not autopay_enabled() or st.status != ON:
         return False
     held = _annual_holding(account_id, period, st)
-    if held in ("", PAID_YEARLY) or autopay_review.may_be_charged(held):
+    if held in ("", PAID_YEARLY):
         return True
+    grown = PaymentAlert.objects.filter(key=_grown_key(held)).exists()
+    if autopay_review.may_be_charged(held) and not grown:
+        return True  # not one held because it grew past what the board approved (#475)
     due = _next_annual_due(Account.objects.get(pk=account_id), st)
     return due is not None and _period(due) == period and held.period != f"{due.year:04d}"
 
@@ -1755,12 +1763,16 @@ def month_amount(
     return views, max(need - _credit_and_on_the_way(lot_id, account_id, views), 0)
 
 
+def _grown_key(review) -> str:
+    return f"autopay-review-{review.pk}"
+
+
 def _grown(account, review, total: int) -> None:
     """An approved amount grew before it was charged (the assessment amount
     changed): nothing is charged, the board checks."""
     alert = flow._alert(
         AlertKind.AUTOPAY,
-        f"autopay-review-{review.pk}",
+        _grown_key(review),
         lot_id=account.lot_id,
         amount=total,
         detail=f"Automatic payment for {account.lot.label} was not charged: it is now "

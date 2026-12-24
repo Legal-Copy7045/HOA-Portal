@@ -21,8 +21,8 @@ only."""
 
 from __future__ import annotations
 
-import contextlib
 import io
+import logging
 
 from django.core.files.base import ContentFile
 from django.db import transaction
@@ -31,6 +31,8 @@ from django.utils import timezone
 from community.models import ContactProfile, Ownership, Person
 from core import policy
 from core.scoping import system_access
+
+logger = logging.getLogger(__name__)
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 MAX_PIXELS = 25_000_000  # decompression-bomb guard, checked before decoding (0.88.0 review)
@@ -107,8 +109,15 @@ def _delete_file(name: str) -> None:
         return
     from django.core.files.storage import default_storage
 
-    with contextlib.suppress(OSError):  # gone already: nothing to keep
+    try:
         default_storage.delete(name)
+    except FileNotFoundError:
+        return  # gone already: nothing to keep
+    except Exception as exc:  # the file store didn't answer: the worker tries again (#481)
+        from community.tasks import delete_photo_file
+
+        logger.warning("profile_photo.not_deleted", extra={"exc_type": type(exc).__name__})
+        delete_photo_file.defer(name=name)
 
 
 def set_photo(uploaded, *, actor, request=None) -> ContactProfile:

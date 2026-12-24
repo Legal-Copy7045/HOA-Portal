@@ -63,9 +63,9 @@ def test_teller_is_gone_from_the_server_scripts():
 
 
 def test_check_stripe_reports_mode_and_missing_rights(monkeypatch, capsys):
-    from payments import stripe_api
+    from payments import providers, stripe_api
 
-    monkeypatch.setattr(stripe_api, "secret_key", lambda: "rk_test_x")
+    monkeypatch.setattr(providers, "key_for_test", lambda: "rk_test_x")
     calls = []
 
     def fake_get(path, params=None, *, what="get"):

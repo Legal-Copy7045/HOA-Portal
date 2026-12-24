@@ -182,6 +182,33 @@ def _already_mailed(doc: Document) -> bool:
     return mailed_since(doc.kind, doc.key)
 
 
+def _mailed_before(doc: Document) -> str:
+    """ "sent" once a mailing of this document went out, "sending" while the mail service
+    has it or may have it, "waiting" while one waits in Paper mail, else ""."""
+    from comms import papermail, print_mail, service_send
+    from comms.models import Mailing, ProviderMailing
+
+    found = ""
+    with system_access("document send: mailed before"):
+        for mailing in Mailing.objects.filter(
+            shared_values__document__kind=doc.kind, shared_values__document__key=str(doc.key)
+        ):
+            event = papermail.closing_event(mailing)
+            if event is not None and event.kind == "discarded":
+                continue
+            if event is not None:
+                return "sent"
+            if service_send.pending(mailing) or service_send.to_check(mailing):
+                found = "sending"
+            elif print_mail.none_sent(mailing):  # refused by the service: still to mail
+                found = found or "waiting"
+            elif ProviderMailing.objects.filter(mailing=mailing).exists():
+                return "sent"
+            else:
+                found = found or "waiting"
+    return found
+
+
 def mailed_since(kind: str, key: str, since=None) -> bool:
     """A mailing of document ``kind``/``key`` (made at or after ``since``, when
     given) that was not closed as not sent."""
@@ -292,14 +319,19 @@ def offer(user, doc: Document) -> dict | None:
     from comms import services as comms
 
     groups = mail_groups(doc)
+    can_mail = may_mail(user, doc) and bool(groups)
+    before = _mailed_before(doc) if can_mail else ""
+    again = before and not can(user, "mail.print")  # their second send is refused (_mail_direct)
     return {
         "doc": doc,
         "preference": preference_lines(doc),
         "can_email": doc.email_ok and bool(email_targets(doc)),
-        "can_mail": may_mail(user, doc) and bool(groups),
+        "can_mail": can_mail and not again,
+        # Asked "send it again?" (#490); a second copy stays possible.
+        "mailed_before": before,
         # Owner 2026-12-12: every letter can go by the mail service; someone
         # who may send it but not mail is told who does.
-        "mail_by_others": not may_mail(user, doc) and bool(groups),
+        "mail_by_others": (again or not may_mail(user, doc)) and bool(groups),
         "letters": len(groups),
         "classes": [(k, CLASS_LABELS[k]) for k in doc.classes],
         "default_class": doc.default_class,

@@ -1142,7 +1142,9 @@ Built and tested in test mode; live use needs the HOA's own Stripe account
    time), `DEPLOYMENT_STAGE=production`, and **Allow live payments** switched on
    there once setup mode has ended. The portal takes no payment with a live key
    without both (`PAYMENTS_LIVE_ALLOWED=false` in the `.env` holds payments back
-   whatever the portal says; `true` there allows nothing by itself), and
+   whatever the portal says; `true` there allows nothing by itself). Empty that
+   line before going back to a release older than 0.163.0: there `true` starts
+   live payments with a saved live key, whatever the portal says. The portal
    refuses test keys in production.
 
 ## Disbursements and checks (D52)

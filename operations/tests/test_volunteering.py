@@ -259,10 +259,68 @@ def test_a_trade_is_not_accepted_once_sign_up_closes(activity, owner, neighbor, 
     vol.take(theirs, actor=neighbor)
     swap = vol.ask_swap(mine, target_turn=theirs, actor=owner)
     vol.set_state(activity, state="closed", actor=chair)
-    with pytest.raises(vol.VolunteerError, match="closed"):
+    with pytest.raises(vol.VolunteerError, match=r"closed|ended"):
         vol.answer_swap(swap, accept=True, actor=neighbor)
     mine.refresh_from_db()
     assert mine.holder == _person(owner)
+
+
+def test_closing_sign_up_ends_waiting_offers_and_trades(activity, owner, neighbor, chair):
+    """#482 SIR-6003: they never come back to life when sign-up opens again."""
+    _ready(owner, neighbor)
+    mine, theirs, offered = vol.turns(activity)[1:4]
+    vol.take(mine, actor=owner)
+    vol.take(offered, actor=owner)
+    vol.take(theirs, actor=neighbor)
+    trade = vol.ask_swap(mine, target_turn=theirs, actor=owner)
+    offer = vol.ask_swap(offered, actor=owner)
+    vol.set_state(activity, state="closed", actor=chair)
+    for swap in (trade, offer):
+        swap.refresh_from_db()
+        assert swap.state == SwapState.WITHDRAWN and swap.decided_by == chair
+    vol.set_state(activity, state="open", actor=chair)
+    with pytest.raises(vol.VolunteerError):
+        vol.answer_swap(trade, accept=True, actor=neighbor)
+    with pytest.raises(vol.VolunteerError):
+        vol.take_offer(offer, actor=neighbor)
+
+
+def test_an_offer_left_from_before_the_update_ends_when_sign_up_opens(
+    activity, owner, neighbor, chair
+):
+    """Sign-up closed before 0.176.0 kept its offers; the turns are locked before them."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    _ready(owner, neighbor)
+    turn = vol.turns(activity)[1]
+    vol.take(turn, actor=owner)
+    offer = vol.ask_swap(turn, actor=owner)
+    type(activity).objects.filter(pk=activity.pk).update(state="closed")
+    with CaptureQueriesContext(connection) as seen:
+        vol.set_state(activity, state="open", actor=chair)
+    offer.refresh_from_db()
+    assert offer.state == SwapState.WITHDRAWN
+    sql = [q["sql"] for q in seen]
+    locked = [i for i, q in enumerate(sql) if "FOR UPDATE" in q and "volunteerturn" in q]
+    ended = [i for i, q in enumerate(sql) if q.startswith("UPDATE") and "volunteerswap" in q]
+    assert locked and ended and locked[0] < ended[0]
+
+
+def test_a_request_made_while_sign_up_closes_reads_the_locked_activity(activity, owner, neighbor):
+    """An offer in the same moment as the close never outlives it."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from operations.models import VolunteerActivity
+
+    _ready(owner, neighbor)
+    mine = vol.turns(activity)[1]
+    vol.take(mine, actor=owner)
+    with CaptureQueriesContext(connection) as seen:
+        vol.ask_swap(mine, actor=owner)
+    locks = [q["sql"] for q in seen if "FOR NO KEY UPDATE" in q["sql"] or "FOR UPDATE" in q["sql"]]
+    assert VolunteerActivity._meta.db_table in locks[0] and "FOR NO KEY UPDATE" in locks[0]
 
 
 def test_crossed_trades_lock_the_turns_in_one_order(activity, owner, neighbor, monkeypatch):
@@ -1107,7 +1165,7 @@ def test_no_accept_button_once_sign_up_is_closed(activity, owner, neighbor, chai
     response = client.get(page)
     if response.status_code == 200:
         html = response.content.decode()
-        assert "Accept the swap" not in html and "Sign-up is closed" in html
+        assert "Accept the swap" not in html
 
 
 def test_an_offer_whose_turn_changed_hands_ends(activity, owner, neighbor, chair):

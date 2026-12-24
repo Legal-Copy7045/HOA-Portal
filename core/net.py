@@ -87,3 +87,9 @@ def client_ip(request: HttpRequest) -> str | None:
     if hasattr(request, "client_ip"):
         return request.client_ip
     return _parse_ip(request.META.get("REMOTE_ADDR"))
+
+
+def client_network(request: HttpRequest) -> str | None:
+    """What the password lockout counts: the client's address, an IPv6 one's /64."""
+    address = client_ip(request)
+    return network_of(address) if address else address

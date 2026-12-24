@@ -4261,7 +4261,7 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 
 **Before**: in initial setup mode every live key was refused on save (D112), and outside it the key's test failed until Allow live payments was on, so the brake had to come off before the key could go in.
 
-**Decision**: on the production portal a live restricted key (`rk_live_`) can be tested and saved at any time, in initial setup mode too. While Allow live payments is off the key is *held* (`payments.providers.Config.held`): `config().available` stays false, so no page offers a payment, and `secret_key()` refuses it, so no request that could charge anyone can be sent (one-time payments, saved banks, automatic payments, pay codes). Only the key's own test may use it, for two fixed reads, account and balance (`stripe_api.key_test_get`). The board is emailed "Live key saved, not in use yet", and again when live payments are switched on. The Stripe account is pinned at the save, as before.
+**Decision**: on the production portal a live restricted key (`rk_live_`) can be tested and saved at any time, in initial setup mode too. While Allow live payments is off the key is *held* (`payments.providers.Config.held`): `config().available` stays false, so no page offers a payment, and `secret_key()` refuses it, so no request that could charge anyone can be sent (one-time payments, saved banks, automatic payments, pay codes). Only the key's own test may use it, for two fixed reads, account and balance (`stripe_api.key_test_get`), and since 0.176.0 the two calls that only end something (D-SWEEP-LEFTOVERS). The board is emailed "Live key saved, not in use yet", and again when live payments are switched on. The Stripe account is pinned at the save, as before.
 
 **Unchanged**: Allow live payments itself is still refused in setup mode and off production; the test box and the test portal still refuse live keys; full secret keys (`sk_`) are refused everywhere; real bank feeds and live Stripe financial account keys are still refused in setup mode.
 
@@ -4671,3 +4671,15 @@ The corrections follow rules already decided (D44, D72, D121, D-LIVE). Six choic
 - *Each how-to has its own permission and switch*, checked before anything is searched, so an owner asking about the board's work is neither sent nor shown its steps. The switches are the live ones.
 - *Read from files, ranked in memory*: no table and no migration.
 - *Left out*: how the portal is built, security detail, scripts and commands. The auditor and a sysadmin with no board seat still can't ask the helper; that is unchanged.
+
+## D-SWEEP-LEFTOVERS. What was left of the reviews of 0.158 to 0.164 (catch-up builder, 2026-12-22)
+
+No new page, setting or approval. The choices made on recommendation (Steve, 2026-12-19: "if you have questions, take your recommendation and keep going"):
+
+1. **With live payments off, what only ends something still reaches Stripe**: detaching a payment method and closing an unpaid page (`stripe_api.closing_post`, two paths by pattern). Owners can cancel automatic payments and remove a saved bank then, also while the board has the feature off: My account shows a small card with those two buttons in place of the payment panel. Every other write needs live payments on (D-LIVE-KEY-EARLY).
+2. **The password lockout counts an IPv6 /64 as one address**, as the other sign-in limits do. A household behind one connection shares its tries.
+3. **Sending one document by paper mail a second time stays possible**; the page asks first.
+4. **Closing (or reopening) volunteer sign-up ends the offers and trades still waiting.** Someone who still wants one asks again.
+5. **An emailed statement speaks to a login with no way in yet as to someone without one**, as the mailed statement does.
+
+Left as they are: a payment text is not checked again for a sale between queuing and sending (no amount, no address, minutes apart); a board member who switches between digest and email twice within one retry can get an inspection reminder twice; the email about a changed key is best effort, because the change also shows in the board's My items.

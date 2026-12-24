@@ -168,6 +168,20 @@ def test_lockout_is_per_address(client, owner):
     assert response["Location"] == reverse("mfa_authenticate")
 
 
+def test_the_lockout_counts_an_ipv6_network_once(client, owner, settings):
+    """#490: one connection has a whole /64, so changing the last half gets no new tries."""
+    settings.AXES_FAILURE_LIMIT = 5
+
+    def sign_in(address, password=PASSWORD):
+        data = {"login": owner.email, "password": password}
+        return client.post(reverse("account_login"), data, REMOTE_ADDR=address)
+
+    for n in range(5):
+        sign_in(f"2001:db8:1:2::{n + 1}", "nope nope")
+    assert sign_in("2001:db8:1:2:aaaa::9").status_code == 429
+    assert sign_in("2001:db8:1:3::1")["Location"] == reverse("mfa_authenticate")
+
+
 def test_logout_is_audited(client, owner):
     client.force_login(owner)
     client.post(reverse("account_logout"))

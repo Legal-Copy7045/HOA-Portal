@@ -81,6 +81,18 @@ def enabled(request=None) -> bool:
         return False
 
 
+def signed_up(user_ids) -> set[int]:
+    """Those of these switched-on logins with a way in: a passkey or an
+    authenticator app, or working codes by phone."""
+    from accounts import phone_signin
+    from accounts.rollout import _strong_counts
+
+    ids = set(user_ids)
+    if not ids:
+        return set()
+    return set(_strong_counts(ids)) | (set(phone_signin.working_user_ids(ids)) & ids)
+
+
 def home_has_login(lot_id: int) -> bool:
     """An owner of the home on record has signed up (owner 2026-12-20: "it
     should only appear on statements for people that don't have an account"):
@@ -89,8 +101,6 @@ def home_has_login(lot_id: int) -> bool:
     pay, so its statement carries the usual "Pay online" QR code and no pay
     code. A login that accepted its invitation but has no way in yet still
     gets the code (release 0.149 review SIR-501)."""
-    from accounts import phone_signin
-    from accounts.rollout import _strong_counts
     from community.models import Ownership
 
     with system_access("pay code: does the home have a login"):
@@ -99,11 +109,7 @@ def home_has_login(lot_id: int) -> bool:
             .filter(lot_id=lot_id, person__user__isnull=False, person__user__is_active=True)
             .values_list("person__user_id", flat=True)
         )
-        if not user_ids:
-            return False
-        if _strong_counts(user_ids):
-            return True
-        return bool(phone_signin.working_user_ids(user_ids))
+        return bool(signed_up(user_ids))
 
 
 def _hash(raw: str) -> str:
@@ -473,6 +479,7 @@ def _expire_at_stripe(checkout: PendingCheckout) -> str:
     """Expire one hosted checkout: "expired" (now or already), "complete" (it was paid or is
     being paid) or "unknown" (Stripe can't say)."""
     from payments import stripe_api
+    from payments.providers import config
 
     try:
         stripe_api.expire_checkout_session(
@@ -481,6 +488,8 @@ def _expire_at_stripe(checkout: PendingCheckout) -> str:
         return "expired"
     except stripe_api.StripeError:
         pass
+    if config().held:
+        return "unknown"  # live payments are off: nothing is read from Stripe
     try:
         status = stripe_api.retrieve_checkout_session(checkout.session_id).get("status")
     except stripe_api.StripeError as exc:

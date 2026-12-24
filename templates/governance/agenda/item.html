@@ -25,7 +25,7 @@
       {% if tally.setup_note %}<p class="small" data-testid="setup-signers"><strong>Signs:</strong> {{ setup_signers|join:", " }}{% if setup_signers|length == 1 %} (the only board member with a login){% endif %}. Initial setup mode on a test system: only board members with portal logins sign; {{ open_consent.eligible|length }} of {{ open_consent.setup_seated }} seated.</p>{% endif %}
     </div>
     <div><h3>Who has signed</h3>
-      <ul class="list" data-testid="consent-signers">{% for s in signers %}<li><span class="grow">{{ s.name }}{% if s.you %} (you){% endif %}</span><span class="badge{% if s.state == "signed" %} tone-success{% elif s.state != "excluded" %} tone-warning{% endif %}">{{ s.words }}</span></li>{% endfor %}</ul>
+      <ul class="list wrap-badges" data-testid="consent-signers">{% for s in signers %}<li><span class="grow">{{ s.name }}{% if s.you %} (you){% endif %}</span><span class="badge{% if s.state == "signed" %} tone-success{% elif s.state != "excluded" %} tone-warning{% endif %}">{{ s.words }}</span></li>{% endfor %}</ul>
     </div>
   </div></section>{% endif %}
   {% if typed.action == "edit" and not editable or typed.action == "send" and not sendable or typed.action == "send" and blocked or typed.action == "record_votes" and not vote_now %}{% if typed_words %}<section class="card" data-testid="typed-words"><h2>What you typed (not saved)</h2><p class="help">The item has changed, so that form is closed. Copy anything you still need.</p>

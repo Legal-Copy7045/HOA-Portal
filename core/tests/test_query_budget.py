@@ -147,7 +147,7 @@ BUDGETS = {
     # read once per page, not per row.
     ("owner", "home"): 76,  # 0.56.0: 62, 0.57.0: 66 (D162); +1 weather card (one cache read)
     ("owner", "my_items"): 55,  # 0.55.0: 50, 0.56.0: 47
-    ("owner", "my_account"): 80,  # 0.55.0: 113, 0.56.0: 73
+    ("owner", "my_account"): 83,  # 0.56.0: 73; 0.176.0 +3, what can still be ended (#482)
     # 0.107.0 (D-HOME-DOCS): +6, Documents for this home reads each source once
     # (library, ARC requests, violations, owner requests, resale certificates,
     # account changes), never per row.
@@ -180,7 +180,7 @@ BUDGETS = {
     (
         "board",
         "my_account",
-    ): 223,  # see history note above BUDGETS; 0.88.0 +3; 0.108.0 +1; D-LETTERS +1
+    ): 226,  # see history note above BUDGETS; 0.88.0 +3; 0.108.0 +1; D-LETTERS +1; 0.176.0 +3
     # 0.60.0 (owner 2026-12-02): How the year is going reads the same source as
     # Budget and money (insights.budget_progress: the history months, the
     # books' months and the ledger fallback), measured 204 -> 216 board,

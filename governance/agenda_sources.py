@@ -582,10 +582,23 @@ def _arc_adopted(req, resolution, actor, request) -> str:
 
 def _arc_outcomes(req) -> list:
     from arc.models import ArcState
-    from arc.services import APPEAL_OUTCOMES, OUTCOME_ACTIONS
+    from arc.services import (
+        APPEAL_OUTCOMES,
+        FULL_APPROVALS,
+        OUTCOME_ACTIONS,
+        VoteStage,
+        permit_gap,
+        vote_stage,
+    )
 
     labels = dict(ArcState.choices)
-    keys = list(dict.fromkeys([*OUTCOME_ACTIONS, *APPEAL_OUTCOMES]))
+    # An appeal is approved or denied; anything else is refused when recorded.
+    keys = list(APPEAL_OUTCOMES if vote_stage(req) == VoteStage.APPEAL else OUTCOME_ACTIONS)
+    if permit_gap(req):
+        # Refused when it is recorded, after the vote: never offered (#411 SIR-508).
+        keys = [k for k in keys if k not in FULL_APPROVALS]
+    else:  # no permit to wait for: a motion can't name another one, so this is refused too
+        keys = [k for k in keys if k != ArcState.APPROVED_PENDING_PERMIT]
     return [(k, labels.get(k, k.replace("_", " ").capitalize())) for k in keys]
 
 

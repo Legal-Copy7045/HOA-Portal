@@ -280,7 +280,7 @@ FEATURES: list[Feature] = [
         "sms",
         "Urgent text messages",
         "Owners can opt in to texts; the board sends urgent notices (needs an SMS provider).",
-        {"sms_start", "sms_verify", "sms_choices", "text_contact", "urgent_notice"},
+        {"sms_choices", "text_contact", "urgent_notice"},
         default=False,
     ),
     # --- Reserve plan (reserves) ---
@@ -329,7 +329,8 @@ FEATURES: list[Feature] = [
             "pay_online",
             "pay_checkout",
             "pay_saved_bank",
-            "saved_bank_remove",
+            # Removing a saved bank stays possible while payments are off (D-SWEEP-LEFTOVERS),
+            # as does "autopay_cancel" below.
             "pay_return",
             "payment_receipt",
             "refund_receipt",
@@ -491,7 +492,6 @@ FEATURES: list[Feature] = [
             "autopay",
             "autopay_start",
             "autopay_return",
-            "autopay_cancel",
             "autopay_schedule",
             "autopay_review",
         },

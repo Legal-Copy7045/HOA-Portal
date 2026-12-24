@@ -284,8 +284,7 @@ def test_feature_off_means_404_and_no_charges(client, aw, django_capture_on_comm
     lot = aw["lot"].pk
     for name, method in (
         ("autopay", "get"),
-        ("autopay_start", "post"),
-        ("autopay_cancel", "post"),
+        ("autopay_start", "post"),  # Turn off stays (test_catch_up_part21)
     ):
         assert getattr(client, method)(reverse(name, args=[lot])).status_code == 404
     assert client.get(reverse("autopay_return", args=[_setup().pk])).status_code == 404

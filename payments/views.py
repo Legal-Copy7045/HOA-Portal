@@ -207,8 +207,7 @@ def saved_bank_remove(request, lot_id):
     from payments import saved_bank
 
     policy.require(request.user, "payments.pay")
-    _available_or_404()
-    lot = _lot_for_payer(request, lot_id)
+    lot = _lot_for_payer(request, lot_id)  # also while online payments are off (#482)
     try:
         saved_bank.remove(request.user, lot, request=request)
     except saved_bank.SavedBankError as exc:
@@ -828,7 +827,7 @@ def autopay_cancel(request, lot_id):
     from payments import autopay as auto
 
     policy.require(request.user, "payments.pay")
-    lot = _autopay_lot(request, lot_id)
+    lot = _lot_for_payer(request, lot_id)  # also while online payments are off (#482)
     try:
         auto.cancel(request.user, lot, request=request)
     except auto.AutopayError as exc:

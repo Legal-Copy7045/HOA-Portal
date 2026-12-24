@@ -196,13 +196,33 @@ def _get(path: str, params: dict | None, what: str, headers: dict) -> dict:
 
 
 def post(path: str, params: dict, *, idempotency_key: str, what: str = "post") -> dict:
+    return _post(path, params, idempotency_key, what)
+
+
+# The two writes that only stop a payment, never start one.
+CLOSING_PATHS = re.compile(
+    r"/v1/(payment_methods/[A-Za-z0-9_]+/detach|checkout/sessions/[A-Za-z0-9_]+/expire)"
+)
+
+
+def closing_post(path: str, *, idempotency_key: str, what: str) -> dict:
+    """Detaching a payment method and closing an unpaid page: also while live payments are
+    off, so what an owner or the board ends then is really ended (#482 EXP-003)."""
+    if not CLOSING_PATHS.fullmatch(path):
+        raise ValueError("Only the calls that end something may use a held key.")
+    return _post(path, {}, idempotency_key, what, key=key_for_test())
+
+
+def _post(path: str, params: dict, idempotency_key: str, what: str, *, key: str = "") -> dict:
     if not idempotency_key:
         raise ValueError("Every Stripe POST needs an Idempotency-Key.")
     data = encode(params)
     last: Exception | None = None
     for _attempt in range(POST_ATTEMPTS):
         try:
-            status, body = transport("POST", f"{API_BASE}{path}", data, _headers(idempotency_key))
+            status, body = transport(
+                "POST", f"{API_BASE}{path}", data, _headers(idempotency_key, key=key)
+            )
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             last = exc
             continue
@@ -231,9 +251,8 @@ def create_checkout_session(params: dict, *, idempotency_key: str) -> dict:
 def expire_checkout_session(session_id: str, *, idempotency_key: str) -> dict:
     """Close a hosted checkout that hasn't been paid, so its page can't take a
     payment any more. Stripe refuses one that is already complete."""
-    return post(
+    return closing_post(
         f"/v1/checkout/sessions/{check_id(session_id)}/expire",
-        {},
         idempotency_key=idempotency_key,
         what="checkout_expire",
     )
@@ -339,9 +358,8 @@ def retrieve_mandate(mandate_id: str) -> dict:
 
 
 def detach_payment_method(pm_id: str) -> dict:
-    return post(
+    return closing_post(
         f"/v1/payment_methods/{check_id(pm_id)}/detach",
-        {},
         idempotency_key=f"detach-{pm_id}",
         what="payment_method_detach",
     )

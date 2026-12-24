@@ -74,8 +74,9 @@ module.exports = {
         await m.go(url);
         await m.see(motion);
         await m.submit({}, { form: `main form[action$="/sign/"]`, button: /^Approve$/ });
-        await m.see('Signed');
         if (!last) {
+          const own = m.page.locator('[data-testid="consent-signers"] li', { hasText: '(you)' });
+          if (!(await own.locator('.badge.tone-success').count())) throw new Error('their own approval is not shown as signed');
           await m.see(`${i + 1} of ${signers.length} approved`);
           await m.notSee(/\bAdopted\b(?! \(not yet\))/);
         }

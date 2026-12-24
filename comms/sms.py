@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import http.client
 import json
 import logging
 import re
@@ -53,6 +54,10 @@ DELIVERY_WAIT_SECONDS = 1.0
 # Why a code did not go out, in words for the person who asked for it.
 REFUSED_WORDS = {
     "": "We couldn't text that number, so no code was sent. Check it and try again.",
+    "no_answer": (
+        "The text service did not answer in time, so we can't tell whether a code is on its "
+        "way. If a text arrives, ignore its code and ask for a new one."
+    ),
     "held": (
         "The portal is not open to the community yet, so no code was sent. You can turn "
         "on text alerts after it opens."
@@ -162,13 +167,21 @@ class TwilioProvider(SmsProvider):
                 return SendResult(ok=200 <= response.status < 300, ref=ref)
         except urllib.error.HTTPError as exc:
             code = None
-            with contextlib.suppress(ValueError, AttributeError):
+            # Refused, whatever becomes of the reason: a body cut off is no error here.
+            with contextlib.suppress(
+                ValueError, AttributeError, OSError, http.client.HTTPException
+            ):
                 code = json.loads(exc.read(4096) or b"{}").get("code")
             logger.warning("sms.send_failed", extra={"status": exc.code, "code": code})
             return SendResult(ok=False, opted_out=code in self.OPTED_OUT_CODES)
-        except (urllib.error.URLError, TimeoutError, OSError):
+        except urllib.error.URLError:  # never connected, or the request never went out whole
             logger.warning("sms.send_failed", extra={"status": 0})
             return SendResult(ok=False)
+        except (OSError, http.client.HTTPException):
+            # The request went out and its answer stalled or was cut off: the text may
+            # still arrive (#466 BUG-007).
+            logger.warning("sms.no_answer")
+            return SendResult(ok=False, reason="no_answer")
 
     def refusal(self, ref: str) -> str | None:
         if not self.available or not ref:
@@ -184,7 +197,7 @@ class TwilioProvider(SmsProvider):
             with opener.open(request, timeout=3) as response:  # nosec B310
                 data = json.loads(response.read(65536) or b"{}")
             status, code = data.get("status"), data.get("error_code")
-        except (OSError, ValueError, AttributeError):  # HTTP and network errors are OSErrors
+        except (OSError, http.client.HTTPException, ValueError, AttributeError):
             return None
         if status in ("failed", "undelivered"):
             logger.warning("sms.not_delivered", extra={"status": status, "code": code})
@@ -203,7 +216,7 @@ class TwilioProvider(SmsProvider):
         try:
             with opener.open(request, timeout=10) as response:  # nosec B310
                 return 200 <= response.status < 300
-        except (urllib.error.URLError, TimeoutError, OSError):
+        except (OSError, http.client.HTTPException):
             return False
 
 
@@ -224,7 +237,8 @@ class TestBoxProvider(SmsProvider):
         self.available = inner.available
 
     def send(self, to: str, body: str) -> SendResult:
-        return replace(self.inner.send(self.number, body), redirected=True)
+        # Asked for by the test phone itself: it did go to the number given (#466 SIR-507).
+        return replace(self.inner.send(self.number, body), redirected=to != self.number)
 
     def refusal(self, ref: str) -> str | None:
         return self.inner.refusal(ref)
@@ -460,11 +474,16 @@ def stop(*, user, request=None) -> None:
     from community import services as community
 
     _refuse_if_locked(user)
-    # A code still waiting (a changed number) must not turn texts back on.
-    SmsVerification.objects.unscoped("sms: stopped").filter(user=user, used_at__isnull=True).update(
-        used_at=timezone.now()
-    )
-    if community.stop_sms(user=user):
+    with transaction.atomic():
+        # In turn with a code being made (``start_verification``), so one asked for
+        # before the stop never outlives it (#470).
+        lock("comms_sms_code_user", str(user.pk))
+        # A code still waiting (a changed number) must not turn texts back on.
+        SmsVerification.objects.unscoped("sms: stopped").filter(
+            user=user, used_at__isnull=True
+        ).update(used_at=timezone.now())
+        stopped = community.stop_sms(user=user)
+    if stopped:
         _audit("sms.opted_out", actor=user, request=request, metadata={"by": "owner"})
 
 
