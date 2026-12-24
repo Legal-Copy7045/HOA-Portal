@@ -444,6 +444,7 @@ def render_my_account(request, *, lot_id=None, option="", **state):
             if a["can_pay_online"]
             else None
         )
+        a["payments_ending"] = hub.ending(request.user, lot, online=online)
         # Preview as owner (owner 2026-11-30): the preview cannot pay, so say
         # where the owner's Make a Payment panel would be instead of hiding it.
         a["preview_pay_note"] = bool(
@@ -1398,12 +1399,14 @@ def collection_detail(request, pk):
     own = conflicts.page_context(request.user, case, services.COLLECTION)
     from comms import papermail
 
+    can_collect = policy.can(request.user, "collections.manage") and not own["own_matter"]
+    sold = papermail.case_account_closed(case)
     return render(
         request,
         "ledger/collection_detail.html",
         {
             **own,
-            "can_collect": policy.can(request.user, "collections.manage") and not own["own_matter"],
+            "can_collect": can_collect,
             "obj": case,
             "balance": services.balance(case.lot_id),
             "actions": actions,
@@ -1416,7 +1419,9 @@ def collection_detail(request, pk):
             and not own["own_matter"]
             and policy.can(request.user, "collections.manage")
             and policy.can(request.user, "mail.print")
-            and not papermail.case_account_closed(case),
+            and not sold,
+            # A reprint is addressed to today's owners, so it is refused once sold (#490).
+            "can_reprint": can_collect and not sold,
             "action_url_name": "collection_action",
             # 0.55.0: the packet for counsel and the policy's next step.
             "can_packet": policy.can(request.user, "collections.refer") and not own["own_matter"],

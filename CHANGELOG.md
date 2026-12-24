@@ -11,6 +11,46 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.176.0 — 2026-12-23
+
+Owners can end automatic payments and remove a saved bank while online payments are off, and pages and emails say plainly when no payment is taken. A statement mailed to one home on its own now carries its own pay code, and letters and statements sent through PostGrid no longer hold hidden text where PostGrid prints the addresses. Corrections to texts, paper mail, volunteer sign-up and statements follow.
+
+- Action needed: After installing on the test site, send one home's statement with the PostGrid test key and check on PostGrid's dashboard that it is not canceled, and that the statement has its own pay code. Send no real letters or statements through PostGrid before that.
+
+### Added
+
+- While online payments or automatic payments are switched off, My account shows a small card to cancel automatic payments or remove a saved bank.
+- Sending a document by paper mail a second time asks first, and says whether the earlier copy was sent, is with the mail service or still waits in Paper mail.
+
+### Changed
+
+- Yearly automatic payments are not offered for a home once its sale is on record. Monthly payments stay available.
+- Closing or reopening volunteer sign-up ends the offers and trades still waiting for an answer.
+- An emailed statement speaks to someone who has not finished setting up a login as to someone without one, as the mailed statement does.
+- The voting choices for an architectural request at a board meeting leave out a decision that could not be recorded, such as an approval while a permit is missing.
+
+### Fixed
+
+- Letters and statements sent through PostGrid no longer hold hidden text where PostGrid prints the addresses. PostGrid canceled a test statement with "Content found overlapping address region", and that text is the likely reason.
+- A statement mailed to one home on its own, also one of a past month, has its own pay code and QR code on the copy that is mailed.
+- The foot of a page no longer shows a line with nothing under it, and a long charge name on a statement no longer wraps for its month.
+- With live payments off, the Keys and connections page, initial setup mode and the emails to the board say that no payment is taken, and switching off what was already off says that nothing changes.
+- The server's check of the Stripe key accepts a live key that waits for live payments to be switched on.
+- When the text service does not answer in time, the page says that a code may still arrive instead of saying that none was sent.
+- Payment reminder texts stop as soon as the board switches them off, and a long batch stops when the evening comes.
+- An urgent text held before opening stays urgent when the community's name changes, and an urgent text sent over the end of a month counts in the month it finished.
+- Turning on texts from a page opened before the board switched them off explains that nothing was changed.
+- An automatic payment held because its amount grew is no longer described as paying the month.
+- Open invoices as of a past date include those closed later.
+- The step for urgent texts in Finish setting up is done only once urgent texts are on.
+- The photo file of a removed profile picture is deleted later when the file store does not answer the first time.
+- Collection cases no longer offer to reprint a notice or post legal costs after the home was sold.
+
+### Security
+
+- The password lockout counts an IPv6 network as one address, as the other sign-in limits do.
+- A live key that is held back can only cancel a saved payment method or close an unpaid payment page. Everything else still needs live payments on.
+
 ## 0.175.1 — 2026-12-23
 
 Approved minutes can be given to a bank as one certified PDF, and the help assistant guides people through the portal step by step.

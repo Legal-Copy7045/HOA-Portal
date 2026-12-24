@@ -4693,13 +4693,15 @@ def paper_mail_letters(groups: list[dict]) -> list[dict]:
     return out
 
 
-def mailing_enclosure(spec: dict, **alone):
+def mailing_enclosure(spec: dict, *, pay_code: bool = False, **alone):
     """(paragraphs, margin) of a document printed after each letter of a
     Paper mail mailing (``comms.papermail.ENCLOSURE``), from its ids, or
     None. Internal: Paper mail checks ``mail.print`` first. Kinds: the
     previous owners' settlement statement (Transfer to new owner, owner
     2026-12-02). ``alone`` (``to``, ``side``, ``paper_fee``): a statement that is
-    the letter itself, addressed (``comms.papermail.statement_alone``)."""
+    the letter itself, addressed (``comms.papermail.statement_alone``).
+    ``pay_code``: the copy that is mailed, so one home's statement carries its
+    own pay code; never a former owner's (D-PAY-CODE)."""
     if not isinstance(spec, dict):
         return None
     if spec.get("kind") == "transfer_settlement":
@@ -4714,7 +4716,7 @@ def mailing_enclosure(spec: dict, **alone):
         # One home's statement sent from its account page (owner 2026-12-02).
         from ledger import statement_send
 
-        return statement_send.enclosure_paragraphs(spec, **alone)
+        return statement_send.enclosure_paragraphs(spec, pay_code=pay_code, **alone)
     return None
 
 

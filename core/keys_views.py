@@ -491,6 +491,8 @@ def _cleared_words(svc, change) -> str:
         )
     if svc.audit_values:
         return f"{svc.label}: the default model is in use now. The board was told."
+    if svc.key == "payments_live":
+        return "Live payments are off. The board was told."
     return (
         f"{svc.label}: the keys saved here were removed; the server's own settings apply "
         "again. The board was told."

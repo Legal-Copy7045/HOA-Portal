@@ -17,7 +17,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from community import checklist
-from community.models import HelpMark, Role
+from community.models import ContactProfile, HelpMark, Role
 from community.tests import test_owner_help as base
 from community.tests.factories import make_member
 
@@ -409,3 +409,25 @@ def test_the_flow_works_without_scripts_and_has_big_buttons(client, w):
 def test_anonymous_visitors_are_sent_to_sign_in(client, w):
     for url in (FLOW, _step_url("signin"), reverse("getting_started_go", args=["signin"])):
         assert client.get(url)["Location"].startswith(reverse("account_login"))
+
+
+def test_the_urgent_texts_step_is_done_only_by_urgent_texts(w):
+    """#481: dues reminders by text are not the urgent notices the step offers."""
+    from core.models import FeatureSetting
+    from core.scoping import system_access
+
+    owner = w["owner"]
+    FeatureSetting.objects.create(key="sms", enabled=True)
+
+    def done():
+        return next(s for s in checklist.steps(owner) if s.key == "texts").done
+
+    with system_access("t"):
+        profile, _ = ContactProfile.objects.get_or_create(person=owner.person)
+    profile.sms_number, profile.sms_verified_at = "+12155550123", timezone.now()
+    profile.sms_dues = True
+    profile.save()
+    assert not done()
+    profile.sms_opt_in = True
+    profile.save()
+    assert done()

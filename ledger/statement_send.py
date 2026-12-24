@@ -376,14 +376,23 @@ def enclosure_spec(account: Account, key: str, as_of: datetime.date) -> dict:
     }
 
 
-def enclosure_paragraphs(spec: dict, *, to: tuple[str, str] | None = None, side=(), paper_fee=()):
+def enclosure_paragraphs(
+    spec: dict,
+    *,
+    to: tuple[str, str] | None = None,
+    side=(),
+    paper_fee=(),
+    pay_code: bool = False,
+):
     """(paragraphs, margin) of the statement a mailed letter carries, made
     again from its ids. No envelope address: only the letter's first page
     sits in the window. Today's statement is the account statement as of the
     day it was sent; a past month, or an account closed since (the home was
     sold), is the period statement of that account only. ``to`` (names, address):
     the statement goes by itself, addressed, with ``side`` lines beside the
-    address and the ``paper_fee`` lines in its box."""
+    address and the ``paper_fee`` lines in its box. ``pay_code``: the copy that is
+    mailed, the only one that gets a new pay code (D-PAY-CODE); a yearly summary
+    asks for no payment and never has one."""
     from ledger import letters, period_statements
 
     try:
@@ -426,12 +435,13 @@ def enclosure_paragraphs(spec: dict, *, to: tuple[str, str] | None = None, side=
             mailed=True,
             account=account.pk,
             paper_fee=tuple(paper_fee),
+            pay_code=pay_code,
             side=tuple(side),
         )
         return paras, letters.STATEMENT_MARGIN
     if key == CURRENT and ours:
         paras, _amount = letters.statement_paragraphs(
-            account.lot, as_of=as_of, recipient=(names, "")
+            account.lot, as_of=as_of, recipient=(names, ""), pay_code=pay_code
         )
         paras = [p for p in paras if p[0] != "address"]
         return paras, letters.STATEMENT_MARGIN
@@ -446,11 +456,13 @@ def enclosure_paragraphs(spec: dict, *, to: tuple[str, str] | None = None, side=
         statement = period_statements.statement(account.lot_id, account.pk, period)
         whole = period_statements.Period(account.opened_on, max(due_on, account.opened_on), "")
         due = period_statements.statement(account.lot_id, account.pk, whole).balance if to else 0
+    qr = letters.statement_qr(account.lot, account.pk, pay_code=pay_code) if ours else None
     mailed = to and letters.Mailed(
         *to,
         due=due,
         due_on=due_on,
-        pay=letters.pay_lines(account.number) if ours else former_pay_lines(),
+        qr=qr,
+        pay=letters.pay_lines(account.number, qr=qr is not None) if ours else former_pay_lines(),
         side=tuple(side),
         paper_fee=tuple(paper_fee),
         current=ours,
@@ -466,6 +478,8 @@ def enclosure_paragraphs(spec: dict, *, to: tuple[str, str] | None = None, side=
         totals=True,
         mailed=mailed or None,
     )
+    if qr is not None and not to:  # behind a covering letter
+        paras += [("subheading", "How to pay"), ("qr", qr)]
     return paras, letters.STATEMENT_MARGIN
 
 

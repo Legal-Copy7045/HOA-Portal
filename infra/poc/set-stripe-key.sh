@@ -13,8 +13,9 @@
 # production) created with only the rights in docs/runbook.md "Online
 # payments (Stripe)" and no refund rights: the portal refuses a full secret
 # key (sk_...) everywhere (D87). Test keys only on the POC: the portal refuses
-# test keys in production and live keys anywhere without
-# DEPLOYMENT_STAGE=production and PAYMENTS_LIVE_ALLOWED=true.
+# test keys in production and live keys off it (DEPLOYMENT_STAGE=production).
+# A live key takes no payment until a sysadmin switches on Allow live payments
+# (Keys and connections); PAYMENTS_LIVE_ALLOWED in .env can only hold it back.
 #
 # The previous .env is copied to .env.before-stripe (mode 600) while the key
 # is checked, and removed once the check passes.

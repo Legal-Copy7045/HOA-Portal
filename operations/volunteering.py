@@ -530,6 +530,23 @@ def set_state(activity, *, state: str, actor, request=None) -> VolunteerActivity
         previous = activity.state
         activity.state = state
         activity.save(update_fields=["state"])
+        # Nobody can take these while it is closed; never live again if it reopens (#482
+        # SIR-6003). On opening too: one closed before 0.176.0 may still have some.
+        with system_access("volunteering: offers and requests end with sign-up"):
+            waiting = VolunteerSwap.objects.filter(turn__activity=activity, state=SwapState.WAITING)
+            # The turns first, in id order, as everything that ends a swap locks them (#309).
+            turns = {pk for pair in waiting.values_list("turn_id", "target_turn_id") for pk in pair}
+            list(
+                VolunteerTurn.objects.select_for_update()
+                .filter(pk__in=turns - {None})
+                .order_by("pk")
+                .values_list("pk", flat=True)
+            )
+            waiting.update(
+                state=SwapState.WITHDRAWN,
+                decided_at=timezone.now(),
+                decided_by=_user(actor),
+            )
     record_event(
         "volunteer.activity_state",
         actor=actor,
@@ -961,6 +978,11 @@ def ask_swap(turn, *, target_turn=None, note="", actor, request=None) -> Volunte
     pid = person_id(actor)
     note = _text(note, NOTE_MAX, "the note")
     with transaction.atomic():
+        # In turn with sign-up closing (``set_state``), which ends what waits.
+        with system_access("volunteering: is sign-up open"):
+            activity = VolunteerActivity.objects.select_for_update(no_key=True).get(
+                pk=turn.activity_id
+            )
         # Both turns in id order, as answer_swap has it: two holders asking for each
         # other's turn never wait on one another (0.163 review SIR-5751).
         locked = {
@@ -968,7 +990,6 @@ def ask_swap(turn, *, target_turn=None, note="", actor, request=None) -> Volunte
             for pk in sorted({turn.pk} | ({target_turn.pk} if target_turn is not None else set()))
         }
         turn = locked[turn.pk]
-        activity = turn.activity
         if pid is None or turn.holder_id != pid:
             raise PermissionDenied("volunteer.swap")
         _refuse_if_done(turn)

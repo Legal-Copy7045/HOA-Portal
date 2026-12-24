@@ -229,6 +229,7 @@ def test_only_the_key_test_asks_for_a_held_key():
         "payments/providers.py",
         "payments/stripe_api.py",
         "core/credential_checks.py",
+        "core/management/commands/check_stripe.py",
     }
     assert senders <= {"payments/stripe_api.py", "ledger/bankfeeds/stripe_fa.py"}
 
@@ -311,10 +312,11 @@ def test_the_page_says_the_key_is_not_in_use_yet(client, calls):
 
 
 def test_a_reopened_setup_mode_never_says_payments_are_off(client, held):
+    """Unless they are: with the live key held it says so (0.175, #482 SIR-6104)."""
     from core.models import SetupModeEvent
 
     SetupModeEvent.objects.create(kind=SetupModeEvent.Kind.REOPENED, reason="test")
     _mfa(client, make_member(roles=[Role.SYSADMIN]))
     page = client.get(reverse("keys_connections")).content.decode()
-    assert "Owners' payments keep working" in page and "Live payments and live bank" not in page
+    assert "Owners' payments keep working" not in page and "live payments are off" in page.lower()
     assert "no real money can move" not in page

@@ -295,6 +295,36 @@ def test_open_invoices_as_of_a_past_date_counts_only_payments_made_by_then(data)
     assert not [r for r in rows if r[1] == "1001"]
 
 
+@pytest.mark.parametrize("action,words", [("reject", "Rejected"), ("void", "Voided")])
+def test_an_invoice_closed_after_the_date_was_open_on_it(data, action, words):
+    """#411 SIR-506: voided or rejected later, it still counted on the date."""
+    from core.models import WorkflowEvent
+    from operations.models import Invoice
+
+    report = REPORTS["open_invoices"]
+    today = timezone.localdate()
+    past = today - datetime.timedelta(days=5)
+    board = make_member(board=True)
+    inv = ops.create_invoice(
+        vendor=Invoice.objects.get(number="1001").vendor,
+        number="2002",
+        invoice_date=past - datetime.timedelta(days=5),
+        amount_cents=12_300,
+        category=Invoice.objects.get(number="1001").category,
+        actor=make_member(roles=[Role.MANAGER]),
+    )
+    ops.INVOICE.apply(inv, "submit", actor=SYSTEM)
+    ops.INVOICE.apply(inv, "reject", actor=board, note="Not ours")
+    if action == "void":
+        ops.INVOICE.apply(inv, "void", actor=SYSTEM, note="Tidy up")
+    _head, rows = report.build(as_of=past)
+    (row,) = [r for r in rows if r[1] == "2002"]
+    assert row[4] == f"{words} after this date" and row[7] == report_money(12_300)
+    _head, rows = report.build(as_of=today)
+    assert not [r for r in rows if r[1] == "2002"]
+    assert WorkflowEvent.objects.filter(workflow="invoice", object_id=str(inv.pk)).exists()
+
+
 def test_an_invoice_paid_by_the_date_is_not_open_after_its_check_is_voided_later(data):
     """Stand-in SIR-505: it reads as paid on a date before the void, and as
     open again from the void on."""

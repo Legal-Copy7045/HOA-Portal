@@ -28,6 +28,7 @@ from __future__ import annotations
 import contextlib
 import datetime
 import logging
+import re
 from datetime import timedelta
 
 from django.conf import settings
@@ -97,6 +98,8 @@ def compose(about: str, *, due: datetime.date | None = None) -> str:
     from community.terms import term_text
 
     words = term_text(WORDS[about]).replace("{due}", f"{due:%B} {due.day}" if due else "")
+    # A charge the board itself calls "Monthly ..." (#475 SIR-701).
+    words = re.sub(r"\bmonthly monthly\b", "monthly", words, flags=re.IGNORECASE)
     link = settings.PORTAL_BASE_URL + reverse("my_account")
     return f"{settings.SITE_NAME}: {words} {link} {sms.STOP_NOTE}"
 
@@ -303,6 +306,10 @@ def _still_wanted(row: TextMessage) -> str:
     if not number:
         return ""
     if row.kind == DUES:
+        from community.rules import rule
+
+        if int(rule(DAYS_RULE) or 0) <= 0:
+            return ""  # the board switched reminders off meanwhile
         today = timezone.localdate()
         with system_access("dues reminder still due"):
             lots = list(
@@ -323,7 +330,7 @@ def send_queued(now: datetime.datetime | None = None) -> dict[str, int]:
     from audit.services import record_event
     from community.services import stop_sms
 
-    now = now or timezone.now()
+    fixed, now = now, now or timezone.now()
     counts = {"sent": 0, "failed": 0, "skipped": 0}
     rows = TextMessage.objects.unscoped("texts: send")
     rows.filter(state=TextState.SENDING, started_at__lt=now - STUCK_AFTER).update(
@@ -336,6 +343,8 @@ def send_queued(now: datetime.datetime | None = None) -> dict[str, int]:
         return counts
     out = sms.provider()
     for pk in list(rows.filter(state=TextState.QUEUED).values_list("pk", flat=True)):
+        if not daytime(fixed or timezone.now()):
+            break  # the evening came during a long batch: the rest wait for morning
         # Taken by exactly one worker, and never sent a second time.
         if not rows.filter(pk=pk, state=TextState.QUEUED).update(
             state=TextState.SENDING, started_at=now
@@ -364,6 +373,7 @@ def send_queued(now: datetime.datetime | None = None) -> dict[str, int]:
 def sent_this_month(now: datetime.datetime | None = None) -> dict[str, int]:
     """Texts sent since the 1st (community time), by kind: counts only."""
     from django.db.models import Sum
+    from django.db.models.functions import Coalesce
 
     from audit.models import AuditEvent
 
@@ -372,9 +382,9 @@ def sent_this_month(now: datetime.datetime | None = None) -> dict[str, int]:
         state=TextState.SENT, finished_at__gte=start
     )
     out = {
-        "urgent": UrgentNotice.objects.filter(created_at__gte=start).aggregate(n=Sum("sent_count"))[
-            "n"
-        ]
+        "urgent": UrgentNotice.objects.annotate(at=Coalesce("finished_at", "created_at"))
+        .filter(at__gte=start)
+        .aggregate(n=Sum("sent_count"))["n"]
         or 0,
         "dues": sent.filter(kind=DUES).count(),
         "payments": sent.filter(kind=PAYMENTS).count(),

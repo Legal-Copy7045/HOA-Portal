@@ -25,7 +25,7 @@ from django.views.decorators.http import require_POST
 
 from comms import push, sms
 from comms.models import UrgentNotice
-from core import policy
+from core import features, policy
 
 ICONS = [
     ("img/icon-192.png", "192x192", "any"),
@@ -188,10 +188,19 @@ def push_unsubscribe(request):
 # --- Text messages ---------------------------------------------------------------------
 
 
+TEXTS_OFF = "Text messages are switched off, so nothing was changed."
+
+
 def _to_texts(request, level: str, text: str):
     """Back to Text alerts on My profile, with the answer shown right there:
     the section is folded inside "Edit contact details", far below the usual
     message line at the top of the page."""
+    if not features.enabled("sms", request):
+        # The board switched texts off meanwhile: the section with its message line is gone (#470).
+        messages.add_message(
+            request, messages.SUCCESS if level == "success" else messages.ERROR, text
+        )
+        return redirect("my_profile")
     request.session[sms.NOTE_KEY] = {"level": level, "text": text}
     return redirect(reverse("my_profile") + "#texts")
 
@@ -199,6 +208,8 @@ def _to_texts(request, level: str, text: str):
 @login_required
 @require_POST
 def sms_start(request):
+    if not features.enabled("sms", request):  # open in the form when the board switched it off
+        return _to_texts(request, "danger", TEXTS_OFF)
     # Opt-in only (D44): the box is never pre-ticked, and a number alone
     # (say, one added to the Phone list) never signs anyone up.
     if request.POST.get("opt_in") != "on":
@@ -219,6 +230,8 @@ def sms_start(request):
 @login_required
 @require_POST
 def sms_verify(request):
+    if not features.enabled("sms", request):
+        return _to_texts(request, "danger", TEXTS_OFF)
     try:
         number = sms.confirm(user=request.user, code=request.POST.get("code", ""), request=request)
     except sms.SmsError as exc:

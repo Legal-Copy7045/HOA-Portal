@@ -360,13 +360,27 @@ def collections_report(start, end):
 def open_invoices(as_of):
     from django.db.models import Q, Sum
 
+    from core.models import WorkflowEvent
     from operations.models import Invoice, InvoicePayment
 
+    # Voided or rejected only after the date: it was open then (#411 SIR-506). A
+    # rejected invoice voided later was closed by the rejection.
+    closed_on = {}
+    for pk, at in (
+        WorkflowEvent.objects.filter(workflow="invoice", to_state__in=["void", "rejected"])
+        .order_by("created_at")
+        .values_list("object_id", "created_at")
+    ):
+        closed_on.setdefault(pk, timezone.localdate(at))
+    ended_later = [int(pk) for pk, day in closed_on.items() if day > as_of]
+    later = {"void": "Voided after this date", "rejected": "Rejected after this date"}
+    later["paid"] = "Paid after this date"
     # As of the date chosen (CodeRabbit sweep): an invoice paid in full only
     # after it is still open then, and only payments made by then count.
     rows = []
     for i in Invoice.objects.filter(
-        Q(state__in=["draft", "pending_approval", "approved"]) | Q(state="paid"),
+        Q(state__in=["draft", "pending_approval", "approved", "paid"])
+        | Q(state__in=["void", "rejected"], pk__in=ended_later),
         invoice_date__lte=as_of,
     ).select_related("vendor"):
         paid = (
@@ -385,7 +399,7 @@ def open_invoices(as_of):
                 i.invoice_date,
                 i.due_date or "",
                 # Paid in full only after the date: it was open then (SIR-004).
-                "Paid after this date" if i.state == "paid" else _state(i),
+                later.get(i.state) or _state(i),
                 money(i.amount_cents),
                 money(paid),
                 money(i.amount_cents - paid),

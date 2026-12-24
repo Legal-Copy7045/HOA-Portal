@@ -89,7 +89,16 @@ def django_db_setup(
             **({"keepdb": True} if keepdb else {}),
         )
     yield
-    if not django_db_keepdb:
+    if django_db_keepdb:
+        # The kept database is used again as it is: put back the rows and id sequences
+        # its last test emptied, which no later test did (#441 F001).
+        from core.tests import seeded_rows, sequences
+
+        with django_db_blocker.unblock():
+            seeded_rows.restore_seeded_rows()
+            if sequences.pending():
+                sequences.restore()
+    else:
         with django_db_blocker.unblock():
             try:
                 teardown_databases(db_cfg, verbosity=verbosity)

@@ -21,6 +21,7 @@ from audit.models import AuditEvent
 from community import services as community
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
+from core.models import FeatureSetting
 from core.my_items import items_for
 from core.policy import SYSTEM
 from ledger import collection_policy as cp
@@ -604,6 +605,10 @@ def test_a_sale_recorded_late_ends_the_sellers_case_everywhere(w, client):
     )
     with pytest.raises(legal.LegalError, match="previous owner"):
         legal.post_cost(cost, actor=w["board"])
+    # Nor offered on the case page: both are refused when pressed (#490).
+    FeatureSetting.objects.create(key="collections_legal", enabled=True)
+    page = client.get(reverse("collection_detail", args=[case.pk])).content.decode()
+    assert "<h3>Reprint</h3>" not in page and 'value="post_cost"' not in page
     _owe(w, lot, 40)  # the buyers' own: no step for them from the seller's case
     assert not cp.timeline(lot).next_key
     # Nor does it land on them once they have sold too.

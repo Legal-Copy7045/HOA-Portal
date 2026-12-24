@@ -374,6 +374,9 @@ def deliver_extension(send) -> None:
             for address in addresses:
                 if address in results:
                     continue
+                # Asked before the send: a hold switched on after it says nothing
+                # about why this copy did not go (#482).
+                held = mailhold.held_on_purpose(address)
                 try:
                     accepted = send_mail(subject, body, None, [address], fail_silently=False)
                 except Exception as exc:
@@ -386,7 +389,7 @@ def deliver_extension(send) -> None:
                     sent += 1
                     results[address] = True
                 else:
-                    results[address] = mailhold.held_on_purpose(address)
+                    results[address] = held
             if not any(results.get(a) for a in addresses):
                 missed.append(lot_id)
     if len(missed) == len(homes):

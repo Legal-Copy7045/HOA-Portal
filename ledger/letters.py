@@ -16,6 +16,7 @@ prints and mails; each generation is audited.
 
 from __future__ import annotations
 
+import calendar
 import datetime
 import re
 from dataclasses import dataclass
@@ -167,6 +168,9 @@ STATEMENT_MARGIN = 54  # 3/4 inch, so a typical statement fits on one page (D43)
 _M = (pdf.MONEY_W, ">")
 _MADE_OF = [(11, "<"), (pdf.FLEX, "<"), (12, "<"), _M, _M]
 _ACTIVITY = [(12, "<"), (pdf.FLEX, "<"), _M, _M, _M]
+# The room for what happened, and the month a charge's title ends with.
+_WHAT_W = pdf.ROW_CHARS - 12 - 3 * pdf.MONEY_W - 4 * pdf.COL_GAP
+_LONG_MONTH = re.compile(rf"\b({'|'.join(calendar.month_name[1:])}) (\d{{4}})$")
 _SLIP = [(pdf.FLEX, "<"), (17, "<"), (16, ">")]
 _AHEAD = [(30, "<"), (16, "<"), _M, (pdf.FLEX, "<")]
 _COMING = [(11, "<"), (pdf.FLEX, "<"), (16, "<"), _M]
@@ -216,7 +220,11 @@ def _activity_text(entry, online: dict[int, str] | None = None) -> str:
         text = entry.description
     if entry.kind == "payment" and entry.reference:
         text = f"{text} #{entry.reference}"
-    return _one_line(text)
+    text = _one_line(text)
+    if entry.kind == "assessment" and len(text) > _WHAT_W:
+        # "... - Dec 2026" rather than a second line for the year.
+        text = _LONG_MONTH.sub(lambda m: f"{m[1][:3]} {m[2]}", text)
+    return text
 
 
 def _online_from() -> str:
@@ -251,7 +259,7 @@ def _pay_code_block(lot: Lot, account: int | None = None):
     """A mailed statement's pay code and QR code (D-PAY-CODE, feature
     ``statement_pay_codes``): a new code for every statement printed; it lets
     whoever holds it pay this home's amount due without signing in. The
-    caller (``_statement_qr``) checks the feature is on and that no owner of
+    caller (``statement_qr``) checks the feature is on and that no owner of
     the home has a sign-in (owner 2026-12-20: only for people without an
     account). None when no code could be issued."""
     from accounts.rollout import format_code
@@ -298,7 +306,7 @@ def _pay_page_block():
     )
 
 
-def _statement_qr(lot: Lot, account, *, mailed: bool, pay_code: bool):
+def statement_qr(lot: Lot, account, *, pay_code: bool):
     """The one QR code on a statement (owner 2026-12-20: "every printed
     statement/mailed statement should include a QR code that either takes
     them to login to pay (if there's an active account), or to the /pay
@@ -321,7 +329,7 @@ def _statement_qr(lot: Lot, account, *, mailed: bool, pay_code: bool):
         and pay_codes.enabled()
         and not pay_codes.home_has_login(lot.pk)
     ):
-        block = _pay_code_block(lot, account) if mailed and pay_code else None
+        block = _pay_code_block(lot, account) if pay_code else None
         return block or _pay_page_block()
     return _pay_online(lot)
 
@@ -696,7 +704,7 @@ def statement_paragraphs(
     # SIR-001/SIR-505): never a download, preview, notice or reprint, so
     # nobody can make a working code at will. Only for the account open today
     # (SIR-501: a former owner's statement must never pay the buyer's account).
-    qr = _statement_qr(lot, account, mailed=mailed, pay_code=pay_code)
+    qr = statement_qr(lot, account, pay_code=pay_code)
     online = qr is not None or online_payments_enabled()
     # The tear-off slip's head follows online payments (friendly wording 0.86.0);
     # kept here because `online` is reused for the activity table below.
@@ -1050,6 +1058,7 @@ class Mailed:
     due: int | None = None
     due_on: datetime.date | None = None  # the day that amount is of
     pay: tuple = ()
+    qr: pdf.QrBlock | None = None  # the statement's one code, over the ``pay`` lines
     side: tuple = ()
     paper_fee: tuple = ()
     current: bool = True  # the home's owners today: their email box fits the home
@@ -1089,8 +1098,9 @@ def _mailed_box(mailed: Mailed, lot: Lot) -> list:
     if _small_box(mailed, lot) is not None:
         fee = pdf.plain(" ".join(mailed.paper_fee))
         return [("note", f"**{fee}**")] if fee else []
+    qr = mailed.current and mailed.qr is None  # one code per statement
     return pdf.prefer_email_box(
-        "statement", mailed.paper_fee, lot=lot if mailed.current else None, qr=mailed.current
+        "statement", mailed.paper_fee, lot=lot if mailed.current else None, qr=qr
     )
 
 
@@ -1110,18 +1120,21 @@ def _mailed_summary(mailed: Mailed, lot: Lot) -> list:
         *([("normal", f"As of **{_long(mailed.due_on)}**")] if mailed.due_on else []),
         ("box_end", ""),
         ("subheading", "How to pay"),
+        *([("qr", mailed.qr)] if mailed.qr is not None else []),
         *[("note", line) for line in mailed.pay],
         *_mailed_box(mailed, lot),
     ]
 
 
-def pay_lines(account_number: str) -> tuple:
-    """How to pay a current account, for a statement mailed by itself."""
+def pay_lines(account_number: str, *, qr: bool = False) -> tuple:
+    """How to pay a current account, for a statement mailed by itself (``qr``: its
+    code already says how to pay online)."""
     from payments.services import check_lead, online_payments_enabled
 
     profile = CommunityProfile.get()
     online = online_payments_enabled()
-    lines = [_no_check_how_to_pay(profile)] if online or not _checks_accepted() else []
+    say = not qr and (online or not _checks_accepted())
+    lines = [_no_check_how_to_pay(profile)] if say else []
     if _checks_accepted():
         ask = balance_questions(profile)
         where = ", ".join(line.strip() for line in ask["remit_lines"]) or profile.legal_name

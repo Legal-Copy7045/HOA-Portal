@@ -101,13 +101,22 @@ def recipients(account: Account, on: datetime.date | None = None) -> list[Recipi
         # D-NOLOGIN (owner 2026-12-17): the email on file, login or not; the
         # sign-in email while they have an active login.
         out: dict[str, Recipient] = {}
+        from payments.pay_codes import signed_up
+
+        # A login with no way in yet gets the wording (and the pay code) of someone
+        # without one, as on the mailed statement (#411 SIR-503).
+        signs_in = signed_up(
+            Person.objects.filter(
+                pk__in=list(people), user__isnull=False, user__is_active=True
+            ).values_list("user_id", flat=True)
+        )
         for person in Person.objects.filter(
             pk__in=[p for p in people if p in chose_email]
         ).select_related("user"):
             email = email_on_file(person)
             if not email:
                 continue
-            has_login = bool(person.user_id and person.user.is_active)
+            has_login = person.user_id in signs_in
             prior = out.get(email)
             out[email] = Recipient(
                 email,

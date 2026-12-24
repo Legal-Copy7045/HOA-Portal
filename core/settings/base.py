@@ -350,7 +350,7 @@ AXES_FAILURE_LIMIT = env.int("AXES_FAILURE_LIMIT", default=10)
 AXES_COOLOFF_TIME = env.float("AXES_COOLOFF_HOURS", default=0.25)
 AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
 AXES_RESET_ON_SUCCESS = True
-AXES_CLIENT_IP_CALLABLE = "core.net.client_ip"
+AXES_CLIENT_IP_CALLABLE = "core.net.client_network"  # an IPv6 /64 counts once
 AXES_USERNAME_CALLABLE = "accounts.auth.axes_username"
 AXES_LOCKOUT_TEMPLATE = "account/lockout.html"
 AXES_VERBOSE = False
@@ -453,12 +453,13 @@ LEDGER_LATE_FEES_ENABLED = env.bool("LEDGER_LATE_FEES_ENABLED", default=True)
 # never sees card or bank numbers). The key lives only in the server's .env:
 # a Stripe restricted key (rk_...) with read-only rights except Checkout
 # Sessions. Test keys are refused in production; live keys only in
-# production with PAYMENTS_LIVE_ALLOWED=true (payments/providers.py).
+# production, and they take no payment until Allow live payments is on (Keys
+# and connections, payments/providers.py).
 PAYMENTS_PROVIDER = env("PAYMENTS_PROVIDER", default="none")
 STRIPE_SECRET_KEY = env("STRIPE_SECRET_KEY", default="")
 PAYMENTS_LIVE_ALLOWED = env.bool("PAYMENTS_LIVE_ALLOWED", default=False)
-# D136: set in .env at all, it is a hard override of the setting on Keys and
-# connections (payments.providers.live_allowed); empty, the portal decides.
+# In .env it can only hold live payments back ("false"); "true" allows nothing
+# by itself, and empty the portal decides (payments.providers.live_allowed).
 PAYMENTS_LIVE_ALLOWED_ENV = env("PAYMENTS_LIVE_ALLOWED", default="")
 # Where this server runs: "local", "poc" or "production" (production
 # settings default to "production").

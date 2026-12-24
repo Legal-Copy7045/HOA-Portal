@@ -1,4 +1,5 @@
-"""Check the Stripe key on this server with two read-only calls (used by
+"""Check the Stripe key on this server with two read-only calls, also a live key held
+until live payments are allowed (used by
 infra/poc/set-stripe-key.sh after it saves the key). Prints the mode and
 what is missing; never prints the key."""
 
@@ -31,22 +32,28 @@ class Command(BaseCommand):
     def _check(self, *args, **options):
         from payments import providers, stripe_api
 
+        held = providers.config().held
         try:
-            stripe_api.secret_key()
+            providers.key_for_test()
         except Exception as exc:
             problem = providers.config().problem  # never the key itself
             raise CommandError(
                 f"No usable Stripe key is set (STRIPE_SECRET_KEY). {problem}".strip()
             ) from exc
-        checks = [
-            ("balance", "/v1/balance", None),
-            ("checkout_sessions", "/v1/checkout/sessions", {"limit": 1}),
-        ]
+        checks = [("balance", "/v1/balance", None)]
+        if held:
+            # Live payments are off: only the key test's own reads are allowed (#480 SIR-506).
+            checks.append(("account", "/v1/account", None))
+        else:
+            checks.append(("checkout_sessions", "/v1/checkout/sessions", {"limit": 1}))
         mode = ""
         problems = []
         for what, path, params in checks:
             try:
-                data = stripe_api.get(path, params, what=f"check_{what}")
+                if held:
+                    data = stripe_api.key_test_get(path, what=f"check_{what}")
+                else:
+                    data = stripe_api.get(path, params, what=f"check_{what}")
             except stripe_api.StripeError as exc:
                 if exc.status == 0:
                     raise CommandError("Stripe could not be reached from this server.") from exc
@@ -63,3 +70,8 @@ class Command(BaseCommand):
                 + '. Add them to the restricted key (docs/runbook.md, "Online payments").'
             )
         self.stdout.write(f"Stripe key OK ({mode} mode).")
+        if held:
+            self.stdout.write(
+                f"{providers.waits_words()} The Checkout Sessions right is not checked until "
+                "then: run this check again after switching live payments on."
+            )

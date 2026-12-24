@@ -322,3 +322,29 @@ def test_a_form_without_the_photo_choice_keeps_it(w):
     _list(w["owner"], photo=True)
     services.update_my_profile(user=w["owner"], in_directory=False)
     assert _profile(w["owner"]).directory_show_photo is False
+
+
+def test_a_photo_file_the_store_could_not_delete_is_tried_again(
+    client, w, django_capture_on_commit_callbacks
+):
+    """#481: the owner took it off, so it is deleted once the file store answers."""
+    from unittest import mock
+
+    from django.core.files.storage import default_storage
+
+    from community.tasks import delete_photo_file
+
+    _upload(client, w["owner"])
+    name = _profile(w["owner"]).photo.name
+    with (
+        mock.patch.object(
+            type(default_storage._wrapped), "delete", side_effect=ConnectionError("away")
+        ),
+        mock.patch.object(delete_photo_file, "defer") as later,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        profile_photo.remove_photo(actor=w["owner"])
+    later.assert_called_once_with(name=name)
+    assert default_storage.exists(name) and not _profile(w["owner"]).photo
+    delete_photo_file(name=name)
+    assert not default_storage.exists(name)

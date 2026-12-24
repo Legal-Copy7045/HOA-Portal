@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import datetime
 import io
+import json
 
 import pytest
 from django.urls import reverse
@@ -2519,6 +2520,18 @@ def _sent_pdfs(fake) -> list[bytes]:
     return out
 
 
+def _sent_to(fake) -> list[str]:
+    """Where each letter goes, as PostGrid is told: the letter's own file has no
+    address where it prints them. The contacts asked for just before a letter
+    are its recipient, then the sender."""
+    calls = [c for c in fake.calls if c["method"] == "POST"]
+    return [
+        " ".join(json.loads(calls[n - 2]["data"]).values())
+        for n, call in enumerate(calls)
+        if call["url"].endswith("/letters")
+    ]
+
+
 def _paper_people(mailing) -> set[int]:
     return {pid for g in mailing.groups for pid in g.get("people", [])}
 
@@ -2608,7 +2621,8 @@ def test_the_service_gets_one_letter_per_paper_home_and_none_for_email_homes(
     lot = world.lots["demo_join"] if who == "sole_no_login" else world[who].lot
     first_line = street(lot).splitlines()[0]
     texts = [" ".join(pdf_pages(pdf)) for pdf in _sent_pdfs(service["fake"])]
-    mine = [t for t in texts if first_line in t]
+    going = zip(_sent_to(service["fake"]), texts, strict=True)
+    mine = [text for to, text in going if first_line in to]
     assert len(mine) == (1 if on_paper else 0), (who, len(mine))
     if on_paper:
         assert "The pool opens Saturday." in mine[0]

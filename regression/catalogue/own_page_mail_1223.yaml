@@ -19,3 +19,7 @@
   since: "0.171.5"
   docs: docs/decisions.md
   match: ["^unit:ledger/tests/test_statement_paperless\\.py::test_(the_link|the_surcharge|a_long_address|steps_are)"]
+- feature: "The file PostGrid is sent has nothing where it prints the addresses, seen or hidden: our own addresses are taken out, not covered; what they can't be taken out of keeps PostGrid's address page or is held back (PostGrid canceled the owner's test statement, 2026-12-23)"
+  since: "0.176.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_statement_alone_pay_code\\.py::test_(the_file|text_a_page|the_check|no_line|a_long_month)", "^unit:core/tests/test_pdf_one_sheet\\.py::test_the_copy_(that_is_sent|sent_to)", "^manual:a statement as PostGrid prints it"]

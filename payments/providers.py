@@ -11,7 +11,8 @@ Mode safety:
   (:func:`live_allowed`). On the production portal one may be saved and
   tested before that, in initial setup mode too (D-LIVE-KEY-EARLY): it is
   *held*, so :func:`secret_key` refuses it and nothing can be charged; only
-  the two reads of the key's own test may use it (:func:`key_for_test`).
+  the two reads of the key's own test and the two calls that end something (detach
+  a payment method, close an unpaid page) may use it (:func:`key_for_test`).
 * Every object fetched from Stripe must carry the same ``livemode`` (checked
   in payments.checkout).
 
@@ -135,8 +136,10 @@ def secret_key() -> str:
 def key_for_test() -> str:
     """The key for the read-only test on Keys and connections: also a live
     key that is held, so it can be checked and its account pinned before
-    live payments are allowed. Nothing else may call this: every other
-    request goes through :func:`secret_key`."""
+    live payments are allowed, and for the two calls that only end something
+    (``stripe_api.closing_post``: detaching a payment method, closing an
+    unpaid page). Nothing else may call this: every other request goes
+    through :func:`secret_key`."""
     cfg = config()
     if not (cfg.available or cfg.held):
         raise PaymentsNotConfigured(cfg.problem)

@@ -1388,7 +1388,14 @@ class ChangeState:
 
     @property
     def words(self) -> str:
+        if self.state == ACTIVE and self.change.service == "stripe" and self._held():
+            return "Saved; no payment is taken with it while live payments are off"
         return STATE_WORDS[self.state]
+
+    def _held(self) -> bool:
+        """This very change saved the live key that waits; not a removal or an older key."""
+        key = state().values.get("STRIPE_SECRET_KEY")
+        return key is not None and key.change.pk == self.change.pk and live_key_held()
 
 
 @dataclass
@@ -2677,6 +2684,21 @@ def clear(actor, service_key: str, *, request=None, from_server: bool = False):
                 f"{' on the server' if from_server else ''}. The server's own settings, if "
                 "any, apply again."
             )
+            if service.key == "payments_live":
+                # The server's settings never switch live payments on (#480 SIR-517).
+                was_on = _live_was_on(before)
+                subject = f"Live payments {'switched' if was_on else 'stay'} off: {service.label}"
+                body = (
+                    f"{_name(actor)} removed the saved Allow live payments choice"
+                    f"{' on the server' if from_server else ''}. "
+                    + (
+                        "No new online or automatic payment can start until a sysadmin "
+                        "switches live payments on again. If you did not expect this, contact "
+                        "the sysadmin and the board."
+                        if was_on
+                        else "Live payments were off already, so nothing changes for owners."
+                    )
+                )
         # The notice goes through the settings in effect before the change,
         # except the server operator's removal, which restores the server's.
         notice_state = None if from_server else before
@@ -3020,6 +3042,9 @@ def _tell_board_saved(
             "sysadmin may do this with a fresh passkey or app check; it took effect at "
             "once. If you did not expect this, contact the sysadmin and the board."
         )
+    elif service.key == "payments_live" and not _live_was_on(before):
+        subject = f"Live payments stay off: {service.label}"
+        body += " Live payments were off already, so nothing changes for owners."
     elif service.key == "payments_live":
         subject = f"Live payments switched off: {service.label}"
         body += (
@@ -3079,7 +3104,22 @@ def _tell_board_saved(
                 " It took effect at once because no other board member has signed in with a "
                 "second factor yet to approve it."
             )
+    if (
+        service.key == "stripe"
+        and not change.approvals_needed
+        and live_key_held()
+        and step not in (STRIPE_FIRST, STRIPE_LIVE_ON)  # said above for those
+    ):
+        body += f" {providers.waits_words()}"
     _tell_board(subject, body, change, before=before)
+
+
+def _live_was_on(before: State | None) -> bool:
+    """Whether live payments were allowed before a change of Allow live payments."""
+    from payments import providers
+
+    with as_of(before):
+        return providers.live_allowed()
 
 
 def _in_change(change, name) -> bool:
@@ -3212,6 +3252,15 @@ def _server_value(name: str):
 
 def _server_shown(f: Field) -> str:
     value = _server_value(f.name)
+    if f.name == "PAYMENTS_LIVE_ALLOWED":
+        # Only the portal's own choice switches live payments on (#480 SIR-510).
+        from payments import providers
+
+        return (
+            "holds live payments off, whatever is chosen here"
+            if providers.server_brake()
+            else "allows nothing by itself: live payments are off until Allowed is saved here"
+        )
     return str(value)[:200] if value not in (None, "") else ""
 
 
