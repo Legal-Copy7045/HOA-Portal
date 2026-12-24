@@ -221,7 +221,7 @@ def test_two_services_never_share_a_banks_words(t):
 
 def test_the_records_are_never_edited(t):
     rule = _approved(t)
-    with pytest.raises(Exception, match=r"append|never|immutable"):
+    with pytest.raises(Exception, match="cannot be updated"):
         rule.save()
     with pytest.raises(IntegrityError), transaction.atomic():
         rule.steps.create(step="approved", by=t["board"])
@@ -369,6 +369,7 @@ def test_the_claims_page_warns_whoever_decides_it(t, client):
 
 def test_a_general_bank_rule_leaves_a_top_up_and_an_invoices_payment_alone(t):
     coding.save_rule(
+        name="Anything else",
         contains="INC",
         sign=LineSign.OUT,
         category=_cat("bank_fees"),
@@ -394,7 +395,7 @@ def test_a_general_bank_rule_leaves_a_top_up_and_an_invoices_payment_alone(t):
 
 
 @pytest.mark.parametrize("how", ["prepaid", "not_ours"])
-def test_postgrid_not_billed_afterward_enters_no_bill(t, how):
+def test_postgrid_not_billed_afterward_enters_no_bill(t, client, how):
     assert print_mail.enters_invoice("postgrid")
     st.choose("postgrid", how, actor=t["board"])
     vendor = Vendor.objects.create(name="PostGrid")
@@ -403,6 +404,9 @@ def test_postgrid_not_billed_afterward_enters_no_bill(t, how):
     with pytest.raises(postgrid_trueup.TrueUpError, match=r"topped up in advance|account yet"):
         postgrid_trueup.record(month=OCT_6.replace(day=1), bill_cents=500, actor=t["board"])
     assert not Invoice.objects.exists()
+    client.force_login(t["board"])
+    page = client.get(reverse("postgrid_bill")).content.decode()
+    assert "postgrid-not-billed" in page and "postgrid-bill-form" not in page
 
 
 def test_mailings_already_entered_as_invoices_are_listed(t):
@@ -486,7 +490,9 @@ def test_the_page_from_the_first_answer_to_a_booked_top_up(t, client):
     assert (rule.limit_cents, rule.month_limit_cents) == (5000, 10000)
     assert "waits for another board member" in page and "Approve the rule" not in page
     client.force_login(t["board2"])
-    assert "Approve the rule" in client.get(reverse("service_costs")).content.decode()
+    page = client.get(reverse("service_costs")).content.decode()
+    # What waits for a person is at the top of the page.
+    assert page.index("Approve the rule") < page.index('data-testid="sc-totals"')
     page = _post(client, "topup-approve", rule=rule.pk)
     assert f"sc-topup-{line.pk}" in page and "Book the top-up" in page
     assert "Add a note" in _post(client, "topup-confirm", line=line.pk)

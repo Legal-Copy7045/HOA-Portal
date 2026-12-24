@@ -535,12 +535,11 @@ def my_items(user, today: datetime.date | None = None) -> list:
 
     if not can(user, "invoice.enter"):
         return []
-    from operations import bills, service_invoices, service_topups
+    from operations import bills, service_invoices
 
     today = today or timezone.localdate()
     out = bills.my_items()  # bills uploaded, not entered yet (D-BILL-READ)
     out += service_invoices.my_items(user)
-    out += service_topups.my_items(user)
     for contract, since, days in missing_invoices(today):
         out.append(
             Item(

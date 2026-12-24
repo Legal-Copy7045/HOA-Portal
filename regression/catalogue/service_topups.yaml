@@ -10,7 +10,7 @@
 - feature: "PostGrid's bills: any number a month, each with its own number and dates and the mailings on it; a mailing is on one bill at most, the same bill is never entered twice, and only the difference from the estimates is entered"
   since: "0.182.0"
   docs: docs/manual/finance.md
-  match: ["^unit:comms/tests/test_postgrid_trueup\\.py::test_(each_bill|the_same_bill|the_person_says|a_corrected_bill|a_month_entered|dates_that|the_page_lists|outside_service)", "^unit:operations/tests/test_service_invoices\\.py::test_a_postgrid_bill_of_one_day"]
+  match: ["^unit:comms/tests/test_postgrid_trueup\\.py::test_(each_bill|a_mailing|the_same_bill|the_person_says|a_corrected_bill|a_month_entered|dates_that|the_page_lists|outside_service)", "^unit:operations/tests/test_service_invoices\\.py::test_a_postgrid_bill_of_one_day"]
 - feature: "A top-up is never an expense twice: an invoice, claim or uploaded bill for the same money is pointed out, and a general bank rule leaves top-ups and payments of approved invoices alone"
   since: "0.182.0"
   docs: docs/manual/finance.md

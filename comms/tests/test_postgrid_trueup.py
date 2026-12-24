@@ -289,9 +289,10 @@ def _sent_on(row, day):
     """Move a mailing to a day (the table is append-only: a test's shortcut)."""
     at = timezone.make_aware(datetime.datetime.combine(day, datetime.time(21, 0)))
     with connection.cursor() as cur:
-        cur.execute("SET LOCAL session_replication_role = replica")
+        cur.execute("SET CONSTRAINTS ALL IMMEDIATE")
+        cur.execute("ALTER TABLE comms_providermailing DISABLE TRIGGER USER")
         cur.execute("UPDATE comms_providermailing SET sent_at = %s WHERE id = %s", [at, row.pk])
-        cur.execute("SET LOCAL session_replication_role = origin")
+        cur.execute("ALTER TABLE comms_providermailing ENABLE TRIGGER USER")
     return row
 
 
@@ -320,7 +321,9 @@ def test_each_bill_covers_its_own_mailings_and_none_counts_twice(three):
     # PostGrid's own clock was a day ahead: sent on the 10th and 11th, billed the 11th.
     first = _bill(three, 11, 11, "TEST-0001", 212)
     assert (first.estimated_cents, first.difference_cents) == (212, 0)
-    assert first.pieces.count() == 2 and trueup.label(first).endswith(f"11, {first.month:%Y}")
+    with system_access("test"):
+        assert first.pieces.count() == 2
+    assert trueup.label(first).endswith(f"11, {first.month:%Y}")
     # The next bill's dates meet the first one's: only what is left counts.
     second = _bill(three, 11, 20, "TEST-0002", 150)
     assert (second.estimated_cents, second.difference_cents) == (106, 44)
@@ -348,6 +351,15 @@ def test_the_person_says_which_mailings_are_on_the_bill(three):
         _bill(three, 11, 20, "TEST-0002", 106, pieces=[b])
     with pytest.raises(trueup.TrueUpError):
         _bill(three, 11, 20, "TEST-0002", 106, pieces=["m999999", "x"])
+
+
+def test_a_mailing_whose_invoice_was_voided_counts_in_full_when_billed(three):
+    from operations import services as ops
+
+    row = three["rows"][0]
+    ops.INVOICE.apply(row.invoice, "void", actor=three["board2"], note="Paid by somebody else")
+    assert [p.key for p in trueup.open_pieces()] == [f"m{r.pk}" for r in three["rows"][1:]]
+    assert _bill(three, 11, 11, "TEST-0001", 212).difference_cents == 106
 
 
 def test_a_corrected_bill_frees_its_mailings(three):

@@ -1098,6 +1098,7 @@ def postgrid_bill(request):
             else "",
             "pieces": pieces,
             "estimate_cents": sum(p["piece"].cents for p in pieces if p["on"]),
+            "not_billed": trueup.not_billed(),
             "rows": trueup.history(),
             "today": today,
             "reading": reading,

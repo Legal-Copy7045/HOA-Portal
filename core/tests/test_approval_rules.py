@@ -164,7 +164,7 @@ INVENTORY = {
 
 
 def test_the_registry_covers_every_inventory_action():
-    assert len(INVENTORY) == 57
+    assert len(INVENTORY) == 58
     for action, key in INVENTORY.items():
         if key is None:
             continue  # a pure own-matter rule: the fixed rule, not a row

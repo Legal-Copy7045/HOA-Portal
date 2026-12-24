@@ -50,6 +50,7 @@ BILL_FILES = {"pdf", "csv"}
 # it, so a mailing sent up to this many days before a bill's first day is offered
 # as on it. The person checks.
 EARLY_DAYS = 3
+NOT_OWED = ("rejected", "void")
 MAX_DAYS = 366
 
 
@@ -112,8 +113,9 @@ class Covered:
 
 def open_pieces() -> list[Piece]:
     """Live mailings entered as PostGrid's invoice that no bill covers yet,
-    oldest first. One sent while PostGrid was topped up in advance, or paid by
-    somebody else, has no invoice and is not here."""
+    oldest first. Not here: one sent while PostGrid was topped up in advance or
+    paid by somebody else (no invoice), or whose invoice was rejected or voided:
+    its estimate is not in the books, so a bill for it counts in full."""
     from documents import board_letters
 
     covered = Covered()
@@ -129,7 +131,9 @@ def open_pieces() -> list[Piece]:
             )
             for row in ProviderMailing.objects.filter(
                 provider="postgrid", live=True, invoice__isnull=False
-            ).select_related("invoice__category")
+            )
+            .exclude(invoice__state__in=NOT_OWED)
+            .select_related("invoice__category")
         ]
         found += [
             Piece(
@@ -140,6 +144,7 @@ def open_pieces() -> list[Piece]:
                 e.invoice.category,
             )
             for e in board_letters.live_service_events()
+            if e.invoice.state not in NOT_OWED
         ]
     return sorted((p for p in found if not covered.has(p.key, p.at)), key=lambda p: (p.at, p.key))
 
@@ -202,6 +207,18 @@ def history() -> list[PostGridTrueUp]:
     return rows
 
 
+def not_billed() -> str:
+    """Why PostGrid's bills are not entered (D-SERVICE-TOPUPS), or ""."""
+    from operations import service_topups
+
+    return {
+        "prepaid": "PostGrid is topped up in advance (Outside service costs), so its top-ups are "
+        "the expense and no bill is entered.",
+        "not_ours": "PostGrid is not on the association's account yet (Outside service costs), so "
+        "its bill is not the association's to enter.",
+    }.get(service_topups.paid_how("postgrid"), "")
+
+
 def record(
     *,
     month=None,
@@ -236,18 +253,8 @@ def record(
     whole = (starts_on, ends_on) == month_dates(starts_on)
     if bill_cents < 0:
         raise TrueUpError("PostGrid's bill is an amount of zero or more.")
-    from operations import service_topups
-
-    if service_topups.prepaid("postgrid"):
-        raise TrueUpError(
-            "PostGrid is topped up in advance (Outside service costs), so its top-ups are the "
-            "expense and no monthly bill is entered."
-        )
-    if service_topups.paid_how("postgrid") == "not_ours":
-        raise TrueUpError(
-            "PostGrid is not on the association's account yet (Outside service costs), so its "
-            "bill is not the association's to enter."
-        )
+    if reason := not_billed():
+        raise TrueUpError(reason)
     from comms import print_mail
 
     with transaction.atomic():

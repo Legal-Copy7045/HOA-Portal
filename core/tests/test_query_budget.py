@@ -144,6 +144,8 @@ pytestmark = pytest.mark.django_db
 # uploaded bills waiting to be checked are counted once (one query).
 # D-SERVICE-INVOICES (owner 2026-12-22): +1 on board pages that draw My items: the services
 # whose bills are entered as invoices are read once (one query until one is chosen).
+# D-SERVICE-TOPUPS (owner 2026-12-24): +1 on board pages that draw My items: the services'
+# top-up rules are read once (one query until one is proposed).
 BUDGETS = {
     # 0.82.0: measured 73 once the three branches met: the next payment reads
     # the home's special assessment installments (one query, B082) and My
@@ -180,11 +182,11 @@ BUDGETS = {
     (
         "board",
         "my_items",
-    ): 201,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; D-LETTERS +1
+    ): 202,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; D-LETTERS +1
     (
         "board",
         "my_account",
-    ): 228,  # see history note above BUDGETS; 0.88.0 +3; 0.108.0 +1; D-LETTERS +1; 0.176.0 +3
+    ): 229,  # see history note above BUDGETS; 0.88.0 +3; 0.108.0 +1; D-LETTERS +1; 0.176.0 +3
     # 0.60.0 (owner 2026-12-02): How the year is going reads the same source as
     # Budget and money (insights.budget_progress: the history months, the
     # books' months and the ledger fallback), measured 204 -> 216 board,
@@ -192,14 +194,14 @@ BUDGETS = {
     (
         "board",
         "finance_overview",
-    ): 251,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; D-LETTERS +1; 0.155.0 +2
+    ): 252,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; D-LETTERS +1; 0.155.0 +2
     # 0.82.0 (owner 2026-12-07): +2, the sign-in methods column (passkeys and
     # apps in one query, phone codes in one, for the page's 25 people).
-    ("board", "people"): 213,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; D-LETTERS +1
+    ("board", "people"): 214,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; D-LETTERS +1
     (
         "board",
         "my_lot",
-    ): 215,  # 0.179.0 +1; 0.179.6 +1 (#606, papers of one's own matter); note above
+    ): 216,  # 0.179.0 +1; 0.179.6 +1 (#606, papers of one's own matter); note above
     ("manager", "home"): 121,  # 0.56.0: 84, 0.57.0: 98 (D162), 0.60.0: 110; 0.88.0 +4; live +1
     ("manager", "my_items"): 80,  # 0.55.0: 68, 0.56.0: 64; 0.88.0 +5
     ("manager", "finance_overview"): 126,  # 0.55.0: 120, 0.56.0: 109
@@ -216,25 +218,25 @@ BUDGETS = {
     (
         "board",
         "lot_list",
-    ): 205,  # history note above BUDGETS; 0.88.0 +3; 0.89.0: 187 in any order; 0.108.0 +1
+    ): 206,  # history note above BUDGETS; 0.88.0 +3; 0.89.0: 187 in any order; 0.108.0 +1
     (
         "board",
         "paper_mail",
-    ): 217,  # 0.89.0: measured 198, lowered from 209 (see note above BUDGETS); D-LETTERS +1
+    ): 218,  # 0.89.0: measured 198, lowered from 209 (see note above BUDGETS); D-LETTERS +1
     (
         "board",
         "print_mail_choice",
-    ): 201,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; D-LETTERS +1
+    ): 202,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; D-LETTERS +1
     # See history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; 0.121.0 +2 (F17:
     # which accounts have a job of their own, read once per page).
-    ("board", "chart_of_accounts"): 242,  # D-LETTERS +1
+    ("board", "chart_of_accounts"): 243,  # D-LETTERS +1
     # 0.57.0: +1, the elevation guard asks once whether a board member uses phone codes (D164).
     # 0.112.0 +1: a waiting history close in My items.
     # 0.161 +1 (board and manager): the written consent counts, one read for the whole list.
     (
         "board",
         "board_agenda",
-    ): 240,  # 0.88.0 +4; 0.89.0: 215 in any order; 0.108.0 +1; 0.110.0 +2; 0.122 +1; 0.123 +2
+    ): 241,  # 0.88.0 +4; 0.89.0: 215 in any order; 0.108.0 +1; 0.110.0 +2; 0.122 +1; 0.123 +2
     # 0.179.0 +1. 0.179.6 +1 (board and manager): papers of one's own private items (#606).
     # 0.123 +1 (board and manager): from Dec 17 the Forms 1099 topic (45 days before
     # Jan 31) is due and the page asks once whether it was raised this cycle.
@@ -246,7 +248,7 @@ BUDGETS = {
     (
         "board",
         "work_orders",
-    ): 204,  # history note above; 0.88.0 +4; 0.89.0 186 (was 187); 0.108.0 +1; D-LETTERS +1
+    ): 205,  # history note above; 0.88.0 +4; 0.89.0 186 (was 187); 0.108.0 +1; D-LETTERS +1
     ("manager", "lot_list"): 84,  # new budget in 0.56.0: 68; 0.88.0 +5
     ("manager", "paper_mail"): 96,  # 0.89.0: measured 92, lowered from 104
     ("manager", "print_mail_choice"): 80,  # new budget in 0.56.0: 64; 0.88.0 +5
@@ -260,15 +262,15 @@ BUDGETS = {
     (
         "board",
         "collections",
-    ): 207,  # 0.88.0 +3; 0.89.0: 189 in any order (_fixed_start); 0.108.0 +1; D-LETTERS +1
+    ): 208,  # 0.88.0 +3; 0.89.0: 189 in any order (_fixed_start); 0.108.0 +1; D-LETTERS +1
     (
         "board",
         "opening_statements",
-    ): 213,  # 0.88.0 +3; 0.89.0: 195 in any order (was 199, _fixed_start); 0.90.0 +2; 0.108.0 +1
+    ): 214,  # 0.88.0 +3; 0.89.0: 195 in any order (was 199, _fixed_start); 0.90.0 +2; 0.108.0 +1
     (
         "board",
         "double_payments",
-    ): 201,  # 0.78.0 +1 (Settings, Server and Committees menus); 0.88.0 +3; 0.90.0 +2; 0.108.0 +1
+    ): 202,  # 0.78.0 +1 (Settings, Server and Committees menus); 0.88.0 +3; 0.90.0 +2; 0.108.0 +1
     ("manager", "opening_statements"): 80,  # refused (403), the menu still drawn; 0.88.0 +5
     # Our community (0.81.0): every card's rows read once, never per row.
     # 0.177.0 +1: the names of the places, for an inspection of one renamed since (#321).
@@ -279,7 +281,7 @@ BUDGETS = {
     ): 213,  # 0.81.0 review; 0.88.0 +4; 0.90.0 +2; 0.108.0 +1; 0.141.0 +1; 0.144.0 +2; 0.177.0 +1
     # 0.89.0: Board and committees with photos and directory-shared contacts.
     ("owner", "board_and_committees"): 60,  # 57 measured with fixed data
-    ("board", "board_and_committees"): 206,  # 187 measured with fixed data; D-LETTERS +1
+    ("board", "board_and_committees"): 207,  # 187 measured with fixed data; D-LETTERS +1
 }
 
 

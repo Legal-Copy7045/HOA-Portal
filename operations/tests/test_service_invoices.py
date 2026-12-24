@@ -67,6 +67,13 @@ def _bill(service="twilio", month=NOV, dollars="3.10", final=True):
     )
 
 
+def _billed_after(w, service="twilio"):
+    """D-SERVICE-TOPUPS: first the board says the service bills it afterward."""
+    ServiceBilling.objects.get_or_create(
+        service=service, defaults={"how": "after", "first_month": NOV, "set_by": w["board"]}
+    )
+
+
 def _rule(w, service="twilio", **over):
     mine = si.suggested_vendor(service) if service in si.VENDORS else None
     if mine is None and service in si.VENDORS and not {"add_vendor", "vendor_id"} & set(over):
@@ -74,10 +81,8 @@ def _rule(w, service="twilio", **over):
     vendor = {"vendor_id": mine.pk} if mine else {"add_vendor": True}
     if "vendor_id" in over:
         vendor = {}
-    if service in si.VENDORS:  # D-SERVICE-TOPUPS: first the board says it is billed afterward
-        ServiceBilling.objects.get_or_create(
-            service=service, defaults={"how": "after", "first_month": NOV, "set_by": w["board"]}
-        )
+    if service in si.VENDORS:
+        _billed_after(w, service)
     fields = {"category_id": w["cat"].pk, "actor": w["board"], **vendor, **over}
     return si.set_rule(service, **fields)
 
@@ -319,6 +324,7 @@ def onboarding_on():
 
 
 def test_a_vendor_added_here_waits_for_the_board(w, onboarding_on):
+    _billed_after(w)
     _bill()
     rule = si.set_rule("twilio", category_id=w["cat"].pk, actor=w["board"], add_vendor=True)
     assert not rule.vendor.active and "waits for the board" in si.problem(rule)
@@ -335,6 +341,7 @@ def test_a_vendor_added_here_waits_for_the_board(w, onboarding_on):
 
 
 def test_with_vendor_onboarding_off_an_added_vendor_is_used_at_once(w):
+    _billed_after(w)
     _bill()
     rule = si.set_rule("twilio", category_id=w["cat"].pk, actor=w["board"], add_vendor=True)
     assert rule.vendor.active and Invoice.objects.count() == 1
@@ -530,6 +537,8 @@ def test_nobody_the_vendors_disclosure_names_has_its_bills_entered(w, named_in_d
 
 
 def test_a_vendor_is_chosen_and_never_added_a_second_time(w):
+    _billed_after(w)
+    _billed_after(w, "amazon")
     with pytest.raises(si.ServiceInvoiceError, match="Choose the vendor"):
         si.set_rule("twilio", category_id=w["cat"].pk, actor=w["board"])
     aws = Vendor.objects.create(name="Amazon", active=False)
@@ -555,6 +564,7 @@ def _post(client, **data):
 
 
 def test_the_board_chooses_answers_and_stops_on_the_page(client, w, twilio):
+    _billed_after(w)
     _typed(w, Vendor.objects.create(name="Twilio"))
     _bill()
     client.force_login(w["board"])
@@ -578,6 +588,7 @@ def test_the_board_chooses_answers_and_stops_on_the_page(client, w, twilio):
 
 
 def test_the_page_never_preselects_another_vendor(client, w, twilio, onboarding_on):
+    _billed_after(w)
     Vendor.objects.create(name="Acme Landscaping")
     client.force_login(w["board"])
     url = reverse("service_costs")
