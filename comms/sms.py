@@ -278,6 +278,23 @@ def can_send() -> bool:
     return provider().available
 
 
+def setup_need():
+    """What the board or a sysadmin still sets before texts can go out, with
+    its link (core.needs), or None when the Twilio details are all there (a
+    test system without a test phone sends nothing either)."""
+    from core import credentials
+    from core.needs import Need
+
+    chosen = (credentials.get("SMS_PROVIDER") or settings.SMS_PROVIDER) == "twilio"
+    if chosen and TwilioProvider().available:
+        return None
+    return Need(
+        "Texts can go out once the Twilio account, token and sending number are saved and in use.",
+        "keys_service",
+        args=("sms",),
+    )
+
+
 # --- Numbers -------------------------------------------------------------------------
 
 

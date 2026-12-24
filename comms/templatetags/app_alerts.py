@@ -52,15 +52,21 @@ def text_alerts_panel(context):
 
 @register.simple_tag(takes_context=True)
 def text_choices_panel(context):
-    """The switches in My profile's Email and text updates card: one per kind
-    of text, only for the signed-in owner and only while texts are on."""
+    """My profile's Text messages card: a switch per kind of text for the
+    signed-in owner, only while texts are on. When there is nothing to switch
+    the card says why (owner 2026-12-24): what is still missing, to those who
+    can set it up, and that the choices are for owners, to a board member or
+    sysadmin without a home."""
     from comms import sms, text_info, texts
     from community.services import sms_settings, text_choices
     from core import policy
 
     user = context["request"].user
-    if not (sms.available(context["request"]) and policy.can(user, "sms.opt_in")):
+    if not sms.available(context["request"]):
         return {"show_text_choices": False}
+    sets_up = policy.can(user, "features.manage") or policy.can(user, "system.manage_keys")
+    if not policy.can(user, "sms.opt_in"):
+        return {"show_text_choices": sets_up, "text_owners_only": True}
     chosen = text_choices(user)
     ready = sms.can_send()
     return {
@@ -69,4 +75,6 @@ def text_choices_panel(context):
         "text_from": text_info.shown_number() if ready else "",
         "sms_number": sms.masked(sms_settings(user)[0]),
         "text_choices": texts.switches(chosen) if chosen is not None else None,
+        "text_kinds": [row["label"] for row in texts.switches({})],
+        "text_need": sms.setup_need() if sets_up and not ready else None,
     }

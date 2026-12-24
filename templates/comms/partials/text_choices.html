@@ -4,8 +4,10 @@
 <section class="card" id="text-choices" data-testid="text-choices">
   <div class="card-head"><div><h2>Text messages</h2>
     {% if text_choices %}<p class="small muted">Texts go to your number {{ sms_number }}. <a href="#texts">Change it</a></p>{% endif %}</div>
-    {% if text_choices %}{% include "comms/partials/text_sender.html" %}{% endif %}</div>
-  {% if text_choices %}
+    {% include "comms/partials/text_sender.html" %}</div>
+  {% if text_owners_only %}
+    <p class="small" data-testid="text-owners-only">These choices are for owners. This login isn't linked to a home, so it has none.</p>
+  {% elif text_choices %}
     <form method="post" action="{% url 'sms_choices' %}" data-autosubmit data-testid="text-choices-form">{% csrf_token %}
       <div class="grid grid-3">
         {% for row in text_choices %}<label class="switch-row" for="text-{{ row.kind }}"><span class="switch-words"><strong>{{ row.label }}</strong><span class="small muted" id="text-{{ row.kind }}-help">{{ row.help }}</span></span><input type="checkbox" class="switch" id="text-{{ row.kind }}" name="{{ row.kind }}" value="on"{% if row.on %} checked{% endif %} aria-describedby="text-{{ row.kind }}-help"></label>{% endfor %}
@@ -18,8 +20,9 @@
       <p data-testid="always-sent">Always sent, whatever you choose here: official notices and collection letters, payment receipts and payment problems by email, and sign-in security messages.</p></details>
   {% elif not texts_ready %}
     <p class="small">Text messages aren't set up yet.</p>
+    {% if text_need %}<p class="small" data-testid="text-need">{% need text_need %}</p>{% endif %}
   {% else %}
-    <p class="small">Get a text for urgent notices, {% term "term" %} reminders or your payments. You choose which. Everything is off until you turn it on.</p>
+    <p class="small">Confirm your cell number, then choose your texts here with a switch for each: {% for kind in text_kinds %}<strong>{{ kind }}</strong>{% if not forloop.last %}, {% endif %}{% endfor %}. Confirming it turns on urgent notices only.</p>
     <div class="form-actions"><a class="btn secondary" href="#texts" data-testid="text-choices-start">{% icon "message" %} Add my cell number</a></div>
   {% endif %}
 </section>
