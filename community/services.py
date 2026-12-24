@@ -3468,14 +3468,16 @@ def _text_people(kind: str):
 
 def text_choices(user) -> dict | None:
     """This login's own switches ({"urgent": bool, ...}), or None while no
-    cell number is confirmed."""
+    cell number is confirmed. One left on from before for a kind it may not
+    get now is off."""
     from community.models import ContactProfile
 
     with system_access("own text choices"):
         profile = ContactProfile.objects.filter(person__user=user).first()
     if profile is None or not profile.sms_number or not profile.sms_verified_at:
         return None
-    return {kind: getattr(profile, field) for kind, field in TEXT_CHOICES.items()}
+    offered = text_kinds(user)
+    return {kind: kind in offered and getattr(profile, f) for kind, f in TEXT_CHOICES.items()}
 
 
 def set_text_choices(*, user, choices: dict[str, bool], request=None) -> dict[str, bool]:

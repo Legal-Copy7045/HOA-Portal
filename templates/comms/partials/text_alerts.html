@@ -41,7 +41,7 @@
 {% elif sms_number %}
 <div class="reach-section text-alerts" id="texts">
   <h3>Text alerts</h3>
-  <p class="small">{% if texts_on %}Texts go only to people with a home here, the board and the manager, and this login isn't one of them now. Your cell number {{ sms_number }} is still stored.{% else %}Texts are switched off for the community right now. Your cell number {{ sms_number }} is still stored{% if texts_wanted %}, and texts would go to it again if they are switched back on{% endif %}.{% endif %}</p>
+  <p class="small">{% if texts_on %}This login can't choose texts right now. They are only for people with a home here, the board and the manager. Your cell number {{ sms_number }} is still stored.{% else %}Texts are switched off for the community right now. Your cell number {{ sms_number }} is still stored{% if texts_wanted %}, and texts would go to it again if they are switched back on{% endif %}.{% endif %}</p>
   <form method="post" action="{% url 'sms_stop' %}">{% csrf_token %}<button type="submit" class="secondary small">Stop texts and remove my number</button></form>
 </div>
 {% endif %}

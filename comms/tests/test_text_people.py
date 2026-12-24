@@ -191,6 +191,7 @@ def test_texts_stop_when_the_link_or_role_ends(people, fake, sms_on):
 
 def test_a_tenant_sees_and_saves_only_urgent_notices(client, people, fake, sms_on):
     _all_on(people, "tenant")
+    assert community.text_choices(people["tenant"])["dues"] is False  # left on from before
     client.force_login(people["tenant"])
     page = client.get(reverse("my_profile")).content.decode()
     assert 'id="text-urgent"' in page

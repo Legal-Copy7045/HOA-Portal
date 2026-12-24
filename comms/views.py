@@ -344,7 +344,7 @@ def _send_text(request, announcement, text: str) -> None:
         messages.error(request, f"The announcement is published, but no text was sent: {exc}")
     else:
         n = notice.recipients
-        messages.success(request, f"Urgent text sending to {n} owner{'s' if n != 1 else ''}.")
+        messages.success(request, f"Urgent text sending to {n} {'people' if n != 1 else 'person'}.")
 
 
 @login_required

@@ -251,6 +251,6 @@ def test_a_number_kept_by_someone_who_gets_no_texts_now_says_so(client, w, sms_o
         ContactProfile.objects.filter(person__user=w["owner"]).update(person=auditor.person)
     client.force_login(auditor)
     page = client.get(reverse("my_profile")).content.decode()
-    assert "Texts go only to people with a home here" in page and "ending in 0123" in page
+    assert "This login can't choose texts right now" in page and "ending in 0123" in page
     assert "switched off for the community" not in page
     assert "Stop texts and remove my number" in page
