@@ -115,3 +115,49 @@ def test_a_rebuild_keeps_what_is_withheld_from_its_builder_since(seats, monkeypa
             meeting=meeting, variant="recused", member=seats[2]
         ).exists()
     assert not _sees(seats[2], packet.document)
+
+
+@pytest.mark.parametrize("builder", [0, 2])
+def test_a_packet_never_hands_a_member_a_paper_withheld_from_them(seats, builder):
+    """0.179.6 review, SEC-001: executive minutes of their own matter, on another meeting's
+    item that is not theirs, whoever builds the packet."""
+    from governance import packets
+    from governance.models import MeetingPacket
+    from governance.models_live import MinutesWithheld
+    from governance.tests.test_live_meeting_090 import _meeting
+
+    item, paper = _attached(seats)
+    meeting = _meeting(seats[0])
+    with system_access("t"):
+        AgendaItem.objects.filter(pk=item.pk).update(subject_lot=None, meeting=meeting)
+        MinutesWithheld.objects.create(document=paper, member=seats[2])
+        packet = packets.build_packet(meeting, variant="board", actor=seats[builder])
+        assert paper.pk in set(packet.items.values_list("document_id", flat=True))
+        [copy] = MeetingPacket.objects.filter(meeting=meeting, variant="recused")
+        assert copy.member == seats[2]
+        assert paper.pk not in set(copy.items.values_list("document_id", flat=True))
+        assert not packets.rebuild_for_new_recusals(meeting.pk)
+    assert _sees(seats[2], copy.document) and not _sees(seats[2], packet.document)
+    assert _sees(seats[0], packet.document)
+
+
+def test_the_retention_item_names_no_record_withheld_from_a_reader(seats, monkeypatch):
+    """0.179.6 review, SEC-002."""
+    import datetime
+
+    from community.rules import AFTER_DATE
+    from documents import retention
+
+    _item, paper = _attached(seats)
+    due = retention.DueVersion(
+        version=paper.current_version,
+        document=paper,
+        basis=AFTER_DATE,
+        years=7,
+        kept_until=datetime.date(2026, 1, 1),
+    )
+    monkeypatch.setattr(retention, "due", lambda today=None: [due])
+    for actor in (seats[0], seats[2]):
+        ctx = packet_sections.Context(None, actor, packet_sections.BOARD, timezone.localdate())
+        _summary, paras = packet_sections.DETAILS["records_retention"](None, ctx)
+        assert paper.title not in str(paras) and "own matter" in str(paras)

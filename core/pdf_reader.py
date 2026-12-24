@@ -136,7 +136,8 @@ def _parents() -> dict[int, int]:
             with contextlib.suppress(OSError, ValueError, IndexError):
                 with open(f"/proc/{name}/stat", encoding="utf-8", errors="replace") as fh:
                     state, parent = fh.read().rpartition(")")[2].split()[:2]
-                if state != "Z":  # ended already
+                # Ended already, unless a thread of it still runs without its first one.
+                if state != "Z" or len(os.listdir(f"/proc/{name}/task")) > 1:
                     found[int(name)] = int(parent)
     return found
 

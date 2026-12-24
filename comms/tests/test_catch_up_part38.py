@@ -63,3 +63,22 @@ def test_the_only_statement_is_looked_up_never_called_not_sent(d):  # noqa: F811
             assert not events.exists() and not print_mail.none_sent(mailing)
             print_mail.mark_checked(event.piece, actor=d["board"])
         assert events.get().kind == "mailed"
+
+
+def test_a_mailing_docupost_refused_is_never_called_mailed_by_looking_one_letter_up(d):  # noqa: F811
+    """0.179.6 review: one letter refused, the other unconfirmed, none mailed."""
+    with mock.patch.object(print_mail, "partial_ok", return_value=True):
+        mailing = _two_letters(d)
+        _sent_docupost(d, mailing)
+        for n, letter in enumerate(d["dp"].letters.values()):
+            error = {"code": docupost.UNCERTAIN if n == 0 else "x", "message": "x"}
+            letter.update({"status": "failed", "cost": None, "error": error})
+            letter.pop("delivery", None)
+        print_mail.poll()
+        errors = ProviderPieceEvent.objects.unscoped("t").filter(field="error")
+        assert errors.count() > 1
+        piece = errors.get(value=docupost.UNCERTAIN).piece
+        assert not print_mail.completes_notice(piece) and not print_mail.none_sent(mailing)
+        print_mail.mark_checked(piece, actor=d["board"])
+        assert not MailingEvent.objects.unscoped("t").filter(mailing=mailing).exists()
+        assert print_mail.none_sent(mailing)  # a person prints and marks it

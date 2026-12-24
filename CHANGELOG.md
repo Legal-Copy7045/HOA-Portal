@@ -41,6 +41,7 @@ A printed pay code that stopped because an owner signed up now says so and offer
 ### Security
 
 - A board-only document attached to a private agenda item is closed in the library to the board member or manager the item is about, until it is also attached to an item they may read. Attaching a general board document to such an item closes it to them too.
+- A board packet no longer holds papers for a member from whom the library withholds them. That member gets their own copy without them, whoever built the packet.
 - Approved minutes of an executive session, filed on a document attached earlier, are closed to members who stepped aside since.
 - Removing stored original emails, turning Anonymous mode off, noting a money difference in the books and any proposal that takes effect at once always ask for a sign-in check when one board member may finish them alone, and are recorded for the board.
 - The scan reader stops any program a scanned file left running.

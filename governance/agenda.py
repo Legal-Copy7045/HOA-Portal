@@ -3405,8 +3405,15 @@ def _approved_file_back(meeting, document, actor, request):
 
     if documents.disposed(approval.version):
         return document
-    with approval.version.file.open("rb") as fh:
-        data = fh.read()
+    try:
+        with approval.version.file.open("rb") as fh:
+            data = fh.read()
+    except FileNotFoundError:  # gone for good: the agenda can still be published
+        return document
+    except Exception as exc:  # the file store is away
+        raise AgendaError(
+            "The approved minutes' file can't be read right now. Try again in a few minutes."
+        ) from exc
     return _file_pdf(
         data,
         title=document.title,

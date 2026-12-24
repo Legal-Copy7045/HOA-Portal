@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import datetime
 import zipfile
+from dataclasses import replace
 
 from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -851,7 +852,8 @@ def _recused_copies(
     """D197 (coordinator's decision): the board packet carries every item's
     details; each serving member recused from an item (their own matter,
     D65) gets their own copy without that item's details, documents or
-    files, and the library then serves them that copy instead of the full
+    files, and without any other paper the library withholds from them
+    (``_closed_to``), and the library then serves them that copy instead of the full
     packet (documents.models.packets_with_recused_copy_document_ids). A
     member who had a copy of this meeting's packet keeps getting one on
     every rebuild. Returns how many copies were built."""
@@ -865,15 +867,27 @@ def _recused_copies(
     )
     for old in earlier:
         recused.setdefault(old.member, set())
+    closed = _closed_to({i["document"].pk for i in items if i.get("document")}, also=actor)
+    for member in closed:
+        recused.setdefault(member, set())
     built = 0
     for member, own in sorted(recused.items(), key=lambda kv: kv[0].pk):
+        shut = closed.get(member, set())
         mine = tuple(
-            [packet_sections.withheld(x) if x.item.pk in own else x for x in part]
+            [
+                packet_sections.withheld(x)
+                if x.item.pk in own
+                else replace(x, documents=[d for d in x.documents if d.pk not in shut])
+                for x in part
+            ]
             for part in sections
         )
         hidden = {
             d.pk for part in sections for x in part if x.item.pk in own for d in x.documents
         } - {d.pk for part in mine for x in part for d in x.documents}
+        hidden |= shut
+        # The minutes offered for approval may be the ones withheld.
+        no_minutes = any(i["role"] == "minutes" and i["document"].pk in hidden for i in items)
         kept = [
             {**item, "position": position}
             for position, item in enumerate(
@@ -886,7 +900,10 @@ def _recused_copies(
             meeting,
             PacketVariant.RECUSED,
             kept,
-            minutes_note=minutes_note,
+            minutes_note="The draft minutes for approval are withheld from you: they cover your "
+            "own matter."
+            if no_minutes
+            else minutes_note,
             finance=finance,
             counts=counts,
             sections=mine,
@@ -904,6 +921,20 @@ def _recused_copies(
         )
         built += 1
     return built
+
+
+def _closed_to(ids: set[int], *, also=None) -> dict:
+    """{user: {document ids}} of the packet's papers that the library withholds from a
+    board member, or from whoever builds it, as their own matter (#606): executive minutes, a
+    vote record, or a paper of another meeting's private item."""
+    from documents.own_matters import withheld_as_own_matter
+    from governance import agenda
+
+    people = {p.user for p in agenda.serving_people() if p.user_id is not None}
+    if getattr(also, "pk", None) is not None:
+        people.add(also)
+    found = {user: ids & withheld_as_own_matter(user) for user in people} if ids else {}
+    return {user: shut for user, shut in found.items() if shut}
 
 
 def rebuild_for_new_recusals(meeting_id) -> bool:
@@ -930,9 +961,10 @@ def rebuild_for_new_recusals(meeting_id) -> bool:
             meeting=meeting, variant=PacketVariant.RECUSED, built_at__gte=latest.built_at
         ).values_list("member_id", flat=True)
     )
-    if all(user.pk in have for user in recused):
-        return False
     rows = list(latest.items.all())
+    closed = _closed_to({r.document_id for r in rows}, also=latest.built_by)
+    if all(user.pk in have for user in [*recused, *closed]):
+        return False
     minutes = next((r.document_id for r in rows if r.role == "minutes"), None)
     try:
         build_packet(

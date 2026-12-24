@@ -540,6 +540,7 @@
   "history": {uses: 1, reason: "postgrid true-up"}
   "record": {uses: 1, reason: "postgrid true-up"}
 "comms/print_mail.py":
+  "_none_went": {uses: 1, reason: "whether DocuPost mailed no letter of this one mailing; the caller already found the mailing for this user, yes or no only"}
   "_refuse_own_one": {uses: 1, reason: "own matter: the collection case of the letter, so nobody sends paper mail about their own case"}
   "case_letter": {uses: 1, reason: "case letter copy"}
   "completes_notice": {uses: 1, reason: "Whether a letter the service did not send holds back its mailing, after the page's or service's own permission check; yes or no"}

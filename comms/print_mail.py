@@ -2190,10 +2190,26 @@ def completes_notice(piece: ProviderPiece) -> bool:
             failed = (
                 ProviderSettlement.objects.filter(provider_mailing=row).exists()
                 and errors.filter(value=docupost.UNCERTAIN).exists()
+                and not _none_went(row)
             )
         else:
             failed = errors.exists()
     return failed and papermail.closing_event(row.mailing) is None
+
+
+def _none_went(row: ProviderMailing) -> bool:
+    """DocuPost mailed none of these letters and refused at least one for certain: a person
+    prints and marks the mailing (``none_sent``), also once the unconfirmed ones are looked up."""
+    with system_access("service pieces"):
+        if ProviderSettlement.objects.filter(provider_mailing=row, live_pieces__gt=0).exists():
+            return False
+        events = ProviderPieceEvent.objects.filter(piece__provider_mailing=row)
+        unsure = events.filter(field=ProviderPieceEvent.ERROR, value=docupost.UNCERTAIN)
+        return (
+            events.filter(field=ProviderPieceEvent.STATUS, value__in=["failed", "canceled"])
+            .exclude(piece_id__in=unsure.values("piece_id"))
+            .exists()
+        )
 
 
 def unconfirmed(piece: ProviderPiece) -> bool:
@@ -2244,9 +2260,9 @@ def _complete_notice(row: ProviderMailing, *, actor, request, sender=None) -> No
         return
     events = ProviderPieceEvent.objects.filter(piece__provider_mailing=row)
     if partial_ok(row.mailing):  # they wait only for a letter that may have been mailed
-        waits = events.filter(field=ProviderPieceEvent.ERROR, value=docupost.UNCERTAIN)
-        if not settlement.live_pieces and not waits.exists():
+        if _none_went(row):
             return  # statements, which no owner waits for: none were sent
+        waits = events.filter(field=ProviderPieceEvent.ERROR, value=docupost.UNCERTAIN)
     else:
         waits = events.filter(field=ProviderPieceEvent.STATUS, value__in=["failed", "canceled"])
     failed = set(waits.values_list("piece_id", flat=True))

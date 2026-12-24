@@ -365,6 +365,8 @@ def _reserves(item, ctx):
 def _retention(item, ctx):
     from documents import retention
     from documents.models import Document
+    from documents.own_matters import withheld_as_own_matter
+    from governance import agenda
 
     due = retention.due(ctx.as_of)
     visible = set(
@@ -390,6 +392,9 @@ def _retention(item, ctx):
     ]
     if not rows:
         out.append(("normal", "No record is past its retention period."))
+    # Everyone reads this item, so a record withheld from one of them is not named (#606).
+    readers = {p.user for p in agenda.serving_people() if p.user_id is not None} | {ctx.actor}
+    unnamed = set().union(*(withheld_as_own_matter(u) for u in readers)) if rows else set()
     for d in rows[:MAX_ROWS]:
         if d.held:
             action = "Keep: under a legal hold"
@@ -397,12 +402,17 @@ def _retention(item, ctx):
             action = "Dispose of: already proposed, waiting for the board's decision"
         else:
             action = "Dispose of (proposed)"
+        name = (
+            "A record about a board member's own matter"
+            if d.document.pk in unnamed
+            else d.document.title
+        )
         rule = f"keep {d.years} year(s) after {d.basis_phrase}"
         out.append(
             (
                 "normal",
                 pdf.plain(
-                    f"{d.document.title} (version {d.version.number}) \u2013 "
+                    f"{name} (version {d.version.number}) \u2013 "
                     f"{d.document.get_category_display()}; {rule}; eligible since "
                 )
                 + f"{_day(d.kept_until)}. Proposed action: {action}.",

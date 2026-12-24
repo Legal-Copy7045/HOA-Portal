@@ -83,3 +83,43 @@ def test_a_sole_board_member_goes_on_as_before(three):
             ended_on=timezone.localdate() - datetime.timedelta(days=1), end_reason="term_expired"
         )
     assert retention.own_matter_ids(mine) == set()
+
+
+def test_the_signed_copy_of_a_withheld_record_is_not_theirs_either(three):
+    """0.179.6 review, BUG-003."""
+    from documents.esign_models import SignatureEnvelope, SignedDocument
+
+    first, _second, mine = three
+    doc, signed = _withheld(first, mine), old_doc(first, "financial", "Alpha signed copy", 9)
+    envelope = SignatureEnvelope.objects.create(
+        ref="S-1",
+        title=doc.title,
+        document=doc,
+        version=doc.current_version,
+        original_sha256=doc.current_version.sha256,
+        original_pages=1,
+        created_by=first,
+    )
+    SignedDocument.objects.create(
+        envelope=envelope,
+        document=signed,
+        version=signed.current_version,
+        sha256=signed.current_version.sha256,
+        pages=1,
+        sealed=False,
+    )
+    assert retention.own_matter_ids(mine) == {doc.pk, signed.pk}
+    assert retention.own_matter_ids(first) == set()
+
+
+def test_a_waiting_disposal_stops_once_it_is_the_proposers_own_matter(three):
+    """0.179.6 review, SEC-003: at one board member and a notice."""
+    from types import SimpleNamespace
+
+    first, second, mine = three
+    doc = old_doc(first, "financial", "Alpha dispute papers", 9)
+    req = retention.propose([doc.current_version_id], reason="Old", actor=mine)
+    MinutesWithheld.objects.create(document=doc, member=mine)
+    waiting = SimpleNamespace(target_id=str(req.pk))
+    assert "own matter" in retention._apply_delayed(waiting)
+    assert retention.decide(req, approve=True, actor=second) == 1

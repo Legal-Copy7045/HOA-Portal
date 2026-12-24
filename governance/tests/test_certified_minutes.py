@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import io
+from unittest import mock
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -744,6 +745,11 @@ def test_publishing_again_puts_back_the_approved_file_an_older_release_replaced(
         published_by=board,
     )
     assert wrong.current_version.sha256 != first.sha256
+    with (
+        mock.patch.object(type(first.version.file.storage), "open", side_effect=OSError("away")),
+        pytest.raises(agenda.AgendaError, match="Try again"),
+    ):
+        agenda.publish(m, actor=board)
     again = agenda.publish(m, actor=board)
     assert again.sha256 == first.sha256 and again.version_id != first.version_id
     m.refresh_from_db()
@@ -771,9 +777,22 @@ def test_the_minutes_file_is_read_once(officers, monkeypatch):
     m = _uploaded(officers)
     read = []
     real = esign_pdf.page_count
-    monkeypatch.setattr(esign_pdf, "page_count", lambda data: read.append(1) or real(data))
+    monkeypatch.setattr(
+        esign_pdf, "page_count", lambda data, **kw: read.append(1) or real(data, **kw)
+    )
     assert copies.refusal(m) == "" and copies.refusal(m) == ""
     assert len(read) <= 1
+
+
+def test_a_store_that_was_away_for_a_moment_is_not_remembered(officers):
+    from django.core.cache import cache
+
+    m = _uploaded(officers)
+    cache.clear()
+    storage = type(services.minutes_approval(m).version.file.storage)
+    with mock.patch.object(storage, "open", side_effect=OSError("away")):
+        assert "Try again in a few minutes" in copies.refusal(m)
+    assert copies.refusal(m) == ""
 
 
 def test_kept_for_good_filed_for_the_board_and_audited_by_ids(officers):

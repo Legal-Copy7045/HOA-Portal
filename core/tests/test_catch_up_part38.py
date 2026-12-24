@@ -5,6 +5,10 @@ every off-site copy. Fictional data only."""
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
+import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -110,6 +114,29 @@ def test_the_reader_stops_a_program_that_left_its_session(monkeypatch):
 
 def test_the_list_of_processes_is_read(monkeypatch):
     assert pdf_reader._parents()[os.getpid()] == os.getppid()
+
+
+def test_a_program_whose_first_thread_ended_is_still_seen():
+    """0.179.6 review, EXP-002: it reads as ended (Z) while another thread runs on."""
+    code = (
+        "import ctypes, threading, time\n"
+        "threading.Thread(target=time.sleep, args=(60,)).start()\n"
+        "print('up', flush=True)\n"
+        "ctypes.CDLL(None).pthread_exit(None)\n"
+    )
+    child = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE)  # noqa: S603
+    try:
+        child.stdout.readline()
+        for _ in range(100):
+            stat = Path(f"/proc/{child.pid}/stat").read_text().rpartition(")")[2].split()[0]
+            if stat == "Z":
+                break
+            time.sleep(0.05)
+        assert stat == "Z" and child.pid in pdf_reader._parents()
+    finally:
+        child.kill()
+        child.wait()
+        child.stdout.close()
 
 
 # --- Off-site copies ------------------------------------------------------------------------

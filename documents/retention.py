@@ -465,11 +465,8 @@ def own_matter_ids(user, *, read: dict | None = None) -> set[int]:
     too few other members may see it, as with a sole board member, it is theirs as before.
     ``read`` keeps what is withheld from each member while several are asked about."""
     from core import approval_rules, sole_board
-    from documents.models import (
-        own_item_document_ids,
-        packets_with_recused_copy_document_ids,
-        withheld_minutes_document_ids,
-    )
+    from documents.models import packets_with_recused_copy_document_ids
+    from documents.own_matters import with_signed_copies, withheld_as_own_matter
     from governance import agenda
 
     read = {} if read is None else read
@@ -477,11 +474,8 @@ def own_matter_ids(user, *, read: dict | None = None) -> set[int]:
     def withheld(who) -> set[int]:
         if who.pk in read:
             return read[who.pk]
-        read[who.pk] = {
-            *withheld_minutes_document_ids(who).values_list("document_id", flat=True),
-            *packets_with_recused_copy_document_ids(who).values_list("document_id", flat=True),
-            *own_item_document_ids(who),
-        }
+        packets = packets_with_recused_copy_document_ids(who).values_list("document_id", flat=True)
+        read[who.pk] = withheld_as_own_matter(who) | with_signed_copies(set(packets))
         return read[who.pk]
 
     if user is policy.SYSTEM or user is None:
@@ -713,6 +707,10 @@ def _apply_delayed(action) -> str:
         return "The disposal had already been decided."
     if keep_forever():
         return KEPT_FOREVER
+    mine = own_matter_ids(req.proposed_by)
+    if mine and req.items.filter(version__document_id__in=mine).exists():
+        # Since the proposal: their word alone no longer disposes of it (#590).
+        return "A record became the proposer's own matter: another board member confirms it."
     DisposalDecision.objects.create(
         request=req,
         approved=True,

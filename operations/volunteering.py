@@ -1732,7 +1732,8 @@ def _send_reminders(today=None) -> int:
                 )
                 sent += 1
             late = (today - turn.ends_on).days
-            if late >= activity.late_days and late >= 0 and _once(activity, turn, "not_done"):
+            # Never on the last day itself, when the holder still has it.
+            if late >= max(activity.late_days, 1) and _once(activity, turn, "not_done"):
                 _tell_backups_missed(turn)
                 _send(
                     runner_emails(activity),

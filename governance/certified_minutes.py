@@ -182,20 +182,23 @@ def _file_problem(version) -> str:
     key = f"certified-minutes-file:{version.sha256}:{esign_pdf.MAX_PAGES}"
     kept = cache.get(key)
     if kept is None:
-        kept = _read_problem(version)
+        try:
+            with version.file.open("rb") as fh:
+                data = fh.read()
+        except Exception as exc:  # the file store's own errors: away, or the file is missing
+            logger.warning(
+                "certified_minutes.file_not_read", extra={"exc_type": type(exc).__name__}
+            )
+            # Never kept: it says nothing about the file, and the store comes back.
+            return "The minutes file can't be read right now. Try again in a few minutes."
+        kept = _read_problem(data)
         cache.set(key, kept, 30 * 24 * 3600)
     return kept
 
 
-def _read_problem(version) -> str:
+def _read_problem(data: bytes) -> str:
     from documents import esign_pdf
 
-    try:
-        with version.file.open("rb") as fh:
-            data = fh.read()
-    except Exception as exc:  # the file store's own errors: away, or the file is missing
-        logger.warning("certified_minutes.file_not_read", extra={"exc_type": type(exc).__name__})
-        return "The minutes file can't be read right now. Try again in a few minutes."
     try:
         # The copy's own limit: nothing is added to sign (``_with_file``).
         esign_pdf.page_count(data, limit=esign_pdf.MAX_PAGES)

@@ -10,7 +10,7 @@
   match: ["^unit:core/tests/test_catch_up_part38\\.py::test_(removing|turning|a_proposal)", "^unit:ledger/tests/test_catch_up_part38\\.py::test_a_note"]
 - feature: "The scan reader stops what a request left running, and Backup schedule counts every off-site copy"
   since: "0.179.6"
-  match: ["^unit:core/tests/test_catch_up_part38\\.py::test_(only_what|leftovers|the_)"]
+  match: ["^unit:core/tests/test_catch_up_part38\\.py::test_(only_what|leftovers|the_|a_program)"]
 - feature: "A sole board member's own refund leads to the sign-in check, and one that ran out meanwhile refuses the step"
   since: "0.179.6"
   match: ["^unit:ledger/tests/test_catch_up_part38\\.py::test_(a_check|the_refusal|someone)"]
