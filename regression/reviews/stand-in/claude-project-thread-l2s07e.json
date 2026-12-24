@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-l2s07e",
- "reviewed_commit": "fa183e0c9d3c2672330bf23379c95ad8dba1abf5",
- "reviewed_at": "2026-12-24 03:13 UTC",
+ "reviewed_commit": "2c4a36bbba3c9aab5fb0f87eb0e8ff2ee620c25d",
+ "reviewed_at": "2026-12-24 05:42 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -184,6 +184,25 @@
    "line": 404,
    "outcome": "catch-up",
    "note": "Only a request for today without a time",
+   "issue": "#580"
+  },
+  {
+   "id": "SIR-9001",
+   "severity": "info",
+   "title": "The 0.177.2 review records still name the base and commit from before the move",
+   "file": "regression/reviews/release-01772.md",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "The review note names the new base, and this round is recorded on the rebuilt commit."
+  },
+  {
+   "id": "SIR-9002",
+   "severity": "info",
+   "title": "The regression catalogue still describes the phone code option with its old words",
+   "file": "regression/catalogue/phone_codes_086.yaml",
+   "line": 16,
+   "outcome": "catch-up",
+   "note": "Wording in a check's description only; the page says it right.",
    "issue": "#580"
   }
  ]
