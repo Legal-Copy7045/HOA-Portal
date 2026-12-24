@@ -73,6 +73,10 @@ def test_a_new_place_never_shows_inspections_from_before_it_was_there(w):
     _change_plan(w["plan"], w["board"], places=[basin, twin])
     by_place = {p: r for r in svc.owner_status() for p in r["places"].split(", ")}
     assert by_place["Old basin (demo)"]["last"] and not by_place[name]["last"]
+    twin.name = "Second basin (demo)"  # now nothing has the inspected name
+    twin.save()
+    by_place = {p: r for r in svc.owner_status() for p in r["places"].split(", ")}
+    assert by_place["Old basin (demo)"]["last"] and not by_place[twin.name]["last"]
 
 
 def test_a_draft_takes_the_later_rain_only_of_its_own_place(w):

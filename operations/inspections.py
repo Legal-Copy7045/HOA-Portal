@@ -1515,8 +1515,6 @@ def owner_status() -> list[dict]:
     def names_during(place, inspection) -> set[str]:
         """What the place was called while the inspection was made."""
         end = inspection.filed_at or timezone.now()
-        if place.pk in added and added[place.pk] > end:
-            return set()  # not there yet: another place had the name then
         names = {place.name} if place.pk not in had else set()
         for since, name in had.get(place.pk, []):
             if since <= inspection.started_at:
@@ -1526,6 +1524,8 @@ def owner_status() -> list[dict]:
         return names or {place.name}
 
     def looked_at(inspection, place) -> bool:
+        if place.pk in added and added[place.pk] > (inspection.filed_at or timezone.now()):
+            return False  # not there yet, whatever it is called now
         # A name no place has any more was renamed: which one is not known, so it counts.
         names = places_of(inspection)
         if not names or any(n not in known for n in names):

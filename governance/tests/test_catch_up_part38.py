@@ -222,6 +222,7 @@ def test_the_managers_own_private_item_is_withheld_from_their_packet(seats):
             meeting=meeting, variant="recused", member=manager
         ).exists()
         assert not packets.rebuild_for_new_recusals(meeting.pk)
+        assert packets.rebuild_for_new_recusals(meeting.pk, made_private=True)
         _other, paper = _attached(seats)
         minutes_withheld.withhold_from_recused(meeting, paper)
         assert MinutesWithheld.objects.filter(document=paper, member=manager).exists()
@@ -245,15 +246,41 @@ def test_a_paper_added_to_an_item_makes_the_packet_again(
             state="proposed",
         )
     asked = []
-    monkeypatch.setattr(packets, "rebuild_for_new_recusals", asked.append)
-    with django_capture_on_commit_callbacks(execute=True):
-        agenda.update_item(
-            item,
-            title=item.title,
-            description="",
-            motion_text="",
-            needs_decision=False,
-            private=False,
-            actor=seats[0],
-        )
-    assert asked == [item.meeting_id]
+    monkeypatch.setattr(
+        packets,
+        "rebuild_for_new_recusals",
+        lambda pk, made_private: asked.append((pk, made_private)),
+    )
+    for private in (False, True):  # made private: a copy someone has can still hold it
+        with django_capture_on_commit_callbacks(execute=True):
+            agenda.update_item(
+                item,
+                title=item.title,
+                description="",
+                motion_text="",
+                needs_decision=False,
+                private=private,
+                private_topic="legal",
+                actor=seats[0],
+            )
+    assert asked == [(item.meeting_id, False), (item.meeting_id, True)]
+
+
+def test_a_builder_kept_from_the_draft_minutes_still_offers_them_to_the_board(seats):
+    """0.179.6 second look, SIR-851: their own copy alone leaves the draft out."""
+    from governance import packets
+    from governance.models import MeetingPacket
+    from governance.models_live import MinutesWithheld
+    from governance.tests.test_live_meeting_090 import _meeting
+
+    _item, paper = _attached(seats)
+    meeting = _meeting(seats[0])
+    with system_access("t"):
+        _item.documents.clear()
+        Document.objects.filter(pk=paper.pk).update(category="minutes")
+        MinutesWithheld.objects.create(document=paper, member=seats[2])
+        assert paper in packets.minutes_choices(seats[2])
+        packet = packets.build_packet(meeting, variant="board", minutes_id=paper.pk, actor=seats[2])
+        assert paper.pk in set(packet.items.values_list("document_id", flat=True))
+        copy = MeetingPacket.objects.get(meeting=meeting, variant="recused", member=seats[2])
+        assert paper.pk not in set(copy.items.values_list("document_id", flat=True))

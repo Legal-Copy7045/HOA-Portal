@@ -182,7 +182,7 @@ def _set_state(item, state, note=None, **fields):
         recusal_check(item.meeting_id)
 
 
-def recusal_check(meeting_id) -> None:
+def recusal_check(meeting_id, *, made_private: bool = False) -> None:
     """0.90.0 review C-9: once the change commits, a meeting whose board
     packet is built gets it rebuilt when a member is now recused from one
     of its items without their own copy (governance.packets)."""
@@ -190,7 +190,7 @@ def recusal_check(meeting_id) -> None:
     def _check():
         from governance import packets
 
-        packets.rebuild_for_new_recusals(meeting_id)
+        packets.rebuild_for_new_recusals(meeting_id, made_private=made_private)
 
     transaction.on_commit(_check)
 
@@ -615,7 +615,7 @@ def update_item(
         )
         _set_documents(item, document_ids, actor)
         if locked.meeting_id:  # a paper added here can be closed to a packet's reader
-            recusal_check(locked.meeting_id)
+            recusal_check(locked.meeting_id, made_private=private and not locked.private)
         record_event(
             "agenda.item_changed",
             actor=_user(actor),
@@ -3392,15 +3392,17 @@ def _approved_file_back(meeting, document, actor, request):
     """The document of the approved minutes. Before 0.179.2, publishing the agenda again
     put a file made from the agenda in their place: the approved file is filed again as the
     newest version (#590). A correction the board filed since is left as it is."""
+    from documents.models import Visibility
     from governance.models import LiveMinutes, MinutesApproval
     from governance.services import REPUBLISHED
 
     # Minutes uploaded before the live ones were published hold the approval instead.
-    kept = LiveMinutes.objects.filter(meeting=meeting).values_list("document_id", flat=True)
+    # Only those owners may read: this files them for owners.
+    kept = LiveMinutes.objects.filter(
+        meeting=meeting, document__visibility=Visibility.OWNERS
+    ).values_list("document_id", flat=True)
     approval = (
-        MinutesApproval.objects.filter(
-            meeting=meeting, document_id__in={document.pk, *filter(None, kept)}
-        )
+        MinutesApproval.objects.filter(meeting=meeting, document_id__in={document.pk, *kept})
         .select_related("version")
         .order_by("-pk")
         .first()

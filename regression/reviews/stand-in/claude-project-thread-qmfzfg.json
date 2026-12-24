@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-qmfzfg",
- "reviewed_commit": "ee479422a902394795da968a940434284f579686",
- "reviewed_at": "2026-12-24 17:42 UTC",
- "reviewer": "stand-in",
+ "reviewed_commit": "3b282432763239f264b70f22fee5b2591b39b336",
+ "reviewed_at": "2026-12-24 18:02 UTC",
+ "reviewer": "release-security-review",
  "status": "done",
- "passes": 2,
+ "passes": 3,
  "findings": [
   {
    "id": "SIR-501",
@@ -227,9 +227,113 @@
    "severity": "low",
    "title": "A new common area that takes a renamed one's old name shows the other's past inspections to owners",
    "file": "operations/inspections.py",
-   "line": 1521,
+   "line": 1531,
    "outcome": "fixed",
-   "note": "A place added after an inspection never counts it (test)."
+   "history": [
+    "fixed: A place added after an inspection never counts it (test)."
+   ],
+   "note": "A place added after an inspection never counts it, whatever the names are now (test)."
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "Minutes and packets filed before this release stay open to the manager whose own private item they cover",
+   "file": "governance/minutes_withheld.py",
+   "line": 27,
+   "outcome": "catch-up",
+   "note": "Older filed minutes and packets built before this release: a nightly pass, for the catch-up.",
+   "issue": "615"
+  },
+  {
+   "id": "SIR-803",
+   "severity": "low",
+   "title": "Making an item private does not remake the packet when the manager already has a copy for another item",
+   "file": "governance/packets.py",
+   "line": 976,
+   "outcome": "fixed",
+   "note": "Making an item private makes the packet again (test)."
+  },
+  {
+   "id": "SIR-851",
+   "severity": "medium",
+   "title": "When the manager is withheld from the draft minutes, the board packet they build leaves the draft out for the whole board",
+   "file": "governance/minutes_withheld.py",
+   "line": 28,
+   "outcome": "fixed",
+   "note": "Draft minutes withheld from the builder are still offered to the board; the builder's own copy leaves them out (test)."
+  },
+  {
+   "id": "SIR-852",
+   "severity": "low",
+   "title": "A new common area that takes a renamed one's old name shows the other's past inspections to owners: the fix does not cover a new area with any other name",
+   "file": "operations/inspections.py",
+   "line": 1531,
+   "outcome": "fixed",
+   "note": "Same point as SIR-802 (test)."
+  },
+  {
+   "id": "SIR-853",
+   "severity": "low",
+   "title": "A second item that becomes the manager's own private matter does not make their packet copy again when they already have one",
+   "file": "governance/packets.py",
+   "line": 974,
+   "outcome": "fixed",
+   "note": "Same point as SIR-803 (test)."
+  },
+  {
+   "id": "BUG-101",
+   "severity": "low",
+   "title": "Signing a certified copy ends in a server error when the file store is away, once the file's check is remembered",
+   "file": "governance/certified_minutes.py",
+   "line": 836,
+   "outcome": "fixed",
+   "note": "The error page became the usual words to try again (test)."
+  },
+  {
+   "id": "BUG-102",
+   "severity": "info",
+   "title": "The end of a secret written as a quoted part, two backslashes, then a comma or a closing brace is no longer hidden",
+   "file": "core/log_clean.py",
+   "line": 31,
+   "outcome": "catch-up",
+   "note": "One unusual form of a quoted value in the update log.",
+   "issue": "615"
+  },
+  {
+   "id": "SEC-101",
+   "severity": "low",
+   "title": "One mention of a real first name was missed when the others were taken out of the decisions",
+   "file": "docs/decisions.md",
+   "line": 4807,
+   "outcome": "fixed",
+   "note": "Reworded."
+  },
+  {
+   "id": "SEC-102",
+   "severity": "info",
+   "title": "The pay-code decision still says every bad code gets one answer",
+   "file": "docs/decisions.md",
+   "line": 4021,
+   "outcome": "fixed",
+   "note": "D-PAY-CODE names the exception."
+  },
+  {
+   "id": "SEC-103",
+   "severity": "info",
+   "title": "Where too few others can see a withheld record, its member may still advance its disposal, with nothing recorded about it",
+   "file": "documents/retention.py",
+   "line": 492,
+   "outcome": "not-real",
+   "note": "Deliberate (D-SWEEP-0179-6 item 2): where too few others may see the record it stays as it was; the owner is told of the choice."
+  },
+  {
+   "id": "EXP-101",
+   "severity": "low",
+   "title": "Putting the approved minutes back can publish a board-only file to every owner: the source document's visibility is never checked",
+   "file": "governance/agenda.py",
+   "line": 3400,
+   "outcome": "fixed",
+   "note": "Only an approval of a file owners may read is filed for them (test)."
   }
  ]
 }
