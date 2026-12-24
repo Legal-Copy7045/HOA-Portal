@@ -470,6 +470,15 @@ def upload(request):
     (core.uploads.limit_uploads), then CSRF is checked."""
     from core.uploads import limit_uploads
 
+    # Who and how often come first: nothing of the file is read for a browser that
+    # didn't open the link, or one over the limit (catch-up #316 EXP-002).
+    rnd = _session_round(request)
+    if rnd is None:
+        return _neutral(request)
+    if limited("post_ip", network_of(client_ip(request) or "-")) or limited(
+        "post_round", str(rnd.pk)
+    ):
+        return _too_many(request)
     ok = limit_uploads(request, vo.MAX_FILE_BYTES)
     return _upload_checked(request, ok)
 
@@ -479,10 +488,6 @@ def _upload_checked(request, ok):
     rnd = _session_round(request)
     if rnd is None:
         return _neutral(request)
-    if limited("post_ip", network_of(client_ip(request) or "-")) or limited(
-        "post_round", str(rnd.pk)
-    ):
-        return _too_many(request)
     if not ok or getattr(request, "upload_too_large", False):
         messages.error(
             request, f"Files must be {vo.MAX_FILE_BYTES // (1024 * 1024)} MB or smaller."

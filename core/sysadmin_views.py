@@ -74,8 +74,11 @@ def sysadmin_home(request):
     if any(d.get("url") == "#backups" for d in tasks["do_first"]):
         # Server tasks' "Backups need attention" already says it, with its fix.
         failing = [d for d in failing if d.get("key") != "backups"]
+    dr = None
     if any(d.get("url") == reverse("dr_test") for d in tasks["do_first"]):
         # Server tasks' own "Disaster recovery test" item says it once.
+        # With the health check's own words: the date it was due and why (#333 SIR-521).
+        dr = next((d for d in failing if d.get("key") == "dr_test"), None)
         failing = [d for d in failing if d.get("key") != "dr_test"]
     task_first = [
         dict(
@@ -84,18 +87,28 @@ def sysadmin_home(request):
         )
         for d in tasks["do_first"]
     ]
+    if dr:
+        for d in task_first:
+            if d["url"] == reverse("dr_test"):
+                d["detail"] = dr["detail"]
+    key_changes = (status.get("key_changes") or {}).get("open") or []
     ctx.update(
         {
             "failing": failing,
             "task_first": task_first,
-            "needs_count": len(failing) + len(task_first),
+            # Everything on the card (#333 SIR-520).
+            "needs_count": len(failing)
+            + len(task_first)
+            + alerts.count('class="alert ')
+            + len(tasks.get("waiting") or [])
+            + len(key_changes),
             "needs_action": bool(
                 failing
                 or task_first
                 or alerts
                 or tasks.get("waiting")
                 or tasks.get("agent_warning")
-                or (status.get("key_changes") or {}).get("open")
+                or key_changes
             ),
             "tiles": _tiles(status, tasks),
             "charts": ops_trends.charts(),
@@ -252,8 +265,10 @@ def _tiles(status: dict, tasks: dict) -> list[dict]:
             "key": "version",
             "label": "Version",
             "value": update.get("running") or status.get("version", ""),
-            "hint": "update available" if update.get("behind") else "up to date",
-            "tone": "warning" if update.get("behind") else "success",
+            # The Portal update card's own pill: a failed update or an old check is
+            # never "up to date" (#333 SIR-505).
+            "hint": _update_word(update).lower(),
+            "tone": update.get("tone", "warning"),
             "href": sysadmin.url("updates"),
         },
         {
@@ -283,7 +298,10 @@ def _tiles(status: dict, tasks: dict) -> list[dict]:
             ),
             "hint": f"this month · {email['today']:,} today" if email else "no counter",
             "tone": (
-                "warning" if email and (email.get("monthly_percent") or 0) >= 80 else "success"
+                "warning"
+                if email
+                and max(email.get("monthly_percent") or 0, email.get("daily_percent") or 0) >= 80
+                else "success"
             ),
             "href": sysadmin.url("usage"),
         },
@@ -301,6 +319,12 @@ def _tiles(status: dict, tasks: dict) -> list[dict]:
         },
     ]
     return tiles
+
+
+def _update_word(update: dict) -> str:
+    if not update:
+        return "Not reported"
+    return "Up to date" if update["pill"] == "OK" else update["pill"]
 
 
 def _short(text: str, limit: int = 60) -> str:
@@ -329,16 +353,15 @@ def _area_cards(user, status: dict, tasks: dict) -> list[dict]:
             "success" if backups.get("ok") and not tasks["do_first"] else "warning",
         ),
         "updates": (
-            "Needs attention"
-            if by_area.get("updates")
-            else ("Update available" if update.get("behind") else "Up to date"),
-            "danger"
-            if by_area.get("updates")
-            else ("warning" if update.get("behind") else "success"),
+            "Needs attention" if by_area.get("updates") else _update_word(update),
+            "danger" if by_area.get("updates") else update.get("tone", "warning"),
         ),
         "host": (
-            "Needs attention" if host.get("host_problem") else "All on",
-            "warning" if host.get("host_problem") else "success",
+            ("Needs attention", "warning")
+            if host.get("host_problem")
+            else ("All on", "success")
+            if host.get("host") and not host.get("host_waiting") and host.get("agent_ok")
+            else ("Not reported", "warning")
         ),
         "incidents": (
             f"{len(incidents)} open" if incidents else "None open",

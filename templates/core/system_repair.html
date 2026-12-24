@@ -4,7 +4,7 @@
 {% block content %}
   <div class="crumbs"><a href="{% url 'sysadmin_home' %}">System administration</a> / Repair</div>
   <div class="page-head"><div><h1>Repair</h1>
-    <p class="subtitle">The portal reaches the server two ways: the update agent (every minute; it runs System administration) and the health check timer (every 10 minutes; it also repairs a stopped agent). Each can repair the other from here.</p></div></div>
+    <p class="subtitle">The portal reaches the server two ways: the update agent (every minute; it runs the server tasks) and the health check timer (every 10 minutes; it also repairs a stopped agent). Each can repair the other from here.</p></div></div>
   <section class="card"><h2>Channels to the server</h2>
     <ul class="list">
       <li data-testid="channel-agent"><div class="grow"><div class="title">Update agent</div><div class="small muted">{% if channels.agent %}Answering.{% elif channels.ever %}Not answering. The health check timer restarts it on its own within 10 minutes; Repair asks for it now.{% else %}Not reported yet: it starts with the portal on the server.{% endif %}</div></div>

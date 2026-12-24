@@ -11,6 +11,40 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.177.0 — 2026-12-23
+
+Inspections keep the checklist they were begun with and never lose what two people write at once. Sign-in, letters, refunds, the automatic payment note and the System administration page get corrections.
+
+### Added
+
+- Where the board's documents make an owner pay for damage to the stormwater facilities is a setting, used when an inspection finding starts a violation. It starts at Declaration § 3.3.
+- The list of questions put to the help assistant can show only those it could not answer.
+
+### Changed
+
+- An inspection keeps the checklist and places it was begun with. A later change to the plan applies from the next inspection.
+- Notes and reports can be added to a filed inspection after its plan is retired. A records package covers at most five years.
+- An answer typed in Helper insights after someone else answered the question opens with both texts, so nothing typed is lost. An exact answer and guidance for the assistant are never joined.
+- Helper insights shows how often a helper is asked, and how well it answers, only when three or more people use it.
+- The System administration page shows "Not reported" when the server has not reported, instead of saying that all is well, and its count covers everything on the card.
+- A letter that DocuPost could not confirm keeps its mailing open until someone has looked at the DocuPost dashboard and marked it.
+
+### Fixed
+
+- Two people who save the same inspection no longer undo each other's answers, and a problem marked urgent keeps its mark.
+- An inspection email that failed is sent again for three days, only to those who missed it. An inspection opened during a rainy day takes the day's later, larger total.
+- The note about what automatic payments leave owed counts a bank payment already on its way, and says past due only of what stays.
+- A vote about a capital improvement said to be over one limit counts as a capital improvement vote, whatever other limit it is under.
+- A storm that the weather service names only in words shows as a storm.
+- A refused step on a sole board member's own refund is no longer recorded as taken.
+- The code page says how to get a new sign-in code, and the sign-in pages say when the portal has trouble sending email.
+- Documents attached to votes, elections and surveys are switched off together with the feature.
+
+### Security
+
+- Sign-in codes and password reset links are sent just after the page answers, so the time it takes says nothing about whether an address has an account.
+- The vendor form reads nothing of an uploaded file for a browser that did not open the link or is over the limit.
+
 ## 0.176.0 — 2026-12-23
 
 Owners can end automatic payments and remove a saved bank while online payments are off, and pages and emails say plainly when no payment is taken. A statement mailed to one home on its own now carries its own pay code, and letters and statements sent through PostGrid no longer hold hidden text where PostGrid prints the addresses. Corrections to texts, paper mail, volunteer sign-up and statements follow.

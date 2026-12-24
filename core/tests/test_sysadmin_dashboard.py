@@ -93,10 +93,11 @@ def test_the_dashboard_leads_with_what_needs_action(client, admin):
         assert f'data-testid="area-{slug}"' in html
     assert f'href="{reverse("incidents")}"' in html  # Incidents keeps its own page
     # Release review 0.148 (SIR-501/502): the count badge shows what the card
-    # lists, and nothing is listed twice.
+    # lists (alerts, approvals and key changes too: catch-up #333), and nothing is listed twice.
     ctx = response.context
-    n = len(ctx["failing"]) + len(ctx["task_first"])
-    assert ctx["needs_count"] == n
+    n = ctx["needs_count"]
+    card = html[needs : html.index('data-testid="ops-tiles"')]
+    assert n >= len(ctx["failing"]) + len(ctx["task_first"]) + card.count('class="alert ')
     if n:
         assert f'<span class="badge-count">{n}</span>' in html
     labels = [d["label"] for d in [*ctx["failing"], *ctx["task_first"]]]
@@ -280,3 +281,111 @@ def test_system_administration_links_open_the_page_itself(client, admin, board):
         if "{% url 'server_tasks' %}" in p.read_text(encoding="utf-8")
     ]
     assert not stale, f"link with {{% sysadmin_url %}} instead: {stale}"
+
+
+# --- Catch-up #333 -----------------------------------------------------------------------------
+
+
+def _update(**over):
+    values = {
+        "agent_seen_at": timezone.now(),
+        "checked_at": timezone.now(),
+        "state": "idle",
+        "behind": 0,
+        **over,
+    }
+    return UpdateStatus.objects.update_or_create(pk=1, defaults=values)[0]
+
+
+def _tile(ctx, key):
+    return next(t for t in ctx["tiles"] if t["key"] == key)
+
+
+def _card(ctx, slug):
+    return next(a for a in ctx["areas"] if a["area"].slug == slug)
+
+
+def test_nothing_reads_green_when_the_server_reported_nothing(client, admin):
+    """SIR-505: no report yet, a failed update or an old check is not "up to date"."""
+    client.force_login(admin)
+    UpdateStatus.objects.all().delete()
+    ctx = client.get(reverse("sysadmin_home")).context
+    for word, tone in (
+        (_tile(ctx, "version")["hint"], _tile(ctx, "version")["tone"]),
+        (_card(ctx, "updates")["word"].lower(), _card(ctx, "updates")["tone"]),
+        (_card(ctx, "host")["word"].lower(), _card(ctx, "host")["tone"]),
+    ):
+        assert (word, tone) == ("not reported", "warning")
+    _update(state="failed", message="It broke")
+    ctx = client.get(reverse("sysadmin_home")).context
+    assert _tile(ctx, "version")["hint"] == "needs attention"
+    assert _tile(ctx, "version")["tone"] == "danger"
+    _update(checked_at=timezone.now() - datetime.timedelta(days=9))
+    ctx = client.get(reverse("sysadmin_home")).context
+    assert _tile(ctx, "version")["tone"] == "warning"
+    _update()
+    ctx = client.get(reverse("sysadmin_home")).context
+    assert _tile(ctx, "version")["hint"] == "up to date"
+    assert _tile(ctx, "version")["tone"] == "success"
+
+
+def test_the_email_tile_follows_the_daily_limit_too():
+    from core import sysadmin_views
+
+    usage = {"month": 100, "monthly_limit": 10_000, "monthly_percent": 1, "today": 95}
+    for percent, tone in ((95, "warning"), (10, "success")):
+        status = {"health": [], "email": {"usage": {**usage, "daily_percent": percent}}}
+        tiles = sysadmin_views._tiles(status, {})
+        assert _tile({"tiles": tiles}, "email")["tone"] == tone
+
+
+def test_an_old_memory_reading_is_never_called_now():
+    now = timezone.now()
+    for hours in (30, 29):
+        ServerSample.objects.create(
+            hour=(now - datetime.timedelta(hours=hours)).replace(minute=0, second=0, microsecond=0),
+            mem_total_mb=8000,
+            mem_used_mb=2000,
+        )
+    chart = ops_trends.memory(now)
+    assert chart["to"] != "now" and ": now" not in chart["words"]
+    assert ops_trends.memory(now - datetime.timedelta(hours=28))["to"] == "now"
+
+
+def test_the_updates_area_draws_each_update_button_once(client, admin):
+    """SIR-503: the Version tile repeated the card's buttons, and its Install links came
+    back to the dashboard instead of the Updates area."""
+    _update(behind=2, latest_version="99.0.0")
+    client.force_login(admin)
+    page = client.get(sysadmin.url("updates").split("#")[0]).content.decode()
+    review = reverse("system_update_review")
+    assert page.count('value="check_updates"') == 1
+    assert page.count(f'href="{review}?next=updates"') == 2  # now and tonight
+    assert page.count(">Install now</a>") == 1
+
+
+def test_the_disaster_recovery_item_keeps_the_checks_date_and_reason(client, admin, monkeypatch):
+    """SIR-521, and SIR-520: the badge counts what the card lists."""
+    from core import health, server_task_views
+
+    real = server_task_views._do_first
+    item = {
+        "label": "Disaster recovery test",
+        "detail": "None has passed yet.",
+        "url": reverse("dr_test"),
+        "link": "Open the test",
+    }
+    monkeypatch.setattr(server_task_views, "_do_first", lambda *a, **k: [item])
+    assert callable(real)
+    monkeypatch.setattr(
+        health,
+        "CHECKS",
+        [("dr_test", "Disaster recovery test", lambda: (False, "Due since Oct 1: none passed"))],
+    )
+    client.force_login(admin)
+    response = client.get(reverse("sysadmin_home"))
+    page = response.content.decode()
+    assert "Due since Oct 1: none passed" in page and "None has passed yet." not in page
+    card = page.split('data-testid="needs-action"', 1)[1].split("</section>", 1)[0]
+    listed = card.count('class="todo-icon') + card.count('class="alert ')
+    assert response.context["needs_count"] >= listed >= 1

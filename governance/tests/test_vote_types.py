@@ -431,3 +431,37 @@ def test_a_capital_improvement_over_the_limit_is_named_whatever_follows():
         "Path: a capital improvement under the Declaration\u2019s spending limit",
     ):
         assert vote_types.named_type(under) is None, under
+
+
+@pytest.mark.parametrize(
+    ("wording", "named"),
+    [
+        ("Capital improvement that cannot remain within the Declaration limit", True),
+        ("Capital improvement that will not fit under the annual cap", True),
+        ("Capital improvement that won't come in under the board's cap", True),
+        ("Capital improvement over the Declaration limit, under the board cap", True),
+        ("Capital improvement exceeding the spending limit but within the annual cap", True),
+        ("Capital improvement (under the Declaration limit)", False),
+        ("Capital improvement, not over the board cap, within the Declaration limit", False),
+        ("Capital improvement that does not exceed the spending limit, under the cap", False),
+        ("Capital improvement paid over 5 years, under the annual limit", False),
+        ("Capital improvement under the board cap, not to exceed the annual limit", False),
+        ("Capital improvement under the cap, can't be done without exceeding the limit", True),
+        (
+            "Capital improvement under the board cap that cannot be completed without going over "
+            "the Declaration limit",
+            True,
+        ),
+        (
+            "Capital improvement under the cap, not urgent and done without exceeding the limit",
+            False,
+        ),
+        ("Capital improvement under the board cap and no more than the annual limit", False),
+        ("Capital improvement under the board cap without going over the annual limit", False),
+    ],
+)
+def test_a_limit_a_project_passes_names_its_type(wording, named):
+    """Catch-up #499: the plain wordings that let one through as a General vote."""
+    from governance.vote_types import named_types
+
+    assert named_types(wording) == (["capital_improvement"] if named else [])

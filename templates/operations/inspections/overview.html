@@ -37,7 +37,7 @@
   {% if findings %}<section class="card" data-testid="open-findings"><h2>Open findings</h2>
     <ul class="list">{% for f in findings %}<li>
       <span class="grow"><a href="{% url 'inspection_detail' f.inspection_id %}#finding-{{ f.pk }}">{{ f.item_text }}</a>{% if f.urgent %} <span class="status tone-danger">Urgent</span>{% endif %}<br><span class="small muted">{{ f.inspection.plan.title }} · found {{ f.created_at|date:"M j, Y" }}{% if f.follow_up_on %} · follow up {{ f.follow_up_on|date:"M j" }}{% endif %}</span></span>
-      {% if f.work_order %}<a class="small" href="{% url 'work_order_detail' f.work_order_id %}">WO-{{ f.work_order_id }}</a>{% endif %}{% status f.state f.get_state_display %}
+      {% if f.work_order and can_work_order %}<a class="small" href="{% url 'work_order_detail' f.work_order_id %}">WO-{{ f.work_order_id }}</a>{% elif f.work_order %}<span class="small">WO-{{ f.work_order_id }}</span>{% endif %}{% status f.state f.get_state_display %}
     </li>{% endfor %}</ul>{% if open_count > findings|length %}<p class="small muted">Showing {{ findings|length }} of {{ open_count }}.</p>{% endif %}</section>{% endif %}
 
   <div class="grid grid-2">

@@ -3581,6 +3581,17 @@ REGISTRY["weather.location"] = RuleSpec(
 
 # The weather right now (D-WEATHER-WIDGET, owner 2026-12-19): the dashboard's weather card and
 # how often the weather is read for it and the helper's remark.
+REGISTRY["inspection.owner_cost_source"] = RuleSpec(
+    "inspection.owner_cost_source",
+    "Where your documents make an owner pay for damage to the stormwater facilities",
+    TEXT,
+    "Declaration § 3.3",
+    "Inspections",
+    "Named when the board starts a violation from an inspection finding an owner caused: "
+    "the notice says the owner pays the cost of putting it right, under this section. "
+    "Leave blank to say it without naming a section.",
+    optional=True,
+)
 REGISTRY["weather.dashboard"] = RuleSpec(
     "weather.dashboard",
     "Show the weather on the dashboard",

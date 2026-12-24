@@ -316,6 +316,16 @@ def test_the_helper_step_picks_a_friend_and_all_set_shows_them(client, owner, he
     assert 'data-testid="wizard-done-helper"' in page and "Marina" in page
 
 
+def test_keeping_the_ticked_default_is_no_pick_of_ones_own(client, owner, helpers_on):
+    """#333 SIR-606: the login goes on following the board's choice."""
+    from community import helpers
+
+    key = str(helpers.community_default().key)
+    client.post(reverse("owner_setup_step", args=["helper"]), {"action": "next", "helper": key})
+    owner.refresh_from_db()
+    assert owner.helper == "" and owner.helper_asked
+
+
 def test_skipping_the_helper_keeps_the_community_pick_and_is_not_asked_again(
     client, owner, helpers_on
 ):

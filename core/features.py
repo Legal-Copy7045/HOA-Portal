@@ -126,7 +126,14 @@ FEATURES: list[Feature] = [
         "votes",
         "Votes",
         "Formal (binding) votes of the owners. Polls are surveys.",
-        {"votes", "vote_detail", "vote_action", "vote_who_voted_csv"},
+        {
+            "votes",
+            "vote_detail",
+            "vote_action",
+            "vote_who_voted_csv",
+            "vote_documents",
+            "vote_document_file",
+        },
     ),
     _f(
         "elections",
@@ -137,6 +144,8 @@ FEATURES: list[Feature] = [
             "election_detail",
             "election_action",
             "election_who_voted_csv",
+            "election_documents",
+            "election_document_file",
             "proxy_grant",
             "proxy_revoke",
         },
@@ -154,6 +163,8 @@ FEATURES: list[Feature] = [
             "survey_question_action",
             "survey_results",
             "survey_export",
+            "survey_documents",
+            "survey_document_file",
         },
     ),
     _f(

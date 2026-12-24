@@ -446,11 +446,24 @@ def _json_item(key, value):
     return _json_scrub(value)
 
 
+def _told_apart(rows: list) -> list:
+    """A list's written items (a checklist) stay different from each other:
+    words of one length mask to one text, and an editor that drops repeats
+    would then lose items (catch-up #315)."""
+    seen = set()
+    for n, row in enumerate(rows, 1):
+        if isinstance(row, dict) and isinstance(row.get("text"), str) and row["text"]:
+            if row["text"] in seen:
+                row["text"] = f"{row['text']} {n}"
+            seen.add(row["text"])
+    return rows
+
+
 def _json_scrub(value):
     if isinstance(value, dict):
         return {k: _json_item(k, v) for k, v in value.items()}
     if isinstance(value, list):
-        return [_json_scrub(v) for v in value]
+        return _told_apart([_json_scrub(v) for v in value])
     if isinstance(value, str) and value and not _CODE_RE.match(value):
         return placeholder(value)
     return value

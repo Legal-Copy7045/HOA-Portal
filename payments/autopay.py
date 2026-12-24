@@ -3458,20 +3458,35 @@ def shortfall(lot_id: int) -> dict | None:
     kind, when, base, surcharge, due_on = nxt
     open_now = [v for v in allocation.open_charges(lot_id, account=account.pk) if not v.reversed]
     installments = [v for v in open_now if v.entry.kind == "special_assess"]
+    one_time = bank_status.one_time_processing(lot_id)
+    every = bank_status.all_on_the_way(lot_id)
+
+    def still_open(views, pending=one_time) -> int:
+        """Open on ``views`` once the bank payments on their way are applied: what one of
+        them pays, the next automatic payment does not (catch-up #321)."""
+        total = sum(v.open_cents for v in views)
+        if not pending or not total:
+            return total
+        entries = [v.entry.pk for v in views]
+        # "or stay as credit" is in on_the_way_to: with no targets it is that credit alone.
+        credit = allocation.on_the_way_to(lot_id, pending, [], account=account.pk)
+        paid = allocation.on_the_way_to(lot_id, pending, entries, account=account.pk) - credit
+        return max(total - max(paid, 0), 0)
+
     if kind == ANNUAL:
         first, through = annual_window(account.pk, _period(due_on))
         views, _cost = annual_amount(lot_id, account.pk, first, through)
-        covered = sum(v.open_cents for v in views)
+        collected = list(views)
     else:
         period = _period(due_on)
         view = _assessment(lot_id, account.pk, period)
-        covered = view.open_cents if view is not None else 0
+        collected = [view] if view is not None else []
         if st.pays_installments:
             end = _month_end(period)
-            covered += sum(v.open_cents for v in installments if v.entry.posted_on <= end)
+            collected += [v for v in installments if v.entry.posted_on <= end]
     # Credit or a bank payment on its way already lowers the next charge
     # (Aikido PR 264): it pays only what it charges.
-    covered = min(covered, base)
+    covered = min(still_open(collected), base)
     left = owed - covered
     if left <= 0:
         return None
@@ -3480,8 +3495,13 @@ def shortfall(lot_id: int) -> dict | None:
         "when": when,
         "next_cents": base + surcharge,
         "left_cents": left,
-        "installments_cents": (
-            0 if pays_them else min(sum(v.open_cents for v in installments), left)
+        "installments_cents": (0 if pays_them else min(still_open(installments), left)),
+        # Whether any of what stays is late already: this month's charge, which the next
+        # payment collects, never makes the rest "past due" (catch-up #321).
+        "late": any(
+            v.due_on < _today() and still_open([v], every) > 0
+            for v in open_now
+            if v.entry.pk not in {c.entry.pk for c in collected}
         ),
         "annual": kind == ANNUAL,
         "with_installments": pays_them,

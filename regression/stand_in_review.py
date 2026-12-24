@@ -346,6 +346,8 @@ def cmd_record(args) -> int:
             "reviewed_at": datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"),
             "reviewer": args.reviewer,
             "status": status,
+            # How many reviewers' findings came in: two, unless a pass was skipped (#321).
+            "passes": len(args.findings),
         }
     )
     merge(rec, findings)
@@ -377,6 +379,8 @@ def cmd_check(_args) -> int:
     todo = stand_in_check.problems(_load(path), phase) + stand_in_check.phase_problems(
         phase, version, []
     )
+    if _load(path).get("passes") == 1:
+        print("Note: the last review recorded one pass, not two (code and logic).")
     print(f"Phase: {phase} (open security catch-up issues are checked in CI).")
     for line in todo:
         print(f"- {line}")

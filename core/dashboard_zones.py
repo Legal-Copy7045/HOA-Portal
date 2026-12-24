@@ -1229,7 +1229,7 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
         if short:
             warn = (
                 f"Autopay won't clear the {format_cents(short['left_cents'])} you owe now"
-                + (" (it's past due)" if due is not None and due.due and due.due < today else "")
+                + (" (it's past due)" if short["late"] else "")
                 + ". Pay it with Pay now."
             )
         # The Your home card under More is gone (owner 2026-12-03); its open

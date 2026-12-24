@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import calendar
 import datetime as _dt
+import hashlib
 import itertools
 import re
 import secrets
@@ -103,8 +104,10 @@ def findings_for(user):
     return Finding.objects.filter(inspection__plan__in=plans_for(user))
 
 
-def may_record(user, plan: InspectionPlan) -> bool:
-    if not plan.active or not policy.can(user, "inspection.record"):
+def may_record(user, plan: InspectionPlan, *, filed: bool = False) -> bool:
+    """``filed``: adding a note or a report to a filed inspection, which stays
+    possible after its plan is retired (catch-up #315)."""
+    if not (plan.active or filed) or not policy.can(user, "inspection.record"):
         return False
     if is_staff(user):
         return True
@@ -135,11 +138,11 @@ def reminder_email(plan: InspectionPlan) -> str:
     return person.email
 
 
-def _require_record(user, plan: InspectionPlan) -> None:
+def _require_record(user, plan: InspectionPlan, *, filed: bool = False) -> None:
     if user is SYSTEM:  # a person records an inspection (the rain watch only opens one)
         raise PermissionDenied("a person records inspections")
     policy.require(user, "inspection.record")
-    if not may_record(user, plan):
+    if not may_record(user, plan, filed=filed):
         raise PermissionDenied("not this plan")
 
 
@@ -163,7 +166,7 @@ def parse_dates(text: str) -> list[str]:
                 names = {n.lower(): i for i, n in enumerate(calendar.month_abbr) if n}
                 names.update({n.lower(): i for i, n in enumerate(calendar.month_name) if n})
                 month = names.get(bits[0].lower())
-                day = int(bits[1]) if bits[1].isdigit() else None
+                day = int(bits[1]) if bits[1].isdecimal() else None
         if not month or not day or not 1 <= month <= 12:
             raise InspectionError(f'"{part}" is not a date like Mar 1 or 03-01.')
         if not 1 <= day <= calendar.monthrange(2023, month)[1]:  # never Feb 29
@@ -228,6 +231,11 @@ def _add_months(day: _dt.date, months: int) -> _dt.date:
     return _dt.date(year, month, min(day.day, calendar.monthrange(year, month)[1]))
 
 
+def years_on(day: _dt.date, years: int) -> _dt.date:
+    """The same day ``years`` later (Feb 29 becomes the 28th)."""
+    return _add_months(day, 12 * years)
+
+
 def due_dates(plan: InspectionPlan, start: _dt.date, end: _dt.date) -> list[_dt.date]:
     """Scheduled dates from ``start`` to ``end`` (both included), never
     before the plan's own start."""
@@ -267,12 +275,16 @@ def answered_rounds(plan: InspectionPlan) -> set[_dt.date]:
 
 def next_round(plan: InspectionPlan, today: _dt.date | None = None) -> _dt.date | None:
     """The earliest scheduled date not yet answered by a filed inspection:
-    in the past when overdue. Looks back one year at most."""
+    in the past when overdue. Looks back one year, or one whole turn of a
+    plan due less often, so its missed round stays overdue (catch-up #315)."""
     today = today or timezone.localdate()
     if plan.schedule == Schedule.ON_DEMAND or not plan.active:
         return None
     done = answered_rounds(plan)
-    for when in due_dates(plan, today - _dt.timedelta(days=366), today + _dt.timedelta(days=800)):
+    turn = 31 * (plan.every_months or 0) if plan.schedule == Schedule.MONTHS else 0
+    start = today - _dt.timedelta(days=max(366, turn))
+    end = today + _dt.timedelta(days=max(800, 2 * turn))
+    for when in due_dates(plan, start, end):
         if when not in done:
             return when
     return None
@@ -567,6 +579,8 @@ def start_inspection(
             storm_on=storm_on if reason == Reason.STORM else None,
             rain_hundredths=rain_hundredths if reason == Reason.STORM else None,
             started_by=actor,
+            checklist=plan.checklist,
+            places=[p.name for p in plan.places.all()],
         )
         record_event(
             "inspection.started",
@@ -586,39 +600,152 @@ def _draft_for_update(inspection: Inspection, actor) -> Inspection:
     return inspection
 
 
+def checklist_of(inspection: Inspection) -> list[dict]:
+    """The items this inspection answers: as filed, else as they were when
+    someone began it, else (not begun yet) the plan's own."""
+    if inspection.state == InspectionState.FILED and hasattr(inspection, "record"):
+        return inspection.record.checklist
+    if inspection.checklist is not None:
+        return inspection.checklist
+    return inspection.plan.checklist
+
+
+def places_of(inspection: Inspection) -> list[str]:
+    """The names of the places it looked at, kept the same way."""
+    if inspection.state == InspectionState.FILED and hasattr(inspection, "record"):
+        return inspection.record.places
+    if inspection.places is not None:
+        return inspection.places
+    return [p.name for p in inspection.plan.places.all()]
+
+
+def _begin(inspection: Inspection) -> None:
+    """Keep the checklist and places from the first answer or photo on."""
+    if inspection.checklist is None:
+        inspection.checklist = inspection.plan.checklist
+    if inspection.places is None:
+        inspection.places = [p.name for p in inspection.plan.places.all()]
+
+
+JOINED_MAX = 5 * NOTE_MAX
+ANSWER_FIELDS = ("result", "note", "urgent")
+
+
+def field_print(value) -> str:
+    """A short print of a field's value: a page sends back the one of what it showed, so it is
+    known what was changed on it and what someone else saved since."""
+    text = "1" if value is True else str(value or "").replace("\r\n", "\n").strip()
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
+
+
+def _joined(theirs: str, mine: str) -> str:
+    """Two texts written at the same time, both whole; words both have are there once."""
+    theirs, mine = (theirs or "").strip(), (mine or "").strip()[:JOINED_MAX]
+    if theirs in mine or mine in theirs:
+        return max(theirs, mine, key=len)
+    return f"{theirs}\n{mine}"
+
+
+def merge_answer(saved: dict, sent: dict) -> tuple[dict, bool]:
+    """``sent`` from a page that showed ``sent["seen"]``, put into what is saved now. Only what
+    was changed on that page counts. Where someone else changed the same thing since: their
+    result stays (True comes back), both notes are kept, and an urgent mark stays, with the
+    problem it was put on."""
+    out, kept = {}, False
+    for name in ANSWER_FIELDS:
+        mine, theirs = sent.get(name), saved.get(name)
+        seen = sent["seen"].get(name)
+        if seen == field_print(mine):
+            out[name] = theirs
+        elif field_print(theirs) in (seen, field_print(mine)):
+            out[name] = mine
+        elif name == "result":
+            out[name], kept = theirs, True
+        elif name == "note":
+            out[name] = _joined(theirs, mine)
+        else:
+            out[name] = bool(theirs or mine)
+    marked = saved.get("urgent") and sent["seen"].get("urgent") != field_print(True)
+    if marked and out["result"] != saved.get("result"):
+        out["result"], kept = saved.get("result"), True
+    return out, kept
+
+
 def save_answers(
     inspection: Inspection,
     *,
     actor,
     answers: dict,
-    weather: str = "",
-    summary: str = "",
+    weather: str | None = None,
+    summary: str | None = None,
     rating: str = "",
+    seen: dict | None = None,
     request=None,
 ) -> Inspection:
-    """Keep what has been answered so far (only for this plan's items)."""
+    """Keep what has been answered so far (only for this inspection's items).
+    Items not in ``answers``, and a text that is None, stay as they are. ``seen``: the prints
+    of the weather, summary and rating the page showed. What someone else changed meanwhile,
+    and which therefore kept their result, is on the returned inspection (``kept_results``,
+    the items' texts)."""
+    seen = seen or {}
+    kept_results = []
     with transaction.atomic():
         inspection = _draft_for_update(inspection, actor)
-        keys = {i["key"] for i in inspection.plan.checklist}
+        _begin(inspection)
+        texts = {i["key"]: i["text"] for i in checklist_of(inspection)}
         clean = dict(inspection.answers)
-        for key, value in (answers or {}).items():
-            if key not in keys:
+        for key, value_sent in (answers or {}).items():
+            if key not in texts:
                 continue
-            result = value.get("result", "")
+            value = value_sent
+            if "seen" in value:
+                if value.get("result") and value["result"] not in Result.values:
+                    raise InspectionError("Answer OK, Problem or N/A.")
+                value, kept = merge_answer(clean.get(key, {}), value)
+                if kept:
+                    kept_results.append(texts[key])
+            result = value.get("result") or ""
+            urgent = bool(value.get("urgent"))
+            if not result and clean.get(key, {}).get("result"):
+                # A result can't be unselected: this page was opened before it was chosen.
+                result = clean[key]["result"]
+                urgent = urgent or bool(clean[key].get("urgent"))
+            if not result and not (value.get("note") or "").strip() and key not in clean:
+                continue  # nothing typed, nothing to clear
             if result and result not in Result.values:
                 raise InspectionError("Answer OK, Problem or N/A.")
+            # Joined notes may be longer than one person can type at once.
+            most = JOINED_MAX if "seen" in value_sent else NOTE_MAX
             clean[key] = {
                 "result": result,
-                "note": (value.get("note") or "").strip()[:NOTE_MAX],
-                "urgent": bool(value.get("urgent")) and result == Result.PROBLEM,
+                "note": (value.get("note") or "").strip()[:most],
+                "urgent": urgent and result == Result.PROBLEM,
             }
         if rating and rating not in Rating.values:
             raise InspectionError("Choose Good, Fair or Poor.")
         inspection.answers = clean
-        inspection.weather = " ".join((weather or "").split())[:120]
-        inspection.summary = (summary or "").strip()[:NOTE_MAX]
+
+        def clash(name: str, sent) -> bool:
+            theirs = field_print(getattr(inspection, name))
+            return name in seen and theirs not in (seen[name], field_print(sent))
+
+        if weather is not None and clash("weather", weather):
+            weather = None
+            kept_results.append("Weather")
+        if rating and clash("rating", rating):
+            rating = ""
+            kept_results.append("Overall result")
+        if weather is not None:
+            inspection.weather = " ".join(weather.split())[:120]
+        if summary is not None:
+            both = clash("summary", summary)
+            # One the page showed may be two people's, longer than one can type at once.
+            summary = summary.strip()[: JOINED_MAX if "summary" in seen else NOTE_MAX]
+            summary = _joined(inspection.summary, summary) if both else summary
+            inspection.summary = summary[:JOINED_MAX]
         inspection.rating = rating or inspection.rating
         inspection.save()
+    inspection.kept_results = kept_results
     return inspection
 
 
@@ -630,7 +757,7 @@ def problems_without_photo(inspection: Inspection) -> list[str]:
     with_photo = set(_photos(inspection).values_list("item_key", flat=True))
     return [
         i["text"]
-        for i in inspection.plan.checklist
+        for i in checklist_of(inspection)
         if inspection.answers.get(i["key"], {}).get("result") == Result.PROBLEM
         and i["key"] not in with_photo
     ]
@@ -640,14 +767,15 @@ def what_is_missing(inspection: Inspection) -> list[str]:
     """Why the inspection cannot be filed yet, in plain words."""
     out = []
     plan = inspection.plan
+    checklist = checklist_of(inspection)
     unanswered = [
-        i["text"] for i in plan.checklist if not inspection.answers.get(i["key"], {}).get("result")
+        i["text"] for i in checklist if not inspection.answers.get(i["key"], {}).get("result")
     ]
     if unanswered:
         out.append(f"Answer every item ({len(unanswered)} left).")
     no_note = [
         i["text"]
-        for i in plan.checklist
+        for i in checklist
         if inspection.answers.get(i["key"], {}).get("result") == Result.PROBLEM
         and not inspection.answers[i["key"]].get("note")
     ]
@@ -671,6 +799,8 @@ def file_inspection(inspection: Inspection, *, actor, request=None) -> Inspectio
         missing = what_is_missing(inspection)
         if missing:
             raise InspectionError(" ".join(missing))
+        _begin(inspection)
+        checklist, places = checklist_of(inspection), places_of(inspection)
         now = timezone.now()
         inspection.state = InspectionState.FILED
         inspection.filed_at = now
@@ -679,8 +809,8 @@ def file_inspection(inspection: Inspection, *, actor, request=None) -> Inspectio
             inspection=inspection,
             plan_title=plan.title,
             citation=plan.citation,
-            places=[p.name for p in plan.places.all()],
-            checklist=plan.checklist,
+            places=places,
+            checklist=checklist,
             answers=inspection.answers,
             rating=inspection.rating,
             summary=inspection.summary,
@@ -693,7 +823,7 @@ def file_inspection(inspection: Inspection, *, actor, request=None) -> Inspectio
             filed_at=now,
         )
         urgent = []
-        for item in plan.checklist:
+        for item in checklist:
             answer = inspection.answers.get(item["key"], {})
             if answer.get("result") != Result.PROBLEM:
                 continue
@@ -719,31 +849,174 @@ def file_inspection(inspection: Inspection, *, actor, request=None) -> Inspectio
             },
         )
         if urgent:
+            alert_due(inspection, URGENT)
             transaction.on_commit(lambda: _tell_board_urgent(inspection.pk))
     return inspection
 
 
-def _tell_board_urgent(inspection_id: int) -> None:
+# --- Alerts sent as something happens (catch-up #321) ------------------------------------------
+
+URGENT, RAIN = "urgent", "rain"
+ALERT_TRIES_DAYS = 3
+_ALERT_SETTLE = _dt.timedelta(minutes=10)
+
+
+def _alert_mark(inspection: Inspection, what: str) -> dict:
+    day = timezone.localdate(inspection.filed_at or inspection.started_at)
+    if what == RAIN:
+        day = inspection.storm_on
+    return {
+        "plan": inspection.plan,
+        "reason": f"{what}:{inspection.pk}",
+        "due_on": day,
+        "sent_on": day,
+    }
+
+
+def alert_due(inspection: Inspection, what: str) -> None:
+    """Record that this alert is owed (call it in the transaction that decides
+    it): if the email then fails, ``send_owed_alerts`` sends it again."""
+    InspectionReminderMark.objects.create(
+        **_alert_mark(inspection, what), kind=InspectionReminderMark.DUE
+    )
+
+
+def send_owed_alerts(now: _dt.datetime | None = None) -> int:
+    """Send the alerts whose own email did not reach everyone, for a few days.
+    Runs with the inspection tasks; whoever has it already is not told twice."""
+    from operations.rain_watch import _tell
+
+    now = now or timezone.now()
+    owed = InspectionReminderMark.objects.filter(
+        kind=InspectionReminderMark.DUE,
+        at__gte=now - _dt.timedelta(days=ALERT_TRIES_DAYS),
+        at__lte=now - _ALERT_SETTLE,  # its own email may still be going out
+    )
+    sent = 0
+    for row in owed.order_by("at", "pk"):
+        done = InspectionReminderMark.objects.filter(
+            plan=row.plan, reason=row.reason, kind=InspectionReminderMark.DONE
+        )
+        if done.exists():
+            continue
+        what, _sep, pk = row.reason.partition(":")
+        inspection = Inspection.objects.filter(pk=pk).first() if pk.isdigit() else None
+        if inspection is None:
+            continue
+        if what == RAIN and (
+            inspection.state != InspectionState.DRAFT or not inspection.plan.active
+        ):
+            continue  # filed, discarded or the plan retired meanwhile: nothing left to do
+        sent += _tell(inspection.pk) if what == RAIN else _tell_board_urgent(inspection.pk)
+    return sent
+
+
+def _mail_each(mark: dict, emails, *, subject: str, body: str, due=None, urgent=False) -> int:
+    """One email per person who does not have this one yet (``mark``), each
+    remembered as it goes, so a later try mails only those whose email failed
+    (catch-up #321). Marked done once everyone has it. Returns how many went.
+
+    Members who chose a digest get it collected; the rest are mailed now.
+    Durable marks (catch-up #265): each member's digest hold is recorded in
+    the same transaction as the hold, so a retry never holds it twice
+    (Aikido PR 236). A retry reads each member's delivery choice again: a
+    member who moved from the digest to email at once since the hold is
+    mailed now."""
+    from django.db import IntegrityError
+
+    from comms import mailhold
+    from comms.notify import board_digest_modes, hold_for_board_digest, mail_board
+
+    to = {e for e in emails if e}
+    have = _have_it(mark)
+    direct = {e for e in to if e.lower() not in have}
+    if not urgent:
+        with transaction.atomic():
+            held_before = _marked(mark, InspectionReminderMark.HELD)
+            new = hold_for_board_digest(
+                direct - held_before, subject=subject, body=body, area="Inspections", due=due
+            )
+            if new:
+                _mark(mark, InspectionReminderMark.HELD, new)
+        held = (held_before | set(new)) & set(board_digest_modes(held_before | set(new)))
+        direct -= held
+    went = kept = 0
+    for address in sorted(direct):
+        if mail_board(
+            {address},
+            subject=subject,
+            body=body,
+            area="Inspections",
+            due=due,
+            urgent=urgent,
+            audience=to,
+        ):
+            went += 1
+        elif mailhold.active() and not mailhold.address_allowed(address):
+            kept += 1  # the message hold keeps this copy: another try would only add a second
+        else:
+            continue
+        _mark(mark, InspectionReminderMark.SENT, {address})
+    if went + kept == len(direct):
+        try:
+            with transaction.atomic():
+                InspectionReminderMark.objects.create(**mark, kind=InspectionReminderMark.DONE)
+        except IntegrityError:
+            pass
+    return went
+
+
+def _marked(mark: dict, kind: str) -> set[str]:
+    """The addresses already marked ``kind`` for this email (catch-up #265)."""
+    return set(
+        InspectionReminderMark.objects.filter(**mark, kind=kind)
+        .exclude(user__email="")
+        .values_list("user__email", flat=True)
+    )
+
+
+def _have_it(mark: dict) -> set[str]:
+    """The addresses (small letters) of everyone already mailed this one: the login's and
+    the person's own, as a plan's assignee is mailed at the latter."""
+    rows = InspectionReminderMark.objects.filter(
+        **mark, kind=InspectionReminderMark.SENT, user__isnull=False
+    ).values_list("user__email", "user__person__email")
+    return {e.lower() for row in rows for e in row if e}
+
+
+def _mark(mark: dict, kind: str, emails) -> None:
+    from accounts.models import User
+
+    emails = list(emails)
+    theirs = Q(email__in=emails) | Q(person__email__in=emails)
+    for user in User.objects.filter(theirs, is_active=True).distinct():
+        InspectionReminderMark.objects.get_or_create(**mark, kind=kind, user=user)
+
+
+def _tell_board_urgent(inspection_id: int) -> int:
     from django.conf import settings
     from django.urls import reverse
 
-    from comms.notify import mail_board
     from community.services import board_emails
 
     inspection = Inspection.objects.select_related("plan").get(pk=inspection_id)
     rows = inspection.findings.filter(urgent=True)
     lines = "\n".join(f"- {f.item_text}: {f.note}" for f in rows)
     url = settings.PORTAL_BASE_URL + reverse("inspection_detail", args=[inspection.pk])
-    mail_board(
+    places = ", ".join(places_of(inspection))
+    where = f" at {places}" if places else ""
+    done = inspection.done_on
+    when = "today" if done == timezone.localdate() else f"on {done:%B} {done.day}"
+    return _mail_each(
+        _alert_mark(inspection, URGENT),
         board_emails(),
         subject=f"Urgent: {inspection.plan.title} found a problem"[:200],
         body=(
-            f"An inspection filed today marked these problems urgent:\n\n{lines}\n\n"
+            f"An inspection{where}, filed {when}, marked these problems urgent:\n\n{lines}\n\n"
             f"What to do: open the inspection and make a work order:\n{url}\n\n"
             f"-- \n{settings.SITE_NAME}"
         ),
         urgent=True,
-        area="Inspections",
     )
 
 
@@ -765,20 +1038,21 @@ def discard_inspection(inspection: Inspection, *, actor, request=None) -> Inspec
 
 def add_note(inspection: Inspection, *, actor, text: str, request=None) -> InspectionNote:
     """A correction or later remark on a filed inspection (never an edit)."""
-    _require_record(actor, inspection.plan)
+    _require_record(actor, inspection.plan, filed=inspection.state == InspectionState.FILED)
     text = (text or "").strip()[:NOTE_MAX]
     if not text:
         raise InspectionError("Write the note.")
     if inspection.state != InspectionState.FILED:
         raise InspectionError("Notes are added to filed inspections; change the draft instead.")
-    note = InspectionNote.objects.create(inspection=inspection, text=text, by=actor)
-    record_event(
-        "inspection.note_added",
-        actor=actor,
-        request=request,
-        target=inspection,
-        metadata={"inspection_id": inspection.pk, "note_id": note.pk},
-    )
+    with transaction.atomic():
+        note = InspectionNote.objects.create(inspection=inspection, text=text, by=actor)
+        record_event(
+            "inspection.note_added",
+            actor=actor,
+            request=request,
+            target=inspection,
+            metadata={"inspection_id": inspection.pk, "note_id": note.pk},
+        )
     return note
 
 
@@ -793,10 +1067,14 @@ def add_report(inspection: Inspection, *, actor, uploaded, request=None):
     from documents import attachments
     from documents.services import DocumentError
 
-    _require_record(actor, inspection.plan)
-    if inspection.state == InspectionState.DISCARDED:
-        raise InspectionError("This inspection was discarded.")
     with transaction.atomic():
+        # Read again under its lock: discarded in another tab meanwhile refuses (#321).
+        inspection = (
+            Inspection.objects.select_for_update().select_related("plan").get(pk=inspection.pk)
+        )
+        _require_record(actor, inspection.plan, filed=inspection.state == InspectionState.FILED)
+        if inspection.state == InspectionState.DISCARDED:
+            raise InspectionError("This inspection was discarded.")
         try:
             att = attachments.attach(
                 inspection,
@@ -850,9 +1128,9 @@ def add_photo(
 
     with transaction.atomic():
         inspection = _draft_for_update(inspection, actor)
-        keys = {i["key"] for i in inspection.plan.checklist}
+        keys = {i["key"] for i in checklist_of(inspection)}
         if item_key and item_key not in keys:
-            raise InspectionError("That checklist item is not on this plan.")
+            raise InspectionError("That checklist item is not on this inspection.")
         if _photos(inspection).count() >= PHOTOS_PER_INSPECTION:
             raise InspectionError(f"An inspection can have {PHOTOS_PER_INSPECTION} photos at most.")
         size = getattr(uploaded, "size", 0) or 0
@@ -874,6 +1152,9 @@ def add_photo(
         except PhotoError as exc:
             raise InspectionError(str(exc)) from exc
         del data
+        if inspection.checklist is None:
+            _begin(inspection)
+            inspection.save()
         photo = InspectionPhoto.objects.create(
             inspection=inspection,
             item_key=item_key,
@@ -928,7 +1209,7 @@ def photos_of(inspection: Inspection) -> list[dict]:
     """Photos shown on the page (removed ones never), each with its item."""
     from django.urls import reverse
 
-    texts = {i["key"]: i["text"] for i in inspection.plan.checklist}
+    texts = {i["key"]: i["text"] for i in checklist_of(inspection)}
     return [
         {
             "photo": p,
@@ -944,8 +1225,10 @@ def photos_of(inspection: Inspection) -> list[dict]:
 
 
 def finding_to_work_order(finding: Finding, *, actor, request=None):
-    """Make a work order from a finding: its words, the place and a link
+    """Make a work order from a finding: its words, the place inspected (as
+    filed: the plan may look after another place by now, #321) and a link
     back. The work order's own steps (estimate, approval, invoice) follow."""
+    from community.models import CommonArea
     from operations.services import create_work_order
 
     policy.require(actor, "workorder.manage")
@@ -958,11 +1241,14 @@ def finding_to_work_order(finding: Finding, *, actor, request=None):
         if finding.state != FindingState.OPEN:
             raise InspectionError("This finding already has a work order or is closed.")
         plan = finding.inspection.plan
-        place = plan.places.order_by("name").first()
+        names = places_of(finding.inspection)
+        place = CommonArea.objects.filter(name__in=names).order_by("name").first()
+        # Named too when there are several, or when the one inspected was renamed.
+        where = f" Inspected: {', '.join(names)}." if len(names) > 1 or not place else ""
         description = (
             f"{finding.note}\n\nFound by the inspection on "
             f"{finding.inspection.done_on:%B} {finding.inspection.done_on.day}, "
-            f"{finding.inspection.done_on.year} ({plan.title})."
+            f"{finding.inspection.done_on.year} ({plan.title})." + (where if names else "")
         ).strip()
         wo = create_work_order(
             title=f"{finding.item_text}"[:200],
@@ -1133,6 +1419,14 @@ def costs_by_place(year: int) -> list[dict]:
 # --- Declaration § 3.3: an owner's cost through the violation process -------------------------
 
 
+def owner_cost_source() -> str:
+    """The section that makes the owner pay (a setting, catch-up #316); "" for none."""
+    from community.rules import recorded_blank, rule
+
+    key = "inspection.owner_cost_source"
+    return "" if recorded_blank(key) else (rule(key) or "").strip()
+
+
 def finding_to_violation(finding: Finding, *, lot, actor, request=None):
     """Start the violation process for the home whose alteration or
     obstruction caused this finding (owner 2026-12-18: notice, the owner's
@@ -1151,17 +1445,22 @@ def finding_to_violation(finding: Finding, *, lot, actor, request=None):
             raise InspectionError("A violation was already started for this finding.")
         plan = finding.inspection.plan
         done = finding.inspection.done_on
-        description = (
-            f"{finding.item_text}: {finding.note}\n\nFound by the {plan.title.lower()} on "
+        source = owner_cost_source()
+        said = f"{finding.item_text}: {finding.note}"
+        found = (
+            f"\n\nFound by the {plan.title.lower()} on "
             f"{done:%B} {done.day}, {done.year}."
             + (f" {plan.citation}." if plan.citation else "")
-            + " Under Declaration § 3.3 the owner pays the cost of putting right any "
+            + (f" Under {source} the" if source else " The")
+            + " owner pays the cost of putting right any "
             "alteration or obstruction of the stormwater facilities."
-        ).strip()
+        )
+        # A long note is cut, never the words that say who pays.
+        description = (said[: 4000 - len(found)] + found).strip()
         violation = compliance.report(
             lot=lot,
             category=ViolationCategory.STORMWATER,
-            description=description[:4000],
+            description=description,
             observed_on=done,
             actor=actor,
             request=request,
@@ -1182,30 +1481,54 @@ def finding_to_violation(finding: Finding, *, lot, actor, request=None):
 
 
 def owner_status() -> list[dict]:
-    """One line per active plan with places: last inspected, its result,
-    how many problems are being fixed, the next due date. No notes, photos,
+    """One line per active plan and the places with the same answer: last
+    inspected, its result, how many problems are being fixed, the next due
+    date. Each place counts only inspections that looked at it, so one added
+    to a plan later never shows another's result (catch-up #321). No notes, photos,
     findings' words or costs (the full records go through a records
     request)."""
+    from community.models import CommonArea
+
     today = timezone.localdate()
+    known = set(CommonArea.objects.values_list("name", flat=True))
     rows = []
+
+    def looked_at(inspection, place) -> bool:
+        # A name no place has any more was renamed: which one is not known, so it counts.
+        names = places_of(inspection)
+        return place in names or any(n not in known for n in names) or not names
+
     for plan in InspectionPlan.objects.filter(active=True).prefetch_related("places"):
         places = [p.name for p in plan.places.all()]
         if not places:
             continue
-        last = last_filed(plan)
-        rows.append(
-            {
-                "title": plan.title,
-                "places": ", ".join(places),
-                "last": last.done_on if last else None,
-                "rating": last.get_rating_display() if last and last.rating else "",
-                "fixing": Finding.objects.filter(
-                    inspection__plan=plan,
-                    state__in=[FindingState.OPEN, FindingState.WORK_ORDER],
-                ).count(),
-                "next": next_round(plan, today),
-            }
+        filed = list(
+            Inspection.objects.filter(plan=plan, state=InspectionState.FILED)
+            .select_related("record")
+            .order_by("-filed_at", "-pk")
         )
+        problems = list(
+            Finding.objects.filter(
+                inspection__plan=plan, state__in=[FindingState.OPEN, FindingState.WORK_ORDER]
+            ).select_related("inspection__record")
+        )
+        same: dict[tuple, list[str]] = {}
+        for place in places:
+            last = next((i for i in filed if looked_at(i, place)), None)
+            fixing = sum(1 for f in problems if looked_at(f.inspection, place))
+            same.setdefault((last, fixing), []).append(place)
+        nxt = next_round(plan, today)
+        for (last, fixing), names in same.items():
+            rows.append(
+                {
+                    "title": plan.title,
+                    "places": ", ".join(names),
+                    "last": last.done_on if last else None,
+                    "rating": last.get_rating_display() if last and last.rating else "",
+                    "fixing": fixing,
+                    "next": nxt,
+                }
+            )
     return rows
 
 
@@ -1230,9 +1553,11 @@ def my_items(user, today=None) -> list:
     if not policy.can(user, "inspection.record"):
         return []
     today = today or timezone.localdate()
-    plans = [p for p in plans_for(user).filter(active=True) if may_record(user, p)]
-    if not plans:
+    every = list(plans_for(user))
+    if not every:
         return []  # no plan, no finding: one query on every page's menu
+    # A retired plan's open findings stay (catch-up #321).
+    plans = [p for p in every if may_record(user, p)]
     if not is_staff(user):
         plans = [p for p in plans if p.committee_id]
     # A facilities volunteer has no Property & vendors menu: their bubble is
@@ -1277,23 +1602,22 @@ def my_items(user, today=None) -> list:
 
 def send_reminders(on=None) -> int:
     """Email once when a round enters its reminder window and again on the
-    due day: to the plan's assignee, else the board."""
+    due day: to the plan's assignee, else the board; weekly once overdue. A
+    day whose email failed is tried again for a few days (catch-up #315)."""
     from django.conf import settings
-    from django.db import IntegrityError
     from django.urls import reverse
 
-    from comms.notify import board_digest_modes, hold_for_board_digest, mail_board
     from community.services import board_emails
 
     on = on or timezone.localdate()
     sent = 0
     for due in due_list(InspectionPlan.objects.filter(active=True), on):
-        start = due.when - _dt.timedelta(days=due.plan.remind_days)
-        if on not in (start, due.when) and not (due.when < on and (on - due.when).days % 7 == 0):
+        day = _reminder_day(due, on)
+        if day is None:
             continue
-        mark = {"plan": due.plan, "reason": due.reason, "due_on": due.when, "sent_on": on}
+        mark = {"plan": due.plan, "reason": due.reason, "due_on": due.when, "sent_on": day}
         if InspectionReminderMark.objects.filter(**mark, kind=InspectionReminderMark.DONE).exists():
-            continue  # already sent today (the task's lock keeps runs apart)
+            continue  # already sent for that day (the task's lock keeps runs apart)
         to = set()
         if reminder_email(due.plan):
             to.add(reminder_email(due.plan))
@@ -1309,49 +1633,25 @@ def send_reminders(on=None) -> int:
             + f".\n\nWhat to do: open Inspections & upkeep and start it:\n{url}\n\n"
             f"-- \n{settings.SITE_NAME}"
         )
-        # Members who chose a digest get it collected; the rest are mailed now.
-        # Durable marks (catch-up #265): each member's digest hold is recorded in
-        # the same transaction as the hold, so a retry never holds it twice, and
-        # the day is marked done only after the send succeeded (a mail went, or
-        # all were held), so a failure leaves it to be tried again (Aikido PR 236).
-        # A retry reads each member's delivery choice again: a member who moved
-        # from the digest to email at once since the hold is mailed now.
-        with transaction.atomic():
-            held_before = _reminder_holds(mark)
-            new = hold_for_board_digest(
-                to - held_before, subject=subject, body=body, area="Inspections", due=due.when
-            )
-            if new:
-                _mark_held(mark, new)
-        held = (held_before | set(new)) & set(board_digest_modes(held_before | set(new)))
-        direct = {e for e in to - held if e}
-        went = mail_board(
-            direct, subject=subject, body=body, area="Inspections", due=due.when, audience=to
-        )
-        if went or not direct:
-            try:
-                with transaction.atomic():
-                    InspectionReminderMark.objects.create(**mark, kind=InspectionReminderMark.DONE)
-            except IntegrityError:
-                pass
-        sent += went
+        sent += _mail_each(mark, to, subject=subject, body=body, due=due.when)
     return sent
 
 
-def _reminder_holds(mark) -> set[str]:
-    """The addresses a reminder was already held for (catch-up #265)."""
-    return set(
-        InspectionReminderMark.objects.filter(**mark, kind=InspectionReminderMark.HELD)
-        .exclude(user__email="")
-        .values_list("user__email", flat=True)
-    )
+REMINDER_TRIES_DAYS = 3
 
 
-def _mark_held(mark, emails) -> None:
-    from accounts.models import User
-
-    for user in User.objects.filter(email__in=list(emails), is_active=True):
-        InspectionReminderMark.objects.create(**mark, kind=InspectionReminderMark.HELD, user=user)
+def _reminder_day(due: Due, on: _dt.date) -> _dt.date | None:
+    """The day a reminder belongs to: today, or one up to ``REMINDER_TRIES_DAYS``
+    days ago whose email may have failed (its mark says whether it went)."""
+    start = due.when - _dt.timedelta(days=due.plan.remind_days)
+    days = [due.when + _dt.timedelta(days=7 * max(0, (on - due.when).days // 7))]
+    # An after-storm round opens with its own email, often inside the window.
+    if due.reason != Reason.STORM or on == start:
+        days.append(start)
+    for day in days:
+        if 0 <= (on - day).days <= REMINDER_TRIES_DAYS:
+            return day
+    return None
 
 
 def counts_for_nav(user) -> int:

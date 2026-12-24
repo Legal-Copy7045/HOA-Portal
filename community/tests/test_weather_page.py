@@ -540,7 +540,7 @@ def test_a_dropped_connection_or_a_deep_body_is_a_weather_error():
 
     class Deep:
         def open(self, request, timeout):
-            return _Answer(b"[" * 20_000 + b"]" * 20_000)
+            return _Answer(b"[" * 200_000 + b"]" * 200_000)  # too deep for every Python
 
     with (
         mock.patch.object(weather, "_opener", return_value=Deep()),
@@ -861,3 +861,26 @@ def test_a_type_that_flickers_for_a_minute_is_not_a_change():
     rows = _hour((20, 0.05), (2, 0.05), (39, 0.05))
     rows[20]["kind"] = rows[21]["kind"] = "snow"
     assert "changing" not in wp._minutes(rows)["words"]
+
+
+@pytest.mark.parametrize(
+    ("sent", "summary", "read"),
+    [
+        ("rain", "Thunderstorms", "thunderstorm"),
+        ("cloudy", "Hail", "hail"),
+        ("thunderstorm", "Rain", "thunderstorm"),
+        ("rain", "Possible thunderstorms", "rain"),
+        ("partly-cloudy-night", "Partly cloudy", "partly-cloudy-night"),
+    ],
+)
+def test_a_storm_named_only_in_words_still_counts(sent, summary, read):
+    """Catch-up #337: the service may keep its storm icons to those who ask for its larger set."""
+    now = weather._current({"icon": sent, "summary": summary})
+    assert now["icon"] == read
+    rows = {"data": [{"time": 1797940800, "icon": sent, "summary": summary}]}
+    ahead = weather._forecast({"hourly": rows, "daily": rows})
+    assert [ahead["hours"][0]["icon"], ahead["days"][0]["icon"]] == [read, read]
+
+
+def test_a_storm_in_words_at_night_is_still_night():
+    assert weather._current({"icon": "clear-night", "summary": "Thunderstorm"})["is_day"] is False

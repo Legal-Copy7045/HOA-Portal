@@ -44,6 +44,9 @@ class EmailUnavailable(Exception):
 
 
 FAILURE_CACHE_KEY = "email:last_failure"
+# The same without sign-in mail, for the pages of someone not signed in: a code asked for there
+# must not change them, or they would tell which addresses have a login (catch-up #407).
+TROUBLE_CACHE_KEY = "email:trouble"
 
 KIND_HEADER = "X-Portal-Kind"
 REF_HEADER = "X-Portal-Ref"
@@ -279,6 +282,8 @@ def _note_failure(exc: Exception) -> None:
 
         code = email_api.failure_note(code, exc)
         cache.set(FAILURE_CACHE_KEY, (timezone.now().isoformat(), code), 86400)
+        if not is_signin_mail():
+            cache.set(TROUBLE_CACHE_KEY, timezone.now().isoformat(), 86400)
     except Exception:  # recording a failure must not fail the request
         logger.warning("email.failure_not_recorded")
     try:
@@ -296,6 +301,8 @@ def _note_recovery() -> None:
 
     try:
         cache.delete(FAILURE_CACHE_KEY)
+        if not is_signin_mail():
+            cache.delete(TROUBLE_CACHE_KEY)
     except Exception:  # clearing must not fail the send
         logger.warning("email.recovery_not_recorded")
 

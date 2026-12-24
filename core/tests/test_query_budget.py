@@ -266,11 +266,12 @@ BUDGETS = {
     ): 199,  # 0.78.0 +1 (Settings, Server and Committees menus); 0.88.0 +3; 0.90.0 +2; 0.108.0 +1
     ("manager", "opening_statements"): 79,  # refused (403), the menu still drawn; 0.88.0 +5
     # Our community (0.81.0): every card's rows read once, never per row.
-    ("owner", "our_community"): 66,  # 0.81.0 review: hidden announcements, bookable homes
+    # 0.177.0 +1: the names of the places, for an inspection of one renamed since (#321).
+    ("owner", "our_community"): 67,  # 0.81.0 review: hidden announcements, bookable homes
     (
         "board",
         "our_community",
-    ): 210,  # 0.81.0 review; 0.88.0 +4; 0.90.0 +2; 0.108.0 +1; 0.141.0 +1; 0.144.0 +2
+    ): 211,  # 0.81.0 review; 0.88.0 +4; 0.90.0 +2; 0.108.0 +1; 0.141.0 +1; 0.144.0 +2; 0.177.0 +1
     # 0.89.0: Board and committees with photos and directory-shared contacts.
     ("owner", "board_and_committees"): 60,  # 57 measured with fixed data
     ("board", "board_and_committees"): 204,  # 187 measured with fixed data; D-LETTERS +1

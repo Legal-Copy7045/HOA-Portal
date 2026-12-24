@@ -2,6 +2,7 @@ import html
 
 from allauth.account.adapter import DefaultAccountAdapter
 from django.conf import settings
+from django.contrib.sites.shortcuts import get_current_site
 from django.http import HttpRequest
 from django.template import TemplateDoesNotExist
 from django.template.loader import render_to_string
@@ -26,6 +27,22 @@ class AccountAdapter(DefaultAccountAdapter):
         }
         # Every allauth email is sign-in mail (codes, reset and confirmation
         # links): on a test system only its own addressee or the fallback (EXP-005).
+        from allauth.core import context as allauth_context
+
+        from accounts import later_mail
+
+        request = context.get("request") or allauth_context.request
+        if template_prefix in later_mail.PREFIXES and not (
+            request is not None and request.user.is_authenticated
+        ):
+            # Sent after the answer, so the wait says nothing about the address (#407).
+            message = self.render_mail(
+                template_prefix,
+                email,
+                {"email": email, "current_site": get_current_site(request), **context},
+            )
+            later_mail.send(message)
+            return
         with signin_mail():
             super().send_mail(template_prefix, email, context)
 

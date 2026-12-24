@@ -19,6 +19,14 @@ def signin_contact() -> str:
     return profile.signin_help_contact if profile else ""
 
 
+@register.simple_tag
+def email_trouble() -> bool:
+    """The portal's email failed in the last half hour: said to everyone (#407)."""
+    from accounts import later_mail
+
+    return later_mail.trouble()
+
+
 def _plural(n: int, word: str) -> str:
     return f"{n} {word}" if n == 1 else f"{n} {word}s"
 

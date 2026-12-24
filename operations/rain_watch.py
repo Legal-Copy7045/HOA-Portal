@@ -132,6 +132,7 @@ def check(today: _dt.date | None = None) -> int:
         RainReading.objects.update_or_create(
             station=code, day=day, defaults={"hundredths": amount, "read_at": timezone.now()}
         )
+        _refresh_drafts(day, amount)
         for plan in plans:
             if amount > plan.rain_hundredths and _open_storm(plan, day, amount, code):
                 opened += 1
@@ -154,12 +155,30 @@ def _ask_helpers(day: _dt.date) -> None:
         log.exception("Rain watch: asking the volunteer helpers failed")
 
 
+def _refresh_drafts(day: _dt.date, amount: int) -> None:
+    """An inspection opened part-way through a rainy day gets the day's later,
+    larger total (catch-up #315). Only one the watch opened, while a draft."""
+    from operations.inspection_models import Inspection, InspectionState, Reason
+
+    amount = min(amount, 2000)
+    with transaction.atomic():
+        for row in Inspection.objects.select_for_update().filter(
+            reason=Reason.STORM,
+            state=InspectionState.DRAFT,
+            storm_on=day,
+            started_by__isnull=True,
+            rain_hundredths__lt=amount,
+        ):
+            row.rain_hundredths = amount
+            row.save()
+
+
 def _open_storm(plan, day: _dt.date, amount: int, code: str) -> bool:
     """One after-storm inspection per plan and rainy day; the watch opens it
     (started by nobody) and the plan's assignee or the board is told."""
     from audit.services import record_event
     from operations.inspection_models import Inspection, InspectionState, Reason
-    from operations.inspections import lock_plan
+    from operations.inspections import RAIN, alert_due, lock_plan
 
     with transaction.atomic():
         # One storm inspection per plan and day, decided on the plan as it is
@@ -192,18 +211,18 @@ def _open_storm(plan, day: _dt.date, amount: int, code: str) -> bool:
             target=inspection,
             metadata={"plan_id": plan.pk, "inspection_id": inspection.pk, "reason": Reason.STORM},
         )
+        alert_due(inspection, RAIN)
         transaction.on_commit(lambda: _tell(inspection.pk))
     return True
 
 
-def _tell(inspection_id: int) -> None:
+def _tell(inspection_id: int) -> int:
     from django.conf import settings
     from django.urls import reverse
 
-    from comms.notify import mail_board
     from community.services import board_emails
     from operations.inspection_models import Inspection
-    from operations.inspections import inches, reminder_email
+    from operations.inspections import RAIN, _alert_mark, _mail_each, inches, reminder_email
 
     inspection = Inspection.objects.select_related("plan__assignee__user", "plan__committee").get(
         pk=inspection_id
@@ -214,7 +233,8 @@ def _tell(inspection_id: int) -> None:
         to.add(reminder_email(plan))
     due = inspection.round_due
     url = settings.PORTAL_BASE_URL + reverse("inspection_detail", args=[inspection.pk])
-    mail_board(
+    return _mail_each(
+        _alert_mark(inspection, RAIN),
         to,
         subject=f"Heavy rain: after-storm inspection due {due:%B} {due.day} ({plan.title})"[:200],
         body=(
@@ -227,6 +247,5 @@ def _tell(inspection_id: int) -> None:
             "If the basin did not run off, record that and file it.\n\n"
             f"-- \n{settings.SITE_NAME}"
         ),
-        area="Inspections",
         due=due,
     )

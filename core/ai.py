@@ -1028,7 +1028,7 @@ def suggest_synonyms(words: list[str]) -> list[dict]:
         [{"text": "WORDS:\n" + "\n".join(words)}],
         SYNONYM_SCHEMA,
         timeout=30,
-        feature="assistant",
+        feature="assistant_words",  # no answer to anyone (#333 SIR-605)
         system=SYNONYM_SYSTEM,
         max_output_tokens=ASSISTANT_MAX_OUTPUT,
     )

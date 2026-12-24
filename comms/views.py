@@ -61,7 +61,8 @@ class AnnouncementForm(forms.Form):
         label="Link to a volunteer activity (optional)",
         required=False,
         help_text="The announcement shows a Pick a turn button, and its email says that "
-        "volunteering needs a login.",
+        "volunteering needs a login. Mailed on paper too, or sent before launch, it says in "
+        "words how to volunteer instead of showing the button.",
     )
 
     def __init__(

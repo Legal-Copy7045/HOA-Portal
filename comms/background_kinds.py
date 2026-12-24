@@ -30,11 +30,11 @@ def owner_communication(run, progress):
 
     def note(person_id: int) -> None:  # saved at once: a restart never loses one
         failed.append(person_id)
-        _keep(run, failed=failed)
+        _keep(run, dealt_with=True, failed=failed)
 
     def pass_over(person_id: int) -> None:
         passed.append(person_id)
-        _keep(run, passed=passed)
+        _keep(run, dealt_with=True, passed=passed)
 
     owner_comms.deliver_emails(
         comm, progress=progress, skip=run.done, only=left, failed=note, passed=pass_over
@@ -71,13 +71,17 @@ def owner_communication(run, progress):
     return words, reverse("owner_communication", args=[comm.pk])
 
 
-def _keep(run, *, start_again: bool = False, **params) -> None:
+def _keep(run, *, start_again: bool = False, dealt_with: bool = False, **params) -> None:
     """Save what is left of a run (ids and counts only) at once;
-    ``start_again``: with its count of people done back at none."""
+    ``start_again``: with its count of people done back at none;
+    ``dealt_with``: counting the person just noted, so a restart goes on with
+    the next one (catch-up #499)."""
     from core.models import BackgroundRun
 
     run.params = {**(run.params or {}), **params}
     fields = {"params": run.params}
     if start_again:
         run.done = fields["done"] = 0
+    elif dealt_with:
+        run.done = fields["done"] = (run.done or 0) + 1
     BackgroundRun.objects.filter(pk=run.pk).update(**fields)

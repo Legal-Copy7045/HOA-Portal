@@ -37,9 +37,11 @@ COMPARE_FILE_CAP = 300
 # What counts as code: a pull request touching none of these (docs, records, requirements from
 # Dependabot) needs no stand-in review.
 # Release 0.142 review EXP-002: docker-compose files, .dockerignore, docker/ and the security
-# allowlists (scoping, safe HTML, colors) are code too.
+# allowlists (scoping, safe HTML, colors) are code too. Catch-up #316 EXP-003: so are the emails'
+# text templates, the helper's guide files, stylesheets and the JSON the portal reads.
 CODE = re.compile(
-    r"(\.(py|html|js|sh|toml|conf)$|^\.github/|(^|/)Dockerfile|(^|/)(docker-)?compose[^/]*\.ya?ml$"
+    r"(\.(py|html|js|css|sh|toml|conf)$|^\.github/|(^|/)Dockerfile|(^|/)(docker-)?compose[^/]*\.ya?ml$"
+    r"|(^|/)templates/.*\.txt$|(^|/)guide_files/[^/]*\.txt$|^community/[^/]*\.json$"
     r"|(^|/)\.dockerignore$|^docker/|^core/[^/]*_allowlist\.yaml$|^infra/"
     r"|^requirements/|^\.env\.example$)"
 )

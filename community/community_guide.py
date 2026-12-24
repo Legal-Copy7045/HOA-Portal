@@ -37,7 +37,9 @@ EDIT = "community_guide.edit"
 MAX_VALUE = 300
 MAX_NOTE = 2000
 MAX_QUESTION = 200
-MAX_WORDINGS = 12
+# Every way a group of questions was asked is saved with its answer (Helper insights), so the
+# group leaves the list; 12 left the rest behind (#378 SIR-504).
+MAX_WORDINGS = 30
 # 1 MB (catch-up #331: 100 answers of 2,000 characters made a 218 KB file the old 200 KB
 # limit refused). Board answers have no count limit, so a guide past about 450 full-length
 # answers still exports over it.
@@ -1135,6 +1137,17 @@ def answered_words(text: str) -> str:
             "Community guide, or take it down there first and then add the exact answer."
         )
     return ""
+
+
+def answer_to(text: str, *, guidance: bool = False):
+    """The live board answer (its entry) that has this question or wording, or None. With
+    ``guidance``, the board's guidance for Acorn that has it."""
+    want, prefix = _as_saved(text), GUIDANCE_PREFIX if guidance else QA_PREFIX
+    for e in current().values():
+        live = e.key.startswith(prefix) and not e.removed
+        if live and want in map(_as_saved, [e.question, *(e.wordings or "").splitlines()]):
+            return e
+    return None
 
 
 def is_answered(text: str) -> bool:

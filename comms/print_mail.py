@@ -1840,6 +1840,13 @@ def poll() -> dict:
 
 def _read_docupost(piece: ProviderPiece, state: PrintMailState) -> int:
     letter = docupost.get_letter(piece.order_id)
+    # All of one answer or none of it: a failure kept without its reason could never be
+    # marked by hand (catch-up #499).
+    with transaction.atomic():
+        return _keep_docupost(piece, state, letter)
+
+
+def _keep_docupost(piece: ProviderPiece, state: PrintMailState, letter) -> int:
     new = _record(piece, ProviderPieceEvent.STATUS, letter.status)
     if letter.status == "accepted" or letter.delivery_status:
         if letter.cost_cents is not None:
@@ -2130,9 +2137,28 @@ def returned_pieces() -> list[dict]:
     return [{"piece": p, "lot": lots.get(p.lot_id)} for p in pieces]
 
 
+def uncertain_letters(mailing: Mailing) -> bool:
+    """DocuPost says a letter failed but not whether it was mailed all the
+    same: nobody has looked at its dashboard and marked the letter yet."""
+    with system_access("service pieces"):
+        looked = ProviderPieceEvent.objects.filter(field=ProviderPieceEvent.CHECKED)
+        return (
+            ProviderPieceEvent.objects.filter(
+                piece__provider_mailing__mailing=mailing,
+                field=ProviderPieceEvent.ERROR,
+                value=docupost.UNCERTAIN,
+            )
+            .exclude(piece_id__in=looked.values("piece_id"))
+            .exists()
+        )
+
+
 def none_sent(mailing: Mailing) -> bool:
     """The service has finished with this mailing and mailed no letter of it:
-    a person marks it, as one never sent through the service."""
+    a person marks it, as one never sent through the service. Not while a
+    letter may have been mailed all the same (catch-up #499)."""
+    if uncertain_letters(mailing):
+        return False
     with system_access("service settlement"):
         return ProviderSettlement.objects.filter(
             provider_mailing__mailing=mailing,

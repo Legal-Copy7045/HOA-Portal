@@ -45,6 +45,7 @@ FEATURES = {
     "declarations": "Insurance declarations pages",
     "letter": "Annual Board Letter",
     "assistant": "Help assistant",
+    "assistant_words": "Help assistant (learning words)",
     "motion": "Motion wording",
     "scan_text": "Scanned governing documents (reading the pages)",
 }

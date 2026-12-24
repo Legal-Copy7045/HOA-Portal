@@ -9,6 +9,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -317,3 +318,20 @@ def test_only_a_fixed_finding_explains_a_later_change_and_a_capped_compare_asks_
     assert c.after_review(late, rec) == []
     capped = {"status": "ahead", "files": [{"filename": f"docs/{i}.md"} for i in range(300)]}
     assert "300 or more files" in c.after_review(capped, rec)[0]
+
+
+@pytest.mark.parametrize(
+    ("path", "code"),
+    [
+        ("templates/account/email/login_code_message.txt", True),
+        ("community/guide_files/owners.txt", True),
+        ("community/helper_art.json", True),
+        ("static/css/site.css", True),
+        ("regression/reviews/stand-in/claude-x.json", False),
+        ("community/guide_files/pictures/manifest.json", False),
+        ("docs/manual/owners.md", False),
+    ],
+)
+def test_what_the_portal_reads_is_code(path, code):
+    """Catch-up #316 EXP-003."""
+    assert _check().needs_review([path], OWNER) is code
