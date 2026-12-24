@@ -93,6 +93,8 @@ Approve pending township permit is not an approval (0.108): no decision or lette
 
 ### 7. Appeal (board)
 
+A denial's letter and email say **Do not start this work. It has not been approved.** and give the appeal deadline and steps (0.183). The email goes to the applicant and to the other owners of the home who chose notices by email, and one reminder follows a week before the deadline (not when the whole appeal period is a week or less). The owner appeals in the **If you disagree** section at the top of the request, answering **Why are you appealing?** (required). The board members who may decide it are emailed and asked in My items, and read the reason in **The owner's appeal** at the top of the request. With no `arc.appeal_days` set, an owner may appeal at any time and the letter and email name no deadline.
+
 Within `arc.appeal_days` the applicant may appeal a **denial** or an **approval with conditions** (owner 2026-12-12). A plain approval (by the committee, deemed, or the full approval after the permit) has nothing to appeal: no appeal date, button, letter paragraph or email line. **Two board members** (`arc.appeal_approvals_required`) who took no part in the original decision and are not recused must agree; the applicant never decides their own appeal. If too few board members may decide, it goes on the next board meeting's agenda. The appeal letter is signed by the board and names no one.
 
 ### 8. Completed

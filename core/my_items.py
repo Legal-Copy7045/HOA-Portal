@@ -586,10 +586,11 @@ def items_for(user) -> list[Item]:
 
         arc = ArcRequest.objects.for_user(user)
         # BUG-005: requests referred to a board meeting, for the board's vote
-        # (read with the intake query when both apply: one query, not two).
+        # (read with the intake query when both apply: one query, not two), and
+        # every appeal, referred or not (D-APPEAL-CLEAR, owner 2026-12-24).
         board_votes = can(user, "arc.appeal_decide")
         referred_q = Q(state="in_review", referred_stage="review") | Q(
-            state="appeal", referred_stage="appeal"
+            state="appeal"
         )
         referred = None
         if can(user, "arc.intake"):
@@ -716,7 +717,9 @@ def items_for(user) -> list[Item]:
                     Item(
                         "Architectural review",
                         f"Request #{r.pk} · {r.title}",
-                        "Your vote is needed at the board meeting"
+                        "An owner appealed: read their reason and vote"
+                        if r.referred_stage != stage
+                        else "Your vote is needed at the board meeting"
                         + (" (appeal)" if stage == "appeal" else ""),
                         reverse("arc_detail", args=[r.pk]) + "#votes",
                         "warning",

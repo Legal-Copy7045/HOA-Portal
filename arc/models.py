@@ -1050,11 +1050,12 @@ class ApprovalAcknowledgement(ScopedAppendOnlyModel):
 class ApprovalReminder(AppendOnlyModel):
     """A reminder to acknowledge an approval, emailed with the letter attached
     (recorded once a message went). Paper goes once through Paper mail and is
-    not recorded here."""
+    not recorded here. On a denial (D-APPEAL-CLEAR) it is the one reminder
+    before the appeal deadline, channel "appeal" (arc/appeals.py)."""
 
     decision = models.ForeignKey(Decision, on_delete=models.PROTECT, related_name="+")
     number = models.PositiveSmallIntegerField()
-    channel = models.CharField(max_length=8)  # email
+    channel = models.CharField(max_length=8)  # email, appeal
     recipients = models.PositiveSmallIntegerField(default=0)  # messages actually sent
     sent_at = models.DateTimeField(default=timezone.now)
 

@@ -357,6 +357,15 @@ def _refer_appeal_if_short(obj, actor):
     refer_if_short(obj, VoteStage.APPEAL)
 
 
+def _appeal_filed(obj, actor):
+    """The board is told of the appeal (D-APPEAL-CLEAR), after it is known
+    whether it goes to a board meeting."""
+    from arc.appeals import tell_board
+
+    _refer_appeal_if_short(obj, actor)
+    tell_board(obj)
+
+
 def _may_resubmit_neighbors(obj, actor):
     problem = _lot_owner(obj, actor)
     if problem:
@@ -768,7 +777,7 @@ ARC = Workflow(
                 "Appeal this decision to the board? The board reviews it and sends a new decision."
             ),
             note_required=True,
-            after=_refer_appeal_if_short,
+            after=_appeal_filed,
         ),
         Transition(
             "decide_appeal",
@@ -2951,6 +2960,9 @@ def apply_deemed_approvals(today: datetime.date | None = None) -> int:
     return count
 
 
+NO_WORK = "Do not start this work. It has not been approved."
+
+
 def decision_letter(req: ArcRequest, decision: Decision, *, private_address: bool = False) -> bytes:
     """The decision letter. The address block is the home's street address;
     the applicant's own mailing address (D44) only with ``private_address``,
@@ -2993,6 +3005,9 @@ def decision_letter(req: ArcRequest, decision: Decision, *, private_address: boo
             + (" (deemed approval: the review period expired)" if decision.deemed else ""),
         ),
     ]
+    if decision.outcome == ArcState.DENIED:
+        # Owner 2026-12-24: every denial says so, the board's on appeal too.
+        body += [("para", f"**{NO_WORK}**")]
     if decision.conditions:
         body += [("normal", "**Conditions:**"), *pdf.paragraphs(pdf.plain(decision.conditions))]
     if decision.reasons:

@@ -136,6 +136,8 @@ details.nav-group:not(.panel) { margin: 1.1rem 0 0; }
 /* ---------- Cards, grids ---------- */
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 1.1rem 1.25rem; margin-bottom: 1rem; }
 .card > h2:first-child, .card > h3:first-child { margin-top: 0; }
+.appeal-card { border: 2px solid var(--warning); }
+.appeal-card textarea { width: 100%; }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .75rem; }
 .card-head h2, .card-head h3 { margin: 0; }
 .card.flush { padding: 0; overflow: hidden; }

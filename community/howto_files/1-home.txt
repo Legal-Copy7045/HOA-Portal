@@ -64,7 +64,7 @@ words: approved acknowledge finished done complete appeal denial denied
 1. Open [[Home change requests (ARC)]] (under My home) and open your request.
 2. Under [[About this approval]], check [[I have read and understand this]] and press [[Acknowledge Approval]].
 3. When the work is done, choose [[Mark my project complete]].
-A denial, or an approval with conditions, shows [[Appeal to the board]] until the appeal date.
+A denial, or an approval with conditions, can be appealed until the appeal date: open the request, answer [[Why are you appealing?]] and press [[Appeal to the board]]. Do not start work that was denied.
 
 ### Answer a neighbor's project request
 for: arc.submit

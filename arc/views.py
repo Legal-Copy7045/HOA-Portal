@@ -12,7 +12,7 @@ from django.utils import timezone
 from django.utils.html import escape
 from django.views.decorators.http import require_POST
 
-from arc import choices, permits, services
+from arc import appeals, choices, permits, services
 from arc import notify as arc_notify
 from arc.models import OPEN_STATES, ArcRequest, ArcState, Decision, Position
 from arc.signoff_views import asked_of_me_waiting, panel_context
@@ -694,7 +694,9 @@ def arc_detail(request, pk):
     # and the permit card follow it there (templates/arc/detail.html).
     # Owner 2026-12-14: "Submit all Permits" sits in the permit box, blue.
     submit_permit_step = next((t for t in actions if t.action == "submit_permit"), None)
-    actions = [t for t in actions if t.action != "submit_permit"]
+    # D-APPEAL-CLEAR (owner 2026-12-24): the appeal has a section of its own.
+    appeal_step = next((t for t in actions if t.action == "appeal"), None)
+    actions = [t for t in actions if t.action not in ("submit_permit", "appeal")]
     # Until a permit is uploaded the button shows there disabled, with the
     # reason, rather than in What do you want to do?.
     submit_permit_blocked = next((r for t, r in blocked if t.action == "submit_permit"), "")
@@ -760,6 +762,11 @@ def arc_detail(request, pk):
             "staff_permit_view": staff_permit_view,
             "show_permit_section": show_permit_section,
             "approval_top": approval_top,
+            "appeal_step": appeal_step,
+            "appeal_days_left": (req.appeal_by - timezone.localdate()).days
+            if appeal_step and req.appeal_by
+            else None,
+            "appeal_filed": appeals.filed(req) if req.state == ArcState.APPEAL else None,
             "permit_top": permit_top,
             "decision_form": DecisionForm(
                 needs_minutes=bool(

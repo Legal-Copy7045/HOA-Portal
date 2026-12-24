@@ -52,9 +52,11 @@ def arc_approval_reminders(timestamp: int) -> int:
 
     if environment.paused("arc_approval_reminders"):
         return 0
-    from arc import completion
+    from arc import appeals, completion
     from arc.approval_notice import run_reminders
 
     emailed = run_reminders()["emailed"]
+    # D-APPEAL-CLEAR (owner 2026-12-24): a week before a denial's appeal deadline.
+    emailed += appeals.run_reminders()
     # Owner 2026-12-14: remind owners to mark an approved project complete.
     return emailed + completion.run_reminders()
