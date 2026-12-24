@@ -23,6 +23,7 @@ NAME_RE = re.compile(r"[A-Za-z0-9._-]{1,120}")
 # backup.sh names files "<YYYY-MM-DDTHHMMZ>-<file>".
 STAMP_RE = re.compile(r"(\d{4}-\d{2}-\d{2}T\d{4}Z)-")
 BACKUP_FILES = ("db.dump.enc", "files.tar.enc", "SHA256SUMS", "HMAC-SHA256")
+EXTRA_FILES = ("APP_VERSION", "MANIFEST.json")
 # On a safety backup taken before a restore: never removed by the retention counts.
 KEEP_FILE = "KEEP"
 
@@ -217,6 +218,13 @@ def stamps(read_only: bool = False) -> list[str]:
 def stamps_and_kept(read_only: bool = False) -> tuple[list[str], frozenset[str]]:
     """The complete backups' stamps, oldest first, and those of them that are
     safety backups (``KEEP_FILE``)."""
+    whole, kept, _parts = listed(read_only)
+    return whole, kept
+
+
+def listed(read_only: bool = False) -> tuple[list[str], frozenset[str], list[str]]:
+    """``stamps_and_kept``, and the stamps of which only a part is there: a removal or an
+    upload that stopped half way. One marked as a safety backup is never among those."""
     client = _reader(read_only)
     found: dict[str, set[str]] = {}
     try:
@@ -231,7 +239,14 @@ def stamps_and_kept(read_only: bool = False) -> tuple[list[str], frozenset[str]]
     except Exception as exc:
         raise OffsiteError(f"Off-site listing failed: {_code(exc)}") from exc
     whole = sorted(s for s, files in found.items() if set(BACKUP_FILES) <= files)
-    return whole, frozenset(s for s in whole if KEEP_FILE in found[s])
+    parts = sorted(
+        s
+        for s, files in found.items()
+        if not set(BACKUP_FILES) <= files
+        and KEEP_FILE not in files
+        and files & {*BACKUP_FILES, *EXTRA_FILES}
+    )
+    return whole, frozenset(s for s in whole if KEEP_FILE in found[s]), parts
 
 
 def reachable() -> None:
@@ -248,7 +263,8 @@ def reachable() -> None:
 def inventory(
     known_versions: dict[str, str] | None = None, limit: int = 60, read_only: bool = False
 ) -> list[dict]:
-    """Complete backups in the bucket, newest first (at most ``limit``), for
+    """Complete backups in the bucket, newest first (at most ``limit``, and
+    every safety backup), for
     Backups -> Restore from a backup (D98): stamp, total size in KB and the
     release label from its APP_VERSION object (fetched once per backup; the
     ones already known are passed in). The label is not covered by the keyed
@@ -272,7 +288,8 @@ def inventory(
     known = known_versions or {}
     rows = []
     complete = sorted((s for s, f in found.items() if set(BACKUP_FILES) <= set(f)), reverse=True)
-    for stamp in complete[:limit]:
+    # A safety backup is listed however old, as on the server (review SIR-704).
+    for stamp in complete[:limit] + [s for s in complete[limit:] if KEEP_FILE in found[s]]:
         files = found[stamp]
         version = known.get(stamp, "")
         if not version and "APP_VERSION" in files:
@@ -396,11 +413,18 @@ def _delete(client, key: str) -> bool | None:
     """Whether the object is really gone (False: only hidden, still stored; None:
     there was none)."""
     gone = None
-    for version in _versions(client, key):
-        which = {"VersionId": version} if version else {}
-        answer = client.delete_object(Bucket=bucket(), Key=key, **which)
-        hidden = not version and isinstance(answer, dict) and answer.get("DeleteMarker")
-        gone = gone is not False and not hidden
+    done: set[str | None] = set()
+    # Again until nothing new is found: where the versions can't be listed, only the
+    # newest one shows itself, and deleting it brings the one before into view.
+    while versions := [v for v in _versions(client, key) if v not in done]:
+        for version in versions:
+            which = {"VersionId": version} if version else {}
+            answer = client.delete_object(Bucket=bucket(), Key=key, **which)
+            hidden = not version and isinstance(answer, dict) and answer.get("DeleteMarker")
+            gone = gone is not False and not hidden
+            done.add(version)
+        if None in versions:  # a store without versions: one name, one object
+            break
     return gone
 
 
@@ -413,7 +437,7 @@ def remove_backup(stamp: str) -> tuple[int, int]:
         raise OffsiteError("Bad backup stamp.")
     client = _client()
     removed = refused = 0
-    for name in (*BACKUP_FILES, "APP_VERSION", "MANIFEST.json"):
+    for name in (*BACKUP_FILES, *EXTRA_FILES):
         key = f"{PREFIX}{stamp}-{name}"
         try:
             gone = _delete(client, key)

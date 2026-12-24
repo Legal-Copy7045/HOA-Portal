@@ -175,7 +175,7 @@ def test_a_safety_backup_marked_only_on_the_server_is_kept_too(monkeypatch):
 
     old = "2026-01-01T0230Z"
     monkeypatch.setattr(offsite, "configured", lambda: True)
-    monkeypatch.setattr(offsite, "stamps_and_kept", lambda: ([old], frozenset()))
+    monkeypatch.setattr(offsite, "listed", lambda: ([old], frozenset(), []))
     monkeypatch.setattr(
         "core.backup_points.inventory",
         lambda: {"local": [SimpleNamespace(stamp=old, kept=True)], "offsite": []},

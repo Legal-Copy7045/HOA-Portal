@@ -647,7 +647,7 @@ def open_voting(
     from governance import ballot_links, statute_rules, vote_documents
 
     # Together: an election never opens without the documents it lists.
-    with transaction.atomic():
+    with vote_documents.opened_whole(election):
         Election.objects.select_for_update().filter(pk=election.pk).exists()
         if not ballot_candidates(election).exists():  # the last one may have withdrawn
             raise ElectionError("No candidate has accepted a nomination yet.")

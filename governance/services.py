@@ -1444,7 +1444,7 @@ def open_vote(vote: Vote, *, opens_at=None, closes_at=None, actor, request=None)
     from governance import vote_documents
 
     # Together: a vote never opens without the documents it lists.
-    with transaction.atomic():
+    with vote_documents.opened_whole(vote):
         if not Vote.objects.filter(pk=vote.pk, status=VoteStatus.DRAFT).update(**fields):
             raise GovernanceError("Only a draft vote can be opened.")
         record_event(

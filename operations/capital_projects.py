@@ -810,6 +810,7 @@ def my_items(user) -> list:
                 nav="capital_projects",
                 icon="wrench",
                 decision=("capital_project", project.pk),
+                seen=approved_version(project),
             )
         )
     for co in (

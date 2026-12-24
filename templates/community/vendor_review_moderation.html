@@ -46,8 +46,8 @@
       {% if r.own %}<div class="alert info" role="note">{% icon "info" %}<span>{{ r.own_note }}</span></div>
       {% elif can_moderate %}
         <div class="action-group">
-        <form method="post" action="{% url 'vendor_review_decide' r.review.pk 'keep' %}" class="inline">{% csrf_token %}<button type="submit" class="secondary">Keep it visible</button></form>
-        <form method="post" action="{% url 'vendor_review_decide' r.review.pk 'hide' %}" class="decide-row">{% csrf_token %}
+        <form method="post" action="{% url 'vendor_review_decide' r.review.pk 'keep' %}" class="inline">{% csrf_token %}{% for rep in r.reports %}<input type="hidden" name="report" value="{{ rep.pk }}">{% endfor %}<button type="submit" class="secondary">Keep it visible</button></form>
+        <form method="post" action="{% url 'vendor_review_decide' r.review.pk 'hide' %}" class="decide-row">{% csrf_token %}{% for rep in r.reports %}<input type="hidden" name="report" value="{{ rep.pk }}">{% endfor %}
           <div class="field"><label for="hr-{{ r.review.pk }}">Reason for hiding (the writer sees it)</label>
           <input type="text" name="reason" id="hr-{{ r.review.pk }}" maxlength="{{ reason_max }}" required></div>
           <button type="submit">Hide it</button></form></div>

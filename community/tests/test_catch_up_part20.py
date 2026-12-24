@@ -243,10 +243,13 @@ def test_a_list_checked_in_another_tab_is_not_the_one_recorded(client, review_wo
     review = vendors._review(w)
     client.force_login(w["board2"])
     here, key = reverse("decisions"), f"vendor_review_{review.pk}"
-    client.post(here, {"action": "review", f"choice_{key}": "approve"})
+    review.refresh_from_db()
+    seen = {f"seen_{key}": review.latest_revision_id}  # as the page carries it
+    client.post(here, {"action": "review", f"choice_{key}": "approve", **seen})
     first = client.get(here + "?review=1").context["list_id"]
     client.post(
-        here, {"action": "review", f"choice_{key}": "object", f"note_{key}": "Names a neighbor"}
+        here,
+        {"action": "review", f"choice_{key}": "object", f"note_{key}": "Names a neighbor", **seen},
     )
     answer = client.post(here, {"action": "confirm", LIST_FIELD: first}, follow=True)
     assert "chosen other decisions since then" in answer.content.decode()

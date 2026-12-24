@@ -1,4 +1,4 @@
-"""Autopay won't clear the balance (Steve 2026-12-18, D-AUTOPAY-SHORT).
+"""Autopay won't clear the balance (owner 2026-12-18, D-AUTOPAY-SHORT).
 
 Autopay pays each month's charge, and special assessment installments only
 when the payer included them; never an open balance (back charges, fees,

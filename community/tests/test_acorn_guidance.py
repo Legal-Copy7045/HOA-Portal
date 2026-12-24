@@ -768,6 +768,29 @@ def test_figures_are_read(text, values):
     assert (read if read is None else [limit.value for limit in read]) == values
 
 
+@pytest.mark.parametrize(
+    ("text", "units"),
+    [
+        ("12x9 feet", ["ft", "ft"]),
+        ("12 x 9 ft", ["ft", "ft"]),
+        ("12x9'", ["ft", "ft"]),
+        ("10 x 12 x 8 feet", ["ft", "ft", "ft"]),
+        ("3 by 5 inches", ["in", "in"]),
+        ("6 by 9 in the yard", ["", ""]),
+        ("12 by 9 square feet", ["", "sqft"]),
+    ],
+)
+def test_the_unit_after_the_last_measure_is_every_measures(text, units):
+    assert [limit.unit for limit in figures.limits(figures.plain(text))] == units
+
+
+def test_a_size_written_short_or_in_full_is_the_same_rule():
+    rule = "Sheds up to 12 feet by 9 feet are permitted."
+    for said, same in (("12x9 feet", True), ("12 x 9 feet", True), ("12x9 inches", False)):
+        clause = f"Sheds up to {said} are allowed."
+        assert figures.same(clause, clause, "Can I build a shed?", rule, clause) is same
+
+
 SHED_NOTE = "Small sheds: tell people no approval is needed for a shed under the deck."
 SHED_ANSWER = {
     "found": True,

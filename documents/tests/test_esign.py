@@ -724,6 +724,23 @@ def test_verification_says_which_pages_were_removed_or_added(client, board, comp
     assert "added to the end of the signed file" in page
 
 
+def test_a_copy_longer_than_what_is_read_is_never_called_out_of_order(
+    client, board, completed, monkeypatch
+):
+    """Footers are read from a limited number of pages; the pages after them are counted, not
+    called missing, added without a footer or out of order (#558)."""
+    data = signed_bytes(completed)
+    monkeypatch.setattr(esign_pdf, "MAX_PAGES", 1)
+    page = _check(client, board, _rewrite(data, lambda n: list(range(n))))
+    assert "content differs" in page and "out of order" not in page
+    assert "as many pages as the signed file" in page and "pages are all there" not in page
+    assert len(page_texts(data)) == 3
+    page = _check(client, board, _rewrite(data, lambda n: list(range(n - 1))))
+    assert "1 page(s) were removed" in page and "of the signed file)" not in page
+    page = _check(client, board, _rewrite(data, lambda n: [*reversed(range(n))]))
+    assert "out of order" in page  # what was read is still compared
+
+
 # --- the seal -------------------------------------------------------------------------------
 
 

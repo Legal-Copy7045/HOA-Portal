@@ -150,7 +150,7 @@ def test_the_chair_cannot_mark_a_qr_member_present_by_phone(w):
 
 
 def test_the_chair_cannot_record_or_change_the_vote_of_a_self_checked_in_member(w):
-    """Steve's case: marked present by phone (while QR check-ins did not
+    """The owner's case: marked present by phone (while QR check-ins did not
     count), then checked in on his own phone. He votes there; the chair's
     phone buttons are gone and the server refuses them."""
     from governance.models import CheckInHow, MeetingCheckIn

@@ -364,7 +364,7 @@ def placeholders_for(kind: str) -> dict[str, str]:
 # --- Creating and recording -----------------------------------------------------------
 
 
-def _clean(subject: str, body: str) -> tuple[str, str]:
+def as_kept(subject: str, body: str) -> tuple[str, str]:
     from community.terms import term_text
 
     subject = " ".join((subject or "").split())[:200]
@@ -384,7 +384,7 @@ def preview(
     """The groups this would go to and the first letter, filled in, as text
     (nothing is recorded). Board and manager."""
     require(actor, "mail.print")
-    subject, body = _clean(subject, body)
+    subject, body = as_kept(subject, body)
     groups = who_gets_paper(everyone=everyone, lot_id=lot_id)
     draft = _unsaved(defaults, subject, body, everyone, lot_id, groups)
     first = None
@@ -426,7 +426,7 @@ def preview_pdf(
     are given out. Board and manager. ``groups`` names the letters instead,
     as for :func:`create_mailing`."""
     require(actor, "mail.print")
-    subject, body = _clean(subject, body)
+    subject, body = as_kept(subject, body)
     if groups is None:
         groups = who_gets_paper(everyone=everyone, lot_id=lot_id)
     if not groups:
@@ -543,7 +543,7 @@ def create_mailing(
     document printed as the letter itself (comms/document_send.py);
     ``receipt``: whether a certified copy asks for a return receipt."""
     require(actor, "mail.print")
-    subject, body = _clean(subject, body)
+    subject, body = as_kept(subject, body)
     if groups is None:
         groups = who_gets_paper(everyone=everyone, lot_id=lot_id)
     if not groups:

@@ -450,15 +450,68 @@ def _until(item: dict, start) -> datetime.date | None:
     return max(datetime.date.fromisoformat(item["until"]), start)
 
 
-def _covered(rows, until, end="end_date"):
-    """Whether the keeper's own ``rows`` last as long as the duplicate's (to ``until``;
-    None: open), and the day they end when they don't: the new row begins there."""
-    ends = [getattr(r, end) for r in _open(rows, end)]
-    if not ends:
-        return False, None
-    if None in ends or (until is not None and until <= max(ends)):
-        return True, None
-    return False, max(ends)
+def _gaps(rows, begins, until, *, first="start_date", last="end_date") -> list[tuple]:
+    """When, from ``begins`` to ``until`` (None: open), none of the keeper's own ``rows``
+    runs: the duplicate's record goes on there, before one that starts later as well as
+    after one that ends sooner (#560)."""
+    held = [(max(getattr(r, first), begins), getattr(r, last)) for r in _open(rows, last)]
+    out, at = [], begins
+    for start, end in sorted(held, key=lambda x: x[0]):
+        if until is not None and start >= until:
+            break
+        if start > at:
+            out.append((at, start))
+        if end is None:
+            return out
+        at = max(at, end)
+    if until is None or at < until:
+        out.append((at, until))
+    return out
+
+
+def _made(rows, last="end_date") -> dict:
+    """What the merge notes of the keeper's new ``rows``: their ids, and the ends it gave
+    them, so an undo can tell an end recorded since from one the merge itself set."""
+    return {
+        "to": rows[0].pk if rows else None,
+        "more": [r.pk for r in rows[1:]],
+        "ends": [_iso(getattr(r, last)) for r in rows],
+    }
+
+
+def _passed(item, on) -> bool:
+    return bool(item.get("until")) and item["until"] <= _iso(on)
+
+
+def _take_back(model, item, on, *, first="start_date", last="end_date", **more):
+    """End the keeper's rows of one merge ``item``. Returns the periods to give back, each
+    as the row whose end was changed since the merge and closes it (None when it lasts as
+    the duplicate's own did) and its first day; none when there is nothing left to give
+    back: the board ended them, or their planned end has passed."""
+    if not item["to"]:  # the keeper's own record covered it all
+        return [] if _passed(item, on) else [(None, on)]
+    made = {r.pk: r for r in model.objects.filter(pk__in=[item["to"], *item.get("more", [])])}
+    rows = [made[pk] for pk in (item["to"], *item.get("more", [])) if pk in made]
+    ends = item.get("ends")
+    changed = [r for i, r in enumerate(rows) if ends is None or _iso(getattr(r, last)) != ends[i]]
+    going = [r for r in rows if getattr(r, last) is None or getattr(r, last) > on]
+    if not going and (changed or _passed(item, on)):
+        return []
+    for r in going:
+        model.objects.filter(pk=r.pk).update(**{last: max(on, getattr(r, first))}, **more)
+    if not changed:
+        return [(None, on)]
+    # The board ended one of two early: the days up to the next stay ended, and the next
+    # one goes back as a period of its own.
+    # From today, unless the board ended an earlier one: those days stay ended too.
+    stopped = any(r in changed and r not in going for r in rows)
+    back, begins = [], None if stopped else on
+    for n, r in enumerate(going):
+        begins = begins or max(on, getattr(r, first))
+        if r in changed or n == len(going) - 1:
+            back.append((r if r in changed else None, begins))
+            begins = None
+    return back
 
 
 def _create(model, **values):
@@ -512,25 +565,24 @@ def _move_items(dup: Person, keeper: Person, actor) -> list[dict]:
     for c in list(_open(AccountContact.objects.filter(person=dup)).order_by("pk")):
         start = max(on, c.start_date)
         AccountContact.objects.filter(pk=c.pk).update(end_date=start)
-        covered, their_end = _covered(
-            AccountContact.objects.filter(person=keeper, account_id=c.account_id), c.end_date
-        )
-        new = None
-        if not covered:
-            new = _create(
+        theirs = AccountContact.objects.filter(person=keeper, account_id=c.account_id)
+        new = [
+            _create(
                 AccountContact,
                 account_id=c.account_id,
                 person=keeper,
                 kind=c.kind,
-                start_date=max(start, their_end or start),
-                end_date=c.end_date,
+                start_date=begins,
+                end_date=ends,
                 recorded_by=by,
             )
+            for begins, ends in _gaps(theirs, start, c.end_date)
+        ]
         moved.append(
             {
                 "kind": "contact",
                 "from": c.pk,
-                "to": new.pk if new else None,
+                **_made(new),
                 "until": _iso(c.end_date),
             }
         )
@@ -553,29 +605,31 @@ def _move_items(dup: Person, keeper: Person, actor) -> list[dict]:
                 "reason": SeatEndReason.MERGED,
             },
         )
-        new = None
-        covered, their_end = _covered(
-            BoardSeat.objects.filter(person=keeper), s.ended_on, "ended_on"
-        )
-        if not covered:
-            begins = max(start, their_end or start)
-            new = _create(
+        theirs = BoardSeat.objects.filter(person=keeper)
+        new = [
+            _create(
                 BoardSeat,
                 person=keeper,
                 seat_type=s.seat_type,
                 term_start=begins,
                 term_end=s.term_end if s.term_end is None or s.term_end >= begins else None,
                 # An ending already recorded for a later day stays recorded.
-                ended_on=s.ended_on,
-                end_reason=s.end_reason if s.ended_on else "",
+                ended_on=ends,
+                end_reason=(s.end_reason if ends == s.ended_on else SeatEndReason.MERGED)
+                if ends
+                else "",
                 citation=MERGED_CITATION,
                 recorded_by=by,
             )
+            for begins, ends in _gaps(
+                theirs, start, s.ended_on, first="term_start", last="ended_on"
+            )
+        ]
         moved.append(
             {
                 "kind": "seat",
                 "from": s.pk,
-                "to": new.pk if new else None,
+                **_made(new, "ended_on"),
                 "until": _iso(s.ended_on),
                 "why": s.end_reason,
             }
@@ -595,26 +649,25 @@ def _move_items(dup: Person, keeper: Person, actor) -> list[dict]:
     for r in list(_open(RoleAssignment.objects.filter(person=dup)).order_by("pk")):
         start = max(on, r.start_date)
         RoleAssignment.objects.filter(pk=r.pk).update(end_date=start)
-        new = None
-        covered, their_end = _covered(
-            RoleAssignment.objects.filter(person=keeper, role=r.role), r.end_date
-        )
-        if not covered:
-            new = _create(
+        theirs = RoleAssignment.objects.filter(person=keeper, role=r.role)
+        new = [
+            _create(
                 RoleAssignment,
                 person=keeper,
                 role=r.role,
-                start_date=max(start, their_end or start),
-                end_date=r.end_date,
+                start_date=begins,
+                end_date=ends,
                 appointed_by=r.appointed_by,
                 citation=MERGED_CITATION,
                 granted_by=by,
             )
+            for begins, ends in _gaps(theirs, start, r.end_date)
+        ]
         moved.append(
             {
                 "kind": "role",
                 "from": r.pk,
-                "to": new.pk if new else None,
+                **_made(new),
                 "until": _iso(r.end_date),
             }
         )
@@ -735,51 +788,43 @@ def _move_back(merge: PersonMerge, actor) -> list[dict]:
                 back.append({"kind": kind, "from": new, "to": restored.pk})
         elif kind == "contact":
             c = AccountContact.objects.get(pk=old)
-            if new and not _open(AccountContact.objects.filter(pk=new)).exists():
-                continue
-            start = max(on, c.end_date or on)
-            planned = _until(item, start)
-            if new:
-                row = AccountContact.objects.get(pk=new)
-                planned = row.end_date
-                AccountContact.objects.filter(pk=new).update(end_date=max(on, row.start_date))
-            restored = _create(
-                AccountContact,
-                account_id=c.account_id,
-                person=dup,
-                kind=c.kind,
-                start_date=start,
-                end_date=planned,
-                recorded_by=by,
-            )
-            back.append({"kind": kind, "from": new, "to": restored.pk})
+            for changed, begins in _take_back(AccountContact, item, on):
+                start = max(begins, c.end_date or on)
+                planned = changed.end_date if changed else _until(item, start)
+                restored = _create(
+                    AccountContact,
+                    account_id=c.account_id,
+                    person=dup,
+                    kind=c.kind,
+                    start_date=start,
+                    end_date=planned,
+                    recorded_by=by,
+                )
+                back.append({"kind": kind, "from": new, "to": restored.pk})
         elif kind == "seat":
             s = BoardSeat.objects.get(pk=old)
-            if new:
-                if not _open(BoardSeat.objects.filter(pk=new), "ended_on").exists():
-                    continue
-                row = BoardSeat.objects.get(pk=new)
-                BoardSeat.objects.filter(pk=new).update(
-                    ended_on=max(on, row.term_start), end_reason=SeatEndReason.MERGED
+            seat = {"first": "term_start", "last": "ended_on"}
+            for changed, begins in _take_back(
+                BoardSeat, item, on, **seat, end_reason=SeatEndReason.MERGED
+            ):
+                # Never before the seat's own start, and with the ending the keeper's
+                # record carries (one recorded since the merge included).
+                start = max(begins, s.term_start)
+                ended, why = _until(item, start), item.get("why", "")
+                if changed:
+                    ended, why = changed.ended_on, changed.end_reason
+                restored = _create(
+                    BoardSeat,
+                    person=dup,
+                    seat_type=s.seat_type,
+                    term_start=start,
+                    term_end=s.term_end if s.term_end is None or s.term_end >= start else None,
+                    ended_on=ended,
+                    end_reason=(why or SeatEndReason.MERGED) if ended else "",
+                    citation=RESTORED_CITATION,
+                    recorded_by=by,
                 )
-            # Never before the seat's own start, and with the ending the keeper's
-            # record carries (one recorded since the merge included).
-            start = max(on, s.term_start)
-            ended, why = _until(item, start), item.get("why", "")
-            if new:
-                ended, why = row.ended_on, row.end_reason
-            restored = _create(
-                BoardSeat,
-                person=dup,
-                seat_type=s.seat_type,
-                term_start=start,
-                term_end=s.term_end if s.term_end is None or s.term_end >= start else None,
-                ended_on=ended,
-                end_reason=(why or SeatEndReason.MERGED) if ended else "",
-                citation=RESTORED_CITATION,
-                recorded_by=by,
-            )
-            back.append({"kind": kind, "from": new, "to": restored.pk})
+                back.append({"kind": kind, "from": new, "to": restored.pk})
         elif kind == "office":
             h = OfficeHolding.objects.get(pk=old)
             if not _open(OfficeHolding.objects.filter(pk=new)).exists():
@@ -797,23 +842,19 @@ def _move_back(merge: PersonMerge, actor) -> list[dict]:
             back.append({"kind": kind, "from": new, "to": restored.pk})
         elif kind == "role":
             r = RoleAssignment.objects.get(pk=old)
-            if new:
-                if not _open(RoleAssignment.objects.filter(pk=new)).exists():
-                    continue
-                row = RoleAssignment.objects.get(pk=new)
-                RoleAssignment.objects.filter(pk=new).update(end_date=max(on, row.start_date))
-            start = max(on, r.start_date)
-            restored = _create(
-                RoleAssignment,
-                person=dup,
-                role=r.role,
-                start_date=start,
-                end_date=row.end_date if new else _until(item, start),
-                appointed_by=r.appointed_by,
-                citation=RESTORED_CITATION,
-                granted_by=by,
-            )
-            back.append({"kind": kind, "from": new, "to": restored.pk})
+            for changed, begins in _take_back(RoleAssignment, item, on):
+                start = max(begins, r.start_date)
+                restored = _create(
+                    RoleAssignment,
+                    person=dup,
+                    role=r.role,
+                    start_date=start,
+                    end_date=changed.end_date if changed else _until(item, start),
+                    appointed_by=r.appointed_by,
+                    citation=RESTORED_CITATION,
+                    granted_by=by,
+                )
+                back.append({"kind": kind, "from": new, "to": restored.pk})
         elif kind == "committee":
             if not new:
                 continue
@@ -889,11 +930,18 @@ def _tell_keeper(keeper: Person, moved: list[dict], actor, request) -> None:
         logger.warning("merge.keeper_not_told", extra={"exc_type": type(exc).__name__})
 
 
+def _hold(*pks) -> None:
+    """Both people's rows, in the order ``community.retention.run`` takes them, so the two
+    wait for each other and neither is stopped half way (#560)."""
+    list(Person.objects.select_for_update().filter(pk__in=pks).order_by("pk").values_list("pk"))
+
+
 def _do_merge(dup_pk, keeper_pk, *, actor, request, how, proposal=None) -> PersonMerge:
     from core.locks import lock
 
     with transaction.atomic(), system_access("merge people"):
         lock(Person, *sorted([dup_pk, keeper_pk]))
+        _hold(dup_pk, keeper_pk)
         dup, keeper = _get(dup_pk), _get(keeper_pk)
         words = (
             structural_refusal(dup, keeper)
@@ -964,6 +1012,7 @@ def _do_unmerge(merge_pk, *, actor, request, how, proposal=None) -> PersonMerge:
         if words:
             raise MergeError(words)
         lock(Person, *sorted([merge.duplicate_id, merge.keeper_id]))
+        _hold(merge.duplicate_id, merge.keeper_id)
         back = _move_back(merge, actor)
         _refresh_closings(merge.duplicate, merge.keeper, actor, request)
         Person.objects.filter(pk=merge.duplicate_id).update(merged_into=None, merged_at=None)

@@ -153,6 +153,17 @@ def plan_for(where: str, stamps: list[str], kept_marked=frozenset()) -> list[str
     return remove
 
 
+def unfinished(where: str, stamps: list[str], parts: list[str], kept_marked=frozenset()):
+    """The partly removed backups (``parts``) to finish: only what the counts would remove
+    had it been whole, so never one a hold covers, a safety backup, or anything as new as
+    the newest whole ones (it may still be on its way up)."""
+    out = []
+    for part in parts:
+        if part in plan_for(where, [*stamps, part], kept_marked):
+            out.append(part)
+    return out
+
+
 # --- Settings ---------------------------------------------------------------------------
 
 

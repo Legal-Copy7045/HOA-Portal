@@ -191,7 +191,7 @@ def test_heavy_rain_today_opens_its_inspection_the_same_day(w, django_capture_on
 
 
 def test_heavy_rain_prompts_the_board_with_the_due_date(w, django_capture_on_commit_callbacks):
-    """Steve 2026-12-19: "Prompt the board if a weather event requires the
+    """Owner 2026-12-19: "Prompt the board if a weather event requires the
     inspection": an email with the due date, and My items until it is filed."""
     _set_location("40.70, -79.80")
     yesterday = FIXED_DAY - datetime.timedelta(days=1)

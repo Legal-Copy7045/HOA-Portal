@@ -180,7 +180,7 @@ def clean(subject: str, body: str) -> tuple[str, str]:
     from comms import papermail
 
     try:
-        return papermail._clean(subject, body)
+        return papermail.as_kept(subject, body)
     except papermail.PaperMailError as exc:
         raise CommunicationError(str(exc)) from exc
 

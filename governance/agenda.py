@@ -3330,6 +3330,19 @@ def _file_pdf(data, *, title, filename, folder, earlier, actor, request):
         raise AgendaError(str(exc)) from exc
 
 
+def _approved_live_text(meeting) -> str | None:
+    """The text of the live meeting's minutes the board approved and published, if any."""
+    from governance.live_minutes import undraft
+    from governance.models_live import LiveMinutes
+
+    text = (
+        LiveMinutes.objects.filter(meeting=meeting, published_at__isnull=False)
+        .values_list("text", flat=True)
+        .first()
+    )
+    return None if text is None else undraft(text)
+
+
 def live_minutes_waiting(meeting) -> bool:
     """Minutes taken live and not yet published from their own step: the
     agenda's Publish to owners waits for them (SIR-505)."""
@@ -3382,20 +3395,27 @@ def publish(
             # The approved text says who was there, with the chair's
             # corrections: never a second list beside it.
             content["board"] = []
-        _public_outcome_resolutions(meeting, content, actor, request)
-        data = minutes_pdf or _render_pdf(content)
         earlier = MeetingPublication.objects.filter(meeting=meeting).order_by("-number").first()
+        # The board approved these minutes' own text: publishing the agenda again never
+        # puts a file made from the agenda in its place (#565).
+        approved = _approved_live_text(meeting) if earlier and not _from_live_minutes else None
+        if approved is not None:
+            content["board"], minutes_text = [], approved
+        _public_outcome_resolutions(meeting, content, actor, request)
         when = timezone.localtime(meeting.starts_at)
-        document = _file_pdf(
-            data,
-            title=f"Agenda and minutes: {meeting.title} ({when:%b} {when.day}, {when.year})",
-            filename=f"agenda-and-minutes-{when:%Y-%m-%d}.pdf",
-            folder=_folder(OWNERS_FOLDER, Visibility.OWNERS),
-            earlier=earlier.document if earlier else None,
-            actor=actor,
-            request=request,
-        )
-        private_doc = None
+        if approved is not None:
+            document = earlier.document
+        else:
+            document = _file_pdf(
+                minutes_pdf or _render_pdf(content),
+                title=f"Agenda and minutes: {meeting.title} ({when:%b} {when.day}, {when.year})",
+                filename=f"agenda-and-minutes-{when:%Y-%m-%d}.pdf",
+                folder=_folder(OWNERS_FOLDER, Visibility.OWNERS),
+                earlier=earlier.document if earlier else None,
+                actor=actor,
+                request=request,
+            )
+        private_doc = earlier.private_document if approved is not None else None
         draft = minutes_draft(meeting)
         notes = draft["notes"]
         if private_pdf is not None:
@@ -3413,7 +3433,11 @@ def publish(
                 actor=actor,
                 request=request,
             )
-        elif minutes_pdf is None and (draft["private"] or (notes and notes.private_notes)):
+        elif (
+            minutes_pdf is None
+            and private_doc is None
+            and (draft["private"] or (notes and notes.private_notes))
+        ):
             board_rows = []
             for row in draft["private"]:
                 lines = []
@@ -3450,6 +3474,7 @@ def publish(
                 actor=actor,
                 request=request,
             )
+        # The file the archive's button gives, a correction filed since included.
         version = document.current_version
         publication = MeetingPublication.objects.create(
             meeting=meeting,
@@ -3458,7 +3483,7 @@ def publish(
             search_text=(_search_text(content) + "\n" + minutes_text)[:200000],
             document=document,
             version=version,
-            sha256=hashlib.sha256(data).hexdigest(),
+            sha256=version.sha256,
             private_document=private_doc,
             published_by=actor,
         )

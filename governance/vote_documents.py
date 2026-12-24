@@ -22,6 +22,7 @@ documents by title with a link to the subject's page; nothing is attached
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 
 from django.conf import settings
@@ -216,6 +217,19 @@ def remove(target, vd: VoteDocument, *, actor, request=None) -> None:
 def manifest_hash(rows: list[tuple]) -> str:
     lines = [f"{pos}|{source}|{ref}|{sha}" for pos, source, ref, sha in rows]
     return hashlib.sha256("\n".join(lines).encode()).hexdigest()
+
+
+@contextlib.contextmanager
+def opened_whole(row):
+    """One transaction for opening a vote, election or survey. When it is refused halfway the
+    object goes back to what the database has: the page shown with the refusal must not read
+    as if voting were open (#558)."""
+    try:
+        with transaction.atomic():
+            yield
+    except Exception:
+        row.refresh_from_db()
+        raise
 
 
 def freeze(target) -> VoteDocumentFreeze | None:

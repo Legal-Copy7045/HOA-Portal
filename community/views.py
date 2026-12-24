@@ -559,6 +559,7 @@ def person_detail(request, pk):
             "ownership_form": forms.LotOwnershipForm(user=user),
             "seat_form": forms.SeatForm(),
             "end_seat_form": forms.EndSeatForm(),
+            "end_seat_after": timezone.localdate(),
             "office_form": forms.OfficeForm(),
             "role_form": forms.RoleForm(),
             "end_form": forms.EndDateForm(),

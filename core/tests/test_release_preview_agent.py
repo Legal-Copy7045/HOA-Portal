@@ -721,7 +721,7 @@ clear_failed_when_current 3>&1
 
 
 def test_a_failed_update_clears_once_the_newest_release_runs():
-    """Steve's VM, 0.91.2: updated by hand to the newest release, the card
+    """The owner's VM, 0.91.2: updated by hand to the newest release, the card
     still said the last update failed. Now it records the release running,
     as succeeded, only over a failed state; a failure already emailed is not
     emailed again, one not yet emailed sends the result."""

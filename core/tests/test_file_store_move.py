@@ -44,6 +44,22 @@ def test_move_to_r2_copies_checks_and_switches(stores):
     assert len(file_store.keys(local)) == 30
 
 
+def test_a_note_that_fails_after_the_switch_never_fails_the_move(stores, monkeypatch):
+    """The files have moved: reported as failed, the move would be run again (#558)."""
+    from django.db import OperationalError
+
+    real = file_store._progress
+
+    def progress(task_id, text):
+        if FileStoreSwitch.objects.exists():
+            raise OperationalError("gone away")
+        real(task_id, text)
+
+    monkeypatch.setattr(file_store, "_progress", progress)
+    assert file_store.move("r2")["copied"] == 30
+    assert file_store.current_target() == "r2"
+
+
 def test_a_file_that_differs_stops_the_switch(stores, monkeypatch):
     _, r2 = stores
     real_save = r2.save
@@ -197,7 +213,7 @@ def test_uploads_wait_for_the_last_pass(stores, monkeypatch):
         connection,
     ) as queries:
         file_store.move("r2")
-        with file_store._uploading():
+        with file_store.uploading():
             pass
     sql = [q["sql"] for q in queries]
     held = next(i for i, q in enumerate(sql) if "pg_advisory_xact_lock(" in q)

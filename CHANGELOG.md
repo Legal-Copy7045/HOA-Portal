@@ -11,6 +11,44 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.179.2 — 2026-12-24
+
+Off-site backup copies follow the Backup schedule wherever their storage was set up. Decisions on vendor reviews are recorded only on what the page showed, results of server tasks are not lost when the server stops, and minutes, neighbor reminders, records retention and the masked test copy get corrections.
+
+- Action needed: Before installing, open Backup schedule and read how many off-site copies would be removed. The page counts the newest 60 copies only. The first nights after the update may remove many, up to 31 a night. To keep more, raise the numbers under Keep off-site, or add a bucket lock rule in Cloudflare for a copy to keep.
+
+### Changed
+
+- Off-site copies are kept and removed by the Backup schedule page also when the storage was set up on Keys and connections. A pause, the safety backups and the smallest number kept apply as shown there, and one night removes at most 31.
+- Records retention lists a document the reader may not open without its name, file name or reason, and does not tick it.
+- Compare portals says before saving which sections can't be read and are left out of the file.
+
+### Fixed
+
+- A removal of an old off-site backup that stopped halfway is finished on a later night, and every stored version of the copy goes.
+- The result of a server task or an update is told again when the email did not go out because the server stopped.
+- A vendor review decision made on a page that is out of date records nothing, and the page asks to read the review again first.
+- Merging two people leaves no gap when the kept record's seat, role or contact starts later than the duplicate's.
+- A member suspended by one person alone still counts as able to approve a vendor until a second member confirms the suspension.
+- A neighbor reminder goes only to an owner who can open the review page. A home sold since then is asked on paper.
+- Published minutes go on paper, once, to an owner whose email failed and who chose paper since. When no approver may send letters any more, another serving member who may can send them.
+- A certified copy of the minutes says before signing that a file has a password, has too many pages or can't be read, and "everyone except" a member reads that member as absent.
+- Publishing an agenda again after its live minutes were approved keeps the approved file and text.
+- A vote, election or survey that is refused while opening reads as not opened.
+- Verify no longer calls pages missing or out of order that it did not read in a very long signed copy.
+- A finished move of the files is no longer reported as failed when its last progress note can't be written.
+- The help assistant reads a size such as "12x9 feet" as 12 feet by 9 feet.
+
+### Security
+
+- The masked test copy replaces a word in lower case unless it stands in a field where the portal itself writes codes.
+- The nightly records scan and a move of the files can't bring back a file the other has deleted.
+
+### Maintenance
+
+- The audit log says for each try how many minutes emails went out and how many did not.
+- Tests and review notes say "the owner" instead of a name.
+
 ## 0.179.1 — 2026-12-24
 
 A step that one board member may finish alone now always asks for a sign-in check. Scanned documents are read in a small container of their own, away from the portal's keys. Former owners' statements, mailed statements, the weather page and the help assistant's answers get corrections.

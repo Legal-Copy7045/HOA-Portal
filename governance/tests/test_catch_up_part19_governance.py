@@ -272,6 +272,87 @@ def test_minutes_wait_for_someone_who_may_send_the_paper_copies(meeting_world, m
     assert Mailing.objects.unscoped("t").count() == before + 1  # once
 
 
+def test_another_member_sends_the_paper_copies_when_no_approver_may(meeting_world, monkeypatch):
+    """The members who approved may no longer send letters; one now serving may (#558)."""
+    w = meeting_world
+    make_member(lots=[LotFactory()])
+    m, c, minutes = _sent_for_approval(w)
+    for client in c[1:]:
+        client.post(_minutes_url(m), {"action": "approve", "sha": minutes.sha256})
+    send = AfterCommitSend.objects.get(kind=AfterCommitSend.MINUTES, target_id=minutes.pk)
+    approvers = set(
+        MinutesApproval.objects.filter(meeting=m).values_list("recorded_by_id", flat=True)
+    )
+    others = {u.pk for u in w["board"]} - approvers
+    assert approvers and others
+    real = live_minutes.can
+    monkeypatch.setattr(
+        live_minutes, "can", lambda user, action: user.pk not in approvers and real(user, action)
+    )
+    before = Mailing.objects.unscoped("t").count()
+    live_minutes.deliver_minutes(send)
+    made = Mailing.objects.unscoped("t").order_by("-pk")
+    assert made.count() == before + 1 and made[0].created_by_id in others
+
+
+def test_minutes_by_email_that_failed_reach_an_owner_who_moved_to_paper(meeting_world, monkeypatch):
+    """The letters were made while this owner took email and the email failed; before the next
+    try the owner chose paper: one letter, and nothing again to anyone else (#558)."""
+    from django.core.mail import EmailMessage
+
+    from audit.models import AuditEvent
+    from comms import bounces
+    from comms.models import OutgoingEmail
+
+    w = meeting_world
+    make_member(lots=[LotFactory()])  # on paper from the start
+    for owner in (w["owner"], w["owner2"]):
+        community.update_my_profile(user=owner, electronic_notice_consent=True)
+    _m, _c, minutes = _sent_for_approval(w)
+    type(minutes).objects.filter(pk=minutes.pk).update(published_at=timezone.now())
+    minutes.refresh_from_db()
+    monkeypatch.setattr(live_minutes, "reverse", lambda *_a, **_k: "/documents/1/")
+    real = EmailMessage.send
+
+    def send(self, fail_silently=False):
+        if w["owner"].email in self.to:
+            raise OSError("mail server away")
+        return real(self, fail_silently=fail_silently)
+
+    monkeypatch.setattr(EmailMessage, "send", send)
+
+    def events(action):
+        return [e.metadata for e in AuditEvent.objects.filter(action=action).order_by("pk")]
+
+    with pytest.raises(OSError, match="mail server away"):
+        live_minutes.deliver(minutes.pk, actor=w["board"][0])
+    # The record says what really went, also when one failed.
+    (went,) = events("meeting.minutes_emailed")
+    assert went["not_sent"] == 1 and went["emailed"] >= 1
+    first = Mailing.objects.unscoped("t").latest("pk")
+    with system_access("t"):
+        OutgoingEmail.objects.create(  # the mail service's record of the one that went
+            ref="t-1",
+            provider="smtp",
+            about=f"live_minutes:{minutes.pk}",
+            address_hash=bounces.address_hash(w["owner2"].email),
+            sent_at=timezone.now(),
+        )
+    for owner in (w["owner"], w["owner2"]):  # both move to paper; one has the minutes
+        community.update_my_profile(user=owner, electronic_notice_consent=False)
+    monkeypatch.undo()
+    monkeypatch.setattr(live_minutes, "_email_minutes", lambda *_a: 0)
+    assert live_minutes.deliver(minutes.pk, actor=w["board"][0])["letters"] == 1
+    second = Mailing.objects.unscoped("t").latest("pk")
+    assert second.pk != first.pk
+    assert [g["people"] for g in second.groups] == [[w["owner"].person.pk]]
+    sent, later = events("meeting.minutes_sent_to_owners")
+    assert sent["to_email"] >= 2 and later["to_email"] == 0  # not said twice
+    # And never twice.
+    assert live_minutes.deliver(minutes.pk, actor=w["board"][0])["letters"] == 0
+    assert Mailing.objects.unscoped("t").latest("pk").pk == second.pk
+
+
 def _minutes_url(meeting):
     from django.urls import reverse
 
@@ -394,6 +475,7 @@ def test_voting_never_opens_when_the_last_candidate_withdrew_meanwhile(election_
     monkeypatch.setattr(elections, "ballot_candidates", candidates)
     with pytest.raises(elections.ElectionError, match="No candidate has accepted"):
         elections.open_voting(w["e"], actor=w["board"], **window_kw())
+    assert w["e"].state == "nominations"  # the object the page shows, not only the database
     w["e"].refresh_from_db()
     assert looked == [True] and w["e"].state == "nominations"
 
@@ -617,3 +699,47 @@ def test_a_date_changed_on_a_meeting_not_added_changes_no_deadline():
     )
     assert notice.due_on == _day(3)  # ten days before April 13, the meeting still proposed
     assert cal._lines(opcal.plan(cal.FY))["annual"].on == _day(13)
+
+
+def test_a_vote_or_survey_refused_halfway_never_reads_as_open(documents_world, monkeypatch):
+    """The page shown with the refusal uses the same object (#558)."""
+    from governance import surveys
+
+    w = documents_world
+    today = timezone.localdate()
+    survey = surveys.create_survey(
+        title="Pool hours",
+        opens_on=today,
+        closes_on=today + datetime.timedelta(days=10),
+        actor=w["board"],
+    )
+    surveys.add_question(survey, kind="text", prompt="Your view?", actor=w["board"])
+
+    def broken(_target):
+        raise vote_documents.VoteDocumentError("A document is gone.")
+
+    monkeypatch.setattr(vote_documents, "freeze", broken)
+    with pytest.raises(surveys.SurveyError):
+        surveys.open_survey(survey, actor=w["board"])
+    assert survey.status == "draft"
+    with pytest.raises(gov.GovernanceError):
+        gov.open_vote(w["vote"], actor=w["board"], **window_kw())
+    assert w["vote"].status == "draft"
+
+
+def test_minutes_emails_kept_back_are_not_logged_as_all_sent(meeting_world, monkeypatch):
+    """The message hold keeps an email without an error (review SIR-4102)."""
+    from django.core.mail import EmailMessage
+
+    from audit.models import AuditEvent
+
+    _m, _c, minutes = _sent_for_approval(meeting_world)
+    monkeypatch.setattr(live_minutes, "reverse", lambda *_a, **_k: "/documents/1/")
+    monkeypatch.setattr(EmailMessage, "send", lambda self: 0 if "held" in self.to[0] else 1)
+    assert live_minutes._email_minutes(minutes, ["a@example.test", "held@example.test"]) == 1
+    event = AuditEvent.objects.filter(action="meeting.minutes_emailed").latest("pk")
+    assert event.metadata["emailed"] == 1 and event.metadata["not_sent"] == 1
+    # Said also when nothing went (review SIR-4122).
+    assert live_minutes._email_minutes(minutes, ["held@example.test"]) == 0
+    event = AuditEvent.objects.filter(action="meeting.minutes_emailed").latest("pk")
+    assert event.metadata["emailed"] == 0 and event.metadata["not_sent"] == 1

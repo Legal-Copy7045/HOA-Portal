@@ -289,6 +289,7 @@ def config_compare(request):
             "form": form,
             "result": result,
             "links": _section_links(request.user, result) if result else set(),
+            "left_out": settings_compare.left_out(request.user),
             "contents": settings_compare.CONTENTS,
             "not_contents": settings_compare.NOT_CONTENTS,
         },

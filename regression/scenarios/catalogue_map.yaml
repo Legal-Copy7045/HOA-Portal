@@ -183,6 +183,7 @@ not_persona:
   update_log_080.yaml: server_or_deployment
   auto_install_097.yaml: server_or_deployment  # D-AUTOINSTALL: one sysadmin switch on test systems; sysadmin-only and refused for other roles in core/tests/test_auto_install.py
   catch_up_part32.yaml: layout_or_wording  # Catch-up part 32: the sign-in check asked at once, decided steps that say so, statement pages, weather words and server scripts; who may decide what is unchanged (the approval-rule variants cover it)
+  catch_up_part33.yaml: layout_or_wording  # Catch-up parts 33 + 34: corrections of steps that exist. Who counts as able to approve a vendor is tested in operations/tests/test_vendor_not_added.py, who may send the minutes on paper in governance/tests/test_catch_up_part19_governance.py
   check_asked.yaml: tooling  # D-CHECK-ASKED: the button that asks for the check, tested on each page in core/tests/test_check_asked.py
   sysadmin_dashboard.yaml: layout_or_wording  # D-SYSADMIN: presentation only; who opens each area is unchanged, tested in core/tests/test_sysadmin_dashboard.py and the URL matrix
   update_notes_141.yaml: layout_or_wording
