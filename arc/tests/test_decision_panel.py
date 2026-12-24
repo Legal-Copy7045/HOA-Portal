@@ -3,12 +3,14 @@ under the step banner (your private opinion and the formal votes so far; the
 vote form is under the description since 2026-12-11); messages, history and
 neighbors fold away; the applicant sees no panel and no votes."""
 
+import html
+
 import pytest
 from django.urls import reverse
 
 from arc import services
 from arc.models import ArcState
-from arc.tests.test_two_votes_send_back import in_review, w  # noqa: F401
+from arc.tests.test_two_votes_send_back import _denied, in_review, w  # noqa: F401
 
 pytestmark = pytest.mark.django_db
 
@@ -87,3 +89,25 @@ def test_a_recused_neighbor_reviewer_and_the_manager_get_no_vote_form(client, w)
         page = _page(client, who, req)
         assert 'data-testid="arc-vote-form"' not in page, who
         assert decide not in page, who
+
+
+def test_the_vote_form_says_the_owner_reads_an_approvals_comment(client, w):  # noqa: F811
+    req = in_review(w)
+    page = html.unescape(_page(client, w["r1"], req))
+    vote = page.split('data-testid="arc-vote-form"')[1].split("</section>")[0]
+    assert "Reasons or comments (the owner reads them)" in vote
+    assert "an approval too, and can't be changed once it is decided" in vote
+    assert "For reviewers only, use the private opinion below or an internal note" in vote
+    # And it is so: both approvals' words are on the decision the owner reads.
+    for who, words in (("r1", "Looks good"), ("r2", "Enjoy the deck")):
+        services.decide(req, outcome=ArcState.APPROVED, reasons=words, actor=w[who])
+    owner = _page(client, w["owner"], req)
+    assert "Looks good" in owner and "Enjoy the deck" in owner
+
+
+def test_the_appeal_form_says_the_owner_reads_the_reasons(client, w):  # noqa: F811
+    req = _denied(w, [w["r1"], w["r2"]])
+    page = html.unescape(_page(client, w["b1"], req))
+    vote = page.split('data-testid="arc-vote-form"')[1].split("</section>")[0]
+    assert "Reasons (the owner reads them)" in vote
+    assert "For the board and reviewers only, use an internal note under Messages" in vote

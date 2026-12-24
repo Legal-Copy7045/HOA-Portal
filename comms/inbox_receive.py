@@ -92,14 +92,18 @@ def _store(field, name: str, data: bytes) -> None:
         raise StorageDown(type(exc).__name__) from exc
 
 
+def _is_heic(item) -> bool:
+    from documents import heic
+
+    return heic.sniff(item.data[:16]) == "heic"
+
+
 def _scan_attachment(email: InboundEmail, item, *, convert: bool = True) -> InboundAttachment:
     """``convert``: a HEIC photo may still be made a JPEG (D-HEIC)."""
     from documents import heic
     from documents.models import ScanResult
     from documents.scanning import detail_of, scan
     from documents.validation import (
-        UploadInfected,
-        UploadNotScanned,
         UploadRejected,
         safe_filename,
         take_upload,
@@ -109,16 +113,15 @@ def _scan_attachment(email: InboundEmail, item, *, convert: bool = True) -> Inbo
     upload = SimpleUploadedFile(item.filename or "attachment", data, item.content_type)
     kind, outcome, reason = None, None, "type"
     try:
-        if not convert and heic.sniff(data[:16]) == "heic":
-            raise UploadRejected("too many slow photos in one email")
-        upload, kind = take_upload(upload, allowed=ALLOWED_TYPES)
-        data = upload.read()  # a HEIC photo is a JPEG from here on (D-HEIC)
-    except UploadInfected as exc:
-        outcome, reason = exc.outcome, "infected"
-    except UploadNotScanned:
-        reason = "not_scanned"
-    except UploadRejected:
-        pass
+        if _is_heic(item) and not convert:
+            reason = "not_converted"
+        else:
+            upload, kind = take_upload(
+                upload, allowed=ALLOWED_TYPES, max_pixels=heic.WORKER_MAX_PIXELS
+            )
+            data = upload.read()  # a HEIC photo is a JPEG from here on (D-HEIC)
+    except UploadRejected as exc:
+        outcome, reason = getattr(exc, "outcome", None), exc.reason
     sha = hashlib.sha256(data).hexdigest()
     name = safe_filename(item.filename or "attachment", kind.ext if kind else "bin")[:200]
     if kind is None:
@@ -260,9 +263,12 @@ def store(
                     people.insert(0, match.person)
                 for person in people[:10]:
                     InboundEmailPerson.objects.create(email=email, person=person)
-                until = time.monotonic() + CONVERT_SECONDS
+                converting = 0.0  # seconds spent on this email's HEIC photos
                 for item in parsed.attachments:
-                    attachment = _scan_attachment(email, item, convert=time.monotonic() < until)
+                    began = time.monotonic()
+                    attachment = _scan_attachment(email, item, convert=converting < CONVERT_SECONDS)
+                    if _is_heic(item):
+                        converting += time.monotonic() - began
                     if attachment.file:
                         written.append(attachment.file.name)
                 if message is not None:

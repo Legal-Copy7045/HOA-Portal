@@ -7,3 +7,7 @@
   since: "0.182.0"
   docs: docs/claude/security.md
   match: ["^unit:documents/tests/test_heic_uploads\\.py::test_(a_damaged|too_many|an_infected|no_answer|the_converter|an_email_with)"]
+- feature: "The ARC vote form and the appeal form say that the owner reads the reasons or comments, approvals included, and where remarks for reviewers only go"
+  since: "0.182.0"
+  docs: docs/manual/arc.md
+  match: ["^unit:arc/tests/test_decision_panel\\.py::test_the_(vote|appeal)_form_says_the_owner_reads"]

@@ -2242,7 +2242,7 @@ class InboundAttachment(ScopedAppendOnlyModel):
     scan_detail = models.CharField(max_length=20, blank=True)
     # Held, never served: infected, a type not allowed, or over the size limit.
     quarantined = models.BooleanField(default=False)
-    quarantine_reason = models.CharField(max_length=20, blank=True)  # infected, type, not_scanned
+    quarantine_reason = models.CharField(max_length=20, blank=True)  # UploadRejected.reason
     stored_at = models.DateTimeField(default=timezone.now)
 
     class Meta:

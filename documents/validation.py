@@ -23,12 +23,16 @@ from documents import heic
 
 
 class UploadRejected(ValueError):
-    pass
+    """``reason``: a word for the record (``InboundAttachment.quarantine_reason``)."""
+
+    reason = "type"
 
 
 class UploadInfected(UploadRejected):
     """The malware scan flagged a photo before it was converted. ``outcome``:
     the scan's own answer."""
+
+    reason = "infected"
 
     def __init__(self, outcome):
         super().__init__("The file was flagged by the malware scanner and was not stored.")
@@ -37,6 +41,8 @@ class UploadInfected(UploadRejected):
 
 class UploadNotScanned(UploadRejected):
     """A photo that has to be converted got no answer from the malware scan."""
+
+    reason = "not_scanned"
 
 
 @dataclass(frozen=True)
@@ -218,7 +224,7 @@ def _wrong_type(allowed) -> UploadRejected:
     return UploadRejected(f"Only these file types are accepted: {', '.join(sorted(allowed))}.")
 
 
-def take_upload(uploaded, *, allowed: set[str] | None = None):
+def take_upload(uploaded, *, allowed: set[str] | None = None, max_pixels: int = heic.MAX_PIXELS):
     """``check_upload`` for a place that keeps the file: ``(file, kind)``, where
     ``file`` is what to scan, hash and store. Wherever a JPEG is accepted, so is
     a HEIC photo: it is scanned, converted (``documents.heic``) and handed back
@@ -237,16 +243,20 @@ def take_upload(uploaded, *, allowed: set[str] | None = None):
         uploaded.seek(0)
         stem = os.path.basename(uploaded.name).rsplit(".", 1)[0] or "photo"
         if found == "heic":
-            uploaded = SimpleUploadedFile(f"{stem}.jpg", _converted(uploaded), "image/jpeg")
+            uploaded = SimpleUploadedFile(
+                f"{stem}.jpg", _converted(uploaded, max_pixels), "image/jpeg"
+            )
         elif ext in heic.EXTENSIONS:
             real = {"jpeg": "jpg", "png": "png"}.get(found)
             if real not in allowed:
-                raise UploadRejected(heic.UNREADABLE_WORDS)
+                refused = UploadRejected(heic.UNREADABLE_WORDS)
+                refused.reason = "unreadable"
+                raise refused
             uploaded.name = f"{stem}.{real}"
     return uploaded, check_upload(uploaded, allowed=allowed)
 
 
-def _converted(uploaded) -> bytes:
+def _converted(uploaded, max_pixels: int) -> bytes:
     from documents import scanning
     from documents.models import ScanResult
     from documents.services import scan_allows_download
@@ -260,9 +270,11 @@ def _converted(uploaded) -> bytes:
         )
     uploaded.seek(0)
     try:
-        return heic.to_jpeg(uploaded.read())
+        return heic.to_jpeg(uploaded.read(), max_pixels=max_pixels)
     except heic.HeicError as exc:
-        raise UploadRejected(str(exc)) from exc
+        refused = UploadRejected(str(exc))
+        refused.reason = exc.reason
+        raise refused from exc
 
 
 def check_upload(uploaded, *, allowed: set[str] | None = None) -> FileType:

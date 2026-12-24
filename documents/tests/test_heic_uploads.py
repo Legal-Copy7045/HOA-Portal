@@ -185,7 +185,9 @@ def test_a_refused_type_names_heic_among_the_ones_taken():
 
 
 @pytest.mark.parametrize(
-    "data", [b"not a photo", b"\x00\x00\x00\x18ftypheic" + b"x" * 200, "half"], ids=["words", "header", "half"]
+    "data",
+    [b"not a photo", b"\x00\x00\x00\x18ftypheic" + b"x" * 200, "half"],
+    ids=["words", "header", "half"],
 )
 def test_a_damaged_photo_says_what_to_do(client, w, data):
     if data == "half":
@@ -199,17 +201,62 @@ def test_a_damaged_photo_says_what_to_do(client, w, data):
     assert not Attachment.objects.filter(owner_type="arc.arcrequest").exists()
 
 
-def test_too_many_pixels_are_refused_before_decoding(monkeypatch):
-    data = bytearray(heic_bytes())
+def test_too_many_pixels_are_refused_before_decoding():
+    data = bytearray(heic_bytes((64, 64)))  # stored whole, with no crop
     at = data.index(b"ispe") + 8
     data[at : at + 8] = (20_000).to_bytes(4) + (20_000).to_bytes(4)
     with pytest.raises(heic.HeicError, match="over 50 megapixels"):
         heic.to_jpeg(bytes(data))
 
 
+def test_details_too_big_for_a_jpeg_still_leave_the_date_and_place():
+    from PIL import Image
+
+    img = Image.new("RGB", (64, 32))
+    exif = Image.Exif()
+    exif[0x0132] = "2026:12:01 09:30:00"
+    exif.get_ifd(0x8769)[0x927C] = b"m" * 70_000  # a camera maker's own notes
+    exif.get_ifd(0x8769)[0x9003] = "2026:12:01 09:30:00"
+    exif.get_ifd(0x8825)[2] = (10.0, 20.0, 30.0)
+    heic_bytes()  # registers the format
+    out = io.BytesIO()
+    img.save(out, "HEIF", exif=exif.tobytes())
+    kept = opened(heic.to_jpeg(out.getvalue())).getexif()
+    assert kept[0x0132] == "2026:12:01 09:30:00"
+    assert kept.get_ifd(0x8769)[0x9003] == "2026:12:01 09:30:00"
+    assert 0x927C not in kept.get_ifd(0x8769)
+    assert kept.get_ifd(0x8825)[2] == (10.0, 20.0, 30.0)
+
+
+def test_one_photo_at_a_time_in_every_process(monkeypatch, tmp_path):
+    monkeypatch.setattr(heic.tempfile, "tempdir", str(tmp_path))  # not the other test workers'
+    monkeypatch.setattr(heic, "WAIT", 0)
+    with heic._one_at_a_time(), pytest.raises(heic.HeicError, match="Try again in a minute"):
+        heic.to_jpeg(heic_bytes())
+    assert heic.to_jpeg(heic_bytes()).startswith(b"\xff\xd8\xff")  # free again
+
+
+def test_a_ballot_photo_is_converted_before_the_ballot_is_locked(monkeypatch):
+    from types import SimpleNamespace
+
+    from governance import amendment_paper as paper
+
+    def locked(pk):
+        raise RuntimeError("locked")
+
+    order = []
+    monkeypatch.setattr(paper, "_ready", lambda uploaded: order.append("converted"))
+    monkeypatch.setattr(paper, "_hold_ballot", locked)
+    monkeypatch.setattr(paper, "receiving", lambda ballot: True)
+    monkeypatch.setattr(paper.AmendmentBallot.objects, "get", lambda pk: SimpleNamespace(pk=pk))
+    with pytest.raises(RuntimeError, match="locked"):
+        paper.add_photo(SimpleNamespace(ballot_id=1), photo())
+    assert order == ["converted"]
+
+
 def test_an_infected_photo_is_never_opened(w, monkeypatch):
     _scan(monkeypatch, ScanResult.INFECTED)
-    monkeypatch.setattr(heic, "to_jpeg", lambda data: pytest.fail("opened"))
+    monkeypatch.setattr(heic, "to_jpeg", lambda *a, **k: pytest.fail("opened"))
     with pytest.raises(documents.InfectedUpload):
         documents.create_document(
             title="Sign",
@@ -223,28 +270,24 @@ def test_an_infected_photo_is_never_opened(w, monkeypatch):
 
 def test_no_answer_from_the_scanner_is_not_opened_either(monkeypatch):
     _scan(monkeypatch, ScanResult.ERROR)
-    monkeypatch.setattr(heic, "to_jpeg", lambda data: pytest.fail("opened"))
+    monkeypatch.setattr(heic, "to_jpeg", lambda *a, **k: pytest.fail("opened"))
     with pytest.raises(validation.UploadNotScanned, match="Try again in a few minutes"):
         validation.take_upload(photo())
 
 
 def test_the_converter_stopped_part_way_asks_to_try_again(monkeypatch):
-    import subprocess
-
-    done = subprocess.CompletedProcess([], -9, stdout=b"")
+    done = heic.subprocess.CompletedProcess([], -9, stdout=b"")
     monkeypatch.setattr(heic.subprocess, "run", lambda *a, **k: done)
     with pytest.raises(heic.HeicError, match="Try again in a minute"):
         heic.to_jpeg(b"x")
 
 
 def test_the_converter_gets_no_settings_or_keys(monkeypatch):
-    import subprocess
-
     seen = {}
 
     def run(args, **options):
         seen.update(options, args=args)
-        return subprocess.CompletedProcess(args, 0, stdout=b"\xff\xd8\xff")
+        return heic.subprocess.CompletedProcess(args, 0, stdout=b"\xff\xd8\xff")
 
     monkeypatch.setattr(heic.subprocess, "run", run)
     heic.to_jpeg(b"x")
@@ -287,8 +330,8 @@ def test_the_same_emailed_photo_twice_is_the_same_file(w):
     ("result", "reason", "words"),
     [
         (ScanResult.INFECTED, "infected", "Blocked: failed the safety scan"),
-        (ScanResult.ERROR, "not_scanned", "the safety scan did not answer"),
-        (None, "type", "a photo it could not read"),
+        (ScanResult.ERROR, "not_scanned", "Ask the sender to send it again"),
+        (None, "unreadable", "Ask the sender for a JPEG"),
     ],
     ids=["infected", "no_answer", "unreadable"],
 )
@@ -304,6 +347,19 @@ def test_an_email_with_a_refused_photo_says_why(client, w, monkeypatch, result, 
 
 
 def test_an_email_with_slow_photos_stops_converting(w, monkeypatch):
-    monkeypatch.setattr(heic, "to_jpeg", lambda data: pytest.fail("opened"))
+    monkeypatch.setattr(heic, "to_jpeg", lambda *a, **k: pytest.fail("opened"))
     _email, [kept] = _received(("a.heic", heic_bytes(), {"convert": False}))
-    assert kept.quarantined and not kept.file
+    assert kept.quarantined and not kept.file and kept.quarantine_reason == "not_converted"
+
+
+def test_an_emailed_photo_has_the_smaller_limit_of_the_worker(w, monkeypatch):
+    seen = {}
+
+    def convert(data, *, max_pixels):
+        seen["pixels"] = max_pixels
+        raise heic.HeicError("too large", "too_large")
+
+    monkeypatch.setattr(heic, "to_jpeg", convert)
+    _email, [kept] = _received(("a.heic", heic_bytes(), {}))
+    assert seen["pixels"] == heic.WORKER_MAX_PIXELS < heic.MAX_PIXELS
+    assert kept.quarantine_reason == "too_large" and not kept.file
