@@ -1,6 +1,6 @@
 # Stable check IDs for the scenarios stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: SCN-7528
+# highest issued: SCN-7602
 SCN-001: "scenarios: access::test_a_former_owner_is_read_only"
 SCN-002: "scenarios: access::test_a_login_without_a_home_or_role_holds_nothing_that_acts"
 SCN-003: "scenarios: access::test_a_tenant_has_community_pages_and_requests_but_no_balance_or_vote"
@@ -6793,3 +6793,5 @@ SCN-7353: "scenarios: service_costs_scenarios::test_everyone_else_is_refused[aud
 SCN-7354: "scenarios: service_costs_scenarios::test_everyone_else_is_refused[sole_owner]"
 SCN-7355: "scenarios: service_costs_scenarios::test_everyone_else_is_refused[phone_only]"
 SCN-7356: "scenarios: service_costs_scenarios::test_a_visitor_is_sent_to_sign_in"
+SCN-7601: "scenarios: service_costs_scenarios::test_only_the_board_has_a_services_bills_entered[president]"
+SCN-7602: "scenarios: service_costs_scenarios::test_only_the_board_has_a_services_bills_entered[sysadmin]"

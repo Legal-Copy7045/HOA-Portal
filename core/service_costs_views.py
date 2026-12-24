@@ -1,5 +1,6 @@
 """Outside service costs (D-SERVICE-COSTS, owner 2026-12-22): the page, its typed prices and
-Read the bills now. Board and sysadmin (``system.service_costs``)."""
+Read the bills now. Board and sysadmin (``system.service_costs``). The invoices entered from the
+real bills are the board's (D-SERVICE-INVOICES, ``operations.service_invoices``)."""
 
 from __future__ import annotations
 
@@ -94,8 +95,52 @@ def _read_now(request) -> None:
     messages.success(request, "Reading the bills now. Open this page again in a minute." + later)
 
 
+def _pk(value: str | None) -> int | None:
+    value = value or ""
+    return int(value) if value.isascii() and value.isdigit() and len(value) < 12 else None
+
+
+def _invoices(request, action: str) -> None:
+    """D-SERVICE-INVOICES: the board's choice for a service, or its answer on a
+    held bill."""
+    from operations import service_invoices as si
+
+    service = request.POST.get("service", "")
+    if action == "invoice-rule":
+        rule = si.set_rule(
+            service,
+            vendor_id=_pk(request.POST.get("vendor")),
+            add_vendor=request.POST.get("vendor") == "new",
+            category_id=_pk(request.POST.get("category")),
+            actor=request.user,
+            request=request,
+        )
+        messages.success(
+            request,
+            f"{si.VENDORS[service]}'s monthly bills are entered on {rule.category} from "
+            f"{rule.first_month:%B %Y} on, for the board to approve.",
+        )
+    elif action == "invoice-stop":
+        si.stop_rule(service, actor=request.user, request=request)
+        messages.success(request, f"{si.VENDORS[service]}'s bills are no longer entered.")
+    else:
+        same = action == "held-same"
+        row = si.decide(
+            _pk(request.POST.get("bill")), same=same, actor=request.user, request=request
+        )
+        messages.success(
+            request,
+            "Nothing more is entered for that bill."
+            if same
+            else f"Invoice {row.invoice.number} is entered. Another board member approves it.",
+        )
+
+
 @login_required
 def service_costs(request):
+    from operations import service_invoices
+    from operations.service_invoices import ServiceInvoiceError
+
     policy.require(request.user, costs.PERMISSION)
     if request.method == "POST":
         action = request.POST.get("action", "")
@@ -106,10 +151,14 @@ def service_costs(request):
                 _end(request, mistake=action == "remove")
             elif action == "read":
                 _read_now(request)
-        except costs.CostError as exc:
+            elif action in ("invoice-rule", "invoice-stop", "held-same", "held-enter"):
+                _invoices(request, action)
+        except (costs.CostError, ServiceInvoiceError) as exc:
             messages.error(request, str(exc))
         return redirect(reverse("service_costs"))
     data = costs.page()
+    data.update(service_invoices.page(request.user))
+    data["entered_services"] = service_invoices.working()
     data["first_months"] = _first_months()
     data["can_keys"] = policy.can(request.user, "system.manage_keys")
     data["from_admin"] = policy.can(request.user, "system.view_status")

@@ -754,6 +754,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "message": K,
         "flags": K,
     },
+    "operations.ServiceInvoiceRule": {"service": K, "trouble": K},
+    "operations.ServiceInvoice": {"service": K, "state": K, "matched": K},
     "operations.InsuranceClaimEvent": {"action": K, "from_state": K, "to_state": K, "note": TEXT},
     "operations.SettlementOffer": {"note": TEXT},
     "operations.InsuranceMoney": {"kind": K, "reference": REF},

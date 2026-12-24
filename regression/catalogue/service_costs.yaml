@@ -8,7 +8,7 @@
   since: "0.178.0"
   docs: docs/manual/sysadmin-setup.md
   match: ["^unit:core/tests/test_service_costs\\.py::test_(only_the_worker|the_cloudflare_test|a_badly_formed)"]
-- feature: "Outside service costs page for the board and the sysadmin: this month and by month, every figure marked Billed, Estimated or Typed in, bills that can't be read first with their fix, services already in the books marked, typed prices added, stopped or removed; no invoice or ledger row is ever made"
+- feature: "Outside service costs page for the board and the sysadmin: this month and by month, every figure marked Billed, Estimated or Typed in, bills that can't be read first with their fix, services already in the books marked, typed prices added, stopped or removed; a typed price never makes an invoice or ledger row"
   since: "0.178.0"
   docs: docs/manual/operations.md
   match: ["^unit:core/tests/test_service_costs\\.py::test_(amazon_is_an_estimate|email_sent|ai_use|only_live_stripe|postgrid_is|letters_mailed|every_connection|totals_split|small_amounts|a_yearly|a_bad_price|stopping|a_price_that|the_board_and|the_page_says|a_bill_that|read_now|nothing_on|it_opens)", "^unit:core/tests/test_url_matrix\\.py::.*\\[service_costs\\]", "^scenarios:scenarios: service_costs_scenarios::"]

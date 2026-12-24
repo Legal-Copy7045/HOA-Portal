@@ -2657,3 +2657,7 @@
   check: "Finance, Invoices, Upload a bill, with real Gemini and four made-up or blacked-out bills: a plain PDF bill, a phone photo of a paper bill, one with a balance carried over, and one saying the bank details have changed. Each opens beside the form with the right vendor, number, dates and this bill's own charges (never the balance carried over); unclear values are marked, not guessed; the last one shows the payment warning, will not save until it is confirmed, and the approver sees it and must write a note. Upload one bill twice: the duplicate warning shows. Turn the AI key off: the page still opens for typing by hand (MAN-1515)."
   steps: "Test site with the Gemini key; a manager login and a board login; desktop and phone."
   last: "not done yet"
+- key: "a service's real bill becomes an invoice"
+  check: "Outside service costs, Enter these bills as invoices: choose the expense line for Twilio. If last month's bill is final, one invoice for exactly Twilio's own amount waits for approval, and another board member can approve it. Compare it with the card statement: note whether taxes make it differ. Then upload a real PostGrid PDF bill on PostGrid's monthly bill: the month and total are right (MAN-1561)."
+  steps: "Production with Twilio connected and its bill read, the Gemini key, two board logins, a real PostGrid bill."
+  last: "not done yet"

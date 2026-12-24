@@ -199,6 +199,8 @@ _TONES = {
         "cured",
         "closed",
         "held",
+        "entered",  # a service's bill entered as an invoice (D-SERVICE-INVOICES)
+        "same",  # that bill was already entered by hand
         "adopted",
         "accepted",
         "dismissed",

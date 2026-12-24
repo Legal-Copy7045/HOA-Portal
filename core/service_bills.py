@@ -214,6 +214,7 @@ def _top(parts: dict[str, int]) -> list[list]:
 
 
 # --- Each provider: {first of the month: (micros, lines, final)} -------------------------
+# Cloudflare adds its billing period: (micros, lines, final, first day, last day).
 
 
 @sensitive_variables("token", "headers")
@@ -389,7 +390,13 @@ def read_cloudflare(now) -> dict:
         else:
             found[first_of(today)] = {}
     return {
-        first_of(start): (sum(parts.values()), _top(parts), _over(_on_a_month(start), now))
+        first_of(start): (
+            sum(parts.values()),
+            _top(parts),
+            _over(_on_a_month(start), now),
+            start,
+            _on_a_month(start) - day,
+        )
         for start, parts in sorted(found.items())
     }
 
@@ -449,7 +456,8 @@ def _store(service: str, found: dict, now) -> None:
     from core.models import ServiceBill, ServiceBillRead
 
     with transaction.atomic():
-        for month, (micros, lines, final) in found.items():
+        for month, (micros, lines, final, *period) in found.items():
+            starts_on, ends_on = period or (None, None)
             ServiceBill.objects.update_or_create(
                 service=service,
                 month=month,
@@ -457,6 +465,8 @@ def _store(service: str, found: dict, now) -> None:
                     "amount_micros": micros,
                     "lines": lines,
                     "final": final,
+                    "starts_on": starts_on,
+                    "ends_on": ends_on,
                     "read_at": now,
                 },
             )

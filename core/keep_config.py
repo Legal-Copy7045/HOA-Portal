@@ -245,6 +245,7 @@ _RESET = {
         OnboardingRound OnboardingLink VendorFile VendorFileScan OnboardingSubmission
         OnboardingDecision VendorConflict VendorRequirement VendorTerms VendorFileDisposal
         WorkOrderSend DeclarationsReading BillReading DisbursementRegisterSignature
+        ServiceInvoiceRule ServiceInvoice
         VolunteerActivity VolunteerTurn VolunteerTurnChange VolunteerSwap VolunteerDone
         VolunteerBackup VolunteerTermsAcceptance VolunteerNotice
         VolunteerShift VolunteerShiftPlace VolunteerCall VolunteerCallAnswer

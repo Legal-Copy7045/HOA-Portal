@@ -1,0 +1,234 @@
+{
+ "branch": "local/service-invoices",
+ "reviewed_commit": "d70463b99bd7d779de076c297cbad1a1dad4eac6",
+ "reviewed_at": "2026-12-23 01:07 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "The portal submits a conflicted board member's vendor invoices for them (D65 bypass)",
+   "file": "operations/service_invoices.py",
+   "line": 302,
+   "outcome": "fixed",
+   "note": "The choice, a held bill's answer and the portal's own run all stop for a person the vendor's disclosure names (test_nobody_the_vendors_disclosure_names)."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "'Enter it for approval' answers 500 when the invoice workflow or the file check refuses",
+   "file": "operations/service_invoices.py",
+   "line": 372,
+   "outcome": "fixed",
+   "note": "Workflow and file refusals are shown on the page (test_a_refused_file_is_said_on_the_page)."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A held bill entered later can carry a page whose total differs from the invoice",
+   "file": "operations/service_invoices.py",
+   "line": 271,
+   "outcome": "fixed",
+   "note": "The changed amount is saved and shown before the bill can be entered."
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "Choosing again after a vendor is made inactive preselects an unrelated vendor",
+   "file": "templates/core/ops/service_costs.html",
+   "line": 56,
+   "outcome": "fixed",
+   "note": "An inactive vendor never preselects another (test_the_page_never_preselects_another_vendor)."
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "The invoice and its page can differ by a cent on a half-cent total",
+   "file": "operations/service_invoices.py",
+   "line": 243,
+   "outcome": "fixed",
+   "note": "The page's total is the invoice's own cents."
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "The bill reader's warnings are not shown on PostGrid's monthly bill",
+   "file": "comms/papermail_views.py",
+   "line": 1026,
+   "outcome": "fixed",
+   "note": "The reader's notes, a payment change and a name that is not PostGrid's are shown."
+  },
+  {
+   "id": "SIR-007",
+   "severity": "low",
+   "title": "A refused entry loses the uploaded bill from the page",
+   "file": "comms/papermail_views.py",
+   "line": 1021,
+   "outcome": "fixed",
+   "note": "A refused entry keeps the uploaded bill and month on the page."
+  },
+  {
+   "id": "SIR-008",
+   "severity": "low",
+   "title": "The look-alike window misses hand-entered Cloudflare bills when the billing period starts mid-month",
+   "file": "operations/service_invoices.py",
+   "line": 204,
+   "outcome": "fixed",
+   "note": "Cloudflare's own billing period is stored and used."
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Vendor list preselects an unrelated vendor when the chosen one is inactive",
+   "file": "templates/core/ops/service_costs.html",
+   "line": 56,
+   "outcome": "fixed",
+   "note": "See SIR-004."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "Cloudflare's billing period is treated as a calendar month, so a typed bill is missed and the invoice is dated mid-period",
+   "file": "operations/service_invoices.py",
+   "line": 194,
+   "outcome": "fixed",
+   "note": "See SIR-008: the invoice is dated the period's last day."
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "A bill typed in under another name for the same vendor is entered twice",
+   "file": "operations/service_invoices.py",
+   "line": 204,
+   "outcome": "fixed",
+   "note": "Same-amount invoices under a similar vendor name hold the bill."
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "A held bill is entered at the old amount with a page showing the new one",
+   "file": "operations/service_invoices.py",
+   "line": 370,
+   "outcome": "fixed",
+   "note": "See SIR-003."
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A bill the portal can't enter fails silently for good and blocks the later months",
+   "file": "operations/service_invoices.py",
+   "line": 341,
+   "outcome": "fixed",
+   "note": "The reason is kept on the choice, shown on My items, retried, and never stops a later month."
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Changing the vendor makes a held bill say its look-alike is gone",
+   "file": "operations/service_invoices.py",
+   "line": 394,
+   "outcome": "fixed",
+   "note": "The vendor it was held for is kept and still compared."
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A typed invoice already answered for one month holds the next month too",
+   "file": "operations/service_invoices.py",
+   "line": 208,
+   "outcome": "fixed",
+   "note": "An answered match is kept and left out for other months."
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Look-alike check and entry don't take the lock that uploaded bills use",
+   "file": "operations/service_invoices.py",
+   "line": 300,
+   "outcome": "fixed",
+   "note": "Both take the bill reader's lock."
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "Starting a service can add a duplicate vendor",
+   "file": "operations/service_invoices.py",
+   "line": 106,
+   "outcome": "fixed",
+   "note": "Adding is an explicit choice under a lock, refused when the name is listed, active or not."
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The manager is given a link to a page that refuses them",
+   "file": "operations/bills.py",
+   "line": 762,
+   "outcome": "fixed",
+   "note": "The manager gets the words without the link."
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The upload warning says the portal enters the bill when it is not doing so",
+   "file": "operations/service_invoices.py",
+   "line": 182,
+   "outcome": "fixed",
+   "note": "Said only while the portal is really entering them."
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "Attached page can show a cent less than the invoice",
+   "file": "operations/service_invoices.py",
+   "line": 243,
+   "outcome": "fixed",
+   "note": "See SIR-005."
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "A refused invoice file is a 500 page",
+   "file": "operations/service_invoices.py",
+   "line": 372,
+   "outcome": "fixed",
+   "note": "See SIR-002."
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "Any refusal drops the uploaded PostGrid bill from the page, with no way back to it",
+   "file": "comms/papermail_views.py",
+   "line": 1021,
+   "outcome": "fixed",
+   "note": "See SIR-007."
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "A PostGrid bill that was not read gives advice and a link that don't work",
+   "file": "templates/comms/postgrid_bill.html",
+   "line": 9,
+   "outcome": "fixed",
+   "note": "Try reading it again is offered, and the bill's link only when it opens."
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "Outside service costs and its reference still say nothing is entered",
+   "file": "core/service_costs.py",
+   "line": 15,
+   "outcome": "fixed",
+   "note": "Page, docstring and reference corrected."
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "The new choice is not in the Community setup wizard",
+   "file": "operations/service_invoices.py",
+   "line": 87,
+   "outcome": "fixed",
+   "note": "Linked from the wizard's payments step."
+  }
+ ]
+}

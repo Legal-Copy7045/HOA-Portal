@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-1550
+# highest issued: MAN-1561
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -675,3 +675,4 @@ MAN-1540: "certified minutes made and checked"
 MAN-1550: "help assistant guides people through a task"
 MAN-1520: "service costs read real bills"
 MAN-1515: "real vendor bills read into draft invoices"
+MAN-1561: "a service's real bill becomes an invoice"
