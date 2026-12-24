@@ -5167,7 +5167,7 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 
 **Asked**: "Can the startup costs/board or committee costs be dispersed as a credit to homeowners account rather than a cash payout?" and "Make the option say 'credit my homeowner account to offset future assessments' (or dues or whatever the word is defined as in the settings) so it's clear."
 
-**Decision**: once a claim is approved, a claimant who owns a home here may ask for it as a credit on that home's account. They agree to the words first, and the words are kept: the credit belongs to the account, so to every owner on it, pays what is owed there, then future charges, and follows the account on a sale or a refund. Another board member makes the credit. Until then the claimant may ask to be paid out instead.
+**Decision**: once a claim is approved, a claimant who owns a home here may ask for it as a credit on that home's account. They agree to the words first, and the words are kept: the credit belongs to the account, so to every owner on it, pays what is owed there, then future charges, and stays with that account after a sale (also one recorded late) or a refund. Another board member makes the credit. Until then the claimant may ask to be paid out instead.
 
 **Books**: 2150 Due to board and committee members against owner receivables. The expense was booked when the claim was approved, so nothing is an expense twice. No cash moves: the payment has its own method, is left out of the bank balance, uncleared items, matching and cash flow, and the Treasurer's Disbursement register lists it as "credited, no cash".
 
