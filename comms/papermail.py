@@ -731,7 +731,8 @@ def record_mailed(
                 mailing=mailing,
                 kind=MailingEventKind.DISCARDED if discard else MailingEventKind.MAILED,
                 mailed_on=None if discard else mailed_on,
-                recorded_by=sender or actor,
+                # None: sent by the portal under a standing approval (D-STATEMENT-AUTO).
+                recorded_by=sender or (None if actor is SYSTEM else actor),
                 combined=by_combined,
             )
             record_event(

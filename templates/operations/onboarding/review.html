@@ -47,7 +47,7 @@
 
       <h2>History</h2>
       <ul class="timeline">
-        {% for s in submissions %}<li>Submission {{ s.number }} on {{ s.submitted_at|date:"M j, Y H:i" }}{% for d in s.decisions.all %}<br><span class="small">{{ d.get_decision_display }} by {{ d.decided_by.person.display_name|default:d.decided_by }} on {{ d.created_at|date:"M j, Y" }}{% if d.reason %}: {{ d.reason }}{% endif %}</span>{% endfor %}</li>{% endfor %}
+        {% for s in submissions %}<li>Submission {{ s.number }} on {{ s.submitted_at|date:"M j, Y H:i" }}{% for d in s.decisions.all %}<br><span class="small">{{ d.get_decision_display }} by {% if d.decided_by %}{{ d.decided_by.person.display_name|default:d.decided_by }}{% else %}the portal, as the board allowed{% endif %} on {{ d.created_at|date:"M j, Y" }}{% if d.reason %}: {{ d.reason }}{% endif %}</span>{% endfor %}</li>{% endfor %}
         {% for l in links %}<li class="small muted">Link created {{ l.created_at|date:"M j, Y" }}{% if l.sent_at %}, emailed {{ l.sent_at|date:"M j" }}{% endif %}, {% if l.ended_at %}ended {{ l.ended_at|date:"M j" }} ({{ l.get_end_reason_display }}){% else %}open until {{ l.expires_at|date:"M j, Y" }}{% endif %}; opened {{ l.opened_count }} time{{ l.opened_count|pluralize }}</li>{% endfor %}
       </ul>
     </div>

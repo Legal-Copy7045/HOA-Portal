@@ -28,6 +28,8 @@
     </section>
   </div>
   <section class="card" id="statements" data-testid="paper-statements"><h2>Paper statements</h2>
+    {% if auto.trouble %}<p class="alert warning" role="status" data-testid="auto-statements-trouble">{% icon "alert" %}<span>The portal did not mail the statements for {{ auto.trouble.period.label }}: {{ auto.trouble.why }}. <a href="{{ auto.trouble.url }}">Open the mailing</a>, look into it, then send or print it yourself.</span></p>{% endif %}
+    {% if auto.on %}<p class="small" data-testid="auto-statements-on">{% icon "check" %} The portal sends these to PostGrid by itself, once the month's assessment is posted.{% if user|can:"community.manage_rules" %} <a href="{% url 'automations' %}#statements">Change or turn off</a>.{% endif %}</p>{% endif %}
     {% if statements %}
       <p class="small">Owners who have not chosen email for notices, statements and letters (they chose mail, never answered, or never sign in) get their {% if statements.key|slice:"5:6" == "Q" %}quarterly{% else %}monthly{% endif %} statement by mail{% if statements.batch %}.{% else %}: {% if statements.letters %}<strong>{{ statements.letters }}</strong> statement{{ statements.letters|pluralize }} for {{ statements.label }}.{% else %}nobody for {{ statements.label }}.{% endif %}{% endif %}{% if user|can:"community.manage_rules" %} How often: <a href="{% url 'setup_step' 'notices' %}">Setup guide, Statements and notices</a>.{% endif %}</p>
       {% if statements.batch %}<p>{% icon "check" %} The statements for {{ statements.label }} are prepared: <a href="{% url 'paper_mail_detail' statements.batch.pk %}">print them and mark them mailed</a>.</p>

@@ -75,5 +75,7 @@ features:
   add_document.yaml@0.179.0: ["Add any document and let the portal sort it"]
   service_invoices.yaml@0.179.0: ["Have a service's monthly bill entered as an invoice"]
   email_documents_1224.yaml@0.181.0: ["Turn an emailed bill or ARC request into a filled-in form", "Have emailed documents read when they arrive"]
+  statement_autosend_1224.yaml@0.183.0: ["Have the paper statements mailed by themselves"]
+  vendor_chase_1224.yaml@0.183.0: ["Let the portal ask vendors for certificates and W-9s"]
   service_topups.yaml@0.182.0: ["Match a service's top-ups on the bank statement", "Enter PostGrid's monthly bill"]
   automations_1224.yaml@0.183.0: ["Let the portal handle routine bills by itself", "Check a bank payment the portal couldn't match"]

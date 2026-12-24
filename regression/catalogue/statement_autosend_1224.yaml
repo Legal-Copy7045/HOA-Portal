@@ -1,0 +1,9 @@
+# The paper statements go in the mail by themselves (D-STATEMENT-AUTO, owner 2026-12-24).
+- feature: "The paper statements mail themselves once the board turned it on and one batch went by hand: the batch the monthly run prepared goes to PostGrid once, within the board's cost limit, only to owners who didn't choose email"
+  since: "0.183.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:comms/tests/test_statement_autosend\\.py::test_(off|one_batch|in_production|a_batch_f|the_batch|owners|a_batch_a|a_batch_people|a_send|the_record|paper_mail|a_board_member|the_job)", "^manual:the portal mails a month's paper statements by itself"]
+- feature: "Anything unusual stops the statements or holds one back: over the limit, many more letters, a balance that jumped, a deposit not on the account yet, the attorney, a bad address; people see why in My items and by email"
+  since: "0.183.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:comms/tests/test_statement_autosend\\.py::test_(a_batch_over|many|most|the_mail_hold|the_service|a_person|turned_off|the_cost|a_balance|an_account|a_deposit|an_address|a_held|a_jump)"]

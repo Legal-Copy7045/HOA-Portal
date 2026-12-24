@@ -228,6 +228,7 @@ _RESET = {
         ProviderPiece ProviderPieceEvent HeldStatement HeldStatementMark EmailSendFailure
         AfterCommitSend AfterCommitSendAttempt BoardNotice ProviderSettlement CaseLetterCopy
         PrintMailState PostGridTrueUp PostGridBillPiece ServiceSend ServiceSendStep
+        StatementRun
         InboxReplyCode InboundEmail InboundEmailPerson InboundAttachment InboundAttachmentScan
         InboxAction InboxActionTag InboxPollState BringItem BringWant ThreadParticipant
         ThreadParticipantEnd
@@ -249,7 +250,7 @@ _RESET = {
         OnboardingDecision VendorConflict VendorRequirement VendorTerms VendorFileDisposal
         WorkOrderSend DeclarationsReading BillReading DisbursementRegisterSignature
         ServiceInvoiceRule ServiceInvoice
-        ServiceBilling ServiceTopUpRule ServiceTopUpStep ServiceTopUp
+        ServiceBilling ServiceTopUpRule ServiceTopUpStep ServiceTopUp CertificateCheck
         StandingApproval StandingApprovalStep RoutineBillApproval
         VolunteerActivity VolunteerTurn VolunteerTurnChange VolunteerSwap VolunteerDone
         VolunteerBackup VolunteerTermsAcceptance VolunteerNotice

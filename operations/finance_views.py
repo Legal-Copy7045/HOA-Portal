@@ -17,7 +17,15 @@ from documents import add_document, add_places, attachments
 from documents.services import DocumentError
 from governance import record_sources
 from ledger.bankfeeds import settle
-from operations import bill_views, bills, routine_bills, services, spending, vendor_crypto
+from operations import (
+    bill_views,
+    bills,
+    routine_bills,
+    services,
+    spending,
+    vendor_chase,
+    vendor_crypto,
+)
 from operations import vendor_onboarding as vo
 from operations.models import (
     Contract,
@@ -335,6 +343,7 @@ def vendors(request):
             "soon": soon,
             "today": timezone.localdate(),
             "can_manage": policy.can(request.user, "vendor.manage"),
+            "chase": vendor_chase.panel() if _offers_onboarding(request) else {},
         },
     )
 

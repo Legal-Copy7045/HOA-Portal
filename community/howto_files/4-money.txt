@@ -104,6 +104,16 @@ Statements go out by themselves, as often as the board has set. Owners who chose
 2. Print and mail it, or send it through the mail service, then mark it as mailed.
 Statements the portal held back show in My items, with what to check.
 
+### Have the paper statements mailed by themselves
+for: community.manage_rules
+page: automations
+words: automatic automatically automate paper statements mail themselves postgrid every month limit turn on off
+1. Send one batch of paper statements through PostGrid yourself first, and look at what arrives.
+2. Open [[Automations]] and find Mail the paper statements.
+3. Type the most one batch may cost, choose the expense line and propose it. Another board member approves it.
+4. From then on the portal sends each batch once the month's assessment is posted. My items shows what it held back, and why.
+Any board member can turn it off at once.
+
 ### Follow up on overdue balances
 for: collections.manage
 page: collections

@@ -367,6 +367,17 @@ def due(today: datetime.date | None = None) -> list[Renewal]:
     return [r for r in tracked(today) if r.due]
 
 
+def _left_for_people(items: list[Renewal], today) -> list[Renewal]:
+    """Without the vendors' certificates the portal asks for by itself
+    (D-VENDOR-CHASE); the Renewals page still lists them."""
+    if not any(r.kind == VENDOR for r in items):
+        return items
+    from operations import vendor_chase
+
+    asked = vendor_chase.handled_vendors(today)
+    return [r for r in items if r.kind != VENDOR or r.obj.pk not in asked]
+
+
 def overdue_count(today: datetime.date | None = None) -> int:
     """Items past their deadline with nothing recorded (a policy not renewed,
     a certificate not replaced, a contract term not decided). For a health
@@ -420,7 +431,8 @@ def my_items(user, today=None) -> list:
     # WD-BOARD-016: a contract's renewal is the board's to decide; staff who
     # record renewals but never decide (the manager) prepare it for the board.
     decides = policy.can(user, "renewals.decide")
-    for r in (r for r in items if r.due):
+    ready = _left_for_people([r for r in items if r.due], today)
+    for r in ready:
         verb = {
             POLICY: "Renew the policy or record the next term",
             VENDOR: "Ask the vendor for a new certificate",
@@ -557,7 +569,7 @@ def send_reminders(today: datetime.date | None = None) -> int:
 
     today = today or timezone.localdate()
     fresh = []
-    for r in due(today):
+    for r in _left_for_people(due(today), today):
         crossed = [t for t in thresholds(r.days) if r.days_left <= t]
         if not crossed:
             continue

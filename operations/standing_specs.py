@@ -8,6 +8,9 @@ from operations.standing import Limit, Spec, register
 BILLS_ENTER = "bills_enter"
 BILLS_ROUTINE = "bills_routine"
 BILLS_PAY = "bills_pay"
+STATEMENTS = "statements"  # D-STATEMENT-AUTO
+REMINDERS = "vendor_reminders"  # D-VENDOR-CHASE
+CERTIFICATES = "vendor_certificates"
 
 register(
     Spec(
@@ -82,5 +85,74 @@ register(
         anchor="bank-payments",
         not_ready="ledger.bankfeeds.settle.not_ready",
         recent="ledger.bankfeeds.settle.recent",
+    )
+)
+register(
+    Spec(
+        STATEMENTS,
+        title="Mail the paper statements",
+        does="Once the month's assessment is posted, the portal sends the paper statements to "
+        "PostGrid by itself.",
+        exceptions="A batch over the limit or out of the ordinary, a home whose balance jumped, "
+        "whose payment may be at the bank or that is with the attorney, and an address that "
+        "can't be used.",
+        asks="mailing the paper statements by itself",
+        anchor_page="paper_mail",
+        anchor="statements",
+        expense_line=True,
+        limits=(
+            Limit("batch_cents", "The most one batch may cost"),
+            Limit(
+                "rise_cents",
+                "Hold a home's statement when its balance rose by more than",
+                help="On top of the assessments charged since the last statement.",
+                default=100_00,
+                tolerance=True,
+            ),
+        ),
+        not_ready="comms.statement_autosend.not_ready",
+        refuse="comms.statement_autosend.refuse_own",
+        recent="comms.statement_autosend.recent",
+    )
+)
+register(
+    Spec(
+        REMINDERS,
+        title="Ask vendors for insurance certificates and W-9s",
+        does="The portal emails a vendor its secure form before its insurance certificate runs "
+        "out, or when a W-9 is missing, and reminds it twice. Vendors whose type of work needs "
+        "no such document are never asked.",
+        exceptions="A vendor that hasn't answered after two reminders, and a certificate that ran "
+        "out over 60 days ago.",
+        asks="asking vendors for insurance certificates and W-9s by itself",
+        anchor_page="vendors",
+        anchor="vendor-chase",
+        limits=(
+            Limit(
+                "every_days",
+                "Days without an answer before the next email",
+                unit="days",
+                default=7,
+            ),
+        ),
+        not_ready="operations.vendor_chase.not_ready",
+        recent="operations.vendor_chase.recent",
+        # Neither more nor fewer days lets the portal do anything new.
+        loosens=lambda old, new: False,
+    )
+)
+register(
+    Spec(
+        CERTIFICATES,
+        title="Accept a vendor's clear insurance certificate",
+        does="The portal reads a new certificate and, when every point is clear and the cover is "
+        "at least what the board requires, updates the vendor's date.",
+        exceptions="An unclear certificate, lower cover than the board requires, and any form with "
+        "a W-9 or another document in it.",
+        asks="accepting vendors' clear insurance certificates by itself",
+        anchor_page="vendors",
+        anchor="vendor-chase",
+        not_ready="operations.certificate_reader.not_ready",
+        recent="operations.certificate_reader.recent",
     )
 )
