@@ -2920,6 +2920,14 @@ _SPECS = [
         "request_id",
     ),
     _spec(
+        "bank_feed.import_reversal_decided",
+        "Request to reverse a bank statement import refused or withdrawn",
+        "batch_id",
+        "import_id",
+        "request_id",
+        "outcome",
+    ),
+    _spec(
         "bank_feed.import_reversed",
         "Bank statement import reversed",
         "batch_id",

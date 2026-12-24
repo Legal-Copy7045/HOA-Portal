@@ -264,7 +264,11 @@ def config_compare(request):
     demo_mode.refuse_switched(request)
     saving = request.method == "POST" and request.POST.get("step") == "save"
     if saving:
-        text = settings_compare.snapshot(actor=request.user, request=request)
+        try:
+            text = settings_compare.snapshot(actor=request.user, request=request)
+        except settings_compare.CompareError as exc:
+            messages.error(request, str(exc))
+            return redirect("config_compare")
         response = HttpResponse(text, content_type="text/plain; charset=utf-8")
         name = settings_compare.filename()
         response["Content-Disposition"] = f'attachment; filename="{name}"'

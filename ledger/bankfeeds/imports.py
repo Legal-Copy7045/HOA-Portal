@@ -31,6 +31,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import io
+import itertools
 from collections import defaultdict
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
@@ -526,18 +527,16 @@ def parse_pdf_reading(result: dict) -> dict:
 # --- Preview -----------------------------------------------------------------------------
 
 
-def _store_preview(imp: StatementImport, lines: list[Parsed], skipped: int) -> None:
-    """Replace the draft lines and flag duplicates (D123, owner 2026-11-29).
+def _repeats(conn, lines) -> list[tuple[int | None, str]]:
+    """For each line, the line already in the account it repeats and how
+    ("same", "possible" or "") (D123, owner 2026-11-29).
 
     A duplicate is the same bank id, or the same account, posted date,
     amount, description and check number, counted: two identical $40 lines
     on one day in the file and one already in the books give one duplicate
     and one new line. The same amount and text on another date is never a
     duplicate. A line with the same date and amount as a SimpleFIN line
-    whose text differs is a *possible* duplicate. Duplicates start unticked
-    and are shown; a person decides each one."""
-    imp.lines.all().delete()
-    conn = imp.connection
+    whose text differs is a *possible* duplicate."""
     existing = BankTransaction.objects.filter(connection=conn, void__isnull=True)
     by_id = dict(
         existing.filter(bank_id__in=[x.bank_id for x in lines]).values_list("bank_id", "pk")
@@ -563,7 +562,7 @@ def _store_preview(imp: StatementImport, lines: list[Parsed], skipped: int) -> N
                 return pk
         return None
 
-    rows, dups = [], 0
+    out: list[tuple[int | None, str]] = []
     for x in lines:
         kind = ""
         dup = by_id.get(x.bank_id)
@@ -579,6 +578,16 @@ def _store_preview(imp: StatementImport, lines: list[Parsed], skipped: int) -> N
         else:
             dup = take(by_feed[(x.posted_on, x.amount_cents)])
             kind = "possible" if dup is not None else ""
+        out.append((dup, kind))
+    return out
+
+
+def _store_preview(imp: StatementImport, lines: list[Parsed], skipped: int) -> None:
+    """Replace the draft lines and flag duplicates (``_repeats``). They start
+    unticked and are shown; a person decides each one."""
+    imp.lines.all().delete()
+    rows, dups = [], 0
+    for x, (dup, kind) in zip(lines, _repeats(imp.connection, lines), strict=True):
         dups += dup is not None
         closed = _closed_problem(x.posted_on)
         rows.append(
@@ -605,24 +614,56 @@ def _store_preview(imp: StatementImport, lines: list[Parsed], skipped: int) -> N
     imp.save(update_fields=["status", "skipped", "duplicates", "mapping"])
 
 
-def _recheck_closed_months(imp: StatementImport) -> None:
+REOPENED = (
+    "A month in this statement was reopened: its lines are checked now. Check them, then import."
+)
+CLOSED_MONTH = "In a closed month: the board reopens it first (Month and year close)"
+
+
+def recheck_closed_months(imp: StatementImport) -> int:
     """A month may have closed since the preview was built (BUG-010): its
-    lines get the closed-month problem now, so the preview shows which ones
-    and the commit is refused until they are unticked."""
+    ticked lines get the closed-month problem now, so the preview shows which ones
+    and the commit is refused until they are unticked. One reopened since
+    loses the problem, and its lines left out for it are ticked again unless
+    they repeat a line that is here by now; returns how many."""
+    ticked = 0
     with transaction.atomic():
         imp = _open(imp)
-        for line in imp.lines.filter(problem=""):
+        reopened = [
+            line
+            for line in imp.lines.filter(problem=CLOSED_MONTH)
+            if not _closed_problem(line.posted_on)
+        ]
+        found = {}
+        if any(not line.include and line.duplicate_of_id is None for line in reopened):
+            every = list(imp.lines.all())
+            found = {x.pk: r for x, r in zip(every, _repeats(imp.connection, every), strict=True)}
+        for line in reopened:
+            line.problem = ""
+            if not line.include and line.duplicate_of_id is None:
+                # Lines may have come in since the preview was built.
+                line.duplicate_of_id, line.duplicate_kind = found[line.pk]
+                if line.duplicate_of_id is None:
+                    line.include = True
+                    ticked += 1
+                else:
+                    imp.duplicates += 1
+                    imp.save(update_fields=["duplicates"])
+            line.save(update_fields=["problem", "include", "duplicate_of", "duplicate_kind"])
+        # One a person left out stays as they left it, also once the month reopens.
+        for line in imp.lines.filter(problem="", include=True):
             problem = _closed_problem(line.posted_on)
             if problem:
                 line.problem = problem
                 line.save(update_fields=["problem"])
+    return ticked
 
 
 def _closed_problem(day: datetime.date) -> str:
     from ledger.books.periods import is_closed
 
     if is_closed(day):
-        return "In a closed month: the board reopens it first (Month and year close)"
+        return CLOSED_MONTH
     return ""
 
 
@@ -827,7 +868,7 @@ def queue_read(imp: StatementImport, *, actor):
 def read_run(imp: StatementImport):
     from core import background
 
-    return background.latest(READ_RUN, str(imp.pk)) if imp.kind == ImportKind.PDF else None
+    return background.find(READ_RUN, str(imp.pk)) if imp.kind == ImportKind.PDF else None
 
 
 def read_on_worker(imp: StatementImport, *, actor) -> str:
@@ -961,7 +1002,10 @@ def set_figures(
                 problem = "Outside the statement period"
             else:
                 problem = ""
-            problem = problem or _closed_problem(line.posted_on)
+            # Only a line that would be imported: one a person left out stays out
+            # when its month reopens (recheck_closed_months).
+            if not problem and (line.include or line.problem == CLOSED_MONTH):
+                problem = _closed_problem(line.posted_on)
             if problem != line.problem:
                 line.problem = problem
                 line.include = line.include and not problem
@@ -1056,7 +1100,8 @@ def commit(imp: StatementImport, *, actor, request=None, confirm_warnings: bool 
     from ledger.bankfeeds.models import ImportBatch
 
     require(actor, "bank_feed.import")
-    _recheck_closed_months(imp)
+    if recheck_closed_months(imp):
+        raise BankFeedError(REOPENED)
     with transaction.atomic():
         # The lock month close takes: no month closes while the lines go in.
         AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
@@ -1148,6 +1193,19 @@ def commit(imp: StatementImport, *, actor, request=None, confirm_warnings: bool 
     return {"new": new, "seen": seen, "skipped": imp.skipped, "duplicates": imp.duplicates}
 
 
+def _oldest_first(rows) -> bool | None:
+    """Whether the file lists its lines oldest first. Lines all of one day say
+    nothing by their dates: their running balance decides, or nothing does."""
+    if rows[0].posted_on != rows[-1].posted_on:
+        return rows[0].posted_on < rows[-1].posted_on
+    if any(r.balance_cents is None for r in rows):
+        return None
+    pairs = list(itertools.pairwise(rows))
+    down = all(a.balance_cents + b.amount_cents == b.balance_cents for a, b in pairs)
+    up = all(b.balance_cents + a.amount_cents == a.balance_cents for a, b in pairs)
+    return down if down != up else None
+
+
 def _closing_balance(imp: StatementImport, lines) -> BalanceInfo | None:
     """The balance the statement shows at its end: a PDF's or OFX's closing
     balance; for CSV and Excel the balance column of the last day's last
@@ -1159,7 +1217,9 @@ def _closing_balance(imp: StatementImport, lines) -> BalanceInfo | None:
     if not with_balance or len(rows) < 2:
         return None
     last_day = max(r.posted_on for r in rows)
-    ascending = rows[0].posted_on <= rows[-1].posted_on
+    ascending = _oldest_first(rows)
+    if ascending is None:
+        return None
     edge = rows[-1] if ascending else rows[0]
     if edge.posted_on != last_day or edge.balance_cents is None:
         return None

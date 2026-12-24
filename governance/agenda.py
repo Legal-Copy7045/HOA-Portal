@@ -42,6 +42,7 @@ from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
 from django.db.models import Max, Q
+from django.db.models.functions import Coalesce
 from django.urls import reverse
 from django.utils import timezone
 
@@ -2867,13 +2868,15 @@ def _decision_summary(item, *, with_names: bool, meeting=None) -> dict | None:
     if meeting is None:
         decision = latest_decision(item)
     else:
+        from governance import live_meeting
+
         decisions = BoardDecision.objects.filter(item=item).select_related("result").order_by("-pk")
         decision = (
             decisions.filter(meeting=meeting).first()
             or decisions.filter(
                 meeting__isnull=True,
                 result__outcome=DecisionOutcome.ADOPTED,
-                result__decided_at__date__lte=timezone.localtime(meeting.starts_at).date(),
+                result__decided_at__date__lte=live_meeting.board_day(meeting),
             ).first()
         )
     if decision is None:
@@ -2919,15 +2922,29 @@ def previous_board_meeting(meeting, *, kinds=(MeetingKind.BOARD, MeetingKind.EXE
 
 def actions_without_meeting(meeting) -> list[AgendaItem]:
     """Items adopted by written consent since the previous board meeting, up
-    to this one's start: listed in this meeting's minutes."""
-    since = previous_board_meeting(meeting)
+    to this one's start: listed in this meeting's minutes. Both are when the
+    meetings were held, so one held on another day than planned neither misses
+    nor repeats any, also when it was held after a later one."""
+    from governance import live_meeting
+
+    until = live_meeting.held_at(meeting)
+    since = (
+        Meeting.objects.filter(kind__in=[MeetingKind.BOARD, MeetingKind.EXECUTIVE])
+        .exclude(status=MeetingStatus.CANCELLED)
+        .exclude(pk=meeting.pk)
+        # Planned earlier but not held yet: it is still to come, not the one before.
+        .exclude(status=MeetingStatus.SCHEDULED, live__isnull=True)
+        .annotate(held=Coalesce("live__started_at", "starts_at"))
+        .filter(held__lt=until)
+        .aggregate(last=Max("held"))["last"]
+    )
     results = BoardDecisionResult.objects.filter(
         decision__path=DecisionPath.CONSENT,
         outcome=DecisionOutcome.ADOPTED,
-        decided_at__lte=meeting.starts_at,
+        decided_at__lte=until,
     )
     if since is not None:
-        results = results.filter(decided_at__gt=since.starts_at)
+        results = results.filter(decided_at__gt=since)
     ids = list(results.order_by("decided_at").values_list("decision__item_id", flat=True))
     by_id = {i.pk: i for i in _items().filter(pk__in=ids)}
     return [by_id[i] for i in ids if i in by_id]
@@ -3016,7 +3033,7 @@ def minutes_draft(meeting, *, viewer=None) -> dict:
         (private if item.private else consents).append(row)
     from governance import live_meeting
 
-    day = timezone.localtime(meeting.starts_at).date()
+    day = live_meeting.board_day(meeting)
     attendance = live_meeting.attendance(meeting, on=day)
     offices = capacity.board_offices([a["person_id"] for a in attendance], day)
     return {
@@ -3047,7 +3064,7 @@ def _board_named(meeting, items) -> list[dict]:
         # The approved text says who was there, with the chair's corrections:
         # publishing the agenda again never lists the uncorrected attendance.
         return []
-    day = timezone.localtime(meeting.starts_at).date()
+    day = live_meeting.board_day(meeting)
     here = {a["person_id"]: a["present"] for a in live_meeting.attendance(meeting, on=day)}
     live = live_meeting.live_of(meeting)
     if live is None or live.ended_at is None:

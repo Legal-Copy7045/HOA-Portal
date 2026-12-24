@@ -336,6 +336,16 @@ def test_after_the_boot_the_result_says_when_it_was_back(tmp_path):
 
 
 @needs_bash
+def test_a_restart_given_up_is_said_on_the_task(tmp_path):
+    (tmp_path / "reboot-pending").write_text("21 1700000000 given-up\n")
+    (tmp_path / "stat").write_text("btime 1699999999\n")
+    _, psql, _ = _agent(tmp_path, "")
+    assert "The server was not restarted" in psql and "state = 'failed'" in psql
+    assert "audited_at = NULL" in psql  # the audit log gets the failure too
+    assert "[id=21]" in psql and not (tmp_path / "reboot-pending").exists()
+
+
+@needs_bash
 def test_before_the_boot_the_marker_stays(tmp_path):
     (tmp_path / "reboot-pending").write_text("21 1700000000\n")
     (tmp_path / "stat").write_text("btime 1699999999\n")

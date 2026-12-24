@@ -11,6 +11,7 @@ lines, tokens or account numbers.
 from __future__ import annotations
 
 import datetime
+from collections import Counter, defaultdict
 
 from django.db import transaction
 from django.db.models import Sum
@@ -120,6 +121,14 @@ def store_lines(conn, lines, *, source, actor, statement=None) -> tuple[int, int
     by_id = {}
     for line in lines:
         by_id.setdefault(line.bank_id, line)
+    with transaction.atomic():
+        # One at a time per account, so a second sync sees the first one's lines
+        # and the count is of lines really added.
+        BankConnection.objects.select_for_update().get(pk=conn.pk)
+        return _store(conn, by_id, source=source, actor=actor, statement=statement)
+
+
+def _store(conn, by_id, *, source, actor, statement) -> tuple[int, int]:
     existing = set(
         live_lines()
         .filter(connection=conn, bank_id__in=list(by_id))
@@ -264,6 +273,44 @@ def _imported(conn, source, new, seen, skipped, actor, request) -> dict:
 # --- Statement balance from the feed -------------------------------------------------------
 
 
+def closing_cents(balance) -> int:
+    """The balance at the end of its date. A statement's is one already; the
+    feed's was read during the day, so the lines of that day which came after it
+    are added (a line is stored with the balance that has it), also from a
+    statement file: the feed's own copy of such a line is then left out."""
+    if balance.source not in (BankTransactionSource.SIMPLEFIN, BankTransactionSource.STRIPE_FA):
+        return balance.balance_cents
+    that_day = BankTransaction.objects.filter(
+        connection_id=balance.connection_id, posted_on=balance.as_of
+    ).exclude(source=BankTransactionSource.ENTERED)
+    read_at = balance.recorded_at
+    came = Counter()  # after the balance was read, and still here
+    here = defaultdict(list)  # in the account when it was read: when each came
+    voided_since, voided_before = Counter(), defaultdict(list)
+    for cents, text, check, at, voided in that_day.values_list(
+        "amount_cents", "description", "check_number", "imported_at", "void__voided_at"
+    ):
+        key = (cents, text.casefold(), check)
+        if at > read_at:
+            came[key] += voided is None
+        elif voided is None:
+            here[key].append(at)
+        elif voided > read_at:
+            here[key].append(at)
+            voided_since[key] += 1
+        else:
+            voided_before[key].append(voided)
+    # A line imported again after a reversal was in the balance already: the same
+    # amount and words. One put back before the balance was read is not still to come;
+    # a line that was there all along is another one, not the one put back.
+    again = voided_since.copy()
+    for key, voids in voided_before.items():
+        put_back = sum(at > min(voids) for at in here[key])
+        again[key] += max(len(voids) - put_back, 0)
+    later = came - again
+    return balance.balance_cents + sum(cents for cents, _text, _check in later.elements())
+
+
 def feed_balance(conn: BankConnection, on: datetime.date) -> int | None:
     """The account's balance at the end of ``on``, worked out from the nearest
     balance the bank reported and the lines between; None when unknown."""
@@ -275,7 +322,7 @@ def feed_balance(conn: BankConnection, on: datetime.date) -> int | None:
             .aggregate(t=Sum("amount_cents"))["t"]
             or 0
         )
-        return after.balance_cents - moved
+        return closing_cents(after) - moved
     before = live_balances().filter(connection=conn, as_of__lt=on).order_by("-as_of", "-id")
     before = before.first()
     synced = conn.last_synced_at and timezone.localdate(conn.last_synced_at) >= on
@@ -287,7 +334,7 @@ def feed_balance(conn: BankConnection, on: datetime.date) -> int | None:
         .aggregate(t=Sum("amount_cents"))["t"]
         or 0
     )
-    return before.balance_cents + moved
+    return closing_cents(before) + moved
 
 
 # --- For the online-payments reconciliation (payments.sync) --------------------------------

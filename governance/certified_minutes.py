@@ -263,7 +263,7 @@ def rows_for(meeting) -> list[Row]:
     from governance import attendance_log
     from governance import live_meeting as live
 
-    day = _meeting_day(meeting)
+    day = live.board_day(meeting)
     with system_access("certified minutes: the board on the day of the meeting"):
         ids = set(BoardSeat.objects.active(day).values_list("person_id", flat=True)) | set(
             OfficeHolding.objects.active(day).values_list("person_id", flat=True)
@@ -299,7 +299,7 @@ def rows_for(meeting) -> list[Row]:
             rows.append(
                 Row(
                     person_id=p.pk,
-                    name=vote_record._name_at(p, meeting.starts_at),
+                    name=vote_record._name_at(p, live.held_at(meeting)),
                     office="" if choose else office,
                     present=(p.pk in present) if known else None,
                     joined=joined.get(p.pk, "") if p.pk in present else "",

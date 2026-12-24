@@ -16,8 +16,8 @@ from community.tests.factories import LotFactory, make_member
 from core import capacity
 from core.scoping import system_access
 from core.tests.pdftext import pdf_text
-from governance import agenda, attendance_log, checkin, live_minutes
-from governance.models import AgendaItem, BoardDecision, LiveMinutes, Meeting
+from governance import agenda, attendance_log, checkin, live_meeting, live_minutes
+from governance.models import AgendaItem, BoardDecision, LiveMeeting, LiveMinutes, Meeting
 from governance.tests.test_board_agenda import _item_for, _started, _votes, board  # noqa: F401
 from governance.tests.test_board_agenda import _meeting as _agenda_meeting
 from governance.tests.test_live_meeting_090 import _client, _post, _running, w  # noqa: F401
@@ -76,6 +76,57 @@ def test_the_office_is_the_one_held_on_the_day_of_the_meeting(w):  # noqa: F811
     assert rows[name] == "Treasurer" and rows[other] == "Director"
     # Minutes already assembled keep their own text.
     assert LiveMinutes.objects.get(meeting=m).text == kept
+
+
+def test_a_meeting_held_later_than_planned_has_the_board_of_that_day(w):  # noqa: F811
+    """Planned for one day and started live three days later, after an office
+    changed hands: attendance, offices and quorum are of the day it was held."""
+    b = w["board"]
+    m, _c = _running(w, present=2)
+    held = LiveMeeting.objects.get(meeting=m).started_at
+    planned = held - datetime.timedelta(days=3)
+    Meeting.objects.filter(pk=m.pk).update(starts_at=planned)
+    _hold(b[0], Office.TREASURER, since=1)
+    with system_access("t"):
+        BoardSeat.objects.filter(person=b[2].person).update(
+            ended_on=timezone.localdate() - datetime.timedelta(days=1), end_reason="resigned"
+        )
+    m.refresh_from_db()
+    assert live_meeting.board_day(m) == timezone.localdate(held)
+    assert live_meeting.held_at(m) == held
+    assert attendance_log._roles(b[2].person.pk, [], m) == "guest"  # no longer on the board
+    text, _private = live_minutes.assemble_texts(m)
+    assert f"{b[0].person.display_name}, Treasurer (" in text
+    assert b[2].person.display_name not in text
+    assert "2 of 2" in text
+    rows = {a["name"]: a["office"] for a in agenda.minutes_draft(m)["attendance"]}
+    assert rows == {b[0].person.display_name: "Treasurer", b[1].person.display_name: "Director"}
+
+
+def test_a_consent_before_the_day_it_was_held_is_in_the_minutes(board):  # noqa: F811
+    """Adopted between the planned day and the day the meeting was really held."""
+    from governance.models_agenda import BoardDecision, BoardDecisionResult
+
+    meeting = _started(_agenda_meeting(board[0]))
+    item = agenda.add_item(
+        title="Paint the pavilion", meeting=meeting, needs_decision=True, actor=board[0]
+    )
+    held = timezone.now()
+    decision = BoardDecision.objects.create(
+        item=item, path="consent", text="Paint it.", rule="majority", sent_by=board[0]
+    )
+    BoardDecisionResult.objects.create(
+        decision=decision, outcome="adopted", decided_at=held - datetime.timedelta(days=3)
+    )
+    Meeting.objects.filter(pk=meeting.pk).update(starts_at=held - datetime.timedelta(days=7))
+    meeting.refresh_from_db()
+    assert agenda._decision_summary(item, with_names=False, meeting=meeting) is None
+    LiveMeeting.objects.create(
+        meeting=meeting, started_at=held, started_by=board[0], chair=board[0]
+    )
+    meeting = Meeting.objects.get(pk=meeting.pk)
+    summary = agenda._decision_summary(item, with_names=False, meeting=meeting)
+    assert summary["motion"] == "Paint it."
 
 
 def test_minutes_from_the_agenda_name_each_voter_with_their_office(board):  # noqa: F811

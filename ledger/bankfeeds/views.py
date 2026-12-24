@@ -394,7 +394,11 @@ def _cents(value):
 @login_required
 def bank_import_review(request, pk):
     imp = _import(request, pk)
-    if request.method == "POST" and request.POST.get("action") in ("reverse", "request_reversal"):
+    if request.method == "POST" and request.POST.get("action") in (
+        "reverse",
+        "request_reversal",
+        "decide_reversal",
+    ):
         return _reversal_action(request, imp)
     if request.method == "POST":
         policy.require(request.user, "bank_feed.import")
@@ -498,6 +502,12 @@ def bank_import_review(request, pk):
             }
         )
     else:
+        if imp.status == ImportStatus.PREVIEW and context["can_import"]:
+            try:
+                if imports.recheck_closed_months(imp):
+                    messages.info(request, imports.REOPENED)
+            except BankFeedError:  # imported or discarded while this page opened
+                return redirect(request.path)
         lines = list(imp.lines.select_related("duplicate_of"))
         context.update(
             {
@@ -518,7 +528,8 @@ def bank_import_review(request, pk):
             {
                 "batch": batch,
                 "reversal": getattr(batch, "reversal", None),
-                "reversal_requests": list(batch.requests.all()),
+                "reversal_requests": _reversal_requests(request.user, batch),
+                "open_request": reversal.open_requests().filter(batch=batch).first(),
                 "reverse_blockers": reversal.blockers(batch),
                 "can_reverse": policy.can(request.user, "bank_feed.reverse_import"),
                 "can_request_reversal": policy.can(request.user, "bank_feed.request_reversal"),
@@ -530,21 +541,43 @@ def bank_import_review(request, pk):
     return render(request, "ledger/bank_import_review.html", context)
 
 
+def _reversal_requests(user, batch) -> list:
+    """The batch's reversal requests, each with what ``user`` may do with it."""
+    from ledger.bankfeeds import reversal
+
+    rows = list(batch.requests.select_related("decision"))
+    waiting = set(reversal.open_requests().filter(batch=batch).values_list("pk", flat=True))
+    for r in rows:
+        r.decided = getattr(r, "decision", None)
+        r.can_withdraw = r.pk in waiting and reversal.may_withdraw(user, r)
+        r.can_refuse = (
+            r.pk in waiting and not r.can_withdraw and policy.can(user, "bank_feed.reverse_import")
+        )
+    return rows
+
+
 def _reversal_action(request, imp):
     """Reverse a committed import (board), or ask for it (manager)."""
     from ledger.bankfeeds import reversal
 
     action = request.POST.get("action")
-    policy.require(
-        request.user,
-        "bank_feed.reverse_import" if action == "reverse" else "bank_feed.request_reversal",
-    )
+    if action != "decide_reversal":  # its own rule: the board, or the person who asked
+        policy.require(
+            request.user,
+            "bank_feed.reverse_import" if action == "reverse" else "bank_feed.request_reversal",
+        )
     batch = getattr(imp, "batch", None) if imp.status == ImportStatus.COMMITTED else None
     if batch is None:
         raise Http404
     try:
         if action == "reverse":
-            pending = reversal.open_requests().filter(batch=batch).first()
+            # The request the page showed: refused or taken back since, nothing is reversed.
+            shown = _int(request.POST.get("request"))
+            pending = (
+                get_object_or_404(batch.requests, pk=shown)
+                if shown
+                else reversal.open_requests().filter(batch=batch).first()
+            )
             done = reversal.reverse(
                 batch,
                 reason=request.POST.get("reason", ""),
@@ -557,6 +590,14 @@ def _reversal_action(request, imp):
                 f"Reversed: {done.lines_voided} line(s) voided, {done.matches_undone} match(es) "
                 f"undone, {done.entries_reversed} coding entr(ies) reversed. The file is kept "
                 "as evidence; import the right statement now.",
+            )
+        elif action == "decide_reversal":
+            req = get_object_or_404(batch.requests, pk=_int(request.POST.get("request")) or 0)
+            decision = reversal.decide(
+                req, reason=request.POST.get("reason", ""), actor=request.user, request=request
+            )
+            messages.success(
+                request, f"Request {decision.get_outcome_display().lower()}: the import stays."
             )
         else:
             reversal.request_reversal(

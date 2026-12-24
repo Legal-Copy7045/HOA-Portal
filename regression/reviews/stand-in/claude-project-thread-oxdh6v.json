@@ -1,0 +1,477 @@
+{
+ "branch": "claude/project-thread-oxdh6v",
+ "reviewed_commit": "3d1cc9cb3f8dafcf30a05dbc372ee4e03ecd8697",
+ "reviewed_at": "2026-12-24 12:27 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-4181",
+   "severity": "low",
+   "title": "A release section over 8,000 characters is cut without being marked shortened, and an action line after the cut is lost",
+   "file": "infra/poc/release_notes.py",
+   "line": 91,
+   "outcome": "fixed",
+   "note": "Whole lines are kept, the steps after the cut follow, and the page says the notes are shortened"
+  },
+  {
+   "id": "SIR-4182",
+   "severity": "low",
+   "title": "A restart given up after the new wait is never reported: the task still says the server restarts in about a minute",
+   "file": "infra/poc/reboot-server.sh",
+   "line": 41,
+   "outcome": "fixed",
+   "note": "The marker says given-up; the agent marks the task failed and tells the person"
+  },
+  {
+   "id": "SIR-4221",
+   "severity": "medium",
+   "title": "A renumbered account now shows every category and bank account that uses it as a difference",
+   "file": "community/settings_compare.py",
+   "line": 1334,
+   "outcome": "fixed",
+   "note": "Categories, bank accounts and mappings of a renumbered account are the same again; tested"
+  },
+  {
+   "id": "SIR-4222",
+   "severity": "low",
+   "title": "Lines a person left out are ticked again after a month was closed and reopened, with no message",
+   "file": "ledger/bankfeeds/imports.py",
+   "line": 597,
+   "outcome": "fixed",
+   "note": "Only ticked lines get the closed-month problem, and the page says when lines were ticked again"
+  },
+  {
+   "id": "SIR-4223",
+   "severity": "low",
+   "title": "The review page can answer 500 when the import is finished while it opens",
+   "file": "ledger/bankfeeds/views.py",
+   "line": 506,
+   "outcome": "fixed",
+   "note": "The page is opened again and shows the finished import"
+  },
+  {
+   "id": "SIR-4224",
+   "severity": "low",
+   "title": "Refresh and Sync pressed in turn queue the same job again and again",
+   "file": "ledger/bankfeeds/jobs.py",
+   "line": 80,
+   "outcome": "fixed",
+   "note": "One entry per connection and action"
+  },
+  {
+   "id": "SIR-4225",
+   "severity": "low",
+   "title": "A balance read during the day still misses that day's lines when they arrive by statement file",
+   "file": "ledger/bankfeeds/services.py",
+   "line": 286,
+   "outcome": "fixed",
+   "note": "Later lines of the day count from a statement file too, never entered ones"
+  },
+  {
+   "id": "SIR-4226",
+   "severity": "low",
+   "title": "Undoing a match is refused although nothing would move, for a bank account not in the books",
+   "file": "ledger/books/close.py",
+   "line": 423,
+   "outcome": "fixed",
+   "note": "An account not in the books holds no item"
+  },
+  {
+   "id": "SIR-4227",
+   "severity": "low",
+   "title": "An old edit form of a one-off deadline marked done meanwhile says Saved and changes nothing anyone sees",
+   "file": "operations/services.py",
+   "line": 1837,
+   "outcome": "fixed",
+   "note": "An old form never saves an item marked done"
+  },
+  {
+   "id": "SIR-4228",
+   "severity": "low",
+   "title": "A renewal of one coverage is still filled with the whole package's parts and lines",
+   "file": "operations/declarations.py",
+   "line": 691,
+   "outcome": "fixed",
+   "note": "The package's parts and lines fill only a package form"
+  },
+  {
+   "id": "SIR-4229",
+   "severity": "low",
+   "title": "Notes cut at 8,000 characters lose their Action needed lines and are not marked as shortened",
+   "file": "infra/poc/release_notes.py",
+   "line": 91,
+   "outcome": "fixed",
+   "note": "Same as SIR-4181"
+  },
+  {
+   "id": "SIR-4230",
+   "severity": "low",
+   "title": "Sub-steps under an Action needed line are dropped from shortened notes",
+   "file": "infra/poc/release_notes.py",
+   "line": 114,
+   "outcome": "fixed",
+   "note": "Bulleted steps under an action stay"
+  },
+  {
+   "id": "SIR-4231",
+   "severity": "low",
+   "title": "The firewall settings folder is never watched on a new server",
+   "file": "infra/poc/harden-host.sh",
+   "line": 117,
+   "outcome": "fixed",
+   "note": "The watched folders are made before the rules are written"
+  },
+  {
+   "id": "SIR-4232",
+   "severity": "low",
+   "title": "A restart given up after three hours still reads as done",
+   "file": "infra/poc/reboot-server.sh",
+   "line": 42,
+   "outcome": "fixed",
+   "note": "Same as SIR-4182"
+  },
+  {
+   "id": "SIR-4233",
+   "severity": "low",
+   "title": "Names in the certified copy are still those of the planned day",
+   "file": "governance/certified_minutes.py",
+   "line": 291,
+   "outcome": "fixed",
+   "note": "Names and roles are of the day the meeting was held"
+  },
+  {
+   "id": "SIR-4234",
+   "severity": "info",
+   "title": "SimpleFIN lists and Stripe accounts beyond the portal's limits are still cut without a word",
+   "file": "ledger/bankfeeds/simplefin.py",
+   "line": 412,
+   "outcome": "fixed",
+   "note": "SimpleFIN lists and Stripe accounts beyond the limit are refused"
+  },
+  {
+   "id": "SIR-4261",
+   "severity": "medium",
+   "title": "The new release-notes test took over the next test's version setting, so that test fails in CI",
+   "file": "core/tests/test_catch_up_part35_scripts.py",
+   "line": 98,
+   "outcome": "fixed",
+   "note": "The setting is back on its test"
+  },
+  {
+   "id": "SIR-4262",
+   "severity": "low",
+   "title": "Steps of an action are still lost when the 8,000-character cut falls inside that action (SIR-4181, SIR-4229 incomplete)",
+   "file": "infra/poc/release_notes.py",
+   "line": 135,
+   "outcome": "fixed",
+   "note": "The cut never falls inside an action; tested at each place"
+  },
+  {
+   "id": "SIR-4263",
+   "severity": "low",
+   "title": "A restart that was given up stays in the audit log as succeeded",
+   "file": "infra/poc/host-tasks.sh",
+   "line": 795,
+   "outcome": "fixed",
+   "note": "The failure is audited too"
+  },
+  {
+   "id": "SIR-4264",
+   "severity": "low",
+   "title": "A line a person ticked although it looks like a duplicate is unticked when its month closes and reopens, while the message says the lines are ticked",
+   "file": "ledger/bankfeeds/imports.py",
+   "line": 600,
+   "outcome": "fixed",
+   "note": "A person's tick stays; the message shows only when lines were ticked"
+  },
+  {
+   "id": "SIR-4265",
+   "severity": "low",
+   "title": "A file imported again after a reversal is counted twice in a balance read before it",
+   "file": "ledger/bankfeeds/services.py",
+   "line": 287,
+   "outcome": "fixed",
+   "note": "Lines the balance already had are not added again"
+  },
+  {
+   "id": "SIR-4266",
+   "severity": "low",
+   "title": "For a meeting held on another day than planned, the attendance log and the homes count now use different days",
+   "file": "governance/attendance_log.py",
+   "line": 95,
+   "outcome": "fixed",
+   "note": "Homes stay on the planned day everywhere; only the board and roles are of the day it was held"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "A refused or withdrawn reversal request still reads \"reversal requested\" on the Bank feed page",
+   "file": "templates/ledger/bank_feed.html",
+   "line": 56,
+   "outcome": "fixed",
+   "note": "Only an undecided request is shown as waiting; tested"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A line voided and imported again before the balance was read still cancels a later line of the same amount",
+   "file": "ledger/bankfeeds/services.py",
+   "line": 293,
+   "outcome": "fixed",
+   "note": "Lines put back before the balance no longer count as imported again; tested"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "info",
+   "title": "Draft notes of a preview are shortened without the page saying so",
+   "file": "infra/poc/release_notes.py",
+   "line": 66,
+   "outcome": "fixed",
+   "note": "The preview page says when its notes are shortened; tested"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "Lines of a reopened month are ticked although they are in the books since the preview",
+   "file": "ledger/bankfeeds/imports.py",
+   "line": 627,
+   "outcome": "fixed",
+   "note": "Repeats are looked up again when a month reopens; tested"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A line a person left out of a PDF statement is ticked again after the figures are corrected and its month is reopened",
+   "file": "ledger/bankfeeds/imports.py",
+   "line": 984,
+   "outcome": "fixed",
+   "note": "Corrected figures give the closed-month mark only to ticked lines; tested"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A real later line is left out of the day's closing balance when a reversed line of that day has the same amount",
+   "file": "ledger/bankfeeds/services.py",
+   "line": 292,
+   "outcome": "fixed",
+   "note": "Amount, words and check number must match, not the amount alone; tested"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "An older bank answer stored last replaces a newer balance, and its lines count as already in it",
+   "file": "ledger/bankfeeds/feed.py",
+   "line": 488,
+   "outcome": "fixed",
+   "note": "A balance stored while the bank was answering stands; tested"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A reversal can be recorded as made on a request that was just refused or taken back",
+   "file": "ledger/bankfeeds/views.py",
+   "line": 573,
+   "outcome": "fixed",
+   "history": [
+    "fixed: The request is looked up again under the lock; tested"
+   ],
+   "note": "The form names the request the page showed; closed since, nothing is reversed; tested."
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A restart that waited for a backup can cut off another server task",
+   "file": "infra/poc/reboot-server.sh",
+   "line": 30,
+   "outcome": "fixed",
+   "note": "The restart takes the server agent's lock first; tested"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Steps listed after a blank line, or without indent, under an action are lost from shortened notes",
+   "file": "infra/poc/release_notes.py",
+   "line": 108,
+   "outcome": "fixed",
+   "note": "Steps after a blank line and a plain line's own list are kept; tested"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The record of a decision still uses the planned day's offices and date while the minutes use the day the meeting was held",
+   "file": "governance/vote_record.py",
+   "line": 266,
+   "outcome": "catch-up",
+   "note": "A record already made would read another day on Verify; needs the day kept with the record",
+   "issue": "#595"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "info",
+   "title": "Eight new tests are not matched by any feature of the catalogue",
+   "file": "regression/catalogue/catch_up_part35.yaml",
+   "line": 3,
+   "outcome": "fixed",
+   "note": "Patterns added for the eight tests"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "A line reversed after the feed's balance and imported again is counted twice when an equal line was there before",
+   "file": "ledger/bankfeeds/services.py",
+   "line": 295,
+   "outcome": "fixed",
+   "note": "The time of the reversal is compared with the balance's; tested"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "Shortened notes can lose an action's steps while the page says everything to do is shown",
+   "file": "infra/poc/release_notes.py",
+   "line": 128,
+   "outcome": "fixed",
+   "history": [
+    "fixed: Numbered, wrapped and own lists are kept; notes too long say so; tested"
+   ],
+   "note": "Reopened as SIR-701: a numbered line is always a step of the open action, and a list directly under a line ending in a colon stays with it; four shapes tested."
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "A restart that waits for a server task can wait about 5.5 hours, not 3, and then reports the wrong reason",
+   "file": "infra/poc/reboot-server.sh",
+   "line": 57,
+   "outcome": "fixed",
+   "note": "The wait for a task is one of the tries, and the message names other tasks"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "Minutes of a postponed meeting leave out a written consent adopted between the planned and the real day",
+   "file": "governance/agenda.py",
+   "line": 2876,
+   "outcome": "fixed",
+   "note": "Consents count up to the day the meeting was held; tested"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "Verify can show another decision date, offices and names than the genuine vote record PDF made before this release",
+   "file": "governance/vote_record.py",
+   "line": 268,
+   "outcome": "fixed",
+   "note": "The change of the decision day is taken back"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "The dash on the owner setup totals itself tells whether the one named owner who stopped on a step had made a choice",
+   "file": "analytics/setup_funnel.py",
+   "line": 187,
+   "outcome": "fixed",
+   "note": "One or two who stopped on a step are left out whatever they chose; every small case tested"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "Shortened release notes can lose required steps while the page says everything that has to be done is shown",
+   "file": "infra/poc/release_notes.py",
+   "line": 110,
+   "outcome": "fixed",
+   "note": "Same fix as BUG-002"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "Notes whose steps are too long to show still say 'Everything that has to be done is shown'",
+   "file": "infra/poc/release_notes.py",
+   "line": 159,
+   "outcome": "fixed",
+   "note": "Both pages now say the notes are shortened and the lines marked Action needed say what has to be done, which is true in both cases."
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "A line reversed before the balance and imported again after it is counted twice when an equal line was there all along",
+   "file": "ledger/bankfeeds/services.py",
+   "line": 305,
+   "outcome": "fixed",
+   "note": "Only a line that came in after the reversal counts as the one put back; twin case tested."
+  },
+  {
+   "id": "SIR-704",
+   "severity": "low",
+   "title": "Consents adopted between the planned and the real day are still left out of 'actions without a meeting', and one on the agenda is now in two minutes",
+   "file": "governance/agenda.py",
+   "line": 2929,
+   "outcome": "fixed",
+   "note": "actions_without_meeting uses when both meetings were held; tested with a postponed meeting and the one after."
+  },
+  {
+   "id": "SIR-705",
+   "severity": "info",
+   "title": "The card says one or two owners are left out when it can be three or four",
+   "file": "templates/analytics/_setup_funnel.html",
+   "line": 28,
+   "outcome": "fixed",
+   "note": "The card says a few owners."
+  },
+  {
+   "id": "SIR-706",
+   "severity": "info",
+   "title": "A restart gives up at once when the agent's lock can't be opened, because the wait is now skipped",
+   "file": "infra/poc/reboot-server.sh",
+   "line": 66,
+   "outcome": "fixed",
+   "note": "The restart pauses ten seconds between tries for the agent's lock."
+  },
+  {
+   "id": "SIR-4267",
+   "severity": "low",
+   "title": "A consent can be listed in two meetings' minutes when a postponed meeting is held after a later-planned one",
+   "file": "governance/agenda.py",
+   "line": 2935,
+   "outcome": "fixed",
+   "note": "Same as SIR-801"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "A consent is listed in two meetings' minutes when a postponed meeting is held after a later-planned one",
+   "file": "governance/agenda.py",
+   "line": 2928,
+   "outcome": "fixed",
+   "note": "The period starts at the last meeting held before this one, by the day held; tested with two meetings held in reverse order."
+  },
+  {
+   "id": "BUG-101",
+   "severity": "low",
+   "title": "A consent adopted before a postponed meeting's planned day is in no minutes when a later-planned meeting is held and its minutes are written first (SIR-801 incomplete)",
+   "file": "governance/agenda.py",
+   "line": 2935,
+   "outcome": "fixed",
+   "note": "Only a meeting that was held counts as the one before; tested while the postponed one is still to come."
+  },
+  {
+   "id": "EXP-101",
+   "severity": "low",
+   "title": "On a server rebuilt from a recovery kit, the backup key may never be watched by the audit log",
+   "file": "infra/poc/server-secrets.sh",
+   "line": 430,
+   "outcome": "fixed",
+   "note": "Every backup run adds the watch when it is missing; tested with a key already there."
+  },
+  {
+   "id": "SIR-951",
+   "severity": "info",
+   "title": "A consent is in two meetings' minutes when the earlier meeting was held on paper and is marked held late",
+   "file": "governance/agenda.py",
+   "line": 2936,
+   "outcome": "catch-up",
+   "note": "A repeat, never a loss; the portal can't tell a paper meeting nobody marked held from a postponed one.",
+   "issue": "#595"
+  }
+ ],
+ "passes": 2
+}

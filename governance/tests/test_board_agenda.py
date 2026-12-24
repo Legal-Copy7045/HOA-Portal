@@ -1005,6 +1005,54 @@ def test_minutes_list_actions_taken_without_a_meeting(board):
     assert agenda.actions_without_meeting(earlier) == []
 
 
+def test_a_postponed_meetings_minutes_list_consents_up_to_the_day_it_was_held(board):
+    """Planned for one day and held a week later: a consent adopted between is in
+    its minutes, and not again in the next meeting's."""
+    from governance.models import LiveMeeting, Meeting
+
+    item = agenda.add_item(
+        title="Adopt a trash policy", kind="policy", needs_decision=True, actor=board[0]
+    )
+    _sign_all(agenda.send(item, path="consent", actor=board[0]), board)
+    decided = BoardDecisionResult.objects.get(decision__item=item).decided_at
+    held = _meeting(board[0])
+    Meeting.objects.filter(pk=held.pk).update(starts_at=decided - datetime.timedelta(days=4))
+    held.refresh_from_db()
+    assert agenda.actions_without_meeting(held) == []
+    LiveMeeting.objects.create(
+        meeting=held,
+        started_at=decided + datetime.timedelta(days=3),
+        started_by=board[0],
+        chair=board[0],
+    )
+    later = _meeting(board[0], days=30)
+    assert agenda.actions_without_meeting(held) == [item]
+    assert agenda.actions_without_meeting(later) == []
+
+
+def test_the_meeting_before_a_postponed_one_is_by_the_day_held(board):
+    """One planned first and held last: a consent is in one meeting's minutes only."""
+    from governance.models import LiveMeeting, Meeting
+
+    item = agenda.add_item(
+        title="Adopt a trash policy", kind="policy", needs_decision=True, actor=board[0]
+    )
+    _sign_all(agenda.send(item, path="consent", actor=board[0]), board)
+    decided = BoardDecisionResult.objects.get(decision__item=item).decided_at
+    day = datetime.timedelta(days=1)
+    postponed, on_time = _meeting(board[0]), _meeting(board[0], days=9)
+    for meeting, planned in ((postponed, 1), (on_time, 3)):
+        Meeting.objects.filter(pk=meeting.pk).update(starts_at=decided + planned * day)
+        meeting.refresh_from_db()
+    for meeting, held in ((on_time, 3), (postponed, 6)):
+        LiveMeeting.objects.create(
+            meeting=meeting, started_at=decided + held * day, started_by=board[0], chair=board[0]
+        )
+        # Also while the postponed one is still to be held.
+        assert agenda.actions_without_meeting(on_time) == [item]
+    assert agenda.actions_without_meeting(postponed) == []
+
+
 def test_reminder_two_days_before_the_deadline_once(board, django_capture_on_commit_callbacks):
     item = agenda.add_item(
         title="Adopt a sign-in policy", kind="policy", needs_decision=True, actor=board[0]

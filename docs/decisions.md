@@ -4879,3 +4879,36 @@ From the leftovers of 0.174, 0.175 and 0.175.1 (#560, #565, #566):
 
 *Left as decided*: a seat or office that ends on the day of a meeting counts as the new holder's in that day's minutes (D-MINUTES-OFFICES).
 
+## D-SWEEP-0179-3. Bank feeds, small server scripts and the later points of 0.175.0 (catch-up builder, 2026-12-24)
+
+The points of the CodeRabbit sweep (#391, #392, #398, #399) that were still open in the bank feeds, operations and server scripts, and #565. No new page, setting or approval rule. Two migrations: a decision on a reversal request (append-only), and which budget approvals are unique.
+
+**Bank feeds**
+
+1. **An account is read under the feed it has when the lines are stored.** A feed stopped or a connection removed while the bank was answering stores nothing and marks nothing failed.
+2. **A connection isn't removed while the server's own settings still hold its key**, since the feed would go on working from there.
+3. **Every line once:** the same bank ID in two accounts of one OFX file is two lines, the count is of lines really added, and a list longer than the portal reads is refused instead of cut.
+4. **A balance read during the day is not the day's closing balance.** Lines that arrive later the same day count on top of it. A statement's printed closing balance stands. An answer that comes back after another sync stored that day's balance doesn't replace it.
+5. **A match isn't undone when the item it is matched to belongs to a closed month.** The month is reopened first.
+6. **A request to reverse an import can be closed without reversing:** whoever asked takes it back, or a board member refuses it, with a reason. Before, one mistaken request held the month close for good. An import is never reversed on a request that was closed a moment earlier.
+7. **An import stored after a month was closed or reopened in the meantime** is checked again in both directions before anything is stored. Lines that came in meanwhile are left out as repeats, and a line a person left out stays out.
+8. **One job at a time per action:** a sync waits behind a refresh instead of being dropped, and a job that couldn't be queued isn't shown as waiting.
+
+**Operations**
+
+9. **A member who approved a budget** may approve it again after it changed.
+10. **An edit form opened before a deadline was marked done** no longer moves it back.
+11. **A task goes only to someone who can open it.**
+12. **A printed zero on an insurance declaration** counts where zero makes sense (a deductible), and a package policy's figures only fill a package form.
+
+**Server scripts**
+
+13. **Release notes** keep every skipped version. Long ones are shortened, and the page says where the full text is.
+14. **A second run of the set-up script** never replaces the first one's secrets; a restart waits for a backup or another server task that began meanwhile; the file watch covers only paths that exist and takes in the backup key once it is made.
+
+**From #565**
+
+15. **Owner setup totals: one owner's choice can't be worked out by adding and taking away.** The steps table shows how many passed and how many stopped. A card on the same page now hides its numbers when one or two owners passed the step. One or two who stopped there are left out of the card, whether or not they chose, and it says so. *Trade-off*: in a small community more of these numbers read as hidden. The two limits accepted in D-SETUP-FUNNEL stay.
+16. **Compare portals**: the ARC approval wording never edited is compared as the standard wording; two project types that differ only in capitals are both kept; an account number may have a dot; reading the books adds no account to the chart; a test portal that can charge real money is listed also when the other file leaves that section out; a file too large to be read back isn't saved.
+17. **Minutes are of the day the meeting was held.** A live meeting started on another day than planned takes attendance, offices and quorum from that day's board, in the minutes and in the certified copy. The date printed as the meeting's own stays the planned one, as on the meeting's page.
+18. **Resolutions are found by the citation as shown**, and only the old reminder itself is taken off a citation: words the board wrote there stay.

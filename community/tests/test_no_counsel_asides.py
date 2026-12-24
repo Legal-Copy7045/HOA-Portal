@@ -24,6 +24,7 @@ ASIDE = re.compile(rf"{CHECK}[^.]{{0,90}}{LAWYER}|{LAWYER}[^.]{{0,60}}{CHECK}", 
 
 # Sentences about a step a lawyer really takes part in: (file, words in the sentence).
 REAL_STEPS = {
+    ("community/pa_law.py", " check with counsel"),  # the pattern that takes it off
     ("community/setup.py", "Have the association's attorney and insurer review the terms"),
     ("core/incident_views.py", "ask counsel before deciding a breach is not notifiable"),
     ("core/models.py", "notices sent as counsel advised"),
@@ -128,6 +129,10 @@ def test_the_written_consent_rule_keeps_its_section_and_words():
         # Cut at the field's length, inside the reminder.
         (OLD[:-8], NEW),
         (OLD[: OLD.index(" check with")], NEW),
+        (OLD[:-1], NEW),
+        # A clause the board wrote there itself is not the reminder.
+        (NEW[:-1] + "; unanimous)", NEW[:-1] + "; unanimous)"),
+        (NEW[:-1] + "; check with counsel for the bank)",) * 2,
         (NEW, NEW),
         ("Bylaws §3.9 (action without a meeting)", "Bylaws §3.9 (action without a meeting)"),
         ("", ""),
@@ -138,6 +143,9 @@ def test_the_written_consent_rule_keeps_its_section_and_words():
         "in-a-resolution",
         "cut-short",
         "cut-at-the-semicolon",
+        "cut-at-the-bracket",
+        "the-boards-own-clause",
+        "a-longer-clause",
         "new",
         "bylaws",
         "empty",

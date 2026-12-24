@@ -225,6 +225,14 @@ def remove(conn: FeedConnection, *, actor, request=None) -> FeedConnection:
                 "Remove this connection's key on its Keys and connections card first (a board "
                 "member approves that), then remove the connection."
             )
+        name = secret_name(conn)
+        if name and credentials.is_set(name):
+            # Nothing saved here, so the server's own settings hold it: the
+            # connection would be made again at the next look.
+            raise BankFeedError(
+                "The server's own settings hold this connection's key, so the portal would add "
+                "the connection again. Have it taken out of the server's settings first."
+            )
         conn.removed_at = timezone.now()
         conn.removed_by = _user(actor)
         conn.save(update_fields=["removed_at", "removed_by"])

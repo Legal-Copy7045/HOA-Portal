@@ -64,7 +64,8 @@ def healthy(host: str, timeout: float = 20) -> bool:
         with opener.open(request, timeout=timeout) as response:  # nosec B310
             if response.status != 200:
                 return False
-            return json.loads(response.read(4096) or b"{}").get("status") == "ok"
+            answer = json.loads(response.read(4096) or b"{}")
+            return isinstance(answer, dict) and answer.get("status") == "ok"
     except (urllib.error.URLError, OSError, ValueError):
         return False
 

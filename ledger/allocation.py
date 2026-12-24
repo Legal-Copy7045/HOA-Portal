@@ -606,6 +606,7 @@ def charges(lot_id: int, *, open_only: bool = True, since=None, account=ALL) -> 
     entries = {
         e.pk: e
         for e in LedgerEntry.objects.filter(lot_id=lot_id).filter(account_q(lot_id, account))
+        if e.pk in book.entries  # one posted since the book was read waits for the next look
     }
     numbers = {n.entry_id: n.label for n in ChargeNumber.objects.filter(entry__lot_id=lot_id)}
     applied: dict[int, dict[int, int]] = defaultdict(lambda: defaultdict(int))
@@ -667,6 +668,7 @@ def open_before(lot_id: int, since, *, account=ALL) -> int:
         for e in LedgerEntry.objects.filter(
             lot_id=lot_id, posted_on__lt=since, amount_cents__gt=0, kind__in=CHARGE_KIND_VALUES
         ).filter(account_q(lot_id, account))
+        if e.pk in book.entries
     )
 
 

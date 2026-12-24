@@ -400,7 +400,7 @@ def request_action(request, pk, action):
     try:
         if action not in services.OWNER_REQUEST.transitions:
             raise WorkflowError("Unknown action.")
-        services.OWNER_REQUEST.apply(
+        req = services.OWNER_REQUEST.apply(
             req, action, actor=request.user, note=request.POST.get("note", ""), request=request
         )
         if action == "resolve":

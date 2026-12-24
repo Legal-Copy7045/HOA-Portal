@@ -15,14 +15,20 @@
 set -eu
 : "${S3_BUCKET:?}" "${S3_ACCESS_KEY_ID:?}" "${S3_SECRET_ACCESS_KEY:?}"
 umask 077
+# A value inside a JSON string: a quote or a backslash in a key stays itself.
+json() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
+APP_KEY=$(json "$S3_ACCESS_KEY_ID")
+APP_SECRET=$(json "$S3_SECRET_ACCESS_KEY")
 ADMIN=""
 if [ -n "${S3_ADMIN_ACCESS_KEY_ID:-}" ] && [ -n "${S3_ADMIN_SECRET_ACCESS_KEY:-}" ]; then
+  ADMIN_KEY=$(json "$S3_ADMIN_ACCESS_KEY_ID")
+  ADMIN_SECRET=$(json "$S3_ADMIN_SECRET_ACCESS_KEY")
   ADMIN=$(cat <<JSON
 ,
     {
       "name": "hoa-admin",
       "credentials": [
-        {"accessKey": "${S3_ADMIN_ACCESS_KEY_ID}", "secretKey": "${S3_ADMIN_SECRET_ACCESS_KEY}"}
+        {"accessKey": "${ADMIN_KEY}", "secretKey": "${ADMIN_SECRET}"}
       ],
       "actions": ["Admin:${S3_BUCKET}"]
     }
@@ -36,7 +42,7 @@ cat > "$CONFIG" <<JSON
     {
       "name": "hoa-app",
       "credentials": [
-        {"accessKey": "${S3_ACCESS_KEY_ID}", "secretKey": "${S3_SECRET_ACCESS_KEY}"}
+        {"accessKey": "${APP_KEY}", "secretKey": "${APP_SECRET}"}
       ],
       "actions": ["Read:${S3_BUCKET}", "Write:${S3_BUCKET}", "List:${S3_BUCKET}"]
     }${ADMIN}

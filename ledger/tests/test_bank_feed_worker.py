@@ -332,7 +332,7 @@ def test_a_job_the_worker_never_ran_shows_as_stale(people, settings):
     _plant(conn.credential, ACCESS["b"])
     jobs.ask("refresh", actor=people["board"], source=conn)
     assert jobs.shown(conn)["waiting"] and not jobs.shown(conn)["stale"]
-    held = cache.get(jobs._key(conn.pk))
+    held = cache.get(jobs._key(conn.pk, "refresh"))
     held["at"] = timezone.now() - datetime.timedelta(minutes=jobs.STALE_MINUTES + 1)
-    cache.set(jobs._key(conn.pk), held, 600)
+    cache.set(jobs._key(conn.pk, "refresh"), held, 600)
     assert jobs.shown(conn)["stale"]

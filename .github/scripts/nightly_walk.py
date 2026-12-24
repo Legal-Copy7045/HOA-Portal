@@ -95,7 +95,9 @@ def read_marker(sha: str, markers: Path | None) -> tuple[str, str]:
         lines = (markers / sha).read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeDecodeError):
         return "red", ""
-    when = lines[0][:10] if lines and re.fullmatch(r"\d{4}-\d{2}-\d{2}.*", lines[0]) else ""
+    if not lines or not re.fullmatch(r"\d{4}-\d{2}-\d{2}.*", lines[0]):
+        return "red", ""  # empty or cut off
+    when = lines[0][:10]
     word = next(
         (ln.split("=", 1)[1].strip() for ln in lines[1:] if ln.startswith("verdict=")), "green"
     )
@@ -107,10 +109,13 @@ def mark(sha: str, markers: Path | None, verdict: str = "green") -> None:
         return
     verdict = "green" if verdict == "green" else "red"  # anything but a clear green is red
     markers.mkdir(parents=True, exist_ok=True)
-    (markers / sha).write_text(
+    # Whole or not at all: a write that fails leaves the earlier verdict.
+    fresh = markers / f".{sha}.new"
+    fresh.write_text(
         datetime.now(UTC).isoformat(timespec="seconds") + f"\nverdict={verdict}\n",
         encoding="utf-8",
     )
+    fresh.replace(markers / sha)
     old = sorted(markers.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True)[KEEP_MARKERS:]
     for path in old:
         path.unlink(missing_ok=True)

@@ -1,6 +1,6 @@
 # Stable check IDs for the scenarios stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: SCN-7602
+# highest issued: SCN-7715
 SCN-001: "scenarios: access::test_a_former_owner_is_read_only"
 SCN-002: "scenarios: access::test_a_login_without_a_home_or_role_holds_nothing_that_acts"
 SCN-003: "scenarios: access::test_a_tenant_has_community_pages_and_requests_but_no_balance_or_vote"
@@ -6822,5 +6822,20 @@ SCN-7595: "scenarios: add_document::test_nobody_else_adds_a_document[authorized]
 SCN-7596: "scenarios: add_document::test_nobody_else_adds_a_document[view_only]"
 SCN-7597: "scenarios: add_document::test_nobody_else_adds_a_document[unenrolled]"
 SCN-7598: "scenarios: add_document::test_nobody_else_adds_a_document[anonymous]"
+SCN-7701: "scenarios: setup_totals_compare::test_the_board_sees_totals_and_never_a_name[president]"
+SCN-7702: "scenarios: setup_totals_compare::test_the_board_sees_totals_and_never_a_name[treasurer]"
+SCN-7703: "scenarios: setup_totals_compare::test_everyone_else_is_refused_the_totals[sysadmin]"
+SCN-7704: "scenarios: setup_totals_compare::test_everyone_else_is_refused_the_totals[manager]"
+SCN-7705: "scenarios: setup_totals_compare::test_everyone_else_is_refused_the_totals[auditor]"
+SCN-7706: "scenarios: setup_totals_compare::test_everyone_else_is_refused_the_totals[sole_owner]"
+SCN-7707: "scenarios: setup_totals_compare::test_everyone_else_is_refused_the_totals[phone_only]"
+SCN-7708: "scenarios: setup_totals_compare::test_a_visitor_never_reaches_the_totals"
+SCN-7709: "scenarios: setup_totals_compare::test_a_portal_saved_and_compared_with_itself[president]"
+SCN-7710: "scenarios: setup_totals_compare::test_a_portal_saved_and_compared_with_itself[sysadmin]"
+SCN-7711: "scenarios: setup_totals_compare::test_everyone_else_can_neither_save_nor_compare[manager]"
+SCN-7712: "scenarios: setup_totals_compare::test_everyone_else_can_neither_save_nor_compare[auditor]"
+SCN-7713: "scenarios: setup_totals_compare::test_everyone_else_can_neither_save_nor_compare[sole_owner]"
+SCN-7714: "scenarios: setup_totals_compare::test_everyone_else_can_neither_save_nor_compare[phone_only]"
+SCN-7715: "scenarios: setup_totals_compare::test_a_visitor_can_neither_save_nor_compare"
 SCN-7601: "scenarios: service_costs_scenarios::test_only_the_board_has_a_services_bills_entered[president]"
 SCN-7602: "scenarios: service_costs_scenarios::test_only_the_board_has_a_services_bills_entered[sysadmin]"
