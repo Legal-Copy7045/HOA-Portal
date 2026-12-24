@@ -16,6 +16,14 @@ The review ran on 2026-12-23. Independent read-only reviewers (bugs, claims and 
 - **SIR-506 (information):** only the change that saved the waiting live key says that no payment is taken with it.
 - **SEC-001 (information):** the security reference names the two calls that end something as uses of a held key.
 
+## The statement fix taken in afterwards (#573)
+
+Two fresh reviewers read the change that empties PostGrid's address area and gives a statement mailed on its own its pay code. They found nothing in the code: a code is made only for the copy that is mailed, never for a preview, a reprint, a yearly summary or a former owner, and a file whose address area can't be emptied is held back or keeps PostGrid's address page.
+
+- **SIR-751 (information):** the finance reference now names the single home's statement as a copy that carries a pay code.
+
+Whether PostGrid accepts the file is not confirmed: only a new test send on the test site shows it.
+
 ## Left for a catch-up (#568)
 
 - **BUG-002 (low):** an urgent text released from the pre-launch hold is not in the month's count of urgent texts.

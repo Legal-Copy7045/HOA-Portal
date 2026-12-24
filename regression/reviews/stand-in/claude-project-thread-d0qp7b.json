@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-d0qp7b",
- "reviewed_commit": "6d2371b6a6d3fad3538adcc9aafb3299babda3c5",
- "reviewed_at": "2026-12-24 00:03 UTC",
+ "reviewed_commit": "b1cc49ffd4eab745b702ced4b0fc873c8946059d",
+ "reviewed_at": "2026-12-24 02:01 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -294,6 +294,15 @@
    "line": 4264,
    "outcome": "fixed",
    "note": "9c85d9c4"
+  },
+  {
+   "id": "SIR-751",
+   "severity": "info",
+   "title": "The finance reference still says only a statement batch printed by hand carries a pay code",
+   "file": "docs/claude/finance.md",
+   "line": 33,
+   "outcome": "fixed",
+   "note": "finance.md names the single-home statement"
   }
  ]
 }
