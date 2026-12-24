@@ -34,7 +34,8 @@ from payments import pay_codes
 from payments.models import StatementPayCode
 from payments.tests.test_stripe import fake  # noqa: F401 - shared fixture
 
-pytestmark = pytest.mark.django_db
+# The real date would move the statement's month and its line breaks.
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fixed_day")]
 TODAY = timezone.localdate
 CODE = re.compile(r"[A-Z0-9]{4}(?:-[A-Z0-9]{4}){3}")
 NO_CODE = "Type the pay code from your latest statement"
