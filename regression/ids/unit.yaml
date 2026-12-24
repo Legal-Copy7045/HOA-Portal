@@ -25765,3 +25765,4 @@ UNIT-51336: "arc/tests/test_neighbor_objections.py::test_a_co_owners_objection_o
 UNIT-51337: "arc/tests/test_neighbor_objections.py::test_a_clean_co_owner_form_keeps_the_objecting_signer_and_every_comment"
 UNIT-51338: "arc/tests/test_neighbor_objections.py::test_an_emailed_paper_forms_objection_is_counted_from_its_own_answer"
 UNIT-51339: "arc/tests/test_neighbor_objections.py::test_only_someone_who_votes_is_told_before_you_decide"
+UNIT-51340: "arc/tests/test_neighbor_objections.py::test_two_owners_on_one_scan_and_only_the_one_who_marked_it_objects"

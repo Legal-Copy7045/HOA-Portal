@@ -931,17 +931,22 @@ def _objection_marks(req_ids) -> dict[int, set[int]]:
             signoff__arc_request__in=req_ids,
             state="confirmed",
             position=PROPOSAL_OBJECTION_MARKED,
-        ).values_list("signoff_id", "reading__attachment_id")
+        ).values_list("signoff_id", "reading__attachment_id", "signer_name")
     )
     if scans:
         by_scan: dict = {}
-        for pk, signoff_id, attachment_id in SignoffResponse.objects.filter(
-            signoff__in={signoff_id for signoff_id, _ in scans},
-            evidence_attachment_id__in={attachment_id for _, attachment_id in scans},
-        ).values_list("pk", "signoff_id", "evidence_attachment_id"):
-            by_scan.setdefault((signoff_id, attachment_id), set()).add(pk)
-        for key in scans:
-            marks.setdefault(key[0], set()).update(by_scan.get(key, set()))
+        for pk, signoff_id, attachment_id, signer in SignoffResponse.objects.filter(
+            signoff__in={signoff_id for signoff_id, _, _ in scans},
+            evidence_attachment_id__in={attachment_id for _, attachment_id, _ in scans},
+        ).values_list("pk", "signoff_id", "evidence_attachment_id", "signer_name"):
+            by_scan.setdefault((signoff_id, attachment_id), {})[pk] = signer
+        for signoff_id, attachment_id, signer in scans:
+            # Two owners of one home can sign the same form: the mark is the
+            # signer's own. A name corrected while checking matches neither,
+            # so every answer from that form keeps the mark.
+            found = by_scan.get((signoff_id, attachment_id), {})
+            own = {pk for pk, name in found.items() if name.strip() == signer.strip()}
+            marks.setdefault(signoff_id, set()).update(own or found)
     return marks
 
 
@@ -960,6 +965,18 @@ def _objecting_answer(signoff: SignoffRequest, answers, marked: set[int]):
             return None
         if signoff.sent_at and a.created_at < signoff.sent_at:
             return None  # from before the neighbors were asked again
+        if (
+            not signoff.sent_at
+            and signoff.ask_round > 1
+            and a is not answers[-1]
+            and (
+                a.evidence_attachment_id is None
+                or a.evidence_attachment_id != answers[-1].evidence_attachment_id
+            )
+        ):
+            # Answered on paper before the changed project was sent out: only
+            # the newest form is known to be about it.
+            return None
         if a.pk in marked:
             return a
     return None

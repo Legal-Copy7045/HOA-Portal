@@ -244,6 +244,12 @@ def test_the_board_packet_puts_objections_first(w, django_capture_on_commit_call
     text = [line[1] for line in out[1]]
     heading = text.index("**Neighbor sign-offs**")
     assert text[heading + 1] == "**Neighbors who object: 1**"
+    # A paper form with an objection counts there, and only there.
+    _mark_on_paper(w, rows[w["paper_lot"].pk])
+    out = packet_sections._arc(SimpleNamespace(source_id=w["req"].pk), SimpleNamespace(owner=False))
+    text = [line[1] for line in out[1]]
+    heading = text.index("**Neighbor sign-offs**")
+    assert text[heading + 1 : heading + 3] == ["**Neighbors who object: 2**", ""]
 
 
 def test_the_last_answer_on_paper_with_an_objection_is_no_good_news(
@@ -291,6 +297,14 @@ def test_a_clean_form_for_the_changed_project_ends_a_paper_objection(
     _paper(signoff, make_member(roles=[Role.MANAGER]))
     assert signoffs.open_objections([w["req"].pk]) == {}
     assert signoffs.summary(w["req"])["objections"] == []
+    # The same when the clean form arrives before the project is sent out again.
+    _mark_on_paper(w, signoff)
+    assert signoffs.open_objections([w["req"].pk]) == {w["req"].pk: 1}
+    with system_access("t"):
+        services._ask_neighbors_again(w["req"])
+    signoff.refresh_from_db()
+    _paper(signoff, make_member(roles=[Role.MANAGER]))
+    assert signoffs.open_objections([w["req"].pk]) == {}
 
 
 def test_a_co_owners_objection_on_paper_after_an_online_answer_counts(
@@ -351,3 +365,22 @@ def test_only_someone_who_votes_is_told_before_you_decide(
 
     assert "before you decide" in notice(make_member(roles=[Role.ARC_REVIEWER]))
     assert "before the request is decided" in notice(make_member(roles=[Role.MANAGER]))
+
+
+def test_two_owners_on_one_scan_and_only_the_one_who_marked_it_objects(
+    client, w, django_capture_on_commit_callbacks
+):
+    rows = _sent(w, django_capture_on_commit_callbacks)
+    signoff = rows[w["paper_lot"].pk]
+    _mark_on_paper(w, signoff)
+    with system_access("t"):
+        clean = SignoffProposal.objects.create(
+            reading=ScanReading.objects.get(arc_request=w["req"]),
+            signoff=signoff,
+            signer_name="Casey Paper",
+            position=SignoffState.ACKNOWLEDGED,
+        )
+    signoffs.confirm_proposal(clean, actor=make_member(roles=[Role.MANAGER]))
+    card = _cards(_page(client, w["board"], w))[0]
+    assert "Pat Paper" in card.split('data-testid="signed-as"')[1].split("</span>")[0]
+    assert "Casey Paper" in card.split('data-testid="earlier-answers"')[1]
