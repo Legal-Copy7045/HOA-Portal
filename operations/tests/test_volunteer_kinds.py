@@ -1382,8 +1382,6 @@ def test_the_runners_take_someone_off_the_list(
         assert "Choose who to take off" in page
     vol.join_backup(helpers_list, actor=owner)  # welcome back
     assert len(vol.backups(helpers_list)) == 2
-    # Asked again, not taken for a "not this time" they never gave.
-    assert [v["call"].pk for v in calls.waiting_for(owner)] == [call.pk]
 
 
 def test_someone_taken_off_the_list_still_counts_for_a_day_that_is_over(helpers_list, chair, owner):

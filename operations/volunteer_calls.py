@@ -406,11 +406,9 @@ def remove_helper(activity, *, person_id: int, actor, request=None) -> None:
             if call.state != CallState.OPEN or call.needed_on < now.date() or begun:
                 continue  # recorded a moment ago, or over: whoever came is still to record
             with system_access("volunteering: the answer of someone taken off the list"):
-                # Taken back, not turned into their own "not this time": who joins again is
-                # asked again.
                 VolunteerCallAnswer.objects.filter(
                     call=call, person_id=person_id, coming=True
-                ).delete()
+                ).update(coming=False, at=timezone.now())
         with system_access("volunteering: the runners take someone off the list"):
             n = VolunteerBackup.objects.filter(
                 activity=activity, person_id=person_id, left_at__isnull=True

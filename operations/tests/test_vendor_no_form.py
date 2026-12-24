@@ -518,6 +518,7 @@ def test_the_type_of_work_of_a_vendor_in_use_changes_only_with_the_approval(w):
     page = _review(w, asked)
     assert "records the type of work as Landscaping" in page and "asks for:" in page
     fill_and_submit(asked)
+    assert "records its type of work as Landscaping" in _waiting(w, asked)
     _approve(asked, w)
     assert vo.profile_of(older).vendor_type == VendorType.LANDSCAPING
 

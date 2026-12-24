@@ -1004,8 +1004,10 @@ def approval_flags(rnd: OnboardingRound, submission: OnboardingSubmission | None
     if rnd.mode == RoundMode.FULL:
         vtype = answers.get("vendor_type") if direct else round_vendor_type(rnd)
         profile = profile_of(rnd.vendor)
-        if changes_type(profile, vtype):
-            new = dict(VendorType.choices).get(vtype, vtype)
+        new = dict(VendorType.choices).get(vtype, vtype)
+        if profile is None:
+            out.append(f"records its type of work as {new}")
+        elif changes_type(profile, vtype):
             out.append(
                 f"changes its type of work from {profile.get_vendor_type_display()} to {new}"
             )
