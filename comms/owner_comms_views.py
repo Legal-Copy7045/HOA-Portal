@@ -60,7 +60,7 @@ def owner_communication(request, pk):
     email_subject, email_body = owner_comms.email_text(comm)
     from core import background
 
-    run = background.latest(owner_comms.RUN, f"{comm.pk}")
+    run = background.find(owner_comms.RUN, str(comm.pk))
     deadline = owner_comms.deadline_of(comm)
     return render(
         request,

@@ -695,7 +695,7 @@ def _split_claims(since, names) -> list[Found]:
 def _bank_balances(since) -> list[Found]:
     from django.db.models import Sum
 
-    from ledger.bankfeeds.services import live_balances, live_lines
+    from ledger.bankfeeds.services import closing_cents, live_balances, live_lines
     from ledger.models import BankConnection
 
     out = []
@@ -703,7 +703,7 @@ def _bank_balances(since) -> list[Found]:
         latest: dict = {}
         # Voided lines and a reversed import's balances count nowhere (BUG-005).
         for b in live_balances().filter(connection=conn).order_by("as_of", "recorded_at", "id"):
-            latest[b.as_of] = b.balance_cents
+            latest[b.as_of] = b
         days = sorted(latest)
         for prev, cur in itertools.pairwise(days):
             if cur < since:
@@ -714,7 +714,7 @@ def _bank_balances(since) -> list[Found]:
                 .aggregate(s=Sum("amount_cents"))["s"]
                 or 0
             )
-            moved = latest[cur] - latest[prev]
+            moved = closing_cents(latest[cur]) - closing_cents(latest[prev])
             if moved != lines:
                 out.append(
                     Found(

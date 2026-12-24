@@ -394,6 +394,30 @@ class ImportReversalRequest(AppendOnlyModel):
         return f"import reversal request #{self.pk}"
 
 
+class ImportReversalDecision(AppendOnlyModel):
+    """A reversal request the batch was not reversed for: the board refused it
+    or the person who asked took it back. The request and the import stay."""
+
+    REFUSED, WITHDRAWN = "refused", "withdrawn"
+    OUTCOMES = [(REFUSED, "Refused"), (WITHDRAWN, "Withdrawn")]
+
+    request = models.OneToOneField(
+        ImportReversalRequest, on_delete=models.PROTECT, related_name="decision"
+    )
+    outcome = models.CharField(max_length=10, choices=OUTCOMES)
+    reason = models.CharField(max_length=300)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    decided_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-decided_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"import reversal decision #{self.pk}"
+
+
 class ImportReversal(AppendOnlyModel):
     """A whole batch reversed by a board member, with a reason: each of its
     bank lines is voided (``BankLineVoid``), their matches undone and their

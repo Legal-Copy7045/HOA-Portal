@@ -56,6 +56,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
 
 from core import policy
@@ -427,7 +428,7 @@ def _community(words: _Words) -> dict:
 
 
 def _wording(words: _Words) -> dict:
-    from arc.models import ApprovalNoticeVersion
+    from arc import approval_notice
     from community import config_transfer, welcome_letter
     from community import help as helpdocs
     from community.models_guide import GuideEntry
@@ -447,8 +448,7 @@ def _wording(words: _Words) -> dict:
     ):
         subject, body, _version_row = welcome_letter.current(kind)
         out[f"welcome.{kind}"] = words(title, f"{subject}\n{body}")
-    notice = ApprovalNoticeVersion.objects.order_by("-saved_at", "-id").first()
-    out["arc_approval"] = words("ARC approval wording", notice.text if notice else "")
+    out["arc_approval"] = words("ARC approval wording", approval_notice.current_text())
     terms = VolunteerTerms.objects.order_by("-version").first()
     out["volunteer_terms"] = words(
         "Volunteer terms", f"{terms.title}\n{terms.summary}\n{terms.body}" if terms else ""
@@ -568,8 +568,12 @@ def _arc(words: _Words) -> dict:
     from arc.models import ArcProjectType
 
     out = {}
-    for t in ArcProjectType.objects.order_by("name"):
-        key = f"type.{t.name.lower()}"
+    for t in ArcProjectType.objects.order_by("name", "pk"):
+        first = f"type.{t.name.lower()}"
+        key, n = first, 1
+        while key in out:  # "Fence" and "fence" are two types
+            n += 1
+            key = f"{first} #{n}"
         out[key] = _yes(t.name, t.active, "In use", "Not in use")
         size = "" if t.permit_threshold is None else f" {t.permit_threshold.normalize():f}"
         unit = f" {t.get_permit_unit_display()}" if size and t.permit_unit else ""
@@ -625,7 +629,11 @@ def _books(words: _Words) -> dict:
     from ledger.models_chart import ChartAccount
 
     try:
-        books = ledger.books_config()
+        # Reading the books adds the standard accounts of a chart nobody has
+        # opened yet: read as they would be, and nothing kept.
+        with transaction.atomic():
+            books = ledger.books_config()
+            transaction.set_rollback(True)
     except BooksConfigError as exc:
         # Its own words end in "then export again", which is another page's advice.
         raise CompareError(
@@ -971,8 +979,7 @@ def snapshot(*, actor, request=None) -> str:
     policy.require(actor, PERMISSION, request=request)
     salt = secrets.token_hex(16)
     about, _problems = _here(actor, salt)
-    _audit("config.settings_saved", actor, request, sections=len(about["sections"]))
-    return json.dumps(
+    text = json.dumps(
         {
             "kind": KIND,
             "format": FORMAT,
@@ -983,6 +990,15 @@ def snapshot(*, actor, request=None) -> str:
         indent=1,
         sort_keys=True,
     )
+    try:
+        read_file(text.encode("utf-8"))  # as the other portal will
+    except CompareError as exc:
+        raise CompareError(
+            "This portal's set-up is larger than a settings file can hold, so the other portal "
+            "could not read it. Nothing was saved."
+        ) from exc
+    _audit("config.settings_saved", actor, request, sections=len(about["sections"]))
+    return text
 
 
 def filename() -> str:
@@ -1263,13 +1279,23 @@ def _sides(a: dict | None, b: dict | None) -> tuple[str, str]:
     return here, there
 
 
+_ACCOUNT_PARTS = (".kind", ".parent", ".active", ".line")
+
+
+def _item_of(key: str) -> str:
+    """The item a detail belongs to, "" for an item itself. An account's number
+    may have a dot of its own (``account.6000.1``)."""
+    if key.startswith("account."):
+        return next((key.removesuffix(p) for p in _ACCOUNT_PARTS if key.endswith(p)), "")
+    return key.rpartition(".")[0]
+
+
 def _told_by_its_item(key: str, mine: dict, theirs: dict) -> bool:
     """A detail (``stripe.mode``) only one side has because its item
     (``stripe``) is missing or different on the other: the item's own row
     already says so."""
     head = key
-    while "." in head:
-        head = head.rsplit(".", 1)[0]
+    while head := _item_of(head):
         a, b = mine.get(head), theirs.get(head)
         if a and b and key.endswith(".citation"):
             return False  # the item's row tells of the value, not of a missing citation
@@ -1278,7 +1304,6 @@ def _told_by_its_item(key: str, mine: dict, theirs: dict) -> bool:
     return False
 
 
-_ACCOUNT = re.compile(r"account\.[^.]+")
 SAME_NAME = "The same name on both, under another number."
 
 
@@ -1292,7 +1317,8 @@ def _by_name(mine: dict, theirs: dict) -> tuple[dict, list[Difference]]:
         names: dict[str, list[str]] = {}
         for key, item in books.items():
             merged = item["raw"].startswith("merged:")
-            if _ACCOUNT.fullmatch(key) and key not in other and not merged:
+            account = key.startswith("account.") and not _item_of(key)
+            if account and key not in other and not merged:
                 names.setdefault(" ".join(item["raw"].lower().split()), []).append(key)
         return names
 
@@ -1305,8 +1331,9 @@ def _by_name(mine: dict, theirs: dict) -> tuple[dict, list[Difference]]:
     numbers = {a.partition(".")[2]: b.partition(".")[2] for a, b in renamed.items()}
     out = {}
     for key, item in theirs.items():
-        head = ".".join(key.split(".")[:2])
-        if key.startswith("mapping.") or (head != key and key.endswith((".parent", ".account"))):
+        head = (_item_of(key) or key) if key.startswith("account.") else key
+        names_one = (".parent",) if key.startswith("account.") else (".account",)
+        if key.startswith("mapping.") or key.endswith(names_one):
             # These name an account by its number: the renumbered one is the same.
             item = {**item, "raw": numbers.get(item["raw"], item["raw"])}
         elif item["raw"].startswith("merged:"):
@@ -1325,6 +1352,22 @@ def _by_name(mine: dict, theirs: dict) -> tuple[dict, list[Difference]]:
     return out, rows
 
 
+def _wrong_by_itself(section: str, here: dict, there: dict, live: str) -> list[Difference]:
+    """What is wrong on one portal when the other's side of the section is not
+    known: a test portal that takes real payments is wrong either way."""
+    mine, theirs = (side.get("sections", {}).get(section, {}) for side in (here, there))
+    out = []
+    for key, item in (mine or theirs).items():
+        a, b = (item, None) if mine else (None, item)
+        wrong = what_is_wrong(section, key, a, b, live)
+        if wrong:
+            shown = item["shown"] or "Blank"
+            unknown = "Not known"
+            sides = (shown, unknown) if mine else (unknown, shown)
+            out.append(Difference(item["label"], *sides, wrong))
+    return out
+
+
 def compare(*, actor, raw: bytes, live: str = "", request=None) -> Comparison:
     """This portal's settings beside a file saved on another portal."""
     policy.require(actor, PERMISSION, request=request)
@@ -1338,12 +1381,14 @@ def compare(*, actor, raw: bytes, live: str = "", request=None) -> Comparison:
         results.append(result)
         if section.key in problems:
             result.problem = f"This portal's could not be read: {problems[section.key]}"
+            result.look.extend(_wrong_by_itself(section.key, {}, there, live))
             continue
         if section.key not in there["sections"]:
             result.problem = (
                 "Not in the file: whoever saved it does not see these settings there, or they "
                 "could not be read."
             )
+            result.look.extend(_wrong_by_itself(section.key, here, {}, live))
             continue
         mine, theirs = here["sections"][section.key], there["sections"][section.key]
         if section.key == "books":

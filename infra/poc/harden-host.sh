@@ -95,24 +95,36 @@ fi
 
 echo "==> 2. Audit log for sensitive files (auditd)"
 apt-get install -y -qq --no-install-recommends auditd >/dev/null
+# One watch on a path that is not there stops the loading of every rule after
+# it, so only what exists is watched (backup.sh adds the backup key's watch
+# when it makes the key).
+# The folders this script or a later step fills are made first, so they are watched
+# from the first run on.
+install -d -m 0755 /etc/hoa-portal /etc/docker
+install -d -m 0700 /root/.ssh
+if [ -n "$APP_HOME" ] && [ -d "$APP_HOME" ] && [ ! -e "$APP_HOME/.ssh" ]; then
+  install -d -m 0700 -o "$APP_USER" -g "$(id -gn "$APP_USER")" "$APP_HOME/.ssh"
+fi
+watch() { [ -e "$1" ] && echo "-w $1 -p $2 -k $3" || true; }
 {
   echo "# Portal VM: changes to sensitive files (infra/poc/harden-host.sh)."
-  echo "-w $APP_DIR/.env -p wa -k hoa_env"
-  echo "-w $KEY_FILE -p rwa -k hoa_backup_key"
-  echo "-w /etc/ssh/sshd_config -p wa -k hoa_ssh"
-  echo "-w /etc/ssh/sshd_config.d -p wa -k hoa_ssh"
-  echo "-w /root/.ssh -p wa -k hoa_ssh"
-  [ -n "$APP_HOME" ] && echo "-w $APP_HOME/.ssh -p wa -k hoa_ssh"
-  echo "-w /etc/sudoers -p wa -k hoa_sudo"
-  echo "-w /etc/sudoers.d -p wa -k hoa_sudo"
-  echo "-w /etc/passwd -p wa -k hoa_identity"
-  echo "-w /etc/shadow -p wa -k hoa_identity"
-  echo "-w /etc/group -p wa -k hoa_identity"
-  echo "-w /etc/systemd/system -p wa -k hoa_systemd"
-  echo "-w /etc/docker -p wa -k hoa_docker"
-  echo "-w /etc/hoa-portal -p wa -k hoa_firewall"
+  watch "$APP_DIR/.env" wa hoa_env
+  watch "$KEY_FILE" rwa hoa_backup_key
+  watch /etc/ssh/sshd_config wa hoa_ssh
+  watch /etc/ssh/sshd_config.d wa hoa_ssh
+  watch /root/.ssh wa hoa_ssh
+  [ -n "$APP_HOME" ] && watch "$APP_HOME/.ssh" wa hoa_ssh
+  watch /etc/sudoers wa hoa_sudo
+  watch /etc/sudoers.d wa hoa_sudo
+  watch /etc/passwd wa hoa_identity
+  watch /etc/shadow wa hoa_identity
+  watch /etc/group wa hoa_identity
+  watch /etc/systemd/system wa hoa_systemd
+  watch /etc/docker wa hoa_docker
+  watch /etc/hoa-portal wa hoa_firewall
 } > /etc/audit/rules.d/hoa-portal.rules
-augenrules --load >/dev/null 2>&1 || true
+augenrules --load >/dev/null 2>&1 \
+  || echo "    WARNING: the audit rules did not all load; see: augenrules --load" >&2
 systemctl enable --now auditd >/dev/null
 
 echo "==> 3. Nightly file-integrity check (AIDE)"

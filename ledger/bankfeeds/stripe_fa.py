@@ -118,6 +118,7 @@ WORDS = {
     "too_many": "Stripe asked the portal to slow down; the next sync tries again.",
     "http": "Stripe answered with an error; the next sync tries again.",
     "bad_response": "Stripe answered with something the portal cannot read.",
+    "incomplete": "Stripe listed more than the portal reads at once, so nothing was stored.",
     "mode_mismatch": "Stripe answered with an object from the other mode (test or live).",
     "no_account": "Stripe did not say which account the key belongs to.",
 }
@@ -308,7 +309,8 @@ def _list(key: str, path: str, params: dict) -> list[dict]:
         if not nxt or not isinstance(nxt, str):
             return rows
         url = _next_url(nxt, path)
-    return rows  # a cap: the rest is read on the next sync
+    # Never a part of the list as if it were all: lines would be missing unseen.
+    raise StripeFAError("incomplete")
 
 
 # --- Reading -------------------------------------------------------------------------------
@@ -540,7 +542,9 @@ def fetch(
         {"include[0]": INCLUDE_INSURANCE, "limit": PAGE_SIZE},
     )
     wanted = set(account_ids)
-    for row in rows[:MAX_ACCOUNTS]:
+    if len(rows) > MAX_ACCOUNTS:
+        raise StripeFAError("incomplete")
+    for row in rows:
         fa = clean_text(row.get("id"), 255)
         if wanted and fa not in wanted:
             continue

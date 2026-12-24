@@ -2525,6 +2525,34 @@ FUNCTIONS += (
         ("sysadmin", "president", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     ),
 )
+# D-SETUP-FUNNEL, D-COMPARE (owner 2026-12-22): test_setup_totals_compare_scenarios.py
+FUNCTIONS += (
+    F(
+        "board.owner_setup_totals",
+        "Board",
+        "Owner setup totals on Site use: the board sees who finishes and who leaves as counts "
+        "with nobody named; everyone else is refused",
+        ("setup_funnel.yaml",),
+        (
+            "president",
+            "treasurer",
+            "sysadmin",
+            "manager",
+            "auditor",
+            "sole_owner",
+            "phone_only",
+            "anonymous",
+        ),
+    ),
+    F(
+        "board.compare_portals",
+        "Board",
+        "Compare portals: the board or a sysadmin saves this portal's settings file and compares "
+        "another's with it, which changes nothing; everyone else is refused",
+        ("compare_portals.yaml",),
+        ("president", "sysadmin", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    ),
+)
 # 0.95.0: the Act 115 of 2022 meeting rules (test_meeting_statute_095.py)
 FUNCTIONS += (
     F(
@@ -6221,4 +6249,15 @@ DECISIONS["sysadmin.signin_insights"] = D(
     ("president", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     _NOT_WALKED,
     ("system.signin_insights", "system.password_purge"),
+)
+# D-SETUP-FUNNEL and D-COMPARE (owner 2026-12-22): the board's, and the board's or a sysadmin's.
+DECISIONS["board.owner_setup_totals"] = D(
+    ("sysadmin", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    _NOT_WALKED,
+    ("analytics.view",),
+)
+DECISIONS["board.compare_portals"] = D(
+    ("manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    _NOT_WALKED,
+    ("config.export",),
 )

@@ -31,6 +31,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import io
+import itertools
 from collections import defaultdict
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
@@ -605,24 +606,42 @@ def _store_preview(imp: StatementImport, lines: list[Parsed], skipped: int) -> N
     imp.save(update_fields=["status", "skipped", "duplicates", "mapping"])
 
 
-def _recheck_closed_months(imp: StatementImport) -> None:
+REOPENED = (
+    "A month in this statement was reopened: its lines are checked now. Check them, then import."
+)
+CLOSED_MONTH = "In a closed month: the board reopens it first (Month and year close)"
+
+
+def recheck_closed_months(imp: StatementImport) -> int:
     """A month may have closed since the preview was built (BUG-010): its
-    lines get the closed-month problem now, so the preview shows which ones
-    and the commit is refused until they are unticked."""
+    ticked lines get the closed-month problem now, so the preview shows which ones
+    and the commit is refused until they are unticked. One reopened since
+    loses the problem, and its lines left out for it are ticked again unless
+    they repeat a line already here; returns how many."""
+    ticked = 0
     with transaction.atomic():
         imp = _open(imp)
-        for line in imp.lines.filter(problem=""):
+        for line in imp.lines.filter(problem=CLOSED_MONTH):
+            if not _closed_problem(line.posted_on):
+                line.problem = ""
+                if not line.include and line.duplicate_of_id is None:
+                    line.include = True
+                    ticked += 1
+                line.save(update_fields=["problem", "include"])
+        # One a person left out stays as they left it, also once the month reopens.
+        for line in imp.lines.filter(problem="", include=True):
             problem = _closed_problem(line.posted_on)
             if problem:
                 line.problem = problem
                 line.save(update_fields=["problem"])
+    return ticked
 
 
 def _closed_problem(day: datetime.date) -> str:
     from ledger.books.periods import is_closed
 
     if is_closed(day):
-        return "In a closed month: the board reopens it first (Month and year close)"
+        return CLOSED_MONTH
     return ""
 
 
@@ -827,7 +846,7 @@ def queue_read(imp: StatementImport, *, actor):
 def read_run(imp: StatementImport):
     from core import background
 
-    return background.latest(READ_RUN, str(imp.pk)) if imp.kind == ImportKind.PDF else None
+    return background.find(READ_RUN, str(imp.pk)) if imp.kind == ImportKind.PDF else None
 
 
 def read_on_worker(imp: StatementImport, *, actor) -> str:
@@ -1056,7 +1075,8 @@ def commit(imp: StatementImport, *, actor, request=None, confirm_warnings: bool 
     from ledger.bankfeeds.models import ImportBatch
 
     require(actor, "bank_feed.import")
-    _recheck_closed_months(imp)
+    if recheck_closed_months(imp):
+        raise BankFeedError(REOPENED)
     with transaction.atomic():
         # The lock month close takes: no month closes while the lines go in.
         AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
@@ -1148,6 +1168,19 @@ def commit(imp: StatementImport, *, actor, request=None, confirm_warnings: bool 
     return {"new": new, "seen": seen, "skipped": imp.skipped, "duplicates": imp.duplicates}
 
 
+def _oldest_first(rows) -> bool | None:
+    """Whether the file lists its lines oldest first. Lines all of one day say
+    nothing by their dates: their running balance decides, or nothing does."""
+    if rows[0].posted_on != rows[-1].posted_on:
+        return rows[0].posted_on < rows[-1].posted_on
+    if any(r.balance_cents is None for r in rows):
+        return None
+    pairs = list(itertools.pairwise(rows))
+    down = all(a.balance_cents + b.amount_cents == b.balance_cents for a, b in pairs)
+    up = all(b.balance_cents + a.amount_cents == a.balance_cents for a, b in pairs)
+    return down if down != up else None
+
+
 def _closing_balance(imp: StatementImport, lines) -> BalanceInfo | None:
     """The balance the statement shows at its end: a PDF's or OFX's closing
     balance; for CSV and Excel the balance column of the last day's last
@@ -1159,7 +1192,9 @@ def _closing_balance(imp: StatementImport, lines) -> BalanceInfo | None:
     if not with_balance or len(rows) < 2:
         return None
     last_day = max(r.posted_on for r in rows)
-    ascending = rows[0].posted_on <= rows[-1].posted_on
+    ascending = _oldest_first(rows)
+    if ascending is None:
+        return None
     edge = rows[-1] if ascending else rows[0]
     if edge.posted_on != last_day or edge.balance_cents is None:
         return None

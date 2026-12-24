@@ -297,9 +297,13 @@ def map_account(
     one. One SimpleFIN account feeds at most one association account."""
     require(actor, "bank_feed.connect")
     source = sf.feed
-    if source is None or source.removed_at is not None:
-        raise BankFeedError("That account's bank connection was removed.")
     with transaction.atomic():
+        # The lock a removal takes: an account is never linked to a connection
+        # that is being removed.
+        if source is not None:
+            source = FeedConnection.objects.select_for_update().get(pk=source.pk)
+        if source is None or source.removed_at is not None:
+            raise BankFeedError("That account's bank connection was removed.")
         if mapped(source).filter(external_account_id=sf.external_id).exists():
             raise BankFeedError("That account already feeds an association account.")
         if connection is not None:
@@ -459,6 +463,16 @@ def sync(conn=None, *, actor, request=None, source: FeedConnection | None = None
     return total
 
 
+def _still_fed(conns, source) -> list[BankConnection]:
+    """The accounts still fed as they were when the bank was asked, locked and
+    read again. The answer takes seconds: an account whose feed was stopped, or
+    which was linked to another bank account meanwhile, gets none of it."""
+    asked = {c.pk: c.external_account_id for c in conns}
+    fed = mapped(source).filter(pk__in=asked).values("pk")
+    rows = BankConnection.objects.select_for_update(of=("self",)).filter(pk__in=fed).order_by("pk")
+    return [c for c in rows if c.external_account_id == asked[c.pk]]
+
+
 def _sync_one(source: FeedConnection, *, actor, request=None) -> dict:
     _refuse_demo(source)
     conns = list(mapped(source))
@@ -480,11 +494,14 @@ def _sync_one(source: FeedConnection, *, actor, request=None) -> dict:
         )
     except FEED_ERRORS as exc:
         _failed(FetchKind.SYNC, exc, actor, source, window_start=start, window_end=end)
+        with transaction.atomic():
+            conns = _still_fed(conns, source)
+            for c in conns:
+                c.last_error_status = exc.status
+                if exc.needs_reauth:
+                    c.status = BankConnectionStatus.NEEDS_REAUTH
+                c.save(update_fields=["last_error_status", "status"])
         for c in conns:
-            c.last_error_status = exc.status
-            if exc.needs_reauth:
-                c.status = BankConnectionStatus.NEEDS_REAUTH
-            c.save(update_fields=["last_error_status", "status"])
             record_event(
                 "bank_feed.sync_failed",
                 actor=_user(actor),
@@ -498,6 +515,7 @@ def _sync_one(source: FeedConnection, *, actor, request=None) -> dict:
     by_id = {a.external_id: a for a in snap.accounts}
     results, missing, new_total, pending, skipped, covered = {}, 0, 0, 0, 0, 0
     with transaction.atomic():
+        conns = _still_fed(conns, source)
         for c in conns:
             account = by_id.get(c.external_account_id)
             if account is None:

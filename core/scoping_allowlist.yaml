@@ -1591,6 +1591,7 @@
   "run": {uses: 1, reason: "anomaly checks"}
 "ledger/bankfeeds/matching.py":
   "_open_items": {uses: 1, reason: "bank matching: payment references"}
+  "item_date": {uses: 1, reason: "bank matching: the date of the item a match names (the closed-month check), a date only"}
 "ledger/bankfeeds/owner_hints.py":
   "_accounts_on": {uses: 1, reason: "bank matching: owner suggestions"}
   "_deposit_for": {uses: 1, reason: "bank matching: deposit accounts"}

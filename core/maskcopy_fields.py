@@ -1740,6 +1740,7 @@ FIELDS: dict[str, dict[str, str]] = {
     "ledger.HistoricUploadScan": {"result": K, "scanner": K},
     "ledger.ImportBatch": {"sha256": K, "warnings": JSON_TEXT},
     "ledger.ImportReversal": {"reason": TEXT},
+    "ledger.ImportReversalDecision": {"outcome": K, "reason": TEXT},
     "ledger.ImportReversalRequest": {"reason": TEXT},
     "ledger.InsightAccountFlag": {"account": K},
     "ledger.InvoiceAccrual": {

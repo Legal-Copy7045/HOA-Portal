@@ -3016,7 +3016,7 @@ def minutes_draft(meeting, *, viewer=None) -> dict:
         (private if item.private else consents).append(row)
     from governance import live_meeting
 
-    day = timezone.localtime(meeting.starts_at).date()
+    day = live_meeting.board_day(meeting)
     attendance = live_meeting.attendance(meeting, on=day)
     offices = capacity.board_offices([a["person_id"] for a in attendance], day)
     return {
@@ -3047,7 +3047,7 @@ def _board_named(meeting, items) -> list[dict]:
         # The approved text says who was there, with the chair's corrections:
         # publishing the agenda again never lists the uncorrected attendance.
         return []
-    day = timezone.localtime(meeting.starts_at).date()
+    day = live_meeting.board_day(meeting)
     here = {a["person_id"]: a["present"] for a in live_meeting.attendance(meeting, on=day)}
     live = live_meeting.live_of(meeting)
     if live is None or live.ended_at is None:

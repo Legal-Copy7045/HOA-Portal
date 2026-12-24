@@ -73,6 +73,12 @@ if [ ! -f "$KEY_FILE" ]; then
   umask 077
   openssl rand -base64 48 > "$KEY_FILE"
   chmod 600 "$KEY_FILE"
+  # Watch the new key as harden-host.sh does (it skips a key not made yet).
+  AUDIT_RULES="${HOA_AUDIT_RULES:-/etc/audit/rules.d/hoa-portal.rules}"
+  if [ -f "$AUDIT_RULES" ] && ! grep -q 'hoa_backup_key$' "$AUDIT_RULES"; then
+    echo "-w $KEY_FILE -p rwa -k hoa_backup_key" >>"$AUDIT_RULES"
+    augenrules --load >/dev/null 2>&1 || echo "The audit log does not watch the backup key yet." >&2
+  fi
   echo "Created the backup key $KEY_FILE."
   echo ">>> Copy it somewhere safe and offline now (password manager or printed)."
   echo ">>> Without it, these backups cannot be restored."

@@ -18,7 +18,8 @@
       {% for r in review.releases %}<div data-testid="release-{{ r.version }}"><h3>{{ r.version }}{% if r.date %} <span class="muted small">· {{ r.date }}</span>{% endif %}</h3>
         {% for b in r.blocks %}{% if b.kind == "heading" %}<h4>{{ b.text }}</h4>
         {% elif b.kind == "list" %}<ul>{% for text, action in b.rows %}<li{% if action %} class="action-line"{% endif %}>{{ text }}</li>{% endfor %}</ul>
-        {% else %}<p>{{ b.text|linebreaksbr }}</p>{% endif %}{% endfor %}</div>{% endfor %}
+        {% else %}<p>{{ b.text|linebreaksbr }}</p>{% endif %}{% endfor %}
+        {% if r.short %}<p class="small muted" data-testid="notes-short">{% if r.blocks %}These notes are shortened. Everything that has to be done is shown.{% else %}No notes are shown here for this version.{% endif %}{% if review.releases_url %} Read all of them on the <a href="{{ review.releases_url }}" rel="noopener noreferrer" target="_blank">GitHub Releases page</a>.{% endif %}</p>{% endif %}</div>{% endfor %}
     {% else %}
       <p data-testid="notes-missing">Release notes aren't available yet — they appear after the next update check.{% if review.releases_url %} The notes for every release are on the <a href="{{ review.releases_url }}" rel="noopener noreferrer" target="_blank">GitHub Releases page</a>.{% endif %} You can still install.</p>
     {% endif %}

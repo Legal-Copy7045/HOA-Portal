@@ -246,7 +246,7 @@ def _attendance_lines(meeting, live_row) -> list[str]:
             )
             + "."
         ]
-    day = timezone.localtime(meeting.starts_at).date()
+    day = live.board_day(meeting)
     board = live.attendance(meeting, on=day)
     present = [a for a in board if a["present"]]
     absent = [a for a in board if not a["present"]]

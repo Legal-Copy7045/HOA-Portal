@@ -160,11 +160,12 @@ def _card(owners, step: str, outcomes: list[tuple[str, set]]) -> dict:
     then "went on without", "left" or "still on it"."""
     opened = [o for o in owners if step in o.opened]
     counts = [0] * len(outcomes)
-    skipped = left = now = 0
+    passed = skipped = left = now = 0
     # Stopped here with an outcome (a set-up that failed, say): the step table
     # counts them as left, so a small number of them hides this card's own.
     left_with = now_with = 0
     for o in opened:
+        passed += step in o.passed
         i = next((i for i, (_label, who) in enumerate(outcomes) if o.person_id in who), None)
         if i is not None:
             counts[i] += 1
@@ -178,14 +179,24 @@ def _card(owners, step: str, outcomes: list[tuple[str, set]]) -> dict:
         else:
             left += 1
     group = _outcomes([*counts, skipped])
+    # The step table shows who passed and who stopped, so the parts of a small
+    # group would tell what one owner chose. None of the numbers that lead to it
+    # by adding and taking away shows then.
+    few_passed = _masked(passed)
+    hide = few_passed or any(_masked(n) for n in (left_with, now_with, left_with + now_with))
+    if few_passed:
+        group = [HIDDEN] * len(group)
+    elif hide and HIDDEN not in group:
+        numbers = [*counts, skipped]
+        group[min((n, i) for i, n in enumerate(numbers) if n)[1]] = HIDDEN
     return {
         "opened": shown(len(opened)),
         "outcomes": [
             {"label": label, "n": n} for (label, _who), n in zip(outcomes, group, strict=False)
         ],
         "skipped": group[-1],
-        "left": HIDDEN if _masked(left_with) else shown(left),
-        "now": HIDDEN if _masked(now_with) else shown(now),
+        "left": HIDDEN if hide else shown(left),
+        "now": HIDDEN if hide else shown(now),
     }
 
 

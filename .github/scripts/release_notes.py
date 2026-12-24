@@ -6,7 +6,7 @@ from pathlib import Path
 
 v = sys.argv[1].lstrip("v")
 text = Path("CHANGELOG.md").read_text()
-m = re.search(rf"^## \[?{re.escape(v)}\]?.*?$\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+m = re.search(rf"^## (?:\[{re.escape(v)}\]|{re.escape(v)}(?=\s|$)).*?$\n(.*?)(?=^## |\Z)", text, re.M | re.S)
 if not m:
     sys.exit(f"CHANGELOG.md has no section for {v}")
 print(m.group(1).strip())

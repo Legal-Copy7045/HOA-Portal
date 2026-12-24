@@ -233,6 +233,14 @@ def latest(name: str, key_prefix: str = ""):
     return qs.first()
 
 
+def find(name: str, key: str):
+    """The run started with exactly ``key`` (``latest`` takes a prefix, where
+    "1" also finds "10")."""
+    from core.models import BackgroundRun
+
+    return BackgroundRun.objects.filter(kind=name, key=f"{name}:{key}"[:200]).first()
+
+
 def may_watch(user, run) -> bool:
     from core import policy
 

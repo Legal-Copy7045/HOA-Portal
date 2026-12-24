@@ -605,7 +605,7 @@ def test_harden_host_installs_root_copies_and_applies():
     assert "systemctl enable --now hoa-egress-firewall.timer" in text
     install = text.index("/usr/local/sbin/hoa-egress-firewall\n")
     assert install < text.index("/usr/local/sbin/hoa-egress-firewall apply |")
-    assert "-w /etc/hoa-portal -p wa -k hoa_firewall" in text  # auditd watches its settings
+    assert "watch /etc/hoa-portal wa hoa_firewall" in text  # auditd watches its settings
     # The re-apply server task is harden-host.sh itself.
     tasks = (POC / "host-tasks.sh").read_text()
     assert (

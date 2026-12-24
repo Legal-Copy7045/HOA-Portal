@@ -1809,7 +1809,11 @@ def next_due(item: ComplianceItem) -> _dt.date | None:
     return _add_months(item.due_on, step, item.anchor_day) if step else None
 
 
-def save_compliance_item(*, item=None, actor, request=None, **fields) -> ComplianceItem:
+def save_compliance_item(
+    *, item=None, actor, request=None, seen_due_on=None, **fields
+) -> ComplianceItem:
+    """``seen_due_on``: the due date the edit form was opened with. A deadline
+    marked done meanwhile has moved on, and an old form must not move it back."""
     require(actor, "compliance.manage")
     title = " ".join((fields.get("title") or "").split())[:200]
     if not title or not fields.get("due_on"):
@@ -1830,9 +1834,16 @@ def save_compliance_item(*, item=None, actor, request=None, **fields) -> Complia
             **fields
         )
     else:
-        ComplianceItem.objects.unscoped("save compliance item: compliance items").filter(
+        rows = ComplianceItem.objects.unscoped("save compliance item: compliance items").filter(
             pk=item.pk
-        ).update(**fields)
+        )
+        if seen_due_on is not None:
+            # A one-off item marked done keeps its date and leaves the calendar.
+            rows = rows.filter(due_on=seen_due_on, active=True)
+        if not rows.update(**fields):
+            raise OperationsError(
+                "This deadline changed since you opened it. Check its due date and edit it again."
+            )
         item.refresh_from_db()
     record_event("compliance.saved", actor=actor, request=request, target=item)
     return item

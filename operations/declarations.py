@@ -179,9 +179,10 @@ def parse_date(value) -> datetime.date | None:
     return day if 1990 <= day.year <= 2100 else None
 
 
-def parse_cents(value) -> int | None:
+def parse_cents(value, *, zero: bool = False) -> int | None:
     """Exact cents from a strictly formatted amount; None for anything else
-    (words, ranges, negatives, floats, more than two decimals)."""
+    (words, ranges, negatives, floats, more than two decimals). ``zero``: a
+    printed $0 counts too (a deductible or a premium, never a limit)."""
     if not isinstance(value, str) or len(value) > 24:
         return None
     match = _MONEY.fullmatch(value.strip())
@@ -192,7 +193,7 @@ def parse_cents(value) -> int | None:
     except InvalidOperation:
         return None
     cents = int(amount * 100)
-    return cents if 0 < cents <= MAX_CENTS else None
+    return cents if (0 if zero else 1) <= cents <= MAX_CENTS else None
 
 
 LOCATED_KINDS = frozenset({"property_blanket", "wind_hail"})
@@ -245,8 +246,8 @@ def clean(raw) -> dict:
         del out["starts_on"], out["ends_on"]
         unclear += ["starts_on", "ends_on"]
     value, sure = _scalar(raw, "premium")
-    cents = parse_cents(value)
-    if cents and sure:
+    cents = parse_cents(value, zero=True)
+    if cents is not None and sure:
         out["premium_cents"] = cents
     elif value:
         unclear.append("premium_cents")
@@ -272,7 +273,7 @@ def clean(raw) -> dict:
             ("deductible", "deductible_cents"),
             ("premium", "premium_cents"),
         ):
-            cents = parse_cents(item.get(key))
+            cents = parse_cents(item.get(key), zero=key != "aggregate")
             if cents is not None:
                 coverage[name] = cents
             elif item.get(key):
@@ -348,7 +349,7 @@ def _clean_parts(raw: dict, out: dict, unclear: list) -> None:
             unclear.append("parts")
             continue
         part = {"name": name}
-        cents = parse_cents(item.get("premium"))
+        cents = parse_cents(item.get("premium"), zero=True)
         if cents is not None:
             part["premium_cents"] = cents
         elif item.get("premium"):
@@ -399,7 +400,7 @@ def _clean_lines(raw: dict, out: dict, unclear: list) -> None:
         elif item.get("limit") or item.get("limit_text"):
             unclear.append("lines")
         for key, name_out in (("deductible", "deductible_cents"), ("premium", "premium_cents")):
-            cents = parse_cents(item.get(key))
+            cents = parse_cents(item.get(key), zero=True)
             if cents is not None:
                 line[name_out] = cents
             elif item.get(key):
@@ -594,7 +595,8 @@ def prefill(reading: DeclarationsReading, *, kind: str | None = None, coverage=N
     renewal or a correction)."""
     p = reading.proposal if reading.state == DeclarationsState.READ else {}
     coverages = p.get("coverages") or []
-    package = p.get("policy_type") == "package"
+    # A form whose type is fixed to one coverage keeps that coverage's figures.
+    package = p.get("policy_type") == "package" and kind in (None, "", "package")
     chosen = None
     if kind:
         chosen = next((i for i, c in enumerate(coverages) if c["kind"] == kind), None)
@@ -636,7 +638,11 @@ def prefill(reading: DeclarationsReading, *, kind: str | None = None, coverage=N
         if occurrence is not None:
             initial["coverage_cents"] = occurrence["limit_cents"]
         initial.pop("premium_cents", None)
-    if "premium_cents" not in initial and "premium_cents" in p and (len(coverages) <= 1 or package):
+    if (
+        "premium_cents" not in initial
+        and "premium_cents" in p
+        and (package or (len(coverages) <= 1 and p.get("policy_type") != "package"))
+    ):
         initial["premium_cents"] = p["premium_cents"]
     # D205: the policy-level details.
     for key, field in (
@@ -682,7 +688,8 @@ def prefill(reading: DeclarationsReading, *, kind: str | None = None, coverage=N
     missing = {f for f in FORM_FIELDS if f not in filled and f not in fixed} if read else set()
     detail_missing = {f for f in DETAIL_FORM_FIELDS if f not in filled} if read else set()
     coverage_rows = None
-    if p.get("parts") or p.get("lines"):
+    # The package's own parts and lines never fill a form for one coverage.
+    if (package or p.get("policy_type") != "package") and (p.get("parts") or p.get("lines")):
         coverage_rows = (
             [
                 {"name": x["name"], "premium_cents": x.get("premium_cents")}

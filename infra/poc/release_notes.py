@@ -33,8 +33,8 @@ import subprocess  # nosec B404
 import sys
 
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
-MAX_RELEASES = 20
 MAX_NOTES = 8000  # characters per release
+ACTION = re.compile(r"^(?:[-*]\s+)?action needed\s*:", re.I)  # core/update_notes.py's
 MAX_TOTAL = 90000  # characters of JSON; psql variables travel on a command line
 PREVIEW_RE = re.compile(r"^preview/(\d{1,4}\.\d{1,4}\.\d{1,4})-(\d{1,4})$")
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -63,7 +63,7 @@ def unreleased(changelog: str) -> str:
     """The first ``## Unreleased...`` section of a CHANGELOG (the next
     release's draft notes), or ''."""
     m = re.search(r"^## Unreleased[^\n]*\n(?P<body>.*?)(?=^## |\Z)", changelog, re.M | re.S)
-    return m.group("body").strip()[:MAX_NOTES] if m else ""
+    return cut(m.group("body").strip()) if m else ""
 
 
 def preview(tag: str, commit: str, changelog: str) -> dict:
@@ -86,12 +86,13 @@ def releases(changelogs: dict[str, str], running: str, latest: str) -> list[dict
     for v in sorted(changelogs, key=version_key, reverse=True):
         if not (version_key(running) < version_key(v) <= version_key(latest)):
             continue
-        found = section(changelogs[v], v)
-        if found is None:
-            continue
-        date, notes = found
-        out.append({"version": v, "date": date, "notes": notes[:MAX_NOTES]})
-    return out[:MAX_RELEASES]
+        # A version without a section is still listed: none is passed over unseen.
+        date, notes = section(changelogs[v], v) or ("", "")
+        kept = cut(notes)
+        out.append({"version": v, "date": date, "notes": kept})
+        if kept != notes:
+            out[-1]["short"] = True
+    return out
 
 
 def releases_url(remote: str) -> str:
@@ -104,9 +105,55 @@ def releases_url(remote: str) -> str:
     return remote + "/releases" if URL_RE.match(remote) else ""
 
 
+def actions_only(notes: str) -> str:
+    """The "Action needed:" lines of a release's notes, with their
+    continuation lines, as one list."""
+    out, open_ = [], False
+    for raw in notes.replace("\r", "").split("\n"):
+        line = raw.strip()
+        if open_ and raw[:1].isspace() and re.match(r"[-*]\s", line):  # a step of the action
+            out[-1] += "\n  " + line
+        elif ACTION.match(line):
+            out.append("- " + re.sub(r"^[-*]\s+", "", line))
+            open_ = True
+        elif not line or re.match(r"^([-*]\s|#)", line):
+            open_ = False
+        elif open_:
+            out[-1] += " " + line
+    return "\n".join(out)
+
+
+def cut(notes: str) -> str:
+    """Notes within ``MAX_NOTES``: whole lines from the top, then what has to
+    be done from the part that is left out."""
+    if len(notes) <= MAX_NOTES:
+        return notes
+    kept = notes[:MAX_NOTES]
+    kept = kept[: kept.rfind("\n") + 1] or kept
+    every = actions_only(notes)
+    while True:
+        todo = actions_only(notes[len(kept) :])
+        # Never cut inside an action: its own lines would be lost from both parts.
+        whole = "\n".join(filter(None, (actions_only(kept), todo))) == every
+        fits = not todo or len(kept) + len(todo) + 1 <= MAX_NOTES
+        if (whole and fits) or "\n" not in kept[:-1]:
+            tail = "\n" + todo if todo else ""
+            return (kept.rstrip()[: max(0, MAX_NOTES - len(tail))] + tail)[:MAX_NOTES]
+        kept = kept[: kept[:-1].rfind("\n") + 1]
+
+
 def fit(items: list[dict]) -> list[dict]:
-    while items and len(json.dumps(items)) > MAX_TOTAL:
-        items = items[:-1]  # drop the oldest
+    """The list within ``MAX_TOTAL``: the oldest releases keep only what has to
+    be done, then only their number (the page links to GitHub for the rest).
+    No release is dropped (D141: a skipped version is never hidden)."""
+    items = [dict(i) for i in items]
+    for shorten in (actions_only, lambda _notes: ""):
+        for item in reversed(items):
+            if len(json.dumps(items)) <= MAX_TOTAL:
+                return items
+            short = shorten(item["notes"])
+            if short != item["notes"]:
+                item["notes"], item["short"] = short, True
     return items
 
 

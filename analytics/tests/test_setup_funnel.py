@@ -344,6 +344,41 @@ def test_the_step_table_never_gives_away_a_hidden_outcome(board):
     assert set(_outcomes(data["pay"]).values()) == {services.HIDDEN}
 
 
+def _numbers(card):
+    return {**_outcomes(card), "skipped": card["skipped"], "left": card["left"], "now": card["now"]}
+
+
+def test_a_step_passed_by_one_owner_tells_nothing_of_their_choice(board):
+    """The step table says one owner went past the delivery step: who, Roll-out
+    names. What they chose there is in none of the card's numbers."""
+    _chose(_at("home", "reach"))
+    for _ in range(3):
+        _chose(_at("home"))
+    data = _report(board)
+    assert {r["key"]: r["on"] for r in data["steps"]}["reach"] == services.FEWER
+    assert set(_numbers(data["reach"]).values()) == {services.HIDDEN}
+
+
+@pytest.mark.parametrize("active", [False, True])
+def test_one_who_stopped_with_an_outcome_is_not_the_gap_between_two_totals(board, active):
+    """Four set up and one of them stopped on the step: opened, passed and the
+    outcomes all shown would leave exactly that one."""
+    from community.owner_setup import FIELDS
+
+    assert set(FIELDS) >= {"home", "reach"}
+    for _ in range(4):
+        _chose(_at("home", "reach"))
+    for _ in range(3):
+        _at("home", "reach")
+    _chose(_at("home", active=active))
+    for _ in range(4):
+        _at("home")
+    numbers = _numbers(_report(board)["reach"])
+    assert numbers["left"] == numbers["now"] == services.HIDDEN
+    # At least one outcome is hidden too, so the shown ones never add up to it.
+    assert services.HIDDEN in (numbers["Chose email or mail"], numbers["skipped"])
+
+
 def test_the_dates_and_role_never_narrow_what_owners_chose(board):
     """Roll-out names who started when: a day's total would tell what they chose."""
     for _ in range(3):

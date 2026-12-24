@@ -520,12 +520,14 @@ def policy_new(request):
         data["parts"], data["lines"] = _coverage_data(part_set, line_set)
         data.pop("reading", None)
         file, document = data.pop("file"), None
-        if file is None and reading is not None:
+        from_page = file is None and reading is not None
+        if from_page:
             if renews is None and reading.document_id:
                 # The page is already in the library: link it, no second copy.
                 document = reading.document
             else:
                 file = declarations_file_upload(reading)
+                from_page = file is not None
         try:
             created = renewals.record_policy(
                 actor=request.user,
@@ -538,7 +540,7 @@ def policy_new(request):
         except (renewals.RenewalError, DocumentError) as exc:
             form.add_error(None, str(exc))
         else:
-            if reading is not None:
+            if from_page:  # another file chosen on the form is not the page read
                 from operations import declarations
 
                 declarations.mark_filed(reading, created.document)
@@ -599,14 +601,16 @@ def policy_detail(request, pk):
             data["parts"], data["lines"] = _coverage_data(part_set, line_set)
             data.pop("reading", None)
             file = data.pop("file")
+            from_page = False
             if file is None and reading is not None:
                 file = declarations_file_upload(reading)
+                from_page = file is not None
             try:
                 renewals.update_policy(obj, actor=request.user, request=request, file=file, **data)
             except (renewals.RenewalError, DocumentError) as exc:
                 form.add_error(None, str(exc))
             else:
-                if reading is not None:
+                if from_page:
                     from operations import declarations
 
                     obj.refresh_from_db()

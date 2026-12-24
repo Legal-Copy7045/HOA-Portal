@@ -781,13 +781,25 @@ SQL
 
 # host_task_after_reboot: reboot-server.sh left "<task id> <epoch>" in its
 # marker; once the server booted after that time, the task's result says when
-# it was back, and the marker goes.
+# it was back, and the marker goes. A third word, "given-up", is a restart that
+# waited three hours for a backup and was not made.
 HOST_REBOOT_MARKER="${HOA_REBOOT_MARKER:-/var/lib/hoa-portal/reboot-pending}"
 host_task_after_reboot() {
-  local id at boot
+  local id at gave_up boot
   [ -f "$HOST_REBOOT_MARKER" ] || return 0
-  read -r id at <"$HOST_REBOOT_MARKER" || true
+  read -r id at gave_up <"$HOST_REBOOT_MARKER" || true
   [[ "$id" =~ ^[0-9]{1,18}$ && "$at" =~ ^[0-9]{9,11}$ ]] || { rm -f "$HOST_REBOOT_MARKER"; return 0; }
+  if [ "$gave_up" = "given-up" ]; then
+    psql_run -v id="$id" >/dev/null <<'SQL' || return 0
+UPDATE core_hosttask
+   SET state = 'failed', notified_at = NULL, audited_at = NULL,
+       summary = 'The server was not restarted: a backup, restore or update ran for more than three hours. Ask again once it has finished.'
+ WHERE id = :'id'::bigint AND kind = 'reboot_server';
+SQL
+    rm -f "$HOST_REBOOT_MARKER"
+    record_host_tasks
+    return 0
+  fi
   boot="$(awk '/^btime/ { print $2 }' "${HOA_PROC_STAT:-/proc/stat}" 2>/dev/null | tr -cd '0-9')"
   [ -n "$boot" ] && [ "$boot" -gt "$at" ] || return 0
   psql_run -v id="$id" -v back="$(date -u -d "@$boot" +%FT%TZ 2>/dev/null || echo "$boot")" >/dev/null <<'SQL' || return 0
