@@ -503,7 +503,9 @@ def _take_back(model, item, on, *, first="start_date", last="end_date", **more):
         return [(None, on)]
     # The board ended one of two early: the days up to the next stay ended, and the next
     # one goes back as a period of its own.
-    back, begins = [], None
+    # From today, unless the board ended an earlier one: those days stay ended too.
+    stopped = any(r in changed and r not in going for r in rows)
+    back, begins = [], None if stopped else on
     for n, r in enumerate(going):
         begins = begins or max(on, getattr(r, first))
         if r in changed or n == len(going) - 1:

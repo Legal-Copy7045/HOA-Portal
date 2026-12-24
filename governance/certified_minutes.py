@@ -32,6 +32,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import io
+import logging
 import re
 import secrets
 import textwrap
@@ -75,6 +76,9 @@ _HOW = {
     "walk_in": "Added by chair",
     "portal": "In the portal",
 }
+
+
+logger = logging.getLogger(__name__)
 
 
 class CopyError(ValueError):
@@ -171,8 +175,12 @@ def _file_problem(version) -> str:
     """Why the approved file's own pages can't go into a copy, said before anyone signs."""
     from documents import esign_pdf
 
-    with version.file.open("rb") as fh:
-        data = fh.read()
+    try:
+        with version.file.open("rb") as fh:
+            data = fh.read()
+    except Exception as exc:  # the file store's own errors: away, or the file is missing
+        logger.warning("certified_minutes.file_not_read", extra={"exc_type": type(exc).__name__})
+        return "The minutes file can't be read right now. Try again in a few minutes."
     try:
         # The copy's own limit: nothing is added to sign (``_with_file``).
         esign_pdf.page_count(data, limit=esign_pdf.MAX_PAGES)

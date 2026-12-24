@@ -126,14 +126,37 @@ def test_the_nightly_clean_up_asks_the_portal_whether_off_site_is_set_up(tmp_pat
     log = tmp_path / "docker.log"
     _host(tmp_path, ["2026-06-01T0230Z"], [], docker_log=log)
     calls = log.read_text()
-    assert "offsite_configured" in calls and "prune_offsite_backups" in calls
+    assert "prune_offsite_backups" in calls
 
 
-def test_no_off_site_storage_means_no_off_site_clean_up(tmp_path):
+def test_a_hold_on_the_server_keeps_the_off_site_copies_too(tmp_path):
     log = tmp_path / "docker.log"
-    _host(tmp_path, ["2026-06-01T0230Z"], [], docker_log=log, offsite=False)
-    calls = log.read_text()
-    assert "offsite_configured" in calls and "prune_offsite_backups" not in calls
+    out, _left = _host(tmp_path, ["2026-06-01T0230Z"], [], docker_log=log, hold=True)
+    assert "prune_offsite_backups" not in log.read_text() and "Off-site: a HOLD file" in out
+
+
+def test_one_night_removes_no_more_than_the_server_does(monkeypatch, capsys):
+    """The first run after storage was set up in the browser could remove hundreds at once."""
+    nights = _nights(200)
+    _bucket(monkeypatch, dict.fromkeys(nights, WHOLE))
+    asked = []
+
+    def remove(stamp):
+        asked.append(stamp)
+        return (0, 1) if len(asked) <= 5 else (1, 0)  # the lock keeps the first five
+
+    monkeypatch.setattr(offsite, "remove_backup", remove)
+    call_command("prune_offsite_backups")
+    due = backup_schedule.plan_for("offsite", nights)
+    assert asked == due[:36] and len(due) > 36
+    assert f"{len(due) - 36} more are left" in capsys.readouterr().out
+
+
+def test_no_off_site_storage_means_no_off_site_clean_up(monkeypatch, capsys):
+    monkeypatch.setattr(offsite, "configured", lambda: False)
+    monkeypatch.setattr(offsite, "listed", lambda *a: pytest.fail("nothing to list"))
+    call_command("prune_offsite_backups")
+    assert "nothing to remove" in capsys.readouterr().out
 
 
 # --- A server task's result ----------------------------------------------------------------
@@ -262,3 +285,13 @@ def test_every_code_the_portal_writes_stays_readable():
         "limit_basis": "occurrence",
     }
     assert maskcopy._json_scrub(kept) == kept
+
+
+def test_a_numbered_category_code_stays():
+    numbered = {"category_code": "5100", "path": "invoices/invoices.csv"}
+    assert maskcopy._json_scrub(numbered) == numbered
+
+
+def test_an_uploaded_files_name_in_an_export_list_is_masked():
+    files = [{"path": "documents/invoice-12-1001-1-pat-lee-repair.pdf", "size": 4}]
+    assert "pat-lee" not in str(maskcopy._json_scrub({"files": files, "skipped": files}))

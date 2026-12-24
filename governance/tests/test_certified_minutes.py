@@ -792,3 +792,13 @@ def test_a_minutes_file_up_to_the_copys_own_limit_is_accepted(monkeypatch):
     version = SimpleNamespace(file=SimpleNamespace(open=lambda mode: io.BytesIO(b"%PDF")))
     assert copies._file_problem(version) == ""
     assert seen == [esign_pdf.MAX_PAGES]
+
+
+def test_a_minutes_file_that_cannot_be_read_is_said_not_failed():
+    from types import SimpleNamespace
+
+    def away(mode):
+        raise OSError("store away")
+
+    version = SimpleNamespace(file=SimpleNamespace(open=away))
+    assert "can't be read right now" in copies._file_problem(version)

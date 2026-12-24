@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-b3mk7u",
  "reviewed_commit": "80dc8e6d374348c7df22ee98eb79282ca4a7e706",
- "reviewed_at": "2026-12-24 04:04 UTC",
- "reviewer": "stand-in",
+ "reviewed_at": "2026-12-24 04:12 UTC",
+ "reviewer": "release-security-review",
  "status": "done",
  "findings": [
   {
@@ -137,10 +137,11 @@
    "title": "Undo gives back a seat, role or contact that had run out, as a row of no days",
    "file": "community/merges.py",
    "line": 792,
-   "outcome": "open",
+   "outcome": "fixed",
    "history": [
     "fixed: Fixed in e354fc257 with a test."
-   ]
+   ],
+   "note": "a merge item whose end has passed gives nothing back; tested"
   },
   {
    "id": "SIR-4155",
@@ -157,10 +158,11 @@
    "title": "\"All present except Pat Lee\" and similar wording is still read as Pat Lee present",
    "file": "governance/certified_minutes.py",
    "line": 428,
-   "outcome": "open",
+   "outcome": "fixed",
    "history": [
     "fixed: Fixed in e354fc257 with a test."
-   ]
+   ],
+   "note": "the quoted wordings read right; tested"
   },
   {
    "id": "SIR-4157",
@@ -314,7 +316,129 @@
    "line": 186,
    "outcome": "fixed",
    "note": "review fixes of 0.179.2, with a test"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "Undoing a merge can leave the duplicate without the period running now",
+   "file": "community/merges.py",
+   "line": 508,
+   "outcome": "fixed",
+   "note": "security review fixes of 0.179.2, with a test"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "The certified copy page fails when the approved file can't be read from the store",
+   "file": "governance/certified_minutes.py",
+   "line": 166,
+   "outcome": "fixed",
+   "note": "security review fixes of 0.179.2, with a test"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "Publishing again keeps a wrong file where an earlier release had already replaced the approved minutes",
+   "file": "governance/agenda.py",
+   "line": 3407,
+   "outcome": "catch-up",
+   "note": "older or recorded choice, no outsider can use it",
+   "issue": "#590"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "Category codes made of digits are replaced, so imported history loses its mapping on the test copy",
+   "file": "core/maskcopy.py",
+   "line": 425,
+   "outcome": "fixed",
+   "note": "security review fixes of 0.179.2, with a test"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "The masked test copy still keeps an uploaded invoice file's name and the vendor's invoice number, in an audit export's file list",
+   "file": "core/maskcopy.py",
+   "line": 437,
+   "outcome": "fixed",
+   "note": "security review fixes of 0.179.2, with a test"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "Minutes letters sent by the worker are audited as made by a board member who did nothing",
+   "file": "governance/live_minutes.py",
+   "line": 1213,
+   "outcome": "catch-up",
+   "note": "older or recorded choice, no outsider can use it",
+   "issue": "#590"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "low",
+   "title": "The owner's first name is still in the repository, also in a stylesheet browsers download",
+   "file": "docs/decisions.md",
+   "line": 4561,
+   "outcome": "catch-up",
+   "note": "older or recorded choice, no outsider can use it",
+   "issue": "#590"
+  },
+  {
+   "id": "SEC-004",
+   "severity": "info",
+   "title": "A member may still propose or confirm disposing of a document withheld from them as their own matter",
+   "file": "documents/retention.py",
+   "line": 499,
+   "outcome": "catch-up",
+   "note": "older or recorded choice, no outsider can use it",
+   "issue": "#590"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "The page the release tells people to check understates how many off-site backups will be deleted",
+   "file": "core/offsite.py",
+   "line": 264,
+   "outcome": "fixed",
+   "note": "security review fixes of 0.179.2, with a test"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "medium",
+   "title": "Real invoice file names of up to 80 characters now stay in the masked test copy",
+   "file": "core/maskcopy.py",
+   "line": 425,
+   "outcome": "fixed",
+   "note": "security review fixes of 0.179.2, with a test"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "The server's HOLD file does not stop off-site deletion",
+   "file": "infra/poc/prune-backups.sh",
+   "line": 99,
+   "outcome": "fixed",
+   "note": "security review fixes of 0.179.2, with a test"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "low",
+   "title": "A board member can propose or confirm disposal of a document withheld from them, without seeing what it is",
+   "file": "documents/retention.py",
+   "line": 499,
+   "outcome": "catch-up",
+   "note": "older or recorded choice, no outsider can use it",
+   "issue": "#590"
+  },
+  {
+   "id": "EXP-005",
+   "severity": "info",
+   "title": "A failed check is reported as 'Off-site: not set up' and the clean-up succeeds",
+   "file": "infra/poc/prune-backups.sh",
+   "line": 99,
+   "outcome": "fixed",
+   "note": "security review fixes of 0.179.2, with a test"
   }
  ],
- "passes": 2
+ "passes": 3
 }

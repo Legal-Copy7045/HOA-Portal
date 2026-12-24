@@ -430,6 +430,7 @@ _NO_WORD_RE = re.compile(
     r"|(19|20)\d{2}-(0[1-9]|1[0-2])(-\d{2}([ t]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(z|[+-]\d{2}:\d{2})?)?)?"
     r"|\d{1,2}:\d{2}(:\d{2})?|(?=[\d-]*[a-f])[0-9a-f-]{16,64})$"
 )
+_CATEGORY_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,59}$")
 _CHOICES = frozenset({"yes", "no", "na", "n/a", "true", "false", "none", "unknown", "other"})
 # The names the portal itself writes codes to: only there does a word in lower case stay
 # (#560). Anywhere else "smith" is as much a name as "Smith", so it is replaced; a new name
@@ -482,6 +483,10 @@ def _json_scrub(value, key=None):
     if not isinstance(value, str) or not value:
         return value
     code = key in _CODE_KEYS and _CODE_RE.match(value)
+    if key == "path" and value.startswith("documents/"):
+        code = None  # an uploaded file's own name, in an audit export's list
+    elif key == "category_code":  # as ledger.historic.package reads it: "5100" too
+        code = _CATEGORY_RE.match(value)
     if code or value in _CHOICES or _NO_WORD_RE.match(value):
         return value
     return placeholder(value)

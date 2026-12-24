@@ -204,6 +204,19 @@ def test_an_undo_gives_both_periods_back_when_the_first_was_shortened(people):
         assert not left.exists()
 
 
+def test_an_undo_while_the_kept_record_covers_today_gives_back_from_today(people, monkeypatch):
+    """A later end on the second row moved the start of what goes back to that row's."""
+    today = timezone.localdate()
+    dup, _keeper, merge = _stop_gap(people)
+    (item,) = [i for i in merge.moved if i["kind"] == "role"]
+    with system_access("t"):
+        RoleAssignment.objects.filter(pk=item["more"][0]).update(end_date=today + 30 * DAY)
+        monkeypatch.setattr(merges, "today", lambda: today + 7 * DAY)
+        merges._move_back(merge, people["board"])
+        back = RoleAssignment.objects.filter(person=dup).latest("pk")
+        assert (back.start_date, back.end_date) == (today + 7 * DAY, today + 30 * DAY)
+
+
 def test_a_role_and_an_office_that_end_later_can_be_ended_sooner(client, people):
     from community.models import OfficeHolding
 
