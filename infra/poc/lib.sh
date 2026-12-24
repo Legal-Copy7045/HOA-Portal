@@ -681,6 +681,8 @@ update_reason_message() {
       echo "Not finished: the portal is now running $running, but one of its required services (the web site, the background worker or the database) did not start, so email and scheduled work may be stopped. Use Restart the portal on Server tasks; if this repeats, whoever manages the server should look at the update log. $see" ;;
     15:release-gone)
       echo "Not installed: the release that was checked is no longer on GitHub. Check again for the newest release." ;;
+    9:folder-name)
+      echo "Not installed: the portal's folder on the server has a name its settings can't hold. Whoever manages the server should rename the folder; the update log says how. $see" ;;
     9:checkout-broken)
       echo "Not installed: the portal's code on the server is not on a branch, so the update cannot tell what to install. Whoever manages the server should look at it. $see" ;;
     *)
@@ -989,7 +991,8 @@ ensure_compose_file() {
 }
 
 # ensure_app_dir <env file> <folder>: the emergency sheet prints the folder the portal is
-# in, so one that isn't the installer's own is written to .env (HOST_APP_DIR).
+# in, so one that isn't the installer's own is written to .env (HOST_APP_DIR). Refuses a
+# name .env can't hold: the sheet would send its reader to another folder (#553).
 ensure_app_dir() {
   local file="$1" folder="$2" current value
   # The real folder, so a script started through a link doesn't write another name for it.
@@ -997,11 +1000,15 @@ ensure_app_dir() {
   current="$(env_get "$file" HOST_APP_DIR || true)"
   # Compose reads "$name" in an unquoted value as a setting of its own (#535).
   value="$folder"
-  if [[ "$folder" == *[\$\#]* && "$folder" != *\'* ]]; then value="'$folder'"; fi
-  # A last backslash would take the closing quote with it (#547): .env stays readable.
-  if [[ "$value" == *\\\' ]]; then
-    echo "The folder $folder can't be kept in .env (it ends in a backslash): the emergency sheet names the usual one"
-    return 0
+  if [[ "$folder" == *[\$\#]* ]]; then
+    value="'$folder'"
+    # An apostrophe ends the quotes early, and a last backslash takes the closing one with
+    # it (#547): .env stays readable.
+    if [[ "$folder" == *\'* || "$folder" == *\\ ]]; then
+      echo "The portal's folder, $folder, has a name .env can't hold: a \$ or # in it together with an apostrophe or a backslash at its end." >&2
+      echo "Nothing was changed. Rename the folder without the \$ or #, then run this again from there." >&2
+      return 9
+    fi
   fi
   if [ "$current" = "$value" ]; then return 0; fi
   if [ "$value" = "$folder" ] && [ "$(readlink -m "${current:-/opt/hoa-portal}")" = "$folder" ]; then return 0; fi

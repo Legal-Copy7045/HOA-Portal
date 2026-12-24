@@ -505,7 +505,6 @@ community/merges.py :: _get :: 1
 community/merges.py :: _has_active_login :: 1
 community/merges.py :: _moved_ties :: 1
 community/merges.py :: _refusal_for_approval :: 1
-community/merges.py :: decide :: 2
 community/merges.py :: history :: 1
 community/merges.py :: merges_of :: 1
 community/merges.py :: open_merge :: 1
@@ -582,7 +581,6 @@ community/services.py :: board_roster_public :: 1
 community/services.py :: board_user_ids :: 1
 community/services.py :: close_transfer_requests :: 1
 community/services.py :: current_homes :: 1
-community/services.py :: decide_account_change :: 2
 community/services.py :: decide_seat_nomination :: 1
 community/services.py :: decline_sysadmin :: 1
 community/services.py :: delivery_reset_due :: 1

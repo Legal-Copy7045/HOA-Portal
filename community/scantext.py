@@ -5,7 +5,8 @@ so the help assistant, search and the amendment tools could not use it. When
 such a document is listed in Community setup (Governing documents), the
 background worker reads every page twice:
 
-1. Tesseract on our own server, through OCRmyPDF. It also writes a hidden
+1. Tesseract on our own server, through OCRmyPDF, in a small container of
+   its own without keys or network (``core.pdf_reader``). It also writes a hidden
    text layer into a copy of the PDF, filed as the document's next version
    ("Searchable copy"), so the copy owners download can be searched. The page
    pictures are unchanged.
@@ -27,14 +28,9 @@ documents step). Logs and audit events carry ids and counts, never the text.
 
 from __future__ import annotations
 
-import contextlib
 import datetime
 import io
 import logging
-import os
-import shutil
-import subprocess  # nosec B404: fixed argument lists, no shell (see _run)
-import tempfile
 import time
 
 from django.conf import settings
@@ -45,7 +41,7 @@ from django.utils import timezone
 
 from audit.services import record_event
 from community import scancompare
-from core import policy
+from core import pdf_reader, policy
 from core.leftover_files import removed_on_failure
 
 log = logging.getLogger(__name__)
@@ -54,16 +50,15 @@ PERMISSION = "community.manage_rules"
 PLACEHOLDER = "[line not checked yet]"
 CHUNK_PAGES = 8  # pages per Gemini request
 MAX_PAGES = 300
-OCR_TIMEOUT = 45 * 60  # seconds for OCRmyPDF on the whole file
-IMAGE_TIMEOUT = 60
-# All the page pictures of one reading: a page after it has no picture (the board opens the
-# document instead), so the longest run stays under STALE_MINUTES (catch-up #433 SIR-201).
-IMAGES_TIMEOUT = 2 * 3600
-IMAGE_DPI = 110
+IMAGE_DPI = pdf_reader.IMAGE_DPI
 STALE_MINUTES = 480  # a queued or running reading older than this no longer blocks: above
-# the longest run (OCR_TIMEOUT, then MAX_PAGES / CHUNK_PAGES Gemini requests; review SIR-502)
+# the longest run (OCR_TIMEOUT, MAX_PAGES / CHUNK_PAGES Gemini requests, PICTURES_TIME; SIR-502)
 RETRY_FAILED_HOURS = 1
 TOO_LONG = "The file has"  # a refusal for length: the sweep never retries it (SIR-603)
+NO_READER = "The server's scan reader is not answering"  # its outage uses up no try of the sweep's
+PICTURE_WAITS = (2, 10, 30)  # seconds before asking a reader that is away for a picture again
+PICTURES_TIME = 30 * 60  # seconds for all pictures of one reading; later pages get none
+MAX_PICTURES = 64 * 1024 * 1024  # all pictures of one reading, in memory until it is stored
 RETRY_ONE_READER_HOURS = 6
 MAX_ATTEMPTS = 4  # readings of one scan the sweep starts by itself
 MIN_PAGE_CHARS = 40  # a page with fewer letters than this has no real text
@@ -163,7 +158,8 @@ def _due(source) -> bool:
     if last is None:
         return True
     # The board's own "Read again" presses never use up the sweep's tries (#433 SIR-506).
-    if readings.filter(requested_by__isnull=True).count() >= MAX_ATTEMPTS or _busy(source):
+    tries = readings.filter(requested_by__isnull=True).exclude(error__startswith=NO_READER)
+    if tries.count() >= MAX_ATTEMPTS or _busy(source):
         return False
     age = timezone.now() - last.created_at
     if last.state == m.ScanReading.State.FAILED:
@@ -434,18 +430,40 @@ def _second_reading(data: bytes, pages: int, reader) -> tuple[list[str | None], 
     return out, ""
 
 
+def _picture(image, data: bytes, number: int) -> bytes | None:
+    """A page's picture for the check list. The page was read (and Gemini paid
+    for) by now, so a reader that is away a moment is asked again, and a
+    picture that can't be had leaves the line to be checked against the PDF."""
+    for wait in (*PICTURE_WAITS, None):
+        try:
+            return image(data, number)
+        except pdf_reader.ReaderAway:
+            if wait is None:
+                raise
+            time.sleep(wait)
+        except pdf_reader.ReaderError:
+            return None
+    return None
+
+
 def _store(reading, first, second, readers, note, data, searchable, output, image) -> int:
     m = _models()
     plans = []
-    to_check = 0
-    pictures_until = time.monotonic() + IMAGES_TIMEOUT
+    to_check, room = 0, MAX_PICTURES
+    until = time.monotonic() + PICTURES_TIME
     for number, raw in enumerate(first, start=1):
         # Compared exactly as stored, so a line's number is the stored page's line (SIR-001).
         text = scancompare.clean(raw, 40_000)
         other = second[number - 1] if number - 1 < len(second) else None
         runs = scancompare.compare(text, other) if other is not None else []
         to_check += len(runs)
-        picture = image(data, number) if runs and time.monotonic() < pictures_until else None
+        picture = None
+        if runs and room and time.monotonic() < until:
+            try:
+                picture = _picture(image, data, number)
+            except pdf_reader.ReaderAway:
+                room = 0  # it stayed away: the other pages don't wait for it again
+        room = max(0, room - len(picture or b""))
         plans.append((number, text, other, runs, picture))
     # The pictures and copy already stored go again when the reading isn't kept (#433 SIR-508).
     with removed_on_failure() as written, transaction.atomic():
@@ -596,84 +614,37 @@ def _file_searchable_copy(reading, searchable: bytes):
 # --- OCRmyPDF and the page picture -----------------------------------------------------------
 
 
-def tools_ready() -> bool:
-    return bool(shutil.which("ocrmypdf")) and bool(shutil.which("tesseract"))
-
-
-PR_SET_DUMPABLE = 4  # linux/prctl.h
-
-
-def _shut_out_children() -> None:
-    """The reader's programs run as the worker's own user, so one a crafted PDF took
-    over could read the worker's keys from ``/proc``. A process marked not dumpable
-    keeps its environment and memory from every other process of that user; a program
-    it starts gets the clean environment below (#432 EXP-001)."""
-    import ctypes
-
-    with contextlib.suppress(OSError, AttributeError):
-        ctypes.CDLL(None, use_errno=True).prctl(PR_SET_DUMPABLE, 0, 0, 0, 0)
-
-
-def _run(args: list[str], *, cwd: str, timeout: int) -> subprocess.CompletedProcess:
-    _shut_out_children()
-    # When memory runs out, the reader is stopped and the reading fails, never the
-    # worker with its other jobs (#432 EXP-002).
-    choom = shutil.which("choom")
-    if choom:
-        args = [choom, "-n", "1000", "--", *args]
-    env = {
-        "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
-        "TMPDIR": cwd,
-        "HOME": cwd,
-        "OMP_THREAD_LIMIT": "1",  # Tesseract: one thread, the worker is shared
-        "LANG": "C.UTF-8",
-    }
-    # A fixed program (ocrmypdf or gs found on PATH) and arguments the code builds; no shell.
-    return subprocess.run(  # noqa: S603  # nosec B603
-        args, cwd=cwd, env=env, capture_output=True, timeout=timeout, check=False
-    )
+def _reader() -> str:
+    """The scan reader's socket (D-SCAN-READER). "" runs the programs here:
+    development and tests only. In production this process holds the portal's
+    keys, so without the reader nothing is read."""
+    address = settings.SCAN_READER_SOCKET
+    if not address and not settings.SCAN_READER_LOCAL:
+        raise pdf_reader.ReaderAway("no scan reader is set")
+    return address
 
 
 def tesseract(data: bytes) -> tuple[list[str], bytes | None]:
-    """(text of each page, the searchable PDF) from OCRmyPDF: Tesseract,
-    English, one job; pages that already have text keep it (their text is
-    taken with pypdf); the page pictures are left as they are."""
+    """(text of each page, the searchable PDF) from OCRmyPDF (Tesseract,
+    English): pages that already have text keep it (their text is taken with
+    pypdf); the page pictures are left as they are."""
     from community import docread
 
-    if not tools_ready():
-        raise ScanTextError("The server can't read scans yet (its text reader isn't installed).")
-    with tempfile.TemporaryDirectory(prefix="scantext-") as tmp:
-        src, out, side = (os.path.join(tmp, n) for n in ("in.pdf", "out.pdf", "text.txt"))
-        with open(src, "wb") as fh:
-            fh.write(data)
-        done = _run(
-            [
-                "ocrmypdf",
-                "--quiet",
-                "--skip-text",
-                "--output-type",
-                "pdf",
-                "--jobs",
-                "1",
-                "-l",
-                "eng",
-                "--sidecar",
-                side,
-                src,
-                out,
-            ],
-            cwd=tmp,
-            timeout=OCR_TIMEOUT,
-        )
-        if done.returncode != 0 or not os.path.exists(side):
-            log.warning("ocrmypdf failed", extra={"code": done.returncode})
-            raise ScanTextError(f"The text reader couldn't read the file (code {done.returncode}).")
-        with open(side, encoding="utf-8", errors="replace") as fh:
-            pages = fh.read().split("\f")
+    try:
+        text, searchable = pdf_reader.read_text(data, limit=_limit(), address=_reader())
+    except pdf_reader.ReaderAway as exc:
+        raise ScanTextError(f"{NO_READER}. The reading is tried again later.") from exc
+    except pdf_reader.ReaderError as exc:
+        log.warning("scan reader gave no answer", extra={"why": str(exc)})
+        raise ScanTextError(
+            "The server's scan reader did not finish. The reading is tried again later."
+        ) from exc
+    except pdf_reader.Unreadable as exc:
+        log.warning("ocrmypdf failed", extra={"code": exc.code})
+        raise ScanTextError(f"The text reader couldn't read the file (code {exc.code}).") from exc
+    pages = text.decode("utf-8", errors="replace").split("\f", MAX_PAGES + 1)
+    if searchable is not None and not searchable.startswith(b"%PDF"):
         searchable = None
-        if os.path.exists(out) and os.path.getsize(out) <= _limit():
-            with open(out, "rb") as fh:
-                searchable = fh.read()
     if pages and not pages[-1].strip():
         pages = pages[:-1]
     own = docread.extract_pages(data, "application/pdf") or []
@@ -685,39 +656,14 @@ def tesseract(data: bytes) -> tuple[list[str], bytes | None]:
 
 def page_image(data: bytes, number: int, *, as_seen: bool = False) -> bytes | None:
     """One page as a grayscale PNG (Ghostscript, which OCRmyPDF installs),
-    for checking a line against it. None when it can't be drawn. ``as_seen``:
-    only the page's crop box, at one point per PDF unit, as the signed copy
-    counts it (documents.esign_place)."""
-    gs = shutil.which("gs")
-    if not gs:
+    for checking a line against it. None when it can't be drawn; no answer
+    from the scan reader raises, so it is tried again. ``as_seen``: only the
+    page's crop box, at one point per PDF unit, as the signed copy counts it
+    (documents.esign_place)."""
+    try:
+        return pdf_reader.draw_page(data, number, as_seen=as_seen, address=_reader())
+    except pdf_reader.Unreadable:
         return None
-    with tempfile.TemporaryDirectory(prefix="scanpage-") as tmp:
-        src, out = os.path.join(tmp, "in.pdf"), os.path.join(tmp, "page.png")
-        with open(src, "wb") as fh:
-            fh.write(data)
-        done = _run(
-            [
-                gs,
-                "-q",
-                "-dSAFER",
-                "-dBATCH",
-                "-dNOPAUSE",
-                "-sDEVICE=pnggray",
-                f"-r{IMAGE_DPI}",
-                *(("-dUseCropBox", "-dNoUserUnit") if as_seen else ()),
-                f"-dFirstPage={int(number)}",
-                f"-dLastPage={int(number)}",
-                f"-sOutputFile={out}",
-                src,
-            ],
-            cwd=tmp,
-            timeout=IMAGE_TIMEOUT,
-        )
-        if done.returncode != 0 or not os.path.exists(out):
-            return None
-        with open(out, "rb") as fh:
-            picture = fh.read()
-    return picture if picture.startswith(b"\x89PNG") else None
 
 
 # --- The text the portal uses ---------------------------------------------------------------

@@ -75,6 +75,10 @@ class FormerOwnerError(ValueError):
     """A refusal the page shows."""
 
 
+class StatementJustMade(FormerOwnerError):
+    """Another click or run made a paper statement of the account in between."""
+
+
 # --- Who and where ------------------------------------------------------------------------------
 
 
@@ -476,7 +480,14 @@ def enclosure_spec(
     }
 
 
-def enclosure_paragraphs(spec: dict, *, to: tuple[str, str] | None = None, side=(), paper_fee=()):
+def enclosure_paragraphs(
+    spec: dict,
+    *,
+    to: tuple[str, str] | None = None,
+    side=(),
+    paper_fee=(),
+    certified: bool = False,
+):
     """(paragraphs, margin) of the statement a Paper mail letter carries, or, with
     ``to`` (names, address), of the statement that goes by itself (#538)."""
     from community.services import _names
@@ -508,6 +519,7 @@ def enclosure_paragraphs(spec: dict, *, to: tuple[str, str] | None = None, side=
                 paper_fee=tuple(paper_fee),
                 current=False,
                 account=account.number,
+                certified=certified,
             ),
         }
     return letters.period_statement_paragraphs(**args), STATEMENT_MARGIN
@@ -623,15 +635,24 @@ def _paper_instead(account: Account, missed: frozenset[int], run: str) -> None:
     once, also when a co-owner's letter was already made (#520); one that can't
     be made now is made by the next run (#527). A letter the board marked not
     sent is made again only by hand."""
-    written, not_sent = _on_paper(account, _period(timezone.localdate()))
-    missed = frozenset(missed - written - not_sent)
-    if not missed:
+    for last_try in (False, True):
+        written, not_sent = _on_paper(account, _period(timezone.localdate()))
+        missed = frozenset(missed - written - not_sent)
+        if not missed:
+            return
+        try:
+            with transaction.atomic():
+                take_step(account, STATEMENT, actor=SYSTEM, missed=missed, run=run)
+        except StatementJustMade:
+            # Somebody's click made one meanwhile, before the emails' result was known to
+            # it: whoever it left out gets theirs now (#553).
+            if not last_try:
+                continue
+        except Exception as exc:
+            logger.warning(
+                "ledger.former_statement_not_mailed", extra={"exc_type": type(exc).__name__}
+            )
         return
-    try:
-        with transaction.atomic():
-            take_step(account, STATEMENT, actor=SYSTEM, missed=missed, run=run)
-    except Exception as exc:
-        logger.warning("ledger.former_statement_not_mailed", extra={"exc_type": type(exc).__name__})
 
 
 def _note_missed(account: Account, s: Standing, missed: frozenset[int], today) -> None:
@@ -766,7 +787,7 @@ def take_step(
                 if (kept_as == STATEMENT and _letter_stands(last)) or (
                     _posted_to(account, period) & {p.pk for p, _a in posted}
                 ):
-                    raise FormerOwnerError("That was sent already.")
+                    raise StatementJustMade("That was sent already.")
                 attempt = last.attempt + 1 if last is not None else 0
             if groups:
                 mailing = papermail.create_mailing(

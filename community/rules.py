@@ -217,7 +217,7 @@ REGISTRY: dict[str, RuleSpec] = {
             "legal papers, and everywhere else unless you set an everyday name below; charges "
             "already posted keep their wording.",
         ),
-        # D-EVERYDAY-TERM (Steve 2026-12-18): the official title above can be
+        # D-EVERYDAY-TERM (owner 2026-12-18): the official title above can be
         # long ("Common Facility Assessment"); owners read this shorter name on
         # pages, statements, emails, letters and the help assistant. Legal
         # papers and the books keep the official title (community/terms.py).

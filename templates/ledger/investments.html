@@ -6,8 +6,8 @@
   <div class="page-head"><div><h1>Investments</h1>
     <p class="subtitle">The association's CDs, Treasury bills and notes, money market and brokerage holdings, each in the operating or reserve fund. Only the last four digits of an account are kept.</p></div></div>
   {% if by_fund %}<div class="grid grid-3" data-testid="investment-totals">{% for f in by_fund %}<div class="stat"><div class="label">{{ f.label }}</div><div class="value">{{ f.cents|cents }}</div><div class="hint">{{ f.count }} holding{{ f.count|pluralize }}, at principal</div></div>{% endfor %}</div>{% endif %}
-  {% if awaiting %}<section class="card" data-testid="investments-awaiting"><h2>Waiting for a second board member</h2>
-    <p class="small muted">Buying with reserve money is always approved by a second board member. Nothing is posted until then.</p>
+  {% if awaiting %}<section class="card" data-testid="investments-awaiting"><h2>Waiting for approval</h2>
+    <p class="small muted">Nothing is posted until a purchase is approved.</p>
     <ul class="list">{% for r in awaiting %}<li><span class="grow"><a href="{% url 'investment_detail' r.inv.pk %}">{{ r.inv.get_kind_display }} at {{ r.inv.institution }}{% if r.inv.last_four %} ··{{ r.inv.last_four }}{% endif %}</a> · {{ r.inv.principal_cents|cents }} · {{ r.inv.get_fund_display }}</span><span class="status tone-warning">Waiting</span></li>{% endfor %}</ul>
   </section>{% endif %}
   <section class="card" data-testid="investments-held"><h2>Held</h2>

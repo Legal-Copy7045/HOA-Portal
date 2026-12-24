@@ -19,7 +19,7 @@
     <h3>Receipts</h3>
     <ul class="list small">{% for f in files %}<li><a class="grow" href="{% url 'reimbursement_file' claim.pk f.file.pk %}">{{ f.file.original_filename }}</a><span class="muted">{{ f.scan }}</span></li>{% empty %}<li>No receipt.</li>{% endfor %}</ul>
   </section>
-  {% if own_matter %}<p class="board-note" data-testid="own-home-note">This is your own claim: other board members approve and pay it.</p>{% endif %}
+  {% if own_matter %}<p class="board-note" data-testid="own-home-note">{% if can_decide %}{{ own_note }}{% else %}This is your own claim: other board members approve and pay it.{% endif %}</p>{% endif %}
   {% if can_decide %}<section class="card"><h2>Decision</h2>
     {% if not clean_receipt %}<p class="alert warning">{% icon "alert" %}<span>No receipt has passed the malware scan yet; the claim can be approved once one has.</span></p>{% endif %}
     <div class="actions decide-row">

@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import datetime
 import io
-import shutil
 from unittest import mock
 
 import pytest
+import time_machine
 from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
@@ -23,7 +23,7 @@ from audit.models import AuditEvent
 from community import docread, scancompare, scantext
 from community.models import Role, ScanLine, ScanLineCheck, ScanPage, ScanReading
 from community.tests.factories import LotFactory, make_member
-from core import ai, pdf
+from core import ai, pdf, pdf_reader
 from core.append_only import AppendOnlyError
 
 pytestmark = pytest.mark.django_db
@@ -488,7 +488,7 @@ def test_the_usage_page_names_the_feature():
 
 # --- The real tools (installed in the image; run locally before a pull request) --------------
 
-TOOLS = scantext.tools_ready() and bool(shutil.which("gs"))
+TOOLS = pdf_reader.tools_ready()
 needs_tools = pytest.mark.skipif(not TOOLS, reason="ocrmypdf, tesseract and gs are not installed")
 
 
@@ -778,11 +778,11 @@ def test_a_program_the_reader_starts_cannot_read_the_workers_keys():
             if os.getuid() == 0:  # root reads everything; the container's user is not root
                 os.setgid(65534)
                 os.setuid(65534)
-            ctypes.CDLL(None).prctl(scantext.PR_SET_DUMPABLE, 1, 0, 0, 0)
+            ctypes.CDLL(None).prctl(pdf_reader.PR_SET_DUMPABLE, 1, 0, 0, 0)
             look = ["cat", f"/proc/{os.getpid()}/environ"]
             quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "check": False}
             before = subprocess.run(look, **quiet).returncode  # noqa: S603  # nosec B603
-            scantext._shut_out_children()
+            pdf_reader.shut_out_children()
             after = subprocess.run(look, **quiet).returncode  # noqa: S603  # nosec B603
             code = 0 if before == 0 and after != 0 else 1
         finally:
@@ -792,8 +792,67 @@ def test_a_program_the_reader_starts_cannot_read_the_workers_keys():
 
 def test_the_reader_is_the_one_stopped_when_memory_runs_out(tmp_path):
     """#432 EXP-002: the worker and its other jobs stay."""
-    done = scantext._run(["cat", "/proc/self/oom_score_adj"], cwd=str(tmp_path), timeout=10)
-    assert done.stdout.strip() == b"1000"
+    out = tmp_path / "score"
+    look = ["sh", "-c", f"cat /proc/self/oom_score_adj > {out}"]
+    assert pdf_reader.run(look, cwd=str(tmp_path), timeout=10) == 0
+    assert out.read_text().strip() == "1000"
+
+
+def test_a_reader_that_is_away_uses_up_none_of_the_sweeps_tries(board):
+    document = _upload(board)
+    away = mock.Mock(side_effect=pdf_reader.ReaderAway("not running"))
+    with mock.patch("core.pdf_reader.read_text", away):
+        for _ in range(scantext.MAX_ATTEMPTS + 1):
+            reading = _run(document, ocr=scantext.tesseract)
+            assert reading.error.startswith(scantext.NO_READER)
+    later = timezone.now() + datetime.timedelta(hours=2)
+    with time_machine.travel(later, tick=False):
+        assert scantext._due(reading.version)
+    with mock.patch("core.pdf_reader.read_text", side_effect=pdf_reader.ReaderError("out of time")):
+        for _ in range(scantext.MAX_ATTEMPTS):
+            _run(document, ocr=scantext.tesseract)
+    with time_machine.travel(later, tick=False):
+        assert not scantext._due(reading.version)  # the file itself: not for ever
+
+
+def test_pictures_never_undo_a_reading_that_was_paid_for():
+    waits, asked = [], []
+
+    def image(data, number):
+        asked.append(number)
+        if len(asked) == 1:
+            raise pdf_reader.ReaderAway("busy")
+        return b"\x89PNG fake"
+
+    with mock.patch("community.scantext.time.sleep", waits.append):
+        assert scantext._picture(image, b"", 1) and waits == [scantext.PICTURE_WAITS[0]]
+        away = mock.Mock(side_effect=pdf_reader.ReaderAway("not running"))
+        with pytest.raises(pdf_reader.ReaderAway):  # the caller stops asking for this reading
+            scantext._picture(away, b"", 1)
+        assert away.call_count == len(scantext.PICTURE_WAITS) + 1
+        slow = mock.Mock(side_effect=pdf_reader.ReaderError("out of time"))
+        assert scantext._picture(slow, b"", 1) is None and slow.call_count == 1
+
+
+@pytest.mark.parametrize("case", ["away", "too much", "too slow"])
+def test_a_reading_is_kept_without_its_pictures(case, monkeypatch, board, ai_key):
+    monkeypatch.setattr(scantext, "PICTURE_WAITS", ())
+    picture = mock.Mock(return_value=b"\x89PNG fake")
+    if case == "away":
+        picture.side_effect = pdf_reader.ReaderAway("not running")
+    elif case == "too slow":
+        clock = iter([0, 1, scantext.PICTURES_TIME + 1])  # the start, page 1, page 2
+        monkeypatch.setattr(scantext, "time", mock.Mock(monotonic=lambda: next(clock)))
+        picture.side_effect = pdf_reader.ReaderError("out of time")
+    else:
+        monkeypatch.setattr(scantext, "MAX_PICTURES", 5)
+    document = _upload(board)
+    reading = ScanReading.objects.get(document=document)
+    both = _reader((GEMINI_1, PAGE_2.replace("Sheds", "Shads")))  # a line to check on each page
+    scantext.run(reading.pk, ocr=_ocr(), reader=both, image=picture)
+    reading.refresh_from_db()
+    assert reading.state == ScanReading.State.DONE and reading.lines_to_check == 2
+    assert picture.call_count == 1  # asked once, not for every page
 
 
 def test_a_file_with_too_many_pages_offers_no_second_reading(board, ai_key):
@@ -815,8 +874,8 @@ def test_page_pictures_stop_after_their_time(board, ai_key):
     from community.models_scantext import ScanPage
 
     document = _upload(board)
-    with mock.patch.object(scantext, "IMAGES_TIMEOUT", 0):
+    with mock.patch.object(scantext, "PICTURES_TIME", 0):
         reading = _run(document, reader=_reader())
     assert reading.state == ScanReading.State.DONE and reading.lines_to_check
     assert not ScanPage.objects.filter(reading=reading).exclude(image="").exists()
-    assert (scantext.OCR_TIMEOUT + scantext.IMAGES_TIMEOUT) / 60 < scantext.STALE_MINUTES
+    assert (pdf_reader.OCR_TIMEOUT + scantext.PICTURES_TIME) / 60 < scantext.STALE_MINUTES

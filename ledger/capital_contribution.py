@@ -441,10 +441,13 @@ def decide(
     from core import approval_rules
 
     require(actor, "capital_contribution.decide")
-    _refuse_own(actor, c, "decide", request)
+    waiting_only = "Only an exemption waiting for a decision can be decided."
+    if status(c) != "awaiting":  # before any check that couldn't help (#556)
+        raise ContributionError(waiting_only)
     note = " ".join((note or "").split())[:300]
     if not approve and not note:
         raise ContributionError("Say why the exemption is declined.")
+    _refuse_own(actor, c, "decide", request)
     alone = ""
     if c.recorded_by_id == actor.pk:
         alone = approval_rules.finish_alone(
@@ -459,7 +462,7 @@ def decide(
     with transaction.atomic():
         locks.lock(CapitalContribution, c.pk)
         if c.method != ContributionMethod.EXEMPT or status(c) != "awaiting":
-            raise ContributionError("Only an exemption waiting for a decision can be decided.")
+            raise ContributionError(waiting_only)
         if alone:
             approval_rules.record_alone(
                 RULE, actor, request, "capital_contribution.decide", c, basis=alone

@@ -435,8 +435,9 @@ def _pull_one(provider: str, *, main: bool, now) -> dict:
         state.last_pull_failure = ""
         state.last_pulled = events
         state.save(update_fields=["last_pull_success_at", "last_pull_failure", "last_pulled"])
-    else:
-        _note_tail(provider, code="", now=now)
+    # Also when it is the main service now: a failure noted while it was the backup is over
+    # (#553).
+    _note_tail(provider, code="", now=now)
     if counts["hard"] >= BURST:
         from core import ops_timeline
 

@@ -570,6 +570,9 @@ def approve(wo: WriteOff, *, note: str = "", actor, request=None) -> list[WriteO
 
     require(actor, "writeoff.approve")
     wo = _fresh(wo)
+    waiting_only = "Only a write-off waiting for approval can be approved."
+    if status(wo) != PROPOSED:  # before any check that couldn't help (#556)
+        raise WriteOffError(waiting_only)
     _refuse_own(actor, wo, "approve", request)
     _refuse_own_account(actor, wo.account_id, "approve", request)
     alone = ""
@@ -589,7 +592,7 @@ def approve(wo: WriteOff, *, note: str = "", actor, request=None) -> list[WriteO
         # what is open and posting the write-off against it.
         allocation.lock_lot(wo.lot_id)
         if status(wo) != PROPOSED:
-            raise WriteOffError("Only a write-off waiting for approval can be approved.")
+            raise WriteOffError(waiting_only)
         if alone:
             approval_rules.record_alone(RULE, actor, request, "writeoff.approve", wo, basis=alone)
         with system_access("write-off approval"):
@@ -681,13 +684,16 @@ def _close_case(wo: WriteOff, actor, request) -> bool:
 def decline(wo: WriteOff, *, note: str, actor, request=None) -> WriteOffDecision:
     require(actor, "writeoff.approve")
     wo = _fresh(wo)
-    _refuse_own(actor, wo, "decline", request)
+    waiting_only = "Only a write-off waiting for approval can be declined."
     if not (note or "").strip():
         raise WriteOffError("Say why the write-off is declined.")
+    if status(wo) != PROPOSED:  # before any check that couldn't help (#556)
+        raise WriteOffError(waiting_only)
+    _refuse_own(actor, wo, "decline", request)
     with transaction.atomic():
         lock(WriteOff, wo.pk)
         if status(wo) != PROPOSED:
-            raise WriteOffError("Only a write-off waiting for approval can be declined.")
+            raise WriteOffError(waiting_only)
         decision = WriteOffDecision.objects.create(
             write_off=wo, kind=WriteOffDecisionKind.DECLINED, note=note.strip()[:500], by=actor
         )

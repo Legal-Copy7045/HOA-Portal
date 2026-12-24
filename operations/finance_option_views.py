@@ -221,7 +221,8 @@ def capital_project_detail(request, pk):
             co,
             cp.change_order_status(co),
             list(co.decisions.all()),
-            offered(cp.CHANGE_RULE, co.proposed_by_id, co.created_at, co.amount_cents),
+            project.state in cp.OPEN_FOR_CHANGES
+            and offered(cp.CHANGE_RULE, co.proposed_by_id, co.created_at, co.amount_cents),
         )
         for co in project.change_orders.prefetch_related("decisions__by").select_related(
             "proposed_by"

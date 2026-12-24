@@ -164,7 +164,7 @@ def reimbursement_detail(request, pk):
             **own,
             "can_decide": st["status"] == "awaiting"
             and policy.can(user, "reimbursement.approve")
-            and not own["own_matter"]
+            and not conflicts.bars_decision(user, claim)
             and approval_rules.decide_offered(
                 rb.RULE, user, claim.submitted_by_id, started_at=claim.created_at
             )

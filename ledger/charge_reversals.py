@@ -233,9 +233,13 @@ def _own_matter(user, req) -> bool:
     return False
 
 
-def _decide(req, outcome, *, note, actor, request, how="", reversal=None, alone=False):
+def _refuse_decided(req) -> None:
     if ChargeReversalDecision.objects.filter(request_id=req.pk).exists():
         raise ReversalError("This proposal is already decided.")
+
+
+def _decide(req, outcome, *, note, actor, request, how="", reversal=None, alone=False):
+    _refuse_decided(req)
     decision = ChargeReversalDecision.objects.create(
         request=req,
         outcome=outcome,
@@ -275,24 +279,24 @@ def approve(
     # long it waited (Aikido #61): a narrowed office that is recused or idle
     # never strands the proposal.
     require(actor, permission, matter=_matter(req), since=req.proposed_at, request=request)
+    _refuse_decided(req)  # before any check that couldn't help (#556)
     # Own matters: the home and the account the proposal is about (the
     # proposer field is checked just below, so it is left out here).
     _refuse_own_matter(actor, req, "reversal_approve", request)
     alone = ""
     if req.proposed_by_id == actor.pk:
-        alone = approval_rules.alone(RULE, actor, request, started_at=req.proposed_at)
-        if not alone:
-            what = "credit" if req.is_credit else "reversal"
-            raise ReversalError(
-                approval_rules.refusal(
-                    RULE,
-                    f"You proposed this {what}; a different board member approves it (two people).",
-                )
-            )
+        what = "credit" if req.is_credit else "reversal"
+        alone = approval_rules.finish_alone(
+            RULE,
+            actor,
+            request,
+            words=f"You proposed this {what}; a different board member approves it (two people).",
+            error=ReversalError,
+            started_at=req.proposed_at,
+        )
     with transaction.atomic():
         lock(ChargeReversalRequest, req.pk)
-        if ChargeReversalDecision.objects.filter(request_id=req.pk).exists():
-            raise ReversalError("This proposal is already decided.")
+        _refuse_decided(req)
         if alone:
             approval_rules.record_alone(RULE, actor, request, permission, req, basis=alone)
         try:
@@ -356,11 +360,12 @@ def refuse(req: ChargeReversalRequest, *, note: str, actor, request=None):
             since=req.proposed_at,
             request=request,
         )
-        _refuse_own_matter(actor, req, "reversal_refuse", request)
         if len(note) < 3:
             raise ReversalError(
                 f"Say why the {'credit' if req.is_credit else 'reversal'} is refused."
             )
+        _refuse_decided(req)  # before any check that couldn't help (#556)
+        _refuse_own_matter(actor, req, "reversal_refuse", request)
         outcome = ReversalOutcome.REFUSED
     with transaction.atomic():
         lock(ChargeReversalRequest, req.pk)
@@ -439,15 +444,16 @@ def _matter(req):
 
 def may_approve(user, req: ChargeReversalRequest) -> bool:
     """For the account's page and My items: the button is shown (the proposer
-    too, where the approval rule lets them finish it alone)."""
-    from core import approval_rules
+    too, where the approval rule lets them finish it alone; the sole board member on
+    their own home's, whose press asks for the check, #556)."""
+    from core import approval_rules, sole_board
 
     return (
         can(user, _approve_permission(req), matter=_matter(req), since=req.proposed_at)
         and approval_rules.decide_offered(
             RULE, user, req.proposed_by_id, started_at=req.proposed_at
         )
-        and not _own_matter(user, req)
+        and (not _own_matter(user, req) or sole_board.applies(user))
     )
 
 

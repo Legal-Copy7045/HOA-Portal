@@ -80,6 +80,7 @@ def _buy(w, *, cents=5_000_000, fund=Fund.RESERVE, conn=None, matures=None, line
         connection=conn or w["rs"],
         line=line,
         actor=kw.pop("actor", w["board"]),
+        **kw,
     )
 
 
@@ -426,7 +427,7 @@ def test_board_pages_and_manager_reads_only(client, w):
     holding = _buy(w)
     client.force_login(w["board2"])
     page = client.get(reverse("investments")).content.decode()
-    assert "Waiting for a second board member" in page and "··1234" in page
+    assert "Waiting for approval" in page and "··1234" in page
     r = client.post(reverse("investment_detail", args=[holding.pk]), {"action": "approve"})
     assert r.status_code == 302 and inv.status(holding) == inv.ACTIVE
     detail = client.get(reverse("investment_detail", args=[holding.pk])).content.decode()
@@ -578,6 +579,31 @@ def test_an_operating_purchase_over_the_amount_follows_the_setting_beside_it(w, 
     # The refusal is worded for the amount, never "complete it alone" (stand-in SIR-957).
     assert asked[0]["amount_cents"] == 500_000
     inv.decide_purchase(bought, approve=True, actor=w["board2"])
+
+
+def test_a_purchase_one_member_may_finish_waits_without_the_check(client, w):
+    """0.179.1 review SEC-001: it was posted at once, unrecorded, whatever the check's age."""
+    from core import approval_rules as ar
+    from core.models import ApprovalRuleUse
+    from core.tests.test_sole_board import fresh, stale
+
+    ar._record(inv.RULE, ar.APPROVERS, ar.ONE, actor=None, how="test")
+    ar.forget()
+    waits = _buy(w, request=stale(w["board"]))
+    assert inv.status(waits) == inv.AWAITING and not inv.totals()[Fund.RESERVE]
+    client.force_login(w["board"])
+    page = client.get(reverse("investment_detail", args=[waits.pk])).content.decode()
+    assert "until you approve it here" in page  # not "another member must" (SIR-602)
+    with pytest.raises(inv.InvestmentError):
+        inv.decide_purchase(waits, approve=True, actor=w["board"], request=stale(w["board"]))
+    inv.decide_purchase(waits, approve=True, actor=w["board"], request=fresh(w["board"]))
+    done = ApprovalRuleUse.objects.filter(key=inv.RULE)
+    before = done.count()
+    posted = _buy(w, last_four="9876", request=fresh(w["board"]))
+    assert inv.status(posted) != inv.AWAITING and done.count() == before + 1
+    # Below the amount that asks for an approval nothing changes.
+    small = _buy(w, cents=100, fund=Fund.OPERATING, conn=w["op"], request=stale(w["board"]))
+    assert inv.status(small) != inv.AWAITING and done.count() == before + 1
 
 
 # --- CodeRabbit sweep, part 7 ----------------------------------------------------------------

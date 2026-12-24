@@ -2313,6 +2313,8 @@ def _layout(items: list, margin: float) -> list[list[tuple[str, object, float]]]
                 # A few lines of the letter go with them (D-ONE-SHEET): never
                 # a page with only a signature on it.
                 carried = _carry_with_signature(pages[-1])
+                if tables and head and items[i + 1][0] in _TABLE:  # the end of a table
+                    carried = [("rowhead", head, 0.0)]
                 pages.append([])
                 y = _put_back(pages[-1], carried, width, top)
             continue

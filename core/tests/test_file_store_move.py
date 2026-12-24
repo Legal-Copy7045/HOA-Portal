@@ -4,6 +4,8 @@ copies are removed, progress on the task's row."""
 
 from __future__ import annotations
 
+from unittest import mock
+
 import pytest
 from django.core.files.base import ContentFile
 from django.core.files.storage import InMemoryStorage
@@ -33,7 +35,7 @@ def test_move_to_r2_copies_checks_and_switches(stores):
         kind="files_to_r2", requested_by=make_member(roles=[Role.SYSADMIN])
     )
     counts = file_store.move("r2", task_id=task.pk)
-    assert counts == {"total": 30, "copied": 30, "kept": 0}
+    assert counts == {"total": 30, "copied": 30, "kept": 0, "unknown": 0}
     assert file_store.keys(r2) == file_store.keys(local)
     assert file_store.current_target() == "r2" and FileStoreSwitch.objects.get().files == 30
     task.refresh_from_db()
@@ -157,7 +159,7 @@ def test_a_file_saved_or_deleted_during_the_move_is_carried_over(stores, monkeyp
 
     _while_checking(monkeypatch, meanwhile)
     counts = file_store.move("r2")
-    assert counts == {"total": 30, "copied": 31, "kept": 0}
+    assert counts == {"total": 30, "copied": 31, "kept": 0, "unknown": 0}
     assert file_store.keys(r2) == file_store.keys(local)
     assert r2.open("documents/late/late.pdf").read() == b"uploaded meanwhile"
     assert not r2.exists("documents/03/file-3.pdf")
@@ -261,3 +263,49 @@ def test_a_deleted_file_leaves_no_copy_in_the_other_store(running):
     assert not r2.exists("documents/04/file-4.pdf")
     file_store.move("r2")
     assert file_store.move("remove_local")["removed"] == 27  # a deleted file no longer stops it
+
+
+def _stopped_move(monkeypatch, r2) -> HostTask:
+    """A first move that copied everything and stopped before the switch."""
+    task = HostTask.objects.create(
+        kind="files_to_r2", requested_by=make_member(roles=[Role.SYSADMIN])
+    )
+    with monkeypatch.context() as patch:
+        patch.setattr(file_store, "verify", mock.Mock(side_effect=file_store.MoveError("stop")))
+        with pytest.raises(file_store.MoveError):
+            file_store.move("r2", task_id=task.pk)
+    assert len(file_store.keys(r2)) == 30 and not FileStoreSwitch.objects.exists()
+    return task
+
+
+def test_a_file_deleted_after_a_stopped_move_leaves_no_copy(running, monkeypatch):
+    storage, local, r2 = running
+    _stopped_move(monkeypatch, r2)
+    storage.delete("documents/01/file-1.pdf")
+    assert not local.exists("documents/01/file-1.pdf")
+    assert not r2.exists("documents/01/file-1.pdf")
+    monkeypatch.setattr(file_store, "r2_configured", lambda: False)  # the keys were removed
+    storage.delete("documents/02/file-2.pdf")
+    assert not local.exists("documents/02/file-2.pdf") and r2.exists("documents/02/file-2.pdf")
+
+
+def test_nothing_is_asked_of_r2_before_a_move_was_tried(running, monkeypatch):
+    storage, local, _r2 = running
+    monkeypatch.setattr(file_store, "r2_storage", mock.Mock(side_effect=AssertionError("asked")))
+    storage.delete("documents/01/file-1.pdf")
+    assert not local.exists("documents/01/file-1.pdf")
+
+
+def test_a_move_tells_what_the_bucket_holds_that_the_portal_does_not(stores, monkeypatch, capsys):
+    from django.core.management import call_command
+
+    local, r2 = stores
+    task = _stopped_move(monkeypatch, r2)
+    local.delete("documents/01/file-1.pdf")  # deleted by an older version: its copy stayed
+    call_command("file_store_move", to="r2", task=task.pk)
+    words = "1 file there that the portal doesn't have, left alone"
+    assert words in capsys.readouterr().out
+    task.refresh_from_db()
+    assert task.progress == f"29 of 29 files copied and checked; {words}"
+    assert r2.exists("documents/01/file-1.pdf")  # never deleted unasked
+    assert file_store.unknown_words({"unknown": 2}).startswith("; 2 files there")

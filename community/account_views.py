@@ -185,7 +185,7 @@ def pending_changes_for_lot(user, lot):
 
     for change in changes:
         # Shown before any button (D64); the service still refuses it.
-        change.own_note = own_change_refusal(change, user)
+        change.own_note = own_change_refusal(change, user, page=True)
     return changes
 
 

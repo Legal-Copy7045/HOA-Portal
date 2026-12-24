@@ -199,6 +199,7 @@
   "run_reminders": {uses: 1, reason: "ARC approval reminders"}
 "arc/completion.py":
   "_addresses": {uses: 1, reason: "system task: the applicant's login email for the completion reminder, no request or actor"}
+  "_already_told": {uses: 1, reason: "system task: which addresses the mail record says this reminder already went to (hashes only)"}
   "_open_approved": {uses: 1, reason: "daily system task: every approved request not yet completed, no actor"}
   "approved_on": {uses: 1, reason: "the request's own latest approval date, read for a request already in scope"}
   "next_reminder_on": {uses: 1, reason: "the request's own completion reminders, read for a request already in scope"}
@@ -792,7 +793,7 @@
   "_has_active_login": {uses: 1, reason: "merge: login"}
   "_moved_ties": {uses: 1, reason: "merge: moved homes"}
   "_refusal_for_approval": {uses: 1, reason: "merge: chain"}
-  "decide": {uses: 2, reason: "decide merge: people; decide merge"}
+  "decide": {uses: 3, reason: "one merge proposal and its two records, by id, after the merge permission was checked: whether it is still open, the people, and its row under lock"}
   "history": {uses: 1, reason: "merge: history"}
   "merges_of": {uses: 1, reason: "merge history"}
   "open_merge": {uses: 1, reason: "merge: current"}
@@ -901,7 +902,7 @@
   "board_user_ids": {uses: 1, reason: "board members' user ids"}
   "close_transfer_requests": {uses: 1, reason: "close the owners' transfer requests"}
   "current_homes": {uses: 1, reason: "current homes"}
-  "decide_account_change": {uses: 2, reason: "decide account change; record invitation outcome"}
+  "decide_account_change": {uses: 3, reason: "one account change request by id, after the permission was checked: whether it is still open, its row under lock, and the invitation's outcome"}
   "decide_seat_nomination": {uses: 1, reason: "decide seat nomination"}
   "decline_sysadmin": {uses: 1, reason: "decline_sysadmin"}
   "delivery_reset_due": {uses: 1, reason: "delivery reset due"}

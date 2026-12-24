@@ -302,6 +302,15 @@ def own_matter(
     )
 
 
+def bars_decision(user, obj) -> bool:
+    """For a page: whether deciding ``obj`` is barred because it is ``user``'s own matter,
+    so its buttons are left out. Not for the sole board member (D177): one whose sign-in
+    check is old sees them too, and pressing asks for the check (D-CHECK-ASKED, #556)."""
+    from core import sole_board
+
+    return own_matter(user, obj) and not sole_board.applies(user)
+
+
 def record_own_step(
     actor, obj, *, area: str, action: str, request=None, household: bool = False
 ) -> None:

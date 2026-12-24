@@ -885,6 +885,62 @@ def test_a_question_still_unanswered_after_guidance_comes_back(client, both, on,
     assert "already has an answer" in cg.answered_words("When is bulk trash pickup?")
 
 
+def test_the_two_kinds_never_share_a_wording(board):
+    """#553: by a wording, an edit or an import, as by the question itself."""
+
+    def exact(question, wordings="", key=None, **kw):
+        return cg.save_answer(
+            key, question=question, answer="Friday.", wordings=wordings, actor=board, **kw
+        )
+
+    _guidance(board, wordings="bulk pickup day")
+    with pytest.raises(cg.WordingTaken, match='"Bulk pickup day"'):
+        exact("Who takes big things?", "large items\nBulk pickup day")
+    with pytest.raises(cg.AlreadyAnswered, match="guidance for Acorn on that question"):
+        exact("bulk pickup day")
+    entry = exact("Who takes big things?", "large items")
+    with pytest.raises(cg.WordingTaken, match="take it down there first"):
+        exact("Who takes big things?", "large items\nbulk pickup day", key=entry.key)
+    with pytest.raises(cg.WordingTaken, match="exact answer to"):
+        _guidance(board, question="How do I drop a sofa?", wordings="Large items")
+    with pytest.raises(cg.AlreadyAnswered, match="exact answer to that question"):
+        _guidance(board, question="Who takes big things?")
+    with pytest.raises(cg.WordingTaken, match='"large items" already has an answer'):
+        exact("Who takes a sofa?", "large items", refuse_answered=True)
+    done = cg.import_answers(
+        json.dumps(
+            {
+                "answers": [
+                    {"question": "Sofas?", "answer": "Friday.", "wordings": ["bulk pickup day"]}
+                ],
+                "guidance": [{"question": "Large items", "guidance": "Ask the hauler."}],
+            }
+        ).encode(),
+        actor=board,
+    )
+    assert done["added"] == 0 and done["kept"] == 2
+
+
+def test_one_that_shares_a_wording_from_before_can_still_be_edited(board):
+    entry = _guidance(board)
+    GuideEntry.objects.create(
+        key="qa-1", section="qa", question=entry.question, note="Friday.", saved_by=board
+    )
+    saved = cg.save_answer("qa-1", question=entry.question, answer="Monday.", actor=board)
+    assert saved.note == "Monday."
+
+
+def test_guidance_that_a_similar_wording_brought_in_shows_as_guided(on, owner):
+    """#553: "when's the bulk pickup" kept the guidance's mark, but wasn't shown as guided."""
+    entry = _guidance(on, wordings="bulk pickup")
+    _ask("When's the next bulk pickup on our street?", owner, {"found": False, "summary": ""})
+    (gap,) = cg.gaps()
+    assert gap.guided
+    cg.save_answer(entry.key, question=entry.question, answer="Ask your hauler.", actor=on)
+    (gap,) = cg.gaps()
+    assert not gap.guided  # led nowhere with the earlier words, not with these
+
+
 def test_the_board_is_told_to_keep_guidance_free_of_secrets(client, both):
     _kept("When is bulk trash pickup?")
     client.force_login(both)

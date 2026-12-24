@@ -1399,12 +1399,14 @@ def _alone_part(mailing: Mailing, letter: dict, *, final: bool = False):
     from community.services import mailing_enclosure
     from payments.pay_codes import issuing_for
 
+    by_certified = certified(mailing)
     with issuing_for(mailing):
         found = mailing_enclosure(
             mailing.shared_values[ENCLOSURE],
             pay_code=final,
             to=(letter["owner_names"], letter["address"]),
-            side=("Certified and regular mail",) if certified(mailing) else (),
+            side=("Certified and regular mail",) if by_certified else (),
+            certified=by_certified,
             paper_fee=paper_fee.letter_words(mailing, letter),
         )
     if found is None:

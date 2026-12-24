@@ -612,3 +612,80 @@ def test_a_notice_without_a_mailing_address_stays_due(w, client):
     assert "Add a mailing address for Sam Seller" in page and "former-notice" not in page
     with system_access("test"):
         assert not FormerOwnerNotice.objects.exists()
+
+
+def _two_sellers(w, monkeypatch, *, emailed):
+    second = PersonFactory(display_name="Pat Seller", email="pat@example.test")
+    for person in (w["seller_person"], second):
+        _kept(person)
+    for person in emailed(second):
+        _consent(person)
+    monkeypatch.setattr(former_owners, "former_owners", lambda a: [w["seller_person"], second])
+    return second
+
+
+def _letters_to():
+    with system_access("test"):
+        return [[p for g in m.groups for p in g["people"]] for m in Mailing.objects.order_by("pk")]
+
+
+def test_the_other_owners_letter_is_no_letter_to_the_one_the_email_missed(w, monkeypatch):
+    """#553: one co-owner's paper statement was made by hand; the other's email failed
+    later that month, and nothing went to them."""
+    second = _two_sellers(w, monkeypatch, emailed=lambda second: [second])
+    first = former_owners.take_step(w["closed"], "statement", actor=w["board"])
+    assert _letters_to() == [[w["seller_person"].pk]]
+    assert not former_owners.standing(w["closed"], TODAY).statement_due
+    with mock.patch("django.core.mail.EmailMessage.send", side_effect=OSError("down")):
+        for _run in (1, 2):  # once, however often it runs
+            former_owners.email_statements(year=TODAY.year, month=TODAY.month)
+    assert _letters_to() == [[w["seller_person"].pk], [second.pk]]
+    assert former_owners.mail_statements(year=TODAY.year, month=TODAY.month) == 0
+    assert not former_owners.standing(w["closed"], TODAY).statement_due
+    # Theirs marked not sent: made again by hand only, and for them alone.
+    with system_access("test"):
+        mailing = Mailing.objects.exclude(pk=first.mailing_id).get()
+    papermail.record_mailed(mailing, actor=w["board"], discard=True)
+    assert former_owners.standing(w["closed"], TODAY).statement_due
+    former_owners.take_step(w["closed"], "statement", actor=w["board"])
+    assert _letters_to()[2:] == [[second.pk]]
+    with pytest.raises(former_owners.FormerOwnerError, match="is sent"):
+        former_owners.take_step(w["closed"], "statement", actor=w["board"])
+
+
+def test_a_statement_made_between_the_emails_and_their_letter_leaves_nobody_out(w, monkeypatch):
+    """#553: a click on Collections before the letter for whom the emails missed."""
+    second = _two_sellers(w, monkeypatch, emailed=lambda second: [second])
+    real = former_owners._on_paper
+    send = mock.Mock(side_effect=OSError("down"))
+
+    def click_meanwhile(account, period):
+        found = real(account, period)
+        if send.called:  # the emails failed, and their letter is about to be made
+            monkeypatch.setattr(former_owners, "_on_paper", real)
+            former_owners.take_step(w["closed"], "statement", actor=w["board"])
+        return found
+
+    monkeypatch.setattr(former_owners, "_on_paper", click_meanwhile)
+    with mock.patch("django.core.mail.EmailMessage.send", send):
+        former_owners.email_statements(year=TODAY.year, month=TODAY.month)
+    assert send.called and former_owners._on_paper is real
+    to = _letters_to()
+    assert to == [[w["seller_person"].pk], [second.pk]]
+
+
+def test_the_run_tries_again_when_a_click_came_first(w, monkeypatch):
+    """#553: both at the same moment: the run's letter was given up on."""
+    second = _two_sellers(w, monkeypatch, emailed=lambda second: [second])
+    real, tries = former_owners.take_step, []
+
+    def step(*args, **kwargs):
+        tries.append(1)
+        if len(tries) == 1:
+            raise former_owners.StatementJustMade("That was sent already.")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(former_owners, "take_step", step)
+    with mock.patch("django.core.mail.EmailMessage.send", side_effect=OSError("down")):
+        former_owners.email_statements(year=TODAY.year, month=TODAY.month)
+    assert len(tries) == 2 and second.pk in _letters_to()[0]

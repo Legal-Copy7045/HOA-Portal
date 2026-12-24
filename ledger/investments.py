@@ -214,6 +214,15 @@ def needs_second(fund: str, cents: int) -> bool:
     return False
 
 
+def _by_rule_alone(fund: str, cents: int) -> bool:
+    """Its rule's "one board member" is why a purchase needs no second person, not an
+    amount below the one that asks for an approval."""
+    from core import approval_rules
+
+    threshold = approval_rules.threshold(RULE)
+    return fund == Fund.RESERVE or (threshold is not None and cents >= int(threshold))
+
+
 def totals(as_of: datetime.date | None = None) -> dict[str, int]:
     """Principal held per fund at the end of ``as_of`` (today by default):
     what the holdings were bought for plus interest reinvested and rolled
@@ -521,7 +530,16 @@ def record_purchase(
     _cash_side(connection)
     _check_line(line, cents=-principal_cents, connection_id=connection.pk if connection else None)
     _refuse_closed(purchased_on)
-    two = needs_second(fund, principal_cents)
+    from core import approval_rules
+
+    two, alone = needs_second(fund, principal_cents), ""
+    if not two and _by_rule_alone(fund, principal_cents):
+        # "One board member" is enough: with the check, and the board told; else it waits.
+        amount = None if fund == Fund.RESERVE else principal_cents
+        alone = can(actor, "investments.approve") and approval_rules.alone(
+            RULE, actor, request, amount_cents=amount
+        )
+        two = not alone
     with transaction.atomic():
         inv = Investment.objects.create(
             kind=kind,
@@ -552,7 +570,11 @@ def record_purchase(
             },
         )
         if not two:
-            _approve(inv, note="", actor=actor, request=request, alone=False)
+            _approve(inv, note="", actor=actor, request=request, alone=bool(alone))
+            if alone:
+                approval_rules.record_alone(
+                    RULE, actor, request, "investments.approve", inv, basis=alone
+                )
     return inv
 
 
@@ -588,6 +610,11 @@ def _approve(inv: Investment, *, note: str, actor, request, alone: bool) -> Inve
     return decision
 
 
+def _refuse_decided(inv: Investment) -> None:
+    if not needs_decision(inv) or InvestmentDecision.objects.filter(investment=inv).exists():
+        raise InvestmentError("This purchase is already decided.")
+
+
 def decide_purchase(
     inv: Investment, *, approve: bool, note: str = "", actor, request=None
 ) -> InvestmentDecision:
@@ -599,6 +626,7 @@ def decide_purchase(
     from core import approval_rules
 
     require(actor, "investments.approve")
+    _refuse_decided(inv)  # before any check that couldn't help (#556)
     alone = ""
     if approve and inv.recorded_by_id == getattr(actor, "pk", None):
         # Operating money goes by the setting beside the amount, as
@@ -625,8 +653,7 @@ def decide_purchase(
     with transaction.atomic():
         locks.lock(Investment, inv.pk)
         inv = Investment.objects.get(pk=inv.pk)
-        if not needs_decision(inv) or InvestmentDecision.objects.filter(investment=inv).exists():
-            raise InvestmentError("This purchase is already decided.")
+        _refuse_decided(inv)
         if approve:
             decision = _approve(inv, note=note, actor=actor, request=request, alone=alone)
             if alone:

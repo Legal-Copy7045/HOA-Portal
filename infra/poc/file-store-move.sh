@@ -34,7 +34,13 @@ case "$ACTION" in
 esac
 
 echo "==> Copying and checking every file (progress on Server tasks)"
-"${COMPOSE[@]}" exec -T web python manage.py file_store_move --to "$TO" --task "$TASK"
+MOVED="$(mktemp)"
+trap 'rm -f "$MOVED"' EXIT
+"${COMPOSE[@]}" exec -T web python manage.py file_store_move --to "$TO" --task "$TASK" | tee "$MOVED"
+# Files the new store holds and the portal doesn't: in the last line too, which people see.
+# Short: the agent cuts a line at 200 characters.
+UNKNOWN="$(sed -nE "s/.* ([0-9]+ files?) there that the portal doesn't have.*/\1/p" "$MOVED" | tail -n 1)"
+UNKNOWN_NOTE="${UNKNOWN:+ Unknown there: $UNKNOWN.}"
 
 if [ "$TO" = remove_local ]; then
   echo "==> Stopping the server's own file store (its copies are gone)"
@@ -47,7 +53,7 @@ fi
 
 echo "==> Restarting the web server and the worker so they open the new store"
 RESTARTED="$(mktemp)"
-trap 'rm -f "$RESTARTED"' EXIT
+trap 'rm -f "$MOVED" "$RESTARTED"' EXIT
 bash "$APP_DIR/infra/poc/restart-portal.sh" | tee "$RESTARTED"
 # The last line is the one System administration shows: it says so too when the tunnel
 # connector could not be started (catch-up #503).
@@ -61,7 +67,7 @@ case "$LAST" in
 esac
 "${COMPOSE[@]}" exec -T web python manage.py check_storage 2>&1 | grep -v '"level"' || true
 if [ "$TO" = r2 ]; then
-  echo "Done: files now live in Cloudflare R2; the server keeps its copies until you remove them.$TUNNEL_NOTE"
+  echo "Done: files now live in Cloudflare R2; the server keeps its copies until removed.$TUNNEL_NOTE$UNKNOWN_NOTE"
 else
-  echo "Done: files live in the server's own file store again.$TUNNEL_NOTE"
+  echo "Done: files live in the server's own file store again.$TUNNEL_NOTE$UNKNOWN_NOTE"
 fi

@@ -347,6 +347,7 @@ def payment_plan_detail(request, pk):
     info = payment_plans.overview(plan)
     own = conflicts.page_context(request.user, plan)
     user = request.user
+    barred = conflicts.bars_decision(user, plan)
     return render(
         request,
         "ledger/payment_plan_detail.html",
@@ -358,11 +359,11 @@ def payment_plan_detail(request, pk):
             and approval_rules.decide_offered(
                 payment_plans.RULE, user, plan.prepared_by_id, started_at=plan.created_at
             )
-            and not own["own_matter"],
+            and not barred,
             "preparer": plan.prepared_by_id == user.pk,
             "can_cancel": info["status"] in ("proposed", "active")
             and policy.can(user, "payment_plan.approve")
-            and not own["own_matter"],
+            and not barred,
             "state_labels": payment_plans.STATE_LABELS,
         },
     )

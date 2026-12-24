@@ -55,7 +55,7 @@ def person_merge(request, pk):
             "similar": similar,
             "found": found,
             "q": q,
-            "refusal": merges.party_refusal(request.user, person),
+            "refusal": merges.party_refusal(request.user, person, asked=True),
         },
     )
 
@@ -130,6 +130,7 @@ def person_merge_proposal(request, pk):
                 proposal.duplicate,
                 proposal.keeper,
                 merge=merges.proposal_merge(proposal),
+                asked=True,
             ),
         },
     )
@@ -222,7 +223,9 @@ def person_unmerge(request, pk):
         {
             "merge": merge,
             "refusal": merges.undo_refusal(merge)
-            or merges.party_refusal(request.user, merge.duplicate, merge.keeper, merge=merge),
+            or merges.party_refusal(
+                request.user, merge.duplicate, merge.keeper, merge=merge, asked=True
+            ),
             "moved": _moved_words(merge),
         },
     )
