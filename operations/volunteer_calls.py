@@ -400,7 +400,10 @@ def remove_helper(activity, *, person_id: int, actor, request=None) -> None:
         # The requests before the person's own rows, as ``answer`` takes them.
         for call in calls(activity, live=True):
             call = _locked(call)
-            if call.state != CallState.OPEN or call.needed_on < timezone.localdate():
+            now = timezone.localtime()
+            begun = call.needed_on == now.date() and call.needed_time is not None
+            begun = begun and call.needed_time <= now.time()
+            if call.state != CallState.OPEN or call.needed_on < now.date() or begun:
                 continue  # recorded a moment ago, or over: whoever came is still to record
             with system_access("volunteering: the answer of someone taken off the list"):
                 VolunteerCallAnswer.objects.filter(

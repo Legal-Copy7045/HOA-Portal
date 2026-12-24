@@ -1,0 +1,190 @@
+{
+ "branch": "claude/project-thread-l2s07e",
+ "reviewed_commit": "fa183e0c9d3c2672330bf23379c95ad8dba1abf5",
+ "reviewed_at": "2026-12-24 03:13 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 1,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "The plain update command still installs a release taken back on GitHub",
+   "file": "infra/poc/update-portal.sh",
+   "line": 178,
+   "outcome": "catch-up",
+   "note": "Edge case: a rare order of events or a step by hand on the server",
+   "issue": "#580"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "The file store move's last line leaves out a tunnel that is not connected",
+   "file": "infra/poc/file-store-move.sh",
+   "line": 55,
+   "outcome": "fixed",
+   "note": "As SIR-508"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "info",
+   "title": "Taking a helper off the list on the day of a request drops them from its record, even after they helped",
+   "file": "operations/volunteer_calls.py",
+   "line": 406,
+   "outcome": "fixed",
+   "note": "As SIR-504"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "Deleting a withdrawn release tag also drops the moved-tag protection for it",
+   "file": "infra/poc/update-portal.sh",
+   "line": 183,
+   "outcome": "fixed",
+   "note": "The commit is remembered before the tag goes"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "After a restore and its way back both fail, the site is still opened on the half-restored database",
+   "file": "infra/poc/restore-portal.sh",
+   "line": 165,
+   "outcome": "catch-up",
+   "note": "Edge case: a rare order of events or a step by hand on the server",
+   "issue": "#580"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "info",
+   "title": "A neighbor's sign-up can end someone else's place with no audit event for it",
+   "file": "operations/volunteer_shifts.py",
+   "line": 123,
+   "outcome": "catch-up",
+   "note": "Edge case: a rare order of events or a step by hand on the server",
+   "issue": "#580"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Decisions waiting approves a vendor without saying that its type of work changes, or any other new warning",
+   "file": "operations/batch_approvals.py",
+   "line": 45,
+   "outcome": "fixed",
+   "note": "The line on Decisions and My items says in short what the review page warns of"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Approving a vendor takes its record as it is at that moment, not as the approver's page showed it",
+   "file": "operations/onboarding_views.py",
+   "line": 816,
+   "outcome": "catch-up",
+   "note": "Edge case: a rare order of events or a step by hand on the server",
+   "issue": "#580"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The review says a new type of work asks for \"no documents\" when a W-9 is required",
+   "file": "operations/onboarding_views.py",
+   "line": 646,
+   "outcome": "fixed",
+   "note": "The entity type counts"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Taking a helper off the list later the same day wipes the yes of someone who already came",
+   "file": "operations/volunteer_calls.py",
+   "line": 403,
+   "outcome": "fixed",
+   "note": "A time that has passed keeps the yes"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Someone taken off a list who joins again reads \"You answered: not this time\" and is not asked again",
+   "file": "operations/volunteer_calls.py",
+   "line": 391,
+   "outcome": "catch-up",
+   "note": "Needs a state of its own; the email says they can join again",
+   "issue": "#580"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A shift place or yes ended to make room is neither audited nor told to the person",
+   "file": "operations/volunteer_shifts.py",
+   "line": 124,
+   "outcome": "catch-up",
+   "note": "Edge case: a rare order of events or a step by hand on the server",
+   "issue": "#580"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Joining a list and closing sign-up take different locks, so the new re-check can still miss a closing",
+   "file": "operations/volunteering.py",
+   "line": 1428,
+   "outcome": "fixed",
+   "note": "The row lock closing takes"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A file store move drops the restart's \"tunnel connector is not connected yet\" warning",
+   "file": "infra/poc/file-store-move.sh",
+   "line": 55,
+   "outcome": "fixed",
+   "note": "Both notes"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "An update run by hand still installs a release taken back on GitHub",
+   "file": "infra/poc/update-portal.sh",
+   "line": 178,
+   "outcome": "catch-up",
+   "note": "Edge case: a rare order of events or a step by hand on the server",
+   "issue": "#580"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "After a failed put-back, \"Restart the portal\" starts the worker that was held back",
+   "file": "infra/poc/restore-portal.sh",
+   "line": 164,
+   "outcome": "catch-up",
+   "note": "Edge case: a rare order of events or a step by hand on the server",
+   "issue": "#580"
+  },
+  {
+   "id": "SIR-551",
+   "severity": "low",
+   "title": "The Decisions line leaves out the review page's insurance warnings and the type of work recorded for an older vendor",
+   "file": "operations/vendor_onboarding.py",
+   "line": 994,
+   "outcome": "fixed",
+   "note": "The first type of work is named too; coverage on that line is #580"
+  },
+  {
+   "id": "SIR-552",
+   "severity": "low",
+   "title": "Taking someone off the list deletes their yes, past the model's no-delete rule and with no trace of which requests",
+   "file": "operations/volunteer_calls.py",
+   "line": 413,
+   "outcome": "fixed",
+   "note": "The answer stays on record, changed as before; SIR-505 is #580"
+  },
+  {
+   "id": "SIR-553",
+   "severity": "low",
+   "title": "On the day itself, a request without a time still loses a helper who already came",
+   "file": "operations/volunteer_calls.py",
+   "line": 404,
+   "outcome": "catch-up",
+   "note": "Only a request for today without a time",
+   "issue": "#580"
+  }
+ ]
+}

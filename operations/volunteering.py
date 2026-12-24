@@ -1425,7 +1425,8 @@ def join_backup(activity, *, actor, request=None) -> VolunteerBackup:
         from core.locks import lock
 
         lock(VolunteerActivity, activity.pk)
-        activity.refresh_from_db(fields=["state"])  # closed a moment ago
+        # The row lock closing takes, so a closing under way is waited for and read.
+        activity = VolunteerActivity.objects.select_for_update().get(pk=activity.pk)
         if activity.kind != ActivityKind.TURNS and activity.state != ActivityState.OPEN:
             raise VolunteerError("Sign-up is closed for this activity.")
         with system_access("volunteering: is this person on the backup list"):
