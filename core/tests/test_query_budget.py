@@ -208,7 +208,7 @@ BUDGETS = {
     ): 217,  # 0.179.0 +1; 0.179.6 +1 (#606, papers of one's own matter); note above
     ("manager", "home"): 121,  # 0.56.0: 84, 0.57.0: 98 (D162), 0.60.0: 110; 0.88.0 +4; live +1
     ("manager", "my_items"): 81,  # 0.55.0: 68, 0.56.0: 64; 0.88.0 +5
-    ("manager", "finance_overview"): 127,  # 0.55.0: 120, 0.56.0: 109
+    ("manager", "finance_overview"): 126,  # 0.55.0: 120, 0.56.0: 109
     ("manager", "people"): 81,  # 0.55.0: 68, 0.56.0: 64; 0.88.0 +5
     # 0.87.0 +2: the Email usage health check counts the day's and the month's email.
     # D-AI-USAGE +2: the month's AI use and its limit (System status health check).
@@ -260,7 +260,7 @@ BUDGETS = {
     (
         "manager",
         "board_agenda",
-    ): 119,  # 0.56.0: 96; 0.88.0 +5; 0.110.0 +2 (agenda sync lock); 0.123 +1 (Forms 1099)
+    ): 118,  # 0.56.0: 96; 0.88.0 +5; 0.110.0 +2 (agenda sync lock); 0.123 +1 (Forms 1099)
     ("manager", "work_orders"): 84,  # new budget in 0.56.0: 67; 0.88.0 +5
     # Go-live (D169): new budgets in 0.59.0.
     (

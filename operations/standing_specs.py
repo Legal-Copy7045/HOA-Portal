@@ -3,7 +3,7 @@ the checks and the exceptions are in the module each entry names."""
 
 from __future__ import annotations
 
-from operations.standing import Limit, Spec, register
+from operations.standing import ONE_APPROVER_RULE, Limit, Spec, register
 
 BILLS_ENTER = "bills_enter"
 BILLS_ROUTINE = "bills_routine"
@@ -21,7 +21,6 @@ ONE_JOURNAL = "one_journal"  # D-ONE-APPROVER, and the three below
 ONE_CHARGEBACK = "one_chargeback"
 ONE_LETTER = "one_letter"
 PLANS = "standard_plans"
-ONE_APPROVER_RULE = "automation.one_approver"
 
 register(
     Spec(

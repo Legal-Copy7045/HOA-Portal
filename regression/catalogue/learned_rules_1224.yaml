@@ -1,5 +1,0 @@
-# D-LEARN-RULES (owner 2026-12-24).
-- feature: "The portal starts a narrow rule for a bank line people booked the same way several times, once the board turned it on, and emails the board each month's new rules"
-  since: "0.183.0"
-  docs: docs/manual/finance.md
-  match: ["^unit:ledger/tests/test_learned_rules\\.py::"]

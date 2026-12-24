@@ -1,5 +1,0 @@
-# D-TEST-IS-DRILL (owner 2026-12-24).
-- feature: "The quarterly recovery test counts as the restore drill once the board says so; a failed or late one still shows"
-  since: "0.183.0"
-  docs: docs/manual/board.md
-  match: ["^unit:core/tests/test_restore_test_drill\\.py::"]
