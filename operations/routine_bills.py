@@ -24,6 +24,7 @@ from django.db.models import Sum
 from django.urls import reverse
 from django.utils import timezone
 
+from accounts.models import User
 from audit.services import record_event
 from core import conflicts
 from core.locks import lock
@@ -142,28 +143,16 @@ def problem(invoice, st: standing.State) -> str:
     # Whoever approved it and has a conflict with the vendor by now doesn't count.
     if any(person_conflicted(p, invoice.vendor_id) for p in st.people):
         return "a board member who set it up has a conflict of interest with the vendor"
-    if invoice.entered_by is not None and person_conflicted(invoice.entered_by, invoice.vendor_id):
-        return "the person who entered it has a conflict of interest with the vendor"
-    # Whoever entered it doesn't count, unless they could approve it alone by hand.
-    people = {p for p in st.people if p.pk != invoice.entered_by_id or _may_alone(p, invoice)}
+    mine = services.submitters(invoice)
+    if any(person_conflicted(u, invoice.vendor_id) for u in User.objects.filter(pk__in=mine)):
+        return "a person who entered or submitted it has a conflict of interest with the vendor"
+    # None of them counts, unless they could approve it alone by hand.
+    people = {p for p in st.people if p.pk not in mine or services.may_approve_own(p, invoice)}
     if len(people) < services._approvals_by_rule(invoice) and not (
-        people and st.alone and all(_may_alone(p, invoice) for p in people)
+        people and st.alone and all(services.may_approve_own(p, invoice) for p in people)
     ):
         return "its amount needs more approvals than this list has"
     return ""
-
-
-def _may_alone(user, invoice) -> bool:
-    """Whether ``user`` could approve their own entry by the approval rule now: set
-    to one person, in initial setup mode, or as the only board member."""
-    from core import setup_mode, sole_board
-    from operations import services
-
-    return (
-        services._starter_may_approve(services.INVOICE_RULE, invoice.amount_cents)
-        or setup_mode.may_use_alone(user)
-        or sole_board.applies(user)
-    )
 
 
 def _creeping(invoice, st: standing.State) -> bool:

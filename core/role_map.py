@@ -613,7 +613,7 @@ OWN_MATTER_ROLES = frozenset({policy.BOARD, policy.MANAGER, policy.ARC_REVIEWER}
 # "Never whoever did the previous step": the step's actor cannot also take the
 # next one. action -> text.
 PREVIOUS_STEP = {
-    "invoice.approve": "not the person who entered it",
+    "invoice.approve": "not the person who entered, sent in or submitted it",
     "disbursement.approve": "not the person who proposed it",
     "reimbursement.approve": "not the person who claimed",
     "payment_plan.approve": "not the person who prepared it",

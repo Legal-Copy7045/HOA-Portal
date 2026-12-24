@@ -5097,7 +5097,7 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 
 **Still for a person**: any other vendor, line or fund, over the year's limit or the budget, a vendor whose record changed lately, a possible duplicate, a warning at entry, a bill under a contract, a conflict of interest of anyone who set it up, and an amount that needs more approvals than the list has.
 
-**Segregation of duties** (owner, 2026-12-24: "a submitter can't approve their own"): whoever entered a bill doesn't count among the people behind the list. A bill needs somebody else's approval, given on the list or by hand. The one exception is the same as by hand: initial setup mode, the only board member, or an approval rule the board set to one person.
+**Segregation of duties** (owner, 2026-12-24: "a submitter can't approve their own"): whoever entered, sent in or submitted a bill doesn't count among the people behind the list. A bill needs somebody else's approval, given on the list or by hand. The one exception is the same as by hand: initial setup mode, the only board member, or an approval rule the board set to one person.
 
 **The expected amount never moves by itself**: tolerance is always measured from what a person set. After three bills in a row above it, the next one goes to the board, so a slow climb is seen.
 
@@ -5105,19 +5105,19 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 
 ## D-BILL-AUTO. Clear bills enter themselves (owner, 2026-12-24)
 
-**Decision**: with it on, an uploaded or emailed bill that reads clearly, from a vendor the association has paid before, is entered on the vendor's usual line, linked to its contract and submitted. Anything unclear stays on Check the bill with the reason: a new vendor, new or changed payment details, a possible duplicate, or an amount above the usual by more than the limit.
+**Decision**: with it on, an uploaded or emailed bill that reads clearly, from a vendor whose bills the board has approved before, is entered on the vendor's usual line, linked to its contract and submitted. Anything unclear stays on Check the bill with the reason: a new vendor, new or changed payment details, a possible duplicate, or an amount above the usual by more than the limit.
 
 **A vendor's first bill** always waits, also under a contract: nobody has yet seen what its bills look like.
 
 **Bank details printed on a bill always go to a person**: the portal keeps no account numbers, so it can't compare them. A vendor that prints them on every bill is never entered by itself.
 
-**An emailed bill** is taken only from an address on the vendor's record or a board member's or the manager's own, with the sender's mail checks passed.
+**An emailed bill** is taken only from an address on a vendor's record, one that sent a bill the board approved, or a board member's or the manager's own, with the sender's mail checks passed. A bill from another address than the vendor's usual one still waits with that warning.
 
 ## D-BILL-SETTLE. The bank line is the payment (owner, 2026-12-24)
 
 **Decision**: a line on the primary operating account that names one vendor and is exactly one of its approved bills, or all its open bills together, records the payment and the match in one step. Another amount, two bills or two lines that fit, a line that doesn't name the vendor, and a payment with no bill wait at the top of Invoices.
 
-**Naming the vendor**: every telling word of its name, or two words where the name has two, or the words of a line a person matched to that vendor before. One shared word ("Smith") waits for a person once.
+**Naming the vendor**: every telling word of its name, or two words where the name has two, or the words of a line a person matched to that vendor before, when they say who was paid and no other vendor fits. One shared word ("Smith") waits for a person once.
 
 **Another amount is never settled by itself here**: an ordinary bill is exact, so a difference is more likely a mistake. A vendor that charges for use has its own automation with a tolerance, and its exceptions are in the same list (`settle.OWN_MATCHERS`, `settle.MORE_ROWS`).
 
@@ -5129,7 +5129,7 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 
 **Decision**: whoever may approve a waiting invoice can first move it to another expense line, on the approval box. The page then checks the budget of the new line, and an approval over it needs a reason as before. Who moved it, from which line to which, is kept (append-only) and shown. Once a board member has approved, the line is fixed: an approval is for the line it saw. An approval sent from a page showing the old line is refused.
 
-**Submitter**: whoever entered an invoice, uploaded or forwarded its bill, or pressed Submit does not approve it or change its line. Before, only the person who entered it was barred. The exceptions stay those of Approval rules: initial setup mode and the only board member (alone, with a fresh passkey or app check, recorded and marked), or a rule the board set to one person.
+**Submitter**: whoever entered an invoice, uploaded or forwarded its bill, or pressed Submit does not approve it or change its line. Before, only the person who entered it was barred. The exceptions stay those of Approval rules: initial setup mode and the only board member (alone, with a fresh passkey or app check, recorded and marked), or a rule the board set to one person. Submitting somebody else's entry is refused when too few board members would be left to approve it.
 
 **An interest in the vendor** bars approving its bills, moving them, and proposing, approving or setting tolerances for it.
 

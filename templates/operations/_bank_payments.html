@@ -5,7 +5,7 @@
       <p class="small muted">{{ w.line.description|default:"(no description)" }}</p>
       <p class="small">{{ w.why }}{% if w.blocked and w.blocked != w.why %} {{ w.blocked }}{% endif %}</p>
       {% if w.expected is not None %}<p class="small">Expected {{ w.expected|cents }}, the bank took {{ w.cents|cents }}. It covers {% for b in w.together %}<a href="{% url 'invoice_detail' b.invoice.pk %}">{{ b.invoice.number }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
-      {% if w.bills or w.part %}<p class="small">Something else? <a href="{% url 'books_coding' %}">Code it to an expense line</a>.</p>
+      {% if w.bills or w.part or w.open_bill %}<p class="small">Something else? <a href="{% url 'books_coding' %}">Code it to an expense line</a>.</p>
       {% else %}<p class="small">{% if can_enter %}Enter its bill below and have it approved, or {% endif %}<a href="{% url 'books_coding' %}">code it to an expense line</a>.</p>{% endif %}</div>
     <div class="actions">{% if w.accept_url %}<form method="post" action="{{ w.accept_url }}">{% csrf_token %}<input type="hidden" name="line" value="{{ w.line.pk }}">{% for b in w.together %}<input type="hidden" name="invoice" value="{{ b.invoice.pk }}">{% endfor %}<button type="submit" class="small">Accept the difference</button></form>
       {% elif w.blocked %}{% elif w.together and w.expected is None %}<form method="post" action="{% url 'bank_match' %}">{% csrf_token %}<input type="hidden" name="action" value="pay"><input type="hidden" name="line" value="{{ w.line.pk }}">{% for b in w.together %}<input type="hidden" name="invoice" value="{{ b.invoice.pk }}">{% endfor %}<button type="submit" class="small">It paid these {{ w.together|length }} invoices</button></form>

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-50143
+# highest issued: UNIT-50151
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -25941,3 +25941,11 @@ UNIT-50140: "ledger/tests/test_settle.py::test_part_of_a_name_waits_until_a_pers
 UNIT-50141: "ledger/tests/test_settle.py::test_without_the_books_it_is_not_on"
 UNIT-50142: "ledger/tests/test_settle.py::test_an_undone_check_is_not_outstanding"
 UNIT-50143: "ledger/tests/test_settle.py::test_the_managers_page_links_nothing_they_cant_open"
+UNIT-50144: "operations/tests/test_expense_lines.py::test_whoever_sent_the_bill_in_never_approves_it"
+UNIT-50145: "operations/tests/test_expense_lines.py::test_my_items_asks_no_submitter"
+UNIT-50146: "operations/tests/test_expense_lines.py::test_submitting_never_leaves_too_few_to_approve"
+UNIT-50147: "operations/tests/test_expense_lines.py::test_the_boards_narrowing_covers_the_line_too"
+UNIT-50148: "ledger/tests/test_settle.py::test_words_that_dont_say_who_was_paid_are_never_learned"
+UNIT-50149: "ledger/tests/test_settle.py::test_learned_words_wait_when_another_vendors_bill_fits_too"
+UNIT-50150: "ledger/tests/test_settle.py::test_a_line_above_the_open_bill_is_kept_from_the_coding_rules"
+UNIT-50151: "ledger/tests/test_settle.py::test_a_bill_that_cant_be_paid_leaves_the_others"

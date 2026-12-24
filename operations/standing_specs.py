@@ -13,9 +13,9 @@ register(
     Spec(
         BILLS_ENTER,
         title="Enter and submit clear bills",
-        does="A bill from a vendor the association has paid before, uploaded or emailed, is "
-        "entered on the vendor's usual expense line, linked to its contract and submitted for "
-        "approval.",
+        does="A bill from a vendor whose bills the board has approved before, uploaded or "
+        "emailed, is entered on the vendor's usual expense line, linked to its contract and "
+        "submitted for approval.",
         exceptions="A new vendor, payment details that are new or printed on the bill, a possible "
         "duplicate, a higher amount than usual, or anything that didn't read clearly.",
         asks="entering and submitting clear bills by itself",

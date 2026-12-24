@@ -340,6 +340,8 @@ def propose(
                 _add(st.approval, Step.DECLINED, actor=actor, request=request, how=How.REPLACED)
         if (
             on is not None
+            and not on.alone
+            and actor in on.people  # another person behind the same limits is a change
             and on.approval.limits == limits
             and on.approval.category_id == (category.pk if category else None)
         ):

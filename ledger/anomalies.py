@@ -808,6 +808,7 @@ def _unusual_actor(since, names) -> list[Found]:
     out = []
     for p in InvoicePayment.objects.filter(created_at__date__gte=since, recorded_by__isnull=False):
         before = InvoicePayment.objects.filter(
+            recorded_by__isnull=False,  # one the portal recorded says nothing about people
             created_at__lt=p.created_at,
             created_at__gte=p.created_at - datetime.timedelta(days=days),
         )

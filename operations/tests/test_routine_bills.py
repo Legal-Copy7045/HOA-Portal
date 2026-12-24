@@ -47,7 +47,7 @@ def w():
     return out
 
 
-def submit(w, *, number="PL-1", cents=52_000, day=DAY, file=True, **over):
+def submit(w, *, number="PL-1", cents=52_000, day=DAY, file=True, by=None, **over):
     invoice = services.create_invoice(
         vendor=over.pop("vendor", w["vendor"]),
         number=number,
@@ -59,7 +59,7 @@ def submit(w, *, number="PL-1", cents=52_000, day=DAY, file=True, **over):
     )
     if file:
         attach(invoice, text_pdf("bill.pdf", [f"Invoice {number}"]), actor=w["manager"])
-    services.INVOICE.apply(invoice, "submit", actor=w["manager"])
+    services.INVOICE.apply(invoice, "submit", actor=by or w["manager"])
     invoice.refresh_from_db()
     return invoice
 
@@ -227,9 +227,10 @@ def test_a_list_one_member_set_never_approves_that_members_own_bill(w, monkeypat
     """Segregation of duties (owner 2026-12-24), as when approving by hand."""
     alone(w)
     held(w, "more approvals", actor=w["board"])
+    held(w, "more approvals", number="PL-4", cents=50_100, by=w["board"])  # they only submit it
     assert submit(w, number="PL-2", cents=51_000).state == "approved"  # the manager's
     # The only board member could approve it alone by hand too.
-    monkeypatch.setattr(routine_bills, "_may_alone", lambda user, invoice: True)
+    monkeypatch.setattr(services, "may_approve_own", lambda user, invoice: True)
     assert submit(w, number="PL-3", cents=50_500, actor=w["board"]).state == "approved"
 
 

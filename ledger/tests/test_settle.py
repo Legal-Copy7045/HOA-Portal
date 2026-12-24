@@ -211,6 +211,53 @@ def test_part_of_a_name_waits_until_a_person_matched_it_once(w):
     assert settle.settle_waiting() == 1
 
 
+def why_waits() -> str:
+    assert settle.settle_waiting() == 0
+    return settle.waiting()[0].why
+
+
+def test_words_that_dont_say_who_was_paid_are_never_learned(w):
+    bill(w, 30_000)
+    paid = line(w, 30_000, "SHARE DRAFT 1021")
+    row = held("doesn't clearly name the vendor")
+    settle.settle(paid, [row.choices[0].invoice], actor=w["board"])
+    bill(w, 31_000, number="B-2")
+    line(w, 31_000, "SHARE DRAFT 1034", day=14)
+    assert "doesn't clearly name the vendor" in why_waits()
+
+
+def test_learned_words_wait_when_another_vendors_bill_fits_too(w):
+    bill(w, 30_000)
+    paid = line(w, 30_000, "PAYEE QUILLFEATHER 77")
+    settle.settle(paid, [settle.waiting()[0].choices[0].invoice], actor=w["board"])
+    bill(w, 31_000, number="B-2")
+    w["other"] = Vendor.objects.create(name="Pretend Roofing (test)")
+    other = bill(w, 31_000, number="R-1", vendor="other")
+    line(w, 31_000, "PAYEE QUILLFEATHER 78", day=14)
+    assert "only part of this vendor's name" in why_waits()
+    Invoice.objects.filter(pk=other.pk).update(state="void")
+    assert settle.settle_waiting() == 1
+
+
+def test_a_line_above_the_open_bill_is_kept_from_the_coding_rules(w):
+    """Say a late fee was added: a rule would book the whole cost again."""
+    bill(w, 10_000)
+    above = line(w, 10_300)
+    row = held("The amount differs: $100.00 is open")
+    assert not row.bills and row.named_open_bill()
+    assert above.pk in settle.held_for_person()
+
+
+def test_a_bill_that_cant_be_paid_leaves_the_others(w, monkeypatch):
+    first, second = bill(w), bill(w, number="B-2")
+    line(w)
+    monkeypatch.setattr(
+        operations, "payment_block_reason", lambda i: "Not now." if i.pk == first.pk else ""
+    )
+    row = held("More than one of this vendor's bills")
+    assert [b.invoice for b in row.choices] == [second] and not row.blocked
+
+
 def test_a_vendor_with_no_approved_bill_waits(w):
     bill(w, state="pending_approval")
     line(w)

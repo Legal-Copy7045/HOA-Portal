@@ -61,18 +61,26 @@ _BANK_WORDS = frozenset(
         "ach",
         "auto",
         "bank",
+        "banking",
         "bill",
         "billpay",
         "card",
         "ccd",
         "check",
+        "checking",
         "chk",
+        "conf",
+        "confirmation",
         "credit",
         "debit",
         "deposit",
         "direct",
+        "draft",
         "electronic",
+        "external",
+        "mobile",
         "online",
+        "outgoing",
         "paid",
         "payment",
         "payments",
@@ -83,12 +91,16 @@ _BANK_WORDS = frozenset(
         "purchase",
         "recurring",
         "ref",
+        "sent",
+        "share",
+        "transaction",
         "transfer",
         "trn",
         "vendor",
         "web",
         "wire",
         "withdrawal",
+        "zelle",
     ]
 )
 _COMMON_WORDS = frozenset(
@@ -210,6 +222,15 @@ def _words(text: str) -> list[str]:
     return re.findall(r"[a-z0-9]+", re.sub(r"['\u2019.]", "", (text or "").casefold()))
 
 
+def _telling(word: str) -> bool:
+    """Whether a word says who was paid."""
+    return (
+        len(word) >= 4
+        and not word.isdigit()
+        and not {word, word.removesuffix("s")} & (_COMMON_WORDS | _BANK_WORDS)
+    )
+
+
 def _signature(line) -> tuple[str, ...]:
     """The words of a line that stay the same from one payment to the next."""
     return tuple(w for w in _words(line.description) if w.isalpha() and w not in _BANK_WORDS)
@@ -224,13 +245,7 @@ def _score(line_words: list[str], name: str) -> int:
     seen = set(line_words)
     last = line_words[-1] if line_words else ""
     found = [w for w in mine if w in seen or (len(last) >= 5 and w.startswith(last))]
-    telling = any(
-        len(w) >= 4
-        and not {w, w.removesuffix("s")} & (_COMMON_WORDS | _BANK_WORDS)
-        and not w.isdigit()
-        for w in found
-    )
-    if not telling and (len(mine) < 2 or len(found) < len(mine)):
+    if not any(map(_telling, found)) and (len(mine) < 2 or len(found) < len(mine)):
         return 0
     return len(found)
 
@@ -274,21 +289,26 @@ class _Names:
         )
         for m in confirmed:
             words = _signature(m.transaction)
-            if m.object_id in paid and any(len(w) >= 4 for w in words):
+            if m.object_id in paid and any(map(_telling, words)):
                 self.learned.setdefault(words, set()).add(paid[m.object_id])
 
-    def vendor(self, line) -> tuple[object, bool]:
+    def vendor(self, line) -> tuple[object, str]:
+        """The vendor and how surely: "name", "learned" or "" (a person looks)."""
         known = self.learned.get(_signature(line), set())
-        if len(known) == 1:
-            return self.vendors[next(iter(known))], True
+        learned = next(iter(known)) if len(known) == 1 else None
         words = _words(line.description)
         scores = {pk: max(_score(words, n) for n in names) for pk, names in self.names.items()}
         best = max(scores.values(), default=0)
         if best:
             top = [pk for pk, score in scores.items() if score == best]
-            if len(top) == 1:
-                return self.vendors[top[0]], any(_whole(words, n) for n in self.names[top[0]])
-        return None, False
+            if len(top) == 1 and learned in (None, top[0]):
+                whole = any(_whole(words, n) for n in self.names[top[0]])
+                sure = "name" if whole else "learned" if learned else ""
+                return self.vendors[top[0]], sure
+            if learned is not None:
+                # The words name somebody else as well as before, or better.
+                return self.vendors[learned], "learned" if learned in top else ""
+        return (self.vendors[learned], "learned") if learned is not None else (None, "")
 
 
 # --- The lines and the bills ----------------------------------------------------------
@@ -362,6 +382,7 @@ class Waiting:
     together: list[Bill] = field(default_factory=list)  # all of them, paid by the line
     expected: int | None = None  # cents, where a vendor's own matcher expected another amount
     blocked: str = ""  # why no payment can be recorded from this line now
+    open_bill: bool = False  # the vendor it names has a bill to pay, of whatever amount
     accept_url: str = ""  # and where its button to accept the difference posts
 
     @property
@@ -377,7 +398,9 @@ class Waiting:
         return self.together or self.choices
 
     def named_open_bill(self) -> bool:
-        return self.vendor is not None and bool(self.choices or self.part or self.together)
+        return self.vendor is not None and bool(
+            self.open_bill or self.choices or self.part or self.together
+        )
 
 
 def _look(line, bills: list[Bill], names: _Names, undone: set[int]) -> Waiting | None:
@@ -388,6 +411,9 @@ def _look(line, bills: list[Bill], names: _Names, undone: set[int]) -> Waiting |
     exact = [b for b in near if b.remaining == row.cents]
     mine = [b for b in near if row.vendor and b.invoice.vendor_id == row.vendor.pk]
     named = [b for b in exact if b in mine]
+    row.open_bill = bool(mine)
+    if sure == "learned" and len(exact) > len(named):
+        sure = ""  # another vendor's bill has this amount too
     if named:
         row.choices = named
         if len(named) > 1:
@@ -419,13 +445,22 @@ def _look(line, bills: list[Bill], names: _Names, undone: set[int]) -> Waiting |
 
 
 def _blocked(row: Waiting) -> str:
-    """Why a clear fit can't be recorded now, or ""."""
+    """Why no payment can be recorded from this line now, or "". Bills of a vendor
+    that can't be paid now are left out while others are left."""
     from ledger.books import periods
     from operations.services import payment_block_reason
 
     if periods.is_closed(row.line.posted_on):
         return "The bank line is in a closed month."
-    return next((p for b in row.bills + row.part if (p := payment_block_reason(b.invoice))), "")
+    why = {b.invoice.pk: payment_block_reason(b.invoice) for b in row.bills + row.part}
+    stopped = [reason for reason in why.values() if reason]
+    if not stopped:
+        return ""
+    if row.together or len(stopped) == len(why):
+        return stopped[0]
+    row.choices = [b for b in row.choices if not why[b.invoice.pk]]
+    row.part = [b for b in row.part if not why[b.invoice.pk]]
+    return ""
 
 
 def _all_rows() -> list[Waiting]:

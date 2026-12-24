@@ -12,9 +12,10 @@ from django.db import DatabaseError, connection, transaction
 from audit.models import AuditEvent
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
+from core import my_items
 from operations import expense_lines, services, standing, vendor_onboarding
 from operations.demo_files import attach_sample_invoice
-from operations.models import ExpenseCategory, ExpenseLineChange, Vendor
+from operations.models import BillReading, ExpenseCategory, ExpenseLineChange, Invoice, Vendor
 from operations.services import OperationsError
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fixed_day")]
@@ -133,3 +134,43 @@ def test_an_interest_in_the_vendor_bars_approving_moving_and_tolerances(w, monke
         services.change_expense_line(invoice, w["snow"].pk, actor=w["board"])
     with pytest.raises(standing.StandingError):
         standing.set_tolerances(row.pk, {"tolerance_percent": 1}, actor=w["board"])
+
+
+def test_whoever_sent_the_bill_in_never_approves_it(w, client):
+    """One uploads or forwards the bill, another confirms and submits it."""
+    invoice = bill(w)
+    BillReading.objects.create(state="read", invoice=invoice, created_by=w["board"])
+    with pytest.raises(OperationsError, match="You sent in the bill for this invoice"):
+        services.approve(invoice, actor=w["board"])
+    with pytest.raises(OperationsError, match="You sent in"):
+        services.change_expense_line(invoice, w["snow"].pk, actor=w["board"])
+    assert not [i for i in my_items.items_for(w["board"]) if i.area == "Invoices"]
+    assert [i for i in my_items.items_for(w["board2"]) if i.area == "Invoices"]
+
+
+def test_my_items_asks_no_submitter(w):
+    bill(w, submitted="board")
+    assert not [i for i in my_items.items_for(w["board"]) if i.area == "Invoices"]
+    assert [i for i in my_items.items_for(w["board2"]) if i.area == "Invoices"]
+
+
+def test_submitting_never_leaves_too_few_to_approve(w):
+    """Two approvals and two board members: the one who submits would be missing."""
+    with pytest.raises(OperationsError, match="ask the person who entered it to submit it"):
+        bill(w, submitted="board", cents=900_000)
+    invoice = Invoice.objects.get()
+    assert invoice.state == "draft"
+    services.INVOICE.apply(invoice, "submit", actor=w["manager"])
+    invoice.refresh_from_db()
+    assert invoice.state == "pending_approval"
+
+
+def test_the_boards_narrowing_covers_the_line_too(w, monkeypatch):
+    invoice = bill(w)
+    seen = []
+    real = services.require
+    monkeypatch.setattr(
+        services, "require", lambda *a, **k: (seen.append((a[1], k.get("second"))), real(*a, **k))
+    )
+    services.change_expense_line(invoice, w["snow"].pk, actor=w["board"])
+    assert ("invoice.approve", False) in seen

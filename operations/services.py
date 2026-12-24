@@ -361,6 +361,8 @@ def _fix_required_approvals(obj, actor) -> None:
 
     if routine_bills.approve_if_routine(obj):  # D-ROUTINE-BILLS
         return
+    if actor is not SYSTEM and actor.pk != obj.entered_by_id:
+        _leaves_enough(obj, actor)
     Invoice.objects.filter(pk=obj.pk).update(required_approvals=_approvals_by_rule(obj))
 
 
@@ -437,12 +439,69 @@ def _alone(obj, action: str) -> bool:
 def submitters(invoice: Invoice) -> set[int]:
     """Who entered the invoice, sent it in or sent it for approval: none of them
     approves it (owner 2026-12-24: "a submitter can't approve their own")."""
+    from operations.bill_models import BillReading
+
     sent = INVOICE.history(invoice).filter(action="submit", actor__isnull=False)
-    return {invoice.entered_by_id, *sent.values_list("actor_id", flat=True)} - {None}
+    out = {invoice.entered_by_id, *sent.values_list("actor_id", flat=True)}
+    # Uploaded or forwarded by one, confirmed by another (D-BILL-READ).
+    out.update(BillReading.objects.filter(invoice=invoice).values_list("created_by_id", flat=True))
+    return out - {None}
+
+
+def sent_by(user):
+    """The same for a list, in its own query: the invoices ``user`` submitted, or
+    whose bill they uploaded or forwarded."""
+    from django.db.models import BigIntegerField, Q
+    from django.db.models.functions import Cast
+
+    from core.models import WorkflowEvent
+
+    events = WorkflowEvent.objects.filter(workflow="invoice", action="submit", actor=user)
+    return Q(
+        pk__in=events.annotate(n=Cast("object_id", BigIntegerField())).order_by().values("n")
+    ) | Q(bill_reading__created_by=user)
+
+
+def may_approve_own(user, invoice) -> bool:
+    """Whether ``user`` could approve their own entry by the approval rule now: set
+    to one person, in initial setup mode, or as the only board member."""
+    from core import setup_mode, sole_board
+
+    return (
+        _starter_may_approve(INVOICE_RULE, invoice.amount_cents)
+        or setup_mode.may_use_alone(user)
+        or sole_board.applies(user)
+    )
+
+
+def _leaves_enough(invoice, actor) -> None:
+    """Whoever submits an invoice can't approve it. Refused when that alone would
+    leave too few board members to approve it."""
+    from accounts.models import User
+    from core.sole_board import board_people_now
+    from operations.bill_models import BillReading
+
+    if BillReading.objects.filter(invoice=invoice, created_by=actor).exists():
+        return  # barred already, whoever submits it
+    board = set(User.objects.filter(person__in=board_people_now()).values_list("pk", flat=True))
+    left = board - submitters(invoice)
+    need = _approvals_by_rule(invoice)
+    enough_without = actor.pk in board and len(left) + 1 >= need
+    if len(left) < need and enough_without and not may_approve_own(actor, invoice):
+        raise OperationsError(
+            f"This invoice needs {need} approval{'s' if need > 1 else ''}, and whoever submits it "
+            "can't approve it. Too few board members would be left: ask the person who entered it "
+            "to submit it."
+        )
 
 
 def _their_step(invoice: Invoice, actor) -> str:
-    return "entered" if invoice.entered_by_id == actor.pk else "submitted"
+    from operations.bill_models import BillReading
+
+    if invoice.entered_by_id == actor.pk:
+        return "entered"
+    sent = BillReading.objects.filter(invoice=invoice, created_by=actor).exists()
+    return "sent in the bill for" if sent else "submitted"
 
 
 def _not_entrant(obj, actor):
@@ -813,7 +872,14 @@ def change_expense_line(invoice: Invoice, category_id, *, actor, request=None) -
     from core import approval_rules
     from operations import expense_lines
 
-    require(actor, "invoice.approve", matter=invoice, since=invoice.created_at, request=request)
+    require(
+        actor,
+        "invoice.approve",
+        matter=invoice,
+        since=invoice.created_at,
+        second=False,  # always before the first approval, so the board's narrowing applies
+        request=request,
+    )
     conflicts.refuse(
         actor, invoice, area="invoice", action="line", request=request, error=OperationsError
     )
@@ -823,8 +889,9 @@ def change_expense_line(invoice: Invoice, category_id, *, actor, request=None) -
             raise OperationsError("Only the line of an invoice awaiting approval can be changed.")
         if invoice.approvals.exists():
             raise OperationsError(
-                "A board member has already approved this invoice on its expense line: reject it "
-                "and enter it again to change the line."
+                "A board member has already approved this invoice on its expense line. To change "
+                "the line, reject it and enter it again with a changed number, for example "
+                f"{invoice.number}-corrected."
             )
         if (
             actor.pk in submitters(invoice)
@@ -834,8 +901,11 @@ def change_expense_line(invoice: Invoice, category_id, *, actor, request=None) -
             )
         ):
             raise OperationsError(
-                f"You {_their_step(invoice, actor)} this invoice; whoever approves it "
-                "changes its line."
+                approval_rules.refusal(
+                    INVOICE_RULE,
+                    f"You {_their_step(invoice, actor)} this invoice; whoever approves it "
+                    "changes its line.",
+                )
             )
         was = invoice.category
         now = expense_lines.check(category_id, was.pk, error=OperationsError)
