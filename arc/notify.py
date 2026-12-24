@@ -370,6 +370,8 @@ def unsent_for(req, user) -> dict:
 
     from django.utils import timezone
 
+    from arc.models import ArcState
+    from comms import bounces
     from comms.models import OutgoingEmail
 
     if not delivery_for(req, user):
@@ -377,18 +379,22 @@ def unsent_for(req, user) -> dict:
     out = {}
     with system_access("ARC decision email: who"):
         decisions = list(req.decisions.all())
-        sent = set(
-            OutgoingEmail.objects.filter(about__in=[about(d) for d in decisions]).values_list(
-                "about", flat=True
-            )
-        )
+        sent: dict[str, list] = {}
+        for name, person_id, address_hash in OutgoingEmail.objects.filter(
+            about__in=[about(d) for d in decisions]
+        ).values_list("about", "person_id", "address_hash"):
+            sent.setdefault(name, []).append((person_id, address_hash))
         for d in decisions:
-            notice, recipients = _recipients(d, req)
-            # A denial also goes to the home's other owners: an applicant with
-            # no address still needs the letter, whoever else was emailed.
-            missed = notice is None and req.applicant_id not in {pid for pid, _a in recipients}
-            if about(d) in sent and not missed:
+            rows = sent.get(about(d), [])
+            if d.outcome != ArcState.DENIED and rows:
                 continue
+            notice, recipients = _recipients(d, req)
+            # A denial also goes to the home's other owners: the applicant
+            # still needs their own email or the letter, whoever else got one.
+            own = {bounces.address_hash(a) for pid, a in recipients if pid == req.applicant_id}
+            if any(pid in (None, req.applicant_id) or h in own for pid, h in rows):
+                continue
+            missed = notice is None and not own
             if missed or not recipients:
                 out[d.pk] = {
                     "label": "Not emailed",

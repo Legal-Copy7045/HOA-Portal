@@ -25774,7 +25774,7 @@ UNIT-51349: "arc/tests/test_appeal_clear.py::test_one_appeal_only_whatever_the_b
 UNIT-51350: "arc/tests/test_appeal_clear.py::test_the_denial_email_gives_the_deadline_steps_and_a_named_button"
 UNIT-51351: "arc/tests/test_appeal_clear.py::test_a_denial_reaches_every_owner_who_chose_email_and_nobody_else"
 UNIT-51352: "arc/tests/test_appeal_clear.py::test_one_refused_address_never_stops_the_other_owners"
-UNIT-51353: "arc/tests/test_appeal_clear.py::test_an_applicant_without_an_address_still_needs_the_letter"
+UNIT-51353: "arc/tests/test_appeal_clear.py::test_an_applicant_who_was_missed_is_shown_whoever_else_was_emailed"
 UNIT-51354: "arc/tests/test_appeal_clear.py::test_an_appeal_approved_with_conditions_says_it_is_final"
 UNIT-51355: "arc/tests/test_appeal_clear.py::test_a_denied_appeal_says_not_to_start_and_offers_no_appeal"
 UNIT-51356: "arc/tests/test_appeal_clear.py::test_one_reminder_a_week_before_the_deadline"

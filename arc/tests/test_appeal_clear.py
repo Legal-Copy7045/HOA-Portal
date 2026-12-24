@@ -248,22 +248,39 @@ def test_one_refused_address_never_stops_the_other_owners(w, monkeypatch):
     assert _to() == [other.email]
 
 
-def test_an_applicant_without_an_address_still_needs_the_letter(w):
+def _went_to(decision, user):
+    from comms import bounces
     from comms.models import OutgoingEmail
-    from core.scoping import system_access
 
+    with system_access("t"):
+        OutgoingEmail.objects.create(
+            ref=f"t{user.pk}",
+            provider="ses",
+            mail_kind="notice",
+            about=notify.about(decision),
+            person=user.person,
+            address_hash=bounces.address_hash(user.email),
+        )
+
+
+def test_an_applicant_who_was_missed_is_shown_whoever_else_was_emailed(w):
     other = make_member(lots=[w["lot"]])
     ack._consent(other)
     req, decision = _deny(w)
+    _went_to(decision, other)
+
+    def shown():
+        fresh = ArcRequest.objects.unscoped("t").get(pk=req.pk)
+        return notify.unsent_for(fresh, w["manager"]).get(decision.pk, {})
+
+    assert shown()["label"] == "Sending"  # theirs has not gone yet
     type(w["owner"]).objects.filter(pk=w["owner"].pk).update(email="")
     with system_access("t"):
         type(w["owner"].person).objects.filter(pk=w["owner"].person.pk).update(email="")
-        OutgoingEmail.objects.create(
-            ref="t1", provider="ses", mail_kind="notice", about=notify.about(decision)
-        )
-    req = ArcRequest.objects.unscoped("t").get(pk=req.pk)
-    unsent = notify.unsent_for(req, w["manager"])
-    assert "Mail or hand over the letter" in unsent[decision.pk]["text"]
+    assert "Mail or hand over the letter" in shown()["text"]
+    # Emailed, then the address was removed: it did go.
+    _went_to(decision, w["owner"])
+    assert shown() == {}
 
 
 def test_an_appeal_approved_with_conditions_says_it_is_final(w):

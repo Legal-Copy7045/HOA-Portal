@@ -4,7 +4,7 @@
   match: ["^unit:arc/tests/test_appeal_clear.py::test_(every_denial_letter|the_letter_|without_appeal_days)"]
 - feature: "A denial's email gives the appeal deadline and steps and a named button, and goes to the applicant and the home's other owners who chose email, never to a former owner, a neighbor or the board"
   since: "0.183.0"
-  match: ["^unit:arc/tests/test_appeal_clear.py::test_(the_denial_email|a_denial_reaches|a_denied_appeal|one_refused|an_applicant_without|an_appeal_approved)"]
+  match: ["^unit:arc/tests/test_appeal_clear.py::test_(the_denial_email|a_denial_reaches|a_denied_appeal|one_refused|an_applicant_who|an_appeal_approved)"]
 - feature: "One reminder a week before the appeal deadline, only while denied and not appealed, to people who still own the home; tried again where it failed; none when the whole period is a week"
   since: "0.183.0"
   match: ["^unit:arc/tests/test_appeal_clear.py::test_(one_reminder|no_reminder|a_failed_reminder)"]
