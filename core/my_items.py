@@ -709,7 +709,7 @@ def items_for(user) -> list[Item]:
             # BUG-005: referred to a board meeting, the board members who may
             # decide it (eligible_ids: not recused) are asked for their vote
             # until it is decided.
-            from arc.services import eligible_ids
+            from arc.services import may_decide
 
             if referred is None:
                 referred = list(arc.filter(referred_q))
@@ -720,7 +720,7 @@ def items_for(user) -> list[Item]:
                 voted = DecisionVote.objects.filter(
                     request=r, voter=user, stage=stage, round=r.review_round
                 ).exists()
-                if voted or user.pk not in eligible_ids(r, stage):
+                if voted or not may_decide(user, r, stage):
                     continue
                 if stage == "review" and can(user, "arc.decide"):
                     continue  # asked above as a committee member (no minutes needed)

@@ -1550,6 +1550,21 @@ def eligible_ids(req: ArcRequest, stage: str) -> set[int]:
     return _not_recused_ids(req, _user_ids_with(policy.BOARD) - _participants(req))
 
 
+def may_decide(user, req: ArcRequest, stage: str) -> bool:
+    """Whether this one login is among ``eligible_ids``, without working out
+    everybody else's recusal (My items asks for each request; D-SPEED-NAV)."""
+    from core import policy
+
+    ids = _user_ids_with(policy.ARC_REVIEWER) if stage == VoteStage.REVIEW else set()
+    if stage != VoteStage.REVIEW or req.referred_stage == stage:
+        ids |= _user_ids_with(policy.BOARD)
+    if user.pk not in ids:
+        return False
+    if stage != VoteStage.REVIEW and req.referred_stage != stage and user.pk in _participants(req):
+        return False
+    return not is_recused(user, req)
+
+
 def needs_meeting_reference(req: ArcRequest, stage: str, user) -> bool:
     """Whether ``user``'s vote must name the board meeting's minutes or
     resolution: only a vote cast at a board meeting the request was referred

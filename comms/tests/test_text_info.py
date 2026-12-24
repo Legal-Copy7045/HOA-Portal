@@ -221,7 +221,10 @@ def test_others_without_the_choice_see_no_card(client, w, sms_on, fake, number):
 
 def test_the_public_pages_say_who_can_get_texts(client):
     terms = client.get(reverse("text_terms")).content.decode()
-    assert "homeowners, others in their household, tenants, and the board and manager" in terms
+    assert (
+        "homeowners, others in their household, people an owner lets view the account, "
+        "tenants, and the board and manager" in terms
+    )
     assert "Only for owners and household members who can pay" in terms
     assert "end when you no longer have a home here" in terms
     policy = client.get(reverse("privacy_policy")).content.decode()

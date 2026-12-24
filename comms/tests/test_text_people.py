@@ -225,8 +225,9 @@ def test_the_board_and_manager_can_sign_up_without_a_home(
 def test_the_message_hold_still_passes_only_the_board(people, fake, sms_on, monkeypatch):
     _all_on(people)
     monkeypatch.setattr(mailhold, "active", lambda: True)
-    monkeypatch.setattr(sms, "provider", lambda: mailhold.wrap_sms(fake))
-    _urgent(people)
+    # Not monkeypatch: it is undone after ``fake``'s own patch, and would leave that one in place.
+    with mock.patch.object(sms, "provider", return_value=mailhold.wrap_sms(fake)):
+        _urgent(people)
     assert _got(fake) == {_number("board")}
 
 

@@ -19,7 +19,7 @@ from arc.models import ApprovalReminder, ArcRequest, ArcState
 from arc.tests import test_approval_acknowledgement as ack
 from arc.tests import test_arc
 from community import services as community
-from community.models import ContactProfile, Ownership
+from community.models import ContactProfile, Ownership, Role
 from community.tests.factories import LotFactory, days_ago, make_member
 from core.my_items import items_for
 from core.policy import SYSTEM
@@ -514,3 +514,22 @@ def test_a_retry_after_one_failure_emails_only_who_was_missed(w, monkeypatch):
     with pytest.raises(ConnectionError):
         appeals.send_board_email(req.pk)
     assert len(calls) == 2 and len(mail.outbox) == 1  # the other was still told
+
+
+def test_one_login_is_asked_exactly_when_it_is_among_those_who_may_vote(w):
+    """``may_decide`` (one login, few reads) and ``eligible_ids`` (everybody) never part."""
+    own = make_member(board=True, lots=[w["lot"]])
+    both = make_member(board=True, roles=[Role.ARC_REVIEWER])
+    req = submitted(w)
+    services.decide(req, outcome=ArcState.DENIED, reasons="Too tall", actor=both)
+    req.refresh_from_db()
+    people = [own, both, w["board"], w["reviewer"], w["manager"], w["owner"]]
+    seen = {}
+    for stage in ("review", "appeal"):
+        for referred in ("", "review", "appeal"):
+            req.referred_stage = referred
+            ids = services.eligible_ids(req, stage)
+            seen[stage, referred] = {p.pk for p in people if services.may_decide(p, req, stage)}
+            assert seen[stage, referred] == ids & {p.pk for p in people}
+    assert both.pk not in seen["appeal", ""] and both.pk in seen["appeal", "appeal"]
+    assert all(own.pk not in ids for ids in seen.values())

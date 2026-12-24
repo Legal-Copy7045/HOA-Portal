@@ -10,7 +10,7 @@
   match: ["^unit:arc/tests/test_appeal_clear.py::test_(one_reminder|no_reminder|a_failed_reminder)"]
 - feature: "The owner's appeal is a section of its own with a required reason; the board reads the reason on the request; when an owner appeals, the board members who may decide are emailed once and asked in My items until they vote"
   since: "0.183.0"
-  match: ["^unit:arc/tests/test_appeal_clear.py::test_(the_owner_|the_board_|a_retry|another_homes)", "^scenarios:.*test_a_a_denial_is_appealed_once"]
+  match: ["^unit:arc/tests/test_appeal_clear.py::test_(the_owner_|the_board_|a_retry|another_homes|one_login)", "^scenarios:.*test_a_a_denial_is_appealed_once"]
 - feature: "One appeal for each request: the board's decision on it is final, and the letter, the email and the page say so; no path of states leads back to a decision that can be appealed"
   since: "0.183.0"
   match: ["^unit:arc/tests/test_appeal_clear.py::test_one_appeal_only", "^scenarios:.*test_a_a_denial_is_appealed_once"]
