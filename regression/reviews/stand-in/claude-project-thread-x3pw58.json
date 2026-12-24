@@ -1,0 +1,64 @@
+{
+ "branch": "claude/project-thread-x3pw58",
+ "reviewed_commit": "9038f9365d35653ed37c204f60bcb35d0a1b03c3",
+ "reviewed_at": "2026-12-24 18:03 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "The answer's email goes out before the paper objection is saved, so it reports no objection",
+   "file": "arc/paper.py",
+   "line": null,
+   "outcome": "fixed",
+   "note": "Answers are held and passed on only after the paper check is saved; same finding as SIR-501."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "An objection from an earlier round is counted again after the neighbors are asked afresh",
+   "file": "arc/signoffs.py",
+   "line": null,
+   "outcome": "fixed",
+   "note": "Marks count only for the current round's answers; same finding as SIR-502."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A paper objection after an online no-objection answer is not shown as an objection",
+   "file": "arc/signoffs.py",
+   "line": null,
+   "outcome": "fixed",
+   "note": "An objecting answer counts whichever way it arrived; same finding as SIR-505."
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "The comment and signer of the objecting form are hidden behind a later answer",
+   "file": "templates/arc/_signoffs.html",
+   "line": null,
+   "outcome": "fixed",
+   "note": "The row shows the objecting answer first and lists the others; same finding as SIR-504."
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A paper objection confirmed after the deadline does not tell the committee it objects",
+   "file": "arc/paper.py",
+   "line": null,
+   "outcome": "fixed",
+   "note": "New late_objection event tells the committee."
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The notice says before you decide to people who can't vote",
+   "file": "templates/arc/_objection_notice.html",
+   "line": null,
+   "outcome": "fixed",
+   "note": "Others read: before the request is decided."
+  }
+ ]
+}

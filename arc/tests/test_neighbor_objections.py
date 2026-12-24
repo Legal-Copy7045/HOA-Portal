@@ -49,14 +49,14 @@ def _mark_on_paper(w, signoff):
         reading = ScanReading.objects.create(
             arc_request=w["req"], attachment_id=1, requested_by=w["board"], state="done"
         )
-        SignoffProposal.objects.create(
+        proposal = SignoffProposal.objects.create(
             reading=reading,
             signoff=signoff,
             signer_name="Pat Paper",
             position=signoffs.PROPOSAL_OBJECTION_MARKED,
             confidence=90,
-            state="confirmed",
         )
+    signoffs.confirm_proposal(proposal, actor=make_member(roles=[Role.MANAGER]))
 
 
 def _in_review(w):
@@ -85,7 +85,7 @@ def test_an_objection_is_labeled_first_and_its_comment_reads_in_full(
     label = first.split('data-testid="objects"')[1].split("</span>")[0]
     assert "<svg" in label and "Objects" in label  # never color alone
     assert "tone-danger" in first and 'data-testid="objects"' not in second
-    comment = re.search(r'<p class="signoff-comment"[^>]*>(.*?)</p>', first, re.S).group(1)
+    comment = re.search(r'<p data-testid="signoff-comment">(.*?)</p>', first, re.S).group(1)
     assert LONG in comment
     count = page.split('data-testid="objection-count"')[1].split("</span>")[0]
     assert "<svg" in count and "1 objection" in count
@@ -244,3 +244,110 @@ def test_the_board_packet_puts_objections_first(w, django_capture_on_commit_call
     text = [line[1] for line in out[1]]
     heading = text.index("**Neighbor sign-offs**")
     assert text[heading + 1] == "**Neighbors who object: 1**"
+
+
+def test_the_last_answer_on_paper_with_an_objection_is_no_good_news(
+    w, django_capture_on_commit_callbacks
+):
+    rows = _sent(w, django_capture_on_commit_callbacks)
+    _paper(rows[w["portal_lot"].pk], make_member(roles=[Role.MANAGER]))
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        _mark_on_paper(w, rows[w["paper_lot"].pk])
+    w["req"].refresh_from_db()
+    assert w["req"].state == ArcState.SUBMITTED
+    (sent,) = [m for m in mail.outbox if "acknowledgments are in" in m.subject]
+    assert "1 neighbor objects" in sent.body and "Good news" not in sent.body
+
+
+def test_a_late_paper_objection_is_named_to_the_committee(
+    w, monkeypatch, django_capture_on_commit_callbacks
+):
+    rows = _sent(w, django_capture_on_commit_callbacks)
+    signoff = rows[w["paper_lot"].pk]
+    with system_access("t"):
+        SignoffRequest.objects.filter(pk=signoff.pk).update(state=SignoffState.NO_RESPONSE)
+    _in_review(w)
+    told = []
+    monkeypatch.setattr(
+        "comms.threads.notify_staff", lambda kind, obj, *, event: told.append(event)
+    )
+    _mark_on_paper(w, signoff)
+    assert told == ["late_objection"]
+
+
+def test_a_clean_form_for_the_changed_project_ends_a_paper_objection(
+    w, django_capture_on_commit_callbacks
+):
+    rows = _sent(w, django_capture_on_commit_callbacks)
+    signoff = rows[w["paper_lot"].pk]
+    _mark_on_paper(w, signoff)
+    assert signoffs.open_objections([w["req"].pk]) == {w["req"].pk: 1}
+    with system_access("t"):
+        services._ask_neighbors_again(w["req"])
+    with django_capture_on_commit_callbacks(execute=True):
+        signoffs.send_signoffs(w["req"], actor=w["applicant"])
+    signoff.refresh_from_db()
+    _paper(signoff, make_member(roles=[Role.MANAGER]))
+    assert signoffs.open_objections([w["req"].pk]) == {}
+    assert signoffs.summary(w["req"])["objections"] == []
+
+
+def test_a_co_owners_objection_on_paper_after_an_online_answer_counts(
+    client, w, django_capture_on_commit_callbacks
+):
+    rows = _sent(w, django_capture_on_commit_callbacks)
+    signoff = rows[w["portal_lot"].pk]
+    signoffs.respond(
+        signoff, position="approved", signer_name="Nina", channel="portal", actor=w["neighbor"]
+    )
+    _mark_on_paper(w, signoff)
+    signoff.refresh_from_db()
+    assert signoff.state == SignoffState.APPROVED  # what is recorded stays
+    assert signoffs.open_objections([w["req"].pk]) == {w["req"].pk: 1}
+    page = _page(client, w["board"], w)
+    assert "Objection on the paper form" in page and "1 no objection" not in page
+
+
+def test_a_clean_co_owner_form_keeps_the_objecting_signer_and_every_comment(
+    client, w, django_capture_on_commit_callbacks
+):
+    rows = _sent(w, django_capture_on_commit_callbacks)
+    signoff = rows[w["paper_lot"].pk]
+    _mark_on_paper(w, signoff)
+    signoffs.respond(
+        signoff,
+        position=SignoffState.ACKNOWLEDGED,
+        signer_name="Co Owner",
+        comment="Mind the drainage swale.",
+        channel="paper",
+        actor=make_member(roles=[Role.MANAGER]),
+    )
+    card = _cards(_page(client, w["board"], w))[0]
+    assert "Objection on the paper form" in card
+    assert "Pat Paper" in card.split('data-testid="signed-as"')[1].split("</span>")[0]
+    assert "Mind the drainage swale." in card.split('data-testid="earlier-answers"')[1]
+
+
+def test_an_emailed_paper_forms_objection_is_counted_from_its_own_answer(
+    w, monkeypatch, django_capture_on_commit_callbacks
+):
+    rows = _sent(w, django_capture_on_commit_callbacks)
+    signoff = rows[w["paper_lot"].pk]
+    answer = _paper(signoff, make_member(roles=[Role.MANAGER]))
+    monkeypatch.setattr("arc.paper.objection_marked_ids", lambda *r: {signoff.pk: {answer.pk}})
+    assert signoffs.open_objections([w["req"].pk]) == {w["req"].pk: 1}
+
+
+def test_only_someone_who_votes_is_told_before_you_decide(
+    client, w, django_capture_on_commit_callbacks
+):
+    rows = _sent(w, django_capture_on_commit_callbacks)
+    _object(w, rows)
+    _in_review(w)
+
+    def notice(who):
+        return _page(client, who, w).split('data-testid="objection-notice"')[1].split("</div>")[0]
+
+    assert "before you decide" in notice(make_member(roles=[Role.ARC_REVIEWER]))
+    assert "before the request is decided" in notice(make_member(roles=[Role.MANAGER]))

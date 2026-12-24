@@ -2988,10 +2988,7 @@ a.owner-banner-line { display: inline-flex; align-items: center; gap: .35rem; al
 .status.objects { border: 1px solid var(--danger-line); font-weight: 700; }
 .status.objects::before { display: none; }
 .status.objects .icon { width: 1em; height: 1em; flex: none; }
-.signoff-counts { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; }
-.signoff-rows > li.objects { border-left: 3px solid var(--danger); padding-left: .75rem; }
-.signoff-comment { margin: .3rem 0; overflow-wrap: anywhere; }
-.vote-objections { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; margin: 0 0 .6rem; }
+.signoff-rows .notice { border-color: var(--danger); }
 .signoff-outcome { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .5rem; margin: .2rem 0 .1rem; }
 /* Small text controls are 44 px tap targets on a phone wherever they sit (Dismiss,
    See all steps, the open-requests line); explained finance words grow their tap
