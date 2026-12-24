@@ -91,11 +91,17 @@ def _account(lot):
         return accounts.current_account_id(lot.pk)
 
 
+def _words(claim, account_id):
+    left = claim.amount_cents - rb.state(claim)["paid_cents"]
+    return next((cc.agreement(h, left) for h in cc.homes(claim) if h.account_id == account_id), "")
+
+
 def _ask(w, claim, who="steve", lot=None, agreed=True):
+    account_id = _account(lot or w.home)
     return cc.ask(
         claim,
-        account_id=_account(lot or w.home),
-        agreed=agreed,
+        account_id=account_id,
+        agreed=_words(claim, account_id) if agreed else "",
         actor=getattr(w, who),
     )
 
@@ -349,9 +355,10 @@ def test_a_moved_credit_keeps_its_books_and_is_undone_where_it_is(w):
     community.transfer_lot(w.home, new_owners=[buyer], transfer_date=TODAY, actor=SYSTEM)
     second = _account(w.home)
     assert second != first
+    # A sale recorded late leaves it with the claimant, as they agreed.
     live = ledger.live_copy(row.entry)
-    target = first if live.account_id == second else second
-    ledger.reassign_entry(live, account_id=target, reason="The seller's", actor=w.board2)
+    assert live == row.entry and live.account_id == first
+    ledger.reassign_entry(live, account_id=second, reason="Asked by both", actor=w.board2)
     _balanced()
     assert _liabilities().get(DUE, 0) == 0
     cc.undo(claim, credit_id=row.pk, reason="Pay it out", actor=w.board2)
@@ -463,7 +470,9 @@ def test_the_claims_page_from_asking_to_undoing(client, w):
     assert 'data-testid="claim-credit-ask"' in client.get(url).content.decode()
     page = _act(client, claim, "askcredit", account=_account(w.home)).content.decode()
     assert "Check the box to agree" in page
-    page = _act(client, claim, "askcredit", account=_account(w.home), agree="1").content.decode()
+    account_id = _account(w.home)
+    agree = _words(claim, account_id)
+    page = _act(client, claim, "askcredit", account=account_id, agree=agree).content.decode()
     assert "You asked for a credit" in page and "Pay me back instead" in page
     assert 'data-testid="claim-credit"' not in page
 
@@ -633,3 +642,62 @@ def test_the_only_board_members_refused_check_is_on_record(w):
     ):
         vc.checks_pdf([rb.state(claim)["invoice"].pk], on=TODAY, actor=w.steve)
     assert AuditEvent.objects.filter(action="policy.own_matter_refused").exists()
+
+
+def _narrow_to_treasurer(user):
+    from community.models import Office, OfficeHolding
+    from core import policy
+    from core.models import BoardPermissionMatrix
+
+    with system_access("t"):
+        OfficeHolding.objects.create(person=user.person, office=Office.TREASURER, start_date=START)
+    BoardPermissionMatrix.objects.create(narrowed={cc.PERMISSION: ["treasurer"]})
+    policy.invalidate_roles()
+
+
+@pytest.mark.parametrize("office", ["steve", "spouse"])
+def test_a_treasurers_own_credit_falls_back_to_another_board_member(w, office):
+    """Credits given to the Treasurer only: on the Treasurer's own claim, or one
+    for the home they share, any other board member may take the step (D170)."""
+    claim = _claim(w, "steve" if office == "steve" else "member")
+    _narrow_to_treasurer(getattr(w, office))
+    if office == "steve":
+        _ask(w, claim)
+    else:
+        _ask(w, claim, "member", w.joint)
+    st = rb.state(claim)
+    assert cc.page(claim, st, w.board2)["may_credit"]
+    assert not cc.page(claim, st, getattr(w, office))["may_credit"]
+    row = _credit(w, claim)
+    cc.undo(claim, credit_id=row.pk, reason="Pay it out", actor=w.board2)
+    assert _liabilities()[DUE] == CENTS
+
+
+def test_a_narrowed_credit_opens_to_the_board_after_waiting(w):
+    claim = _claim(w)
+    _narrow_to_treasurer(w.renter)
+    choice = _ask(w, claim)
+    st = rb.state(claim)
+    assert not cc.page(claim, st, w.board2)["may_credit"]
+    with pytest.raises(PermissionDenied):
+        _credit(w, claim)
+    from core import board_matrix
+
+    long_ago = choice.created_at - datetime.timedelta(days=board_matrix.fallback_days() + 1)
+    assert cc.refusal(w.board2, claim, choice.account, long_ago) == ""
+
+
+def test_the_words_agreed_to_are_the_words_read(w):
+    """Another owner joins the account while the page is open."""
+    claim = _claim(w)
+    account_id = _account(w.home)
+    read = _words(claim, account_id)
+    with system_access("t"):
+        from community.models import Ownership
+
+        Ownership.objects.create(
+            lot=w.home, person=w.renter.person, account_id=account_id, start_date=START
+        )
+    with pytest.raises(rb.ReimbursementError, match="Read it again"):
+        cc.ask(claim, account_id=account_id, agreed=read, actor=w.steve)
+    assert _ask(w, claim).agreed_words == _words(claim, account_id) != read

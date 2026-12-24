@@ -59,6 +59,7 @@ PRINTED = (
     "A check was printed for this claim, so it can't be credited now. If the check was destroyed, "
     "a board member records it on Checks and voids it there; then the credit can be asked for."
 )
+TERMS_CHANGED = "What you agree to changed since you opened the page. Read it again."
 CHANGED = "The claimant has not asked for this credit, or changed their mind. Open the claim again."
 
 
@@ -194,8 +195,9 @@ def _refuse_printed(invoice) -> None:
         raise ReimbursementError(PRINTED)
 
 
-def ask(claim, *, account_id, agreed: bool, actor, request=None) -> ClaimCreditChoice:
-    """The claimant asks for the credit, agreeing to what it means."""
+def ask(claim, *, account_id, agreed: str, actor, request=None) -> ClaimCreditChoice:
+    """The claimant asks for the credit. ``agreed``: the words of ``agreement``
+    they checked on the page (empty when they did not)."""
     from community.services import _refuse_read_only
 
     # No permission but being the claimant: their seat may have ended since.
@@ -214,12 +216,15 @@ def ask(claim, *, account_id, agreed: bool, actor, request=None) -> ClaimCreditC
             raise ReimbursementError("Check the box to agree to how the credit works.")
         if asked(claim, st) is not None:
             raise ReimbursementError("You have already asked for this credit.")
+        words = agreement(home, claim.amount_cents - st["paid_cents"])
+        if agreed != words:
+            raise ReimbursementError(TERMS_CHANGED)
         _refuse_printed(st["invoice"])
         row = ClaimCreditChoice.objects.create(
             claim=claim,
             wish=CreditWish.CREDIT,
             account_id=home.account_id,
-            agreed_words=agreement(home, claim.amount_cents - st["paid_cents"]),
+            agreed_words=words,
             by=actor,
         )
         record_event(
@@ -254,26 +259,37 @@ def ask_payout(claim, *, actor, request=None) -> ClaimCreditChoice:
 # --- Crediting it --------------------------------------------------------------------------
 
 
-def refusal(actor, claim, account) -> str:
-    """Why ``actor`` may not credit this claim, or undo it ("" when they may)."""
+def _matter(actor, claim, account, since=None):
+    """What a narrowed Board permission is judged on (D170): the home, when the
+    chosen office shares it, else the claim itself."""
+    lot = account.lot if account is not None else None
+    if lot is not None and can(actor, PERMISSION, matter=lot, since=since):
+        return lot
+    return claim
+
+
+def refusal(actor, claim, account, since=None) -> str:
+    """Why ``actor`` may not credit this claim, or undo it ("" when they may).
+    ``since``: when the claimant asked for the credit."""
     from core import conflicts
 
     own = payment_refusal(actor, claim)
     if own:
         return own
-    if not can(actor, PERMISSION):
+    matter = _matter(actor, claim, account, since)
+    if not can(actor, PERMISSION, matter=matter, since=since):
         return "A board member credits a homeowner account."
     if conflicts.is_own(actor, account.lot) or conflicts.is_own(actor, account):
         return "This credit goes to your own home's account: another board member handles it."
     return ""
 
 
-def _refuse(actor, claim, account, action: str, request) -> None:
+def _refuse(actor, claim, account, action: str, request, since=None) -> None:
     """Before the step's transaction, so the refusal stays on record."""
     from core import conflicts
 
     refuse_payment(actor, claim, action, request)
-    why = refusal(actor, claim, account) if account is not None else ""
+    why = refusal(actor, claim, account, since) if account is not None else ""
     if why:
         if conflicts.is_own(actor, account.lot) or conflicts.is_own(actor, account):
             conflicts.audit_refusal(
@@ -289,9 +305,12 @@ def credit(claim, *, choice_id, cents, actor, request=None) -> ClaimCredit:
     from operations import services as ops
 
     require(actor, "reimbursement.pay")
-    require(actor, PERMISSION, matter=claim, request=request)
     shown = asked(claim)
-    _refuse(actor, claim, shown.account if shown else None, "credit", request)
+    account = shown.account if shown else None
+    since = shown.created_at if shown else None
+    matter = _matter(actor, claim, account, since)
+    require(actor, PERMISSION, matter=matter, since=since, request=request)
+    _refuse(actor, claim, account, "credit", request, since)
     try:
         with transaction.atomic():
             lock(ReimbursementClaim, claim.pk)
@@ -308,6 +327,7 @@ def credit(claim, *, choice_id, cents, actor, request=None) -> ClaimCredit:
                 account_id=choice.account_id,
                 amount_cents=left,
                 description=f"Expense claim #{claim.pk} credited to this account",
+                since=since,
                 actor=actor,
                 request=request,
             )
@@ -362,9 +382,10 @@ def undo(claim, *, credit_id, reason: str, actor, request=None) -> ClaimCreditUn
     from operations.services import INVOICE
 
     require(actor, "reimbursement.pay")
-    require(actor, PERMISSION, matter=claim, request=request)
     now = standing(claim)
-    _refuse(actor, claim, now.choice.account if now else None, "undo_credit", request)
+    account = now.choice.account if now else None
+    require(actor, PERMISSION, matter=_matter(actor, claim, account), request=request)
+    _refuse(actor, claim, account, "undo_credit", request)
     reason = _clean(reason, 150)
     if not reason:
         raise ReimbursementError("Give the reason for undoing the credit.")
@@ -374,8 +395,7 @@ def undo(claim, *, credit_id, reason: str, actor, request=None) -> ClaimCreditUn
             row = standing(claim)
             if row is None or str(row.pk) != str(credit_id):
                 raise ReimbursementError("This credit is already undone. Open the claim again.")
-            # The entry as it stands now: it moves with the account's others
-            # when a sale is recorded late.
+            # The entry as it stands now: the board may have moved it by hand.
             entry = ledger_services.live_copy(row.entry)
             if entry is None:
                 raise ReimbursementError("The credit is no longer on the account.")
@@ -455,8 +475,10 @@ def _journal_roles() -> dict[int, Invoice]:
 
 
 def claims_on(lot) -> dict[int, int]:
-    """Account entry of this home -> the claim it pays (the home's ledger page
-    points there instead of offering to reverse it)."""
+    """Account entry of this home (or its id) -> the claim it pays. The home's
+    ledger page points there instead of offering to reverse it, and a sale
+    recorded late leaves these on the claimant's account
+    (``ledger.accounts.moves_after_change``)."""
     return _with_copies(
         dict(ClaimCredit.objects.filter(entry__lot=lot).values_list("entry_id", "choice__claim_id"))
     )
@@ -497,7 +519,7 @@ def page(claim, st: dict, user) -> dict:
     choice = asked(claim, st)
     left = claim.amount_cents - st["paid_cents"]
     if choice is not None:
-        why = refusal(user, claim, choice.account)
+        why = refusal(user, claim, choice.account, choice.created_at)
         out.update(
             asked=choice,
             may_change=_is_claimant(user, claim),

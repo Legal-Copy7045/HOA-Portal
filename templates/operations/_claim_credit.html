@@ -7,6 +7,6 @@
   </section>{% elif credit.printed %}<p class="board-note" data-testid="claim-credit-printed">{{ credit.printed }}</p>{% elif credit.homes %}<section class="card" data-testid="claim-credit-ask"><h2>How you are paid back</h2>
     <p>You are paid by check or bank transfer. If you prefer, choose a credit on your homeowner account instead.</p>
     {% for h in credit.homes %}<form method="post" action="{% url 'reimbursement_action' claim.pk 'askcredit' %}">{% csrf_token %}<input type="hidden" name="account" value="{{ h.home.account_id }}">
-      <div class="field"><label class="choice"><input type="checkbox" name="agree" value="1" required><span>{{ h.words }}</span></label></div>
+      <div class="field"><label class="choice"><input type="checkbox" name="agree" value="{{ h.words }}" required><span>{{ h.words }}</span></label></div>
       <div class="form-actions"><button type="submit" class="secondary">{{ credit.option }}{% if credit.homes|length > 1 %} ({{ h.home.label }}){% endif %}</button></div></form>{% endfor %}
   </section>{% endif %}

@@ -226,7 +226,7 @@ def reimbursement_action(request, pk, action):
             claim_credit.ask(
                 claim,
                 account_id=request.POST.get("account", ""),
-                agreed=request.POST.get("agree") == "1",
+                agreed=request.POST.get("agree", ""),
                 actor=request.user,
                 request=request,
             )

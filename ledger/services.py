@@ -1216,6 +1216,7 @@ def post_credit(
     credit_request=None,
     posted_on=None,
     reference: str = "",
+    since=None,
 ) -> LedgerEntry:
     """A credit on an owner's account. Board members post it alone; the
     manager proposes it and a board member approves (owner decision
@@ -1237,7 +1238,7 @@ def post_credit(
         actor,
         "ledger.credit_owner",
         matter=lot,
-        since=credit_request.proposed_at if credit_request is not None else None,
+        since=credit_request.proposed_at if credit_request is not None else since,
     ):
         raise LedgerError(
             "A board member approves a credit on an owner's account: propose the credit with "

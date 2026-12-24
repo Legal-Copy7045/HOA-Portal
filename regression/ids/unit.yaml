@@ -26088,3 +26088,7 @@ UNIT-51036: "operations/tests/test_claim_credit.py::test_no_credit_while_a_print
 UNIT-51037: "operations/tests/test_claim_credit.py::test_the_homes_ledger_points_to_the_claim_instead_of_reverse"
 UNIT-51038: "operations/tests/test_claim_credit.py::test_the_claimant_reads_that_it_will_be_credited"
 UNIT-51039: "operations/tests/test_claim_credit.py::test_the_only_board_members_refused_check_is_on_record"
+UNIT-51040: "operations/tests/test_claim_credit.py::test_a_treasurers_own_credit_falls_back_to_another_board_member[steve]"
+UNIT-51041: "operations/tests/test_claim_credit.py::test_a_narrowed_credit_opens_to_the_board_after_waiting"
+UNIT-51042: "operations/tests/test_claim_credit.py::test_the_words_agreed_to_are_the_words_read"
+UNIT-51043: "operations/tests/test_claim_credit.py::test_a_treasurers_own_credit_falls_back_to_another_board_member[spouse]"

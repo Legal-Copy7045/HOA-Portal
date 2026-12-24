@@ -7660,8 +7660,9 @@ def _d_asked_for_a_credit(world, who, category):
     claim = _d_claimed(world, who, category)
     rb.approve(claim, actor=world.user("treasurer"))
     [home] = claim_credit.homes(claim)
+    words = claim_credit.agreement(home, claim.amount_cents)
     return claim, claim_credit.ask(
-        claim, account_id=home.account_id, agreed=True, actor=world.user(who)
+        claim, account_id=home.account_id, agreed=words, actor=world.user(who)
     )
 
 
@@ -7680,7 +7681,8 @@ def test_d_an_approved_claim_becomes_a_credit_on_the_claimants_home_with_no_cash
     effects.mark()
     _d_act(as_, "president", claim, "askcredit", {"account": home.account_id})
     assert claim_credit.asked(claim) is None  # the words were not agreed to
-    _d_act(as_, "president", claim, "askcredit", {"account": home.account_id, "agree": "1"})
+    agree = claim_credit.agreement(home, claim.amount_cents)
+    _d_act(as_, "president", claim, "askcredit", {"account": home.account_id, "agree": agree})
     choice = claim_credit.asked(claim)
     assert choice.account_id == home.account_id
     _d_act(as_, "treasurer", claim, "credit", {"choice": choice.pk, "cents": 4250})
