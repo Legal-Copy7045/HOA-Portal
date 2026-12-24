@@ -221,6 +221,9 @@ def read_new(now=None, reader=None) -> dict:
     return {"state": "ok", "emails": done}
 
 
+BALLOT_NOTE = "This looks like a signed ballot, so it was not sent to be read."
+
+
 def _signed_ballot(email, files) -> bool:
     """A signed ballot is its independent teller's alone, never sent anywhere. One
     whose scan came late is matched now; one the portal can't file (two homes, a
@@ -236,10 +239,7 @@ def _signed_ballot(email, files) -> bool:
             log.warning("inbox ballot not matched", extra={"exc_type": type(exc).__name__})
     if not amendment_paper.mentions_ballot(email, files):
         return False
-    InboundReading.objects.create(
-        email=email,
-        note="This looks like a signed ballot, so it was not sent to be read.",
-    )
+    InboundReading.objects.create(email=email, note=BALLOT_NOTE)
     return True
 
 
@@ -278,11 +278,19 @@ def read_email(email, *, actor=None, reader=None, retry=False) -> list[InboundRe
     if actor is not None:  # they may have lost it since they asked
         policy.require(actor, "inbox.act")
     read = []
+    from comms import inbox_receive
     from core.text import single_line
     from documents.add_document import NOT_READ
+    from documents.models import ScanResult
+    from governance import amendment_paper
 
     with system_access("inbox documents read"):
         files = [a for a in _files(email) if _ext(a) in READABLE][:MAX_FILES]
+        if actor is not None:  # read_new has looked already for the mail it reads
+            clean = [a for a in files if inbox_receive.current_scan(a) == ScanResult.CLEAN]
+            if amendment_paper.mentions_ballot(email, clean):
+                row = {"email": email, "note": BALLOT_NOTE, "requested_by": actor}
+                return [InboundReading.objects.create(**row)]
         parts: list = list(files)
         if not files or email.topic_kind == InboxTopicKind.ARC:
             parts.append(None)

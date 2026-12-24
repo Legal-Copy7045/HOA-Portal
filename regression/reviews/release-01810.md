@@ -27,4 +27,4 @@ The review ran on 2026-12-24. Three independent read-only reviewers (bugs, claim
 ## Not reviewed
 
 A real mailbox and the real Gemini key: both need a person on the test portal (MAN-1560).
-- The outside review (CodeRabbit): three major points fixed. The scheduled reading would have stopped at its first email, because the worker never loaded the names of its audit events; a bill whose file is a paper of someone's own private matter is closed to them; a ballot known only by its printed words is held back like one with a code. Four minor points are fixed as well, the other four are in #616.
+- The outside review (CodeRabbit): three major points fixed. The scheduled reading would have stopped at its first email, because the worker never loaded the names of its audit events; a bill whose file is a paper of someone's own private matter is closed to them; a ballot known only by its printed words is held back like one with a code, also when a person asks for the reading. Four minor points are fixed as well, the other four are in #616.

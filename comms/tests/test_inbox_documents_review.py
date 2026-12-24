@@ -755,7 +755,9 @@ def test_a_ballot_known_only_by_its_printed_words_is_never_read(pw, inbox_on, mo
     attach(email, file, content_type="application/pdf" if pdf else "text/plain")
     read = Reader(BILL)
     inbox_documents.read_new(reader=read)
-    assert not read.sent and ["signed ballot" in r.note for r in rows(email)] == [True]
+    # Nor when a person presses Read it again.
+    inbox_documents.read_email(email, actor=pw["board"], reader=read)
+    assert not read.sent and ["signed ballot" in r.note for r in rows(email)] == [True] * 2
 
 
 def test_a_reading_asked_for_stops_when_the_person_lost_the_right(world, bills_topic):
