@@ -14,7 +14,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from community.models import Lot
-from core import approval_rules, conflicts, policy
+from core import approval_rules, conflicts, policy, sole_board
 from core.money import parse_cents
 from ledger import chargebacks
 from ledger.models_adjustments import ChargeBack, CitationKind, Outcome
@@ -164,7 +164,10 @@ def chargeback_detail(request, pk):
             .filter(reverses_id=entry.pk)
             .exists()
         )
-    may_decide = policy.can(user, chargebacks.ACTION) and not own
+    may_decide = policy.can(user, chargebacks.ACTION) and (
+        # The sole board member's press asks for the check (#556).
+        not own or sole_board.applies(user)
+    )
     return render(
         request,
         "ledger/chargeback_detail.html",

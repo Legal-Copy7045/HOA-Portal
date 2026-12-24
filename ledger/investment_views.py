@@ -129,9 +129,17 @@ def investments(request):
             messages.error(request, str(exc))
             return redirect("investments")
         if inv_mod.status(inv) == inv_mod.AWAITING:
+            alone = policy.can(user, "investments.approve") and approval_rules.starter_could_finish(
+                inv_mod.RULE,
+                user,
+                started_at=inv.recorded_at,
+                amount_cents=None if inv.fund == funds.Fund.RESERVE else inv.principal_cents,
+            )
             messages.success(
                 request,
-                "Purchase recorded: a second board member approves it before it is posted.",
+                "Purchase recorded, not posted yet: approve it below, or another board member does."
+                if alone
+                else "Purchase recorded: a second board member approves it before it is posted.",
             )
         else:
             messages.success(request, "Purchase recorded and posted.")

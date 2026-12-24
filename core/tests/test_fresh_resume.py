@@ -465,7 +465,7 @@ def _agree(client, letter, page, **extra):
 def test_agreeing_ones_own_letter_in_setup_mode_asks_for_the_check_and_finishes(
     client, board, setup_on
 ):
-    """Steve 2026-12-23: "confirm it's you first, then try again" with no way to do it."""
+    """Owner 2026-12-23: "confirm it's you first, then try again" with no way to do it."""
     make_member(board=True)
     letter, page, bl = _letter(board)
     _sign_in(client, board, age=3600)

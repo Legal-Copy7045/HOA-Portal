@@ -3431,7 +3431,7 @@ def status_line(lot_id: int) -> dict | None:
 @internal("autopay shortfall")
 def shortfall(lot_id: int) -> dict | None:
     """What the home's current account owes now that the next automatic
-    payment will not pay (Steve 2026-12-18, D-AUTOPAY-SHORT): autopay pays
+    payment will not pay (owner 2026-12-18, D-AUTOPAY-SHORT): autopay pays
     each month's {term}, and special assessment installments only when the
     payer included them; never an open balance (back {terms}, fees, fines).
     None when autopay is not on, nothing is owed, or the next payment pays

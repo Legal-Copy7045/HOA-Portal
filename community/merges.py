@@ -257,11 +257,14 @@ def _moved_ties(merge) -> tuple[set[int], set[int]]:
     return lots, accounts
 
 
-def party_refusal(actor, *people: Person, merge=None) -> str:
+def party_refusal(actor, *people: Person, merge=None, asked: bool = False) -> str:
     """Why ``actor`` may not merge these records (one is them, or they share
     a home with one: owner, account contact of any kind, tenant or household,
     own matters D65), or "". ``merge`` is the merge an undo reverses: the
-    homes it moved count too."""
+    homes it moved count too. ``asked``: for a page, what a sign-in check can't help
+    (the sole board member's own household only waits for one, D177, #556)."""
+    from core import sole_board
+
     if actor is SYSTEM:
         return ""
     mine = roles_for(actor).person_id
@@ -269,6 +272,8 @@ def party_refusal(actor, *people: Person, merge=None) -> str:
         if mine is not None and mine == person.pk:
             return "This is your own record: another board member merges it."
         if conflicts.own_matter(actor, person) or conflicts.shares_a_home(actor, person):
+            if asked and sole_board.applies(actor):
+                continue
             return "You share a home with this person, so another board member merges it."
     lots, accounts = _moved_ties(merge)
     if conflicts.party_to_lots(actor, lots) or accounts & conflicts.deed_account_ids(actor):
@@ -280,6 +285,11 @@ def _refuse_party(actor, request, *people: Person, merge=None) -> None:
     words = party_refusal(actor, *people, merge=merge)
     if words:
         conflicts.audit_refusal(actor, people[0], area="person_merge", request=request)
+        if not party_refusal(actor, *people, merge=merge, asked=True):
+            from core import fresh_resume, sole_board
+
+            offered = fresh_resume.offer(sole_board.fresh_needed_words(), request=request)
+            words = f"{words} {offered}"
         raise MergeError(words)
     if actor is not None and actor is not SYSTEM:
         for person in people:  # the sole board member's own household (D177)
@@ -386,7 +396,7 @@ def plan(dup: Person, keeper: Person, actor=None) -> Plan:
     page; the merge itself works it out again when it runs)."""
     out = Plan(dup=dup, keeper=keeper)
     out.refusal = structural_refusal(dup, keeper) or (
-        party_refusal(actor, dup, keeper) if actor is not None else ""
+        party_refusal(actor, dup, keeper, asked=True) if actor is not None else ""
     )
     out.history = history(dup)
     out.needs_second = bool(dup.user_id) or bool(out.history)
@@ -1007,10 +1017,10 @@ def undo_refusal(merge: PersonMerge) -> str:
 def merge_now(dup: Person, keeper: Person, *, actor, request=None) -> PersonMerge:
     """One board member merges a duplicate that has no sign-in and no history."""
     require(actor, PERMISSION, second=False, request=request)
-    _refuse_party(actor, request, dup, keeper)
     words = structural_refusal(dup, keeper)
     if words:
         _refuse(actor, request, dup, keeper, words, "structure")
+    _refuse_party(actor, request, dup, keeper)
     if needs_second(dup):
         _refuse(
             actor,
@@ -1030,7 +1040,6 @@ def propose(
     """One board member proposes a merge (or the undo of ``merge``) for a
     second board member."""
     require(actor, PERMISSION, second=False, request=request)
-    _refuse_party(actor, request, dup, keeper, merge=merge)
     if action == MergeAction.MERGE:
         words = structural_refusal(dup, keeper)
         if words:
@@ -1044,6 +1053,7 @@ def propose(
                 raise MergeError(
                     "An undo of this merge is already waiting for a second board member."
                 )
+    _refuse_party(actor, request, dup, keeper, merge=merge)
     _require_fresh(actor, request)
     with transaction.atomic(), system_access("propose a merge"):
         proposal = PersonMergeProposal.objects.create(
@@ -1083,10 +1093,10 @@ def start_undo(merge: PersonMerge, *, actor, request=None):
         return "proposed", propose(
             MergeAction.UNMERGE, dup, keeper, actor=actor, request=request, merge=merge
         )
-    _refuse_party(actor, request, dup, keeper, merge=merge)
     words = undo_refusal(merge)
     if words:
         raise MergeError(words)
+    _refuse_party(actor, request, dup, keeper, merge=merge)
     _require_fresh(actor, request)
     return "undone", _do_unmerge(merge.pk, actor=actor, request=request, how=MergeHow.AT_ONCE)
 
@@ -1109,10 +1119,13 @@ def decide(proposal: PersonMergeProposal, *, decision: str, actor, request=None)
     require(actor, PERMISSION, second=decision == "approve", request=request)
     with system_access("decide merge: people"):
         dup, keeper = _get(proposal.duplicate_id), _get(proposal.keeper_id)
-    if decision == "withdraw":
-        if proposal.proposed_by_id != getattr(actor, "pk", None):
-            raise MergeError("Only the board member who proposed it can withdraw it.")
-    else:
+    if decision == "withdraw" and proposal.proposed_by_id != getattr(actor, "pk", None):
+        raise MergeError("Only the board member who proposed it can withdraw it.")
+    decided = "This proposal has already been decided."
+    with system_access("decide merge"):
+        if PersonMergeProposal.objects.filter(pk=proposal.pk).exclude(outcome="").exists():
+            raise MergeError(decided)  # before any check that couldn't help (#556)
+    if decision != "withdraw":
         _refuse_party(actor, request, dup, keeper, merge=proposal_merge(proposal))
     alone = ""
     if decision == "approve":
@@ -1130,7 +1143,7 @@ def decide(proposal: PersonMergeProposal, *, decision: str, actor, request=None)
     with transaction.atomic(), system_access("decide merge"):
         row = PersonMergeProposal.objects.select_for_update().get(pk=proposal.pk)
         if row.outcome:
-            raise MergeError("This proposal has already been decided.")
+            raise MergeError(decided)
         result = None
         if decision == "approve":
             how = MergeHow.ALONE if alone else MergeHow.SECOND
@@ -1194,7 +1207,9 @@ def waiting_for(user) -> list[PersonMergeProposal]:
         .select_related("duplicate", "keeper")
     )
     for row in rows:
-        if not party_refusal(user, row.duplicate, row.keeper, merge=proposal_merge(row)):
+        if not party_refusal(
+            user, row.duplicate, row.keeper, merge=proposal_merge(row), asked=True
+        ):
             out.append(row)
     return out
 

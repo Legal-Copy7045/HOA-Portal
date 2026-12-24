@@ -558,7 +558,7 @@ def for_lot(lot_id: int, limit: int = 12) -> list[dict]:
         sent = _through_service(mailings)
     out = []
     for m in mailings:
-        skipped, by_hand = _left_behind(m, int(lot_id), sent.get(m.pk))
+        skipped, by_hand, all_by_hand = _left_behind(m, int(lot_id), sent.get(m.pk))
         out.append(
             {
                 "mailing": m,
@@ -569,6 +569,7 @@ def for_lot(lot_id: int, limit: int = 12) -> list[dict]:
                 # (owner 2026-12-04), and nobody mailed what it left.
                 "skipped": skipped,
                 "by_hand": by_hand,
+                "all_by_hand": all_by_hand,
             }
         )
     return out
@@ -599,13 +600,13 @@ def _through_service(mailings: list[Mailing]) -> dict[int, tuple]:
     return out
 
 
-def _left_behind(mailing: Mailing, lot_id: int, sent: tuple | None) -> tuple[bool, object]:
-    """(whether a letter of this home was left behind and nobody mailed it, the
-    day its last one was mailed by hand when all of them were)."""
+def _left_behind(mailing: Mailing, lot_id: int, sent: tuple | None) -> tuple[bool, object, bool]:
+    """(whether a letter of this home was left behind and nobody mailed it, the day the
+    last of them was mailed by hand, whether all of them were: else the service sent some)."""
     from comms.models import HeldStatementMark, ProviderPiece
 
     if sent is None:
-        return False, None
+        return False, None, False
     row, combined = sent
     mine = {i for i, g in enumerate(mailing.groups or []) if int(g.get("lot") or 0) == lot_id}
     if combined is not None:  # the envelopes its letters are in
@@ -625,5 +626,5 @@ def _left_behind(mailing: Mailing, lot_id: int, sent: tuple | None) -> tuple[boo
             ).select_related("held")
         }
     left = mine - taken - set(marks)
-    by_hand = max(marks.values()) if marks and set(marks) == mine else None
-    return bool(left), by_hand
+    by_hand = max(marks.values()) if marks and not left else None
+    return bool(left), by_hand, set(marks) == mine

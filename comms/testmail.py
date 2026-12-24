@@ -179,6 +179,7 @@ ABOUT_ITEMS: dict[str, tuple[str, str]] = {
     "arc_decision": ("arc.Decision", "request"),
     "arc_ack": ("arc.Decision", "request"),  # D-ARC-ACK: approval reminders
     "arc_request": ("arc.ArcRequest", ""),  # D-SENT-LIST: the other ARC emails
+    "arc_completion": ("arc.ArcRequest", ""),  # is the project finished?
     "arc_return": ("comms.AfterCommitSend", "target"),  # sent back, or a permit asked for
     "arc_signoff": ("arc.SignoffRequest", "arc_request"),  # 0.109.0: neighbor asks
     "arc_signoff_closed": ("arc.SignoffRequest", "arc_request"),  # told it went on without them

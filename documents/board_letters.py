@@ -1249,7 +1249,7 @@ def my_items(user) -> list:
 
 def next_step(envelope: SignatureEnvelope, user) -> dict | None:
     """Where a letter's signing leads, for its signing pages: mail it once
-    everyone has signed, or who is still to sign (Steve 2026-12-23: "I had to
+    everyone has signed, or who is still to sign (owner 2026-12-23: "I had to
     navigate my own way back to the sending page"). None when the signing is
     not a board letter's, or this person may not see Board letters."""
     if not may_view(user):

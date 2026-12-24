@@ -341,6 +341,9 @@ def approve(plan: PaymentPlan, *, note: str = "", actor, request=None) -> Paymen
     require(actor, "payment_plan.approve")
     from core import approval_rules
 
+    waiting_only = "Only a plan waiting for approval can be approved."
+    if status(plan) != "proposed":  # before any check that couldn't help (#556)
+        raise PaymentPlanError(waiting_only)
     _refuse_own(actor, plan, "approve", request)
     alone = ""
     if plan.prepared_by_id == actor.pk:
@@ -358,7 +361,7 @@ def approve(plan: PaymentPlan, *, note: str = "", actor, request=None) -> Paymen
             )
         CollectionCase.objects.unscoped("plan approval").select_for_update().get(pk=plan.case_id)
         if status(plan) != "proposed":
-            raise PaymentPlanError("Only a plan waiting for approval can be approved.")
+            raise PaymentPlanError(waiting_only)
         _event(plan, PlanEventKind.APPROVED, actor=actor, note=note)
         count = PaymentPlanInstallment.objects.unscoped("plan count").filter(plan=plan).count()
         services.COLLECTION.apply(
@@ -381,12 +384,15 @@ def approve(plan: PaymentPlan, *, note: str = "", actor, request=None) -> Paymen
 
 def decline(plan: PaymentPlan, *, note: str, actor, request=None) -> PaymentPlan:
     require(actor, "payment_plan.approve")
-    _refuse_own(actor, plan, "decline", request)
+    waiting_only = "Only a plan waiting for approval can be declined."
     if not (note or "").strip():
         raise PaymentPlanError("Say why the plan is declined.")
+    if status(plan) != "proposed":  # before any check that couldn't help (#556)
+        raise PaymentPlanError(waiting_only)
+    _refuse_own(actor, plan, "decline", request)
     with transaction.atomic():
         if status(plan) != "proposed":
-            raise PaymentPlanError("Only a plan waiting for approval can be declined.")
+            raise PaymentPlanError(waiting_only)
         _event(plan, PlanEventKind.DECLINED, actor=actor, note=note)
     record_event(
         "payment_plan.declined",
@@ -453,13 +459,16 @@ def _return_case(plan: PaymentPlan, *, note: str, close: bool = False) -> None:
 def cancel(plan: PaymentPlan, *, note: str, actor, request=None) -> PaymentPlan:
     """The board ends a current plan early; the case returns to its earlier state."""
     require(actor, "payment_plan.approve")
-    _refuse_own(actor, plan, "cancel", request)
+    ended = "This plan has already ended."
     if not (note or "").strip():
         raise PaymentPlanError("Say why the plan is canceled.")
+    if status(plan) not in ("proposed", "active"):  # before any check that couldn't help (#556)
+        raise PaymentPlanError(ended)
+    _refuse_own(actor, plan, "cancel", request)
     with transaction.atomic():
         st = status(plan)
         if st not in ("proposed", "active"):
-            raise PaymentPlanError("This plan has already ended.")
+            raise PaymentPlanError(ended)
         _event(plan, PlanEventKind.CANCELLED, actor=actor, note=note)
         if st == "active":
             _return_case(plan, note=f"Payment plan #{plan.pk} canceled: {note.strip()[:200]}")

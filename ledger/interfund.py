@@ -325,14 +325,18 @@ def propose(
     return loan
 
 
+def _refuse_decided(loan) -> None:
+    if InterfundLoanDecision.objects.filter(loan_id=loan.pk).exists():
+        raise LoanError("This loan is already decided.")
+
+
 def _decide(loan, outcome, note, actor, request, *, alone="") -> InterfundLoanDecision:
     from core import approval_rules
 
     with transaction.atomic():
         # Append-only: an advisory lock, never a row lock (core.locks).
         lock(InterfundLoan, loan.pk)
-        if InterfundLoanDecision.objects.filter(loan_id=loan.pk).exists():
-            raise LoanError("This loan is already decided.")
+        _refuse_decided(loan)
         decision = InterfundLoanDecision.objects.create(
             loan=loan,
             outcome=outcome,
@@ -363,6 +367,7 @@ def approve(loan: InterfundLoan, *, note: str = "", actor, request=None) -> Inte
     from core import approval_rules
 
     require(actor, ACTION)
+    _refuse_decided(loan)  # before any check that couldn't help (#556)
     alone = ""
     if loan.proposed_by_id == getattr(actor, "pk", None):
         # Its approval rule (D181): by default the proposer alone after a

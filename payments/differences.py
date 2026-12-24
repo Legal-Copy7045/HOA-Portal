@@ -319,7 +319,7 @@ def page(user) -> dict:
     run = StripeReconciliation.objects.first()
     waiting = {(c.code, c.stripe_id): c for c in _pending().filter(livemode=livemode)}
     may_propose = can(user, PROPOSE)
-    from core import approval_rules
+    from core import approval_rules, sole_board
 
     may_confirm = can(user, CONFIRM)
     rows = []
@@ -334,7 +334,8 @@ def page(user) -> dict:
             can_confirm=bool(
                 proposal is not None
                 and may_confirm
-                and not own
+                # The sole board member's press asks for the check (#556).
+                and (not own or sole_board.applies(user))
                 and approval_rules.decide_offered(
                     RULE, user, proposal.proposed_by_id, started_at=proposal.created_at
                 )
@@ -455,13 +456,17 @@ def propose(*, code: str, stripe_id: str, reason: str, actor, request=None):
     return closure
 
 
+def _refuse_decided(closure) -> None:
+    if StripeDifferenceClosureDecision.objects.filter(closure_id=closure.pk).exists():
+        raise DifferenceError("This closure is already decided.")
+
+
 def _decide(closure, outcome, note, actor, request, *, alone=""):
     from core import approval_rules
 
     with transaction.atomic():
         lock(StripeDifferenceClosure, closure.pk)
-        if StripeDifferenceClosureDecision.objects.filter(closure_id=closure.pk).exists():
-            raise DifferenceError("This closure is already decided.")
+        _refuse_decided(closure)
         decision = StripeDifferenceClosureDecision.objects.create(
             closure=closure, outcome=outcome, note=note, alone=bool(alone), decided_by=actor
         )
@@ -485,6 +490,7 @@ def confirm(closure: StripeDifferenceClosure, *, actor, request=None, note: str 
     require(actor, CONFIRM)
     from core import approval_rules
 
+    _refuse_decided(closure)  # before any check that couldn't help (#556)
     alone = ""
     if closure.proposed_by_id == getattr(actor, "pk", None):
         # As when it was proposed: its approval rule may let one person finish it.
@@ -517,6 +523,9 @@ def refuse(closure: StripeDifferenceClosure, *, note: str, actor, request=None):
         outcome = ClosureOutcome.WITHDRAWN
     else:
         require(actor, CONFIRM)
+        if len(note) < 3:  # before any check or record of its own (#556)
+            raise DifferenceError("Say why closing this difference is refused.")
+        _refuse_decided(closure)
         conflicts.refuse(
             actor,
             closure,
@@ -525,8 +534,6 @@ def refuse(closure: StripeDifferenceClosure, *, note: str, actor, request=None):
             request=request,
             error=DifferenceError,
         )
-        if len(note) < 3:
-            raise DifferenceError("Say why closing this difference is refused.")
         outcome = ClosureOutcome.REFUSED
     return _decide(closure, outcome, note, actor, request)
 

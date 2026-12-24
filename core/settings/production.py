@@ -110,6 +110,10 @@ if DEPLOYMENT_STAGE == "production":
 if _problems:
     raise ImproperlyConfigured("Unsafe production configuration: " + "; ".join(_problems))
 
+# OCRmyPDF, Tesseract and Ghostscript run on people's files only in the scan reader's own container,
+# never in a process holding the portal's keys (D-SCAN-READER). Without its socket nothing is read.
+SCAN_READER_LOCAL = False
+
 # The test box (D132): never live payments, whatever .env says (live keys
 # are refused there by payments.providers too).
 if ENVIRONMENT == "test":  # noqa: F405

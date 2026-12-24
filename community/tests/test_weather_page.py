@@ -709,6 +709,34 @@ def _hour(*spells, kind="rain"):
             _hour((20, 0.05)) + _hour((40, 0.05), kind=""),
             "Light rain now, for at least the next 60 minutes.",
         ),
+        # One stray minute long before it is no start of the mix (#556).
+        (
+            _hour((10, 0.05))
+            + _hour((1, 0.05), kind="sleet")
+            + _hour((12, 0.05))
+            + (_hour((1, 0.05), kind="sleet") + _hour((1, 0.05))) * 19,
+            "Light rain now, changing to wintry mix in about 25 minutes, "
+            "for at least the next 60 minutes.",
+        ),
+        # Snow stays on snow's own scale where some minutes name no type (#556).
+        (
+            _hour((20, 0.08), kind="snow") + _hour((40, 0.08), kind=""),
+            "Moderate snow now, for at least the next 60 minutes.",
+        ),
+        # A mix is as heavy as its bars, each on its own scale (#556).
+        (
+            (_hour((1, 0.11)) + _hour((1, 0.11), kind="snow")) * 30,
+            "Moderate to heavy wintry mix now, for at least the next 60 minutes.",
+        ),
+        # The service's chance is apart from its amount: an unlikely rain says so (#556).
+        (
+            [r | {"chance": 0.3 if n > 40 else 0.1} for n, r in enumerate(_hour((60, 0.05)))],
+            "Light rain now, for at least the next 60 minutes. The chance of it is 30%.",
+        ),
+        (
+            [r | {"chance": 0.5} for r in _hour((60, 0.05))],
+            "Light rain now, for at least the next 60 minutes.",
+        ),
     ],
     ids=[
         "later",
@@ -733,6 +761,11 @@ def _hour(*spells, kind="rain"):
         "later-mix",
         "shower",
         "untyped",
+        "stray",
+        "snow-untyped",
+        "mix-scale",
+        "unlikely",
+        "likely",
     ],
 )
 def test_the_next_hour_says_in_words_what_the_bars_show(rows, words):
@@ -770,6 +803,14 @@ def test_a_minute_takes_the_type_of_the_hour_it_falls_in():
     ]
     kinds = wp._hour_kinds(hours, read, 20)
     assert kinds == ["rain"] * 10 + ["snow"] * 10
+    # An hour the service left out has no type of its own (#556).
+    assert wp._hour_kinds(hours[:1], read, 20) == ["rain"] * 10 + [""] * 10
+
+
+def test_a_minute_without_a_type_is_drawn_as_the_rest_of_its_rain():
+    """#556: the bars keep to the words' scale."""
+    bars = wp._minutes(_hour((20, 0.08), kind="snow") + _hour((40, 0.08), kind=""))["bars"]
+    assert {(b["h"], b["kind"]) for b in bars} == {(bars[0]["h"], "snow")}
 
 
 def test_the_gray_end_is_named_only_when_there_is_one(client):

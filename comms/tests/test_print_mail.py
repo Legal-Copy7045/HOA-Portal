@@ -477,7 +477,7 @@ def test_the_page_shows_the_send_form_then_the_status(w, client):
 
 
 def test_without_expense_lines_the_page_says_where_to_add_one(w, client, monkeypatch):
-    """Steve 2026-12-23, a new portal: "I don't have an expense line to pick"."""
+    """Owner 2026-12-23, a new portal: "I don't have an expense line to pick"."""
     _, _, mailing = _case_copy(w)
     ops.update_category(w["postage"], name=w["postage"].name, active=False, actor=w["board"])
     client.force_login(w["board"])
@@ -627,7 +627,7 @@ CANT_SEND_TO = CANT_SEND_FROM | {
 def test_the_refused_address_is_named_and_never_shown(
     w, monkeypatch, caplog, failed, refused, error, says, never
 ):
-    """Steve 2026-12-23: the first real letter was refused with "could not use an address"."""
+    """Owner 2026-12-23: the first real letter was refused with "could not use an address"."""
     mailing = papermail.create_mailing(
         actor=w["board"],
         defaults=papermail.source_defaults(),

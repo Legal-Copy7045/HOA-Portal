@@ -304,6 +304,9 @@ def test_every_app_service_runs_with_production_settings_on_the_server():
     overlay = Path("docker-compose.tunnel.yml").read_text()
     services = re.findall(r"\n  ([a-z][a-z-]*):\n    <<: \*app\n", base)
     assert {"web", "worker", "migrate", "keys-rewrap"} <= set(services)
+    # The scan reader runs no Django and gets no setting at all (test_pdf_reader.py).
+    services.remove("scan-reader")
+    assert "\n  scan-reader:\n" not in overlay
     for name in services:
         block = overlay.split(f"\n  {name}:\n", 1)
         assert len(block) == 2, f"{name} missing from the tunnel overlay"

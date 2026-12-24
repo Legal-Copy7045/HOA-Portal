@@ -160,6 +160,7 @@ def test_no_pipe_into_grep_q_decides_a_rebuild():
     ("code", "reason"),
     [
         (9, "checkout-broken"),
+        (9, "folder-name"),
         (6, "local-edits"),
         (5, "github-unreachable"),
         (8, "no-release"),
@@ -315,6 +316,7 @@ def _message(rc: int, reason: str) -> str:
         (7, "diverged", "has changes this release does not have"),
         (8, "no-release", "no release to install"),
         (9, "checkout-broken", "not on a branch"),
+        (9, "folder-name", "should rename the folder"),
         (13, "tag-moved", "points at different code"),
         (1, "", "stopped before it finished"),
         # 0.80.0 R-5: a step that failed with code 3 and gave no reason.
