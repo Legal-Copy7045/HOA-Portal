@@ -31,7 +31,7 @@ from core.policy import SYSTEM, can
 from core.scoping import system_access
 from ledger.accounts import current_account_id
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fixed_day")]
 FIXED_DAY = datetime.date(2026, 6, 28)  # the day the first reminder for July goes
 ALL, URGENT = ("urgent", "dues", "payments"), ("urgent",)
 WHO = {
@@ -109,8 +109,10 @@ def _noon():
     return timezone.make_aware(datetime.datetime.combine(FIXED_DAY, datetime.time(12)))
 
 
-def _urgent():
-    notice = UrgentNotice.objects.create(message="Water off", link_path="/", recipients=1)
+def _urgent(people):
+    notice = UrgentNotice.objects.create(
+        message="Water off", link_path="/", recipients=1, sent_by=people["board"]
+    )
     sms.deliver_urgent_notice(notice.pk)
 
 
@@ -136,7 +138,7 @@ def test_who_may_choose_and_get_which_texts(people, fake, sms_on):
     for who, kinds in WHO.items():
         assert community.text_kinds(people[who]) == kinds, who
         assert can(people[who], "sms.opt_in") is bool(kinds)
-    _urgent()
+    _urgent(people)
     assert _got(fake) == {_number(who) for who, kinds in WHO.items() if kinds}
 
 
@@ -182,7 +184,7 @@ def test_texts_stop_when_the_link_or_role_ends(people, fake, sms_on):
         _end(people, who)
     assert community.sms_recipients() == []
     assert texts.send_queued(_noon())["skipped"] == 2
-    _urgent()
+    _urgent(people)
     assert fake.sent == []
     for who in leaving:
         with pytest.raises(PermissionDenied):
@@ -224,7 +226,7 @@ def test_the_message_hold_still_passes_only_the_board(people, fake, sms_on, monk
     _all_on(people)
     monkeypatch.setattr(mailhold, "active", lambda: True)
     monkeypatch.setattr(sms, "provider", lambda: mailhold.wrap_sms(fake))
-    _urgent()
+    _urgent(people)
     assert _got(fake) == {_number("board")}
 
 

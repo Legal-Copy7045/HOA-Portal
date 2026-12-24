@@ -332,12 +332,12 @@ def test_no_text_names_the_supplier_an_amount_or_runs_long(about):
 
 def test_the_reminder_and_its_switch_use_the_communitys_word(settings):
     """Owner 2026-12-22: "we should use whatever the configuration has"."""
-    due = D(2027, 4, 1)
+    due, kinds = D(2027, 4, 1), community.TEXT_CHOICES
     assert "your monthly assessment payment is due April 1." in texts.compose("dues_due", due=due)
-    assert "Assessment reminders" in [s["label"] for s in texts.switches({})]
+    assert "Assessment reminders" in [s["label"] for s in texts.switches({}, kinds)]
     with mock.patch("community.terms.charge_term", return_value=terms.parse("Dues")):
         assert "your monthly dues payment is due April 1." in texts.compose("dues_due", due=due)
-        assert "Dues reminders" in [s["label"] for s in texts.switches({})]
+        assert "Dues reminders" in [s["label"] for s in texts.switches({}, kinds)]
 
 
 @pytest.mark.parametrize("hour,sent", [(8, 0), (9, 1), (19, 1), (20, 0), (23, 0)])
@@ -425,7 +425,7 @@ def test_the_board_sees_counts_only(client, w, fake, sms_on):
     assert community.text_choice_counts() == {"urgent": 0, "dues": 1, "payments": 1}
     client.force_login(w["board"])
     page = client.get(reverse("urgent_notice")).content.decode()
-    assert "Texts this month:" in page and "1 owner on" in page
+    assert "Texts this month:" in page and "on for 1<" in page
     assert "0123" not in page
 
 
