@@ -104,7 +104,7 @@ def still_within(kind: str, fits, error) -> None:
 def standard_plan(plan, installments: list[tuple[datetime.date, int]]) -> bool:
     """Whether a plan just prepared has the terms the board approved: paid about monthly
     from about a month on, no later payment larger than the first, no note, and no earlier
-    plan on this account that was given up."""
+    plan on this account that the board declined, was canceled or was given up."""
     from ledger.models import PaymentPlan, PaymentPlanEvent, PlanEventKind
 
     st = standing.in_force(PLANS)
@@ -116,7 +116,11 @@ def standard_plan(plan, installments: list[tuple[datetime.date, int]]) -> bool:
     with system_access("standard payment plan: earlier plans"):
         broken = PaymentPlanEvent.objects.filter(
             plan__in=PaymentPlan.objects.filter(account_id=plan.account_id),
-            kind=PlanEventKind.DEFAULTED,
+            kind__in=(
+                PlanEventKind.DECLINED,
+                PlanEventKind.CANCELLED,
+                PlanEventKind.DEFAULTED,
+            ),
         ).exists()
     return (
         plan.total_cents <= st.limits["total_cents"]

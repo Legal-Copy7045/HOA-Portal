@@ -1164,6 +1164,19 @@ def asking():
 ASKED_SECONDS = 24 * 60 * 60  # asked again after a day
 
 
+OWN_WORDS_MOVED = "its figures changed since its motion was written, so read the motion and send it"
+
+
+def words_to_check(item) -> bool:
+    """Whether the figures behind a motion a person wrote changed since."""
+    source = agenda_sources.source_for(item)
+    obj = agenda_sources.source_object(item)
+    if source is None or obj is None:
+        return False
+    current = (source.motion(obj) or "").strip()[:5000]
+    return _own_words(item, source.fingerprint(obj)[:64], current)
+
+
 def _ask_about_own_words(item, mark: str, current: str, actor) -> None:
     """A motion a person wrote is never replaced, but each person who sends it is
     told once that its record's figures changed since: the board would approve the
@@ -1173,6 +1186,8 @@ def _ask_about_own_words(item, mark: str, current: str, actor) -> None:
     with, or refused."""
     from django.core.cache import cache
 
+    if actor is SYSTEM:  # meeting preparation: a person looks at it (``words_to_check``)
+        raise CheckMotion(OWN_WORDS_MOVED, lambda: None)
     words = hashlib.sha256(f"{actor.pk}|{mark}|{item.motion_text}".encode()).hexdigest()[:32]
     key = f"agenda-motion-asked:{item.pk}:{words}"
     if cache.get(key):
@@ -1661,8 +1676,12 @@ def _note_on_running(item, actor) -> None:
     )
 
 
+TAKEN_OFF = "Taken off the meeting's agenda"  # the item's note once a person did
+
+
 def remove_from_meeting(item, *, actor, request=None):
-    """Take an item off a meeting's agenda before its vote is recorded."""
+    """Take an item off a meeting's agenda before its vote is recorded. Meeting
+    preparation doesn't put it back, unless that meeting was canceled (``TAKEN_OFF``)."""
     require(actor, "agenda.send")
     _refuse_own(actor, item, "remove", request)  # D65, Aikido #7
     if item.meeting_id is None or item.state not in (AgendaState.SENT, AgendaState.PROPOSED):
@@ -1672,8 +1691,10 @@ def remove_from_meeting(item, *, actor, request=None):
         if now.meeting_id is None or now.state not in (AgendaState.SENT, AgendaState.PROPOSED):
             raise AgendaError("This item is not waiting on a meeting.")
         _note_on_running(now, actor)
+        canceled = now.meeting.status == MeetingStatus.CANCELLED
         _items().filter(pk=item.pk).update(meeting=None)
-        _set_state(item, AgendaState.PROPOSED, "Taken off the meeting's agenda")
+        note = "Taken off the canceled meeting" if canceled else TAKEN_OFF
+        _set_state(item, AgendaState.PROPOSED, note)
         record_event(
             "agenda.item_changed",
             actor=actor,

@@ -16,6 +16,7 @@ from core import approval_rules
 from core.models import ApprovalRuleUse
 from core.policy import SYSTEM
 from core.scoping import system_access
+from core.tests.test_approval_rules import stale
 from documents import board_letters as bl
 from documents.tests.test_board_letters import write
 from ledger import chargebacks, payment_plans
@@ -38,7 +39,6 @@ books = test_journal_entries.w
 books_day = test_journal_entries._today
 SMALL = {"each_cents": 100_00, "total_cents": 150_00}
 TERMS = {"total_cents": 1000_00, "months": 6}
-TODAY = timezone.localdate()
 
 
 def allow(kind, w, limits=SMALL):
@@ -188,7 +188,7 @@ def test_the_writer_agrees_a_letter_once_it_is_on(homes, client):
 
 
 def monthly(cents, count, first=20):
-    day = TODAY + datetime.timedelta(days=first)
+    day = timezone.localdate() + datetime.timedelta(days=first)
     return payment_plans.even_installments(cents, count, day)
 
 
@@ -213,20 +213,23 @@ def test_a_standard_plan_takes_effect_when_it_is_prepared(plans, case):
     assert "payment plan of $300.00" in one_approver.recent_plans()[0][1]
 
 
-def test_a_plan_outside_the_terms_waits_for_the_board(plans, case, monkeypatch):
-    first = TODAY + datetime.timedelta(days=20)
-    late = [(first, 100_00), (first + datetime.timedelta(days=60), 200_00)]
-    balloon = [(first, 10_00), (first + datetime.timedelta(days=30), 290_00)]
-    for items, extra in (
-        (monthly(300_00, 7), {}),
-        (monthly(300_00, 3, first=40), {}),
-        (late, {}),
-        (balloon, {}),
-        (monthly(300_00, 3), {"note": "They asked for a pause in June"}),
-    ):
-        plan = prepare(plans, case, items, **extra)
-        assert payment_plans.status(plan) == "proposed", items
-        payment_plans.cancel(plan, note="next", actor=plans["board"])
+@pytest.mark.parametrize("what", ["too_many", "starts_late", "gap", "balloon", "note"])
+def test_a_plan_outside_the_terms_waits_for_the_board(plans, case, what):
+    first = timezone.localdate() + datetime.timedelta(days=20)
+    items = {
+        "too_many": monthly(300_00, 7),
+        "starts_late": monthly(300_00, 3, first=40),
+        "gap": [(first, 100_00), (first + datetime.timedelta(days=60), 200_00)],
+        "balloon": [(first, 10_00), (first + datetime.timedelta(days=30), 290_00)],
+        "note": monthly(300_00, 3),
+    }[what]
+    extra = {"note": "They asked for a pause in June"} if what == "note" else {}
+    assert payment_plans.status(prepare(plans, case, items, **extra)) == "proposed"
+
+
+def test_after_the_board_canceled_a_plan_it_decides_the_next(plans, case):
+    payment_plans.cancel(prepare(plans, case, monthly(300_00, 3)), note="no", actor=plans["board"])
+    assert payment_plans.status(prepare(plans, case, monthly(300_00, 3))) == "proposed"
 
 
 def test_after_a_missed_plan_the_board_decides(plans, case):
@@ -267,7 +270,7 @@ def test_turning_one_on_needs_a_second_member_and_a_fresh_check(homes):
     w = homes
     row = standing.propose(ONE_LETTER, actor=w.board, request=fresh(w.board))
     assert standing.in_force(ONE_LETTER) is None
-    with pytest.raises(Exception, match="confirm it"):
-        standing.approve(row.pk, actor=w.board2, request=None)
+    with pytest.raises(standing.StandingError):
+        standing.approve(row.pk, actor=w.board2, request=stale(w.board2))
     standing.approve(row.pk, actor=w.board2, request=fresh(w.board2))
     assert standing.in_force(ONE_LETTER) is not None

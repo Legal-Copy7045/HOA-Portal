@@ -73,7 +73,8 @@ def test_it_fills_the_agenda_drafts_the_notice_and_builds_the_packet(w):
     m = meeting(w)
     row = item(w)
     mail.outbox.clear()
-    assert meeting_prep.run() == {"items": 1, "notices": 1, "packets": 1}
+    done = meeting_prep.run()  # what the year's calendar has due may come along
+    assert done["items"] >= 1 and done["notices"] == done["packets"] == 1
     row = again(row)
     assert row.meeting_id == m.pk and row.state == "sent"  # the vote stays with the board
     m.refresh_from_db()
@@ -97,6 +98,51 @@ def test_a_person_has_the_last_word(w):
     item(w, "Mow the basin")
     done = meeting_prep.run()
     assert done["items"] == 1 and done["packets"] == 0  # a person's packet stays
+
+
+def test_an_item_of_a_canceled_meeting_goes_on_the_next(w):
+    allow(w)
+    m = meeting(w)
+    row = item(w)
+    meeting_prep.run()
+    services.set_meeting_status(m, "cancelled", actor=w["b1"])
+    following = meeting(w, days=9)
+    assert any("canceled meeting" in x for x in meeting_prep.missing(following))
+    with system_access("t"):
+        left = list(AgendaItem.objects.filter(meeting=m, state="sent"))
+    for one in left:
+        agenda.remove_from_meeting(one, actor=w["b1"])
+    meeting_prep.run()
+    assert again(row).meeting_id == following.pk
+    assert not any("canceled meeting" in x for x in meeting_prep.missing(following))
+
+
+def test_an_item_that_lapsed_goes_on_the_next_meeting(w):
+    allow(w)
+    row = item(w)
+    AgendaItem.objects.unscoped("t").filter(pk=row.pk).update(state="lapsed")
+    m = meeting(w)
+    meeting_prep.run()
+    assert again(row).meeting_id == m.pk
+
+
+def test_a_motion_whose_figures_moved_waits_for_a_person(w, monkeypatch):
+    """Sending it stops the morning's work for nothing else."""
+    allow(w)
+    m = meeting(w)
+    row, other = item(w), item(w, "Mow the basin")
+    real = agenda.send
+
+    def send(it, **kw):
+        if it.pk == row.pk:
+            agenda._ask_about_own_words(it, "mark", "new words", kw["actor"])
+        return real(it, **kw)
+
+    monkeypatch.setattr(agenda, "send", send)
+    assert meeting_prep.run()["packets"] == 1
+    assert again(row).meeting_id is None and again(other).meeting_id == m.pk
+    monkeypatch.setattr(agenda, "words_to_check", lambda it: it.pk == row.pk)
+    assert any("figures changed" in x for x in meeting_prep.missing(m))
 
 
 def test_the_packet_is_built_again_when_the_agenda_changed(w):

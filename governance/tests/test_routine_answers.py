@@ -46,7 +46,7 @@ def test_a_records_request_is_acknowledged_with_documents_the_owner_may_open(w, 
     w["doc"]("Insurance claim notes", visibility="board")
     w["doc"]("Insurance letter", lot=w["other_lot"])
     req = ask(w, "The insurance policy")
-    assert req.state == "acknowledged" and req.due_on  # still open, same date
+    assert req.state == "in_progress"  # still open
     (told,) = to_owner()
     assert "Insurance policy 2025" in told.body
     assert "claim notes" not in told.body and "Insurance letter" not in told.body
@@ -65,10 +65,19 @@ def test_a_document_withdrawn_since_is_no_longer_offered(w, on):
     assert routine_answers.offered(req) == []
 
 
+def test_another_request_whose_number_starts_the_same_changes_nothing(w, on):
+    from operations import standing, standing_acts
+
+    doc = w["doc"]("Insurance policy 2025")
+    req = ask(w, "The insurance policy")
+    standing_acts.record(standing.in_force(ANSWERS), f"records:{req.pk}0", documents=[])
+    assert routine_answers.offered(req) == [doc]
+
+
 def test_common_words_offer_nothing(w, on):
     w["doc"]("Letter to homeowners 2025")
     req = ask(w, "Please send me the letter about my home from 2025")
-    assert req.state == "acknowledged" and routine_answers.offered(req) == []
+    assert req.state == "in_progress" and routine_answers.offered(req) == []
 
 
 @pytest.mark.parametrize("kind,offers", [("general", True), ("billing", False)])
@@ -77,6 +86,7 @@ def test_an_owners_request_gets_an_email_and_stays_open(w, on, kind, offers):
     mail.outbox.clear()
     with w["capture"](execute=True):
         req = ops.submit_request(
+            lot=w["lot"],
             request_type=kind,
             subject="Insurance",
             description="Where is the insurance policy?",

@@ -193,9 +193,14 @@ def last_drill() -> tuple[datetime.datetime | None, int]:
 
     drill = Heartbeat.objects.filter(name=RESTORE_DRILL_BEAT).values_list("at", flat=True).first()
     test = dr_test.as_drill()
-    if test is not None and (drill is None or test.recorded_at > drill):
-        return test.recorded_at, dr_test.STALE_DAYS
-    return drill, RESTORE_DRILL_STALE_DAYS
+    proofs = [(drill, RESTORE_DRILL_STALE_DAYS)] if drill is not None else []
+    if test is not None:
+        proofs.append((test.recorded_at, dr_test.STALE_DAYS))
+    return max(  # the one that counts longest
+        proofs,
+        key=lambda p: p[0] + datetime.timedelta(days=p[1]),
+        default=(None, RESTORE_DRILL_STALE_DAYS),
+    )
 
 
 def _backups():

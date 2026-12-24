@@ -4,9 +4,10 @@ the board turns it on (``operations.standing``).
 The board confirms the year's calendar once. From then on, a set number of days before
 each scheduled board meeting, the portal each morning (``run``):
 
-* puts the items waiting for the board on that meeting, each only once, so one a person
-  took off stays off. Not a draft budget (sending it freezes it), an owner's topic
-  nobody accepted yet, one being discussed offline, or one that can't be sent as it is;
+* puts the items waiting for the board on that meeting. One a person took off stays
+  off (``agenda.TAKEN_OFF``), unless that meeting was canceled. Not a draft budget
+  (sending it freezes it), an owner's topic nobody accepted yet, one being discussed
+  offline, or one that can't be sent as it is;
 * drafts the notice to owners, early enough for the notice rule. A board member still
   approves and sends it. Not while the automation "notices" sends them itself;
 * builds the board packet with the previous meeting's draft minutes, and builds it
@@ -108,20 +109,21 @@ def _refusal(item: AgendaItem) -> str:
         agenda.refuse_blanks(agenda.draft_motion(item))
     except agenda.AgendaError as exc:
         return str(exc)
-    return agenda_sources.blocked_reason(item)
+    reason = agenda_sources.blocked_reason(item)
+    return reason or (agenda.OWN_WORDS_MOVED if agenda.words_to_check(item) else "")
 
 
 def _waiting(meeting: Meeting) -> list[AgendaItem]:
     """The items to put on it, those that can't go as they are included."""
     rows = AgendaItem.objects.unscoped("meeting preparation: items waiting for a meeting").filter(
-        state=AgendaState.PROPOSED, meeting__isnull=True, offline=False
+        state__in=(AgendaState.PROPOSED, AgendaState.LAPSED), meeting__isnull=True, offline=False
     )
     out = []
     for item in rows.exclude(source_key__in=NOT_BY_ITSELF).order_by("due_on", "pk"):
         topic = agenda.topic_request_for_item(item)
         if topic is not None and topic.state in TOPIC_OPEN_STATES:
             continue  # accepting an owner's topic is the board's, and tells the owner
-        if _belongs(item, meeting):
+        if item.outcome_note != agenda.TAKEN_OFF and _belongs(item, meeting):
             out.append(item)
     return out
 
@@ -133,7 +135,7 @@ def _fill(meeting: Meeting, st: standing.State) -> int:
             continue
         try:
             with transaction.atomic():
-                if standing_acts.record(st, f"item:{item.pk}", meeting=meeting.pk):
+                if standing_acts.record(st, f"item:{item.pk}:{meeting.pk}", meeting=meeting.pk):
                     agenda.send(item, path="meeting", meeting=meeting, actor=SYSTEM)
                     put += 1
         except ValueError:  # decided or changed meanwhile; ``missing`` says what is wrong
@@ -246,11 +248,14 @@ def run(now: datetime.datetime | None = None) -> dict:
 
 
 def _minutes_missing(meeting: Meeting) -> str:
+    from governance.models import LiveMinutes
     from governance.services import minutes_approval
 
     previous = packets.previous_meeting(meeting)
     if previous is None or minutes_approval(previous) is not None or previous.minutes_document_id:
         return ""
+    if LiveMinutes.objects.filter(meeting=previous).exclude(mode="").exists():
+        return ""  # written at the live meeting and already sent for approval
     when = timezone.localtime(previous.starts_at)
     return f"The minutes of the {when:%B} {when.day} meeting"
 
@@ -263,9 +268,10 @@ def missing(meeting: Meeting) -> list[str]:
         rows = [
             i
             for i in [*agenda.meeting_items(meeting), *_waiting(meeting)]
-            if i.state in (AgendaState.PROPOSED, AgendaState.SENT)
-            and not (i.meeting_id is None and standing_acts.done(MEETINGS, f"item:{i.pk}"))
+            if i.state in (AgendaState.PROPOSED, AgendaState.SENT, AgendaState.LAPSED)
         ]
+        left = AgendaItem.objects.unscoped("meeting preparation: left on a canceled meeting")
+        stuck = left.filter(state=AgendaState.SENT, meeting__status=MeetingStatus.CANCELLED).count()
         private = 0
         for item in rows:
             why = _refusal(item)
@@ -275,6 +281,11 @@ def missing(meeting: Meeting) -> list[str]:
                 private += 1
             else:
                 out.append(f"{item.title}: {why}")
+    if stuck:
+        out.append(
+            f"{stuck} item{'' if stuck == 1 else 's'} still on a canceled meeting: take "
+            f"{'it' if stuck == 1 else 'them'} off its agenda"
+        )
     if private:
         out.append(
             f"{private} private item{'' if private == 1 else 's'} that can't be decided yet: "
@@ -297,7 +308,10 @@ def panel(meeting: Meeting) -> dict | None:
     day = timezone.localdate(meeting.starts_at) - datetime.timedelta(days=days_ahead(st))
     if day > timezone.localdate():
         return {"on": day, "missing": []}
-    return {"on": None, "missing": missing(meeting)}
+    found = missing(meeting)
+    if _latest_packet(meeting) is None:
+        found.append("The packet: the portal builds it in the morning")
+    return {"on": None, "missing": found}
 
 
 def my_items(user) -> list:

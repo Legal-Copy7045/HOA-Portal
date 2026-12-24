@@ -6,7 +6,7 @@ itself, as "Complete: start review" does by hand. The committee sees every file 
 before it decides, and may still ask for changes.
 
 A person still looks at a request with something missing, one somebody returned as
-incomplete before, one made from a paper or an email, one of the type "Other", and one
+incomplete or sent back before, one made from a paper or an email, one of the type "Other", and one
 with a scanned form nobody has checked. Neighbor acknowledgments read from a scan have
 their own switch (rule ``arc.signoff_auto_confirm``).
 """
@@ -68,9 +68,9 @@ def _by_a_person(req) -> str:
     if made("arc.arcrequest", req.pk):
         return "it was made from a paper"
     if WorkflowEvent.objects.filter(
-        workflow="arc", object_id=str(req.pk), action="return_incomplete"
+        workflow="arc", object_id=str(req.pk), action__in=("return_incomplete", "send_back")
     ).exists():
-        return "it was returned as incomplete before"
+        return "it was sent back before"
     return ""
 
 

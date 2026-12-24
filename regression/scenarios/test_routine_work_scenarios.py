@@ -81,7 +81,7 @@ def test_an_owners_request_is_acknowledged_and_only_theirs(on, as_):
     client.post(reverse("records_requests"), {"description": "The insurance policy"})
     with system_access("t"):
         req = RecordsRequest.objects.latest("pk")
-    assert req.state == "acknowledged"
+    assert req.state == "in_progress"
     url = reverse("records_request_detail", args=[req.pk])
     assert client.get(url).status_code == 200
     assert as_("phone_only").get(url).status_code == 404

@@ -19,7 +19,7 @@ from operations.tests.standing_helpers import turn_on
 pytestmark = pytest.mark.django_db
 
 
-def tested(days, outcome="passed"):
+def recovery_test(days, outcome="passed"):
     when = timezone.now() - datetime.timedelta(days=days)
     return DrTest.objects.create(trigger="scheduled", outcome=outcome, recorded_at=when)
 
@@ -37,7 +37,7 @@ def allow():
 
 
 def test_a_passed_test_counts_for_a_quarter_and_a_little(backups):
-    test = tested(95)
+    test = recovery_test(95)
     assert not health._backups()[0]  # off: only the drill counts
     allow()
     assert health._backups()[0]
@@ -47,18 +47,21 @@ def test_a_passed_test_counts_for_a_quarter_and_a_little(backups):
 
 @pytest.mark.parametrize("days,outcome", [(101, "passed"), (3, "failed")])
 def test_a_late_or_failed_test_doesnt(backups, days, outcome):
-    tested(days, outcome)
+    recovery_test(days, outcome)
     allow()
     ok, detail = health._backups()
     assert not ok and "restore drill" in detail
 
 
-def test_a_later_drill_by_hand_still_counts_its_own_days(backups):
-    tested(99)
+def test_the_proof_that_counts_longest_is_used(backups):
+    test = recovery_test(98)
     allow()
     drill = timezone.now() - datetime.timedelta(days=91)
     Heartbeat.objects.create(name=health.RESTORE_DRILL_BEAT, at=drill)
-    assert health.last_drill() == (drill, 90) and not health._backups()[0]
+    assert health.last_drill() == (test.recorded_at, 100) and health._backups()[0]
+    drill = timezone.now() - datetime.timedelta(days=5)
+    Heartbeat.objects.filter(name=health.RESTORE_DRILL_BEAT).update(at=drill)
+    assert health.last_drill() == (drill, 90)
 
 
 def test_it_cant_be_turned_on_before_a_test_passed(settings, monkeypatch):
@@ -70,5 +73,5 @@ def test_it_cant_be_turned_on_before_a_test_passed(settings, monkeypatch):
         monkeypatch.setattr(f"core.offsite.{name}", lambda: True)
     with pytest.raises(standing.StandingError, match="No recovery test"):
         standing.propose(RESTORE_TEST, actor=member)
-    tested(1)
+    recovery_test(1)
     assert standing.propose(RESTORE_TEST, actor=member)

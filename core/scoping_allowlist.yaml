@@ -1433,7 +1433,7 @@
   "_person_from_post": {uses: 1, reason: "live meeting: a serving board member"}
 "governance/meeting_prep.py":
   "_waiting": {uses: 1, reason: "the worker, or the board's My items: what waits for the next board meeting; a private item is counted, never named"}
-  "missing": {uses: 1, reason: "the board's and the manager's list of what a meeting lacks; a private item is counted, never named"}
+  "missing": {uses: 2, reason: "the board's and the manager's list of what a meeting lacks; a private item is counted, never named"}
   "run": {uses: 1, reason: "the daily job prepares the next board meetings (no signed-in actor)"}
 "governance/minutes_item.py":
   "_cast_live": {uses: 1, reason: "SEC-002: live ballots cast on one agenda item, recorded into its minutes"}

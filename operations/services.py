@@ -1294,6 +1294,9 @@ def submit_request_for_person(
             target=req,
             metadata={"type": request_type, "lot_id": lot.pk},
         )
+    from governance import routine_answers
+
+    transaction.on_commit(lambda: routine_answers.received(req))  # D-ROUTINE-ANSWERS
     return req
 
 

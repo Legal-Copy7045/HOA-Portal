@@ -21,6 +21,10 @@ def done(kind: str, key: str) -> bool:
     return StandingAct.objects.filter(kind=kind, key=key).exists()
 
 
+def get(kind: str, key: str) -> StandingAct | None:
+    return StandingAct.objects.filter(kind=kind, key=key).first()
+
+
 def keys(kind: str, prefix: str) -> set[str]:
     return set(
         StandingAct.objects.filter(kind=kind, key__startswith=prefix).values_list("key", flat=True)

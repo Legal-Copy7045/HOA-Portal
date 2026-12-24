@@ -9,7 +9,7 @@ import pytest
 from django.utils import timezone
 
 from arc import check_in, services
-from arc.models import ArcProjectType, ArcRequest, ArcState, LotNeighbor
+from arc.models import ArcProjectType, ArcRequest, ArcState, LotNeighbor, SignoffRequest
 from arc.tests import test_arc
 from community.tests.factories import make_member
 from core.models import WorkflowEvent
@@ -40,7 +40,7 @@ def submitted(w, *, plan=True, types=("Fence",), **over):
         "title": "Rear fence",
         "description": "4 ft black aluminum",
         "project_types": list(types),
-        "locations": ["back"],
+        "locations": ["rear"],
         "materials": "Aluminum",
         "planned_start": timezone.localdate() + datetime.timedelta(days=60),
         **over,
@@ -51,6 +51,7 @@ def submitted(w, *, plan=True, types=("Fence",), **over):
     with system_access("test"):
         ArcRequest.objects.filter(pk=req.pk).update(state=ArcState.SUBMITTED)
         services._add_neighbors_as_affected(req)
+        SignoffRequest.objects.filter(arc_request=req).update(state="approved")
     return again(req)
 
 
@@ -100,7 +101,7 @@ def test_one_a_person_returned_waits_for_a_person(w):
     )
     with system_access("test"):
         ArcRequest.objects.filter(pk=req.pk).update(state=ArcState.SUBMITTED)
-    assert check_in.run() == 0 and "returned" in check_in.missing(again(req))[0]
+    assert check_in.run() == 0 and "sent back" in check_in.missing(again(req))[0]
 
 
 def test_a_home_with_no_neighbor_recorded_waits(w):

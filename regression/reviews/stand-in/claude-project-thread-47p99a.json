@@ -1,0 +1,172 @@
+{
+ "branch": "claude/project-thread-47p99a",
+ "reviewed_commit": "4a873ca50155b1e796b14e8bdf8cbcb5bff41cf1",
+ "reviewed_at": "2026-12-24 18:20 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "high",
+   "title": "Journal pages crash: the status partial uses {% alone_words %} without loading its tag library",
+   "file": "templates/ledger/books/_journal_status.html",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "The partial loads its tag library"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "A plan the board declined or cancelled starts again by itself when it is prepared anew",
+   "file": "operations/one_approver.py",
+   "line": 119,
+   "outcome": "fixed",
+   "note": "A declined, canceled or missed earlier plan sends the next one to the board; tested"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "medium",
+   "title": "Yearly contracts are counted twice in the drafted budget when the fiscal year is not the calendar year",
+   "file": "ledger/auto_budget.py",
+   "line": 61,
+   "outcome": "fixed",
+   "note": "Invoices are counted by the months covered; tested with a year that starts in August"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "Offered documents disappear from a request once a later request's number starts with the same digits",
+   "file": "governance/routine_answers.py",
+   "line": 119,
+   "outcome": "fixed",
+   "note": "Looked up by its exact key; tested"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "New tests don't match the code they test, so they fail instead of guarding it",
+   "file": "governance/tests/test_routine_answers.py",
+   "line": 49,
+   "outcome": "fixed",
+   "note": "Tests corrected"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "An agenda item placed once is neither placed again nor listed as missing after its meeting is cancelled",
+   "file": "governance/meeting_prep.py",
+   "line": 136,
+   "outcome": "fixed",
+   "note": "Kept off only when a person took it off a meeting that stands; tested"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Meeting preparation crashes on an item whose motion is in the board's own words and whose figures changed",
+   "file": "governance/meeting_prep.py",
+   "line": 137,
+   "outcome": "fixed",
+   "note": "The portal's send is refused in plain words, listed as missing; tested"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "Tests expect a state 'acknowledged' and a contract field that don't exist",
+   "file": "governance/tests/test_routine_answers.py",
+   "line": 49,
+   "outcome": "fixed",
+   "note": "Tests corrected"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "A yearly contract is counted twice when the fiscal year isn't the calendar year",
+   "file": "ledger/auto_budget.py",
+   "line": 61,
+   "outcome": "fixed",
+   "note": "Same as SIR-003"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A contract that starts after the 1st of a month loses that period, or is left out",
+   "file": "ledger/auto_budget.py",
+   "line": 60,
+   "outcome": "fixed",
+   "note": "A month covered in part counts; tested"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "medium",
+   "title": "Items a meeting tabled, or left on a canceled meeting, are never put on the next one and are not reported",
+   "file": "governance/meeting_prep.py",
+   "line": 136,
+   "outcome": "fixed",
+   "note": "Same as SIR-006; items left on a canceled meeting are listed"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Lapsed and failed items waiting for a meeting are ignored",
+   "file": "governance/meeting_prep.py",
+   "line": 117,
+   "outcome": "fixed",
+   "note": "Lapsed items go on the next meeting; one voted down stays for a person to raise again"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The minutes are reported missing while their draft is on the agenda for approval",
+   "file": "governance/meeting_prep.py",
+   "line": 252,
+   "outcome": "fixed",
+   "note": "Live minutes sent for approval count as there"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The Packet step says the portal prepared the meeting when it has not",
+   "file": "governance/meeting_prep.py",
+   "line": 300,
+   "outcome": "fixed",
+   "note": "No packet yet is said; the notice's day is no longer stated wrongly"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "My items says the portal could not finish the budget when it never tried, or a person deleted the draft",
+   "file": "ledger/auto_budget.py",
+   "line": 122,
+   "outcome": "fixed",
+   "note": "The words say what happened: tried each morning, or the draft was removed"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "A request the committee sent back waits without a reason, or is started again by the portal",
+   "file": "arc/check_in.py",
+   "line": 70,
+   "outcome": "fixed",
+   "note": "A request sent back waits for a person, with the reason"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "A restore drill by hand shortens a recovery test that still counts",
+   "file": "core/health.py",
+   "line": 196,
+   "outcome": "fixed",
+   "note": "The proof that counts longest is used; tested"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "An owner request made from an email is not acknowledged, though a records request made the same way is",
+   "file": "operations/services.py",
+   "line": 1246,
+   "outcome": "fixed",
+   "note": "Requests made from an email or letter get the same email"
+  }
+ ]
+}

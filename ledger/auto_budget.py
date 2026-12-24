@@ -57,9 +57,8 @@ def contract_costs(year: int) -> dict[int, int]:
     start, end = periods.year_bounds(year)
     out: dict[int, int] = {}
     for contract in Contract.objects.filter(state="active"):
-        months = [day for m in range(12) if contract.covers(day := _add_months(start, m))]
-        count = len({contract.period_for(day) for day in months})
-        if not count or contract.starts_on > end:
+        count = _invoices(contract, start, end)
+        if not count:
             continue
         last = (
             contract.invoices.filter(state__in=["approved", "paid"])
@@ -74,9 +73,19 @@ def contract_costs(year: int) -> dict[int, int]:
     return out
 
 
-def _add_months(day: datetime.date, months: int) -> datetime.date:
-    month = day.month - 1 + months
-    return day.replace(year=day.year + month // 12, month=month % 12 + 1)
+def _invoices(contract, start: datetime.date, end: datetime.date) -> int:
+    """How many invoices the contract may have between the two days, by the months it
+    covers in them (a month in part counts). Not by ``period_for``, whose years and
+    quarters are the calendar's, so a year that starts in July would hold two of them."""
+    from operations.models import Schedule
+
+    first = max(start, contract.starts_on)
+    last = end if contract.ends_on is None else min(end, contract.ends_on)
+    if first > last:
+        return 0
+    months = (last.year - first.year) * 12 + last.month - first.month + 1
+    each = {Schedule.MONTHLY: 1, Schedule.QUARTERLY: 3}.get(contract.schedule, 12)
+    return -(-months // each)
 
 
 def run(today: datetime.date | None = None) -> Budget | None:
@@ -119,7 +128,7 @@ def my_items(user) -> list:
         why = (
             f"The FY{year - 1} budget has no lines to start from"
             if _source(year) is None
-            else "The portal could not finish it"
+            else "The portal tries each morning and has no draft yet"
         )
         title, url, tone = f"Start the FY{year} budget", reverse("budgets"), "warning"
         detail = f"{why}. Start it on the Budgets page"

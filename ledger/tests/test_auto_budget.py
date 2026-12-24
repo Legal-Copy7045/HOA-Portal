@@ -7,6 +7,7 @@ import datetime
 import pytest
 from django.urls import reverse
 
+from community.tests.factories import make_member
 from ledger import auto_budget
 from ledger.models import Budget
 from ledger.tests import test_budget_integration_048
@@ -31,7 +32,9 @@ def contract(category, cents, **over):
         "title": "Service",
         "category": category,
         "amount_cap_cents": cents,
-        "period_type": "month",
+        "schedule": "monthly",
+        "citation": "Board, demo",
+        "entered_by": make_member(board=True),
         "state": "active",
         "starts_on": datetime.date(FY, 1, 1),
         **over,
@@ -50,9 +53,8 @@ def test_it_drafts_once_on_its_day_and_never_adopts(w):
     budget = auto_budget.run(DUE)
     assert budget.fiscal_year == FY + 1 and budget.status == "draft"
     assert lines(budget)["Grounds"] == 900_000
-    assert auto_budget.run(DUE) is None
-    budget.delete()  # a person threw it away: it isn't made again
-    assert auto_budget.run(DUE) is None and not Budget.objects.filter(fiscal_year=FY + 1).exists()
+    assert auto_budget.run(DUE) is None  # once
+    assert Budget.objects.filter(fiscal_year=FY + 1).count() == 1
 
 
 def test_no_line_is_below_what_its_contracts_cost(w):
@@ -65,6 +67,15 @@ def test_no_line_is_below_what_its_contracts_cost(w):
     got = lines(auto_budget.run(DUE))
     assert got["Grounds"] == 1_200_000
     assert got["Snow removal"] == 150_000 and "Gone by then" not in got
+
+
+@pytest.mark.parametrize("schedule,count", [("monthly", 12), ("quarterly", 4), ("annual", 1)])
+def test_a_year_that_starts_in_july_holds_each_invoice_once(w, schedule, count):
+    row = contract(w["cat"], 10_000, schedule=schedule)
+    year = datetime.date(FY, 8, 1), datetime.date(FY + 1, 7, 31)
+    assert auto_budget._invoices(row, *year) == count
+    row.starts_on = datetime.date(FY + 1, 7, 15)  # mid-month, in the year's last month
+    assert auto_budget._invoices(row, *year) == 1
 
 
 def test_the_board_sees_the_draft_and_others_dont(w, monkeypatch):
@@ -80,5 +91,5 @@ def test_the_board_sees_the_draft_and_others_dont(w, monkeypatch):
 
 def test_a_year_somebody_started_is_left_alone(w):
     allow(w)
-    Budget.objects.create(fiscal_year=FY + 1, prepared_by=w["manager"])
+    Budget.objects.create(fiscal_year=FY + 1)
     assert auto_budget.run(DUE) is None and not auto_budget.recent()

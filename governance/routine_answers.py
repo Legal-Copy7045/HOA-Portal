@@ -116,8 +116,8 @@ def offered(obj) -> list:
     """For the request's page: the documents the portal offered that the owner can still open."""
     from governance import services
 
-    act = standing_acts.latest(ANSWERS, f"records:{obj.pk}")
-    if act is None or act.key != f"records:{obj.pk}" or not act.detail.get("documents"):
+    act = standing_acts.get(ANSWERS, f"records:{obj.pk}")
+    if act is None or not act.detail.get("documents"):
         return []
     with system_access("records request: documents offered"):
         rows = _open_to_owners(services.documents_requester_may_open(obj))

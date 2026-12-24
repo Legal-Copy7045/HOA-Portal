@@ -5097,7 +5097,7 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 
 **Asked**: step 5 of the automation review. Owner: "How will the board agenda automation work?" Told: the calendar is confirmed once; after that the notice, agenda and packet are drafted a set number of days ahead, with missing papers listed. Motions, votes and minutes stay with the board.
 
-**Decision**: an automation the board turns on (`meeting_prep`), with the days ahead (14 to start). Each morning, for scheduled **board** meetings only: what waits for the board goes on the next meeting, once each, so one a person took off stays off; the notice is drafted, early enough for the notice rule plus a week to approve it; the packet is built with the last minutes, and again when the agenda or minutes change. A packet a person built is never replaced. Missing papers show on the meeting and in My items; a private item is only counted there.
+**Decision**: an automation the board turns on (`meeting_prep`), with the days ahead (14 to start). Each morning, for scheduled **board** meetings only: what waits for the board goes on the next meeting; one a person took off stays off, unless that meeting was canceled; the notice is drafted, early enough for the notice rule plus a week to approve it; the packet is built with the last minutes, and again when the agenda or minutes change. A packet a person built is never replaced. Missing papers show on the meeting and in My items; a private item is only counted there.
 
 **Left to a person**: sending the notice (unless the board turns on the automation that sends notices, which then drafts them too), an owner's topic nobody accepted yet, and a draft budget, because putting it on an agenda freezes it.
 
@@ -5113,7 +5113,7 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 
 **Asked**: step 8. Neighbors' answers read from scans already have their own setting (`arc.signoff_auto_confirm`), which stays the only switch for that.
 
-**Decision**: an automation (`arc_check_in`). Every fifteen minutes a submitted request with its type, description, place on the property, materials, planned start, a plan or photo, any size the permit rule needs, every file scanned clean, no unchecked scan, every neighbor's answer and a recorded neighboring home starts its review, as a person's "Complete: start review" does. The committee decides as before. A request made from paper or an email, or returned once, waits for a person; My items says why.
+**Decision**: an automation (`arc_check_in`). Every fifteen minutes a submitted request with its type, description, place on the property, materials, planned start, a plan or photo, any size the permit rule needs, every file scanned clean, no unchecked scan, every neighbor's answer and a recorded neighboring home starts its review, as a person's "Complete: start review" does. The committee decides as before. A request made from paper or an email, or sent back once, waits for a person; My items says why.
 
 **Trade-off**: the review clock, and so any deemed approval, starts days earlier than when somebody looks first. A missing township permit doesn't hold a request back; its rule applies at the decision.
 
@@ -5127,13 +5127,13 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 
 **Asked**: step 10: from this year's spending and signed contracts; the board adopts.
 
-**Decision**: an automation (`next_budget`) with the days before the fiscal year (120). It makes the draft of "Start next year's budget" with each line the higher of budget and spending, no line below what the contracts in force will cost (the last approved invoice for each period, else the most one may be), and the reserve plan's contribution. Once a year; one a person started or threw away is left alone. It stays a draft.
+**Decision**: an automation (`next_budget`) with the days before the fiscal year (120). It makes the draft of "Start next year's budget" with each line the higher of budget and spending, no line below what the contracts in force will cost (the last approved invoice for each period, else the most one may be), and the reserve plan's contribution. Once a year; one a person started is left alone. It stays a draft.
 
 ## D-TEST-IS-DRILL. The quarterly recovery test counts as the restore drill (owner, 2026-12-24)
 
 **Asked**: step 11. The 90 days are our own rule.
 
-**Decision**: an automation (`restore_test`). The quarterly test (D137) restores the newest off-site backup and checks it, which is more than the drill by hand does. Once on, System status and Backups count its last pass for 100 days, a quarter and a little. A drill by hand still counts for 90. It can't be turned on before one test passed.
+**Decision**: an automation (`restore_test`). The quarterly test (D137) restores the newest off-site backup and checks it, which is more than the drill by hand does. Once on, System status and Backups count its last pass for 100 days, a quarter and a little. A drill by hand still counts for 90, and the later end of the two holds. It can't be turned on before one test passed.
 
 **Trade-off**: ten days longer between two proofs than before, in return for one that nobody has to remember.
 
@@ -5141,7 +5141,7 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 
 **Asked**: step 18: one approval instead of two on board letters, small corrections and charge-backs under an amount, and none on a standard payment plan.
 
-**Decision**: four automations, each off until the board turns it on under its own approval rule (`automation.one_approver`: another board member, with a fresh check). The board member who entered it may finish: a journal entry in the operating fund alone, a charge-back (each with the most one may be and the most in 30 days, for charge-backs per home), and the wording of a letter to one person or company. It always takes a fresh passkey or app check, is recorded and audited, and the board is emailed. The limits are asked again as it is saved, one at a time. A payment plan takes effect when prepared if it is within the total and number of payments, is paid monthly from about a month on with no later payment larger than the first, has no note, and no earlier plan on the account was missed.
+**Decision**: four automations, each off until the board turns it on under its own approval rule (`automation.one_approver`: another board member, with a fresh check). The board member who entered it may finish: a journal entry in the operating fund alone, a charge-back (each with the most one may be and the most in 30 days, for charge-backs per home), and the wording of a letter to one person or company. It always takes a fresh passkey or app check, is recorded and audited, and the board is emailed. The limits are asked again as it is saved, one at a time. A payment plan takes effect when prepared if it is within the total and number of payments, is paid monthly from about a month on with no later payment larger than the first, has no note, and no earlier plan on the account was missed, declined or canceled.
 
 **Unchanged**: refunds, write-offs, settlements, the reserve fund, loans between funds, the Annual Board Letter, two reviewers on home changes, and own matters: nobody decides about their own home. The manager still decides nothing.
 
