@@ -438,7 +438,28 @@ def for_user(pk, user) -> BillReading | None:
     association's, not the uploader's); None (a 404) for anyone else."""
     if not can(user, "invoice.enter"):
         return None
-    return BillReading.objects.select_related("invoice", "created_by").filter(pk=pk).first()
+    rows = BillReading.objects.select_related("invoice", "created_by")
+    reading = rows.filter(pk=pk).first()
+    return None if reading is None or _private_paper(reading, user) else reading
+
+
+def _private_paper(reading: BillReading, user) -> bool:
+    """The very file is a paper of an executive session that the library keeps from this
+    person (their own private matter, or they read none), so the bill is closed too."""
+    from documents.models import (
+        DocumentVersion,
+        executive_session_document_ids,
+        own_item_document_ids,
+    )
+
+    closed = set(own_item_document_ids(user))
+    if not can(user, "meeting.view_executive"):
+        closed |= set(executive_session_document_ids())
+    file = attachment(reading) if closed else None
+    return (
+        file is not None
+        and DocumentVersion.objects.filter(document_id__in=closed, sha256=file.sha256).exists()
+    )
 
 
 def bill_of(reading: BillReading) -> BillRead:

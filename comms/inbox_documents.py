@@ -38,6 +38,7 @@ from django.db.models import Exists, F, OuterRef
 from django.utils import timezone
 
 from audit.services import record_event
+from comms import inbox_audit  # noqa: F401 (registers the audit actions, in the worker too)
 from comms.models import (
     InboundAttachment,
     InboundEmail,
@@ -197,13 +198,16 @@ def read_new(now=None, reader=None) -> dict:
     done = 0
     with system_access("inbox documents read by themselves"):
         today = _Today(now)
-        for email in waiting(now)[:500]:  # one sender's flood never hides the rest
+        # One sender's flood never hides the rest: mail there is no room for is passed over.
+        for email in waiting(now).iterator(chunk_size=200):
             if done >= MAX_EMAILS or today.all >= DAY_LIMIT or not _share_left():
                 break
+            if not today.room_for(email):
+                continue
             files = _files(email)
             if _scan_waiting(files) and now - email.imported_at < SCAN_WAIT:
                 continue
-            if not today.room_for(email) or _tried(email, now):
+            if _tried(email, now):
                 continue
             if _signed_ballot(email, [a for a in files if _ext(a) in READABLE][:MAX_FILES]):
                 done += 1
@@ -269,8 +273,10 @@ def read_email(email, *, actor=None, reader=None, retry=False) -> list[InboundRe
     fails at the first part, record nothing, and a later run tries again; once
     a part was read, nothing is read twice. ``reader``: tests
     pass a fake in place of ``core.ai.sort_document``."""
-    from core import ai
+    from core import ai, policy
 
+    if actor is not None:  # they may have lost it since they asked
+        policy.require(actor, "inbox.act")
     read = []
     from core.text import single_line
     from documents.add_document import NOT_READ
@@ -305,17 +311,17 @@ def read_email(email, *, actor=None, reader=None, retry=False) -> list[InboundRe
             )
         with transaction.atomic():
             out = [InboundReading.objects.create(**row) for row in read]
-    record_event(
-        "inbox.document_read",
-        actor=actor,
-        metadata={
-            "email_id": email.pk,
-            "count": len(out),
-            "kinds": ",".join(sorted({r.kind or "unsure" for r in out}))[:200],
-            "fields": ",".join(sorted({k for r in out for k in r.details}))[:200],
-            "automatic": actor is None,
-        },
-    )
+            record_event(
+                "inbox.document_read",
+                actor=actor,
+                metadata={
+                    "email_id": email.pk,
+                    "count": len(out),
+                    "kinds": ",".join(sorted({r.kind or "unsure" for r in out}))[:200],
+                    "fields": ",".join(sorted({k for r in out for k in r.details}))[:200],
+                    "automatic": actor is None,
+                },
+            )
     return out
 
 

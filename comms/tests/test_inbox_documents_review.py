@@ -8,10 +8,14 @@ from __future__ import annotations
 import datetime
 import io
 import re
+import subprocess
+import sys
 import tracemalloc
 import zipfile
 
 import pytest
+from django.core.exceptions import PermissionDenied
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import Http404
 from django.urls import reverse
 from django.utils import timezone
@@ -62,6 +66,7 @@ from governance.tests.test_catch_up_part37 import seats  # noqa: F401
 from governance.tests.test_catch_up_part38 import _attached
 from governance.tests.test_vote_record import board  # noqa: F401
 from operations import bills, services
+from operations.demo_files import text_pdf
 from operations.models import BillReading, DeclarationsReading, Invoice
 from operations.tests.test_bills import answer, bill_pdf
 
@@ -709,3 +714,51 @@ def test_a_postgrid_bill_by_email_keeps_its_warnings(world, bills_topic, monkeyp
     assert "email_sender" in papermail_views._postgrid_warnings(reading)
     shown = papermail_views._postgrid_context(reading, bills.bill_of(reading))["bill_cautions"]
     assert any("stranger@else.example" in words for words in shown)
+
+
+# --- The outside review --------------------------------------------------------------------------
+
+
+def test_the_worker_knows_the_name_of_the_reading_in_the_audit_log():
+    """A process that loads only the worker's modules can record a reading."""
+    code = (
+        "import django; django.setup(); import comms.tasks, comms.inbox_documents; "
+        "from audit import actions; assert 'inbox.document_read' in actions.ACTIONS"
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)  # noqa: S603
+    assert done.returncode == 0, done.stderr[-500:]
+
+
+def test_a_bill_whose_file_is_ones_own_private_paper_is_closed(seats):
+    _item, paper = _attached(seats)
+    data = paper.current_version.file.read()
+    with system_access("t"):
+        reading = bills.upload(SimpleUploadedFile("bill.pdf", data), actor=seats[0])
+    assert bills.attachment(reading).sha256 == paper.current_version.sha256
+    assert bills.for_user(reading.pk, seats[0]) == reading
+    assert bills.for_user(reading.pk, seats[2]) is None
+
+
+@pytest.mark.parametrize("name", ["ballot.pdf", "ballot.txt"])
+def test_a_ballot_known_only_by_its_printed_words_is_never_read(pw, inbox_on, monkeypatch, name):
+    topic = InboxTopicAddress.objects.create(
+        local_part="late", kind="bills", read_since=timezone.now() - datetime.timedelta(days=1)
+    )
+    monkeypatch.setattr(inbox_documents, "_share_left", lambda: True)
+    monkeypatch.setattr(inbox_documents, "SETTLE", datetime.timedelta(0))
+    words = f"My vote is yes. {pw['ref'].text}"
+    pdf = name.endswith("pdf")
+    file = text_pdf(name, [words]) if pdf else SimpleUploadedFile(name, words.encode())
+    email = mail(topic=topic, hold=InboxHold.TOPIC, subject="My vote")
+    attach(email, file, content_type="application/pdf" if pdf else "text/plain")
+    read = Reader(BILL)
+    inbox_documents.read_new(reader=read)
+    assert not read.sent and ["signed ballot" in r.note for r in rows(email)] == [True]
+
+
+def test_a_reading_asked_for_stops_when_the_person_lost_the_right(world, bills_topic):
+    email, _att = bill_mail(bills_topic)
+    read = Reader(BILL)
+    with pytest.raises(PermissionDenied):
+        inbox_documents.read_email(email, actor=world["auditor"], reader=read)
+    assert not read.sent
