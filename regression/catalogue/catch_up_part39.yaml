@@ -1,0 +1,22 @@
+# Catch-up part 39 (D-SWEEP-0183-1): #597 to #606, #609, #615.
+- feature: "An approval of a vendor counts only for the version of its record that was approved"
+  since: "0.183.1"
+  match: ["^unit:operations/tests/test_catch_up_part39\\.py::test_(an_approval|a_page)"]
+- feature: "The record of a private decision closes at once to the member it is about, opens for a sole board member, and no packet names a record withheld from a member"
+  since: "0.183.1"
+  match: ["^unit:governance/tests/test_catch_up_part39\\.py::test_(a_packet|nor_one|a_coming|the_vote_record|what_was)"]
+- feature: "The earlier certified copy of the minutes stays available while the corrected one is scanned"
+  since: "0.183.1"
+  match: ["^unit:governance/tests/test_catch_up_part39\\.py::test_the_earlier"]
+- feature: "Minutes to finish show in My items to everyone who may finish them, and the written-consent email asks only for a sign-in"
+  since: "0.183.1"
+  match: ["^unit:governance/tests/test_catch_up_part39\\.py::test_(minutes_to|the_consent)"]
+- feature: "A half-restored server starts no server task and keeps the backup keys typed on it"
+  since: "0.183.1"
+  match: ["^unit:core/tests/test_catch_up_part39\\.py::test_(backup|the_agent|a_copy)"]
+- feature: "Taking a helper off a list lets the runners hear again once the place is filled, and ends their yes to a request opened at that moment"
+  since: "0.183.1"
+  match: ["^unit:operations/tests/test_catch_up_part39\\.py::test_(the_runners|a_request)"]
+- feature: "The scan reader in its container takes work only from the worker, so a program taken over inside it can't put its clean-up off"
+  since: "0.183.1"
+  match: ["^unit:core/tests/test_catch_up_part39\\.py::test_the_scan_reader"]

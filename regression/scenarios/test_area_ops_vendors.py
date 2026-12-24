@@ -557,6 +557,14 @@ def _w9_form(**extra):
     return data
 
 
+def _seen(rnd) -> dict:
+    """What the round's page sends along: the version that was read."""
+    from operations import vendor_onboarding as vo
+
+    with _sys():
+        return {"seen": vo.approved_version(rnd)}
+
+
 def _approve_on_the_page(as_, rnd, *, skip: str) -> list[str]:
     """Board members approve on the round's page until the security level's
     count is reached (D111), never the person who recorded it."""
@@ -569,7 +577,9 @@ def _approve_on_the_page(as_, rnd, *, skip: str) -> list[str]:
             break
         if key == skip:
             continue
-        response = as_(key).post(reverse("vendor_onboarding_action", args=[rnd.pk, "approve"]))
+        response = as_(key).post(
+            reverse("vendor_onboarding_action", args=[rnd.pk, "approve"]), _seen(rnd)
+        )
         assert response.status_code == 302
         approvers.append(key)
     rnd.refresh_from_db()
@@ -596,7 +606,7 @@ def test_board_member_or_manager_records_a_w9_that_other_board_members_approve(
     assert event.actor_id == world.user(who).pk and "0002" not in str(event.metadata)
     assert not vo.w9_on_file(vendor)  # not until the board approves
     if who in BOARD:  # whoever recorded it is refused approving it
-        as_(who).post(reverse("vendor_onboarding_action", args=[rnd.pk, "approve"]))
+        as_(who).post(reverse("vendor_onboarding_action", args=[rnd.pk, "approve"]), _seen(rnd))
         rnd.refresh_from_db()
         assert rnd.status == RoundStatus.SUBMITTED
     approvers = _approve_on_the_page(as_, rnd, skip=who)
@@ -2117,7 +2127,7 @@ def test_in_setup_mode_the_board_member_who_recorded_a_w9_may_approve_it_alone(
     with _sys():
         rnd = OnboardingRound.objects.get(vendor=older_vendor)
     effects.mark()
-    as_("president").post(reverse("vendor_onboarding_action", args=[rnd.pk, "approve"]))
+    as_("president").post(reverse("vendor_onboarding_action", args=[rnd.pk, "approve"]), _seen(rnd))
     rnd.refresh_from_db()
     if variant.on("setup_mode"):
         # D112: one board member with a fresh second factor completes it, recorded as alone.

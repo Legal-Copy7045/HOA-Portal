@@ -435,12 +435,13 @@ The association's USPS **Business Customer Gateway** (BCG) login with **Informed
 
 ### 5.9 Text messages (Twilio)
 
-Urgent alerts, dues reminders and payment messages as texts to owners who confirmed their number with a texted code and turned that type on (adding a phone never opts in).
+Urgent alerts, dues reminders and payment messages as texts to people who confirmed their number with a texted code and turned that type on (adding a phone never opts in). Urgent alerts are for anyone with a home here, the board and the manager; the other two only for owners and household members.
 
 1. The association's Twilio account and a sending number that US carriers accept: an ordinary US number needs Twilio's **A2P 10DLC** registration, a toll-free number needs Twilio's toll-free verification. The portal does not check this; Twilio's console guides you through it. When it asks for the privacy policy and the terms, give your portal's address followed by `/texting/`: that page opens without signing in, before texts are switched on. Set the **Sign-in help contact** (Community settings) first, so the page says who to ask.
 2. Keys and connections → **Text messages (Twilio)**: **Account SID** (AC + 32 hex), **Auth token**, **Sending number** (+1... form), and optionally **Send the test text to** your own mobile (used for the test only, never saved). With Twilio's test credentials nothing is delivered.
 3. A board member: Features → **Urgent text messages**. The board sends urgent texts from the announcement form (Urgent texts).
-4. My profile then shows owners the sending number with **Add to contacts**: a contact card with the association's name, logo, the number, the portal's address and the board's email (the first email address in the Sign-in help contact, else in the letters' contact line).
+4. If a step is missing, the **Text messages** card on My profile says so: a sysadmin gets a link to the Twilio details, a board member reads who can set them, and a sysadmin with no home here, no board seat and no manager role reads that this login has no choices.
+5. My profile then shows the sending number with **Add to contacts**: a contact card with the association's name, logo, the number, the portal's address and the board's email (the first email address in the Sign-in help contact, else in the letters' contact line).
 
 ### 5.10 Push notification keys (VAPID)
 
@@ -928,7 +929,7 @@ The health checks run every 10 minutes on the server; a change (failure or recov
 | **Monthly assessment posting** (only when automatic) | A month's charge was not posted. | A board member posts it on Owner accounts. |
 | **Demo data** | Demo loading is switched on in production. | Switch `SEED_DEMO_ALLOWED` off on the server at once. |
 | **USPS tracking** | USPS refuses the sign-in, refuses every letter, or no check worked for a day. | Keys and connections → USPS → Test; check the Mailer ID. |
-| **Provider tests** (one per configured provider: Outgoing mail, Delivery reports, Bounce mailbox, Stripe, Bank feed, File store, Malware scanner, Gemini, USPS, Off-site backup bucket, Weather) | The hourly test of that provider failed. | **Test providers now**; fix that service on Keys and connections. |
+| **Provider tests** (one per configured provider: Outgoing mail, Delivery reports, Bounce mailbox, Stripe, Bank feed, File store, Malware scanner, Gemini, USPS, Off-site backup bucket, Weather) | The hourly test of that provider failed (Weather: every six hours after a good test, hourly while it fails). | **Test providers now**; fix that service on Keys and connections. |
 
 ### 9.2 Incidents
 

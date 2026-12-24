@@ -95,6 +95,19 @@ env_update .env \
   BACKUP_S3_REGION auto
 unset SECRET
 
+# A half-restored database: nothing starts until it is put back, which may need the very keys
+# just typed (restore-portal.sh --offsite). They stay, unchecked (#606).
+if half_restored; then
+  echo "The keys are saved in .env. They were not checked and nothing was restarted, as $(half_restored_words)" >&2
+  if [ -n "$HAD" ]; then  # the bucket may show an earlier secret only once
+    KEEP_COPY=1
+    BACKUP="$(env_keep_backup "$BACKUP")"
+    echo "The earlier keys are in $BACKUP (root only), in case these don't open the bucket." >&2
+  fi
+  echo "A backup from the bucket: sudo bash $APP_DIR/infra/poc/restore-portal.sh --offsite <YYYY-MM-DDTHHMMZ>. Run this script again once the portal is back." >&2
+  exit 0
+fi
+
 echo "==> Restarting the portal with them"
 LOG="$(mktemp)"
 bash "$APP_DIR/infra/poc/start-portal.sh" >"$LOG" 2>&1 || { tail -20 "$LOG" >&2; undo "The portal did not start with the new settings (above)."; }

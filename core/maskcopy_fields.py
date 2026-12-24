@@ -810,7 +810,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "files": JSON_TEXT,
         "terms_sha256": K,
     },
-    "operations.OnboardingDecision": {"decision": K, "reason": TEXT},
+    "operations.OnboardingDecision": {"decision": K, "reason": TEXT, "version": K},
     "operations.VendorConflict": {"note": TEXT},
     "operations.VendorRequirement": {"vendor_type": K, "item": K, "citation": K},
     "operations.VendorTerms": {"text": K, "citation": K},

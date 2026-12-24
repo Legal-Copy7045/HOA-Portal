@@ -567,7 +567,7 @@ def send_reminders(now=None) -> int:
         model = type(target)
         with transaction.atomic():
             claimed = model.objects.filter(pk=target.pk, reminder_sent_at__isnull=True).update(
-                # Its own moment: ``ballot_links.deliver`` tells reminder links by it.
+                # Its own moment: ``ballot_links`` tells a reminder's older links by it.
                 reminder_sent_at=max(now, timezone.now())
             )
             if not claimed:

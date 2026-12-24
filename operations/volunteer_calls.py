@@ -408,9 +408,13 @@ def remove_helper(activity, *, person_id: int, actor, request=None) -> None:
     if activity.kind != ActivityKind.ON_CALL:
         raise VolunteerError("This activity has no list to ask.")
     kept_today: list[str] = []
-    with transaction.atomic():
-        # The requests before the person's own rows, as ``answer`` takes them.
+    seen: set[int] = set()
+
+    def end_their_yes() -> None:
         for call in calls(activity, live=True):
+            if call.pk in seen:
+                continue
+            seen.add(call.pk)
             call = _locked(call)
             begun = _begun(call)
             with system_access("volunteering: the answer of someone taken off the list"):
@@ -423,13 +427,22 @@ def remove_helper(activity, *, person_id: int, actor, request=None) -> None:
                     if today and call.state == CallState.OPEN and theirs.exists():
                         kept_today.append(when(call))
                     continue
-                theirs.update(coming=False, ended_at=timezone.now())
+                ended = theirs.update(coming=False, ended_at=timezone.now())
+            if ended:
+                # As when someone drops out: the runners hear once the place is filled (#609).
+                now = int(timezone.now().timestamp())
+                vol._record_notice(activity, None, f"call_drop:{call.pk}:off:{now}")
+
+    with transaction.atomic():
+        # The requests before the person's own rows, as ``answer`` takes them.
+        end_their_yes()
         with system_access("volunteering: the runners take someone off the list"):
             n = VolunteerBackup.objects.filter(
                 activity=activity, person_id=person_id, left_at__isnull=True
             ).update(left_at=timezone.now())
         if not n:
             raise VolunteerError("They are not on the list any more.")
+        end_their_yes()  # a request opened meanwhile (#609)
         if person_id != vol.person_id(actor):
             transaction.on_commit(lambda: _tell_removed(activity, person_id, kept=kept_today))
         record_event(

@@ -8,6 +8,7 @@ import datetime
 import time
 from pathlib import Path
 
+import pytest
 import time_machine
 from django.utils import timezone
 
@@ -107,3 +108,13 @@ def test_shared_worlds_are_built_on_one_day_and_read_on_it():
         text = path.read_text(encoding="utf-8")
         if "seeded_copy.demo_module(" in text:
             assert "clock.at(" in text, f"{path}: hold the clock at the seed's moment"
+
+
+@pytest.mark.django_db
+def test_the_mail_hold_began_before_any_test_whose_clock_is_put_back():
+    """#598 to #605: near midnight a held message was older than the hold itself."""
+    from django.utils import timezone
+
+    from comms.models import MailHold
+
+    assert MailHold.get().since < timezone.now() - 2 * clock.LAST_STRETCH

@@ -1877,11 +1877,12 @@ def latest_submission(rnd: OnboardingRound) -> OnboardingSubmission | None:
 
 
 def approvers(submission: OnboardingSubmission) -> set[int]:
-    return set(
-        submission.decisions.filter(decision=Decision.APPROVE).values_list(
-            "decided_by_id", flat=True
-        )
-    )
+    """Who approved it as it stands now: an approval of an earlier version of the vendor's
+    record doesn't count, and that member may approve again (#606)."""
+    given = submission.decisions.filter(decision=Decision.APPROVE)
+    if submission.round.status == RoundStatus.SUBMITTED and given.exclude(version="").exists():
+        given = given.filter(version__in=["", approved_version(submission.round)])
+    return set(given.values_list("decided_by_id", flat=True))
 
 
 def added_by(rnd: OnboardingRound, user) -> bool:
@@ -2013,10 +2014,10 @@ def _refuse_conflicted_on(actor, vendor, request) -> None:
 
 
 def approve(
-    rnd: OnboardingRound, *, actor, note: str = "", request=None, seen: str = ""
+    rnd: OnboardingRound, *, actor, note: str = "", request=None, seen: str | None = None
 ) -> OnboardingRound:
     """One board member's approval. ``seen``: the ``approved_version`` on the page they
-    decided on."""
+    decided on; empty from a page opened before it was sent along, which is refused (#606)."""
     submission = latest_submission(rnd)
     require(
         actor,
@@ -2031,7 +2032,8 @@ def approve(
         if rnd.status != RoundStatus.SUBMITTED:
             raise OnboardingError("Only a submitted onboarding can be approved.")
         Vendor.objects.select_for_update().get(pk=rnd.vendor_id)  # its record stands still
-        if seen and seen != approved_version(rnd):
+        version = approved_version(rnd)
+        if seen is not None and seen != version:
             raise OnboardingError(
                 "The vendor's record changed after this page opened: read it again, then decide."
             )
@@ -2068,6 +2070,7 @@ def approve(
                     decision=Decision.APPROVE,
                     decided_by=actor,
                     reason=(note or "")[:2000],
+                    version=version,
                 )
         except IntegrityError as exc:
             raise OnboardingError("You have already approved this submission.") from exc

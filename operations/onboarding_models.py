@@ -301,13 +301,16 @@ class OnboardingDecision(AppendOnlyModel):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
     reason = models.TextField(blank=True)
+    # What was approved (``vendor_onboarding.approved_version``): an approval counts for that
+    # version only (#606). Empty on those given before it was kept, which count.
+    version = models.CharField(max_length=16, blank=True, default="", db_default="")
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
         ordering = ["created_at", "id"]
         constraints = [
             models.UniqueConstraint(
-                fields=["submission", "decided_by"],
+                fields=["submission", "decided_by", "version"],
                 condition=models.Q(decision="approve"),
                 name="vendor_approval_once_per_person",
             ),
