@@ -287,14 +287,22 @@ def first_rule_for(line, rules=None) -> CodingRule | None:
 
 
 def apply_rules(lines=None) -> int:
-    """Code every unhandled line a rule matches (as SYSTEM, by that rule)."""
+    """Code every unhandled line a rule matches (as SYSTEM, by that rule).
+    Left alone: a prepaid service's top-ups, which have their own limits
+    (D-SERVICE-TOPUPS), and a payment of an approved invoice whose vendor the
+    line names, which would be booked twice."""
+    from operations import service_topups
+
+    service_topups.book_waiting()
     rules = active_rules()
     if not rules:
         return 0
     done = 0
-    for line in unhandled_lines() if lines is None else lines:
+    lines = unhandled_lines() if lines is None else lines
+    held = service_topups.held_line_ids(lines)
+    for line in lines:
         r = first_rule_for(line, rules)
-        if r is None:
+        if r is None or line.pk in held or service_topups.invoiced(line):
             continue
         try:
             code_line(line, r.category, actor=SYSTEM, rule_obj=r)

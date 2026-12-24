@@ -5046,3 +5046,29 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 **A signed amendment ballot is not read by itself**: one the portal matched is its teller's alone; one it could not file but whose reference or QR code it can read stays in the Inbox with a note. Where Read documents is on, a late safety scan is followed by a second look for the reference before anything is read. Residual: a photo whose code can't be read, with no reference in the words, looks like any other file.
 
 **Trade-offs**: a home address or a neighbor's name in an emailed file goes to Google Gemini when the switch is on: the switch says so, and the privacy policy names it. A vendor with no email address on record always gets the sender warning until one bill from that address is approved.
+
+## D-SERVICE-TOPUPS. Prepaid services: the bank's top-up is the expense (owner, 2026-12-24)
+
+**Asked**: once the association's bank account is open the services move onto it, and "most of these work on a top-up credits basis rather than consumption. Would you be able to see it on the bank statement and start auto matching the expenses?" Then: "Build that."
+
+**Decision**: the board says once how each service is paid. **Topped up in advance**: the money leaving the bank is the expense; usage and estimates are information. **Billed afterward**: the month's bill is entered as an invoice, as D-SERVICE-INVOICES does. **Not on the association's account yet**: nothing is entered, because the association doesn't owe a bill somebody pays personally. This also covers PostGrid's invoice for each mailing. A service whose bills were already being entered pauses until the board answers, and the invoices entered before are listed for a person to reject or void: the portal never does that itself.
+
+**The rule**: words of the bank's description, an expense line, and a limit for one top-up and for a month. Another board member approves it (Approval rules, `service.topup`), because from then on those payments need no approval one by one. A change is a new rule, approved like the first; the old one stays in force until then.
+
+**Who books**: the portal, with nobody asked, once the rule is approved. The owner's rule for all of these services (2026-12-24): "Auto-match the invoices and only show exceptions". The approval of the rule and its limits is the authorization. Exceptions wait for a board member: over a limit, looks like an invoice or a claim, booked before and undone, or money coming back. Booking one that raised a question needs a note. Asking about the first three of each service was built first and dropped for this.
+
+**Trade-off of that**: a wrong charge under the limits, from a bank line with the service's words, is booked without a look. The limits bound it, each is audited and shown under the service, and any can be undone.
+
+**Never twice**: a bill, an uploaded bill or a claim for the same money as a booked top-up is pointed out. General bank rules now leave alone a prepaid service's lines, and a line that pays an approved invoice of the vendor it names: before, such a rule could book the cost a second time.
+
+**Not chosen**: spreading a top-up over the months it is used. The amounts are small, and the unused balance is not an asset worth tracking.
+
+**Trade-offs**: a top-up is an expense in the month it is paid, even when used later. Each bank words its lines in its own way, so the first rule needs a real bank line. Only the primary operating account is looked at.
+
+## D-POSTGRID-BILLS. PostGrid may bill more than once a month (owner's first real bill, 2026-12-24)
+
+**Seen**: PostGrid's first real bill covered one day of "wallet spend", at exactly the portal's estimate, for a letter the portal sent the evening before. The bill step took one bill a month and counted by calendar month.
+
+**Decision**: a bill is entered with its own number, dates and total, any number a month. It covers named mailings. The page checks those sent in the bill's dates or up to 3 days before, because PostGrid's day is not the community's, and the person confirms the list. A mailing is on one bill in force at most, which the portal checks when the bill is entered. The same number is refused, and so are meeting dates when either bill has no number. Whole months entered before this keep covering what was mailed in them.
+
+**Not chosen**: matching by dates alone. The first real bill would have missed its own mailing and entered the cost a second time.

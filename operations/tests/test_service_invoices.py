@@ -31,6 +31,7 @@ from operations.models import (
     ExpenseCategory,
     Invoice,
     ReimbursementClaim,
+    ServiceBilling,
     ServiceInvoice,
     ServiceInvoiceRule,
     Vendor,
@@ -73,6 +74,10 @@ def _rule(w, service="twilio", **over):
     vendor = {"vendor_id": mine.pk} if mine else {"add_vendor": True}
     if "vendor_id" in over:
         vendor = {}
+    if service in si.VENDORS:  # D-SERVICE-TOPUPS: first the board says it is billed afterward
+        ServiceBilling.objects.get_or_create(
+            service=service, defaults={"how": "after", "first_month": NOV, "set_by": w["board"]}
+        )
     fields = {"category_id": w["cat"].pk, "actor": w["board"], **vendor, **over}
     return si.set_rule(service, **fields)
 
@@ -686,9 +691,43 @@ def test_postgrids_bill_fills_in_the_month_and_total_and_enters_nothing(client, 
     client.force_login(w["manager"])
     html = _read(client)
     assert "The portal read November 2026 and $41.25" in html
-    assert 'value="41.25"' in html and 'name="month" value="2026-11"' in html
+    assert 'value="41.25"' in html and 'name="starts_on" value="2026-11-01"' in html
     with system_access("test"):
         assert not PostGridTrueUp.objects.exists() and not Invoice.objects.exists()
+
+
+def test_a_postgrid_bill_of_one_day_fills_in_its_number_dates_and_total(client, w, reader):
+    """Laid out as PostGrid's real bills are: a day of "wallet spend", a unit price of a
+    tenth of a cent, and wire details at the foot. Made-up numbers."""
+    for key, value in {
+        "invoice_number": "TESTAAAA-0001",
+        "invoice_date": "2026-12-18",
+        "due_date": "2026-12-18",
+        "period_start": "2026-12-18",
+        "period_end": "2026-12-18",
+        "new_charges": "$2.32",
+        "amount_due": "$2.32 USD",
+        "bank_details": "yes",
+    }.items():
+        reader[key] = {"value": value, "confidence": 95}
+    client.force_login(w["manager"])
+    bill = text_pdf(
+        "wallet.pdf",
+        (
+            "Invoice number TESTAAAA-0001",
+            "$2.32 USD due December 18, 2026",
+            "Wallet spend from Dec 18, 2026 to Dec 18, 2026",
+            "LETTER_EXTRA_SHEET__US_LETTER__BW 2 $0.10 $0.20",
+            "LETTER__USPS_FIRST_CLASS__BW 2 $1.059 $2.12",
+            "Amount due $2.32 USD",
+            "ACH/Domestic wire instructions",
+        ),
+    )
+    url = reverse("postgrid_bill")
+    html = client.post(url, {"action": "read", "bill_file": bill}, follow=True).content.decode()
+    assert "The portal read December 18, 2026 and $2.32" in html
+    assert 'name="starts_on" value="2026-12-18"' in html and 'value="2.32"' in html
+    assert 'value="TESTAAAA-0001"' in html
 
 
 def test_entering_postgrids_read_bill_files_it_once(client, w, reader, monkeypatch):
@@ -780,7 +819,7 @@ def test_postgrids_page_shows_the_readers_warnings_and_reads_again(client, w, re
 def test_postgrids_bill_with_no_period_or_with_ai_off_is_typed(client, w, reader, monkeypatch):
     client.force_login(w["manager"])
     reader["period_start"] = {"value": "", "confidence": 95}
-    assert "could not read the month on the bill" in _read(client)
+    assert "could not read the dates on the bill" in _read(client)
     monkeypatch.setattr(ai, "api_key", lambda: "")
     html = client.get(reverse("postgrid_bill")).content.decode()
     assert "postgrid-read-form" not in html and 'name="bill_file"' in html

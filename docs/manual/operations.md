@@ -22,7 +22,7 @@ Everyday operations for sysadmins, after the set-up in [sysadmin-setup.md](sysad
 
 ## Outside service costs
 
-**Where:** System administration → **Outside service costs** (sysadmins), or Finance overview → **Outside service costs** (board). What Twilio, Amazon, Cloudflare, Stripe, the mailing services, Gemini and any price you type in cost this month and in the five months before. Each figure is marked Billed, Estimated or Typed in, with the time it was last read. A service the books already hold says so, so nobody enters it twice. The board can have Twilio's, Amazon's and Cloudflare's real monthly bills entered as invoices there ([finance.md](finance.md)). If a bill can't be read, the top of the page says why and the one step that fixes it. Setting up Amazon and Cloudflare: [sysadmin-setup.md](sysadmin-setup.md) section 5.16.
+**Where:** System administration → **Outside service costs** (sysadmins), or Finance overview → **Outside service costs** (board). What Twilio, Amazon, Cloudflare, Stripe, the mailing services, Gemini and any price you type in cost this month and in the five months before. Each figure is marked Billed, Estimated or Typed in, with the time it was last read. A service the books already hold says so, so nobody enters it twice. The board can have Twilio's, Amazon's and Cloudflare's real monthly bills entered as invoices there, or a prepaid service's top-ups matched from the bank statement ([finance.md](finance.md)). If a bill can't be read, the top of the page says why and the one step that fixes it. Setting up Amazon and Cloudflare: [sysadmin-setup.md](sysadmin-setup.md) section 5.16.
 
 ## Error reports (0.82.0)
 

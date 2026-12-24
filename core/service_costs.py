@@ -234,47 +234,64 @@ def _stripe_account(listed, bills, connected) -> Row | None:
 def _postgrid(listed, bills, connected) -> Row | None:
     """Letters mailed by PostGrid. Every live mailing becomes an invoice, so
     these figures are already in the books."""
+    from comms import postgrid_trueup
     from comms.models import PostGridTrueUp, ProviderMailing
     from documents.models import BoardLetterEvent, BoardLetterEventKind
 
     start, end = _bounds(listed)
     with system_access("service costs"):
-        sent = list(
-            ProviderMailing.objects.filter(
+        sent = [
+            (f"m{pk}", at, cents)
+            for pk, at, cents in ProviderMailing.objects.filter(
                 provider="postgrid", live=True, sent_at__gte=start, sent_at__lt=end
-            ).values_list("sent_at", "estimated_cents")
-        )
-        sent += BoardLetterEvent.objects.filter(
-            kind=BoardLetterEventKind.MAILED_SERVICE, live=True, at__gte=start, at__lt=end
-        ).values_list("at", "estimated_cents")
-        true_ups = {
-            month: (cents, at)
-            for month, cents, at in PostGridTrueUp.objects.filter(
-                month__in=listed, reverses__isnull=True, reversed_by__isnull=True
-            ).values_list("month", "bill_cents", "entered_at")
-        }
-    # A month's bill covers what was mailed before it was entered.
+            ).values_list("pk", "sent_at", "estimated_cents")
+        ]
+        sent += [
+            (f"l{pk}", at, cents)
+            for pk, at, cents in BoardLetterEvent.objects.filter(
+                kind=BoardLetterEventKind.MAILED_SERVICE, live=True, at__gte=start, at__lt=end
+            ).values_list("pk", "at", "estimated_cents")
+        ]
+        billed: dict = {}
+        for month, cents in PostGridTrueUp.objects.filter(
+            month__in=listed, reverses__isnull=True, reversed_by__isnull=True
+        ).values_list("month", "bill_cents"):
+            billed[month] = billed.get(month, 0) + cents
+        covered = postgrid_trueup.Covered()
     figures = {
-        month: Figure(cents * MICROS_PER_CENT, TYPED, "from PostGrid's bill")
-        for month, (cents, _at) in true_ups.items()
+        month: Figure(cents * MICROS_PER_CENT, TYPED, "from PostGrid's bills")
+        for month, cents in billed.items()
     }
-    for at, estimate in sent:
-        month = first_of(timezone.localtime(at).date())
-        bill = true_ups.get(month)
-        if bill and at <= bill[1]:
+    # What no bill covers yet counts at its estimate.
+    for key, at, estimate in sent:
+        if covered.has(key, at):
             continue
+        month = first_of(timezone.localtime(at).date())
         had = figures.get(month)
         figures[month] = Figure(
             (estimate or 0) * MICROS_PER_CENT + (had.micros if had else 0),
             ESTIMATED,
-            "PostGrid's bill and what was mailed since" if bill else "",
+            "PostGrid's bills and what isn't on one yet" if month in billed else "",
         )
     if not (figures or connected("postgrid")):
         return None
+    from operations import service_topups
+
+    why = {
+        "prepaid": "the top-ups are the expense",
+        "not_ours": "not on the association's account yet, so nothing is entered",
+    }.get(service_topups.paid_how("postgrid"))
+    if why:
+        return Row(
+            "postgrid",
+            "PostGrid (mailed letters)",
+            f"Prints and mails letters. What was used, estimated: {why}.",
+            figures=figures,
+        )
     return Row(
         "postgrid",
         "PostGrid (mailed letters)",
-        "Prints and mails letters. An estimate until the month's bill is entered, because "
+        "Prints and mails letters. An estimate until its bill is entered, because "
         "PostGrid has no way for the portal to read its bill.",
         figures=figures,
         in_books="Each mailing is entered as an invoice when it's sent",

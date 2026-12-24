@@ -11,6 +11,29 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.182.0 — 2026-12-24
+
+Outside services that are topped up in advance, such as Twilio, can be matched from the bank statement: the top-up is the expense. The board first says how each service is paid, and nothing is entered for one that somebody still pays personally.
+
+- Action needed: After installing, a board member opens Outside service costs and answers How each service is paid. Until then no service's monthly bill is entered as an invoice, also where that was already switched on. Reject or void any invoice listed there that the association doesn't owe.
+
+### Added
+
+- Outside service costs asks how each service is paid: topped up in advance, billed afterward, or not on the association's account yet.
+- For a service topped up in advance, a rule says which bank lines are its top-ups, the expense line, and the most for one top-up and for a month. Another board member approves it, and from then on the portal books each top-up within the limits by itself.
+- Only exceptions are shown to the board, on the page and in My items: a top-up over a limit, one that looks already entered, one that was undone, and money coming back.
+
+### Changed
+
+- A service's monthly bill is entered only when the board says it is billed afterward, from the first month the association pays.
+- PostGrid's bills can be entered as often as they come, each with its own number and dates. The page lists the mailings that are not on a bill yet, and a mailing is on one bill at most.
+- PostGrid's mailings enter no invoice while PostGrid is topped up in advance or not on the association's account yet.
+- A bill, an uploaded bill or an expense claim for the same money as a booked top-up is pointed out before it is approved.
+
+### Fixed
+
+- A bank rule no longer books a payment of an approved invoice as a second expense when the bank line names the invoice's vendor.
+
 ## 0.181.0 — 2026-12-24
 
 A vendor's bill or a home change (ARC) request that arrives by email can open as a filled-in form. The portal reads the email and its files, says what each one looks like, and a person checks the form and saves it. Nothing in an email saves, approves, pays or answers anything by itself.

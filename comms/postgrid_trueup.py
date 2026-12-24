@@ -2,12 +2,15 @@
 
 PostGrid's API gives no price for a letter, so each mailing sent through it is
 entered as PostGrid's invoice at an estimate from the price rules
-(``print_mail.price``). Once a month the board or the manager enters
-PostGrid's bill total for the month; the portal shows that month's estimates
-(live mailings sent through PostGrid in it) and the difference:
+(``print_mail.price``). When PostGrid bills, the board or the manager enters
+the bill: its number, dates and total. PostGrid bills as often as it likes (a
+first real one covered a single day, D-POSTGRID-BILLS), so the page lists the
+live mailings no bill covers yet, checks those sent in the bill's dates, and the
+person says which are on it (``PostGridBillPiece``). A mailing is on one bill in
+force at most, so none is counted twice. The difference from their estimates:
 
 * bill higher: ``record`` enters one more PostGrid invoice for the difference,
-  numbered ``PG-BILL-YYYY-MM``, on the postage expense line, for the normal
+  numbered ``PG-BILL-`` and the bill's number or month, on the postage expense line, for the normal
   invoice approval (the manager may enter it; never decide it);
 * bill lower (owner 2026-11-30): an adjusting journal entry is prepared for
   the difference through ``ledger.books.adjustments.enter`` (accrual basis:
@@ -20,28 +23,34 @@ PostGrid's bill total for the month; the portal shows that month's estimates
   true-up is recorded without it and ``journal_problem`` says why;
 * the same: recorded, nothing to post.
 
-One true-up per month (append-only ``PostGridTrueUp``); a mistake is put right
-with ``reverse`` (a new row, amounts negated), after which the month may be
-entered again. PostGrid's bill (PDF or CSV) may be attached; it is checked and
-scanned like every upload. Owners' collection charges are never re-adjusted.
+A bill is entered once (by its number; without one, by its dates; append-only
+``PostGridTrueUp``); a mistake is put right with ``reverse`` (a new row, amounts
+negated), after which its mailings are free and it may be entered again.
+PostGrid's bill (PDF or CSV) may be attached; it is checked and scanned like
+every upload. Owners' collection charges are never re-adjusted.
 Audit: ids and amounts only.
 """
 
 from __future__ import annotations
 
 import datetime
+from dataclasses import dataclass
 
 from django.db import transaction
-from django.db.models import Sum
 from django.utils import timezone
 
 from audit.services import record_event
-from comms.models import PostGridTrueUp, ProviderMailing
+from comms.models import PostGridBillPiece, PostGridTrueUp, ProviderMailing
 from core import locks
 from core.policy import require
 from core.scoping import system_access
 
 BILL_FILES = {"pdf", "csv"}
+# PostGrid dates a charge by its own clock and may charge a letter when it prints
+# it, so a mailing sent up to this many days before a bill's first day is offered
+# as on it. The person checks.
+EARLY_DAYS = 3
+MAX_DAYS = 366
 
 
 class TrueUpError(ValueError):
@@ -56,41 +65,131 @@ def _next(month: datetime.date) -> datetime.date:
     return (month.replace(day=28) + datetime.timedelta(days=4)).replace(day=1)
 
 
-def estimated_cents(month: datetime.date) -> int:
-    """The month's estimates: live mailings and live board letters sent
-    through PostGrid in it (each was entered as PostGrid's invoice at its
-    estimate, so neither is invoiced again by the true-up)."""
+def month_dates(month: datetime.date) -> tuple[datetime.date, datetime.date]:
+    first = first_of(month)
+    return first, _next(first) - datetime.timedelta(days=1)
+
+
+@dataclass(frozen=True)
+class Piece:
+    """A live mailing or board letter sent through PostGrid."""
+
+    key: str  # "m" or "l" and its number
+    at: datetime.datetime
+    cents: int
+    words: str
+    category: object = None
+
+    @property
+    def day(self) -> datetime.date:
+        return timezone.localtime(self.at).date()
+
+
+def _in_force():
+    return PostGridTrueUp.objects.filter(reverses__isnull=True, reversed_by__isnull=True)
+
+
+class Covered:
+    """Which mailings the bills in force cover: by name, or, for a whole month
+    entered before bills had dates, whatever was mailed in it until then."""
+
+    def __init__(self):
+        with system_access("postgrid true-up"):
+            self.keys = {
+                f"m{mailing}" if mailing else f"l{letter}"
+                for mailing, letter in PostGridBillPiece.objects.filter(
+                    bill__in=_in_force()
+                ).values_list("mailing_id", "letter_event_id")
+            }
+            self.months = dict(
+                _in_force().filter(ends_on__isnull=True).values_list("month", "entered_at")
+            )
+
+    def has(self, key: str, at: datetime.datetime) -> bool:
+        until = self.months.get(first_of(timezone.localtime(at).date()))
+        return key in self.keys or (until is not None and at <= until)
+
+
+def open_pieces() -> list[Piece]:
+    """Live mailings entered as PostGrid's invoice that no bill covers yet,
+    oldest first. One sent while PostGrid was topped up in advance, or paid by
+    somebody else, has no invoice and is not here."""
     from documents import board_letters
 
-    month = first_of(month)
-    tz = timezone.get_current_timezone()
-    start = datetime.datetime.combine(month, datetime.time.min, tzinfo=tz)
-    end = datetime.datetime.combine(_next(month), datetime.time.min, tzinfo=tz)
+    covered = Covered()
     with system_access("postgrid true-up"):
-        total = (
-            ProviderMailing.objects.filter(
-                provider="postgrid", live=True, sent_at__gte=start, sent_at__lt=end
-            ).aggregate(s=Sum("estimated_cents"))["s"]
-            or 0
-        )
-    return int(total) + board_letters.live_service_estimates_cents(start, end)
-
-
-def _standing(month: datetime.date) -> PostGridTrueUp | None:
-    """The month's true-up still in force (entered and not reversed)."""
-    with system_access("postgrid true-up"):
-        return (
-            PostGridTrueUp.objects.filter(
-                month=month, reverses__isnull=True, reversed_by__isnull=True
+        found = [
+            Piece(
+                f"m{row.pk}",
+                row.sent_at,
+                row.estimated_cents,
+                f"Paper mail {row.mailing_id}, {row.pieces_count} "
+                f"piece{'' if row.pieces_count == 1 else 's'}",
+                row.invoice.category,
             )
-            .order_by("-entered_at")
-            .first()
+            for row in ProviderMailing.objects.filter(
+                provider="postgrid", live=True, invoice__isnull=False
+            ).select_related("invoice__category")
+        ]
+        found += [
+            Piece(
+                f"l{e.pk}",
+                e.at,
+                e.estimated_cents,
+                f"Board letter L-{e.letter_id}",
+                e.invoice.category,
+            )
+            for e in board_letters.live_service_events()
+        ]
+    return sorted((p for p in found if not covered.has(p.key, p.at)), key=lambda p: (p.at, p.key))
+
+
+def on_bill(piece: Piece, starts_on: datetime.date, ends_on: datetime.date) -> bool:
+    """Whether a bill of these dates is likely to hold the piece."""
+    return starts_on - datetime.timedelta(days=EARLY_DAYS) <= piece.day <= ends_on
+
+
+def suggested(starts_on: datetime.date, ends_on: datetime.date) -> list[Piece]:
+    return [p for p in open_pieces() if on_bill(p, starts_on, ends_on)]
+
+
+def _refuse_twice(number: str, starts_on, ends_on) -> None:
+    """A bill already entered: the same number, or dates that meet another
+    bill's when either has no number to tell them apart."""
+    for row in _in_force():
+        first, last = month_dates(row.month)
+        first, last = row.starts_on or first, row.ends_on or last
+        if number and row.bill_number:
+            if number.casefold() != row.bill_number.casefold():
+                continue
+            words = f"PostGrid's bill {row.bill_number} is"
+        elif starts_on <= last and first <= ends_on:
+            words = f"A PostGrid bill for {span(first, last)} is"
+        else:
+            continue
+        raise TrueUpError(
+            f"{words} already entered. If this is another one, give the number printed on each; "
+            "to enter it again, correct that entry first."
         )
+
+
+def span(first: datetime.date, last: datetime.date) -> str:
+    """The bill's dates in words: a whole month by its name."""
+    if (first, last) == month_dates(first):
+        return f"{first:%B %Y}"
+    if first == last:
+        return f"{first:%B} {first.day}, {first.year}"
+    return f"{first:%b} {first.day}, {first.year} to {last:%b} {last.day}, {last.year}"
+
+
+def label(row: PostGridTrueUp) -> str:
+    first, last = month_dates(row.month)
+    return span(row.starts_on or first, row.ends_on or last)
 
 
 def history() -> list[PostGridTrueUp]:
-    """The months entered, newest first; each with ``journal_status`` (the
-    prepared entry's "waiting", "approved", "refused" or "withdrawn")."""
+    """The bills entered, newest first; each with ``dates`` (in words) and
+    ``journal_status`` (the prepared entry's "waiting", "approved", "refused" or "withdrawn")."""
     from ledger.books import adjustments
 
     with system_access("postgrid true-up"):
@@ -98,31 +197,72 @@ def history() -> list[PostGridTrueUp]:
             PostGridTrueUp.objects.select_related("invoice", "reverses", "journal_entry")[:36]
         )
         for r in rows:
+            r.dates = label(r)
             r.journal_status = adjustments.status(r.journal_entry) if r.journal_entry else ""
     return rows
 
 
 def record(
-    *, month, bill_cents: int, bill_file=None, warnings=(), actor, request=None
+    *,
+    month=None,
+    starts_on=None,
+    ends_on=None,
+    bill_number: str = "",
+    pieces=None,
+    bill_cents: int,
+    bill_file=None,
+    warnings=(),
+    actor,
+    request=None,
 ) -> PostGridTrueUp:
-    """``warnings``: what the bill reader warned of (keys of
+    """Enter a bill of ``month``, or of the dates it prints. ``pieces``: the
+    keys of the mailings on it (``open_pieces``); None takes ``suggested``.
+    ``warnings``: what the bill reader warned of (keys of
     ``operations.bills.APPROVER_WORDS``), for whoever approves the invoice."""
     require(actor, "mail.print")
     require(actor, "invoice.enter")
-    month = first_of(month)
-    if month > first_of(timezone.localdate()):
-        raise TrueUpError("Enter a month that has started.")
+    if month is not None:
+        starts_on, ends_on = month_dates(month)
+    if not starts_on or not ends_on or ends_on < starts_on:
+        raise TrueUpError("Enter the first and the last day PostGrid's bill covers.")
+    if starts_on > timezone.localdate():
+        raise TrueUpError("Those dates have not started yet.")
+    if (ends_on - starts_on).days > MAX_DAYS:
+        raise TrueUpError("Those dates are more than a year apart. Check them against the bill.")
+    number = " ".join((bill_number or "").split())
+    if len(number) > 40:
+        raise TrueUpError("That bill number is too long. Check it against the bill.")
+    month, dates = first_of(ends_on), span(starts_on, ends_on)
+    whole = (starts_on, ends_on) == month_dates(starts_on)
     if bill_cents < 0:
         raise TrueUpError("PostGrid's bill is an amount of zero or more.")
+    from operations import service_topups
+
+    if service_topups.prepaid("postgrid"):
+        raise TrueUpError(
+            "PostGrid is topped up in advance (Outside service costs), so its top-ups are the "
+            "expense and no monthly bill is entered."
+        )
+    if service_topups.paid_how("postgrid") == "not_ours":
+        raise TrueUpError(
+            "PostGrid is not on the association's account yet (Outside service costs), so its "
+            "bill is not the association's to enter."
+        )
     from comms import print_mail
 
     with transaction.atomic():
-        locks.lock(PostGridTrueUp, month.year * 100 + month.month)
-        if _standing(month) is not None:
+        locks.lock(PostGridTrueUp, 0)  # one bill at a time: each looks at every other's
+        with system_access("postgrid true-up"):
+            _refuse_twice(number, starts_on, ends_on)
+        free = {p.key: p for p in open_pieces()}
+        if pieces is None:
+            pieces = [k for k, p in free.items() if on_bill(p, starts_on, ends_on)]
+        if not set(pieces) <= set(free):
             raise TrueUpError(
-                f"{month:%B %Y} is already entered: reverse that entry first to enter it again."
+                "One of those mailings is on another bill now. Check the list and enter it again."
             )
-        estimate = estimated_cents(month)
+        chosen = [p for k, p in free.items() if k in set(pieces)]
+        estimate = sum(p.cents for p in chosen)
         difference = bill_cents - estimate
         invoice = None
         if difference > 0:
@@ -134,20 +274,27 @@ def record(
                     "Choose the postage expense line on Paper mail settings first, so the "
                     "difference can be entered as PostGrid's invoice."
                 )
-            # A month entered again after a correction gets its own number.
+            # A bill entered again after a correction gets its own number.
+            name = number or (f"{month:%Y-%m}" if whole else f"{starts_on}-{ends_on:%m-%d}")
             with system_access("postgrid true-up"):
-                earlier = PostGridTrueUp.objects.filter(month=month, reverses__isnull=True).count()
-            number = f"PG-BILL-{month:%Y-%m}" + (f"-{earlier + 1}" if earlier else "")
+                earlier = PostGridTrueUp.objects.filter(reverses__isnull=True)
+                earlier = (
+                    earlier.filter(bill_number__iexact=number)
+                    if number
+                    else earlier.filter(month=month, bill_number="")
+                ).count()
+            billed = f"PG-BILL-{name}" + (f"-{earlier + 1}" if earlier else "")
             try:
                 invoice = ops.create_invoice(
                     vendor=print_mail._vendor(actor=actor, request=request),
-                    number=number,
+                    number=billed,
                     invoice_date=timezone.localdate(),
                     amount_cents=difference,
                     category=category,
                     description=(
-                        f"PostGrid's bill for {month:%B %Y} was ${bill_cents / 100:,.2f}; "
-                        f"the portal's estimates came to ${estimate / 100:,.2f}. "
+                        f"PostGrid's bill {f'{number} ' if number else ''}for {dates} was "
+                        f"${bill_cents / 100:,.2f}; the portal's estimates for the "
+                        f"{len(chosen)} mailing(s) on it came to ${estimate / 100:,.2f}. "
                         "This is the difference."
                     ),
                     actor=actor,
@@ -162,10 +309,18 @@ def record(
         journal, problem = None, ""
         if difference < 0:
             journal, problem = _prepare_journal(
-                month, -difference, has_file=bill_file is not None, actor=actor, request=request
+                number or (f"{month:%Y-%m}" if whole else dates),
+                chosen,
+                -difference,
+                has_file=bill_file is not None,
+                actor=actor,
+                request=request,
             )
         row = PostGridTrueUp.objects.create(
             month=month,
+            starts_on=starts_on,
+            ends_on=ends_on,
+            bill_number=number,
             bill_cents=bill_cents,
             estimated_cents=estimate,
             difference_cents=difference,
@@ -173,6 +328,15 @@ def record(
             journal_entry=journal,
             journal_problem=problem[:300],
             entered_by=actor,
+        )
+        PostGridBillPiece.objects.bulk_create(
+            PostGridBillPiece(
+                bill=row,
+                mailing_id=int(p.key[1:]) if p.key[0] == "m" else None,
+                letter_event_id=int(p.key[1:]) if p.key[0] == "l" else None,
+                estimated_cents=p.cents,
+            )
+            for p in chosen
         )
         if bill_file is not None:
             from documents import attachments
@@ -206,37 +370,16 @@ def record(
     return row
 
 
-def _expense_account(month: datetime.date) -> str:
-    """The postage line the month's PostGrid invoices used (as the accrual
-    books post them, ``accrual._expense_account``): a mailing's, else a board
-    letter's, else the default one."""
+def _expense_account(pieces: list[Piece]) -> str:
+    """The postage line the bill's latest mailing was entered on (as the
+    accrual books post them, ``accrual._expense_account``), else the default."""
     from comms import print_mail
-    from documents import board_letters
 
-    tz = timezone.get_current_timezone()
-    start = datetime.datetime.combine(month, datetime.time.min, tzinfo=tz)
-    end = datetime.datetime.combine(_next(month), datetime.time.min, tzinfo=tz)
-    with system_access("postgrid true-up"):
-        sent = (
-            ProviderMailing.objects.filter(
-                provider="postgrid",
-                live=True,
-                sent_at__gte=start,
-                sent_at__lt=end,
-                invoice__isnull=False,
-            )
-            .select_related("invoice__category")
-            .order_by("-sent_at")
-            .first()
-        )
-    if sent:
-        category = sent.invoice.category
-    else:
-        category = board_letters.live_service_category(start, end) or print_mail.default_category()
+    category = pieces[-1].category if pieces else print_mail.default_category()
     return f"{category.code} {category.name}".strip() if category else ""
 
 
-def _prepare_journal(month, cents: int, *, has_file: bool, actor, request):
+def _prepare_journal(name: str, pieces: list[Piece], cents: int, *, has_file: bool, actor, request):
     """(the draft adjusting entry, "") or (None, why not)."""
     from core.policy import can
     from ledger.books import adjustments, funds
@@ -247,15 +390,15 @@ def _prepare_journal(month, cents: int, *, has_file: bool, actor, request):
             "You may not enter journal entries, so no adjusting entry was prepared: a board "
             "member enters it in Accounting."
         )
-    expense = _expense_account(month)
+    expense = _expense_account(pieces)
     if not expense:
         return None, "No postage expense line was found, so no adjusting entry was prepared."
-    reason = f"PostGrid bill {month:%Y-%m} lower than the estimates" + (
-        " (PostGrid's bill is attached to the month's entry on PostGrid's monthly bill)."
+    reason = f"PostGrid bill {name} lower than the estimates" + (
+        " (PostGrid's bill is attached to the entry on PostGrid's monthly bill)."
         if has_file
         else "."
     )
-    memo = f"PostGrid's bill {month:%B %Y} below the estimates"
+    memo = f"PostGrid's bill {name} below the estimates"
     lines = [
         adjustments.LineInput(funds.PAYABLE_ACCOUNT, "operating", debit_cents=cents, memo=memo),
         adjustments.LineInput(expense, "operating", credit_cents=cents, memo=memo),
@@ -276,7 +419,7 @@ def _prepare_journal(month, cents: int, *, has_file: bool, actor, request):
 
 
 def reverse(row: PostGridTrueUp, *, reason: str, actor, request=None) -> PostGridTrueUp:
-    """Put a mistaken entry right with a new row; the month may then be
+    """Put a mistaken entry right with a new row; the bill may then be
     entered again. What it posted is undone first, through its own approval
     path (BUG-006): its invoice rejected or voided, its adjusting journal
     entry refused; until then the correction is refused with what to do."""
@@ -285,11 +428,13 @@ def reverse(row: PostGridTrueUp, *, reason: str, actor, request=None) -> PostGri
     if not reason.strip():
         raise TrueUpError("Give the reason for the correction.")
     with transaction.atomic():
-        locks.lock(PostGridTrueUp, row.month.year * 100 + row.month.month)
-        if row.reverses_id is not None or _standing(row.month) != row:
-            raise TrueUpError("Only the month's entry in force can be corrected.")
+        locks.lock(PostGridTrueUp, 0)
+        with system_access("postgrid true-up"):
+            standing = _in_force().filter(pk=row.pk).exists()
+        if not standing:
+            raise TrueUpError("Only an entry in force can be corrected.")
         # BUG-006 (0.55.0 full check): what the entry posted must be undone
-        # first, or a re-entered month would count it twice.
+        # first, or a re-entered bill would count it twice.
         if row.invoice_id:
             from operations.models import Invoice
 
@@ -316,6 +461,9 @@ def reverse(row: PostGridTrueUp, *, reason: str, actor, request=None) -> PostGri
                 )
         reversal = PostGridTrueUp.objects.create(
             month=row.month,
+            starts_on=row.starts_on,
+            ends_on=row.ends_on,
+            bill_number=row.bill_number,
             bill_cents=-row.bill_cents,
             estimated_cents=-row.estimated_cents,
             difference_cents=-row.difference_cents,

@@ -1751,12 +1751,20 @@ class PostGridTrueUp(ScopedAppendOnlyModel):
     PostGrid invoice (when the bill is higher) for the normal approval, or an
     adjusting journal entry is prepared for it (when the bill is lower),
     waiting for a second board member.
-    Append-only: one per month; a mistake is put right by a new row that
-    ``reverses`` it (its amounts negated), after which the month may be
-    entered again. Owners' collection charges are never re-adjusted (they
-    paid the estimate shown when the notice was sent)."""
+    PostGrid may send several bills a month (D-POSTGRID-BILLS): each has its
+    own number and dates, and ``PostGridBillPiece`` says which mailings it
+    covers, each mailing on one bill in force at most.
+    Append-only: a mistake is put right by a new row that ``reverses`` it (its
+    amounts negated), after which the bill may be entered again. Owners'
+    collection charges are never re-adjusted (they paid the estimate shown
+    when the notice was sent)."""
 
-    month = models.DateField()  # the first day of the month
+    month = models.DateField()  # the first day of the month the bill ends in
+    # The bill's own dates and number. No dates: a whole month, entered before
+    # 0.182.0, covering what was mailed in it until it was entered.
+    starts_on = models.DateField(null=True, blank=True)
+    ends_on = models.DateField(null=True, blank=True)
+    bill_number = models.CharField(max_length=40, blank=True)
     bill_cents = models.BigIntegerField()
     estimated_cents = models.BigIntegerField()
     difference_cents = models.BigIntegerField()  # bill - estimated
@@ -1783,6 +1791,41 @@ class PostGridTrueUp(ScopedAppendOnlyModel):
 
     def __str__(self) -> str:
         return f"PostGrid bill {self.month:%B %Y}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()
+
+
+class PostGridBillPiece(ScopedAppendOnlyModel):
+    """A live mailing or board letter a PostGrid bill covers, at the estimate
+    its invoice was entered at. A corrected bill's pieces are free again."""
+
+    bill = models.ForeignKey(PostGridTrueUp, on_delete=models.PROTECT, related_name="pieces")
+    mailing = models.ForeignKey(
+        ProviderMailing, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    letter_event = models.ForeignKey(
+        "documents.BoardLetterEvent",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    estimated_cents = models.BigIntegerField()
+
+    class Meta:
+        ordering = ["pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(mailing__isnull=False, letter_event__isnull=True)
+                | models.Q(mailing__isnull=True, letter_event__isnull=False),
+                name="postgrid_bill_piece_one_source",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Piece #{self.pk} of PostGrid bill #{self.bill_id}"
 
     @classmethod
     def scope_for_owner(cls, queryset, roles):
