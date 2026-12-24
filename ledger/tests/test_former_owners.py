@@ -308,8 +308,11 @@ def test_a_month_whose_email_failed_is_sent_by_the_next_run(w, monkeypatch):
         assert former_owners.email_statements(year=TODAY.year, month=TODAY.month) == 0
     with system_access("test"):
         assert not FormerOwnerNotice.objects.filter(kind="statement_email").exists()
+    told = "A statement did not reach a former owner of 12 Juniper Court"
+    assert told in _items(w["board"])  # no address either (SIR-802)
     mail.outbox = []
     assert former_owners.email_statements(year=TODAY.year, month=TODAY.month) == 1
+    assert told not in _items(w["board"])
     assert [m.to for m in mail.outbox] == [[w["seller"].email]]
     assert former_owners.email_statements(year=TODAY.year, month=TODAY.month) == 0
 
@@ -491,6 +494,79 @@ def test_a_letter_is_listed_under_its_own_months_run(w):
     with system_access("test"):
         mailing = Mailing.objects.get(pk=letter[2])
     assert papermail.enclosure_part(mailing) is not None  # still prints its statement
+
+
+@pytest.mark.parametrize("address", [True, False])
+def test_a_co_owners_letter_never_stops_the_one_for_a_failed_email(w, monkeypatch, address):
+    """#520 SIR-503: one paper statement a month, so the co-owner whose email failed after it
+    got neither."""
+    from django.core.mail import EmailMessage
+
+    with system_access("test"):
+        other = PersonFactory(display_name="Pat Seller", email="pat@example.com")
+    monkeypatch.setattr(former_owners, "former_owners", lambda a: [w["seller_person"], other])
+    _consent(w["seller_person"])
+    if address:
+        _kept(w["seller_person"])
+    _kept(other)
+    now = {"year": TODAY.year, "month": TODAY.month}
+    assert former_owners.mail_statements(**now) == 1  # Pat's
+    sends = EmailMessage.send
+
+    def fails(self, *a, **k):
+        if w["seller"].email in self.to:
+            raise OSError("mail server away")
+        return sends(self, *a, **k)
+
+    monkeypatch.setattr(EmailMessage, "send", fails)
+    if not address:  # somebody else's email went, so the month is not run again
+        _consent(other)
+    for _run in (1, 2):
+        former_owners.email_statements(**now)
+    letters = [people for _lot, people, _id in former_owners.statement_letters()]
+    told = [t for t in _items(w["board"]) if t.startswith("A statement did not reach")]
+    if address:
+        assert letters == [[other.pk], [w["seller_person"].pk]] and not told
+    else:
+        assert letters == [[other.pk]] and len(told) == 1
+        # Known once a month, however often the run is repeated, until there is an address.
+        with system_access("test"):
+            (row,) = FormerOwnerNotice.objects.filter(kind="statement_again")
+        assert row.mailing_id is None and row.missed == [w["seller_person"].pk]
+        _kept(w["seller_person"])
+        standing = former_owners.standing(w["closed"], TODAY)
+        assert standing.statement_due and not standing.not_mailed
+
+
+def test_a_second_letter_marked_not_sent_is_made_again_by_hand_only(w, monkeypatch):
+    """#520: only for whom the email missed; the co-owner's own letter stands."""
+    from django.core.mail import EmailMessage
+
+    with system_access("test"):
+        other = PersonFactory(display_name="Pat Seller", email="pat@example.com")
+    monkeypatch.setattr(former_owners, "former_owners", lambda a: [w["seller_person"], other])
+    _consent(w["seller_person"])
+    _kept(w["seller_person"])
+    _kept(other)
+    now = {"year": TODAY.year, "month": TODAY.month}
+    former_owners.mail_statements(**now)
+    monkeypatch.setattr(EmailMessage, "send", mock.Mock(side_effect=OSError("away")))
+    former_owners.email_statements(**now)
+    assert not former_owners.standing(w["closed"], TODAY).statement_due
+    second = former_owners.statement_letters()[1][2]
+    with system_access("test"):
+        mailing = Mailing.objects.get(pk=second)
+    papermail.record_mailed(mailing, actor=w["board"], discard=True)
+    former_owners.email_statements(**now)
+    assert len(former_owners.statement_letters()) == 2  # never by itself
+    assert former_owners.standing(w["closed"], TODAY).statement_due
+    made = former_owners.take_step(w["closed"], "statement", actor=w["board"])
+    with system_access("test"):
+        groups = Mailing.objects.get(pk=made.mailing_id).groups
+    assert [p for g in groups for p in g["people"]] == [w["seller_person"].pk]
+    assert not former_owners.standing(w["closed"], TODAY).statement_due
+    with pytest.raises(former_owners.FormerOwnerError):
+        former_owners.take_step(w["closed"], "statement", actor=w["board"])
 
 
 def test_a_notice_without_a_mailing_address_stays_due(w, client):

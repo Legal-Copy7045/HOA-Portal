@@ -1,4 +1,4 @@
-# Catch-up part 25 (2026-12-23): what the reviews of 0.167 to 0.169 left (#503, #512, #515, #516).
+# Catch-up part 25 (2026-12-23): what the reviews of 0.167 to 0.169 left (#503, #512, #515, #516, #520).
 # `since` is set by the release that ships it.
 - feature: "Server updates: an update kept during an outage at Cloudflare is checked again until its tunnel could be checked, and a restart says when the tunnel is not connected (#503, #515)"
   since: "0.177.1"
@@ -42,3 +42,12 @@
 - feature: "Live meeting: a recused member who takes the chair reads nothing private about their own matter (#512)"
   since: "0.177.1"
   match: ["^unit:governance/tests/test_live_recusal_0118\\.py::(test_a_recused_member_who_takes_the_chair|test_a_recused_chair_never|test_the_shared_screen|test_words_typed_in_the_executive_box|test_a_tabled_private_item|test_another_member_finds_the_minutes|test_minutes_everyone_is_recused|test_minutes_changed_by_another|test_an_item_withdrawn_during|test_the_filed_private_minutes|test_minutes_of_a_chair_who_cannot|test_a_page_without_the_private_box|test_an_executive_sessions_minutes_take)"]
+- feature: "Former owners: whoever a statement email missed gets their own letter, also when a co-owner's was already made, and My items names a statement that reached somebody neither way (#520)"
+  since: "0.177.1"
+  match: ["^unit:ledger/tests/test_former_owners\\.py::(test_a_co_owners_letter_never_stops|test_a_second_letter_marked_not_sent|test_a_month_whose_email_failed)"]
+- feature: "Off-site lock check: a refusal without a reason proves a lock only when the bucket reports how long it keeps files (#520)"
+  since: "0.177.1"
+  match: ["^unit:core/tests/test_offsite_lock_probe\\.py::test_a_plain_refusal_only_under_backups_is_no_proof"]
+- feature: "President's letter: a year before the portal's books reads Not kept in the portal, never a reserve of $0.00 (#520)"
+  since: "0.177.1"
+  match: ["^unit:governance/tests/test_presidents_letter\\.py::test_a_year_before_the_books"]

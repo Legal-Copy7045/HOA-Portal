@@ -11,6 +11,38 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.177.1 — 2026-12-24
+
+The member who runs a meeting never reads private notes about their own matter. Former owners always hear of a balance, two people never overwrite each other's minutes, and server updates, automatic payments and vendor checks get corrections.
+
+### Changed
+
+- A board member who chairs a meeting no longer reads or changes the private notes about their own matter: in the meeting, on the shared screen, in the minutes or in the filed PDF. Another board member finishes those minutes, and My items tells them.
+- Members present without voting are named by number in the result email, the minutes and the archive.
+- Each person who sends a reworded motion is told when its record's figures changed since, not only the first.
+- The approval count on the Board agenda list is as small as the rest of the row.
+- An automatic payment that could not be looked up for two weeks is told to the board, and is followed until it has an end.
+
+### Fixed
+
+- An edit to the minutes from an older page is refused and shows what was typed, so two people cannot overwrite each other.
+- The minutes of a whole executive session include the chair's general notes.
+- A former owner whose statement email failed gets their own letter, also when a co-owner's was already made. My items names a statement that reached somebody neither by email nor on paper.
+- A home sold twice in one day shows each owner the records of their own hours, and a first owner keeps the morning they bought.
+- No line can be added to a budget while the board is deciding on it.
+- The annual letter says "Not kept in the portal" for the reserve of a year before the books started, instead of $0.00.
+- Printing and issuing a vendor's check take turns, so two people cannot do both at once for one invoice.
+- A vendor's sign-up link stays valid when only the note about its email failed, and an email that was held back is shown as held back.
+- An emailed paper ballot of several pages that could not all be read stays in the Inbox.
+- A server update kept during a Cloudflare outage is checked again until its tunnel could be checked.
+- The off-site lock check says that it could not test a lock when the refusal gives no reason and the storage reports no number of days it keeps files.
+
+### Security
+
+- An account recovery is not finished on the strength of a board alert that only asked a member to sign in.
+- A member recused from a private item never reads the shared notes or action items, however the minutes' headings are edited.
+- Secrets written in several quoted pieces are hidden whole in the update log.
+
 ## 0.177.0 — 2026-12-23
 
 Inspections keep the checklist they were begun with and never lose what two people write at once. Sign-in, letters, refunds, the automatic payment note and the System administration page get corrections.

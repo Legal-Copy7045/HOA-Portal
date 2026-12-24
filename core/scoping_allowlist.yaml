@@ -1797,6 +1797,7 @@
   "_letter_stands": {uses: 1, reason: "whether a former owner's paper statement was marked not sent, for the once-a-month rule; yes or no"}
   "_sent": {uses: 1, reason: "former owner notices"}
   "_statement_args": {uses: 1, reason: "former owner statement"}
+  "_written_to": {uses: 1, reason: "who one account's own statement letters this month were made for"}
   "due_accounts": {uses: 1, reason: "former owners: dormant accounts"}
   "enclosure_paragraphs": {uses: 1, reason: "paper mail: former owner statement"}
   "former_owners": {uses: 1, reason: "former owners of a dormant account"}

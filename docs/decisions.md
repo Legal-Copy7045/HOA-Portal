@@ -4362,7 +4362,7 @@ CodeRabbit's whole-repository review (December 20 to 22, 2026) reported about fi
 
 1. **The forecast opens with the books today**, not the last closed month's end (amends D81 and D147 for the forecast only). Its first month is next month, so the money that moved since the last close was in no month of it. Every other page keeps D147's figure.
 2. **A former owner's delinquency notice needs a mailing address.** The posted letter is the official notice and the email a copy (D44); an email alone was counted as the notice and moved the account to the next step.
-3. **A former owner whose statement email fails gets that month's statement on paper** when they gave a mailing address; without one, the next month's statement carries the whole balance again.
+3. **A former owner whose statement email fails gets that month's statement on paper** when they gave a mailing address; without one, the next month's statement carries the whole balance again. A co-owner whose letter was already made that month never stops it (one more letter, to the others only), and My items names an account where somebody was reached neither way (#520).
 4. **An investment entry dated back is refused when the principal was not held on that day** and every day since, instead of leaving the holding below zero in between.
 
 ## D-SWEEP-0171. What the reviews of 0.171.0 to 0.171.2 left (catch-up part 28, 2026-12-23; #523, #530, #533, #535, #537)

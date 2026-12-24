@@ -227,7 +227,8 @@ board is emailed.
 
 ## Lost sign-in (D58, D62)
 
-Everything starts from **Can't sign in?** on the sign-in page (D62). It asks
+Everything starts from **Can't sign in?** on the sign-in page, under **Other
+sign-in options** (D62). It asks
 what's wrong ("I forgot my password", "I lost my phone, or my passkey or
 authenticator app isn't working", "My setup link expired, or I never
 finished setting up", "I can't get into my email any more", "It says I'm

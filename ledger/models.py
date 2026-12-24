@@ -904,16 +904,21 @@ class FormerOwnerNotice(ScopedAppendOnlyModel):
     statement, or the first, second or final notice. Once per account per
     kind and period (``period`` is "YYYY-MM" for statements, "" for notices),
     so a re-run or a double click never sends it twice; a paper statement whose
-    letter was marked not sent may be made again (``attempt``). Counts and ids only;
+    letter was marked not sent may be made again (``attempt``). ``STATEMENT_AGAIN`` is
+    the paper statement to those whose email failed after the month's paper one was made
+    for others; without a ``mailing_id`` it names in ``missed`` who got the month's
+    statement neither way. Counts and ids only;
     never an address. Board and finance pages only: the home's current
     owners never see it."""
 
     scope_lot_path = "account__lot"
     STATEMENT_EMAIL = "statement_email"
     STATEMENT = "statement"
+    STATEMENT_AGAIN = "statement_again"
     KINDS = (
         (STATEMENT_EMAIL, "Statement email"),
         (STATEMENT, "Paper statement"),
+        (STATEMENT_AGAIN, "Paper statement after a failed email"),
         (LetterKind.FIRST, "First delinquency notice"),
         (LetterKind.SECOND, "Second delinquency notice"),
         (LetterKind.FINAL, "Final notice before referral"),
