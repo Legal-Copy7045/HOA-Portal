@@ -59,7 +59,7 @@ _VERSION = r"0\.\d{2,3}(?:\.\d+)?"
 _DECISION = r"D-[A-Z][A-Z0-9-]+|D\d{1,3}(?:-\w+)?"
 LEFTOVER = re.compile(
     rf"`|\b(?:{_DATE}|{_DECISION})\b|(?<![\d.$]){_VERSION}(?![\d%])|\.md\b|docs/|\]\(|\*\*|"
-    r"\b(?:Medium|High|Low) (?:preset|\$)"
+    r"\b(?:Medium|High|Low) (?:preset|\$)|\bdefault \d|(?<![/@.\w])[a-z]+\.[a-z]+_[a-z_]+\b"
 )
 # A note inside brackets, between commas or semicolons, that is only for the maintainers.
 _NOTE = re.compile(
@@ -69,7 +69,17 @@ _NOTE = re.compile(
     re.I,
 )
 _BRACKETS = re.compile(r"\s*\(([^()]*)\)")
-_RULE = re.compile(r"`([a-z_]+\.[a-z_]+)`(?:\s*\(([^()]*)\))?")
+# A setting's internal name, with or without its marks, and the manual's example of its value.
+_RULE = re.compile(
+    r"`?(?<![/@.\w])([a-z_]+\.[a-z_]+)\b(?!\*)`?"
+    r"(?:\s*\((?:default )?(?:\$?\d[^()]*|on|off|yes|no|none)\))?"
+)
+_ROW_VALUE = re.compile(r"`=([a-z_.]+)`")
+_DEFAULT = re.compile(r"\s*\(default [^()]*\)|,? default (?:\d+|[a-z]+)(?=[),;])")
+# A switch as the manual found it: "(feature Checks, on)", "Petty cash (off)".
+_SWITCHED = re.compile(r"\s*\((?:feature )?(?:on|off)\)|(?<=[a-z]), (?:on|off)(?=\))")
+_FEATURE = re.compile(r"\bfeatures?:? \**([A-Z][\w' -]+)")
+OFF = " (switched off on this portal)"
 _BLOCK = re.compile(r"^\s*(?:[-*]|\d{1,2}\.)\s+")
 _LEAD = re.compile(r"^\*\*([^*]{3,70}?)[.:]?\*\*")
 _SENTENCE = re.compile(r"(?<=[.!?;:])\s+(?=[A-Z\u201c\"*0-9])")
@@ -112,12 +122,19 @@ class Passage:
     dated: object = None
 
 
+def _is_setting(name: str) -> bool:
+    from community import rules
+
+    return name.strip("` ") in rules.REGISTRY
+
+
 def _without_notes(text: str) -> str:
-    """Brackets without the parts that are only for the maintainers."""
+    """Brackets without the parts that are only for the maintainers; a setting's name stays, to
+    become its value today."""
 
     def tidy(m: re.Match) -> str:
         parts = re.split(r"([;,]\s+)", m.group(1))
-        kept = [p for p in parts[::2] if not _NOTE.match(p.strip())]
+        kept = [p for p in parts[::2] if _is_setting(p) or not _NOTE.match(p.strip())]
         if len(kept) == len(parts[::2]):
             return m.group(0)
         inside = ", ".join(p.strip() for p in kept)
@@ -126,13 +143,31 @@ def _without_notes(text: str) -> str:
     return _BRACKETS.sub(tidy, text)
 
 
+@cache
+def _settings_by_label() -> dict[str, str]:
+    from community import rules
+
+    return {spec.label: key for key, spec in rules.REGISTRY.items()}
+
+
 def _table_rows(lines: list[str]) -> list[str]:
-    """A table's rows as sentences: "**First cell**: second; third"."""
+    """A table's rows as sentences: "**First cell**: second; third". A column of defaults is left
+    out: a row about a setting carries the setting's name instead, for its value today."""
     rows = [[c.strip() for c in line.strip().strip("|").split("|")] for line in lines]
-    body = rows[2:] if len(rows) > 2 and set("".join(rows[1])) <= set("-: ") else rows
-    return [
-        f"**{r[0].replace('**', '')}**: " + "; ".join(c for c in r[1:] if c) for r in body if r[0]
-    ]
+    skip = None
+    if len(rows) > 2 and set("".join(rows[1])) <= set("-: "):
+        skip = rows[0].index("Default") if "Default" in rows[0] else None
+        rows = rows[2:]
+    out = []
+    for r in rows:
+        first = r[0].replace("**", "")
+        rest = [c for i, c in enumerate(r) if i and i != skip and c]
+        value = ""
+        if skip is not None and first in _settings_by_label():
+            value = f" (now: `={_settings_by_label()[first]}`)"  # filled in by _with_settings
+        if first and (rest or value):
+            out.append(f"**{first}**{value}: " + "; ".join(rest))
+    return out
 
 
 def _blocks(lines: list[str]) -> tuple[str, ...]:
@@ -156,11 +191,16 @@ def _blocks(lines: list[str]) -> tuple[str, ...]:
     return tuple(out)
 
 
+def _heading(text: str) -> str:
+    text = re.sub(r"\s*\(feature [^()]*\)", "", _without_notes(text))
+    return _SWITCHED.sub("", text).strip()
+
+
 def parse(manual: str, text: str) -> list[Section]:
     out = []
     parts = re.split(r"(?m)^(#{1,3}) (.+)$", text)
     for level, heading, body in zip(parts[1::3], parts[2::3], parts[3::3], strict=True):
-        title = "Introduction" if level == "#" else _without_notes(heading).strip()
+        title = "Introduction" if level == "#" else _heading(heading)
         blocks = _blocks(body.splitlines())
         if blocks and _clean(title):
             out.append(Section(f"{manual}-{slugify(title)}", manual, title, blocks))
@@ -187,6 +227,12 @@ def sections_for(user, *, board_view: bool) -> list[Section]:
     return [s for s in all_sections() if s.manual in mine]
 
 
+def _value(spec) -> str:
+    from community import rules
+
+    return rules.value_display(spec, rules.rule(spec.key)) or "not set"
+
+
 def _with_settings(text: str) -> str:
     """A setting's internal name as its label and today's value, in place of the manual's
     example of it: a quote never states a default the board has changed."""
@@ -196,10 +242,21 @@ def _with_settings(text: str) -> str:
         spec = rules.REGISTRY.get(m.group(1))
         if spec is None:
             return m.group(0)  # a permission or an address: LEFTOVER leaves the passage out
-        shown = rules.value_display(spec, rules.rule(spec.key)) or "not set"
-        return f"\u201c{spec.shown_label}\u201d (now: {shown})"
+        return f"\u201c{spec.shown_label}\u201d (now: {_value(spec)})"
 
-    return _RULE.sub(today, text)
+    text = _ROW_VALUE.sub(lambda m: _value(rules.REGISTRY[m.group(1)]), text)
+
+    if not any(_is_setting(m.group(1)) for m in _RULE.finditer(text)):
+        return text
+    return _DEFAULT.sub("", _RULE.sub(today, text))
+
+
+def _is_off(*names: str) -> bool:
+    """One of these is a feature of the portal that is switched off."""
+    from core import features
+
+    keys = {f.label: f.key for f in features.FEATURES}
+    return any(n in keys and not features.enabled(keys[n]) for n in (x.strip() for x in names))
 
 
 def _plain(text: str) -> str:
@@ -238,14 +295,27 @@ def _quotable(block: str, *, live: bool = True) -> list[str]:
     lead = _LEAD.match(_BLOCK.sub("", block))
     if lead and PRIVATE.search(lead.group(1)):
         return []  # a paragraph about sign-in methods: none of it
-    text = _without_notes(block)
-    text = _with_settings(text) if live else _RULE.sub("", text)
+    text = _SWITCHED.sub("", _without_notes(block))
+    text = _with_settings(text) if live else _RULE.sub("", _ROW_VALUE.sub("", text))
     return [p for p in _pieces(_plain(text)) if _clean(p)]
 
 
 def passages(section: Section) -> list[Passage]:
-    """The section's quotable pieces, in order, with today's settings in them."""
-    return [Passage(section.label, p, section.title) for b in section.blocks for p in _quotable(b)]
+    """The section's quotable pieces, in order, with today's settings in them. What is about a
+    feature that is switched off says so."""
+
+    def about(text: str) -> list[str]:
+        lead = _LEAD.match(_BLOCK.sub("", text))
+        return [*_FEATURE.findall(text), *([_SWITCHED.sub("", lead.group(1))] if lead else [])]
+
+    title = re.sub(r"\s*\(.*", "", section.title)
+    where = section.blocks[0] if section.blocks[0].startswith("**Where") else ""
+    all_off = _is_off(title, *_FEATURE.findall(where))
+    return [
+        Passage(section.label + (OFF if all_off or _is_off(*about(b)) else ""), p, section.title)
+        for b in section.blocks
+        for p in _quotable(b)
+    ]
 
 
 def choose(question: str, sections: list[Section]) -> list[Passage]:

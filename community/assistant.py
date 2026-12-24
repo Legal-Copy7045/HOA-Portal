@@ -1242,6 +1242,7 @@ STEPS_LINE = "Here's how."
 LEAVE_LINE = "This is where to start."
 APPROVAL_LINE = "I can't tell you yes or no, but this is how to ask."
 ASKS_APPROVAL = "start-a-home-change-request-arc"  # the how-to whose steps ask for approval
+MANUAL_SAYS = "Here's what the manual says."
 MANUAL_LINE = "This is how the portal works. The governing documents come first."
 OTHERS_LINE = "That part of the portal's work is someone else's to do."
 
@@ -2115,6 +2116,17 @@ ASKS_WHY = re.compile(
 )
 
 
+_AMOUNT_NOW = re.compile(r"\(now: \$[\d,]+(?:\.\d\d)?\)")
+
+
+def _scrub_manual(text: str, register) -> str:
+    """A manual's words for the AI: scrubbed like any passage, but a setting that is an amount
+    stays, for it is the community's and nobody's own."""
+    amounts = _AMOUNT_NOW.findall(text)
+    parts = [scrub_passage(p, register) for p in _AMOUNT_NOW.split(text)]
+    return " ".join(f"{p} {a}".strip() for p, a in zip(parts, [*amounts, ""], strict=True))
+
+
 def _from_manuals(
     question: str, sections: list[manuals.Section], register, actor, request
 ) -> tuple[Answer, list] | None:
@@ -2126,7 +2138,7 @@ def _from_manuals(
     if not passages:
         return None
     sent = [
-        {"id": f"P{i + 1}", "label": p.label, "text": scrub_passage(p.text, register)}
+        {"id": f"P{i + 1}", "label": p.label, "text": _scrub_manual(p.text, register)}
         for i, p in enumerate(passages)
     ]
     result = ai.answer_question(
@@ -2147,9 +2159,11 @@ def _from_manuals(
         or not supported(summary, cited, question)
     ):
         return None
+    # A part left out before it was sent is no word for a person: the quotes speak then.
+    summary = MANUAL_SAYS if REMOVED in summary else american(without_yes_or_no(summary))
     found = Answer(
         "answered",
-        summary=american(without_yes_or_no(summary)),
+        summary=summary,
         quotes=[_quote(p) for p in cited],
         note=MANUAL_LINE,
         next_step=_next_step(str(result.get("next_step") or ""), actor, request),
@@ -2389,6 +2403,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                 try:
                     found = _from_manuals(clean, look_in, register, actor, request)
                 except ai.AIError:
+                    answer = _near(clean, actor, request) or Answer("failed")
                     answer.outcome = "failed"
                     _give_back(use)
                 else:

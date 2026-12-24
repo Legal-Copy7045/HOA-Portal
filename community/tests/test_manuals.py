@@ -17,7 +17,7 @@ from django.urls import reverse
 from community import assistant, assistant_mine, assistant_score, howtos, manuals, rules
 from community.tests.test_howtos import _board_view, _says, community, helper, switched_on  # noqa: F401
 from core import ai, ai_usage, policy
-from core.models import AIUsage
+from core.models import AIUsage, FeatureSetting
 
 ROOT = Path(settings.BASE_DIR)
 ASKED = "Why does a write-off need someone else to approve it?"
@@ -52,7 +52,8 @@ def test_nothing_about_security_servers_or_the_build_is_quoted():
     secret = re.compile(
         r"passkey|authenticat|password|backup code|recovery|encrypt|server|\bscripts?\b|docker|"
         r"cloudflare|postgres|\bAPI\b|(?<!arrow )\bkeys?\b|\bSES\b|SMTP|\.env\b|"
-        r"github|pull request|migration|decisions\.md|\bD-?[A-Z]{3,}-|\bD\d{2,3}\b|`|\*\*|\]\(",
+        r"github|pull request|migration|decisions\.md|(?-i:\bD-?[A-Z]{3,}-|\bD\d{2,3}\b)|"
+        r"`|\*\*|\]\(",
         re.I,
     )
     found = [p for p in _everything() if secret.search(p.text)]
@@ -86,6 +87,33 @@ def test_a_quote_carries_todays_setting_never_the_manuals_example(monkeypatch):
     assert manuals.passages(manuals.parse("finance", text)[0]) == []
 
 
+@pytest.mark.django_db
+def test_no_quote_gives_the_manuals_default_for_a_setting(monkeypatch):
+    """In a table, in brackets on its own or without its marks: always today's value."""
+    monkeypatch.setattr(rules, "value_display", lambda spec, v: "TODAY")
+    quoted = {p.section_title: "" for p in _everything()}
+    for p in _everything():
+        quoted[p.section_title] += p.text + "\n"
+    assert (
+        "Days neighbors are asked to respond within (now: TODAY): 1 to 90."
+        in (quoted["Setting it up"])
+    )
+    decision = quoted["5. Decision (two ARC reviewers agree)"]
+    assert "returns the request to the owner at once (\u201c" in decision
+    everything = "\n".join(quoted.values())
+    assert not re.search(r"default (?:\d|wait)|\b[a-z]+\.[a-z]+_[a-z_]+", everything)
+
+
+@pytest.mark.django_db
+def test_a_quote_about_a_switched_off_feature_says_so():
+    section = _section("Finance manual: Petty cash")
+    FeatureSetting.objects.update_or_create(key="petty_cash", defaults={"enabled": False})
+    assert all(p.label.endswith(manuals.OFF) for p in manuals.passages(section))
+    FeatureSetting.objects.update_or_create(key="petty_cash", defaults={"enabled": True})
+    assert all(p.label == section.label for p in manuals.passages(section))
+
+
+@pytest.mark.django_db
 def test_notes_to_the_maintainers_are_taken_out():
     text = (
         "## Checks (D-CHECKS, 0.91.0)\n\n"
@@ -105,6 +133,7 @@ def test_notes_to_the_maintainers_are_taken_out():
     ]
 
 
+@pytest.mark.django_db
 def test_a_long_section_sends_the_pieces_nearest_the_question():
     body = "\n".join(f"- Line {i} is about ordinary things." for i in range(40))
     [section] = manuals.parse("board", f"## Long\n\n{body}\n- The gazebo is painted yearly.\n")
@@ -216,6 +245,9 @@ def test_a_failed_second_request_costs_the_person_nothing(helper, monkeypatch): 
     answer = assistant.ask(ASKED, actor=helper.board)
     assert answer.outcome == "failed"
     assert assistant.uses(helper.board)["today"] == before
+    # A how question still gets the closest steps, as when the first request fails.
+    answer = assistant.ask("How do I approve an invoice?", actor=helper.board)
+    assert answer.outcome == "failed" and answer.near
 
 
 def test_personal_details_never_go_with_a_manuals_words(helper, monkeypatch):  # noqa: F811
@@ -228,6 +260,20 @@ def test_personal_details_never_go_with_a_manuals_words(helper, monkeypatch):  #
     [sent] = calls[1]["passages"]
     assert "example.com" not in sent["text"] and "0134" not in sent["text"]
     assert answer.quotes[0].text == text
+
+
+def test_an_amount_the_board_set_is_sent_and_a_removed_part_never_shown(helper, monkeypatch):  # noqa: F811
+    _board_view(monkeypatch)
+    text = "\u201cReturned check fee\u201d (now: $35.00) is added; Pat Smith paid $12.50."
+    monkeypatch.setattr(manuals, "passages", lambda s: [manuals.Passage(s.label, text, s.title)])
+    calls = _finds(monkeypatch, SECTION, summary="The returned check fee is $35.00.")
+    answer = assistant.ask(ASKED, actor=helper.board)
+    [sent] = calls[1]["passages"]
+    assert "(now: $35.00)" in sent["text"] and "12.50" not in sent["text"]
+    assert "$35.00" in answer.summary
+    _finds(monkeypatch, SECTION, summary="The returned check fee is [removed].")
+    answer = assistant.ask(ASKED, actor=helper.board)
+    assert answer.summary == assistant.MANUAL_SAYS and answer.quotes[0].text == text
 
 
 def test_the_ai_is_told_about_sections_only_when_there_are_some(monkeypatch):
