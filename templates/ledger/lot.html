@@ -16,10 +16,6 @@
   </div>
   {# The main actions come first, not after every entry (WT-043). #}
   {% if own_matter %}<p class="board-note" data-testid="own-home-note">{{ own_note }}</p>{% endif %}
-  {% if hold %}<section class="card tone-warning" id="hold" data-testid="collection-hold"><h2>Collection on hold: {{ hold.get_reason_display }}</h2>
-    <p class="small">Since {{ hold.recorded_at|short_date }}, by {{ hold.recorded_by|person_name }}.{% if hold.note %} {{ hold.note }}{% endif %} No reminder, notice or late fee goes to this home until the board lifts the hold.</p>
-    {% if can_lift %}<form method="post" action="{% url 'lot_ledger_action' lot.pk 'lifthold' %}" class="form-grid" data-confirm="Lift the hold? Reminders, notices and late fees start again when they are due.">{% csrf_token %}<div class="field"><label for="lift-note">Why (optional)</label><input id="lift-note" name="note" maxlength="500"></div><div class="form-actions"><button type="submit" class="secondary">Lift the hold</button></div></form>{% endif %}
-  </section>{% endif %}
   {% if can_manage %}<div class="ledger-actions">
     {# U10: one control for recording a payment; a stack of checks for several homes goes to Record payments. #}
     <details class="panel"><summary>Record a payment</summary><div class="panel-body"><form method="post" action="{% url 'lot_ledger_action' lot.pk 'payment' %}" class="form-grid">{% csrf_token %}{{ payment_form }}<div class="form-actions"><button type="submit">Record payment</button></div></form><p class="small muted" data-testid="several-homes">Checks for several homes? <a href="{% url 'record_payments' %}">Record payments</a> takes them on one page.</p></div></details>
@@ -48,6 +44,10 @@
     {% for n in move_notices %}<div class="stack"><p><strong>{{ n.count }} entr{{ n.count|pluralize:"y,ies" }}</strong> from {% if n.from_accounts == "no account" %}no account{% else %}account {{ n.from_accounts }}{% endif %} to {% if n.to_accounts == "no owner on record" %}no owner on record{% else %}account {{ n.to_accounts }}{% endif %}, {{ n.created_at|short_date }}</p>
       <ul class="list">{% for e, note in n.moved %}<li><span class="grow">{{ e.posted_on|short_date }} · {{ e.description }}{% if e.reference %} <span class="muted">({{ e.reference }})</span>{% endif %} <span class="small muted">{{ note }}</span></span><span>{{ e.amount_cents|cents }}</span></li>{% endfor %}</ul>
       {% if can_manage %}<form method="post" action="{% url 'lot_ledger_action' lot.pk 'movechecked' %}" class="inline-form" data-confirm="Mark these moved entries checked? The item leaves My items; the entries stay as they are.">{% csrf_token %}<input type="hidden" name="notice" value="{{ n.pk }}"><button type="submit" class="secondary small">{% icon "check" %} Mark checked</button></form>{% endif %}</div>{% endfor %}
+  </section>{% endif %}
+  {% if hold %}<section class="card tone-warning" id="hold" data-testid="collection-hold"><h2>Collection on hold: {{ hold.get_reason_display }}</h2>
+    <p class="small">Since {{ hold.recorded_at|short_date }}, by {{ hold.recorded_by|person_name }}.{% if hold.note %} {{ hold.note }}{% endif %} No reminder, notice or late fee goes to this home until the board lifts the hold.</p>
+    {% if can_lift %}<form method="post" action="{% url 'lot_ledger_action' lot.pk 'lifthold' %}" class="form-grid" data-confirm="Lift the hold? Reminders, notices and late fees start again when they are due.">{% csrf_token %}<div class="field"><label for="lift-note">Why (optional)</label><input id="lift-note" name="note" maxlength="500"></div><div class="form-actions"><button type="submit" class="secondary">Lift the hold</button></div></form>{% endif %}
   </section>{% endif %}
   {% if statement_sends %}<section class="card" data-testid="statement-sends-log"><h2>Statements sent</h2>
     <ul class="list">{% for s in statement_sends %}<li><span class="grow">{{ s.text }}{% if s.by %} <span class="small muted">by {{ s.by }}</span>{% endif %}</span>{% if s.post %}{% if s.mailing_id and user|can:"mail.print" %}<a class="badge" href="{% url 'paper_mail_detail' s.mailing_id %}">{{ s.post }}</a>{% else %}<span class="badge">{{ s.post }}</span>{% endif %}{% endif %}</li>{% endfor %}</ul></section>{% endif %}

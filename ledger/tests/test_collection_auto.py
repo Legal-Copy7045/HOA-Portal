@@ -188,7 +188,7 @@ def test_the_first_notice_goes_by_paper_and_email_under_the_boards_approval(due)
 def test_it_never_goes_past_the_second_notice(due):
     from core import policy
 
-    row = cp.timeline(due["lot_a"])
+    row = cp.timeline(due["lot_a"], today=TODAY())
     row.next_key, row.due_on = cp.FINAL, ago(1)
     with mock.patch.object(cp, "timelines", return_value={due["lot_a"].pk: row}):
         on(due)
@@ -268,7 +268,7 @@ def test_a_letter_over_the_cost_limit_leaves_nothing_behind(due):
     assert collection_auto.run() == "0 sent"
     assert "over the" in held_reason(due)
     assert not letters().exists() and not ServiceSend.objects.unscoped("t").exists()
-    assert cp.timeline(due["lot_a"]).next_key == cp.FIRST
+    assert cp.timeline(due["lot_a"], today=TODAY()).next_key == cp.FIRST
 
 
 def test_a_home_without_a_usable_address_waits(due):
@@ -440,7 +440,7 @@ def test_the_records_are_append_only(due):
 
 def _second_due(c):
     """The first notice is on the case; its second is due today."""
-    t = cp.timeline(c["lot_a"])
+    t = cp.timeline(c["lot_a"], today=TODAY())
     t.next_key, t.due_on, t.case = cp.SECOND, TODAY(), letters().get().case
     return t
 
