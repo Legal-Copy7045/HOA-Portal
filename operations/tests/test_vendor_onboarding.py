@@ -4,6 +4,7 @@ two-approver review, conflicts, invoice gating, W-9 access and retention."""
 from __future__ import annotations
 
 import datetime
+import re
 from unittest import mock
 
 import pytest
@@ -855,3 +856,47 @@ def test_a_key_change_stopped_halfway_is_read_and_put_back(w, settings, left):
     assert not storage.exists(f"{name}.before-reencrypt")
     settings.VENDOR_DOCUMENT_KEY_FALLBACKS = []
     assert vo.open_file(vf, actor=w["b1"], request=fresh_request(w["b1"])) == FAKE_W9
+
+
+def test_a_vendor_keeps_the_link_they_have_when_only_its_note_failed(w, monkeypatch):
+    """#522: the next try made a new token, and the emailed link was dead."""
+    from django.core import mail
+
+    _, rnd = invite(w)
+    link = OnboardingLink.objects.get(round=rnd)
+    mail.outbox.clear()
+
+    def lost(*args, **kwargs):
+        raise OSError("the database is away")
+
+    with monkeypatch.context() as m:
+        m.setattr(vo, "_note_link_sent", lost)
+        with pytest.raises(OSError, match="away"):
+            vo.send_link_email(link.pk)
+    link.refresh_from_db()
+    first = link.token_hash
+    assert vo.send_link_email(link.pk) is True  # the queue's next try
+    link.refresh_from_db()
+    # A second email at worst, with the same link in it.
+    assert link.token_hash == first and link.sent_at is not None
+    urls = {re.search(r"https?://\S+", m.body)[0] for m in mail.outbox}
+    assert len(mail.outbox) == 2 and len(urls) == 1
+
+
+@pytest.mark.parametrize("held", [True, False])
+def test_a_link_email_nobody_got_is_never_shown_as_emailed(w, monkeypatch, held):
+    """#522: one the message hold kept back was."""
+    from django.core import mail
+
+    _, rnd = invite(w)
+    link = OnboardingLink.objects.get(round=rnd)
+    monkeypatch.setattr(mail, "send_mail", lambda *a, **kw: 0)
+    monkeypatch.setattr(vo.mailhold, "held_on_purpose", lambda address: held)
+    if held:
+        assert vo.send_link_email(link.pk) is False
+        assert "held back" in vo.link_state(rnd)["text"]
+    else:
+        with pytest.raises(vo.OnboardingError, match="nobody"):
+            vo.send_link_email(link.pk)
+    link.refresh_from_db()
+    assert link.sent_at is None

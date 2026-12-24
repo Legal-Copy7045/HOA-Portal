@@ -78,7 +78,7 @@ def test_an_unbalanced_budget_is_not_adopted_or_sent(w):
     agenda.send(item, path="consent", actor=w["board"][0])
 
 
-def test_the_draft_is_frozen_while_with_the_board_and_exactly_it_is_adopted(w):
+def test_the_draft_is_frozen_while_with_the_board_and_exactly_it_is_adopted(client, w):
     bv.balance_to_zero(w["budget"], actor=w["manager"])
     item = _item()
     decision = agenda.send(item, path="consent", actor=w["board"][0])
@@ -88,6 +88,12 @@ def test_the_draft_is_frozen_while_with_the_board_and_exactly_it_is_adopted(w):
         bv.save_line(w["grounds"], annual_cents=1, actor=w["manager"])
     with pytest.raises(bv.BudgetError, match="asked to adopt"):
         bv.remove_line(w["grounds"], actor=w["manager"])
+    with pytest.raises(bv.BudgetError, match="asked to adopt"):  # #512
+        _new_figures(w, 1_100)
+    client.force_login(w["manager"])
+    page = client.get(reverse("budget_detail", args=[w["budget"].pk])).content.decode()
+    assert "with-the-board" in page and 'data-testid="add-line"' not in page
+    assert 'data-testid="edit-line"' not in page and "balance-to-zero" not in page
     for member in w["board"]:
         agenda.sign(decision, approve=True, fresh=True, actor=member)
     w["budget"].refresh_from_db()
@@ -384,3 +390,28 @@ def test_a_page_opened_before_a_list_send_never_brings_the_old_figures_back(w):
     agenda._note_replaced(item, new, old)
     assert not agenda._from_an_old_page(item, old, "other")
     assert not agenda._from_an_old_page(item, new, "other")
+
+
+def test_each_person_who_sends_a_reworded_motion_is_asked_about_it(w):
+    """#522: one member's answer was taken for every other's."""
+    first, second = w["board"][:2]
+    bv.balance_to_zero(w["budget"], actor=w["manager"])
+    item = _reword(_item(), "Resolved: the budget, with thanks.", first)
+    _new_figures(w, 123_400)
+    for member in (first, second):
+        with pytest.raises(agenda.AgendaError, match="in the board's own words"):
+            agenda.send(item, path="consent", motion_text=item.motion_text, actor=member)
+    decision = agenda.send(item, path="consent", motion_text=item.motion_text, actor=second)
+    assert decision.text == "Resolved: the budget, with thanks."
+
+
+def test_new_figures_never_replace_words_saved_meanwhile(w):
+    """#522: a rewording saved after the item was read was written over."""
+    chair = w["board"][0]
+    bv.balance_to_zero(w["budget"], actor=w["manager"])
+    item = _item()
+    stale = agenda._items().get(pk=item.pk)
+    _reword(item, "Resolved: our own words.", chair)
+    agenda._take_new_figures(stale, stale.motion_text, "The portal's new words", "mark")
+    item.refresh_from_db()
+    assert item.motion_text == "Resolved: our own words." and item.source_fingerprint != "mark"

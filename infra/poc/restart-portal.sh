@@ -33,6 +33,20 @@ web_networks() {
     "$1" 2>/dev/null | network_names || true
 }
 
+# tunnel_connected: cloudflared's own health check (it asks whether the tunnel is connected),
+# for up to a minute (#515). One without a health check counts as connected.
+tunnel_connected() {
+  local id state
+  for _ in $(seq 1 12); do
+    id="$("${COMPOSE[@]}" ps -q cloudflared 2>/dev/null | head -1 | tr -cd '0-9a-f')" || true
+    state=""
+    [ -z "$id" ] || state="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$id" 2>/dev/null | tr -cd 'a-z')" || true
+    case "$state" in healthy|none) return 0 ;; esac
+    sleep 5
+  done
+  return 1
+}
+
 echo "==> Restarting the web server and the background worker"
 "${COMPOSE[@]}" restart web worker
 
@@ -56,6 +70,9 @@ TUNNEL_NOTE=""   # in the last line: System administration shows that one
 "${COMPOSE[@]}" up -d --no-deps --pull never cloudflared >/dev/null \
   || TUNNEL_NOTE=" The tunnel connector could not be started: people may not reach the site."
 cloudflared_edge_only
+if [ -z "$TUNNEL_NOTE" ] && ! tunnel_connected; then
+  TUNNEL_NOTE=" The tunnel connector is not connected yet: until it is, people may not reach the site."
+fi
 egress_firewall_refresh   # web may have been recreated (D101)
 
 if [ "$STATE" != "healthy" ]; then

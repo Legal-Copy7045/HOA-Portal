@@ -56,11 +56,14 @@ def test_a_key_that_may_not_delete_proves_no_lock(bucket):
     """Release 0.158 review (#457 EXP-002): a plain refusal of every delete
     says nothing about a lock."""
     bucket(FakeBucket(_denied()))
-    with pytest.raises(offsite.OffsiteError, match="may not delete anything"):
+    with pytest.raises(offsite.OffsiteError, match="refused without a reason"):
         offsite.lock_probe()
 
 
-def test_a_plain_refusal_only_under_backups_is_a_lock(bucket):
+def test_a_plain_refusal_only_under_backups_is_no_proof(bucket):
+    """#520 EXP-001: a key's policy can refuse deletes in that folder alone, so a second
+    file elsewhere proves nothing and none is written."""
+
     class Locked(FakeBucket):
         def delete_object(self, Bucket, Key):
             if Key.startswith(offsite.PREFIX):
@@ -68,8 +71,9 @@ def test_a_plain_refusal_only_under_backups_is_a_lock(bucket):
             self.objects.discard(Key)
 
     fake = bucket(Locked())
-    assert offsite.lock_probe() is True
-    assert all(key.startswith(offsite.PREFIX) for key in fake.objects)  # the second probe is gone
+    with pytest.raises(offsite.OffsiteError, match="only this key's rights"):
+        offsite.lock_probe()
+    assert len(fake.objects) == 1 and all(k.startswith(offsite.PREFIX) for k in fake.objects)
 
 
 @pytest.mark.parametrize(("days", "locked"), [(None, False), (90, True)])
@@ -83,32 +87,8 @@ def test_object_lock_counts_only_with_a_number_of_days(bucket, days, locked):
     if locked:
         assert offsite.lock_probe() is True
     else:
-        with pytest.raises(offsite.OffsiteError, match="may not delete anything"):
+        with pytest.raises(offsite.OffsiteError, match="refused without a reason"):
             offsite.lock_probe()
-
-
-def test_a_key_for_the_backups_folder_only_is_told_apart(bucket):
-    """Stand-in SIR-3507: refused outside backups/, it says nothing about deleting."""
-
-    class OneFolder(FakeBucket):
-        def put_object(self, Bucket, Key, Body):
-            if not Key.startswith(offsite.PREFIX):
-                raise _denied()
-            self.objects.add(Key)
-
-    bucket(OneFolder(_denied()))
-    with pytest.raises(offsite.OffsiteError, match="only reaches the backups folder"):
-        offsite.lock_probe()
-
-    class Slow(OneFolder):
-        def put_object(self, Bucket, Key, Body):
-            if not Key.startswith(offsite.PREFIX):
-                raise ClientError({"Error": {"Code": "SlowDown"}}, "Put")
-            self.objects.add(Key)
-
-    bucket(Slow(_denied()))
-    with pytest.raises(offsite.OffsiteError, match="Could not test the lock: SlowDown"):
-        offsite.lock_probe()
 
 
 def test_a_network_failure_on_the_delete_is_an_error_not_a_lock(bucket):

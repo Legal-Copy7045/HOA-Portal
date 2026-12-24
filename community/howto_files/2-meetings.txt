@@ -57,6 +57,18 @@ words: schedule meeting set date new board meeting executive session plan
 4. Check [[Draft the owners' notice now]] if owners must be told, and save.
 The page says who approves the notice before it goes out.
 
+### Hold the annual meeting from start to finish
+for: meeting.manage
+page: calendar?manage=1
+words: annual owners meeting organize arrange plan prepare run whole process election notice packet minutes
+covers: Schedule an owners' or committee meeting; Run a board election; Send the notice of a meeting; Build the meeting packet; Finish and approve the minutes
+1. Open [[Calendar]] (under Publish & decide), open [[New meeting]] and save it with its type, date and how people attend.
+2. If board seats are up, start the election under [[Votes and surveys]], if the portal runs your elections.
+3. On the meeting's page, choose [[Draft the notice]] at its Notice step. A board member who didn't draft it presses [[Approve]].
+4. Add the items at its Agenda step, then choose [[Build packet]] at its Packet step.
+5. After the meeting, choose [[Mark held]] at its Meeting step and upload the minutes at its Minutes step.
+6. Once they are approved, choose [[Mark minutes approved]].
+
 ### Schedule an owners' or committee meeting
 for: meeting.manage
 page: calendar?manage=1

@@ -524,7 +524,7 @@ def test_restart_case_entry_and_script_use_both_compose_files():
         '"${COMPOSE[@]}" restart web worker',
         "grep -q '_edge$'",
         '"${COMPOSE[@]}" up -d --no-deps --force-recreate web',
-        "{{.State.Health.Status}}",
+        "STATE=\"$(docker inspect -f '{{.State.Health.Status}}'",
         "\ncloudflared_edge_only\n",
         'echo "Restarted the web server',
     ]

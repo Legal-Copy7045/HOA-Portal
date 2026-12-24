@@ -520,3 +520,28 @@ def test_the_sale_days_own_requests_stay_with_whoever_made_them(w):
             account = Account.objects.get(lot=lot, closed_on__isnull=True)
         assert _arc_at.date() == account.opened_on
         assert "Seller porch" not in _texts(ys.current_era(lot, account, 2026))
+
+
+def test_a_home_sold_twice_in_one_day_sends_the_last_buyer_only_their_own_hours(w):
+    """0.177.1 SEC-002, SIR-506: the middle owner's request was in the last buyer's summary."""
+    lot, today = w["other"], D(2026, 6, 15)
+    middle, last = make_member(email="mid@example.test"), make_member(email="last@example.test")
+    for hours, buyer, title in ((1, middle, "Middle porch"), (3, last, "Last porch")):
+        with (
+            time_machine.travel(NOW + datetime.timedelta(hours=hours), tick=False),
+            mock.patch("community.tasks.notify_board.defer"),
+        ):
+            community.transfer_lot(
+                lot,
+                new_owners=[buyer.person],
+                transfer_date=today,
+                contribution={"method": "exempt", "exemption": "other", "exemption_reason": "Test"},
+                actor=SYSTEM,
+            )
+        with time_machine.travel(NOW + datetime.timedelta(hours=hours + 1), tick=False):
+            _arc(lot, buyer.person, title, today)
+    with time_machine.travel(NOW + datetime.timedelta(hours=5), tick=False):
+        with system_access("t"):
+            account = Account.objects.get(lot=lot, closed_on__isnull=True)
+        shown = _texts(ys.current_era(lot, account, 2026))
+    assert "Last porch" in shown and "Middle porch" not in shown

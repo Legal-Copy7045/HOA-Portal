@@ -210,10 +210,10 @@ def former_era_q(roles, *, lot_path: str = "lot", created_field: str = "created_
     """Rows from a former ownership period only, the sale days split at the
     moment each transfer was recorded."""
     condition = models.Q(pk__in=[])
-    moments = {(lot, day): at for lot, day, at in roles.era_moments}
+    ends = {period[:3]: period[3:] for period in roles.former_moments}
     for lot_id, start, end in roles.former_periods:
         lot = {f"{lot_path}_id": lot_id}
-        began = moments.get((lot_id, start))
+        began, at = ends.get((lot_id, start, end), (None, None))
         since_q = (
             models.Q(**{f"{created_field}__date__gte": start})
             if began is None
@@ -222,7 +222,6 @@ def former_era_q(roles, *, lot_path: str = "lot", created_field: str = "created_
             | models.Q(**{f"{created_field}__date": start, f"{created_field}__gte": began})
         )
         condition |= models.Q(**lot, **{f"{created_field}__date__lt": end}) & since_q
-        at = moments.get((lot_id, end))
         if at is not None:
             # The seller keeps what was made on the sale day before the
             # transfer was recorded (bought that same day: never the morning

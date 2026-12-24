@@ -510,7 +510,7 @@ def governance_meeting(by):
 @pytest.mark.parametrize(
     ("silent", "outcome"), [("novote", "adopted"), ("object", "failed"), ("abstain", "failed")]
 )
-def test_present_without_voting_counts_for_the_quorum_only(board, silent, outcome):
+def test_present_without_voting_counts_for_the_quorum_only(client, board, silent, outcome):
     """#510: the rule printed is a majority of those present and voting."""
     _budget(board[0])
     meeting = _meeting(board[0])
@@ -522,5 +522,14 @@ def test_present_without_voting_counts_for_the_quorum_only(board, silent, outcom
     others = dict.fromkeys(list(votes)[1:], silent)
     agenda.record_meeting_votes(item, votes=votes | others, actor=board[1])
     result = BoardDecisionResult.objects.get(decision__item=item)
+    client.force_login(board[1])
     assert result.outcome == outcome
     assert "present and voting" in result.decision.rule_citation
+    # Whoever was present without voting is named by number wherever the count stands (#503).
+    told = agenda.closed_email(result.decision, item, result.outcome, "meeting")["outcome"]
+    page = client.get(reverse("agenda_item", args=[item.pk])).content.decode()
+    row = AuditEvent.objects.filter(action="agenda.votes_recorded").latest("pk")
+    number = len(others) if silent == "novote" else 0
+    assert row.metadata["not_voting"] == number
+    assert (f"{number} present without voting" in told) is bool(number)
+    assert (f"{number} present, did not vote" in page) is bool(number)

@@ -22,14 +22,17 @@ _URL_CREDENTIALS = re.compile(r"\b([a-z][a-z0-9+.-]*://)[^/\s@]+@", re.I)
 _SECRET_NAME = r"(?:key|token|passw(?:or)?d|pass|pwd?|secret|credential|auth|passphrase|access)"  # noqa: S105  # nosec B105 - a pattern
 # A value: quoted to its closing quote (one escaped inside it does not end
 # it), quoted inside escaped JSON (to the quote with as many backslashes as the
-# opening one), or the next word; a quote that never closes hides the rest of the line,
-# and what is joined on to a closing quote is part of the value.
-# Joined on: more quoted pieces, escaped characters (the shell's way to write a quote
-# inside single quotes) and plain text.
-_JOINED = r"(?:\"(?:[^\"\\]|\\.)*(?:\"|\\?$)|'(?:[^'\\]|\\.)*(?:'|\\?$)|\\.|[^\s,\]}\"'\\])*"
+# opening one), or the next word; a quote that never closes hides the rest of the line.
+# Pieces written together are one value, as a shell reads them (ab"c d"e, 'it'\''s', #520),
+# also after a closing quote unless a list or an object goes on there.
+_PIECE = (
+    r"(?:(?P<esc2>\\+)\"(?:(?!(?<!\\)(?P=esc2)\").)*(?P=esc2)\""
+    r"|\\[^\\\"]|\"(?:[^\"\\]|\\.)*(?:\"|\\?$)|'(?:[^'\\]|\\.)*(?:'|\\?$)|\S)"
+)
 _VALUE = (
-    r"((?P<esc>\\+)\"(?:(?!(?<!\\)(?P=esc)\").)*(?:(?P=esc)\"[^\s,\]}]*|$)"
-    r"|(?:\"(?:[^\"\\]|\\.)*(?:\"|\\?$)|'(?:[^'\\]|\\.)*(?:'|\\?$))" + _JOINED + r"|\S+)"
+    r"((?:(?P<esc>\\+)\"(?:(?!(?<!\\)(?P=esc)\").)*(?:(?P=esc)\"|$)"
+    r"|\"(?:[^\"\\]|\\.)*(?:\"|\\?$)|'(?:[^'\\]|\\.)*(?:'|\\?$))"
+    r"(?:(?![,}\]])" + _PIECE + r")*|" + _PIECE.replace("esc2", "esc3") + r"+)"
 )
 # NAME=value / NAME: value where the name says key, token, password, pass,
 # pw, secret, credential, auth, access or passphrase (DJANGO_SECRET_KEY=...,

@@ -45,19 +45,22 @@ LAST_KEY = "assistant_last_number"
 
 
 def _answer_text(answer) -> str:
-    if answer.outcome == "failed":
+    if answer.outcome == "failed" and not (answer.near or answer.board_mode):
         return "(The help assistant couldn't answer just then.)"
     lines = []
     if answer.summary:
         lines.append(answer.summary)
     for steps in answer.steps:
         lines.append(f"{steps.title}:\n{steps.text}")
+    lines += [f"{task}: {who}." for task, who in answer.others]
     for q in answer.quotes:
         lines.append(f"{q.label}: {q.text}")
     for mine in (answer.mine, answer.budget):
         if mine is not None:
             lines.append(mine.heading)
             lines += [line.text for line in mine.lines]
+    if answer.near:
+        lines.append("Not found. The closest steps: " + "; ".join(s.title for s in answer.near))
     if answer.board_mode:
         lines.append(f"The steps are in {answer.board_mode}.")
     if not lines:

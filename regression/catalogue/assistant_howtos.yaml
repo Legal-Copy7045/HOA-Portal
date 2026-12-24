@@ -1,9 +1,9 @@
 # The help assistant guides people through the portal (D-ASSISTANT-HOWTO, owner 2026-12-23).
 # `since` is set by the release that ships it (and the same version in regression/howto_map.yaml).
-- feature: "The help assistant guides people step by step: asked how or where to do something, it shows the how-to's own steps, word for word, with a button to the page; the AI picks the how-to and writes only the line above it; the person's own records fold under the steps; a line that doesn't hold up is replaced by the portal's own"
+- feature: "The help assistant guides people step by step: asked how or where to do something, it shows the how-to's own steps, word for word, with a button to the page; the AI picks the how-to and never writes a step; the person's own records fold under the steps"
   since: "0.175.1"
   docs: docs/claude/assistant.md
-  match: ["^unit:community/tests/test_howtos\\.py::test_(the_answer_shows|button_names|what_counts|page_names|step_numbers|steps_show|their_own_records|can_i_still|the_steps_go|the_ai_is_told|a_question_)", "^manual:help assistant guides people through a task"]
+  match: ["^unit:community/tests/test_howtos\\.py::test_(the_answer_shows|button_names|what_counts|page_names|step_numbers|their_own_records|the_steps_go|a_question_)", "^manual:help assistant guides people through a task"]
 - feature: "Who gets which how-to: each by its own permission and switch; an owner is never sent a board or server how-to; a board member gets the board's in Board Mode only and is told to switch in the homeowner view"
   since: "0.175.1"
   docs: docs/claude/assistant.md
@@ -12,3 +12,11 @@
   since: "0.175.1"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_howtos\\.py::test_(every_|the_howtos_are_plain|a_new_feature)"]
+- feature: "The AI picks the how-tos by title from those the person may be shown, whatever words were used; only ids from that list count; 'Can I ...?' is never answered with a bare 'Here's how'; when the AI is unavailable or picks none, the closest how-tos by words are offered as close, and the question still counts as unanswered (D-ASSISTANT-PICK)"
+  since: "0.177.1"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_howtos\\.py::test_(the_ai_|can_i_is|close_howtos|without_the_ai|everyday|the_owners_question|search_offers|the_question_set|a_question_about_something|a_guess)"]
+- feature: "A question about several tasks, or a job that takes several how-tos, shows each one in working order; a whole-job how-to stands in for its parts; parts someone else does are named with who does them, never with their steps"
+  since: "0.177.1"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_howtos\\.py::test_(several_tasks|two_ways|a_whole_job_someone|parts_someone|a_part_done|a_whole_job)"]

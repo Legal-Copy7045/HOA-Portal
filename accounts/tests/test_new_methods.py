@@ -588,3 +588,14 @@ def test_adding_and_removing_a_method_take_turns_on_the_login(rf, monkeypatch, a
     with CaptureQueriesContext(connection) as queries:
         wrapped(request)
     assert not any("FOR UPDATE" in q["sql"] for q in queries)
+
+
+@pytest.mark.parametrize("hours, said", [(1, "after 1 hour)"), (0, "with now, so it")])
+def test_the_last_method_stays_in_the_words_of_the_boards_wait(monkeypatch, hours, said):
+    """#503 SIR-502: the refusal always said 24 hours."""
+    from accounts import mfa_views
+
+    monkeypatch.setattr(new_methods, "wait", lambda: datetime.timedelta(hours=hours))
+    monkeypatch.setattr(new_methods, "needs_hold", lambda _request, _user: True)
+    words = mfa_views.last_one(mock.Mock())
+    assert said in words and "24" not in words

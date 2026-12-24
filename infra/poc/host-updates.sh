@@ -22,7 +22,10 @@
 #     healthy and the tunnel connects (image-guard.sh verify), unless the server
 #     itself can't reach Cloudflare then (an outage, not the update); Falco runs;
 #  4. if not, puts the noted versions back (apt-get --allow-downgrades) and
-#     checks again, and says so on System administration (Updates).
+#     checks again, and says so on System administration (Updates);
+#  5. an update kept during an outage at Cloudflare is checked again every six
+#     hours until the tunnel could be checked (`recheck`); one undone although
+#     the tunnel stayed away without it too is tried again once, six hours later.
 #
 # A Docker update restarts every container: about a minute without the site,
 # at night. `report` prints one line per component for the agent (key=value
@@ -43,6 +46,7 @@ PAUSED="${HOST_UPDATES_PAUSED:-/etc/hoa-portal/host-updates-paused}"
 DIR="${HOST_UPDATES_DIR:-/var/lib/hoa-portal/host-updates}"
 LOCK="${HOST_UPDATES_LOCK:-/run/hoa-portal-agent.lock}"
 WAIT_SECONDS="${HOST_UPDATES_WAIT:-300}"
+UNCHECKED="$DIR/unchecked"  # "package old new" for an update whose tunnel was never checked
 export DEBIAN_FRONTEND=noninteractive
 # Falco's package asks how to run; the answers harden-host.sh gave (D-UPDATES review SIR-510).
 export FALCO_FRONTEND=noninteractive FALCO_DRIVER_CHOICE=modern_ebpf FALCOCTL_ENABLED=no
@@ -74,7 +78,7 @@ record_run() {
   case "$1" in
     # An update kept in an outage was not checked to the end: it clears nothing.
     rolled-back|failed) printf '%s %s\n' "$1" "$(now)" >"$DIR/attention" ;;
-    updated|current) rm -f "$DIR/attention" ;;
+    updated|current) rm -f "$DIR/attention" "$DIR/retried" ;;
   esac
 }
 
@@ -92,6 +96,7 @@ compose_now() {
 portal_healthy() {
   local svc id state ok=0 tunnel="${1:-connected}"
   for svc in postgres web worker cloudflared; do
+    if [ "$svc" = cloudflared ] && [ "$tunnel" = any ]; then continue; fi
     id="$("${COMPOSE[@]}" ps -q "$svc" 2>/dev/null | head -1 | tr -cd '0-9a-f')" || true
     state=""
     [ -z "$id" ] || state="$(docker inspect -f '{{.State.Status}}/{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$id" 2>/dev/null | tr -cd 'a-z/')" || true
@@ -146,6 +151,14 @@ wait_healthy() {
   done
 }
 
+# again_later run|recheck: this script once more in six hours (a server restart drops it; the
+# weekly run then goes on as usual).
+again_later() {
+  systemd-run --quiet --collect --unit="hoa-host-updates-$1-$(now)" --on-active=6h \
+    /bin/bash "$APP_DIR/infra/poc/host-updates.sh" "$1" >/dev/null 2>&1 \
+    || echo "WARNING: the next check could not be scheduled; the weekly run looks again." >&2
+}
+
 falco_ok() {
   systemctl is-active --quiet falco-modern-bpf.service 2>/dev/null && return 0
   systemctl restart falco-modern-bpf.service >/dev/null 2>&1 || true
@@ -155,7 +168,7 @@ falco_ok() {
 
 run() {
   local comp pkg cur cand docker_changed=0 falco_changed=0 problem=""
-  local -a upgrade=() rollback=() changed=()
+  local -a upgrade=() rollback=()
   declare -A OLD=() NEW=()
   if [ -e "$PAUSED" ]; then echo "Paused ($PAUSED); not updating."; record_run paused; return 0; fi
   exec 8>"$LOCK"
@@ -169,6 +182,7 @@ run() {
     echo "The portal is not healthy now; not updating ($(portal_healthy | tr '\n' ' '))." >&2
     record_run skipped-unhealthy; return 0
   fi
+  rm -f "$UNCHECKED"  # healthy with its tunnel: checked
   apt-get update -q -o DPkg::Lock::Timeout=600 >/dev/null 2>&1 || { record_run failed-download; echo "Package lists could not be downloaded." >&2; return 0; }
   for comp in "${COMPONENTS[@]}"; do
     for pkg in $(packages_of "$comp"); do
@@ -179,7 +193,6 @@ run() {
          && dpkg --compare-versions "$cand" gt "$cur"; then
         OLD[$pkg]="$cur"; NEW[$pkg]="$cand"
         upgrade+=("$pkg"); rollback+=("$pkg=$cur")
-        changed+=("$comp")
         case "$comp" in falco) falco_changed=1 ;; *) docker_changed=1 ;; esac
       fi
     done
@@ -197,6 +210,11 @@ run() {
     for pkg in "${upgrade[@]}"; do record_pkg "$pkg" updated "${OLD[$pkg]}" "${NEW[$pkg]}"; done
     if [ "$OUTAGE" -eq 1 ]; then
       record_run updated-unchecked
+      # Only Docker's packages: the tunnel says nothing about intrusion monitoring, checked above.
+      for pkg in "${upgrade[@]}"; do
+        [ "$pkg" = falco ] || echo "$pkg ${OLD[$pkg]} ${NEW[$pkg]}"
+      done >"$UNCHECKED"
+      again_later recheck
       echo "Updated; the tunnel could not be checked during the outage: ${upgrade[*]}"
     else
       record_run updated
@@ -204,19 +222,84 @@ run() {
     fi
     return 0
   fi
+  undo
+}
+
+# versions: the packages of this update and their new versions, on one line.
+versions() { local pkg; for pkg in "${upgrade[@]}"; do printf '%s=%s ' "$pkg" "${NEW[$pkg]}"; done; echo; }
+
+# undo: put the versions of rollback back and check. Uses the caller's (run, recheck) problem,
+# upgrade, rollback, OLD, NEW, docker_changed and falco_changed.
+undo() {
+  local pkg tunnel_only=0
   echo "WARNING: $problem; putting back ${rollback[*]}" >&2
   if apt-get install "${APT_OPTS[@]}" --allow-downgrades "${rollback[@]}" >/dev/null 2>&1 \
-     && { [ "$docker_changed" -eq 0 ] || { systemctl restart docker >/dev/null 2>&1 || true; wait_healthy; }; } \
+     && { [ "$docker_changed" -eq 0 ] || { systemctl restart docker >/dev/null 2>&1 || true; wait_healthy; } \
+          || { portal_healthy running >/dev/null && tunnel_only=1; }; } \
      && { [ "$falco_changed" -eq 0 ] || falco_ok; }; then
     for pkg in "${upgrade[@]}"; do record_pkg "$pkg" rolled-back "${NEW[$pkg]}" "${OLD[$pkg]}"; done
     record_run rolled-back
-    echo "Put back the earlier versions; the portal is healthy." >&2
+    if [ "$tunnel_only" -eq 1 ]; then
+      # As before the way back: the update was not what keeps the tunnel away (#503 EXP-002).
+      if [ "$(cat "$DIR/retried" 2>/dev/null)" = "$(versions)" ]; then
+        echo "Put back the earlier versions; the portal is healthy, but its tunnel is still not connected. The update was tried again already; the weekly run looks again." >&2
+      else
+        versions >"$DIR/retried"
+        echo "Put back the earlier versions; the portal is healthy, but its tunnel is still not connected. The update is tried again in six hours." >&2
+        again_later run
+      fi
+    elif [ "$OUTAGE" -eq 1 ]; then
+      echo "Put back the earlier versions; the portal is healthy. Its tunnel could not be checked during the outage." >&2
+    else
+      echo "Put back the earlier versions; the portal is healthy." >&2
+    fi
   else
     for pkg in "${upgrade[@]}"; do record_pkg "$pkg" failed "${OLD[$pkg]}" "${NEW[$pkg]}"; done
     record_run failed
     echo "ERROR: putting back the earlier versions did not work either; the server needs a person." >&2
   fi
   return 0
+}
+
+# recheck: an update kept during an outage at Cloudflare is checked to the end now, and undone
+# when the tunnel stays away while Cloudflare can be reached (#515).
+recheck() {
+  local pkg old new docker_changed=0 falco_changed=0 problem="the tunnel did not come back after the update"
+  local -a upgrade=() rollback=()
+  declare -A OLD=() NEW=()
+  [ -s "$UNCHECKED" ] || return 0
+  if [ -e "$PAUSED" ]; then echo "Paused ($PAUSED); not checking."; again_later recheck; return 0; fi
+  exec 8>"$LOCK"
+  if ! flock -w 1800 8; then again_later recheck; return 0; fi
+  # Again: it may have been paused, or checked by the weekly run, during the wait.
+  if [ -e "$PAUSED" ]; then echo "Paused ($PAUSED); not checking."; again_later recheck; return 0; fi
+  [ -s "$UNCHECKED" ] || return 0
+  while read -r pkg old new; do
+    [[ "$pkg" =~ ^[a-z0-9.-]+$ && -n "$old" && -n "$new" ]] || continue
+    if [ "$(installed_version "$pkg")" != "$new" ]; then
+      echo "Another version is installed since; nothing to check."; rm -f "$UNCHECKED"; return 0
+    fi
+    OLD[$pkg]="$old"; NEW[$pkg]="$new"; upgrade+=("$pkg"); rollback+=("$pkg=$old")
+    case "$pkg" in falco) falco_changed=1 ;; *) docker_changed=1 ;; esac
+  done <"$UNCHECKED"
+  [ ${#upgrade[@]} -gt 0 ] || { rm -f "$UNCHECKED"; return 0; }
+  if wait_healthy; then
+    if [ "$OUTAGE" -eq 1 ]; then again_later recheck; return 0; fi
+    rm -f "$UNCHECKED"
+    record_run updated
+    echo "Checked now: the tunnel is connected."
+    return 0
+  fi
+  if ! portal_healthy any >/dev/null; then
+    # Something else is away now: not what this check is about, so nothing is undone for it.
+    echo "Not checked: $(portal_healthy any | tr '\n' ' '); looking again in six hours." >&2
+    again_later recheck
+    return 0
+  fi
+  # Its container does not even run, which also hides an outage at Cloudflare.
+  if ! cloudflare_reachable; then again_later recheck; return 0; fi
+  rm -f "$UNCHECKED"
+  undo
 }
 
 # record_pkg <package> <result> <a> <b>: under the component's name.
@@ -302,8 +385,9 @@ UNIT
 
 case "${1:-}" in
   run) run ;;
+  recheck) recheck ;;
   report) report ;;
   install-timer) install_timer ;;
-  -h|--help) sed -n '2,30p' "$0" ;;
-  *) echo "Usage: host-updates.sh run|report|install-timer" >&2; exit 2 ;;
+  -h|--help) sed -n '2,33p' "$0" ;;
+  *) echo "Usage: host-updates.sh run|recheck|report|install-timer" >&2; exit 2 ;;
 esac

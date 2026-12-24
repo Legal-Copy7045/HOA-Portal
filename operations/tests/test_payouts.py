@@ -1,5 +1,6 @@
 """Expense reimbursements and vendor checks (D77)."""
 
+import dataclasses
 import datetime
 
 import pytest
@@ -646,3 +647,28 @@ def test_one_bank_line_clears_one_check_of_either_kind(w):
     with pytest.raises(vc.VendorCheckError, match="already cleared another check"):
         vc.mark_cleared(second, bank_transaction=line, actor=w["manager"])
     vc.mark_cleared(second, bank_transaction=_bank_line(w, -30000, "4302"), actor=w["manager"])
+
+
+def test_a_check_is_printed_and_issued_one_person_at_a_time(w, monkeypatch):
+    """#522: the amount printed, its record and the issuing could cross."""
+    inv = _approved_invoice(w)
+    held = []
+    real = vc.lock
+    monkeypatch.setattr(vc, "lock", lambda model, *keys: (held.append(keys), real(model, *keys)))
+    vc.checks_pdf([inv.pk], on=TODAY, actor=w["manager"])
+    assert held == [(inv.pk,)]
+    real_selected, calls = vc._selected, []
+
+    def moved(ids, actor):
+        rows = real_selected(ids, actor)
+        calls.append(rows)
+        if len(calls) == 2:  # paid in part while this waited for its turn
+            return [dataclasses.replace(p, remaining_cents=p.remaining_cents - 1) for p in rows]
+        return rows
+
+    with monkeypatch.context() as m:
+        m.setattr(vc, "_selected", moved)
+        with pytest.raises(vc.VendorCheckError, match="changed just now"):
+            vc.issue([inv.pk], first_number="1042", issued_on=TODAY, actor=w["manager"])
+    assert not VendorCheck.objects.exists()
+    vc.issue([inv.pk], first_number="1042", issued_on=TODAY, actor=w["manager"])

@@ -24,7 +24,7 @@ class _Missing(Exception):
 
 class _Refused(Exception):
     def __init__(self):
-        self.response = {"Error": {"Code": "AccessDenied"}}
+        self.response = {"Error": {"Code": "ObjectLockedByBucketPolicy"}}  # as Cloudflare R2 says
 
 
 class FakeBucket:

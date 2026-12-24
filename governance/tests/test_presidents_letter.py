@@ -178,6 +178,18 @@ def test_the_reserve_a_year_brought_in_is_its_own_figure(w, monkeypatch):
     assert "is already in it" in item["label"]
 
 
+def test_a_year_before_the_books_reads_no_reserve_of_zero(w):
+    """#520 SIR-703: with no imported history it read $0.00 at the start and the end."""
+    from ledger.books import funds
+
+    opened = funds.books_start()
+    assert opened is not None
+    f = _facts(letter_facts.build(opened.year - 1))
+    for key in ("reserve_start", "reserve_end", "reserve_added", "reserve_interest"):
+        assert f[key] == "Not kept in the portal", key
+    assert "reserve_above_minimum" not in f
+
+
 def test_facts_sheet_values_from_the_books_exact_cents(w):
     sheet = letter_facts.build(FY)
     f = _facts(sheet)

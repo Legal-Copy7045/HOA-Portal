@@ -250,13 +250,13 @@ def _in_owners_era(lot_id, at, user) -> bool:
         return True  # not an owner-side reader of this home (handled by access)
     # A seller who can still open a carried notice reads only what came in
     # their own time, never the buyer's messages after the sale (SIR-001).
+    ends = {period[:3]: period[3:] for period in roles.former_moments}
     for start, end in periods:
-        began = moments.get((lot_id, start))
+        began, moment = ends.get((lot_id, start, end), (None, None))
         if day == start and began is not None and at < began:
             continue  # their own seller's, that morning
         if start <= day < end:
             return True
-        moment = moments.get((lot_id, end))
         if day == end and moment is not None and at < moment:
             return True
     return False

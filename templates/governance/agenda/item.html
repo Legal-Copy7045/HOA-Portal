@@ -45,7 +45,7 @@
     <aside>
       {% if summary %}<section class="card" id="result" data-testid="vote-record"><h3>Vote record</h3>
         <p class="small"><strong>{{ summary.outcome }}</strong> ({{ summary.how|lower }}){% if summary.resolution %}: Resolution {{ summary.resolution.number }}{% elif summary.executive_number %}: board record {{ summary.executive_number }}{% endif %}</p>
-        <p class="small">{{ summary.approvals }} for · {{ summary.objections }} against · {{ summary.abstentions }} abstaining{% if summary.absent %} · {{ summary.absent }} absent{% endif %}{% if summary.excluded %} · {{ summary.excluded }} abstaining as their own matter (not counted){% endif %}</p>
+        <p class="small">{{ summary.approvals }} for · {{ summary.objections }} against · {{ summary.abstentions }} abstaining{% if summary.not_voting %} · {{ summary.not_voting }} present, did not vote{% endif %}{% if summary.absent %} · {{ summary.absent }} absent{% endif %}{% if summary.excluded %} · {{ summary.excluded }} abstaining as their own matter (not counted){% endif %}</p>
         <ul class="list small">{% for v in summary.votes %}<li><span class="grow">{{ v.name }}</span><span>{{ v.choice }}</span></li>{% endfor %}</ul>
         {% if vote_record.disputed_since %}<div class="alert warning" data-testid="vote-record-disputed">{% icon "alert" %}<span>A vote recorded by phone was disputed after this record was made. The PDF does not say so.</span></div>{% endif %}
         {% if vote_record %}<form method="post" action="{% url 'agenda_vote_record' item.pk %}" class="form-actions" data-testid="vote-record-download" data-download>{% csrf_token %}<button type="submit" class="secondary">{% icon "download" %} Download the vote record (PDF)</button></form>

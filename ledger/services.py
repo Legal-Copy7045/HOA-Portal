@@ -2405,6 +2405,7 @@ def add_line(
     if budget.status != BudgetStatus.DRAFT:
         raise LedgerError("An adopted budget cannot be changed; restate it by board resolution.")
 
+    budget_versions.refuse_while_with_the_board(budget)
     annual_cents, month_cents = budget_versions.clean_amounts(annual_cents, month_cents)
     if role and role not in budget_versions.ROLES:
         raise LedgerError("Choose what the line is for.")

@@ -14,14 +14,21 @@ def withhold_from_recused(meeting, *documents) -> None:
     them. Idempotent (a refiled document is the same document)."""
     from core.scoping import system_access
     from documents.models import Visibility
-    from governance import packet_sections
+    from governance import agenda, live_minutes, packet_sections
     from governance.models_live import MinutesWithheld
 
     docs = [d for d in documents if d is not None and d.visibility != Visibility.OWNERS]
     if not docs:
         return
     with system_access("minutes withheld from recused members"):
-        members = list(packet_sections.recused_members(meeting))
+        members = set(packet_sections.recused_members(meeting))
+        # As the minutes page has it: also for an item withdrawn since, or decided by
+        # written consent.
+        members |= {
+            p.user
+            for p in agenda.serving_people()
+            if p.user_id and live_minutes.kept_from(meeting, p.user)
+        }
     MinutesWithheld.objects.bulk_create(
         [MinutesWithheld(meeting=meeting, document=d, member=m) for d in docs for m in members],
         ignore_conflicts=True,

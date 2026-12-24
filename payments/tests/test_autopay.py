@@ -666,6 +666,27 @@ def test_a_bank_debit_stuck_for_weeks_goes_to_the_board(client, aw):
     assert not _payments()
 
 
+def test_a_payment_nobody_could_look_at_is_told_and_ends_later(client, aw, monkeypatch):
+    """#516 BUG-003: with a refused key the board was never told, and after 30 days the
+    payment was not looked at again: its months counted as paid."""
+    _enrol(client, aw, "us_bank_account")
+    _post_dues(aw)
+    aw["fake"].outcomes[_events()[0].payment_method_id] = ["processing"]
+    autopay.run()
+    read_back = autopay._read_back
+
+    def refused(_attempt):
+        raise RuntimeError("key refused")
+
+    monkeypatch.setattr(autopay, "_read_back", refused)
+    assert autopay.poll_attempts(timezone.now() + datetime.timedelta(days=15)) == 0
+    with system_access("t"):
+        assert PaymentAlert.objects.filter(kind=AlertKind.MISMATCH, key__startswith="stuck-")
+    looked = []
+    monkeypatch.setattr(autopay, "_read_back", lambda a: looked.append(a.pk) or read_back(a))
+    assert autopay.poll_attempts(timezone.now() + datetime.timedelta(days=45)) == 1 and looked
+
+
 @pytest.fixture(autouse=True)
 def _at_high_security_level(high_security_level):
     """These tests describe the High security level's rules (D111)."""

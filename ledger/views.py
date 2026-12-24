@@ -1920,6 +1920,7 @@ def _budget_split(request, budget) -> dict:
         "split": split,
         # Owner 2026-12-15: "Propose assessment amount" (whoever drafts; the
         # board adopts), not while the draft is with the board.
+        "with_the_board": draft and _with_the_board(budget),
         "can_propose": draft
         and policy.can(request.user, "budget.draft")
         and not _with_the_board(budget),
