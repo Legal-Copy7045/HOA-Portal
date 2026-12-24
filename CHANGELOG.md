@@ -19,7 +19,7 @@ Off-site backup copies follow the Backup schedule wherever their storage was set
 
 ### Changed
 
-- Off-site copies are kept and removed by the Backup schedule page also when the storage was set up on Keys and connections. A pause, the safety backups and the smallest number kept apply as shown there, and one night removes at most 31.
+- Off-site copies are kept and removed by the Backup schedule page also when the storage was set up on Keys and connections. A pause, the safety backups and the smallest number kept apply as shown there, and one run of the clean-up removes at most 31.
 - Records retention lists a document the reader may not open without its name, file name or reason, and does not tick it.
 - Compare portals says before saving which sections can't be read and are left out of the file.
 

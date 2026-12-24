@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-b3mk7u",
- "reviewed_commit": "8afb877b75c95602787e132b9d8405712ae2868f",
- "reviewed_at": "2026-12-24 11:26 UTC",
+ "reviewed_commit": "8028713a1eed30d63030bbbbab549e04cf5f2bcf",
+ "reviewed_at": "2026-12-24 12:21 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -487,6 +487,15 @@
    "outcome": "fixed",
    "note": "The sentence starts with 'Off-site:' again, and a test holds it",
    "issue": "#590"
+  },
+  {
+   "id": "SIR-8501",
+   "severity": "info",
+   "title": "Release notes still say one night removes at most 31 off-site copies, beside the corrected 'each time the clean-up runs'",
+   "file": "CHANGELOG.md",
+   "line": 22,
+   "outcome": "fixed",
+   "note": "Says one run of the clean-up"
   }
  ],
  "passes": 2
