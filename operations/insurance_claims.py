@@ -575,9 +575,12 @@ def record_money(
             created_at__gte=timezone.now() - SAME_MONEY,
         ).last()
         # One corrected since was taken off again: typing it anew is no repeat.
-        if again is not None and not claim.money.filter(
-            kind=kind, amount_cents=-amount_cents, pk__gt=again.pk
-        ).exists():
+        if (
+            again is not None
+            and not claim.money.filter(
+                kind=kind, amount_cents=-amount_cents, pk__gt=again.pk
+            ).exists()
+        ):
             raise ClaimError(
                 "You recorded this same amount a moment ago, so it was not added again. A "
                 "second payment like it needs its own reference."

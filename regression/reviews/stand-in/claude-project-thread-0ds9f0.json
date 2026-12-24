@@ -1,0 +1,198 @@
+{
+ "branch": "claude/project-thread-0ds9f0",
+ "reviewed_commit": "976457f5388702a2febd6bdfd8302299fc5633d8",
+ "reviewed_at": "2026-12-24 04:17 UTC",
+ "reviewer": "release-security-review",
+ "status": "done",
+ "passes": 4,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "A complete masked copy whose size is an exact multiple of 1 MB is refused as cut short",
+   "file": "core/testcopy.py",
+   "line": 209,
+   "outcome": "fixed",
+   "note": "The end mark alone counts as empty only when nothing was handed over before it."
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "keep_running_version names the checkout's commit when web does not answer, so an unfinished update can look finished",
+   "file": "infra/poc/lib.sh",
+   "line": 627,
+   "outcome": "fixed",
+   "note": "No version is claimed when web does not answer."
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "A form opened earlier still overwrites another person's change to a project or claim",
+   "file": "operations/capital_projects.py",
+   "line": 321,
+   "outcome": "catch-up",
+   "note": "The change log and D-SWEEP-0179-4 no longer claim it.",
+   "issue": "#592"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "info",
+   "title": "A receipt recorded again after its correction within ten minutes is refused as a repeat",
+   "file": "operations/insurance_claims.py",
+   "line": 574,
+   "outcome": "fixed",
+   "note": "A receipt corrected since is no repeat."
+  },
+  {
+   "id": "BUG-005",
+   "severity": "info",
+   "title": "A preview install that meets a running update shows 'REASON: update-running' as its result",
+   "file": "infra/poc/update-portal.sh",
+   "line": 106,
+   "outcome": "catch-up",
+   "note": "Only the text and the retry of a preview install.",
+   "issue": "#592"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "Earlier Django secret keys are world-readable for a moment while the key history is rewritten",
+   "file": "infra/poc/server-secrets.sh",
+   "line": 80,
+   "outcome": "fixed",
+   "note": "Written under umask 077."
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "The clean-up of the temporary database with real records can be killed before its retries end, with no error said",
+   "file": "infra/poc/send-test-copy.sh",
+   "line": 83,
+   "outcome": "fixed",
+   "note": "The tries fit in the 30 seconds a stopped task has."
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "A rollback can put a wildcard route in front of a route added since, sending that host to the wrong service",
+   "file": "infra/cloudflare/apply.py",
+   "line": 1287,
+   "outcome": "fixed",
+   "note": "A new route stays before the rules it is before today."
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "A repeated press can add the supporting document to a charge-back that is already approved",
+   "file": "ledger/chargebacks.py",
+   "line": 218,
+   "outcome": "fixed",
+   "note": "A file is added only while the charge-back waits for its approval."
+  },
+  {
+   "id": "EXP-004",
+   "severity": "info",
+   "title": "Any local account that can read the portal's folder can hold the new update and settings locks",
+   "file": "infra/poc/update-portal.sh",
+   "line": 106,
+   "outcome": "catch-up",
+   "note": "Needs an account on the server that can read the folder.",
+   "issue": "#592"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "A deadline reminder that failed all morning adds its digest line again every following day",
+   "file": "operations/services.py",
+   "line": 1934,
+   "outcome": "catch-up",
+   "note": "One more digest line a day while the mail service is down.",
+   "issue": "#592"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A stale project or claim page still overwrites somebody else's change",
+   "file": "operations/capital_projects.py",
+   "line": 343,
+   "outcome": "catch-up",
+   "note": "Same as BUG-003; the wording is corrected.",
+   "issue": "#592"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A held work order still reads as sent to the vendor on its page",
+   "file": "templates/operations/work_order_detail.html",
+   "line": 52,
+   "outcome": "catch-up",
+   "note": "The page warns when it is sent; the list follows later.",
+   "issue": "#592"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The person who has to record a refused quote again is not told",
+   "file": "operations/spending.py",
+   "line": 321,
+   "outcome": "catch-up",
+   "note": "The work order's page says why; the notice follows later.",
+   "issue": "#592"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Money typed again after its own correction is refused as sent twice",
+   "file": "operations/insurance_claims.py",
+   "line": 575,
+   "outcome": "fixed",
+   "note": "Same as BUG-004."
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A refund is spent on a month that would never be flagged, so the refunded double payment stays flagged",
+   "file": "ledger/double_payments.py",
+   "line": 259,
+   "outcome": "catch-up",
+   "note": "The flag stays up, which is the safe side.",
+   "issue": "#592"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A rollback puts a route added since behind a saved wildcard, where it never matches",
+   "file": "infra/cloudflare/apply.py",
+   "line": 1277,
+   "outcome": "fixed",
+   "note": "Same as EXP-002."
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "An automatic install canceled at the last moment marks the release as tried",
+   "file": "infra/poc/portal-agent.sh",
+   "line": 565,
+   "outcome": "fixed",
+   "note": "The mark goes back when the request was canceled before it was claimed."
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "Settings-file changes outside the new lock can still be lost, or a new secret replaced",
+   "file": "infra/poc/lib.sh",
+   "line": 1023,
+   "outcome": "fixed",
+   "note": "Looking for a key and adding it are under the same lock, in all three functions."
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "A charge-back moved to the buyer is no longer recognized as one when it is reversed",
+   "file": "ledger/chargebacks.py",
+   "line": 380,
+   "outcome": "fixed",
+   "note": "The moved copy is followed to its first entry."
+  }
+ ]
+}
