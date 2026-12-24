@@ -197,7 +197,7 @@ def test_a_damaged_photo_says_what_to_do(client, w, data):
     page = client.post(
         reverse("arc_attach", args=[w["req"].pk]), {"file": [photo(data=data)]}, follow=True
     ).content.decode()
-    assert "This HEIC photo could not be read. Save it as a JPEG" in page
+    assert "This photo could not be read. Save it as a JPEG" in page
     assert not Attachment.objects.filter(owner_type="arc.arcrequest").exists()
 
 
@@ -363,3 +363,75 @@ def test_an_emailed_photo_has_the_smaller_limit_of_the_worker(w, monkeypatch):
     _email, [kept] = _received(("a.heic", heic_bytes(), {}))
     assert seen["pixels"] == heic.WORKER_MAX_PIXELS < heic.MAX_PIXELS
     assert kept.quarantine_reason == "too_large" and not kept.file
+
+
+# --- WebP pictures, and what to do with a file no place takes ---------------------------------
+
+
+def webp_bytes(size=(64, 32), *, orientation=None, frames=1) -> bytes:
+    """Left half blue, right half red; later frames are green."""
+    from PIL import Image
+
+    img = Image.new("RGB", size, "red")
+    img.paste("blue", (0, 0, size[0] // 2, size[1]))
+    exif = Image.Exif()
+    exif[0x0132] = "2026:12:01 09:30:00"
+    if orientation:
+        exif[0x0112] = orientation
+    out = io.BytesIO()
+    more = [Image.new("RGB", size, "green") for _ in range(frames - 1)]
+    options = {"save_all": True, "append_images": more} if more else {}
+    img.save(out, "WEBP", quality=95, exif=exif.tobytes(), **options)
+    return out.getvalue()
+
+
+def test_a_webp_becomes_an_upright_jpeg_of_its_first_picture():
+    for name in ("page.webp", "saved.jpg", "saved.png"):  # browsers name them anyhow
+        kept, kind = validation.take_upload(photo(name, webp_bytes(frames=3)))
+        assert kind.content_type == "image/jpeg" and kept.name.endswith(".jpg")
+        img = opened(kept.read())
+        assert img.format == "JPEG" and img.size == (64, 32)
+        red, green, blue = img.convert("RGB").getpixel((8, 16))
+        assert blue > 200 and red < 60 and green < 60
+    turned = opened(heic.to_jpeg(webp_bytes(orientation=6)))
+    assert turned.size == (32, 64)
+    assert turned.getexif().get(0x0112, 1) == 1  # never turned twice
+    assert turned.getexif()[0x0132] == "2026:12:01 09:30:00"
+    # Half the pixels of a HEIC: its decoder needs twice the memory.
+    with pytest.raises(heic.HeicError, match="too large to convert"):
+        heic.to_jpeg(webp_bytes(), max_pixels=64 * 32 + 1000)
+    assert heic.to_jpeg(webp_bytes(), max_pixels=64 * 32 * 2)
+    with pytest.raises(heic.HeicError, match="could not be read"):
+        heic.to_jpeg(webp_bytes()[:60])
+
+
+def test_a_webp_by_email_and_in_a_vendor_review_but_not_as_the_logo(w):
+    from community import vendor_review_photos
+
+    _email, [kept] = _received(("a.webp", webp_bytes(), {}))
+    assert kept.file and kept.content_type == "image/jpeg" and not kept.quarantined
+    made = vendor_review_photos.reencode(webp_bytes(orientation=6))
+    assert (made["width"], made["height"]) == (32, 64)
+    assert not opened(made["full"]).getexif()
+    with pytest.raises(vendor_review_photos.PhotoError, match="could not be read"):
+        vendor_review_photos.reencode(webp_bytes()[:60])
+    with pytest.raises(validation.UploadRejected):
+        validation.check_upload(photo("logo.webp", webp_bytes()), allowed={"png", "jpg", "jpeg"})
+
+
+def test_a_refused_file_type_says_what_to_upload_instead():
+    def said(name, allowed=None):
+        with pytest.raises(validation.UploadRejected) as refused:
+            validation.take_upload(photo(name, b"anything"), allowed=allowed)
+        return str(refused.value)
+
+    pictures = {"jpg", "jpeg", "png", "pdf"}
+    assert "upload a few photos instead" in said("clip.MOV", pictures)
+    assert "Save the drawing as a PDF and upload that." in said("deck.dwg", pictures)
+    assert "Save the picture as a PDF or a JPEG and upload" in said("scan.tiff", pictures)
+    assert "Save the document as a PDF and upload that." in said("letter.doc", pictures)
+    assert "Save the document as a Word .docx file or a PDF" in said("letter.doc")
+    assert "Save the spreadsheet as an Excel .xlsx file" in said("budget.xls")
+    # Only what the place takes is named; anything else gets the list alone.
+    assert "PDF" not in said("scan.tiff", {"jpg", "png"})
+    assert said("x.exe", {"pdf"}) == "Only these file types are accepted: pdf."

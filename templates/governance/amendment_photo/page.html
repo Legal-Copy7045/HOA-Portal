@@ -6,7 +6,7 @@
   <p class="small muted">Take a clear photo of the whole signed ballot page, or choose a PDF scan of it ({{ max_mb }} MB at most). Only the independent teller reads it. The first ballot received for your home counts; a later one is kept but not counted.</p>
   <form method="post" action="{% url 'amendment_photo' %}" enctype="multipart/form-data" class="form-grid">{% csrf_token %}
     <p><label for="ballot-photo">Photo or scan of the signed ballot</label>
-      <input id="ballot-photo" type="file" name="file" accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif,application/pdf" capture="environment" required></p>
+      <input id="ballot-photo" type="file" name="file" accept="image/jpeg,image/png,image/heic,image/heif,image/webp,.heic,.heif,.webp,application/pdf" capture="environment" required></p>
     <div class="form-actions"><button type="submit">Send it to the teller</button></div>
   </form>
   <p class="small muted">Would you rather vote online? <a href="{{ vote_online }}">Sign in to vote</a>. Voting online needs an active portal account; to activate yours, use the activation code in your invitation letter, or ask the association.</p>

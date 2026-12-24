@@ -273,7 +273,7 @@ The rule does not apply for 90 days to a board member who ended another board me
 
 Upload any paper and the portal suggests where it belongs, then opens that form filled in for you to check. Board and manager.
 
-1. Dashboard → **Add a document** (also on **Documents**). Choose the file: PDF, photo (JPG, PNG or iPhone HEIC), Word, Excel, CSV, text, or a bank's OFX or QFX file, up to 25 MB.
+1. Dashboard → **Add a document** (also on **Documents**). Choose the file: PDF, photo (JPG, PNG, iPhone HEIC or WebP), Word, Excel, CSV, text, or a bank's OFX or QFX file, up to 25 MB.
 2. **Read it and suggest** sends the file to Google Gemini after a clean malware scan (at most the first 15 pages of a PDF to sort it; a bill, an insurance policy or a PDF bank statement is then read whole). **File it by hand** does not: use it for legal advice, medical details or anything else that shouldn't go to an outside service, and choose what it is yourself.
 3. The next page says what it looks like and what was read. Agree, or open **It's something else**. When the portal isn't sure it doesn't guess: it asks.
 4. The form opens with what was read, each such value marked "From your file: check this." Compare it with the file, correct it and save. The usual permissions and approvals apply.

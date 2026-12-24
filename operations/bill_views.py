@@ -23,7 +23,7 @@ UNCLEAR = "Not clear on the bill: enter it by hand."
 class BillForm(forms.Form):
     file = forms.FileField(
         label="The bill (PDF or photo)",
-        widget=forms.ClearableFileInput(attrs={"accept": ".pdf,.png,.jpg,.jpeg,.heic,.heif"}),
+        widget=forms.ClearableFileInput(attrs={"accept": ".pdf,.png,.jpg,.jpeg,.heic,.heif,.webp"}),
     )
 
 

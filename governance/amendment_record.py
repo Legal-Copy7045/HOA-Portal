@@ -352,7 +352,7 @@ def _file_copy(ballot: AmendmentBallot, uploaded, on: datetime.date, *, actor, r
 
     ext = (uploaded.name or "").rsplit(".", 1)[-1].lower() if "." in (uploaded.name or "") else ""
     if ext not in FILE_TYPES | heic.EXTENSIONS:
-        raise RecordError("The recorded copy must be a PDF or a photo (JPG, PNG or HEIC).")
+        raise RecordError("The recorded copy must be a PDF or a photo (JPG, PNG, HEIC or WebP).")
     try:
         document = documents.create_document(
             title=f"Amendment recorded {on:%B %-d, %Y}: {single_line(ballot.title)}"[:200],

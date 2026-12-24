@@ -3,7 +3,7 @@ directory").
 
 Each person sets only their own photo (``set_photo`` / ``remove_photo``, the
 actor's own ``ContactProfile``). The upload goes through the portal's checks:
-type and size (``documents.validation.take_upload``, JPEG, PNG or HEIC, at most
+type and size (``documents.validation.take_upload``, JPEG, PNG, HEIC or WebP, at most
 5 MB), the malware scan before anything decodes it (the same gate as the
 sign-in background, D87), then Pillow re-encodes it as a square JPEG of at
 most 512 px, so no EXIF, GPS or trailing data survives. It is stored
@@ -101,7 +101,9 @@ def _square_jpeg(uploaded) -> bytes:
     except PhotoError:
         raise
     except (OSError, ValueError, Image.DecompressionBombError) as exc:
-        raise PhotoError("That picture could not be read. Try a JPEG, PNG or HEIC photo.") from exc
+        raise PhotoError(
+            "That picture could not be read. Try a JPEG, PNG, HEIC or WebP photo."
+        ) from exc
 
 
 def _delete_file(name: str) -> None:

@@ -14,7 +14,7 @@
   {% if own_matter %}<p class="board-note small">This is your own home's matter: another board member records its legal steps.</p>
   {% elif can_record %}<details class="panel"><summary>Record a legal step</summary><div class="panel-body">
     <form method="post" action="{% url 'collection_legal' case.pk %}" enctype="multipart/form-data" class="form-grid">{% csrf_token %}<input type="hidden" name="do" value="record">{{ form }}
-      <div class="field"><label for="legal-file">Document (recorded lien, release, letter)</label><input id="legal-file" type="file" name="file" multiple accept=".pdf,.png,.jpg,.jpeg,.heic,.heif"></div>
+      <div class="field"><label for="legal-file">Document (recorded lien, release, letter)</label><input id="legal-file" type="file" name="file" multiple accept=".pdf,.png,.jpg,.jpeg,.heic,.heif,.webp"></div>
       <div class="form-actions"><button type="submit">Record</button></div></form>
     <p class="small muted">Each step is kept as recorded; correct one with a note. Owners never see these records, only charges on their account and letters sent to them.</p></div></details>{% endif %}
 </section>{% endif %}

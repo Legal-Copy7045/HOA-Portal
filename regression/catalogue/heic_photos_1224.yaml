@@ -7,6 +7,10 @@
   since: "0.182.0"
   docs: docs/claude/security.md
   match: ["^unit:documents/tests/test_heic_uploads\\.py::test_(a_damaged|too_many|an_infected|no_answer|the_converter|an_email_with)"]
+- feature: "WebP pictures are taken wherever HEIC is, the same way (first picture of a moving one); a file type no place takes (video, drawing, TIFF, old Word or Excel) is refused with what to upload instead"
+  since: "0.182.0"
+  docs: docs/decisions.md
+  match: ["^unit:documents/tests/test_heic_uploads\\.py::test_a_(webp|refused_file_type)"]
 - feature: "The ARC vote form and the appeal form say that the owner reads the reasons or comments, approvals included, and where remarks for reviewers only go"
   since: "0.182.0"
   docs: docs/manual/arc.md

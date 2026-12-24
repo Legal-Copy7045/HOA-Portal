@@ -1,4 +1,5 @@
-"""HEIC photos (iPhones and some Android phones) become JPEGs (D-HEIC).
+"""HEIC photos (iPhones and some Android phones) and WebP pictures (saved from
+web pages) become JPEGs (D-HEIC).
 
 ``to_jpeg`` runs this file as a separate Python with a processor, memory and
 time limit, one at a time on the server, like ``documents/pdf_cut.py``: the photo's decoder
@@ -23,7 +24,8 @@ import sys
 import tempfile
 import time
 
-EXTENSIONS = frozenset({"heic", "heif"})
+EXTENSIONS = frozenset({"heic", "heif", "webp"})
+KINDS = frozenset({"heic", "webp"})  # what ``sniff`` calls them
 SECONDS = 30
 WAIT = 30  # for another photo to finish
 MEMORY = 1024 * 1024 * 1024  # address space; a 48 megapixel photo needs about 400 MB
@@ -50,26 +52,27 @@ class HeicError(ValueError):
 
 
 UNREADABLE_WORDS = (
-    "This HEIC photo could not be read. Save it as a JPEG or take a new photo, then try again."
+    "This photo could not be read. Save it as a JPEG or take a new photo, then try again."
 )
 TOO_LARGE_WORDS = (
-    "This HEIC photo is too large to convert (over {} megapixels). Send a smaller version or "
+    "This photo is too large to convert (over {} megapixels). Send a smaller version or "
     "save it as a JPEG."
 )
 BUSY_WORDS = (
-    "This HEIC photo could not be converted just now. Try again in a minute, or save it as a "
-    "JPEG first."
+    "This photo could not be converted just now. Try again in a minute, or save it as a JPEG first."
 )
 
 
 def sniff(head: bytes) -> str:
-    """The kind of picture by its first bytes: jpeg, png, heic or ''."""
+    """The kind of picture by its first bytes: jpeg, png, heic, webp or ''."""
     if head.startswith(b"\xff\xd8\xff"):
         return "jpeg"
     if head.startswith(b"\x89PNG\r\n\x1a\n"):
         return "png"
     if head[4:8] == b"ftyp" and head[8:12] in BRANDS:
         return "heic"
+    if head.startswith(b"RIFF") and head[8:12] == b"WEBP":
+        return "webp"
     return ""
 
 
@@ -98,6 +101,8 @@ def _one_at_a_time():
 
 def to_jpeg(data: bytes, *, max_pixels: int = MAX_PIXELS) -> bytes:
     """The photo as an upright JPEG. The caller has had ``data`` scanned."""
+    if sniff(data[:16]) == "webp":
+        max_pixels //= 2  # its decoder needs twice the memory for each pixel
     try:
         with _one_at_a_time():
             done = subprocess.run(  # noqa: S603  # nosec B603
@@ -147,16 +152,18 @@ def _details(img) -> bytes | None:
 def _convert(data: bytes, max_pixels: int) -> bytes | None:
     """In the child: the JPEG, or None when the photo has too many pixels."""
     import pillow_heif
-    from PIL import Image
+    from PIL import Image, ImageOps
 
     pillow_heif.register_heif_opener(thumbnails=False, depth_images=False, aux_images=False)
     Image.MAX_IMAGE_PIXELS = None  # the limit is checked below, before decoding
-    with Image.open(io.BytesIO(data), formats=["HEIF"]) as img:
+    with Image.open(io.BytesIO(data), formats=["HEIF", "WEBP"]) as img:
         if img.width * img.height > max_pixels:
             return None
-        # The plugin turns the photo upright and sets its orientation tag to
-        # match, so nothing is turned (or copied) again here.
-        img.load()
+        img.load()  # the first picture of a moving one
+        # The HEIC plugin turns the photo upright and sets its orientation tag
+        # to match, so nothing is turned (or copied) again here.
+        if img.format == "WEBP":
+            ImageOps.exif_transpose(img, in_place=True)
         kept = {"icc_profile": img.info.get("icc_profile")}
         exif = _details(img)
         if exif:

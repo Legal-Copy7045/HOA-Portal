@@ -38,7 +38,7 @@ from community.vendor_reviews import ReviewError, _one_line, notify_writer
 from core import conflicts, policy
 from core.scoping import internal, system_access
 from documents import attachments
-from documents.heic import sniff
+from documents.heic import HeicError, sniff, to_jpeg
 from documents.models import ScanResult
 from documents.services import DocumentError, scan_allows_download
 
@@ -89,7 +89,7 @@ def _jpeg(img, side: int, q: int) -> tuple[bytes, int, int]:
 def reencode(data: bytes, *, side: int | None = None, q: int | None = None) -> dict:
     """The optimised full-size JPEG and the thumbnail made from picture bytes:
     ``{"full": bytes, "thumb": bytes, "width", "height"}``. Raises PhotoError
-    with a plain message for anything that is not a readable JPEG, PNG or HEIC
+    with a plain message for anything that is not a readable JPEG, PNG, HEIC or WebP
     picture or is too large to decode safely."""
     from PIL import Image, ImageOps
 
@@ -97,14 +97,19 @@ def reencode(data: bytes, *, side: int | None = None, q: int | None = None) -> d
     q = q or quality()
     kind = sniff(data[:16])
     if not kind:
-        raise PhotoError("Use a JPEG, PNG or HEIC photo. This file is not one.")
+        raise PhotoError("Use a JPEG, PNG, HEIC or WebP photo. This file is not one.")
+    if kind == "webp":
+        try:  # in a process of its own, as everywhere else (D-HEIC)
+            data = to_jpeg(data, max_pixels=PHOTO_MAX_PIXELS)
+        except HeicError as exc:
+            raise PhotoError(str(exc)) from exc
     if kind == "heic" and not _heif_ready():
         raise PhotoError("HEIC photos cannot be read here yet. Please use a JPEG or PNG photo.")
     Image.MAX_IMAGE_PIXELS = PHOTO_MAX_PIXELS * 2  # Pillow's own guard, a backstop
     try:
         with Image.open(io.BytesIO(data)) as img:
             if (img.format or "").upper() not in {"JPEG", "PNG", "HEIF"}:
-                raise PhotoError("Use a JPEG, PNG or HEIC photo. This file is not one.")
+                raise PhotoError("Use a JPEG, PNG, HEIC or WebP photo. This file is not one.")
             # The size comes from the header: refuse a bomb before decoding.
             if img.width * img.height > PHOTO_MAX_PIXELS:
                 raise PhotoError(
@@ -126,7 +131,7 @@ def reencode(data: bytes, *, side: int | None = None, q: int | None = None) -> d
         raise
     except (OSError, ValueError, SyntaxError, RuntimeError, Image.DecompressionBombError) as exc:
         raise PhotoError(
-            "That photo could not be read. Try another JPEG, PNG or HEIC photo."
+            "That photo could not be read. Try another JPEG, PNG, HEIC or WebP photo."
         ) from exc
     return {"full": full, "thumb": thumb, "width": width, "height": height}
 

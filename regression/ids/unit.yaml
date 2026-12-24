@@ -25783,3 +25783,6 @@ UNIT-51254: "documents/tests/test_heic_uploads.py::test_a_ballot_photo_is_conver
 UNIT-51255: "documents/tests/test_heic_uploads.py::test_an_emailed_photo_has_the_smaller_limit_of_the_worker"
 UNIT-51256: "documents/tests/test_heic_uploads.py::test_details_too_big_for_a_jpeg_still_leave_the_date_and_place"
 UNIT-51257: "documents/tests/test_heic_uploads.py::test_one_photo_at_a_time_in_every_process"
+UNIT-51258: "documents/tests/test_heic_uploads.py::test_a_refused_file_type_says_what_to_upload_instead"
+UNIT-51259: "documents/tests/test_heic_uploads.py::test_a_webp_becomes_an_upright_jpeg_of_its_first_picture"
+UNIT-51260: "documents/tests/test_heic_uploads.py::test_a_webp_by_email_and_in_a_vendor_review_but_not_as_the_logo"

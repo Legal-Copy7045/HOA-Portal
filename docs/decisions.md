@@ -5053,6 +5053,8 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 
 **Decision**: every upload that takes a JPEG takes a HEIC or HEIF photo and keeps it as a JPEG: ARC files, signed neighbor forms and permits, violations, owner requests, receipts, claims, bills, deeds, paper ballots, the document library, Add a document, profile and sign-in page pictures, and files sent to the Inbox. The logo, spreadsheets and PDF-only places are unchanged. The content decides, not the name: a HEIC named .jpg is converted too, and a JPEG named .heic is taken as the JPEG it is.
 
+**WebP too** (owner, same day: "Are there other file formats we should accept?"): pictures saved from web pages, converted the same way with the same limits, except half the pixels (25 million, 12 in an email), because its decoder needs twice the memory; only the first picture of a moving one is kept. Video, CAD drawings, TIFF and old Word or Excel files stay refused, and the refusal says what to upload instead ("Save the drawing as a PDF and upload that").
+
 **One place**: `documents.validation.take_upload` does it before the file is hashed, scanned as stored and saved, so everything that reads the file later (the malware rescan, Gemini, thumbnails, QR readers) meets a JPEG.
 
 **The original is not kept.** The JPEG is upright and full size, at quality 88; one that would be over 10 MB is saved at a lower quality, then at half the size. Keeping both files was not chosen: two versions of one photo on a record, one of which most computers can't open.

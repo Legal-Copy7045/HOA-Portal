@@ -220,14 +220,47 @@ def _check_size(uploaded) -> None:
         raise UploadRejected("The file is empty.")
 
 
-def _wrong_type(allowed) -> UploadRejected:
-    return UploadRejected(f"Only these file types are accepted: {', '.join(sorted(allowed))}.")
+# What to do with a file people often have but no place takes: the endings,
+# what it is, and what it can be saved as (only what the place accepts is named).
+_INSTEAD = (
+    ({"dwg", "dxf", "dwf", "skp", "rvt"}, "the drawing", ("pdf",)),
+    ({"tif", "tiff", "bmp", "gif", "avif", "dng"}, "the picture", ("pdf", "jpg")),
+    ({"doc", "docm", "dot", "odt", "rtf", "pages"}, "the document", ("docx", "pdf")),
+    ({"xls", "xlsm", "xlsb", "ods", "numbers"}, "the spreadsheet", ("xlsx", "csv", "pdf")),
+    ({"ppt", "pptx", "key", "odp"}, "the slides", ("pdf",)),
+)
+_VIDEO = {"mp4", "mov", "m4v", "avi", "wmv", "mkv", "webm", "3gp", "mpg", "mpeg"}
+_SAVE_AS = {
+    "pdf": "a PDF",
+    "jpg": "a JPEG",
+    "docx": "a Word .docx file",
+    "xlsx": "an Excel .xlsx file",
+    "csv": "a CSV file",
+}
+
+
+def _instead(ext: str, allowed) -> str:
+    """What to upload instead of a file of this kind, or ''."""
+    if ext in _VIDEO and "jpg" in allowed:
+        return " Videos are not taken: upload a few photos instead."
+    for endings, thing, targets in _INSTEAD:
+        names = [_SAVE_AS[t] for t in targets if t in allowed]
+        if ext in endings and names:
+            return f" Save {thing} as {' or '.join(names)} and upload that."
+    return ""
+
+
+def _wrong_type(ext: str, allowed) -> UploadRejected:
+    return UploadRejected(
+        f"Only these file types are accepted: {', '.join(sorted(allowed))}."
+        + _instead(ext, allowed)
+    )
 
 
 def take_upload(uploaded, *, allowed: set[str] | None = None, max_pixels: int = heic.MAX_PIXELS):
     """``check_upload`` for a place that keeps the file: ``(file, kind)``, where
     ``file`` is what to scan, hash and store. Wherever a JPEG is accepted, so is
-    a HEIC photo: it is scanned, converted (``documents.heic``) and handed back
+    a HEIC or WebP photo: it is scanned, converted (``documents.heic``) and handed back
     as a JPEG, and the original is not kept (D-HEIC). Phones and computers often
     give a photo the wrong one of the two endings, so its content decides."""
     allowed = allowed or set(TYPES) - EXPLICIT_ONLY
@@ -235,14 +268,14 @@ def take_upload(uploaded, *, allowed: set[str] | None = None, max_pixels: int = 
         return uploaded, check_upload(uploaded, allowed=allowed)
     ext = _extension(uploaded)
     if ext not in allowed | heic.EXTENSIONS:
-        raise _wrong_type(allowed | heic.EXTENSIONS)
-    if ext in heic.EXTENSIONS or ext in ("jpg", "jpeg"):
+        raise _wrong_type(ext, allowed | heic.EXTENSIONS)
+    if ext in heic.EXTENSIONS or ext in ("jpg", "jpeg", "png"):
         _check_size(uploaded)
         uploaded.seek(0)
         found = heic.sniff(uploaded.read(16))
         uploaded.seek(0)
         stem = os.path.basename(uploaded.name).rsplit(".", 1)[0] or "photo"
-        if found == "heic":
+        if found in heic.KINDS:
             uploaded = SimpleUploadedFile(
                 f"{stem}.jpg", _converted(uploaded, max_pixels), "image/jpeg"
             )
@@ -281,7 +314,7 @@ def check_upload(uploaded, *, allowed: set[str] | None = None) -> FileType:
     ext = _extension(uploaded)
     allowed = allowed or set(TYPES) - EXPLICIT_ONLY
     if ext not in allowed:
-        raise _wrong_type(allowed)
+        raise _wrong_type(ext, allowed)
     _check_size(uploaded)
     kind = replace(TYPES[ext], ext=ext)
     uploaded.seek(0)

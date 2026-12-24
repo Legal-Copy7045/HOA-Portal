@@ -50,8 +50,8 @@ logger = logging.getLogger(__name__)
 
 # Attachments: the same allowed types as uploads (documents.validation).
 ALLOWED_TYPES = {"pdf", "png", "jpg", "jpeg", "docx", "xlsx", "txt", "csv"}
-# A phone's HEIC photo becomes a JPEG in a second or two. Photos made to be slow
-# never hold up everyone's mail: past this, one email's other HEICs are not kept.
+# A HEIC (phone) or WebP photo becomes a JPEG in a second or two. Photos made to be slow
+# never hold up everyone's mail: past this, one email's others are not kept.
 CONVERT_SECONDS = 60
 BODY_NOTE = "\n\n(Shortened: the full text is in the Inbox.)"
 # An email a staff member put on a thread as their own internal note (the
@@ -92,14 +92,14 @@ def _store(field, name: str, data: bytes) -> None:
         raise StorageDown(type(exc).__name__) from exc
 
 
-def _is_heic(item) -> bool:
+def _to_convert(item) -> bool:
     from documents import heic
 
-    return heic.sniff(item.data[:16]) == "heic"
+    return heic.sniff(item.data[:16]) in heic.KINDS
 
 
 def _scan_attachment(email: InboundEmail, item, *, convert: bool = True) -> InboundAttachment:
-    """``convert``: a HEIC photo may still be made a JPEG (D-HEIC)."""
+    """``convert``: a HEIC or WebP photo may still be made a JPEG (D-HEIC)."""
     from documents import heic
     from documents.models import ScanResult
     from documents.scanning import detail_of, scan
@@ -113,7 +113,7 @@ def _scan_attachment(email: InboundEmail, item, *, convert: bool = True) -> Inbo
     upload = SimpleUploadedFile(item.filename or "attachment", data, item.content_type)
     kind, outcome, reason = None, None, "type"
     try:
-        if _is_heic(item) and not convert:
+        if _to_convert(item) and not convert:
             reason = "not_converted"
         else:
             upload, kind = take_upload(
@@ -125,7 +125,7 @@ def _scan_attachment(email: InboundEmail, item, *, convert: bool = True) -> Inbo
     sha = hashlib.sha256(data).hexdigest()
     name = safe_filename(item.filename or "attachment", kind.ext if kind else "bin")[:200]
     if kind is None:
-        # Not an allowed type, or a HEIC photo that was not converted: held,
+        # Not an allowed type, or a photo that was not converted: held,
         # never stored on its own (the original still holds it until it is purged).
         return InboundAttachment.objects.create(
             email=email,
@@ -263,11 +263,11 @@ def store(
                     people.insert(0, match.person)
                 for person in people[:10]:
                     InboundEmailPerson.objects.create(email=email, person=person)
-                converting = 0.0  # seconds spent on this email's HEIC photos
+                converting = 0.0  # seconds spent on this email's photos
                 for item in parsed.attachments:
                     began = time.monotonic()
                     attachment = _scan_attachment(email, item, convert=converting < CONVERT_SECONDS)
-                    if _is_heic(item):
+                    if _to_convert(item):
                         converting += time.monotonic() - began
                     if attachment.file:
                         written.append(attachment.file.name)

@@ -29,8 +29,8 @@ class AddForm(forms.Form):
     file = forms.FileField(
         label="The document",
         help_text=(
-            "PDF, photo (JPG, PNG or HEIC), Word (.docx), Excel (.xlsx), CSV, text, or a bank's "
-            "OFX or QFX file. Up to 25 MB."
+            "PDF, photo (JPG, PNG, HEIC or WebP), Word (.docx), Excel (.xlsx), CSV, text, or a "
+            "bank's OFX or QFX file. Up to 25 MB."
         ),
         widget=forms.ClearableFileInput(
             attrs={"accept": ",".join(f".{ext}" for ext in sorted(adding.ALLOWED | EXTENSIONS))}
