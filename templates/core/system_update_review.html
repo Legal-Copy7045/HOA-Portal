@@ -29,6 +29,7 @@
     <form method="post">{% csrf_token %}
       <input type="hidden" name="latest_version" value="{{ review.latest }}">{% if back %}<input type="hidden" name="next" value="updates">{% endif %}
       <p><label><input type="checkbox" name="confirm_notes" value="yes" data-gate data-testid="confirm-notes"> I've read the release notes for these versions</label></p>
+      {% if scheduled %}{% include "core/partials/busy_now.html" with go="Install now anyway" quieter="or leave it for the time it is scheduled" %}{% else %}{% include "core/partials/busy_now.html" with go="Install now anyway" quieter="or install tonight" %}{% endif %}
       <div class="actions">
         <button type="submit" name="action" value="install_update" data-gated disabled data-testid="install-now">Install now</button>
         {% if not scheduled %}<button type="submit" name="action" value="schedule_update" class="secondary" data-gated disabled data-testid="install-tonight">Install at {{ nightly_hour_label }} tonight</button>{% endif %}

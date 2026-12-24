@@ -14,13 +14,15 @@
   </section>
   <section class="card" id="confirm"><h2>Confirm</h2>
     <div class="alert warning" role="note">{% icon "alert" %}<span>{{ spec.effect }}</span></div>
+    {% if st.scheduled %}<p data-testid="reboot-cancel-first">A restart is already scheduled. To restart now or at another time, cancel it above first.</p>{% else %}
     <form method="post">{% csrf_token %}
       <fieldset class="field"><legend>When</legend>
         <label class="choice"><input type="radio" name="when" value="now" checked> Now</label>
         <label class="choice"><input type="radio" name="when" value="tonight"> Tonight at {{ tonight|date:"g:i A" }}</label></fieldset>
+      {% include "core/partials/busy_now.html" with go="Restart now anyway" quieter="or choose tonight" %}
       <div class="field"><label for="id_confirm">Type {{ spec.word }} to confirm</label><input id="id_confirm" name="confirm" autocomplete="off" spellcheck="false" maxlength="20" required></div>
       <div class="inline-form"><button type="submit" class="danger">Restart the server</button><a class="btn secondary" href="{% sysadmin_url %}">Cancel</a></div>
-    </form>
+    </form>{% endif %}
   </section>
   <section class="card"><h2>Earlier</h2>{% include "core/partials/task_rows.html" with rows=history empty="Not restarted from here yet." %}</section>
 {% endblock %}

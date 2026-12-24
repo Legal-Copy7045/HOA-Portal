@@ -11,6 +11,25 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.180.0 — 2026-12-24
+
+Restarting the server or the portal, or installing an update at once, now warns when someone else is using the portal. The help assistant can look up a board member's "why" or "what if" question in the board's manuals and quote them.
+
+### Added
+
+- Restarting the server or the portal, or installing an update at once, says who is using the portal by type of member and whether a live meeting is in progress, and asks for one more check of a box before it goes ahead. A restart or an update scheduled for the night is not held up.
+- Board members in Board Mode can ask the help assistant why something works as it does, or what happens in a case: where no guide or document answers, it looks in the board's manuals and quotes them, with the manual and section. Each member sees only the manuals their role covers.
+- On a test portal, the help assistant can be scored on made-up questions with the portal's own Gemini key. This counts toward the monthly AI limit and is refused on a live portal.
+
+### Fixed
+
+- The help assistant's steps for meeting notices and budgets point to the notice's own page for who approves it, and say that a board member marks the minutes approved.
+
+### Security
+
+- For the restart warning, the portal keeps one short-lived record for each signed-in browser: the login, the type of member, phone or computer, and the latest moment of use. No page, address or name is shown, and the record is removed on signing out or half an hour after the last use.
+- The help assistant never quotes the manuals to owners, and leaves out passages about sign-in security, keys, servers and how the portal is built.
+
 ## 0.179.7 — 2026-12-24
 
 Bank statements, insurance pages, scanned papers and signed forms go to Google Gemini only once a board member has confirmed that the portal's key is on a paid Google plan, as vendors' bills already do. A portal that already reads them goes on for 14 days after the update, and says so where the board will see it.

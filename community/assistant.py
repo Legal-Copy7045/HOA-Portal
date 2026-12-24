@@ -20,6 +20,9 @@ a link to the next step, or "Ask the board". The owner's rules:
 * How-tos (D-ASSISTANT-HOWTO, owner 2026-12-23): "how do I send a written consent?" gets the
   steps from ``community/howtos.py``, word for word, with a button to the page. The AI picks
   which one fits and writes the short line above it, never a step.
+* The board's manuals (D-ASSISTANT-MANUALS, owner 2026-12-23): a board member's "why" or "what
+  if" that no how-to or document answers is looked up in ``community/manuals.py``, and the
+  manual's own words are quoted with its name and section.
 * A question that names one document ("what do the bylaws say about
   fences") is searched across ALL of them (owner 2026-12-17), and the answer
   says when the named document is silent.
@@ -50,7 +53,7 @@ from django.http import Http404
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
-from community import acorn_lines, assistant_mine, figures, howtos
+from community import acorn_lines, assistant_mine, figures, howtos, manuals
 from core import contact_numbers, policy, rate_limit
 
 log = logging.getLogger(__name__)
@@ -1239,6 +1242,11 @@ STEPS_LINE = "Here's how."
 LEAVE_LINE = "This is where to start."
 APPROVAL_LINE = "I can't tell you yes or no, but this is how to ask."
 ASKS_APPROVAL = "start-a-home-change-request-arc"  # the how-to whose steps ask for approval
+MANUAL_SAYS = "Here's what the manual says."
+MANUAL_LINE = (
+    "This is how the portal works. The governing documents come first, and the board can change "
+    "who approves a step."
+)
 OTHERS_LINE = "That part of the portal's work is someone else's to do."
 
 
@@ -1475,6 +1483,8 @@ def allowed(user, request=None) -> dict:
         "help": pages,
         # Step-by-step how-tos, each by its own permission and switch (D-ASSISTANT-HOWTO).
         "howtos": howtos.keys_for(user, request, board_view=board_view),
+        # The manuals' sections, a board member's only (D-ASSISTANT-MANUALS).
+        "manuals": manuals.sections_for(user, board_view=board_view),
     }
 
 
@@ -1599,7 +1609,7 @@ class Quote:
     text: str
     url: str
     cut: bool = False
-    source: str = "document"  # document, guide, help, community or setting
+    source: str = "document"  # document, guide, help, community, setting or manual
 
 
 @dataclass
@@ -1672,6 +1682,8 @@ class Answer:
             return "See more from the Community guide"
         if self.guided and not self.quotes:
             return "See more from what the board has told me"
+        if any(q.source == "manual" for q in self.quotes):
+            return "See more from the manuals"
         return "See more from the Help guide"
 
 
@@ -2100,6 +2112,68 @@ def _daft_kind(question: str) -> str | None:
     return acorn_daft.kind_of(question)
 
 
+ASKS_WHY = re.compile(
+    r"\b(?:why|what if|what (?:happens?|does|is|are)|what['\u2019]s|how come|"
+    r"how (?:does|do|is|are)|when (?:does|do|is|are)|who (?:can|may|sees?|gets?)|does|explain)\b",
+    re.I,
+)
+
+
+_AMOUNT_NOW = re.compile(r"\(now: \$[\d,]+(?:\.\d\d)?\)")
+
+
+def _scrub_manual(text: str, register) -> str:
+    """A manual's words for the AI: scrubbed like any passage, but a setting that is an amount
+    stays, for it is the community's and nobody's own."""
+    amounts = _AMOUNT_NOW.findall(text)
+    parts = [scrub_passage(p, register) for p in _AMOUNT_NOW.split(text)]
+    return " ".join(f"{p} {a}".strip() for p, a in zip(parts, [*amounts, ""], strict=True))
+
+
+def _from_manuals(
+    question: str, sections: list[manuals.Section], register, actor, request
+) -> tuple[Answer, list] | None:
+    """The answer from the manuals' sections the AI picked, with the passages it rests on, or
+    None. Checked like any answer, and always shown with the manual's own words. Raises AIError."""
+    from core import ai
+
+    passages = manuals.choose(question, sections)
+    if not passages:
+        return None
+    sent = [
+        {"id": f"P{i + 1}", "label": p.label, "text": _scrub_manual(p.text, register)}
+        for i, p in enumerate(passages)
+    ]
+    result = ai.answer_question(
+        scrub_unknown_names(question),
+        sent,
+        pages_for(actor, request),
+        thinking=thinking(),
+        manual=True,
+    )
+    by_id = {s["id"]: p for s, p in zip(sent, passages, strict=True)}
+    ids = [i for i in result.get("passages") or [] if isinstance(i, str)]
+    cited = list(dict.fromkeys(by_id[i] for i in ids if i in by_id))[:3]
+    summary = _sentences(str(result.get("summary") or ""))
+    if (
+        result.get("found") is not True
+        or not cited
+        or not summary
+        or not supported(summary, cited, question)
+    ):
+        return None
+    # A part left out before it was sent is no word for a person: the quotes speak then.
+    summary = MANUAL_SAYS if REMOVED in summary else american(without_yes_or_no(summary))
+    found = Answer(
+        "answered",
+        summary=summary,
+        quotes=[_quote(p) for p in cited],
+        note=MANUAL_LINE,
+        next_step=_next_step(str(result.get("next_step") or ""), actor, request),
+    )
+    return found, cited
+
+
 def ask(question: str, *, actor, request=None, documents: bool = False) -> Answer:
     """Answer one question. Raises AssistantError for a refusal. ``documents``
     is "See more from the governing documents" under a quick answer: the AI
@@ -2189,7 +2263,8 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         and not on_topic(clean),
     )
     cited: list = []
-    if passages or guidance or likely or asks_how or assistant_mine.personal(clean):
+    why = bool(scope["manuals"] and ASKS_WHY.search(clean))
+    if passages or guidance or likely or asks_how or why or assistant_mine.personal(clean):
         use = _take_one(actor)  # raises AssistantError at the person's limit
         # Labels, titles and settings are scrubbed too (Aikido 2026-12-17, PR
         # 211): a document title or a setting could hold a name or address.
@@ -2212,6 +2287,9 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         titles = [{"id": f"T{i + 1}", "title": h.title} for i, h in enumerate(choices)]
         if titles:
             extra["guides"] = titles
+        listed = {f"M{i + 1}": m for i, m in enumerate(scope["manuals"])}
+        if listed:
+            extra["sections"] = [{"id": i, "title": m.listed} for i, m in listed.items()]
         try:
             result = ai.answer_question(
                 scrub_unknown_names(clean),
@@ -2321,6 +2399,20 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                         answer.follow_label = assistant_mine.FOLLOW_LABELS[related]
                 if answer.outcome == "answered" and assistant_mine.about_assessments(clean):
                     answer.budget = assistant_mine.budget_sets(actor, request)
+            ids = [i for i in result.get("sections") or [] if isinstance(i, str)]
+            look_in = list(dict.fromkeys(listed[i] for i in ids if i in listed))
+            if look_in and answer.outcome == "not_found" and answer.mine is None:
+                # No how-to, document or record answers it: the manuals' own words.
+                try:
+                    found = _from_manuals(clean, look_in, register, actor, request)
+                except ai.AIError:
+                    answer = _near(clean, actor, request) or Answer("failed")
+                    answer.outcome = "failed"
+                    _give_back(use)
+                else:
+                    if found is not None:
+                        found[0].follow, found[0].follow_label = answer.follow, answer.follow_label
+                        answer, cited = found
     if answer.outcome == "not_found" and answer.mine is None:
         # An own-account question the documents say nothing about (most often "See more from
         # the governing documents" under a quick answer): the portal's answer stands, and it is

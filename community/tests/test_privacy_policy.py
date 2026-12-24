@@ -43,7 +43,7 @@ def test_anyone_can_read_it_and_it_holds_no_form(client, w):  # noqa: F811
         "Who can see it",
         "Your choices",
         "In use today",
-        "December 23, 2026",
+        "December 24, 2026",
     ):
         assert words in page, words
     assert "<form" not in page and "<input" not in page
@@ -214,3 +214,12 @@ def test_nobody_is_sent_to_a_help_page_that_refuses_them(client, w):  # noqa: F8
     FeatureSetting.objects.update_or_create(key="owner_help", defaults={"enabled": False})
     client.force_login(w["owner"])
     assert link not in _main(_page(client))
+
+
+def test_the_note_of_who_is_using_the_portal_is_in_the_policy():
+    """D-BUSY keeps the latest moment of use of each signed-in browser for half an hour."""
+    from core import busy
+
+    assert "about half an hour" in privacy_policy.STANDARD
+    assert busy.KEEP.total_seconds() == 30 * 60
+    assert dict(privacy_policy.periods())["When you last used the portal"].startswith("About half")

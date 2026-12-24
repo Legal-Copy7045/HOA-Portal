@@ -58,7 +58,7 @@ Every neighbor gets the same email, however they were added: who is asking (the 
 The card's actions are one row: **Send by email** (emails the waiting neighbors with a portal login their review link; it reads "Send a reminder by email" once everyone has been asked), **Send by paper mail** with the mail class (board or manager: mails the paper form to each waiting neighbor's home through Paper mail and counts them as asked), and **Print a paper form**.
 
 - Neighbors with a login answer in the portal (**Asked of me**; the link needs sign-in).
-- Everyone else uses the **printable form**: printed, signed on paper, scanned and uploaded. With a Gemini key confirmed as paid, the scan is read and a person confirms it (unless automatic confirmation is on).
+- Everyone else uses the **printable form**: printed, signed on paper, scanned and uploaded. Once a board member has confirmed the paid Google plan, the scan is read and a person confirms it (unless automatic confirmation is on).
 - Each acknowledgment records the capacity, for example "Owner of 12 Fictional Meadow Lane" (D142).
 - Reminders go out before the deadline. At the deadline the request proceeds (silent neighbors marked "No response after N reminders") or waits, as the rule says. A late answer is still recorded and shown as late.
 - **An acknowledgment never decides a request.** It tells the committee what the neighbors said.

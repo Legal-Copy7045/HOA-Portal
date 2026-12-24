@@ -565,8 +565,12 @@ def system_restart(request):
 
 
 def _system_restart(request):
+    from core import busy
+
     if request.method == "POST":
         try:
+            if why := busy.refusal(request, "The portal was not restarted"):
+                raise host_tasks.HostTaskRefused(why)
             host_tasks.request_task(
                 request.user,
                 HostTask.Kind.RESTART_APP,
@@ -589,6 +593,7 @@ def _system_restart(request):
         request,
         "core/system_restart.html",
         {
+            "busy_now": busy.current(request),
             "confirm_text": host_tasks.RESTART_CONFIRM_TEXT,
             "confirm_value": host_tasks.RESTART_CONFIRM_VALUE,
             "current": HistoryRow(status) if status else None,

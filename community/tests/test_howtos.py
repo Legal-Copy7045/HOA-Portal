@@ -809,11 +809,11 @@ def test_a_whole_job_names_its_parts():
 
 @pytest.mark.django_db
 def test_the_question_set_names_real_guides_and_the_search_keeps_its_score():
-    """regression/assistant/guides.yaml scores the helper (score.py); without the AI, the word
-    search must not slip below what it found when the set was written."""
-    from regression.assistant import score
+    """community/assistant_questions.yaml scores the helper (``score_helper``); without the AI, the
+    word search must not slip below what it found when the set was written."""
+    from community import assistant_score as score
 
-    cases = score.cases()
+    cases = [c for c in score.cases() if "sections" not in c]
     titles = {h.title for h in ALL}
     for case in cases:
         assert set(case["guides"]) | set(case.get("or") or []) <= titles, case["ask"]

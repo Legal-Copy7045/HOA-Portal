@@ -1,0 +1,144 @@
+{
+ "branch": "claude/project-thread-hrqvw2",
+ "reviewed_commit": "e60f909f3f27a06865a2201b71c854d54718bd37",
+ "reviewed_at": "2026-12-24 08:55 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 1,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "The manager's table is quoted without its column headings, so what only the board decides reads as something the manager can do",
+   "file": "community/manuals.py",
+   "line": 169,
+   "outcome": "fixed",
+   "note": "Rows name each column; tested on the manager's table"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "Passages about a switched-off feature are not marked when the manual writes 'Feature' with a capital, and '(off, board only)' is quoted even when the feature is on",
+   "file": "community/manuals.py",
+   "line": 81,
+   "outcome": "fixed",
+   "note": "Feature with a capital is read, (off, ...) is dropped, an optional part marks only itself"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "Quotes state who approves as fixed, although the board can change it on the Approval rules page",
+   "file": "community/manuals.py",
+   "line": 236,
+   "outcome": "fixed",
+   "note": "The note under every manual answer says the board can change who approves on Approval rules"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "With a restart already scheduled, the page offers 'Restart now anyway', which the portal then refuses",
+   "file": "templates/core/server_reboot.html",
+   "line": 21,
+   "outcome": "fixed",
+   "note": "While a restart is scheduled the page says to cancel it first and has no form"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "Three manual passages about the Gemini key pass the filter, and the release's own guard test fails on them",
+   "file": "community/manuals.py",
+   "line": 47,
+   "outcome": "fixed",
+   "note": "Three passages reworded without the key; Gemini key and key's are left out"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "Pieces that continue a dropped piece are quoted without what they refer to",
+   "file": "community/manuals.py",
+   "line": 300,
+   "outcome": "fixed",
+   "note": "A piece that leans on one left out is left out too"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "The standard privacy policy does not mention the new record of who is using the portal",
+   "file": "community/privacy_policy_standard.txt",
+   "line": 16,
+   "outcome": "fixed",
+   "note": "Sentence in the standard policy and a row in its periods"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "low",
+   "title": "The release note prints a server command on the Review the release notes page",
+   "file": "CHANGELOG.md",
+   "line": 22,
+   "outcome": "fixed",
+   "note": "The note no longer names the command"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "The public privacy policy does not mention the new record of who is using the portal",
+   "file": "community/privacy_policy_standard.txt",
+   "line": 16,
+   "outcome": "fixed",
+   "note": "Same as EXP-003"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "bandit ends with exit code 1, so the ci stage and the required check fail",
+   "file": "core/tests/test_catch_up_part38.py",
+   "line": 127,
+   "outcome": "fixed",
+   "note": "Fixed in 0.179.6's own branch, taken in here"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "info",
+   "title": "Some manual passages that mention the Gemini key can still be quoted, against the documented rule",
+   "file": "community/manuals.py",
+   "line": 49,
+   "outcome": "fixed",
+   "note": "Same as EXP-001"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "Regression: with the Reserve plan feature off, none of the Reserves section is marked as switched off any more",
+   "file": "community/manuals.py",
+   "line": 339,
+   "outcome": "fixed",
+   "note": "The (feature Reserve plan, on) wording is read; tested"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "The Collections opening paragraph is now labelled 'Collections (switched off on this portal)' on every portal where legal collection is off, its default",
+   "file": "community/manuals.py",
+   "line": 341,
+   "outcome": "fixed",
+   "note": "The opening paragraph names the part that is off instead of being marked"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "Votes, elections and surveys: turning off Votes marks elections and surveys as off too, and turning off Elections or Surveys marks nothing",
+   "file": "community/manuals.py",
+   "line": 88,
+   "outcome": "fixed",
+   "note": "Every feature named is read; whole only when all are off; tested"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "info",
+   "title": "Some pieces that depend on a left-out piece are still quoted, one of them new with this change",
+   "file": "community/manuals.py",
+   "line": 91,
+   "outcome": "open"
+  }
+ ]
+}
