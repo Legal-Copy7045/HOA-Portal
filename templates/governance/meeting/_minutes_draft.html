@@ -1,6 +1,6 @@
 {% load portal %}  <section class="stack" id="minutes-draft" data-testid="minutes-draft"><h4>Draft minutes</h4>
-    {% if draft.attendance %}<div class="stack" data-testid="draft-attendance"><h5>Present</h5><p class="small">{% for a in draft.attendance %}{% if a.present %}{{ a.name }}{% if a.by_phone %} (by phone){% endif %}{% if not forloop.last %}; {% endif %}{% endif %}{% endfor %}</p>
-      <p class="small muted">Absent: {% for a in draft.attendance %}{% if not a.present %}{{ a.name }}; {% endif %}{% endfor %}</p></div>{% endif %}
+    {% if draft.attendance %}<div class="stack" data-testid="draft-attendance"><h5>Present</h5><p class="small">{% for a in draft.attendance %}{% if a.present %}{{ a.name }}, {{ a.office }}{% if a.by_phone %} (by phone){% endif %}{% if not forloop.last %}; {% endif %}{% endif %}{% endfor %}</p>
+      <p class="small muted">Absent: {% for a in draft.attendance %}{% if not a.present %}{{ a.name }}, {{ a.office }}; {% endif %}{% endfor %}</p></div>{% endif %}
     {% for row in draft.public %}<div class="stack"><h5>{{ forloop.counter }}. {{ row.item.title }}{% if row.item.brought_forward %} <span class="small muted">(brought forward from the floor; not in the posted notice)</span>{% elif row.item.added_at_meeting %} <span class="small muted">(added at the meeting)</span>{% endif %}</h5>
       {% if row.decision %}<p class="small">Motion: {{ row.decision.motion|linebreaksbr }}</p><p class="small"><strong>{{ row.decision.outcome }}</strong>: {{ row.decision.approvals }} for, {{ row.decision.objections }} against, {{ row.decision.abstentions }} abstaining{% if row.decision.not_voting %}, {{ row.decision.not_voting }} present and not voting{% endif %}{% if row.decision.resolution %}. Resolution {{ row.decision.resolution.number }}{% endif %}.</p>
         <ul class="list small">{% for v in row.decision.votes %}<li><span class="grow">{{ v.name }}</span><span>{{ v.choice }}</span></li>{% endfor %}</ul>{% endif %}</div>{% empty %}<p class="muted small">No public items.</p>{% endfor %}
@@ -14,6 +14,7 @@
   </section>
   {% if can_publish %}<section class="stack" id="publish" data-testid="publish"><h4>Publish to owners</h4>
     {% if preview %}<div class="stack" data-testid="publish-preview"><h5>Preview: what owners will see</h5>
+      {% if preview.board %}<p class="small" data-testid="preview-board">Board members: {% for b in preview.board %}{{ b.name }}, {{ b.office }}{% if b.absent %} (absent){% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}</p>{% endif %}
       <ol class="small">{% for row in preview.items %}<li>{{ row.title }}{% if row.decision %}: {{ row.decision.outcome }}{% endif %}</li>{% endfor %}</ol>
       {% if preview.executive_session %}<p class="small">{{ preview.executive_line }}</p>{% endif %}
       {% for o in preview.outcomes %}<p class="small" data-testid="preview-outcome">Published outcome: {{ o.text }}</p>{% endfor %}

@@ -134,6 +134,9 @@ def mark(user, step: str, *, request=None) -> None:
         request=request,
         metadata={"person_id": locked.person_id, "step": step},
     )
+    from analytics.recorder import note_setup
+
+    note_setup(request, step, passed=True)
 
 
 def next_step(step: str, request=None) -> str:

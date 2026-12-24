@@ -1,0 +1,138 @@
+{
+ "branch": "claude/project-thread-9fv4xj",
+ "reviewed_commit": "9c548c4ebc06365287c88d2b172942be1aae673c",
+ "reviewed_at": "2026-12-22 21:48 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "Exact zeros and unanimous outcomes on Site use tell the board what a named owner did, which Roll-out promises never to show",
+   "file": "analytics/setup_funnel.py",
+   "line": 99,
+   "outcome": "fixed",
+   "note": "No outcome shows until three owners have one, so one owner's outcome is never labelled. When every owner did the same the total says so: accepted and written in D-SETUP-FUNNEL (the board's register download already gives each owner's delivery choice)."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "An owner whose earlier mail choice was reset on becoming an owner counts as having chosen",
+   "file": "analytics/setup_funnel.py",
+   "line": 193,
+   "outcome": "fixed",
+   "note": "delivery_reset_at is required to be empty."
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "New catalogue file is registered nowhere, so the catalogue guard fails CI",
+   "file": "regression/catalogue/setup_funnel.yaml",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "Listed in catalogue_map.yaml."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "The 'Where they leave' table gives away the numbers the outcome cards hide",
+   "file": "analytics/setup_funnel.py",
+   "line": 154,
+   "outcome": "fixed",
+   "note": "The card hides its own left or now when it differs from the table's by one or two; outcomes under three in all are all hidden. Tested on one report."
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "An outcome everyone shares is shown exactly, so it tells what each named owner did",
+   "file": "analytics/setup_funnel.py",
+   "line": 93,
+   "outcome": "fixed",
+   "note": "As SIR-001: hidden under three owners; unanimity accepted in D-SETUP-FUNNEL."
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Turning on the helper step later counts every finished owner as having opened and passed it",
+   "file": "analytics/setup_funnel.py",
+   "line": 118,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A later abandoned try hides a bank set-up that is still being confirmed",
+   "file": "analytics/setup_funnel.py",
+   "line": 212,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "An owner on the payment page right now is counted as not having finished",
+   "file": "analytics/setup_funnel.py",
+   "line": 226,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "An owner who must be asked again still counts as having chosen email or mail",
+   "file": "analytics/setup_funnel.py",
+   "line": 193,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "An owner of two homes counts as covered because of the home the step never showed",
+   "file": "analytics/setup_funnel.py",
+   "line": 256,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "An opened invitation is forgotten when a new one replaces it, so the home reads as never started",
+   "file": "analytics/setup_funnel.py",
+   "line": 302,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "Typing a shared letter's code and stopping at 'Which owner are you?' is not counted as opening it",
+   "file": "analytics/setup_funnel.py",
+   "line": 313,
+   "outcome": "fixed",
+   "note": "The page says a letter to two owners counts as opened once one picks their name."
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The problems box mixes an all-time count with one that is deleted after 13 months",
+   "file": "analytics/setup_funnel.py",
+   "line": 362,
+   "outcome": "fixed",
+   "note": "All three counts cover the last 13 months and the page says so; the label names letters too."
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "The privacy policy says setup steps are never tied to a person, but Roll-out lists them by name",
+   "file": "community/privacy_policy_standard.txt",
+   "line": 15,
+   "outcome": "fixed",
+   "note": "The policy says the board can see which setup steps each owner has passed."
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "The manual check can't be seen to pass with the four owners it asks for",
+   "file": "regression/manual.yaml",
+   "line": 2587,
+   "outcome": "fixed",
+   "note": "The steps ask for four owners on each side."
+  }
+ ]
+}

@@ -1017,7 +1017,7 @@ def test_pa_guidance_cites_the_surplus_funds_section():
     from community import pa_law
 
     assert "§ 5313" in pa_law.GROUP_NOTES["Disbursements"]
-    assert "counsel" in pa_law.guide("disbursement.surplus_by_share_paid").law.lower()
+    assert "§ 5313" in pa_law.guide("disbursement.surplus_by_share_paid").law
     assert "§8.10" in pa_law.guide("disbursement.surplus_cash_allowed").example
 
 

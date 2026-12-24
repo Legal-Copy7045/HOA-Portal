@@ -290,7 +290,7 @@ def test_merged_law_entry_keeps_citation_and_caveat():
 
     panel = law_panel(next(s for s in setup.STEPS if s.key == "charge"))
     entry = next(p for p in panel["pa"] if p.get("citation"))
-    assert "§ 5302(a)" in entry["citation"] and "counsel" in entry["caveat"].lower()
+    assert "§ 5302(a)" in entry["citation"] and entry["caveat"] == ""
     assert entry["meaning"]
 
 

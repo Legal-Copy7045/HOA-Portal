@@ -11,6 +11,27 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.175.0 — 2026-12-23
+
+Meeting minutes give each board member's office, pages no longer add reminders to check with counsel, the board sees where owners stop while setting up their account, and the live and test portals can be compared setting by setting.
+
+### Added
+
+- Meeting minutes name each board member with the office held on the day of the meeting, such as "Jane Smith, Treasurer". Minutes already assembled, approved or published keep their text.
+- Site use opens with Owner setup: how many owners started, finished or left partway, the step they left on, and what became of the email or mail choice and automatic payments. These are totals without names, and small numbers stay hidden.
+- Compare portals, under Settings, shows what is set differently on two portals, the chart of accounts included. One portal saves a small file and the other opens it. The file holds no service keys, people, homes or balances.
+
+### Changed
+
+- Pages, settings, the setup wizard and the Help guides give the law reference and the rule without a reminder to check with counsel. Steps a lawyer takes part in, such as a collection case or a lien release, still say so. Decisions recorded with the old words are shown without them.
+- The people listed in the minutes, and the quorum, are the board of the meeting day, so minutes published after an election do not list the new board.
+- The privacy policy and Help say that the board sees totals of how owners finish, skip or leave each set-up step.
+
+### Fixed
+
+- Someone who joined a meeting by the portal's link is shown in the minutes with a time.
+- Publishing an agenda again after the minutes taken live were approved no longer adds a second list of who was there.
+
 ## 0.174.0 — 2026-12-23
 
 Decisions are recorded only on what the page showed, merging two records of one person keeps the endings already recorded, and the clean-up of old backups leaves safety backups alone. Corrections to forms, background work and the server side follow.

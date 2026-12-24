@@ -1062,7 +1062,7 @@ REGISTRY: dict[str, RuleSpec] = {
             "Voting thresholds",
             "The Act needs at least 80% of the votes in the association, or more if the "
             "Declaration says so (68 Pa.C.S. § 5220). A Declaration that says less (Oak Creek's "
-            "says three-quarters) cannot go below the Act: check with counsel.",
+            "says three-quarters) cannot go below the Act.",
         ),
         RuleSpec(
             "vote.termination_basis",

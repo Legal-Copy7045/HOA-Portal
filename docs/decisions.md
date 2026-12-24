@@ -4577,3 +4577,72 @@ The corrections follow rules already decided (D44, D72, D121, D-LIVE). Six choic
 4. **An annual meeting proposed too soon to give owners their notice moves** to the first meeting day that leaves enough time; a date typed for one already scheduled is refused.
 5. **A home with no mailing address does not hold up the others' letters.** It is left out and noted for the sysadmin.
 6. **While files move to the other store, uploads wait for the last short pass**, so a file added or deleted during the move is carried over.
+
+## D-MINUTES-OFFICES. The minutes give each board member's office (owner, 2026-12-23)
+
+**Asked**: "Does/will the meeting minutes include the role of each named board attendee? We'll need that for the bank etc."
+
+**What changed**: the attendance in minutes taken live names each board member, present or absent, with the office they held on the day of the meeting ("Jane Smith, Treasurer"), "Director" for a seat without an office, and both offices for someone holding two. The on-screen draft shows the same. Published minutes made from the agenda open with one line of the board members and their offices that day: from the attendance when the meeting ran live, and those the public votes name. Who is listed is the board of that day too, so minutes published after an election never list the new board. An office handed over on the day of the meeting itself counts as the new holder's, as everywhere in the portal (an end date is the first day without it).
+
+**Not changed**: the vote lists stay names only, since the attendance already carries the offices. Minutes already assembled, approved or published keep their text; only minutes assembled or published from now on have the offices.
+
+## D-SETUP-FUNNEL. Who finishes setting up, and who leaves (owner, 2026-12-22)
+
+**Owner's request** (Steve, 2026-12-22): "Could we build the funnel piece ourselves instead, or is it worth adding posthog for that?" Then: "I'm mostly interested if people abandon the setup, comms preference and payment registration", and yes to three additions: homes that never started (by letter or email), who hit a problem, and who came back after the reminder.
+
+**What it does**: Site use opens with the owner setup steps: started, finished, left partway, and where. The delivery step and the automatic payments step each show who finished, who went on without and who left; payments also show failed set-ups, set-ups opened and not finished, a bank still confirming, and homes someone else already covers. Below: homes that never started, the one-week reminder, problems before a login exists, and the sign-up steps before setup.
+
+**How**: worked out when the page opens from what the portal already keeps (`analytics/setup_funnel.py`): invitations, the setup steps' times, whether a delivery choice is on record, and automatic payment set-ups. Nothing new is kept about anyone, no outside service is used, and it covers owners who signed up before this was built. Only the split by phone or computer is newly counted, as anonymous daily totals like the rest of Site use.
+
+**Choices**: an owner has left after a day without a step. Outcomes are as things stand today, so someone who skips a step and does it later moves to finished. The totals ignore the page's dates and role: Roll-out names who has passed each step but promises never to show what they chose, and a total for one day would tell it. For the same reason a step's outcomes show only once three owners have one, and a small outcome hides the next smallest. When every owner did the same, the total says so; that is accepted. So is this: a board member who reads the page before and after one named owner passes a step can tell what that owner chose. Rounding the few numbers of a 44-home community would hide what the page is for.
+
+**Trade-offs**: in a community this size many numbers read "fewer than 3". Problems before a login exists are counted as times, not people, because nobody is known yet. A card refused on the payment company's own page shows as "Opened the payment page, didn't finish": the portal isn't told why.
+
+## D-COMPARE. Compare two portals' settings (owner, 2026-12-22)
+
+**Asked**: "Can we build a config comparator so I can see if things are different between prod and test - doesn't have to live on the platform, can be a separate tool if easier."
+
+**Decision**: a page in the portal, Settings -> Compare portals (`config_compare`, `community/settings_compare.py`). One portal saves a small settings file; a person opens it on the other portal, which sets it beside its own settings live. In the portal rather than a separate tool because each side already knows its settings' names, defaults and who may see them, so there is nothing to install or keep in step. The servers never connect to each other.
+
+**Why not the D-CONFIG file**: it is made to fill a blank portal, so it carries the actual wording and optionally keys, needs a passphrase, and leaves out what matters most here (approval rules, board permissions, which services are connected, server settings, the release).
+
+**What the file holds**: values only of switches, numbers, dates, choices and set-up names. Free text (letters, help pages, addresses, notes, citations) can name a person, so it goes in as its length and an HMAC fingerprint under a random salt made for that one file: enough for "same" or "different". A short number that a fingerprint would not hide (a bank account's last four digits, the resale certificate's amounts) is only filled in or blank, as is any text of digits only (a phone number, a USPS Mailer ID), the location and a list of lots. A citation that is only a section number names nobody and goes in as it is. A service key is only set or missing, and test or live where its prefix or environment says so (Stripe, PostGrid, DocuPost, Click2Mail, USPS); a key is never shortened or fingerprinted. No people, homes, balances or records. With no secret in it the file needs no passphrase and no fresh check, and the board is not emailed.
+
+**Who**: `config.export` (board or sysadmin), and each section only for someone who may see it in the portal, on both sides. Saving and comparing are audited with counts only.
+
+**Expected differences** are named with a reason and folded away: address, kind of site, color, a service's own account names, a setting only the newer release has. Test or live keys, live payments, automatic installs, demo data and a newer release are expected one way round only (test on the test portal); the other way round needs a look. Which portal is live is worked out from the type of site each one is (the server's production stage makes it the live one); when both are the same type, the person says which.
+
+**The same on both can still be wrong.** Once it is known which portal is live, these are listed even when the two agree: a test portal with live payments allowed, a live Stripe, PostGrid, DocuPost or Click2Mail key, or email that reaches real people; and a live portal that allows demo data or whose email goes only to testers or one address.
+
+**Chart of accounts** (Steve, 2026-12-22: "Can it compare the COA too?"): accounts are matched by number, then by name when one with that name is left over on each side; shown are accounts only one portal has, another number, name, type and fund, parent heading, in use, expense line, and one merged into another. No balances or entries.
+
+**Amounts in effect**: the monthly assessment is the dues schedule's for the current month, not the recorded rule, and letters nobody has edited are compared by the wording the portal really sends.
+
+**Trade-offs**: for wording the page says that it differs, not how. Someone holding the file could test a guess at a short text against its fingerprint. A new kind of kept configuration must be classified (`COVERED`, `NOT_COMPARED`; tested against `core.keep_config.CONFIG_MODELS`).
+
+## D-NO-COUNSEL-ASIDE. Pages no longer say "check with counsel" (owner, 2026-12-23)
+
+**Owner**: "Can we remove the 'check with counsel' comments actually on the pages?" The example was a written consent's rule: "(15 Pa.C.S. § 5727 (unanimous unless the Bylaws provide otherwise; check with counsel))".
+
+**What changed**: the reminders are gone from the settings guidance, the setup wizard's "What the law says" panels, the written consent card, the adjourned meeting, resale certificate, fees, disbursement, insurance and vendor requirement pages, the board packet and the Help guides. The law reference and the rule stay. Decisions and resolutions recorded with the old words are shown without them (`pa_law.plain_citation`); the records themselves are not changed. "Not legal advice" stays once, on the settings pages and the wizard panels.
+
+**What stays**: steps a lawyer really takes part in: a collection case with the attorney, a lien release, the breach assessment, volunteer terms before they are adopted, an amendment that may change an owner's rights, the surcharge wording at go-live.
+
+**Guard**: `community/tests/test_no_counsel_asides.py` fails when a page, setting or Help guide says it again; real steps are listed there by their words.
+
+**Questions still open for a lawyer** (they were only reminders on pages; kept here so they aren't lost):
+
+1. Does § 5312 (insurance) apply to this community, given when it was created? (also D205 and its manual check)
+2. Does the resale certificate match the official text of § 5407 (also its manual check), and does any legal limit apply to its fee?
+3. May reserve funds be treated as surplus, and may a surplus be paid in cash rather than credited (§ 5313, Declaration § 8.10)?
+4. Does Pennsylvania's 6% legal rate (41 P.S. § 101 et seq.) limit interest on unpaid assessments?
+5. Which notices does an owner's consent to email cover, is the consent wording right, and does notice to one owner of a home count for all?
+6. May late fees, collection costs, mailing costs, returned check, paper statement and check payment fees be charged as set, and are the collection policy, its letters and the payment plan agreement right?
+7. Do the Bylaws allow a board decision without a meeting by less than unanimous consent, which decisions need an open board meeting, and what may be discussed in executive session?
+8. May those who attend be a quorum after two adjourned meetings (§ 5309(a)(2)) under the recorded documents?
+9. A vote to end the community: the Declaration says three-quarters, the Act at least 80% (§ 5220).
+10. Limits, vote and notice for a special assessment; a shortest voting period for ballots; how long records must be kept.
+11. How a lien ranks against a mortgage (§ 5315(b)), before one is enforced.
+12. Does the volunteer protection law (42 Pa.C.S. § 8332.4) reach an association that files Form 1120-H?
+13. Is work on common areas "home improvement" under 73 P.S. § 517.1, and does renting areas to outsiders bring in the ADA?
+14. Which recorded amendments are in force, and do the federal and state law notes fit this Declaration?

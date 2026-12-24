@@ -1490,14 +1490,16 @@ def refuse_minutes_with_disputes(meeting, error) -> None:
 # --- Attendance for the draft minutes ----------------------------------------------------------
 
 
-def attendance(meeting) -> list[dict]:
-    """Who was present and how (for the board page and the draft minutes)."""
+def attendance(meeting, *, on: datetime.date | None = None) -> list[dict]:
+    """Who was present and how (for the board page and the draft minutes).
+    ``on``: the board as it was that day; the minutes give the day of the
+    meeting, so a later election never changes who is listed."""
     live = live_of(meeting)
     if live is None:
         return []
     from governance import checkin
 
-    serving = agenda.serving_people()
+    serving = agenda.serving_people(on)
     serving_ids = {p.pk for p in serving}
     rows = {}
     for c in (

@@ -518,7 +518,7 @@ For a go-live, use the **Roll-out** (Invitations, board only): send invitations 
 
 **How it works.**
 
-- 36 steps in seven sections: Your community (including Homes and owners); People and sign-in; Email and notices; Money: charges and payments; Money: books and planning; Running the community; Server extras (for the sysadmin); then Review. Seven steps carry a **Needed before opening** tag (community details, homes and owners, server and email, people, security level, the monthly charge, online payments); the rest keep working on their defaults until you reach them. The progress line reads "Needed before opening: N of 7 done · All steps: M of 36 done" and then "Ready to open" once the six are done. A step for a part switched off on the Features step is left out; Features is the last step of the first section: decide what is on, then set it up. Each rule step shows every setting with its default (grayed) or an "e.g." example, where it usually comes from, **what Pennsylvania and federal law say** about it (with citations and a "confirm with counsel" note), and, after the Governing documents step, the value the portal read from your documents.
+- 36 steps in seven sections: Your community (including Homes and owners); People and sign-in; Email and notices; Money: charges and payments; Money: books and planning; Running the community; Server extras (for the sysadmin); then Review. Seven steps carry a **Needed before opening** tag (community details, homes and owners, server and email, people, security level, the monthly charge, online payments); the rest keep working on their defaults until you reach them. The progress line reads "Needed before opening: N of 7 done · All steps: M of 36 done" and then "Ready to open" once the six are done. A step for a part switched off on the Features step is left out; Features is the last step of the first section: decide what is on, then set it up. Each rule step shows every setting with its default (grayed) or an "e.g." example, where it usually comes from, **what Pennsylvania and federal law say** about it (with citations), and, after the Governing documents step, the value the portal read from your documents.
 - **Save and next** records the step as completed; **Skip for now** records it as skipped; **Back** goes back. Leave a value empty to keep its default. Money is typed in dollars; percentages with a % after the box.
 - Every value can carry a **citation** (for example "Declaration Art. VI, §6.3"). Some values refuse to save without one (for example "majority" for decisions without a meeting needs the Bylaws section).
 - Saving goes through the same services as Community settings, Letters and certificates and Features, so every change is checked and audited. Progress is append-only.
@@ -616,7 +616,7 @@ The board's adopted collection policy, each with its citation. Nothing has a def
 | Days given in a delinquency notice | 10 | Printed in the notices. |
 | Courtesy email day | blank (none) | A day of the month for a friendly reminder email. |
 
-The step shows the Act's lien rule (§ 5315, three years) and the Fair Debt Collection Practices Act and Fair Credit Extension Uniformity Act notes; have counsel review the policy and letters.
+The step shows the Act's lien rule (§ 5315, three years) and the Fair Debt Collection Practices Act and Fair Credit Extension Uniformity Act notes.
 
 ### Step 12. Online payments and automatic payments (features Online payments, Automatic payments, Bank feed; all off by default)
 
@@ -637,7 +637,7 @@ Equal shares per home (yes), the total above which owners must vote and the shar
 
 ### Step 15. Surplus and refunds (feature: Disbursements)
 
-How a year's surplus is returned (68 Pa.C.S. § 5313 applies unless the Declaration says otherwise; confirm with counsel): split in proportion to what each owner paid (default) or equally per home; the credit stays with the home (default) or goes to the account that paid (a seller); whether shares may be paid by check (default no); the disbursement total needing a second approval (preset); and the year-end reserve rules (propose crediting the reserve above the board's minimum to the homes, default yes; the operating cash floor kept back from the sweep; the margin above the minimum before a credit is proposed, default 10%).
+How a year's surplus is returned (68 Pa.C.S. § 5313 applies unless the Declaration says otherwise): split in proportion to what each owner paid (default) or equally per home; the credit stays with the home (default) or goes to the account that paid (a seller); whether shares may be paid by check (default no); the disbursement total needing a second approval (preset); and the year-end reserve rules (propose crediting the reserve above the board's minimum to the homes, default yes; the operating cash floor kept back from the sweep; the margin above the minimum before a credit is proposed, default 10%).
 
 ### Step 16. Interest, forecast, legal, projects and claims
 
@@ -999,7 +999,7 @@ Work through it with the board before real owners, real data or live payments.
 **People and rules:**
 
 - [ ] At least two board members and two sysadmins with two-step sign-in; My items shows no "only you can act" warnings.
-- [ ] Every wizard step completed and the Review finished; values flagged as defaults or missing citations reviewed with counsel where the law section says so.
+- [ ] Every wizard step completed and the Review finished; values flagged as defaults or missing citations reviewed.
 - [ ] Audit IP retention (`AUDIT_IP_RETENTION_DAYS`, 365 by default) confirmed with counsel.
 - [ ] Owners' sign-in help contact set; spare hardware security keys ready for owners who need them.
 - [ ] Initial setup mode off.

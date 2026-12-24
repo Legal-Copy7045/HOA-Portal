@@ -7,7 +7,7 @@ provider, under the library's own visibility rules.
 from django.urls import reverse
 
 from core import policy
-from core.search import LIMIT, Result, matching, register, snippet
+from core.search import LIMIT, Result, contains, matching, register, snippet
 
 
 @register("meetings", "Meetings", url_name="meetings")
@@ -35,17 +35,22 @@ def meetings(user, q):
 
 @register("resolutions", "Resolutions and policies", url_name="resolutions")
 def resolutions(user, q):
+    from community.pa_law import plain_citation
     from governance.models import Resolution
 
     if not policy.can(user, "resolution.view"):
         return []
     from governance.services import in_force
 
-    rows = list(
-        Resolution.objects.filter(matching(q, "number", "title", "text", "citation")).order_by(
-            "-adopted_on", "-pk"
-        )[:LIMIT]
-    )
+    # Only rows whose shown words match: an older citation holds a reminder that
+    # is no longer shown (D-NO-COUNSEL-ASIDE).
+    rows = [
+        r
+        for r in Resolution.objects.filter(
+            matching(q, "number", "title", "text", "citation")
+        ).order_by("-adopted_on", "-pk")
+        if contains(q, r.number, r.title, r.text, plain_citation(r.citation))
+    ][:LIMIT]
     current = set(
         in_force(Resolution.objects.filter(pk__in=[r.pk for r in rows])).values_list(
             "pk", flat=True
@@ -59,7 +64,7 @@ def resolutions(user, q):
                 title=f"{r.number} {r.title}",
                 # Superseded ones are on the page's "show all" view.
                 url=reverse("resolutions") + ("?all=1" if superseded else ""),
-                snippet=snippet(q, r.text, r.citation),
+                snippet=snippet(q, r.text, plain_citation(r.citation)),
                 date=r.adopted_on,
                 detail=r.get_kind_display() + (" · superseded" if superseded else ""),
             )

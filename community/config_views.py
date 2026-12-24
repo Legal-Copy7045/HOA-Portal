@@ -1,7 +1,7 @@
 """Export configuration (Settings) and Start from an exported configuration
-(the Community setup wizard's first step): D-CONFIG.
+(the Community setup wizard's first step): D-CONFIG. Compare portals: D-COMPARE.
 
-Both ask for a fresh passkey or authenticator check before the page opens
+The first two ask for a fresh passkey or authenticator check before the page opens
 (the file can carry service keys). The passphrase is never stored, logged or
 shown again; the response to an export is the sealed file only.
 """
@@ -16,7 +16,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 
 from community import config_transfer as transfer
-from community import setup
+from community import settings_compare, setup
 from core import demo_mode, fresh_mfa, policy
 
 _PASSWORD = forms.PasswordInput(render_value=False, attrs={"autocomplete": "new-password"})
@@ -234,3 +234,79 @@ def _done_words(result) -> str:
     if result.waiting:
         words += f" {result.waiting} change{'s' if result.waiting != 1 else ''} wait for the board."
     return words + " Now go through each step and check it."
+
+
+# --- Compare portals (D-COMPARE) -------------------------------------------------------------
+
+
+class CompareForm(forms.Form):
+    file = forms.FileField(
+        label="Settings file from the other portal",
+        widget=forms.ClearableFileInput(attrs={"accept": ".txt,text/plain"}),
+    )
+    live = forms.ChoiceField(
+        label="Which one is the live portal?",
+        choices=(
+            ("", "Work it out"),
+            (settings_compare.HERE, "This one"),
+            (settings_compare.THERE, "The other one"),
+        ),
+        required=False,
+        help_text="Used to tell what is expected, and what is wrong, on a live or a test portal.",
+    )
+
+
+@login_required
+def config_compare(request):
+    """Settings -> Compare portals: save this portal's settings file, or set
+    another portal's file beside this portal's settings. Changes nothing."""
+    policy.require(request.user, settings_compare.PERMISSION)
+    demo_mode.refuse_switched(request)
+    saving = request.method == "POST" and request.POST.get("step") == "save"
+    if saving:
+        text = settings_compare.snapshot(actor=request.user, request=request)
+        response = HttpResponse(text, content_type="text/plain; charset=utf-8")
+        name = settings_compare.filename()
+        response["Content-Disposition"] = f'attachment; filename="{name}"'
+        response["Cache-Control"] = "no-store"
+        return response
+    form = CompareForm(request.POST or None, request.FILES or None)
+    result = None
+    if request.method == "POST" and form.is_valid():
+        try:
+            result = settings_compare.compare(
+                actor=request.user,
+                raw=_settings_file(form.cleaned_data["file"]),
+                live=form.cleaned_data["live"],
+                request=request,
+            )
+        except settings_compare.CompareError as exc:
+            form.add_error("file", str(exc))
+    return render(
+        request,
+        "community/config_compare.html",
+        {
+            "form": form,
+            "result": result,
+            "links": _section_links(request.user, result) if result else set(),
+            "contents": settings_compare.CONTENTS,
+            "not_contents": settings_compare.NOT_CONTENTS,
+        },
+    )
+
+
+def _settings_file(uploaded) -> bytes:
+    from documents.validation import UploadRejected, check_upload
+
+    if uploaded.size > settings_compare.MAX_FILE_BYTES:
+        raise settings_compare.CompareError("The file is too large to be a settings file.")
+    try:
+        check_upload(uploaded, allowed={"txt"})
+    except UploadRejected as exc:
+        raise settings_compare.CompareError(str(exc)) from exc
+    return uploaded.read(settings_compare.MAX_FILE_BYTES + 1)
+
+
+def _section_links(user, result) -> set[str]:
+    """The sections whose own page this person may open."""
+    return {r.section.key for r in result.sections if policy.can(user, r.section.page_may)}

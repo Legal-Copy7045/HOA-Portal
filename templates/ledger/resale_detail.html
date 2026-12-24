@@ -46,7 +46,6 @@
     {% if signs_as and not signs_as.problem %}
       <p class="small" data-testid="resale-signs-as">Issuing signs the certificate as you: {{ signs_as.name }}, {{ signs_as.capacity }}. Authority: {{ signs_as.authority }}. {% if seal_ready %}It is sealed with the association's document seal.{% else %}No document seal is set up, so it is issued unsealed (Keys and connections, {% place "keys_service" "esign_seal" text="Document seal" %}).{% endif %}</p>
     {% endif %}
-    <p class="small muted">Counsel confirms the certificate against the official text of 68 Pa.C.S. § 5407 before the association relies on it.</p>
     <section class="card" id="cert-answers" data-testid="resale-answers"><h2>This certificate's answers</h2>
       <p class="help">What the board knows on the certificate's date (68 Pa.C.S. § 5407(a)). The Declaration's standing facts are on <a href="{% url 'letters_settings' %}">Letters and certificates</a> and Community settings.</p>
       {% if cert_prefilled_from %}<div class="alert info" role="status" data-testid="resale-prefilled">{% icon "info" %}<span>Filled in from {{ cert_prefilled_from }}. Check each answer is still true today, change what isn't, then save: nothing here is printed until it is saved.</span></div>{% endif %}

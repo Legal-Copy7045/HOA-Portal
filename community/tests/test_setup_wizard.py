@@ -576,14 +576,14 @@ def test_every_step_has_law_or_an_explicit_no_specific_law_note():
     assert set(us_law.STEP_LAW) | set(us_law.NO_SPECIFIC_LAW) <= set(setup.KEYS)
 
 
-def test_every_law_entry_has_a_citation_and_the_counsel_caveat():
+def test_every_law_entry_has_a_citation_and_no_counsel_aside():
     from community import us_law
 
     for step, notes in us_law.STEP_LAW.items():
         for note in notes:
             assert note.citation.strip(), (step, note.title)
             assert note.summary and note.meaning, (step, note.title)
-            assert "counsel" in note.caveat.lower(), (step, note.title)
+            assert "counsel" not in note.caveat.lower(), (step, note.title)
 
 
 def test_law_panel_and_footer_on_every_page(client, board):

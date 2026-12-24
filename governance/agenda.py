@@ -57,7 +57,7 @@ from community.rules import (
     rule,
     rule_with_citation,
 )
-from core import conflicts, pdf, setup_mode, sole_board
+from core import capacity, conflicts, pdf, setup_mode, sole_board
 from core.locks import lock
 from core.policy import SYSTEM, can, require, roles_for
 from core.scoping import system_access
@@ -153,9 +153,10 @@ def _person(actor) -> Person | None:
     return request_cache.remember(f"person_of_user:{pk}", read)
 
 
-def serving_people() -> list[Person]:
+def serving_people(on: datetime.date | None = None) -> list[Person]:
+    """The board on ``on`` (today)."""
     with system_access("agenda: serving board members"):
-        ids = BoardSeat.objects.active().values_list("person_id", flat=True)
+        ids = BoardSeat.objects.active(on).values_list("person_id", flat=True)
         return list(Person.objects.filter(pk__in=ids).select_related("user").order_by("pk"))
 
 
@@ -2960,15 +2961,61 @@ def minutes_draft(meeting, *, viewer=None) -> dict:
         (private if item.private else consents).append(row)
     from governance import live_meeting
 
+    day = timezone.localtime(meeting.starts_at).date()
+    attendance = live_meeting.attendance(meeting, on=day)
+    offices = capacity.board_offices([a["person_id"] for a in attendance], day)
     return {
         "public": public,
         "private": private,
         "notes": notes,
         "private_notes_withheld": any(r.get("withheld") for r in private),
         "without_meeting": consents,
-        # Guided meeting (D-LIVE): who was present and how.
-        "attendance": live_meeting.attendance(meeting),
+        # Guided meeting (D-LIVE): who was present and how, with the office
+        # each held on the day of the meeting (D-MINUTES-OFFICES).
+        "attendance": [{**a, "office": offices[a["person_id"]]} for a in attendance],
     }
+
+
+def _board_named(meeting, items) -> list[dict]:
+    """The board members of a published meeting, once each with the office
+    held on the day of the meeting (D-MINUTES-OFFICES): the attendance of a
+    meeting run live to its end and those the published votes
+    name. ``absent``: marked so in every vote, and never checked in. Someone
+    only ever recused is not called absent: nothing says they were. Empty for
+    a committee's meeting, which is not the board's."""
+    from governance import live_meeting
+    from governance.models import LiveMinutes
+
+    if meeting.kind == MeetingKind.COMMITTEE:
+        return []
+    if LiveMinutes.objects.filter(meeting=meeting, published_at__isnull=False).exists():
+        # The approved text says who was there, with the chair's corrections:
+        # publishing the agenda again never lists the uncorrected attendance.
+        return []
+    day = timezone.localtime(meeting.starts_at).date()
+    here = {a["person_id"]: a["present"] for a in live_meeting.attendance(meeting, on=day)}
+    live = live_meeting.live_of(meeting)
+    if live is None or live.ended_at is None:
+        # Started live, then run on paper: not checking in says nothing about
+        # who was absent, so only the votes do.
+        here = {pk: True for pk, present in here.items() if present}
+    decisions = list(BoardDecision.objects.filter(item__in=items, meeting=meeting))
+    for v in BoardVote.objects.unscoped("published minutes: board members named").filter(
+        decision__in=decisions
+    ):
+        here[v.person_id] = here.get(v.person_id, False) or v.choice != VoteChoice.ABSENT
+    for d in decisions:
+        for pk in d.excluded:
+            here.setdefault(pk, True)
+    if not here:
+        return []
+    offices = capacity.board_offices(here, day)
+    with system_access("published minutes: names of board members"):
+        people = Person.objects.filter(pk__in=here).order_by("display_name", "pk")
+        return [
+            {"name": p.display_name, "office": offices[p.pk], "absent": not here[p.pk]}
+            for p in people
+        ]
 
 
 def publication_content(meeting) -> dict:
@@ -3038,6 +3085,7 @@ def publication_content(meeting) -> dict:
             "location": meeting.location,
         },
         "items": rows,
+        "board": _board_named(meeting, [r["item"] for r in numbered_rows]),
         "without_meeting": without,
         # Always the same line (0.48.0): never a sign of whether any private
         # item existed.
@@ -3076,6 +3124,13 @@ def _public_outcome_resolutions(meeting, content, actor, request) -> None:
         )
 
 
+def board_words(board: list[dict]) -> str:
+    """ "Jane Smith, Treasurer; Casey Jones, Director (absent)"."""
+    return "; ".join(
+        f"{b['name']}, {b['office']}{' (absent)' if b['absent'] else ''}" for b in board
+    )
+
+
 def _render_pdf(content: dict, *, board_part: list | None = None) -> bytes:
     from community.models import CommunityProfile
 
@@ -3106,6 +3161,8 @@ def _render_pdf(content: dict, *, board_part: list | None = None) -> bytes:
     if content["executive_session"]:
         p.append(("normal", content["executive_line"]))
     p += [("normal", ""), ("heading", "Minutes")]
+    if content.get("board"):
+        p.append(("normal", pdf.plain(f"Board members: {board_words(content['board'])}.")))
     for row in content["items"]:
         p += [("normal", ""), ("normal", f"**{row['position']}. {pdf.plain(row['title'])}**")]
         if row["description"]:
@@ -3260,6 +3317,10 @@ def publish(
     with transaction.atomic():
         Meeting.objects.select_for_update().filter(pk=meeting.pk).exists()
         content = publication_content(meeting)
+        if minutes_pdf is not None:
+            # The approved text says who was there, with the chair's
+            # corrections: never a second list beside it.
+            content["board"] = []
         _public_outcome_resolutions(meeting, content, actor, request)
         data = minutes_pdf or _render_pdf(content)
         earlier = MeetingPublication.objects.filter(meeting=meeting).order_by("-number").first()

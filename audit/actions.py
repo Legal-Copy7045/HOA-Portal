@@ -3519,6 +3519,9 @@ _SPECS = [
         "coding_rules",
     ),
     _spec("config.import_refused", "Configuration import refused", "reason"),
+    # Compare portals (D-COMPARE): counts only, never a setting or an address.
+    _spec("config.settings_saved", "Settings file saved to compare portals", "sections"),
+    _spec("config.compared", "Settings compared with another portal", "look", "expected", "same"),
     # Demo datasets and reseeding the POC (D53)
     _spec("system.demo_seeded", "Fictional demo data loaded", "dataset"),
     _spec(

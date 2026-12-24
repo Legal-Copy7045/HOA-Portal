@@ -13,7 +13,7 @@ This policy says what the association's portal keeps about you, why, who else ha
 - **What you send us**: requests, applications, photos, documents, signatures, emails and letters.
 - **Meetings and votes**: attendance, ballots and proxies. A secret vote is kept without showing the board how you voted.
 - **Signing in**: your sign-in methods, when you signed in, and the network address you used, to protect your account.
-- **How pages are used**: daily totals of which pages are opened and which words are searched for. Never who you are.
+- **How pages are used**: daily totals of which pages are opened and which words are searched for. We also count how many owners finish or leave each step of setting up an account. Those are totals too, though the board can see which setup steps each owner has passed.
 - **Vendors**: business contacts, insurance certificates and tax forms.
 
 We get this from you, from the association's own records and from people who write to us.
