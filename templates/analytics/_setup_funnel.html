@@ -25,6 +25,7 @@
       <li><div class="grow">Left on this step</div><strong>{{ funnel.reach.left }}</strong></li>
       <li><div class="grow">On it now</div><strong>{{ funnel.reach.now }}</strong></li>
     </ul>
+    {% if funnel.reach.apart %}<p class="small muted" data-testid="setup-reach-apart">One or two owners who stopped on this step are left out of these numbers, so nobody can tell what they chose.</p>{% endif %}
     <p class="small muted">As things stand today: an owner who chose later on My profile counts as having chosen.</p>
   </section>
   <section class="card" data-testid="setup-reminder"><h2>{% icon "clock" %} After the one-week reminder</h2>
@@ -42,6 +43,7 @@
       <li><div class="grow">Left on this step without trying</div><strong>{{ funnel.pay.left }}</strong></li>
       <li><div class="grow">On it now</div><strong>{{ funnel.pay.now }}</strong></li>
     </ul>
+    {% if funnel.pay.apart %}<p class="small muted" data-testid="setup-pay-apart">One or two owners who stopped on this step are left out of these numbers, so nobody can tell what they chose.</p>{% endif %}
     <p class="small muted">As things stand today, wherever they set it up. An owner who set it up and canceled it later still counts as set up.</p>
   </section>
 </div>

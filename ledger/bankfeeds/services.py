@@ -283,17 +283,27 @@ def closing_cents(balance) -> int:
     that_day = BankTransaction.objects.filter(
         connection_id=balance.connection_id, posted_on=balance.as_of
     ).exclude(source=BankTransactionSource.ENTERED)
-    came = {"before": Counter(), "after": Counter(), "voided": Counter()}
-    for cents, text, check, at, void in that_day.values_list(
-        "amount_cents", "description", "check_number", "imported_at", "void"
+    read_at = balance.recorded_at
+    came = Counter()  # after the balance was read, and still here
+    here = Counter()  # in the account when it was read
+    voided_since, voided_before = Counter(), Counter()
+    for cents, text, check, at, voided in that_day.values_list(
+        "amount_cents", "description", "check_number", "imported_at", "void__voided_at"
     ):
-        when = "before" if at <= balance.recorded_at else "after"
-        if void is None or when == "before":
-            came["voided" if void is not None else when][(cents, text.casefold(), check)] += 1
+        key = (cents, text.casefold(), check)
+        if at > read_at:
+            came[key] += voided is None
+        elif voided is None:
+            here[key] += 1
+        elif voided > read_at:
+            here[key] += 1
+            voided_since[key] += 1
+        else:
+            voided_before[key] += 1
     # A line imported again after a reversal was in the balance already: the same
-    # amount and words, and not one of those put back before the balance was read.
-    again = came["voided"] - came["before"]
-    later = came["after"] - again
+    # amount and words. One put back before the balance was read is not still to come.
+    again = voided_since + (voided_before - here)
+    later = came - again
     return balance.balance_cents + sum(cents for cents, _text, _check in later.elements())
 
 

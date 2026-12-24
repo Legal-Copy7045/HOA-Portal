@@ -2867,13 +2867,15 @@ def _decision_summary(item, *, with_names: bool, meeting=None) -> dict | None:
     if meeting is None:
         decision = latest_decision(item)
     else:
+        from governance import live_meeting
+
         decisions = BoardDecision.objects.filter(item=item).select_related("result").order_by("-pk")
         decision = (
             decisions.filter(meeting=meeting).first()
             or decisions.filter(
                 meeting__isnull=True,
                 result__outcome=DecisionOutcome.ADOPTED,
-                result__decided_at__date__lte=timezone.localtime(meeting.starts_at).date(),
+                result__decided_at__date__lte=live_meeting.board_day(meeting),
             ).first()
         )
     if decision is None:

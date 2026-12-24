@@ -123,8 +123,9 @@ def test_the_notes_are_never_cut_inside_an_action():
         "- Action needed: before installing:\n\n  - step one\n\n  - step two\n\n- other",
         "Action needed: before installing:\n\n- step one\n- step two\n\n### Fixed\n\n- other",
         "- Action needed: before installing:\n  - step one\n  - step two\nPlain words\n- other",
+        "Action needed: before\ninstalling:\n\n- step one\n- step two\n\n### Fixed\n\n- other",
     ],
-    ids=["blank-lines", "own-list", "indented"],
+    ids=["blank-lines", "own-list", "indented", "wrapped"],
 )
 def test_steps_after_a_blank_line_stay_with_their_action(text):
     agent = _load(POC / "release_notes.py")
@@ -132,6 +133,16 @@ def test_steps_after_a_blank_line_stay_with_their_action(text):
     got = agent.actions_only(text)
     assert got.replace(" Plain words", "") == steps
     assert "other" not in got
+
+
+def test_numbered_steps_stay_and_steps_too_long_to_show_are_never_cut_unsaid():
+    agent = _load(POC / "release_notes.py")
+    text = "- Action needed: do both:\n\n  1. save the key\n  2. restart\n\n- other"
+    steps = "- Action needed: do both:\n  1. save the key\n  2. restart"
+    assert agent.actions_only(text) == steps
+    many = "\n".join(f"- Action needed: fictional step {n} of a very long list" for n in range(300))
+    got = agent.cut(many)
+    assert len(got) <= agent.MAX_NOTES and got.endswith("\n" + agent.MORE)
 
 
 def test_a_preview_says_when_its_notes_are_shortened():

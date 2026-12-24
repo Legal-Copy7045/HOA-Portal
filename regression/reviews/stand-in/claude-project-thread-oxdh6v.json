@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-oxdh6v",
  "reviewed_commit": "8d26cdfa4ef2b0ac97e16eee9d15f430680ce033",
- "reviewed_at": "2026-12-24 04:08 UTC",
- "reviewer": "stand-in",
+ "reviewed_at": "2026-12-24 04:47 UTC",
+ "reviewer": "release-security-review",
  "status": "done",
  "findings": [
   {
@@ -299,8 +299,9 @@
    "title": "The record of a decision still uses the planned day's offices and date while the minutes use the day the meeting was held",
    "file": "governance/vote_record.py",
    "line": 266,
-   "outcome": "fixed",
-   "note": "The record uses the day the meeting was held; tested"
+   "outcome": "catch-up",
+   "note": "A record already made would read another day on Verify; needs the day kept with the record",
+   "issue": "#595"
   },
   {
    "id": "SIR-509",
@@ -310,7 +311,70 @@
    "line": 3,
    "outcome": "fixed",
    "note": "Patterns added for the eight tests"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "A line reversed after the feed's balance and imported again is counted twice when an equal line was there before",
+   "file": "ledger/bankfeeds/services.py",
+   "line": 295,
+   "outcome": "fixed",
+   "note": "The time of the reversal is compared with the balance's; tested"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "Shortened notes can lose an action's steps while the page says everything to do is shown",
+   "file": "infra/poc/release_notes.py",
+   "line": 125,
+   "outcome": "fixed",
+   "note": "Numbered, wrapped and own lists are kept; notes too long say so; tested"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "A restart that waits for a server task can wait about 5.5 hours, not 3, and then reports the wrong reason",
+   "file": "infra/poc/reboot-server.sh",
+   "line": 57,
+   "outcome": "fixed",
+   "note": "The wait for a task is one of the tries, and the message names other tasks"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "Minutes of a postponed meeting leave out a written consent adopted between the planned and the real day",
+   "file": "governance/agenda.py",
+   "line": 2876,
+   "outcome": "fixed",
+   "note": "Consents count up to the day the meeting was held; tested"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "Verify can show another decision date, offices and names than the genuine vote record PDF made before this release",
+   "file": "governance/vote_record.py",
+   "line": 268,
+   "outcome": "fixed",
+   "note": "The change of the decision day is taken back"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "The dash on the owner setup totals itself tells whether the one named owner who stopped on a step had made a choice",
+   "file": "analytics/setup_funnel.py",
+   "line": 187,
+   "outcome": "fixed",
+   "note": "One or two who stopped on a step are left out whatever they chose; every small case tested"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "Shortened release notes can lose required steps while the page says everything that has to be done is shown",
+   "file": "infra/poc/release_notes.py",
+   "line": 110,
+   "outcome": "fixed",
+   "note": "Same fix as BUG-002"
   }
  ],
- "passes": 2
+ "passes": 3
 }
