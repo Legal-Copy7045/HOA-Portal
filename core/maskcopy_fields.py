@@ -163,6 +163,7 @@ DROPPED: frozenset[str] = frozenset(
         # and keys, so production's rows would call its sheet out of date.
         "core.EmergencySheet",
         "core.EmergencySheetEvent",
+        "core.EmergencySheetAnswer",
         # D-AI-PAID-KEY: said about production's Gemini key; the test box has its own.
         "core.AIKeyPlan",
         "core.AIPlanWarning",
@@ -211,6 +212,7 @@ DROP_ORDER: tuple[str, ...] = (
     "comms.BoardNotice",
     "core.EmergencySheetEvent",
     "core.EmergencySheet",
+    "core.EmergencySheetAnswer",
     "core.AIKeyPlan",
     "core.AIPlanWarning",
 )

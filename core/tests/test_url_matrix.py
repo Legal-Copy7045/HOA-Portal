@@ -662,6 +662,7 @@ PROTECTED = {
     # D-EMERGENCY-SHEET: sysadmins and the board see it; only a sysadmin prints.
     "emergency_sheet": ("POST", None),
     "emergency_sheet_print": ("POST", None),
+    "emergency_sheet_lines": ("POST", None),
     "recovery_kit": ("POST", None),
     "recovery_kit_download": ("POST", None),
     "recovery_kit_restore": ("POST", None),

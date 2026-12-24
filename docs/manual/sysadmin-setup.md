@@ -795,11 +795,14 @@ System administration and My items say when the kit is out of date.
 One sheet of paper, both sides, for a sealed envelope that a second board member can also reach. It says how to get back in when nobody can sign in, when the sysadmin is gone, when the portal doesn't open, and when the server is lost, with the exact commands to type.
 
 1. Make a current recovery kit first: the sheet names the newest one.
-2. **Print emergency sheet** downloads a numbered PDF. Print it on both sides.
-3. Fill in the lines on the back by hand: **where** each login is kept and who can open it. Never write a password on it. The portal never asks for, prints or stores these.
-4. Seal it, destroy the old sheet, reload the page and press **No. ... is in the envelope**. A board member can do this too.
+2. **Where things are kept** (a passkey or app check first): type **where** each login, the recovery kit and its passphrase are kept, who can open them, and the two people who can open the envelope. Up to 110 characters a line. Never a password: the page refuses what looks like a password, code or key, but it can't recognize every one (a passphrase made of ordinary words looks like any other text). Tick **We don't have one** for a shared password manager or GitHub that you don't use, and the line is left off. Services that aren't connected are never listed.
+3. **Print emergency sheet** downloads a numbered PDF with those lines on its back (once lines are typed in, it asks for a passkey or app check too). Print it on both sides.
+4. Fill in any line on the back that is still empty by hand. Never write a password on it.
+5. Seal it, destroy the old sheet, reload the page and press **No. ... is in the envelope**. A board member can do this too.
 
-**Keeping it right.** The portal compares the sheet with what it would print today: its address, the sysadmins and their sign-in emails, the recovery kit, the outside services in use, and the steps and commands. When something changes, it emails the sysadmins and the board, and System administration keeps saying the sheet is out of date until a new one is confirmed in the envelope. Printing alone does not clear it. A new release by itself does not make a sheet out of date. Every 6 months it asks someone to open the envelope and confirm the handwritten part, which the portal can't see: **I checked no. ..., it is all still right**.
+**Who sees the typed lines.** Only a sysadmin, on that page and on the printed sheet. They are saved encrypted, and are never in an email, the activity log, the masked test copy or the help assistant.
+
+**Keeping it right.** The portal compares the sheet with what it would print today: its address, the sysadmins and their sign-in emails, the recovery kit, the outside services in use, where things are kept, and the steps and commands. When something changes, it emails the sysadmins and the board, and System administration keeps saying the sheet is out of date until a new one is confirmed in the envelope. Printing alone does not clear it. A new release by itself does not make a sheet out of date. Every 6 months it asks someone to open the envelope and confirm that things are still kept where it says, which the portal can't see: **I checked no. ..., it is all still right**.
 
 ### 8.5 File store
 

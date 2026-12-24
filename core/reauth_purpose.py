@@ -49,6 +49,16 @@ PURPOSES: dict[str, tuple[str, str, str]] = {
         "backups",
         "Next you choose the kit file; nothing changes before you confirm.",
     ),
+    "emergency_sheet_lines": (
+        "see where things are kept",
+        "backups",
+        "Next the page shows what the emergency sheet says, for you to change.",
+    ),
+    "emergency_sheet_print": (
+        "print the emergency sheet",
+        "backups",
+        "Next the sheet downloads, with where things are kept on its back.",
+    ),
     "server_secret": (
         "change a server secret",
         "secrets",

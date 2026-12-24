@@ -124,6 +124,11 @@ urlpatterns = [
         ops_views.emergency_sheet_print,
         name="emergency_sheet_print",
     ),
+    path(
+        "ops/emergency-sheet/where/",
+        ops_views.emergency_sheet_lines,
+        name="emergency_sheet_lines",
+    ),
     path("ops/tasks/file-store/", ops_views.file_store_page, name="file_store"),
     path("ops/status/repair/", ops_views.system_repair, name="system_repair"),
     path("ops/tasks/restart-server/", ops_views.server_reboot, name="server_reboot"),

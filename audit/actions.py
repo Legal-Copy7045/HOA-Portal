@@ -3500,6 +3500,11 @@ _SPECS = [
     _spec("system.recovery_kit_downloaded", "Recovery kit downloaded (encrypted)"),
     # D-EMERGENCY-SHEET: the printed sheet's number only, never what it says.
     _spec("system.emergency_sheet_printed", "Emergency access sheet printed", "sheet"),
+    _spec(
+        "system.emergency_sheet_lines_changed",
+        "Emergency access sheet: where things are kept changed",
+        "lines",
+    ),
     _spec("system.emergency_sheet_stored", "Emergency access sheet put in its envelope", "sheet"),
     _spec("system.emergency_sheet_checked", "Emergency access sheet checked, still right", "sheet"),
     # D137: the disaster recovery test's result (outcome, step, times; never a value).

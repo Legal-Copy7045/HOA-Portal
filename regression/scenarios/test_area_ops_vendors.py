@@ -1296,6 +1296,23 @@ def test_a_sysadmin_prints_the_emergency_sheet_and_the_board_or_sysadmin_confirm
 
 
 @pytest.mark.scenario("ops.emergency_sheet")
+def test_a_sysadmin_types_where_things_are_kept_and_the_board_never_sees_it(world, as_, effects):
+    from core.models import EmergencySheetAnswer
+
+    effects.mark()
+    url, form = reverse("emergency_sheet_lines"), {"seen": "", "line-server": "Safe in the study"}
+    for who in BOARD:
+        assert as_(who).get(url).status_code == 403
+        assert as_(who).post(url, form).status_code == 403
+    assert not EmergencySheetAnswer.objects.exists()
+    assert as_("sysadmin").post(url, form).status_code == 302
+    assert EmergencySheetAnswer.objects.get().slot == "server"
+    [event] = effects.audit("system.emergency_sheet_lines_changed")
+    assert event.metadata == {"lines": 1}
+    assert "Safe in the study" not in as_(BOARD[0]).get(reverse("emergency_sheet")).content.decode()
+
+
+@pytest.mark.scenario("ops.emergency_sheet")
 @pytest.mark.parametrize("who", refused("ops.emergency_sheet"))
 def test_nobody_else_sees_prints_or_confirms_the_emergency_sheet(world, as_, effects, who):
     as_("sysadmin").post(reverse("emergency_sheet_print"))

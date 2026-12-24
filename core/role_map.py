@@ -719,7 +719,8 @@ FRESH_MFA_ACTIONS = {
     "system.approve_keys": "approving or refusing a key change, and deciding a server task "
     "that changes a server secret, the recovery kit, Ubuntu Pro or removes files",
     "system.run_task": "changing a server secret, making, downloading or restoring a recovery "
-    "kit, restoring a backup, removing the local copies of files, Ubuntu Pro, keeping "
+    "kit, seeing or printing where things are kept (the emergency sheet), restoring a backup, "
+    "removing the local copies of files, Ubuntu Pro, keeping "
     "fewer backups than the defaults, making this the production site, and using a preview "
     "of the next release on a test system (routine tasks never ask)",
     # D178: opening mail may send what waited to the whole community.

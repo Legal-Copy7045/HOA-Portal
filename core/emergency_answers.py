@@ -1,0 +1,240 @@
+"""What the emergency sheet says about where things are kept, typed in the
+portal (D-EMERGENCY-SHEET, owner 2026-12-24: "can the emergency sheet hold the
+values that are being handwritten in? my handwriting is terrible").
+
+Each line is a place or a name, never a password: ``problem`` refuses what
+looks like one. Together the lines say where the keys to everything are, so:
+
+* they are stored sealed (``core.credentials``): one copy web opens to show and
+  print them, one for the worker, which makes web's again after a restore or a
+  new web key (``rewrap``) and reseals both when the server's key is replaced
+  (``reseal``);
+* only someone who may print the sheet reads them, after a fresh passkey or app
+  check (``core.browser_ops_views``);
+* audit events, emails, the masked copy and the help assistant never carry them.
+
+``core.emergency_sheet`` says which lines there are, and compares only each
+line's ``revision``, so the daily reminder opens nothing.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import re
+import secrets
+from dataclasses import dataclass
+
+from django.db import transaction
+from django.views.decorators.debug import sensitive_variables
+
+from core import credentials, pdf
+from core.models import EmergencySheetAnswer
+
+MAX_CHARS = 110
+PRINT_WIDTH, PRINT_SIZE, PRINT_LINES = (
+    240.0,
+    pdf.WRITTEN_SIZE,
+    2,
+)  # the space for a line on the paper
+
+LOCKED = "The server's keys are being replaced. Try again in a few minutes."
+
+
+class AnswerError(ValueError):
+    """Nothing was saved; the message is safe to show. ``problems``: by line."""
+
+    def __init__(self, message: str, problems: dict[str, str] | None = None):
+        super().__init__(message)
+        self.problems = problems or {}
+
+
+@dataclass(frozen=True)
+class Answer:
+    text: str = ""
+    unused: bool = False
+    readable: bool = True
+
+
+# --- Never a password ---------------------------------------------------------------------
+
+# "password: ...", "PIN 4471", "combination is 12-34-56"; not "the password is in the safe".
+_NAMED = re.compile(
+    r"\b(?:pass ?(?:word|phrase|code)|pwd?|pin|code|combination|combo)\b\s*"
+    r"(?:[:=]\s*\S|(?:is\s+|#\s*)?\d)",
+    re.IGNORECASE,
+)
+_KEY = re.compile(r"\b(?:sk|rk|pk|whsec|ghp|gho|xox[abp]|AKIA|AIza)[_-]?[A-Za-z0-9_-]{8,}")
+_ADDRESS = re.compile(r"^(?:https?://)?[\w.+-]+(?:@[\w-]+)?(?:\.[\w-]+)+(?:/[\w./-]*)?$")
+_NUMBERED = re.compile(r"^[A-Za-z]+[-#/]\d{1,4}[A-Za-z]?$")  # Drawer-2b
+_FINE = {"1password", "1password's"}
+
+
+def _looks_made_up(word: str) -> bool:
+    """One word that mixes letters and digits as a password, key or recovery code does."""
+    if len(word) < 8 or word.lower() in _FINE or _ADDRESS.match(word) or _NUMBERED.match(word):
+        return False
+    lower, upper = any(c.islower() for c in word), any(c.isupper() for c in word)
+    digit = any(c.isdigit() for c in word)
+    symbol = any(not c.isalnum() for c in word)
+    return digit and (lower or upper) and (lower + upper + symbol >= 2 or len(word) >= 16)
+
+
+def looks_secret(text: str) -> bool:
+    if _NAMED.search(text) or _KEY.search(text):
+        return True
+    return any(_looks_made_up(w.strip(".,;:()\"'")) for w in text.split())
+
+
+def printed(text: str) -> list[str]:
+    """The lines ``text`` takes on the paper."""
+    return pdf.wrap_text(text, PRINT_SIZE, PRINT_WIDTH)
+
+
+def problem(text: str) -> str:
+    """Why this can't be saved, or ""."""
+    if looks_secret(text):
+        return (
+            "This looks like a password, code or key. Say where it is kept instead, such as "
+            "“Safe in the study”."
+        )
+    wide = any(pdf.text_width(w, PRINT_SIZE) > PRINT_WIDTH for w in text.split())
+    if wide or len(text) > MAX_CHARS or len(printed(text)) > PRINT_LINES:
+        return "Too long for its place on the sheet. Shorten it."
+    if pdf.safe_text(text).count("?") > text.count("?"):
+        return "The sheet can't print one of these characters. Use plain letters."
+    return ""
+
+
+# --- Sealing ------------------------------------------------------------------------------
+
+
+def _name(slot: str) -> str:
+    """Bound into the seal, so one line's words never open as another's."""
+    return f"EMERGENCY_SHEET:{slot}"
+
+
+def _b64(blob: bytes) -> str:
+    return base64.b64encode(blob).decode()
+
+
+@sensitive_variables("text")
+def _seal(slot: str, text: str) -> dict[str, str]:
+    name = _name(slot)
+    return {
+        credentials.public_key_id(): _b64(credentials.seal_for_worker(text, name, 0)),
+        credentials.web_key_id(): _b64(credentials.seal_web(text, name, 0)),
+    }
+
+
+@sensitive_variables("text")
+def _open(row, **keys) -> str | None:
+    """The words, or None when no key held here opens a copy."""
+    for copy in row.copies.values():
+        try:
+            return credentials.unseal(
+                base64.b64decode(copy, validate=True), _name(row.slot), 0, **keys
+            )
+        except (credentials.Unreadable, binascii.Error):
+            continue
+    return None
+
+
+# --- Reading and saving -------------------------------------------------------------------
+
+
+def rows() -> list[EmergencySheetAnswer]:
+    return list(EmergencySheetAnswer.objects.order_by("slot"))
+
+
+def read(saved: list[EmergencySheetAnswer] | None = None) -> dict[str, Answer]:
+    out = {}
+    for row in rows() if saved is None else saved:
+        if row.unused:
+            out[row.slot] = Answer(unused=True)
+            continue
+        text = _open(row)
+        out[row.slot] = Answer(text=text or "", readable=text is not None)
+    return out
+
+
+def version(saved: list[EmergencySheetAnswer]) -> str:
+    """What a page was filled in from: another edit since then is never overwritten."""
+    return "-".join(row.revision[:8] for row in saved)
+
+
+@sensitive_variables("typed", "answer", "before", "problems")
+def save(typed: dict[str, Answer], actor, *, seen: str) -> int:
+    """Save the lines in ``typed``; how many changed. All or nothing, inside the
+    caller's transaction and lock (``emergency_sheet.save_answers``)."""
+    if credentials.rotating():
+        raise AnswerError(LOCKED)
+    saved = rows()
+    if version(saved) != seen:
+        raise AnswerError(
+            "Someone else changed these lines while this page was open, so yours weren't saved. "
+            "Open the page again to see theirs."
+        )
+    problems = {s: p for s, a in typed.items() if a.text and (p := problem(a.text))}
+    if problems:
+        raise AnswerError("Nothing was saved yet. Check the marked lines.", problems)
+    by_slot, before = {row.slot: row for row in saved}, read(saved)
+    changed = 0
+    for slot, answer in typed.items():
+        row, old = by_slot.get(slot), before.get(slot, Answer())
+        if answer == old or (not old.readable and not answer.text and not answer.unused):
+            continue  # the same, or a line no key opens now and nobody typed again
+        changed += 1
+        if not answer.text and not answer.unused:
+            row.delete()
+            continue
+        try:
+            copies = {} if answer.unused else _seal(slot, answer.text)
+        except credentials.CredentialError as exc:
+            raise AnswerError(str(exc)) from exc
+        row = row or EmergencySheetAnswer(slot=slot)
+        row.copies, row.unused = copies, answer.unused
+        row.revision, row.by = secrets.token_hex(16), actor
+        row.save()
+    return changed
+
+
+# --- When the server's keys change (core.kek_rotation, in the worker) ---------------------
+
+
+@sensitive_variables("text", "new_kek", "new_web_kek", "copies")
+def reseal(new_kek: str, new_web_kek: str = "") -> None:
+    """Add copies under the new keys, inside the rotation's transaction. Those under the
+    keys in use stay, so the server can still go back to them."""
+    for row in EmergencySheetAnswer.objects.select_for_update().filter(unused=False):
+        text = _open(row)
+        if text is None:
+            continue  # already lost: the page asks for it again
+        name = _name(row.slot)
+        in_use = credentials._held_ids(None)
+        copies = {k: v for k, v in row.copies.items() if k in in_use}
+        copies[credentials.key_id(new_kek)] = _b64(credentials.seal(text, name, 0, kek=new_kek))
+        if new_web_kek:
+            copies[credentials.web_key_id(new_web_kek)] = _b64(
+                credentials.seal_web(text, name, 0, web_kek=new_web_kek)
+            )
+        row.copies = copies
+        row.save(update_fields=["copies"])
+
+
+@sensitive_variables("text")
+def rewrap() -> int:
+    """Web's copy again where the web key in use has none (after a restore)."""
+    web_id, made = credentials.web_key_id(), 0
+    for pk, copies in EmergencySheetAnswer.objects.filter(unused=False).values_list("pk", "copies"):
+        if web_id in copies:
+            continue
+        with transaction.atomic():
+            row = EmergencySheetAnswer.objects.select_for_update().filter(pk=pk).first()
+            text = None if row is None or row.unused else _open(row, use_web=False)
+            if text is None:
+                continue
+            row.copies[web_id] = _b64(credentials.seal_web(text, _name(row.slot), 0))
+            row.save(update_fields=["copies"])
+        made += 1
+    return made

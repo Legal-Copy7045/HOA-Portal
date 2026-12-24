@@ -1,0 +1,10 @@
+# The emergency sheet's lines typed in, not handwritten (owner 2026-12-24: "can the emergency
+# sheet hold the values that are being handwritten in? my handwriting is terrible").
+- feature: "Emergency access sheet: where each login is kept is typed in and printed on the back, still one side with every line at its longest; what looks like a password is refused; what the association doesn't have is left off"
+  since: "0.182.0"
+  docs: docs/claude/operations.md
+  match: ["^unit:core/tests/test_emergency_lines\\.py::test_(a_line_typed|the_longest|every_line|what_|a_place_or|a_pens_line)", "^manual:emergency sheet followed with the portal closed"]
+- feature: "Emergency access sheet's typed lines: sealed, read only by a sysadmin after a fresh check, through a change of the server's keys and a restore; a changed line makes the printed sheet out of date"
+  since: "0.182.0"
+  docs: docs/claude/operations.md
+  match: ["^unit:core/tests/test_emergency_lines\\.py::test_(only_a_sysadmin|the_words|a_changed|a_sheet_printed|someone_elses|the_lines|web_reads|a_line_nobody)", "^unit:core/tests/test_url_matrix.py::.*emergency_sheet_lines", "^scenarios:.*test_a_sysadmin_types"]

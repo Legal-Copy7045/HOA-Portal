@@ -398,12 +398,15 @@ class SignatureCell:
     the signature, then the name (bold) and a smaller line under it (the
     office). Owner 2026-12-21: signatures run across the page. ``stamp``
     leaves a small line free under the signature, inside the cell's spot,
-    for "Digitally signed ..." (D-ONE-SHEET)."""
+    for "Digitally signed ..." (D-ONE-SHEET). ``written``: typed words that
+    stand on the line instead of a pen's (the emergency sheet), one line of
+    ``WRITTEN_LARGE`` or at most two of ``WRITTEN_SIZE``."""
 
     box: SignatureBox
     name: str
     line: str = ""
     stamp: bool = False
+    written: str = ""
 
     def __post_init__(self):
         if not isinstance(self.box, SignatureBox):
@@ -441,6 +444,7 @@ class SignatureRow:
         return self.box_height + self.stamp_height + 4 + text + _SIG_ROW_SPACE
 
 
+WRITTEN_SIZE, WRITTEN_LEAD, WRITTEN_LARGE = 8.5, 9.0, 10.0
 _SIG_SMALL_LEAD, _SIG_ROW_SPACE, _SIG_GUTTER = 11.0, 12.0, 24.0
 SIG_STAMP_H = 10.0  # the line under a signature that says when it was signed
 
@@ -475,6 +479,18 @@ def _signature_row_ops(row: SignatureRow, margin: float, top: float) -> list:
         x = margin + i * (row.width + row.gutter)
         bottom = top - row.box_height - 2
         ops += _signature_box_ops(cell.box, x, bottom, None)
+        size = WRITTEN_SIZE
+        if text_width(cell.written, WRITTEN_LARGE) <= cell.box.width:
+            size = WRITTEN_LARGE  # on one line: as large as it can stand there
+        written = wrap_text(cell.written, size, cell.box.width) if cell.written else []
+        for n, text in enumerate(reversed(written[:2])):
+            ops += [
+                "BT",
+                f"{_num(x)} {_num(bottom + 2.5 + n * WRITTEN_LEAD)} Td",
+                f"/F1 {_num(size)} Tf",
+                f"({_escape(text)}) Tj",
+                "ET",
+            ]
         y = bottom - 2 - row.stamp_height
         for text in row.names[i]:
             y -= LEADING

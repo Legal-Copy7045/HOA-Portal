@@ -192,7 +192,7 @@ _RESET = {
         OpsTally ProviderCheck GrowthSnapshot ServerSample Incident IncidentEntry IncidentClosure
         AIPlanWarning
         AIKeyPlan DashboardVisit PortalPresence HostTaskDecision DrTest EmergencySheet
-        EmergencySheetEvent
+        EmergencySheetEvent EmergencySheetAnswer
         BackgroundRun AIUsage AIUsageNotice ServiceBill ServiceBillRead
         ChainEpoch ChainSeal ChainWatermark ChainAnchor ChainVerification
     """,

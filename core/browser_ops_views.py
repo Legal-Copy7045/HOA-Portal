@@ -7,6 +7,8 @@ for the agent at once (core.agent_seal) and never rendered back."""
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -339,6 +341,7 @@ def emergency_sheet(request):
             "can_print": policy.can(request.user, "system.run_task"),
             "can_confirm": policy.can(request.user, "system.confirm_emergency_sheet"),
             "kit": kits.status(),
+            "typed": sheets.has_answers(),
             "check_months": sheets.CHECK_DAYS // 30,
             "events": sheets.EmergencySheetEvent.objects.exclude(
                 kind=sheets.Kind.REMINDED
@@ -349,13 +352,15 @@ def emergency_sheet(request):
 
 @login_required
 def emergency_sheet_print(request):
-    """POST only: a new numbered sheet as a PDF. Nothing on it is a secret,
-    and the file is not kept."""
+    """POST only: a new numbered sheet as a PDF. No password is on it and the
+    file is not kept. Once it says where things are kept, a fresh check comes first."""
     from core import emergency_sheet as sheets
 
     policy.require(request.user, "system.run_task")
     if request.method != "POST":
         return redirect("emergency_sheet")
+    if sheets.has_answers() and not fresh_mfa.is_fresh(request):
+        return fresh_mfa.ask(request)
     try:
         sheet, data = sheets.print_sheet(request.user, request=request)
     except sheets.SheetError as exc:
@@ -363,6 +368,67 @@ def emergency_sheet_print(request):
         return redirect("emergency_sheet")
     response = HttpResponse(data, content_type="application/pdf")
     response["Content-Disposition"] = f'attachment; filename="emergency-sheet-{sheet.number}.pdf"'
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+@sensitive_post_parameters()
+@login_required
+def emergency_sheet_lines(request):
+    """Type in where each login is kept (owner 2026-12-24). Opening the page asks for a
+    fresh check, because it shows what is saved. Saving does not ask again, so a long
+    form is never lost, and its answer shows only what was just typed."""
+    from core import emergency_answers
+    from core import emergency_sheet as sheets
+
+    policy.require(request.user, "system.run_task")
+    if request.method != "POST" and not fresh_mfa.is_fresh(request):
+        return fresh_mfa.ask(request)
+    groups, seen = sheets.lines_to_fill()
+    error, problems = "", {}
+    if request.method == "POST":
+        typed = {
+            line.slot: emergency_answers.Answer(
+                text=""
+                if f"unused-{line.slot}" in request.POST
+                else " ".join(request.POST.get(f"line-{line.slot}", "").split()),
+                unused=f"unused-{line.slot}" in request.POST,
+            )
+            for _title, lines in groups
+            for line in lines
+            if f"line-{line.slot}" in request.POST
+        }
+        seen = request.POST.get("seen", "")
+        try:
+            changed = sheets.save_answers(request.user, typed, seen=seen, request=request)
+        except emergency_answers.AnswerError as exc:
+            error, problems = str(exc), exc.problems
+            blank = emergency_answers.Answer()
+            groups = [
+                (title, [replace(line, answer=typed.get(line.slot, blank)) for line in lines])
+                for title, lines in groups
+            ]
+        else:
+            messages.success(
+                request,
+                "Saved. Print a new sheet and put it in the envelope."
+                if changed
+                else "Nothing changed.",
+            )
+            return redirect("emergency_sheet")
+    response = render(
+        request,
+        "core/emergency_sheet_lines.html",
+        {
+            "groups": [
+                (title, [(line, problems.get(line.slot, "")) for line in lines])
+                for title, lines in groups
+            ],
+            "seen": seen,
+            "error": error,
+            "max_chars": emergency_answers.MAX_CHARS,
+        },
+    )
     response["Cache-Control"] = "private, no-store"
     return response
 
