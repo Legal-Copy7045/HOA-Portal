@@ -64,10 +64,10 @@ words: annual owners meeting organize arrange plan prepare run whole process ele
 covers: Schedule an owners' or committee meeting; Run a board election; Send the notice of a meeting; Build the meeting packet; Finish and approve the minutes
 1. Open [[Calendar]] (under Publish & decide), open [[New meeting]] and save it with its type, date and how people attend.
 2. If board seats are up, start the election under [[Votes and surveys]], if the portal runs your elections.
-3. On the meeting's page, choose [[Draft the notice]] at its Notice step. A board member who didn't draft it presses [[Approve]].
+3. On the meeting's page, choose [[Draft the notice]] at its Notice step. The notice's page says who approves it, with [[Approve]].
 4. Add the items at its Agenda step, then choose [[Build packet]] at its Packet step.
 5. After the meeting, choose [[Mark held]] at its Meeting step and upload the minutes at its Minutes step.
-6. Once they are approved, choose [[Mark minutes approved]].
+6. Once the board has approved them, a board member chooses [[Mark minutes approved]].
 
 ### Schedule an owners' or committee meeting
 for: meeting.manage
@@ -92,7 +92,7 @@ page: calendar?manage=1
 words: meeting notice owners invite email letter paper approve notice days before
 1. Open [[Calendar]] (under Publish & decide) and open the meeting.
 2. At its Notice step, choose [[Draft the notice]] and check the wording.
-3. A board member who didn't draft it opens it from My items and presses [[Approve]].
+3. The notice's page says who approves it. They open it from My items and press [[Approve]].
 Owners who chose email then get it by email. The rest get a letter through Paper mail, which you mail or send through the mail service.
 
 ### Build the meeting packet
@@ -120,7 +120,7 @@ words: minutes approve publish draft minutes secretary previous meeting edit upl
 1. Open the meeting from the [[Calendar]], under [[Past meetings]].
 2. After a live meeting, choose [[Review and publish the minutes]] at its Meeting step. Read and edit the draft the portal wrote.
 3. Then choose [[Approve now]] so each member approves on their own device, or [[Approve at the next meeting]], and press [[Send to the board for approval]]. The person who ended the meeting does this. The approved minutes are filed in Documents and sent to owners.
-4. For any other meeting, choose [[Mark held]] at its Meeting step, then upload the minutes at its Minutes step. Once the board has approved them, choose [[Mark minutes approved]].
+4. For any other meeting, choose [[Mark held]] at its Meeting step, then upload the minutes at its Minutes step. Once the board has approved them, a board member chooses [[Mark minutes approved]].
 
 ### Get a certified copy of the minutes for a bank
 for: agenda.view
