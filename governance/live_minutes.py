@@ -1197,8 +1197,9 @@ def approve_at_meeting(previous, *, decision, actor, request=None) -> LiveMinute
 def deliver_minutes(send) -> None:
     """The after-commit send of published minutes (comms.after_commit): the
     letters once, in the name of the board member who published (the newest
-    approval on record whose member may still send letters), then every email
-    copy that has not gone yet."""
+    approval on record whose member may still send letters; when none of them
+    may, another member now serving who may, #558), then every email copy
+    that has not gone yet."""
     from governance.models import MinutesApproval
 
     minutes = LiveMinutes.objects.get(pk=send.target_id)
@@ -1209,6 +1210,9 @@ def deliver_minutes(send) -> None:
     )
     members = [a.recorded_by for a in approvals]
     able = [u for u in members if can(u, "mail.print")]
+    if not able:
+        serving = [p.user for p in agenda.serving_people() if p.user is not None]
+        able = [u for u in serving if can(u, "mail.print")]
     deliver(minutes.pk, actor=next(iter(able or members), SYSTEM))
 
 
@@ -1229,11 +1233,12 @@ def deliver(minutes_id: int, *, actor) -> dict:
         emails = sorted(
             {e for row in owner_notice_plan() if row["channel"] == "email" for e in row["emails"]}
         )
-        letters, no_address = 0, 0
-        if not minutes.delivered_at:
-            letters, no_address = _minutes_letters(minutes, actor)
-        if letters is not None and not minutes.delivered_at:
-            LiveMinutes.objects.filter(pk=minutes.pk).update(delivered_at=timezone.now())
+        # On a later try only who was on email the first time, got none, and takes paper now.
+        first = not minutes.delivered_at
+        letters, no_address = _minutes_letters(minutes, actor, missed=not first)
+        if letters or (first and letters is not None):
+            if first:
+                LiveMinutes.objects.filter(pk=minutes.pk).update(delivered_at=timezone.now())
             record_event(
                 "meeting.minutes_sent_to_owners",
                 actor=None if actor is SYSTEM else actor,
@@ -1241,7 +1246,7 @@ def deliver(minutes_id: int, *, actor) -> dict:
                 metadata={
                     "meeting_id": minutes.meeting_id,
                     "minutes_id": minutes.pk,
-                    "to_email": len(emails),
+                    "to_email": len(emails) if first else 0,  # a later try: said already
                     "letters": letters,
                     "no_address": no_address,
                 },
@@ -1252,14 +1257,54 @@ def deliver(minutes_id: int, *, actor) -> dict:
     return {"emailed": emailed, "letters": letters}
 
 
-def _minutes_letters(minutes, actor) -> tuple[int | None, int]:
+def _paper_subject(minutes) -> str:
+    return f"Minutes of the {_day(minutes.meeting.starts_at)} board meeting"
+
+
+def _missed(minutes, groups: list[dict]) -> list[dict]:
+    """The letter groups nobody of whom had these minutes yet: an owner whose email failed and
+    who then changed to paper (#558). A letter already made to the same home and address, or
+    an email that went to everyone in it, is enough."""
+    from comms import bounces, papermail
+    from comms.models import Mailing, OutgoingEmail
+    from community.models import Person
+    from community.services import email_on_file
+
+    subject, body = papermail.as_kept(_paper_subject(minutes), _paper_letter(minutes))
+
+    with system_access("minutes letters: who has them already"):
+        made = Mailing.objects.filter(
+            # Two meetings can fall on one day: told apart by the letter.
+            subject=subject,
+            body=body,
+            created_at__gte=minutes.published_at,
+        ).values_list("groups", flat=True)
+        on_paper = {int(p) for rows in made for g in rows for p in g["people"]}
+        gone = OutgoingEmail.objects.filter(about=f"{MINUTES_ABOUT}:{minutes.pk}")
+        emailed = {p for p in gone.values_list("person_id", flat=True) if p}
+        hashes = set(gone.values_list("address_hash", flat=True))
+        ids = {p for g in groups for p in g["people"]} - emailed
+        for person in Person.objects.filter(pk__in=ids).select_related("user"):
+            address = email_on_file(person)
+            if address and bounces.address_hash(address) in hashes:
+                emailed.add(person.pk)
+    return [
+        g
+        for g in groups
+        if on_paper.isdisjoint(g["people"]) and not emailed.issuperset(g["people"])
+    ]
+
+
+def _minutes_letters(minutes, actor, *, missed: bool = False) -> tuple[int | None, int]:
     """The Paper mail batch for owners who take notices on paper: the letters made (None: there
     are some, and ``actor`` may not make them), and the homes left out because no address is
-    known."""
+    known. ``missed``: a later try, only for those who had nothing yet."""
     from comms import papermail
 
     # A home with no address anywhere can't be mailed: it does not hold up the others.
     wanted = papermail.who_gets_paper()
+    if missed:
+        wanted = _missed(minutes, wanted)
     groups = [g for g in wanted if (g.get("address") or "").strip()]
     no_address = len(wanted) - len(groups)
     if no_address:
@@ -1268,6 +1313,19 @@ def _minutes_letters(minutes, actor) -> tuple[int | None, int]:
         return 0, no_address
     if actor is SYSTEM or not can(actor, "mail.print"):
         return None, no_address
+    mailing = papermail.create_mailing(
+        actor=actor,
+        defaults=papermail.source_defaults(),
+        subject=_paper_subject(minutes),
+        body=_paper_letter(minutes),
+        groups=groups,
+    )
+    return mailing.letters_count, no_address
+
+
+def _paper_letter(minutes) -> str:
+    from comms import papermail
+
     when = _day(minutes.meeting.starts_at)
     text = undraft(minutes.text)
     letter = f"The board approved the minutes of its meeting on {when}.\n\n{text}"
@@ -1277,14 +1335,7 @@ def _minutes_letters(minutes, actor) -> tuple[int | None, int]:
             + "\n\n(The minutes continue: the full text is in the owner portal's "
             "Documents, or ask the board for a copy.)"
         )
-    mailing = papermail.create_mailing(
-        actor=actor,
-        defaults=papermail.source_defaults(),
-        subject=f"Minutes of the {when} board meeting",
-        body=letter,
-        groups=groups,
-    )
-    return mailing.letters_count, no_address
+    return letter
 
 
 MINUTES_ABOUT = "live_minutes"
@@ -1300,7 +1351,7 @@ def _email_minutes(minutes, emails) -> int:
 
     when = _day(minutes.meeting.starts_at)
     link = settings.PORTAL_BASE_URL + reverse("document_detail", args=[minutes.document_id])
-    subject = f"[{short_name()}] Minutes of the {when} board meeting"
+    subject = f"[{short_name()}] {_paper_subject(minutes)}"
     body = (
         f"The board approved the minutes of its meeting on {when}. They are below and in "
         f"Documents (sign in first):\n{link}\n\n{undraft(minutes.text)}\n\n-- \n"
@@ -1312,15 +1363,30 @@ def _email_minutes(minutes, emails) -> int:
                 "address_hash", flat=True
             )
         )
-    sent, failed = 0, None
+    sent, not_sent, failed = 0, 0, None
     with mail_kind(NOTICE), mail_about(MINUTES_ABOUT, minutes.pk):
         for address in emails:
             if bounces.address_hash(address) in gone:
                 continue
             try:
-                sent += EmailMessage(subject, body, None, [address]).send()
+                went = EmailMessage(subject, body, None, [address]).send()
+                sent += went
+                not_sent += not went  # the message hold, for example, keeps one without an error
             except Exception as exc:
                 failed = exc
+                not_sent += 1
+    if sent or not_sent:  # this try only; whom it was for is on minutes_sent_to_owners
+        record_event(
+            "meeting.minutes_emailed",
+            actor=None,
+            target=minutes.meeting,
+            metadata={
+                "meeting_id": minutes.meeting_id,
+                "minutes_id": minutes.pk,
+                "emailed": sent,
+                "not_sent": not_sent,
+            },
+        )
     if failed is not None:
         raise failed
     return sent

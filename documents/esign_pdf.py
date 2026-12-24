@@ -36,7 +36,12 @@ FOOTER_RE = re.compile(
 
 
 class PdfProblem(ValueError):
-    """The file is not a PDF the portal can send for signature."""
+    """The file is not a PDF the portal can send for signature. ``kind``: why, for a page
+    that says it in its own words (password, long, or unreadable)."""
+
+    def __init__(self, message: str, kind: str = "unreadable"):
+        super().__init__(message)
+        self.kind = kind
 
 
 def _reader(data: bytes):
@@ -52,7 +57,7 @@ def page_count(data: bytes, limit: int | None = MAX_ORIGINAL) -> int:
     try:
         reader = _reader(data)
         if reader.is_encrypted:
-            raise PdfProblem("The PDF is password-protected: send an unprotected copy.")
+            raise PdfProblem("The PDF is password-protected: send an unprotected copy.", "password")
         n = len(reader.pages)
         for page in reader.pages[:limit]:
             # A page whose size or turn can't be read can't be signed.
@@ -64,7 +69,7 @@ def page_count(data: bytes, limit: int | None = MAX_ORIGINAL) -> int:
     if n < 1:
         raise PdfProblem("The PDF has no pages.")
     if limit is not None and n > limit:
-        raise PdfProblem(f"The PDF has more than {limit} pages.")
+        raise PdfProblem(f"The PDF has more than {limit} pages.", "long")
     return n
 
 
@@ -250,6 +255,7 @@ class Inspection:
     footers: list = field(default_factory=list)
     refs: set = field(default_factory=set)
     keywords: str = ""
+    looked: int = 0  # how many pages were read for a footer, from the first on
 
     @property
     def page_numbers(self) -> list[int]:
@@ -271,6 +277,7 @@ def inspect(data: bytes) -> Inspection:
         pages = len(reader.pages)
         footers = []
         refs = set()
+        looked = 0
         started = time.monotonic()
         try:
             keywords = str((reader.metadata or {}).get("/Keywords", ""))[:200]
@@ -280,6 +287,7 @@ def inspect(data: bytes) -> Inspection:
         for page in list(reader.pages)[:MAX_PAGES]:
             text = ""
             if time.monotonic() - started < INSPECT_SECONDS:
+                looked += 1
                 try:
                     text = page.extract_text() or ""
                 except Exception:
@@ -298,6 +306,6 @@ def inspect(data: bytes) -> Inspection:
                 refs.add(ref)
             else:
                 footers.append(None)
-        return Inspection(True, pages, footers, refs, keywords)
+        return Inspection(True, pages, footers, refs, keywords, looked)
     except Exception:
         return Inspection(False)

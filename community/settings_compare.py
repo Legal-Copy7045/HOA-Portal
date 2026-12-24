@@ -956,6 +956,16 @@ def _here(actor, salt: str) -> tuple[dict, dict]:
     return about, problems
 
 
+def left_out(actor) -> list[dict]:
+    """The sections that can't be read now, so a file saved here would not hold them."""
+    _found, problems = collect(actor, "")
+    return [
+        {"title": s.title, "problem": problems[s.key]}
+        for s in sections_for(actor)
+        if s.key in problems
+    ]
+
+
 def snapshot(*, actor, request=None) -> str:
     """This portal's settings file, for the other portal to compare with."""
     policy.require(actor, PERMISSION, request=request)

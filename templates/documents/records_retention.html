@@ -11,8 +11,8 @@
   {% for e in errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ e }}</span></div>{% endfor %}
 
   {% for req in requests %}<section class="card" id="request-{{ req.pk }}"><h2>{% if req.notice %}Takes effect after the notice period{% else %}Waiting for a second board member{% endif %}</h2>{% if req.notice %}<p class="alert info" data-testid="disposal-notice">{% icon "clock" %}<span>Takes effect on {{ req.notice.effective_at|date:"M j, Y, g:i A" }} unless a board member cancels it (Decline). Another board member may confirm it sooner.</span></p>{% endif %}
-    <p>Proposed by {% actor_label req.proposed_by %} on {{ req.proposed_at|date:"M j, Y" }}: {{ req.reason }}</p>
-    <ul class="list">{% for item in req.items.all %}<li><a class="grow" href="{% url 'document_detail' item.version.document.pk %}">{{ item.version.document.title }}</a><span class="small muted">version {{ item.version.number }} · {{ item.version.original_filename }}</span></li>{% endfor %}</ul>
+    <p>Proposed by {% actor_label req.proposed_by %} on {{ req.proposed_at|date:"M j, Y" }}: {{ req.reason_shown }}</p>
+    <ul class="list">{% for item in req.items.all %}<li>{% if item.version.document_id in openable %}<a class="grow" href="{% url 'document_detail' item.version.document.pk %}">{{ item.version.document.title }}</a><span class="small muted">version {{ item.version.number }} · {{ item.version.original_filename }}</span>{% else %}<span class="grow">A document you can't open</span>{% endif %}</li>{% endfor %}</ul>
     <div class="wf-actions">
       {% if req.notice %}{% could_agree req.notice.action as confirm_ok %}{% else %}{% decide_offered "records.dispose" req.proposed_by_id req.proposed_at as confirm_ok %}{% endif %}{% if confirm_ok %}<form method="post" action="{% url 'records_disposal_decide' req.pk %}" class="wf-action" data-confirm="Dispose of these files now? The stored files are removed for good; their records are kept.">{% csrf_token %}<input type="hidden" name="decision" value="confirm"><label class="wf-label" for="note-{{ req.pk }}">Note (optional)</label><div class="wf-row"><input id="note-{{ req.pk }}" name="note" maxlength="300"><button type="submit" class="danger">Confirm disposal</button></div></form>{% elif not req.notice %}<p class="small muted">A different board member must confirm a disposal you proposed.</p>{% endif %}
       <form method="post" action="{% url 'records_disposal_decide' req.pk %}" class="wf-action" data-confirm="Decline this disposal? Nothing is removed; the files can be proposed again.">{% csrf_token %}<input type="hidden" name="decision" value="decline"><button type="submit" class="secondary">{% if req.proposed_by_id == user.pk %}Withdraw{% else %}Decline{% endif %}</button></form>
@@ -23,9 +23,9 @@
     {% if preview.ready %}<form method="post" action="{% url 'records_disposal_propose' %}">{% csrf_token %}
       <div class="table-wrap"><table class="stack-sm">
         <thead><tr><th><span class="sr-only">Choose</span></th><th>Document</th><th>Version</th><th>Kept until</th></tr></thead>
-        <tbody>{% for d in preview.ready %}<tr><td data-label="Choose"><label class="tap-check"><input type="checkbox" name="version" value="{{ d.version.pk }}" checked aria-label="Dispose of {{ d.document.title }} version {{ d.version.number }}"></label></td>
-          <td class="cell-title"><a href="{% url 'document_detail' d.document.pk %}">{{ d.document.title }}</a><div class="small muted">{{ d.document.get_category_display }}: {{ d.years }} year{{ d.years|pluralize }} {{ d.basis_phrase }}</div></td>
-          <td data-label="Version">{{ d.version.number }} · {{ d.version.original_filename }}</td><td class="nowrap" data-label="Kept until">{{ d.kept_until|date:"M j, Y" }}</td></tr>{% endfor %}</tbody>
+        <tbody>{% for d in preview.ready %}<tr><td data-label="Choose"><label class="tap-check"><input type="checkbox" name="version" value="{{ d.version.pk }}"{% if d.document.pk in openable %} checked aria-label="Dispose of {{ d.document.title }} version {{ d.version.number }}"{% else %} aria-label="Dispose of a document you can't open"{% endif %}></label></td>
+          <td class="cell-title">{% if d.document.pk in openable %}<a href="{% url 'document_detail' d.document.pk %}">{{ d.document.title }}</a>{% else %}A document you can't open{% endif %}<div class="small muted">{{ d.document.get_category_display }}: {{ d.years }} year{{ d.years|pluralize }} {{ d.basis_phrase }}</div></td>
+          <td data-label="Version">{{ d.version.number }}{% if d.document.pk in openable %} · {{ d.version.original_filename }}{% endif %}</td><td class="nowrap" data-label="Kept until">{{ d.kept_until|date:"M j, Y" }}</td></tr>{% endfor %}</tbody>
       </table></div>
       <label for="reason">Reason (required)</label><input id="reason" name="reason" required maxlength="300" value="{{ reason }}" placeholder="e.g. Records retention schedule, resolution 2027-03">
       <div class="form-actions"><button type="submit" class="danger">Propose disposal</button></div>
@@ -76,8 +76,8 @@
   <section class="card"><h2>Disposed of</h2>
     {% if disposals %}<div class="table-wrap"><table class="stack-sm">
       <thead><tr><th>Document</th><th>When</th><th>Proposed and confirmed by</th><th>Why</th></tr></thead>
-      <tbody>{% for d in disposals %}<tr><td class="cell-title"><a href="{% url 'document_detail' d.document.pk %}">{{ d.document.title }}</a><div class="small muted">version {{ d.version.number }} · {{ d.version.original_filename }} · kept until {{ d.kept_until|date:"M j, Y" }}</div></td>
-        <td class="nowrap" data-label="When">{{ d.disposed_at|date:"M j, Y" }}</td><td data-label="By">{% actor_label d.proposed_by %}, {% actor_label d.confirmed_by %}</td><td data-label="Why">{{ d.reason }}</td></tr>{% endfor %}</tbody>
+      <tbody>{% for d in disposals %}<tr><td class="cell-title">{% if d.document.pk in openable %}<a href="{% url 'document_detail' d.document.pk %}">{{ d.document.title }}</a>{% else %}A document you can't open{% endif %}<div class="small muted">version {{ d.version.number }}{% if d.document.pk in openable %} · {{ d.version.original_filename }}{% endif %} · kept until {{ d.kept_until|date:"M j, Y" }}</div></td>
+        <td class="nowrap" data-label="When">{{ d.disposed_at|date:"M j, Y" }}</td><td data-label="By">{% actor_label d.proposed_by %}, {% actor_label d.confirmed_by %}</td><td data-label="Why">{{ d.reason_shown }}</td></tr>{% endfor %}</tbody>
     </table></div>
     {% else %}<p class="muted small">Nothing has been disposed of.</p>{% endif %}
   </section>

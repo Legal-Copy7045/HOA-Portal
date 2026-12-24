@@ -4,6 +4,7 @@ over the policy's kind; the rescan skips disposed files and goes on after one it
 the renewal email is kept until it goes; a contract renewed by hand is not over; a disposal
 and a vote's documents never cross; a comparison is bounded."""
 
+import contextlib
 import datetime
 from unittest import mock
 
@@ -257,6 +258,35 @@ def test_the_nightly_scan_removes_a_spare_copy_that_would_not_go(
     with mock.patch.object(retention, "delete_kept_copy") as spare:
         retention.scan()
     assert mock.call(version.file.name) in spare.call_args_list
+
+
+def test_the_nightly_scan_deletes_only_while_no_move_of_the_files_finishes(
+    board, board2, django_capture_on_commit_callbacks
+):
+    """Both deletions of a file happen under the one lock a move of the file store takes for
+    its last pass (#558)."""
+    _doc, version = _disposed(board, board2, django_capture_on_commit_callbacks)
+    held, seen = [], []
+
+    @contextlib.contextmanager
+    def lock():
+        held.append(1)
+        yield
+        held.pop()
+
+    with (
+        mock.patch.object(retention, "uploading", lock),
+        mock.patch.object(
+            retention, "delete_kept_copy", lambda n: seen.append(("spare", n, bool(held)))
+        ),
+        mock.patch.object(
+            retention, "_remove_file", lambda _s, n: seen.append(("file", n, bool(held)))
+        ),
+    ):
+        retention.scan()
+    name = version.file.name
+    assert ("spare", name, True) in seen and ("file", name, True) in seen
+    assert all(under for _what, _name, under in seen)
 
 
 # --- Renewals -----------------------------------------------------------------------------------

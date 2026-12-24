@@ -75,6 +75,10 @@ class WeekRow:
     label: str = "Open"
     url: str = ""
     tick: str = ""
+    # The version the row's words came from (``Item.seen``), sent back beside the tick, and
+    # the field it goes in.
+    seen: str = ""
+    seen_field: str = ""
     # The approved dashboard (owner, 2026-12-02): a small tag before the
     # title (its due words, else its kind: "Decision", "Approve", "ARC",
     # "Setup 8 of 14") and whether its button is the list's one solid
@@ -595,6 +599,8 @@ def _as_step(row: WeekRow, today: datetime.date, ticks) -> None:
     row.words = due_words(item.due, today)
     row.label, row.url = step_action(item)
     row.tick = tick_field(item, ticks)
+    if row.tick and item.seen:
+        row.seen, row.seen_field = item.seen, row.tick.replace("choice_", "seen_", 1)
     if item.kind == "checklist":
         # Owner 2026-12-21: "Finish setting up · N left" with what is left under it.
         row.tag, row.tag_tone = "Setup", "success"

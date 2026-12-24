@@ -882,6 +882,14 @@ def _write_review_on_the_page(world, as_, who, *, name="Persona Plumbing (fictio
         return VendorReview.objects.filter(author=world.user(who)).latest("id")
 
 
+def _decide_review(client, review, action, **data):
+    """Approve or decline as the board's page sends it: with the version it showed."""
+    return client.post(
+        reverse("vendor_review_decide", args=[review.pk, action]),
+        {"version": review.latest_revision_id, **data},
+    )
+
+
 def _reviews():
     from community.models import VendorReview
 
@@ -904,7 +912,7 @@ def test_resident_writes_a_review_that_waits_for_the_board_and_then_shows(
     assert "Persona Plumbing" not in as_(reader).get(reverse("vendor_reviews")).content.decode()
     assert "waiting" in as_(who).get(reverse("vendor_review_mine")).content.decode().lower()
     effects.mark()
-    as_(_other_board_member(who)).post(reverse("vendor_review_decide", args=[review.pk, "approve"]))
+    _decide_review(as_(_other_board_member(who)), review, "approve")
     review.refresh_from_db()
     assert review.state == "approved"
     (told,) = effects.emailed(who)
@@ -939,7 +947,7 @@ def test_everyone_else_is_refused_writing_a_review(world, as_, effects, reviews_
 def test_member_reads_an_approved_review_with_its_rating(world, as_, reviews_on, who):
     writer = "joint_a" if who != "joint_a" else "sole_owner"
     review = _write_review_on_the_page(world, as_, writer)
-    as_(_other_board_member(who)).post(reverse("vendor_review_decide", args=[review.pk, "approve"]))
+    _decide_review(as_(_other_board_member(who)), review, "approve")
     listing = as_(who).get(reverse("vendor_reviews"))
     assert listing.status_code == 200
     text = listing.content.decode()
@@ -952,7 +960,7 @@ def test_member_reads_an_approved_review_with_its_rating(world, as_, reviews_on,
 @pytest.mark.parametrize("who", refused("vendors.reviews_read"))
 def test_the_former_owner_sysadmin_and_signed_out_are_refused_reviews(world, as_, reviews_on, who):
     review = _write_review_on_the_page(world, as_, "joint_a")
-    as_("secretary").post(reverse("vendor_review_decide", args=[review.pk, "approve"]))
+    _decide_review(as_("secretary"), review, "approve")
     client = as_(who)
     expect_refused(client.get(reverse("vendor_reviews")), "vendors.reviews_read", who)
     expect_refused(
@@ -969,14 +977,11 @@ def test_board_member_declines_a_review_with_a_reason_the_writer_is_told(
 ):
     review = _write_review_on_the_page(world, as_, "sole_owner")
     # Without a reason nothing is decided.
-    as_(who).post(reverse("vendor_review_decide", args=[review.pk, "decline"]), {"reason": ""})
+    _decide_review(as_(who), review, "decline", reason="")
     review.refresh_from_db()
     assert review.state == "pending"
     effects.mark()
-    as_(who).post(
-        reverse("vendor_review_decide", args=[review.pk, "decline"]),
-        {"reason": "Names a neighbor"},
-    )
+    _decide_review(as_(who), review, "decline", reason="Names a neighbor")
     review.refresh_from_db()
     assert review.state == "declined"
     (told,) = effects.emailed("sole_owner")
@@ -986,7 +991,7 @@ def test_board_member_declines_a_review_with_a_reason_the_writer_is_told(
     mine = as_("sole_owner").get(reverse("vendor_review_mine")).content.decode()
     assert "Names a neighbor" in mine
     # A decision is final.
-    as_(_other_board_member(who)).post(reverse("vendor_review_decide", args=[review.pk, "approve"]))
+    _decide_review(as_(_other_board_member(who)), review, "approve")
     review.refresh_from_db()
     assert review.state == "declined"
 
@@ -998,7 +1003,7 @@ def test_board_member_is_refused_deciding_their_own_review(world, as_, effects, 
     page = as_(who).get(reverse("vendor_review_moderation")).content.decode()
     assert reverse("vendor_review_decide", args=[review.pk, "approve"]) not in page
     effects.mark()
-    as_(who).post(reverse("vendor_review_decide", args=[review.pk, "approve"]))
+    _decide_review(as_(who), review, "approve")
     review.refresh_from_db()
     assert review.state == "pending" and not effects.emails
     (refusal,) = effects.audit("policy.own_matter_refused")
@@ -1033,7 +1038,7 @@ def test_everyone_else_is_refused_deciding_a_review(world, as_, effects, reviews
 @pytest.mark.parametrize("who", ["joint_b", "tenant", "president", "two_lots"])
 def test_a_resident_gets_404_withdrawing_someone_elses_review(world, as_, reviews_on, who):
     review = _write_review_on_the_page(world, as_, "joint_a")
-    as_("secretary").post(reverse("vendor_review_decide", args=[review.pk, "approve"]))
+    _decide_review(as_("secretary"), review, "approve")
     client = as_(who)
     assert client.get(reverse("vendor_review_edit", args=[review.pk])).status_code == 404
     withdraw = client.post(reverse("vendor_review_action", args=[review.pk, "withdraw"]))

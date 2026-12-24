@@ -65,7 +65,7 @@ def _cat(code, name):
 
 
 def _steve_budget(w, *, capital=0):
-    """Steve's draft in miniature: operating expenses $5,800, a $384 reserve
+    """The owner's draft in miniature: operating expenses $5,800, a $384 reserve
     line and $1,960 of other income, the assessment income line at the need
     (balanced). Here 4 homes: need $4,224 / 48 = $88.00 against $100 today."""
     actor = w["manager"]

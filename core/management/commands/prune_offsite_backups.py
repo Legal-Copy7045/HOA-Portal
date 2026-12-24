@@ -15,13 +15,14 @@ class Command(BaseCommand):
             self.stdout.write("No off-site copy set up: nothing to remove.")
             return
         try:
-            stamps, kept = offsite.stamps_and_kept()
+            stamps, kept, parts = offsite.listed()
         except offsite.OffsiteError as exc:
             self.stdout.write(f"Off-site list not read: {exc}")
             raise SystemExit(1) from exc
         # Safety backups sent before the mark went with them (0.174) carry it on the server only.
         kept |= {p.stamp for p in backup_points.inventory()["local"] if p.kept}
         remove = backup_schedule.plan_for("offsite", stamps, kept)
+        remove += backup_schedule.unfinished("offsite", stamps, parts, kept)
         removed = refused = 0
         for stamp in remove:
             done, locked = offsite.remove_backup(stamp)

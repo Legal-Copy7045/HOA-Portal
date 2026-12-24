@@ -83,15 +83,27 @@ async function replaced(browser) {
   assert.equal(asked.length, 1);
   assert.match(asked[0], /Unsaved changes in: Home neighbors/);
   assert.equal(await page.inputValue("input[name=left]"), "5 Alpha Way");
+  const entries = () => page.evaluate(() => history.length);
+  const before = await entries();
   await page.evaluate(() => history.back());
   await page.waitForTimeout(300);
   assert.equal(asked.length, 2);
+  assert.equal(await entries(), before, "a refused Back adds no entry");
   assert.equal(await page.inputValue("input[name=left]"), "5 Alpha Way");
   assert.equal(new URL(page.url()).search, "?show=missing", "the address still names what is shown");
   answer = true;
-  await page.click("#all");
+  await page.evaluate(() => history.back()); // the page before is still one step away
   await page.waitForFunction(() => document.querySelector("#which").textContent === "all");
   assert.equal(await page.inputValue("input[name=left]"), "");
+  answer = false;
+  await page.fill("input[name=left]", "6 Alpha Way");
+  await page.evaluate(() => history.forward());
+  await page.waitForTimeout(300);
+  assert.equal(new URL(page.url()).search, "", "a refused Forward stays too");
+  assert.equal(await page.inputValue("input[name=left]"), "6 Alpha Way");
+  answer = true;
+  await page.evaluate(() => history.forward());
+  await page.waitForFunction(() => document.querySelector("#which").textContent === "?show=missing");
   assert.deepEqual(page.errors, []);
 }
 

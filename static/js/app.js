@@ -541,11 +541,9 @@ portalButtonConfirm();
     var names = portalWarnUnsaved.inside && region() ? portalWarnUnsaved.inside(region()) : [];
     return !names.length || window.confirm("Unsaved changes in: " + names.join(", ") + ". Continue and lose them?");
   }
-  var shown = window.location.href;
   function swap(url, push, focusHref) {
     var current = region();
     if (!current) { window.location.href = url; return; }
-    shown = plain(url);
     current.setAttribute("aria-busy", "true");
     fetch(plain(url), { credentials: "same-origin", headers: { "X-Requested-With": "XMLHttpRequest" } })
       .then(function (r) {
@@ -569,7 +567,7 @@ portalButtonConfirm();
           });
         }
         if (doc.title) document.title = doc.title;
-        if (push) history.pushState({ swap: true }, "", plain(url));
+        if (push) { at += 1; history.pushState({ swap: true, at: at }, "", plain(url)); }
         markCurrent(url);
         var target = null;
         if (focusHref) {
@@ -581,7 +579,10 @@ portalButtonConfirm();
       })
       .catch(function () { window.location.href = url; });
   }
-  history.replaceState({ swap: true }, "", window.location.href);
+  // Where this page stands in the history, so a refused Back or Forward returns to it.
+  var at = (history.state && history.state.at) || 0;
+  var returning = false;
+  history.replaceState({ swap: true, at: at }, "", window.location.href);
   document.addEventListener("click", function (e) {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     var a = e.target.closest && e.target.closest("nav[data-swap] a[href]");
@@ -591,9 +592,11 @@ portalButtonConfirm();
     if (mayReplace()) swap(a.href, true, a.href);
   });
   window.addEventListener("popstate", function (e) {
+    if (returning) { returning = false; return; }
     if (!e.state || !e.state.swap) return;
-    if (mayReplace()) swap(window.location.href, false, null);
-    else history.pushState({ swap: true }, "", shown);
+    var there = e.state.at || 0;
+    if (mayReplace()) { at = there; swap(window.location.href, false, null); }
+    else if (there !== at) { returning = true; history.go(at - there); }
   });
 })();
 

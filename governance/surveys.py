@@ -488,7 +488,9 @@ def remove_question(question: SurveyQuestion, *, actor, request=None) -> None:
 def open_survey(survey: Survey, *, notify: bool = False, actor, request=None) -> Survey:
     """Fix the survey and open it (answers are taken from its opening date)."""
     require_manage(actor, survey)
-    with transaction.atomic():
+    from governance import vote_documents
+
+    with vote_documents.opened_whole(survey):
         locked = _require_draft(survey)
         questions = list(SurveyQuestion.objects.filter(survey=locked))
         if not questions:
@@ -499,8 +501,6 @@ def open_survey(survey: Survey, *, notify: bool = False, actor, request=None) ->
             status=SurveyStatus.OPEN, opened_at=timezone.now()
         )
         survey.refresh_from_db()
-        from governance import vote_documents
-
         try:
             vote_documents.freeze(survey)  # D120: what respondents see is fixed now
         except vote_documents.VoteDocumentError as exc:

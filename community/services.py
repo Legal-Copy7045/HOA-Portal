@@ -2299,8 +2299,11 @@ def end_board_seat(
     ended_on = ended_on or today()
     with transaction.atomic(), system_access("end_board_seat"):
         seat = BoardSeat.objects.select_for_update().get(pk=seat.pk)
-        if seat.ended_on is not None:
+        # One that ends on a later day already set may still end sooner.
+        if seat.ended_on is not None and seat.ended_on <= today():
             raise CommunityError("This seat has already ended.")
+        if seat.ended_on is not None and ended_on > seat.ended_on:
+            raise CommunityError("This seat already ends before that day.")
         if ended_on < seat.term_start:
             raise CommunityError("A seat cannot end before its term starts.")
         seat.ended_on = ended_on

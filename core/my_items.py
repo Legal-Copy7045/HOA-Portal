@@ -57,6 +57,8 @@ class Item:
     # An approval that "Decisions waiting for you" can record with the
     # others under one confirmation (core/batch_decisions.py): (kind, id).
     decision: tuple = ()
+    # What the item's words show of it (``batch_decisions.Kind.version``), read with them.
+    seen: str = ""
     # "owe": a balance due on the person's own account (the dashboard's
     # "What you owe" card, D133).
     kind: str = ""
@@ -1932,6 +1934,7 @@ def _vendor_review_items(user) -> list[Item]:
                 decision=("vendor_review", review.pk)
                 if vendor_reviews.text_waiting(review)
                 else (),
+                seen=str(review.latest_revision_id or ""),
             )
         )
     for review in vendor_reviews.open_reports(user):

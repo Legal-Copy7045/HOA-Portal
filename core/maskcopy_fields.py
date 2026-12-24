@@ -33,8 +33,10 @@ The categories (core/maskcopy.py applies them):
 * ``CLEAR``: emptied (meeting links, stored bank tokens, sealed values).
 * ``LAST4``: the last four digits of an account: "0000".
 * ``PASSWORD``: an unusable password (test logins are set up fresh).
-* ``JSON_TEXT``: JSON whose text values people typed: every string that is
-  not a plain code becomes placeholder text; keys and numbers are kept.
+* ``JSON_TEXT``: JSON whose text values people typed: every string becomes
+  placeholder text, except a number, a date, a checksum, a plain yes or no, and
+  a code under a name the portal itself writes codes to (``_CODE_KEYS`` in
+  core/maskcopy.py); keys and numbers are kept.
 * ``DEFAULT``: free text the portal has its own wording for: replaced by that
   default wording (``DEFAULT_VALUES``), so the test box still reads sensibly.
 """
@@ -1504,7 +1506,7 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     "documents.DisposalCertificate": {
         "by_category": K,
-        "manifest": JSON_TEXT,
+        "manifest": K,  # ids, checksums, dates and the category's code, never a title
         "manifest_sha256": K,
     },
     "documents.SignatureEnvelope": {

@@ -53,7 +53,7 @@ from community.models import Lot, Ownership
 from community.rules import rule
 from core import capacity, policy
 from core.policy import SYSTEM, can, require
-from core.scoping import system_access
+from core.scoping import own_records, system_access
 from core.site_name import short_name
 from core.text import single_line
 
@@ -489,6 +489,16 @@ def _owners_of(lot_id: int):
         return list(Ownership.objects.active().filter(lot_id=lot_id).select_related("person__user"))
 
 
+def _can_open(user, signoff) -> bool:
+    """Whether the review page opens for this login: the same rule as the page's own. Somebody
+    who bought the home after it was first asked never sees what the seller was asked, so no
+    email sends them to a page that isn't found (#558)."""
+    if not signoff.sent_at:
+        return True  # asked for the first time now
+    own = own_records(SignoffRequest.objects.for_user(user), user)
+    return own.filter(pk=signoff.pk).exists()
+
+
 REVIEW_BUTTON = "Review the plans and respond"
 
 
@@ -619,7 +629,9 @@ def send_signoffs(req: ArcRequest, *, actor, request=None, only=None) -> dict:
             if signoff.lot_id:
                 for o in _owners_of(signoff.lot_id):
                     user = o.person.user
-                    if user is not None and user.is_active and user.email:
+                    if user is None or not (user.is_active and user.email):
+                        continue
+                    if _can_open(user, signoff):
                         people.setdefault(user.email, o.person.display_name)
             if not people:
                 sent["no_contact"] += 1
@@ -1368,7 +1380,9 @@ def _emails_for(signoff) -> set[str]:
     if signoff.lot_id:
         for o in _owners_of(signoff.lot_id):
             user = o.person.user
-            if user is not None and user.is_active and user.email:
+            if user is None or not (user.is_active and user.email):
+                continue
+            if _can_open(user, signoff):
                 emails.add(user.email)
     return emails
 

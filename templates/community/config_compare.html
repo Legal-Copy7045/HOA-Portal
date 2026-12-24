@@ -45,6 +45,7 @@
   </section>
   <section class="card"><h2>This portal's settings file</h2>
     <p>Save it here to compare from the other portal instead.</p>
+    {% for s in left_out %}<p class="notice" data-testid="compare-not-in-file"><strong>{{ s.title }}</strong> can't be read now, so the file leaves it out. {{ s.problem }}</p>{% endfor %}
     <form method="post" data-download>{% csrf_token %}<div class="form-actions"><button class="secondary" type="submit" name="step" value="save">{% icon "download" %} Save this portal's settings</button></div></form>
     <details><summary>What the file holds</summary>
       <p class="small">Only the settings your sign-in may see on this portal.</p>

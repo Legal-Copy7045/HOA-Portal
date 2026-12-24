@@ -53,7 +53,7 @@ from community.rules import (
     RECORDS_SCHEDULE,
     rule,
 )
-from core.file_store import delete_kept_copy
+from core.file_store import delete_kept_copy, uploading
 from core.locks import lock
 from core.policy import require
 from core.scoping import system_access
@@ -219,6 +219,12 @@ def holds_shown(user) -> list[LegalHold]:
     for h in holds:
         h.hidden = bool(h.document_id) and h.document_id not in seen
     return holds
+
+
+def openable(user, documents) -> set[int]:
+    """Which of these documents this board member may open: the page names no other."""
+    ids = {d.pk for d in documents}
+    return set(Document.objects.for_user(user).filter(pk__in=ids).values_list("pk", flat=True))
 
 
 def _held(document: Document, holds: list[LegalHold]) -> bool:
@@ -786,10 +792,12 @@ def scan(today=None) -> RetentionScan:
         # Every disposal, however old: a file is gone only once its deletion worked.
         for disposal in DocumentDisposal.objects.select_related("version"):
             name = disposal.version.file.name
-            if name:
+            if not name:
+                continue
+            with uploading():  # a move of the file store waits, or this waits for it (#558)
                 delete_kept_copy(name)  # the one a file move left, had its deletion failed
-            if name and _remove_file(disposal.version.file.storage, name):
-                removed += 1
+                if _remove_file(disposal.version.file.storage, name):
+                    removed += 1
         last = RetentionScan.objects.first()
     with transaction.atomic():
         row = RetentionScan.objects.create(due=ready, held=held, files_removed=removed)
@@ -850,11 +858,12 @@ def my_items(user, today=None) -> list:
         if delayed.open_for(req, DELAYED_KIND) is not None:
             continue  # in the board's notices (core.delayed.board_items)
         n = len(req.items.all())
+        why = reason_shown(req, openable(user, [i.version.document for i in req.items.all()]))
         out.append(
             Item(
                 "Records retention",
                 f"Confirm disposal of {n} file{'s' if n != 1 else ''}",
-                f"Proposed {req.proposed_at:%b %-d}: {req.reason[:80]}",
+                f"Proposed {req.proposed_at:%b %-d}: {why[:80]}",
                 reverse("records_retention") + f"#request-{req.pk}",
                 "warning",
                 timezone.localdate(req.proposed_at),
@@ -863,6 +872,14 @@ def my_items(user, today=None) -> list:
             )
         )
     return out
+
+
+def reason_shown(req, can_open) -> str:
+    """Why these files were proposed; not told where the member may not open one of them
+    (``can_open``, from ``openable``), since the words may name it."""
+    if all(i.version.document_id in can_open for i in req.items.all()):
+        return req.reason
+    return "Not shown: it covers a document you can't open"
 
 
 def holds_for(document) -> list[LegalHold]:

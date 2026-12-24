@@ -95,7 +95,8 @@ if [ "$refused" -gt 0 ]; then
   echo "Server: kept $refused backup(s) the portal listed: inside the server's own floors or over $MAX_REMOVE_PER_RUN in one run."
 fi
 
-if grep -qE '^BACKUP_S3_BUCKET=.+' .env; then
+# Set up on Keys and connections or, as before, in .env: the portal knows (as in backup.sh).
+if "${COMPOSE[@]}" exec -T worker python manage.py offsite_configured >/dev/null 2>&1; then
   "${COMPOSE[@]}" exec -T worker python manage.py prune_offsite_backups
 else
   echo "Off-site: not set up, nothing to remove."

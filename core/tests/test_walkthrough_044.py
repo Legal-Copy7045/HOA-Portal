@@ -20,4 +20,5 @@ def test_row_links_in_lists_are_full_tap_targets_on_phones_only():
     # Not outside the phone media query.
     assert not re.search(r"^\.list > li > a\.grow", css, re.M)
     template = (ROOT / "templates/documents/records_retention.html").read_text()
-    assert '<ul class="list">{% for item in req.items.all %}<li><a class="grow"' in template
+    rows = template.split('<ul class="list">{% for item in req.items.all %}<li>')[1]
+    assert '<a class="grow"' in rows.split("</li>")[0]

@@ -745,20 +745,32 @@ def report(*, actor, review: VendorReview, reason: str, request=None) -> ReviewR
     return rep
 
 
+OLD_PAGE = "This page is out of date: read it again, then decide."
+
+
 @internal("vendor reviews: service")
-def decide_reports(*, actor, review: VendorReview, hide: bool, reason: str = "", request=None):
-    """The board keeps a reported review visible, or hides it (with a reason)."""
+def decide_reports(
+    *, actor, review: VendorReview, hide: bool, reason: str = "", request=None, seen=None
+):
+    """The board keeps a reported review visible, or hides it (with a reason).
+    ``seen``: the ids of the reports on the moderator's page; one made since is
+    read first, never closed unread."""
     policy.require(actor, "vendor_review.moderate")
     conflicts.refuse(actor, review, area="vendor_review", action="reports", request=request)
     with transaction.atomic():
-        return _decide_reports(actor, review, hide, reason, request)
+        return _decide_reports(actor, review, hide, reason, request, seen)
 
 
-def _decide_reports(actor, review, hide, reason, request):
+def _decide_reports(actor, review, hide, reason, request, seen=None):
     review = VendorReview.objects.unscoped("moderate reports").select_for_update().get(pk=review.pk)
     open_ = list(reports_for(review, actor))
     if not open_:
         raise ReviewError("No one has an open report on this review.")
+    if seen is not None and not {str(rep.pk) for rep in open_} <= set(seen):
+        raise ReviewError(
+            "Someone reported this review since you opened the page. Read the new report, then "
+            "decide."
+        )
     reason = _one_line(reason, DECISION_REASON_MAX)
     if hide and not reason:
         raise ReviewError("Say why it is hidden: the writer is shown the reason.")

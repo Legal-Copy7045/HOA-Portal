@@ -1,0 +1,220 @@
+{
+ "branch": "claude/project-thread-b3mk7u",
+ "reviewed_commit": "e354fc2575e974d463f426f13802bb724b167535",
+ "reviewed_at": "2026-12-24 00:46 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-4101",
+   "severity": "low",
+   "title": "A buyer who is on the board (or the manager) is still emailed a review page that is not found",
+   "file": "arc/signoffs.py",
+   "line": 498,
+   "outcome": "fixed",
+   "note": "The email rule now also applies own_records, as the page does; tested with a buyer on the board"
+  },
+  {
+   "id": "SIR-4102",
+   "severity": "low",
+   "title": "meeting.minutes_emailed can say all=True when some copies were held or dropped",
+   "file": "governance/live_minutes.py",
+   "line": 1266,
+   "outcome": "fixed",
+   "note": "all is false when any copy was kept without an error; tested"
+  },
+  {
+   "id": "SIR-4103",
+   "severity": "low",
+   "title": "Verify says 'The pages are all there' when it did not read them all",
+   "file": "documents/esign.py",
+   "line": 2084,
+   "outcome": "fixed",
+   "note": "Says it has as many pages when not all were read; tested"
+  },
+  {
+   "id": "SIR-4104",
+   "severity": "info",
+   "title": "A later letter records every email recipient a second time as told",
+   "file": "governance/live_minutes.py",
+   "line": 1143,
+   "outcome": "fixed",
+   "note": "A later try records to_email 0; tested"
+  },
+  {
+   "id": "SIR-4105",
+   "severity": "low",
+   "title": "Letters for another board meeting of the same day count as these minutes' letters",
+   "file": "governance/live_minutes.py",
+   "line": 1166,
+   "outcome": "fixed",
+   "note": "Letters made are matched by their text too, not only subject and day"
+  },
+  {
+   "id": "SIR-4121",
+   "severity": "low",
+   "title": "After a retry, meeting.minutes_emailed says all=True while held copies still wait",
+   "file": "governance/live_minutes.py",
+   "line": 1262,
+   "outcome": "fixed",
+   "note": "The event now counts per try what went and what did not, also when nothing went; tested"
+  },
+  {
+   "id": "SIR-4122",
+   "severity": "info",
+   "title": "When every minutes email is held or fails, no minutes_emailed event is recorded",
+   "file": "governance/live_minutes.py",
+   "line": 1270,
+   "outcome": "fixed",
+   "note": "The event now counts per try what went and what did not, also when nothing went; tested"
+  },
+  {
+   "id": "SIR-4131",
+   "severity": "low",
+   "title": "Disposed-of list still shows the reason of a mixed disposal that the request card hides",
+   "file": "templates/documents/records_retention.html",
+   "line": 80,
+   "outcome": "fixed",
+   "note": "Fixed in e354fc257 with a test."
+  },
+  {
+   "id": "SIR-4132",
+   "severity": "low",
+   "title": "Undoing a merge fails with a server error when one of several gap records was ended earlier",
+   "file": "community/merges.py",
+   "line": 778,
+   "outcome": "fixed",
+   "note": "Fixed in e354fc257 with a test."
+  },
+  {
+   "id": "SIR-4133",
+   "severity": "low",
+   "title": "'Everyone except' check misses a name with a period (Pat J. Lee, Sam Roe Jr.)",
+   "file": "governance/certified_minutes.py",
+   "line": 430,
+   "outcome": "fixed",
+   "note": "Fixed in e354fc257 with a test."
+  },
+  {
+   "id": "SIR-4134",
+   "severity": "low",
+   "title": "Masked test copy keeps numbers of up to seven digits: a licence or policy number survives",
+   "file": "core/maskcopy.py",
+   "line": 429,
+   "outcome": "fixed",
+   "note": "Fixed in e354fc257 with a test."
+  },
+  {
+   "id": "SIR-4151",
+   "severity": "medium",
+   "title": "The dashboard's \"Approve checked\" can no longer approve a vendor review or a capital project",
+   "file": "core/batch_decisions.py",
+   "line": 258,
+   "outcome": "fixed",
+   "note": "Fixed in e354fc257 with a test."
+  },
+  {
+   "id": "SIR-4152",
+   "severity": "low",
+   "title": "Undoing a merge fails with a server error when one of two rows it made was ended earlier",
+   "file": "community/merges.py",
+   "line": 497,
+   "outcome": "fixed",
+   "note": "Fixed in e354fc257 with a test."
+  },
+  {
+   "id": "SIR-4153",
+   "severity": "low",
+   "title": "A gap seat made by a merge can't be ended early",
+   "file": "community/merges.py",
+   "line": 607,
+   "outcome": "fixed",
+   "note": "Fixed in e354fc257 with a test."
+  },
+  {
+   "id": "SIR-4154",
+   "severity": "low",
+   "title": "Undo gives back a seat, role or contact that had run out, as a row of no days",
+   "file": "community/merges.py",
+   "line": 792,
+   "outcome": "open",
+   "history": [
+    "fixed: Fixed in e354fc257 with a test."
+   ]
+  },
+  {
+   "id": "SIR-4155",
+   "severity": "low",
+   "title": "Undo can put back a role, seat or contact the board has since ended on the kept record",
+   "file": "community/merges.py",
+   "line": 489,
+   "outcome": "not-real",
+   "note": "An undo gives the duplicate back what its own record had; the board's ending of the keeper's own later record says nothing about the duplicate, and it was so before this change."
+  },
+  {
+   "id": "SIR-4156",
+   "severity": "low",
+   "title": "\"All present except Pat Lee\" and similar wording is still read as Pat Lee present",
+   "file": "governance/certified_minutes.py",
+   "line": 428,
+   "outcome": "open",
+   "history": [
+    "fixed: Fixed in e354fc257 with a test."
+   ]
+  },
+  {
+   "id": "SIR-4157",
+   "severity": "low",
+   "title": "Publishing the agenda again after a corrected file records the old text beside the new file",
+   "file": "governance/agenda.py",
+   "line": 3418,
+   "outcome": "not-real",
+   "note": "The archive's button gives the newest file, so the record names that file's checksum (SIR-4176); the text kept for search is the one the board approved."
+  },
+  {
+   "id": "SIR-4172",
+   "severity": "low",
+   "title": "Undo starts at once a role or seat the board ended early, when only a later second row is left",
+   "file": "community/merges.py",
+   "line": 495,
+   "outcome": "fixed",
+   "note": "Fixed in 0866a5e46."
+  },
+  {
+   "id": "SIR-4173",
+   "severity": "low",
+   "title": "'Everyone except' reads the next sentence's names as absent after 'p.m.' or a single letter",
+   "file": "governance/certified_minutes.py",
+   "line": 431,
+   "outcome": "fixed",
+   "note": "Fixed in 0866a5e46."
+  },
+  {
+   "id": "SIR-4174",
+   "severity": "low",
+   "title": "'Everyone present, but Sam Roe joined by phone' is now read as Sam Roe absent",
+   "file": "governance/certified_minutes.py",
+   "line": 429,
+   "outcome": "fixed",
+   "note": "Fixed in 0866a5e46."
+  },
+  {
+   "id": "SIR-4176",
+   "severity": "low",
+   "title": "Publishing the agenda again after a corrected file: the archive shows the old file's SHA-256 beside the new file",
+   "file": "governance/agenda.py",
+   "line": 3411,
+   "outcome": "fixed",
+   "note": "Fixed in 0866a5e46."
+  },
+  {
+   "id": "SIR-4177",
+   "severity": "low",
+   "title": "Masked test copy keeps some phone, policy and licence numbers written with a dot or a dash",
+   "file": "core/maskcopy.py",
+   "line": 429,
+   "outcome": "fixed",
+   "note": "Fixed in 0866a5e46."
+  }
+ ]
+}

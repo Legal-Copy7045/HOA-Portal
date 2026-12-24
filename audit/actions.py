@@ -2069,6 +2069,14 @@ _SPECS = [
         "letters",
         "no_address",
     ),
+    _spec(
+        "meeting.minutes_emailed",
+        "Live meeting: email copies of published minutes that went",
+        "meeting_id",
+        "minutes_id",
+        "emailed",
+        "not_sent",
+    ),
     _spec("resolution.recorded", "Resolution or policy recorded", "number", "kind", "supersedes"),
     _spec("records_request.submitted", "Records request submitted", "due_on"),
     _spec(

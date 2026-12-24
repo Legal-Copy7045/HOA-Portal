@@ -4562,7 +4562,7 @@ The last areas of the whole-repository review. The corrections follow rules alre
 
 1. **A choice counts for what the person saw.** Vendor reviews and capital projects on the batch page, vendor reviews on their own page, the register import and a planned sale refuse a choice when the item changed since the page opened, and show it again. Nothing is recorded for that item; the others go through.
 2. **Merging people keeps every ending already recorded.** A seat, role, office or home the duplicate had left stays left on the kept record, and an undo puts both back as they were.
-3. **A safety backup's off-site copy is kept until someone removes it by hand**, like the copy on the server. Retention counts never remove it. A rule of the bucket itself still does: the set-up steps add one that deletes everything after 365 days (D28).
+3. **A safety backup's off-site copy is kept until someone removes it by hand**, like the copy on the server. Retention counts never remove it. A rule of the bucket itself still does: the set-up steps add one that deletes everything after 365 days (D28). A copy with neither its mark in the storage nor a marked backup on the server can't be told from any other and follows the counts.
 4. **A task's result nobody could be told is emailed again for a day**, every ten minutes. After that it stays on Task history only. A passed disaster recovery test is a routine update and is sent once.
 5. **A legal hold on a document some board members may not open** shows them that a hold exists and its date, not the title, the reason or who placed it. They can still release it: running retention is the board's job.
 6. **A conflict only the adder recorded** (0.173 review, #558) still bars the board member it names, but does not leave the one who added the vendor to approve it alone: the member it names, or another one, records it too.
@@ -4807,3 +4807,32 @@ No new page, setting, approval rule or migration.
 11. **The scan reader has a container of its own** (D-SCAN-READER, security, #558). OCRmyPDF, Tesseract and Ghostscript, which open files other people made, no longer run in the worker, which holds the portal's keys. `scan-reader` is the same image with no network, no key, no setting and no database (`core/pdf_reader.py`, standard library only). The worker hands it a file over a Unix socket in a small folder kept in memory, takes back only text, a PDF or a picture up to a size, and trusts nothing it says. In production a reading waits for it and is tried again; it is never done in the worker instead. *Trade-off*: about 25 MB of memory while idle, and up to 512 MB while reading (the worker had to find that itself before). A crafted file that took the reader over could see later scans until the container restarts; it could reach no key, no other data and no network.
 12. **An owner's reminder to mark a project complete** that reached one of two addresses is tried again at the other for three days, and nobody gets it twice.
 13. **A move of files to R2 that stopped halfway** left copies in the bucket. A document deleted afterwards is now deleted there too. Copies older than this fix are counted in the next move's result and left alone: the portal can't tell them from something else kept in that bucket.
+
+## D-SWEEP-0179-2. The later points of #558 (catch-up builder, 2026-12-23)
+
+No new page, setting, approval rule or migration.
+
+1. **Neighbor reminders** go only to an owner for whom the review page opens. Somebody who bought the home after it was asked can't read what the seller was asked, so that home counts as one without a login and gets the form on paper.
+2. **A move of the files that has finished is finished:** a failure to write the last progress note no longer reports it as failed.
+3. **The nightly records scan** deletes a disposed file and its spare copy under the lock a move's last pass takes, so neither can bring the other's file back.
+4. **Verify** reads the footers of the first 500 pages, for ten seconds at most. Pages past that are counted, and no longer called missing or out of order.
+5. **A vote, election or survey refused while opening** (a document gone, the last candidate withdrawn) reads as not opened on the page that shows the refusal.
+6. **Acorn** reads "12x9 feet" as 12 feet by 9 feet. "12 by 9 square feet" and "6 by 9 in the yard" lend the first number no unit.
+7. **Minutes on paper:** an owner whose email failed and who chose paper before the next try gets a letter, once. If none of the approvers may send letters any more, another member now serving who may does. *Trade-off*: the letters then carry the name of a member who did not approve the minutes. The approval on record doesn't change.
+8. **The audit log** says how many minutes emails really went (`meeting.minutes_emailed`), for each try, and how many did not (one that failed or that the message hold kept), beside whom they were meant for.
+
+From the leftovers of 0.174, 0.175 and 0.175.1 (#560, #565, #566):
+
+9. **Off-site copies follow Backup schedule** also when the storage was set up on Keys and connections: the nightly clean-up asks the portal instead of the server's file. A removal that stopped half way is finished on a later night, and every stored version goes, also where the storage won't list them. *Trade-off*: the first night may remove many old copies at once; the pause, the safety backups and the smallest number kept apply as on the page.
+10. **A result is marked as told after the email went**, so one that stopped half way is told on the next run. *Trade-off*: a server that dies between the two sends it twice.
+11. **A decision needs the version its page showed.** A page from before 0.174, or a report that came in after the page opened, records nothing and is read again first.
+12. **Merging people leaves no gap:** a seat, role or contact of the kept record that starts later no longer drops the duplicate's present one.
+13. **A member only the adder suspended** still counts as able to approve a vendor, until a second member confirms the suspension.
+14. **Records retention** lists a document the member may not open (their own matter) without its name, file name or reason, and doesn't tick it for them. They can still act on it, as for holds.
+15. **The masked test copy** keeps a word in lower case only under a name the portal itself writes codes to, or when it is a plain yes or no; any other is replaced. A code nobody listed is then replaced too, which shows on the test copy and gives nobody away.
+16. **A signed copy of the minutes** says before signing that the file has a password, too many pages or can't be read. "Everyone except" a member reads that member as absent.
+17. **Publishing an agenda again** after its live minutes were approved keeps the approved file and text; it only refreshes the archive entry.
+18. **Compare portals** says before saving which sections can't be read and are left out of the file.
+
+*Left as decided*: a seat or office that ends on the day of a meeting counts as the new holder's in that day's minutes (D-MINUTES-OFFICES).
+

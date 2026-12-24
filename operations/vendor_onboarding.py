@@ -1852,6 +1852,7 @@ def _enough_others(rnd: OnboardingRound, user, *, own_links: bool = False) -> bo
     vendor's disclosure. On a small board the one who added it must be able to (SIR-3607).
     A conflict only ``user`` recorded doesn't count, or they could rule the others out and
     approve alone (#558); ``own_links`` counts it."""
+    from accounts import suspension
     from community.models import Person
     from core.policy_mfa import people_with_mfa
     from core.scoping import system_access
@@ -1862,9 +1863,21 @@ def _enough_others(rnd: OnboardingRound, user, *, own_links: bool = False) -> bo
         able &= enrolled
     able -= conflicted_person_ids(rnd.vendor_id, not_recorded_by=None if own_links else user)
     with system_access("vendor approval: members whose login is on"):  # a suspended one can't
-        able &= set(
-            Person.objects.filter(pk__in=able, user__is_active=True).values_list("pk", flat=True)
+        rows = Person.objects.filter(pk__in=able, user__isnull=False)
+        logins = {p.user_id: (p.pk, p.user.is_active) for p in rows.select_related("user")}
+    off = suspension.states_for([uid for uid, (_pk, on) in logins.items() if not on])
+    # One that ``user`` alone suspended still counts, or they could shut the others out and
+    # approve alone (#560); once a second member confirmed it, it doesn't.
+    able = {
+        pk
+        for uid, (pk, on) in logins.items()
+        if on
+        or (
+            off[uid].suspension
+            and off[uid].suspension.by_id == user.pk
+            and not off[uid].confirmation
         )
+    }
     starters = {policy.roles_for(u).person_id for u in (user, rnd.created_by) if u is not None}
     return len(able - starters) >= approvals_needed()
 

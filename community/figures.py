@@ -47,6 +47,14 @@ _ORDINAL = re.compile(r"\b\d+(?:st|nd|rd|th)\b", re.I)
 _BY = re.compile(
     r"(?<=\d)(\s?(?:ft|feet|['\"\u2019\u201d\u2032\u2033])?)\s*[x\u00d7]\s*(?=\d)", re.I
 )
+# "12 by 9 feet": the first figure is in feet too. "6 by 9 in the yard" names no unit.
+_NUMBER = r"\d[\d.,/\u00bc-\u00be]{0,12}"
+_SHARED_UNIT = re.compile(
+    rf"(?<![\w.,/])({_NUMBER})\s{{0,3}}(?=by\s(?:{_NUMBER}\s{{0,3}}by\s){{0,2}}{_NUMBER}"
+    r"[\s-]?((?:feet|foot|ft|inch(?:es)?|yards?|yds?)\b"
+    r"|['\"\u2019\u201d\u2032\u2033](?!['\w])))",
+    re.I,
+)
 _BELOW, _BELOW_OR_AT, _ABOVE, _ABOVE_OR_AT = "<", "<=", ">", ">="
 # Written another way, read the same: clock times, signs.
 _WRITTEN = (
@@ -213,6 +221,10 @@ def _words_value(words: str) -> Fraction:
     return Fraction(total + part)
 
 
+def _by(text: str) -> str:
+    return _SHARED_UNIT.sub(r"\1 \2 ", _BY.sub(r"\1 by ", text))
+
+
 def plain(text: str) -> str:
     """``text`` with its figures written one way: "8 a.m." as "8 am", "two (2) dogs" as "two
     dogs", "12x9" as "12 by 9". Done before the text is cut into sentences."""
@@ -255,7 +267,7 @@ def _turns(text: str) -> list[str]:
 
 def limits(text: str) -> list[Limit] | None:
     """The figures in a clause, or None when one can't be read. Section numbers are left out."""
-    text = _BY.sub(r"\1 by ", _SECTION_REF.sub(" ", text or ""))
+    text = _by(_SECTION_REF.sub(" ", text or ""))
     if re.search(r"\d", _ORDINAL.sub(" ", _FIGURE.sub(" ", text))):
         return None  # ".5", "R5"
     found = list(_FIGURE.finditer(text))
@@ -319,7 +331,7 @@ def same(clause: str, summary: str, question: str, sentence: str, stated: str) -
 def taken_out(text: str) -> str:
     """``text`` without its figures, the words that say which side of them ("less than 10",
     "10 feet or less") and section numbers."""
-    text = _BY.sub(r"\1 by ", _SECTION_REF.sub(" ", text or ""))
+    text = _by(_SECTION_REF.sub(" ", text or ""))
     out = ""
     parts = _FIGURE.split(text)
     for n, part in enumerate(parts):
