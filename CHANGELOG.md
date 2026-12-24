@@ -36,6 +36,7 @@ Reminders the mail service failed on are sent again instead of being marked as s
 - A work order that the message hold keeps back is no longer shown as sent, and neither is a test email.
 - The disbursement register shows the Sign button only to someone whose signature is accepted.
 - The inspection plan finds its next date when the plan starts more than two years ahead.
+- A line already in the bank feed is never ticked again in a bank import when a closed month reopens, and a line a person left out stays out.
 
 ### Maintenance
 

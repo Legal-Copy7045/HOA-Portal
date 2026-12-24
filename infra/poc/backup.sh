@@ -82,7 +82,10 @@ fi
 AUDIT_RULES="${HOA_AUDIT_RULES:-/etc/audit/rules.d/hoa-portal.rules}"
 if [ -f "$AUDIT_RULES" ] && ! grep -q 'hoa_backup_key$' "$AUDIT_RULES"; then
   echo "-w $KEY_FILE -p rwa -k hoa_backup_key" >>"$AUDIT_RULES"
-  augenrules --load >/dev/null 2>&1 || echo "The audit log does not watch the backup key yet." >&2
+  if ! augenrules --load >/dev/null 2>&1; then
+    sed -i '/hoa_backup_key$/d' "$AUDIT_RULES"  # the next backup tries again
+    echo "The audit log does not watch the backup key yet." >&2
+  fi
 fi
 
 mkdir -p "$BACKUP_ROOT"

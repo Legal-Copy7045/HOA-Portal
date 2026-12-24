@@ -413,6 +413,35 @@ def test_a_line_left_out_stays_out_when_the_month_reopens(client, w):
     assert not left_out.include and imp.lines.filter(include=True).count() == files.HOMES - 1
 
 
+def test_a_line_unticked_while_its_month_was_closed_stays_out(w):
+    imp = _import(w, _csv((2026, 10)))
+    closed = _close_month(10)
+    imports.recheck_closed_months(imp)
+    left_out = imp.lines.first()
+    keep = imp.lines.exclude(pk=left_out.pk).values_list("pk", flat=True)
+    imports.set_included(imp, keep, actor=w["board"])
+    _reopen(w, closed)
+    assert imports.recheck_closed_months(imp) == 0
+    left_out.refresh_from_db()
+    assert not left_out.include
+    assert imp.lines.filter(problem="", include=True).count() == files.HOMES - 1
+
+
+def test_a_line_the_feed_has_word_for_word_is_never_taken_by_another(w):
+    """Two lines of one day and amount; the feed brings the second one."""
+    day = "2026-10-05"
+    csv = f"Date,Description,Amount\n{day},FIRST,5.00\n{day},SECOND,5.00\n".encode()
+    closed = _close_month(10)
+    imp = _import(w, csv)
+    line = TransactionInfo("sfin:1", datetime.date(2026, 10, 5), 500, "SECOND", "")
+    services.store_lines(w["conn"], [line], source="simplefin", actor=w["board"])
+    _reopen(w, closed)
+    assert imports.recheck_closed_months(imp) == 1
+    first, second = imp.lines.order_by("row")
+    assert first.include and first.duplicate_of is None
+    assert not second.include and second.duplicate_kind == "same"
+
+
 def test_a_page_opened_while_the_import_finishes_shows_it_finished(client, w, monkeypatch):
     imp = _import(w, _csv((2026, 10)))
 
