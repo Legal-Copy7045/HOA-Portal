@@ -36,7 +36,7 @@
         <div class="form-actions"><button type="submit" class="secondary">Propose the change</button></div></form></details>{% endif %}
     </div>{% endwith %}{% endfor %}
     {% if e.recent %}<h3>Lately</h3><ul class="small" data-testid="auto-recent-{{ e.spec.kind }}">{% for when, words, link in e.recent %}<li>{{ when|date:"M j, Y" }}: {% if link %}<a href="{{ link }}">{{ words }}</a>{% else %}{{ words }}{% endif %}</li>{% endfor %}</ul>{% endif %}
-    {% if e.not_ready %}<p class="small" data-testid="auto-not-ready-{{ e.spec.kind }}">{% icon "info" %} It can't be turned on yet. {{ e.not_ready }}</p>
+    {% if e.not_ready %}<p class="small" data-testid="auto-not-ready-{{ e.spec.kind }}">{% icon "info" %} It can't be turned on yet. {% need e.not_ready %}</p>
     {% elif e.spec.per_vendor and not vendors or e.spec.expense_line and not categories %}<p class="small">Add a vendor and an expense line first.</p>
     {% elif e.spec.per_vendor or not e.on %}{% if e.on %}<h3>Add a vendor</h3>{% endif %}<form method="post" class="form-grid" data-testid="auto-form-{{ e.spec.kind }}">{% csrf_token %}<input type="hidden" name="action" value="propose"><input type="hidden" name="kind" value="{{ e.spec.kind }}">
       {% if e.spec.per_vendor %}<div class="field"><label for="v-{{ e.spec.kind }}">Vendor</label><select id="v-{{ e.spec.kind }}" name="vendor" required><option value="">Choose one</option>{% for v in vendors %}<option value="{{ v.pk }}">{{ v.name }}</option>{% endfor %}</select></div>{% endif %}

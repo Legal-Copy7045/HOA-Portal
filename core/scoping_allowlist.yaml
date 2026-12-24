@@ -756,7 +756,6 @@
 "community/checklist.py":
   "_autopay_offer": {uses: 1, reason: "the signed-in owner's own homes (roles.owned_lot_ids, payable_lot_ids) read to offer or show automatic payments; no other home"}
   "_has_asked": {uses: 1, reason: "own checklist: has asked"}
-  "_profile": {uses: 1, reason: "own checklist profile"}
   "_welcome_letter_step": {uses: 1, reason: "welcome letter saved"}
 "community/config_transfer.py":
   "blank_problems": {uses: 1, reason: "config import: is this install blank"}
@@ -944,7 +943,6 @@
   "link_login": {uses: 1, reason: "link_login"}
   "lot_letter_recipient": {uses: 1, reason: "letter recipient"}
   "lots_by_ids": {uses: 1, reason: "lots by ids"}
-  "needs_address_check": {uses: 1, reason: "address check"}
   "nominate_sysadmin": {uses: 1, reason: "nominate_sysadmin"}
   "notice_choice_counts": {uses: 1, reason: "notice choice counts"}
   "notice_choice_due.read": {uses: 1, reason: "notice choice due"}
@@ -952,6 +950,7 @@
   "notice_emails_for_users": {uses: 1, reason: "notice emails for users"}
   "old_address": {uses: 1, reason: "old mailing address"}
   "own_first_phone": {uses: 1, reason: "own phone for a form"}
+  "own_profile.read": {uses: 1, reason: "One person's contact profile, by the id the caller already may see: for their checklist, and yes or no whether to check the address"}
   "owner_notice_plan": {uses: 1, reason: "notice recipients"}
   "owner_notice_recipients": {uses: 1, reason: "notice recipients"}
   "paper_mail_groups": {uses: 1, reason: "paper mail recipients"}

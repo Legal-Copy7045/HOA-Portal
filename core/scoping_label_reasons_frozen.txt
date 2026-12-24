@@ -473,7 +473,6 @@ community/account_views.py :: my_account_people :: 1
 community/account_views.py :: my_history_statement_pdf :: 1
 community/batch_vendor_reviews.py :: _review :: 1
 community/checklist.py :: _has_asked :: 1
-community/checklist.py :: _profile :: 1
 community/checklist.py :: _welcome_letter_step :: 1
 community/config_transfer.py :: blank_problems :: 1
 community/demo/attach.py :: attach_requester :: 1
@@ -590,7 +589,6 @@ community/services.py :: has_board_seat :: 1
 community/services.py :: link_login :: 1
 community/services.py :: lot_letter_recipient :: 1
 community/services.py :: lots_by_ids :: 1
-community/services.py :: needs_address_check :: 1
 community/services.py :: nominate_sysadmin :: 1
 community/services.py :: notice_choice_counts :: 1
 community/services.py :: notice_choice_due.read :: 1
