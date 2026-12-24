@@ -833,8 +833,13 @@ def _with_file(cover: bytes, version, title: str) -> bytes:
 
     from documents import esign_pdf
 
-    with version.file.open("rb") as fh:
-        original = fh.read()
+    try:
+        with version.file.open("rb") as fh:
+            original = fh.read()
+    except Exception as exc:  # the file store is away, or the file is gone
+        raise CopyError(
+            "The minutes file can't be read right now. Try again in a few minutes."
+        ) from exc
     if hashlib.sha256(original).hexdigest() != version.sha256:
         raise CopyError("The stored minutes don't match their fingerprint: tell the sysadmin.")
     try:

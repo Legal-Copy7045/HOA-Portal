@@ -302,7 +302,7 @@ def map_account(
         # The lock a removal takes: an account is never linked to a connection
         # that is being removed.
         if source is not None:
-            source = FeedConnection.objects.select_for_update().get(pk=source.pk)
+            source = FeedConnection.objects.select_for_update(no_key=True).get(pk=source.pk)
         if source is None or source.removed_at is not None:
             raise BankFeedError("That account's bank connection was removed.")
         if mapped(source).filter(external_account_id=sf.external_id).exists():

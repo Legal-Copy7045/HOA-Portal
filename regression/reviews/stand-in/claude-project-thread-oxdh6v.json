@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-oxdh6v",
- "reviewed_commit": "cec3257f16cd5bab369b0d9312db2f45a513bbfa",
- "reviewed_at": "2026-12-24 05:01 UTC",
+ "reviewed_commit": "3d1cc9cb3f8dafcf30a05dbc372ee4e03ecd8697",
+ "reviewed_at": "2026-12-24 12:27 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -273,7 +273,10 @@
    "file": "ledger/bankfeeds/views.py",
    "line": 573,
    "outcome": "fixed",
-   "note": "The request is looked up again under the lock; tested"
+   "history": [
+    "fixed: The request is looked up again under the lock; tested"
+   ],
+   "note": "The form names the request the page showed; closed since, nothing is reversed; tested."
   },
   {
    "id": "SIR-506",
@@ -422,7 +425,53 @@
    "line": 66,
    "outcome": "fixed",
    "note": "The restart pauses ten seconds between tries for the agent's lock."
+  },
+  {
+   "id": "SIR-4267",
+   "severity": "low",
+   "title": "A consent can be listed in two meetings' minutes when a postponed meeting is held after a later-planned one",
+   "file": "governance/agenda.py",
+   "line": 2935,
+   "outcome": "fixed",
+   "note": "Same as SIR-801"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "A consent is listed in two meetings' minutes when a postponed meeting is held after a later-planned one",
+   "file": "governance/agenda.py",
+   "line": 2928,
+   "outcome": "fixed",
+   "note": "The period starts at the last meeting held before this one, by the day held; tested with two meetings held in reverse order."
+  },
+  {
+   "id": "BUG-101",
+   "severity": "low",
+   "title": "A consent adopted before a postponed meeting's planned day is in no minutes when a later-planned meeting is held and its minutes are written first (SIR-801 incomplete)",
+   "file": "governance/agenda.py",
+   "line": 2935,
+   "outcome": "fixed",
+   "note": "Only a meeting that was held counts as the one before; tested while the postponed one is still to come."
+  },
+  {
+   "id": "EXP-101",
+   "severity": "low",
+   "title": "On a server rebuilt from a recovery kit, the backup key may never be watched by the audit log",
+   "file": "infra/poc/server-secrets.sh",
+   "line": 430,
+   "outcome": "fixed",
+   "note": "Every backup run adds the watch when it is missing; tested with a key already there."
+  },
+  {
+   "id": "SIR-951",
+   "severity": "info",
+   "title": "A consent is in two meetings' minutes when the earlier meeting was held on paper and is marked held late",
+   "file": "governance/agenda.py",
+   "line": 2936,
+   "outcome": "catch-up",
+   "note": "A repeat, never a loss; the portal can't tell a paper meeting nobody marked held from a postponed one.",
+   "issue": "#595"
   }
  ],
- "passes": 1
+ "passes": 2
 }

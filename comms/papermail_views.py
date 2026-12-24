@@ -717,8 +717,10 @@ def _service_context(request, mailing, closing) -> dict | None:
     out = {
         "sent": sent,
         "none_sent": sent is not None and print_mail.none_sent(mailing),
-        # Refused letters beside ones looked up: which to print differs by letter.
-        "none_went": settlement is not None and print_mail.none_went(sent),
+        # Statements DocuPost refused beside ones looked up: the mailing stays open.
+        "none_went": settlement is not None
+        and print_mail.partial_ok(mailing)
+        and print_mail.none_went(sent),
         "settlement": settlement,
         "rows": (rows := print_mail.piece_rows(sent) if sent else []),
         "uncertain": any(r.get("uncertain") and not r["checked"] for r in rows),
@@ -1150,6 +1152,10 @@ def _postgrid_warnings(reading) -> list[str]:
     found = ["payment_change"] if bill.payment_change else []
     if bill.vendor_name and not bills.similar_name(bill.vendor_name, PROVIDER_NAMES[POSTGRID]):
         found.append("vendor_name")
+    if bill.pay_to_name and not bills.similar_name(bill.pay_to_name, PROVIDER_NAMES[POSTGRID]):
+        found.append("pay_to_name")
+    if any(key in bill.unclear for key in bills.PAY_TO):
+        found.append("pay_to_unclear")
     return found
 
 
@@ -1175,8 +1181,9 @@ def _postgrid_context(reading, bill) -> dict:
     if reading is None:
         return {"ai_ready": ready, "open_bills": _postgrid_open()}
     cautions, found = bills.notes(reading), _postgrid_warnings(reading)
-    if "payment_change" in found:
-        cautions.insert(0, bills.APPROVER_WORDS["payment_change"])
+    for key in ("pay_to_unclear", "pay_to_name", "payment_change"):
+        if key in found:
+            cautions.insert(0, bills.APPROVER_WORDS[key])
     if "vendor_name" in found:
         cautions.insert(0, "The name on this bill isn't PostGrid's.")
     return {
@@ -1201,7 +1208,8 @@ def _postgrid_record(request, month, cents):
         with transaction.atomic():
             if reading:
                 bill_file = bills.file_copy(reading)
-                bills.set_aside(reading, actor=user, request=request, filed=True)
+                # As it is now: read again meanwhile, it can have new warnings.
+                reading = bills.set_aside(reading, actor=user, request=request, filed=True)
             return trueup.record(
                 month=month,
                 bill_cents=cents,

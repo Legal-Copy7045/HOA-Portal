@@ -42,6 +42,7 @@ from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
 from django.db.models import Max, Q
+from django.db.models.functions import Coalesce
 from django.urls import reverse
 from django.utils import timezone
 
@@ -181,7 +182,7 @@ def _set_state(item, state, note=None, **fields):
         recusal_check(item.meeting_id)
 
 
-def recusal_check(meeting_id) -> None:
+def recusal_check(meeting_id, *, made_private: bool = False) -> None:
     """0.90.0 review C-9: once the change commits, a meeting whose board
     packet is built gets it rebuilt when a member is now recused from one
     of its items without their own copy (governance.packets)."""
@@ -189,7 +190,7 @@ def recusal_check(meeting_id) -> None:
     def _check():
         from governance import packets
 
-        packets.rebuild_for_new_recusals(meeting_id)
+        packets.rebuild_for_new_recusals(meeting_id, made_private=made_private)
 
     transaction.on_commit(_check)
 
@@ -613,6 +614,8 @@ def update_item(
             publish_outcome=item.publish_outcome and private,
         )
         _set_documents(item, document_ids, actor)
+        if locked.meeting_id:  # a paper added here can be closed to a packet's reader
+            recusal_check(locked.meeting_id, made_private=private and not locked.private)
         record_event(
             "agenda.item_changed",
             actor=_user(actor),
@@ -2947,17 +2950,28 @@ def previous_board_meeting(meeting, *, kinds=(MeetingKind.BOARD, MeetingKind.EXE
 def actions_without_meeting(meeting) -> list[AgendaItem]:
     """Items adopted by written consent since the previous board meeting, up
     to this one's start: listed in this meeting's minutes. Both are when the
-    meeting was held, so a postponed one neither misses nor repeats any."""
+    meetings were held, so one held on another day than planned neither misses
+    nor repeats any, also when it was held after a later one."""
     from governance import live_meeting
 
-    since = previous_board_meeting(meeting)
+    until = live_meeting.held_at(meeting)
+    since = (
+        Meeting.objects.filter(kind__in=[MeetingKind.BOARD, MeetingKind.EXECUTIVE])
+        .exclude(status=MeetingStatus.CANCELLED)
+        .exclude(pk=meeting.pk)
+        # Planned earlier but not held yet: it is still to come, not the one before.
+        .exclude(status=MeetingStatus.SCHEDULED, live__isnull=True)
+        .annotate(held=Coalesce("live__started_at", "starts_at"))
+        .filter(held__lt=until)
+        .aggregate(last=Max("held"))["last"]
+    )
     results = BoardDecisionResult.objects.filter(
         decision__path=DecisionPath.CONSENT,
         outcome=DecisionOutcome.ADOPTED,
-        decided_at__lte=live_meeting.held_at(meeting),
+        decided_at__lte=until,
     )
     if since is not None:
-        results = results.filter(decided_at__gt=live_meeting.held_at(since))
+        results = results.filter(decided_at__gt=since)
     ids = list(results.order_by("decided_at").values_list("decision__item_id", flat=True))
     by_id = {i.pk: i for i in _items().filter(pk__in=ids)}
     return [by_id[i] for i in ids if i in by_id]
@@ -3378,15 +3392,17 @@ def _approved_file_back(meeting, document, actor, request):
     """The document of the approved minutes. Before 0.179.2, publishing the agenda again
     put a file made from the agenda in their place: the approved file is filed again as the
     newest version (#590). A correction the board filed since is left as it is."""
+    from documents.models import Visibility
     from governance.models import LiveMinutes, MinutesApproval
     from governance.services import REPUBLISHED
 
     # Minutes uploaded before the live ones were published hold the approval instead.
-    kept = LiveMinutes.objects.filter(meeting=meeting).values_list("document_id", flat=True)
+    # Only those owners may read: this files them for owners.
+    kept = LiveMinutes.objects.filter(
+        meeting=meeting, document__visibility=Visibility.OWNERS
+    ).values_list("document_id", flat=True)
     approval = (
-        MinutesApproval.objects.filter(
-            meeting=meeting, document_id__in={document.pk, *filter(None, kept)}
-        )
+        MinutesApproval.objects.filter(meeting=meeting, document_id__in={document.pk, *kept})
         .select_related("version")
         .order_by("-pk")
         .first()

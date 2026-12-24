@@ -530,6 +530,9 @@ def refuse(closure: StripeDifferenceClosure, *, note: str, actor, request=None):
         outcome = ClosureOutcome.WITHDRAWN
     else:
         require(actor, CONFIRM)
+        if len(note) < 3:  # before any check or record of its own (#556)
+            raise DifferenceError("Say why closing this difference is refused.")
+        _refuse_decided(closure)
         conflicts.refuse(
             actor,
             closure,
@@ -538,8 +541,6 @@ def refuse(closure: StripeDifferenceClosure, *, note: str, actor, request=None):
             request=request,
             error=DifferenceError,
         )
-        if len(note) < 3:
-            raise DifferenceError("Say why closing this difference is refused.")
         outcome = ClosureOutcome.REFUSED
     return _decide(closure, outcome, note, actor, request)
 

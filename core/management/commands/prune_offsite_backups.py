@@ -16,7 +16,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **opts):
         if not offsite.configured():
-            self.stdout.write("No off-site copy set up: nothing to remove.")
+            self.stdout.write("Off-site: not set up, nothing to remove.")
             return
         try:
             stamps, kept, parts = offsite.listed()

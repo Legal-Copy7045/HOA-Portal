@@ -1825,11 +1825,11 @@
   "_tax": {uses: 1, reason: "SEC-002: the association's tax deadline on the finance overview (board, auditor)"}
 "ledger/former_owners.py":
   "_addressed": {uses: 1, reason: "the person ids a former owner's own letter was addressed to, so nobody gets the month's statement twice and a discarded one can be made again"}
-  "_email_missed": {uses: 1, reason: "one account's own month: whom its statement email did not reach, so they get it on paper"}
+  "_email_missed": {uses: 1, reason: "the notes of one former owner's account about whom this month's statement did not reach, for its own next step"}
   "_email_statement": {uses: 1, reason: "the monthly run, as the portal: one former owner's account and its own notices, under that account's lock"}
   "_letter_stands": {uses: 1, reason: "whether a former owner's paper statement was marked not sent, for the once-a-month rule; yes or no"}
-  "_note_missed": {uses: 1, reason: "notes on one account's own month who got its statement neither by email nor on paper, under that account's lock"}
-  "_on_paper": {uses: 1, reason: "whom one account's own statement letters this month were addressed to, so nobody gets two"}
+  "_note_missed": {uses: 1, reason: "keeps, on one former owner's account and under its lock, whom this month's statement reached neither by email nor on paper"}
+  "_on_paper": {uses: 1, reason: "which people of one former owner's account this month's own letters were addressed to, so nobody gets the statement twice"}
   "_sent": {uses: 1, reason: "former owner notices"}
   "_statement_args": {uses: 1, reason: "former owner statement"}
   "due_accounts": {uses: 1, reason: "former owners: dormant accounts"}

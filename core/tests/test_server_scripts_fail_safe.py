@@ -873,12 +873,16 @@ def test_a_file_store_move_says_when_the_tunnel_did_not_start(tunnel):
         "reach the site.",
     }[tunnel]
     assert note in _text("restart-portal.sh")
-    block = text[text.index("RESTARTED=") :].replace(
+    block = text[text.index("MOVED=") :].replace(
         'bash "$APP_DIR/infra/poc/restart-portal.sh"',
         f"echo 'Restarted; the site answers.{note}'",
     )
-    done = _bash(f"COMPOSE=(true)\nTO=r2\n{block}")
+    # What an earlier, stopped move left in the bucket is in the last line too (SIR-503).
+    moved = "verified 30 files in R2; 12 files there that the portal doesn't have, left alone."
+    asked = f'web() {{ case "$*" in *file_store_move*) echo "{moved}" ;; esac; }}'
+    done = _bash(f"{asked}\nCOMPOSE=(web)\nTO=r2\nTASK=1\n{block}")
     assert done.returncode == 0, done.stderr
     last = done.stdout.strip().splitlines()[-1]
-    assert last.startswith("Done: files now live") and last.endswith(note)
+    assert last.startswith("Done: files now live")
+    assert last.endswith(f"{note} Unknown there: 12 files.") and len(last) <= 200
     assert ("tunnel" in last) is (tunnel != "up")

@@ -364,7 +364,7 @@ def test_a_scanned_document_queued_and_read_as_the_app_role():
     from unittest import mock
 
     from community import scantext
-    from community.models import ScanReading
+    from community.models import ScanLine, ScanReading
     from community.tests import test_scantext as t
 
     board = make_member(board=True, lots=[LotFactory(street_address="3 Gamma Way")])
@@ -374,7 +374,12 @@ def test_a_scanned_document_queued_and_read_as_the_app_role():
         with mock.patch("community.tasks.read_scanned_document.defer"):
             reading = scantext.queue(document, again=True)
         assert reading is not None
-        with mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"):
+        with (
+            mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"),
+            mock.patch("core.ai.paid_key", return_value=True),
+        ):
             scantext.run(reading.pk, ocr=t._ocr(), reader=t._reader(), image=lambda d, n: b"png")
         reading.refresh_from_db()
     assert reading.state == ScanReading.State.DONE
+    assert reading.readers == ScanReading.Readers.BOTH  # both read it, so lines were compared
+    assert ScanLine.objects.filter(page__reading=reading).exists()

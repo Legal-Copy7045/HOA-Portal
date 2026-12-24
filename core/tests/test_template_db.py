@@ -545,6 +545,8 @@ def _unapply_a_leaf(name: str) -> str | None:
         parents = [p for p in node.parents if p.key[0] == app]
         if len(parents) != 1:
             continue
+        if loader.graph.backwards_plan((app, migration)) != [(app, migration)]:
+            continue  # taking it back would take other apps' migrations with it
         connection.close()
         settings_name = connection.settings_dict
         settings_name["NAME"] = name

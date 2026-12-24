@@ -43,7 +43,7 @@ def test_an_upload_is_suggested_a_place_and_filed_by_the_form(world, as_, effect
     # Nobody else opens it, the rest of the board included.
     for other in ("president", "director", "manager", "sole_owner"):
         if other != who:
-            assert as_(other).get(page).status_code == 404 or other == "sole_owner"
+            assert as_(other).get(page).status_code == 404
             assert as_(other).get(reverse("added_file", args=[added.pk])).status_code in (403, 404)
     form = client.post(page, {"action": "open", "place": "library"}).url
     assert 'value="March minutes (persona)"' in client.get(form).content.decode()

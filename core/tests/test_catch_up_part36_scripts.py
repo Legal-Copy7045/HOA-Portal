@@ -95,7 +95,7 @@ env_update "$2" NEW 1 9<&-""",
 # --- Containers made again keep their version; keys never on a command line -------------------
 
 
-@pytest.mark.parametrize("says,want", [("abc1234", "abc1234"), ("", "")])
+@pytest.mark.parametrize("says,want", [("abc1234", "abc1234"), ("", ""), ("dev", "")])
 def test_a_recreated_portal_keeps_the_version_it_ran(tmp_path, says, want):
     done = _bash(
         """source "$1"; APP_DIR="$2"; COMPOSE=(stand_in)
@@ -109,6 +109,8 @@ keep_running_version; echo "[${APP_VERSION:-}]\"""",
     for script in ("server-secrets.sh", "make-production.sh", "set-portal-address.sh"):
         text = (POC / script).read_text()
         assert text.index("keep_running_version") < text.index("--force-recreate")
+    for script in ("set-ses.sh", "set-smtp2go.sh"):
+        assert "restart() {\n  keep_running_version\n" in (POC / script).read_text()
 
 
 def test_earlier_secret_keys_are_kept_without_another_program_seeing_one(tmp_path):

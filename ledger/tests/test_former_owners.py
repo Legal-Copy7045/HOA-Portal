@@ -657,19 +657,19 @@ def test_a_statement_made_between_the_emails_and_their_letter_leaves_nobody_out(
     """#553: a click on Collections before the letter for whom the emails missed."""
     second = _two_sellers(w, monkeypatch, emailed=lambda second: [second])
     real = former_owners._on_paper
-    looked = []
+    send = mock.Mock(side_effect=OSError("down"))
 
     def click_meanwhile(account, period):
         found = real(account, period)
-        looked.append(1)
-        if len(looked) == 2:  # the emails failed, and their letter is about to be made
+        if send.called:  # the emails failed, and their letter is about to be made
             monkeypatch.setattr(former_owners, "_on_paper", real)
             former_owners.take_step(w["closed"], "statement", actor=w["board"])
         return found
 
     monkeypatch.setattr(former_owners, "_on_paper", click_meanwhile)
-    with mock.patch("django.core.mail.EmailMessage.send", side_effect=OSError("down")):
+    with mock.patch("django.core.mail.EmailMessage.send", send):
         former_owners.email_statements(year=TODAY.year, month=TODAY.month)
+    assert send.called and former_owners._on_paper is real
     to = _letters_to()
     assert to == [[w["seller_person"].pk], [second.pk]]
 

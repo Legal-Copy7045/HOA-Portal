@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-b3p3ka",
- "reviewed_commit": "4935ae684ffbeae6c5ca0328075a6999476bea3d",
- "reviewed_at": "2026-12-23 22:21 UTC",
+ "reviewed_commit": "819860290aef31b71e17ea986bad8a00a667fce0",
+ "reviewed_at": "2026-12-24 09:47 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -166,6 +166,136 @@
    "line": 427,
    "outcome": "fixed",
    "note": "30 minutes for all pictures of a reading."
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "Refusing a closure still asks for the check and records a solo approval before the reason and the state are looked at",
+   "file": "payments/differences.py",
+   "line": 526,
+   "outcome": "fixed",
+   "note": "The reason and the state are looked at first."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Canceling a payment plan that has already ended still asks for the check and records a solo approval",
+   "file": "ledger/payment_plans.py",
+   "line": 462,
+   "outcome": "fixed",
+   "note": "The reason and the state are looked at first."
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The count of unknown files in the R2 bucket is not in the result people are told",
+   "file": "infra/poc/file-store-move.sh",
+   "line": 68,
+   "outcome": "fixed",
+   "note": "The count is in the task's last line."
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "The scoping allowlist does not match the merged former_owners.py: the scoping guard test fails, so the required check cannot pass",
+   "file": "core/scoping_allowlist.yaml",
+   "line": 1803,
+   "outcome": "fixed",
+   "note": "Entries with reasons."
+  },
+  {
+   "id": "BUG-002",
+   "severity": "medium",
+   "title": "Two lines were taken out of the frozen scoping list without updating its pinned count and digest: a second guard test fails",
+   "file": "core/tests/test_scoping_inventory.py",
+   "line": 91,
+   "outcome": "fixed",
+   "note": "Count and digest follow."
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "The merged test for a click between the failed emails and their letter makes the click before any email is sent",
+   "file": "ledger/tests/test_former_owners.py",
+   "line": 667,
+   "outcome": "fixed",
+   "note": "The click comes after the emails failed."
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "Some steps one board member finishes alone still take effect without a sign-in check",
+   "file": "ledger/investments.py",
+   "line": 524,
+   "outcome": "catch-up",
+   "note": "Buying an investment is fixed; the month-end note and three paths behind a switched-off check are queued.",
+   "issue": "#589"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "info",
+   "title": "Text chosen by the scan reader is written to the worker's log",
+   "file": "core/pdf_reader.py",
+   "line": 261,
+   "outcome": "fixed",
+   "note": "A fixed word is raised and logged."
+  },
+  {
+   "id": "SEC-003",
+   "severity": "info",
+   "title": "The owner's first name was replaced in part of the repository only",
+   "file": "docs/decisions.md",
+   "line": 4591,
+   "outcome": "catch-up",
+   "note": "First name only, in comments and notes.",
+   "issue": "#589"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "A program taken over by one PDF outlives its request and can read or change every later scan until the container restarts",
+   "file": "core/pdf_reader.py",
+   "line": 126,
+   "outcome": "catch-up",
+   "note": "No key, network or other data in the container; the decision says it.",
+   "issue": "#589"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "info",
+   "title": "Up to 60 characters chosen by the scan reader are written to the worker's log",
+   "file": "core/pdf_reader.py",
+   "line": 261,
+   "outcome": "fixed",
+   "note": "As SEC-002."
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "The unknown-files note pushes the tunnel warning past the 200-character cut, so the shown result loses its end",
+   "file": "infra/poc/file-store-move.sh",
+   "line": 69,
+   "outcome": "fixed",
+   "note": "One shorter line carries both notes; the test checks the 200 character limit."
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "A purchase that waits only for the recorder's own check is reported as waiting for a second board member",
+   "file": "ledger/investment_views.py",
+   "line": 134,
+   "outcome": "fixed",
+   "note": "The message and both pages say the recorder can finish it here."
+  },
+  {
+   "id": "SIR-701",
+   "severity": "info",
+   "title": "The comment by SCAN_READER_LOCAL says every PDF is opened in the scan reader's container; only OCRmyPDF, Tesseract and Ghostscript are",
+   "file": "core/settings/production.py",
+   "line": 113,
+   "outcome": "fixed",
+   "note": "The comment names the three tools."
   }
- ]
+ ],
+ "passes": 1
 }
