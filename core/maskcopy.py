@@ -818,6 +818,7 @@ class _Masker:
             "auto_requested = false"
         )
         c.execute("DELETE FROM core_testcopystate")
+        self.cancel_waiting_changes()
         self.reseal_board_letters()
         from ledger.models import BankConnection
 
@@ -825,6 +826,29 @@ class _Masker:
         choices = {v for v, _ in (status.choices or [])}
         if "disconnected" in choices:
             c.execute("UPDATE ledger_bankconnection SET status = 'disconnected'")
+
+    def cancel_waiting_changes(self) -> None:
+        """A change waiting out its notice belongs to the live portal, and the value it
+        would set was just replaced: canceled here, so it never tries to take effect. A
+        disposal of records (the kind with a request of its own) carries no such value."""
+        from core import delayed
+        from core.models import DelayedAction, DelayedActionEvent
+
+        over = [
+            DelayedActionEvent.Kind.CANCELLED,
+            DelayedActionEvent.Kind.APPLIED,
+            DelayedActionEvent.Kind.FAILED,
+        ]
+        waiting = DelayedAction.objects.using(self.alias).exclude(events__kind__in=over)
+        for action in waiting:
+            known = delayed._handlers().get(action.kind)  # a kind since retired has none
+            if known is not None and known.on_cancel is not None:
+                continue
+            DelayedActionEvent.objects.using(self.alias).create(
+                action=action,
+                kind=DelayedActionEvent.Kind.CANCELLED,
+                note="Not carried out: carried in a masked test copy.",
+            )
 
     def reseal_board_letters(self) -> None:
         """A board letter's fingerprint is of its words, which were just replaced: made

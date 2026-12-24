@@ -186,6 +186,47 @@ def test_an_undo_between_the_two_rows_leaves_the_ended_days_ended(people, monkey
         assert (back.start_date, back.end_date) == (today + 10 * DAY, None)
 
 
+def test_an_undo_gives_both_periods_back_when_the_first_was_shortened(people):
+    """Shortened to a day still ahead: the second row was closed and given back to nobody."""
+    today = timezone.localdate()
+    dup, keeper, merge = _stop_gap(people)
+    (item,) = [i for i in merge.moved if i["kind"] == "role"]
+    with system_access("t"):
+        RoleAssignment.objects.filter(pk=item["to"]).update(end_date=today + 1 * DAY)
+        before = set(RoleAssignment.objects.filter(person=dup).values_list("pk", flat=True))
+        merges._move_back(merge, people["board"])
+        back = RoleAssignment.objects.filter(person=dup).exclude(pk__in=before).order_by("pk")
+        assert [(r.start_date, r.end_date) for r in back] == [
+            (today, today + 1 * DAY),
+            (today + 10 * DAY, None),
+        ]
+        left = RoleAssignment.objects.filter(person=keeper, end_date__isnull=True)
+        assert not left.exists()
+
+
+def test_a_role_and_an_office_that_end_later_can_be_ended_sooner(client, people):
+    from community.models import OfficeHolding
+
+    today = timezone.localdate()
+    with system_access("t"):
+        role = RoleAssignment.objects.create(
+            person=people["keeper"],
+            role=Role.AUDITOR,
+            start_date=days_ago(9),
+            end_date=today + 20 * DAY,
+        )
+        office = OfficeHolding.objects.create(
+            person=people["keeper"],
+            office="secretary",
+            start_date=days_ago(9),
+            end_date=today + 20 * DAY,
+        )
+    client.force_login(people["board"])
+    page = client.get(reverse("person_detail", args=[people["keeper"].pk])).content.decode()
+    assert reverse("role_end", args=[role.pk]) in page
+    assert reverse("office_end", args=[office.pk]) in page
+
+
 def test_a_covered_role_whose_end_passed_is_not_given_back(people, monkeypatch):
     today = timezone.localdate()
     dup, keeper = _get(_twin().pk), people["keeper"]

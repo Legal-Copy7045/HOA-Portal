@@ -410,6 +410,28 @@ def test_open_tasks_carried_in_the_copy_never_run(production):
     assert timezone.now() - task.finished_at < datetime.timedelta(minutes=5)
 
 
+def test_changes_waiting_out_their_notice_are_canceled_in_the_copy(production):
+    """Their value is masked too: taking effect there would fail, or set nonsense."""
+    from core import approval_rules, delayed
+    from core.models import DelayedAction, DelayedActionEvent
+
+    def waiting():
+        return DelayedAction.objects.create(
+            kind=approval_rules.LOOSEN_KIND,
+            payload={"changes": [{"key": "x", "setting": "threshold", "value": "250000"}]},
+            summary="Change a rule",
+            delay_hours=0,
+        )
+
+    done, action = waiting(), waiting()
+    DelayedActionEvent.objects.create(action=done, kind="applied")
+    maskcopy.mask("default")
+    assert [e.kind for e in action.events.all()] == ["cancelled"]
+    assert [e.kind for e in done.events.all()] == ["applied"]
+    delayed.apply_due()
+    assert action.events.count() == 1
+
+
 # --- Added for 0.55.0: the verification step, the live database, keys and balances ------
 
 

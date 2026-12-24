@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-b3mk7u",
- "reviewed_commit": "e354fc2575e974d463f426f13802bb724b167535",
- "reviewed_at": "2026-12-24 00:46 UTC",
+ "reviewed_commit": "80dc8e6d374348c7df22ee98eb79282ca4a7e706",
+ "reviewed_at": "2026-12-24 04:04 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -215,6 +215,106 @@
    "line": 429,
    "outcome": "fixed",
    "note": "Fixed in 0866a5e46."
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "A minutes file of 451 to 500 pages can no longer be certified, and the refusal gives the wrong limit",
+   "file": "governance/certified_minutes.py",
+   "line": 177,
+   "outcome": "fixed",
+   "note": "review fixes of 0.179.2, with a test"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Undoing a merge drops the later part of a seat when the board shortened the earlier part to a day still ahead",
+   "file": "community/merges.py",
+   "line": 504,
+   "outcome": "fixed",
+   "note": "review fixes of 0.179.2, with a test"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A gap role made by a merge can't be ended early from the person's page",
+   "file": "templates/community/person_detail.html",
+   "line": 37,
+   "outcome": "fixed",
+   "note": "review fixes of 0.179.2, with a test"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "A minutes file of 451 to 500 pages can no longer be certified, and the refusal names the wrong limit",
+   "file": "governance/certified_minutes.py",
+   "line": 177,
+   "outcome": "fixed",
+   "note": "review fixes of 0.179.2, with a test"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "'Everyone except Dr. Pat Lee' still reads Pat Lee as present (SIR-4133 fix incomplete for titles)",
+   "file": "governance/certified_minutes.py",
+   "line": 441,
+   "outcome": "fixed",
+   "note": "review fixes of 0.179.2, with a test"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "'Everyone except' takes later names in the same sentence as absent",
+   "file": "governance/certified_minutes.py",
+   "line": 441,
+   "outcome": "fixed",
+   "note": "review fixes of 0.179.2, with a test"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "'Everyone except Pat Lee' passes when the table also has another member absent",
+   "file": "governance/certified_minutes.py",
+   "line": 468,
+   "outcome": "fixed",
+   "note": "review fixes of 0.179.2, with a test"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Undoing a merge drops the later part of a seat, role or contact when the earlier part was shortened to a day still ahead",
+   "file": "community/merges.py",
+   "line": 504,
+   "outcome": "fixed",
+   "note": "review fixes of 0.179.2, with a test"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A role made by a merge to fill a gap can't be ended early from the person's page",
+   "file": "templates/community/person_detail.html",
+   "line": 37,
+   "outcome": "fixed",
+   "note": "review fixes of 0.179.2, with a test"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The masked test copy breaks waiting changes of approval rules and settings: their value is replaced",
+   "file": "core/maskcopy.py",
+   "line": 437,
+   "outcome": "fixed",
+   "note": "review fixes of 0.179.2, with a test"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "info",
+   "title": "The catalogue map gives part 33 the reason written for part 32",
+   "file": "regression/scenarios/catalogue_map.yaml",
+   "line": 186,
+   "outcome": "fixed",
+   "note": "review fixes of 0.179.2, with a test"
   }
- ]
+ ],
+ "passes": 2
 }
