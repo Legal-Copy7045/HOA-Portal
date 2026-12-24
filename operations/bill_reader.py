@@ -310,6 +310,18 @@ def _squeeze(text: str) -> str:
     return re.sub(r"[\s,]+", "", text or "").casefold()
 
 
+def _number_printed(value: str, text: str) -> bool:
+    """Whether the bill's number stands in the text, never cut inside its
+    digits: "PL-20" is not "in" PL-207. Spaces and commas may differ. Only for
+    a value of a bill number's length: a long one would search for minutes."""
+    marks = [re.escape(c) for c in _squeeze(value)]
+    before = r"(?<!\d)" if marks and marks[0].isdigit() else ""
+    after = r"(?!\d)" if marks and marks[-1].isdigit() else ""
+    return bool(marks) and bool(
+        re.search(before + r"[\s,]*".join(marks) + after, (text or "").casefold())
+    )
+
+
 def _amounts(text: str) -> set[int]:
     """Every whole amount or number printed in the text, in cents: 250.00 is
     not "in" 1,250.00."""
@@ -330,7 +342,7 @@ def clean(raw, *, text: str = "", whole: bool = True, model_name: str = "") -> B
     words = _words_only(text)
     if not whole or not re.search(r"\d\.\d{2}(?!\d)|\$\s?\d", text):
         text = ""
-    flat, printed = _squeeze(text), _amounts(text)
+    printed = _amounts(text)
     for key, limit in TEXT_LIMITS.items():
         value, sure = _scalar(raw, key)
         if not value:
@@ -344,7 +356,7 @@ def clean(raw, *, text: str = "", whole: bool = True, model_name: str = "") -> B
         if not text:
             found = True
         elif key == "invoice_number":
-            found = _squeeze(value) in flat
+            found = len(value) <= limit and _number_printed(value, text)
         else:  # a name or address the file doesn't print was made up, or asked for
             found = not key.startswith("pay_to") or _printed(value, words)
         if sure and found and not _private(key, value) and len(value) <= limit:

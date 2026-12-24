@@ -131,8 +131,8 @@ def test_the_written_consent_rule_keeps_its_section_and_words():
         (OLD[: OLD.index(" check with")], NEW),
         (OLD[:-1], NEW),
         # A clause the board wrote there itself is not the reminder.
-        (NEW[:-1] + "; unanimous)", NEW[:-1] + "; unanimous)"),
-        (NEW[:-1] + "; check with counsel for the bank)",) * 2,
+        (OLD.replace("check with counsel)", "unanimous)"),) * 2,
+        (OLD.replace("check with counsel)", "check with counsel for the bank)"),) * 2,
         (NEW, NEW),
         ("Bylaws §3.9 (action without a meeting)", "Bylaws §3.9 (action without a meeting)"),
         ("", ""),

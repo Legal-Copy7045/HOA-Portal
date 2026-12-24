@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-242w9k",
- "reviewed_commit": "473f1fb24ee574cab64aea106c26b87b89a88f97",
- "reviewed_at": "2026-12-24 04:15 UTC",
+ "reviewed_commit": "05065db8c85ad119ae817a7c2bda8b11fbfb6dd7",
+ "reviewed_at": "2026-12-24 07:40 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 2,
+ "passes": 1,
  "findings": [
   {
    "id": "BUG-001",
@@ -242,6 +242,78 @@
    "line": 2658,
    "outcome": "fixed",
    "note": "MAN-1515 starts with the plan check."
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "The new-vendor guide from 0.177.1 still names the old 'Enter an invoice' panel and never mentions uploading the bill",
+   "file": "community/howto_files/4-money.txt",
+   "line": 32,
+   "outcome": "fixed",
+   "history": [
+    "fixed: The guide uses the upload and the by-hand panel's own name."
+   ],
+   "note": "The guide uses the upload and the by-hand panel's own name."
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "Without the AI, 'How do I pay a bill?' now leads with 'Confirm that the Gemini key is on a paid plan'",
+   "file": "community/howto_files/4-money.txt",
+   "line": 471,
+   "outcome": "fixed",
+   "history": [
+    "fixed: Fewer words, so paying a bill finds its own guide again."
+   ],
+   "note": "Fewer words, so paying a bill finds its own guide again."
+  },
+  {
+   "id": "SIR-603",
+   "severity": "info",
+   "title": "A few usual printed forms of bank details still go unnoticed in the bill's own text",
+   "file": "operations/bill_reader.py",
+   "line": 80,
+   "outcome": "catch-up",
+   "history": [
+    "catch-up:"
+   ],
+   "issue": "#591"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "The new number check runs before the length limit, so one hostile bill can hold a web worker for half a minute",
+   "file": "operations/bill_reader.py",
+   "line": 316,
+   "outcome": "fixed",
+   "note": "A value longer than the field allows is refused before the search."
+  },
+  {
+   "id": "SIR-702",
+   "severity": "info",
+   "title": "A number cut at a letter or a dash still counts as printed in full",
+   "file": "operations/bill_reader.py",
+   "line": 313,
+   "outcome": "catch-up",
+   "issue": "#591"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "info",
+   "title": "Cloudflare: an empty result of the wrong shape is still stored as zero",
+   "file": "core/service_bills.py",
+   "line": 358,
+   "outcome": "fixed",
+   "note": "Only a list or null counts as an answer."
+  },
+  {
+   "id": "SIR-704",
+   "severity": "info",
+   "title": "Two guides say 'Submit'; the invoice's button is 'Submit for approval'",
+   "file": "community/howto_files/4-money.txt",
+   "line": 11,
+   "outcome": "fixed",
+   "note": "Both guides name the button in full."
   }
  ]
 }

@@ -294,8 +294,9 @@ NOT_ELEVATIONS = {
     "core/my_items.py": "My items lists items (the services decide)",
     # 0.90.0 review E-3: "Not present" (a reversing record of a QR check-in)
     # and walk-ins are the meeting chair's ordinary duty, no second person.
-    "ledger/bankfeeds/reversal.py": "the one who asked may take back their own request",
     "governance/checkin.py": "the chair marks a check-in not present or adds a walk-in",
+    # Taking a request back is the asker's own; reversing is any board member's.
+    "ledger/bankfeeds/reversal.py": "who asked for a reversal may take the request back",
 }
 
 

@@ -1,8 +1,8 @@
-# Security review: release 0.177.1 (`004f61da..claude/project-thread-74xnra`)
+# Security review: release 0.177.1 (`1e211aed..claude/project-thread-74xnra`)
 
-Release 0.177.1 holds catch-up part 25 and the open points of 0.169.0: a chair never reads private notes about their own matter, former owners are always told of a balance, two people never overwrite each other's minutes, and corrections to server updates, automatic payments, vendor checks and the sale day of a home.
+Release 0.177.1 holds catch-up part 25 and the open points of 0.169.0: a chair never reads private notes about their own matter, former owners are always told of a balance, two people never overwrite each other's minutes, and corrections to server updates, automatic payments, vendor checks and the sale day of a home. It also carries the help assistant's choice of guides by title (#582).
 
-The review ran on 2026-12-24. Independent read-only reviewers (bugs, claims and exposure) worked from `run.py brief`, scoped to the change against 0.177.0; the codebase before it was audited the day before. A line-level logic pass ran beside them, and a second round read the fixes; the record is `regression/reviews/stand-in/claude-project-thread-74xnra.json`.
+The review ran on 2026-12-24. Independent read-only reviewers (bugs, claims and exposure) worked from `run.py brief`, scoped to the change against 0.177.0; the codebase before it was audited the day before. A line-level logic pass ran beside them, and a second round read the fixes; the help assistant's change had two independent passes of its own (20 low, all fixed) and a third round read it with the rest; the record is `regression/reviews/stand-in/claude-project-thread-74xnra.json`.
 
 **Counts:** critical 0, high 0, medium 3 (all fixed), the rest low. Of 37 claims, 35 held; the other two failed through SEC-001 and SEC-002, both fixed. bandit is clean, gitleaks finds nothing in the change, and pip-audit reports nothing beyond the recorded exception.
 
@@ -21,3 +21,5 @@ The review ran on 2026-12-24. Independent read-only reviewers (bugs, claims and 
 ## Left for a catch-up (#576)
 
 - **SEC-003 (low, older):** the agenda item page, the vote record PDF and the closing email still show a recused member their own private item. Two recorded decisions point different ways, so the owner chooses.
+- **SIR-601 (low):** a guess that a task is done in Board Mode counts as an answered question in Helper insights when the AI call failed.
+- **SIR-554, second half (low):** the author of an earlier correction to an executive session's minutes can't read it once another member has added one.

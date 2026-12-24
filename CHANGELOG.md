@@ -54,7 +54,7 @@ A printed pay code that stopped because an owner signed up now says so and offer
 
 - Approved minutes that an earlier release replaced with a file made from the agenda are filed again as the newest version when the agenda is published again.
 - After-storm and urgent-finding emails that failed are sent again once, and only to the people who missed them.
-- A common area that was renamed keeps its past inspections under the name it had then.
+- A common area that was renamed keeps its past inspections under the name it had then, and a new area with the old name never shows them.
 - A sole board member's own refund leads to the sign-in check instead of a refusal with nothing to press.
 - A refund request that is already decided says so first.
 - The weather page keeps the night picture for an evening storm.
@@ -62,7 +62,7 @@ A printed pay code that stopped because an owner signed up now says so and offer
 ### Security
 
 - A board-only document attached to a private agenda item is closed in the library to the board member or manager the item is about, until it is also attached to an item they may read. Attaching a general board document to such an item closes it to them too.
-- A board packet no longer holds papers for a member from whom the library withholds them. That member gets their own copy without them, whoever built the packet.
+- A board packet no longer holds papers for a member from whom the library withholds them. That member gets their own copy without them, whoever built the packet. The manager gets one too, without a private item that is their own matter.
 - Approved minutes of an executive session, filed on a document attached earlier, are closed to members who stepped aside since.
 - Removing stored original emails, turning Anonymous mode off, noting a money difference in the books and any proposal that takes effect at once always ask for a sign-in check when one board member may finish them alone, and are recorded for the board.
 - The scan reader stops any program a scanned file left running.
@@ -90,6 +90,7 @@ A board member who is recused from a private item no longer reads how it stands,
 - An officer without a board seat is no longer counted as a board member in certified minutes where the settings allow such officers.
 - Someone taken off a volunteer list keeps a yes for work that has begun or is due that day at no set time.
 - Each person who corrects the minutes of an executive session reads back their own correction.
+- The note that a permission for Amazon email is missing stays until someone tests the keys or a day has passed. The hourly check no longer clears it.
 
 ### Security
 
@@ -102,6 +103,8 @@ A board member who is recused from a private item no longer reads how it stands,
 
 - When a backup and the safety backup both fail to load, the portal stays stopped, and restarts, updates and set-up scripts wait until a restore has finished.
 - An update run by hand skips a release that was taken back and goes on to the newest one still there.
+- After a change of the server's key for service keys is given up, service keys can be saved again at once.
+- The development clean-up drops only test databases on its own machine and keeps every commit.
 
 ## 0.179.4 — 2026-12-24
 
@@ -109,7 +112,7 @@ Reminders the mail service failed on are sent again instead of being marked as s
 
 ### Changed
 
-- Deadline reminders, volunteer reminders and the email about a month not posted are tried again for about three hours when the mail service fails, and are marked as sent only once somebody got them.
+- Deadline reminders and volunteer reminders are tried again for about three hours when the mail service fails, and the email about a month not posted the next day. They are marked as sent only once somebody got them.
 - An estimate is approved on its own quote file. When that file can't be used, the page asks for the quote again.
 - A refund of the same amount as a card surcharge still owed back is refused, with the reason.
 - An update of the portal waits while another one is still running, then starts by itself.
@@ -128,6 +131,7 @@ Reminders the mail service failed on are sent again instead of being marked as s
 - A work order that the message hold keeps back is no longer shown as sent, and neither is a test email.
 - The disbursement register shows the Sign button only to someone whose signature is accepted.
 - The inspection plan finds its next date when the plan starts more than two years ahead.
+- When a closed month reopens, a bank import matches the lines the bank feed has word for word first, and a line a person left out stays out.
 
 ### Maintenance
 
@@ -177,11 +181,11 @@ Bank feeds count every line once and never change a closed month. A request to r
 
 Off-site backup copies follow the Backup schedule wherever their storage was set up. Decisions on vendor reviews are recorded only on what the page showed, results of server tasks are not lost when the server stops, and minutes, neighbor reminders, records retention and the masked test copy get corrections.
 
-- Action needed: Before installing, open Backup schedule and read how many off-site copies would be removed. The page counts the newest 60 copies only. The first nights after the update may remove many, up to 31 a night. To keep more, raise the numbers under Keep off-site, or add a bucket lock rule in Cloudflare for a copy to keep.
+- Action needed: Before installing, open Backup schedule and read how many off-site copies would be removed. The page counts the newest 60 copies only. The first nights after the update may remove many, up to 31 each time the clean-up runs. To keep more, raise the numbers under Keep off-site, or add a bucket lock rule in Cloudflare for a copy to keep.
 
 ### Changed
 
-- Off-site copies are kept and removed by the Backup schedule page also when the storage was set up on Keys and connections. A pause, the safety backups and the smallest number kept apply as shown there, and one night removes at most 31.
+- Off-site copies are kept and removed by the Backup schedule page also when the storage was set up on Keys and connections. A pause, the safety backups and the smallest number kept apply as shown there, and one run of the clean-up removes at most 31.
 - Records retention lists a document the reader may not open without its name, file name or reason, and does not tick it.
 - Compare portals says before saving which sections can't be read and are left out of the file.
 
@@ -239,7 +243,7 @@ A step that one board member may finish alone now always asks for a sign-in chec
 
 ### Security
 
-- Where the rules let one board member finish a step, the sign-in check is asked even when that rule's own check is off. Without it the step waits for approval.
+- Where the rules let one board member finish a step that otherwise needs a second person, also buying an investment, the sign-in check is asked even when that rule's own check is off. Without it the step waits for approval.
 - Scanned documents are opened in a separate container without a network, keys or settings. The update starts it by itself. While it is away, readings wait and are tried again, and the rest of the portal is not affected.
 
 ### Maintenance
@@ -336,12 +340,15 @@ Whoever approves a vendor reads what changed and whether another vendor has the 
 
 ## 0.177.1 — 2026-12-24
 
-The member who runs a meeting never reads private notes about their own matter. Former owners always hear of a balance, two people never overwrite each other's minutes, and server updates, automatic payments and vendor checks get corrections.
+The help assistant finds its step-by-step guides from everyday questions. The member who runs a meeting never reads private notes about their own matter. Former owners always hear of a balance, two people never overwrite each other's minutes, and server updates, automatic payments and vendor checks get corrections.
 
 ### Changed
 
 - A board member who chairs a meeting no longer reads or changes the private notes about their own matter: in the meeting, on the shared screen, in the minutes or in the filed PDF. Another board member finishes those minutes, and My items tells them.
 - Members present without voting are named by number in the result email, the minutes and the archive.
+- The help assistant picks from the list of guides itself, so everyday wording, contractions and typos no longer leave it without an answer.
+- Several tasks asked about at once are each shown, in working order, and the assistant names who does the parts that are not the reader's.
+- New guides cover a new vendor's first invoice, a repair, a home sale, the annual meeting, the monthly dues, a new board member, and voiding or correcting an invoice.
 - Each person who sends a reworded motion is told when its record's figures changed since, not only the first.
 - The approval count on the Board agenda list is as small as the rest of the row.
 - An automatic payment that could not be looked up for two weeks is told to the board, and is followed until it has an end.

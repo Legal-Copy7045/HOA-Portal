@@ -9,12 +9,12 @@ from __future__ import annotations
 
 
 def withhold_from_recused(meeting, *documents) -> None:
-    """Withhold each board-only document from the members recused from an
-    item of ``meeting`` now. Owner-wide documents stay: every owner reads
+    """Withhold each board-only document from the members (and the manager) recused
+    from an item of ``meeting`` now. Owner-wide documents stay: every owner reads
     them. Idempotent (a refiled document is the same document)."""
     from core.scoping import system_access
     from documents.models import Visibility
-    from governance import agenda, live_minutes, packet_sections
+    from governance import live_minutes, packet_sections
     from governance.models_live import MinutesWithheld
 
     docs = [d for d in documents if d is not None and d.visibility != Visibility.OWNERS]
@@ -25,9 +25,7 @@ def withhold_from_recused(meeting, *documents) -> None:
         # As the minutes page has it: also for an item withdrawn since, or decided by
         # written consent.
         members |= {
-            p.user
-            for p in agenda.serving_people()
-            if p.user_id and live_minutes.kept_from(meeting, p.user)
+            user for user in packet_sections.readers() if live_minutes.kept_from(meeting, user)
         }
     MinutesWithheld.objects.bulk_create(
         [MinutesWithheld(meeting=meeting, document=d, member=m) for d in docs for m in members],
@@ -36,10 +34,10 @@ def withhold_from_recused(meeting, *documents) -> None:
 
 
 def withhold_vote_record(record) -> None:
-    """The PDF record of a private decision, from each member whose own matter it is now
-    (#576). Idempotent."""
+    """The PDF record of a private decision, from each member, or the manager, whose own
+    matter it is now (#576). Idempotent."""
     from core.scoping import system_access
-    from governance import agenda
+    from governance import agenda, packet_sections
     from governance.models_live import MinutesWithheld
 
     decision = record.result.decision
@@ -47,9 +45,7 @@ def withhold_vote_record(record) -> None:
         return
     with system_access("vote record withheld from recused members"):
         members = [
-            p.user
-            for p in agenda.serving_people()
-            if p.user_id and agenda.withheld_from(p.user, decision.item)
+            user for user in packet_sections.readers() if agenda.withheld_from(user, decision.item)
         ]
     MinutesWithheld.objects.bulk_create(
         [

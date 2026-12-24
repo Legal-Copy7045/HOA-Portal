@@ -151,7 +151,7 @@ def bill_ai(monkeypatch):
     from documents.models import ScanResult
 
     monkeypatch.setattr(ai, "api_key", lambda: "test-key-not-real")
-    monkeypatch.setattr(ai, "paid_key", lambda: True)
+    monkeypatch.setattr(ai, "paid_key", lambda *a: True)
     monkeypatch.setattr(attachments, "scan", lambda f: (ScanResult.CLEAN, "test"))
 
 

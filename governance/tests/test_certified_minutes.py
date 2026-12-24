@@ -751,6 +751,26 @@ def test_publishing_again_puts_back_the_approved_file_an_older_release_replaced(
         pytest.raises(agenda.AgendaError, match="Try again"),
     ):
         agenda.publish(m, actor=board)
+    # A newer approval of a board-only document is never filed for owners (EXP-101).
+    from governance.models import LiveMinutes, MinutesApproval
+
+    private = agenda._file_pdf(
+        live_minutes._pdf("Board only", PRIVATE_NOTE),
+        title="Board only",
+        filename="private.pdf",
+        folder=agenda._folder(agenda.BOARD_FOLDER, "board"),
+        earlier=None,
+        actor=board,
+        request=None,
+    )
+    LiveMinutes.objects.filter(meeting=m).update(document=private)
+    MinutesApproval.objects.create(
+        meeting=m,
+        document=private,
+        version=private.current_version,
+        approved_on=timezone.localdate(),
+        recorded_by=board,
+    )
     again = agenda.publish(m, actor=board)
     assert again.sha256 == first.sha256 and again.version_id != first.version_id
     m.refresh_from_db()
@@ -793,6 +813,13 @@ def test_a_store_that_was_away_for_a_moment_is_not_remembered(officers):
     with mock.patch.object(FieldFile, "open", side_effect=OSError("away")):
         assert "Try again in a few minutes" in copies.refusal(m)
     assert copies.refusal(m) == ""
+    # The file was fine, and is away while the copy is made.
+    version = services.minutes_approval(m).version
+    with (
+        mock.patch.object(FieldFile, "open", side_effect=OSError("away")),
+        pytest.raises(copies.CopyError, match="Try again"),
+    ):
+        copies._with_file(b"", version, "t")
 
 
 def test_kept_for_good_filed_for_the_board_and_audited_by_ids(officers):

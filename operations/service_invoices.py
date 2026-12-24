@@ -447,6 +447,8 @@ def _enter_waiting(rule: ServiceInvoiceRule) -> int:
     for bill in waiting:
         if _cents(bill) <= 0:
             continue  # nothing charged, or credits covered it
+        if bill.service == "cloudflare" and not (bill.starts_on and bill.ends_on):
+            continue  # stored before its own billing period was kept: the next reading fills it in
         try:
             with transaction.atomic():
                 entered += _enter(rule, bill)
@@ -526,7 +528,7 @@ def decide(
     pk, *, actor, same_as: str | None = None, cents: int | None = None, request=None
 ) -> ServiceInvoice:
     """A held bill: it is ``same_as`` (the ``key`` of one it looks like), or
-    enter it for ``cents``, the amount the person was shown."""
+    enter it. ``cents``: the amount the person was shown."""
     from operations import bills
 
     require(actor, PERMISSION)
@@ -548,7 +550,7 @@ def decide(
             raise ServiceInvoiceError(DEALT_WITH)
         bill = _bill(row)
         now = max(_cents(bill), 0)
-        if same_as is None and not cents == row.amount_cents == now:
+        if not cents == row.amount_cents == now:
             # The service changed it since: kept, shown, and asked again.
             row.amount_cents, changed = now, True
             row.save(update_fields=["amount_cents"])
@@ -559,6 +561,10 @@ def decide(
                     raise ServiceInvoiceError("Choose which one it is from the list.")
                 row.state, row.matched = ServiceInvoiceState.SAME, [same_as]
             else:
+                if not bill.final:
+                    raise ServiceInvoiceError(
+                        "This bill can still change. Enter it once it is final."
+                    )
                 if not rule.category.active or not rule.vendor.active:
                     raise ServiceInvoiceError(_blocked(rule))
                 row.invoice = _create(rule, bill, sender=actor, actor=actor, request=request)

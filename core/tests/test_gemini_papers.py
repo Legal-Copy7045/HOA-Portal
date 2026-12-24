@@ -176,3 +176,24 @@ def test_only_a_portal_already_in_use_is_warned():
     type(person).objects.filter(pk=person.pk).update(last_login=timezone.now())
     begin(apps, None)
     assert AIPlanWarning.objects.count() == 1
+
+
+@pytest.mark.parametrize("answered", [True, False], ids=["confirmed", "warned"])
+def test_an_older_reader_sends_with_the_key_that_was_checked(key, monkeypatch, answered):
+    """A key replaced between the check and the send is never used for that paper."""
+    _asked(1)
+    if answered:
+        ai.say_paid(True, shown=ai.key_mark(), actor=make_member(board=True))
+    sent = []
+
+    def post(model, data, key, timeout):
+        sent.append(key)
+        raise TimeoutError
+
+    monkeypatch.setattr(ai, "_post_with_retries", post)
+    for read in READERS:
+        keys = iter(["test-key-not-real"])
+        monkeypatch.setattr(ai, "api_key", lambda keys=keys: next(keys, "another-key-not-real"))
+        with pytest.raises(ai.AIError):
+            read()
+    assert sent == ["test-key-not-real"] * len(READERS)
