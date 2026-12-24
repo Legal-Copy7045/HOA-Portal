@@ -22,7 +22,7 @@ from arc.models import (
 from audit.services import record_event
 from community.models import CommunityProfile, Lot, Person
 from community.rules import rule, rule_with_citation
-from core import pdf
+from core import pdf, request_cache
 from core.models import WorkflowEvent
 from core.policy import SYSTEM, can, require, roles_for
 from core.scoping import system_access
@@ -62,7 +62,13 @@ def letter_shows_mailing_address(user, req: ArcRequest) -> bool:
 
 def recusal_lots(req: ArcRequest) -> set[int]:
     """The homes whose people are recused from ``req``: its own, the affected
-    and the neighboring ones, and those the committee or the board asked."""
+    and the neighboring ones, and those the committee or the board asked. While a page is
+    only read they are worked out once: My items asks for the same request several times.
+    A form that is sent always reads them again (core.request_cache)."""
+    return set(request_cache.remember(f"arc.recusal_lots:{req.pk}", lambda: _recusal_lots(req)))
+
+
+def _recusal_lots(req: ArcRequest) -> frozenset[int]:
     from arc.models import LotNeighbor
 
     with system_access("recusal check"):
@@ -90,7 +96,7 @@ def recusal_lots(req: ArcRequest) -> set[int]:
             .exclude(state=SignoffState.WITHDRAWN)
             .values_list("lot_id", flat=True)
         )
-    return lots
+    return frozenset(lots)
 
 
 def is_recused(user, req: ArcRequest, *, lots: set[int] | None = None) -> bool:
@@ -479,7 +485,7 @@ def intake_role(req: ArcRequest | None = None) -> str:
     over (the manager, then the board, then the committee), so the step never
     waits on someone who may not take it (D65)."""
     from community.models import BoardSeat, RoleAssignment
-    from core import policy, request_cache
+    from core import policy
 
     def holders():
         with system_access("arc: who checks completeness"):
@@ -1555,7 +1561,7 @@ def may_decide(user, req: ArcRequest, stage: str) -> bool:
     """Whether this one login is among ``eligible_ids``, without working out
     everybody else's recusal (My items asks for each request, so who holds
     the roles is read once a page; D-SPEED-NAV)."""
-    from core import policy, request_cache
+    from core import policy
 
     def holds(group: str) -> bool:
         return user.pk in request_cache.remember(
