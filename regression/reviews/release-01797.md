@@ -8,7 +8,7 @@ The review ran on 2026-12-24. Independent read-only reviewers (design, claims an
 
 ## Fixed in this release
 
-- **SIR-501 (medium):** reading a scan again while Gemini can't be asked no longer replaces the compared reading and the lines the board checked. Older than this release for a portal without a key.
+- **SIR-501 (medium):** reading a scan again while Gemini can't be asked keeps the compared pages and the lines the board checked. Older than this release for a portal without a key. A second look at the first fix (SIR-101, SIR-601, medium) had it also cover a Gemini that is busy, and it leaves nothing for the worker to retry in vain (SIR-102, SIR-602, SIR-603, low).
 - **EXP-001 (low):** a Gemini key saved or removed in the portal, or an answer of the board, ends the 14 days, so an older key left in the server's file is never used unconfirmed.
 - **SEC-001, SEC-002, SIR-503 (low, info):** the runbook, the manuals and the security rules say when papers are sent.
 - **SIR-502 (low):** Add a document says that a PDF statement can't be read before it offers the import.

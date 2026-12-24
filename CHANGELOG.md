@@ -26,7 +26,7 @@ Bank statements, insurance pages, scanned papers and signed forms go to Google G
 
 ### Fixed
 
-- Reading a scanned document again while Gemini can't be asked no longer replaces a reading whose lines the board has checked.
+- Reading a scanned document again while Gemini is busy or can't be asked keeps the lines the board has already checked.
 
 ### Security
 
