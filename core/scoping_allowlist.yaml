@@ -251,6 +251,7 @@
   "_record_decision": {uses: 1, reason: "decision timestamps"}
   "_record_position": {uses: 1, reason: "lock arc request"}
   "_resubmit_to_neighbors": {uses: 1, reason: "ask neighbors again after changes"}
+  "_took_part": {uses: 1, reason: "whether this one login took part in the decision, for a request already in scope"}
   "_user_ids_with": {uses: 1, reason: "arc deciders"}
   "_vote": {uses: 1, reason: "arc vote"}
   "_waiting_acknowledgements": {uses: 1, reason: "acknowledgements waiting"}
