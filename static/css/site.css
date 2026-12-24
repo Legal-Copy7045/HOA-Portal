@@ -2985,6 +2985,12 @@ a.owner-banner-line { display: inline-flex; align-items: center; gap: .35rem; al
 /* Neighbor acknowledgments (WD-HOME-027): name and address, then the outcome
    badge with its date and how it came in on one short line, then who signed. */
 .signoff-rows .title { overflow-wrap: anywhere; }
+/* A neighbor's objection: a red label with an icon in place of the dot (never
+   color alone), a red edge on its row, and the comment in normal text. */
+.status.objects { border: 1px solid var(--danger-line); font-weight: 700; }
+.status.objects::before { display: none; }
+.status.objects .icon { width: 1em; height: 1em; flex: none; }
+.signoff-rows .notice { border-color: var(--danger); }
 .signoff-outcome { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .5rem; margin: .2rem 0 .1rem; }
 /* Small text controls are 44 px tap targets on a phone wherever they sit (Dismiss,
    See all steps, the open-requests line); explained finance words grow their tap

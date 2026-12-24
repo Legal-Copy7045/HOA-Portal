@@ -514,7 +514,7 @@ def confirm(scan: ArcPaperScan, actor, rows: list[Row], *, request=None) -> ArcP
     with transaction.atomic():
         _lock_unchecked(scan)
         evidence = _copy_evidence(scan, req, actor, request)
-        responses, flagged = [], []
+        responses, flagged, recorded = [], [], []
         for signoff, row in checked:
             response = signoffs.respond(
                 signoff,
@@ -526,7 +526,9 @@ def confirm(scan: ArcPaperScan, actor, rows: list[Row], *, request=None) -> ArcP
                 signed_on=row.signed_on,
                 evidence_attachment_id=evidence,
                 request=request,
+                hold=True,
             )
+            recorded.append((signoff, response, row.objection))
             responses.append(response.pk)
             if row.objection:
                 flagged.append(signoff.pk)
@@ -539,6 +541,9 @@ def confirm(scan: ArcPaperScan, actor, rows: list[Row], *, request=None) -> ArcP
                 objection_marked=flagged,
                 evidence_attachment_id=evidence,
             )
+        # Only now, so the emails know of an objection on the form.
+        for signoff, response, objects in recorded:
+            signoffs.pass_on(signoff, response, objects=objects)
     for signoff_id in flagged:
         record_event(
             "arc.signoff_objection_marked",
@@ -617,15 +622,18 @@ def return_to_inbox(scan: ArcPaperScan, actor, *, note: str, request=None) -> Ar
     return check
 
 
-def objection_marked_ids(req: ArcRequest) -> set[int]:
-    """Neighbors whose paper signature came with an objection written on it
-    (flagged for the committee; still only "acknowledged on paper")."""
+def objection_marked_ids(*reqs) -> dict[int, set[int]]:
+    """{neighbor (sign-off id): the answers recorded from the form} for paper
+    forms on these requests (or request ids) that came with an objection
+    written on them (flagged for the committee; still only "acknowledged on
+    paper")."""
     with system_access("arc paper objections"):
-        out: set[int] = set()
-        for ids in ArcPaperCheck.objects.filter(scan__arc_request=req).values_list(
-            "objection_marked", flat=True
+        out: dict[int, set[int]] = {}
+        for ids, answers in ArcPaperCheck.objects.filter(scan__arc_request__in=reqs).values_list(
+            "objection_marked", "responses"
         ):
-            out.update(int(i) for i in ids or [])
+            for signoff_id in ids or []:
+                out.setdefault(int(signoff_id), set()).update(int(a) for a in answers or [])
         return out
 
 

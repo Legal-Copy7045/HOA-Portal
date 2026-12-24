@@ -471,6 +471,17 @@ def submit_if_acknowledged(req: ArcRequest) -> bool:
                 "Good news: every neighbor has acknowledged your architectural request, and it "
                 "has gone to the committee for review."
             )
+        objecting = open_objections([req.pk]).get(req.pk, 0)
+        if objecting:
+            # The applicant reads the objection on the request, as before; the
+            # email no longer calls it good news.
+            text = text.removeprefix("Good news: ")
+            text = (
+                f"{text[0].upper()}{text[1:]} {objecting} "
+                f"neighbor{' objects' if objecting == 1 else 's object'}: see "
+                "Neighbor acknowledgments on the request. Neighbors' views inform the "
+                "committee; they do not decide the request."
+            )
         send_update(
             {user.email},
             subject=subject,
@@ -729,6 +740,7 @@ def respond(
     signed_on=None,
     evidence_attachment_id=None,
     request=None,
+    hold: bool = False,
 ) -> SignoffResponse:
     """Record an answer. Portal: an owner of that lot. Link: whoever holds the
     single-use link (the caller checked it). Paper/AI: staff entering it.
@@ -738,7 +750,9 @@ def respond(
     objects does so in the owners' portal (or the link) or to the board.
     So a paper or scanned answer records the neutral ``ACKNOWLEDGED`` (never
     "no objection", BUG-001), and an owner of that home may still answer in
-    the portal afterwards: a new record that becomes the current position."""
+    the portal afterwards: a new record that becomes the current position.
+    ``hold``: the caller still has to save what else the form shows, then
+    calls ``pass_on`` itself."""
     paper = channel in (SignoffChannel.PAPER, SignoffChannel.AI)
     if paper and position != SignoffState.ACKNOWLEDGED:
         raise SignoffError(PAPER_ONLY_ACKNOWLEDGES)
@@ -806,10 +820,19 @@ def respond(
         metadata={"position": position, "channel": channel, "late": late},
     )
     signoff.refresh_from_db()
-    if late:
-        _tell_committee_late(signoff)
-    submit_if_acknowledged(signoff.arc_request)
+    response.was_late = late
+    if not hold:
+        pass_on(signoff, response, objects=position == SignoffState.OBJECTED)
     return response
+
+
+def pass_on(signoff: SignoffRequest, response: SignoffResponse, *, objects: bool) -> None:
+    """After an answer is recorded: the committee is told of a late one, and
+    the request goes on once nobody is waiting. ``objects``: the answer
+    objects, or the paper form had an objection on it."""
+    if response.was_late:
+        _tell_committee_late(signoff, objects=objects)
+    submit_if_acknowledged(signoff.arc_request)
 
 
 def neighbor_address(signoff: SignoffRequest) -> str:
@@ -881,6 +904,115 @@ def contact_line() -> str:
     return single_line(profile.letter_contact or profile.arc_form_return_to or "")
 
 
+# The stages in which an objection can still inform the decision: reviewers
+# are pointed to it there (the request's notice, the queue, My items).
+OBJECTION_STATES = (
+    ArcState.NEIGHBORS,
+    ArcState.SUBMITTED,
+    ArcState.IN_REVIEW,
+    ArcState.APPEAL,
+)
+
+
+def _objection_marks(req_ids) -> dict[int, set[int]]:
+    """{neighbor: the answers recorded from a signed paper form that had an
+    objection marked or written on it}. They stay "acknowledged on paper" (a
+    paper form never records an objection), flagged for the committee. Call
+    inside system_access."""
+    from arc.paper import objection_marked_ids
+
+    # 0.71.0: a paper form emailed to the Inbox, checked by a reviewer who saw
+    # an objection written on it.
+    marks = objection_marked_ids(*req_ids)
+    # BUG-001: a scanned form read with an older "I object" box marked stays
+    # flagged for the committee after it was confirmed.
+    scans = list(
+        SignoffProposal.objects.filter(
+            signoff__arc_request__in=req_ids,
+            state="confirmed",
+            position=PROPOSAL_OBJECTION_MARKED,
+        ).values_list("signoff_id", "reading__attachment_id", "signer_name")
+    )
+    if scans:
+        by_scan: dict = {}
+        for pk, signoff_id, attachment_id, signer in SignoffResponse.objects.filter(
+            signoff__in={signoff_id for signoff_id, _, _ in scans},
+            evidence_attachment_id__in={attachment_id for _, attachment_id, _ in scans},
+        ).values_list("pk", "signoff_id", "evidence_attachment_id", "signer_name"):
+            by_scan.setdefault((signoff_id, attachment_id), {})[pk] = signer
+        for signoff_id, attachment_id, signer in scans:
+            # Two owners of one home can sign the same form: the mark is the
+            # signer's own. A name corrected while checking matches neither,
+            # so every answer from that form keeps the mark.
+            found = by_scan.get((signoff_id, attachment_id), {})
+            own = {pk for pk, name in found.items() if name.strip() == signer.strip()}
+            marks.setdefault(signoff_id, set()).update(own or found)
+    return marks
+
+
+def _objecting_answer(signoff: SignoffRequest, answers, marked: set[int]):
+    """The answer by which this neighbor objects now, or None: their objection
+    online, or a signed paper form with an objection on it. A paper objection
+    ends when an owner of the home answers online after it, or when the
+    neighbors were asked afresh about a changed project. ``answers``: theirs,
+    oldest first."""
+    if signoff.state == SignoffState.OBJECTED:
+        return next((a for a in reversed(answers) if a.position == SignoffState.OBJECTED), None)
+    if signoff.state not in (SignoffState.ACKNOWLEDGED, SignoffState.APPROVED):
+        return None
+    for a in reversed(answers):
+        if a.channel in (SignoffChannel.PORTAL, SignoffChannel.LINK):
+            return None
+        if signoff.sent_at and a.created_at < signoff.sent_at:
+            return None  # from before the neighbors were asked again
+        if (
+            not signoff.sent_at
+            and signoff.ask_round > 1
+            and a is not answers[-1]
+            and (
+                a.evidence_attachment_id is None
+                or a.evidence_attachment_id != answers[-1].evidence_attachment_id
+            )
+        ):
+            # Answered on paper before the changed project was sent out: only
+            # the newest form is known to be about it.
+            return None
+        if a.pk in marked:
+            return a
+    return None
+
+
+def open_objections(req_ids) -> dict[int, int]:
+    """{request id: neighbors who object now}, for many requests at once.
+    Only a count: the caller shows it to people who can open the request."""
+    req_ids = list(req_ids)
+    out: dict[int, int] = {}
+    if not req_ids:
+        return out
+    with system_access("open neighbor objections"):
+        rows = list(
+            SignoffRequest.objects.filter(
+                arc_request__in=req_ids,
+                state__in=(
+                    SignoffState.OBJECTED,
+                    SignoffState.ACKNOWLEDGED,
+                    SignoffState.APPROVED,
+                ),
+            ).prefetch_related("responses")
+        )
+        answered = {r.arc_request_id for r in rows if r.state != SignoffState.OBJECTED}
+        marks = _objection_marks(answered) if answered else {}
+        for r in rows:
+            if _objecting_answer(r, list(r.responses.all()), marks.get(r.pk, set())) is not None:
+                out[r.arc_request_id] = out.get(r.arc_request_id, 0) + 1
+    return out
+
+
+def objection_words(count: int) -> str:
+    """ "1 neighbor objection", "2 neighbor objections"."""
+    return f"{count} neighbor objection{'' if count == 1 else 's'}"
+
+
 def summary(req: ArcRequest) -> dict:
     with system_access("signoff summary"):
         rows = list(
@@ -905,20 +1037,7 @@ def summary(req: ArcRequest) -> dict:
             x.signoff_id: x
             for x in SignoffLapse.objects.filter(THIS_ROUND, signoff__arc_request=req)
         }
-        # BUG-001: a scanned form read with an older "I object" box marked
-        # stays flagged for the committee after it was confirmed.
-        objection_marked = set(
-            SignoffProposal.objects.filter(
-                signoff__arc_request=req,
-                state="confirmed",
-                position=PROPOSAL_OBJECTION_MARKED,
-            ).values_list("signoff_id", flat=True)
-        )
-        # 0.71.0: a paper form emailed to the Inbox, checked by a reviewer
-        # who saw an objection written on it.
-        from arc.paper import objection_marked_ids
-
-        objection_marked |= objection_marked_ids(req)
+        objection_marks = _objection_marks([req.pk])
         reminders = {}
         for sid in SignoffReminder.objects.filter(THIS_ROUND, signoff__arc_request=req).values_list(
             "signoff_id", flat=True
@@ -932,10 +1051,17 @@ def summary(req: ArcRequest) -> dict:
         # D142: every answer keeps its own signer and the address signed
         # for (several owners of one home each show their own name).
         r.earlier_answers = answers[:-1]
+        # The answer the row stands on: while the neighbor objects, their
+        # objecting answer, also when a clean paper form was signed after it.
+        objecting = _objecting_answer(r, answers, objection_marks.get(r.pk, set()))
+        r.objects = objecting is not None
+        r.paper_objection = r.objects and r.state != SignoffState.OBJECTED
+        r.shown_answer = objecting or r.last_response
+        r.other_answers = [a for a in answers if a is not r.shown_answer]
         # 0.48.0: "no response after N reminders", and a late answer marked.
         r.lapse_record = lapses.get(r.pk)
         r.reminder_count = reminders.get(r.pk, 0)
-        r.objection_marked = r.pk in objection_marked
+        r.objection_marked = r.pk in objection_marks
         r.late_answer = bool(
             r.last_response
             and r.lapse_record
@@ -943,7 +1069,22 @@ def summary(req: ArcRequest) -> dict:
         )
         late += r.late_answer
         counts[r.state] = counts.get(r.state, 0) + 1
-    return {"rows": rows, "counts": counts, "deadline": deadline(req), "late": late}
+    # Objections come first; the others keep their order.
+    rows.sort(key=lambda r: not r.objects)
+    objections = [r for r in rows if r.objects]
+    # Each neighbor is counted once on the card: under the objections, else
+    # by what is recorded.
+    others = [r.state for r in rows if not r.objects]
+    return {
+        "rows": rows,
+        "counts": counts,
+        "objections": objections,
+        "paper_objections": sum(1 for r in objections if r.paper_objection),
+        "acknowledged_plain": others.count(SignoffState.ACKNOWLEDGED),
+        "approved_plain": others.count(SignoffState.APPROVED),
+        "deadline": deadline(req),
+        "late": late,
+    }
 
 
 def answer_line(response: SignoffResponse) -> str:
@@ -1305,20 +1446,25 @@ def confirm_proposal(
     reading = proposal.reading
     if _is_removed(reading.arc_request, reading.attachment_id):
         raise SignoffError("The form this was read from was removed from the request.")
-    response = respond(
-        proposal.signoff,
-        position=SignoffState.ACKNOWLEDGED,
-        signer_name=signer_name or proposal.signer_name,
-        channel=SignoffChannel.AI if actor is SYSTEM else SignoffChannel.PAPER,
-        actor=actor,
-        signed_on=proposal.signed_on,
-        evidence_attachment_id=reading.attachment_id,
-        request=request,
-    )
-    SignoffProposal.objects.filter(pk=proposal.pk).update(
-        state="confirmed", decided_by=None if actor is SYSTEM else actor
-    )
-    if proposal.position == PROPOSAL_OBJECTION_MARKED:
+    objects = proposal.position == PROPOSAL_OBJECTION_MARKED
+    with transaction.atomic():
+        response = respond(
+            proposal.signoff,
+            position=SignoffState.ACKNOWLEDGED,
+            signer_name=signer_name or proposal.signer_name,
+            channel=SignoffChannel.AI if actor is SYSTEM else SignoffChannel.PAPER,
+            actor=actor,
+            signed_on=proposal.signed_on,
+            evidence_attachment_id=reading.attachment_id,
+            request=request,
+            hold=True,
+        )
+        SignoffProposal.objects.filter(pk=proposal.pk).update(
+            state="confirmed", decided_by=None if actor is SYSTEM else actor
+        )
+    # Only now, so the emails know of an objection on the form.
+    pass_on(proposal.signoff, response, objects=objects)
+    if objects:
         record_event(
             "arc.signoff_objection_marked",
             actor=_user(actor),
@@ -1479,7 +1625,7 @@ def _tell_neighbors_moved_on(req: ArcRequest, lapsed: list) -> None:
             )
 
 
-def _tell_committee_late(signoff) -> None:
+def _tell_committee_late(signoff, *, objects: bool = False) -> None:
     """A late answer: the committee sees it before it decides (shown on the
     request), and the request's reviewers are told."""
     req = signoff.arc_request
@@ -1487,7 +1633,7 @@ def _tell_committee_late(signoff) -> None:
         return
     from arc import notify
 
-    notify.late_acknowledgement(req)
+    notify.late_acknowledgement(req, objects=objects)
 
 
 def run_deadlines(today=None) -> dict:
