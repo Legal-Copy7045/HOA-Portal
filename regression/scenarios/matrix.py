@@ -288,7 +288,7 @@ FUNCTIONS: tuple[Function, ...] = (
         "arc.request",
         "ARC",
         "ARC request: owners apply, others 404, reviewers open it, applicant recused, manager never decides",
-        ("arc_approval_ack.yaml",),
+        ("arc_approval_ack.yaml", "heic_photos_1224.yaml"),
         (
             "sole_owner",
             "joint_a",

@@ -31,7 +31,7 @@
         <button type="submit" class="secondary">Create</button></form>
       <p class="small muted">There are no public folders. Committee folders are created with each committee.</p></div></details>
     <details class="panel"{% if form.errors or added %} open{% endif %} id="new"><summary>Upload a document</summary><div class="panel-body">
-      <p class="muted small">PDF, Word (.docx, no macros), Excel (.xlsx), images (PNG/JPG), text or CSV. Each upload is kept forever; publish a new version rather than replacing.</p>
+      <p class="muted small">PDF, Word (.docx, no macros), Excel (.xlsx), photos (JPG, PNG, HEIC or WebP; a HEIC photo is kept as a JPEG), text or CSV. Each upload is kept forever; publish a new version rather than replacing.</p>
       <form method="post" enctype="multipart/form-data" class="form-grid">{% csrf_token %}{% include "documents/add/_from_file.html" %}{% include "partials/form_errors.html" %}{{ form }}<div class="form-actions"><button type="submit">Upload</button></div></form></div></details>
   {% endif %}
   {% if can_verify %}<p class="small muted"><a href="{% url 'signature_verify' %}">Verify a signed document</a>: check whether a copy of a document signed in the portal is exactly the signed file.</p>{% endif %}

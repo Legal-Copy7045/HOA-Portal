@@ -23,8 +23,8 @@
         {% if places %}<fieldset><legend>What did you cover?</legend>{% for p in places %}<label class="check"><input type="checkbox" name="covered" value="{{ p }}" checked> {{ p }}</label>{% endfor %}</fieldset>{% endif %}
         <fieldset><legend>How tall was the grass before? (optional)</legend>{% for value, label in heights %}<label class="check"><input type="radio" name="height" value="{{ value }}"> {{ label }}</label>{% endfor %}</fieldset>
         <div class="field"><label for="photos">Photos {% if activity.photo_required %}(at least one, after the job){% else %}(optional){% endif %}</label>
-        <input type="file" name="photos" id="photos" accept="image/jpeg,image/png,image/heic,image/heif" multiple {% if activity.photo_required %}required{% endif %}>
-        <p class="small muted">Up to 4 photos, JPEG, PNG or HEIC. Location and camera details are removed.</p></div>
+        <input type="file" name="photos" id="photos" accept="image/jpeg,image/png,image/heic,image/heif,image/webp" multiple {% if activity.photo_required %}required{% endif %}>
+        <p class="small muted">Up to 4 photos, JPEG, PNG, HEIC or WebP. Location and camera details are removed.</p></div>
         <div class="field"><label for="hours">Time spent (optional)</label>
         <div class="inline-fields"><input type="number" name="hours" id="hours" min="0" max="24" inputmode="numeric" aria-label="Hours"> h <input type="number" name="minutes" min="0" max="59" inputmode="numeric" aria-label="Minutes"> min</div></div>
         <div class="field"><label for="note">Anything wrong? (optional)</label>

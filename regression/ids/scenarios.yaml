@@ -6868,3 +6868,8 @@ SCN-7825: "scenarios: email_documents::test_nobody_else_opens_an_emailed_documen
 SCN-7826: "scenarios: email_documents::test_nobody_else_opens_an_emailed_document[view_only]"
 SCN-7827: "scenarios: email_documents::test_nobody_else_opens_an_emailed_document[unenrolled]"
 SCN-7828: "scenarios: email_documents::test_nobody_else_opens_an_emailed_document[anonymous]"
+SCN-8041: "scenarios: heic_photos::test_an_owner_adds_an_iphone_photo_to_their_request[sole_owner]"
+SCN-8042: "scenarios: heic_photos::test_an_owner_adds_an_iphone_photo_to_their_request[joint_a]"
+SCN-8043: "scenarios: heic_photos::test_an_owner_adds_an_iphone_photo_to_their_request[two_lots]"
+SCN-8044: "scenarios: heic_photos::test_someone_elses_request_takes_no_photo_from_them[tenant]"
+SCN-8045: "scenarios: heic_photos::test_someone_elses_request_takes_no_photo_from_them[former_owner]"

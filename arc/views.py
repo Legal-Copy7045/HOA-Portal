@@ -248,9 +248,15 @@ class DecisionForm(forms.Form):
     )
     reasons = forms.CharField(
         required=False,
-        label="Reasons or comments",
+        label="Reasons or comments (the owner reads them)",
         widget=forms.Textarea(attrs={"rows": 3}),
-        help_text="Required to deny or to send back (the owner reads them).",
+        # Every matching vote's words go on the decision and in the letter
+        # (services._combined), an approval's too.
+        help_text=(
+            "Sent to the owner with the decision, an approval too, and can't be changed once it "
+            "is decided. Required to deny or to send back. For reviewers only, use the private "
+            "opinion below or an internal note under Messages."
+        ),
     )
     citation = forms.CharField(
         max_length=200,
@@ -346,7 +352,14 @@ class AppealForm(forms.Form):
         widget=forms.Textarea(attrs={"rows": 3}),
         help_text="Needed to approve with conditions: the owner reads them in the letter.",
     )
-    reasons = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}))
+    reasons = forms.CharField(
+        label="Reasons (the owner reads them)",
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text=(
+            "Sent to the owner with the decision, whatever it is, and can't be changed once it is "
+            "decided. For the board and reviewers only, use an internal note under Messages."
+        ),
+    )
     citation = forms.CharField(
         max_length=200, required=False, help_text="Governing section, e.g. Declaration §9.3"
     )

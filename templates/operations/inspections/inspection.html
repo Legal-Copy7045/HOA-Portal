@@ -92,7 +92,7 @@
       {% if spent %}<section class="card"><h3>Cost of the fixes</h3><p><strong>{{ spent.total|cents }}</strong></p><p class="small muted">Approved invoices on these findings' work orders.</p></section>{% endif %}
       <section class="card" id="reports" data-testid="reports"><h3>Vendor or engineer reports</h3>
         {% if reports %}<ul class="list small">{% for r in reports %}<li>{% icon "file" %}<a class="grow" href="{% url 'inspection_report_file' inspection.pk r.pk %}">{{ r.original_filename }}</a></li>{% endfor %}</ul>{% else %}<p class="small muted">None.</p>{% endif %}
-        {% if may_add and inspection.state != "discarded" %}<form method="post" action="{% url 'inspection_report' inspection.pk %}" enctype="multipart/form-data">{% csrf_token %}<label for="report-file">Add a report (PDF or photo)</label><input type="file" id="report-file" name="report" accept="application/pdf,image/*" required><div class="form-actions"><button type="submit" class="secondary small">Upload</button></div></form>{% endif %}
+        {% if may_add and inspection.state != "discarded" %}<form method="post" action="{% url 'inspection_report' inspection.pk %}" enctype="multipart/form-data">{% csrf_token %}<label for="report-file">Add a report (PDF or photo)</label><input type="file" id="report-file" name="report" accept="application/pdf,image/*,.heic,.heif" required><div class="form-actions"><button type="submit" class="secondary small">Upload</button></div></form>{% endif %}
       </section>
     </aside>
   </div>

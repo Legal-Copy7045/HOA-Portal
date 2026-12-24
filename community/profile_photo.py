@@ -3,7 +3,7 @@ directory").
 
 Each person sets only their own photo (``set_photo`` / ``remove_photo``, the
 actor's own ``ContactProfile``). The upload goes through the portal's checks:
-type and size (``documents.validation.check_upload``, JPEG or PNG, at most
+type and size (``documents.validation.take_upload``, JPEG, PNG, HEIC or WebP, at most
 5 MB), the malware scan before anything decodes it (the same gate as the
 sign-in background, D87), then Pillow re-encodes it as a square JPEG of at
 most 512 px, so no EXIF, GPS or trailing data survives. It is stored
@@ -101,7 +101,9 @@ def _square_jpeg(uploaded) -> bytes:
     except PhotoError:
         raise
     except (OSError, ValueError, Image.DecompressionBombError) as exc:
-        raise PhotoError("That picture could not be read. Try a JPEG or PNG.") from exc
+        raise PhotoError(
+            "That picture could not be read. Try a JPEG, PNG, HEIC or WebP photo."
+        ) from exc
 
 
 def _delete_file(name: str) -> None:
@@ -123,7 +125,7 @@ def _delete_file(name: str) -> None:
 def set_photo(uploaded, *, actor, request=None) -> ContactProfile:
     """The actor's own photo, replacing any earlier one (its file deleted)."""
     from community.services import _audit, _refuse_read_only
-    from documents.validation import UploadRejected, check_upload
+    from documents.validation import UploadRejected, take_upload
 
     _refuse_read_only(actor)
     person = _person_of(actor)
@@ -132,7 +134,7 @@ def set_photo(uploaded, *, actor, request=None) -> ContactProfile:
     if uploaded.size > MAX_UPLOAD_BYTES:
         raise PhotoError(f"Pictures must be {MAX_UPLOAD_BYTES // (1024 * 1024)} MB or smaller.")
     try:
-        check_upload(uploaded, allowed={"jpg", "jpeg", "png"})
+        uploaded, _kind = take_upload(uploaded, allowed={"jpg", "jpeg", "png"})
     except UploadRejected as exc:
         raise PhotoError(str(exc)) from exc
     _scan_gate(uploaded)
