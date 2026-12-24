@@ -68,10 +68,12 @@ class Row:
 
 
 def dollars(micros: int) -> str:
-    """ "$1.23"; under a cent but not zero, "under $0.01"."""
+    """ "$1.23"; under a cent but not zero, "under $0.01" (or a credit under it)."""
     cents = round(micros / MICROS_PER_CENT)
     if cents == 0 and micros > 0:
         return "under $0.01"
+    if cents == 0 and micros < 0:
+        return "a credit under $0.01"
     return f"-${-cents / 100:,.2f}" if cents < 0 else f"${cents / 100:,.2f}"
 
 

@@ -234,6 +234,9 @@ def test_cloudflare_with_no_paid_use_is_zero(cloudflare, fake):
     fake.cloudflare = []
     service_bills.read_all(NOW)
     assert bill("cloudflare", DEC).amount_micros == 0
+    fake.answer["api.cloudflare.com"] = (200, {"success": True})  # no result at all
+    later = NOW + datetime.timedelta(days=8)
+    assert service_bills.read_all(later) == {"cloudflare": "protocol"}
 
 
 def test_a_period_just_ended_is_read_to_its_end_when_the_new_one_has_no_lines(cloudflare, fake):
@@ -475,6 +478,7 @@ def test_small_amounts_are_never_shown_as_nothing():
     assert costs.dollars(3_000) == "under $0.01"
     assert costs.dollars(1_234_560_000) == "$1,234.56"
     assert costs.dollars(-50_000) == "-$0.05"
+    assert costs.dollars(-3_000) == "a credit under $0.01"
 
 
 # --- Typed prices ---------------------------------------------------------------------------
@@ -684,6 +688,24 @@ def test_a_bill_never_goes_out_on_a_key_nobody_confirmed(gemini, monkeypatch):
     monkeypatch.setattr(ai, "_post_with_retries", lambda *a, **kw: pytest.fail("sent"))
     with pytest.raises(ai.AIError, match="paid Gemini key"):
         ai.read_bill(b"%PDF-", "application/pdf")
+
+
+def test_the_bill_goes_with_the_key_that_was_checked(board, gemini, monkeypatch):
+    """A key replaced between the check and the send is never used for that bill."""
+    from core import ai
+
+    ai.say_paid(True, shown=ai.key_mark(), actor=board)
+    keys, sent = iter(["test-key-not-real"]), {}
+    monkeypatch.setattr(ai, "api_key", lambda: next(keys, "another-key-not-real"))
+
+    def post(model, data, key, timeout):
+        sent["key"] = key
+        raise TimeoutError
+
+    monkeypatch.setattr(ai, "_post_with_retries", post)
+    with pytest.raises(ai.AIError):
+        ai.read_bill(b"%PDF-", "application/pdf")
+    assert sent["key"] == "test-key-not-real"
 
 
 def test_only_a_board_member_says_the_plan_is_paid(client, admin, gemini):

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-48781
+# highest issued: UNIT-48784
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -24883,6 +24883,9 @@ UNIT-48778: "operations/tests/test_bills.py::test_printed_bank_details_count_wha
 UNIT-48779: "operations/tests/test_bills.py::test_an_ordinary_name_with_figures_is_kept[24/7/365 Plumbing]"
 UNIT-48780: "operations/tests/test_bills.py::test_an_ordinary_name_with_figures_is_kept[Water savings program 2026]"
 UNIT-48781: "operations/tests/test_bills.py::test_the_pdf_reader_gets_no_setting_of_the_portals"
+UNIT-48782: "operations/tests/test_bills.py::test_a_number_cut_short_is_not_the_bills_number"
+UNIT-48783: "operations/tests/test_bills.py::test_a_masked_copy_keeps_no_name_from_a_bill"
+UNIT-48784: "core/tests/test_service_costs.py::test_the_bill_goes_with_the_key_that_was_checked"
 UNIT-48081: "core/tests/test_service_costs.py::test_a_board_member_confirms_the_paid_plan_once_for_the_key_in_use"
 UNIT-48082: "core/tests/test_service_costs.py::test_a_bill_never_goes_out_on_a_key_nobody_confirmed"
 UNIT-48083: "core/tests/test_service_costs.py::test_only_a_board_member_says_the_plan_is_paid"

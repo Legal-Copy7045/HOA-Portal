@@ -102,7 +102,7 @@ def reader(monkeypatch):
 
     fake = Fake()
     monkeypatch.setattr(ai, "api_key", lambda: "test-key-not-real")
-    monkeypatch.setattr(ai, "paid_key", lambda: True)
+    monkeypatch.setattr(ai, "paid_key", lambda *a: True)
     monkeypatch.setattr(ai, "read_bill", fake)
     monkeypatch.setattr(attachments_mod, "scan", lambda f: (ScanResult.CLEAN, "test"))
     return fake
@@ -431,6 +431,21 @@ def test_a_change_past_the_text_limit_is_never_a_full_reading():
     assert "payment_change" in bill.unclear
 
 
+def test_a_number_cut_short_is_not_the_bills_number():
+    text = "Pretend Lawns Invoice PL-207 Total 1,250.00"
+    assert bill_reader.clean(answer(), text=text).invoice_number == "PL-207"
+    for wrong in ("PL-20", "07"):
+        bill = bill_reader.clean(answer(invoice_number=wrong), text=text)
+        assert bill.invoice_number == "" and "invoice_number" in bill.unclear
+
+
+def test_a_masked_copy_keeps_no_name_from_a_bill():
+    from core import maskcopy
+
+    read = dict.fromkeys(bill_reader.TEXT_LIMITS, "alice")
+    assert "alice" not in maskcopy._json_scrub(read).values()
+
+
 def test_the_pdf_reader_gets_no_setting_of_the_portals(monkeypatch):
     from operations import pdf_text
 
@@ -490,7 +505,7 @@ def test_only_the_bill_and_a_fixed_instruction_are_sent(monkeypatch):
         return answer()
 
     monkeypatch.setattr(ai, "api_key", lambda: "test-key-not-real")
-    monkeypatch.setattr(ai, "paid_key", lambda: True)
+    monkeypatch.setattr(ai, "paid_key", lambda *a: True)
     monkeypatch.setattr(ai, "_generate_json", fake)
     assert bill_reader.read(bill_pdf().read(), "bill.pdf").total_cents == 125_000
     assert sent["feature"] == "bill" and "bill" in ai_usage.FEATURES

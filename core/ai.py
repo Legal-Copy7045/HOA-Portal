@@ -75,32 +75,35 @@ def api_key() -> str:
     return credentials.get("GEMINI_API_KEY") or ""
 
 
-def _fingerprint() -> str:
-    """Which key is in use, as a one-way mark that is safe to keep."""
-    return hashlib.sha256(b"gemini key plan:" + api_key().encode()).hexdigest()
+def _fingerprint(key: str) -> str:
+    """Which key it is, as a one-way mark that is safe to keep."""
+    return hashlib.sha256(b"gemini key plan:" + key.encode()).hexdigest()
 
 
-def paid_key() -> bool:
+def paid_key(key: str = "") -> bool:
     """Whether a board member confirmed that the key in use is on a paid plan
     (D-AI-PAID-KEY). On a free key Google may use what is sent and have people
     read it. Vendors' bills go out only on a confirmed key; statements,
-    declarations, scans and neighbor forms still follow the runbook's rule."""
+    declarations, scans and neighbor forms still follow the runbook's rule.
+    ``key``: the one already read, so an answer never lands on another key."""
     from core.models import AIKeyPlan
 
-    if not api_key():
+    key = key or api_key()
+    if not key:
         return False
-    row = AIKeyPlan.objects.filter(fingerprint=_fingerprint()).first()
+    row = AIKeyPlan.objects.filter(fingerprint=_fingerprint(key)).first()
     return row is not None and row.paid
 
 
 def private_ready() -> bool:
     """A key is set and people's own papers may be sent with it."""
-    return bool(api_key()) and paid_key()
+    key = api_key()
+    return bool(key) and paid_key(key)
 
 
 def key_mark() -> str:
     """Names the key in use on a page, so an answer counts only for that key."""
-    return _fingerprint()[:16]
+    return _fingerprint(api_key())[:16]
 
 
 def say_paid(paid: bool, *, shown: str, actor, request=None) -> None:
@@ -111,25 +114,31 @@ def say_paid(paid: bool, *, shown: str, actor, request=None) -> None:
     from core.models import AIKeyPlan
 
     policy.require(actor, "community.manage_rules")
-    if not api_key():
+    key = api_key()  # read once: the check and the answer are about the same key
+    if not key:
         raise AIError("No Gemini key is saved yet.")
-    if shown != key_mark():
+    if shown != _fingerprint(key)[:16]:
         raise AIError(
             "The Gemini key was changed since you opened this page. Check its plan again."
         )
-    if paid == paid_key():
+    if paid == paid_key(key):
         return
-    AIKeyPlan.objects.create(fingerprint=_fingerprint(), paid=paid, by=actor)
+    AIKeyPlan.objects.create(fingerprint=_fingerprint(key), paid=paid, by=actor)
     record_event("core.ai_key_plan", actor=actor, request=request, metadata={"paid": paid})
 
 
-def only_on_a_paid_key() -> None:
-    """The last stop before a person's paper goes out, whoever asked."""
-    if api_key() and not paid_key():
+def only_on_a_paid_key() -> str:
+    """The last stop before a person's paper goes out, whoever asked. Returns
+    the key that was checked: send with that one, never with one read later."""
+    key = api_key()
+    if not key:
+        raise AIError("No Gemini key is configured.")
+    if not paid_key(key):
         raise AIError(
             "Bills are sent only on a paid Gemini key: a board member confirms it on "
             "Outside service costs."
         )
+    return key
 
 
 def ping(model: str = "") -> None:
@@ -244,16 +253,17 @@ def _generate_json(
     system: str = "",
     max_output_tokens: int = 0,
     thinking: str = "",
+    key: str = "",
 ):
     """The one hardened path for every reader (EXP-005, 0.48.0 review): the
     answer is at most :data:`RESPONSE_LIMIT` bytes and must parse as JSON.
     No tools and no search grounding are ever sent: the model answers from
     the parts given. Each call is counted (``core.ai_usage``: tokens and an
     estimated cost, never text) and refused once the month's AI limit is
-    reached."""
+    reached. ``key``: the one a check already read, else the one in use."""
     from core import ai_usage
 
-    key, model = api_key(), current_model()
+    key, model = key or api_key(), current_model()
     if not key:
         raise AIError("No Gemini key is configured.")
     ai_usage.guard(feature)
@@ -951,7 +961,7 @@ def read_bill(data: bytes, content_type: str) -> dict:
     """Ask Gemini to read one bill (PDF, PNG, JPEG, or a CSV sent as text).
     Returns the raw answer, which ``operations.bill_reader`` checks in full;
     nothing here is trusted. Raises AIError. Nothing of the bill is logged."""
-    only_on_a_paid_key()
+    key = only_on_a_paid_key()
     if content_type == "text/csv":
         if len(data) > BILL_TEXT_MAX:
             raise AIError("The file is too large to read automatically.")
@@ -973,6 +983,7 @@ def read_bill(data: bytes, content_type: str) -> dict:
         timeout=60,
         feature="bill",
         max_output_tokens=BILL_MAX_OUTPUT,
+        key=key,
     )
     if not isinstance(result, dict):
         raise AIError("The reading service returned something unexpected.")

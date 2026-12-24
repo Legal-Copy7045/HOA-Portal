@@ -15,4 +15,4 @@
 - feature: "People's papers go to Google only on a paid Gemini key (D-AI-PAID-KEY): a board member confirms once on Outside service costs, tied to the key in use by a fingerprint, and a new key asks again; until then bills are entered by hand"
   since: "0.178.0"
   docs: docs/manual/sysadmin-setup.md
-  match: ["^unit:core/tests/test_service_costs\\.py::test_(a_board_member_confirms|a_bill_never|only_a_board_member)"]
+  match: ["^unit:core/tests/test_service_costs\\.py::test_(a_board_member_confirms|a_bill_never|the_bill_goes|only_a_board_member)"]

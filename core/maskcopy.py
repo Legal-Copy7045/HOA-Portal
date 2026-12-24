@@ -434,6 +434,8 @@ _WRITTEN_KEYS = frozenset(
         *("legal_name", "dba", "entity_other", "contact_name", "contact_phone", "remit_address"),
         *("services", "coi_gl_carrier", "coi_auto_carrier", "workers_comp_carrier"),
         *("hic_registration", "licence_text", "conflict_details"),
+        # What was read from a vendor's bill (operations.bill_reader.TEXT_LIMITS).
+        *("vendor_name", "invoice_number", "summary", "pay_to_name", "pay_to_address"),
     }
 )
 
