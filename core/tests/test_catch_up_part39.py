@@ -64,7 +64,7 @@ def test_a_copy_that_could_not_be_renamed_survives_the_clean_up(tmp_path):
     assert f"in {copy}." in done.stderr and copy.read_text() == "USPS_USER=old\n"
 
 
-def test_the_scan_reader_in_its_container_serves_only_the_worker(tmp_path, monkeypatch):
+def test_the_scan_reader_in_its_container_serves_only_the_worker(tmp_path, monkeypatch, caplog):
     """#615 point 1: a program inside could hold a request open and put the clean-up off."""
     from core import pdf_reader
 
@@ -76,8 +76,9 @@ def test_the_scan_reader_in_its_container_serves_only_the_worker(tmp_path, monke
     try:
         address = str(tmp_path / "r.s")
         assert pdf_reader.ping(address)  # the health check, from inside
-        with pytest.raises(pdf_reader.ReaderError, match="from inside"):
+        with pytest.raises(pdf_reader.ReaderError, match="refused"):
             pdf_reader.draw_page(b"\x89PNG", 1, address=address)
+        assert "from inside the container" in caplog.text
         # The worker's own number is 0 in here: it is in another container.
         monkeypatch.setattr(pdf_reader.struct, "unpack", lambda *a: (0, 0, 0))
         assert pdf_reader.draw_page(b"\x89PNG", 1, address=address) == b"\x89PNG"
