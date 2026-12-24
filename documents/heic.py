@@ -22,6 +22,7 @@ import os
 import subprocess  # nosec B404 - one fixed command, no shell
 import sys
 import tempfile
+import threading
 import time
 
 EXTENSIONS = frozenset({"heic", "heif", "webp"})
@@ -36,10 +37,18 @@ WORKER_MAX_PIXELS = 25_000_000
 # Well under what the AI reader and the mail service take in one file.
 TARGET_BYTES = 10 * 1024 * 1024
 QUALITIES = (88, 80, 70)
+# Uploads of one process that may convert or wait to at the same time: the web
+# site's other requests always keep half of its threads.
+PLACES = threading.BoundedSemaphore(2)
+PLACE_WAIT = 3
 UNREADABLE, TOO_LARGE = 1, 11  # the child's exit codes
 EXIF_MAX = 65533  # what a JPEG has room for
+EXIF_MARK = b"Exif\0\0"
 # Content brands of HEIC/HEIF files (ISO base media "ftyp" box).
 BRANDS = {b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1"}
+
+# Why a photo by email was not kept (``InboundAttachment.quarantine_reason``).
+NOT_KEPT = ("unreadable", "too_large", "not_scanned", "not_converted")
 
 
 class HeicError(ValueError):
@@ -101,8 +110,14 @@ def _one_at_a_time():
 
 def to_jpeg(data: bytes, *, max_pixels: int = MAX_PIXELS) -> bytes:
     """The photo as an upright JPEG. The caller has had ``data`` scanned."""
+    from core.pdf_reader import shut_out_children
+
     if sniff(data[:16]) == "webp":
         max_pixels //= 2  # its decoder needs twice the memory for each pixel
+    if not PLACES.acquire(timeout=PLACE_WAIT):
+        _log("busy")
+        raise HeicError(BUSY_WORDS, "not_converted")
+    shut_out_children()  # the child runs as this user: nothing of ours to read in /proc
     try:
         with _one_at_a_time():
             done = subprocess.run(  # noqa: S603  # nosec B603
@@ -117,6 +132,8 @@ def to_jpeg(data: bytes, *, max_pixels: int = MAX_PIXELS) -> bytes:
     except (subprocess.TimeoutExpired, OSError) as exc:
         _log(type(exc).__name__)
         raise HeicError(BUSY_WORDS, "not_converted") from exc
+    finally:
+        PLACES.release()
     if done.returncode == 0 and done.stdout.startswith(b"\xff\xd8\xff"):
         return done.stdout
     _log(f"exit {done.returncode}")
@@ -136,6 +153,8 @@ def _details(img) -> bytes | None:
     """The photo's EXIF block, or, when it is too big for a JPEG, the same
     without the camera maker's own notes: the date and place always stay."""
     exif = img.info.get("exif")
+    if exif and not exif.startswith(EXIF_MARK):  # a WebP's has none, a JPEG's must
+        exif = EXIF_MARK + exif
     if not exif or len(exif) <= EXIF_MAX:
         return exif or None
     details = img.getexif()

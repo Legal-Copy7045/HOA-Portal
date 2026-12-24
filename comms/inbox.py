@@ -459,6 +459,15 @@ def released_files(email: InboundEmail) -> list:
         return [a for a in files if inbox_receive.downloadable(a)]
 
 
+def lost_photo(email: InboundEmail) -> bool:
+    """A photo in the email was not kept because it could not be checked,
+    read or converted (D-HEIC): nobody knows what was on it."""
+    from documents import heic
+
+    with system_access("inbox photo not kept"):
+        return email.attachments.filter(quarantine_reason__in=heic.NOT_KEPT).exists()
+
+
 def file_on_arc_request(email: InboundEmail, arc_request_id: int) -> InboxAction:
     """The worker filed the email on an ARC request as a paper form waiting
     for a reviewer's check (the email leaves the Inbox; it is a record)."""

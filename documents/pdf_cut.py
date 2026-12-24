@@ -30,8 +30,11 @@ def first_pages(data: bytes, pages: int) -> bytes | None:
     """The file itself when it has at most ``pages`` pages, else a copy of
     the first ones. None when its pages can't be counted or cut: the caller
     then doesn't send it."""
+    from core.pdf_reader import shut_out_children
+
     if not _one.acquire(timeout=2 * SECONDS):
         return None
+    shut_out_children()
     try:
         done = subprocess.run(  # noqa: S603  # nosec B603
             [sys.executable, "-I", __file__, str(int(pages))],

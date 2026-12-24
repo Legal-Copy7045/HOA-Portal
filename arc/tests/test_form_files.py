@@ -192,6 +192,25 @@ def test_no_time_left_names_the_files_and_the_form_is_still_made(bare, monkeypat
     assert not form_files._one.locked()
 
 
+def test_sheets_that_can_not_be_put_together_still_leave_the_form(bare, monkeypatch):
+    monkeypatch.setattr(pdf_sheets, "join", lambda *a, **k: b"")
+    _add(bare, "one.jpg", _photo())
+    form, sheets = _split(_print(bare))
+    assert not sheets and "one.jpg: it could not be printed just now" in form
+    assert "Attachment 1" not in form and "every page" in form
+    assert not AuditEvent.objects.filter(action="attachment.downloaded").exists()
+
+
+def test_the_sheets_are_put_together_outside_the_web_process():
+    """Its input is still somebody's file: nonsense costs the sheets, nothing else."""
+    form, blank = _pdf("Form"), _pdf("label")
+    good = pdf_sheets.sheets(_pdf("Plan"), 1).data
+    whole = pdf_sheets.join(form, [good], upright=blank, wide=blank)
+    words = [p.extract_text() for p in PdfReader(io.BytesIO(whole)).pages]
+    assert words[0].strip() == "Form" and "Plan" in words[1] and "label" in words[1]
+    assert pdf_sheets.join(form, [b"%PDF-1.7 nonsense"], upright=blank, wide=blank) == b""
+
+
 def test_a_huge_photo_is_named_not_printed(bare):
     _add(bare, "big.png", _photo(size=(5100, 5000), fmt="PNG"))
     form, _sheets = _split(_print(bare))
@@ -341,6 +360,48 @@ def test_marks_on_a_plan_are_printed_and_links_and_scripts_are_not():
     assert "secret" not in text and "clickhere" not in text
     assert "/Annots" not in page and "/OpenAction" not in reader.trailer["/Root"]
     assert b"app.alert" not in made.data
+
+
+def test_files_and_details_hidden_in_a_pdf_stay_behind_and_its_fonts_do_not():
+    from PIL import Image
+
+    exif = Image.Exif()
+    exif[0x010F] = "CameraMaker"
+
+    def hide(writer):
+        def stream(data, **entries):
+            made = DecodedStreamObject()
+            made.set_data(data)
+            made.update({NameObject(f"/{k}"): v for k, v in entries.items()})
+            return writer._add_object(made)
+
+        resources = writer.pages[0]["/Resources"].get_object()
+        fonts = resources["/Font"].get_object()
+        (name, *_rest) = fonts
+        fonts[NameObject("/JS")] = fonts.raw_get(name)  # a font may have any name
+        resources[NameObject("/Attached")] = stream(b"attached-file")
+        picture = stream(
+            _photo(exif=exif),
+            Subtype=NameObject("/Image"),
+            Width=NumberObject(80),
+            Height=NumberObject(40),
+            ColorSpace=NameObject("/DeviceRGB"),
+            BitsPerComponent=NumberObject(8),
+            Filter=NameObject("/DCTDecode"),
+            Metadata=stream(b"where-it-was-taken"),
+        )
+        resources[NameObject("/XObject")] = DictionaryObject({NameObject("/Pic"): picture})
+
+    raw = _pdf("Plan", edit=hide)
+    hidden = (b"attached-file", b"CameraMaker", b"where-it-was-taken")
+    assert all(words in raw for words in hidden)
+    made = pdf_sheets.sheets(raw, 5)
+    page = PdfReader(io.BytesIO(made.data)).pages[0]
+    assert not any(words in made.data for words in hidden)
+    assert "Plan" in page.extract_text()
+    drawing = page["/Resources"]["/XObject"]["/Page"]["/Resources"]
+    assert "/JS" in drawing["/Font"]
+    assert drawing["/XObject"]["/Pic"].decode_as_image().size == (80, 40)
 
 
 # --- Where else the form goes -------------------------------------------------------------

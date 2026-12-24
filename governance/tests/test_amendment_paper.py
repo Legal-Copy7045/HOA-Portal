@@ -573,13 +573,15 @@ def test_an_email_with_two_homes_ballots_stays_in_the_inbox(pw, inbox_on):
     assert event.metadata["reason"] == "ambiguous"
 
 
-@pytest.mark.parametrize("why", ["too_large", "long_pdf", "drawn_page"])
+@pytest.mark.parametrize("why", ["too_large", "long_pdf", "drawn_page", "photo_not_kept"])
 def test_an_email_with_a_file_nobody_could_read_stays_in_the_inbox(pw, inbox_on, monkeypatch, why):
     """The unread one may be another home's ballot; a single page is filed as before."""
     from arc import paper_qr
 
     good = qr_png(paper.photo_url(pw["ref"]))
-    if why == "too_large":
+    if why == "photo_not_kept":  # an iPhone photo that could not be converted
+        other = ("two.heic", "image/heic", b"\x00\x00\x00\x18ftypheic" + bytes(40))
+    elif why == "too_large":
         import io
 
         from PIL import Image

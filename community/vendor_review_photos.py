@@ -38,7 +38,7 @@ from community.vendor_reviews import ReviewError, _one_line, notify_writer
 from core import conflicts, policy
 from core.scoping import internal, system_access
 from documents import attachments
-from documents.heic import HeicError, sniff, to_jpeg
+from documents.heic import KINDS, HeicError, sniff, to_jpeg
 from documents.models import ScanResult
 from documents.services import DocumentError, scan_allows_download
 
@@ -53,16 +53,6 @@ class PhotoError(ReviewError):
 
 
 # --- Content type, decoding, re-encoding --------------------------------------------------
-
-
-def _heif_ready() -> bool:
-    try:
-        import pillow_heif
-
-        pillow_heif.register_heif_opener()
-    except ImportError:
-        return False
-    return True
 
 
 def max_side() -> int:
@@ -98,17 +88,15 @@ def reencode(data: bytes, *, side: int | None = None, q: int | None = None) -> d
     kind = sniff(data[:16])
     if not kind:
         raise PhotoError("Use a JPEG, PNG, HEIC or WebP photo. This file is not one.")
-    if kind == "webp":
-        try:  # in a process of its own (D-HEIC); a HEIC is still opened below
+    if kind in KINDS:
+        try:  # in a process of its own (D-HEIC)
             data = to_jpeg(data, max_pixels=PHOTO_MAX_PIXELS)
         except HeicError as exc:
             raise PhotoError(str(exc)) from exc
-    if kind == "heic" and not _heif_ready():
-        raise PhotoError("HEIC photos cannot be read here yet. Please use a JPEG or PNG photo.")
     Image.MAX_IMAGE_PIXELS = PHOTO_MAX_PIXELS * 2  # Pillow's own guard, a backstop
     try:
         with Image.open(io.BytesIO(data)) as img:
-            if (img.format or "").upper() not in {"JPEG", "PNG", "HEIF"}:
+            if (img.format or "").upper() not in {"JPEG", "PNG"}:
                 raise PhotoError("Use a JPEG, PNG, HEIC or WebP photo. This file is not one.")
             # The size comes from the header: refuse a bomb before decoding.
             if img.width * img.height > PHOTO_MAX_PIXELS:
