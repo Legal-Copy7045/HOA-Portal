@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-49160
+# highest issued: UNIT-49164
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -25758,3 +25758,7 @@ UNIT-49157: "comms/tests/test_inbox_documents_review.py::test_a_ballot_with_a_la
 UNIT-49158: "comms/tests/test_inbox_documents_review.py::test_a_ballot_with_a_late_scan_is_never_read[False]"
 UNIT-49159: "comms/tests/test_inbox_documents_review.py::test_a_refused_key_or_model_leaves_new_mail_for_the_next_run[403]"
 UNIT-49160: "comms/tests/test_inbox_documents_review.py::test_a_refused_key_or_model_leaves_new_mail_for_the_next_run[404]"
+UNIT-49161: "comms/tests/test_inbox_documents_review.py::test_a_file_the_scanner_blocks_at_its_form_is_a_message"
+UNIT-49162: "comms/tests/test_inbox_documents_review.py::test_a_letter_the_board_sent_on_is_never_their_own"
+UNIT-49163: "comms/tests/test_inbox_documents_review.py::test_the_auditor_reads_no_email_with_a_private_items_paper"
+UNIT-49164: "comms/tests/test_inbox_documents_review.py::test_a_postgrid_bill_by_email_keeps_its_warnings"

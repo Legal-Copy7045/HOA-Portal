@@ -531,6 +531,7 @@ def use(email, key: str, *, actor, place: str | None = None, request=None) -> st
     from comms import inbox_receive
     from core.locks import lock
     from documents import add_document, add_places
+    from documents.services import DocumentError
 
     policy.require(actor, "inbox.act")
     policy.require(actor, add_document.PERMISSION)
@@ -570,7 +571,7 @@ def use(email, key: str, *, actor, place: str | None = None, request=None) -> st
     if going is not None and not going.asks and not added.by_hand:
         try:
             return add_places.open_place(added, actor=actor, request=request)
-        except add_document.AddError as exc:
+        except DocumentError as exc:  # also a file the scanner blocks now
             if add_document.for_user(added.pk, actor) is None:  # filed meanwhile
                 raise DocumentsError(str(exc)) from exc
             if request is not None:
@@ -812,7 +813,7 @@ def senders(email_ids) -> set[str]:
 def sent_on(email) -> bool:
     """The board or the manager sent it, for somebody else: their own name
     and home are never taken for the owner's."""
-    with system_access("who sent an ARC request on"):
+    with system_access("who sent an owner's request on"):
         return _staff_sender(email) is not None
 
 

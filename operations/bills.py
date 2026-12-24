@@ -839,7 +839,7 @@ def warnings(
     if vendor is not None:
         out = _payment_warnings(bill, vendor) + _vendor_changed(vendor)
         out += _service_warning(vendor, bill.vendor_name, user)
-    out += _email_warnings(reading, vendor)
+    out += email_warnings(reading, vendor)
     if reading.state in (BillState.FAILED, BillState.NOT_SCANNED):
         # Whoever wrote the file can make reading it fail. (AI switched off is
         # the association's own choice, the same as typing an invoice in.)
@@ -865,7 +865,7 @@ def warnings(
     return out
 
 
-def _email_warnings(reading: BillReading, vendor) -> list[Caution]:
+def email_warnings(reading: BillReading, vendor) -> list[Caution]:
     """A bill that came by email: the Inbox's phishing reasons, and a sender
     not known for this vendor (nor the board or manager sending it on)."""
     from comms import inbox_documents

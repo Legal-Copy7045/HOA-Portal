@@ -55,12 +55,13 @@ from core.scoping import system_access
 from documents import add_document as adding
 from documents import add_places
 from documents.models import AddedDocument, ScanResult
+from documents.services import DocumentError
 from documents.tests.helpers import real_pdf
 from governance.tests.test_amendment_paper import amendment_world, pw  # noqa: F401
 from governance.tests.test_catch_up_part37 import seats  # noqa: F401
 from governance.tests.test_catch_up_part38 import _attached
 from governance.tests.test_vote_record import board  # noqa: F401
-from operations import bills
+from operations import bills, services
 from operations.models import BillReading, DeclarationsReading, Invoice
 from operations.tests.test_bills import answer, bill_pdf
 
@@ -648,3 +649,58 @@ def test_an_emailed_policy_is_saved_once_and_with_any_file(
     assert inbox.current_state(email) == InboxState.FILED
     [row] = inbox_documents.rows_for(email, world["board"])
     assert row.done and not row.started
+
+
+# --- The review of the version rebuilt on main ---------------------------------------------------
+
+
+def test_a_file_the_scanner_blocks_at_its_form_is_a_message(
+    client, world, bills_topic, monkeypatch
+):
+    def blocked(*args, **kw):
+        raise DocumentError("Fictional: flagged by the malware scanner.")
+
+    email, att = bill_mail(bills_topic)
+    inbox_documents.read_email(email, reader=Reader(BILL))
+    monkeypatch.setattr(add_places, "open_place", blocked)
+    client.force_login(world["board"])
+    page = client.post(reverse("inbox_use", args=[email.pk]), {"document": att.pk}, follow=True)
+    assert page.status_code == 200 and "flagged by the malware scanner" in page.content.decode()
+
+
+def test_a_letter_the_board_sent_on_is_never_their_own(world):
+    from community.models import Ownership
+
+    board = world["board"]
+    Ownership.objects.create(
+        lot=world["lot_a"], person=board.person, started_on=timezone.localdate()
+    )
+    email = mail(sender=board.email, people=[board.person], text="A letter from a neighbor.")
+    values = inbox_ui.new_item_prefill(email, "request", board)
+    assert values["person"] is None and values["lot"] is None
+
+
+def test_the_auditor_reads_no_email_with_a_private_items_paper(seats, world):
+    _item, paper = _attached(seats)
+    email = mail(subject="Fictional case letter")
+    with system_access("t"):
+        same = InboundAttachment(
+            email=email, original_filename="letter.pdf", content_type="application/pdf"
+        )
+        same.size, same.sha256 = 10, paper.current_version.sha256
+        same.scan_result = ScanResult.CLEAN
+        same.save()
+    other = mail(subject="Fictional question")
+    seen = set(inbox_ui.visible_emails(world["auditor"]).values_list("pk", flat=True))
+    assert email.pk not in seen and other.pk in seen
+
+
+def test_a_postgrid_bill_by_email_keeps_its_warnings(world, bills_topic, monkeypatch):
+    from comms import papermail_views
+
+    email, _ = bill_mail(bills_topic, sender="stranger@else.example")
+    reading = opened_bill(email, world["board"], monkeypatch)
+    services.save_vendor(actor=world["board"], name="PostGrid")
+    assert "email_sender" in papermail_views._postgrid_warnings(reading)
+    shown = papermail_views._postgrid_context(reading, bills.bill_of(reading))["bill_cautions"]
+    assert any("stranger@else.example" in words for words in shown)
