@@ -42,8 +42,10 @@ from operations.standing_specs import COLLECTION
 JOB = "collection_notices"
 STEPS = (cp.REMINDER, cp.FIRST, cp.SECOND)
 AFTER_REMINDER = 7  # days between the portal's reminder and the first notice
+SAY_AGAIN = 21  # days until the same stop, or the same home left to a person, is said again
 PATIENCE = 4  # days past due before people are asked about a step the portal didn't take
 
+NOT_MAILED = "the first notice isn't marked as mailed"
 HAS_PLAN = "a payment plan waits for the board's decision"
 QUESTION = "a billing question from this home is still open"
 ON_ITS_WAY = "a bank payment is on its way"
@@ -82,12 +84,13 @@ def not_ready() -> str:
 
 
 def _sent_by_hand() -> bool:
-    from comms import auto_mail
+    from comms import auto_mail, print_mail
     from comms.models import CaseLetterCopy, ProviderMailing
 
     with system_access("automatic collection notices"):
         rows = ProviderMailing.objects.filter(
             mailing_id__in=CaseLetterCopy.objects.values("mailing_id"),
+            provider=print_mail.POSTGRID,
             sent_by__isnull=False,
             pieces_count__gt=0,
         )
@@ -155,6 +158,29 @@ def _plan_waits(lot_ids) -> set[int]:
         return {p.lot_id for p in plans if payment_plans.status(p) == "proposed"}
 
 
+def _first_not_mailed(lines) -> set[int]:
+    """Homes due a second notice whose first one never went on paper: PostGrid didn't
+    take it, or a person prepared it and didn't mail it."""
+    from comms.models import CaseLetterCopy, MailingEvent, MailingEventKind
+    from ledger.models import CollectionLetter, LetterKind
+
+    cases = {t.case.pk: t.lot.pk for t in lines if t.next_key == cp.SECOND and t.case}
+    with system_access("automatic collection: first notices mailed"):
+        firsts = dict(
+            CollectionLetter.objects.filter(case_id__in=cases, kind=LetterKind.FIRST).values_list(
+                "pk", "case_id"
+            )
+        )
+        mailed = CaseLetterCopy.objects.filter(
+            letter_id__in=firsts,
+            mailing_id__in=MailingEvent.objects.filter(kind=MailingEventKind.MAILED).values(
+                "mailing_id"
+            ),
+        )
+        went = set(mailed.values_list("letter_id", flat=True))
+    return {cases[case] for letter, case in firsts.items() if letter not in went}
+
+
 def concerns(lines: list[cp.Timeline], most_cents: int) -> dict[int, str]:
     """{lot id: why its step waits for a person}."""
     ids = [t.lot.pk for t in lines]
@@ -163,6 +189,7 @@ def concerns(lines: list[cp.Timeline], most_cents: int) -> dict[int, str]:
     out = payment_concerns(ids)
     out |= dict.fromkeys(_asked(ids), QUESTION)
     out |= dict.fromkeys(_plan_waits(ids), HAS_PLAN)
+    out |= dict.fromkeys(_first_not_mailed(lines), NOT_MAILED)
     over = OVER.format(most=format_cents(most_cents))
     out |= {t.lot.pk: over for t in lines if t.past_due_cents > most_cents}
     out |= dict.fromkeys(board_homes() & set(ids), BOARD_HOME)
@@ -212,7 +239,8 @@ def record(row, outcome: str, *, lot=None, step: str = "", reason: str = "", **f
             last is not None
             and not sent_since
             and (last.outcome, last.reason, last.standing_id) == (outcome, reason[:300], row.pk)
-            and timezone.now() - last.at < datetime.timedelta(days=30)
+            and timezone.localdate(last.at)
+            > timezone.localdate() - datetime.timedelta(days=SAY_AGAIN)
         ):
             return False
     made = Auto.objects.create(
@@ -264,6 +292,8 @@ def run(today: datetime.date | None = None) -> str:
         if record(row, Auto.STOPPED, reason=problem):
             _tell_board(problem)
         return Auto.STOPPED
+    if not go and stopped() is not None:
+        record(row, Auto.CLEARED)  # people sent them, or the owners paid
     for t in lines:
         if t.lot.pk in waits:
             record(row, Auto.HELD, lot=t.lot, step=t.next_key, reason=waits[t.lot.pk])
@@ -420,7 +450,11 @@ STEP_WORDS = {
 def recent() -> list[tuple]:
     """What it did lately, for the page of automations: no home named, the link opens it."""
     with system_access("automatic collection steps"):
-        rows = list(Auto.objects.exclude(step=Auto.LATE_FEE).select_related("lot")[:8])
+        rows = list(
+            Auto.objects.exclude(step=Auto.LATE_FEE)
+            .exclude(outcome=Auto.CLEARED)
+            .select_related("lot")[:8]
+        )
     out = []
     for r in rows:
         if r.lot is None:

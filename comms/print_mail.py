@@ -912,6 +912,17 @@ def _send_by_provider(
     return result
 
 
+def on_hold(mailing: Mailing) -> str:
+    """Why a collection notice prepared before its home was put on hold doesn't go
+    (D-COLLECT-AUTO), or "". Asked when Send is pressed and again by the worker."""
+    from comms.models import CaseLetterCopy
+    from ledger import collection_holds
+
+    with system_access("collection notice: hold"):
+        copy = CaseLetterCopy.objects.filter(mailing=mailing).select_related("letter__case").first()
+    return collection_holds.refusal(copy.letter.case.lot_id) if copy is not None else ""
+
+
 def check_send(
     mailing: Mailing,
     *,
@@ -951,6 +962,8 @@ def check_send(
         if papermail.has_enclosure(mailing):
             raise PrintMailError(ENCLOSURE_REFUSED.format(name=provider_name(DOCUPOST)) + ".")
     refuse_own(mailing, actor=actor, request=request)
+    if held := on_hold(mailing):
+        raise PrintMailError(held)
     if papermail.closing_event(mailing) is not None:
         raise PrintMailError("This mailing is already marked as mailed or not sent.")
     if provider_mailing(mailing) is not None:

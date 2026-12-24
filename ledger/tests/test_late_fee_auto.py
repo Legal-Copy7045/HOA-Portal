@@ -227,3 +227,72 @@ def test_the_owner_accounts_page_says_so(f, client):
     late_fee_auto.run()
     page = client.get(reverse("automations")).content.decode()
     assert "1 late fee posted" in page
+
+
+# --- What a person decided already, and what month end must not lose (stand-in review) ---------
+
+
+def test_a_fee_waived_on_month_close_is_never_charged(f):
+    on(f)
+    with mock.patch(
+        "ledger.books.close.waived_late_fee_lots",
+        side_effect=lambda period: {f["late"].pk} if period == "2027-07" else set(),
+    ):
+        assert late_fee_auto.run() == 0
+    assert not fees().exists()
+
+
+def test_a_fee_typed_by_the_board_is_not_charged_again(f):
+    services.post_charge(
+        lot=f["late"],
+        kind=EntryKind.LATE_FEE,
+        amount_cents=25_00,
+        description="Late fee July",
+        actor=f["board"],
+    )
+    on(f)
+    assert late_fee_auto.run() == 0 and fees().count() == 1
+
+
+def test_a_stopped_months_fee_still_posts_after_month_end(f):
+    BankConnection.objects.update(last_synced_at=timezone.now() - datetime.timedelta(days=9))
+    on(f)
+    assert late_fee_auto.run() == 0
+    with time_machine.travel(datetime.datetime(2027, 8, 3, 16, tzinfo=datetime.UTC), tick=True):
+        assert late_fee_auto.panel()["stopped"]  # still said in the new month
+        BankConnection.objects.update(last_synced_at=timezone.now())
+        assert late_fee_auto.run() == 1 and fees().get().period == "2027-07"
+        assert not late_fee_auto.panel()["stopped"]
+
+
+def test_a_month_late_before_it_was_turned_on_is_not_reached_back_for(f):
+    turn_on(LATE_FEES, by=f["board"], second=f["board2"], limits=LIMITS, days=0)
+    with time_machine.travel(datetime.datetime(2027, 8, 3, 16, tzinfo=datetime.UTC), tick=True):
+        BankConnection.objects.update(last_synced_at=timezone.now())
+        assert late_fee_auto.run() == 0 and not fees().exists()
+
+
+def test_a_stop_ends_once_people_posted_the_fees(f):
+    row = on(f, homes=0)
+    late_fee_auto.run()
+    assert late_fee_auto.panel()["stopped"]
+    services.post_late_fees(year=2027, month=7, actor=f["board"], on=DAY)
+    assert late_fee_auto.run() == 0 and not late_fee_auto.panel()["stopped"]
+    assert steps(outcome="cleared").get().standing == row
+
+
+def test_a_former_owners_charge_is_a_persons(f):
+    on(f)
+    with mock.patch("ledger.accounts.current_account_id", return_value=999_999):
+        assert late_fee_auto.run() == 0
+    assert steps(outcome="held").get().reason == late_fee_auto.SOLD and not fees().exists()
+
+
+def test_month_close_and_the_fee_schedule_know_an_uncited_fee_is_not_charged(f):
+    from ledger import fee_schedule
+    from ledger.books import close
+
+    assert not close._late_fee_check("2027-07").skipped
+    with uncited(), mock.patch.object(fee_schedule, "_cited", return_value=(25_00, "")):
+        assert "no board resolution" in close._late_fee_check("2027-07").skipped
+        assert fee_schedule._late_fee({}, False).status == fee_schedule.NOT_CHARGED

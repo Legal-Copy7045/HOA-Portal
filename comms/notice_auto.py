@@ -22,6 +22,7 @@ import datetime
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Min
 from django.urls import reverse
 from django.utils import timezone
 
@@ -34,11 +35,14 @@ from core.money import format_cents
 from core.policy import SYSTEM, can
 from core.scoping import system_access
 from operations import standing
+from operations.standing_models import StandingApprovalStep, StandingStepKind
 from operations.standing_specs import NOTICES
 
 JOB = "owner_notices"
 BUDGET, MEETING = str(CommunicationKind.BUDGET_ADOPTED), str(CommunicationKind.MEETING)
 BUDGET_WITHIN = datetime.timedelta(days=30)  # an older adoption is somebody's to look at
+LEFT_OVER_DAYS = 365
+GONE = "it was turned off, or could not send it, before the notice went"
 URLS = {BUDGET: "budget_detail", MEETING: "meeting_detail"}
 
 
@@ -94,6 +98,16 @@ def _budgets(today: datetime.date, since: datetime.date) -> list:
     return [b for b in rows if b.pk not in done]
 
 
+def _send_day(meeting, days_ahead: int) -> datetime.date:
+    """The working day its notice goes: ``days_ahead`` before it, or the Friday before a
+    weekend; never fewer days than the notice rule asks for now."""
+    from community.rules import rule
+
+    least = int(rule("meeting.owner_notice_days") or 0)
+    day = timezone.localdate(meeting.starts_at) - datetime.timedelta(days=max(days_ahead, least))
+    return day - datetime.timedelta(days=max(0, day.weekday() - 4))
+
+
 def _meetings(today: datetime.date, days_ahead: int) -> list:
     """The board meetings whose notice is due, that a board member called."""
     from community.services import board_user_ids
@@ -109,7 +123,7 @@ def _meetings(today: datetime.date, days_ahead: int) -> list:
                 created_by__in=board_user_ids(),
                 starts_at__gt=timezone.now(),
             )
-            if timezone.localdate(m.starts_at) - datetime.timedelta(days=days_ahead) <= today
+            if _send_day(m, days_ahead) <= today
         ]
     done = _drafted(MEETING, [m.pk for m in rows])
     return [m for m in rows if m.pk not in done]
@@ -258,16 +272,44 @@ def failed(send) -> None:
 # --- What people see ----------------------------------------------------------------------
 
 
+def _left_over(today: datetime.date) -> list:
+    """Adopted budgets nobody drafted a notice for that the portal won't send any more:
+    it was turned off before their day, or couldn't send them. Adopting a budget drafts
+    the notice only while this is off."""
+    from ledger.models import Budget, BudgetStatus
+
+    first = StandingApprovalStep.objects.filter(
+        approval__kind=NOTICES, step=StandingStepKind.APPROVED
+    ).aggregate(at=Min("at"))["at"]
+    if first is None:
+        return []
+    rows = list(
+        Budget.objects.filter(
+            status=BudgetStatus.ADOPTED,
+            adopted_notice_sent_at__isnull=True,
+            adopted_on__gte=max(
+                timezone.localdate(first), today - datetime.timedelta(days=LEFT_OVER_DAYS)
+            ),
+        )
+    )
+    done = _drafted(BUDGET, [b.pk for b in rows])
+    going = set()
+    if standing.shown(NOTICES) is not None:
+        since = timezone.localdate(standing.on_since(NOTICES))
+        going = {b.pk for b in _budgets(today + datetime.timedelta(days=1), since)}
+    return [b for b in rows if b.pk not in done | going]
+
+
 def waiting(today: datetime.date | None = None) -> list[tuple[str, object, str]]:
     """The notices left to a person and still not drafted or sent: (kind, source, why)."""
+    today = today or timezone.localdate()
+    out = [(BUDGET, b, GONE) for b in _left_over(today)]
     state = standing.shown(NOTICES)
     if state is None:
-        return []
-    today = today or timezone.localdate()
+        return out
     since = timezone.localdate(standing.on_since(NOTICES))
     due = [(BUDGET, b) for b in _budgets(today, since)]
     due += [(MEETING, m) for m in _meetings(today, state.limits["days_ahead"])]
-    out = []
     for kind, source in due:
         last = _last(kind, source.pk)
         if last is not None and last.outcome == NoticeAutoRun.HELD:
@@ -341,6 +383,7 @@ def meeting_words(meeting) -> str:
         or meeting.kind != "board"
         or meeting.status != "scheduled"
         or meeting.notice_sent_at
+        or meeting.starts_at <= timezone.now()
         or meeting.created_by_id not in board_user_ids()
         or owner_comms.latest(MEETING, meeting.pk) is not None
     ):
@@ -348,9 +391,9 @@ def meeting_words(meeting) -> str:
     last = _last(MEETING, meeting.pk)
     if last is not None and last.outcome == NoticeAutoRun.HELD:
         return f"The portal has not sent the notice: {last.reason}."
-    day = timezone.localdate(meeting.starts_at) - datetime.timedelta(
-        days=state.limits["days_ahead"]
-    )
+    if why := _problem(MEETING, meeting):
+        return f"The portal will leave the notice to you: {why}."
+    day = _send_day(meeting, state.limits["days_ahead"])
     when = "on the next working day" if day <= timezone.localdate() else f"on {short_date(day)}"
     return (
         f"The portal sends the standard notice {when}: {_estimate()}. Draft it yourself to have "

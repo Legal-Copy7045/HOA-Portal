@@ -433,3 +433,58 @@ def test_the_records_are_append_only(due):
     for row in (steps().first(), CollectionHold.objects.unscoped("t").first()):
         with pytest.raises(AppendOnlyError):
             row.delete()
+
+
+# --- The paper really went, and a hold reaches every way out (stand-in review) -----------------
+
+
+def _second_due(c):
+    """The first notice is on the case; its second is due today."""
+    t = cp.timeline(c["lot_a"])
+    t.next_key, t.due_on, t.case = cp.SECOND, TODAY(), letters().get().case
+    return t
+
+
+def test_the_second_notice_waits_while_the_first_was_never_mailed(due):
+    on(due)
+    collection_auto.run()  # with PostGrid, not taken yet
+    t = _second_due(due)
+    assert collection_auto.concerns([t], 1_000_00) == {t.lot.pk: collection_auto.NOT_MAILED}
+    run_sends(ServiceSend.objects.unscoped("t").get().mailing)
+    assert collection_auto.concerns([t], 1_000_00) == {}
+
+
+def test_a_hold_stops_a_notice_already_with_the_worker(due):
+    on(due)
+    collection_auto.run()
+    send = ServiceSend.objects.unscoped("t").get()
+    collection_holds.place(due["lot_a"], reason="bankruptcy", actor=due["board"])
+    run_sends(send.mailing)
+    assert not due["fake"].letters()
+
+
+def test_a_hold_stops_a_prepared_notice_and_the_send_button(due):
+    from comms import print_mail, sendable
+
+    result = cp.take_step(due["lot_a"], cp.FIRST, actor=due["board"])
+    key = f"{result.case.pk}-first"
+    assert sendable.collection_notice(key, due["board"]) is not None
+    collection_holds.place(due["lot_a"], reason="bankruptcy", actor=due["board"])
+    assert sendable.collection_notice(key, due["board"]) is None
+    with pytest.raises(print_mail.PrintMailError, match="on hold"):
+        print_mail.check_send(result.mailing, actor=due["board"], category=due["postage"])
+
+
+def test_a_hold_stops_the_dues_reminder_text(c):
+    from comms import texts
+
+    with mock.patch("ledger.collection_holds.in_force", return_value=object()):
+        assert texts._will_owe(c["lot_a"].pk, TODAY(), TODAY()) is False
+
+
+def test_a_stop_ends_once_people_sent_the_notices(due):
+    on(due, day_notices=0)
+    assert collection_auto.run() == "stopped" and collection_auto.stopped()
+    cp.take_step(due["lot_a"], cp.FIRST, actor=due["board"])
+    collection_auto.run()
+    assert collection_auto.stopped() is None

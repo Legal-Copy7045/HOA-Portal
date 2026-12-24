@@ -26,6 +26,7 @@ from core.my_items import items_for
 from core.policy import SYSTEM
 from core.scoping import system_access
 from governance import services as gov
+from ledger import services as ledger
 from ledger.models import Budget, BudgetStatus
 from operations import standing
 from operations.standing_specs import NOTICES
@@ -280,3 +281,37 @@ def test_the_record_is_append_only(n):
     notice_auto.run()
     with pytest.raises(AppendOnlyError):
         runs().get().delete()
+
+
+# --- Weekends, and a budget nobody would tell about (stand-in review) --------------------------
+
+
+@pytest.mark.parametrize("extra", range(7))
+def test_a_notice_due_on_a_weekend_goes_the_friday_before(n, extra):
+    m = meeting(n, days=20 + extra)
+    day = notice_auto._send_day(m, 10)
+    ahead = (timezone.localdate(m.starts_at) - day).days
+    assert day.weekday() < 5 and 10 <= ahead <= 12
+
+
+def test_the_notice_rule_raised_later_still_holds(n):
+    community.set_rule(key="meeting.owner_notice_days", value="21", citation=CITE, actor=SYSTEM)
+    m = meeting(n, days=40)
+    assert (timezone.localdate(m.starts_at) - notice_auto._send_day(m, 14)).days >= 21
+
+
+def test_a_budget_adopted_just_before_it_was_turned_off_is_not_forgotten(n):
+    row = on(n)
+    budget = adopted(days=0)
+    assert not [t for t in titles(n["board"]) if "Send the notice of the FY" in t]
+    standing.stop(row.pk, actor=n["board2"])
+    assert [t for t in titles(n["board"]) if "Send the notice of the FY" in t]
+    ledger.draft_budget_notice(budget, stage="adopted", actor=n["board"])
+    assert not [t for t in titles(n["board"]) if "Send the notice of the FY" in t]
+
+
+def test_the_meetings_page_says_when_the_portal_will_not_send(n):
+    on(n)
+    assert "will leave the notice to you" in notice_auto.meeting_words(meeting(n, location=""))
+    late = meeting(n, days=3)
+    assert "fewer days are left" in notice_auto.meeting_words(late)

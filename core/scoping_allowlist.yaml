@@ -569,6 +569,7 @@
   "mark_held_mailed": {uses: 1, reason: "marks a held statement as mailed by hand, after its own mail.print check"}
   "none_sent": {uses: 1, reason: "Counts only: whether the service finished one mailing and sent none of it; the caller already holds the mailing after its own permission check"}
   "none_went": {uses: 1, reason: "whether DocuPost mailed no letter of this one mailing; the caller already found the mailing for this user, yes or no only"}
+  "on_hold": {uses: 1, reason: "collection notice: whether the letter in this mailing is for a home on hold; refused, nothing shown"}
   "open_pieces": {uses: 1, reason: "service pieces"}
   "piece_rows": {uses: 1, reason: "service pieces"}
   "poll": {uses: 2, reason: "service status; service settlement"}
@@ -1748,6 +1749,7 @@
   "notice_emailed_message": {uses: 1, reason: "notice emailed count"}
 "ledger/collection_auto.py":
   "_asked": {uses: 1, reason: "automatic collection: homes with an open billing question are left to a person; ids only"}
+  "_first_not_mailed": {uses: 1, reason: "automatic collection: whether the first notice was marked mailed, else the second waits; ids only"}
   "_last_steps": {uses: 1, reason: "automatic collection: the newest record per home, joined to the scoped timelines a page shows"}
   "_mail": {uses: 1, reason: "automatic collection: the letter the job made a moment ago, kept with its record"}
   "_plan_waits": {uses: 1, reason: "automatic collection: homes with a plan waiting are left to a person; ids only"}
@@ -1870,6 +1872,7 @@
   "post_interest": {uses: 1, reason: "the accounts the month's interest is posted to, to leave out the board member's own"}
   "recent_postings": {uses: 1, reason: "interest list"}
 "ledger/late_fee_auto.py":
+  "_handled": {uses: 1, reason: "automatic late fees: homes whose fee a person waived or typed this month; ids only"}
   "_posted": {uses: 1, reason: "automatic late fees: homes charged this month, counted against the board's limit"}
   "panel": {uses: 1, reason: "automatic late fees: what stopped the month and which homes wait, joined to the late list"}
   "recent": {uses: 1, reason: "automatic late fees: last six for the Automations page; no home named"}

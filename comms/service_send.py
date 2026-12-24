@@ -819,6 +819,8 @@ def run(send_id: int, *, attempt: int = 0) -> dict:
             return _fail(
                 send, f"The board turned off or changed the automatic {auto_mail.words(send)}.", job
             )
+        if held := print_mail.on_hold(send.mailing):
+            return _fail(send, held, job)
         if job.forgotten():
             name = print_mail.provider_name(send.provider)
             return _fail(send, f"The send stood still too long to go on through {name}.", job)

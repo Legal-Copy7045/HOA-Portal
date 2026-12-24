@@ -207,12 +207,12 @@ def _will_owe(lot_id: int, due_on: datetime.date, today: datetime.date) -> bool:
     """Will the home's owners have something to pay by hand on ``due_on``?
     Not when credit covers it, automatic payments will pay it, or the account is
     with the attorney (D169: nothing from the portal)."""
-    from ledger import allocation, carried_stage, services
+    from ledger import allocation, carried_stage, collection_holds, services
     from ledger.accounts import current_account_id
     from ledger.models import EntryKind
     from payments import autopay, autopay_pause, bank_status
 
-    if carried_stage.with_attorney(lot_id, today):
+    if carried_stage.with_attorney(lot_id, today) or collection_holds.in_force(lot_id):
         return False
     account_id = current_account_id(lot_id)
     if not autopay_pause.paused() and autopay.will_pay(account_id, f"{due_on:%Y-%m}"):

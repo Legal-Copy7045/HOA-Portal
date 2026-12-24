@@ -678,7 +678,7 @@ def _assessment_check(key: str) -> Check:
 
 
 def _late_fee_check(key: str) -> Check:
-    from ledger.services import late_fee_candidates
+    from ledger.services import late_fee_candidates, late_fee_cited
 
     check = Check(
         "late_fees",
@@ -689,6 +689,9 @@ def _late_fee_check(key: str) -> Check:
     )
     if not rule("late_fee.cents") or not settings.LEDGER_LATE_FEES_ENABLED:
         check.skipped = "No late fee is set."
+        return check
+    if not late_fee_cited():
+        check.skipped = "The late fee names no board resolution, so none is charged."
         return check
     start, end = periods.month_bounds(key)
     for row in late_fee_candidates(year=start.year, month=start.month, on=end):

@@ -33,6 +33,7 @@ from operations import standing
 from operations.standing_specs import LATE_FEES
 
 JOB = "late_fees"
+SOLD = "the home was sold, so the fee would be a former owner's"
 
 
 def on() -> bool:
@@ -90,16 +91,46 @@ def _problem(limits: dict, homes: int) -> str:
     return ""
 
 
-def _late(today: datetime.date) -> dict[int, object]:
-    """{lot id: home} of the fees due now: the month's and special assessments'."""
-    from ledger import services
-    from ledger import special_assessments as sa
+def _handled(first: datetime.date) -> set[int]:
+    """Homes whose fee for the month from ``first`` on a person decided already: waived
+    on Month close, or typed on the home's account (it names no month)."""
+    from ledger.books.close import waived_late_fee_lots
+    from ledger.models import EntryKind, LedgerEntry
 
-    rows = [
-        *services.late_fee_candidates(year=today.year, month=today.month, on=today),
-        *sa.late_fee_candidates(today),
-    ]
-    return {r["lot"].pk: r["lot"] for r in rows}
+    with system_access("automatic late fees: typed by a person"):
+        typed = LedgerEntry.objects.filter(
+            kind=EntryKind.LATE_FEE, period="", posted_by__isnull=False, posted_on__gte=first
+        )
+        return waived_late_fee_lots(f"{first:%Y-%m}") | set(typed.values_list("lot_id", flat=True))
+
+
+def _months(today: datetime.date, since: datetime.date) -> dict[tuple[int, int], list[dict]]:
+    """{(year, month): the homes late} of the fees nobody decided yet: this month's, and
+    last month's that fell due while it was on (a stop, or long grace days)."""
+    from ledger import services
+
+    this = today.replace(day=1)
+    before = (this - datetime.timedelta(days=1)).replace(day=1)
+    out = {}
+    for first in (before, this):
+        done = _handled(first)
+        out[(first.year, first.month)] = [
+            r
+            for r in services.late_fee_candidates(year=first.year, month=first.month, on=today)
+            if r["lot"].pk not in done and (first == this or r["late_from"] >= since)
+        ]
+    return out
+
+
+def _former(rows: list[dict]) -> set[int]:
+    """Homes sold since: the fee would go on the former owners' account."""
+    from ledger.accounts import current_account_id
+
+    return {r["lot"].pk for r in rows if r["account_id"] != current_account_id(r["lot"].pk)}
+
+
+def _since() -> datetime.date:
+    return timezone.localdate(standing.on_since(LATE_FEES))
 
 
 def run(today: datetime.date | None = None) -> int:
@@ -112,8 +143,12 @@ def run(today: datetime.date | None = None) -> int:
         return 0
     today = today or timezone.localdate()
     row = state.approval
-    late = _late(today)
+    months = _months(today, _since())
+    monthly = [r for rows in months.values() for r in rows]
+    special = sa.late_fee_candidates(today)
+    late = {r["lot"].pk: r["lot"] for r in monthly + special}
     waits = collection_auto.payment_concerns(late)
+    waits |= dict.fromkeys(_former(monthly + special), SOLD)
     go = set(late) - set(waits)
     if go and (problem := _problem(state.limits, len(go | _posted(today)))):
         if collection_auto.record(row, Auto.STOPPED, step=Auto.LATE_FEE, reason=problem):
@@ -122,12 +157,21 @@ def run(today: datetime.date | None = None) -> int:
     for lot_id, why in waits.items():
         collection_auto.record(row, Auto.HELD, lot=late[lot_id], step=Auto.LATE_FEE, reason=why)
     if not go:
+        _clear(row)
         return 0
-    skip = frozenset(waits)
+    posted = 0
     try:
-        posted = services.post_late_fees(
-            year=today.year, month=today.month, actor=SYSTEM, on=today, skip_lots=skip
-        ) + sa.post_late_fees(actor=SYSTEM, on=today, skip_lots=skip)
+        for (year, month), rows in months.items():
+            take = {r["lot"].pk for r in rows} - set(waits)
+            every = services.late_fee_candidates(year=year, month=month, on=today)
+            posted += services.post_late_fees(
+                year=year,
+                month=month,
+                actor=SYSTEM,
+                on=today,
+                skip_lots=frozenset({r["lot"].pk for r in every} - take),
+            )
+        posted += sa.post_late_fees(actor=SYSTEM, on=today, skip_lots=frozenset(waits))
     except ValueError:  # the month's books are closed
         reason = "the books of this month are closed"
         if collection_auto.record(row, Auto.STOPPED, step=Auto.LATE_FEE, reason=reason):
@@ -136,6 +180,14 @@ def run(today: datetime.date | None = None) -> int:
     if posted:
         collection_auto.record(row, Auto.SENT, step=Auto.LATE_FEE, reason=_count(posted))
     return posted
+
+
+def _clear(row) -> None:
+    """Nothing is left to post: an earlier stop is over (people posted or waived them)."""
+    from ledger import collection_auto
+
+    if panel()["stopped"]:
+        collection_auto.record(row, Auto.CLEARED, step=Auto.LATE_FEE)
 
 
 def _count(n: int) -> str:
@@ -172,19 +224,21 @@ def _steps(**which):
 
 def panel(today: datetime.date | None = None) -> dict:
     """For Late this month: whether it is on, what stopped it, and why each home waits."""
+    from ledger import collection_auto
+
     if standing.shown(LATE_FEES) is None:
         return {"on": False, "stopped": "", "waits": {}}
     today = today or timezone.localdate()
-    month = today.replace(day=1)
+    since = today - datetime.timedelta(days=collection_auto.SAY_AGAIN)
     with system_access("automatic late fees"):
         last = _steps(lot__isnull=True).first()
         waits = dict(
-            _steps(lot__isnull=False, outcome=Auto.HELD, at__date__gte=month)
+            _steps(lot__isnull=False, outcome=Auto.HELD, at__date__gte=since)
             .order_by("id")
             .values_list("lot_id", "reason")
         )
     halted = (
-        last is not None and last.outcome == Auto.STOPPED and timezone.localdate(last.at) >= month
+        last is not None and last.outcome == Auto.STOPPED and timezone.localdate(last.at) >= since
     )
     return {"on": True, "stopped": last.reason if halted else "", "waits": waits}
 
@@ -193,7 +247,7 @@ def my_items(user) -> list:
     """A home whose fee waits for a board member, and a month that stopped."""
     from core import conflicts
     from core.my_items import Item
-    from ledger import services
+    from ledger import special_assessments as sa
 
     if not can(user, "late_fee.post"):
         return []
@@ -213,15 +267,24 @@ def my_items(user) -> list:
             )
         )
     today = timezone.localdate()
-    for r in services.late_fee_candidates(year=today.year, month=today.month):
-        why = found["waits"].get(r["lot"].pk)
-        if why and not conflicts.own_matter(user, r["lot"]):
+    homes = {}
+    if found["waits"]:
+        for rows in _months(today, _since()).values():
+            homes |= {r["lot"].pk: (r["lot"], _url()) for r in rows}
+        for r in sa.late_fee_candidates(today):
+            page = reverse(
+                "special_assessment_detail", args=[r["charge"].installment.assessment_id]
+            )
+            homes.setdefault(r["lot"].pk, (r["lot"], page))
+    for lot_id, (lot, page) in homes.items():
+        why = found["waits"].get(lot_id)
+        if why and not conflicts.own_matter(user, lot):
             out.append(
                 Item(
                     "Collections",
-                    f"Decide the late fee: {r['lot'].label}",
+                    f"Decide the late fee: {lot.label}",
                     f"The portal left it to you because {why}",
-                    _url(),
+                    page,
                     "warning",
                 )
             )
@@ -231,7 +294,7 @@ def my_items(user) -> list:
 def recent() -> list[tuple]:
     """What it did lately, for the page of automations: no home named."""
     with system_access("automatic late fees"):
-        rows = list(_steps().all()[:6])
+        rows = list(_steps().exclude(outcome=Auto.CLEARED)[:6])
     out = []
     for r in rows:
         if r.outcome == Auto.STOPPED:

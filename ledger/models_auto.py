@@ -57,6 +57,7 @@ class CollectionAutoStep(ScopedAppendOnlyModel):
 
     REMINDER, FIRST, SECOND, LATE_FEE = "reminder", "first", "second", "late_fee"
     SENT, HELD, STOPPED = "sent", "held", "stopped"
+    CLEARED = "cleared"  # an earlier stop is over: nothing is left to do
 
     scope_lot_path = "lot"
     conflict_noun = "account"
