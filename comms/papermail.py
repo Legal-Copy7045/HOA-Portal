@@ -1160,18 +1160,20 @@ def letters_pdf(
         # Each letter, then its enclosure, padded as one piece (one envelope).
         parts: list = []
         total = 0
+        # Only the copy to be mailed by hand carries a pay code, as in a batch.
+        final = not first_only and _printing_for_mail(mailing, only)
         for letter in letters:
             bar = bars.get(letter["index"])
             # Only a letter has a place for the tracking barcode; the first letter shown by
             # itself has no barcode yet, and looks as the printed ones will (SIR-505).
             by_itself = goes_alone(mailing) if first_only else statement_alone(mailing) and not bar
-            alone = _alone_part(mailing, letter) if by_itself else None
+            alone = _alone_part(mailing, letter, final=final) if by_itself else None
             if alone is not None:
                 parts.append(alone)
                 count, extra = pdf.part_pages(alone), None
             else:
                 own = _letter_pages(mailing, letter, conf, profile, bar)
-                extra = letter_enclosure(mailing, letter)
+                extra = letter_enclosure(mailing, letter, final=final)
                 parts.append(("placed", own))
                 count = len(own)
             if extra is not None:
@@ -1301,7 +1303,7 @@ def _one_letter_pdf(mailing: Mailing, letter: dict, *, final: bool = False) -> t
             raise PaperMailError("This letter's document can no longer be made.")
         return data, _pdf_pages(data)
     if statement_alone(mailing):
-        part = _alone_part(mailing, letter)
+        part = _alone_part(mailing, letter, final=final)
         if part is None:
             raise PaperMailError("This letter's statement can no longer be made.")
         return pdf.render_parts([part], title=f"Paper mail {mailing.pk}"), pdf.part_pages(part)
@@ -1386,18 +1388,22 @@ def goes_alone(mailing: Mailing) -> bool:
         return not (settings().barcode_on or MailPiece.objects.filter(mailing=mailing).exists())
 
 
-def _alone_part(mailing: Mailing, letter: dict):
+def _alone_part(mailing: Mailing, letter: dict, *, final: bool = False):
     """That statement as a ``core.pdf.render_parts`` part, addressed in the layout
-    in use; None when it can no longer be made."""
+    in use; None when it can no longer be made. ``final``: the copy that is
+    mailed, the only one with a pay code of its own (D-PAY-CODE)."""
     from comms import paper_fee
     from community.services import mailing_enclosure
+    from payments.pay_codes import issuing_for
 
-    found = mailing_enclosure(
-        mailing.shared_values[ENCLOSURE],
-        to=(letter["owner_names"], letter["address"]),
-        side=("Certified and regular mail",) if certified(mailing) else (),
-        paper_fee=paper_fee.letter_words(mailing, letter),
-    )
+    with issuing_for(mailing):
+        found = mailing_enclosure(
+            mailing.shared_values[ENCLOSURE],
+            pay_code=final,
+            to=(letter["owner_names"], letter["address"]),
+            side=("Certified and regular mail",) if certified(mailing) else (),
+            paper_fee=paper_fee.letter_words(mailing, letter),
+        )
     if found is None:
         return None
     paras, margin = found
@@ -1441,19 +1447,22 @@ def _letter_enclosure(mailing: Mailing, letter: dict, *, final: bool = False):
         from governance import amendment_paper
 
         return amendment_paper.enclosure_part(mailing, letter)
-    return enclosure_part(mailing)
+    return enclosure_part(mailing, final=final)
 
 
-def enclosure_part(mailing: Mailing):
+def enclosure_part(mailing: Mailing, *, final: bool = False):
     """("flow", paragraphs, margin) printed after each letter, or None. The
     enclosure is made again from its ids (never stored as text); it carries
-    no envelope address: only the letter's first page sits in the window."""
+    no envelope address: only the letter's first page sits in the window.
+    ``final``: as in ``letter_enclosure``."""
     spec = (mailing.shared_values or {}).get(ENCLOSURE)
     if not spec:
         return None
     from community.services import mailing_enclosure
+    from payments.pay_codes import issuing_for
 
-    found = mailing_enclosure(spec)
+    with issuing_for(mailing):
+        found = mailing_enclosure(spec, pay_code=final)
     if found is None:
         return None
     paragraphs, margin = found

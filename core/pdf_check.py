@@ -6,7 +6,8 @@ A print-and-mail service prints both addresses on a letter's first page
 make:
 
 * ``starts_on_own_page``: is the place for the addresses free of anything
-  else, with the recipient in it? Otherwise the service adds an address page.
+  else, with the recipient in it, and can the copy that is sent leave it empty?
+  Otherwise the service adds an address page.
 * ``statement_problem``: is anything cut off, printed over something else or
   left alone on a page, and are the amount due and how to pay on page one?
 
@@ -19,9 +20,12 @@ from __future__ import annotations
 
 import io
 import itertools
+import logging
 from dataclasses import dataclass, field
 
 from core import pdf
+
+logger = logging.getLogger(__name__)
 
 EDGE = 0.3 * 72  # a printer leaves less than this white
 MIN_LAST_LINES = 4  # fewer lines of its own on the last page look like a mistake
@@ -43,6 +47,8 @@ class Run:
     text: str
     known: bool = True  # its font is one of ours, so x1 is measured
     logo: bool = False  # words of a drawn (SVG) logo
+    # Which operation of the page shows it; -1 inside a form (a page within the page).
+    op: int = field(default=-1, compare=False)
 
     @property
     def top(self) -> float:
@@ -79,10 +85,14 @@ def _shown(value) -> str:
     return raw.decode("latin-1") if raw is not None else str(value)
 
 
+def _resources(holder, key: str):
+    resources = holder.get("/Resources")
+    return resources.get_object().get(key) if resources is not None else None
+
+
 def _fonts(page) -> dict:
     """{resource name: measured width of a text at a size, or None}."""
-    resources = page.get("/Resources")
-    found = resources.get_object().get("/Font") if resources is not None else None
+    found = _resources(page, "/Font")
     if found is None:
         return {}
     measures = {
@@ -104,20 +114,40 @@ def read(data: bytes) -> list[Page]:
     return [_read_page(page) for page in PdfReader(io.BytesIO(data)).pages]
 
 
-def _read_page(page) -> Page:
+def operations(page) -> list:
+    """What a page draws, one (operands, operator) after another."""
     from pypdf.generic import ContentStream
 
-    out, fonts = Page(), _fonts(page)
     content = page.get_contents()
-    if content is None:
-        return out
-    ctm, stack = (1, 0, 0, 1, 0, 0), []
+    return [] if content is None else ContentStream(content, page.pdf).operations
+
+
+def _read_page(page) -> Page:
+    out = Page()
+    _read_operations(out, page, operations(page), (1, 0, 0, 1, 0, 0), page.pdf)
+    return out
+
+
+def _read_form(out: Page, form, ctm: tuple, owner, depth: int) -> None:
+    """A page drawn within the page (a form): what it draws counts as the page's."""
+    from pypdf.generic import ContentStream
+
+    if depth > 8:
+        raise ValueError("forms within forms")
+    matrix = tuple(float(v) for v in form.get("/Matrix", (1, 0, 0, 1, 0, 0)))
+    found = ContentStream(form, owner).operations
+    _read_operations(out, form, found, _joined(matrix, ctm), owner, depth=depth + 1)
+
+
+def _read_operations(out: Page, holder, found, ctm: tuple, owner, depth: int = 0) -> None:
+    fonts, stack = _fonts(holder), []
+    lead = 0.0
     logo = False  # inside core.pdf._vector_ops, the only drawing turned upside down
     squares = True  # the path is rectangles only
     line = x = 0.0, 0.0
     measure, size = None, 0.0
     path: list[tuple] = []
-    for operands, operator in ContentStream(content, page.pdf).operations:
+    for n, (operands, operator) in enumerate(found):
         numbers = [float(v) for v in operands if isinstance(v, (int, float))]
         match operator:
             case b"q":
@@ -133,6 +163,15 @@ def _read_page(page) -> Page:
                 line = x = (line[0] + numbers[0], line[1] + numbers[1])
             case b"Tm":
                 line = x = (numbers[4], numbers[5])
+            case b"TL":
+                lead = numbers[0]
+            case b"T*":
+                line = x = (line[0], line[1] - lead)
+            case b"'" | b'"':  # never ours: not measured, so never said to be right
+                line = x = (line[0], line[1] - lead)
+                x0, y0, _x1, _y1 = _box(ctm, [x])
+                op = -1 if depth else n
+                out.runs.append(Run(x0, x0, y0, size, _shown(operands[-1]), False, logo, op))
             case b"Tf":
                 measure, size = fonts.get(str(operands[0])), numbers[-1]
             case b"Tj" | b"TJ":
@@ -142,7 +181,9 @@ def _read_page(page) -> Page:
                 w = measure(text, size) if known else 0.0
                 x0, y0, x1, _y1 = _box(ctm, [x, (x[0] + w, x[1])])
                 if text.strip():
-                    out.runs.append(Run(x0, x1, y0, size * abs(ctm[3] or 1), text, known, logo))
+                    op = -1 if depth else n
+                    tall = size * abs(ctm[3] or 1)
+                    out.runs.append(Run(x0, x1, y0, tall, text, known, logo, op))
                 x = (x[0] + w, x[1])
             case b"re":
                 left, low, w, h = numbers
@@ -154,6 +195,10 @@ def _read_page(page) -> Page:
                 path.append(_box(ctm, list(itertools.batched(numbers, 2))))
                 squares = False
             case b"Do":
+                drawn = (_resources(holder, "/XObject") or {}).get_object()[operands[0]]
+                if drawn.get_object().get("/Subtype") == "/Form":
+                    _read_form(out, drawn.get_object(), ctm, owner, depth)
+                    continue
                 out.pictures.append(_box(ctm, [(0, 0), (1, 1)]))
                 out.shapes.append(out.pictures[-1])
             case b"f" | b"f*" | b"F" | b"B" | b"B*" | b"S" | b"s" | b"b" | b"n":
@@ -165,7 +210,6 @@ def _read_page(page) -> Page:
                     if operator == b"f" and squares and len(path) > 50:
                         out.pictures.append(whole)
                 path, squares = [], True
-    return out
 
 
 def _squeezed(text: str) -> str:
@@ -174,6 +218,31 @@ def _squeezed(text: str) -> str:
 
 def _in_zone(x0: float, y1: float) -> bool:
     return x0 < pdf.ZONE_RIGHT - 1 and y1 > pdf.PAGE_H - pdf.ZONE_BOTTOM + 1
+
+
+def in_address_zone(run: Run) -> bool:
+    return _in_zone(run.x0, run.top)
+
+
+def address_zone_empty(data: bytes) -> bool:
+    """Whether the first page holds nothing at all where PostGrid prints the
+    addresses: it cancels a letter with anything there, also what can't be seen
+    (hidden text, a white box; owner 2026-12-23)."""
+    first = read(data)[0]
+    shapes = any(_in_zone(x0, y1) for x0, _y0, _x1, y1 in first.shapes)
+    return not shapes and not any(in_address_zone(run) for run in first.runs)
+
+
+def _clears(data: bytes) -> bool:
+    """Whether the copy the service is sent can leave that place empty."""
+    from core import pdf_pages
+
+    try:
+        pdf_pages.clear_address_zone(data)
+    except Exception as exc:  # what can't be taken out would get the letter canceled
+        logger.warning("pdf.address_zone_not_cleared", extra={"exc_type": type(exc).__name__})
+        return False
+    return True
 
 
 def _own_page(page: Page, recipient: list[str]) -> bool:
@@ -203,7 +272,7 @@ def starts_on_own_page(data: bytes, recipient: list[str]) -> bool:
         pages = read(data)
     except Exception:  # a PDF that can't be read back keeps the service's address page
         return False
-    return bool(pages) and _own_page(pages[0], recipient)
+    return bool(pages) and _own_page(pages[0], recipient) and _clears(data)
 
 
 def _touching(a: Run, b: Run) -> bool:
@@ -262,6 +331,8 @@ def statement_problem(
         return "something is printed over something else"
     if own_page and not _own_page(pages[0], recipient):
         return "the address does not fit in its place"
+    if own_page and not _clears(data):
+        return "the place for the address can't be left empty"
     typed = " ".join(str(x) for x in recipient)
     if pdf.safe_text(typed).count("?") > typed.count("?"):
         return "a letter of the name or address can't be printed"

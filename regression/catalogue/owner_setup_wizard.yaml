@@ -20,10 +20,10 @@
   since: "0.142.0"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:community/tests/test_owner_setup\\.py"]
-- feature: "Pay codes on statements (D-PAY-CODE): a new unguessable code and QR on each statement copy printed for mailing (a batch mailed by hand or the print-and-mail service's copy; never downloads, previews, notices or reprints) for a home where no owner has signed up (0.149.0: homes with a login get the usual Pay online code); the pay page at /pay/, a small Pay here link at the foot of sign-in; the code only lets you pay; pay the home's amount due without signing in (street address and amount only, no typed amount, no saved bank); rate limited; a sale ends the code; Activate my account emails the invitation to owners without a login who have an email on file"
+- feature: "Pay codes on statements (D-PAY-CODE): a new unguessable code and QR on each statement copy printed for mailing (a batch or one home's statement on its own, mailed by hand or the print-and-mail service's copy; never downloads, previews, notices or reprints) for a home where no owner has signed up (0.149.0: homes with a login get the usual Pay online code); the pay page at /pay/, a small Pay here link at the foot of sign-in; the code only lets you pay; pay the home's amount due without signing in (street address and amount only, no typed amount, no saved bank); rate limited; a sale ends the code; Activate my account emails the invitation to owners without a login who have an email on file"
   since: "0.146.0"
   docs: docs/decisions.md
-  match: ["^unit:payments/tests/test_pay_codes\\.py"]
+  match: ["^unit:payments/tests/test_pay_codes\\.py", "^unit:comms/tests/test_statement_alone_pay_code\\.py::test_(the_copy|the_qr|a_reprint|behind|a_yearly|a_home)"]
 - feature: "Sign-in page tidy (0.149.0, owner 2026-12-20): no text under the passkey button; one Email field for the emailed code and the folded password (SigninCodeForm reads it); Show password is an eye at the end of every password box; Enter signs in once a password is typed; a shown password is hidden before sending"
   since: "0.149.0"
   docs: docs/manual/security.md
