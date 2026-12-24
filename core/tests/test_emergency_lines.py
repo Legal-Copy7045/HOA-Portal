@@ -123,6 +123,11 @@ def test_what_the_association_does_not_have_is_left_off(admin, browser):
         "combination to the safe: 12-34-56",
         "P4ss.w0rd99",
         "Winter-2026",
+        "https://demo:Hunter22xyz@vault.example.com",
+        "https://example.com/reset?token=h7Gk29xQwLm4",
+        "maple7742river",
+        "4821-9032-1145-7781",
+        "4821 9032 1145",
     ],
 )
 def test_what_looks_like_a_password_is_refused_and_nothing_is_saved(admin, browser, text):
@@ -144,6 +149,11 @@ def test_what_looks_like_a_password_is_refused_and_nothing_is_saved(admin, brows
         "Drawer-2b, garage",
         "2nd-floor closet, 12 Main St, zip code 17055",
         "Casey, cell:717-555-0100",
+        "Casey Reed,717-555-0100x12",
+        "Password manager: Bitwarden, Lakeview vault",
+        "Password manager https://vault.example.com:8443/login",
+        "Passphrase in the safe: Morgan's study",
+        "1Password\u2019s shared vault, since 2026-12-24",
     ],
 )
 def test_a_place_or_a_name_is_not_taken_for_a_password(text):
@@ -282,6 +292,28 @@ def test_a_line_nobody_can_open_is_asked_for_again_not_printed_blank(admin, brow
     assert _type(admin, server="") == 0 and EmergencySheetAnswer.objects.exists()
     assert _type(admin, server=SAFE) == 1
     assert SAFE in _back(emergency_sheet.print_sheet(admin)[1])
+
+
+def test_a_line_nobody_can_open_stays_marked_until_it_is_typed(admin, browser):
+    _type(admin, server=SAFE)
+    EmergencySheetAnswer.objects.update(copies={})
+    seen = emergency_answers.version(emergency_answers.rows())
+    form = {"seen": seen, "line-server": "", "line-domain": "Password: x"}
+    page = browser.post(reverse(PAGE), form).content.decode()
+    assert "be opened any more. Type it again" in page
+    saved = browser.post(reverse(PAGE), {**form, "line-domain": SAFE}, follow=True)
+    assert saved.redirect_chain[-1][0] == reverse(PAGE)
+    page = saved.content.decode()
+    assert "before you print a new sheet" in page and "Print a new sheet and put" not in page
+
+
+def test_a_line_listed_since_the_form_was_opened_is_never_emptied(admin, browser, monkeypatch):
+    _type(admin, stripe="In the safe")
+    monkeypatch.setattr(emergency_sheet, "_in_use", lambda service: True)
+    seen = emergency_answers.version(emergency_answers.rows())
+    form = {"seen": seen, "line-server": "Password: x"}  # opened before Stripe was connected
+    page = browser.post(reverse(PAGE), form).content.decode()
+    assert 'name="line-server"' in page and 'name="line-stripe"' not in page
 
 
 def test_a_line_of_a_service_no_longer_used_never_stops_the_printing(admin):

@@ -380,6 +380,16 @@ def emergency_sheet_print(request):
     return response
 
 
+def _as_typed(line, answer):
+    """A line drawn again after a refused save; one no key opens stays marked until typed."""
+    readable = line.answer.readable or bool(answer.text) or answer.unused
+    return replace(line, answer=replace(answer, readable=readable))
+
+
+def _listed_answers(sheets):
+    return [line.answer for _title, lines in sheets.lines_to_fill()[0] for line in lines]
+
+
 @sensitive_post_parameters()
 @login_required
 def emergency_sheet_lines(request):
@@ -413,12 +423,20 @@ def emergency_sheet_lines(request):
             changed = sheets.save_answers(request.user, typed, seen=seen, request=request)
         except emergency_answers.AnswerError as exc:
             error, problems = str(exc), exc.problems
-            blank = emergency_answers.Answer()
+            # Only the lines that were on the form: one listed since then would look empty,
+            # and the next save would empty it.
             groups = [
-                (title, [replace(line, answer=typed.get(line.slot, blank)) for line in lines])
+                (title, [_as_typed(line, typed[line.slot]) for line in lines if line.slot in typed])
                 for title, lines in groups
             ]
         else:
+            if any(not a.readable for a in _listed_answers(sheets)):
+                messages.warning(
+                    request,
+                    "Some lines can't be opened any more. Type the marked ones again before "
+                    "you print a new sheet.",
+                )
+                return redirect("emergency_sheet_lines")
             messages.success(
                 request,
                 "Saved. Print a new sheet and put it in the envelope."
@@ -433,6 +451,7 @@ def emergency_sheet_lines(request):
             "groups": [
                 (title, [(line, problems.get(line.slot, "")) for line in lines])
                 for title, lines in groups
+                if lines
             ],
             "seen": seen,
             "error": error,

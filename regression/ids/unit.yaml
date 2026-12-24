@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-49442
+# highest issued: UNIT-49454
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -25788,3 +25788,15 @@ UNIT-49439: "core/tests/test_emergency_lines.py::test_what_looks_like_a_password
 UNIT-49440: "core/tests/test_emergency_lines.py::test_a_place_or_a_name_is_not_taken_for_a_password[2nd-floor closet, 12 Main St, zip code 17055]"
 UNIT-49441: "core/tests/test_emergency_lines.py::test_a_place_or_a_name_is_not_taken_for_a_password[Casey, cell:717-555-0100]"
 UNIT-49442: "core/tests/test_emergency_lines.py::test_a_line_of_a_service_no_longer_used_never_stops_the_printing"
+UNIT-49443: "core/tests/test_emergency_lines.py::test_what_looks_like_a_password_is_refused_and_nothing_is_saved[https://demo:Hunter22xyz@vault.example.com]"
+UNIT-49444: "core/tests/test_emergency_lines.py::test_what_looks_like_a_password_is_refused_and_nothing_is_saved[https://example.com/reset?token=h7Gk29xQwLm4]"
+UNIT-49445: "core/tests/test_emergency_lines.py::test_what_looks_like_a_password_is_refused_and_nothing_is_saved[maple7742river]"
+UNIT-49446: "core/tests/test_emergency_lines.py::test_what_looks_like_a_password_is_refused_and_nothing_is_saved[4821-9032-1145-7781]"
+UNIT-49447: "core/tests/test_emergency_lines.py::test_what_looks_like_a_password_is_refused_and_nothing_is_saved[4821 9032 1145]"
+UNIT-49448: "core/tests/test_emergency_lines.py::test_a_place_or_a_name_is_not_taken_for_a_password[Casey Reed,717-555-0100x12]"
+UNIT-49449: "core/tests/test_emergency_lines.py::test_a_place_or_a_name_is_not_taken_for_a_password[Password manager: Bitwarden, Lakeview vault]"
+UNIT-49450: "core/tests/test_emergency_lines.py::test_a_place_or_a_name_is_not_taken_for_a_password[Password manager https://vault.example.com:8443/login]"
+UNIT-49451: "core/tests/test_emergency_lines.py::test_a_place_or_a_name_is_not_taken_for_a_password[Passphrase in the safe: Morgan's study]"
+UNIT-49452: "core/tests/test_emergency_lines.py::test_a_place_or_a_name_is_not_taken_for_a_password[1Password\\u2019s shared vault, since 2026-12-24]"
+UNIT-49453: "core/tests/test_emergency_lines.py::test_a_line_nobody_can_open_stays_marked_until_it_is_typed"
+UNIT-49454: "core/tests/test_emergency_lines.py::test_a_line_listed_since_the_form_was_opened_is_never_emptied"

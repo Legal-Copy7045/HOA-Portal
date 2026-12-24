@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-13ja7x",
- "reviewed_commit": "495e586f87dfaae912b6f3663720a06837fb4a18",
- "reviewed_at": "2026-12-24 15:42 UTC",
+ "reviewed_commit": "a285a48895b52cf787ee72981d42bd04f3b4b36c",
+ "reviewed_at": "2026-12-24 15:50 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -140,6 +140,69 @@
    "line": 4322,
    "outcome": "fixed",
    "note": "decisions.md and security.md updated"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "The password check exempts any web address, and passes lowercase-and-digit passwords and dashed digit codes",
+   "file": "core/emergency_answers.py",
+   "line": 82,
+   "outcome": "fixed",
+   "note": "Addresses are looked into; maple7742river and grouped digits refused, tests added. hunter22 alone still passes, as it reads like suite200: documented"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "Ordinary answers are still refused as passwords: 'Password manager: ...' and a phone number right after a comma",
+   "file": "core/emergency_answers.py",
+   "line": 64,
+   "outcome": "fixed",
+   "note": "Commas split words, extensions and Password manager: accepted; tests added"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "A web address that carries a password or a one-time token passes the 'never a password' check",
+   "file": "core/emergency_answers.py",
+   "line": 82,
+   "outcome": "fixed",
+   "note": "As SIR-512"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "Naming the password manager or who knows a code is refused as a password",
+   "file": "core/emergency_answers.py",
+   "line": 64,
+   "outcome": "fixed",
+   "note": "Labels with words between look at what follows; curly quotes read as straight; tests added"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "A service connected while the form is open can have its saved line deleted without a word",
+   "file": "core/browser_ops_views.py",
+   "line": 418,
+   "outcome": "fixed",
+   "note": "Only submitted lines are drawn again; test added"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "After a refused save, the 'can't be opened any more' marks are gone, and the save then says to print a sheet that is refused",
+   "file": "core/browser_ops_views.py",
+   "line": 418,
+   "outcome": "fixed",
+   "note": "The mark stays, and the save says to type them before printing; test added"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "info",
+   "title": "The test added for SIR-001 is not claimed by any catalogue feature",
+   "file": "regression/catalogue/emergency_lines_1224.yaml",
+   "line": 10,
+   "outcome": "fixed",
+   "note": "Pattern extended"
   }
  ]
 }

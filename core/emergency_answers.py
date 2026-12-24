@@ -60,42 +60,63 @@ class Answer:
 # --- Never a password ---------------------------------------------------------------------
 
 # "password: ...", "PIN 4471", "combination to the safe: 12-34-56", "password Hunter2"; not
-# "the password is in the safe" or "zip code 17055".
+# "the password is in the safe", "Password manager: Bitwarden" or "zip code 17055".
 _NAMED = re.compile(
     r"(?<!zip )(?<!area )(?<!postal )"
     r"\b(?:pass ?(?:word|phrase|code)|pwd?|pin|code|combination|combo)s?\b"
-    r"(?:(?:\s+[a-z]+){0,3}\s*[:=]\s*\S|\s*(?:is\s+|are\s+|#\s*)?[^\s,;]*\d)",
+    r"(?:\s*[:=]\s*\S|(?:\s+[a-z]+){1,3}\s*[:=](?!//)\s*[^\s,;]*\d"
+    r"|\s*(?:is\s+|are\s+|#\s*)?[^\s,;]*\d)",
     re.IGNORECASE,
 )
-_KEY = re.compile(r"\b(?:sk|rk|pk|whsec|ghp|gho|xox[abp]|AKIA|AIza)[_-]?[A-Za-z0-9_-]{8,}")
-_ADDRESS = re.compile(
-    r"^(?:https?://\S+|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|[a-z0-9.-]+\.[a-z]{2,}(?:/\S*)?)$"
+_KEY = re.compile(
+    r"\b(?:sk|rk|pk|whsec|ghp|gho|xox[abp]|AKIA|AIza)[_-]?[A-Za-z0-9_-]{8,}"
+    r"|\b\d{4}(?:[ -]\d{4}){2,}\b"  # backup codes in groups
 )
+_EMAIL = re.compile(r"^[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}$")
+_LINK = re.compile(r"^(?:https?://|(?=[a-z0-9.-]+\.[a-z]{2,}(?:[:/?#]|$)))([^/?#]*)(.*)$")
 # Drawer-2b, 2nd-floor
 _NUMBERED = re.compile(r"^(?:[A-Za-z]+[-#/]\d{1,3}[A-Za-z]?|\d{1,3}(?:st|nd|rd|th)-[A-Za-z]+)$")
+# 17055-1234, 2026-12-24, 12-24-2026
+_ZIP_OR_DATE = re.compile(r"^(?:\d{5}-\d{4}|\d{4}-\d\d-\d\d|\d{1,2}-\d{1,2}-\d{4})$")
+_EXTENSION = re.compile(r"(?<=\d)(?:x|ext\.?)\d{1,6}$", re.IGNORECASE)
 _PHONE_DIGITS = {7, 10, 11}
-_FINE = {"1password", "1password's"}
+_FINE = {"1password", "1password's", "office365"}
+_STRAIGHT = str.maketrans("\u2018\u2019\u201c\u201d", "''\"\"")
 
 
 def _looks_made_up(word: str) -> bool:
     """One word that mixes letters and digits as a password, key or recovery code does."""
-    if len(word) < 8 or word.lower() in _FINE or _ADDRESS.match(word) or _NUMBERED.match(word):
+    word = _EXTENSION.sub("", word)
+    if len(word) < 8 or word.lower() in _FINE or _NUMBERED.match(word):
         return False
+    if re.fullmatch(r"[\d.-]+", word):
+        digits = sum(c.isdigit() for c in word)
+        return digits >= 8 and digits not in _PHONE_DIGITS and not _ZIP_OR_DATE.match(word)
     lower, upper = any(c.islower() for c in word), any(c.isupper() for c in word)
-    if word.isdigit():
-        return len(word) not in _PHONE_DIGITS
     digit = any(c.isdigit() for c in word)
     symbol = any(not c.isalnum() for c in word)
-    return digit and (lower or upper) and (lower + upper + symbol >= 2 or len(word) >= 16)
+    inside = word.isalnum() and re.search(r"[A-Za-z]\d+[A-Za-z]", word)  # maple7742river
+    mixed = lower + upper + symbol >= 2 or len(word) >= 16 or inside
+    return bool(digit and (lower or upper) and mixed)
+
+
+def _parts(word: str) -> list[str]:
+    """What to look at in one word: "cell:717-555-0100" is two, an address its path."""
+    if _EMAIL.match(word):
+        return []
+    link = _LINK.match(word)
+    return re.split(r"[/?#&=]", link[2]) if link else word.split(":")
 
 
 def looks_secret(text: str) -> bool:
+    text = text.translate(_STRAIGHT)
     if _NAMED.search(text) or _KEY.search(text):
         return True
-    words = [w.strip(".,;:()\"'") for w in text.split()]
-    # "cell:717-555-0100" is two words; an address is one.
-    parts = [p for w in words for p in ([w] if _ADDRESS.match(w) else w.split(":"))]
-    return any(_looks_made_up(p) for p in parts)
+    words = [w.strip(".,;:()\"'") for w in re.split(r"[\s,;]+", text)]
+    # https://name:password@host carries a sign-in.
+    if any((link := _LINK.match(w)) and "@" in link[1] for w in words):
+        return True
+    return any(_looks_made_up(p) for w in words for p in _parts(w))
 
 
 def printed(text: str) -> list[str]:
