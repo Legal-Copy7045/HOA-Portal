@@ -672,10 +672,15 @@ def test_a_letter_the_board_sent_on_is_never_their_own(world):
     from community.models import Ownership
 
     board = world["board"]
-    Ownership.objects.create(
-        lot=world["lot_a"], person=board.person, started_on=timezone.localdate()
-    )
-    email = mail(sender=board.email, people=[board.person], text="A letter from a neighbor.")
+    sender = _person(board)
+    with system_access("test"):
+        Ownership.objects.create(
+            lot=world["lot_a"],
+            person=sender,
+            ownership_type="sole",
+            start_date=datetime.date(2020, 1, 1),
+        )
+    email = mail(sender=board.email, people=[sender], text="A letter from a neighbor.")
     values = inbox_ui.new_item_prefill(email, "request", board)
     assert values["person"] is None and values["lot"] is None
 
