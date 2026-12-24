@@ -18,9 +18,10 @@ from comms.tests.test_sms import (  # noqa: F401 - fixtures
     sms_on,
     w,
 )
-from community.models import CommunityProfile, Role
+from community.models import CommunityProfile, ContactProfile, Role
 from community.tests.factories import LotFactory, make_member
 from core.models import FeatureSetting
+from core.scoping import system_access
 
 pytestmark = pytest.mark.django_db
 FROM, SHOWN = "+12155550100", "(215) 555-0100"
@@ -211,7 +212,7 @@ def test_no_keys_are_asked_for_when_they_are_there(sms_on, settings):
 def test_a_board_member_or_sysadmin_without_a_home_is_told_why(client, sms_on, fake, number, roles):
     board = roles == "board"
     card = _card(client, make_member(board=board, roles=[] if board else roles))
-    assert "These choices are for owners" in card
+    assert "Only a home's current owners choose texts" in card and "text-need" not in card
     assert "Add to contacts" not in card and "<form" not in card
 
 
@@ -222,3 +223,25 @@ def test_others_without_the_choice_see_no_card(client, w, sms_on, fake, number):
 def test_no_card_for_anyone_while_the_feature_is_off(client, w, number):
     for user in (w["owner"], w["board"], make_member(roles=[Role.SYSADMIN])):
         assert _card(client, user) == ""
+
+
+def test_missing_keys_are_named_without_a_home_and_after_a_number(client, w, sms_on, fake, number):
+    _opt_in(w["owner"], "215-555-0123", fake)
+    fake.available = False
+    card = _card(client, w["owner"])
+    assert 'data-testid="texts-not-sent"' in card and 'id="text-urgent"' in card
+    assert 'data-testid="text-need"' not in card
+    admin = _card(client, make_member(roles=[Role.SYSADMIN]))
+    assert "Only a home's current owners" in admin
+    assert reverse("keys_service", args=["sms"]) in admin
+
+
+def test_a_number_kept_by_someone_who_is_no_owner_now_says_so(client, w, sms_on, fake, number):
+    _opt_in(w["owner"], "215-555-0123", fake)
+    with system_access("t"):
+        ContactProfile.objects.filter(person__user=w["owner"]).update(person=w["board"].person)
+    client.force_login(w["board"])
+    page = client.get(reverse("my_profile")).content.decode()
+    assert "Texts go only to a home's current owners" in page and "ending in 0123" in page
+    assert "switched off for the community" not in page
+    assert "Stop texts and remove my number" in page

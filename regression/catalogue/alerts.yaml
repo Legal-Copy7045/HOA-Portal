@@ -32,7 +32,7 @@
   match: ["^unit:comms/tests/test_text_info\\.py::", "^manual:the texts contact card"]
 - feature: "My profile's Text messages card says why there is nothing to switch: the types and the contact card before a number is confirmed, the missing Twilio details with their link for a sysadmin, and that the choices are for owners to a board member or sysadmin without a home (D-TEXT-CHOICES)"
   since: "0.182.0"
-  match: ["^unit:comms/tests/test_text_info\\.py::test_(before_a_number|missing_keys|no_keys|a_board_member|others_without|no_card)"]
+  match: ["^unit:comms/tests/test_text_info\\.py::test_(before_a_number|missing_keys|no_keys|a_board_member|others_without|no_card|a_number_kept)"]
 - feature: "The public privacy policy (/privacy/, D-PRIVACY-POLICY): readable without signing in; the standard wording or the board's own, every version kept; the services and keeping periods in use today come from the settings"
   since: "0.162.0"
   match: ["^unit:community/tests/test_privacy_policy\\.py::"]

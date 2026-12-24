@@ -1,0 +1,73 @@
+{
+ "branch": "claude/project-thread-rd22pc",
+ "reviewed_commit": "08f0983f2e1d5d9c86a5b296849fc444b5c41c9b",
+ "reviewed_at": "2026-12-24 16:26 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "The Text messages card hides the missing Twilio details from a sysadmin or board member without a home, or with a confirmed number",
+   "file": "comms/templatetags/app_alerts.py",
+   "line": 69,
+   "outcome": "fixed",
+   "note": "fixed after the review"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A board member or sysadmin who is a household member or tenant is told their login isn't linked to a home",
+   "file": "templates/comms/partials/text_choices.html",
+   "line": 9,
+   "outcome": "fixed",
+   "note": "fixed after the review"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "A sysadmin or board member without a home is never told the Twilio details are missing",
+   "file": "comms/templatetags/app_alerts.py",
+   "line": 69,
+   "outcome": "fixed",
+   "note": "fixed after the review"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "The card tells a household member or tenant that their login isn't linked to a home",
+   "file": "templates/comms/partials/text_choices.html",
+   "line": 9,
+   "outcome": "fixed",
+   "note": "fixed after the review"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "With a confirmed number the card hides that texts are not set up, against the new manual and wizard words",
+   "file": "templates/comms/partials/text_choices.html",
+   "line": 10,
+   "outcome": "fixed",
+   "note": "fixed after the review"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A former owner on staff reads two contradictory answers about a number still on file",
+   "file": "comms/templatetags/app_alerts.py",
+   "line": 69,
+   "outcome": "fixed",
+   "note": "fixed after the review"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The setup wizard says owners see 'not set up yet' even while the feature is off",
+   "file": "templates/community/setup/step.html",
+   "line": 118,
+   "outcome": "fixed",
+   "note": "fixed after the review"
+  }
+ ]
+}

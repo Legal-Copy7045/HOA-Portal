@@ -37,7 +37,8 @@ def text_alerts_panel(context):
     request = context["request"]
     user = request.user
     out = {"request": request, "csrf_token": context.get("csrf_token")}
-    out["sms_on"] = sms.available(request) and policy.can(user, "sms.opt_in")
+    out["texts_on"] = sms.available(request)
+    out["sms_on"] = out["texts_on"] and policy.can(user, "sms.opt_in")
     number, _urgent = sms_settings(user)
     out["sms_number"] = sms.masked(number) if number else ""
     out["texts_wanted"] = any((text_choices(user) or {}).values())
@@ -65,10 +66,11 @@ def text_choices_panel(context):
     if not sms.available(context["request"]):
         return {"show_text_choices": False}
     sets_up = policy.can(user, "features.manage") or policy.can(user, "system.manage_keys")
-    if not policy.can(user, "sms.opt_in"):
-        return {"show_text_choices": sets_up, "text_owners_only": True}
-    chosen = text_choices(user)
     ready = sms.can_send()
+    need = sms.setup_need() if sets_up and not ready else None
+    if not policy.can(user, "sms.opt_in"):
+        return {"show_text_choices": sets_up, "text_owners_only": True, "text_need": need}
+    chosen = text_choices(user)
     return {
         "show_text_choices": True,
         "texts_ready": ready,
@@ -76,5 +78,5 @@ def text_choices_panel(context):
         "sms_number": sms.masked(sms_settings(user)[0]),
         "text_choices": texts.switches(chosen) if chosen is not None else None,
         "text_kinds": [row["label"] for row in texts.switches({})],
-        "text_need": sms.setup_need() if sets_up and not ready else None,
+        "text_need": need,
     }

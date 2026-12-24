@@ -4227,7 +4227,7 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 
 **Layout**: Text messages is a card across the page with the switches side by side. About me and Neighbor directory share the left column beside How we reach you, and Email updates runs across, so no card is mostly blank. Contact details (what is on file and Edit contact details, once inside How we reach you) is its own card across the page: opened, its forms sit two by two, so nothing beside them is left empty (owner 2026-12-22).
 
-**When there is nothing to switch** (owner 2026-12-24, "I don't see how to pick my notifications"): the card says why. Before a number is confirmed it names the types and shows the contact card; without the Twilio details it says so, with the link for a sysadmin; a board member or sysadmin without a home reads that the choices are for owners.
+**When there is nothing to switch** (owner 2026-12-24, "I don't see how to pick my notifications"): the card says why. Before a number is confirmed it names the types and shows the contact card; without the Twilio details it says so, with the link for a sysadmin; a board member or sysadmin who isn't a current owner reads that only owners choose texts.
 
 **Trade-offs**: one more page without sign-in (CLAUDE.md lists it), and the sending number becomes public. Each text costs the association a little; the Urgent texts page shows the month's counts.
 

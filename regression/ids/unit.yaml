@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-51209
+# highest issued: UNIT-51211
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -25755,3 +25755,5 @@ UNIT-51206: "comms/tests/test_text_info.py::test_a_board_member_or_sysadmin_with
 UNIT-51207: "comms/tests/test_text_info.py::test_a_board_member_or_sysadmin_without_a_home_is_told_why[board]"
 UNIT-51208: "comms/tests/test_text_info.py::test_others_without_the_choice_see_no_card"
 UNIT-51209: "comms/tests/test_text_info.py::test_no_card_for_anyone_while_the_feature_is_off"
+UNIT-51210: "comms/tests/test_text_info.py::test_missing_keys_are_named_without_a_home_and_after_a_number"
+UNIT-51211: "comms/tests/test_text_info.py::test_a_number_kept_by_someone_who_is_no_owner_now_says_so"
