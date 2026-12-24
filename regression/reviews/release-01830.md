@@ -4,6 +4,8 @@ The review ran on 2026-12-24. Three independent read-only reviewers (bugs, claim
 
 **Counts of the release review:** critical 0, high 0, medium 0, low 12, info 1, each point counted once (three were found by two reviewers). All 53 claims held: 17 were read in depth and 36 spot-checked. bandit reports nothing; pip-audit reports nothing beyond the recorded exception.
 
+The note on who emailed a paper ARC form (D-ARC-SENDER) joined after that review. It had its own two-pass review while it was built, and a further read-through with the release found nothing.
+
 ## Fixed in this release
 
 - **SIR-501 (low):** an objection made online after a paper form was signed is named to the committee once the request is with it.
