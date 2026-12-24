@@ -250,6 +250,7 @@
   "_participants": {uses: 1, reason: "arc participants"}
   "_record_decision": {uses: 1, reason: "decision timestamps"}
   "_record_position": {uses: 1, reason: "lock arc request"}
+  "_recusal_lots": {uses: 2, reason: "SEC-002: a request's own, affected and neighboring homes, to decide an ARC reviewer's recusal; recusal check"}
   "_resubmit_to_neighbors": {uses: 1, reason: "ask neighbors again after changes"}
   "_user_ids_with": {uses: 1, reason: "arc deciders"}
   "_vote": {uses: 1, reason: "arc vote"}
@@ -267,7 +268,6 @@
   "paper_application_for_email": {uses: 1, reason: "paper application prefill"}
   "permits_requested": {uses: 1, reason: "the permits named by the prevailing votes of a request already in scope"}
   "record_board_meeting_votes": {uses: 1, reason: "arc board meeting: locks the ARC request the board's adopted motion is about (the adoption is the authorization)"}
-  "recusal_lots": {uses: 2, reason: "SEC-002: a request's own, affected and neighboring homes, to decide an ARC reviewer's recusal; recusal check"}
   "recusal_reason": {uses: 1, reason: "recusal reason"}
   "refer_if_short": {uses: 2, reason: "arc referral"}
   "refer_short_requests": {uses: 2, reason: "arc referral sweep"}
