@@ -3664,6 +3664,11 @@ DECISIONS: dict[str, Decision] = {
         "No login of their own (sole_no_login, paper_no_login, household_no_login, vendor)",
         ("document.add",),
     ),
+    "documents.by_email": D(
+        tuple(k for k in _ACTORS if k not in (*_BOARD, "manager")),
+        "No login of their own (sole_no_login, paper_no_login, household_no_login, vendor)",
+        ("document.add",),
+    ),
     "document.visibility": D(
         (
             "sole_owner",

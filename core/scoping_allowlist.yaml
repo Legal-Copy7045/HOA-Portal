@@ -371,7 +371,7 @@
   "sent_on": {uses: 1, reason: "Yes or no: a board member's or the manager's checked address sent it, so their own name and home are not filled in"}
   "senders": {uses: 1, reason: "Addresses that sent bills the board approved, to compare with a new bill's sender; yes or no reaches the page"}
   "start_reading": {uses: 1, reason: "How often this one email was read, to name the next run; a number only"}
-  "use": {uses: 1, reason: "One email's own file, copied for a person with inbox.act and document.add; a file of another email is 404"}
+  "use": {uses: 2, reason: "One email's own file, copied for a person with inbox.act and document.add; a file of another email is 404"}
 "comms/inbox_filing.py":
   "_last_activity": {uses: 1, reason: "inbox picker activity"}
   "_lot_ids": {uses: 1, reason: "inbox picker homes"}
@@ -489,7 +489,7 @@
   "run": {uses: 2, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
 "comms/models.py":
   "_inbox_scope": {uses: 1, reason: "inbox scope: moved to ARC"}
-  "_staff_hidden": {uses: 1, reason: "inbox: paper ballot items are hidden from staff and the board (only the teller reads them, D-AMEND-PAPER card 4); ids only"}
+  "_staff_hidden": {uses: 2, reason: "inbox: paper ballot items are hidden from staff and the board (only the teller reads them, D-AMEND-PAPER card 4), and an email whose document is a paper of the reader's own private matter; ids only"}
 "comms/notify.py":
   "_wants_digest": {uses: 1, reason: "digest preferences"}
   "board_digest_modes": {uses: 1, reason: "board digest preferences"}
