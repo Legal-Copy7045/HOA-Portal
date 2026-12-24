@@ -397,8 +397,23 @@ def test_a_name_never_keeps_a_long_number(value):
     assert {"vendor_name", "pay_to_name"} <= set(bill.unclear)
 
 
+@pytest.mark.parametrize("value", ["24/7/365 Plumbing", "Water savings program 2026"])
+def test_an_ordinary_name_with_figures_is_kept(value):
+    assert bill_reader.clean(answer(vendor_name=value, summary=value)).vendor_name == value
+    assert not bill_reader.holds_private_number(value)
+
+
 @pytest.mark.parametrize(
-    "words", ["Pay by ACH: Routing number on request", "Zelle to pay@example.test", "Wire details:"]
+    "words",
+    [
+        "Pay by ACH: Routing number on request",
+        "Zelle to pay@example.test",
+        "Wire details:",
+        "ABA/Routing #: 111111111 Account #: 22222222",
+        "Routing: 111111111",
+        "SWIFT: PRETUS33",
+        "Pay by ACH to account on file",
+    ],
 )
 def test_printed_bank_details_count_whatever_the_model_says(words):
     text = f"Pretend Lawns PL-207 total 1,250.00. {words}"

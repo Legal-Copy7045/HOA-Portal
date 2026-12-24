@@ -83,7 +83,8 @@ def _fingerprint() -> str:
 def paid_key() -> bool:
     """Whether a board member confirmed that the key in use is on a paid plan
     (D-AI-PAID-KEY). On a free key Google may use what is sent and have people
-    read it, so papers with owners' details never go out on one."""
+    read it. Vendors' bills go out only on a confirmed key; statements,
+    declarations, scans and neighbor forms still follow the runbook's rule."""
     from core.models import AIKeyPlan
 
     if not api_key():
@@ -126,7 +127,7 @@ def only_on_a_paid_key() -> None:
     """The last stop before a person's paper goes out, whoever asked."""
     if api_key() and not paid_key():
         raise AIError(
-            "Papers are sent only on a paid Gemini key: a board member confirms it on "
+            "Bills are sent only on a paid Gemini key: a board member confirms it on "
             "Outside service costs."
         )
 

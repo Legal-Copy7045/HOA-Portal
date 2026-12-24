@@ -20,7 +20,8 @@ draft invoice goes to the board for approval, for any vendor's bill.
    (``flags``) and shown to the board before it approves. From then on it
    is an invoice like one typed in: the same approvals, and a contract
    pre-approves it on the same terms (owner 2026-12-22): never one with a
-   confirmed warning, uploaded or typed in.
+   confirmed warning, uploaded or typed in (the ``bank_compare`` reminder,
+   asked on every bill of a vendor paid by bank transfer, is not one).
 
 Logs and audit carry ids, states, field names and warning keys, never a value
 from the bill.
@@ -625,7 +626,8 @@ def _suggest_books(vendor, bill: BillRead, initial: dict, why: dict) -> None:
         initial["contract"] = contracts[0].pk
         why["contract"] = (
             "This vendor's only active contract: within its cap and the first for its period, the "
-            "invoice is pre-approved, unless you confirm a warning. Clear it if the bill is for "
+            "invoice is pre-approved, unless a warning sends it to the board. Clear it if the "
+            "bill is for "
             "other work."
         )
     if category is not None:
