@@ -819,15 +819,13 @@ def invoice_detail(request, pk):
             "can_approve": (
                 inv.state == "pending_approval"
                 and policy.can(user, "invoice.approve")
-                and approval_rules.decide_offered(
-                    services.INVOICE_RULE,
-                    user,
-                    starter_id,
-                    started_at=inv.created_at,
-                    amount_cents=inv.amount_cents,
-                )
+                and (starter_id != user.pk or services.may_approve_own(user, inv))
+                and not services.own_interest(user, inv)
                 and not already
             ),
+            # Who approves it instead, for one who entered or submitted it (D-OWN-BILL).
+            "own_bill": inv.state == "pending_approval" and starter_id == user.pk,
+            "others_can": services.who_can_approve(inv) if inv.state == "pending_approval" else [],
             "can_pay": (
                 inv.state == "approved"
                 and policy.can(user, "invoice.record_payment")

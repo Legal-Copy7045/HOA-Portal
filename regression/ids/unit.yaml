@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-50151
+# highest issued: UNIT-50159
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -25949,3 +25949,11 @@ UNIT-50148: "ledger/tests/test_settle.py::test_words_that_dont_say_who_was_paid_
 UNIT-50149: "ledger/tests/test_settle.py::test_learned_words_wait_when_another_vendors_bill_fits_too"
 UNIT-50150: "ledger/tests/test_settle.py::test_a_line_above_the_open_bill_is_kept_from_the_coding_rules"
 UNIT-50151: "ledger/tests/test_settle.py::test_a_bill_that_cant_be_paid_leaves_the_others"
+UNIT-50152: "operations/tests/test_own_bills.py::test_up_to_the_amount_alone_with_the_check_and_marked"
+UNIT-50153: "operations/tests/test_own_bills.py::test_above_the_amount_one_second_person"
+UNIT-50154: "operations/tests/test_own_bills.py::test_until_a_limit_is_set_a_second_person_also_in_setup_mode"
+UNIT-50155: "operations/tests/test_own_bills.py::test_the_only_board_member_approves_their_own"
+UNIT-50156: "operations/tests/test_own_bills.py::test_never_a_vendor_of_ones_own[interest]"
+UNIT-50157: "operations/tests/test_own_bills.py::test_never_a_vendor_of_ones_own[name]"
+UNIT-50158: "operations/tests/test_own_bills.py::test_never_a_vendor_of_ones_own[email]"
+UNIT-50159: "operations/tests/test_own_bills.py::test_a_contract_they_approved_with_an_interest_approves_no_bill"

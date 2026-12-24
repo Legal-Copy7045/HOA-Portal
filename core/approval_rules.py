@@ -112,7 +112,8 @@ LOOSEN_KIND = "approval_rules.loosen"
 # The fixed rule, shown on the page, never a setting.
 OWN_MATTER = (
     "Nobody approves their own matter, payment or reset: their own home, account, claim, "
-    "payout or sign-in. The only exception is a board's only member."
+    "payout or sign-in. The only exception is a board's only member, "
+    "and never for a bill of a vendor they are or have an interest in."
 )
 
 
@@ -617,7 +618,10 @@ _ENTRIES: tuple[Entry, ...] = (
         over=TWO,
         threshold="invoice.dual_approval_cents",
         allowed=(ONE, OTHER, TWO),
-        decision="D150, D170",
+        decision="D150, D170, D-OWN-BILL",
+        note="With 'one board member', whoever entered a bill may approve it. Setup mode never "
+        "lets them; being the only board member does. Nobody approves a bill of a vendor they "
+        "are or have an interest in. The amount also counts for contracts.",
     ),
     _entry(
         "automation.turn_on",
@@ -1417,14 +1421,19 @@ def _escalated(key: str, started_at) -> bool:
     return bool(days) and timezone.now() - started_at >= datetime.timedelta(days=int(days))
 
 
-def fallback(key: str, actor, request, *, started_at=None) -> str:
+def fallback(key: str, actor, request, *, started_at=None, setup=True) -> str:
     """Why ``actor`` may complete a step that needs another person alone,
     by the row's fallbacks: "setup_mode", "sole_board", "after" (escalated
-    after N days) or "" (not alone)."""
+    after N days) or "" (not alone). ``setup`` False: not by setup mode."""
     e = REGISTRY[key]
     if getattr(request, _WAITED_ATTR, None) is not None:
         setattr(request, _WAITED_ATTR, None)  # it was another step's (a batch, #556)
-    if FALLBACK_SETUP in e.settings and value(key, FALLBACK_SETUP) and _setup_alone(actor, request):
+    if (
+        setup
+        and FALLBACK_SETUP in e.settings
+        and value(key, FALLBACK_SETUP)
+        and _setup_alone(actor, request)
+    ):
         return BASIS_SETUP
     if FALLBACK_SOLE in e.settings and value(key, FALLBACK_SOLE) and _sole_alone(actor, request):
         return BASIS_SOLE
@@ -1531,7 +1540,7 @@ def decide_offered(key: str, user, starter_id, *, started_at=None, amount_cents=
     )
 
 
-def could_fall_back(key: str, actor, *, started_at=None) -> bool:
+def could_fall_back(key: str, actor, *, started_at=None, setup=True) -> bool:
     """For a page: whether ``fallback`` would let ``actor`` finish alone once
     any check it asks for is done, whoever started the step (also someone who
     approved it already, when it needed a second approval)."""
@@ -1541,7 +1550,8 @@ def could_fall_back(key: str, actor, *, started_at=None) -> bool:
     if not _board(actor):
         return False
     if (
-        FALLBACK_SETUP in e.settings
+        setup
+        and FALLBACK_SETUP in e.settings
         and value(key, FALLBACK_SETUP)
         and setup_mode.may_use_alone(actor)
     ):
