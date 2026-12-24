@@ -187,6 +187,33 @@ def _nonce(prefix: bytes, counter: int, last: bool) -> bytes:
     return prefix + struct.pack(">I", counter) + (b"\x01" if last else b"\x00")
 
 
+# What send-test-copy.sh writes after a pg_dump that finished.
+END_MARK = b"HOA-MASKED-DUMP-WHOLE"
+
+
+class WholeDump:
+    """The dump on stdin without its end mark. One that ends without the mark was
+    cut short (pg_dump failed): refused before anything is uploaded."""
+
+    def __init__(self, raw):
+        self.raw, self.buf, self.ended = raw, b"", False
+
+    def read(self, size: int) -> bytes:
+        keep = len(END_MARK)
+        while not self.ended and len(self.buf) < size + keep:
+            more = self.raw.read(size + keep - len(self.buf))
+            if more:
+                self.buf += more
+                continue
+            self.ended = True
+            if not self.buf.endswith(END_MARK) or len(self.buf) == keep:
+                raise CopyError("The masked dump is not whole; nothing was uploaded.")
+            self.buf = self.buf[:-keep]
+        cut = size if self.ended else min(size, len(self.buf) - keep)
+        out, self.buf = self.buf[:cut], self.buf[cut:]
+        return out
+
+
 @sensitive_variables("signing_seed", "key", "shared")
 def seal(source, out, *, box_key: str, signing_seed: str, stamp: str, release: str) -> int:
     """Encrypt the plaintext stream ``source`` to the test box's public key

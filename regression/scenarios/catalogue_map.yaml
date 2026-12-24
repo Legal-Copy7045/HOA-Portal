@@ -183,6 +183,7 @@ not_persona:
   catch_up_part32.yaml: layout_or_wording  # Catch-up part 32: the sign-in check asked at once, decided steps that say so, statement pages, weather words and server scripts; who may decide what is unchanged (the approval-rule variants cover it)
   catch_up_part33.yaml: layout_or_wording  # Catch-up parts 33 and 34: neighbor reminders, minutes on paper, off-site clean-up, votes refused while opening and review fixes; who may decide what is unchanged, each fix tested in its own area
   catch_up_part35.yaml: server_or_deployment  # Catch-up part 35: bank feeds, server scripts and the later points of 0.175.0; closing a reversal request uses the two existing permissions (ledger/tests/test_catch_up_part35_bank.py)
+  catch_up_part36.yaml: server_or_deployment  # Catch-up part 36: server scripts, retried emails and races; no new permission (payers stopping their own payments: payments/tests/test_catch_up_part36.py)
   check_asked.yaml: tooling  # D-CHECK-ASKED: the button that asks for the check, tested on each page in core/tests/test_check_asked.py
   sysadmin_dashboard.yaml: layout_or_wording  # D-SYSADMIN: presentation only; who opens each area is unchanged, tested in core/tests/test_sysadmin_dashboard.py and the URL matrix
   update_notes_141.yaml: layout_or_wording

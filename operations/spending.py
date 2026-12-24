@@ -326,7 +326,21 @@ def estimate_block_reason(estimate, actor) -> str | None:
             "Waiting for another board member: you entered this estimate, so a board "
             "member other than you approves it."
         )
-    return None
+    return _quote_problem(estimate) or None
+
+
+QUOTE_WAITING = "Waiting for the quote file's malware scan."
+QUOTE_REFUSED = "This quote's file can't be used. Record the quote again with a clean file."
+
+
+def _quote_problem(estimate) -> str:
+    """Why this estimate's own file stops its approval ("" when it passed the scan): an
+    older quote that passed says nothing about it."""
+    from operations.work_order_send import _quote_for, quote_refused
+
+    if _quote_for(estimate) is not None:
+        return ""
+    return QUOTE_REFUSED if quote_refused(estimate) else QUOTE_WAITING
 
 
 ESTIMATE_RULE = "workorder.estimate"  # its approval rule (D181, core.approval_rules)
@@ -366,9 +380,11 @@ def approve_estimate(estimate, *, note: str = "", actor, request=None):
             raise SpendingError("A newer estimate replaced this one: approve that one instead.")
         if _vendor_changed(estimate):
             raise SpendingError(VENDOR_CHANGED)
-        if not has_clean_quote(wo):
+        if problem := _quote_problem(estimate):
             raise SpendingError(
-                "No quote file has passed the malware scan yet: approve once one has."
+                "This quote's file has not passed the malware scan yet: approve once it has."
+                if problem == QUOTE_WAITING
+                else problem
             )
         if WorkOrderEstimateApproval.objects.filter(estimate=estimate, approver=actor).exists():
             raise SpendingError("You have already approved this estimate.")
@@ -601,12 +617,12 @@ def approval_items(user) -> list:
         if not first_ok:
             continue  # D170: the first approval is the narrowed one
         reason = estimate_block_reason(est, user)
-        if reason is not None:
+        if reason is not None and reason != QUOTE_WAITING:
             continue
         link = reverse("work_order_detail", args=[est.work_order_id])
         detail = "Approve the estimate on the work order (a board member other than the one who "
         detail += "entered it)."
-        if not has_clean_quote(est.work_order):
+        if reason == QUOTE_WAITING:
             detail = "Waiting for the quote file's malware scan, then approve it on the work order."
         out.append(
             Item(

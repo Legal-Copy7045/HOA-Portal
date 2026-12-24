@@ -487,7 +487,11 @@ def ownership_changed(lot_id: int) -> int:
 def debit_failed(checkout: PendingCheckout, code: str) -> SavedBankEvent | None:
     """A debit from the saved bank failed, or a payment that used or saved
     it was returned: the saved bank cannot be used again (never retried)."""
+    from community.models import Account
+
     with transaction.atomic():
+        # The lock ``_keep`` takes: a bank saved meanwhile is never the one ended.
+        Account.objects.select_for_update().filter(pk=checkout.account_id).first()
         event = current(checkout.account_id)
         if event is None:
             return None

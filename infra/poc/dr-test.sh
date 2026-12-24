@@ -47,9 +47,12 @@ SCRATCH=(docker compose --project-name "$DR_PROJECT" --project-directory "$APP_D
 dr_teardown() {
   "${SCRATCH[@]}" --profile local-store down -v --remove-orphans >/dev/null 2>&1 || true
   egress_firewall_refresh >/dev/null 2>&1 || true
-  # Gone means no container and no volume of the project left.
-  [ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$DR_PROJECT" 2>/dev/null)" ] \
-    && [ -z "$(docker volume ls -q --filter "label=com.docker.compose.project=$DR_PROJECT" 2>/dev/null)" ]
+  # Gone means no container and no volume of the project left. A Docker that does
+  # not answer has not said so.
+  local containers volumes
+  containers="$(docker ps -aq --filter "label=com.docker.compose.project=$DR_PROJECT" 2>/dev/null)" || return 1
+  volumes="$(docker volume ls -q --filter "label=com.docker.compose.project=$DR_PROJECT" 2>/dev/null)" || return 1
+  [ -z "$containers" ] && [ -z "$volumes" ]
 }
 
 if [ "${1:-}" = "--teardown" ]; then
@@ -104,7 +107,7 @@ PY
 }
 
 finish() {
-  local rc=$?
+  local rc=$? recorded=1
   trap - EXIT
   set +e
   if [ "$LOCKED" -eq 0 ]; then
@@ -115,8 +118,13 @@ finish() {
   fi
   if [ -n "$DL" ] && [ -d "$DL" ]; then rm -rf "$DL"; fi
   result_json | "${LIVE[@]}" exec -T web python manage.py record_dr_test --task "$TASK_ID" \
-    || echo "Warning: the result could not be recorded on the live portal." >&2
+    || { recorded=0; echo "Warning: the result could not be recorded on the live portal." >&2; }
   rm -f "$CHECKS"
+  # A test the portal has no result of is not a passed test there: the task says so too.
+  if [ "$OUTCOME" = passed ] && [ "$recorded" -eq 0 ]; then
+    echo "ERROR: backup $STAMP was restored and checked, but the portal did not take the result: run the test again." >&2
+    exit 1
+  fi
   if [ "$OUTCOME" = passed ]; then
     echo "Disaster recovery test passed: backup $STAMP restored in $(( T1 - T0 )) s (target $DR_TARGET_SECONDS s)."
     exit 0

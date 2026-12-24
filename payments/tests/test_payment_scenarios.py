@@ -563,7 +563,14 @@ def test_payout_missing_from_the_bank_or_not_adding_up_fails_reconciliation(clie
     po_id = w["fake"].payout(list(w["fake"].balance), amount=1)  # does not add up
     sync.sync_balance()
     future = TODAY + datetime.timedelta(days=sync.PAYOUT_BANK_DAYS)
-    _bank_feed(w, [TransactionInfo("other", future, 5_000, "SOMETHING ELSE")])
+    before = TODAY - datetime.timedelta(days=30)
+    _bank_feed(
+        w,
+        [
+            TransactionInfo("earlier", before, 2_500, "SOMETHING BEFORE"),
+            TransactionInfo("other", future, 5_000, "SOMETHING ELSE"),
+        ],
+    )
     run = sync.reconcile()
     codes = {(p["code"], p["id"]) for p in run.problems}
     assert ("payout_does_not_add_up", po_id) in codes

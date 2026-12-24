@@ -957,9 +957,7 @@ ledger/charge_reversals.py :: approve :: 1
 ledger/charge_reversals.py :: pending :: 1
 ledger/charge_reversals.py :: propose :: 1
 ledger/charge_reversals.py :: propose_credit :: 1
-ledger/chargeback_views.py :: chargeback_detail :: 1
 ledger/chargebacks.py :: pending :: 1
-ledger/chargebacks.py :: propose :: 2
 ledger/chargebacks.py :: recipients :: 1
 ledger/chargebacks.py :: reverse :: 1
 ledger/check_numbers.py :: suggest_next :: 1

@@ -102,7 +102,7 @@ DELETE FROM django_session;
 UPDATE core_hosttask
    SET state = 'failed', finished_at = now(), notified_at = now(),
        summary = 'Not run: it was waiting or running when this backup was taken (restored later).'
- WHERE state IN ('requested', 'running');
+ WHERE state IN ('requested', 'running', 'scheduled');
 UPDATE core_updatestatus
    SET state = 'idle', scheduled_for = NULL, message = 'Reset by a restore from a backup.'
  WHERE state IN ('requested', 'running', 'scheduled');

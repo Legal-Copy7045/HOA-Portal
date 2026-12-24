@@ -30,6 +30,14 @@ cd "$APP_DIR"
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
 image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 
+# What is saved on Keys and connections wins over .env: keys typed here would be
+# saved, "checked" and never used.
+if SAVED="$("${COMPOSE[@]}" exec -T worker python manage.py offsite_configured --saved-in-portal 2>/dev/null)" && [ -n "$SAVED" ]; then
+  echo "Nothing was changed: the portal already has an off-site bucket on Keys and connections ($(LC_ALL=C tr -cd 'a-z0-9.-' <<<"$SAVED")), and uses that one." >&2
+  echo "Change it there, or remove it there first and run this again." >&2
+  exit 1
+fi
+
 read -r -p "Cloudflare Account ID: " ACCOUNT_ID
 read -r -p "Backup bucket name: " BUCKET
 read -r -p "R2 Access Key ID: " KEY_ID

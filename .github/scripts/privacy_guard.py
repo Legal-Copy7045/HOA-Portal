@@ -238,6 +238,19 @@ def is_format(rule: re.Pattern, samples: list[str]) -> bool:
     return len(seen) >= 2
 
 
+def broken_terms() -> list[int]:
+    """The numbers of the private terms that can't be read (``denylist`` keeps their place with a rule
+    that never matches): a check that leaves one out has not passed."""
+    lines = [line.strip() for line in os.environ.get("PRIVACY_DENYLIST", "").splitlines()]
+    broken = []
+    for n, line in enumerate((x for x in lines if x and not x.startswith("#")), 1):
+        try:
+            re.compile(line, re.I)
+        except re.error:
+            broken.append(n)
+    return broken
+
+
 def denylist() -> list[re.Pattern]:
     """The private terms, numbered like the list (blank and # lines don't count). A term that isn't a valid regular
     expression is an error; a format (is_format) is not one of the owner's exact real values: it is left out with a
@@ -378,7 +391,7 @@ def added_files(sha: str) -> list[str]:
 
 def main() -> int:
     rules = denylist()
-    problems = 0
+    problems = len(broken_terms())  # each already named by denylist()
     if not rules:
         if os.environ.get("PRIVACY_DENYLIST_REQUIRED") == "1":
             error(

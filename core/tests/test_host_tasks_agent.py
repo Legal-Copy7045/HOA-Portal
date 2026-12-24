@@ -295,6 +295,7 @@ def test_scripts_never_build_sql_or_commands_from_strings():
         'if ! host_task_command "$kind"; then',
         'echo "=== $(date -u +%FT%TZ) server task #$id $kind" >>"$HOST_TASK_LOG"',
         'summary="$(host_task_summary "$kind" "$rc" "$out")"',
+        'host_task_finish_restore "$id" "$state" "$summary" "$tail" "$kind"',
     ]
     # Values written back only through psql variables.
     assert '-v id="$1" -v state="$2" -v summary="$3" -v tail="$4"' in TASKS
@@ -387,9 +388,9 @@ def test_reseed_script_guards_and_order():
         "seed_demo --list-datasets",
         'bash "$APP_DIR/infra/poc/backup.sh" \\\n'
         '  || { echo "The backup failed: nothing was changed."',
+        '"${COMPOSE[@]}" stop web worker',
         'save_private "$KEEP" manage_owner keep_logins export --out -',
         'save_private "$CONFIG" manage_owner keep_config export --out -',
-        '"${COMPOSE[@]}" stop web worker',
         'psql_owner -v app="$APP_USER" >/dev/null <"$APP_DIR/infra/poc/empty-database.sql"',
         '"${COMPOSE[@]}" run --rm -T --no-deps migrate >/dev/null',
         "manage_owner apply_db_grants",
@@ -399,7 +400,7 @@ def test_reseed_script_guards_and_order():
         'manage_owner seed_demo --dataset "$DATASET" --kept-config',
         'manage_owner demo_attach_requester --task "$ATTACH_TASK"',
         "manage_owner clean_demo_files",
-        '"${COMPOSE[@]}" start web worker >/dev/null\necho "Reseeded',
+        '"${COMPOSE[@]}" start web worker >/dev/null\nSTOPPED=0\necho "Reseeded',
     ]
     positions = [RESEED.index(step) for step in order]
     assert positions == sorted(positions), order
@@ -413,9 +414,12 @@ def test_reseed_script_guards_and_order():
     assert "trap finish EXIT" in RESEED
     finish_body = RESEED.split("finish() {", 1)[1].split("\n}\n", 1)[0]
     assert 'shred_private "$KEEP" "$CONFIG"' in finish_body
-    # Both saved files are checked before anything changes (D-RESEED).
+    # The portal stops first, so nothing changes after it was saved (#392); both saved
+    # files are checked before the database is emptied (D-RESEED).
     stop = RESEED.index('"${COMPOSE[@]}" stop web worker')
-    assert RESEED.index('json.load(open(sys.argv[1]))\' "$CONFIG"') < stop
+    assert stop < RESEED.index("manage_owner keep_logins export")
+    empty = RESEED.index('empty-database.sql"')
+    assert RESEED.index('json.load(open(sys.argv[1]))\' "$CONFIG"') < empty
     # The site comes back even when a step fails or the time limit stops it.
     assert "trap 'exit 143' TERM INT" in RESEED
     finish = RESEED.split("finish() {", 1)[1].split("\n}\n", 1)[0]

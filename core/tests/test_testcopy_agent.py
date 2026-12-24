@@ -56,9 +56,9 @@ def test_send_script_masks_a_copy_and_never_the_live_database():
     mask = SEND.index("mask_copy --copy-db")
     dump = SEND.index("pg_dump -h 127.0.0.1")
     assert mask < dump
-    assert re.search(r"pg_dump[^\n]*\\\n\s*\| [^\n]*testcopy_seal", SEND)
+    assert re.search(r"\ndump_masked \| [^\n]*testcopy_seal", SEND)
     assert "trap finish EXIT" in SEND and "DROP DATABASE IF EXISTS" in SEND
-    assert ">" not in SEND[dump : SEND.index("testcopy_seal")].replace("2>", "")
+    assert ">" not in SEND[dump : SEND.index("testcopy_seal --stamp")].replace("2>", "")
 
 
 def test_refresh_script_runs_only_on_the_test_box_and_cleans_up():

@@ -4,6 +4,7 @@ finished, results are told exactly once, and the masked test copy keeps no typed
 from __future__ import annotations
 
 import datetime
+import time
 from unittest import mock
 
 import psycopg
@@ -154,8 +155,12 @@ def test_a_lock_held_elsewhere_is_not_waited_for():
             assert mine is False
         with locks.held_alone("t.lock", 6) as mine:
             assert mine is True
-    with locks.held_alone("t.lock", 5) as mine:  # gone with the connection
-        assert mine is True
+    for _ in range(100):  # gone with the connection, once the server has seen it close
+        with locks.held_alone("t.lock", 5) as mine:
+            if mine:
+                break
+        time.sleep(0.1)
+    assert mine is True
 
 
 def test_a_sender_that_stops_half_way_leaves_the_result_to_tell(mailoutbox):

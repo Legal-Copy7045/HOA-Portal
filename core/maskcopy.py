@@ -805,7 +805,7 @@ class _Masker:
             c.execute(
                 "UPDATE core_hosttask SET state = 'refused', finished_at = now(), "
                 "summary = 'Not run: carried in a masked test copy.' "
-                "WHERE state IN ('requested', 'running')"
+                "WHERE state IN ('requested', 'running', 'scheduled')"
             )
         c.execute(
             "UPDATE core_updatestatus SET state = 'idle', scheduled_for = NULL "

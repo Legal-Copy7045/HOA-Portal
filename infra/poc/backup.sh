@@ -160,7 +160,8 @@ if "${COMPOSE[@]}" exec -T worker python manage.py offsite_configured >/dev/null
   # KEEP goes first: a safety backup is never there without its mark.
   # APP_VERSION is a label only (which code made the backup), not covered
   # by the keyed checksum; the restore drill shows it sanitised.
-  for f in KEEP db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256 APP_VERSION MANIFEST.json; do
+  # HMAC-SHA256 goes last: a copy counts as whole once it is there (core/offsite.py).
+  for f in KEEP APP_VERSION MANIFEST.json db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256; do
     [ -f "$DEST/$f" ] || continue
     "${COMPOSE[@]}" exec -T worker python manage.py push_backup --name "$STAMP-$f" < "$DEST/$f"
   done

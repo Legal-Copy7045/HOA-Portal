@@ -523,6 +523,16 @@ UPDATE core_updatestatus
 SQL
 fi
 
+# claim_update: the request becomes running, unless it was canceled since it was read
+# (automatic installs switched off meanwhile): then nothing is installed.
+claim_update() {
+  [ -n "$(psql_run <<'SQL'
+UPDATE core_updatestatus SET state = 'running', state_changed_at = now(), message = ''
+ WHERE id = 1 AND state = 'requested' RETURNING id;
+SQL
+)" ]
+}
+
 UPDATED=0
 # "Install tonight" (D38): at the scheduled time a scheduled update becomes a
 # request, installed below. Tolerant of a database not yet migrated (the
@@ -545,7 +555,12 @@ SQL
 # D-AUTOINSTALL: the release commit this install goes for, whatever happens to
 # it below (installed, refused or failed), so an automatic install never asks
 # twice for the same release. Tolerant of a database without the column.
+TRIED_BEFORE=""
 if [ "$STATE" = "requested" ]; then
+  TRIED_BEFORE="$(psql_run 2>/dev/null <<'SQL' | tr -cd '0-9a-f' | cut -c1-40
+SELECT auto_install_commit FROM core_updatestatus WHERE id = 1;
+SQL
+)" || TRIED_BEFORE=""
   psql_run >/dev/null 2>&1 <<'SQL' || true
 UPDATE core_updatestatus SET auto_install_commit = latest_commit WHERE id = 1;
 SQL
@@ -593,11 +608,8 @@ UPDATE core_updatestatus SET state = 'failed', state_changed_at = now(), message
  WHERE id = 1;
 SQL
   record_host_tasks
-elif [ "$STATE" = "requested" ]; then
+elif [ "$STATE" = "requested" ] && claim_update; then
   UPDATED=1
-  psql_run >/dev/null <<'SQL'
-UPDATE core_updatestatus SET state = 'running', state_changed_at = now(), message = '' WHERE id = 1;
-SQL
   # For the result email's duration (D98); tolerant of an older database.
   psql_run >/dev/null 2>&1 <<'SQL' || true
 UPDATE core_updatestatus SET run_started_at = now() WHERE id = 1;
@@ -655,7 +667,10 @@ SQL
   check
   # D-AUTOINSTALL (0.97.0 review BUG-001): the release this run really went for
   # is recorded as tried, so one that failed is not asked for again by itself.
-  if [ -n "$TRIED" ]; then
+  # Not one that waited for another update: nothing was tried, so its request
+  # stands and is taken up again in the next run, and the mark made above goes back.
+  if [ "$UPDATE_RC" -eq 16 ]; then RESULT=requested; TRIED="${TRIED_BEFORE:-}"; fi
+  if [ -n "$TRIED" ] || [ "$RESULT" = requested ]; then
     psql_run -v tried="$TRIED" >/dev/null 2>&1 <<'SQL' || true
 UPDATE core_updatestatus SET auto_install_commit = :'tried' WHERE id = 1;
 SQL
@@ -667,10 +682,13 @@ SQL
   # The incident timeline (D74). Tolerant of a database without the table.
   if [ "$RESULT" = succeeded ]; then TL_STATE=info; TL_TEXT="Update installed: $MESSAGE"
   else TL_STATE=problem; TL_TEXT="Update failed. $MESSAGE"; fi
-  psql_run -v state="$TL_STATE" -v text="${TL_TEXT:0:300}" >/dev/null 2>&1 <<'SQL' || true
+  # Nothing to tell of one that only waits: it is tried again every minute.
+  if [ "$RESULT" != requested ]; then
+    psql_run -v state="$TL_STATE" -v text="${TL_TEXT:0:300}" >/dev/null 2>&1 <<'SQL' || true
 INSERT INTO core_opsevent (at, kind, key, state, message, count)
 VALUES (now(), 'updates', 'update', :'state', :'text', 0);
 SQL
+  fi
   # The requester and the sysadmins are emailed the result (D98).
   record_host_tasks
 elif [ "$DUE" = "t" ]; then

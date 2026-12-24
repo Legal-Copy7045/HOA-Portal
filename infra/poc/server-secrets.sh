@@ -46,6 +46,7 @@ trap 'finish_env' EXIT
 # `if ! recreate_app`, where set -e is off, so without it a failed start was
 # hidden by the next lines' success and the rollback never ran.
 recreate_app() {
+  keep_running_version
   "${COMPOSE[@]}" up -d --no-deps --force-recreate --wait --wait-timeout 240 web worker || return 1
   cloudflared_edge_only
   egress_firewall_refresh
@@ -72,7 +73,11 @@ env_put_back() {
 history_add() {
   # One earlier key per line, newest last, at most 5; root only.
   mkdir -p "$STATE_DIR"; ( umask 077; touch "$HISTORY" ); chmod 600 "$HISTORY"
-  { grep -Fxv -- "$1" "$HISTORY" || true; printf '%s\n' "$1"; } | tail -n 5 >"$HISTORY.new"
+  # Read in the shell itself: a key never goes on another program's command line.
+  local key
+  { while IFS= read -r key || [ -n "$key" ]; do
+      [ "$key" = "$1" ] || printf '%s\n' "$key"
+    done <"$HISTORY"; printf '%s\n' "$1"; } | tail -n 5 >"$HISTORY.new"
   chmod 600 "$HISTORY.new"; mv -f "$HISTORY.new" "$HISTORY"
 }
 

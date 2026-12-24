@@ -694,7 +694,7 @@ def _kind_and_last4(method_type: str, brand: str, funding: str, last4: str) -> s
     """ "Visa card ending 4242", "bank account ending 6789": the kind of method and its last
     four digits only, never a bank's or the payment supplier's name."""
     tail = f" ending {last4}" if last4 else ""
-    if method_type == "bank":
+    if method_type in ("bank", "us_bank_account"):  # one-time and automatic payments
         return "bank account" + tail
     name = (brand or "").replace("_", " ").title()
     if name.lower() in ("amex", "american express"):

@@ -79,8 +79,29 @@ env_write_ok() {
   return 1
 }
 
+# env_locked <function> <file> [...]: the function while no other script rewrites the
+# same .env, so neither loses the other's keys. The lock is on the file's folder (the
+# file itself is replaced) and goes with this process.
+env_locked() {
+  local fn="$1" fd rc=0
+  shift
+  exec {fd}<"$(dirname "$1")" || return 1
+  if flock -w "${ENV_LOCK_SECONDS:-60}" "$fd"; then
+    "$fn" "$@" || rc=$?
+  else
+    echo "Another script is changing $(basename "$1"); try again in a minute. Nothing was changed." >&2
+    rc=1
+  fi
+  exec {fd}<&-
+  return "$rc"
+}
+
 # env_update <file> <key> <value> [<key> <value> ...]
 env_update() {
+  [ -f "${1:-}" ] || { echo "env_update: ${1:-} does not exist." >&2; return 1; }
+  env_locked env_update_now "$@"
+}
+env_update_now() {
   local file="$1" line key i n found tmp bad=0
   shift
   if [ $(( $# % 2 )) -ne 0 ] || [ $# -eq 0 ]; then
@@ -217,7 +238,8 @@ env_backup() {
 # env_restore_keys <file> <backup> <key>...: put back only these keys as the
 # backup had them (a key the backup did not have is removed). Everything else
 # in the file stays as it is now.
-env_restore_keys() {
+env_restore_keys() { env_locked env_restore_keys_now "$@"; }
+env_restore_keys_now() {
   local file="$1" backup="$2" line key i n found tmp bad=0
   shift 2
   local -a keys=("$@") old=() had=() written=()
@@ -558,14 +580,16 @@ checkout_release() {
     || { echo "GitHub has no release of the portal yet (no v<MAJOR>.<MINOR>.<PATCH> tag on main)." >&2; return 1; }
   if [ ! -f "$dir/.git/index" ]; then
     # A fresh clone with nothing checked out yet.
-    release_git "$user" "$dir" checkout --quiet -B main "$tag"
+    release_git "$user" "$dir" checkout --quiet -B main "$tag" \
+      || { echo "The portal code of $tag could not be put in $dir." >&2; return 1; }
     release_git "$user" "$dir" branch --quiet --set-upstream-to=origin/main main
   elif [ "$(release_git "$user" "$dir" rev-parse HEAD)" = "$(release_git "$user" "$dir" rev-parse "$tag^{commit}")" ]; then
     :
   elif [ "$(release_git "$user" "$dir" rev-parse --abbrev-ref HEAD)" = "main" ] \
        && [ -z "$(release_git "$user" "$dir" status --porcelain --untracked-files=no)" ] \
        && release_git "$user" "$dir" merge-base --is-ancestor HEAD "$tag"; then
-    release_git "$user" "$dir" merge --ff-only --quiet "$tag"
+    release_git "$user" "$dir" merge --ff-only --quiet "$tag" \
+      || { echo "$dir could not be moved to $tag (a file of its own may be in the way)." >&2; return 1; }
   else
     echo "The checkout in $dir is not an older release on main; left as it is (update with update-portal.sh)." >&2
     release_git "$user" "$dir" describe --tags --always 2>/dev/null || true
@@ -592,6 +616,16 @@ DOCS_ONLY_RE='^(docs/|regression/|[^/]*\.md$|[^/]+/[^/]*\.md$)'
 running_commit() {
   ( "${COMPOSE[@]}" exec -T web printenv APP_VERSION 2>/dev/null || true ) \
     | head -1 | LC_ALL=C tr -cd '0-9a-f' | cut -c1-40
+}
+
+# keep_running_version: for a script that only recreates web and worker. Compose
+# gives them APP_VERSION from its own environment: the version they already say,
+# as their image does not change.
+keep_running_version() {
+  local now
+  now="$(running_commit)"
+  [ -n "$now" ] || now="$(git -c safe.directory="$APP_DIR" -C "$APP_DIR" rev-parse --short HEAD 2>/dev/null || true)"
+  [ -z "$now" ] || export APP_VERSION="$now"
 }
 
 # running_is_current <revision>: succeeds when the running web container
@@ -679,6 +713,8 @@ update_reason_message() {
       echo "Not installed: the release's tag on GitHub now points at different code than when this server first saw it, so it is not installed. Whoever manages the repository should check who moved it. $see" ;;
     14:service-down)
       echo "Not finished: the portal is now running $running, but one of its required services (the web site, the background worker or the database) did not start, so email and scheduled work may be stopped. Use Restart the portal on Server tasks; if this repeats, whoever manages the server should look at the update log. $see" ;;
+    16:update-running)
+      echo "Waiting: another update of the portal was still running on the server. This one starts by itself once that is done." ;;
     15:release-gone)
       echo "Not installed: the release that was checked is no longer on GitHub. Check again for the newest release." ;;
     9:folder-name)

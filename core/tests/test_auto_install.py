@@ -312,7 +312,7 @@ def _heredoc_after(text: str, marker: str) -> str:
 
 REQUEST_SQL = _heredoc_after(_function(AGENT, "auto_install_request"), "asked=")
 OFF_SQL = _heredoc_after(AGENT, 'if [ "$AUTO_ALLOWED" -eq 0 ]; then')
-COMMIT_SQL = _heredoc_after(AGENT, "# D-AUTOINSTALL: the release commit this install goes for")
+COMMIT_SQL = _heredoc_after(AGENT, ')" || TRIED_BEFORE=""')
 
 
 def _run_sql(sql: str):
@@ -586,7 +586,7 @@ def test_the_quiet_minutes_count_from_when_the_agent_first_saw_the_release(tmp_p
 def test_a_newer_release_tried_by_the_install_is_recorded_as_tried():
     """0.97.0 review BUG-001: the agent passes on the release it checked (the
     newest tag then); after the install's own check that release is recorded as tried."""
-    block = AGENT.split('elif [ "$STATE" = "requested" ]; then\n  UPDATED=1', 1)[1]
+    block = AGENT.split('elif [ "$STATE" = "requested" ] && claim_update; then\n  UPDATED=1', 1)[1]
     # Read right after update-portal.sh, before the check fetches again (0.98.0
     # review BUG-006): a tag made meanwhile is not marked tried unseen.
     install = block.index('infra/poc/update-portal.sh" "${UPDATE_ARGS[@]}"')

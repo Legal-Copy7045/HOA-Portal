@@ -330,6 +330,8 @@ FEATURES: list[Feature] = [
         default=False,
     ),
     # Online payments (D32-payments): also needs Stripe keys on Keys and connections.
+    # Not saved_bank_remove here nor autopay_cancel below: a payer can always stop
+    # (D-SWEEP-0179-4; the views check who pays for the home).
     _f(
         "online_payments",
         "Online payments",

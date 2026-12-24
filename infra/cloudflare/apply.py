@@ -148,7 +148,7 @@ class Client:
 class Item:
     name: str
     permission: str
-    status: str = "ok"  # ok | change | unreadable | note | needs-input
+    status: str = "ok"  # ok | change | unreadable | note | needs-input | refused
     lines: list[str] = field(default_factory=list)
     apply: object = None  # a callable that makes the change
 
@@ -833,7 +833,13 @@ def _bypass_item(cf, account_id, policy, *, host, path, label, policy_name, site
             return item
         raise
     decisions = sorted(str(p.get("decision") or "").lower() for p in pols if isinstance(p, dict))
-    if decisions == ["bypass"]:
+    # For everyone, with nobody left out: one narrowed by hand is not the bypass wanted.
+    everyone = decisions == ["bypass"] and (
+        pols[0].get("include") == [{"everyone": {}}]
+        and not pols[0].get("exclude")
+        and not pols[0].get("require")
+    )
+    if everyone:
         item.lines.append("in place")
         return item
     item.status = "change"
@@ -912,7 +918,7 @@ def build_plan(cf: Client, args) -> list[Item]:
             return [Item(f"Zone {args.zone}", PERM_ZONE_READ, status="unreadable")]
         raise
     if not zones:
-        return [Item(f"Zone {args.zone}", PERM_ZONE_READ, status="note", lines=["not found"])]
+        return [Item(f"Zone {args.zone}", PERM_ZONE_READ, status="refused", lines=["not found"])]
     zone_id, account_id = zones[0]["id"], zones[0]["account"]["id"]
     hosts = [args.portal_host, *args.alias_host, *args.dev_host]
     plan = [
@@ -1083,7 +1089,9 @@ def cutover_plan(cf, args, policy, fetch=default_fetch):
     hosts = [args.portal_host, *args.alias_host]
     zones = cf.get(f"/zones?name={args.zone}") or []
     if not zones:
-        return [Item(f"Zone {args.zone}", PERM_ZONE_READ, status="note", lines=["not found"])], {}
+        return [
+            Item(f"Zone {args.zone}", PERM_ZONE_READ, status="refused", lines=["not found"])
+        ], {}
     zone_id, account_id = zones[0]["id"], zones[0]["account"]["id"]
     items: list[Item] = []
     state = {"zone": args.zone, "zone_id": zone_id, "account_id": account_id}
@@ -1266,22 +1274,50 @@ def write_rollback(path: str, state: dict) -> None:
         json.dump(data, fh, indent=1)
 
 
+def _rollback_ingress(saved: dict, now: dict, hosts) -> dict:
+    """The tunnel's configuration with the portal hostnames' rules as saved and every
+    other rule as it is today: a route another service got since stays. In the saved
+    order, because the first rule that matches is used; new routes come after."""
+    was, rules = saved.get("ingress") or [], now.get("ingress") or []
+    if not rules:
+        return saved
+    others = [r for r in rules if r.get("hostname") not in hosts]
+    catch_all = [r for r in others if not r.get("hostname") and not r.get("path")]
+    rest = [r for r in others if r not in catch_all]
+    ordered = []
+    for old in was:
+        if old.get("hostname") in hosts:
+            ordered.append(old)
+            continue
+        key = (old.get("hostname"), old.get("path"))
+        same = next((r for r in rest if (r.get("hostname"), r.get("path")) == key), None)
+        if same is not None:
+            rest.remove(same)
+            ordered.append(same)
+    end = catch_all[-1:] or [{"service": "http_status:404"}]
+    return {**now, "ingress": [*ordered, *rest, *end]}
+
+
 def rollback_plan(cf, args) -> list[Item]:
     data = json.loads(Path(args.rollback).read_text())
+    if data.get("zone") != args.zone:
+        named = data.get("zone") or "no zone"
+        line = f"it was written for {named}, not {args.zone}: nothing is put back"
+        return [Item(f"Rollback file {args.rollback}", "", status="refused", lines=[line])]
     zone_id, account_id, tid = data["zone_id"], data["account_id"], data.get("tunnel_id")
     created = data.get("created")  # None: an older rollback file (before 0.56.1)
     hosts = sorted({r["name"] for r in data.get("records", [])} | set(created or []))
     items: list[Item] = []
     if tid and data.get("ingress"):
         ing = Item("Tunnel public hostnames: put back", PERM_TUNNEL, status="change")
-        ing.lines.append(f"{len(data['ingress'].get('ingress') or [])} ingress rule(s) restored")
+        ing.lines.append(
+            f"the rules of {', '.join(hosts) or 'the portal'} as saved; every other route stays"
+        )
 
         def apply_ingress():
-            cf.call(
-                "PUT",
-                f"/accounts/{account_id}/cfd_tunnel/{tid}/configurations",
-                {"config": data["ingress"]},
-            )
+            path = f"/accounts/{account_id}/cfd_tunnel/{tid}/configurations"
+            now = (cf.get(path) or {}).get("config") or {}
+            cf.call("PUT", path, {"config": _rollback_ingress(data["ingress"], now, hosts)})
 
         ing.apply = apply_ingress
         items.append(ing)
@@ -1481,8 +1517,11 @@ def main(argv=None, transport=urllib_transport, fetch=default_fetch) -> int:
         perms = sorted({i.permission for i in unreadable})
         print("Missing token permissions: " + "; ".join(perms))
     refused = [i for i in plan if i.status == "refused"]
+    # Said on every run, but no failure: the email files are given only when wanted.
+    if waiting := [i.name for i in plan if i.status == "needs-input"]:
+        print("Not made without more from you (see NEEDS above): " + "; ".join(waiting))
     if args.check:
-        return 1 if changes else (2 if unreadable else 0)
+        return 1 if changes or refused else (2 if unreadable else 0)
     if refused:
         print("Refused (see REFUSED above): nothing changed.")
         return 1
@@ -1497,8 +1536,17 @@ def main(argv=None, transport=urllib_transport, fetch=default_fetch) -> int:
             return 1
         stamp = datetime.datetime.now(datetime.UTC).strftime("%Y%m%dT%H%M%SZ")
         path = args.rollback_file or f"cloudflare-rollback-{args.zone}-{stamp}.json"
-        write_rollback(path, state)
-        print(f"rollback file written: {path} (mode 600; --rollback {path} --apply restores)")
+        # A run that changes nothing has nothing to put back, and a file of it would
+        # look like the way back while it holds the state after the cutover.
+        if changes:
+            earlier = sorted(Path(path).parent.glob(f"cloudflare-rollback-{args.zone}-*.json"))
+            write_rollback(path, state)
+            print(f"rollback file written: {path} (mode 600; --rollback {path} --apply restores)")
+            if earlier:
+                print(
+                    f"An earlier cutover run left {earlier[0]}: that one, not the new file, "
+                    "holds the state from before the first run."
+                )
     if args.rollback and unreadable:
         print("The rollback needs every item readable first: nothing changed.")
         return 1

@@ -108,15 +108,30 @@ def stripe_amount(payment, account_cents: int) -> int:
     account: the smallest amount whose payment part (``surcharge_share``,
     the rule ``refund_portions`` records with) is ``account_cents``. Without
     a surcharge the two are the same."""
+    from payments.models import AlertKind, PaymentAlert
     from payments.services import surcharge_share
 
     if not payment.surcharge_cents:
         return account_cents
     refunded, surcharge_refunded = refunded_so_far(payment)
     left = payment.base_cents + payment.surcharge_cents - refunded
+    # A refund of exactly a surcharge that is owed back is read as that surcharge
+    # (``refund_portions``), so nothing would come off the account.
+    surcharge_only = not surcharge_refunded and (
+        PaymentAlert.objects.unscoped("refund request: surcharge owed back")
+        .filter(kind=AlertKind.SURCHARGE_REFUND, key=payment.payment_intent_id)
+        .exists()
+    )
     for amount in range(account_cents, min(left, account_cents + payment.surcharge_cents) + 1):
         part = surcharge_share(payment, refunded, surcharge_refunded, amount)
         if amount - part == account_cents:
+            if surcharge_only and amount == payment.surcharge_cents:
+                raise RefundRequestError(
+                    f"A refund of {format_cents(amount)} is the same as the card surcharge "
+                    "still to be given back on this payment, so it would be recorded as the "
+                    "surcharge. Refund the surcharge first, or refund a slightly different "
+                    "amount."
+                )
             return amount
         if amount - part > account_cents:
             break
@@ -643,6 +658,9 @@ def _record(req, payment, refund_id: str, amount: int):
             raise RefundRequestError("The request is no longer approved.")
         with system_access("refund request: record"):
             event = StripeEvent.objects.get(kind=EventKind.REFUND_SEEN, stripe_id=refund_id)
+            # As ``note_status``: a failure stored meanwhile is seen below, and
+            # one stored later finds the entry (catch-up #399).
+            lock(StripeEvent, event.pk)
             base = next((b for ev, _s, b in refund_portions(payment) if ev.pk == event.pk), None)
         if base is None:
             raise RefundRequestError("Stripe reports this refund did not go through")
@@ -790,6 +808,10 @@ def remind(now=None) -> int:
             continue
         with transaction.atomic():
             lock(RefundRequest, req.pk)
+            # Made, canceled or reminded about while this waited.
+            now_rows = steps(req)
+            if status(req) != APPROVED or any(s.kind == RefundStepKind.REMINDED for s in now_rows):
+                continue
             RefundStep.objects.create(request=req, kind=RefundStepKind.REMINDED)
             _audit("payments.refund_request_reminded", req)
             delayed.tell_board(

@@ -106,6 +106,20 @@ def test_an_update_whose_portal_still_runs_the_old_version_records_failed(tmp_pa
     assert ".sh" not in out["message"] and "sudo" not in out["message"]
 
 
+def test_an_update_that_waited_for_another_stays_requested(tmp_path):
+    """Catch-up 0.179.4: nothing was tried, so it is neither failed nor marked tried."""
+    out = _run_block(tmp_path, update_ok=False, tagged=True, rc=16, reason="update-running")
+    assert out["result"] == "requested" and out["message"].startswith("Waiting: another update")
+    text = AGENT.read_text()
+    early, late = text.split("UPDATE_RC=$?", 1)
+    assert early.index("SELECT auto_install_commit") < early.index("auto_install_commit = latest")
+    assert late.index('TRIED="${TRIED_BEFORE:-}"') < late.index(
+        "SET auto_install_commit = :'tried'"
+    )
+    timeline = text[text.index("# The incident timeline (D74)") :]
+    assert timeline.index('if [ "$RESULT" != requested ]') < timeline.index("INSERT INTO")
+
+
 def test_update_installed_is_written_only_on_verified_success():
     text = AGENT.read_text()
     block = _update_block()

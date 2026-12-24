@@ -148,21 +148,37 @@ def _clean(attachment) -> bool:
     return scan_allows_download(current_scan(attachment))
 
 
-def _quote_for(estimate):
+def _quote_file(estimate):
     """The quote file recorded with ``estimate``: the newest file labelled
     "Quote" on the work order uploaded at or before it (record_estimate
-    stores the file, then the estimate), when it passed the scan."""
+    stores the file, then the estimate)."""
     from documents.attachments import attachments_for
     from operations.spending import QUOTE_LABEL
 
     with system_access("work order quote"):
-        found = (
+        return (
             attachments_for(estimate.work_order)
             .filter(label=QUOTE_LABEL, uploaded_at__lte=estimate.created_at)
             .order_by("-uploaded_at", "-id")
             .first()
         )
+
+
+def _quote_for(estimate):
+    """``_quote_file`` when it passed the scan."""
+    found = _quote_file(estimate)
+    with system_access("work order quote"):
         return found if found is not None and _clean(found) else None
+
+
+def quote_refused(estimate) -> bool:
+    """The estimate's quote will never pass: malware was found, or there is no file."""
+    from documents.attachments import current_scan
+    from documents.models import ScanResult
+
+    found = _quote_file(estimate)
+    with system_access("work order quote"):
+        return found is None or current_scan(found) == ScanResult.INFECTED
 
 
 def _other_files(wo: WorkOrder) -> list:
@@ -684,19 +700,16 @@ def send_to_vendor(
         )
     with mail_about(KIND, wo.pk):
         try:
-            message.send()
+            went = message.send()
         except Exception as exc:
             from core.email import send_failure_words
 
             raise SendError(
                 f"The email could not be sent ({send_failure_words(exc)}); nothing was recorded."
             ) from exc
-    if save_to_vendor:
-        from operations import services
-
-        services.save_vendor(
-            vendor=vendor, actor=actor, request=request, name=vendor.name, email=typed
-        )
+    # The vendor has it now: from here on nothing may keep the send from being recorded.
+    refused = _save_address(vendor, typed, actor, request) if save_to_vendor else ""
+    save_to_vendor = save_to_vendor and not refused
     from comms.bounces import address_hash
 
     typed_hash = address_hash(typed) if typed else ""
@@ -734,11 +747,33 @@ def send_to_vendor(
                 "files_attached": len(files),
             },
         )
-    _thread_note(wo, vendor, plan, actor=actor, request=request)
+    # Nothing handed over: the message hold before launch keeps it until a board member
+    # lets it go. ``save_refused``: why the typed address was not saved on the vendor.
+    sent.held, sent.save_refused = not went, refused
+    _thread_note(wo, vendor, plan, actor=actor, request=request, held=sent.held)
     return sent
 
 
-def _thread_note(wo, vendor, plan: Plan, *, actor, request=None) -> None:
+def _save_address(vendor, typed: str, actor, request) -> str:
+    """Save the typed address on a vendor that still has none; else why not."""
+    from operations import services
+    from operations.models import Vendor
+
+    try:
+        with transaction.atomic():
+            now = Vendor.objects.select_for_update().get(pk=vendor.pk)
+            if (now.email or "").strip():
+                return "someone added another one meanwhile."
+            services.save_vendor(
+                vendor=now, actor=actor, request=request, name=now.name, email=typed
+            )
+    except services.OperationsError as exc:
+        return str(exc)
+    vendor.email = typed
+    return ""
+
+
+def _thread_note(wo, vendor, plan: Plan, *, actor, request=None, held=False) -> None:
     """An internal note on the work order's thread; never fails the send."""
     import contextlib
 
@@ -754,7 +789,8 @@ def _thread_note(wo, vendor, plan: Plan, *, actor, request=None) -> None:
                 f"Authorized work order sent to vendor ({vendor.name})."
                 if plan.authorized
                 else f"Request for quote sent to vendor ({vendor.name})."
-            ),
+            )
+            + (" It waits in the portal's message hold until launch." if held else ""),
             internal=True,
             actor=actor,
             request=request,
