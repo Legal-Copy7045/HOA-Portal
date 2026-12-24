@@ -245,7 +245,7 @@ def test_photos_never_hold_every_place_of_the_site(monkeypatch):
 
 def test_a_program_it_starts_can_not_read_the_portals_settings():
     """In a process of its own: the mark stays for good."""
-    import subprocess
+    import subprocess  # nosec B404
     import sys
 
     code = (
@@ -255,7 +255,7 @@ def test_a_program_it_starts_can_not_read_the_portals_settings():
         "except heic.HeicError:\n    pass\n"
         "print(ctypes.CDLL(None).prctl(3, 0, 0, 0, 0))\n"
     )
-    done = subprocess.run(  # noqa: S603
+    done = subprocess.run(  # noqa: S603  # nosec B603
         [sys.executable, "-c", code], capture_output=True, text=True, check=True
     )
     assert done.stdout.strip() == "0"
