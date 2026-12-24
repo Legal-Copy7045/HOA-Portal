@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-oxdh6v",
- "reviewed_commit": "911e3068a274e9a91cfc9346a5a47dee30a17e64",
- "reviewed_at": "2026-12-24 11:49 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "3d1cc9cb3f8dafcf30a05dbc372ee4e03ecd8697",
+ "reviewed_at": "2026-12-24 12:27 UTC",
+ "reviewer": "stand-in",
  "status": "done",
  "findings": [
   {
@@ -461,7 +461,17 @@
    "line": 430,
    "outcome": "fixed",
    "note": "Every backup run adds the watch when it is missing; tested with a key already there."
+  },
+  {
+   "id": "SIR-951",
+   "severity": "info",
+   "title": "A consent is in two meetings' minutes when the earlier meeting was held on paper and is marked held late",
+   "file": "governance/agenda.py",
+   "line": 2936,
+   "outcome": "catch-up",
+   "note": "A repeat, never a loss; the portal can't tell a paper meeting nobody marked held from a postponed one.",
+   "issue": "#595"
   }
  ],
- "passes": 3
+ "passes": 2
 }
