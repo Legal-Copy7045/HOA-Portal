@@ -585,9 +585,9 @@ INVOICE = Workflow(
             {"paid"},
             "approved",
             "invoice.record_payment",
-            "Check voided: awaiting payment again",
+            "Payment voided: awaiting payment again",
             guard=lambda obj, actor: (
-                None if actor is SYSTEM else NotForYou("Recorded when a check is voided.")
+                None if actor is SYSTEM else NotForYou("Recorded when a payment is voided.")
             ),
         ),
         Transition(
@@ -925,7 +925,7 @@ def record_payment(
 ) -> InvoicePayment:
     require(actor, "invoice.record_payment")
     _claim_may_be_paid(invoice, actor, request, from_claim=from_claim)
-    if method not in PaymentMethod.values:
+    if method not in PaymentMethod.values or (method == PaymentMethod.CREDIT and not from_claim):
         raise OperationsError("Choose a payment method.")
     if _ACCOUNT_NUMBER.search(reference.replace(" ", "").replace("-", "")):
         raise OperationsError("Enter a check number or short reference, never an account number.")

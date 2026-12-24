@@ -1,0 +1,571 @@
+"""An expense claim credited to the claimant's homeowner account (D-CLAIM-CREDIT,
+owner 2026-12-24): 2150 to the home's account, no cash, undone on both sides."""
+
+from __future__ import annotations
+
+import datetime
+from types import SimpleNamespace
+
+import pytest
+from django.core.exceptions import PermissionDenied
+from django.urls import reverse
+from django.utils import timezone
+
+from audit.models import AuditEvent
+from community import services as community
+from community.models import BoardSeat, Person, Role
+from community.tests.factories import LotFactory, make_member
+from core import setup_mode, sole_board
+from core.policy import SYSTEM
+from core.scoping import system_access
+from core.tests.test_sole_board import fresh
+from documents.tests.helpers import pdf
+from governance import services as governance
+from ledger import accounting, accounts, allocation
+from ledger import services as ledger
+from ledger.books import basis, funds, journal, statements
+from ledger.models import AccountingSetup, LedgerEntry
+from operations import claim_credit as cc
+from operations import register
+from operations import reimbursements as rb
+from operations import services as ops
+from operations import vendor_checks as vc
+from operations.models import (
+    ClaimCredit,
+    ClaimCreditChoice,
+    ExpenseCategory,
+    InvoicePayment,
+)
+
+pytestmark = pytest.mark.django_db
+TODAY = timezone.localdate()
+START = TODAY - datetime.timedelta(days=60)
+CENTS = 12500
+DUE = funds.DUE_TO_MEMBERS_ACCOUNT
+
+
+@pytest.fixture
+def w():
+    funds.ensure_default_categories()
+    setup = AccountingSetup.get()
+    setup.opening_cash_on, setup.opening_cash_cents = START, 0
+    setup.save()
+    home = LotFactory(street_address="1 Alpha Way")
+    joint = LotFactory(street_address="2 Alpha Way")
+    out = SimpleNamespace(
+        home=home,
+        joint=joint,
+        steve=make_member(board=True, lots=[home]),
+        board2=make_member(board=True, lots=[LotFactory(street_address="3 Alpha Way")]),
+        spouse=make_member(board=True, lots=[joint]),
+        member=make_member(lots=[joint]),
+        renter=make_member(board=True),  # on the board, owns no home
+        manager=make_member(roles=[Role.MANAGER]),
+        category=ExpenseCategory.objects.create(code="5500", name="Legal and filing fees"),
+    )
+    committee = governance.create_committee(name="Grounds", actor=out.steve)
+    with system_access("t"):
+        person = Person.objects.get(user=out.member)
+    governance.appoint_committee_member(committee, person=person, actor=out.steve)
+    return out
+
+
+def _claim(w, who="steve", cents=CENTS, approve=True, startup=True):
+    claim = rb.submit(
+        amount_cents=cents,
+        spent_on=TODAY - datetime.timedelta(days=3),
+        payee="Department of State",
+        category=w.category,
+        description="Filing fee",
+        files=[pdf("receipt.pdf")],
+        actor=getattr(w, who),
+        startup=startup,
+    )
+    if approve:
+        rb.approve(claim, actor=w.board2)
+    return claim
+
+
+def _account(lot):
+    with system_access("t"):
+        return accounts.current_account_id(lot.pk)
+
+
+def _ask(w, claim, who="steve", lot=None, agreed=True):
+    return cc.ask(
+        claim,
+        account_id=_account(lot or w.home),
+        agreed=agreed,
+        actor=getattr(w, who),
+    )
+
+
+def _credit(w, claim, who="board2", cents=CENTS):
+    choice = cc.asked(claim)
+    return cc.credit(
+        claim, choice_id=choice.pk if choice else 0, cents=cents, actor=getattr(w, who)
+    )
+
+
+def _credited(w):
+    claim = _claim(w)
+    _ask(w, claim)
+    return claim, _credit(w, claim)
+
+
+def _balance(lot):
+    with system_access("t"):
+        return ledger.balance(lot.pk)
+
+
+def _liabilities():
+    fund = statements.balance_sheet(TODAY, basis.ACCRUAL)["funds"]["operating"]
+    return dict(fund["liabilities_rows"])
+
+
+def _balanced():
+    for b in basis.BASES:
+        for f in statements.balance_sheet(TODAY, b)["funds"].values():
+            assert f["assets"] - f["liabilities"] == f["fund_balance"], (b, f["label"])
+
+
+def _lines(account, b=basis.ACCRUAL):
+    return [
+        (line.debit, line.credit)
+        for line in accounting.journal_lines(TODAY, TODAY, b)
+        if line.account == account
+    ]
+
+
+# --- The books and the cash ----------------------------------------------------------------
+
+
+def test_a_credit_clears_what_is_owed_and_no_cash_moves(w):
+    claim = _claim(w)
+    assert _liabilities()[DUE] == CENTS
+    cash = accounting.book_balance(TODAY)
+    _ask(w, claim)
+    row = _credit(w, claim)
+
+    assert rb.state(claim)["status"] == "paid"
+    assert rb.label(rb.state(claim)) == rb.CREDITED_LABEL
+    assert _balance(w.home) == -CENTS
+    assert row.entry.account_id == _account(w.home)
+    assert DUE not in _liabilities() or _liabilities()[DUE] == 0
+    assert _lines(DUE) == [(CENTS, 0)]
+    # Modified cash books never had the debt: the credit is the expense.
+    assert _lines("5500 Legal and filing fees", basis.MODIFIED_CASH) == [(CENTS, 0)]
+    _balanced()
+
+    # No cash: not in the bank's balance, nor anywhere a bank line is matched.
+    assert accounting.book_balance(TODAY) == cash
+    assert accounting.uncleared(TODAY)["payments"] == []
+    assert [i for i in journal.cash_items(TODAY) if i.kind == "payment"] == []
+    assert not InvoicePayment.cash.exists() and InvoicePayment.objects.count() == 1
+
+
+def test_the_whole_cost_is_one_expense_on_both_bases(w):
+    _credited(w)
+    for b in basis.BASES:
+        months = statements.income_statement(START, TODAY, basis=b)
+        assert months["expense_total"] == CENTS, b
+
+
+def test_the_credit_pays_what_is_open_and_then_later_charges(w):
+    ledger.post_charge(
+        lot=w.home,
+        kind="other_charge",
+        amount_cents=5000,
+        description="Key",
+        posted_on=TODAY,
+        actor=SYSTEM,
+    )
+    _credited(w)
+    with system_access("t"):
+        assert allocation.open_charges(w.home.pk) == []
+    ledger.post_charge(
+        lot=w.home,
+        kind="other_charge",
+        amount_cents=7500,
+        description="Later",
+        posted_on=TODAY,
+        actor=SYSTEM,
+    )
+    with system_access("t"):
+        assert allocation.open_charges(w.home.pk) == []
+    assert _balance(w.home) == 0
+
+
+def test_undoing_reverses_both_sides_and_the_claim_is_owed_again(w):
+    claim, row = _credited(w)
+    with pytest.raises(rb.ReimbursementError, match="reason"):
+        cc.undo(claim, credit_id=row.pk, reason=" ", actor=w.board2)
+    cc.undo(claim, credit_id=row.pk, reason="Wrong home", actor=w.board2)
+    st = rb.state(claim)
+    assert st["status"] == "approved" and st["paid_cents"] == 0
+    assert st["invoice"].state == "approved"
+    assert _balance(w.home) == 0
+    assert _liabilities()[DUE] == CENTS
+    _balanced()
+    assert accounting.book_balance(TODAY) == 0
+    # The claimant is asked afresh, and the claim can be paid out instead.
+    assert cc.asked(claim) is None
+    with pytest.raises(rb.ReimbursementError, match="already undone"):
+        cc.undo(claim, credit_id=row.pk, reason="Twice", actor=w.board2)
+    rb.pay_by_transfer(claim, paid_on=TODAY, reference="TRF-1", actor=w.board2)
+    assert rb.label(rb.state(claim)) == "Paid"
+    assert accounting.book_balance(TODAY) == -CENTS
+
+
+def test_the_accounts_side_is_never_reversed_alone(w):
+    claim, row = _credited(w)
+    with pytest.raises(ledger.LedgerError, match="undo it from the claim"):
+        ledger.reverse_entry(row.entry, reason="Oops", actor=w.board2)
+    # An ordinary credit still is.
+    plain = ledger.post_credit(lot=w.home, amount_cents=100, description="Goodwill", actor=w.board2)
+    ledger.reverse_entry(plain, reason="Oops", actor=w.board2)
+    assert rb.state(claim)["status"] == "paid"
+
+
+def test_a_partly_paid_claim_credits_what_is_left(w):
+    claim = _claim(w)
+    ops.record_payment(
+        rb.state(claim)["invoice"],
+        paid_on=TODAY,
+        method="ach",
+        amount_cents=2500,
+        actor=w.board2,
+        from_claim=True,
+    )
+    _ask(w, claim)
+    with pytest.raises(rb.ReimbursementError, match="left to pay changed"):
+        _credit(w, claim, cents=CENTS)
+    _credit(w, claim, cents=10000)
+    assert _balance(w.home) == -10000
+    assert accounting.book_balance(TODAY) == -2500
+    assert rb.label(rb.state(claim)) == "Paid"
+
+
+# --- Who asks, who credits -----------------------------------------------------------------
+
+
+def test_the_claimant_agrees_first_and_the_words_are_kept(w):
+    claim = _claim(w, who="member")
+    with pytest.raises(rb.ReimbursementError, match="agree"):
+        _ask(w, claim, who="member", lot=w.joint, agreed=False)
+    row = _ask(w, claim, who="member", lot=w.joint)
+    assert "every owner on it, not to me alone" in row.agreed_words
+    assert "$125.00" in row.agreed_words and "2 Alpha Way" in row.agreed_words
+    # The other owner of the home is a board member: not their credit to make.
+    with pytest.raises(rb.ReimbursementError, match="own home"):
+        _credit(w, claim, who="spouse")
+    _credit(w, claim)
+    assert _balance(w.joint) == -CENTS
+
+
+def test_nobody_credits_or_undoes_their_own_claim_and_the_manager_never_does(w):
+    claim = _claim(w)
+    _ask(w, claim)
+    for who in ("steve", "manager"):
+        with pytest.raises((rb.ReimbursementError, PermissionDenied)):
+            _credit(w, claim, who=who)
+    with pytest.raises(PermissionDenied):
+        _credit(w, claim, who="member")
+    assert not ClaimCredit.objects.exists() and _balance(w.home) == 0
+    row = _credit(w, claim)
+    for who in ("steve", "manager", "member"):
+        with pytest.raises((rb.ReimbursementError, PermissionDenied)):
+            cc.undo(claim, credit_id=row.pk, reason="x", actor=getattr(w, who))
+    assert _balance(w.home) == -CENTS
+
+
+def test_the_manager_never_credits_a_committee_members_claim_either(w):
+    claim = _claim(w, who="member")
+    _ask(w, claim, who="member", lot=w.joint)
+    with pytest.raises((rb.ReimbursementError, PermissionDenied)):
+        _credit(w, claim, who="manager")
+    assert not ClaimCredit.objects.exists() and not InvoicePayment.objects.exists()
+
+
+def test_only_a_homeowners_approved_claim_and_only_their_own_home(w):
+    claim = _claim(w, approve=False)
+    with pytest.raises(rb.ReimbursementError, match="approved"):
+        _ask(w, claim)
+    rb.approve(claim, actor=w.board2)
+    with pytest.raises(rb.ReimbursementError, match="owns a home"):
+        _ask(w, claim, lot=w.joint)
+    with pytest.raises(rb.ReimbursementError, match="person who made the claim"):
+        _ask(w, claim, who="board2")
+    renter = _claim(w, who="renter")
+    assert cc.homes(renter) == []
+    with pytest.raises(rb.ReimbursementError, match="owns a home"):
+        _ask(w, renter, who="renter")
+
+
+def test_nobody_credits_what_was_not_asked_for(w):
+    claim = _claim(w)
+    with pytest.raises(rb.ReimbursementError, match="not asked"):
+        _credit(w, claim)
+    choice = _ask(w, claim)
+    cc.ask_payout(claim, actor=w.steve)
+    with pytest.raises(rb.ReimbursementError, match="not asked"):
+        cc.credit(claim, choice_id=choice.pk, cents=CENTS, actor=w.board2)
+    # Asked again: the page drawn before is out of date.
+    _ask(w, claim)
+    with pytest.raises(rb.ReimbursementError, match="changed their mind"):
+        cc.credit(claim, choice_id=choice.pk, cents=CENTS, actor=w.board2)
+
+
+def test_a_claim_asked_for_as_a_credit_is_not_paid_out(w):
+    claim = _claim(w)
+    _ask(w, claim)
+    with pytest.raises(rb.ReimbursementError, match="asked for this claim as a credit"):
+        rb.pay_by_transfer(claim, paid_on=TODAY, reference="TRF-1", actor=w.board2)
+    [row] = vc.payables(w.board2)
+    assert "as a credit" in row.refusal
+    cc.ask_payout(claim, actor=w.steve)
+    rb.pay_by_transfer(claim, paid_on=TODAY, reference="TRF-1", actor=w.board2)
+    assert rb.state(claim)["status"] == "paid"
+
+
+def test_after_a_sale_the_waiting_credit_is_paid_out_instead(w):
+    claim = _claim(w, who="member")
+    choice = _ask(w, claim, who="member", lot=w.joint)
+    with system_access("t"):
+        buyer = Person.objects.get(user=w.renter)
+    community.transfer_lot(w.joint, new_owners=[buyer], transfer_date=TODAY, actor=SYSTEM)
+    assert cc.homes(claim) == [] and cc.asked(claim) is None
+    with pytest.raises(rb.ReimbursementError, match="not asked"):
+        cc.credit(claim, choice_id=choice.pk, cents=CENTS, actor=w.board2)
+    assert _balance(w.joint) == 0
+    rb.pay_by_transfer(claim, paid_on=TODAY, reference="TRF-1", actor=w.board2)
+
+
+def test_a_moved_credit_keeps_its_books_and_is_undone_where_it_is(w):
+    claim, row = _credited(w)
+    first = _account(w.home)
+    with system_access("t"):
+        buyer = Person.objects.get(user=w.renter)
+    community.transfer_lot(w.home, new_owners=[buyer], transfer_date=TODAY, actor=SYSTEM)
+    second = _account(w.home)
+    assert second != first
+    live = ledger.live_copy(row.entry)
+    target = first if live.account_id == second else second
+    ledger.reassign_entry(live, account_id=target, reason="The seller's", actor=w.board2)
+    _balanced()
+    assert _liabilities().get(DUE, 0) == 0
+    cc.undo(claim, credit_id=row.pk, reason="Pay it out", actor=w.board2)
+    assert _balance(w.home) == 0
+    assert _liabilities()[DUE] == CENTS
+    _balanced()
+
+
+def test_a_credit_is_not_a_way_to_pay_a_vendor(w):
+    from operations.finance_views import PaymentForm
+
+    claim = _claim(w)
+    assert "credit" not in dict(PaymentForm().fields["method"].choices)
+    with pytest.raises(ops.OperationsError):
+        ops.record_payment(
+            rb.state(claim)["invoice"],
+            paid_on=TODAY,
+            method="credit",
+            amount_cents=CENTS,
+            actor=w.board2,
+        )
+
+
+# --- The register, the record and My items ---------------------------------------------------
+
+
+def test_the_register_names_it_credited_no_cash(client, w):
+    claim, row = _credited(w)
+    month = f"{TODAY:%Y-%m}"
+    data = register.register(month, actor=w.board2)
+    assert data["total_cents"] == data["credited_cents"] == CENTS
+    client.force_login(w.board2)
+    page = client.get(reverse("treasurer_register") + f"?month={month}").content.decode()
+    assert "Credited, no cash" in page
+    assert "Credited to homeowner accounts, no cash" in page
+    digest = data["digest"]
+    cc.undo(claim, credit_id=row.pk, reason="Wrong", actor=w.board2)
+    after = register.register(month, actor=w.board2)
+    assert after["total_cents"] == after["credited_cents"] == 0
+    assert after["has_credits"] and after["digest"] != digest
+
+
+def test_each_step_is_on_record_and_the_claimant_hears(
+    w, mailoutbox, django_capture_on_commit_callbacks
+):
+    with django_capture_on_commit_callbacks(execute=True):
+        claim, row = _credited(w)
+        cc.undo(claim, credit_id=row.pk, reason="Wrong home", actor=w.board2)
+    for action in ("credit_asked", "credited", "credit_undone"):
+        event = AuditEvent.objects.get(action=f"reimbursement.{action}")
+        assert event.metadata["claim_id"] == claim.pk
+    bodies = [m.body for m in mailoutbox if m.to == [w.steve.email]]
+    assert any("Credit my homeowner account to offset future assessments" in b for b in bodies)
+    assert any("is now a credit on your homeowner account" in b for b in bodies)
+    assert any("taken back" in b and "Wrong home" in b for b in bodies)
+
+
+def test_my_items_point_at_the_credit_for_those_who_may_make_it(w):
+    claim = _claim(w, who="member")
+    _ask(w, claim, who="member", lot=w.joint)
+
+    def titles(user):
+        return [i.title for i in rb.board_items(user)]
+
+    assert "Credit an approved reimbursement of $125.00" in titles(w.board2)
+    for who in (w.manager, w.spouse):
+        assert not [t for t in titles(who) if "approved reimbursement" in t]
+
+
+# --- The words (owner 2026-12-24) ------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("term", "words"),
+    [
+        ("Assessment", "assessments"),
+        ("Dues", "dues"),
+        ("Fee", "fees"),
+        ("Common Facility Assessment", "common facility assessments"),
+        ("HOA fee", "HOA fees"),
+        ("Levy", "levies"),
+        ("Maintenance charge / Maintenance charges", "maintenance charges"),
+    ],
+)
+def test_the_option_uses_the_communitys_word_in_the_plural(client, w, term, words):
+    community.set_rule(key="charge.everyday_term", value=term, citation="t", actor=SYSTEM)
+    assert cc.option_words() == f"Credit my homeowner account to offset future {words}"
+    claim = _claim(w)
+    client.force_login(w.steve)
+    page = client.get(reverse("reimbursement_detail", args=[claim.pk])).content.decode()
+    assert f"Credit my homeowner account to offset future {words}" in page
+    assert f"then future {words}." in page
+
+
+# --- The page --------------------------------------------------------------------------------
+
+
+def _act(client, claim, action, **data):
+    return client.post(reverse("reimbursement_action", args=[claim.pk, action]), data, follow=True)
+
+
+def test_the_claims_page_from_asking_to_undoing(client, w):
+    claim = _claim(w)
+    url = reverse("reimbursement_detail", args=[claim.pk])
+    client.force_login(w.board2)
+    assert "claim-credit-ask" not in client.get(url).content.decode()
+
+    client.force_login(w.steve)
+    assert 'data-testid="claim-credit-ask"' in client.get(url).content.decode()
+    page = _act(client, claim, "askcredit", account=_account(w.home)).content.decode()
+    assert "Check the box to agree" in page
+    page = _act(client, claim, "askcredit", account=_account(w.home), agree="1").content.decode()
+    assert "You asked for a credit" in page and "Pay me back instead" in page
+    assert 'data-testid="claim-credit"' not in page
+
+    client.force_login(w.board2)
+    page = client.get(url).content.decode()
+    assert 'data-testid="claim-credit"' in page and "Record bank transfer" not in page
+    choice = ClaimCreditChoice.objects.unscoped("t").get()
+    page = _act(client, claim, "credit", choice=choice.pk, cents=CENTS).content.decode()
+    assert "No cash was paid" in page and rb.CREDITED_LABEL in page
+    row = ClaimCredit.objects.get()
+
+    listing = client.get(reverse("reimbursements")).content.decode()
+    assert rb.CREDITED_LABEL in listing
+    page = _act(client, claim, "undocredit", credit=row.pk, note="Wrong").content.decode()
+    assert "The claim is owed to the member again" in page and "undone by" in page
+
+
+def test_another_members_claim_is_not_found(client, w):
+    claim = _claim(w)
+    client.force_login(w.member)
+    for action in ("askcredit", "askpayout", "credit", "undocredit"):
+        assert (
+            client.post(reverse("reimbursement_action", args=[claim.pk, action])).status_code == 404
+        )
+
+
+def test_the_credit_shows_on_the_owners_account(client, w):
+    _credited(w)
+    with system_access("t"):
+        entry = LedgerEntry.objects.get(lot=w.home)
+    assert entry.description.startswith("Expense claim #")
+    client.force_login(w.steve)
+    assert "credited to this account" in client.get(reverse("my_account")).content.decode()
+
+
+# --- Nobody approves, credits or pays their own claim (D-CLAIM-DUTIES) ------------------------
+
+
+def _alone(w, stays="steve"):
+    """Everyone else on the board has left it."""
+    with system_access("t"):
+        BoardSeat.objects.exclude(person__user=getattr(w, stays)).update(
+            ended_on=TODAY - datetime.timedelta(days=1), end_reason="term_expired"
+        )
+
+
+@pytest.mark.parametrize("alone", ["setup", "sole", "both"])
+def test_their_own_claim_waits_for_another_board_member_at_every_setting(w, client, alone):
+    """Also in setup mode, as the only board member, and with a fresh check."""
+    claim = _claim(w, approve=False)
+    if alone in ("sole", "both"):
+        _alone(w)
+        assert sole_board.applies(w.steve)
+    if alone in ("setup", "both"):
+        setup_mode.start(reason="fresh install")
+    with pytest.raises(rb.ReimbursementError, match="own claim"):
+        rb.approve(claim, actor=w.steve, request=fresh(w.steve))
+    with pytest.raises(rb.ReimbursementError, match="own claim"):
+        rb.decline(claim, note="No.", actor=w.steve, request=fresh(w.steve))
+    assert rb.state(claim)["status"] == "awaiting"
+    assert AuditEvent.objects.filter(action="policy.own_matter_refused").count() == 2
+    client.force_login(w.steve)
+    html = client.get(reverse("reimbursement_detail", args=[claim.pk])).content.decode()
+    assert reverse("reimbursement_action", args=[claim.pk, "approve"]) not in html
+    assert reverse("reimbursement_action", args=[claim.pk, "decline"]) not in html
+    assert "This is your own claim: another board member approves and pays it." in html
+    assert ("until the portal has a second board member" in html) is (alone != "setup")
+    assert not rb.board_items(w.steve)
+
+
+def test_the_only_board_member_never_pays_or_credits_their_own_claim(w):
+    claim = _claim(w)
+    choice = _ask(w, claim)
+    _alone(w)
+    steps = (
+        lambda: rb.pay_by_transfer(
+            claim, paid_on=TODAY, reference="T-1", actor=w.steve, request=fresh(w.steve)
+        ),
+        lambda: cc.credit(
+            claim, choice_id=choice.pk, cents=CENTS, actor=w.steve, request=fresh(w.steve)
+        ),
+        lambda: vc.issue(
+            [rb.state(claim)["invoice"].pk], first_number="1", issued_on=TODAY, actor=w.steve
+        ),
+    )
+    for step in steps:
+        with pytest.raises((rb.ReimbursementError, vc.VendorCheckError), match="own claim"):
+            step()
+    assert rb.state(claim)["paid_cents"] == 0
+
+
+def test_an_owner_of_the_same_home_never_credits_it_not_even_alone_on_the_board(w):
+    claim = _claim(w, who="member")
+    choice = _ask(w, claim, who="member", lot=w.joint)
+    _alone(w, stays="spouse")
+    with pytest.raises(rb.ReimbursementError, match="own home"):
+        cc.credit(claim, choice_id=choice.pk, cents=CENTS, actor=w.spouse, request=fresh(w.spouse))
+    assert AuditEvent.objects.filter(action="policy.own_matter_refused").exists()
+
+
+def test_the_only_board_member_still_decides_somebody_elses_claim(w):
+    claim = _claim(w, who="member", approve=False)
+    _alone(w)
+    rb.approve(claim, actor=w.steve, request=fresh(w.steve))
+    assert rb.state(claim)["status"] == "approved"

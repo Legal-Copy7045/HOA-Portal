@@ -669,8 +669,8 @@ _ENTRIES: tuple[Entry, ...] = (
         threshold="reimbursement.second_approval_cents",
         allowed=(OTHER, TWO),
         decision="D66, D77",
-        note="The claimant never approves or pays their own claim (own matter); 'one who did "
-        "not start it' is someone other than the claimant and the one who entered it.",
+        note="The claimant, and whoever entered the claim, never approve, credit or pay it: not "
+        "in setup mode, and not as the only board member. Their claim waits for another one.",
     ),
     _entry(
         "capital.approve",

@@ -109,6 +109,96 @@ class ReimbursementInvoice(AppendOnlyModel):
         return f"reimbursement invoice #{self.pk}"
 
 
+class CreditWish(models.TextChoices):
+    CREDIT = "credit", "Asked for a credit to the homeowner account"
+    PAYOUT = "payout", "Asked to be paid back instead"
+
+
+class ClaimCreditChoice(ScopedAppendOnlyModel):
+    """How the claimant wants an approved claim paid back (D-CLAIM-CREDIT):
+    the newest row counts. A credit names the home's account and keeps the
+    words the claimant agreed to, because a credit belongs to every owner on
+    the account."""
+
+    scope_person_path = "claim__claimant"
+    conflict_noun = "reimbursement claim"
+
+    claim = models.ForeignKey(
+        ReimbursementClaim, on_delete=models.PROTECT, related_name="credit_choices"
+    )
+    wish = models.CharField(max_length=6, choices=CreditWish.choices)
+    account = models.ForeignKey(
+        "community.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    agreed_words = models.TextField(blank=True)
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(wish="payout", account__isnull=True)
+                | (models.Q(wish="credit", account__isnull=False) & ~models.Q(agreed_words="")),
+                name="claim_credit_choice_agreed",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"claim credit choice #{self.pk}"
+
+
+class ClaimCredit(AppendOnlyModel):
+    """An approved claim put on the claimant's homeowner account: the payment
+    on the claim's invoice (no cash) and the credit on the account, recorded
+    together."""
+
+    choice = models.OneToOneField(
+        ClaimCreditChoice, on_delete=models.PROTECT, related_name="credit"
+    )
+    payment = models.OneToOneField(
+        "operations.InvoicePayment", on_delete=models.PROTECT, related_name="claim_credit"
+    )
+    entry = models.OneToOneField(
+        "ledger.LedgerEntry", on_delete=models.PROTECT, related_name="claim_credit"
+    )
+    amount_cents = models.BigIntegerField()
+    credited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(amount_cents__gt=0), name="claim_credit_positive"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"claim credit #{self.pk}"
+
+
+class ClaimCreditUndo(AppendOnlyModel):
+    """A claim credit taken back: both sides reversed together, and the claim
+    is owed to the member again."""
+
+    credit = models.OneToOneField(ClaimCredit, on_delete=models.PROTECT, related_name="undone")
+    payment = models.OneToOneField(
+        "operations.InvoicePayment", on_delete=models.PROTECT, related_name="+"
+    )
+    entry = models.OneToOneField("ledger.LedgerEntry", on_delete=models.PROTECT, related_name="+")
+    reason = models.CharField(max_length=150)
+    undone_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"claim credit undo #{self.pk}"
+
+
 # --- Vendor checks (D77) ------------------------------------------------------------------
 
 

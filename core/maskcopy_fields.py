@@ -776,6 +776,8 @@ FIELDS: dict[str, dict[str, str]] = {
     "operations.InsuranceMoney": {"kind": K, "reference": REF},
     "operations.ReimbursementClaim": {"payee": NAME, "description": TEXT},
     "operations.ReimbursementDecision": {"decision": K, "note": TEXT},
+    "operations.ClaimCreditChoice": {"wish": K, "agreed_words": TEXT},
+    "operations.ClaimCreditUndo": {"reason": TEXT},
     "operations.VendorCheck": {"number": K, "payee_name": ORG, "mail_to": ADDRESS, "memo": TEXT},
     "operations.VendorCheckEvent": {"kind": K, "reason": TEXT},
     "operations.VendorProfile": {

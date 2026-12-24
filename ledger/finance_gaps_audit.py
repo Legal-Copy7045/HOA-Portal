@@ -89,6 +89,33 @@ _spec(
     "payment_id",
     "amount_cents",
 )
+# A claim credited to the claimant's homeowner account (D-CLAIM-CREDIT)
+_spec(
+    "reimbursement.credit_asked",
+    "Claimant asked for the claim as a credit on their homeowner account",
+    "claim_id",
+    "lot_id",
+    "account_id",
+)
+_spec("reimbursement.payout_asked", "Claimant asked to be paid back instead", "claim_id")
+_spec(
+    "reimbursement.credited",
+    "Reimbursement credited to a homeowner account",
+    "claim_id",
+    "payment_id",
+    "entry_id",
+    "lot_id",
+    "amount_cents",
+)
+_spec(
+    "reimbursement.credit_undone",
+    "Reimbursement credit undone",
+    "claim_id",
+    "payment_id",
+    "entry_id",
+    "lot_id",
+    "amount_cents",
+)
 # Vendor checks (D77)
 _spec(
     "vendor_check.issued",

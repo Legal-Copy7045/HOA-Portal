@@ -29,6 +29,8 @@ through the safe upload path with the malware scan, ``documents.attachments``).
   (``pay_by_transfer``, a short reference only, never bank numbers). The
   claimant never takes a step on their own payment, and a payment to a
   board member is processed by another board member, never the manager.
+  Or credited to the claimant's homeowner account, when they ask for that
+  (D-CLAIM-CREDIT, ``operations.claim_credit``).
 """
 
 from __future__ import annotations
@@ -95,18 +97,12 @@ def invoice_for(claim) -> Invoice | None:
 
 def state(claim) -> dict:
     """status: awaiting, declined, withdrawn, approved (to pay), paid."""
-    from operations.services import paid_cents
-
-    return _state(claim, _decisions(claim), lambda: invoice_for(claim), paid_cents)
+    return _state(claim, _decisions(claim), lambda: invoice_for(claim), lambda i: _paid([i.pk]))
 
 
 def states(claims) -> dict[int, dict]:
     """``state`` of many claims (claim id -> state) in three queries, not
     three per claim (My items, 0.54.0)."""
-    from django.db.models import Sum
-
-    from operations.models import InvoicePayment
-
     claims = list(claims)
     ids = [c.pk for c in claims]
     decisions: dict[int, list] = {pk: [] for pk in ids}
@@ -118,24 +114,36 @@ def states(claims) -> dict[int, dict]:
     invoices: dict[int, Invoice] = {}
     for link in links:
         invoices.setdefault(link.claim_id, link.invoice)
-    paid = {
-        row["invoice_id"]: row["s"] or 0
-        for row in InvoicePayment.objects.filter(invoice_id__in=[i.pk for i in invoices.values()])
-        .values("invoice_id")
-        .annotate(s=Sum("amount_cents"))
-    }
+    paid = _paid([i.pk for i in invoices.values()])
     return {
         c.pk: _state(
             c,
             decisions[c.pk],
             lambda c=c: invoices.get(c.pk),
-            lambda invoice: paid.get(invoice.pk, 0),
+            lambda _invoice: paid,
         )
         for c in claims
     }
 
 
-def _state(claim, decisions, invoice_of, paid_cents) -> dict:
+def _paid(invoice_ids) -> dict[int, tuple[int, int]]:
+    """Invoice id -> (paid back in all, the part credited to a homeowner account)."""
+    from django.db.models import Q, Sum
+
+    from operations.models import InvoicePayment, PaymentMethod
+
+    return {
+        row["invoice_id"]: (row["s"] or 0, row["credited"] or 0)
+        for row in InvoicePayment.objects.filter(invoice_id__in=invoice_ids)
+        .values("invoice_id")
+        .annotate(
+            s=Sum("amount_cents"),
+            credited=Sum("amount_cents", filter=Q(method=PaymentMethod.CREDIT)),
+        )
+    }
+
+
+def _state(claim, decisions, invoice_of, paid_of) -> dict:
     approvers = [d for d in decisions if d.decision == ReimbursementDecisionKind.APPROVE]
     out = {
         "have": len(approvers),
@@ -144,6 +152,7 @@ def _state(claim, decisions, invoice_of, paid_cents) -> dict:
         "decisions": decisions,
         "invoice": None,
         "paid_cents": 0,
+        "credited_cents": 0,
     }
     if any(d.decision == ReimbursementDecisionKind.WITHDRAW for d in decisions):
         return {**out, "status": "withdrawn"}
@@ -152,11 +161,12 @@ def _state(claim, decisions, invoice_of, paid_cents) -> dict:
     invoice = invoice_of()
     if invoice is None:
         return {**out, "status": "awaiting"}
-    paid = paid_cents(invoice)
+    paid, credited = paid_of(invoice).get(invoice.pk, (0, 0))
     return {
         **out,
         "invoice": invoice,
         "paid_cents": paid,
+        "credited_cents": credited,
         "status": "paid" if paid >= claim.amount_cents else "approved",
     }
 
@@ -168,6 +178,14 @@ STATUS_LABELS = {
     "approved": "Approved, to be paid",
     "paid": "Paid",
 }
+CREDITED_LABEL = "Credited to the homeowner account"
+
+
+def label(st: dict) -> str:
+    """The claim's status in words: how it was paid back, when by credit alone."""
+    if st["status"] == "paid" and st["credited_cents"] >= st["paid_cents"]:
+        return CREDITED_LABEL
+    return STATUS_LABELS[st["status"]]
 
 
 # --- Receipts ----------------------------------------------------------------------------
@@ -303,16 +321,30 @@ def withdraw(claim, *, actor, request=None) -> ReimbursementDecision:
 # --- Approve, decline ---------------------------------------------------------------------
 
 
+def own_claim(actor, claim) -> bool:
+    """Whether ``actor`` is the claimant, or entered the claim for them. They
+    never approve, decline, credit or pay it, at any setting (D-CLAIM-DUTIES,
+    owner 2026-12-24): not in setup mode, and not as the only board member,
+    whose claim waits for another one."""
+    if actor is SYSTEM or actor is None:
+        return False
+    return claim.submitted_by_id == actor.pk or conflicts.is_own(actor, claim)
+
+
+def own_claim_words(actor) -> str:
+    from core import sole_board
+
+    words = "This is your own claim: another board member approves and pays it."
+    if sole_board.applies(actor):
+        words += " It waits until the portal has a second board member."
+    return words
+
+
 def _refuse_own(actor, claim, action: str, request=None) -> None:
-    conflicts.refuse(
-        actor,
-        claim,
-        area="reimbursement",
-        action=action,
-        request=request,
-        error=ReimbursementError,
-        message="This is your own claim: other board members approve and pay it.",
-    )
+    if not own_claim(actor, claim):
+        return
+    conflicts.audit_refusal(actor, claim, area="reimbursement", action=action, request=request)
+    raise ReimbursementError(own_claim_words(actor))
 
 
 def _payee_vendor() -> Vendor:
@@ -344,12 +376,6 @@ def approve(claim, *, note: str = "", actor, request=None) -> dict:
         raise ReimbursementError(waiting_only)
     _refuse_own(actor, claim, "approve", request)
     alone = approval_rules.fallback(RULE, actor, request, started_at=claim.created_at)
-    if claim.submitted_by_id == actor.pk and not alone:
-        raise ReimbursementError(
-            approval_rules.refusal(
-                RULE, "You submitted this claim; other board members approve it."
-            )
-        )
     if not has_clean_receipt(claim):
         raise ReimbursementError(
             "No receipt has passed the malware scan yet; approve once one has."
@@ -388,8 +414,7 @@ def approve(claim, *, note: str = "", actor, request=None) -> dict:
             target=claim,
             metadata={"claim_id": claim.pk, "have": have, "need": claim.required_approvals},
         )
-        short = have < claim.required_approvals or claim.submitted_by_id == actor.pk
-        if alone and short:
+        if alone and have < claim.required_approvals:
             approval_rules.record_alone(
                 RULE, actor, request, "reimbursement.approve", claim, basis=alone
             )
@@ -492,10 +517,8 @@ def payment_refusal(actor, claim) -> str:
     if actor is SYSTEM:
         return ""
     roles = roles_for(actor)
-    if claim.submitted_by_id == actor.pk or (
-        roles.person_id is not None and roles.person_id == claim.claimant_id
-    ):
-        return "This is your own claim: another board member pays it."
+    if own_claim(actor, claim):
+        return own_claim_words(actor)
     if claim.claimant_id in _board_person_ids() and BOARD not in roles.groups:
         return "This claim pays a board member; another board member processes it."
     return ""
@@ -504,7 +527,7 @@ def payment_refusal(actor, claim) -> str:
 def refuse_payment(actor, claim, action: str, request=None) -> None:
     reason = payment_refusal(actor, claim)
     if reason:
-        if conflicts.own_matter(actor, claim):
+        if own_claim(actor, claim):
             conflicts.audit_refusal(
                 actor, claim, area="reimbursement", action=action, request=request
             )
@@ -525,6 +548,11 @@ def pay_by_transfer(claim, *, paid_on: datetime.date, reference: str, actor, req
     st = state(claim)
     if st["status"] != "approved":
         raise ReimbursementError("Only an approved, unpaid claim can be paid.")
+    from operations import claim_credit
+
+    waits = claim_credit.blocks_payout(claim)
+    if waits:
+        raise ReimbursementError(waits)
     invoice = st["invoice"]
     try:
         payment = ops.record_payment(
@@ -578,12 +606,30 @@ def tell_claimant(
         return
     amount = format_cents(claim.amount_cents)
     url = f"{settings.PORTAL_BASE_URL}{reverse('reimbursement_detail', args=[claim.pk])}"
+    can_credit = ""
+    if what == "approved":
+        from operations import claim_credit
+
+        if claim_credit.homes(claim):
+            can_credit = (
+                " If you would rather have it as a credit, open the claim and choose "
+                f'"{claim_credit.option_words()}".'
+            )
     lines = {
-        "approved": f"Your reimbursement claim of {amount} was approved; it will be paid next.",
+        "approved": f"Your reimbursement claim of {amount} was approved; it will be paid next."
+        + can_credit,
         "declined": f"Your reimbursement claim of {amount} was declined. The reason: {note}",
         "paid": f"Your reimbursement claim of {amount} was paid.",
     }
     paid = format_cents(paid_cents) if paid_cents is not None else ""
+    lines["credited"] = (
+        f"{paid} of your reimbursement claim of {amount} is now a credit on your homeowner "
+        "account, as you asked. You see it on My account."
+    )
+    lines["credit_undone"] = (
+        f"The credit of {paid} for your reimbursement claim of {amount} was taken back from your "
+        f"homeowner account. The claim is owed to you again. The reason: {note}"
+    )
     if what == "paid" and check_number:
         lines["paid"] = (
             f"Your reimbursement claim of {amount} was paid by check #{check_number}"
@@ -593,7 +639,7 @@ def tell_claimant(
         lines["paid"] = f"Your reimbursement claim of {amount} was paid: {paid} by transfer."
     send_now(
         [user.email],
-        subject=f"[{short_name()}] Reimbursement {what}"[:200],
+        subject=f"[{short_name()}] Reimbursement {what.replace('_', ' ')}"[:200],
         body=f"{lines[what]}\n\n{url}\n\n-- \n{settings.SITE_NAME}",
     )
 
@@ -664,8 +710,13 @@ def board_items(user) -> list:
     with system_access("reimbursement items"):
         claims = list(ReimbursementClaim.objects.select_related("claimant")[:200])
         all_states = states(claims)
+    from operations import claim_credit
+
+    to_credit = claim_credit.waiting(
+        [c for c in claims if all_states[c.pk]["status"] == "approved"] if payer else []
+    )
     for claim in claims:
-        if conflicts.own_matter(user, claim) or claim.submitted_by_id == user.pk:
+        if own_claim(user, claim):
             continue
         st = all_states[claim.pk]
         url = reverse("reimbursement_detail", args=[claim.pk])
@@ -682,6 +733,20 @@ def board_items(user) -> list:
                     decision=("reimbursement", claim.pk),
                 )
             )
+        elif claim.pk in to_credit:
+            # Not the manager, nor an owner of the same home (D-CLAIM-CREDIT).
+            if not claim_credit.refusal(user, claim, to_credit[claim.pk].account):
+                left = claim.amount_cents - st["paid_cents"]
+                items.append(
+                    Item(
+                        "Finance overview",
+                        f"Credit an approved reimbursement of {format_cents(left)}",
+                        "The claimant asked for it on their homeowner account.",
+                        url,
+                        "info",
+                        nav="reimbursements",
+                    )
+                )
         elif st["status"] == "approved" and payer and not payment_refusal(user, claim):
             items.append(
                 Item(

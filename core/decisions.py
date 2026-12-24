@@ -302,14 +302,16 @@ def recused(user) -> list[dict]:
             with system_access("decisions: own reimbursements"):
                 claims = list(ReimbursementClaim.objects.all()[:200])
             for claim in claims:
-                own = conflicts.own_matter(user, claim) or claim.submitted_by_id == user.pk
-                if own and reimbursements.state(claim)["status"] == "awaiting":
+                if (
+                    reimbursements.own_claim(user, claim)
+                    and reimbursements.state(claim)["status"] == "awaiting"
+                ):
                     out.append(
                         _recused(
                             "reimbursement",
                             claim.pk,
                             "Approve a reimbursement",
-                            "This is your own claim: another board member approves it.",
+                            reimbursements.own_claim_words(user),
                         )
                     )
     if can(user, "agenda.decide"):

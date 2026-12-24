@@ -5072,3 +5072,25 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 **Decision**: a bill is entered with its own number, dates and total, any number a month. It covers named mailings. The page checks those sent in the bill's dates or up to 3 days before, because PostGrid's day is not the community's, and the person confirms the list. A mailing is on one bill in force at most, which the portal checks when the bill is entered. The same number is refused, and so are meeting dates when either bill has no number. Whole months entered before this keep covering what was mailed in them.
 
 **Not chosen**: matching by dates alone. The first real bill would have missed its own mailing and entered the cost a second time.
+
+## D-CLAIM-CREDIT. An expense claim paid back as a credit on the claimant's home (owner, 2026-12-24)
+
+**Asked**: "Can the startup costs/board or committee costs be dispersed as a credit to homeowners account rather than a cash payout?" and "Make the option say 'credit my homeowner account to offset future assessments' (or dues or whatever the word is defined as in the settings) so it's clear."
+
+**Decision**: once a claim is approved, a claimant who owns a home here may ask for it as a credit on that home's account. They agree to the words first, and the words are kept: the credit belongs to the account, so to every owner on it, pays what is owed there, then future charges, and follows the account on a sale or a refund. Another board member makes the credit. Until then the claimant may ask to be paid out instead.
+
+**Books**: 2150 Due to board and committee members against owner receivables. The expense was booked when the claim was approved, so nothing is an expense twice. No cash moves: the payment has its own method, is left out of the bank balance, uncleared items, matching and cash flow, and the Treasurer's Disbursement register lists it as "credited, no cash".
+
+**Both sides together**: the credit and the payment are one step, and undoing it reverses both. The account's side can't be reversed alone, because the claim would then read as paid with nothing behind it.
+
+**Not chosen**: an ordinary credit on the account beside the claim. The association would still owe the claim on the books, and could pay it a second time.
+
+## D-CLAIM-DUTIES. Nobody decides their own expense claim, with no exception (owner, 2026-12-24)
+
+**Asked**: "Segregation of duties needs to play: a submitter can't approve their own."
+
+**Seen**: the claimant was already refused, also in setup mode with other board members. The only board member was the exception (D177): after confirming it's them, they could approve their own claim, though not pay it.
+
+**Decision**: the claimant, and anyone who entered the claim for them, never approves, declines, credits or pays it. No setting changes that: not setup mode, the only board member's fallback, or an approval that has waited too long. Their claim waits for another board member, and the page says so. This narrows D177 for claims only.
+
+**Trade-off**: a board of one can't settle its own startup costs in the portal until a second member has a login. Nothing is lost: the claim stays on the books as owed once approved, and waits before that.

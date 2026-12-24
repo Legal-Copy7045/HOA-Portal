@@ -420,12 +420,14 @@ def acting_as_staff(actor, obj, permission: str) -> bool:
     return policy.can(actor, permission) and not own_matter(actor, obj)
 
 
-def page_context(user, obj, workflow=None) -> dict:
+def page_context(user, obj, workflow=None, *, own: bool | None = None) -> dict:
     """What a detail page needs for one's own matter: ``own_matter`` (base.html
     leaves out the Board badge and strip), ``own_note`` (shown instead of the
     staff controls) and, with ``workflow``, the staff steps shown disabled
-    (``blocked_steps``, partials/workflow.html)."""
-    own = own_matter(user, obj)
+    (``blocked_steps``, partials/workflow.html). ``own``: the caller's own
+    stricter answer, for a matter the sole board member may not decide either
+    (an expense claim, D-CLAIM-DUTIES)."""
+    own = own_matter(user, obj) if own is None else own
     # The page's side (D116, WD-002): one's own matter is drawn in Homeowner
     # Mode, someone else's in Board Mode (core.navigation.page_side reads it
     # when the menu is drawn, after the view). Presentation only.

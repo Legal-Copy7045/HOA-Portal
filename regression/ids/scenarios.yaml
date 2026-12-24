@@ -6868,3 +6868,8 @@ SCN-7825: "scenarios: email_documents::test_nobody_else_opens_an_emailed_documen
 SCN-7826: "scenarios: email_documents::test_nobody_else_opens_an_emailed_document[view_only]"
 SCN-7827: "scenarios: email_documents::test_nobody_else_opens_an_emailed_document[unenrolled]"
 SCN-7828: "scenarios: email_documents::test_nobody_else_opens_an_emailed_document[anonymous]"
+SCN-8021: "scenarios: area_governance::test_d_an_approved_claim_becomes_a_credit_on_the_claimants_home_with_no_cash"
+SCN-8022: "scenarios: area_governance::test_d_nobody_but_another_board_member_credits_a_claim[president-302]"
+SCN-8023: "scenarios: area_governance::test_d_nobody_but_another_board_member_credits_a_claim[manager-403]"
+SCN-8024: "scenarios: area_governance::test_d_nobody_but_another_board_member_credits_a_claim[auditor-403]"
+SCN-8025: "scenarios: area_governance::test_d_nobody_but_another_board_member_credits_a_claim[sole_owner-404]"

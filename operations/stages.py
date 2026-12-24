@@ -41,7 +41,7 @@ REIMBURSEMENT = track(
     "operations.reimbursementclaim",
     [
         stage("Submitted", "awaiting", who="The board: approve or decline"),
-        stage("Approved", "approved", who="The board or manager: pay it"),
+        stage("Approved", "approved", who="The board or manager: pay it back"),
         stage("Paid", "paid"),
     ],
     [outcome("Declined", "declined"), outcome("Withdrawn", "withdrawn")],

@@ -1407,9 +1407,17 @@ def reverses_alone(actor, entry: LedgerEntry, *, since=None) -> bool:
 
 @internal("ledger service")
 def reverse_entry(
-    entry: LedgerEntry, *, reason: str, actor, request=None, reversal_request=None
+    entry: LedgerEntry,
+    *,
+    reason: str,
+    actor,
+    request=None,
+    reversal_request=None,
+    claim_credit: bool = False,
 ) -> LedgerEntry:
-    """Corrections are new, opposite entries (CLAUDE.md rule 5)."""
+    """Corrections are new, opposite entries (CLAUDE.md rule 5).
+    ``claim_credit``: only ``operations.claim_credit.undo``, which takes back
+    the claim's payment in the same step."""
     _authorize(actor, "ledger.manage")
     # Interest (D80) and charged collection costs (D82) are board decisions,
     # and so is taking one back: never the manager.
@@ -1449,6 +1457,10 @@ def reverse_entry(
     from ledger.writeoffs import refuse_reversal
 
     refuse_reversal(entry, error=LedgerError)  # 0.55.0: the write-off page only
+    if not claim_credit:
+        from operations.claim_credit import refuse_reversal as refuse_claim_credit
+
+        refuse_claim_credit(entry, error=LedgerError)  # undone from the claim (D-CLAIM-CREDIT)
     try:
         with transaction.atomic():
             # The entry's advisory lock (entries are append-only, so never a

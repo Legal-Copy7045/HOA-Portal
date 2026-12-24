@@ -501,7 +501,7 @@ def _adjustments(start, end, who) -> bytes:
                 p.paid_on.isoformat(),
                 "Vendor payment",
                 f"P{p.pk}",
-                "Payment voided",
+                "Credit undone (no cash)" if p.method == "credit" else "Payment voided",
                 _c(-p.amount_cents),
                 f"Invoice {p.invoice.number}",
                 "",

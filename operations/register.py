@@ -6,7 +6,8 @@ disbursement register the Treasurer signs instead. The register of a month
 lists every payment recorded on a vendor invoice that month (reimbursements
 are paid through invoices too): date, vendor, invoice, category, fund,
 method, reference and amount, with the total. Reversals show as negative
-amounts.
+amounts. An expense claim credited to a homeowner account (D-CLAIM-CREDIT) is
+listed as credited, no cash, and the total says how much of it that is.
 
 The person who holds the Treasurer office (Board offices) signs it; while
 nobody holds that office, another officer may sign as acting Treasurer
@@ -80,6 +81,9 @@ def register(month: str, *, actor) -> dict:
         "start": month_bounds(month)[0],
         "payments": rows,
         "total_cents": sum(p.amount_cents for p in rows),
+        # Claims credited to a homeowner account: no money left the bank.
+        "credited_cents": sum(p.amount_cents for p in rows if p.method == "credit"),
+        "has_credits": any(p.method == "credit" for p in rows),
         "digest": digest,
         "signatures": signatures,
         "signed": current,

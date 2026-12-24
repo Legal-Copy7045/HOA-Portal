@@ -7652,6 +7652,64 @@ def test_d_the_auditor_reads_an_approved_claim_but_cannot_record_it_paid_403(
     assert effects.audit("reimbursement.paid_by_transfer") == []
 
 
+def _d_asked_for_a_credit(world, who, category):
+    """Set-up: an approved claim its claimant asked for on their own home."""
+    from operations import claim_credit
+    from operations import reimbursements as rb
+
+    claim = _d_claimed(world, who, category)
+    rb.approve(claim, actor=world.user("treasurer"))
+    [home] = claim_credit.homes(claim)
+    return claim, claim_credit.ask(
+        claim, account_id=home.account_id, agreed=True, actor=world.user(who)
+    )
+
+
+@pytest.mark.scenario("reimbursement.claim", persona="president")
+def test_d_an_approved_claim_becomes_a_credit_on_the_claimants_home_with_no_cash(
+    world, as_, effects, d_category
+):
+    """D-CLAIM-CREDIT: the claimant asks and another board member credits it."""
+    from operations import reimbursements as rb
+
+    claim = _d_claimed(world, "president", d_category)
+    rb.approve(claim, actor=world.user("treasurer"))  # set-up: approved
+    from operations import claim_credit
+
+    [home] = claim_credit.homes(claim)
+    effects.mark()
+    _d_act(as_, "president", claim, "askcredit", {"account": home.account_id})
+    assert claim_credit.asked(claim) is None  # the words were not agreed to
+    _d_act(as_, "president", claim, "askcredit", {"account": home.account_id, "agree": "1"})
+    choice = claim_credit.asked(claim)
+    assert choice.account_id == home.account_id
+    _d_act(as_, "treasurer", claim, "credit", {"choice": choice.pk, "cents": 4250})
+    assert rb.state(claim)["status"] == "paid"
+    row = claim_credit.standing(claim)
+    assert (row.entry.account_id, row.entry.amount_cents) == (home.account_id, -4250)
+    assert row.payment.method == "credit"
+    [event] = effects.audit("reimbursement.credited")
+    assert event.actor_id == world.user("treasurer").pk
+
+
+@pytest.mark.scenario("reimbursement.claim")
+@pytest.mark.parametrize(
+    ("who", "status"),
+    [("president", 302), ("manager", 403), ("auditor", 403), ("sole_owner", 404)],
+)
+def test_d_nobody_but_another_board_member_credits_a_claim(
+    world, as_, effects, d_category, who, status
+):
+    from operations import claim_credit
+
+    claim, choice = _d_asked_for_a_credit(world, "president", d_category)
+    effects.mark()
+    data = {"choice": choice.pk, "cents": 4250}
+    assert _d_act(as_, who, claim, "credit", data).status_code == status
+    assert claim_credit.standing(claim) is None
+    assert effects.audit("reimbursement.credited") == []
+
+
 D_PRESET_CENTS = {"high": 50_000, "medium": 100_000, "low": 250_000}
 
 

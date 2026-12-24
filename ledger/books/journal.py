@@ -455,7 +455,7 @@ def cash_items(through: datetime.date) -> list[CashItem]:
                 bank_on("payout", p.pk),
             )
         )
-    for p in InvoicePayment.objects.filter(paid_on__gt=start, paid_on__lte=through):
+    for p in InvoicePayment.cash.filter(paid_on__gt=start, paid_on__lte=through):
         out.append(
             CashItem(
                 "payment",

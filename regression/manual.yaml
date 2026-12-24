@@ -2681,3 +2681,7 @@
   check: "Outside service costs, How each service is paid: choose Topped up in advance for Twilio. After a real top-up shows on the association's bank statement, copy its words into the rule with a limit; another board member approves it. The line is on the expense line by itself, once, for exactly that amount, and nothing is asked. Lower the limit below the next top-up: that one waits at the top of the page and in My items, and Book the top-up with a note books it (MAN-1595)."
   steps: "Production once the association's bank account pays the service; two board logins, or setup mode; the real bank's own description, since each bank words it differently."
   last: "not done yet"
+- key: "an approved claim is credited to the claimant's home"
+  check: "An approved expense claim, opened by the claimant who owns a home: How you are paid back shows Credit my homeowner account to offset future, followed by the community's own word in the plural. Check the box and ask for it. Another board member chooses Credit the account. My account shows the credit and the next charge uses it, the claim reads credited with no cash, the Disbursement register lists it as credited, no cash, and the next bank reconciliation has no open item for it (MAN-1645)."
+  steps: "Test site; the claimant and a second board member, on a desktop and a phone. Then undo it and see the claim owed again."
+  last: "not done yet"

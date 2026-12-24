@@ -46,7 +46,7 @@ class BoardTask(ScopedModel):
 
 # --- Vendors, work orders, invoices ---------------------------------------------------
 
-from core.append_only import AppendOnlyModel  # noqa: E402
+from core.append_only import AppendOnlyModel, AppendOnlyQuerySet  # noqa: E402
 
 
 class ExpenseCategory(models.Model):
@@ -411,10 +411,24 @@ class PaymentMethod(models.TextChoices):
     ACH = "ach", "ACH / bank transfer"
     CARD = "card", "Card"
     OTHER = "other", "Other"
+    # A member's expense claim put on their homeowner account instead of paid
+    # out (D-CLAIM-CREDIT, operations.claim_credit): no money leaves the bank.
+    CREDIT = "credit", "Credited to a homeowner account, no cash"
+
+
+class CashPaymentManager(models.Manager.from_queryset(AppendOnlyQuerySet)):
+    """The payments money left the bank for: every bank balance, deposit and
+    matching figure reads these. The costs and the register read ``objects``."""
+
+    def get_queryset(self):
+        return super().get_queryset().exclude(method=PaymentMethod.CREDIT)
 
 
 class InvoicePayment(AppendOnlyModel):
     """A payment (or, with a negative amount, a reversal). Never edited."""
+
+    objects = AppendOnlyQuerySet.as_manager()
+    cash = CashPaymentManager()
 
     invoice = models.ForeignKey(Invoice, on_delete=models.PROTECT, related_name="payments")
     paid_on = models.DateField()

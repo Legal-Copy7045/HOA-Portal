@@ -15,14 +15,14 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from community.rules import rule_with_citation
-from core import approval_rules, conflicts, policy
+from core import conflicts, policy
 from core.money import MoneyField
 from core.scoping import own_records, wants_mine
 from documents import attachments
 from documents.attachments import pdf_response
 from ledger import check_numbers
+from operations import claim_credit, service_topups
 from operations import reimbursements as rb
-from operations import service_topups
 from operations import vendor_checks as vc
 from operations.models import ExpenseCategory, ReimbursementClaim, VendorCheck
 
@@ -89,6 +89,8 @@ def reimbursements(request):
         claims = own_records(claims, user).filter(claimant_id=person_id)
     startup_only = request.GET.get("startup") == "1"
     all_rows = rb.rows(claims)
+    for r in all_rows:
+        r["label"] = rb.label(r["state"])
     rows = [r for r in all_rows if r["claim"].startup] if startup_only else all_rows
     return render(
         request,
@@ -99,7 +101,6 @@ def reimbursements(request):
             "startup_only": startup_only,
             "mine": mine,
             "can_submit": policy.can(user, "reimbursement.submit"),
-            "labels": rb.STATUS_LABELS,
         },
     )
 
@@ -150,16 +151,14 @@ def reimbursement_detail(request, pk):
     claim = _claim(request, pk)
     user = request.user
     st = rb.state(claim)
-    own = conflicts.page_context(user, claim)
+    own = conflicts.page_context(user, claim, own=rb.own_claim(user, claim))
     files = [{"file": f, "scan": attachments.current_scan(f)} for f in rb.receipts(claim)]
     refusal = rb.payment_refusal(user, claim)
+    credit = claim_credit.page(claim, st, user)
     can_decide = (
         st["status"] == "awaiting"
         and policy.can(user, "reimbursement.approve")
-        and not conflicts.bars_decision(user, claim)
-        and approval_rules.decide_offered(
-            rb.RULE, user, claim.submitted_by_id, started_at=claim.created_at
-        )
+        and not own["own_matter"]
         and user.pk not in st["approvers"]
     )
     return render(
@@ -168,7 +167,8 @@ def reimbursement_detail(request, pk):
         {
             "claim": claim,
             "st": st,
-            "label": rb.STATUS_LABELS[st["status"]],
+            "label": rb.label(st),
+            "credit": credit,
             "owed_cents": claim.amount_cents - st["paid_cents"],
             "files": files,
             **own,
@@ -178,11 +178,13 @@ def reimbursement_detail(request, pk):
             )
             if can_decide
             else [],
+            "own_claim_words": rb.own_claim_words(user) if own["own_matter"] else "",
             "clean_receipt": rb.has_clean_receipt(claim),
             "can_withdraw": st["status"] == "awaiting" and claim.submitted_by_id == user.pk,
             "can_pay": st["status"] == "approved"
             and policy.can(user, "reimbursement.pay")
-            and not refusal,
+            and not refusal
+            and "asked" not in credit,
             "pay_refusal": refusal if st["status"] == "approved" else "",
             "today": timezone.localdate(),
         },
@@ -217,6 +219,38 @@ def reimbursement_action(request, pk, action):
                 request=request,
             )
             messages.success(request, "Recorded as paid by bank transfer.")
+        elif action == "askcredit":
+            claim_credit.ask(
+                claim,
+                account_id=request.POST.get("account", ""),
+                agreed=request.POST.get("agree") == "1",
+                actor=request.user,
+                request=request,
+            )
+            messages.success(
+                request, "Asked for. Another board member puts the credit on your account."
+            )
+        elif action == "askpayout":
+            claim_credit.ask_payout(claim, actor=request.user, request=request)
+            messages.success(request, "Changed. The claim will be paid back to you instead.")
+        elif action == "credit":
+            claim_credit.credit(
+                claim,
+                choice_id=request.POST.get("choice", ""),
+                cents=request.POST.get("cents", ""),
+                actor=request.user,
+                request=request,
+            )
+            messages.success(request, "Credited to the homeowner account. No cash was paid.")
+        elif action == "undocredit":
+            claim_credit.undo(
+                claim,
+                credit_id=request.POST.get("credit", ""),
+                reason=note,
+                actor=request.user,
+                request=request,
+            )
+            messages.success(request, "Undone. The claim is owed to the member again.")
         else:
             raise Http404
     except rb.ReimbursementError as exc:

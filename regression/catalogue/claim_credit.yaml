@@ -1,0 +1,14 @@
+# An expense claim credited to the claimant's homeowner account (D-CLAIM-CREDIT) and
+# nobody deciding their own claim (D-CLAIM-DUTIES), owner 2026-12-24.
+- feature: "An approved expense claim credited to the claimant's homeowner account instead of a check or transfer: the claimant asks for it in the community's own word and agrees to what it means, another board member credits it, 2150 clears against the home's account with no expense twice and no cash, and it can be paid out instead until then"
+  since: "0.183.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_claim_credit\\.py::test_(a_credit_clears|the_whole_cost|the_credit_pays|a_partly_paid|the_claimant_agrees|only_a_homeowners|nobody_credits_what|a_claim_asked|after_a_sale|a_credit_is_not|each_step|my_items|the_option|the_claims_page|another_members|the_credit_shows)", "^scenarios:scenarios: area_governance::test_d_an_approved_claim_becomes", "^manual:an approved claim is credited to the claimant's home"]
+- feature: "Undoing a claim's credit reverses the account and the payment together, wherever the credit moved with its account, and neither side alone; the Disbursement register names it credited, no cash"
+  since: "0.183.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_claim_credit\\.py::test_(undoing|the_accounts_side|a_moved_credit|the_register)"]
+- feature: "Nobody approves, declines, credits or pays their own expense claim, at any setting: also in setup mode and as the only board member, whose claim waits for another one; an owner of the same home never credits it, and the manager never does"
+  since: "0.183.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_claim_credit\\.py::test_(nobody_credits_or|the_manager_never|their_own_claim|the_only_board|an_owner_of)", "^scenarios:scenarios: area_governance::test_d_nobody_but_another_board_member_credits"]

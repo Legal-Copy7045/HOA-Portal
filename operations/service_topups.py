@@ -674,7 +674,7 @@ def invoiced(line) -> bool:
         Invoice.objects.filter(
             Q(state="approved", amount_cents=cents, payments__isnull=True)
             | Q(
-                payments__in=InvoicePayment.objects.filter(
+                payments__in=InvoicePayment.cash.filter(
                     amount_cents=cents, paid_on__range=(since, until)
                 ).exclude(pk__in=used)
             )

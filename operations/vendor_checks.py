@@ -113,6 +113,11 @@ def payables(actor=None) -> list[Payable]:
             continue
         payee, mail_to, memo, claim = payee_for(invoice)
         refusal = _refusal(actor, invoice, claim) if actor is not None else ""
+        if not refusal and claim is not None:
+            # Asked for as a credit on their homeowner account (D-CLAIM-CREDIT).
+            from operations.claim_credit import blocks_payout
+
+            refusal = blocks_payout(claim)
         if not refusal:
             # D79: an unapproved or inactive vendor is never paid.
             from operations.services import payment_block_reason

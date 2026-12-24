@@ -578,7 +578,11 @@ def _approval_trail(start, end, who) -> bytes:
         )
         rows.append(
             [
-                "Member repayment" if p.invoice_id in claims else "Vendor payment",
+                "Member repayment (credited to a homeowner account, no cash)"
+                if p.method == "credit"
+                else "Member repayment"
+                if p.invoice_id in claims
+                else "Vendor payment",
                 f"P{p.pk}",
                 p.paid_on.isoformat(),
                 _c(-p.amount_cents),
