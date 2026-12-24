@@ -16,3 +16,13 @@ The review ran on 2026-12-24. Independent read-only reviewers (bugs, claims and 
 - **EXP-003, BUG-002, SIR-506 (low):** an endless number or a broken character no longer ends in an error page.
 - **BUG-001 (low):** a vendor's new name or first address, approved through its form, counts as a changed payee.
 - **SIR-505, SIR-507 (low, info):** a file that is no bill says so, and a bill waiting for its malware scan has its own name in the list.
+
+## Second round: the paid plan answer and the fixes above
+
+Two fresh reviewers read the change that holds vendors' bills back until a board member confirms that the Gemini key is on a paid plan, and the fixes of the first round. **Counts:** critical 0, high 0, medium 0, low 10, info 2.
+
+- **EXP-002, SIR-509:** the usual printed forms of bank details (routing, ABA, RTN, SWIFT) are noticed too.
+- **SIR-002, SIR-510:** the plan card says that only vendors' bills are held back, not the other papers Gemini reads yet.
+- **SIR-003, SIR-508:** the texts name the one exception, the routine reminder to compare bank details with the last bill.
+- **SIR-513, SIR-516:** ordinary names with figures are kept; the manual check starts with the plan.
+- Left for a catch-up release (#591): SIR-511, SIR-512, SIR-514, SIR-515, none a security matter.

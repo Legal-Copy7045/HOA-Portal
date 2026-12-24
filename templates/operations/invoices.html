@@ -24,7 +24,7 @@
   </div>
   {% if can_enter %}
     {% if has_categories %}
-      <details class="panel" id="by-hand"{% if form.errors %} open{% endif %}><summary>Enter an invoice by hand</summary><div class="panel-body">
+      <details id="by-hand" class="panel"{% if form.errors %} open{% endif %}><summary>Enter an invoice by hand</summary><div class="panel-body">
         <form method="post" action="#by-hand">{% csrf_token %}{% include "partials/form_errors.html" %}{% include "operations/_bill_cautions.html" %}<div class="form-grid">{{ form }}{% if reserve_categories %}<p class="small" data-testid="fund-hint-categories">{% icon "info" %} Reserve spending ({{ reserve_categories|join:", " }}): choose {% explain "reserve_fund" "Reserve fund" %}; the {% explain "fund" "fund" %} is never changed for you.</p>{% endif %}<div class="form-actions"><button type="submit">Save as draft</button></div></div></form>
       </div></details>
     {% else %}{% no_expense_lines "an invoice" %}{% endif %}

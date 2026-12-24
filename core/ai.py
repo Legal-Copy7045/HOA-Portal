@@ -75,11 +75,6 @@ def api_key() -> str:
     return credentials.get("GEMINI_API_KEY") or ""
 
 
-def key_mark() -> str:
-    """A short mark of the key in use, for a page that asks about it."""
-    return _fingerprint()[:16] if api_key() else ""
-
-
 def _fingerprint() -> str:
     """Which key is in use, as a one-way mark that is safe to keep."""
     return hashlib.sha256(b"gemini key plan:" + api_key().encode()).hexdigest()
@@ -88,7 +83,8 @@ def _fingerprint() -> str:
 def paid_key() -> bool:
     """Whether a board member confirmed that the key in use is on a paid plan
     (D-AI-PAID-KEY). On a free key Google may use what is sent and have people
-    read it, so papers with owners' details never go out on one."""
+    read it. Vendors' bills and added documents go out only on a confirmed key; statements,
+    declarations, scans and neighbor forms still follow the runbook's rule."""
     from core.models import AIKeyPlan
 
     if not api_key():
@@ -102,9 +98,14 @@ def private_ready() -> bool:
     return bool(api_key()) and paid_key()
 
 
-def say_paid(paid: bool, *, mark: str, actor, request=None) -> None:
-    """A board member's answer for the key they were asked about (``key_mark``);
-    an earlier one is kept."""
+def key_mark() -> str:
+    """Names the key in use on a page, so an answer counts only for that key."""
+    return _fingerprint()[:16]
+
+
+def say_paid(paid: bool, *, shown: str, actor, request=None) -> None:
+    """A board member's answer for the key their page showed (``shown``, its
+    ``key_mark``); an earlier answer is kept."""
     from audit.services import record_event
     from core import policy
     from core.models import AIKeyPlan
@@ -112,8 +113,10 @@ def say_paid(paid: bool, *, mark: str, actor, request=None) -> None:
     policy.require(actor, "community.manage_rules")
     if not api_key():
         raise AIError("No Gemini key is saved yet.")
-    if mark != key_mark():
-        raise AIError("The Gemini key was just changed. Check the new one's plan, then answer.")
+    if shown != key_mark():
+        raise AIError(
+            "The Gemini key was changed since you opened this page. Check its plan again."
+        )
     if paid == paid_key():
         return
     AIKeyPlan.objects.create(fingerprint=_fingerprint(), paid=paid, by=actor)

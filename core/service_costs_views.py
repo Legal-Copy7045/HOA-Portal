@@ -165,12 +165,8 @@ def service_costs(request):
             elif action in ("invoice-rule", "invoice-stop", "held-same", "held-enter"):
                 _invoices(request, action)
             elif action in ("paid", "not_paid"):
-                ai.say_paid(
-                    action == "paid",
-                    mark=request.POST.get("key", ""),
-                    actor=request.user,
-                    request=request,
-                )
+                shown = request.POST.get("key", "")
+                ai.say_paid(action == "paid", shown=shown, actor=request.user, request=request)
                 messages.success(request, "Saved for the Gemini key in use.")
         except (costs.CostError, ServiceInvoiceError, ai.AIError) as exc:
             messages.error(request, str(exc))
@@ -179,7 +175,8 @@ def service_costs(request):
     data.update(service_invoices.page(request.user))
     data["entered_services"] = service_invoices.working()
     data["first_months"] = _first_months()
-    data["ai_key"], data["ai_paid"] = ai.key_mark(), ai.paid_key()
+    data["ai_key"], data["ai_paid"] = bool(ai.api_key()), ai.paid_key()
+    data["ai_mark"] = ai.key_mark()
     data["can_say_paid"] = policy.can(request.user, "community.manage_rules")
     data["can_keys"] = policy.can(request.user, "system.manage_keys")
     data["from_admin"] = policy.can(request.user, "system.view_status")

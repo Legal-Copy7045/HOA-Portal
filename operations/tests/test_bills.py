@@ -397,8 +397,23 @@ def test_a_name_never_keeps_a_long_number(value):
     assert {"vendor_name", "pay_to_name"} <= set(bill.unclear)
 
 
+@pytest.mark.parametrize("value", ["24/7/365 Plumbing", "Water savings program 2026"])
+def test_an_ordinary_name_with_figures_is_kept(value):
+    assert bill_reader.clean(answer(vendor_name=value, summary=value)).vendor_name == value
+    assert not bill_reader.holds_private_number(value)
+
+
 @pytest.mark.parametrize(
-    "words", ["Pay by ACH: Routing number on request", "Zelle to pay@example.test", "Wire details:"]
+    "words",
+    [
+        "Pay by ACH: Routing number on request",
+        "Zelle to pay@example.test",
+        "Wire details:",
+        "ABA/Routing #: 111111111 Account #: 22222222",
+        "Routing: 111111111",
+        "SWIFT: PRETUS33",
+        "Pay by ACH to account on file",
+    ],
 )
 def test_printed_bank_details_count_whatever_the_model_says(words):
     text = f"Pretend Lawns PL-207 total 1,250.00. {words}"
@@ -1112,7 +1127,7 @@ def test_a_typed_duplicate_asks_before_saving(client, w):
     page = client.post(reverse("invoices"), _post(w)).content.decode()
     assert Invoice.objects.count() == 1
     # The form comes back at its own section, where the warning is.
-    assert 'id="by-hand" open' in page and 'action="#by-hand"' in page
+    assert 'id="by-hand" class="panel" open' in page and 'action="#by-hand"' in page
     assert "caution-duplicate" in page and reverse("invoice_detail", args=[first.pk]) in page
     assert 'value="PL-207"' in page and "caution-payment" not in page
     # A box checked for other warnings counts for nothing.
