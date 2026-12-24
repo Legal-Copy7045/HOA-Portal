@@ -64,6 +64,7 @@ def test_an_approval_of_a_vendor_with_the_form_ends_with_a_new_name_or_email(w, 
     monkeypatch.setattr(vo, "approvals_needed", lambda *a, **k: 2)
     _vendor, rnd = invite(w)
     fill_and_submit(rnd)
+    rnd.refresh_from_db()
     _approve(rnd, w["b1"])
     last = vo.latest_submission(rnd)
     Vendor.objects.filter(pk=rnd.vendor_id).update(phone="555-0100")
