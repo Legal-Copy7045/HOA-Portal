@@ -31,7 +31,7 @@ TOPIC = "privacy_policy"
 PERMISSION = "help.edit"
 MAX_TEXT = 20000
 # The day the standard wording last changed.
-STANDARD_DATE = datetime.date(2026, 12, 23)
+STANDARD_DATE = datetime.date(2026, 12, 24)
 
 STANDARD = (Path(__file__).parent / "privacy_policy_standard.txt").read_text(encoding="utf-8")
 
@@ -241,6 +241,10 @@ def periods() -> list[tuple[str, str]]:
         (
             "Page and search totals",
             f"{KEEP_MONTHS} months for pages, {WORD_KEEP_DAYS} days for search words.",
+        ),
+        (
+            "When you last used the portal",
+            "About half an hour, or until you sign out.",
         ),
     ]
     if features.enabled(assistant.FEATURE):

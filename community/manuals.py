@@ -47,7 +47,8 @@ PRIVATE = re.compile(
     r"sign-in (?:methods?|resets?)|(?:re-?)?authenticat\w*|(?:push|portal's) keys?|without a key|"
     r"recover(?:y|ing) (?:wait|code|method)\w*|recovery|two-step|"
     r"servers?|scripts?|command line|commands?|docker|databases?|back-?ups?|cloudflare|tunnel|"
-    r"API|(?:test|service|live|secret|API|restricted) keys?|key changes?|keys? and connections|"
+    r"API|(?:test|service|live|secret|API|restricted|Gemini) keys?|key's|key changes?|"
+    r"keys? and connections|"
     r"encrypt\w*|hash(?:es|ed)?|fingerprints?|certificate is set|seal certificate|"
     r"audit log|background (?:worker|jobs?)|SES|SMTP\w*|DNS|IP address\w*|network|"
     r"activation codes?|security level|system status|error reports?|pre-launch|initial setup mode|"
@@ -77,8 +78,19 @@ _RULE = re.compile(
 _ROW_VALUE = re.compile(r"`=([a-z_.]+)`")
 _DEFAULT = re.compile(r"\s*\(default [^()]*\)|,? default (?:\d+|[a-z]+)(?=[),;])")
 # A switch as the manual found it: "(feature Checks, on)", "Petty cash (off)".
-_SWITCHED = re.compile(r"\s*\((?:feature )?(?:on|off)\)|(?<=[a-z]), (?:on|off)(?=\))")
-_FEATURE = re.compile(r"\bfeatures?:? \**([A-Z][\w' -]+)")
+_SWITCHED = re.compile(
+    r"\s*\((?:feature )?(?:on|off)(?: by default)?\)|(?<=[a-z]), (?:on|off)(?=\))|"
+    r"(?<=\()(?:on|off), (?=[a-z])"
+)
+_FEATURE = re.compile(r"\b[Ff]eatures?:? \**([A-Z][\w' -]+)")
+# The feature a whole section belongs to: "Feature: Petty cash" in its opening paragraph, unless
+# that says a part of it needs none. "Feature **Liens**" there is about that part alone.
+_WHOLE = re.compile(r"\b[Ff]eatures?: \**([A-Z][\w' -]+)")
+# How a piece starts that leans on the one before it, which was left out.
+_LEANS = re.compile(
+    r"(?:It|Its|That|This|They|Their|These|Those|The same|While it|Then|From then on|Until then|"
+    r"Otherwise|Either|Both|After that)\b"
+)
 OFF = " (switched off on this portal)"
 _BLOCK = re.compile(r"^\s*(?:[-*]|\d{1,2}\.)\s+")
 _LEAD = re.compile(r"^\*\*([^*]{3,70}?)[.:]?\*\*")
@@ -102,7 +114,7 @@ class Section:
         if len(self.blocks) <= MANY:
             return self.label
         leads = (_LEAD.match(_BLOCK.sub("", b)) for b in self.blocks if _quotable(b, live=False))
-        topics = [_plain(_without_notes(m.group(1))) for m in leads if m]
+        topics = [_plain(_SWITCHED.sub("", _without_notes(m.group(1)))) for m in leads if m]
         topics = [t for t in topics if t != "Where" and _clean(t)]
         return f"{self.label} ({'; '.join(topics[:MAX_TOPICS])})" if topics else self.label
 
@@ -151,17 +163,25 @@ def _settings_by_label() -> dict[str, str]:
 
 
 def _table_rows(lines: list[str]) -> list[str]:
-    """A table's rows as sentences: "**First cell**: second; third". A column of defaults is left
+    """A table's rows as sentences: "**First cell**: second", or with the columns' headings when
+    there are several ("**Invoices**: The manager can: enter; The board decides: approve"), so a
+    row never reads as if one column's words belonged to another. A column of defaults is left
     out: a row about a setting carries the setting's name instead, for its value today."""
     rows = [[c.strip() for c in line.strip().strip("|").split("|")] for line in lines]
-    skip = None
+    skip, heads = None, []
     if len(rows) > 2 and set("".join(rows[1])) <= set("-: "):
         skip = rows[0].index("Default") if "Default" in rows[0] else None
+        if len(rows[0]) - (skip is not None) > 2:
+            heads = [c.replace("**", "") for c in rows[0]]
         rows = rows[2:]
     out = []
     for r in rows:
         first = r[0].replace("**", "")
-        rest = [c for i, c in enumerate(r) if i and i != skip and c]
+        rest = [
+            f"{heads[i]}: {c}" if i < len(heads) and heads[i] else c
+            for i, c in enumerate(r)
+            if i and i != skip and c.strip("\u2014\u2013- ")
+        ]
         value = ""
         if skip is not None and first in _settings_by_label():
             value = f" (now: `={_settings_by_label()[first]}`)"  # filled in by _with_settings
@@ -297,7 +317,13 @@ def _quotable(block: str, *, live: bool = True) -> list[str]:
         return []  # a paragraph about sign-in methods: none of it
     text = _SWITCHED.sub("", _without_notes(block))
     text = _with_settings(text) if live else _RULE.sub("", _ROW_VALUE.sub("", text))
-    return [p for p in _pieces(_plain(text)) if _clean(p)]
+    out, dropped = [], False
+    for piece in _pieces(_plain(text)):
+        # A piece that leans on one left out ("The same when...") goes with it.
+        dropped = not _clean(piece) or (dropped and bool(_LEANS.match(piece)))
+        if not dropped:
+            out.append(piece)
+    return out
 
 
 def passages(section: Section) -> list[Passage]:
@@ -310,7 +336,7 @@ def passages(section: Section) -> list[Passage]:
 
     title = re.sub(r"\s*\(.*", "", section.title)
     where = section.blocks[0] if section.blocks[0].startswith("**Where") else ""
-    all_off = _is_off(title, *_FEATURE.findall(where))
+    all_off = _is_off(title, *([] if "needs no feature" in where else _WHOLE.findall(where)))
     return [
         Passage(section.label + (OFF if all_off or _is_off(*about(b)) else ""), p, section.title)
         for b in section.blocks

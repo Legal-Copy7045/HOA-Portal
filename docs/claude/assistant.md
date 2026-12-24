@@ -725,7 +725,9 @@ document or record answers is looked up in `docs/manual/{board,finance,arc,manag
 - What is quoted: the file's text without the notes to its maintainers (versions, dates, decision
   numbers); a setting's internal name becomes its label and today's value, never the manual's
   example. A piece is left out whole when it speaks of sign-in security, keys, servers or the build
-  (`PRIVATE`) or still holds such a note (`LEFTOVER`). Never add `sysadmin-setup`, `security` or
+  (`PRIVATE`) or still holds such a note (`LEFTOVER`), with the next piece when that leans on it.
+  A table row with several columns names each column; a feature that is off is marked on its own
+  part. Never add `sysadmin-setup`, `security` or
   `operations`.
 - The image holds those four files only (`.dockerignore`). **With every change**: a manual page
   written for people reads well as a quote; `community/tests/test_manuals.py` says when it doesn't.

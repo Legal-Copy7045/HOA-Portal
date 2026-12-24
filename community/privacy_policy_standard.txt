@@ -14,6 +14,7 @@ This policy says what the association's portal keeps about you, why, who else ha
 - **Meetings and votes**: attendance, ballots and proxies. A secret vote is kept without showing the board how you voted.
 - **Signing in**: your sign-in methods, when you signed in, and the network address you used, to protect your account.
 - **How pages are used**: daily totals of which pages are opened and which words are searched for. We also count how many owners finish or leave each step of setting up an account. Those are totals too, though the board can see which setup steps each owner has passed.
+- **Whether someone is using the portal now**: while you are signed in, when you last used it, what type of member you are, and whether on a phone or a computer. It is kept for about half an hour, so that a restart does not interrupt anyone. It never says which pages you opened.
 - **Vendors**: business contacts, insurance certificates and tax forms.
 
 We get this from you, from the association's own records and from people who write to us.

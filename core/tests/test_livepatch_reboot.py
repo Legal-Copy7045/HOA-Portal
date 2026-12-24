@@ -226,6 +226,9 @@ def test_restart_the_server_now_and_tonight(client, admin, mailoutbox):
     client.post(url, {"when": "tonight", "confirm": "RESTART"})
     task = HostTask.objects.get()
     assert task.state == "scheduled" and task.run_after > timezone.now()
+    # A second restart is refused while one is scheduled, so the page doesn't offer it.
+    page = client.get(url).content.decode()
+    assert "reboot-cancel-first" in page and 'name="confirm"' not in page
     # Scheduled tonight: other tasks still run, and the health check is quiet.
     host_tasks.request_task(admin, "health_check")
     assert health._reboot_required()[0] is True

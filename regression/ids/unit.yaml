@@ -25629,3 +25629,7 @@ UNIT-48351: "core/tests/test_update_reasons.py::test_a_manual_the_help_assistant
 UNIT-48352: "core/tests/test_update_reasons.py::test_a_manual_the_help_assistant_quotes_is_rebuilt[arc]"
 UNIT-48353: "core/tests/test_update_reasons.py::test_a_manual_the_help_assistant_quotes_is_rebuilt[manager]"
 UNIT-48354: "core/tests/test_update_reasons.py::test_a_manual_the_help_assistant_quotes_is_rebuilt[operations]"
+UNIT-49028: "community/tests/test_manuals.py::test_an_optional_part_that_is_off_marks_that_part_and_not_the_section"
+UNIT-49029: "community/tests/test_manuals.py::test_a_row_says_whose_column_its_words_come_from"
+UNIT-49030: "community/tests/test_manuals.py::test_a_piece_that_leans_on_one_left_out_goes_with_it"
+UNIT-49031: "community/tests/test_privacy_policy.py::test_the_note_of_who_is_using_the_portal_is_in_the_policy"

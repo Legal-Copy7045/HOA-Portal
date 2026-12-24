@@ -114,6 +114,44 @@ def test_a_quote_about_a_switched_off_feature_says_so():
 
 
 @pytest.mark.django_db
+def test_an_optional_part_that_is_off_marks_that_part_and_not_the_section():
+    collections = _section("Finance manual: Collections")
+    FeatureSetting.objects.update_or_create(key="collections_legal", defaults={"enabled": False})
+    marked = [p.text for p in manuals.passages(collections) if p.label.endswith(manuals.OFF)]
+    assert marked and all("Liens and legal collection" in text for text in marked)
+    signatures = _section("Board manual: Signatures")
+    FeatureSetting.objects.update_or_create(key="esign", defaults={"enabled": False})
+    assert all(p.label.endswith(manuals.OFF) for p in manuals.passages(signatures))
+    statements = _section("Finance manual: Bank feeds and statement imports")
+    FeatureSetting.objects.update_or_create(key="bank_feeds", defaults={"enabled": False})
+    own = [p for p in manuals.passages(statements) if p.text.startswith("Import a statement")]
+    assert own and not own[0].label.endswith(manuals.OFF)
+    # The manual's own "(off)" is never quoted.
+    shown = " ".join(p.text for p in _everything()) + " ".join(
+        s.listed for s in manuals.all_sections()
+    )
+    assert not re.search(r"\((?:on|off)\b(?!line)", shown)
+
+
+@pytest.mark.django_db
+def test_a_row_says_whose_column_its_words_come_from():
+    """0.180.0 review: "Enter; Approve" under "What the manager can do" read as if the manager
+    approves."""
+    rows = [p.text for p in manuals.passages(_section("Manager's manual: What the manager can do"))]
+    [invoices] = [r for r in rows if r.startswith("Invoices:")]
+    assert "The manager can: Enter, submit, record payment; The board decides: Approve" in invoices
+    assert not [r for r in rows if r.rstrip().endswith("\u2014")]
+
+
+@pytest.mark.django_db
+def test_a_piece_that_leans_on_one_left_out_goes_with_it():
+    filler = "The letter goes out the next working day after the board has signed it. " * 9
+    text = f"## Letters\n\nThe server sends it. {filler}The same when the answer was lost. {filler}"
+    [section] = manuals.parse("board", text)
+    assert not [p for p in manuals.passages(section) if p.text.startswith("The same")]
+
+
+@pytest.mark.django_db
 def test_notes_to_the_maintainers_are_taken_out():
     text = (
         "## Checks (D-CHECKS, 0.91.0)\n\n"

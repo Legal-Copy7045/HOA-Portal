@@ -19,7 +19,7 @@ Restarting the server or the portal, or installing an update at once, now warns 
 
 - Restarting the server or the portal, or installing an update at once, says who is using the portal by type of member and whether a live meeting is in progress, and asks for one more check of a box before it goes ahead. A restart or an update scheduled for the night is not held up.
 - Board members in Board Mode can ask the help assistant why something works as it does, or what happens in a case: where no guide or document answers, it looks in the board's manuals and quotes them, with the manual and section. Each member sees only the manuals their role covers.
-- On a test portal, the command `python manage.py score_helper` asks the help assistant made-up questions with the portal's own key and prints a score. It counts toward the monthly AI limit and does not run on a live portal.
+- On a test portal, the help assistant can be scored on made-up questions with the portal's own Gemini key. This counts toward the monthly AI limit and is refused on a live portal.
 
 ### Fixed
 

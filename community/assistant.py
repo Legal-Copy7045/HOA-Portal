@@ -1243,7 +1243,10 @@ LEAVE_LINE = "This is where to start."
 APPROVAL_LINE = "I can't tell you yes or no, but this is how to ask."
 ASKS_APPROVAL = "start-a-home-change-request-arc"  # the how-to whose steps ask for approval
 MANUAL_SAYS = "Here's what the manual says."
-MANUAL_LINE = "This is how the portal works. The governing documents come first."
+MANUAL_LINE = (
+    "This is how the portal works. The governing documents come first, and the board can change "
+    "who approves a step on Approval rules."
+)
 OTHERS_LINE = "That part of the portal's work is someone else's to do."
 
 
