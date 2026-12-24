@@ -8,6 +8,7 @@ from unittest import mock
 
 import pytest
 from django.core import mail
+from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -92,7 +93,7 @@ def runs(**which):
 
 
 def titles(user):
-    return [f"{i.title}: {i.why}" for i in items_for(user)]
+    return [f"{i.title}: {i.detail}" for i in items_for(user)]
 
 
 # --- Off, and its limits ------------------------------------------------------------------
@@ -185,7 +186,7 @@ def test_a_notice_somebody_drafted_is_never_touched(n):
     assert notice_auto.run() == 0
     with pytest.raises(owner_comms.CommunicationError):
         owner_comms.release_standing(comm, standing=standing.in_force(NOTICES).approval)
-    owner_comms.cancel(comm, actor=n["board"])  # also once it was canceled
+    owner_comms.cancel(comm, actor=n["board"], note="Not yet")  # also once it was canceled
     assert notice_auto.run() == 0 and comms().count() == 1
 
 
@@ -193,7 +194,8 @@ def test_too_late_for_the_notice_rule_a_person_decides(n):
     on(n)
     meeting(n, days=6)
     mail.outbox.clear()
-    assert notice_auto.run() == 0 == notice_auto.run()
+    with TestCase.captureOnCommitCallbacks(execute=True):
+        assert notice_auto.run() == 0 == notice_auto.run()
     assert not comms().exists() and "fewer days" in runs().get().reason
     told = [x for x in mail.outbox if "was not sent" in x.subject]
     assert told and len(told) == len({tuple(x.to) for x in told})
@@ -267,7 +269,8 @@ def test_letters_postgrid_did_not_take_reach_the_board(n):
     meeting(n)
     notice_auto.run()
     mail.outbox.clear()
-    notice_auto.failed(ServiceSend.objects.unscoped("t").get())
+    with TestCase.captureOnCommitCallbacks(execute=True):
+        notice_auto.failed(ServiceSend.objects.unscoped("t").get())
     assert "paper letters of a notice were not mailed" in mail.outbox[0].subject
 
 

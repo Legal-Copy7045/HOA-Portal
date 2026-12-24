@@ -9,6 +9,7 @@ from unittest import mock
 import pytest
 from django.core import mail
 from django.core.exceptions import PermissionDenied
+from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -119,7 +120,7 @@ def held_reason(c, lot="lot_a"):
 
 
 def titles(user):
-    return [f"{i.title}: {i.why}" for i in items_for(user)]
+    return [f"{i.title}: {i.detail}" for i in items_for(user)]
 
 
 # --- Off, and when it may be turned on ----------------------------------------------------
@@ -238,7 +239,8 @@ def test_a_billing_question_waits(due):
             lot=due["lot_a"],
             request_type=RequestType.BILLING,
             subject="Why this charge?",
-            submitted_by=due["owner_a"],
+            description="It looks wrong.",
+            requested_by=due["owner_a"],
         )
     on(due)
     collection_auto.run()
@@ -288,7 +290,8 @@ def test_old_bank_information_stops_the_day_and_tells_the_board_once(due):
     BankConnection.objects.update(last_synced_at=timezone.now() - datetime.timedelta(days=9))
     on(due)
     mail.outbox.clear()
-    assert collection_auto.run() == "stopped" == collection_auto.run()
+    with TestCase.captureOnCommitCallbacks(execute=True):
+        assert collection_auto.run() == "stopped" == collection_auto.run()
     assert not letters().exists()
     told = [m for m in mail.outbox if "Collection notices were not sent" in m.subject]
     assert told and len(told) == len({tuple(m.to) for m in told})  # once each
@@ -343,7 +346,8 @@ def test_an_undelivered_send_reaches_the_board(due):
     on(due)
     collection_auto.run()
     mail.outbox.clear()
-    collection_auto.failed(ServiceSend.objects.unscoped("t").get())
+    with TestCase.captureOnCommitCallbacks(execute=True):
+        collection_auto.failed(ServiceSend.objects.unscoped("t").get())
     assert "A collection notice was not mailed" in mail.outbox[0].subject
     assert due["lot_a"].label not in mail.outbox[0].body
 

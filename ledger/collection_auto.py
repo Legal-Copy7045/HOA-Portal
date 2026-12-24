@@ -207,9 +207,10 @@ def record(row, outcome: str, *, lot=None, step: str = "", reason: str = "", **f
                 since = since.filter(step=step)
             else:
                 since = since.exclude(step=Auto.LATE_FEE)
+            sent_since = since.exists()
         if (
             last is not None
-            and not since.exists()
+            and not sent_since
             and (last.outcome, last.reason, last.standing_id) == (outcome, reason[:300], row.pk)
             and timezone.now() - last.at < datetime.timedelta(days=30)
         ):

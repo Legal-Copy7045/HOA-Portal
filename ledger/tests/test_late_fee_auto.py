@@ -9,6 +9,7 @@ from unittest import mock
 import pytest
 import time_machine
 from django.core import mail
+from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -203,7 +204,8 @@ def test_a_hold_stops_the_fee_by_hand_and_by_itself(f):
 def test_over_a_limit_nothing_posts_and_the_board_hears_once(f, limits, words):
     on(f, **limits)
     mail.outbox.clear()
-    assert late_fee_auto.run() == 0 == late_fee_auto.run()
+    with TestCase.captureOnCommitCallbacks(execute=True):
+        assert late_fee_auto.run() == 0 == late_fee_auto.run()
     assert words in steps(outcome="stopped").get().reason and not fees().exists()
     told = [m for m in mail.outbox if "Late fees were not posted" in m.subject]
     assert told and len(told) == len({tuple(m.to) for m in told})
