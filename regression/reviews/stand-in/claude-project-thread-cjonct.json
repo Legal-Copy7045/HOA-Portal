@@ -252,7 +252,7 @@
    "file": "governance/vote_types.py",
    "line": 165,
    "outcome": "fixed",
-   "note": "fac19816"
+   "note": "8b857dca"
   },
   {
    "id": "SIR-651",
@@ -270,7 +270,7 @@
    "file": "governance/vote_types.py",
    "line": 165,
    "outcome": "fixed",
-   "note": "fac19816"
+   "note": "8b857dca"
   }
  ]
 }
