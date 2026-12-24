@@ -431,6 +431,16 @@ def test_a_change_past_the_text_limit_is_never_a_full_reading():
     assert "payment_change" in bill.unclear
 
 
+def test_the_pdf_reader_gets_no_setting_of_the_portals(monkeypatch):
+    from operations import pdf_text
+
+    monkeypatch.setenv("DJANGO_SECRET_KEY", "test-value-not-real")
+    monkeypatch.delenv("LD_LIBRARY_PATH", raising=False)
+    assert pdf_text._env() == {}
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/pretend/lib")
+    assert pdf_text._env() == {"LD_LIBRARY_PATH": "/pretend/lib"}
+
+
 def test_an_endless_number_is_no_amount():
     text = "Pretend Lawns PL-207 total 1,250.00 and 1" + ",111" * 2000
     assert bill_reader.clean(answer(), text=text).total_cents == 125_000
