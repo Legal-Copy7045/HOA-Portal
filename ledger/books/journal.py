@@ -455,7 +455,11 @@ def cash_items(through: datetime.date) -> list[CashItem]:
                 bank_on("payout", p.pk),
             )
         )
-    for p in InvoicePayment.cash.filter(paid_on__gt=start, paid_on__lte=through):
+    # A payment taken back the same day it was on is no cash movement (D-BILL-SETTLE).
+    from ledger.bankfeeds.settle import undone_payment_ids
+
+    paid = InvoicePayment.cash.filter(paid_on__gt=start, paid_on__lte=through)
+    for p in paid.exclude(pk__in=undone_payment_ids()):
         out.append(
             CashItem(
                 "payment",

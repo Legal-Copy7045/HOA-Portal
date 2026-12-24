@@ -66,8 +66,8 @@ REVIEWED: dict[str, tuple[int, str]] = {
     "ledger/views_finextras.py": (1, "the one who asked withdraws a loan"),
     "ledger/writeoff_views.py": (2, "beside proposer_alone, which offers the button"),
     "operations/finance_views.py": (
-        2,
-        "who entered a contract may finish it alone; who entered an invoice gets no Reject",
+        1,
+        "who entered a contract may finish it alone",
     ),
     "operations/onboarding_views.py": (1, "words beside the Approve button"),
     "operations/payout_views.py": (1, "the one who claimed withdraws"),
@@ -120,6 +120,7 @@ DECIDED_ON = {
     "vendor.w9_dispose": "vendor_w9_disposal",
     "invoice.approve": "invoice_detail",
     "service.topup": "service_costs",
+    "automation.turn_on": "automations",
     "contract.approve": "contract_detail",
     "workorder.estimate": "work_order_detail",
     "disbursement.approve": "disbursement_detail",

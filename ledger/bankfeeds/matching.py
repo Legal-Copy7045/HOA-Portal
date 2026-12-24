@@ -343,6 +343,15 @@ def item_date(kind: str, object_id: int) -> datetime.date | None:
 
 def undo(match: BankMatch, *, actor, request=None) -> BankMatch:
     require(actor, "bank_feed.match")
+    from ledger.bankfeeds import settle
+
+    settled = settle.of_match(match)
+    if settled is not None:  # the line recorded the payment: both go (D-BILL-SETTLE)
+        try:
+            back = settle.undo(settled, actor=actor, request=request)
+        except settle.SettleError as exc:
+            raise BankFeedError(str(exc)) from exc
+        return BankMatch.objects.get(undoes=match, settlement_item__settlement=back)
     with transaction.atomic():
         AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
         if match.undoes_id or not active_matches().filter(pk=match.pk).exists():

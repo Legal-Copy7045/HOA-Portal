@@ -331,7 +331,11 @@ def items_for(user) -> list[Item]:
 
     # Invoices I can approve (not entered by me, not approved by me yet).
     if can(user, "invoice.approve"):
+        from django.db.models import Case, When
+
+        from core.approval_rules import starter_could_finish
         from operations.models import Invoice, InvoiceApproval
+        from operations.services import INVOICE_RULE, sent_by
 
         done = InvoiceApproval.objects.filter(approver=user).values_list("invoice_id", flat=True)
         # One page's budget and books, shared by every invoice (D-SPEED-NAV).
@@ -340,8 +344,14 @@ def items_for(user) -> list[Item]:
             Invoice.objects.filter(state="pending_approval")
             .exclude(entered_by=user)
             .exclude(pk__in=done)
+            .annotate(mine=Case(When(sent_by(user), then=True), default=False))
             .select_related("vendor", "entered_by")
         ):
+            # Whoever submitted it doesn't approve it (D-EXPENSE-LINE), but alone may.
+            if inv.mine and not starter_could_finish(
+                INVOICE_RULE, user, started_at=inv.created_at, amount_cents=inv.amount_cents
+            ):
+                continue
             # 0.55: an invoice without its file, or over budget, contract or
             # estimate, is approved from its page (with a note), not in a batch.
             from operations import spending
@@ -553,6 +563,12 @@ def items_for(user) -> list[Item]:
     out.extend(spending.my_items(user, today))
     # A service's top-up rule to approve, and its bank lines to check.
     out.extend(service_topups.my_items(user))
+    # Bank lines that may pay a bill (D-BILL-SETTLE), an automation to approve.
+    from ledger.bankfeeds import settle
+    from operations import standing
+
+    out.extend(standing.my_items(user))
+    out.extend(settle.my_items(user))
     # A work order's estimate and a draft contract waiting for a board
     # member's approval (2026-12-12 sweep).
     out.extend(spending.approval_items(user))

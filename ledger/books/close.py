@@ -897,6 +897,7 @@ def _fund_check(end: datetime.date) -> Check:
 def _stale_check(end: datetime.date) -> Check:
     from ledger import disbursements
     from ledger.bankfeeds.matching import active_matches
+    from ledger.bankfeeds.settle import undone_payment_ids
     from operations.models import InvoicePayment
 
     days = int(rule("books.stale_check_days") or 90)
@@ -921,6 +922,7 @@ def _stale_check(end: datetime.date) -> Check:
                 )
             )
     matched = set(active_matches().filter(kind="payment").values_list("object_id", flat=True))
+    matched |= undone_payment_ids()  # taken back whole: nothing will clear (D-BILL-SETTLE)
     for p in InvoicePayment.objects.filter(
         paid_on__gt=start, paid_on__lte=limit, method="check"
     ).select_related("invoice__vendor"):
