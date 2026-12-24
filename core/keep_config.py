@@ -245,6 +245,7 @@ _RESET = {
         OnboardingRound OnboardingLink VendorFile VendorFileScan OnboardingSubmission
         OnboardingDecision VendorConflict VendorRequirement VendorTerms VendorFileDisposal
         WorkOrderSend DeclarationsReading BillReading DisbursementRegisterSignature
+        ServiceInvoiceRule ServiceInvoice
         VolunteerActivity VolunteerTurn VolunteerTurnChange VolunteerSwap VolunteerDone
         VolunteerBackup VolunteerTermsAcceptance VolunteerNotice
         VolunteerShift VolunteerShiftPlace VolunteerCall VolunteerCallAnswer
@@ -262,6 +263,7 @@ _RESET = {
         RetentionScan DisposalCertificate
         SigningDraft SigningDraftPage
         AdoptedSignature BoardLetter BoardLetterVersion BoardLetterEvent
+        AddedDocument
     """,
     "governance": """
         Meeting Attendance Resolution ResolutionRead DailySummaryLine DailySummaryPaper

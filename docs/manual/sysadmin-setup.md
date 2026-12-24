@@ -473,7 +473,7 @@ An outside service that expects a ping from the portal every few minutes and ema
 
 ### 5.16 Outside service costs (Amazon's permission and Cloudflare's billing token)
 
-**Where:** System administration → **Outside service costs** (board members: Finance overview). It shows what each outside service costs this month and by month, and says where each figure comes from: **Billed** (the service's own figure), **Estimated** (the portal's count at the public price) or **Typed in**. Nothing there enters an invoice or the books.
+**Where:** System administration → **Outside service costs** (board members: Finance overview). It shows what each outside service costs this month and by month, and says where each figure comes from: **Billed** (the service's own figure), **Estimated** (the portal's count at the public price) or **Typed in**. Only the board can have a real monthly bill entered as an invoice there.
 
 - **Twilio**: nothing to set up. The saved Account SID and auth token read the bill.
 - **Amazon**: add `ce:GetCostAndUsage` to the portal's IAM user (section 5.2, step 4). If the page says Cost Explorer isn't switched on, open **Cost Explorer** once in the AWS billing console; figures appear about a day later. Amazon charges $0.01 each time its bill is read, so the portal reads once a week: about 5 cents a month.

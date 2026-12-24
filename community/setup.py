@@ -355,6 +355,13 @@ STEPS: list[Step] = [
         "sysadmin enters them on Keys and connections.",
         groups=("Online payments",),
         features=("online_payments", "autopay", "bank_feeds"),
+        links=(
+            (
+                "Outside services' monthly bills as invoices",
+                "service_costs",
+                "invoice.from_service",
+            ),
+        ),
     ),
     Step(
         "notices",

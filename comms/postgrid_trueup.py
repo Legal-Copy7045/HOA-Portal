@@ -102,7 +102,11 @@ def history() -> list[PostGridTrueUp]:
     return rows
 
 
-def record(*, month, bill_cents: int, bill_file=None, actor, request=None) -> PostGridTrueUp:
+def record(
+    *, month, bill_cents: int, bill_file=None, warnings=(), actor, request=None
+) -> PostGridTrueUp:
+    """``warnings``: what the bill reader warned of (keys of
+    ``operations.bills.APPROVER_WORDS``), for whoever approves the invoice."""
     require(actor, "mail.print")
     require(actor, "invoice.enter")
     month = first_of(month)
@@ -151,6 +155,10 @@ def record(*, month, bill_cents: int, bill_file=None, actor, request=None) -> Po
                 )
             except ops.OperationsError as exc:
                 raise TrueUpError(str(exc)) from exc
+            if warnings:
+                from operations import bills
+
+                bills.note_warnings(invoice, set(warnings), actor=actor, request=request)
         journal, problem = None, ""
         if difference < 0:
             journal, problem = _prepare_journal(

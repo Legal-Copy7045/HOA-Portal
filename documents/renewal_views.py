@@ -14,7 +14,7 @@ from django.views.decorators.http import require_POST
 
 from core import policy
 from core.money import MoneyField, format_cents
-from documents import renewals
+from documents import add_document, add_places, renewals
 from documents.models import (
     AuditType,
     Billing,
@@ -719,14 +719,22 @@ def vendor_detail(request, pk):
     from operations.models import Vendor
 
     vendor = get_object_or_404(Vendor, pk=pk)
+    added = add_document.from_request(request, "certificate")
     form = CertificateForm(request.POST or None, request.FILES or None)
+    if added is not None:
+        add_places.fill(form, added, "certificate")
     if request.method == "POST":
         policy.require(request.user, "renewals.record")
         if form.is_valid():
+            data = form.cleaned_data
             try:
-                renewals.record_vendor_certificate(
-                    vendor, actor=request.user, request=request, **form.cleaned_data
-                )
+                with add_document.filing(added, actor=request.user, request=request) as step:
+                    data["file"] = data["file"] or step.file
+                    step.done(
+                        renewals.record_vendor_certificate(
+                            vendor, actor=request.user, request=request, **data
+                        )
+                    )
             except (renewals.RenewalError, DocumentError) as exc:
                 form.add_error(None, str(exc))
             else:
@@ -738,6 +746,7 @@ def vendor_detail(request, pk):
         {
             "vendor": vendor,
             "form": form,
+            "added": added,
             "certificates": VendorCertificate.objects.filter(vendor=vendor).select_related(
                 "document", "recorded_by"
             ),

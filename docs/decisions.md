@@ -4787,12 +4787,48 @@ Left as it is, on purpose:
 
 **Trade-offs**: bills go to Google Gemini, as declarations pages do (D199); the page says so before the upload and the privacy policy names it. A name match can be wrong, so a close but not exact match is a warning too.
 
+## D-ADD-DOC. One place to add any document (owner, 2026-12-22)
+
+**Asked**: "would that extend to any document? Upload it, Gemini works out what it is, it suggests what to do with it?" and "yeah do that - and I'd want it to suggest, then if agreed, prepopulate whatever is needed."
+
+**How**: Add a document (`document.add`, board and manager; `documents/add_document.py`, `add_places.py`, `add_views.py`). The file is checked, scanned and kept privately (`AddedDocument`). Gemini says what kind it is and copies out a few facts (`core.ai.sort_document`); bank files are recognized without it. The person agrees or picks another place, and the portal's own form opens filled in. Saving that form files the document, once, under that form's own permission and approvals. What is saved is the same as if it had been typed in: same service, same approvals, same visibility (owner 2026-12-23: "I don’t think an uploaded and read document should differ to a typed in document.").
+
+**Two rules the owner approved**: it only suggests, and a person confirms before anything is filed, sent or shown to owners; and the page says the file goes to Google Gemini, with a choice to file it by hand.
+
+**The answer is data**: a fixed list of kinds, strict dates and amounts, short single-line words, long numbers removed, nothing the model was under 70% sure of. Text in a document can't choose a place outside the list, set who sees it, or press a button.
+
+**Choices made**: only places the person may use are offered. Only the uploader sees an upload. It is kept 7 days, then the file and what was read are deleted; once filed, the sorter's copy goes at once. Only the first 15 pages of a PDF are sent to sort it, without pictures those pages do not show; the bill, insurance policy and PDF statement readers then send the whole file, as they do when opened directly, and the page says so. A letter from someone with no login can't be a request in their name, so it becomes a board task. A notice's task has a checked box to email the board; the email never quotes the notice. No feature switch and no setup step: without an AI key the same page works by hand.
+
+**Trade-offs**: a bill, an insurance policy and a PDF statement are read twice, once to sort them and once by their own reader, which knows that paper better; both count toward the monthly AI limit. A file sent there by hand is not sent to Gemini without a second, plain warning. Deleted uploads stay in earlier backups until those run out. No approval-rules entry: the page takes no elevated action of its own.
+
+## D-SERVICE-INVOICES. Real monthly bills entered as coded invoices (owner, 2026-12-22)
+
+**Owner's request** (Steve, 2026-12-22): asked whether these charges need to be coded in the accounting, then "Yes" to having the portal draft a coded invoice for the board to approve when a service's real monthly bill comes in; and "Can we pull in postgrid real bill?".
+
+**What it does**: on Outside service costs a board member chooses, once for each of Twilio, Amazon and Cloudflare, the expense line and the vendor. From last month on, when a month's bill can no longer change, the portal enters one invoice for it and submits it to the normal invoice approval. Nothing is approved or paid by itself. This replaces D-SERVICE-COSTS' "figures only" for those three services, and only once the board has chosen.
+
+**Never entered**: an estimate, a typed price, an open month, a month before the choice, a bill of nothing. Not Stripe (its fees post by themselves) and not PostGrid (each mailing is entered already).
+
+**Who entered it**: the board member who chose the expense line, so another one approves it. If the vendor's conflict disclosure later names that member, or they leave the board, the portal stops until another one saves the choice (D65). A vendor added here waits for the board's approval like any other when Vendor onboarding is on (D-VENDOR-APPROVAL); its bills are entered after that. The invoice names no contract, so a contract never pre-approves it.
+
+**The invoice's file**: an invoice is never approved without a file, and these services do not let the portal fetch their own invoice. So the portal attaches a page it makes, "What Twilio reported for November 2026", with the amounts and the date they were read. It says it is not the service's own invoice.
+
+**Twice**: one invoice for each service and month, also after it is rejected or voided. A bill that looks already entered (the shared bill check, any invoice of that vendor from the billing period or the two weeks after, or the same amount under a similar vendor name) or that a member claimed as an expense is held until a board member picks which one it is, or enters it for approval. Entering it anyway tells whoever approves the invoice that it looked already entered, and they add a note, as for a bill typed in by hand. A bill matched to one month does not hold the next. If the service changes a held bill, the new amount is shown before it can be entered.
+
+**When it can't**: a month that can't be entered is told to the board on My items, tried again after the next read, and never stops a later month.
+
+**PostGrid**: it has no way to report its bill, so its PDF is uploaded on PostGrid's monthly bill, where the shared bill reader (D-BILL-READ) fills in the month and total to check. The month's step still enters only the difference from the estimates, and what looked wrong on the bill is shown to whoever approves that invoice.
+
+**Cloudflare's billing day**: a period that starts on the last day of a short month may bill on the 29th, 30th or 31st. Unless Cloudflare says where it ends, it counts as closed only after the latest of those.
+
+**Trade-offs**: the amount is what the service reports. Cloudflare's covers use above the free allowance, not fixed plan prices. The invoice says to compare it with the card or bank statement.
+
 ## D-AI-PAID-KEY. People's papers go to Google only on a paid Gemini key (owner, 2026-12-17; built 2026-12-24)
 
 **Asked**: a free Gemini key is fine "as long as we don't pass identifiable info". Vendors' bills, and later uploaded and emailed papers, can hold owners' details, and the portal checked only that a key was saved.
 
 **Decision**: a board member confirms once, on Outside service costs, that the key is on a paid Google plan. Until then those papers are not sent and their forms are filled in by hand. Google's terms: on a free key it may use what is sent and have people read it; on a paid one it does not use it to improve its products.
 
-**How**: Google has no way to ask which plan a key is on. The answer is an append-only `AIKeyPlan` with a one-way fingerprint of the key in use (never the key), so a new key asks again, on each server for itself. `core.ai.private_ready` says whether a paper may be sent, and `core.ai.only_on_a_paid_key` refuses at the last step.
+**How**: Google has no way to ask which plan a key is on. The answer is an append-only `AIKeyPlan` with a one-way fingerprint of the key in use (never the key), so a new key asks again and an answer given on a page opened before the change is refused, on each server for itself. `core.ai.private_ready` says whether a paper may be sent, and `core.ai.only_on_a_paid_key` refuses at the last step.
 
 **Not yet**: bank statements, insurance declarations, scanned text and neighbor forms keep the written rule in the runbook until a later release warns first.

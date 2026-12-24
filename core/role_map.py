@@ -242,6 +242,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "event.rsvp_names": "See who answered an RSVP",
             "task.manage": "Manage recurring deadlines and board tasks",
             "document.view_board": "Open board-only documents",
+            "document.add": "Add any document and be shown where it belongs",
             "document.manage": "Add and organize documents",
             "document.goes_with_home": "Decide which home documents go to the next owner",
             "esign.view": "See documents sent for signature",
@@ -346,6 +347,8 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
         "Money: bills and payments",
         {
             "invoice.enter": "Enter a vendor invoice",
+            "invoice.from_service": "Choose the expense line for the outside services' monthly "
+            "bills",
             "invoice.approve": "Approve a vendor invoice",
             "invoice.record_payment": "Record that an invoice was paid",
             "contract.manage": "Record and manage contracts",

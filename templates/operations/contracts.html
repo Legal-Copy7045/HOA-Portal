@@ -13,8 +13,8 @@
       <td data-label="Status">{% status c.state c.get_state_display %}{% if c.ends_on %} <span class="small muted">to {{ c.ends_on|date:"M j, Y" }}</span>{% endif %}</td></tr>
     {% empty %}<tr><td colspan="7">{% include "partials/empty.html" with icon="file" title="No contracts yet" %}</td></tr>{% endfor %}</tbody>
   </table></div></div>
-  {% if can_manage %}<details class="panel"{% if form.errors %} open{% endif %}><summary>Enter a contract</summary><div class="panel-body">
+  {% if can_manage %}<details class="panel"{% if form.errors or added %} open{% endif %} id="new"><summary>Enter a contract</summary><div class="panel-body">
     {% no_expense_lines "the contract's category" %}
-    <form method="post" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" %}{{ form }}<div class="form-actions"><button type="submit">Enter contract</button></div></form>
+    <form method="post" class="form-grid"{% if added %} enctype="multipart/form-data"{% endif %}>{% csrf_token %}{% include "documents/add/_from_file.html" %}{% include "documents/add/_vendor_note.html" %}{% include "partials/form_errors.html" %}{{ form }}{% if terms %}{% include "partials/form_errors.html" with form=terms %}{{ terms }}{% endif %}<div class="form-actions"><button type="submit">Enter contract</button></div></form>
     <p class="small muted">A board member other than the one who enters it approves it. After approval its terms can't change; a new term is a new contract.</p></div></details>{% endif %}
 {% endblock %}

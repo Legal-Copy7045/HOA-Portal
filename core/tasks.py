@@ -74,8 +74,11 @@ def read_service_bills(timestamp: int) -> int:
     charges a cent for each request) or on Read the bills now. One read at a time (``lock``),
     so a second press never asks Amazon twice."""
     from core import service_bills
+    from operations import service_invoices
 
-    return sum(1 for result in service_bills.read_all().values() if result == "ok")
+    read = sum(1 for result in service_bills.read_all().values() if result == "ok")
+    service_invoices.enter_all()  # D-SERVICE-INVOICES: each month that can't change any more
+    return read
 
 
 @app.periodic(cron="47 * * * *")  # hourly

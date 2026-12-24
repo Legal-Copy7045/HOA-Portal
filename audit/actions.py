@@ -2320,6 +2320,25 @@ _SPECS = [
     ),
     _spec("invoice.warnings_confirmed", "Invoice typed in after confirming warnings", "warnings"),
     _spec("invoice.bill_set_aside", "Uploaded bill set aside, not entered"),
+    _spec("invoice.bill_filed", "Uploaded PostGrid bill filed with its month"),
+    # D-SERVICE-INVOICES: an outside service's monthly bill.
+    _spec(
+        "invoice.service_rule_set",
+        "Entering an outside service's monthly bills switched on, changed or off",
+        "service",
+        "on",
+        "vendor_id",
+        "category_id",
+    ),
+    _spec(
+        "invoice.service_bill",
+        "An outside service's monthly bill entered, held or matched",
+        "service",
+        "month",
+        "amount_cents",
+        "state",
+        "invoice_id",
+    ),
     _spec("invoice.approval_given", "Invoice approval given", "have", "need", "warnings"),
     _spec("invoice.payment_recorded", "Invoice payment recorded", "amount_cents", "method"),
     # G-11 (owner 2026-12-12): the Treasurer signs the monthly disbursement register.
@@ -3697,6 +3716,19 @@ _SPECS = [
         "until",
     ),
     _spec("document.dated", "Document date set", "dated_on"),
+    # Add a document (D-ADD-DOC): never the file's name or what it says.
+    _spec("document.added", "Document added to be sorted", "type", "scan", "by_hand"),
+    _spec("document.added_read", "Added document read by AI", "kind", "fields", "model"),
+    _spec(
+        "document.added_filed",
+        "Added document filed",
+        "place",
+        "suggested",
+        "record",
+        "record_id",
+    ),
+    _spec("document.added_removed", "Added document deleted", "reason"),
+    _spec("document.added_opened", "Added document opened by its uploader"),
     _spec(
         "document.governing_details", "Governing document's amended-through date set", "document_id"
     ),
