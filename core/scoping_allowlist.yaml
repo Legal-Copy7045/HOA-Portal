@@ -186,6 +186,9 @@
   "_reach": {uses: 1, reason: "Totals only for the board's Site use page (analytics.view, checked in report): delivery choice made; no name, id or home leaves the module"}
   "_reminder": {uses: 1, reason: "Totals only for the board's Site use page (analytics.view, checked in report): reminder totals; no name, id or home leaves the module"}
   "_signups": {uses: 1, reason: "Totals only for the board's Site use page (analytics.view, checked in report): sign-up totals; no name, id or home leaves the module"}
+"arc/appeals.py":
+  "run_reminders": {uses: 1, reason: "daily system task: denied requests a week or less before the appeal deadline, emailed only to owners who still own the home; no actor"}
+  "send_board_email": {uses: 1, reason: "system task: one appealed request and the board members who may still vote on it; the email names the request number and street only"}
 "arc/approval_notice.py":
   "_name": {uses: 1, reason: "ARC approval: who acknowledged"}
   "_ownerships": {uses: 1, reason: "ARC approval: owners"}
@@ -369,8 +372,8 @@
   "read_email": {uses: 1, reason: "The worker, or a person with inbox.act, reads one email's own files; what is read is shown only on that email's page"}
   "read_new": {uses: 1, reason: "The worker, as the portal: new mail to the addresses the board switched reading on for; no person to scope by"}
   "rows_for": {uses: 1, reason: "The files and readings of the one email the person's own Inbox scope already opened"}
-  "sent_on": {uses: 1, reason: "Yes or no: a board member's or the manager's checked address sent it, so their own name and home are not filled in"}
   "senders": {uses: 1, reason: "Addresses that sent bills the board approved, to compare with a new bill's sender; yes or no reaches the page"}
+  "sent_on": {uses: 1, reason: "Yes or no: a board member's or the manager's checked address sent it, so their own name and home are not filled in"}
   "start_reading": {uses: 1, reason: "How often this one email was read, to name the next run; a number only"}
   "use": {uses: 2, reason: "One email's own file, copied for a person with inbox.act and document.add; a file of another email is 404"}
 "comms/inbox_filing.py":
@@ -930,6 +933,7 @@
   "end_ownership": {uses: 1, reason: "end_ownership"}
   "end_role": {uses: 1, reason: "end_role"}
   "fill_email_from_register": {uses: 1, reason: "register import: fill in an email"}
+  "gets_urgent_texts": {uses: 1, reason: "whether one person may still be texted urgent notices; yes or no only"}
   "has_board_seat": {uses: 1, reason: "has board seat"}
   "letter_owner_ids": {uses: 1, reason: "The owners a home's letter is addressed to on its date, for the caller that already checked who may send it; returns ids only"}
   "link_login": {uses: 1, reason: "link_login"}
@@ -972,7 +976,6 @@
   "set_method_notices": {uses: 1, reason: "set method notices"}
   "set_ownership_type": {uses: 1, reason: "set ownership type"}
   "set_sms_number": {uses: 1, reason: "set sms number"}
-  "gets_urgent_texts": {uses: 1, reason: "whether one person may still be texted urgent notices; yes or no only"}
   "set_text_choices": {uses: 1, reason: "the signed-in person's own contact profile (checked against sms.opt_in)"}
   "sms_recipients": {uses: 1, reason: "urgent text recipients"}
   "sms_settings": {uses: 1, reason: "own sms settings"}
