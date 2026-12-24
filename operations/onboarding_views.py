@@ -594,28 +594,15 @@ def invite(request):
     return _render_list(request, form, status=400)
 
 
-SENT_AS = (
-    ("legal_name", "name is", "name"),
-    ("contact_name", "contact name is", "contact_name"),
-    ("contact_email", "email address is", "email"),
-    ("contact_phone", "phone number is", "phone"),
-    ("remit_address", "mailing address is", "address"),
-    ("services", "services are", "services"),
-)
-
-
 def _changed_since(rnd, answers) -> list[str]:
     """Sent without the form, the approval takes the vendor's record as it is
     then: say what is no longer as sent."""
     if rnd.status != RoundStatus.SUBMITTED:
         return []
-    out = []
-    for key, words, field in SENT_AS:
-        now = (getattr(rnd.vendor, field) or "").strip()
-        if now != (answers.get(key) or "").strip() and (now or key != "remit_address"):
-            now = " ".join(now.split()) or "(empty)"
-            out.append(f"Changed since it was sent: the {words} now {now}.")
-    return out
+    return [
+        f"Changed since it was sent: the {words} now {now}."
+        for words, now in vo.changed_since(rnd, answers)
+    ]
 
 
 def _same_name(rnd) -> list[str]:
@@ -643,9 +630,10 @@ def _new_type(rnd, profile, vtype) -> list[str]:
         return []
     new = dict(VendorType.choices).get(vtype, vtype)
     if profile is None:
-        needed = "; ".join(vo.ITEMS[k].label for k in vo.required_items(vtype)) or "no documents"
+        items = vo.required_items(vtype, (rnd.answers or {}).get("entity_type", ""))
+        needed = "; ".join(vo.ITEMS[k].label for k in items) or "no documents"
         return [f"Approving this records the type of work as {new}, which asks for: {needed}."]
-    if profile.approved_at is None or profile.vendor_type == vtype:
+    if not vo.changes_type(profile, vtype):
         return []
     return [
         f"Approving this changes the type of work from {profile.get_vendor_type_display()} to "

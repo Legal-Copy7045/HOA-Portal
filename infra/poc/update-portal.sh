@@ -179,6 +179,8 @@ if [ -z "$REF" ]; then
     # A fetch keeps a tag GitHub no longer has: a release taken back is not installed (#524).
     REMOTE="$(g ls-remote --tags origin "refs/tags/$TAG")" || stop 5 github-unreachable "Could not ask GitHub about $TAG."
     if [ -z "$REMOTE" ]; then
+      tag_commit_known "$TAG" "$(g rev-parse "$TAG^{commit}")" "${TAG_SEEN_FILE:-/var/lib/hoa-portal/release-tags}" \
+        || stop 13 tag-moved "Refusing: $TAG points at different code than when this server first saw it."
       # Here too, or the next check would offer it again. A tag that comes back is compared
       # with the commit it had (the seen tags above), like any other.
       g tag -d "$TAG" >/dev/null 2>&1 || true

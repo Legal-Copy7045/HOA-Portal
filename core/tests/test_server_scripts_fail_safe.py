@@ -202,14 +202,14 @@ def releases(tmp_path):
     return repo, commits
 
 
-def _pick(repo, commit):
+def _pick(repo, commit, seen="/nowhere/release-tags"):
     text = _text("update-portal.sh")
     start = text.index('  TAG="$(g tag --merged "origin/main"')
     end = text.index("  # Aikido #31: a release tag this machine saw")
     return _bash(
         f'g() {{ git -C {repo} "$@"; }}\n'
         'stop() { echo "REASON: $2"; exit "$1"; }\n'
-        f"RELEASE_COMMIT={commit}\n{text[start:end]}\necho target $TARGET"
+        f"TAG_SEEN_FILE={seen}\nRELEASE_COMMIT={commit}\n{text[start:end]}\necho target $TARGET"
     )
 
 
@@ -715,6 +715,13 @@ def test_a_release_taken_back_on_github_is_not_installed(releases, tmp_path):
         # Nor offered again by the next check, which goes by the tags kept here.
         assert tag not in _git(repo, "tag", "--list").split()
     _git(repo, "tag", "v1.1.0", commits["v1.1.0"])
+    # The same name on other code later is a moved tag, though it was never installed.
+    seen = tmp_path / "release-tags"
+    assert _pick(repo, commits["v1.1.0"], seen).returncode == 15
+    assert seen.read_text().split() == ["v1.1.0", commits["v1.1.0"]]
+    _git(repo, "tag", "v1.1.0", commits["v1.0.0"])
+    assert "REASON: tag-moved" in _pick(repo, commits["v1.0.0"], seen).stdout
+    _git(repo, "tag", "-f", "v1.1.0", commits["v1.1.0"])
     _git(repo, "remote", "set-url", "origin", str(tmp_path / "nowhere"))
     refused = _pick(repo, commits["v1.1.0"])
     assert refused.returncode == 5 and "REASON: github-unreachable" in refused.stdout
@@ -748,15 +755,22 @@ def test_the_worker_starts_only_once_a_restored_portal_answers():
 
 
 @needs_bash
-@pytest.mark.parametrize("tunnel", ["up", "down"])
+@pytest.mark.parametrize("tunnel", ["up", "down", "waiting"])
 def test_a_file_store_move_says_when_the_tunnel_did_not_start(tunnel):
     text = _text("file-store-move.sh")
-    note = " The tunnel connector could not be started: people may not reach the site."
+    note = {
+        "up": "",
+        "down": " The tunnel connector could not be started: people may not reach the site.",
+        "waiting": " The tunnel connector is not connected yet: until it is, people may not "
+        "reach the site.",
+    }[tunnel]
+    assert note in _text("restart-portal.sh")
     block = text[text.index("RESTARTED=") :].replace(
         'bash "$APP_DIR/infra/poc/restart-portal.sh"',
-        f"echo 'Restarted; the site answers.{note if tunnel == 'down' else ''}'",
+        f"echo 'Restarted; the site answers.{note}'",
     )
     done = _bash(f"COMPOSE=(true)\nTO=r2\n{block}")
     assert done.returncode == 0, done.stderr
     last = done.stdout.strip().splitlines()[-1]
-    assert last.startswith("Done: files now live") and last.endswith(note) is (tunnel == "down")
+    assert last.startswith("Done: files now live") and last.endswith(note)
+    assert ("tunnel" in last) is (tunnel != "up")
