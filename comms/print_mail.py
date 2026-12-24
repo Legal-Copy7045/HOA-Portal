@@ -1932,7 +1932,7 @@ def settle(row: ProviderMailing) -> ProviderSettlement | None:
                 papermail.record_mailed(
                     mailing, actor=actor, discard=True, by_service=True, sender=row.sent_by
                 )
-            elif not failed or partial_ok(mailing):
+            elif not failed or (partial_ok(mailing) and not uncertain_letters(mailing)):
                 papermail.record_mailed(
                     mailing,
                     actor=actor,
@@ -1942,7 +1942,8 @@ def settle(row: ProviderMailing) -> ProviderSettlement | None:
                 )
             # Else a notice every owner must get, not sent to some: it is
             # marked mailed once a person has dealt with each letter that
-            # failed (``mark_checked``).
+            # failed (``mark_checked``). Statements wait only for a letter that
+            # DocuPost could not confirm (#574).
         if live and actual > 0 and row.category_id:
             from operations import services as ops
 
@@ -2049,6 +2050,8 @@ def piece_rows(row: ProviderMailing) -> list[dict]:
                     # Marking it is part of marking the notice mailed.
                     "completes": bool(errors) and waits,
                     "by_hand": bool(errors) and notice and checked,
+                    # It may have been mailed all the same (#574).
+                    "uncertain": bool(errors) and errors[-1] == docupost.UNCERTAIN,
                     "checked": checked,
                     "tracking": tracking,
                     "cost_cents": int(costs[-1]) if costs else None,
@@ -2090,11 +2093,16 @@ def failed_pieces() -> list[dict]:
         pieces = list(
             ProviderPiece.objects.filter(pk__in=failed - checked).select_related("provider_mailing")
         )
+        uncertain = set(
+            ProviderPieceEvent.objects.filter(
+                piece__in=pieces, field=ProviderPieceEvent.ERROR, value=docupost.UNCERTAIN
+            ).values_list("piece_id", flat=True)
+        )
     from community.models import Lot
 
     with system_access("homes of letters not sent"):
         lots = {lot.pk: lot for lot in Lot.objects.filter(pk__in={p.lot_id for p in pieces})}
-    return [{"piece": p, "lot": lots.get(p.lot_id)} for p in pieces]
+    return [{"piece": p, "lot": lots.get(p.lot_id), "uncertain": p.pk in uncertain} for p in pieces]
 
 
 def balance_summary() -> dict | None:
@@ -2171,15 +2179,29 @@ def none_sent(mailing: Mailing) -> bool:
 def completes_notice(piece: ProviderPiece) -> bool:
     """Whether marking this letter as dealt with is part of marking a notice
     every owner must get as mailed: a letter the service did not send. What
-    the button and its question say."""
+    the button and its question say. Of statements, only a letter that DocuPost
+    could not confirm, once DocuPost finished with the others (#574)."""
     row = piece.provider_mailing
-    if row.provider != DOCUPOST or partial_ok(row.mailing):
+    if row.provider != DOCUPOST:
         return False
     with system_access("service pieces"):
-        failed = ProviderPieceEvent.objects.filter(
-            piece=piece, field=ProviderPieceEvent.ERROR
-        ).exists()
+        errors = ProviderPieceEvent.objects.filter(piece=piece, field=ProviderPieceEvent.ERROR)
+        if partial_ok(row.mailing):
+            failed = (
+                ProviderSettlement.objects.filter(provider_mailing=row).exists()
+                and errors.filter(value=docupost.UNCERTAIN).exists()
+            )
+        else:
+            failed = errors.exists()
     return failed and papermail.closing_event(row.mailing) is None
+
+
+def unconfirmed(piece: ProviderPiece) -> bool:
+    """Whether DocuPost could not say if this letter was mailed."""
+    with system_access("service pieces"):
+        return ProviderPieceEvent.objects.filter(
+            piece=piece, field=ProviderPieceEvent.ERROR, value=docupost.UNCERTAIN
+        ).exists()
 
 
 def mark_checked(piece: ProviderPiece, *, actor, request=None) -> None:
@@ -2218,16 +2240,16 @@ def _complete_notice(row: ProviderMailing, *, actor, request, sender=None) -> No
     settlement = ProviderSettlement.objects.filter(provider_mailing=row).first()
     if settlement is None or not settlement.failed_pieces:
         return
-    if partial_ok(row.mailing) and not settlement.live_pieces:
-        return  # statements, which no owner waits for: none were sent
     if papermail.closing_event(row.mailing) is not None:
         return
     events = ProviderPieceEvent.objects.filter(piece__provider_mailing=row)
-    failed = set(
-        events.filter(
-            field=ProviderPieceEvent.STATUS, value__in=["failed", "canceled"]
-        ).values_list("piece_id", flat=True)
-    )
+    if partial_ok(row.mailing):  # they wait only for a letter that may have been mailed
+        waits = events.filter(field=ProviderPieceEvent.ERROR, value=docupost.UNCERTAIN)
+        if not settlement.live_pieces and not waits.exists():
+            return  # statements, which no owner waits for: none were sent
+    else:
+        waits = events.filter(field=ProviderPieceEvent.STATUS, value__in=["failed", "canceled"])
+    failed = set(waits.values_list("piece_id", flat=True))
     checked = set(
         events.filter(field=ProviderPieceEvent.CHECKED).values_list("piece_id", flat=True)
     )

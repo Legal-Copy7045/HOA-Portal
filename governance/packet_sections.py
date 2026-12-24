@@ -368,7 +368,7 @@ def _retention(item, ctx):
 
     due = retention.due(ctx.as_of)
     visible = set(
-        Document.objects.for_user(ctx.actor)
+        Document.objects.for_user(ctx.actor, own_matters=True)
         .filter(pk__in={d.document.pk for d in due})
         .values_list("pk", flat=True)
     )
@@ -755,7 +755,8 @@ def item_documents(item, ctx) -> list:
     ids = AgendaItem.documents.through.objects.filter(agendaitem_id=item.pk).values_list(
         "document_id", flat=True
     )
-    docs = Document.objects.for_user(ctx.actor).filter(
+    # Whoever makes the packet: the copy of a member whose own matter the item is leaves it out.
+    docs = Document.objects.for_user(ctx.actor, own_matters=True).filter(
         pk__in=list(ids), archived=False, current_version__isnull=False
     )
     if ctx.owner:

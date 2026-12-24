@@ -28,7 +28,7 @@ from documents import services as documents
 from documents.models import Document
 from governance import agenda, live_minutes, services
 from governance import certified_minutes as copies
-from governance.models import AgendaItem, CertifiedMinutes, Meeting
+from governance.models import AgendaItem, CertifiedMinutes, Meeting, MeetingPublication
 from governance.tests.test_live_meeting_090 import (  # noqa: F401
     PRIVATE_NOTE,
     _client,
@@ -716,6 +716,64 @@ def test_publishing_the_agenda_again_keeps_the_approved_minutes(officers):
     assert again.document.versions.count() == first.document.versions.count()
     assert again.content["board"] == []
     assert live_minutes.undraft(live_minutes.minutes_of(m).text) in again.search_text
+
+
+def test_publishing_again_puts_back_the_approved_file_an_older_release_replaced(officers):
+    """#590: 0.179.1 and earlier filed one made from the agenda as the newest version."""
+    m, clients = _published(officers)
+    _approve_all(m, clients)
+    board = officers["board"][0]
+    first = agenda.latest_publication(m)
+    wrong = agenda._file_pdf(
+        agenda._render_pdf(first.content),
+        title="t",
+        filename=first.version.original_filename,
+        folder=None,
+        earlier=first.document,
+        actor=board,
+        request=None,
+    )
+    MeetingPublication.objects.create(
+        meeting=m,
+        number=first.number + 1,
+        content=first.content,
+        search_text="",
+        document=wrong,
+        version=wrong.current_version,
+        sha256=wrong.current_version.sha256,
+        published_by=board,
+    )
+    assert wrong.current_version.sha256 != first.sha256
+    again = agenda.publish(m, actor=board)
+    assert again.sha256 == first.sha256 and again.version_id != first.version_id
+    m.refresh_from_db()
+    assert services.minutes_approval(m) is not None  # the approved file, so no draft again
+    # A correction the board adds afterwards stays, under the downloaded name too, however
+    # often the agenda is published again.
+    fixed = documents.add_version(
+        again.document,
+        file=SimpleUploadedFile(
+            first.version.original_filename,
+            agenda._render_pdf(first.content),
+            content_type="application/pdf",
+        ),
+        note="Corrected",
+        actor=board,
+    )
+    for _ in range(2):
+        assert agenda.publish(m, actor=board).version_id == fixed.pk
+    assert services.minutes_approval(m) is None  # it needs its own approval
+
+
+def test_the_minutes_file_is_read_once(officers, monkeypatch):
+    from documents import esign_pdf
+
+    m = _uploaded(officers)
+    read = []
+    real = esign_pdf.page_count
+    monkeypatch.setattr(esign_pdf, "page_count", lambda data: read.append(1) or real(data))
+    assert copies.refusal(m) == "" and copies.refusal(m) == ""
+    assert len(read) <= 1
 
 
 def test_kept_for_good_filed_for_the_board_and_audited_by_ids(officers):

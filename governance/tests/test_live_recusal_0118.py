@@ -361,7 +361,7 @@ def test_an_items_own_paragraph_never_hides_the_items_after_it(w):
 
 
 def test_a_recused_member_who_takes_the_chair_reads_nothing_private_about_their_matter(w):
-    """#512 EXP-002 (Steve 2026-12-23: never their own matter): Take the chair showed the
+    """#512 EXP-002 (owner 2026-12-23: never their own matter): Take the chair showed the
     notes, the count and the shared executive notes to the member they were about."""
     from governance import live_chair
     from governance.models_live import LiveMeeting
@@ -792,3 +792,32 @@ def test_an_executive_sessions_item_made_public_later_still_keeps_its_subject_ou
     _post(c[0], m, "end_review")
     agenda.AgendaItem.objects.unscoped("t").filter(title=TITLE).update(private=False)
     assert agenda.private_notes_withheld(m, b[1]) and not agenda.private_notes_withheld(m, b[2])
+
+
+def test_the_approved_text_on_minutes_attached_earlier_is_withheld_too(w):
+    """#597: filed as a new version of what was attached before the member stepped aside."""
+    from documents.models import Document
+    from governance.models_live import MinutesWithheld
+
+    m, c, b = _whole_executive(w)
+    earlier = agenda._file_pdf(
+        live_minutes._pdf("Earlier minutes", "Typed earlier."),
+        title="Earlier minutes",
+        filename="earlier.pdf",
+        folder=agenda._folder(agenda.BOARD_FOLDER, "board"),
+        earlier=None,
+        actor=b[0],
+        request=None,
+    )
+    type(m).objects.filter(pk=m.pk).update(minutes_document=earlier)
+    _post(c[0], m, "end_review")
+    live_minutes.send_for_approval(m, mode="now", actor=b[0])
+    assert not MinutesWithheld.objects.filter(document=earlier).exists()  # only once published
+    for member in (b[0], b[2]):
+        minutes = LiveMinutes.objects.get(meeting=m)
+        live_minutes.approve(m, sha=minutes.sha256, actor=member)
+    m.refresh_from_db()
+    earlier.refresh_from_db()
+    assert m.minutes_document_id == earlier.pk and earlier.versions.count() == 2
+    assert not Document.objects.for_user(b[1]).filter(pk=earlier.pk).exists()
+    assert Document.objects.for_user(b[2]).filter(pk=earlier.pk).exists()

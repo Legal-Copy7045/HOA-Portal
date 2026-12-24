@@ -95,12 +95,13 @@ def _packet_folders():
     )
 
 
-def attachment_choices(user, variant: str):
+def attachment_choices(user, variant: str, *, own_matters: bool = False):
     """Library documents the builder may attach: current, not archived,
     owner-wide (owner packet) or owner-wide and board-only (board packet).
-    Never lot or committee documents, and never other packets."""
+    Never lot or committee documents, and never other packets. ``own_matters``: a rebuild
+    keeps the first build's choices, also what is withheld from its builder since (#606)."""
     return (
-        Document.objects.for_user(user)
+        Document.objects.for_user(user, own_matters=own_matters)
         .filter(
             archived=False,
             current_version__isnull=False,
@@ -112,12 +113,12 @@ def attachment_choices(user, variant: str):
     )
 
 
-def minutes_choices(user):
+def minutes_choices(user, *, own_matters: bool = False):
     from governance.certified_minutes import document_ids
     from governance.vote_record import record_document_ids
 
     return (
-        attachment_choices(user, PacketVariant.BOARD)
+        attachment_choices(user, PacketVariant.BOARD, own_matters=own_matters)
         .filter(category=Category.MINUTES)
         # Neither a vote record nor a certified copy is a meeting's minutes.
         .exclude(pk__in=record_document_ids())
@@ -726,12 +727,14 @@ def build_packet(
     owner_copy: bool | None = None,
     actor,
     request=None,
+    rebuild: bool = False,
 ) -> MeetingPacket:
     """Build the PDF, save it as a new document version and record the build.
     ``meeting`` must have been fetched through ``Meeting.objects.for_user``.
     ``owner_copy`` (board packet, open meetings): publish an owner-safe copy
     with it now and with every rebuild (saved on the meeting, D197); None
-    keeps the meeting's choice."""
+    keeps the meeting's choice. ``rebuild``: the portal repeats an earlier build with its
+    choices, which its builder may not all open any more."""
 
     require(actor, "meeting.packet_build")
     if variant not in BUILT_BY_HAND:
@@ -743,13 +746,13 @@ def build_packet(
     ids = {int(i) for i in attachment_ids}
     if len(ids) > MAX_ATTACHMENTS:
         raise PacketError(f"Attach at most {MAX_ATTACHMENTS} documents.")
-    chosen = list(attachment_choices(actor, variant).filter(pk__in=ids))
+    chosen = list(attachment_choices(actor, variant, own_matters=rebuild).filter(pk__in=ids))
     if len(chosen) != len(ids):
         raise PacketError("One of the chosen documents can't go in this packet.")
     if variant == PacketVariant.BOARD:
         minutes_doc = None
         if minutes_id:
-            minutes_doc = minutes_choices(actor).filter(pk=minutes_id).first()
+            minutes_doc = minutes_choices(actor, own_matters=rebuild).filter(pk=minutes_id).first()
             if minutes_doc is None:
                 raise PacketError("Choose minutes from the Minutes documents.")
     else:
@@ -938,6 +941,7 @@ def rebuild_for_new_recusals(meeting_id) -> bool:
             attachment_ids=[r.document_id for r in rows if r.role == "attachment"],
             minutes_id=minutes,
             actor=latest.built_by,
+            rebuild=True,
         )
     except (PacketError, PermissionDenied):
         logging.getLogger(__name__).warning(

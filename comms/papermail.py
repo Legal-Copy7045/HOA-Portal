@@ -532,8 +532,10 @@ def create_mailing(
     certified: bool = False,
     document: dict | None = None,
     receipt: bool | None = None,
+    by_portal: bool = False,
 ) -> Mailing:
-    """Record a mailing (append-only) with who it goes to as of now.
+    """Record a mailing (append-only) with who it goes to as of now. ``by_portal``: the
+    portal makes it by itself in ``actor``'s name, and the audit log says so (#590).
     ``groups`` (lot, people, names, address, as ``who_gets_paper`` returns
     them) names the letters instead, for people who are no longer owners on
     the deed (the notice to the previous owners after a transfer).
@@ -557,7 +559,7 @@ def create_mailing(
         mailing.save()
         record_event(
             "mailing.created",
-            actor=None if actor is SYSTEM else actor,
+            actor=None if actor is SYSTEM or by_portal else actor,
             request=request,
             target=mailing,
             metadata={
@@ -569,6 +571,7 @@ def create_mailing(
                 **({"enclosure": True} if enclosure else {}),
                 **({"document": str(document["kind"])} if document else {}),
                 **({"certified": True} if certified else {}),
+                **({"in_name_of": actor.pk} if by_portal and actor is not SYSTEM else {}),
             },
         )
     return mailing

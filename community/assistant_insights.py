@@ -242,8 +242,9 @@ def record_question(*, outcome: str, audience: str, topic: str, helper: str, req
     _count_safely(counts)
 
 
-def record_feedback(question, helpful: bool) -> None:
-    """A first "Helpful" or "Not helpful" tap, counted on the question's day."""
+def record_feedback(question, helpful: bool, *, helper: str = "") -> None:
+    """A first "Helpful" or "Not helpful" tap, counted on the question's day. ``helper``:
+    the asker's own now, where the question kept none (fewer than three people had it)."""
     word = "helpful" if helpful else "unhelpful"
     _count_safely(
         lambda: (
@@ -251,7 +252,7 @@ def record_feedback(question, helpful: bool) -> None:
             [
                 ("rated", word),
                 (f"topic_{word}", question.topic or OTHER[0]),
-                (f"helper_{word}", question.helper),
+                (f"helper_{word}", question.helper or helper),
             ],
         )
     )

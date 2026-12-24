@@ -95,7 +95,7 @@ Type RESEED, then **Reseed with this dataset**. With "After reseeding, make me a
 
 ## Records retention and legal holds
 
-**Where:** Settings → **Records retention** (board, feature on). Each type of document is kept for its period (wizard: Renewals and records retention), then listed for disposal; a disposal is proposed by one board member and confirmed by another (at Medium, one board member and a 7-day notice). A **legal hold** on a document or category stops every step, backup clean-up included. **Keep every record forever** switches disposal off.
+**Where:** Settings → **Records retention** (board, feature on). Each type of document is kept for its period (wizard: Renewals and records retention), then listed for disposal; a disposal is proposed by one board member and confirmed by another (at Medium, one board member and a 7-day notice). A board member from whom a record is withheld because it is about their own matter can only decline its disposal: another member proposes it and another confirms it. A **legal hold** on a document or category stops every step, backup clean-up included. **Keep every record forever** switches disposal off.
 
 ## Contact retention
 

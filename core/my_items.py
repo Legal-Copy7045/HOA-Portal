@@ -2067,8 +2067,12 @@ def _print_mail_returned_items() -> list[Item]:
         out.append(
             Item(
                 "Paper mail",
-                f"Letter to {place} was not sent by DocuPost — print it or send it again",
-                "DocuPost did not mail it",
+                f"Letter to {place} may not have been mailed: look it up in DocuPost"
+                if row["uncertain"]
+                else f"Letter to {place} was not sent by DocuPost — print it or send it again",
+                "DocuPost could not confirm it: send it again only if it isn't there"
+                if row["uncertain"]
+                else "DocuPost did not mail it",
                 reverse("paper_mail_detail", args=[row["piece"].provider_mailing.mailing_id])
                 + "#service",
                 "warning",

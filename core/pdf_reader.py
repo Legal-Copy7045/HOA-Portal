@@ -8,7 +8,7 @@ settings. The worker, which holds the portal's keys, hands a file over a Unix
 socket and gets back only text, a PDF or a picture, each with a size limit.
 
 The standard library only, and nothing of the portal: the container starts
-this file with ``python -m core.pdf_reader serve`` and never loads Django.
+this file with ``python -m core.pdf_reader serve alone`` and never loads Django.
 
 One request per connection. Both ways: one line of JSON, then the bytes whose
 lengths that line gives.
@@ -42,6 +42,7 @@ MAX_LINE = 4096
 MAX_FILE = 512 * 1024 * 1024  # above any upload limit; the caller sends its own, lower one
 MAX_TEXT = 32 * 1024 * 1024
 MAX_PICTURE = 8 * 1024 * 1024  # a Letter page is under 1 MB
+SWEEPS = 20  # a program that keeps starting others is stopped in this many rounds
 MAX_AT_ONCE = 4  # the worker does two jobs at once; more means abandoned ones
 CHUNK = 1024 * 1024
 PNG = b"\x89PNG"
@@ -125,6 +126,57 @@ def run(args: list[str], *, cwd: str, timeout: float, gone=lambda: False) -> int
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(proc.pid, signal.SIGKILL)
         proc.wait()
+
+
+def _parents() -> dict[int, int]:
+    """Every running process and the one that started it, from ``/proc``."""
+    found = {}
+    for name in os.listdir("/proc"):
+        if name.isdigit():
+            with contextlib.suppress(OSError, ValueError, IndexError):
+                with open(f"/proc/{name}/stat", encoding="utf-8", errors="replace") as fh:
+                    state, parent = fh.read().rpartition(")")[2].split()[:2]
+                if state != "Z":  # ended already
+                    found[int(name)] = int(parent)
+    return found
+
+
+def leftovers(parents: dict[int, int], me: int) -> set[int]:
+    """The processes of this container that no request started any more: all but
+    this one, the container's first one, and what was started from outside the
+    container (the health check), whose first process has no parent in here."""
+    keep = {1}
+    while me and me not in keep:  # this process and whatever started it
+        keep.add(me)
+        me = parents.get(me, 0)
+    out = set()
+    for pid in set(parents) - keep:
+        first, seen = pid, {pid}
+        while parents.get(first, 0) and parents[first] not in seen:
+            first = parents[first]
+            seen.add(first)
+        if first == 1:
+            out.add(pid)
+    return out
+
+
+def clear_leftovers() -> int:
+    """Stop what a request left running (#589 item 2): a program that a crafted PDF took
+    over can move to a session of its own and outlive its request. Only in the container
+    (``serve alone``), where every other process belongs to a finished request."""
+    stopped = set()
+    for _ in range(SWEEPS):
+        left = leftovers(_parents(), os.getpid())
+        if not left:
+            break
+        for pid in left:
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.kill(pid, signal.SIGKILL)
+        stopped |= left
+        time.sleep(0.02)
+    if stopped:
+        log.warning("stopped %d programs a request left running", len(stopped))
+    return len(stopped)
 
 
 def make_text(folder: str, *, limit: int, gone=lambda: False) -> tuple[str, str | None]:
@@ -329,7 +381,8 @@ class _Request(socketserver.StreamRequestHandler):
                 self._answer({"error": BUSY})
                 return
             try:
-                self._work(what, size)
+                with self.server.one_more():
+                    self._work(what, size)
             finally:
                 self.server.places.release()
         except Unreadable as exc:
@@ -387,18 +440,34 @@ class _Server(socketserver.ThreadingUnixStreamServer):
     daemon_threads = True
     request_queue_size = 8
 
-    def __init__(self, address: str):
+    def __init__(self, address: str, *, alone: bool = False):
         self.places = threading.BoundedSemaphore(MAX_AT_ONCE)
+        self.alone = alone  # nothing else runs here: the container
+        self.turn, self.working = threading.Lock(), 0
         with contextlib.suppress(FileNotFoundError):
             os.unlink(address)  # left by the container before this one
         super().__init__(address, _Request)
         os.chmod(address, 0o600)
 
+    @contextlib.contextmanager
+    def one_more(self):
+        """One request at work. After the last one, before the next begins, what any of
+        them left running is stopped."""
+        with self.turn:
+            self.working += 1
+        try:
+            yield
+        finally:
+            with self.turn:
+                self.working -= 1
+                if self.alone and not self.working:
+                    clear_leftovers()
+
 
 def main(args: list[str]) -> int:
     address = os.environ.get("SCAN_READER_SOCKET", "")
-    if args not in (["serve"], ["ping"]) or not address:
-        print("usage: SCAN_READER_SOCKET=<path> python -m core.pdf_reader serve|ping")
+    if args not in (["serve"], ["serve", "alone"], ["ping"]) or not address:
+        print("usage: SCAN_READER_SOCKET=<path> python -m core.pdf_reader serve [alone]|ping")
         return 2
     if args == ["ping"]:
         return 0 if ping(address) else 1
@@ -407,7 +476,7 @@ def main(args: list[str]) -> int:
         log.error("ocrmypdf, tesseract or gs is not installed")
         return 1
     shut_out_children()
-    with _Server(address) as server:
+    with _Server(address, alone="alone" in args) as server:
         log.info("scan reader ready")
         server.serve_forever()
     return 0

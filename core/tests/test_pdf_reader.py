@@ -325,7 +325,7 @@ def test_the_reader_has_no_key_no_network_and_no_other_folder(overlay):
     assert spec["read_only"] is True and spec["cap_drop"] == ["ALL"]
     assert spec["user"] == "10001:10001" and "no-new-privileges:true" in spec["security_opt"]
     assert spec["mem_limit"] and spec["pids_limit"] and spec["init"] is True
-    assert spec["command"] == ["python", "-m", "core.pdf_reader", "serve"]
+    assert spec["command"] == ["python", "-m", "core.pdf_reader", "serve", "alone"]
 
 
 def test_only_the_worker_shares_the_readers_folder():

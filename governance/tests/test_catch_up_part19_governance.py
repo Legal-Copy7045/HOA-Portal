@@ -14,6 +14,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from accounts.models import User
+from audit.models import AuditEvent
 from comms.models import AfterCommitSend, Mailing
 from community import services as community
 from community.tests.factories import LotFactory, make_member
@@ -293,6 +294,10 @@ def test_another_member_sends_the_paper_copies_when_no_approver_may(meeting_worl
     live_minutes.deliver_minutes(send)
     made = Mailing.objects.unscoped("t").order_by("-pk")
     assert made.count() == before + 1 and made[0].created_by_id in others
+    # The portal's own act, with the member in whose name (#590).
+    for action in ("mailing.created", "meeting.minutes_sent_to_owners"):
+        event = AuditEvent.objects.filter(action=action).latest("pk")
+        assert event.actor_id is None and event.metadata["in_name_of"] == made[0].created_by_id
 
 
 def test_minutes_by_email_that_failed_reach_an_owner_who_moved_to_paper(meeting_world, monkeypatch):

@@ -191,6 +191,9 @@ def test_what_is_joined_on_to_a_closing_quote_is_hidden_too():
         '"ab"cd)Zq7tail',
         '"ab;cd"ef;Zq7tail',
         r"\"ab\":Zq",
+        # #597: two backslashes are one, so the quote after them opens a piece.
+        '"abc"' r"\\'Zq tail'",
+        r"abc\\'Zq tail'",
     ):
         assert update_log.clean_line(f"API_KEY={value} done") == "API_KEY=[hidden] done", value
         assert update_log.clean_line(f"api_key: {value} done") == "api_key: [hidden] done", value

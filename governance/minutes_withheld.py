@@ -62,6 +62,47 @@ def withhold_vote_record(record) -> None:
     )
 
 
+def own_item_document_ids(user) -> set[int]:
+    """The board-only documents attached to a private agenda item that is ``user``'s own
+    matter: the item's page and the packet withhold them, so the library does too (#606).
+    One that is also on an item they do read stays, public or private. Worked out as things
+    stand now, so a document made public or an item no longer theirs comes back."""
+    from core import request_cache
+    from core.scoping import system_access
+    from documents.models import Visibility
+    from governance import agenda
+    from governance.models_agenda import AgendaItem, AgendaState
+
+    if getattr(user, "pk", None) is None:
+        return set()
+
+    def find() -> set[int]:
+        links = AgendaItem.documents.through.objects
+        with system_access("documents of one's own private agenda items"):
+            public = links.filter(agendaitem__private=False).exclude(
+                agendaitem__state=AgendaState.WITHDRAWN
+            )
+            pairs = list(
+                links.filter(agendaitem__private=True)
+                .filter(document__visibility=Visibility.BOARD)
+                .exclude(document_id__in=public.values("document_id"))
+                .values_list("agendaitem_id", "document_id")
+            )
+            if not pairs:
+                return set()
+            items = AgendaItem.objects.filter(pk__in={item for item, _doc in pairs})
+            own, theirs_to_read = set(), set()
+            for item in items:
+                if agenda.withheld_from(user, item):
+                    own.add(item.pk)
+                elif item.state != AgendaState.WITHDRAWN:
+                    theirs_to_read.add(item.pk)
+        return {d for i, d in pairs if i in own} - {d for i, d in pairs if i in theirs_to_read}
+
+    # Asked for every document list of a page; the key names the reader.
+    return request_cache.remember(f"own-item-documents:{user.pk}", find)
+
+
 def withheld_document_ids(user):
     """The documents withheld from ``user`` (a subquery)."""
     from governance.models_live import MinutesWithheld

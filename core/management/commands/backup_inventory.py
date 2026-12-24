@@ -25,10 +25,11 @@ class Command(BaseCommand):
             self.stdout.write("No off-site bucket set up: nothing to list.")
             return
         try:
-            rows = offsite.inventory(backup_points.known_offsite_versions())
+            older: list[str] = []
+            rows = offsite.inventory(backup_points.known_offsite_versions(), older=older)
         except offsite.OffsiteError as exc:
             backup_points.save_offsite(None, str(exc))
             self.stdout.write(f"Off-site list not refreshed: {exc}")
             return
-        backup_points.save_offsite(rows)
+        backup_points.save_offsite(rows, older=older)
         self.stdout.write(f"Recorded {len(rows)} off-site backup point(s).")

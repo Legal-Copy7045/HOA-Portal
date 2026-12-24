@@ -173,7 +173,21 @@ def refusal(meeting) -> str:
 
 
 def _file_problem(version) -> str:
-    """Why the approved file's own pages can't go into a copy, said before anyone signs."""
+    """Why the approved file's own pages can't go into a copy, said before anyone signs.
+    Read once for each file: the meeting's page asks on every view (#590)."""
+    from django.core.cache import cache
+
+    from documents import esign_pdf
+
+    key = f"certified-minutes-file:{version.sha256}:{esign_pdf.MAX_PAGES}"
+    kept = cache.get(key)
+    if kept is None:
+        kept = _read_problem(version)
+        cache.set(key, kept, 30 * 24 * 3600)
+    return kept
+
+
+def _read_problem(version) -> str:
     from documents import esign_pdf
 
     try:

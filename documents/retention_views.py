@@ -49,7 +49,11 @@ def _page(request, *, errors=None, reason=""):
         *(d.document for d in disposals),
     ]
     can_open = retention.openable(request.user, named)
+    own = retention.own_matter_ids(request.user)
+    for d in preview["ready"]:
+        d.own_matter = d.document.pk in own
     for req in requests:
+        req.own_matter = any(i.version.document_id in own for i in req.items.all())
         req.reason_shown = retention.reason_shown(req, can_open)
     for d in disposals:
         d.reason_shown = retention.reason_shown(asked[d.request_id], can_open)

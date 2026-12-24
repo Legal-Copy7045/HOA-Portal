@@ -441,6 +441,7 @@ def test_a_capital_improvement_over_the_limit_is_named_whatever_follows():
         ("Capital improvement that won't come in under the board's cap", True),
         ("Capital improvement over the Declaration limit, under the board cap", True),
         ("Capital improvement exceeding the spending limit but within the annual cap", True),
+        ("Capital improvement done without ever exceeding the cost, under the board cap", False),
         ("Capital improvement (under the Declaration limit)", False),
         ("Capital improvement, not over the board cap, within the Declaration limit", False),
         ("Capital improvement that does not exceed the spending limit, under the cap", False),

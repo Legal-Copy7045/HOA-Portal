@@ -925,3 +925,25 @@ def test_a_storm_named_only_in_words_still_counts(sent, summary, read):
 
 def test_a_storm_in_words_at_night_is_still_night():
     assert weather._current({"icon": "clear-night", "summary": "Thunderstorm"})["is_day"] is False
+
+
+def test_an_evening_storm_named_only_in_words_keeps_its_night():
+    """#574: without sun times, an hour is dark when the service said night."""
+    from core import weather
+
+    tz = timezone.get_current_timezone()
+    start = _dt.datetime.combine(timezone.localdate(), _dt.time(8), tzinfo=tz)
+    hours = [
+        {
+            "time": (start + _dt.timedelta(hours=h)).timestamp(),
+            "temperature": 50,
+            "icon": "clear-night" if h >= 7 else "clear-day",
+            "summary": "Thunderstorms" if h == 7 else "Clear",
+        }
+        for h in range(9)
+    ]
+    rows = weather._forecast({"hourly": {"data": hours}})["hours"]
+    assert rows[7]["icon"] == "thunderstorm" and rows[7]["night"]
+    (night,) = wp._hours(rows, "f")["night"]
+    step = (wp.CHART_W - 40) / 8
+    assert round(night["w"] / step) == 2  # 3 PM and 4 PM

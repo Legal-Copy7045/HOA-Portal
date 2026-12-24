@@ -483,3 +483,21 @@ def test_a_setup_again_accepted_without_a_password_ends_the_earlier_one(stuck, b
     user = User.objects.get(pk=stuck.user_id)
     assert not user.has_usable_password()
     assert not user.check_password(PASSWORD)
+
+
+@pytest.mark.parametrize("typed", ["Fresh-Lantern-2026-harbor", "1234"])
+def test_setting_up_again_saves_no_password_typed_on_an_older_page(stuck, board, typed):
+    """#381: "Rather use a password?" is gone from this step (D-OWNER-SETUP). A page that was
+    still open from before posts one; nothing changes, and the page shows again."""
+    user = User.objects.get(pk=stuck.user_id)
+    was, generation = user.password, user.session_generation
+    _invitation, token = _invite(stuck, board)
+    browser = Client()
+    browser.get(reverse("invite_landing", args=[token]))
+    response = browser.post(
+        reverse("invite_accept"), {"step": "password", "password1": typed, "password2": typed}
+    )
+    assert response.status_code == 200 and "_auth_user_id" not in browser.session
+    user.refresh_from_db()
+    assert user.password == was and user.session_generation == generation
+    assert not user.check_password(typed)

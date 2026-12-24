@@ -11,6 +11,41 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.179.6 — 2026-12-24
+
+A printed pay code that stopped because an owner signed up now says so and offers to sign in and pay. Papers attached to a private agenda item are closed in the library to the board member the item is about, and several steps that one board member may finish alone always ask for a sign-in check.
+
+### Added
+
+- A pay code that ended because an owner of the home signed up says so and offers Sign in to pay. Any other code that no longer works keeps its earlier message.
+- Volunteers on a backup list are told when a turn ended without being marked done.
+
+### Changed
+
+- A board member can only decline the disposal of a record withheld from them because it is about their own matter. Other board members propose and confirm it, and where too few others may see the record it stays as before.
+- Statements sent through DocuPost wait while it is uncertain whether a letter was mailed, so no home gets two. My items asks someone to look the letter up first.
+- Backup schedule counts every off-site copy, not only the sixty listed.
+- Minutes the portal mails by itself are recorded as the portal's act, with the member in whose name they went.
+- A volunteer who agrees to terms on an outdated page is asked to read them again.
+- The rain watch shows as failed on System administration when the weather service refuses the key or its monthly reads are used up.
+
+### Fixed
+
+- Approved minutes that an earlier release replaced with a file made from the agenda are filed again as the newest version when the agenda is published again.
+- After-storm and urgent-finding emails that failed are sent again once, and only to the people who missed them.
+- A common area that was renamed keeps its past inspections under the name it had then.
+- A sole board member's own refund leads to the sign-in check instead of a refusal with nothing to press.
+- A refund request that is already decided says so first.
+- The weather page keeps the night picture for an evening storm.
+
+### Security
+
+- A board-only document attached to a private agenda item is closed in the library to the board member or manager the item is about, until it is also attached to an item they may read. Attaching a general board document to such an item closes it to them too.
+- Approved minutes of an executive session, filed on a document attached earlier, are closed to members who stepped aside since.
+- Removing stored original emails, turning Anonymous mode off, noting a money difference in the books and any proposal that takes effect at once always ask for a sign-in check when one board member may finish them alone, and are recorded for the board.
+- The scan reader stops any program a scanned file left running.
+- The update log hides the whole of a secret value that follows two backslashes.
+
 ## 0.179.5 — 2026-12-24
 
 A board member who is recused from a private item no longer reads how it stands, on its page, in its vote record or in the activity log. A restore that fails half way leaves the portal stopped and says what to do, and the assistant explains how to turn off automatic payments, also while payments are off.

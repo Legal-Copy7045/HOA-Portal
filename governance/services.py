@@ -4,7 +4,7 @@ import datetime
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.urls import reverse
 from django.utils import timezone
 
@@ -632,6 +632,11 @@ def upload_minutes(meeting, *, file, title="", actor, request=None):
     return document
 
 
+# The note on a version the agenda's ``publish`` filed itself; a file the board adds says
+# something else.
+REPUBLISHED = "Republished"
+
+
 def minutes_approval(meeting):
     """The board's approval of the meeting's minutes as they stand now (the
     attached document's current version), or None while they are a draft. A
@@ -643,16 +648,19 @@ def minutes_approval(meeting):
     with system_access("minutes approval status"):
         from documents.models import Document
 
-        current = (
+        current, sha256, note = (
             Document.objects.filter(pk=meeting.minutes_document_id)
-            .values_list("current_version_id", flat=True)
+            .values_list("current_version_id", "current_version__sha256", "current_version__note")
             .first()
-        )
+        ) or (None, "", "")
     if current is None:
         return None
+    same = Q(version_id=current)
+    if note == REPUBLISHED:  # the very file the board approved, put back by the portal (#590)
+        same |= Q(version__sha256=sha256)
     return (
         MinutesApproval.objects.filter(
-            meeting=meeting, document_id=meeting.minutes_document_id, version_id=current
+            same, meeting=meeting, document_id=meeting.minutes_document_id
         )
         .select_related("recorded_by")
         .first()

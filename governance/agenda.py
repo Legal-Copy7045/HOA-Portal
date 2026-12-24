@@ -2965,7 +2965,7 @@ def actions_without_meeting(meeting) -> list[AgendaItem]:
 
 def _reads_private(viewer):
     """``item -> bool``: may ``viewer`` read this item's executive session part?
-    Not a member whose own matter it is, the chair included (Steve 2026-12-23):
+    Not a member whose own matter it is, the chair included (owner 2026-12-23):
     anyone recused could press Take the chair and read it."""
     # The sole board member decides alone, their own matters too (D177), so
     # reads them, as ``live_chair.action_is_withheld`` has it.
@@ -3338,12 +3338,13 @@ def _folder(name, visibility):
 def _file_pdf(data, *, title, filename, folder, earlier, actor, request):
     from documents import services as documents
     from documents.models import Category
+    from governance.services import REPUBLISHED
 
     upload = SimpleUploadedFile(filename, data, content_type="application/pdf")
     try:
         if earlier is not None:
             documents.add_version(
-                earlier, file=upload, note="Republished", actor=actor, request=request
+                earlier, file=upload, note=REPUBLISHED, actor=actor, request=request
             )
             earlier.refresh_from_db()
             return earlier
@@ -3371,6 +3372,50 @@ def _approved_live_text(meeting) -> str | None:
         .first()
     )
     return None if text is None else undraft(text)
+
+
+def _approved_file_back(meeting, document, actor, request):
+    """The document of the approved minutes. Before 0.179.2, publishing the agenda again
+    put a file made from the agenda in their place: the approved file is filed again as the
+    newest version (#590). A correction the board filed since is left as it is."""
+    from governance.models import LiveMinutes, MinutesApproval
+    from governance.services import REPUBLISHED
+
+    # Minutes uploaded before the live ones were published hold the approval instead.
+    kept = LiveMinutes.objects.filter(meeting=meeting).values_list("document_id", flat=True)
+    approval = (
+        MinutesApproval.objects.filter(
+            meeting=meeting, document_id__in={document.pk, *filter(None, kept)}
+        )
+        .select_related("version")
+        .order_by("-pk")
+        .first()
+    )
+    current = document.current_version
+    if (
+        approval is None
+        or current is None
+        or current.sha256 == approval.version.sha256
+        or not MeetingPublication.objects.filter(meeting=meeting, version=current).exists()
+        or current.note != REPUBLISHED
+        or not current.original_filename.startswith("agenda-and-minutes-")
+    ):
+        return document
+    from documents import services as documents
+
+    if documents.disposed(approval.version):
+        return document
+    with approval.version.file.open("rb") as fh:
+        data = fh.read()
+    return _file_pdf(
+        data,
+        title=document.title,
+        filename=approval.version.original_filename,
+        folder=None,
+        earlier=document,
+        actor=actor,
+        request=request,
+    )
 
 
 def live_minutes_waiting(meeting) -> bool:
@@ -3434,7 +3479,7 @@ def publish(
         _public_outcome_resolutions(meeting, content, actor, request)
         when = timezone.localtime(meeting.starts_at)
         if approved is not None:
-            document = earlier.document
+            document = _approved_file_back(meeting, earlier.document, actor, request)
         else:
             document = _file_pdf(
                 minutes_pdf or _render_pdf(content),

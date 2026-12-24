@@ -312,14 +312,17 @@ def bars_decision(user, obj) -> bool:
 
 
 def record_own_step(
-    actor, obj, *, area: str, action: str, request=None, household: bool = False
+    actor, obj, *, area: str, action: str, request=None, household: bool = False, error=None
 ) -> None:
     """The step on ``obj`` is being taken now (its checks passed): when it is
     the sole board member's own matter (``household``: ``obj`` is a Person
     they share a home with), record it as approved alone (D177). Call it in
     the step's transaction, so a step rolled back leaves no record (review
-    0.85.0 finding 6: checks alone record nothing)."""
-    from core import sole_board
+    0.85.0 finding 6: checks alone record nothing). When their fresh check ran
+    out since the step was checked (it waited for a lock), the step is refused
+    with ``error`` (default ``OwnMatterError``): it is never taken without its
+    record (#574)."""
+    from core import fresh_resume, sole_board
 
     if actor is policy.SYSTEM or actor is None or obj is None:
         return
@@ -328,10 +331,17 @@ def record_own_step(
         if not mine and household and getattr(actor, "is_authenticated", False):
             lots, accounts = person_ties(obj)
             mine = party_to_lots(actor, lots) or bool(accounts & deed_account_ids(actor))
-        if mine:
-            sole_board.own_matter_override(
+        if (
+            mine
+            and not sole_board.own_matter_override(
                 actor, obj, area=area, action=f"{area}.{action}", record_step=True
             )
+            and sole_board.applies(actor)
+        ):
+            words = fresh_resume.offer(
+                sole_board.fresh_needed_words(), request=request, denied=error is None
+            )
+            raise (error or OwnMatterError)(words)
 
 
 def is_own(actor, obj, *, hooks: bool = True) -> bool:

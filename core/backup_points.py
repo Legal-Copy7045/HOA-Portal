@@ -28,6 +28,7 @@ VERSION_RE = re.compile(r"(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?:-[a-z0-9]{1,40})?")
 # How old the agent's local list may be before the page says so.
 LOCAL_STALE = datetime.timedelta(minutes=5)
 MAX_POINTS = 60
+MAX_OLDER = 2000  # stamps only, counted by Backup schedule
 
 
 @dataclass(frozen=True)
@@ -178,7 +179,13 @@ def label(ident: str) -> str:
     return f"{when}, {'on the server' if where == 'local' else 'off-site copy'}"
 
 
-def save_offsite(rows: list[dict] | None, error: str = "") -> None:
+def older_offsite() -> list[str]:
+    """The stamps of the off-site copies too old to be listed one by one."""
+    found = _stored().get("offsite_older")
+    return [s for s in found if stamp_time(str(s))] if isinstance(found, list) else []
+
+
+def save_offsite(rows: list[dict] | None, error: str = "", older=()) -> None:
     """Record the off-site list (``backup_inventory --offsite``). On an error
     the last good list stays, with the error's code shown beside it."""
     from core.models import UpdateStatus
@@ -190,6 +197,7 @@ def save_offsite(rows: list[dict] | None, error: str = "") -> None:
             {"stamp": p.stamp, "size_kb": p.size_kb, "version": p.version, "kept": p.kept}
             for p in _points(rows, "offsite")
         ]
+        data["offsite_older"] = [s for s in older if stamp_time(s)][:MAX_OLDER]
         data["offsite_at"] = timezone.now().isoformat()
     data["offsite_error"] = error[:120]
     status.backup_points = data

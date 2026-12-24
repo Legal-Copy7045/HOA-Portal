@@ -784,3 +784,14 @@ def test_no_kept_questions_means_no_talk_of_examples(client, both):
     with _no_keeping():
         html = client.get(reverse("helper_insights")).content.decode()
     assert "The board keeps no questions" in html and "Type and an example" not in html
+
+
+def test_a_helpful_tap_counts_for_the_helper_the_question_did_not_keep(owner, monkeypatch):
+    """#574: the question keeps its helper only from three users on; the count is always kept."""
+    seen = []
+    monkeypatch.setattr(insights, "_add", lambda day, keys, *a, **k: seen.append(list(keys)))
+    question = AssistantQuestion(topic="arc", helper="", asked_at=timezone.now())
+    insights.record_feedback(question, True, helper="marina")
+    question.helper = "acorn"
+    insights.record_feedback(question, True, helper="marina")
+    assert ("helper_helpful", "marina") in seen[0] and ("helper_helpful", "acorn") in seen[1]

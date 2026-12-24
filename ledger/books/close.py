@@ -275,6 +275,17 @@ def record_note(
     )
     if check_key == "late_fees":
         needs = False  # a board decision not to charge the fee
+    alone = ""
+    if money and not needs and check_key != "late_fees":
+        # The closer's own note is enough: always with a check, and recorded (#589).
+        alone = approval_rules.starter_alone(
+            RULE,
+            actor,
+            request,
+            is_starter=True,
+            error=BooksError,
+            words="Another board member must agree with a difference you note.",
+        )
     with transaction.atomic():
         note = ExceptionNote.objects.create(
             period=period[:8],
@@ -285,6 +296,10 @@ def record_note(
             needs_agreement=needs,
             recorded_by=actor,
         )
+        if alone:
+            approval_rules.record_alone(
+                RULE, actor, request, "books.difference_note", note, basis=alone
+            )
     record_event(
         "books.exception_noted",
         actor=actor,

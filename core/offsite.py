@@ -261,14 +261,18 @@ def reachable() -> None:
 
 
 def inventory(
-    known_versions: dict[str, str] | None = None, limit: int = 60, read_only: bool = False
+    known_versions: dict[str, str] | None = None,
+    limit: int = 60,
+    read_only: bool = False,
+    older: list[str] | None = None,
 ) -> list[dict]:
     """Complete backups in the bucket, newest first (at most ``limit``, and
     every safety backup), for
     Backups -> Restore from a backup (D98): stamp, total size in KB and the
     release label from its APP_VERSION object (fetched once per backup; the
     ones already known are passed in). The label is not covered by the keyed
-    checksum: it is shown cleaned and checked again before a restore."""
+    checksum: it is shown cleaned and checked again before a restore.
+    ``older`` collects the stamps past the limit, which Backup schedule counts (#590)."""
     import io
 
     client = _reader(read_only)
@@ -289,6 +293,8 @@ def inventory(
     rows = []
     complete = sorted((s for s, f in found.items() if set(BACKUP_FILES) <= set(f)), reverse=True)
     # A safety backup is listed however old, as on the server (review SIR-704).
+    if older is not None:
+        older += [s for s in complete[limit:] if KEEP_FILE not in found[s]]
     for stamp in complete[:limit] + [s for s in complete[limit:] if KEEP_FILE in found[s]]:
         files = found[stamp]
         version = known.get(stamp, "")
