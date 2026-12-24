@@ -134,7 +134,7 @@ def clean_scan(monkeypatch):
 @pytest.fixture
 def ai_on(monkeypatch):
     monkeypatch.setattr(ai, "api_key", lambda: "test-key-not-real")
-    monkeypatch.setattr(ai, "paid_key", lambda: True)
+    monkeypatch.setattr(ai, "paid_key", lambda *_: True)
     reader = FakeReader()
     monkeypatch.setattr(ai, "read_declarations", reader)
     return reader
@@ -286,7 +286,7 @@ def test_ai_off_keeps_the_file_and_the_form_manual(board, clean_scan, monkeypatc
 
 def test_ai_failure_is_one_line_and_never_retried(board, clean_scan, monkeypatch):
     monkeypatch.setattr(ai, "api_key", lambda: "test-key-not-real")
-    monkeypatch.setattr(ai, "paid_key", lambda: True)
+    monkeypatch.setattr(ai, "paid_key", lambda *_: True)
     reader = FakeReader(error=ai.AIError("The reading service could not be reached."))
     monkeypatch.setattr(ai, "read_declarations", reader)
     reading = declarations.upload(fake_page(), actor=board)
@@ -320,7 +320,7 @@ def test_only_the_file_and_a_fixed_instruction_are_sent(monkeypatch):
         return answer()
 
     monkeypatch.setattr(ai, "api_key", lambda: "test-key-not-real")
-    monkeypatch.setattr(ai, "paid_key", lambda: True)
+    monkeypatch.setattr(ai, "paid_key", lambda *_: True)
     monkeypatch.setattr(ai, "_generate_json", fake_generate)
     page = fake_page().read()
     ai.read_declarations(page, "application/pdf")

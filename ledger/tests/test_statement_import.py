@@ -230,7 +230,7 @@ def _reading(**over):
 @pytest.fixture
 def gemini(settings, monkeypatch):
     settings.GEMINI_API_KEY = "TESTONLY-gemini"  # nosec B105 - fictional
-    monkeypatch.setattr("core.ai.paid_key", lambda: True)
+    monkeypatch.setattr("core.ai.paid_key", lambda *_: True)
     from core import ai
 
     sent = []
@@ -348,7 +348,7 @@ def test_pdf_read_is_queued_on_the_worker(client, w, settings, monkeypatch):
     from core.models import BackgroundRun
 
     settings.GEMINI_API_KEY = "TESTONLY-gemini"  # nosec B105 - fictional
-    monkeypatch.setattr("core.ai.paid_key", lambda: True)
+    monkeypatch.setattr("core.ai.paid_key", lambda *_: True)
     sent = []
     monkeypatch.setattr(ai, "read_bank_statement", lambda data: sent.append(data) or _reading())
     client.force_login(w["manager"])
@@ -381,7 +381,7 @@ def test_a_failed_pdf_read_is_plain_and_sets_the_upload_aside(client, w, setting
     from core.models import BackgroundRun
 
     settings.GEMINI_API_KEY = "TESTONLY-gemini"  # nosec B105 - fictional
-    monkeypatch.setattr("core.ai.paid_key", lambda: True)
+    monkeypatch.setattr("core.ai.paid_key", lambda *_: True)
 
     def broken(data):
         raise ai.AIError("Gemini did not answer in time.")

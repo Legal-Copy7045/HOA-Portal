@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-b3mk7u",
- "reviewed_commit": "80dc8e6d374348c7df22ee98eb79282ca4a7e706",
- "reviewed_at": "2026-12-24 04:17 UTC",
+ "reviewed_commit": "8028713a1eed30d63030bbbbab549e04cf5f2bcf",
+ "reviewed_at": "2026-12-24 12:21 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -477,6 +477,25 @@
    "line": 464,
    "outcome": "fixed",
    "note": "brackets, times of day and unnamed exceptions read right; tested"
+  },
+  {
+   "id": "SIR-7501",
+   "severity": "low",
+   "title": "Task history no longer says off-site copies are not set up after 'Remove old backups'",
+   "file": "core/management/commands/prune_offsite_backups.py",
+   "line": 19,
+   "outcome": "fixed",
+   "note": "The sentence starts with 'Off-site:' again, and a test holds it",
+   "issue": "#590"
+  },
+  {
+   "id": "SIR-8501",
+   "severity": "info",
+   "title": "Release notes still say one night removes at most 31 off-site copies, beside the corrected 'each time the clean-up runs'",
+   "file": "CHANGELOG.md",
+   "line": 22,
+   "outcome": "fixed",
+   "note": "Says one run of the clean-up"
   }
  ],
  "passes": 2

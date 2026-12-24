@@ -200,6 +200,29 @@ def test_a_decided_claim_write_off_reversal_and_purchase_say_so(monkeypatch):
     assert asked_for == []
 
 
+@pytest.mark.parametrize("why", ["no reason", "decided"])
+def test_refusing_a_closure_or_canceling_a_plan_looks_first(monkeypatch, why):
+    """0.179.1 review SIR-501, SIR-502: the check was asked, and a step recorded as done
+    alone, for a reason too short or a step already decided."""
+    from ledger import payment_plans
+    from payments import differences
+
+    actor, asked_for = make_member(board=True), []
+    step = SimpleNamespace(pk=1, proposed_by_id=0)
+    note = "" if why == "no reason" else "It was paid twice"
+    for module in (differences, payment_plans):
+        monkeypatch.setattr(module, "require", lambda *a, **k: None)
+    monkeypatch.setattr(differences.conflicts, "refuse", lambda *a, **k: asked_for.append(a))
+    monkeypatch.setattr(payment_plans, "_refuse_own", lambda *a: asked_for.append(a))
+    monkeypatch.setattr(differences.StripeDifferenceClosureDecision.objects, "filter", _exists)
+    monkeypatch.setattr(payment_plans, "status", lambda plan: "completed")
+    with pytest.raises(differences.DifferenceError):
+        differences.refuse(step, note=note, actor=actor, request=stale(actor))
+    with pytest.raises(payment_plans.PaymentPlanError):
+        payment_plans.cancel(step, note=note, actor=actor, request=stale(actor))
+    assert asked_for == []
+
+
 def _exists(**_kw):
     return SimpleNamespace(exists=lambda: True)
 

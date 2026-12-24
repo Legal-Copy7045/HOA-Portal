@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import io
 import logging
+import os
 import subprocess  # nosec B404 - one fixed command, no shell
 import sys
 import threading
@@ -38,7 +39,7 @@ def pdf_text(data: bytes) -> tuple[str, bool]:
             stderr=subprocess.DEVNULL,
             timeout=SECONDS,
             check=False,
-            env={},
+            env=_env(),
         )
         out, whole = done.stdout, done.returncode == 0
     except subprocess.TimeoutExpired as exc:
@@ -52,6 +53,13 @@ def pdf_text(data: bytes) -> tuple[str, bool]:
     if not whole:
         log.warning("pdf text not read to its end")
     return text[:MAX_TEXT], whole
+
+
+def _env() -> dict[str, str]:
+    """Nothing of the portal's settings or keys; only where this Python's own
+    library is, which some builds need to start at all."""
+    path = os.environ.get("LD_LIBRARY_PATH")
+    return {"LD_LIBRARY_PATH": path} if path else {}
 
 
 def _child() -> int:

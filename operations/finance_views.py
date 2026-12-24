@@ -502,7 +502,7 @@ def work_order_detail(request, pk):
         page = reverse("work_order_detail", args=[wo.pk])
         # D-ADD-DOC: a quote opened with the page is still there afterwards.
         added = add_document.for_user(request.POST.get("added") or "", request.user)
-        if added is not None:
+        if added is not None and added.place == "quote":
             page += f"?added={added.pk}"
         try:
             services.set_work_order_vendor(wo, vendor, actor=request.user, request=request)
@@ -655,7 +655,7 @@ def work_order_send(request, pk):
         else:
             messages.success(request, f"{what} WO-{wo.pk} sent to {sent.vendor.name}.{note}")
     added = add_document.for_user(request.POST.get("added") or "", request.user)
-    query = f"?added={added.pk}" if added is not None else ""
+    query = f"?added={added.pk}" if added is not None and added.place == "quote" else ""
     return redirect(reverse("work_order_detail", args=[wo.pk]) + query + "#send")
 
 

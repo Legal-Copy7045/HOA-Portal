@@ -81,12 +81,12 @@ _SWITCHED = re.compile(
     r"\s*\((?:feature )?(?:on|off)(?: by default)?\)|(?<=[a-z]), (?:on|off)(?=\))|"
     r"(?<=\()(?:on|off), (?=[a-z])"
 )
-_FEATURE = re.compile(r"\b[Ff]eatures?:? \**([A-Z][\w' -]+)")
+_FEATURE = re.compile(r"\b[Ff]eatures?:? \**([A-Z][\w' &-]+)")
 # The features a whole section belongs to: "Feature: Petty cash" or "(feature Reserve plan, on)"
 # in its opening paragraph, unless that says a part of it needs none. "Feature **Liens**" there
 # is about that part alone.
-_WHOLE = re.compile(r"\b[Ff]eatures?(?:: \**| )([A-Z][\w', -]+)")
-_NAMED = re.compile(r"(\b[Ff]eatures?:? \**)([A-Z][\w', -]*\w)")
+_WHOLE = re.compile(r"\b[Ff]eatures?(?:: \**| )([A-Z][\w', &-]+)")
+_NAMED = re.compile(r"(\b[Ff]eatures?:? \**)([A-Z][\w', &-]*\w)")
 # How a piece starts that leans on the one before it, which was left out.
 _LEANS = re.compile(
     r"(?:It|Its|That|This|They|Their|These|Those|The same|While it|Then|From then on|Until then|"
@@ -295,6 +295,18 @@ def _plain(text: str) -> str:
     return re.sub(r"\s+", " ", text.replace("**", "")).strip()
 
 
+def _whole(parts: list[str]) -> list[str]:
+    """Parts cut inside brackets or quotation marks are joined again."""
+    out: list[str] = []
+    for part in parts:
+        last = out[-1] if out else ""
+        if last.count("(") > last.count(")") or last.count('"') % 2:
+            out[-1] = f"{last} {part}"
+        else:
+            out.append(part)
+    return out
+
+
 def _pieces(text: str) -> list[str]:
     """A long paragraph cut between sentences, so that each piece is shown whole."""
     out, buf = [], ""
@@ -305,7 +317,7 @@ def _pieces(text: str) -> list[str]:
             re.split(r"(?<=;)\s+", sentence) if len(sentence) > PASSAGE_CHARS else [sentence]
         )
     ]
-    for sentence in sentences:
+    for sentence in _whole(sentences):
         if buf and len(buf) + len(sentence) + 1 > PASSAGE_CHARS:
             out.append(buf)
             buf = ""

@@ -16,7 +16,7 @@ def begin_the_warning(apps, schema_editor):
 class Migration(migrations.Migration):
     dependencies = [
         ("core", "0055_service_invoices"),
-        ("accounts", "0021_weather_units"),
+        ("accounts", "0001_initial"),
     ]
 
     operations = [

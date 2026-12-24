@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-6ztnve",
- "reviewed_commit": "aeafc066d59ac9676a465db14472c3159e5b91c3",
- "reviewed_at": "2026-12-24 07:18 UTC",
+ "reviewed_commit": "d31dfc1e1d4641bd93158a6a5140b5bc09854784",
+ "reviewed_at": "2026-12-24 19:29 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 1,
+ "passes": 2,
  "findings": [
   {
    "id": "SIR-001",
@@ -146,6 +146,24 @@
    "line": 417,
    "outcome": "catch-up",
    "issue": "#612"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "medium",
+   "title": "Tests patch paid_key with a function that takes no argument, but papers_ready now passes it the key",
+   "file": "operations/tests/test_declarations.py",
+   "line": 137,
+   "outcome": "fixed",
+   "note": "Every patch of paid_key takes the key now"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "The runtime-role scan test no longer stores compared lines or page pictures",
+   "file": "core/tests/test_app_role_operations.py",
+   "line": 377,
+   "outcome": "fixed",
+   "note": "The test confirms the plan and asserts both readers ran and a line was stored"
   }
  ]
 }

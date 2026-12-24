@@ -78,7 +78,7 @@ def _rule(w, service="twilio", **over):
 
 
 def _same(row, dup, **who):
-    return si.decide(row.pk, same_as=f"invoice:{dup.pk}", **who)
+    return si.decide(row.pk, same_as=f"invoice:{dup.pk}", cents=row.amount_cents, **who)
 
 
 def _enter(row, **who):
@@ -292,11 +292,11 @@ def test_only_the_invoice_chosen_is_matched(client, w):
     assert len(row.matched) == 2
     for wrong in ("", "invoice:999999", f"claim:{first.pk}"):
         with pytest.raises(si.ServiceInvoiceError, match="Choose which one"):
-            si.decide(row.pk, same_as=wrong, actor=w["board2"])
+            si.decide(row.pk, same_as=wrong, cents=row.amount_cents, actor=w["board2"])
     client.force_login(w["board2"])
     html = client.get(reverse("service_costs")).content.decode()
     assert f'value="invoice:{first.pk}"' in html and f'value="invoice:{second.pk}"' in html
-    _post(client, action="held-same", bill=str(row.pk), match=f"invoice:{first.pk}")
+    _post(client, action="held-same", bill=str(row.pk), cents="310", match=f"invoice:{first.pk}")
     row.refresh_from_db()
     assert row.state == "same" and row.matched == [f"invoice:{first.pk}"]
     # The other one is December's, and still holds it.
@@ -390,9 +390,11 @@ def test_a_name_the_board_uses_for_the_same_vendor_is_still_noticed(w):
 def test_cloudflares_own_billing_period_is_used(w):
     typed = _typed(w, Vendor.objects.create(name="Cloudflare"), cents=777, day=DEC.replace(day=18))
     bill = _bill("cloudflare", dollars="5.00")
+    _rule(w, "cloudflare")
+    assert not ServiceInvoice.objects.exists()  # stored before its period was kept: it waits
     bill.starts_on, bill.ends_on = NOV.replace(day=16), DEC.replace(day=15)
     bill.save()
-    _rule(w, "cloudflare")
+    si.enter_all()
     row = ServiceInvoice.objects.get()
     assert row.state == "held" and row.matched == [f"invoice:{typed.pk}"]
     inv = _enter(row, actor=w["board2"]).invoice
@@ -431,8 +433,13 @@ def test_a_held_bill_the_service_changed_is_shown_again_before_it_is_entered(w):
     row.refresh_from_db()
     assert row.state == "held" and row.amount_cents == 420
     # Someone else's page still shows the old amount.
-    with pytest.raises(si.ServiceInvoiceError, match="Check it"):
-        si.decide(row.pk, cents=310, actor=w["board"])
+    for answer in ({}, {"same_as": f"invoice:{Invoice.objects.get().pk}"}):
+        with pytest.raises(si.ServiceInvoiceError, match="Check it"):
+            si.decide(row.pk, cents=310, actor=w["board"], **answer)
+    ServiceBill.objects.update(final=False)
+    with pytest.raises(si.ServiceInvoiceError, match="can still change"):
+        _enter(row, actor=w["board2"])
+    ServiceBill.objects.update(final=True)
     assert _enter(row, actor=w["board2"]).invoice.amount_cents == 420
 
 
@@ -581,6 +588,11 @@ def test_the_page_never_preselects_another_vendor(client, w, twilio, onboarding_
     html = _post(client, action="invoice-rule", **data).content.decode()
     assert "Twilio waits for the board&#x27;s approval as a vendor" in html
     assert "Twilio (waits for approval)" in html
+    Vendor.objects.filter(name="Twilio").update(name="Text service")
+    html = client.get(url).content.decode()
+    assert "Text service (waits for approval)" in html
+    assert "Add Twilio to the vendor list" not in html
+    Vendor.objects.filter(name="Text service").update(name="Twilio")
     OnboardingRound.objects.update(status="cancelled")
     html = client.get(url).content.decode()
     assert '<option value="">Choose one</option>' in html
@@ -655,6 +667,8 @@ def reader(monkeypatch):
     fake = {
         "document_kind": "bill",
         "vendor_name": "PostGrid",
+        "pay_to_name": "",
+        "pay_to_address": "",
         "period_start": "2026-11-01",
         "period_end": "2026-11-30",
         "new_charges": "$41.25",
@@ -666,14 +680,15 @@ def reader(monkeypatch):
     }
     raw = {k: {"value": v, "confidence": 95} for k, v in fake.items()}
     monkeypatch.setattr(ai, "api_key", lambda: "test-key-not-real")
-    monkeypatch.setattr(ai, "paid_key", lambda: True)
+    monkeypatch.setattr(ai, "paid_key", lambda *a: True)
     monkeypatch.setattr(ai, "read_bill", lambda data, kind: raw)
     monkeypatch.setattr(attachments_mod, "scan", lambda f: (ScanResult.CLEAN, "test"))
     return raw
 
 
 def _pdf(name="postgrid.pdf"):
-    return text_pdf(name, ("PostGrid", "Nov 1, 2026 to Nov 30, 2026", "Total $41.25"))
+    payee = "Pay to Hillcrest Holdings"
+    return text_pdf(name, ("PostGrid", payee, "Nov 1, 2026 to Nov 30, 2026", "Total $41.25"))
 
 
 def _read(client):
@@ -757,6 +772,12 @@ def test_postgrids_page_shows_the_readers_warnings_and_reads_again(client, w, re
     html = _read(client)
     assert "The name on this bill isn&#x27;t PostGrid&#x27;s." in html
     assert "payment details have changed" in html
+    BillReading.objects.all().delete()
+    reader["pay_to_name"] = {"value": "Hillcrest Holdings", "confidence": 95}
+    reader["pay_to_address"] = {"value": "1 Pretend Way", "confidence": 5}
+    assert "payment to a different name" in _read(client)
+    found = papermail_views._postgrid_warnings(BillReading.objects.get())
+    assert {"pay_to_name", "pay_to_unclear"} <= set(found)
     BillReading.objects.all().delete()
 
     def down(data, kind):
