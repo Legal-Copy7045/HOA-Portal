@@ -1439,24 +1439,31 @@ def open_disputes(meeting=None):
     return qs.select_related("vote", "vote__decision", "vote__decision__item", "meeting")
 
 
+def _own_dispute(user, item) -> bool:
+    """The item is this member's own matter, open or private; the sole board member acts."""
+    from core import sole_board
+
+    return agenda.is_own_item(user, item) and not sole_board.applies(user)
+
+
 def _others_can_settle(answer) -> bool:
-    """A serving member who can sign in, isn't the one disputing it and is not kept from the
-    item. When there is none, a member kept from it settles it as before, or the dispute
-    would hold that meeting's minutes for good (as live_minutes._nobody_free has it)."""
+    """A serving member who can sign in, isn't the one disputing it and whose own matter the
+    item is not. When there is none, a member whose matter it is settles it as before, or the
+    dispute would hold that meeting's minutes for good (as live_minutes._nobody_free has it)."""
     item = answer.vote.decision.item
     return any(
         p.user_id
         and p.user.is_active
         and p.pk != answer.person_id
         and can(p.user, "agenda.decide")
-        and not agenda.withheld_from(p.user, item)
+        and not _own_dispute(p.user, item)
         for p in agenda.serving_people()
     )
 
 
 def disputes_waiting(user) -> list[PhoneVoteAnswer]:
-    """Open disputes for a board member's My items (never their own, nor one about a
-    private item that is their own matter)."""
+    """Open disputes for a board member's My items (never their own, nor one about
+    their own matter while another member can settle it)."""
     if not can(user, "agenda.decide"):
         return []
     me = agenda._person(user)
@@ -1464,7 +1471,7 @@ def disputes_waiting(user) -> list[PhoneVoteAnswer]:
         a
         for a in open_disputes()
         if (me is None or a.person_id != me.pk)
-        and not (agenda.withheld_from(user, a.vote.decision.item) and _others_can_settle(a))
+        and not (_own_dispute(user, a.vote.decision.item) and _others_can_settle(a))
     ]
 
 

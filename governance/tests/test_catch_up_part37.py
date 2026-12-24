@@ -29,7 +29,7 @@ from governance.tests.test_vote_record import board as board
 
 pytestmark = pytest.mark.django_db
 
-SECRET = "Fictional words about a collection case."
+PRIVATE_WORDS = "Fictional words about a collection case."
 
 
 def _private_own(board):
@@ -37,7 +37,7 @@ def _private_own(board):
     item, decision = _consent(board, private=True, title="Fictional collections matter")
     with system_access("t"):
         AgendaItem.objects.filter(pk=item.pk).update(
-            description=SECRET, subject_lot=board[2].test_lot
+            description=PRIVATE_WORDS, subject_lot=board[2].test_lot
         )
     item.refresh_from_db()
     return item, decision
@@ -57,12 +57,12 @@ def test_a_private_item_of_ones_own_matter_is_withheld_on_its_page(seats, monkey
     item, _decision = _private_own(seats)
     url = reverse("agenda_item", args=[item.pk])
     other = _client(seats[0]).get(url).content.decode()
-    assert SECRET in other and "own-withheld" not in other
+    assert PRIVATE_WORDS in other and "own-withheld" not in other
     own = _client(seats[2])
     page = own.get(url)
     text = page.content.decode()
     assert page.status_code == 200 and "own-withheld" in text and item.title in text
-    assert SECRET not in text and "Vote record" not in text
+    assert PRIVATE_WORDS not in text and "Vote record" not in text
     assert own.post(url, {"action": "comment", "body": "x"}).status_code == 403
     # Nor how it stands, there or on the Board agenda.
     lists = reverse("board_agenda")
@@ -238,6 +238,7 @@ UNDER = "Approve the pool capital improvement under the Declaration limit"
         ", no part of it over the annual cap",
         ", none of the work is over the annual cap",
         " (projects over the limit need an owner vote)",
+        ", and not over the spending limit or above the annual cap",
     ],
 )
 def test_other_ways_to_say_not_over_the_limit(said):
@@ -274,14 +275,15 @@ def test_a_long_bracket_that_never_closes_is_read_at_once():
     assert time.monotonic() - start < 5
 
 
-def _disputed(w):
-    """b[2] disputes the phone vote recorded for them on b[1]'s own private item."""
+def _disputed(w, private=True):
+    """b[2] disputes the phone vote recorded for them on an item about b[1]'s own home."""
     from governance.models import BoardVote, PhoneVoteAnswer
 
     b = w["board"]
     m, c = _running(w, present=2)
-    item = _item(m, b[0], title="Fictional collections matter", private=True, lot=w["lots"][1])
-    _post(c[0], m, "phase", executive="1")
+    item = _item(m, b[0], title="Fictional collections matter", private=private, lot=w["lots"][1])
+    if private:
+        _post(c[0], m, "phase", executive="1")
     _post(c[0], m, "phone_present", person=b[2].person.pk)
     _post(c[0], m, "item", item=item.pk)
     _post(c[0], m, "open_vote")
@@ -352,3 +354,21 @@ def test_a_source_records_item_is_withheld_in_the_activity_log_too(seats, monkey
         page = _client(seats[n]).get(url).content.decode()
         rows = [r for r in page.split('data-testid="activity-row"')[1:] if "agenda." in r]
         assert rows and any(RECUSED_WORDS in r for r in rows) is hidden
+
+
+def test_a_dispute_on_ones_own_open_matter_never_holds_the_minutes_for_good(w):
+    """Second look SIR-651: the member was offered it, refused it, and counted as the other one."""
+    c, answer = _disputed(w, private=False)
+    b, url = w["board"], reverse("phone_votes")
+    settle = {"action": "resolve", "answer": answer.pk, "outcome": "revote", "note": ""}
+    assert [len(live_meeting.disputes_waiting(b[n])) for n in (0, 1)] == [1, 0]
+    c[1].post(url, settle)
+    assert live_meeting.open_disputes().exists()
+    type(b[0]).objects.filter(pk=b[0].pk).update(is_active=False)
+    left = live_meeting.open_disputes().get()
+    others = [p for p in agenda.serving_people() if p.pk not in (b[1].person.pk, b[2].person.pk)]
+    assert live_meeting._others_can_settle(left) is any(p.user.is_active for p in others)
+    type(b[0]).objects.exclude(pk__in=[b[1].pk, b[2].pk]).update(is_active=False)
+    assert len(live_meeting.disputes_waiting(b[1])) == 1
+    c[1].post(url, settle)
+    assert not live_meeting.open_disputes().exists()
