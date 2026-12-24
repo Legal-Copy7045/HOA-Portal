@@ -1415,7 +1415,7 @@ def answer_phone_vote(vote_id, *, confirmed: bool, note: str = "", actor, reques
     if not confirmed:
         item = vote.decision.item
         agenda._board_mail(
-            [agenda._email(p) for p in agenda.serving_people() if p.pk != me.pk],
+            [agenda._email(p) for p in agenda._readers(item) if p.pk != me.pk],
             item,
             subject=f"A vote recorded by phone on {agenda.subject_name(item)} is disputed",
             happened=(

@@ -507,7 +507,17 @@ def _dispute_seen(payment, dispute_id: str, amount: int) -> None:
 # --- Balance and payouts -------------------------------------------------------------------
 
 
-def _paged(fetch, params: dict, limit_pages: int = 20):
+class ImportIncomplete(Exception):
+    """Stripe had more lines than one import reads: said, never passed over (#583)."""
+
+
+LOOK_BACK_DAYS = 400  # how old a payment without its balance line is still looked for
+ALL_PAGES = 500  # 50,000 lines: far past anything a community has
+
+
+def _paged(fetch, params: dict, limit_pages: int = 20, *, whole: bool = False):
+    """The rows of a Stripe list. ``whole``: every one is needed, so past the cap it fails
+    (the day's check then isn't recorded, and the next one starts from the same day)."""
     params = {**params, "limit": 100}
     for _ in range(limit_pages):
         page = fetch(params)
@@ -516,6 +526,8 @@ def _paged(fetch, params: dict, limit_pages: int = 20):
         if not page.get("has_more") or not data:
             return
         params = {**params, "starting_after": data[-1].get("id")}
+    if whole:
+        raise ImportIncomplete("More Stripe lines than one import reads.")
 
 
 def _store_bt(bt: dict, livemode: bool) -> None:
@@ -562,16 +574,35 @@ def sync_balance(now=None, days: int = 7) -> dict:
     last = StripeReconciliation.objects.order_by("-ran_at").values_list("ran_at", flat=True).first()
     if last is not None:
         start = min(start, last - datetime.timedelta(days=days))
+    # An earlier check may itself have read too short a stretch: also from the oldest
+    # payment whose balance line is still missing (#583).
+    missing = (
+        StripePayment.objects.unscoped("balance check: oldest payment without its line")
+        .filter(
+            livemode=cfg.livemode, recorded_at__gte=now - datetime.timedelta(days=LOOK_BACK_DAYS)
+        )
+        .exclude(
+            charge_id__in=StripeBalanceTransaction.objects.filter(
+                type__in=PAYMENT_TYPES, livemode=cfg.livemode
+            ).values("source_id")
+        )
+        .order_by("recorded_at")
+        .values_list("recorded_at", flat=True)
+        .first()
+    )
+    if missing is not None:
+        start = min(start, missing - datetime.timedelta(days=days))
     since = int(start.timestamp())
     seen = 0
     window = {"created": {"gte": since}, "expand": ["data.source"]}
-    for bt in _paged(stripe_api.list_balance_transactions, window):
+    for bt in _paged(stripe_api.list_balance_transactions, window, ALL_PAGES, whole=True):
         if bool(bt.get("livemode", cfg.livemode)) != cfg.livemode or not bt.get("id"):
             continue
         _store_bt(bt, cfg.livemode)
         seen += 1
     payouts = 0
-    for po in _paged(stripe_api.list_payouts, {"created": {"gte": since}}):
+    paid_out = _paged(stripe_api.list_payouts, {"created": {"gte": since}}, ALL_PAGES, whole=True)
+    for po in paid_out:
         if po.get("status") != "paid" or bool(po.get("livemode")) != cfg.livemode:
             continue
         payout_id = str(po.get("id") or "")
@@ -582,6 +613,8 @@ def sync_balance(now=None, days: int = 7) -> dict:
                 stripe_api.list_balance_transactions,
                 # The intent ties a charge to its home (0.118 Aikido PR comment).
                 {"payout": payout_id, "expand": ["data.source"]},
+                ALL_PAGES,
+                whole=True,
             )
         )
         gross = refunds = fees = other = 0

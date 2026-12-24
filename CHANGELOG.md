@@ -11,6 +11,39 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.179.5 — 2026-12-24
+
+A board member who is recused from a private item no longer reads it anywhere in the portal. A restore that fails half way leaves the portal stopped and says what to do, and the assistant explains how to turn off automatic payments, also while payments are off.
+
+### Added
+
+- The assistant has steps for turning off automatic payments, shown when that is the only thing left to do with them.
+
+### Changed
+
+- A vendor is approved as the page showed it. When its record changed meanwhile, the page asks the approver to read it again, and it says when insurance has expired or is below the board's minimum.
+- The assistant offers steps for paying only while payments can be taken.
+- A volunteer whose place was taken while their login was on hold is told by email.
+- The daily check against the payment service fails when it can't read every page, instead of stopping early, and looks further back for a payment with no balance line.
+
+### Fixed
+
+- A certified copy of the minutes is called ready only once it can be downloaded, and the earlier copy stays valid until then.
+- An officer without a board seat is no longer counted as a board member in certified minutes where the settings allow such officers.
+- Someone taken off a volunteer list keeps a yes for work that has begun or is due that day at no set time.
+- Each person who corrects the minutes of an executive session reads back their own correction.
+
+### Security
+
+- A private item about a board member's own matter shows that member its title only. The vote record, its copy in the library, the Verify page and the email that the vote closed are withheld too. A sole board member still reads everything.
+- A conversation with the assistant ends when the board changes what a role may do.
+- The assistant removes names from a question before it is stored, also before its library is first built.
+
+### Maintenance
+
+- When a backup and the safety backup both fail to load, the portal stays stopped, and restarts, updates and set-up scripts wait until a restore has finished.
+- An update run by hand skips a release that was taken back and installs the newest one still there.
+
 ## 0.179.4 — 2026-12-24
 
 Reminders the mail service failed on are sent again instead of being marked as sent. A recorded online payment is never undone by an older answer from the payment service, insurance money typed twice counts once, and the server's scripts no longer get in each other's way.

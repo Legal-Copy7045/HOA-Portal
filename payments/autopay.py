@@ -1543,14 +1543,25 @@ def will_pay(account_id, period: str) -> bool:
     held = _annual_holding(account_id, period, st)
     if held in ("", PAID_YEARLY):
         return True
-    grown = PaymentAlert.objects.filter(key=_grown_key(held)).exists()
-    if autopay_review.may_be_charged(held) and not grown:
+    if autopay_review.may_be_charged(held) and not _still_grown(account_id, held, st):
         return True  # not one held because it grew past what the board approved (#475)
     due = _next_annual_due(Account.objects.get(pk=account_id), st)
     return due is not None and _period(due) == period and held.period != f"{due.year:04d}"
 
 
 PAID_YEARLY = "paid yearly"
+
+
+def _still_grown(account_id, review, st: State) -> bool:
+    """A yearly charge was held because it grew past what the board approved, and it is
+    still more than that and than today's limit (#583): not for an older alert alone."""
+    if not PaymentAlert.objects.filter(key=_grown_key(review)).exists():
+        return False
+    _views, base = annual_amount(
+        review.lot_id, account_id, review.covers_from, review.covers_through
+    )
+    total = base + fees.surcharge(base, _surcharge_method(st.method))
+    return total > max(review.total_cents, review_cents())
 
 
 def _annual_holding(account_id, period: str, st: State | None = None):

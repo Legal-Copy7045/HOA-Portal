@@ -205,8 +205,12 @@ def _titles(user, *, board_view):
 
 
 @pytest.fixture
-def switched_on(db):
+def switched_on(db, monkeypatch):
+    from payments import services as payment_services
+
     _switch_all_on()
+    # A key this server may use, so My account shows the payment buttons.
+    monkeypatch.setattr(payment_services, "online_payments_enabled", lambda request=None: True)
 
 
 @pytest.fixture
@@ -654,6 +658,77 @@ def test_a_guess_about_board_mode_is_not_counted_as_an_answer(helper, monkeypatc
     answer = assistant.ask("How do I approve an invoice?", actor=helper.board)
     assert answer.board_mode == "Board Mode"
     assert set(AssistantQuestion.objects.values_list("outcome", flat=True)) == {"not_found"}
+
+
+def test_a_failed_ai_call_is_not_an_answer_either(helper, monkeypatch):
+    """The word search then guesses the Board Mode steps (#576 SIR-601)."""
+    from community.models import AssistantQuestion
+
+    def down(*_a, **_kw):
+        raise ai.AIError("down")
+
+    monkeypatch.setattr(ai, "answer_question", down)
+    assistant.ask("How do I approve an invoice?", actor=helper.board)
+    assert "answered" not in set(AssistantQuestion.objects.values_list("outcome", flat=True))
+
+
+def test_payment_steps_wait_for_a_key_that_can_take_payments(switched_on, community, monkeypatch):
+    """My account hides those buttons without one (#571)."""
+    from payments import services as payment_services
+
+    steps = {"Make a one-time payment", "Set up, change or stop auto-pay"}
+    assert steps <= _titles(community.owner_a, board_view=False)
+    monkeypatch.setattr(payment_services, "online_payments_enabled", lambda request=None: False)
+    without = _titles(community.owner_a, board_view=False)
+    # What can still be ended has its own steps, only then.
+    assert not steps & without and "Turn off automatic payments" in without
+    monkeypatch.undo()
+
+
+def test_ending_automatic_payments_reads_right_with_online_payments_on(switched_on, community):
+    from core.models import FeatureSetting
+
+    FeatureSetting.objects.update_or_create(key="autopay", defaults={"enabled": False})
+    assert "Turn off automatic payments" in _titles(community.owner_a, board_view=False)
+    (howto,) = [h for h in ALL if h.title == "Turn off automatic payments"]
+    assert "Online payments are off" not in howto.text
+
+
+def test_a_kept_conversation_ends_when_no_payment_can_be_taken(
+    switched_on, community, monkeypatch, rf
+):
+    from community import assistant_views
+    from payments import services as payment_services
+
+    assert "Turn off automatic payments" not in _titles(community.owner_a, board_view=False)
+    request = rf.get("/")
+    request.user, request.session = community.owner_a, {}
+    before = assistant_views._access(request)
+    monkeypatch.setattr(payment_services, "online_payments_enabled", lambda request=None: False)
+    assert assistant_views._access(request) != before
+
+
+def test_a_kept_conversation_ends_when_board_permissions_change(
+    switched_on, community, monkeypatch, rf
+):
+    from community import assistant_views
+
+    request = rf.get("/")
+    request.user, request.session = community.board, {}
+    before = assistant_views._access(request)
+    assert assistant_views._access(request) == before
+    can = policy.can
+    monkeypatch.setattr(policy, "can", lambda user, p, *a: p != "invoice.enter" and can(user, p))
+    assert assistant_views._access(request) != before  # (#571)
+
+
+def test_a_name_goes_before_the_library_is_first_built(db):
+    """A quick question is kept with no AI call, so nothing else built it (#574)."""
+    from community.models import AssistantPassage
+
+    assert not AssistantPassage.objects.exists()
+    said = assistant.scrub_unknown_names("What does Zebulon owe on my account in May?")
+    assert "Zebulon" not in said and "May" in said and said.startswith("What does")
 
 
 def test_parts_someone_else_does_are_named_without_their_steps(helper, monkeypatch, client):

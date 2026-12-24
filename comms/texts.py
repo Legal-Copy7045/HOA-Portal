@@ -37,7 +37,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from comms import sms
-from comms.models import TextMessage, TextState, UrgentNotice
+from comms.models import HeldOutcome, TextMessage, TextState, UrgentNotice
 from core.scoping import internal, system_access
 
 logger = logging.getLogger(__name__)
@@ -381,11 +381,21 @@ def sent_this_month(now: datetime.datetime | None = None) -> dict[str, int]:
     sent = TextMessage.objects.unscoped("texts: month count").filter(
         state=TextState.SENT, finished_at__gte=start
     )
+    # An urgent text the pre-launch hold kept, on the day it was let go (#568).
+    let_go = HeldOutcome.objects.filter(
+        outcome=HeldOutcome.Outcome.RELEASED,
+        held__channel="text",
+        reason="urgent",
+        at__gte=start,
+    ).count()
     out = {
-        "urgent": UrgentNotice.objects.annotate(at=Coalesce("finished_at", "created_at"))
-        .filter(at__gte=start)
-        .aggregate(n=Sum("sent_count"))["n"]
-        or 0,
+        "urgent": let_go
+        + (
+            UrgentNotice.objects.annotate(at=Coalesce("finished_at", "created_at"))
+            .filter(at__gte=start)
+            .aggregate(n=Sum("sent_count"))["n"]
+            or 0
+        ),
         "dues": sent.filter(kind=DUES).count(),
         "payments": sent.filter(kind=PAYMENTS).count(),
         # The audit has one only for a code that went out; a held or refused

@@ -36,6 +36,17 @@ def resolution_summary(timestamp: int) -> dict | int:
     return summary.send_summaries()
 
 
+@schedule.local("43 3 * * *")  # nightly (community time)
+@app.task(queue="maintenance", queueing_lock="withhold_vote_records")
+def withhold_vote_records(timestamp: int) -> int:
+    """A private decision's PDF record leaves the library of a member whose own matter it
+    became since it was made (#576)."""
+    from governance import vote_record
+
+    vote_record.withhold_private()
+    return 0
+
+
 @app.periodic(cron="19 * * * *")  # hourly
 @app.task(queue="maintenance", queueing_lock="secret_choice_sweep")
 def sweep_secret_choices(timestamp: int) -> int:

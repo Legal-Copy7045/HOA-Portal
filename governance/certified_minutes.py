@@ -24,7 +24,8 @@ answer is refused, so the table never contradicts the minutes.
 Kept: append-only (``CertifiedMinutes``), with its SHA-256 and an ``M-`` code,
 filed board only in "Certified minutes". A mistake is corrected by signing
 another copy; Verify says the earlier one was replaced. Never for an executive
-session, or for minutes only the board may read.
+session, or for minutes only the board may read. The copy itself stays board only
+in the library (``documents.services.move_document``).
 """
 
 from __future__ import annotations
@@ -83,7 +84,7 @@ class CopyError(ValueError):
 
 @dataclass
 class Row:
-    """One board member on the attendance table."""
+    """One board member (or officer without a seat) on the attendance table."""
 
     person_id: int
     name: str
@@ -91,7 +92,7 @@ class Row:
     present: bool | None = None  # None: the portal has no attendance for the meeting
     joined: str = ""  # "In the room, 6:58 PM"
     offices: list[str] = field(default_factory=list)  # to choose from when it has none
-    optional: bool = False  # on today's board, no seat on record for that day
+    optional: bool = False  # no seat on record for that day: on today's board, or an officer
     left_out: bool = False  # filled in for them while the register has others for that day
     suggested: str = ""
 
@@ -256,9 +257,11 @@ def rows_for(meeting) -> list[Row]:
 
     day = live.board_day(meeting)
     with system_access("certified minutes: the board on the day of the meeting"):
-        ids = set(BoardSeat.objects.active(day).values_list("person_id", flat=True)) | set(
-            OfficeHolding.objects.active(day).values_list("person_id", flat=True)
-        )
+        seated = set(BoardSeat.objects.active(day).values_list("person_id", flat=True))
+        ids = seated | set(OfficeHolding.objects.active(day).values_list("person_id", flat=True))
+        # Where an officer needs no board seat, one without it is no board member and
+        # doesn't count toward the quorum: left out unless the signer says otherwise (#571).
+        no_seat = set() if settings.OFFICERS_REQUIRE_BOARD_SEAT else ids - seated
         known = live.live_of(meeting) is not None
         later = set()
         if not known or not ids:
@@ -287,19 +290,20 @@ def rows_for(meeting) -> list[Row]:
             # while an office is recorded from a later day): the signer says.
             choose = not office or (office == "Director" and now not in ("", "Director"))
             labels = [*Office.labels, "Director"]
+            left_out = (p.pk in later and bool(ids)) or (p.pk in no_seat and bool(seated))
             rows.append(
                 Row(
                     person_id=p.pk,
                     name=vote_record._name_at(p, live.held_at(meeting)),
                     office="" if choose else office,
-                    present=(p.pk in present) if known else None,
+                    present=(p.pk in present) if known and not left_out else None,
                     joined=joined.get(p.pk, "") if p.pk in present else "",
                     offices=list(dict.fromkeys([*([now] if now else []), *labels]))
                     if choose
                     else [],
                     suggested=office or now,
-                    optional=p.pk in later,
-                    left_out=p.pk in later and bool(ids),
+                    optional=p.pk in later or p.pk in no_seat,
+                    left_out=left_out,
                 )
             )
     return rows
@@ -826,6 +830,7 @@ def certify(
     with transaction.atomic():
         lock(Meeting, meeting.pk)
         meeting.refresh_from_db()
+        _hold_minutes(meeting)
         why = refusal(meeting)
         if why:
             raise CopyError(why)
@@ -897,6 +902,28 @@ def certify(
     return copy
 
 
+def _hold_minutes(meeting) -> None:
+    """Until the copy is kept, nobody moves the approved minutes to another folder (which
+    could make them board only) or gives them a new version (#571)."""
+    from documents.models import Document
+
+    approval = approval_of(meeting)
+    if approval is not None:
+        with system_access("certified minutes: the approved minutes stay as they are"):
+            list(
+                Document.objects.select_for_update()
+                .filter(pk=approval.document_id)
+                .values_list("pk", flat=True)
+            )
+
+
+def ready(copy) -> bool:
+    """The kept file can be downloaded (it passed the malware scan)."""
+    from documents import services as documents
+
+    return documents.downloadable(copy.version)
+
+
 # --- Verify --------------------------------------------------------------------------------------
 
 
@@ -924,6 +951,7 @@ def title_of(copy) -> str:
 
 def status_words(copy) -> str:
     """The approval, who certified the copy, and whether it still stands."""
+    from documents import services as documents
     from governance import live_meeting as live
 
     words = (
@@ -934,13 +962,19 @@ def status_words(copy) -> str:
     )
     later = latest(copy.approval)
     if later is not None and later.pk != copy.pk:
-        words += " Replaced since by a corrected copy: ask the board for it."
+        words += (
+            " Replaced since by a corrected copy: ask the board for it."
+            if ready(later) or documents.disposed(later.version)
+            else " A corrected copy was signed since and is not ready yet: ask the board."
+        )
     now = approval_of(copy.approval.meeting)
     if now is None or now.pk != copy.approval_id:
         words += " The minutes were corrected after this copy was made: ask the board."
     if not _open_to_owners(copy.approval):
         words += " Ask the board before relying on this copy."
-    if live.open_disputes(copy.approval.meeting).exists():
+    # Never a word of a private item, not even that one of its votes is disputed (#572).
+    open_votes = live.open_disputes(copy.approval.meeting)
+    if open_votes.exclude(vote__decision__item__private=True).exists():
         words += " A vote at this meeting is disputed: ask the board."
     return words
 

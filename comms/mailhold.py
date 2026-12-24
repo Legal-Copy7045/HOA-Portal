@@ -789,6 +789,20 @@ def switch_on(*, actor, request=None) -> None:
         _tell_board("mail_hold_on")
 
 
+def last_held() -> int:
+    """The newest held message's id, to tell with ``held_since`` whether a send was held."""
+    from comms.models import HeldMessage
+
+    return HeldMessage.objects.order_by("-pk").values_list("pk", flat=True).first() or 0
+
+
+def held_since(last: int) -> bool:
+    """Whether the hold kept an email after ``last`` (``last_held``)."""
+    from comms.models import HeldMessage
+
+    return HeldMessage.objects.filter(pk__gt=last, channel=EMAIL).exists()
+
+
 def held_on_purpose(address: str) -> bool:
     """A send accepted for no one, without an error, kept this address's copy back on
     purpose: the pre-launch hold, or the elevation guard's role-mail hold (catch-up #325).

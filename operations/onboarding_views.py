@@ -653,35 +653,6 @@ def _earlier_refusal(rnd) -> list[str]:
     ]
 
 
-def _coverage_warnings(answers: dict) -> list[str]:
-    from community.rules import rule
-
-    out = []
-    for key, rule_key, label in (
-        ("coi_gl_amount_cents", "vendor.min_general_liability_cents", "General liability"),
-        ("coi_auto_amount_cents", "vendor.min_auto_liability_cents", "Auto liability"),
-    ):
-        minimum = rule(rule_key)
-        have = answers.get(key)
-        if minimum and have and int(have) < minimum:
-            from core.money import format_cents
-
-            out.append(
-                f"{label} limit {format_cents(int(have))} is below the board's minimum "
-                f"{format_cents(minimum)}."
-            )
-    today = timezone.localdate()
-    for key, label in (
-        ("coi_gl_expires", "General liability"),
-        ("coi_auto_expires", "Auto liability"),
-        ("workers_comp_expires", "Workers' compensation"),
-    ):
-        d = vo._date(answers.get(key))
-        if d and d < today:
-            out.append(f"{label} certificate has expired ({d:%b %-d, %Y}).")
-    return out
-
-
 @login_required
 @require_GET
 def review(request, pk):
@@ -762,7 +733,7 @@ def _render_review(request, rnd, *, reason_form=None, status=200):
             "needed": vo.approvals_needed(),
             "files": files,
             "links": rnd.links.order_by("-created_at"),
-            "warnings": _coverage_warnings(answers)
+            "warnings": [w for part in vo.coverage_gaps(answers) for w in part]
             + ([*_earlier_refusal(rnd), *_changed_since(rnd, answers)] if direct else [])
             + _new_type(rnd, profile, vtype)
             + _same_name(rnd),
@@ -779,6 +750,7 @@ def _render_review(request, rnd, *, reason_form=None, status=200):
             "reason_form": reason_form or ReasonForm(),
             "key_ready": vendor_crypto.configured(),
             "submitted": rnd.status == RoundStatus.SUBMITTED,
+            "seen": vo.approved_version(rnd) if rnd.status == RoundStatus.SUBMITTED else "",
             "without_form": direct,
             "work_type": dict(VendorType.choices).get(vtype, ""),
             "vendor_types": VendorType.choices,
@@ -801,7 +773,13 @@ def action(request, pk, action):
     reason_form = ReasonForm(request.POST)
     try:
         if action == "approve":
-            vo.approve(rnd, actor=request.user, note=request.POST.get("note", ""), request=request)
+            vo.approve(
+                rnd,
+                actor=request.user,
+                note=request.POST.get("note", ""),
+                request=request,
+                seen=request.POST.get("seen", ""),
+            )
             rnd.refresh_from_db()
             messages.success(
                 request,

@@ -4666,7 +4666,7 @@ The corrections follow rules already decided (D44, D72, D121, D-LIVE). Six choic
 **How**: about 160 short how-tos written from the manuals (where to go, what to press, in what order). Asked how or where to do something, the helper shows the one that fits, word for word, with a button to its page.
 
 **Choices**:
-- *Short tasks, not the manuals themselves.* The manuals are long, mix steps with rules, reasons and server detail, and a cut piece of one reads badly as an answer. *Trade-off*: a second text to keep true, so tests fail when a step names a button no screen has, and when a new page, switch or feature has neither a how-to nor a reason.
+- *Short tasks, not the manuals themselves.* The manuals are long, mix steps with rules, reasons and server detail, and a cut piece of one reads badly as an answer. *Trade-off*: a second text to keep true, so tests fail when a step names a button no screen has, and when a menu page, a hub card or a switch has neither a how-to nor a reason (a new page off the menus is not caught).
 - *The AI never writes a step.* It picks the how-to and writes one line; the steps are the portal's own. A wrong pick shows the wrong task, never a made-up button.
 - *Each how-to has its own permission and switch*, checked before anything is searched, so an owner asking about the board's work is neither sent nor shown its steps. The switches are the live ones.
 - *Read from files, ranked in memory*: no table and no migration.
@@ -4869,6 +4869,19 @@ The points of the CodeRabbit sweep (#391, #392, #398, #399) that were still open
 16. **Compare portals**: the ARC approval wording never edited is compared as the standard wording; two project types that differ only in capitals are both kept; an account number may have a dot; reading the books adds no account to the chart; a test portal that can charge real money is listed also when the other file leaves that section out; a file too large to be read back isn't saved.
 17. **Minutes are of the day the meeting was held.** A live meeting started on another day than planned takes attendance, offices and quorum from that day's board, in the minutes and in the certified copy. The date printed as the meeting's own stays the planned one, as on the meeting's page.
 18. **Resolutions are found by the citation as shown**, and only the old reminder itself is taken off a citation: words the board wrote there stay.
+
+## D-SWEEP-0179-5. What the reviews of 0.175.1 to 0.177.2 left (catch-up builder, 2026-12-24; #515, #522, #568, #571, #574, #576, #580, #583)
+
+What the board notices: a member recused from a private item no longer reads it on its own page.
+
+1. **Private items of one's own matter** (#576) are withheld from that member everywhere: the item's page (title only), the vote record PDF, its copy in the library, the signed-in Verify page and the email that its vote closed. D65 left viewing open; the live meeting, the packet and the minutes already withheld them, and the owner decided for the chair "No, never their own matter" (2026-12-23). *Trade-off*: that member can't prepare or comment on the item. Open items are unchanged, and the sole board member still reads all (D177). A nightly job withholds a record when a matter becomes someone's own later.
+2. **Corrections to executive minutes**: the author of each correction is kept, so each reads back their own. Corrections made before this keep the old rule (the last editor's).
+3. **Certified minutes** (#571): with `OFFICERS_REQUIRE_BOARD_SEAT` off, an officer without a seat is never counted as a board member. A copy is called ready only once it can be downloaded, the earlier one stays valid until then, and a certified copy never leaves the board's folders.
+4. **A vendor is approved as the page showed it** (#580): a change of its record meanwhile asks the approver to read it again. The line where it is approved also says expired insurance or a limit below the board's minimum.
+5. **A restore that can't be undone** (#580): when the backup and the safety backup both fail to load, the portal stays stopped. *Trade-off*: the site is down until someone runs the restore on the server; before, it answered on a half-restored database, where old sign-ins worked. The same marker stops restarts, updates and set-up scripts. An update run by hand skips a release taken back on GitHub.
+6. **Volunteers** (#580): someone whose place was taken while their login was on hold is told by email, and it is audited. Taken off a list, they keep a yes for today that has no time or has begun: the work may be done.
+7. **The daily Stripe check** (#583) fails rather than stop short at its page limit, and looks up to 400 days back for a payment without its balance line.
+8. **The assistant** (#571, #574, #576): payment steps are offered only while payments can be taken; a kept conversation ends when Board permissions change; before the library is first built, unknown capitalized words are removed too.
 
 ## D-SWEEP-0179-4. The last open points of the CodeRabbit sweep (catch-up builder, 2026-12-24)
 

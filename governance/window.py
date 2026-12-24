@@ -376,8 +376,10 @@ def deliver_extension(send) -> None:
                     continue
                 # Asked before the send: a hold switched on after it says nothing
                 # about why this copy did not go (#482). Nor does one
-                # lifted meanwhile: that home is still to be told.
+                # lifted meanwhile: that home is still to be told. One switched on
+                # between the two is known by the copy it kept (#583).
                 held = mailhold.held_on_purpose(address)
+                before = mailhold.last_held()
                 try:
                     accepted = send_mail(subject, body, None, [address], fail_silently=False)
                 except Exception as exc:
@@ -390,7 +392,9 @@ def deliver_extension(send) -> None:
                     sent += 1
                     results[address] = True
                 else:
-                    results[address] = held and mailhold.held_on_purpose(address)
+                    results[address] = (
+                        held or mailhold.held_since(before)
+                    ) and mailhold.held_on_purpose(address)
             if not any(results.get(a) for a in addresses):
                 missed.append(lot_id)
     if len(missed) == len(homes):

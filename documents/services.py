@@ -469,6 +469,14 @@ def move_document(document: Document, folder: Folder | None, *, actor, request=N
     require(actor, "document.manage")
     if document.visibility == Visibility.LOT:
         raise DocumentError("Documents for one home are not filed in folders.")
+    if folder is not None and folder.visibility != Visibility.BOARD:
+        from governance.models import CertifiedMinutes
+
+        if CertifiedMinutes.objects.filter(document=document).exists():
+            raise DocumentError(
+                "A certified copy of minutes stays board only: file it in a board folder. The "
+                "board gives a copy to whoever needs one."
+            )
     fields = {"folder": folder}
     if folder is not None:
         fields.update(visibility=folder.visibility, committee=folder.committee)

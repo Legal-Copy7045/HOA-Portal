@@ -664,6 +664,8 @@ def test_a_restore_cut_off_by_the_time_limit_is_still_put_back(tmp_path):
     text = _text("restore-portal.sh")
     finish = text[text.index("finish() {") : text.index('echo "==> Finding the backup')]
     script = f"""set -uo pipefail
+source {POC}/lib.sh
+RESTORE_MARKER={tmp_path}/unfinished
 STOPPED=1 SAFETY=safe BACKUP_ROOT={tmp_path} COMPOSE=(true)
 load_backup() {{ sleep 2; echo loaded; }}
 start_portal() {{ echo started; }}
@@ -751,7 +753,113 @@ def test_the_worker_starts_only_once_a_restored_portal_answers():
     finish = text[text.index("finish() {") : text.index("trap finish EXIT")]
     back, not_back = finish.split('echo "NOT put back', 1)
     assert "start worker" in back[back.index("if ! start_portal; then") :]
-    assert "start_portal web-only" in not_back and "start worker" not in not_back
+    assert "start_portal" not in not_back and "start worker" not in not_back
+
+
+@needs_bash
+def test_nothing_starts_the_portal_on_a_half_restored_database(tmp_path):
+    """#580: its database has the sign-ins and the waiting email of the backup's time."""
+    marker = tmp_path / "restore-unfinished"
+    env = {"HOA_RESTORE_MARKER": str(marker)}
+    assert _bash("refuse_half_restored; echo on", **env).stdout == "on\n"
+    marker.write_text("2026-12-24T0100Z\n$(touch bad)")
+    refused = _bash("refuse_half_restored; echo on", **env)
+    assert refused.returncode == 1 and refused.stdout == ""
+    assert "half restored" in refused.stderr and "--local 2026-12-24T0100Z" in refused.stderr
+    assert "touch" not in refused.stderr
+    # What starts web or the worker, or changes the settings they then start with, asks first.
+    for name in [
+        "start-portal.sh",
+        "restart-portal.sh",
+        "update-portal.sh",
+        "restore-portal.sh",
+        "host-updates.sh",
+        "make-production.sh",
+        "refresh-test-copy.sh",
+        "reseed-demo.sh",
+        "server-secrets.sh",
+        "set-bounce-mailbox.sh",
+        "set-portal-address.sh",
+        "set-ses.sh",
+        "set-smtp2go.sh",
+        "set-stripe-key.sh",
+        "set-usps.sh",
+        "set-vendor-key.sh",
+    ]:
+        # lib.sh asks for the ones that only load it.
+        alone = {"update-portal.sh", "restore-portal.sh", "host-updates.sh"}
+        if name in alone:
+            assert "half_restored" in _text(name), name
+            continue
+        assert '\nsource "$APP_DIR/infra/poc/lib.sh"\n' in _text(name), name
+        script = tmp_path / name
+        script.write_text(f"source {POC.resolve()}/lib.sh\necho on\n")
+        done = _run(script, **env)
+        assert done.returncode == 1 and done.stdout == "", name
+
+
+@needs_bash
+def test_a_marker_that_cannot_be_written_never_stops_the_way_back(tmp_path):
+    marker = tmp_path / "restore-unfinished"
+    env = {"HOA_RESTORE_MARKER": str(marker)}
+    assert _bash("mark_half_restored 2026-12-24T0100Z", **env).returncode == 0
+    assert marker.read_text() == "2026-12-24T0100Z\n"
+    (tmp_path / "restore-unfinished.new").mkdir()  # no write can succeed
+    text = _text("restore-portal.sh")
+    line = text[text.index('    [ -z "$SAFETY" ] || half_restored') :].split("# Twice at most")[0]
+    env = {"HOA_RESTORE_MARKER": str(marker)}
+    for there in (True, False):
+        if not there:
+            marker.unlink()
+        done = _bash(f"set -e\nSAFETY=2026-12-24T0100Z\n{line}\necho went on", **env)
+        assert done.stdout.endswith("went on\n") and ("could not" in done.stdout) is not there
+    # The first time, before anything is stopped or emptied, it refuses instead.
+    main = text[text.index('echo "==> Stopping the portal"') :]
+    assert main.index("nothing was changed") < main.index("STOPPED=1") < main.index("load_backup")
+
+
+def test_the_marker_covers_the_whole_time_the_database_is_not_whole():
+    text = _text("restore-portal.sh")
+    main = text[text.index('echo "==> Stopping the portal"') :]
+    assert (
+        main.index('mark_half_restored "$SAFETY"')
+        < main.index("stop web worker")
+        < main.index('load_backup "$SRC"')
+        # Whole before anyone works in it: the next restore takes a safety backup of that work.
+        < main.index('rm -f "$RESTORE_MARKER"')
+        < main.index("start_portal ||")
+    )
+    back = text[text.index("finish() {") : text.index("trap finish EXIT")]
+    assert back.index('mark_half_restored "$SAFETY"') < back.index("load_backup")
+
+
+def test_an_unreadable_bucket_is_not_called_a_missing_backup():
+    text = _text("restore-portal.sh")
+    unread = text.index("the off-site bucket could not be read")
+    assert (
+        unread < text.index("BACKUP_S3_*", unread) < text.index("no complete backup $STAMP in the")
+    )
+
+
+@needs_git
+def test_an_update_to_a_release_taken_back_is_never_finished(releases, tmp_path):
+    repo, commits = releases
+    seen = tmp_path / "release-tags"
+    seen.write_text("".join(f"{t} {commits[t]}\n" for t in ("v1.0.0", "v1.1.0")))
+
+    def back(commit, file=seen):
+        return _bash(
+            f'. infra/poc/lib.sh\ng() {{ git -C {repo} "$@"; }}\nrelease_taken_back {commit} {file}'
+        )
+
+    assert back(commits["v1.1.0"]).returncode == 1
+    _git(repo, "tag", "-d", "v1.1.0")
+    gone = back(commits["v1.1.0"])
+    assert gone.returncode == 0 and gone.stdout.strip() == "v1.1.0"
+    assert back(commits["v1.0.0"]).returncode == 1
+    assert back(commits["v1.1.0"], tmp_path / "none").returncode == 1
+    text = _text("update-portal.sh")
+    assert text.index('release_taken_back "$(g rev-parse HEAD)"') < text.index("  AHEAD=1")
 
 
 @needs_bash

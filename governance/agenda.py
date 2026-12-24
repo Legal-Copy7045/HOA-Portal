@@ -737,7 +737,7 @@ def _tell_board(item, actor, what) -> None:
     commented on (``comment``) or a reply to an owner's topic is proposed
     (``reply``)."""
     me = _person(actor)
-    recipients = [_email(p) for p in serving_people() if me is None or p.pk != me.pk]
+    recipients = [_email(p) for p in _readers(item) if me is None or p.pk != me.pk]
     name, who = email_name(item), _who(actor)
     until = _day(item.offline_until) if item.offline_until else ""
     if what == "offline":
@@ -1017,6 +1017,31 @@ def is_own_item(user, item) -> bool:
     """Is this item ``user``'s own matter (D65)? A pure check."""
     subject = _subject(item)
     return subject is not None and conflicts.is_own(user, subject)
+
+
+def withheld_from(user, item) -> bool:
+    """A private item that is this member's own matter: its page, its vote record and the
+    email about its vote keep the details from them, as the live meeting, the packet and the
+    minutes do (#576; owner 2026-12-23: never their own matter)."""
+    return bool(
+        item.private
+        and user is not None
+        and is_own_item(user, item)
+        and not sole_board.applies(user)
+    )
+
+
+def _readers(item) -> list[Person]:
+    """The serving members an email about the item may go to."""
+    return [p for p in serving_people() if not withheld_from(p.user, item)]
+
+
+def mark_withheld(user, items) -> list:
+    """The items, each with ``withheld_here``: how it stands is kept from this member (#576)."""
+    items = list(items)
+    for item in items:
+        item.withheld_here = withheld_from(user, item)
+    return items
 
 
 def _refuse_own(actor, item, action, request):
@@ -2475,7 +2500,7 @@ def closed_email(decision, item, outcome, how, resolution=None, executive_number
 
 def _tell_closed(decision, item, outcome, how, resolution, executive_number) -> None:
     mail = closed_email(decision, item, outcome, how, resolution, executive_number)
-    _board_mail([_email(p) for p in serving_people()], item, **mail)
+    _board_mail([_email(p) for p in _readers(item)], item, **mail)
 
 
 def _citation(decision) -> str:
@@ -3548,7 +3573,8 @@ def archive(user, *, q: str = "", year: str = "", tag: str = "") -> dict:
     years = sorted({p.content["meeting"]["date"][:4] for p in _latest_publications()}, reverse=True)
     board_hits = []
     if q and can(user, "agenda.view"):
-        board_hits = list(
+        board_hits = mark_withheld(
+            user,
             AgendaItem.objects.for_user(user)
             .filter(
                 Q(title__icontains=q)
@@ -3556,8 +3582,10 @@ def archive(user, *, q: str = "", year: str = "", tag: str = "") -> dict:
                 | Q(motion_text__icontains=q)
                 | Q(public_outcome_text__icontains=q)
             )
-            .order_by("-created_at")[:50]
+            .order_by("-created_at")[:50],
         )
+        # Nor do words found only inside one of their own matter say that it has them.
+        board_hits = [i for i in board_hits if not i.withheld_here or q.lower() in i.title.lower()]
     return {"publications": rows, "years": years, "tags": TOPIC_TAGS, "board_hits": board_hits}
 
 

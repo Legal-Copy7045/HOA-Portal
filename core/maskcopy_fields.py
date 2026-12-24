@@ -1612,7 +1612,13 @@ FIELDS: dict[str, dict[str, str]] = {
         "agenda_numbers": KEEP,  # item ids to their agenda labels (1, E1)
     },
     "governance.LiveItemWork": {"notes": TEXT, "outcome": K, "record_outcome": K},
-    "governance.LiveMinutes": {"text": TEXT, "private": TEXT, "mode": K, "sha256": K},
+    "governance.LiveMinutes": {
+        "text": TEXT,
+        "private": TEXT,
+        "mode": K,
+        "sha256": K,
+        "correction_by": K,
+    },
     "governance.LiveMinutesApproval": {"sha256": K},
     "governance.ActionItem": {"text": TEXT},
     "governance.MeetingArrival": {"how": K},

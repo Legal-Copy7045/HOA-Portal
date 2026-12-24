@@ -382,6 +382,21 @@ tag_commit_known() {
   return 0
 }
 
+# release_taken_back <commit> <file>: the release tag this machine saw at <commit> that is a
+# tag no more (update-portal.sh removes one GitHub took back), or fails.
+release_taken_back() {
+  local commit="${1:-}" file="${2:-}" seen_tag seen_commit
+  [ -f "$file" ] || return 1
+  while read -r seen_tag seen_commit _; do
+    [ "$seen_commit" = "$commit" ] || continue
+    [[ "$seen_tag" =~ ^v[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$ ]] || continue
+    g show-ref --verify --quiet "refs/tags/$seen_tag" </dev/null && continue
+    printf '%s\n' "$seen_tag"
+    return 0
+  done <"$file"
+  return 1
+}
+
 # clobbered_tag <git fetch output>: the release tag git refused to move
 # ("would clobber existing tag"), or nothing. git keeps this machine's copy
 # of a tag that moved on GitHub and fails the fetch, so the move must be
@@ -716,6 +731,8 @@ update_reason_message() {
       echo "Not installed: the release's tag on GitHub now points at different code than when this server first saw it, so it is not installed. Whoever manages the repository should check who moved it. $see" ;;
     14:service-down)
       echo "Not finished: the portal is now running $running, but one of its required services (the web site, the background worker or the database) did not start, so email and scheduled work may be stopped. Use Restart the portal on Server tasks; if this repeats, whoever manages the server should look at the update log. $see" ;;
+    17:half-restored)
+      echo "Not installed: a restore from a backup did not finish, so the portal stays stopped until whoever manages the server puts it back. $see" ;;
     16:update-running)
       echo "Waiting: another update of the portal was still running on the server. This one starts by itself once that is done." ;;
     15:release-gone)
@@ -1385,6 +1402,35 @@ guard_hold_clear() {
   chmod 644 "$tmp"
   mv -f "$tmp" "$dir/hold.yml"
 }
+
+# A restore that failed and could not be put back leaves the database half restored: neither
+# the old portal nor the backup. restore-portal.sh writes this file before it empties the
+# database (the stamp of the safety backup) and removes it once the database is whole again;
+# until then nothing else starts web or the worker (#580).
+RESTORE_MARKER="${HOA_RESTORE_MARKER:-/var/lib/hoa-portal/restore-unfinished}"
+half_restored() { [ -e "$RESTORE_MARKER" ]; }
+# mark_half_restored [safety stamp]: before the database is emptied, so a power cut halfway
+# leaves it too. A write that fails (a full disk) leaves the marker that is there as it was.
+mark_half_restored() {
+  install -d -m 755 "$(dirname "$RESTORE_MARKER")" \
+    && (umask 077; printf '%s\n' "${1:-}" >"$RESTORE_MARKER.new") \
+    && mv -f "$RESTORE_MARKER.new" "$RESTORE_MARKER"
+}
+half_restored_words() {
+  local stamp
+  stamp="$(head -c 64 "$RESTORE_MARKER" 2>/dev/null | LC_ALL=C tr -cd '0-9TZ-')" || true
+  echo "a restore did not finish and the database is only half restored. Put the portal back first: sudo bash /opt/hoa-portal/infra/poc/restore-portal.sh --local ${stamp:-<safety stamp>} (docs/runbook.md)."
+}
+# refuse_half_restored: for every script that starts web or the worker, or changes the
+# settings they then start with. Asked here, as each of them loads this file.
+refuse_half_restored() {
+  if half_restored; then echo "Refusing: $(half_restored_words)" >&2; exit 1; fi
+}
+case "${0##*/}" in
+  start-portal.sh | restart-portal.sh | make-production.sh | refresh-test-copy.sh | reseed-demo.sh \
+    | server-secrets.sh | set-bounce-mailbox.sh | set-portal-address.sh | set-ses.sh \
+    | set-smtp2go.sh | set-stripe-key.sh | set-usps.sh | set-vendor-key.sh) refuse_half_restored ;;
+esac
 
 # image_holds_apply: add each service's hold.yml to COMPOSE while it holds an
 # image back. A hold on an image the checkout no longer pins (a newer one came

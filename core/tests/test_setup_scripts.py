@@ -3,6 +3,7 @@ the others), their read-only checks, and the plain-button styling fix. The
 Teller script and check went with Teller (D123)."""
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from django.core.management import CommandError, call_command
@@ -66,6 +67,7 @@ def test_check_stripe_reports_mode_and_missing_rights(monkeypatch, capsys):
     from payments import providers, stripe_api
 
     monkeypatch.setattr(providers, "key_for_test", lambda: "rk_test_x")
+    monkeypatch.setattr(providers, "config", lambda: SimpleNamespace(held=False, problem=""))
     calls = []
 
     def fake_get(path, params=None, *, what="get"):

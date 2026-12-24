@@ -1394,10 +1394,11 @@ def test_someone_taken_off_the_list_still_counts_for_a_day_that_is_over(helpers_
 
     # Later on the day itself too: they came, and the work is still to be recorded.
     vol.join_backup(helpers_list, actor=owner)
-    early = _ask(helpers_list, chair, needed_on=FIXED_DAY, needed_time=datetime.time(9, 0))
-    late = _ask(helpers_list, chair, needed_on=FIXED_DAY, needed_time=datetime.time(18, 0))
-    for asked in (early, late):
-        calls.answer(asked, come=True, actor=owner)
+    with time_machine.travel(_at(FIXED_DAY, 8), tick=False):  # 9:00 is still ahead
+        early = _ask(helpers_list, chair, needed_on=FIXED_DAY, needed_time=datetime.time(9, 0))
+        late = _ask(helpers_list, chair, needed_on=FIXED_DAY, needed_time=datetime.time(18, 0))
+        for asked in (early, late):
+            calls.answer(asked, come=True, actor=owner)
     with time_machine.travel(_at(FIXED_DAY, 12), tick=False):
         calls.remove_helper(helpers_list, person_id=_person(owner).pk, actor=chair)
         assert len(calls.coming(early)) == 1 and calls.coming(late) == []
