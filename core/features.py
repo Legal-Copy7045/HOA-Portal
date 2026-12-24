@@ -315,8 +315,8 @@ FEATURES: list[Feature] = [
         "Bank feed",
         "The Bank feed page: bank lines from SimpleFIN Bridge or statement files (CSV, Excel, "
         "OFX, PDF), matched for reconciliation. Statement files can be uploaded on Reconcile a "
-        "statement whether this is on or off; a PDF statement is read by Gemini whenever its "
-        "key is set.",
+        "statement whether this is on or off; a PDF statement is read by Gemini when its "
+        "key is set and confirmed as a paid one.",
         # Statement import (bank_import, its review and file) is not gated (owner 2026-12-15):
         # Reconcile a statement offers it with no bank connection and the feature off.
         {

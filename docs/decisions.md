@@ -4972,6 +4972,12 @@ Every point of #391, #392, #398 and #399 was read again against the code: more t
 
 **Trade-offs**: the amount is what the service reports. Cloudflare's covers use above the free allowance, not fixed plan prices. The invoice says to compare it with the card or bank statement.
 
+## D-AI-PAID-KEY-OLDER. The older readers ask for the same answer, after a warning (catch-up builder, 2026-12-24)
+
+PDF bank statements, insurance declarations, scanned documents, the governing documents and signed neighbor forms follow D-AI-PAID-KEY too. A portal already in use is warned for 14 days from the update: a board member finds it in My items and beside each reader. During that time these papers are still read. Then they are not sent until a board member confirms, and are entered by hand (a bank statement as CSV or Excel; scanned text is read once, by the server's own reader, and again by Gemini after the answer).
+
+No warning time is given where nothing was read before: a new portal, or a key that took effect in the portal after the update (one changed in the server's `.env` can't be told apart, so it keeps the rest of the 14 days). A board member who answers "not paid" stops them at once. *Trade-off*: for those 14 days a paper can still go out on a free key, as it does today; stopping at once would break reading without anyone having been asked.
+
 ## D-AI-PAID-KEY. People's papers go to Google only on a paid Gemini key (owner, 2026-12-17; built 2026-12-24)
 
 **Asked**: a free Gemini key is fine "as long as we don't pass identifiable info". Vendors' bills, and later uploaded and emailed papers, can hold owners' details, and the portal checked only that a key was saved.
@@ -4980,4 +4986,4 @@ Every point of #391, #392, #398 and #399 was read again against the code: more t
 
 **How**: Google has no way to ask which plan a key is on. The answer is an append-only `AIKeyPlan` with a one-way fingerprint of the key in use (never the key), so a new key asks again and an answer given on a page opened before the change is refused, on each server for itself. `core.ai.private_ready` says whether a paper may be sent, and `core.ai.only_on_a_paid_key` refuses at the last step.
 
-**Not yet**: bank statements, insurance declarations, scanned text and neighbor forms keep the written rule in the runbook until a later release warns first.
+**The older readers**: see D-AI-PAID-KEY-OLDER.

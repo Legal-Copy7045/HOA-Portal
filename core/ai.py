@@ -20,6 +20,7 @@ put in the URL. No personal data is logged.
 from __future__ import annotations
 
 import base64
+import datetime
 import hashlib
 import json
 import logging
@@ -27,6 +28,8 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
+
+from django.utils import timezone
 
 from core import credentials
 from core.outbound import http_request
@@ -75,6 +78,14 @@ def api_key() -> str:
     return credentials.get("GEMINI_API_KEY") or ""
 
 
+# The older readers warned this long before they stopped on an unconfirmed key.
+PAPERS_WARN_DAYS = 14
+NOT_CONFIRMED = (
+    "Papers are sent only on a paid Gemini key: a board member confirms it on "
+    "Outside service costs."
+)
+
+
 def _fingerprint() -> str:
     """Which key is in use, as a one-way mark that is safe to keep."""
     return hashlib.sha256(b"gemini key plan:" + api_key().encode()).hexdigest()
@@ -83,8 +94,8 @@ def _fingerprint() -> str:
 def paid_key() -> bool:
     """Whether a board member confirmed that the key in use is on a paid plan
     (D-AI-PAID-KEY). On a free key Google may use what is sent and have people
-    read it. Vendors' bills and added documents go out only on a confirmed key; statements,
-    declarations, scans and neighbor forms still follow the runbook's rule."""
+    read it. Papers go out only on a confirmed key; the older readers first warned for
+    ``PAPERS_WARN_DAYS`` (``papers_ready``)."""
     from core.models import AIKeyPlan
 
     if not api_key():
@@ -96,6 +107,50 @@ def paid_key() -> bool:
 def private_ready() -> bool:
     """A key is set and people's own papers may be sent with it."""
     return bool(api_key()) and paid_key()
+
+
+def papers_until() -> datetime.date | None:
+    """The last day the older readers (statements, declarations, scans, governing documents and
+    neighbor forms) read on a key nobody answered for: ``PAPERS_WARN_DAYS`` after the update
+    that began asking, and never for a key saved in the portal since. None once it is over."""
+    from core.models import AIPlanWarning
+
+    row = AIPlanWarning.objects.order_by("id").first()
+    if row is None:
+        return None
+    last = timezone.localdate(row.at) + datetime.timedelta(days=PAPERS_WARN_DAYS)
+    if timezone.localdate() > last:
+        return None
+    state = credentials.state()
+    held = state.values.get("GEMINI_API_KEY")
+    if held is not None and held.change is not None:
+        began = next((c.active_at for c in state.changes if c.change.pk == held.change.pk), None)
+        if began is None or began > row.at:
+            return None
+    return last
+
+
+def plan_said() -> bool | None:
+    """The board's answer about the key in use; None while nobody gave one."""
+    from core.models import AIKeyPlan
+
+    row = AIKeyPlan.objects.filter(fingerprint=_fingerprint()).first()
+    return None if row is None else row.paid
+
+
+def papers_ready() -> bool:
+    """Whether the older readers may send a paper with the key in use (D-AI-PAID-KEY-OLDER)."""
+    return private_ready() or papers_warned() is not None
+
+
+def papers_warned() -> datetime.date | None:
+    """While they still read on a key nobody answered for: the last day they do."""
+    return papers_until() if api_key() and plan_said() is None else None
+
+
+def papers_stopped() -> bool:
+    """A key is saved, but papers wait for a board member to confirm its plan."""
+    return bool(api_key()) and not papers_ready()
 
 
 def key_mark() -> str:
@@ -117,7 +172,7 @@ def say_paid(paid: bool, *, shown: str, actor, request=None) -> None:
         raise AIError(
             "The Gemini key was changed since you opened this page. Check its plan again."
         )
-    if paid == paid_key():
+    if paid == plan_said():
         return
     AIKeyPlan.objects.create(fingerprint=_fingerprint(), paid=paid, by=actor)
     record_event("core.ai_key_plan", actor=actor, request=request, metadata={"paid": paid})
@@ -126,10 +181,42 @@ def say_paid(paid: bool, *, shown: str, actor, request=None) -> None:
 def only_on_a_paid_key() -> None:
     """The last stop before a person's paper goes out, whoever asked."""
     if api_key() and not paid_key():
-        raise AIError(
-            "Papers are sent only on a paid Gemini key: a board member confirms it on "
-            "Outside service costs."
+        raise AIError(NOT_CONFIRMED)
+
+
+def only_papers_ready() -> None:
+    """The same last stop for the older readers, which warned first."""
+    if api_key() and not papers_ready():
+        raise AIError(NOT_CONFIRMED)
+
+
+def board_items(user) -> list:
+    """My items: the older readers stop, or have stopped, until a board member answers."""
+    from django.urls import reverse
+
+    from core import policy
+    from core.my_items import Item
+
+    if not api_key() or not policy.can(user, "community.manage_rules") or plan_said() is not None:
+        return []
+    last = papers_until()
+    what = "Statements, insurance pages, governing documents, scans and signed forms"
+    detail = (
+        f"{what} stop being read by Gemini after {last:%B} {last.day} unless it is confirmed. "
+        "They are then entered by hand."
+        if last
+        else f"{what} aren't read by Gemini until it is confirmed. Enter them by hand until then."
+    )
+    return [
+        Item(
+            "Keys and connections",
+            "Say whether the Gemini key is on a paid Google plan",
+            detail,
+            reverse("service_costs") + "#gemini-plan",
+            tone="warning",
+            due=last,
         )
+    ]
 
 
 def ping(model: str = "") -> None:
@@ -208,6 +295,7 @@ SCHEMA = {
 
 
 def read_signed_form(data: bytes, content_type: str, expected: list[dict]) -> list[dict]:
+    only_papers_ready()
     if content_type not in ALLOWED:
         raise AIError("Only PDF, PNG or JPEG scans can be read.")
     if len(data) > MAX_BYTES:
@@ -501,6 +589,7 @@ def read_governing_documents(documents: list[dict], settings: list[dict]) -> lis
     the rule list (key, label, kind, help, allowed). Returns the raw items,
     which the caller validates in full (community.docread); nothing here is
     trusted."""
+    only_papers_ready()
     parts: list[dict] = [{"text": GOVERNING_PROMPT.format(settings=json.dumps(settings))}]
     size = 0
     for doc in documents:
@@ -561,6 +650,7 @@ def read_scanned_pages(data: bytes, pages: int) -> dict[int, str]:
     """Page number (1-based, within ``data``) -> the text Gemini read on it.
     ``data`` is a PDF of a few pages (the caller splits a long document).
     Pages missing from the answer are simply absent; the caller compares."""
+    only_papers_ready()
     if len(data) > MAX_BYTES:
         raise AIError("These pages are too large to send in one go.")
     parts = [
@@ -636,6 +726,7 @@ def read_bank_statement(data: bytes) -> dict:
     """Ask Gemini to read a statement PDF. Returns the raw proposal (a dict:
     period, balances as text, lines); the caller validates every value.
     Raises AIError. Nothing about the statement is logged."""
+    only_papers_ready()
     if not api_key():
         raise AIError("No Gemini key is configured.")
     if not data.startswith(b"%PDF-"):
@@ -871,6 +962,7 @@ def read_declarations(data: bytes, content_type: str) -> dict:
     Returns the raw answer (a dict); the caller validates every value and
     drops what it does not know. Raises AIError. Nothing about the page is
     logged."""
+    only_papers_ready()
     if not api_key():
         raise AIError("No Gemini key is configured.")
     if content_type not in ALLOWED:

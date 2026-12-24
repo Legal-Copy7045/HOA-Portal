@@ -165,7 +165,7 @@ def sent_to_ai(place: Place, added) -> bool:
     if place.key == "bill":
         return ai.private_ready()
     reads = place.key == "policy" or (place.key == "statement" and added.ext == "pdf")
-    return reads and bool(ai.api_key())
+    return reads and ai.papers_ready()
 
 
 def allowed(place: Place, user, request=None) -> bool:

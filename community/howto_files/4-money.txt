@@ -482,4 +482,4 @@ words: gemini key paid plan google free billing confirm bill not read by hand ai
 1. In Google AI Studio, open Projects with the association's Google account. The Billing Tier column shows whether the key's project is paid.
 2. Open [[Outside service costs]] from the Finance overview.
 3. If it is paid, choose [[This key is on a paid Google plan]].
-Until this is confirmed, vendors' bills and added documents are not sent to Google and you fill in the form by hand. A new key asks again.
+Until this is confirmed, vendors' bills and added documents are not sent to Google and you fill in the form by hand. PDF bank statements, insurance pages, governing documents, scans and signed forms wait for it too. A portal that already read them goes on for 14 days after the update that began asking. A new key asks again.

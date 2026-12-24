@@ -1589,6 +1589,20 @@ class AIKeyPlan(AppendOnlyModel):
         return f"Gemini key said to be {'paid' if self.paid else 'free'}"
 
 
+class AIPlanWarning(AppendOnlyModel):
+    """When the update that made the older readers ask for a paid Gemini key was installed
+    (D-AI-PAID-KEY-OLDER): one row, written by its migration on a portal already in use.
+    They stop ``core.ai.PAPERS_WARN_DAYS`` later unless a board member confirmed the key."""
+
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self) -> str:
+        return f"Asked about the Gemini key's plan since {self.at:%Y-%m-%d}"
+
+
 class EmergencySheet(AppendOnlyModel):
     """One printed emergency access sheet (D-EMERGENCY-SHEET, owner
     2026-12-22). ``facts`` holds a salted

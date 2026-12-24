@@ -230,6 +230,7 @@ def _reading(**over):
 @pytest.fixture
 def gemini(settings, monkeypatch):
     settings.GEMINI_API_KEY = "TESTONLY-gemini"  # nosec B105 - fictional
+    monkeypatch.setattr("core.ai.paid_key", lambda: True)
     from core import ai
 
     sent = []
@@ -347,6 +348,7 @@ def test_pdf_read_is_queued_on_the_worker(client, w, settings, monkeypatch):
     from core.models import BackgroundRun
 
     settings.GEMINI_API_KEY = "TESTONLY-gemini"  # nosec B105 - fictional
+    monkeypatch.setattr("core.ai.paid_key", lambda: True)
     sent = []
     monkeypatch.setattr(ai, "read_bank_statement", lambda data: sent.append(data) or _reading())
     client.force_login(w["manager"])
@@ -379,6 +381,7 @@ def test_a_failed_pdf_read_is_plain_and_sets_the_upload_aside(client, w, setting
     from core.models import BackgroundRun
 
     settings.GEMINI_API_KEY = "TESTONLY-gemini"  # nosec B105 - fictional
+    monkeypatch.setattr("core.ai.paid_key", lambda: True)
 
     def broken(data):
         raise ai.AIError("Gemini did not answer in time.")
@@ -578,7 +581,10 @@ def test_the_statement_answer_is_size_limited_and_checked():
 
     good = {"period_start": "2026-11-01", "lines": [{"date": "2026-11-02"}, "junk"]}
     huge = wrap({"lines": [], "pad": "x" * (ai.RESPONSE_LIMIT + 10)}).encode()
-    with mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"):
+    with (
+        mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"),
+        mock.patch("core.ai.paid_key", return_value=True),
+    ):
         with (
             mock.patch("urllib.request.urlopen", return_value=_gemini_answer(huge)),
             pytest.raises(ai.AIError, match="could not be reached"),

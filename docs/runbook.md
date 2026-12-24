@@ -613,6 +613,9 @@ board members can sign in to each, with MFA):
    sudo hoa-update --force
    ```
 
+   Then a board member confirms on Outside service costs that the key is on
+   a paid Google plan; until then no form is sent.
+
    A board member or the manager confirms each signature it reads. To accept
    confident readings automatically, switch on "Accept automatically read
    sign-offs" in Community settings. The free tier may use submitted forms to
@@ -929,8 +932,8 @@ its lines and matches stay.
 
 **Statement files (free with any bank).** On the bank's website download the
 account's activity as **CSV**, **Excel (.xlsx)**, **OFX** or **QFX**; with the
-Gemini key set, a **PDF** statement works too (the PDF is sent to Google
-Gemini to read the lines). Bank feed -> Import a statement: choose the
+Gemini key set and confirmed as paid (Outside service costs), a **PDF**
+statement works too (the PDF is sent to Google Gemini to read the lines). Bank feed -> Import a statement: choose the
 account and the statement period. A CSV or Excel file asks once which column
 is which (remembered for the account). Nothing is stored until you check the
 preview: lines per month with totals, lines already in the books unticked,

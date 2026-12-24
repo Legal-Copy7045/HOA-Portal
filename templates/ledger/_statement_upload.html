@@ -6,7 +6,8 @@
     <div class="field"><label for="su-file">Statement file (CSV, Excel .xlsx, OFX, QFX{% if statement_upload.ai_ready %} or PDF{% endif %})<span class="required-mark" aria-hidden="true">*</span></label><input id="su-file" type="file" name="file" accept=".csv,.xlsx,.ofx,.qfx{% if statement_upload.ai_ready %},.pdf{% endif %}" required></div>
     <div class="field"><label for="su-from">Statement period from</label><input id="su-from" type="date" name="period_start"></div>
     <div class="field"><label for="su-to">to</label><input id="su-to" type="date" name="period_end"></div>
-    <p class="small muted field wide">Nothing is imported until you check the preview; lines already in the books are flagged and left out. Then you come back here to reconcile.{% if statement_upload.ai_ready %} <strong>PDF statements are sent to Google Gemini</strong> to read the lines; you check every line.{% else %} PDF statements need the Gemini key (Keys and connections): until then download the statement as CSV or Excel from the bank's website.{% endif %}</p>
+    {% gemini_papers as papers %}<p class="small muted field wide">Nothing is imported until you check the preview; lines already in the books are flagged and left out. Then you come back here to reconcile.{% if statement_upload.ai_ready %} <strong>PDF statements are sent to Google Gemini</strong> to read the lines; you check every line.{% elif papers.stopped %} A PDF statement can't be read now: download the statement as CSV or Excel from the bank's website.{% else %} PDF statements need the Gemini key (Keys and connections): until then download the statement as CSV or Excel from the bank's website.{% endif %}</p>
+    {% include "core/_gemini_papers.html" %}
     <div class="form-actions"><button type="submit">Upload and preview</button></div>
   </form>
 </div></details>{% endif %}

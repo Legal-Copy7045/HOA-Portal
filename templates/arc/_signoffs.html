@@ -36,7 +36,7 @@
     </div></details>
   {% endif %}
   {% if signoff_staff %}
-    {% if signoff_forms %}<h3>Signed forms</h3><ul class="list">{% for f in signoff_forms %}<li><a class="grow" href="{% url 'arc_file' obj.pk f.pk %}">{{ f.original_filename }}</a><span class="small muted">{{ f.uploaded_at|date:"M j" }}</span>
+    {% if signoff_forms %}<h3>Signed forms</h3>{% include "core/_gemini_papers.html" %}<ul class="list">{% for f in signoff_forms %}<li><a class="grow" href="{% url 'arc_file' obj.pk f.pk %}">{{ f.original_filename }}</a><span class="small muted">{{ f.uploaded_at|date:"M j" }}</span>
       {% if signoff_has_reader %}<form method="post" action="{% url 'arc_signoff_action' obj.pk 'read_form' %}">{% csrf_token %}<input type="hidden" name="attachment" value="{{ f.pk }}"><button type="submit" class="secondary small">Read automatically</button></form>{% endif %}</li>{% endfor %}</ul>{% endif %}
     {% for r in signoff_readings %}{% if r.state != "done" %}<p class="small muted">Reading {{ r.created_at|date:"M j, g:i A" }}: {% if r.state == "failed" %}failed ({{ r.error }}){% else %}in progress{% endif %}</p>{% endif %}{% endfor %}
     {% if signoff_proposals %}<h3>Read from the scanned form: please check</h3>

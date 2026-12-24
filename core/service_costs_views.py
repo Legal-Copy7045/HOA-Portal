@@ -176,6 +176,7 @@ def service_costs(request):
     data["entered_services"] = service_invoices.working()
     data["first_months"] = _first_months()
     data["ai_key"], data["ai_paid"] = bool(ai.api_key()), ai.paid_key()
+    data["ai_said_free"] = ai.plan_said() is False
     data["ai_mark"] = ai.key_mark()
     data["can_say_paid"] = policy.can(request.user, "community.manage_rules")
     data["can_keys"] = policy.can(request.user, "system.manage_keys")

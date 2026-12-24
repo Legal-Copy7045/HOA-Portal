@@ -145,8 +145,8 @@ DETAIL_FORM_FIELDS = (
 
 MESSAGES = {
     DeclarationsState.AI_OFF: (
-        "The declarations page is attached. AI reading is off (no AI key on Keys and "
-        "connections): enter the details by hand."
+        "The declarations page is attached. AI reading is off (no AI key, or not confirmed as "
+        "a paid one): enter the details by hand."
     ),
     DeclarationsState.NOT_SCANNED: (
         "The declarations page is attached but has not passed its malware scan, so it was not "
@@ -159,7 +159,7 @@ READ_FAILED = "The declarations page is attached but could not be read: enter th
 def ai_ready() -> bool:
     from core import ai
 
-    return bool(ai.api_key())
+    return ai.papers_ready()
 
 
 # --- Validating the model's answer --------------------------------------------------------

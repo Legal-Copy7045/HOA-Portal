@@ -1166,6 +1166,14 @@ def need(context, item):
     return needs.render(item, user, getattr(request, "path", ""))
 
 
+@register.simple_tag
+def gemini_papers():
+    """Whether the key in use still reads papers, and until when (D-AI-PAID-KEY-OLDER)."""
+    from core import ai
+
+    return {"until": ai.papers_warned(), "stopped": ai.papers_stopped()}
+
+
 @register.filter(needs_autoescape=True)
 def place_links(text, user, autoescape=True):
     from core import needs

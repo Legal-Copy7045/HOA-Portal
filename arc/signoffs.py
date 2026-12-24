@@ -1154,6 +1154,8 @@ def request_reading(req: ArcRequest, attachment_id: int, *, actor, request=None)
         raise PermissionDenied("signoff")
     from core import ai as _ai
 
+    if _ai.papers_stopped():
+        raise SignoffError(f"{_ai.NOT_CONFIRMED} Until then, enter the answers by hand.")
     if not _ai.api_key():
         raise SignoffError(
             "Automatic reading is not set up (no Gemini key). Enter the answers by hand."

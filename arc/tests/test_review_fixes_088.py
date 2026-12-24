@@ -135,6 +135,7 @@ def test_a_removed_file_is_served_to_nobody_and_never_read(client, w, monkeypatc
     client.force_login(w["owner"])
     assert client.get(reverse("arc_file", args=[req.pk, right.pk])).status_code == 200
     monkeypatch.setattr(ai, "api_key", lambda: "test-key")
+    monkeypatch.setattr(ai, "paid_key", lambda: True)
     with pytest.raises(signoffs.SignoffError, match="Choose one of this request's files"):
         signoffs.request_reading(req, wrong.pk, actor=w["manager"])
 

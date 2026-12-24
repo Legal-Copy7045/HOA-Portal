@@ -174,7 +174,7 @@ def _due(source) -> bool:
 def _ai_ready() -> bool:
     from core import ai
 
-    return bool(ai.api_key())
+    return ai.papers_ready()
 
 
 def queue(document, *, actor=None, request=None, again: bool = False):
@@ -372,7 +372,12 @@ def _read(reading, ocr, reader, image) -> int:
     if not _ai_ready():
         readers, note = (
             _models().ScanReading.Readers.TESSERACT,
-            ("Gemini isn't set up (Keys and connections), so the pages were read once."),
+            (
+                "The Gemini key isn't confirmed as paid (Outside service costs), so the pages "
+                "were read once."
+                if ai.papers_stopped()
+                else "Gemini isn't set up (Keys and connections), so the pages were read once."
+            ),
         )
     else:
         second, problem = _second_reading(data, len(first), reader or ai.read_scanned_pages)

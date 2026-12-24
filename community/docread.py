@@ -317,7 +317,7 @@ def downloadable_now(version) -> bool:
 def ai_ready() -> bool:
     from core import ai
 
-    return bool(ai.api_key())
+    return ai.papers_ready()
 
 
 def latest_reading():
@@ -346,6 +346,10 @@ def _in_progress():
 def request_reading(*, actor, request=None):
     """Queue a reading of every listed document that may be read."""
     _require(actor)
+    from core import ai
+
+    if ai.papers_stopped():
+        raise DocReadError(ai.NOT_CONFIRMED)
     if not ai_ready():
         raise DocReadError(
             "Reading the documents needs the Gemini key: a sysadmin enters it on System "

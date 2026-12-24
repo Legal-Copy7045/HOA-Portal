@@ -60,7 +60,10 @@ def board(client):
 
 @pytest.fixture
 def ai_key():
-    with mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"):
+    with (
+        mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"),
+        mock.patch("core.ai.paid_key", return_value=True),
+    ):
         yield
 
 
