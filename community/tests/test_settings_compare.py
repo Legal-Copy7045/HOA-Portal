@@ -5,6 +5,7 @@ which differences are expected. Fictional data only."""
 from __future__ import annotations
 
 import json
+import re
 from copy import deepcopy
 
 import pytest
@@ -809,3 +810,81 @@ def test_a_section_that_cannot_be_read_is_said_before_saving(client, officer, mo
     assert shown.count("compare-not-in-file") == 1
     assert "The accounts file has a mistake in it." in shown
     assert "books" not in _saved(officer)["sections"]
+
+
+# --- Leftovers of 0.175.0 (D-SWEEP-0179-3) --------------------------------------------------
+
+
+def test_two_project_types_that_differ_only_in_capitals_are_both_kept(officer):
+    from arc.models import ArcProjectType
+
+    for name, active in (("Trellis", True), ("trellis", False)):
+        ArcProjectType.objects.create(name=name, active=active)
+    pattern = re.compile(r"type\.trellis( #2)?")
+    types = {k: v["shown"] for k, v in _read("arc").items() if pattern.fullmatch(k)}
+    assert sorted(types) == ["type.trellis", "type.trellis #2"]
+    assert sorted(types.values()) == ["In use", "Not in use"]
+
+
+def test_the_approval_wording_never_edited_is_the_standard_one(officer):
+    from arc import approval_notice
+
+    mine = _read("wording")["arc_approval"]
+    assert mine == sc._Words("0" * 32)("ARC approval wording", approval_notice.current_text())
+    assert mine["shown"] != "Blank"
+
+
+def test_reading_the_books_adds_no_account(officer):
+    from ledger.models_chart import ChartAccount
+
+    ChartAccount.objects.all().delete()
+    assert any(k.startswith("account.") for k in _read("books"))
+    assert not ChartAccount.objects.exists()
+
+
+def test_an_account_number_with_a_dot_is_one_account(officer, monkeypatch):
+    here = _accounts(("6000", "Upkeep", ""), ("6000.1", "Mowing", "6000"))
+    there = _accounts(("6000", "Upkeep", ""), ("6000.2", "Mowing", "6000"))
+    assert _books(officer, monkeypatch, here, there) == [
+        ("Account Mowing: number", "6000.1", "6000.2")
+    ]
+    there = _accounts(("6000", "Upkeep", ""))
+    assert _books(officer, monkeypatch, here, there) == [("Account 6000.1", "Mowing", "Not there")]
+
+
+def test_a_detail_that_names_a_renumbered_account_is_the_same(officer, monkeypatch):
+    def side(number):
+        out = _accounts((number, "Mowing", ""))
+        for key in ("category.lawn.account", "bank.main.st.account", "mapping.lawn"):
+            out[key] = {"label": key, "raw": number, "shown": number}
+        return out
+
+    assert _books(officer, monkeypatch, side("6000"), side("6100")) == [
+        ("Account Mowing: number", "6000", "6100")
+    ]
+
+
+def test_a_file_without_the_services_still_shows_what_is_wrong_here(officer, monkeypatch):
+    """The board saves a file with no Services: a test portal that may take real
+    payments is wrong whatever the other side holds."""
+    from payments import providers
+
+    monkeypatch.setattr(providers, "live_allowed", lambda: True)
+    data = _saved(officer)
+    del data["sections"]["services"]
+    section = _section(_compare(officer, data, sc.THERE), "services")
+    assert section.problem and section.same == 0
+    [row] = section.look
+    assert (row.here, row.there, row.why) == ("Allowed", "Not known", sc.TEST_CAN_CHARGE)
+    assert _section(_compare(officer, data, sc.HERE), "services").look == []
+
+
+def test_a_file_too_large_to_be_read_back_is_never_saved(officer, client, monkeypatch):
+    monkeypatch.setattr(sc, "MAX_ITEMS", 5)
+    before = AuditEvent.objects.filter(action="config.settings_saved").count()
+    with pytest.raises(sc.CompareError, match="larger than a settings file can hold"):
+        _saved(officer)
+    client.force_login(officer)
+    page = client.post(reverse("config_compare"), {"step": "save"}, follow=True)
+    assert "Nothing was saved" in page.content.decode()
+    assert AuditEvent.objects.filter(action="config.settings_saved").count() == before

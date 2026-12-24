@@ -16,7 +16,9 @@ file ... properly accounted for").
 * Afterwards the voided lines count nowhere (balances, matching, coding,
   duplicate checks, the close), the file stays as evidence marked reversed,
   and the right file can be imported as usual.
-* A request not yet decided holds the month close for the months it covers.
+* A request not yet decided holds the month close for the months it covers. The
+  board refuses one, or the person who asked takes it back, with a reason
+  (``ImportReversalDecision``); the import then stays.
 
 Audit metadata carries ids and counts only.
 """
@@ -28,23 +30,27 @@ from django.utils import timezone
 
 from audit.services import record_event
 from core.locks import lock
-from core.policy import require
+from core.policy import can, require
 from core.scoping import system_access
 from ledger.bankfeeds.base import BankFeedError, clean_text
 from ledger.bankfeeds.models import (
     BankLineVoid,
     ImportBatch,
     ImportReversal,
+    ImportReversalDecision,
     ImportReversalRequest,
 )
+from ledger.models import AccountingSetup
 
 REASON_MIN = 10
 
 
-def _reason(text: str) -> str:
+def _reason(
+    text: str, ask: str = "Say why the import is reversed (for example: the October file)."
+) -> str:
     text = clean_text(text, 300)
     if len(text) < REASON_MIN:
-        raise BankFeedError("Say why the import is reversed (for example: the October file).")
+        raise BankFeedError(ask)
     return text
 
 
@@ -53,10 +59,48 @@ def is_reversed(batch: ImportBatch) -> bool:
 
 
 def open_requests():
-    """Reversal requests whose batch is not reversed yet."""
-    return ImportReversalRequest.objects.filter(batch__reversal__isnull=True).select_related(
-        "batch__connection"
+    """Reversal requests still to decide: the batch is not reversed, and the
+    request not refused or taken back."""
+    return ImportReversalRequest.objects.filter(
+        batch__reversal__isnull=True, decision__isnull=True
+    ).select_related("batch__connection")
+
+
+def may_withdraw(actor, req: ImportReversalRequest) -> bool:
+    return req.requested_by_id == getattr(actor, "pk", None) and can(
+        actor, "bank_feed.request_reversal"
     )
+
+
+def decide(req: ImportReversalRequest, *, reason: str, actor, request=None):
+    """Close a request without reversing: the person who asked takes it back,
+    or a board member refuses it. The import stays in the books."""
+    if may_withdraw(actor, req):
+        outcome = ImportReversalDecision.WITHDRAWN
+    else:
+        require(actor, "bank_feed.reverse_import")
+        outcome = ImportReversalDecision.REFUSED
+    text = _reason(reason, "Say why the import stays (for example: it is the right file).")
+    with transaction.atomic():
+        AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
+        if not open_requests().filter(pk=req.pk).exists():
+            raise BankFeedError("This request is already decided.")
+        decision = ImportReversalDecision.objects.create(
+            request=req, outcome=outcome, reason=text, decided_by=actor
+        )
+    record_event(
+        "bank_feed.import_reversal_decided",
+        actor=actor,
+        request=request,
+        target=req.batch,
+        metadata={
+            "batch_id": req.batch_id,
+            "import_id": req.batch.statement_id,
+            "request_id": req.pk,
+            "outcome": outcome,
+        },
+    )
+    return decision
 
 
 def request_reversal(batch: ImportBatch, *, reason: str, actor, request=None):
@@ -87,6 +131,7 @@ def blockers(batch: ImportBatch) -> list[str]:
     """Why the batch cannot be reversed now ([] when it can)."""
     from ledger.bankfeeds.matching import active_matches
     from ledger.books import periods
+    from ledger.books.close import undo_moves_closed_item
     from ledger.books.coding import coded_entries
     from ledger.models import DisbursementCheckEvent, ReconciledItem
 
@@ -108,9 +153,13 @@ def blockers(batch: ImportBatch) -> list[str]:
             f"{', '.join(months)} {'is' if len(months) == 1 else 'are'} closed: the board "
             "reopens the month first (Month and year close), then reverses the import."
         )
-    for kind, object_id in (
-        active_matches().filter(transaction_id__in=ids).values_list("kind", "object_id")
-    ):
+    matches = list(active_matches().filter(transaction_id__in=ids).select_related("transaction"))
+    if any(undo_moves_closed_item(m) for m in matches):
+        out.append(
+            "A matched item is in a closed month, and would move to the primary account there: "
+            "the board reopens the month first (Month and year close)."
+        )
+    for kind, object_id in ((m.kind, m.object_id) for m in matches):
         if ReconciledItem.objects.filter(kind=kind, object_id=object_id).exists():
             out.append(
                 "A matched item is on a recorded bank reconciliation, which stands as the "
@@ -132,7 +181,7 @@ def reverse(
     from ledger.bankfeeds.matching import active_matches
     from ledger.books.coding import coded_entries
     from ledger.books.models import GLEntry
-    from ledger.models import AccountingSetup, BankMatch
+    from ledger.models import BankMatch
 
     require(actor, "bank_feed.reverse_import")
     text = _reason(reason)
@@ -142,6 +191,12 @@ def reverse(
         # Append-only: an advisory lock, never a row lock (core.locks).
         lock(ImportBatch, batch.pk)
         batch = ImportBatch.objects.get(pk=batch.pk)
+        # The request may have been closed while this waited for the lock.
+        if from_request is not None and not open_requests().filter(pk=from_request.pk).exists():
+            raise BankFeedError(
+                "The request to reverse this import was just closed. Read its reason, then "
+                "reverse the import again if it is still wrong."
+            )
         problems = blockers(batch)
         if problems:
             raise BankFeedError(" ".join(problems))

@@ -77,6 +77,7 @@ WORDS = {
     "http": "SimpleFIN Bridge answered with an error; the next sync tries again.",
     "bad_response": "SimpleFIN Bridge answered with something the portal cannot read.",
     "too_many": "Too many requests to SimpleFIN today; the daily sync tries again tomorrow.",
+    "incomplete": "SimpleFIN listed more than the portal reads at once, so nothing was stored.",
     "bad_amount": "An amount from SimpleFIN is not an exact number of cents.",
 }
 
@@ -139,7 +140,10 @@ def decode_setup_token(token: str) -> str:
         raise SimpleFINError("bad_token") from None
     if not url.isprintable() or " " in url:
         raise SimpleFINError("bad_token")
-    parts = urllib.parse.urlsplit(url)
+    try:
+        parts = urllib.parse.urlsplit(url)
+    except ValueError:  # e.g. an unclosed bracket in the host
+        raise SimpleFINError("bad_token") from None
     if parts.username or parts.password or "/claim/" not in parts.path:
         raise SimpleFINError("bad_token")
     if not _host_ok(parts):
@@ -174,7 +178,10 @@ def parse_access_url(text: str) -> Access:
     text = (text or "").strip()
     if not text or len(text) > MAX_TOKEN_CHARS or not text.isprintable() or " " in text:
         raise SimpleFINError("bad_access")
-    parts = urllib.parse.urlsplit(text)
+    try:
+        parts = urllib.parse.urlsplit(text)
+    except ValueError:
+        raise SimpleFINError("bad_access") from None
     if not (parts.username and parts.password):
         raise SimpleFINError("bad_access")
     if not _host_ok(parts):
@@ -316,6 +323,14 @@ def _date(epoch) -> datetime.date | None:
     return timezone.localtime(moment).date()
 
 
+def _first_epoch(day: datetime.date) -> int:
+    """The start of ``day`` for a question to the bridge: its local or its UTC
+    midnight, whichever comes first. A bank that knows only the date sends
+    midnight UTC (``_date``), hours before the day begins here."""
+    utc = datetime.datetime.combine(day, datetime.time(), tzinfo=datetime.UTC)
+    return min(_epoch(day), int(utc.timestamp()))
+
+
 def _epoch(day: datetime.date) -> int:
     local = timezone.make_aware(datetime.datetime.combine(day, datetime.time()))
     return int(local.timestamp())
@@ -395,7 +410,9 @@ def _account(row: dict) -> Account | None:
     rows = row.get("transactions") or []
     if not isinstance(rows, list):
         rows = []
-    for txn in rows[:MAX_TRANSACTIONS]:
+    if len(rows) > MAX_TRANSACTIONS:
+        raise SimpleFINError("incomplete")  # never a part of the list as if it were all
+    for txn in rows:
         if not isinstance(txn, dict):
             account.skipped += 1
             continue
@@ -443,7 +460,9 @@ def parse_accounts(body: bytes) -> Snapshot:
         text = clean_description(message, 200) if isinstance(message, str) else ""
         if text:
             snap.errors.append(text)
-    for row in data.get("accounts", [])[:MAX_ACCOUNTS]:
+    if len(data.get("accounts", [])) > MAX_ACCOUNTS:
+        raise SimpleFINError("incomplete")
+    for row in data.get("accounts", []):
         if isinstance(row, dict):
             account = _account(row)
             if account is not None:
@@ -468,9 +487,14 @@ def fetch(
     else:
         end = end or timezone.localdate() + datetime.timedelta(days=1)
         start = start or end - datetime.timedelta(days=WINDOW_DAYS)
-        start = max(start, end - datetime.timedelta(days=WINDOW_DAYS))
-        params += [("start-date", str(_epoch(start))), ("end-date", str(_epoch(end)))]
+        # A day less than the bridge allows: the first day starts at UTC midnight.
+        start = max(start, end - datetime.timedelta(days=WINDOW_DAYS - 1))
+        params += [("start-date", str(_first_epoch(start))), ("end-date", str(_epoch(end)))]
     params += [("account", a) for a in account_ids]
     url = access.base + "/accounts" + ("?" + urllib.parse.urlencode(params) if params else "")
     body = _call("GET", url, {"Authorization": access.authorization()})
-    return parse_accounts(body)
+    snap = parse_accounts(body)
+    if not balances_only:  # the evening before, which UTC midnight lets in
+        for account in snap.accounts:
+            account.lines = [line for line in account.lines if line.posted_on >= start]
+    return snap

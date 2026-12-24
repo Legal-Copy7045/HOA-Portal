@@ -109,6 +109,19 @@ def live_of(meeting) -> LiveMeeting | None:
     return LiveMeeting.objects.filter(meeting=meeting).first()
 
 
+def held_at(meeting) -> datetime.datetime:
+    """When the meeting was really held: a postponed one is started live later
+    than its page planned."""
+    live = live_of(meeting)
+    return live.started_at if live is not None else meeting.starts_at
+
+
+def board_day(meeting) -> datetime.date:
+    """The day whose board the attendance, the offices and the quorum are of:
+    the day it was held."""
+    return timezone.localdate(held_at(meeting))
+
+
 def is_running(live) -> bool:
     return live is not None and live.ended_at is None
 

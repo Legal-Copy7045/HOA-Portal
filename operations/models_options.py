@@ -108,7 +108,9 @@ class CapitalProjectApproval(AppendOnlyModel):
         ordering = ["created_at", "id"]
         constraints = [
             models.UniqueConstraint(
-                fields=["project", "approver"], name="capital_one_approval_per_member"
+                # A changed budget or resolution is approved afresh, by the same members.
+                fields=["project", "approver", "budget_cents", "resolution_ref"],
+                name="capital_one_approval_per_member",
             )
         ]
 

@@ -11,6 +11,43 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.179.3 — 2026-12-24
+
+Bank feeds count every line once and never change a closed month. A request to reverse a bank import can be taken back or refused, so it no longer holds up the month close. Owner setup totals hide more small numbers, and minutes of a meeting held on another day than planned use that day's board.
+
+### Added
+
+- A request to reverse a bank import can be closed without reversing it: the person who asked takes it back, or a board member refuses it, with a reason.
+
+### Changed
+
+- More numbers on the owner setup totals read as hidden, so that nobody's choice can be worked out from the others.
+- A list of bank lines longer than the portal can read is refused instead of cut.
+- A bank connection can't be removed while the server's own settings still hold its key.
+- Minutes and their certified copy take attendance, offices and quorum from the board of the day the meeting was held, also when that is not the planned day. The attendance log shows roles as of the same day.
+
+### Fixed
+
+- A bank feed stopped, or a connection removed, while the bank was answering stores nothing.
+- The same bank ID in two accounts of one statement file gives two lines, and an import says how many lines it really added.
+- A bank balance read during the day is not taken as that day's closing balance.
+- A match on an item of a closed month can't be undone until the month is reopened, and an import checks the closed months again before it stores its lines.
+- Bank sync waits behind a refresh instead of being dropped, and a job that could not be started is not shown as waiting.
+- A board member who approved a capital project's budget can approve it again after the budget changed.
+- An edit form opened before a deadline was marked done no longer changes the deadline.
+- A task can be given only to someone who can open it.
+- Reading an insurance declaration accepts a printed zero where zero makes sense, and a package policy's figures fill only a package form.
+- Compare portals reads the standard approval wording, project types that differ only in capitals and account numbers with a dot correctly, warns about a test portal that can charge real money whatever the other file holds, and adds no account to the chart.
+- Compare portals does not save a file that is too large to be read back.
+- Resolutions are found by the citation as the page shows it, and words the board wrote in a citation stay.
+- The notes of a waiting update keep every skipped version and their action steps, and say when they are shortened.
+- A server restart that was given up is reported on its task.
+
+### Security
+
+- A second run of the server's set-up script never replaces the secrets of the first.
+- The server's file watch covers the backup key once it is made.
+
 ## 0.179.2 — 2026-12-24
 
 Off-site backup copies follow the Backup schedule wherever their storage was set up. Decisions on vendor reviews are recorded only on what the page showed, results of server tasks are not lost when the server stops, and minutes, neighbor reminders, records retention and the masked test copy get corrections.

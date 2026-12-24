@@ -90,15 +90,19 @@ def clean_where(value) -> str:
 
 
 def _on(meeting):
+    """The day whose homes count: the planned one, as on the live page, the
+    screens and the owners' quorum."""
     return timezone.localtime(meeting.starts_at).date()
 
 
-def _roles(person_id: int, homes: list[dict], on) -> str:
+def _roles(person_id: int, homes: list[dict], meeting) -> str:
     """The person's roles on the day, for the log: owner, household member,
     tenant, board, manager, committee; "guest" when none."""
     from community.models import BoardSeat, Role, RoleAssignment
+    from governance import live_meeting
     from governance.models import CommitteeMembership
 
+    on = live_meeting.board_day(meeting)  # the board and roles as in the minutes
     out = []
     ties = {h["tie"] for h in homes}
     if "owner" in ties:
@@ -164,7 +168,7 @@ def log_join(meeting, person_id, how, *, where="", actor, request=None, own=True
             how=how,
             where=clean_where(where),
             device=device_of(request) if own else "",
-            role=_roles(person_id, homes, on)[:80],
+            role=_roles(person_id, homes, meeting)[:80],
             homes=[{"lot_id": h["lot_id"], "label": h["label"], "tie": h["tie"]} for h in homes],
             recorded_by=actor,
         )

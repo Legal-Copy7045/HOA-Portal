@@ -1417,7 +1417,10 @@ GROUP_NOTES["Board decisions"] = (
 CONSENT_NOTE = "unanimous unless the Bylaws provide otherwise"
 # Records made before D-NO-COUNSEL-ASIDE hold the older wording, with a reminder to
 # the board; a citation cut at its field's length may end inside the reminder.
-_OLD_CONSENT_NOTE = re.compile(rf" \({CONSENT_NOTE};[a-z ]*(?:\)|$)")
+_REMINDER = " check with counsel"
+_CUT_OFF = "|".join(_REMINDER[:n] for n in range(len(_REMINDER), -1, -1))
+# Only the reminder itself: a clause the board wrote there stays.
+_OLD_CONSENT_NOTE = re.compile(rf" \({CONSENT_NOTE};(?:{_REMINDER}\)|(?:{_CUT_OFF})$)")
 
 
 def plain_citation(text: str) -> str:

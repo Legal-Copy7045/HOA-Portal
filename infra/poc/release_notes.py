@@ -33,8 +33,9 @@ import subprocess  # nosec B404
 import sys
 
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
-MAX_RELEASES = 20
 MAX_NOTES = 8000  # characters per release
+ACTION = re.compile(r"^(?:[-*]\s+)?action needed\s*:", re.I)  # core/update_notes.py's
+MORE = "- Action needed: read the full release notes on GitHub, too long to show here."
 MAX_TOTAL = 90000  # characters of JSON; psql variables travel on a command line
 PREVIEW_RE = re.compile(r"^preview/(\d{1,4}\.\d{1,4}\.\d{1,4})-(\d{1,4})$")
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -63,19 +64,21 @@ def unreleased(changelog: str) -> str:
     """The first ``## Unreleased...`` section of a CHANGELOG (the next
     release's draft notes), or ''."""
     m = re.search(r"^## Unreleased[^\n]*\n(?P<body>.*?)(?=^## |\Z)", changelog, re.M | re.S)
-    return m.group("body").strip()[:MAX_NOTES] if m else ""
+    return m.group("body").strip() if m else ""
 
 
 def preview(tag: str, commit: str, changelog: str) -> dict:
     m = PREVIEW_RE.match(tag)
     if not m or not COMMIT_RE.match(commit):
         raise ValueError("bad preview")
+    notes = unreleased(changelog)
     return {
         "tag": tag,
         "version": m.group(1),
         "number": int(m.group(2)),
         "commit": commit,
-        "notes": unreleased(changelog),
+        "notes": cut(notes),
+        "short": cut(notes) != notes,
     }
 
 
@@ -86,12 +89,13 @@ def releases(changelogs: dict[str, str], running: str, latest: str) -> list[dict
     for v in sorted(changelogs, key=version_key, reverse=True):
         if not (version_key(running) < version_key(v) <= version_key(latest)):
             continue
-        found = section(changelogs[v], v)
-        if found is None:
-            continue
-        date, notes = found
-        out.append({"version": v, "date": date, "notes": notes[:MAX_NOTES]})
-    return out[:MAX_RELEASES]
+        # A version without a section is still listed: none is passed over unseen.
+        date, notes = section(changelogs[v], v) or ("", "")
+        kept = cut(notes)
+        out.append({"version": v, "date": date, "notes": kept})
+        if kept != notes:
+            out[-1]["short"] = True
+    return out
 
 
 def releases_url(remote: str) -> str:
@@ -104,9 +108,71 @@ def releases_url(remote: str) -> str:
     return remote + "/releases" if URL_RE.match(remote) else ""
 
 
+def actions_only(notes: str) -> str:
+    """The "Action needed:" lines of a release's notes, with their
+    continuation lines, as one list."""
+    out, open_, plain = [], False, False
+    own_list = False
+    gap = False  # a blank line since the action's last line
+    for raw in notes.replace("\r", "").split("\n"):
+        line = raw.strip()
+        bullet = bool(re.match(r"([-*]|\d+[.)])\s", line))
+        if not line:
+            gap = True
+            continue
+        inside = open_ and raw[:1].isspace()
+        # "...:" is followed by its own list; a numbered line is always a step.
+        expects = open_ and out[-1].endswith(":") and (plain or not gap)
+        if ACTION.match(line) and not inside:
+            out.append("- " + re.sub(r"^[-*]\s+", "", line))
+            open_, plain, own_list = True, not bullet, False
+        elif bullet and open_ and (inside or own_list or line[0].isdigit() or expects):
+            own_list = own_list or not (inside or line[0].isdigit())
+            out[-1] += "\n  " + line
+        elif inside or (open_ and not (gap or bullet or line.startswith("#"))):
+            out[-1] += " " + line
+        else:
+            open_ = False
+        gap = False
+    return "\n".join(out)
+
+
+def cut(notes: str) -> str:
+    """Notes within ``MAX_NOTES``: whole lines from the top, then what has to
+    be done from the part that is left out."""
+    if len(notes) <= MAX_NOTES:
+        return notes
+    kept = notes[:MAX_NOTES]
+    kept = kept[: kept.rfind("\n") + 1] or kept
+    every = actions_only(notes)
+    while True:
+        todo = actions_only(notes[len(kept) :])
+        # Never cut inside an action: its own lines would be lost from both parts.
+        whole = "\n".join(filter(None, (actions_only(kept), todo))) == every
+        fits = not todo or len(kept) + len(todo) + 1 <= MAX_NOTES
+        if whole and fits:
+            return kept.rstrip() + ("\n" + todo if todo else "")
+        if whole and len(todo) < MAX_NOTES and "\n" not in kept[:-1] and not actions_only(kept):
+            tail = "\n" + todo if todo else ""  # one endless line: its end goes
+            return kept.rstrip()[: MAX_NOTES - len(tail)] + tail
+        if "\n" not in kept[:-1]:  # the steps alone are too long: never without saying so
+            room = MAX_NOTES - len(MORE) - 1
+            return (every or kept)[:room].rstrip() + "\n" + MORE
+        kept = kept[: kept[:-1].rfind("\n") + 1]
+
+
 def fit(items: list[dict]) -> list[dict]:
-    while items and len(json.dumps(items)) > MAX_TOTAL:
-        items = items[:-1]  # drop the oldest
+    """The list within ``MAX_TOTAL``: the oldest releases keep only what has to
+    be done, then only their number (the page links to GitHub for the rest).
+    No release is dropped (D141: a skipped version is never hidden)."""
+    items = [dict(i) for i in items]
+    for shorten in (actions_only, lambda _notes: ""):
+        for item in reversed(items):
+            if len(json.dumps(items)) <= MAX_TOTAL:
+                return items
+            short = shorten(item["notes"])
+            if short != item["notes"]:
+                item["notes"], item["short"] = short, True
     return items
 
 

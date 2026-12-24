@@ -98,7 +98,6 @@ not_persona:
   advsim_060.yaml: tooling
   agent_key_pin_063.yaml: server_or_deployment
   analytics_077.yaml: server_or_deployment
-  setup_funnel.yaml: server_or_deployment
   backup_now_0520.yaml: server_or_deployment
   backup_signin_060.yaml: server_or_deployment
   browser_ops_136.yaml: server_or_deployment
@@ -106,7 +105,6 @@ not_persona:
   clarity_signup.yaml: server_or_deployment
   cloudflare_edge.yaml: server_or_deployment
   config_transfer_065.yaml: server_or_deployment
-  compare_portals.yaml: server_or_deployment
   decisions_keys_d134.yaml: server_or_deployment
   demo_data.yaml: tooling
   demo_mode_045.yaml: tooling
@@ -184,6 +182,7 @@ not_persona:
   auto_install_097.yaml: server_or_deployment  # D-AUTOINSTALL: one sysadmin switch on test systems; sysadmin-only and refused for other roles in core/tests/test_auto_install.py
   catch_up_part32.yaml: layout_or_wording  # Catch-up part 32: the sign-in check asked at once, decided steps that say so, statement pages, weather words and server scripts; who may decide what is unchanged (the approval-rule variants cover it)
   catch_up_part33.yaml: layout_or_wording  # Catch-up parts 33 + 34: corrections of steps that exist. Who counts as able to approve a vendor is tested in operations/tests/test_vendor_not_added.py, who may send the minutes on paper in governance/tests/test_catch_up_part19_governance.py
+  catch_up_part35.yaml: server_or_deployment  # Catch-up part 35: bank feeds, server scripts and the later points of 0.175.0; closing a reversal request uses the two existing permissions (ledger/tests/test_catch_up_part35_bank.py)
   check_asked.yaml: tooling  # D-CHECK-ASKED: the button that asks for the check, tested on each page in core/tests/test_check_asked.py
   sysadmin_dashboard.yaml: layout_or_wording  # D-SYSADMIN: presentation only; who opens each area is unchanged, tested in core/tests/test_sysadmin_dashboard.py and the URL matrix
   update_notes_141.yaml: layout_or_wording

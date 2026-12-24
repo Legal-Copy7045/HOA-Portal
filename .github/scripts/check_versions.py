@@ -29,7 +29,7 @@ for p in places or []:
     if str(got) != v:
         errors.append(f"{p['file']}: {got} (VERSION is {v})")
 log = Path("CHANGELOG.md").read_text() if Path("CHANGELOG.md").is_file() else ""
-if not re.search(rf"^## \[?{re.escape(v)}\]?", log, re.M):
+if not re.search(rf"^## (?:\[{re.escape(v)}\]|{re.escape(v)}(?=\s|$))", log, re.M):
     errors.append(f"CHANGELOG.md has no '## [{v}] - YYYY-MM-DD' section")
 if len(sys.argv) > 1 and sys.argv[1] and sys.argv[1] != f"v{v}":
     errors.append(f"tag {sys.argv[1]} doesn't match VERSION {v}")

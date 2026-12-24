@@ -4,6 +4,7 @@ governance.views. Minutes are documents and are found by the documents
 provider, under the library's own visibility rules.
 """
 
+from django.db.models import Q
 from django.urls import reverse
 
 from core import policy
@@ -35,7 +36,7 @@ def meetings(user, q):
 
 @register("resolutions", "Resolutions and policies", url_name="resolutions")
 def resolutions(user, q):
-    from community.pa_law import plain_citation
+    from community.pa_law import CONSENT_NOTE, plain_citation
     from governance.models import Resolution
 
     if not policy.can(user, "resolution.view"):
@@ -43,11 +44,12 @@ def resolutions(user, q):
     from governance.services import in_force
 
     # Only rows whose shown words match: an older citation holds a reminder that
-    # is no longer shown (D-NO-COUNSEL-ASIDE).
+    # is no longer shown (D-NO-COUNSEL-ASIDE), so those are always looked at.
     rows = [
         r
         for r in Resolution.objects.filter(
             matching(q, "number", "title", "text", "citation")
+            | Q(citation__contains=f"({CONSENT_NOTE};")
         ).order_by("-adopted_on", "-pk")
         if contains(q, r.number, r.title, r.text, plain_citation(r.citation))
     ][:LIMIT]

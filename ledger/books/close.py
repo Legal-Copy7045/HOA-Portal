@@ -414,6 +414,20 @@ def refuse_match_into_closed(line, item_on, *, error=ValueError) -> None:
         )
 
 
+def undo_moves_closed_item(match) -> bool:
+    """Undoing a match puts its item back in the primary account. An item of a
+    closed month would move there after its reports were closed (D70)."""
+    from ledger.bankfeeds.matching import item_date
+
+    p = funds.primary()
+    if p is None or match.transaction.connection_id == p.connection_id:
+        return False
+    if funds.setup_for(match.transaction.connection_id) is None:
+        return False  # an account not in the books: the item is in the primary one already
+    on = item_date(match.kind, match.object_id)
+    return on is not None and periods.is_closed(on)
+
+
 # --- The month checks ---------------------------------------------------------------------------
 
 CHECK_KEYS = {
@@ -982,8 +996,8 @@ def _reversal_check(start: datetime.date, end: datetime.date) -> Check:
         "No statement import reversal is waiting",
         True,
         "Every requested reversal of an imported statement is decided.",
-        help="A board member reverses the import (or the request stands) on the import's "
-        "page; then the right statement is imported.",
+        help="A board member reverses the import, or refuses the request, on the import's "
+        "page. After a reversal the right statement is imported.",
     )
     for req in open_requests():
         b = req.batch

@@ -160,11 +160,19 @@ def _card(owners, step: str, outcomes: list[tuple[str, set]]) -> dict:
     then "went on without", "left" or "still on it"."""
     opened = [o for o in owners if step in o.opened]
     counts = [0] * len(outcomes)
-    skipped = left = now = 0
+    # One or two who stopped here are named on Roll-out: they are counted under no
+    # outcome, whatever they chose, and the card says so. Hiding numbers only when
+    # they did choose would tell that they did.
+    here = [o.active for o in opened if o.at == step]
+    apart = {active for active in (True, False) if _masked(here.count(active))}
+    passed = skipped = left = now = 0
     # Stopped here with an outcome (a set-up that failed, say): the step table
     # counts them as left, so a small number of them hides this card's own.
     left_with = now_with = 0
     for o in opened:
+        passed += step in o.passed
+        if o.at == step and o.active in apart:
+            continue
         i = next((i for i, (_label, who) in enumerate(outcomes) if o.person_id in who), None)
         if i is not None:
             counts[i] += 1
@@ -177,15 +185,29 @@ def _card(owners, step: str, outcomes: list[tuple[str, set]]) -> dict:
             now += 1
         else:
             left += 1
-    group = _outcomes([*counts, skipped])
+    numbers = [*counts, skipped]
+    group = _outcomes(numbers)
+    # The step table shows who passed and who stopped, so the parts of a small
+    # group would tell what one owner chose. None of the numbers that lead to it
+    # by adding and taking away shows then.
+    few_passed = _masked(passed)
+    hide = few_passed or any(_masked(n) for n in (left_with, now_with, left_with + now_with))
+    if few_passed:
+        group = [HIDDEN] * len(group)
+    elif hide and HIDDEN not in group:
+        group[min((n, i) for i, n in enumerate(numbers) if n)[1]] = HIDDEN
+    if apart:  # never "0" for an outcome one of them may have
+        group = [HIDDEN if n == "0" else n for n in group]
+        hide = True
     return {
         "opened": shown(len(opened)),
         "outcomes": [
             {"label": label, "n": n} for (label, _who), n in zip(outcomes, group, strict=False)
         ],
         "skipped": group[-1],
-        "left": HIDDEN if _masked(left_with) else shown(left),
-        "now": HIDDEN if _masked(now_with) else shown(now),
+        "left": HIDDEN if hide else shown(left),
+        "now": HIDDEN if hide else shown(now),
+        "apart": bool(apart),
     }
 
 

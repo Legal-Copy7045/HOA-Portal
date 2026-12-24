@@ -190,7 +190,7 @@ def test_commit_refuses_a_closed_month_even_if_the_flags_were_cleared(w, monkeyp
     PeriodClose.objects.create(
         kind="month", period="2026-10", starts_on=OCT[0], ends_on=OCT[1], how="manual"
     )
-    monkeypatch.setattr(imports, "_recheck_closed_months", lambda imp: None)
+    monkeypatch.setattr(imports, "recheck_closed_months", lambda imp: 0)
     with pytest.raises(BankFeedError, match="closed since the preview"):
         _commit(w, imp, confirm=True)
     assert not BankTransaction.objects.filter(statement_import=imp).exists()

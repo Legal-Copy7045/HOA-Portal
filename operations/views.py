@@ -23,7 +23,11 @@ class TaskForm(forms.Form):
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["assignee"].queryset = Person.objects.for_user(user).filter(user__isnull=False)
+        from community.services import staff_people
+
+        # Only people who can open the task, as in the deadline form.
+        may = [p.pk for p in staff_people("task.manage")]
+        self.fields["assignee"].queryset = Person.objects.for_user(user).filter(pk__in=may)
 
 
 class NoticeTaskForm(TaskForm):
@@ -227,8 +231,10 @@ def _deadlines(request):
                     responsible = get_object_or_404(
                         Person.objects.for_user(request.user), pk=request.POST["responsible"]
                     )
+                seen = request.POST.get("seen_due_on")
                 services.save_compliance_item(
                     item=item,
+                    seen_due_on=datetime.date.fromisoformat(seen) if seen else None,
                     title=request.POST.get("title", ""),
                     category=request.POST.get("category") or "other",
                     due_on=datetime.date.fromisoformat(request.POST.get("due_on", "")),
