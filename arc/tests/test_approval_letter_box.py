@@ -174,15 +174,24 @@ def test_the_box_is_black_on_white(w):
 
 def test_no_box_when_an_earlier_approval_with_the_same_wording_was_acknowledged(w):
     from arc.tests.test_approval_acknowledgement import _ack
+    from arc.tests.test_permit_approval import _upload
 
-    req, first = _decide(w, ArcState.APPROVED_WITH_CONDITIONS, conditions="Black only")
+    # As before D-ARC-RETURN: the conditional approval was a decision of its own.
+    req, _ = _decide(w, ArcState.APPROVED_PENDING_PERMIT, conditions="Township permit")
+    first = services._record_decision(
+        req,
+        outcome=ArcState.APPROVED_PENDING_PERMIT,
+        reasons="",
+        conditions="Township permit",
+        citation="",
+        actor=w["reviewer"],
+    )
     before = _text(_letter(req, first))
     _ack(req, w["owner"])
     assert _text(_letter(req, first)) == before and an.LETTER_ACK_TITLE in before
-    services.ARC.apply(req, "appeal", actor=w["owner"], note="White matches the house")
-    final = services.decide_appeal(
-        req, outcome=ArcState.APPROVED, reasons="Agreed", actor=w["board"]
-    )
+    _upload(req, w["owner"])
+    req = services.ARC.apply(req, "submit_permit", actor=w["owner"])
+    final = services.decide_permit(req, outcome=ArcState.APPROVED, actor=w["reviewer"])
     text = _text(_letter(req, final))
     assert an.HEADING in text and an.LETTER_ACK_TITLE not in text and OLD not in text
     assert "scan the code with your phone" in text  # the email box has its code again
