@@ -97,7 +97,7 @@ def test_optional_steps_appear_when_their_features_are_on(w):
         owner = _keys(w["owner"])
         assert "texts" in owner and "autopay" in owner
         assert "autopay" not in _keys(w["view_only"])  # cannot pay
-        assert "texts" not in _keys(w["tenant"])  # texts are for owners
+        assert "texts" in _keys(w["tenant"])  # urgent notices (owner 2026-12-24)
     autopay = _step(w["owner"], "texts")
     assert autopay.optional and autopay.dismissible
 

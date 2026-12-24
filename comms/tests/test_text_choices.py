@@ -26,6 +26,7 @@ from comms.tests.test_sms import (  # noqa: F401 - fixtures
 from community import services as community
 from community import terms
 from community.models import Ownership
+from community.tests.factories import make_member
 from core.policy import SYSTEM
 from core.scoping import system_access
 from ledger import services as ledger
@@ -125,14 +126,14 @@ def test_choices_need_a_confirmed_number(w, sms_on):
     assert _profile(w["owner"]) is None or not _profile(w["owner"]).sms_dues
 
 
-def test_only_an_owner_and_only_their_own_choices(client, w, fake, sms_on):
+def test_only_your_own_choices_and_only_with_a_home_or_role(client, w, fake, sms_on):
     _opt_in(w["owner"], NUMBER, fake)
     _opt_in(w["other"], OTHER, fake)
     client.force_login(w["other"])
     client.post(reverse("sms_choices"), {"payments": "on"})
     assert community.text_choices(w["owner"]) == {"urgent": True, "dues": False, "payments": False}
     with pytest.raises(PermissionDenied):
-        community.set_text_choices(user=w["board"], choices={"dues": True})
+        community.set_text_choices(user=make_member(), choices={"dues": True})
     client.logout()
     assert client.post(reverse("sms_choices"))["Location"].startswith(reverse("account_login"))
 
@@ -331,12 +332,12 @@ def test_no_text_names_the_supplier_an_amount_or_runs_long(about):
 
 def test_the_reminder_and_its_switch_use_the_communitys_word(settings):
     """Owner 2026-12-22: "we should use whatever the configuration has"."""
-    due = D(2027, 4, 1)
+    due, kinds = D(2027, 4, 1), community.TEXT_CHOICES
     assert "your monthly assessment payment is due April 1." in texts.compose("dues_due", due=due)
-    assert "Assessment reminders" in [s["label"] for s in texts.switches({})]
+    assert "Assessment reminders" in [s["label"] for s in texts.switches({}, kinds)]
     with mock.patch("community.terms.charge_term", return_value=terms.parse("Dues")):
         assert "your monthly dues payment is due April 1." in texts.compose("dues_due", due=due)
-        assert "Dues reminders" in [s["label"] for s in texts.switches({})]
+        assert "Dues reminders" in [s["label"] for s in texts.switches({}, kinds)]
 
 
 @pytest.mark.parametrize("hour,sent", [(8, 0), (9, 1), (19, 1), (20, 0), (23, 0)])
@@ -424,7 +425,7 @@ def test_the_board_sees_counts_only(client, w, fake, sms_on):
     assert community.text_choice_counts() == {"urgent": 0, "dues": 1, "payments": 1}
     client.force_login(w["board"])
     page = client.get(reverse("urgent_notice")).content.decode()
-    assert "Texts this month:" in page and "1 owner on" in page
+    assert "Texts this month:" in page and "on for 1<" in page
     assert "0123" not in page
 
 

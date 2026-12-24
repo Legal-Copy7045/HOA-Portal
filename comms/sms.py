@@ -278,6 +278,23 @@ def can_send() -> bool:
     return provider().available
 
 
+def setup_need():
+    """What the board or a sysadmin still sets before texts can go out, with
+    its link (core.needs), or None when the Twilio details are all there (a
+    test system without a test phone sends nothing either)."""
+    from core import credentials
+    from core.needs import Need
+
+    chosen = (credentials.get("SMS_PROVIDER") or settings.SMS_PROVIDER) == "twilio"
+    if chosen and TwilioProvider().available:
+        return None
+    return Need(
+        "Texts can go out once the Twilio account, token and sending number are saved and in use.",
+        "keys_service",
+        args=("sms",),
+    )
+
+
 # --- Numbers -------------------------------------------------------------------------
 
 
@@ -312,7 +329,7 @@ def _audit(action, *, actor, request=None, metadata=None):
 # --- Opt-in --------------------------------------------------------------------------
 
 
-def _require_owner(user) -> None:
+def _require_may_choose(user) -> None:
     from community.services import _refuse_read_only
     from core import policy
 
@@ -348,7 +365,7 @@ def start_verification(*, user, number: str, request=None) -> SmsVerification:
     """Text a 6-digit code to ``number`` for this login. Raises SmsError, and
     leaves no code waiting, when the text did not go out. The result's
     ``redirected`` says it went to a test phone instead (test systems)."""
-    _require_owner(user)
+    _require_may_choose(user)
     if not available(request):
         raise SmsError("Text messages are not switched on.")
     number = normalize_number(number)
@@ -436,7 +453,7 @@ def confirm(*, user, code: str, request=None, urgent: bool = False) -> str:
     changed number keeps its switches (D-TEXT-CHOICES)."""
     from community import services as community
 
-    _require_owner(user)
+    _require_may_choose(user)
     code = re.sub(r"\D", "", code or "")
     with transaction.atomic():
         verification = (
@@ -539,7 +556,7 @@ def check_message(message: str) -> str:
 
 
 def send_urgent_notice(*, actor, message: str, link: str, request=None) -> UrgentNotice:
-    """Queue an urgent text to every owner who opted in (board only)."""
+    """Queue an urgent text to everyone who opted in (board only)."""
     from community.services import sms_recipients
     from core import policy
 
@@ -552,7 +569,7 @@ def send_urgent_notice(*, actor, message: str, link: str, request=None) -> Urgen
     path = link_path(link)
     recipients = len(sms_recipients())
     if not recipients:
-        raise SmsError("No owners have opted in to text messages yet.")
+        raise SmsError("Nobody has opted in to text messages yet.")
     with transaction.atomic():
         notice = UrgentNotice.objects.create(
             message=message, link_path=path, sent_by=actor, recipients=recipients

@@ -124,7 +124,7 @@ def test_the_buyers_hear_nothing_about_the_sellers_payment(
     client, aw, monkeypatch, django_capture_on_commit_callbacks
 ):
     """SIR-002: after a sale, a payment on the seller's account is the payer's
-    alone, by text and by email."""
+    alone, by email; texts ended with their home (owner 2026-12-24)."""
     from payments import autopay_review
 
     monkeypatch.setattr(autopay_review, "what_text", lambda *a, **k: "July")
@@ -137,12 +137,12 @@ def test_the_buyers_hear_nothing_about_the_sellers_payment(
     assert buyer.email in autopay.payer_emails(_account(aw["lot"]).pk)
     _choose(seller, sms_payments=True)
     autopay.text_payers(old, seller, key="attempt:1:failed")
-    assert _abouts() == [("autopay_failed", seller.pk)]
+    assert _abouts() == []
     mail.outbox.clear()
     with django_capture_on_commit_callbacks(execute=True):
         autopay_review._email(waiting, declined_reason="Check the amount")
     assert [a for m in mail.outbox for a in m.recipients()] == [seller.email]
-    assert set(_abouts()) == {("autopay_failed", seller.pk), ("autopay_not_made", seller.pk)}
+    assert _abouts() == []
 
 
 def test_a_replaced_payment_method_is_the_one_told_about(client, aw):

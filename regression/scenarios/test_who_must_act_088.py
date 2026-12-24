@@ -355,6 +355,7 @@ NOTHING_WAITS = {
     "payments.pay": "a payment; failures and reviews reach the board through Stripe's own items",
     "reimbursement.menu": "reads one's own claims",
     "sms.opt_in": "one's own text-message choice",
+    "sms.payment_texts": "one's own text-message choice",
     "social.announce": "a committee announcement; sent by the committee itself",
     "social.event_manage": "the committee's own events",
     "social.rsvp_names": "reads the RSVP list",

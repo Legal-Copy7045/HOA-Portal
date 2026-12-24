@@ -681,6 +681,7 @@
   "_queue": {uses: 1, reason: "creates the waiting text of a login already chosen by its own switch; no text is read back to anyone"}
   "_still_wanted": {uses: 1, reason: "the worker rechecks, for the text's own login, whether a home they own still owes"}
   "_will_owe": {uses: 1, reason: "the worker asks whether one home will owe on the due day; yes or no only, never shown"}
+  "household_logins": {uses: 1, reason: "the logins of the household members who can pay one ownership account; ids only"}
   "owner_logins": {uses: 1, reason: "the logins of the owners on the deed of the home whose payment came back or failed; ids only"}
   "queue_dues_reminders": {uses: 1, reason: "the daily job reads the homes of people who turned dues reminders on; the audit holds a count"}
   "send_queued": {uses: 1, reason: "the worker reads every waiting text to send it"}
@@ -971,6 +972,7 @@
   "set_method_notices": {uses: 1, reason: "set method notices"}
   "set_ownership_type": {uses: 1, reason: "set ownership type"}
   "set_sms_number": {uses: 1, reason: "set sms number"}
+  "gets_urgent_texts": {uses: 1, reason: "whether one person may still be texted urgent notices; yes or no only"}
   "set_text_choices": {uses: 1, reason: "the signed-in person's own contact profile (checked against sms.opt_in)"}
   "sms_recipients": {uses: 1, reason: "urgent text recipients"}
   "sms_settings": {uses: 1, reason: "own sms settings"}

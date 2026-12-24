@@ -1,4 +1,4 @@
-"""Routine texts each owner chooses one by one (D-TEXT-CHOICES, owner
+"""Routine texts each person chooses one by one (D-TEXT-CHOICES, owner
 2026-12-22: "an on/off switch for different types of reminders").
 
 Three kinds, each its own switch on My profile and off until the person
@@ -9,6 +9,10 @@ turns it on (``community.services.TEXT_CHOICES``):
   ``texts.dues_reminder_days``), only while something will be owed and
   automatic payments won't pay it;
 * ``payments``: a payment went through, didn't go through or came back.
+
+Who may choose which (owner 2026-12-24): urgent notices for anyone with a home
+here, the board and the manager; the other two only for owners and household
+members, who can pay. ``community.services`` checks it again at every send.
 
 This module queues and sends the last two. A text never carries an amount, a
 home, a name or the payment service's name: it says what happened and links to
@@ -85,12 +89,14 @@ WORDS = {
 }
 
 
-def switches(chosen: dict[str, bool]) -> list[dict]:
+def switches(chosen: dict[str, bool], kinds) -> list[dict]:
+    """The switches for ``kinds`` (``community.services.text_kinds``)."""
     from community.terms import term_text
 
     return [
         {"kind": kind, "label": term_text(label), "help": words, "on": chosen.get(kind, False)}
         for kind, label, words in SWITCHES
+        if kind in kinds
     ]
 
 
@@ -167,14 +173,27 @@ def payment_event(about: str, *, user_ids, key: str) -> int:
 
 
 def owner_logins(lot_id: int, account_id: int) -> set[int]:
-    """The logins of the home's owners on the deed today, on this ownership
-    account: a sale recorded meanwhile never texts the buyers."""
+    """The logins of the home's owners on the deed today and its household
+    members, on this ownership account: a sale recorded meanwhile never texts
+    the buyers."""
     from community.models import Ownership
 
     with system_access("payment text recipients"):
-        return set(
+        owners = set(
             Ownership.objects.active()
             .filter(lot_id=lot_id, account_id=account_id, person__user__isnull=False)
+            .values_list("person__user_id", flat=True)
+        )
+    return owners | household_logins(account_id)
+
+
+def household_logins(account_id: int) -> set[int]:
+    """The logins of an ownership account's household members, who can pay it
+    (never a view-only contact or a tenant). None once the account is closed."""
+    with system_access("household text recipients"):
+        return set(
+            _household_on(timezone.localdate())
+            .filter(account_id=account_id, person__user__isnull=False)
             .values_list("person__user_id", flat=True)
         )
 
@@ -190,6 +209,30 @@ def _owners_on(due_on: datetime.date):
     from community.models import Ownership
 
     return Ownership.objects.active().filter(Q(end_date__isnull=True) | Q(end_date__gt=due_on))
+
+
+def _household_on(due_on: datetime.date):
+    """Household members now whose link, and whose owners' account, still
+    stands on the due day. View-only contacts and tenants can't pay."""
+    from django.db.models import Q
+
+    from community.models import AccountContact, ContactKind, open_account_q
+
+    return (
+        AccountContact.objects.active()
+        .filter(kind=ContactKind.AUTHORIZED)
+        .filter(open_account_q())
+        .filter(Q(end_date__isnull=True) | Q(end_date__gt=due_on))
+        .filter(Q(account__closed_on__isnull=True) | Q(account__closed_on__gt=due_on))
+    )
+
+
+def _payers_on(due_on: datetime.date, **person) -> set[tuple[int, int]]:
+    """(login, home) of everyone who could pay what comes due that day."""
+    who = {"person__user__isnull": False, **person}
+    return set(_owners_on(due_on).filter(**who).values_list("person__user_id", "lot_id")) | set(
+        _household_on(due_on).filter(**who).values_list("person__user_id", "account__lot_id")
+    )
 
 
 def next_due_on(today: datetime.date) -> datetime.date:
@@ -257,14 +300,7 @@ def queue_dues_reminders(today: datetime.date | None = None) -> int:
         return 0
     period = f"{due_on:%Y-%m}"
     with system_access("dues reminder texts"):
-        homes = (
-            _owners_on(due_on)
-            .filter(
-                person__user__isnull=False,
-                **{f"person__contact__{TEXT_CHOICES[DUES]}": True},
-            )
-            .values_list("person__user_id", "lot_id")
-        )
+        homes = sorted(_payers_on(due_on, **{f"person__contact__{TEXT_CHOICES[DUES]}": True}))
         lots: dict[int, bool] = {}
         people: set[int] = set()
         for user_id, lot_id in homes:
@@ -312,12 +348,8 @@ def _still_wanted(row: TextMessage) -> str:
             return ""  # the board switched reminders off meanwhile
         today = timezone.localdate()
         with system_access("dues reminder still due"):
-            lots = list(
-                _owners_on(row.due_on)
-                .filter(person__user_id=row.user_id)
-                .values_list("lot_id", flat=True)
-            )
-            if not any(_will_owe(lot_id, row.due_on, today) for lot_id in lots):
+            homes = _payers_on(row.due_on, person__user_id=row.user_id)
+            if not any(_will_owe(lot_id, row.due_on, today) for _user, lot_id in homes):
                 return ""
     if mailhold.active() and not mailhold.number_allowed(number):
         mailhold.note_held(mailhold.TEXT, kind="text", area=row.kind)

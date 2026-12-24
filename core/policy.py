@@ -312,8 +312,11 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "resale.request": frozenset({OWNER, BOARD, MANAGER}),
     "resale.manage": frozenset({BOARD, MANAGER}),
     "reports.view": frozenset({BOARD, AUDITOR, MANAGER}),
-    # Text alerts (Milestone 4): owners opt in; the board sends urgent notices.
-    "sms.opt_in": frozenset({OWNER}),
+    # Text alerts (Milestone 4; owner 2026-12-24, D-TEXT-CHOICES): anyone with a
+    # home here, the board and the manager may choose urgent notices; reminders
+    # and payment messages are for those who can pay. The board sends urgent ones.
+    "sms.opt_in": RESIDENTS | {BOARD, MANAGER},
+    "sms.payment_texts": frozenset({OWNER, AUTHORIZED}),
     "sms.send_urgent": frozenset({BOARD}),
     # --- Reservations, access review, retention (Milestone 4) ---
     # Common-area bookings: residents request (per-area rules decide whether

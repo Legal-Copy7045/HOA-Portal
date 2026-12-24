@@ -4229,6 +4229,10 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 
 **Layout**: Text messages is a card across the page with the switches side by side. About me and Neighbor directory share the left column beside How we reach you, and Email updates runs across, so no card is mostly blank. Contact details (what is on file and Edit contact details, once inside How we reach you) is its own card across the page: opened, its forms sit two by two, so nothing beside them is left empty (owner 2026-12-22).
 
+**When there is nothing to switch** (owner 2026-12-24, "I don't see how to pick my notifications"): the card says why. Before a number is confirmed it names the types and shows the contact card; without the Twilio details it says so, with the link for a sysadmin; a sysadmin with no home, board seat or manager role reads that this login has no choices.
+
+**Not only owners** (owner 2026-12-24, "Should text messages only be tied to a homeowners account? What if we had a non-homeowner in there?"; he confirmed this list): urgent notices are for owners, household members, view-only contacts, tenants, and board members and the manager without a home here. Reminders and payment messages are only for owners and household members, who can pay, never for tenants or view-only contacts, who must not learn about the account from a text. Everyone confirms their own number and turns on their own switches. The link or role is read again at every send, so texts stop when it ends; a seller whose last payment comes back after the sale is told by email only. Auditors, ARC reviewers and sysadmins with no other role get none. The pre-launch message hold is unchanged: only board members' and sysadmins' numbers pass it.
+
 **Trade-offs**: one more page without sign-in (CLAUDE.md lists it), and the sending number becomes public. Each text costs the association a little; the Urgent texts page shows the month's counts.
 
 ## D-PRIVACY-POLICY. One privacy policy anyone can read (owner, 2026-12-22)

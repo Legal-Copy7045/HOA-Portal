@@ -116,7 +116,7 @@ def event_reminders(timestamp: int) -> int:
 
 @app.task(queue="email", retry=0)
 def send_urgent_sms(notice_id: int) -> dict:
-    """Text an urgent notice to the owners who opted in (once: no retries,
+    """Text an urgent notice to those who opted in (once: no retries,
     so nobody gets the same text twice)."""
     from comms.sms import deliver_urgent_notice
 
