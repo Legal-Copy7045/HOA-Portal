@@ -1957,12 +1957,21 @@ def _left_home(person: Person, lot: Lot) -> bool:
         return rows.exists() and not rows.active().exists()
 
 
+def own_profile(person_id: int):
+    """The person's contact profile, or None: read once per page, for reading only."""
+    from community.models import ContactProfile
+    from core import request_cache
+
+    def read():
+        with system_access("own contact profile"):
+            return ContactProfile.objects.filter(person_id=person_id).first()
+
+    return request_cache.remember(f"own_profile:{person_id}", read)
+
+
 def needs_address_check(person_id: int) -> bool:
     """An address typed before D44 that the person has not re-entered."""
-    from community.models import ContactProfile
-
-    with system_access("address check"):
-        profile = ContactProfile.objects.filter(person_id=person_id).first()
+    profile = own_profile(person_id)
     if profile is not None and profile.mail_to_home is not None:
         return False
     return bool(old_address(person_id, profile))

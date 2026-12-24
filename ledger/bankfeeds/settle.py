@@ -183,10 +183,12 @@ def _features_on() -> bool:
 
 def not_ready() -> str:
     """Why the automation can't be turned on yet, or ""."""
+    from core.needs import Need
+
     if not features.enabled("books"):
-        return "Turn on Books and month-end close first, on Features."
+        return Need("Turn on Books and month-end close first, on Features.", "features")
     if not features.enabled("bank_feeds"):
-        return "Turn on Bank feeds first, on Features."
+        return Need("Turn on Bank feeds first, on Features.", "features")
     if not matching.paying_connection_ids():
         return "Choose the primary operating account on Bank feeds first."
     return ""
