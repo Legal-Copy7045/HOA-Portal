@@ -367,6 +367,7 @@ def reimbursement_request(request, pk):
     states = rb.states(claims)
     st = claim_requests.together(claims, states)
     first = claims[0]
+    credit = claim_requests.credit_page(req, claims, states, st, user)
     own = conflicts.page_context(user, first, own=rb.own_claim(user, first))
     can_decide = (
         st["status"] == "awaiting"
@@ -380,7 +381,7 @@ def reimbursement_request(request, pk):
         {
             "claim": c,
             "st": states[c.pk],
-            "label": rb.label(states[c.pk]),
+            "label": rb.label(states[c.pk], "asked" in credit),
             "line": lines[c.pk],
             "line_changes": expense_lines.changes(claim=c),
             "files": [{"file": f, "scan": attachments.current_scan(f)} for f in rb.receipts(c)],
@@ -393,7 +394,6 @@ def reimbursement_request(request, pk):
         for c in claims
     ]
     refusal = rb.payment_refusal(user, first)
-    credit = claim_requests.credit_page(req, claims, states, st, user)
     return render(
         request,
         "operations/reimbursement_request.html",

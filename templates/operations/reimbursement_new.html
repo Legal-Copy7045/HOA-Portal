@@ -11,9 +11,9 @@
   <form method="post" enctype="multipart/form-data" class="card form-grid">{% csrf_token %}
     {% for field in form %}{% if field.name == "startup" %}<div class="field"><label class="check">{{ field }} {{ field.label }}</label>{% if field.help_text %}<p class="help">{{ field.help_text }}</p>{% endif %}{% for e in field.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>{% else %}<div class="field">{{ field.label_tag }}{{ field }}{% if field.help_text %}<p class="help">{{ field.help_text }}</p>{% endif %}{% for e in field.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>{% endif %}{% endfor %}
     <div class="field"><label for="receipts">Receipt (PDF or photo)</label><input id="receipts" type="file" name="receipts" multiple required accept=".pdf,.png,.jpg,.jpeg"><p class="help">Each file is checked for malware before it is kept.</p></div>
-    {% for f in more %}<details class="more-item" data-testid="more-item"{% if f.used or f.number <= used|add:1 %} open{% endif %}><summary>Item {{ f.number }}{% if forloop.first %}: add another item to this request{% endif %}</summary>
-      {% for field in f %}<div class="field">{{ field.label_tag }}{{ field }}{% if field.help_text %}<p class="help">{{ field.help_text }}</p>{% endif %}{% for e in field.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>{% endfor %}
-      <div class="field"><label for="{{ f.receipts }}">Receipt (PDF or photo)</label><input id="{{ f.receipts }}" type="file" name="{{ f.receipts }}" multiple accept=".pdf,.png,.jpg,.jpeg"></div>{% endfor %}{% for f in more %}</details>{% endfor %}
+    {% for f in more %}<details class="more-item span-row" data-testid="more-item"{% if f.used or f.number <= used|add:1 %} open{% endif %}><summary>Item {{ f.number }}{% if forloop.first %}: add another item to this request{% endif %}</summary>
+      <div class="form-grid">{% for field in f %}<div class="field">{{ field.label_tag }}{{ field }}{% if field.help_text %}<p class="help">{{ field.help_text }}</p>{% endif %}{% for e in field.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>{% endfor %}
+      <div class="field"><label for="{{ f.receipts }}">Receipt (PDF or photo)</label><input id="{{ f.receipts }}" type="file" name="{{ f.receipts }}" multiple accept=".pdf,.png,.jpg,.jpeg"></div></div>{% endfor %}{% for f in more %}</details>{% endfor %}
     <div class="form-actions"><button type="submit">Submit claim</button></div>
   </form>
 {% endblock %}
