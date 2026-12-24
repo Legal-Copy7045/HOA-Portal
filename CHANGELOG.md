@@ -82,7 +82,7 @@ Whoever approves a vendor reads what changed and whether another vendor has the 
 - A volunteer place taken over from someone on hold is never filled twice, and the shift page says when its event was canceled.
 - Two signatures placed on a document never touch.
 - A server set-up script that has to undo says whether the earlier settings are back, and keeps the copy when they are not.
-- A release taken back on GitHub is not installed, and a newer version on the server is never replaced by an older one.
+- A checked release that was taken back on GitHub is not installed from System administration, and a newer version on the server is never replaced by an older one.
 - A restored portal sends email only once the site answers, and a file store move says when the tunnel did not start.
 
 ### Maintenance
