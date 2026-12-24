@@ -196,7 +196,7 @@ class WholeDump:
     cut short (pg_dump failed): refused before anything is uploaded."""
 
     def __init__(self, raw):
-        self.raw, self.buf, self.ended = raw, b"", False
+        self.raw, self.buf, self.ended, self.given = raw, b"", False, False
 
     def read(self, size: int) -> bytes:
         keep = len(END_MARK)
@@ -206,11 +206,12 @@ class WholeDump:
                 self.buf += more
                 continue
             self.ended = True
-            if not self.buf.endswith(END_MARK) or len(self.buf) == keep:
+            if not self.buf.endswith(END_MARK) or (len(self.buf) == keep and not self.given):
                 raise CopyError("The masked dump is not whole; nothing was uploaded.")
             self.buf = self.buf[:-keep]
         cut = size if self.ended else min(size, len(self.buf) - keep)
         out, self.buf = self.buf[:cut], self.buf[cut:]
+        self.given = self.given or bool(out)
         return out
 
 

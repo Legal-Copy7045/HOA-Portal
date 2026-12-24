@@ -4890,7 +4890,7 @@ Every point of #391, #392, #398 and #399 was read again against the code: more t
 
 **Projects, claims, work orders and the register**
 
-9. **A change starts from what is there now**, not from what the page showed: projects, change orders (never below a zero budget), claims, links and contract caps.
+9. **A step is checked against what is there now**, not what the page showed: a project's budget once approved, change orders (never below a zero budget), closed claims, links and contract caps. An edit form still saves every field it shows.
 10. **Insurance money sent twice within ten minutes is recorded once.** A receipt typed by hand within ten days of a deposit of the same amount is taken off again by a correcting line when that deposit is linked, so the claim counts it once, and the page says so.
 11. **An estimate is approved on its own scanned quote**, not on an older one that passed. When its file can't be used, the page says to record the quote again. A reopened claim whose settlement was accepted before can be closed again.
 12. **The register's signature and its audit line are saved together**, and the Sign button shows only to someone whose signature would be accepted.

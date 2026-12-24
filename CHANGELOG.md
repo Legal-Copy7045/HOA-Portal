@@ -29,7 +29,7 @@ Reminders the mail service failed on are sent again instead of being marked as s
 - An automatic charge that got no answer is never sent again until every page of payments was read.
 - Ending automatic payments because the payer lost access leaves a set-up made a moment later alone.
 - A refund or a dispute is always shown to the board, also when storing it failed at first. A surcharge refund closes its item only once it went through.
-- Two people changing the same project, change order, claim, contract or request at once no longer overwrite each other, and a change order can't take a budget below zero.
+- Two people working on the same project, change order, claim, contract or request at once can no longer change an approved budget or a closed claim, go past a contract's total, or take a budget below zero.
 - Insurance money recorded twice within ten minutes, or typed by hand and then linked to its deposit, counts once.
 - A charge-back's rule is always printed whole on the statement, pressing twice makes one charge-back, and one moved to the buyer after a sale can be reversed.
 - A monthly deadline on the 31st keeps its day after a shorter month.

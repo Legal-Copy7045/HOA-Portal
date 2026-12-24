@@ -214,7 +214,7 @@ def propose(
             .last()
         )
         if same is not None and _still_stands(same):
-            if document:
+            if document and status(same) == "waiting":
                 _attach_missing(same, document, actor, request)
             return same
         cb = ChargeBack.objects.create(
@@ -378,7 +378,10 @@ def reverse(cb: ChargeBack, *, reason: str, actor, request=None):
 
 
 def is_chargeback_entry(entry) -> bool:
-    return ChargeBackDecision.objects.filter(entry_id=entry.pk).exists()
+    """Also for the copy moved to another account after a sale."""
+    from ledger.services import first_of
+
+    return ChargeBackDecision.objects.filter(entry_id=first_of(entry).pk).exists()
 
 
 # --- The owner's notice -------------------------------------------------------------------------

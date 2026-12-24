@@ -75,9 +75,9 @@ history_add() {
   mkdir -p "$STATE_DIR"; ( umask 077; touch "$HISTORY" ); chmod 600 "$HISTORY"
   # Read in the shell itself: a key never goes on another program's command line.
   local key
-  { while IFS= read -r key || [ -n "$key" ]; do
+  ( umask 077; { while IFS= read -r key || [ -n "$key" ]; do
       [ "$key" = "$1" ] || printf '%s\n' "$key"
-    done <"$HISTORY"; printf '%s\n' "$1"; } | tail -n 5 >"$HISTORY.new"
+    done <"$HISTORY"; printf '%s\n' "$1"; } | tail -n 5 >"$HISTORY.new" )
   chmod 600 "$HISTORY.new"; mv -f "$HISTORY.new" "$HISTORY"
 }
 

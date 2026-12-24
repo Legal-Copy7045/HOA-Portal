@@ -75,14 +75,15 @@ DROP DATABASE IF EXISTS :"db";
 SQL
 }
 # The temporary database can hold real records until it is masked: said to be gone
-# only when Postgres says so, asked a few times while it restarts.
+# only when Postgres says so, asked a few times while it restarts: within the 30 s the
+# server tasks give a stopped task before they kill it.
 finish() {
   local rc=$? try
   trap - EXIT
   echo "==> Deleting the temporary database $COPY_DB"
   for try in 1 2 3 4 5 6; do
     drop_copy && exit "$rc"
-    [ "$try" -eq 6 ] || sleep "${DROP_RETRY_SECONDS:-10}"
+    [ "$try" -eq 6 ] || sleep "${DROP_RETRY_SECONDS:-4}"
   done
   echo "ERROR: the temporary database $COPY_DB could not be deleted and may hold real records: send the copy again, which deletes it first." >&2
   [ "$rc" -ne 0 ] || rc=1

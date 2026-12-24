@@ -565,7 +565,7 @@ def record_money(
         _locked(claim)
         if claim.state == ClaimState.CLOSED:
             raise ClaimError("Reopen the claim to record money on it.")
-        if claim.money.filter(
+        again = claim.money.filter(
             kind=kind,
             amount_cents=amount_cents,
             on=on,
@@ -573,6 +573,10 @@ def record_money(
             recorded_by=actor,
             gl_entry__isnull=True,
             created_at__gte=timezone.now() - SAME_MONEY,
+        ).last()
+        # One corrected since was taken off again: typing it anew is no repeat.
+        if again is not None and not claim.money.filter(
+            kind=kind, amount_cents=-amount_cents, pk__gt=again.pk
         ).exists():
             raise ClaimError(
                 "You recorded this same amount a moment ago, so it was not added again. A "

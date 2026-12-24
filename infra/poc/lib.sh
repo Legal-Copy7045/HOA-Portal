@@ -161,14 +161,15 @@ env_loose_line() {
 
 # env_add_missing <file> <key> <value>: add the key only when .env has no
 # line for it (start-portal.sh's new settings); never changes a set value.
-env_add_missing() {
+env_add_missing() { env_locked env_add_missing_now "$@"; }
+env_add_missing_now() {
   local file="$1" key="$2" value="$3" line
   env_key_ok "$key" || return 2
   while IFS= read -r line || [ -n "$line" ]; do
     [[ "$line" == "${key}="* ]] && return 0
   done <"$file"
   env_loose_line "$file" "$key" && return 0
-  env_update "$file" "$key" "$value"
+  env_update_now "$file" "$key" "$value"
 }
 
 # env_ensure_secret <file> <key> [bytes]: give the key a fresh random hex
@@ -178,7 +179,9 @@ env_add_missing() {
 # "export KEY=value" is refused, never replaced: docker compose uses it, and a
 # new line under it would win and lock away everything sealed with it. Prints
 # the key's name only, never the value.
-env_ensure_secret() {
+# Looked for and added under one lock: two scripts never make two values.
+env_ensure_secret() { env_locked env_ensure_secret_now "$@"; }
+env_ensure_secret_now() {
   local file="$1" key="$2" bytes="${3:-32}" current value
   env_key_ok "$key" || return 2
   [[ "$bytes" =~ ^[0-9]{2,3}$ ]] || return 2
@@ -192,7 +195,7 @@ env_ensure_secret() {
   value="$(openssl rand -hex "$bytes")"
   [ "${#value}" -ge 32 ] || { echo "env_ensure_secret: could not make a value." >&2; return 1; }
   echo "Adding a new random ${key} to .env"
-  env_update "$file" "$key" "$value"
+  env_update_now "$file" "$key" "$value"
 }
 
 # write_credentials_public_key [env file]: CREDENTIALS_PUBLIC_KEY and
@@ -620,11 +623,11 @@ running_commit() {
 
 # keep_running_version: for a script that only recreates web and worker. Compose
 # gives them APP_VERSION from its own environment: the version they already say,
-# as their image does not change.
+# as their image does not change. A web that doesn't answer names none, and the
+# checkout may be ahead of the image: nothing is claimed then.
 keep_running_version() {
   local now
   now="$(running_commit)"
-  [ -n "$now" ] || now="$(git -c safe.directory="$APP_DIR" -C "$APP_DIR" rev-parse --short HEAD 2>/dev/null || true)"
   [ -z "$now" ] || export APP_VERSION="$now"
 }
 
@@ -1008,8 +1011,9 @@ PORTAL_COMPOSE_FILE="docker-compose.yml:docker-compose.tunnel.yml"
 
 # ensure_compose_file <env file>: add COMPOSE_FILE=<both files> when the file
 # has no COMPOSE_FILE line (appended; no other line is touched). A line with
-# another value is replaced with set_env, which rewrites only that key.
-ensure_compose_file() {
+# another value is replaced with env_update_now, which rewrites only that key.
+ensure_compose_file() { env_locked ensure_compose_file_now "$@"; }
+ensure_compose_file_now() {
   local file="$1" line current="" found=0
   while IFS= read -r line || [ -n "$line" ]; do
     if [[ "$line" == COMPOSE_FILE=* ]]; then found=1; current="${line#COMPOSE_FILE=}"; fi
@@ -1021,7 +1025,7 @@ ensure_compose_file() {
     printf 'COMPOSE_FILE=%s\n' "$PORTAL_COMPOSE_FILE" >>"$file"
   elif [ "$current" != "$PORTAL_COMPOSE_FILE" ]; then
     echo "Setting COMPOSE_FILE=$PORTAL_COMPOSE_FILE in .env (was ${current:-empty})"
-    set_env "$file" COMPOSE_FILE "$PORTAL_COMPOSE_FILE"
+    env_update_now "$file" COMPOSE_FILE "$PORTAL_COMPOSE_FILE"
   fi
   return 0
 }

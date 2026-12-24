@@ -1,7 +1,7 @@
 # Catch-up part 36 (D-SWEEP-0179-4): what was still open of #391, #392, #398 and #399.
 - feature: "Server scripts change the settings file one at a time, an update never overlaps another, and a recreated portal keeps the version it ran"
   since: "0.179.4"
-  match: ["^unit:core/tests/test_catch_up_part36_scripts\\.py::test_(two_scripts|a_settings_file|a_recreated|earlier_secret|a_second_update|the_agent_installs|the_start_script)"]
+  match: ["^unit:core/tests/test_catch_up_part36_scripts\\.py::test_(two_scripts_|a_settings_file|a_recreated|earlier_secret|a_second_update|the_agent_installs|the_start_script)"]
 - feature: "A test copy is whole or not sent, its temporary database is said to be gone only when it is, and its task keeps its record"
   since: "0.179.4"
   match: ["^unit:core/tests/test_catch_up_part36_scripts\\.py::test_(a_refresh|another_tasks|a_whole_dump|a_dump_that|the_script_and|a_temporary)"]
@@ -40,7 +40,7 @@
   match: ["^unit:payments/tests/test_catch_up_part36\\.py::test_(a_clean|a_proposal)"]
 - feature: "Charge-backs: the rule is always whole on the statement, one press makes one, and one moved after a sale can still be reversed"
   since: "0.179.4"
-  match: ["^unit:ledger/tests/test_catch_up_part36_books\\.py::test_(a_long_cost|a_rule|the_same_press|a_withdrawn|a_moved)"]
+  match: ["^unit:ledger/tests/test_catch_up_part36_books\\.py::test_(a_long_cost|a_rule|the_same_press|a_withdrawn|a_moved|a_file_sent)"]
 - feature: "Double payments pair each refund with the month that needs it; an owner suggestion never matches a withdrawn bank line or a closed month's deposit"
   since: "0.179.4"
   match: ["^unit:ledger/tests/test_catch_up_part36_books\\.py::test_(a_large|each_flagged|a_line|a_deposit|the_bank_is)"]

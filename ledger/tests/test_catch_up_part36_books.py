@@ -80,6 +80,15 @@ def test_a_withdrawn_chargeback_can_be_proposed_again_with_its_file(cb_w):  # no
     assert attachments_for(second).count() == 1
 
 
+def test_a_file_sent_after_the_approval_is_not_added(cb_w):  # noqa: F811
+    from documents.attachments import attachments_for
+
+    cb = _propose(cb_w)
+    chargebacks.approve(cb, actor=cb_w.board2)
+    assert _propose(cb_w, document=sample_pdf("bill.pdf")).pk == cb.pk
+    assert not attachments_for(cb).exists()
+
+
 def test_a_moved_chargeback_can_still_be_reversed(client, cb_w):  # noqa: F811
     today = timezone.localdate()
     cb = _propose(cb_w, charge_on=today - datetime.timedelta(days=5))
@@ -96,6 +105,7 @@ def test_a_moved_chargeback_can_still_be_reversed(client, cb_w):  # noqa: F811
     )
     copy = services.live_copy(entry)
     assert copy is not None and copy.pk != entry.pk
+    assert chargebacks.is_chargeback_entry(copy)
     client.force_login(cb_w.board2)
     url = reverse("chargeback_detail", args=[cb.pk])
     context = client.get(url).context

@@ -691,6 +691,11 @@ SQL
   fi
   # The requester and the sysadmins are emailed the result (D98).
   record_host_tasks
+elif [ "$STATE" = "requested" ]; then
+  # Canceled just before it was claimed: nothing was tried, so the mark goes back.
+  psql_run -v tried="$TRIED_BEFORE" >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus SET auto_install_commit = :'tried' WHERE id = 1;
+SQL
 elif [ "$DUE" = "t" ]; then
   check
   auto_install_request

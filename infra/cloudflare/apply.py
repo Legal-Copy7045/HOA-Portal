@@ -1277,7 +1277,8 @@ def write_rollback(path: str, state: dict) -> None:
 def _rollback_ingress(saved: dict, now: dict, hosts) -> dict:
     """The tunnel's configuration with the portal hostnames' rules as saved and every
     other rule as it is today: a route another service got since stays. In the saved
-    order, because the first rule that matches is used; new routes come after."""
+    order, because the first rule that matches is used; a new route stays before the rules
+    it is before today, so a wildcard after it doesn't take it over."""
     was, rules = saved.get("ingress") or [], now.get("ingress") or []
     if not rules:
         return saved
@@ -1294,8 +1295,12 @@ def _rollback_ingress(saved: dict, now: dict, hosts) -> dict:
         if same is not None:
             rest.remove(same)
             ordered.append(same)
+    for new in rest:
+        after = rules[rules.index(new) + 1 :]
+        at = next((i for i, r in enumerate(ordered) if r in after), len(ordered))
+        ordered.insert(at, new)
     end = catch_all[-1:] or [{"service": "http_status:404"}]
-    return {**now, "ingress": [*ordered, *rest, *end]}
+    return {**now, "ingress": [*ordered, *end]}
 
 
 def rollback_plan(cf, args) -> list[Item]:

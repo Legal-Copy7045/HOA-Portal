@@ -257,6 +257,10 @@ def test_the_same_money_sent_twice_is_recorded_once(w):  # noqa: F811
         ic.record_money(claim, reference="Check 11", **money)
     ic.record_money(claim, reference="Check 12", **money)
     assert claim.money.count() == 2
+    # Taken off again: typing it once more is no repeat.
+    ic.record_money(claim, reference="Check 11", **{**money, "amount_cents": -50_000})
+    ic.record_money(claim, reference="Check 11", **money)
+    assert claim.money.count() == 4
 
 
 def test_a_typed_receipt_is_found_once_for_its_deposit(w):  # noqa: F811

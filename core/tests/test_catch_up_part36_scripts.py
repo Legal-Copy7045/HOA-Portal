@@ -62,6 +62,22 @@ one A "$2" & a=$!; one B "$2" & b=$!; wait $a && wait $b""",
     assert sorted(lines) == sorted(["KEPT=1", *[f"{k}{i}=v{i}" for k in "AB" for i in range(1, 9)]])
 
 
+def test_two_scripts_never_make_two_secrets(tmp_path):
+    """What the first one sealed with its value could not be opened with a second."""
+    env = tmp_path / ".env"
+    env.write_text("KEPT=1\n")
+    done = _bash(
+        """source "$1"
+openssl() { sleep 0.5; command openssl "$@"; }
+make() { env_ensure_secret "$1" CREDENTIALS_KEK >/dev/null && env_get "$1" CREDENTIALS_KEK; }
+make "$2" & a=$!; make "$2" & b=$!; wait $a && wait $b""",
+        POC / "lib.sh",
+        env,
+    )
+    assert done.returncode == 0, done.stderr
+    assert len(done.stdout.split()) == 2 and len(set(done.stdout.split())) == 1
+
+
 def test_a_settings_file_another_script_holds_is_left_alone(tmp_path):
     env = tmp_path / ".env"
     env.write_text("KEPT=1\n")
@@ -106,6 +122,7 @@ for k in one two three two four five six; do history_add "$k"; done; cat "$HISTO
         tmp_path,
     )
     assert done.stdout.split() == ["three", "two", "four", "five", "six"], done.stderr
+    assert re.search(r"\( umask 077; \{ while", body)  # never readable by others, not for a moment
 
 
 # --- One update at a time; a canceled one is not installed -----------------------------------
@@ -212,6 +229,8 @@ def test_a_whole_dump_loses_only_its_end_mark(size):
     while part := whole.read(64):
         out += part
     assert out == data
+    exact = testcopy.WholeDump(_Slow(b"x" * 128 + testcopy.END_MARK))
+    assert [len(exact.read(64)) for _ in range(3)] == [64, 64, 0]
 
 
 @pytest.mark.parametrize("sent", [b"", b"half a dump", testcopy.END_MARK, testcopy.END_MARK[:-1]])
@@ -367,6 +386,11 @@ def test_a_rollback_keeps_the_saved_order():
         {"ingress": [path_only, wild, portal, end]}, {"ingress": moved}, {"example.org"}
     )
     assert got["ingress"] == [path_only, wild | {"service": "x"}, portal, new, end]
+    # A new route put before a wildcard is not taken over by it.
+    got = cf_apply._rollback_ingress(
+        {"ingress": [portal, wild, end]}, {"ingress": [new, wild, end]}, {"example.org"}
+    )
+    assert got["ingress"] == [portal, new, wild, end]
 
 
 def test_a_rollback_file_of_another_zone_is_refused(token, tmp_path, capsys):
