@@ -1599,6 +1599,16 @@ def request_worker_test(actor, service_key: str, plain: dict, *, request=None) -
     )
 
 
+def run_for_person(service_key: str, values: dict) -> TestResult:
+    """``run`` when a person pressed Test or Save."""
+    result = run(service_key, values)
+    if service_key == "ses" and result.ok:
+        from comms import ses
+
+        ses.ask_tracking_again()
+    return result
+
+
 def run_for_worker(service_key: str, plain: dict, actor_id: int) -> TestResult:
     """The worker's side: the service's test on the saved keys and the
     settings typed (never a secret), its result kept for the person who
@@ -1611,7 +1621,7 @@ def run_for_worker(service_key: str, plain: dict, actor_id: int) -> TestResult:
 
     plain = plain_values(service_key, plain)
     credentials.forget()
-    result = run(service_key, plain)
+    result = run_for_person(service_key, plain)
     actor = get_user_model().objects.filter(pk=actor_id).first()
     record_event(
         "system.credential_tested",

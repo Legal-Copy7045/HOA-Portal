@@ -28,8 +28,8 @@ from comms.models import EmailBounce, EmailDelivery, EmailProviderState, Outgoin
 from community import branding
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
+from core import credential_checks, features, health
 from core import email as portal_email
-from core import features, health
 from core.logging import JsonFormatter
 from core.policy import SYSTEM
 from core.scoping import system_access
@@ -249,9 +249,12 @@ def test_a_policy_without_the_tracking_permission_never_stops_email(
     client.force_login(make_member(roles=[Role.SYSADMIN]))
     page = ops_page(client, "system_status").content.decode()
     assert "ses:ApplyTrackingConfigurationOverrides" in page
-    # The key test asks again: the policy may have been changed.
+    # The hourly check says nothing about the permission (#515); a person's Test asks
+    # again: the policy may have been changed.
     monkeypatch.setattr(ses, "transport", fake)
     ses.check_key()
+    assert ses.tracking_refused()
+    assert credential_checks.run_for_person("ses", {}).ok
     send_mail("Three", "Body", None, [OWNER_EMAIL])
     assert "ConfigurationOverrides" in fake.sent()[-1]["body"] and not ses.tracking_refused()
 

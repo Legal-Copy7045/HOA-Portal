@@ -198,6 +198,35 @@ def test_a_home_whose_voting_link_cannot_be_sent_gets_a_letter(w, monkeypatch):
     assert "sign in at" in mailing.body and "invitation code" not in mailing.body
 
 
+def test_a_reminders_link_is_no_proof_of_an_opening_email(w, monkeypatch):
+    """#516 SIR-503: a reminder keeps its link before its email goes; with the mail service
+    down the home could end with neither a link nor a letter."""
+    from audit.models import AuditEvent
+    from comms.models import AfterCommitSend
+    from governance import ballot_links
+
+    vote = _formal(w)
+    send = AfterCommitSend.objects.get(kind=AfterCommitSend.VOTE_LINKS)
+    type(vote).objects.filter(pk=vote.pk).update(reminder_sent_at=timezone.now())
+    ballot_links.new_link(vote, _person(w["a"]).pk)
+    asked = []
+    refused = {w["b"].email}
+
+    def send_mail(subject, body, sender, to, **kwargs):
+        asked.append(to[0])
+        return 0 if to[0] in refused else 1
+
+    monkeypatch.setattr("django.core.mail.send_mail", send_mail)
+    with pytest.raises(RuntimeError):
+        ballot_links.deliver(send)
+    assert w["a"].email in asked
+    # The audit log says what was sent, not only what was planned (#516 SEC-003).
+    queued = AuditEvent.objects.get(action="vote.links_queued")
+    sent = AuditEvent.objects.get(action="vote.links_sent")
+    assert sent.metadata["not_sent"] == 1
+    assert sent.metadata["count"] == queued.metadata["count"] - 1
+
+
 def test_a_link_held_before_launch_is_kept_and_not_sent_again(w, monkeypatch):
     from comms import mailhold
     from comms.models import AfterCommitSend
@@ -216,6 +245,10 @@ def test_a_link_held_before_launch_is_kept_and_not_sent_again(w, monkeypatch):
     monkeypatch.setattr(mailhold, "held_on_purpose", lambda address: True)
     ballot_links.deliver(send)
     first = len(asked)
+    from audit.models import AuditEvent
+
+    said = AuditEvent.objects.get(action="vote.links_sent").metadata
+    assert (said["count"], said["held"], said["not_sent"]) == (0, first, 0)
     with system_access("t"):
         assert BallotLink.objects.filter(vote=vote).count() == first > 0
     ballot_links.deliver(send)  # a second run has nothing left to send

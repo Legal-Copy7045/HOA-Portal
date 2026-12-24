@@ -1139,16 +1139,16 @@ def asking():
 ASKED_SECONDS = 24 * 60 * 60  # asked again after a day
 
 
-def _ask_about_own_words(item, mark: str, current: str) -> None:
-    """A motion a person wrote is never replaced, but whoever sends it is told
-    once that its record's figures changed since: the board would approve the
+def _ask_about_own_words(item, mark: str, current: str, actor) -> None:
+    """A motion a person wrote is never replaced, but each person who sends it is
+    told once that its record's figures changed since: the board would approve the
     words and adopt the new figures. Sending it again sends it as written.
     Remembered beside the item, never in its ``source_fingerprint``: an item
     already on another meeting is still adopted for the figures it was sent
     with, or refused."""
     from django.core.cache import cache
 
-    words = hashlib.sha256(f"{mark}|{item.motion_text}".encode()).hexdigest()[:32]
+    words = hashlib.sha256(f"{actor.pk}|{mark}|{item.motion_text}".encode()).hexdigest()[:32]
     key = f"agenda-motion-asked:{item.pk}:{words}"
     if cache.get(key):
         return
@@ -1196,13 +1196,17 @@ def _from_an_old_page(item, text: str, stored: str) -> bool:
 
 
 def _take_new_figures(item, old: str, current: str, mark: str) -> None:
-    _items().filter(pk=item.pk, state=AgendaState.PROPOSED).update(
-        motion_text=current, source_fingerprint=mark
+    """Only in place of the motion that was read: words a person saved meanwhile stay (#522)."""
+    replaced = (
+        _items()
+        .filter(pk=item.pk, state=AgendaState.PROPOSED, motion_text=old, motion_reworded=False)
+        .update(motion_text=current, source_fingerprint=mark)
     )
-    _note_replaced(item, old, current)
+    if replaced:
+        _note_replaced(item, old, current)
 
 
-def _motion_for(item, posted: str, mark: str, current: str) -> str:
+def _motion_for(item, posted: str, mark: str, current: str, actor) -> str:
     """The motion to send, never one written for figures its record no longer
     has (a budget changed after its item was added): the board would approve
     one figure and adopt another. ``source_fingerprint`` is what the motion
@@ -1215,7 +1219,7 @@ def _motion_for(item, posted: str, mark: str, current: str) -> str:
     if text != item.motion_text.strip()[:5000] or text == current:
         return text
     if _own_words(item, mark, current):
-        _ask_about_own_words(item, mark, current)
+        _ask_about_own_words(item, mark, current, actor)
         return text
     if item.motion_reworded or not _figures_moved(item, mark):
         return text
@@ -1229,8 +1233,8 @@ def _motion_for(item, posted: str, mark: str, current: str) -> str:
         _note_replaced(item, item.motion_text, current)
         return current
     raise CheckMotion(
-        "The figures behind this item changed after its motion was written. The motion now has "
-        "the new ones: check it and send it again.",
+        "The figures behind this item changed after its motion was written. Check the motion as "
+        "it now stands, and send it again.",
         functools.partial(_take_new_figures, item, item.motion_text, current, mark),
     )
 
@@ -1260,7 +1264,7 @@ def send(item, *, path: str, motion_text: str = "", meeting=None, actor, request
             raise AgendaError(reason)
         mark = source.fingerprint(obj)[:64]
         current = source.motion(obj)
-        text = _motion_for(item, motion_text, mark, current)
+        text = _motion_for(item, motion_text, mark, current, actor)
         # Kept with the motion, in the send's own transaction: a refused send
         # changes nothing.
         captured["source_fingerprint"] = mark
@@ -1755,7 +1759,7 @@ def bring_forward(item, meeting, *, actor, request=None) -> AgendaItem:
         mark = source.fingerprint(obj)[:64]
         current = (source.motion(obj) or "").strip()[:5000]
         if _own_words(item, mark, current):
-            _ask_about_own_words(item, mark, current)
+            _ask_about_own_words(item, mark, current, actor)
     with transaction.atomic():
         now = _locked(item)
         reason = _forward_refusal(now, meeting)
@@ -2252,6 +2256,7 @@ def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, req
                 "approvals": t["approvals"],
                 "objections": t["objections"],
                 "abstentions": t["abstentions"],
+                "not_voting": t["not_voting"],
                 "absent": t["absent"],
                 "excluded": t["excluded"],
             },
@@ -2415,6 +2420,8 @@ def closed_email(decision, item, outcome, how, resolution=None, executive_number
         f"Votes: {t['approvals']} approved, {t['objections']} objected, "
         f"{t['abstentions']} abstained, {t['absent']} absent"
     )
+    if t["not_voting"]:
+        count += f", {t['not_voting']} present without voting"
     if t["excluded"]:
         count += f"; {t['excluded']} not counted (their own matter)"
     count += "."
@@ -2904,26 +2911,35 @@ def actions_without_meeting(meeting) -> list[AgendaItem]:
     return [by_id[i] for i in ids if i in by_id]
 
 
-def _reads_private(meeting, viewer):
+def _reads_private(viewer):
     """``item -> bool``: may ``viewer`` read this item's executive session part?
-    Not a member whose own matter it is; the chair running the meeting does,
-    as on the live screen (``live_meeting._withheld_result``)."""
-    from governance import live_meeting
-
-    live = live_meeting.live_of(meeting)
-    chair = live is not None and live.chair_id == getattr(viewer, "pk", None)
+    Not a member whose own matter it is, the chair included (Steve 2026-12-23):
+    anyone recused could press Take the chair and read it."""
     # The sole board member decides alone, their own matters too (D177), so
     # reads them, as ``live_chair.action_is_withheld`` has it.
     alone = sole_board.applies(viewer)
-    return lambda item: chair or alone or not is_own_item(viewer, item)
+    return lambda item: alone or not is_own_item(viewer, item)
 
 
 def private_notes_withheld(meeting, viewer) -> bool:
     """The executive session notes are one text about every private item, so a
     member recused from any of them doesn't read or replace it."""
-    reads = _reads_private(meeting, viewer)
+    from governance.models import LiveMeeting
+
+    reads = _reads_private(viewer)
     private = [i for i in meeting_items(meeting) if i.private]
     private += [i for i in actions_without_meeting(meeting) if i.private]
+    # One withdrawn during the meeting may have been spoken about before.
+    began = LiveMeeting.objects.filter(meeting=meeting).values_list("started_at", flat=True).first()
+    if began is not None:
+        private += list(
+            _items().filter(
+                meeting=meeting,
+                private=True,
+                state=AgendaState.WITHDRAWN,
+                state_changed_at__gte=began,
+            )
+        )
     return not all(reads(i) for i in private)
 
 
@@ -2933,7 +2949,7 @@ def minutes_draft(meeting, *, viewer=None) -> dict:
     item that is their own matter shows its title only (D65). Without one it
     is the whole record, for filing."""
     notes = MeetingMinutesNotes.objects.filter(meeting=meeting).first()
-    reads = _reads_private(meeting, viewer) if viewer is not None else (lambda item: True)
+    reads = _reads_private(viewer) if viewer is not None else (lambda item: True)
     withheld = {"decision": None, "topic": "", "withheld": True}
     public, private = [], []
     for item in meeting_items(meeting):
@@ -3131,6 +3147,11 @@ def board_words(board: list[dict]) -> str:
     )
 
 
+def _not_voting_words(d: dict) -> str:
+    """Members who were present without voting: they count for the quorum (#503 SIR-531)."""
+    return f", {d['not_voting']} present without voting" if d.get("not_voting") else ""
+
+
 def _render_pdf(content: dict, *, board_part: list | None = None) -> bytes:
     from community.models import CommunityProfile
 
@@ -3175,7 +3196,8 @@ def _render_pdf(content: dict, *, board_part: list | None = None) -> bytes:
                     "normal",
                     f"{d['outcome']} ({d['how'].lower()}): {d['approvals']} for, "
                     f"{d['objections']} against, {d['abstentions'] + d['excluded']} abstaining"
-                    f"{', ' + str(d['absent']) + ' absent' if d['absent'] else ''}.",
+                    f"{', ' + str(d['absent']) + ' absent' if d['absent'] else ''}"
+                    f"{_not_voting_words(d)}.",
                 )
             )
             for v in d["votes"]:
@@ -3361,7 +3383,8 @@ def publish(
                     lines.append(f"Motion: {d['motion']}")
                     lines.append(
                         f"{d['outcome']}: {d['approvals']} for, {d['objections']} against, "
-                        f"{d['abstentions'] + d['excluded']} abstaining. {d['executive_number']}"
+                        f"{d['abstentions'] + d['excluded']} abstaining{_not_voting_words(d)}. "
+                        f"{d['executive_number']}"
                     )
                     lines += [f"    {v['name']}: {v['choice']}" for v in d["votes"]]
                 board_rows.append(

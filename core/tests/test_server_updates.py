@@ -71,6 +71,7 @@ def host(tmp_path):
             "exit 0\n"
         ),
         "systemctl": f'echo "systemctl $*" >> "{vm}/systemctl.log"\nexit 0\n',
+        "systemd-run": f'echo "systemd-run $*" >> "{vm}/later.log"\nexit 0\n',
         "flock": "exit 0\n",
         # The server's own connection to Cloudflare; anything else runs as usual.
         "timeout": (
@@ -568,6 +569,106 @@ def test_a_tunnel_outage_never_undoes_a_docker_update(host, outage, state):
     assert _state(host, "run").startswith("updated-unchecked ") is outage
 
 
+def _later(host: Path) -> str:
+    p = host / "later.log"
+    return p.read_text() if p.exists() else ""
+
+
+def _tunnel_away(host: Path) -> None:
+    """The portal is healthy, its tunnel connector is not, while $VM/away exists."""
+    docker = host / "bin" / "docker"
+    ps = '  *" ps -q "*)'
+    docker.write_text(
+        docker.read_text().replace(
+            ps,
+            '  *"ps -q cloudflared") echo cf ;;\n'
+            '  *"inspect -f {{.State.Status}}/"*" cf") [ -f "$VM/away" ] '
+            '&& { grep . "$VM/away" || echo running/unhealthy; } || echo running/healthy ;;\n' + ps,
+            1,
+        )
+    )
+    apt = host / "bin" / "apt-get"
+    ending = '[ -f "$VM/unhealthy_after" ]'
+    assert ending in apt.read_text()
+    apt.write_text(
+        apt.read_text().replace(
+            ending, 'case "$*" in *only-upgrade*) touch "$VM/away" ;; esac\n' + ending, 1
+        )
+    )
+
+
+@needs_bash
+@pytest.mark.parametrize(
+    "ending", ["checked", "outage", "undone", "exited", "exited-outage", "changed"]
+)
+def test_an_update_kept_in_an_outage_is_checked_again(host, ending):
+    """#515: a package that broke the connector stayed for good."""
+    _pkgs(host, **DOCKER)
+    _cands(host, docker_ce="5:29.2.0-1", docker_ce_cli="5:29.2.0-1")
+    _tunnel_away(host)
+    (host / "cloudflare_down").touch()
+    _run(host)
+    assert _state(host, "run").startswith("updated-unchecked ")
+    assert "--on-active=6h" in _later(host) and _later(host).rstrip().endswith(" recheck")
+    (host / "later.log").unlink()
+    if ending == "checked":
+        (host / "away").unlink()
+        (host / "cloudflare_down").unlink()
+    elif ending in ("undone", "exited"):
+        (host / "cloudflare_down").unlink()
+        if ending == "exited":  # not even running (stand-in SIR-659)
+            (host / "away").write_text("exited/none\n")
+    elif ending == "exited-outage":  # SIR-707
+        (host / "away").write_text("exited/none\n")
+    elif ending == "changed":
+        _pkgs(host, docker_ce="5:29.3.0-1")
+    result = _run(host, "recheck")
+    undone = "allow-downgrades" in (host / "apt.log").read_text()
+    assert undone is (ending in ("undone", "exited")), result.stderr
+    assert bool(_state(host, "unchecked")) is (ending in ("outage", "exited-outage"))
+    assert (
+        _state(host, "run").split()[0]
+        == {
+            "checked": "updated",
+            "outage": "updated-unchecked",
+            "exited-outage": "updated-unchecked",
+            "undone": "rolled-back",
+            "exited": "failed",  # away with the earlier version too: someone is told
+            "changed": "updated-unchecked",
+        }[ending]
+    )
+    if ending == "undone":
+        # The tunnel stays away with the earlier version too: not the update's doing, so it
+        # is tried again soon and the message says what was seen (#503 EXP-002).
+        assert "still not connected" in result.stderr and " run" in _later(host)
+        # Once: the next try undone in the same way waits for the weekly run.
+        (host / "later.log").unlink()
+        _pkgs(host, **DOCKER)
+        (host / "away").unlink()
+        assert "tried again already" in _run(host).stderr and not _later(host)
+    elif ending in ("outage", "exited-outage"):
+        assert _later(host).rstrip().endswith(" recheck")
+    else:
+        assert not _later(host)
+
+
+@needs_bash
+def test_a_later_check_undoes_nothing_for_another_fault(host):
+    """Stand-in SIR-004: a worker unhealthy six hours later took a good Docker update back."""
+    _pkgs(host, **DOCKER)
+    _cands(host, docker_ce="5:29.2.0-1", docker_ce_cli="5:29.2.0-1")
+    _tunnel_away(host)
+    (host / "cloudflare_down").touch()
+    _run(host)
+    (host / "later.log").unlink()
+    (host / "cloudflare_down").unlink()
+    (host / "unhealthy").write_text("")
+    result = _run(host, "recheck")
+    assert "allow-downgrades" not in (host / "apt.log").read_text()
+    assert "Not checked:" in result.stderr and _later(host).rstrip().endswith(" recheck")
+    assert _state(host, "unchecked")
+
+
 @needs_bash
 def test_a_paused_server_is_left_alone_and_says_so(host):
     """#419 EXP-001."""
@@ -608,3 +709,5 @@ def test_a_restart_starts_the_newer_connector_already_installed():
     assert script.index(start) < script.rindex("\ncloudflared_edge_only")
     # A tunnel that didn't start is named in the last line, the task's result (SIR-513).
     assert script.rstrip().endswith('the site answers.$TUNNEL_NOTE"')
+    # One that started and never connects is named too (#515).
+    assert script.index(start) < script.index("! tunnel_connected; then")

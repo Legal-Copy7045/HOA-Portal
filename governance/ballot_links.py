@@ -15,6 +15,7 @@ person, never a credential on its own.
 
 from __future__ import annotations
 
+import datetime
 import hashlib
 import logging
 import secrets
@@ -98,7 +99,7 @@ def issue(target) -> int:
         lots = {lot for _person, homes in voters.values() for lot in homes}
         after_commit.record(AfterCommitSend.VOTE_LINKS, target=target, lot_ids=lots)
     record_event(
-        "vote.links_sent",
+        "vote.links_queued",
         actor=None,
         target=target,
         metadata={"count": len(voters), "kind": _kind(target)},
@@ -152,21 +153,40 @@ def deliver(send) -> None:
         return  # closed or canceled since: a link would open nothing
     column = "election" if isinstance(linked, Election) else "vote"
     with system_access("ballot links: already sent"):
-        done = set(
-            BallotLink.objects.filter(
-                **{column: linked}, created_at__gte=send.created_at
-            ).values_list("person_id", flat=True)
-        )
+        links = BallotLink.objects.filter(**{column: linked}, created_at__gte=send.created_at)
+        if linked.reminder_sent_at:
+            # A reminder's link is made before its email goes, so it is no proof that one
+            # did (#516 SIR-503). At worst somebody gets the opening email as well.
+            links = links.exclude(
+                created_at__gte=linked.reminder_sent_at,
+                created_at__lt=linked.reminder_sent_at + datetime.timedelta(minutes=10),
+            )
+        done = set(links.values_list("person_id", flat=True))
     wanted = set(send.lot_ids or [])
     reached: set[int] = set()
-    missed = False
+    sent = held = missed = 0
     for person_id, (person, homes) in _voters().items():
         if not homes & wanted:
             continue
-        if person_id not in done and not _send_one(send_mail, target, linked, person):
-            missed = True
-            continue
+        if person_id not in done:
+            how = _send_one(send_mail, target, linked, person)
+            if not how:
+                missed += 1
+                continue
+            sent, held = sent + (how == "sent"), held + (how == "held")
         reached |= homes
+    if sent or held or missed:
+        record_event(
+            "vote.links_sent",
+            actor=None,
+            target=target,
+            metadata={
+                "count": sent,
+                "held": held,
+                "not_sent": missed,
+                "kind": paper_voting._kind(target),
+            },
+        )
     left = wanted - reached
     if not missed and not left:
         return
@@ -175,10 +195,10 @@ def deliver(send) -> None:
     paper_voting.letters_for_unsent_links(target, send, left)
 
 
-def _send_one(send_mail, target, linked, person) -> bool:
-    """One person's link. It is kept only once the mail service took the email,
-    so a kept link means a sent one: a worker that dies in between sends the
-    person another email, never none."""
+def _send_one(send_mail, target, linked, person) -> str:
+    """One person's link: "sent", "held" by the message hold, or "" when it did not go.
+    It is kept only once the mail service took the email, so a kept link means a sent one:
+    a worker that dies in between sends the person another email, never none."""
     from comms import mailhold
 
     token = secrets.token_urlsafe(32)
@@ -188,12 +208,12 @@ def _send_one(send_mail, target, linked, person) -> bool:
         subject, body = _email(target, _link(token))
         taken = bool(send_mail(subject, body, None, [email]))
         if not taken and not mailhold.held_on_purpose(email):
-            return False  # held on purpose: released later, with a link that works
+            return ""  # held on purpose: released later, with a link that works
         _keep(linked, person.pk, token)
     except Exception as exc:
         logger.warning("ballot_links.email_failed", extra={"exc_type": type(exc).__name__})
-        return False
-    return True
+        return ""
+    return "sent" if taken else "held"
 
 
 def resolve(token: str, user):

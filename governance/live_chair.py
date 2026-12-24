@@ -31,7 +31,7 @@ from django.utils import timezone
 
 from audit.services import record_event
 from community.rules import rule, rule_with_citation
-from core import conflicts
+from core import conflicts, sole_board
 from core.policy import can, require
 from core.text import single_line
 from governance import agenda
@@ -237,14 +237,33 @@ def save_item(
     return work
 
 
-def save_general(meeting, text, *, actor, request=None) -> None:
-    """Autosave the general minutes (owner comments, announcements)."""
+NOTES_WITHHELD = (
+    "The executive session notes are about every private item, and one is your own matter. "
+    "Another board member can take the chair and write them."
+)
+
+
+def save_general(meeting, text, *, private: bool | None = None, actor, request=None) -> None:
+    """Autosave the general minutes (owner comments, announcements). ``private``:
+    whether the box on the page was the executive session's; words typed there are
+    never saved to the open minutes once that session has ended (#512 review)."""
     text = (text or "").replace("\r\n", "\n").strip()[:NOTES_MAX]
     with transaction.atomic():
         live_row = _chair_running(meeting, actor, request)
         # 0.90.0 review C-3: during the executive session the box is the
         # board-only part's, never the open minutes'.
         field = "private_notes" if live_row.executive else "general_notes"
+        if private is not None and private != live_row.executive:
+            raise LiveMeetingError(
+                "The executive session has ended, so this was not saved. Don't add it to the "
+                "general minutes, which owners read: start the executive session again, or add it "
+                "to the executive part when you review the minutes."
+                if private
+                else "The executive session has begun, so this was not saved. Copy what you typed "
+                "and add it to the general minutes after the session."
+            )
+        if live_row.executive and agenda.private_notes_withheld(meeting, actor):
+            raise LiveMeetingError(NOTES_WITHHELD)
         if text == getattr(live_row, field):
             return
         live._touch(live_row, **{field: text})
@@ -850,8 +869,6 @@ def action_is_withheld(user, action) -> bool:
     """Neither shown nor listed to ``user``: their own matter, except for the
     sole board member (D177). Finishing one asks them for a fresh check;
     hiding it once that check is old would leave it open for good."""
-    from core import sole_board
-
     return action_is_own(user, action) and not sole_board.applies(user)
 
 
@@ -934,9 +951,12 @@ def can_run(user) -> bool:
 # --- What the pages show ------------------------------------------------------------------------
 
 
-def _item_rows(meeting, live_row, *, board: bool) -> list[dict]:
-    """The agenda with each item's state (the chair's and members' list)."""
+def _item_rows(meeting, live_row, *, board: bool, viewer=None) -> list[dict]:
+    """The agenda with each item's state (the chair's and members' list). ``own``:
+    a private item that is ``viewer``'s own matter, whose outcome isn't shown (D65)."""
     by_item = works(meeting)
+    whole = meeting.kind == "executive"
+    reads = agenda._reads_private(viewer)
     rows = []
     for r in live._numbered(meeting, board=board):
         item = r["item"]
@@ -944,7 +964,13 @@ def _item_rows(meeting, live_row, *, board: bool) -> list[dict]:
         if item is not None:
             label, tone = item_state(item, by_item.get(item.pk), live_row)
         rows.append(
-            {**r, "state": label, "tone": tone, "work": by_item.get(item.pk) if item else None}
+            {
+                **r,
+                "state": label,
+                "tone": tone,
+                "work": by_item.get(item.pk) if item else None,
+                "own": item is not None and (whole or r["private"]) and not reads(item),
+            }
         )
     return rows
 
@@ -992,7 +1018,7 @@ def extend_board(out: dict, meeting, user, request) -> dict:
     out["meeting_votes"] = [] if live.board_decides(meeting) else meeting_votes(meeting)
 
     live_row = out.get("live")
-    out["items"] = _item_rows(meeting, live_row, board=True)
+    out["items"] = _item_rows(meeting, live_row, board=True, viewer=user)
     out["progress"] = _progress(out["items"])
     out["arrivals"] = checkin.arrivals(meeting) if checkin.applies(meeting) else []
     # Board members who arrived by QR or were added are in the Who's here
@@ -1030,12 +1056,26 @@ def extend_board(out: dict, meeting, user, request) -> dict:
         else ""
     )
     out["general_private"] = bool(live_row is not None and live_row.executive)
+    actions = meeting_actions(meeting)
+    # The chair too reads nothing private about their own matter (Steve 2026-12-23).
+    shared_withheld = (
+        bool(out.get("is_chair"))
+        and (out["general_private"] or any(a.private for a in actions))
+        and agenda.private_notes_withheld(meeting, user)
+    )
+    out["general_withheld"] = NOTES_WITHHELD if out["general_private"] and shared_withheld else ""
+    if out["general_withheld"]:
+        out["general_notes"] = ""
     out["vote_progress"] = vote_progress(out["decision"]) if out.get("decision") else None
     out["current_work"] = None
     out["current_documents"] = []
     out["record_choices"] = []
     out["current_result"] = None
-    out["actions"] = meeting_actions(meeting)
+    out["actions"] = [
+        a
+        for a in actions
+        if not action_is_withheld(user, a) and not (a.private and shared_withheld)
+    ]
     out["assignees"] = assignee_choices() if out.get("is_chair") else []
     out["may_owner_vote"] = False
     out["forward_note"] = agenda.FORWARD_NOTE
@@ -1047,9 +1087,12 @@ def extend_board(out: dict, meeting, user, request) -> dict:
     current = live_row.current_item if live_row is not None else None
     # Aikido #12 (owner 2026-12-16): a member whose own matter the current
     # item is reads its title only, as in their packet copy (D197): no
-    # description, documents, motion or notes. The chair runs it as before.
+    # description, documents, motion or notes. The chair reads a public one, and runs
+    # the meeting past a private one of their own (Steve 2026-12-23).
     out["own_current"] = bool(
-        current is not None and not out.get("is_chair") and agenda.is_own_item(user, current)
+        current is not None
+        and agenda.is_own_item(user, current)
+        and not (out.get("is_chair") and (not current.private or sole_board.applies(user)))
     )
     # One agenda (R1): the current item's number on every screen, and the
     # private items grouped at the end (E1, E2) for the board.
@@ -1163,7 +1206,7 @@ def _progress(rows) -> dict:
     }
 
 
-def extend_present(out: dict, meeting) -> dict:
+def extend_present(out: dict, meeting, user=None) -> dict:
     """The screen-share window: each item's state, the vote count (never
     the choices while open) and the check-in code."""
     from django.conf import settings
@@ -1173,7 +1216,7 @@ def extend_present(out: dict, meeting) -> dict:
 
     live_row = out.get("live")
     board = meeting.kind == "executive"
-    out["items"] = _item_rows(meeting, live_row, board=board)
+    out["items"] = _item_rows(meeting, live_row, board=board, viewer=user)
     decision = live.open_decision(meeting) if out.get("running") else None
     out["vote_progress"] = (
         vote_progress(decision) if decision is not None and out.get("tally") is not None else None

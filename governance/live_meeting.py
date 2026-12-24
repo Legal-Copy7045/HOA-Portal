@@ -51,7 +51,7 @@ from django.utils import timezone
 
 from audit.services import record_event
 from community.models import Person
-from core import fresh_mfa, locks
+from core import fresh_mfa, locks, sole_board
 from core.policy import SYSTEM, can, require
 from core.scoping import system_access
 from governance import agenda
@@ -1614,12 +1614,14 @@ def _result_row(result, *, names: bool) -> dict:
     return row
 
 
-def _withheld_result(result, user, is_chair: bool) -> bool:
+def _withheld_result(result, user) -> bool:
     """A private item's result is withheld from a member whose own matter it
-    is (Aikido #12, 0.118 PR comment), as the item itself is; the chair
-    reads it. An open item's result is what every owner reads anyway."""
+    is (Aikido #12, 0.118 PR comment), as the item itself is, also in the chair
+    (Steve 2026-12-23); not from the sole board member (D177). An open item's
+    result is what every owner reads anyway."""
     item = result.decision.item
-    return bool(item.private and not is_chair and agenda.is_own_item(user, item))
+    own = agenda.is_own_item(user, item)
+    return bool(item.private and own and not sole_board.applies(user))
 
 
 def _recused_row(result) -> dict:
@@ -1661,10 +1663,11 @@ def public_view(meeting) -> dict:
     }
 
 
-def present_view(meeting) -> dict:
+def present_view(meeting, user=None) -> dict:
     """The screen-share window: only what owners may see in an open
     meeting (private business as one line), unless the meeting itself is an
-    executive session (then the board's view)."""
+    executive session (then the board's view, and an item that is ``user``'s
+    own matter shows its title only)."""
     live = live_of(meeting)
     board = _executive_meeting(meeting)
     rows = _numbered(meeting, board=board)
@@ -1689,6 +1692,9 @@ def present_view(meeting) -> dict:
     if current is None:
         return out
     out["current_n"] = next((r["n"] for r in rows if r["item"] == current), None)
+    if board and agenda.is_own_item(user, current) and not sole_board.applies(user):
+        out["own_current"] = True
+        return out
     decision = open_decision(meeting)
     if decision is not None and decision.item_id == current.pk:
         out["motion"] = decision.text
@@ -1761,9 +1767,7 @@ def board_view(meeting, user, request) -> dict:
 
     out["chair_name"] = display_name(live.chair) or "A board member"
     out["results"] = [
-        _recused_row(r)
-        if _withheld_result(r, user, out["is_chair"])
-        else _result_row(r, names=True)
+        _recused_row(r) if _withheld_result(r, user) else _result_row(r, names=True)
         for r in _closed_here(meeting, live)
     ]
     checkin = _my_device_checkin(meeting, me, request)
@@ -1859,7 +1863,7 @@ def board_page(meeting, user, request) -> dict:
     return live_chair.extend_board(board_view(meeting, user, request), meeting, user, request)
 
 
-def present_page(meeting) -> dict:
+def present_page(meeting, user=None) -> dict:
     from governance import live_chair
 
-    return live_chair.extend_present(present_view(meeting), meeting)
+    return live_chair.extend_present(present_view(meeting, user), meeting, user)

@@ -168,3 +168,37 @@ def test_a_home_resold_the_same_day_never_shows_the_first_sellers_morning(home):
     middle = _sale(lot, transfer_date=DAY, recorded_at=_at(DAY, 10))
     _sale(lot, transfer_date=DAY, recorded_at=_at(DAY, 15))
     assert "First seller's morning letter (test)" not in _seen(middle, lot)
+
+
+def test_a_home_sold_twice_in_one_day_shows_each_owner_their_own_hours(home):
+    """#512 (0.168.0 SIR-005/SIR-515): one moment served both sales, so the middle owner saw
+    nothing of their own and the last buyer, once sold, the middle owner's hours."""
+    lot, board, seller = home
+    _added(lot, board, "First seller's (test)", _at(DAY, 9))
+    middle = _sale(lot, transfer_date=DAY, recorded_at=_at(DAY, 10))
+    _added(lot, board, "Middle owner's (test)", _at(DAY, 12))
+    last = _sale(lot, transfer_date=DAY, recorded_at=_at(DAY, 15))
+    _added(lot, board, "Last buyer's (test)", _at(DAY, 17))
+    assert _seen(seller, lot) == {"First seller's (test)"}
+    assert _seen(middle, lot) == {"Middle owner's (test)"}
+    assert _seen(last, lot) == {"Last buyer's (test)"}
+    later = DAY + datetime.timedelta(days=1)
+    _sale(lot, transfer_date=later, recorded_at=_at(later, 14))
+    assert _seen(last, lot) == {"Last buyer's (test)"}
+
+
+def test_a_first_owner_who_sells_the_same_day_keeps_that_morning():
+    """#522: with no seller before them the whole morning is theirs."""
+    with time_machine.travel(_at(DAY, 8), tick=False):
+        lot = LotFactory(street_address="62 Sale Day Row")
+        board = make_member(board=True)
+        first = make_member(lots=[LotFactory(street_address="63 Kept Row")])
+    with time_machine.travel(_at(DAY, 11), tick=False), system_access("t"):
+        community.record_ownership(
+            lot=lot, person=first.person, ownership_type="sole", start_date=DAY, actor=SYSTEM
+        )
+    _added(lot, board, "Before it was recorded (test)", _at(DAY, 9))
+    _added(lot, board, "After it was recorded (test)", _at(DAY, 12))
+    _sale(lot, transfer_date=DAY, recorded_at=_at(DAY, 15))
+    _added(lot, board, "The buyer's (test)", _at(DAY, 17))
+    assert _seen(first, lot) == {"Before it was recorded (test)", "After it was recorded (test)"}

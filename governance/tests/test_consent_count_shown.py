@@ -115,7 +115,8 @@ def test_the_agenda_list_and_the_decisions_page_show_the_count(client, board):  
     agenda.sign(decision, approve=True, fresh=True, actor=board[0])
     client.force_login(board[1])
     page = client.get("/board/agenda/").content.decode()
-    assert page.count('data-testid="row-consent-count"') == 1
+    # As small as the row's other small text (Steve, 2026-12-23).
+    assert page.count('<div class="small" data-testid="row-consent-count"') == 1
     assert "1 of 3 approved" in _part(page, "row-consent-count", "</div>")
     assert "Open until" in page and "Due by Jan 31" in page
     waiting = client.get("/board/decisions/").content.decode()

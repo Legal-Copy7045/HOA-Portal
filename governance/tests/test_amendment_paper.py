@@ -575,7 +575,7 @@ def test_an_email_with_two_homes_ballots_stays_in_the_inbox(pw, inbox_on):
 
 @pytest.mark.parametrize("why", ["too_large", "long_pdf", "drawn_page"])
 def test_an_email_with_a_file_nobody_could_read_stays_in_the_inbox(pw, inbox_on, monkeypatch, why):
-    """The unread one may be another home's ballot; a single file is filed as before."""
+    """The unread one may be another home's ballot; a single page is filed as before."""
     from arc import paper_qr
 
     good = qr_png(paper.photo_url(pw["ref"]))
@@ -752,3 +752,31 @@ def test_certifying_and_adding_paper_take_the_same_ballot_lock(pw, monkeypatch):
         with pytest.raises(amendments.AmendmentError, match="still wait"):
             amendments.certify(pw["ballot"], actor=pw["teller"])
         assert taken[0] == (paper.BALLOT_LOCK, (pw["ballot"].pk,))
+
+
+@pytest.mark.parametrize(("pages", "filed"), [(1, 1), (2, 0)])
+def test_one_file_of_several_pages_not_all_read_stays_in_the_inbox(pw, inbox_on, pages, filed):
+    """#522: a page with no picture may be another home's ballot."""
+    import io
+
+    from pypdf import PdfWriter
+
+    writer = PdfWriter()
+    for _ in range(pages):
+        writer.add_blank_page(width=612, height=792)
+    out = io.BytesIO()
+    writer.write(out)
+    files = [("ballot.pdf", "application/pdf", out.getvalue())]
+    deliver(raw_email(to=ARC_ADDR, subject=f"My ballot {pw['ref'].text}", files=files))
+    assert len(_scans()) == filed
+
+
+def test_a_damaged_page_never_drops_the_codes_on_the_others(monkeypatch):
+    """#522: counting the pictures raised, and the file had no code at all."""
+    from arc import paper_qr
+
+    monkeypatch.setattr(paper_qr, "_pdf_pictures", lambda data: iter([qr_png("https://a.test/x")]))
+    assert paper_qr.read_texts(b"%PDF-1.4 damaged", "application/pdf") == (
+        ["https://a.test/x"],
+        False,
+    )

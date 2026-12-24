@@ -36,6 +36,7 @@ from django.utils import timezone
 import ledger.finance_gaps_audit  # noqa: F401  (registers the audit actions)
 from audit.services import record_event
 from core import pdf
+from core.locks import lock
 from core.money import format_cents
 from core.policy import SYSTEM, require
 from ledger import check_numbers
@@ -174,17 +175,30 @@ def _refuse_changed_since_printing(rows) -> None:
             raise VendorCheckError(
                 f"The check printed for {p.memo} says {format_cents(printed)}, but "
                 f"{format_cents(p.remaining_cents)} is left to pay now. Print a new check and "
-                "destroy the old one."
+                "destroy every one printed before it."
             )
 
 
 def checks_pdf(invoice_ids, *, on: datetime.date, actor, request=None) -> bytes:
     """The checks for these invoices, one per page, for the check stock."""
+    require(actor, "vendor_check.issue")
+    rows = _selected(invoice_ids, actor)  # refused here, its audit record is kept
+    with transaction.atomic():
+        return _print(_held(rows, actor), on=on, actor=actor, request=request)
+
+
+def _held(rows, actor) -> list[Payable]:
+    """``rows`` read again, one person at a time for each invoice until the transaction
+    ends: printing its check with the record of what the paper says, and issuing with the
+    check of that (#522)."""
+    ids = [p.invoice.pk for p in rows]
+    lock(Invoice, *ids)
+    return _selected(ids, actor)
+
+
+def _print(rows, *, on: datetime.date, actor, request) -> bytes:
     from ledger.disbursements import check_page
     from ledger.models import CheckPrintSettings
-
-    require(actor, "vendor_check.issue")
-    rows = _selected(invoice_ids, actor)
     from ledger.signers import needs_two, two_signatures_rule
 
     settings = CheckPrintSettings.get()
@@ -240,7 +254,6 @@ def issue(
     if issued_on > timezone.localdate():
         raise VendorCheckError("The date on the checks cannot be in the future.")
     rows = _selected(invoice_ids, actor)
-    _refuse_changed_since_printing(rows)
     payees = {p.claim.claimant_id for p in rows if p.claim is not None and p.claim.claimant_id}
     try:
         choice = signer_rules.check_signers(
@@ -254,6 +267,11 @@ def issue(
         raise VendorCheckError(str(exc)) from exc
     out = []
     with transaction.atomic():
+        now = _held(rows, actor)
+        if [p.remaining_cents for p in now] != [p.remaining_cents for p in rows]:
+            raise VendorCheckError("What is left to pay changed just now. Open the page again.")
+        rows = now
+        _refuse_changed_since_printing(rows)
         check_numbers.lock()
         taken = check_numbers.taken(numbers)
         if taken:

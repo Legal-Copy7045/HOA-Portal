@@ -862,6 +862,17 @@ def items_for(user) -> list[Item]:
         # 0.90.0 (D195): minutes waiting for my approval on my own device.
         from governance import live_minutes
 
+        for minutes in live_minutes.to_finish(user):
+            when = timezone.localtime(minutes.meeting.starts_at).date()
+            out.append(
+                Item(
+                    "Board agenda",
+                    "Check and send the minutes of " + short_date(when),
+                    "A private item is the chair's own matter, so another board member does it",
+                    reverse("live_minutes", args=[minutes.meeting_id]),
+                    "warning",
+                )
+            )
         for minutes in live_minutes.waiting_for(user):
             when = timezone.localtime(minutes.meeting.starts_at).date()
             out.append(

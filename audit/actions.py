@@ -961,7 +961,8 @@ _SPECS = [
     _spec("election.created", "Election created", "seats", "close_set"),
     _spec("election.nominations_extended", "Nominations deadline moved later", "nominees_told"),
     _spec("election.nominated", "Candidate nominated", "person_id", "candidate_id", "emailed"),
-    _spec("vote.links_sent", "Personal ballot links emailed", "count", "kind"),
+    _spec("vote.links_queued", "Personal ballot links to be emailed", "count", "kind"),
+    _spec("vote.links_sent", "Personal ballot links emailed", "count", "held", "not_sent", "kind"),
     _spec("vote.paper_notices_prepared", "Paper voting notices prepared", "kind", "homes"),
     _spec(
         "vote.notice_emailed_without_login",
@@ -1068,6 +1069,7 @@ _SPECS = [
         "approvals",
         "objections",
         "abstentions",
+        "not_voting",
         "absent",
         "excluded",
     ),

@@ -927,3 +927,24 @@ def test_one_working_address_is_enough_and_a_canceled_recovery_sends_nothing(
     mail.outbox.clear()
     recovery.deliver_started(mock.Mock(target_id=row.pk))
     assert not mail.outbox
+
+
+@pytest.mark.parametrize("own", [False, True])
+def test_a_board_told_only_to_sign_in_was_not_told_of_the_recovery(
+    client, django_capture_on_commit_callbacks, monkeypatch, own
+):
+    """#522: board mail to someone yet to use a passkey or app goes out as "Sign in to see
+    your work", and counted as the alert. Where the only board address is that of the person
+    recovering, they were told already."""
+    from core import elevation
+
+    owner = _owner()
+    member = make_member(board=True, email="board1@example.com")
+    monkeypatch.setattr(elevation, "held_mail_addresses", lambda: {"board1@example.com": member})
+    if own:
+        real = recovery._contacts
+        monkeypatch.setattr(
+            recovery, "_contacts", lambda user: ([*real(user)[0], "Board1@example.com"], "")
+        )
+    row = _start(client, owner, django_capture_on_commit_callbacks)
+    assert recovery.alerted(row) is own

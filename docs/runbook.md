@@ -436,8 +436,12 @@ run has not run for 15 days, or Ubuntu's automatic updates have not run for
 while Docker has a known fault): `sudo touch /etc/hoa-portal/host-updates-paused`;
 System administration shows it as paused until the file is removed. When
 the tunnel does not come back after an update and the server itself can't reach
-Cloudflare either, it is an outage: the update stays (the result says the tunnel could
-not be checked), and `image-guard.sh` looks after the connection. When the server can reach Cloudflare, the update is undone.
+Cloudflare either, it is an outage: the update stays when everything else is healthy and
+the tunnel connector is running or restarting, and is undone otherwise. The result says
+which: "the tunnel could not be checked" is checked again every six hours (`host-updates.sh
+recheck`) and undone then if the tunnel stays away while the server can reach Cloudflare. An
+update undone although the tunnel stayed away without it too is tried again once, six hours
+later. Look at the recorded result, not only at whether the site answers.
 
 Planned upgrades, not weekly ones: Django 6.2 LTS (by April 2028), Postgres
 17 (16 ends November 2028, a dump and restore), the Ubuntu release, Python

@@ -92,11 +92,29 @@ def _pdf_within_limits(data: bytes) -> bool:
     of printed) is not read (stand-in SIR-6154)."""
     from pypdf import PdfReader
 
-    reader = PdfReader(io.BytesIO(data))
-    if reader.is_encrypted or len(reader.pages) > MAX_PDF_PAGES:
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        if reader.is_encrypted or len(reader.pages) > MAX_PDF_PAGES:
+            return False
+        counts = [len(page.images) for page in reader.pages]
+    except Exception as exc:  # a damaged page: the codes on the others are still read (#522)
+        logger.info("arc.paper_qr_page_failed", extra={"exc_type": type(exc).__name__})
         return False
-    counts = [len(page.images) for page in reader.pages]
     return all(counts) and sum(counts) <= MAX_PDF_IMAGES
+
+
+def is_one_page(data: bytes, content_type: str) -> bool:
+    """A picture, or a PDF of one page: it can hold one home's paper only."""
+    if content_type in IMAGE_TYPES:
+        return True
+    if content_type != PDF_TYPE:
+        return False
+    from pypdf import PdfReader
+
+    try:
+        return len(PdfReader(io.BytesIO(data)).pages) == 1
+    except Exception:  # damaged: nobody knows
+        return False
 
 
 def read_texts(data: bytes, content_type: str) -> tuple[list[str], bool]:

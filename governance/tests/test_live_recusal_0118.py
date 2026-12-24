@@ -8,7 +8,8 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from governance import agenda, live_minutes
+from core.scoping import system_access
+from governance import agenda, live_chair, live_minutes
 from governance.models import LiveMinutes, MeetingMinutesNotes
 from governance.tests.test_live_meeting_090 import _item, _post, _running, _vote_through
 from governance.tests.test_live_meeting_090 import w as w
@@ -301,3 +302,316 @@ def test_a_whole_executive_sessions_action_items_are_kept_from_a_recused_member(
     assert "Agreed." in mine and mine.endswith("Adjourned 8:00 PM.")
     assert NOTE not in mine and "Call the attorney" not in mine
     assert live_minutes.text_for(m, b[2], text) == text
+
+
+def _whole_executive(w):
+    from governance.models import MeetingKind
+
+    b = w["board"]
+    m, c = _running(w)
+    _item(m, b[0], title=TITLE, private=True, lot=w["lots"][1])  # b[1]'s own home
+    _item(m, b[0], title="Fictional contract talks", private=True)
+    type(m).objects.filter(pk=m.pk).update(kind=MeetingKind.EXECUTIVE)
+    m.refresh_from_db()
+    return m, c, b
+
+
+def test_a_whole_executive_sessions_minutes_have_the_chairs_notes(w):
+    """#512: they are saved as the private notes, which its minutes left out."""
+    from governance.models_live import LiveMeeting
+
+    m, _c, b = _whole_executive(w)
+    LiveMeeting.objects.filter(meeting=m).update(private_notes=NOTE)
+    text, private = live_minutes.assemble_texts(m)
+    assert f"General: {NOTE}" in text and private == ""
+    assert NOTE not in live_minutes.text_for(m, b[1], text)
+    assert live_minutes.text_for(m, b[2], text) == text
+
+
+def test_shared_items_stay_hidden_however_the_chair_edits_their_heading(w):
+    """0.168.0 SIR-001/SIR-521: a reworded heading, or a blank line more, showed them."""
+    from governance.models_live import ActionItem
+
+    m, _c, b = _whole_executive(w)
+    ActionItem.objects.create(
+        meeting=m, text="Call the attorney", assignee=b[0], due_on=m.starts_at.date(),
+        private=True, created_by=b[0],
+    )  # fmt: skip
+    text = live_minutes.assemble_texts(m)[0]
+    assert "Action items:\n- Call the attorney" in text
+    spaced = text.replace("\n\nAction items:", "\n\n \n\nAction items:")
+    mine = live_minutes.text_for(m, b[1], spaced)
+    assert "Fictional contract talks" in mine and "Call the attorney" not in mine
+    renamed = text.replace("Action items:", "To do:")
+    assert live_minutes.text_for(m, b[1], renamed) == live_minutes.WITHHELD_ALL
+
+
+def test_an_items_own_paragraph_never_hides_the_items_after_it(w):
+    """0.168.0 SIR-522: one that began "General:" was taken for the shared notes."""
+    m, _c, b = _whole_executive(w)
+    text = (
+        f"1. {TITLE}\n{NOTE}\n\nGeneral: about the fence\n\n"
+        "2. Fictional contract talks\nAgreed.\n\nAdjourned 8:00 PM."
+    )
+    mine = live_minutes.text_for(m, b[1], text)
+    assert "Agreed." in mine and "about the fence" not in mine and NOTE not in mine
+    # The last item's heading reworded: nobody can tell which the paragraph is.
+    lost = text.replace("2. Fictional contract talks", "2. Talks")
+    assert live_minutes.text_for(m, b[1], lost) == live_minutes.WITHHELD_ALL
+
+
+def test_a_recused_member_who_takes_the_chair_reads_nothing_private_about_their_matter(w):
+    """#512 EXP-002 (Steve 2026-12-23: never their own matter): Take the chair showed the
+    notes, the count and the shared executive notes to the member they were about."""
+    from governance import live_chair
+    from governance.models_live import LiveMeeting
+
+    b = w["board"]
+    m, c = _running(w)
+    item = _item(m, b[0], title=TITLE, private=True, lot=w["lots"][1])  # b[1]'s own home
+    other = _item(m, b[0], title="Fictional contract talks", private=True)
+    _post(c[0], m, "phase", executive="1")
+    _vote_through(m, c, item, choices=("approve", None, "approve"))
+    _post(c[0], m, "save_item", xhr=True, item=item.pk, notes=NOTE)
+    _post(c[0], m, "save_general", xhr=True, general="Shared notes.")
+    LiveMeeting.objects.filter(meeting=m).update(chair=b[1])
+    url = reverse("meeting_live", args=[m.pk]) + "?part=1"
+    page = c[1].get(url).content.decode()
+    assert "You're recused" in page and "live-general-withheld" in page
+    for secret in (NOTE, "Shared notes.", "For 2"):
+        assert secret not in page
+    with pytest.raises(live_chair.LiveMeetingError, match="your own matter"):
+        live_chair.save_general(m, "Mine now", actor=b[1])
+    assert LiveMeeting.objects.get(meeting=m).private_notes == "Shared notes."
+    # The rest of the chair's job goes on: the next item, with its notes.
+    _post(c[1], m, "item", item=other.pk)
+    page = c[1].get(url).content.decode()
+    assert "Discussion notes" in page and "live-general-withheld" in page
+    # Another member in the chair has it all.
+    LiveMeeting.objects.filter(meeting=m).update(chair=b[2])
+    assert "Shared notes." in c[2].get(url).content.decode()
+
+
+def test_a_recused_chair_never_edits_or_reads_the_whole_minutes(w):
+    """Stand-in SIR-001: ending the meeting gave the chair the private minutes about
+    their own matter, to read and to change. Another board member finishes them."""
+    from governance.models_live import LiveMeeting
+
+    b = w["board"]
+    m, c = _running(w)
+    item = _item(m, b[0], title=TITLE, private=True, lot=w["lots"][1])  # b[1]'s own home
+    _post(c[0], m, "phase", executive="1")
+    _post(c[0], m, "item", item=item.pk)
+    _post(c[0], m, "save_item", xhr=True, item=item.pk, notes=NOTE)
+    LiveMeeting.objects.filter(meeting=m).update(chair=b[1])
+    _post(c[1], m, "end_review")
+    minutes = LiveMinutes.objects.get(meeting=m)
+    assert NOTE in minutes.private
+    url = reverse("live_minutes", args=[m.pk])
+    mine = c[1].get(url).content.decode()
+    assert NOTE not in mine and "minutes-save" not in mine
+    assert "minutes-chair-recused" in mine
+    for step in (
+        lambda who: live_minutes.edit(m, text="Mine", private="", actor=who),
+        lambda who: live_minutes.send_for_approval(m, mode="now", actor=who),
+    ):
+        with pytest.raises(live_minutes.MinutesError, match="Only the chair"):
+            step(b[1])
+    theirs = c[2].get(url).content.decode()
+    assert NOTE in theirs and "minutes-save" in theirs
+    live_minutes.send_for_approval(m, mode="now", actor=b[2])
+
+
+def test_the_shared_screen_of_an_executive_session_withholds_the_viewers_own_item(w):
+    """Stand-in SIR-002."""
+    m, c, _b = _whole_executive(w)
+    item = next(r["item"] for r in agenda.numbered(m, board=True) if r["title"] == TITLE)
+    item.motion_text = "Resolved: the fictional fence goes."
+    item.save()
+    _post(c[0], m, "item", item=item.pk)
+    url = reverse("meeting_present", args=[m.pk])
+    mine = c[1].get(url).content.decode()
+    assert "present-own" in mine and "fictional fence goes" not in mine
+    from governance.models import AgendaState
+
+    item.state = AgendaState.FAILED
+    item.save()
+    mine = c[1].get(url).content.decode()
+    assert "Not approved" not in mine and "Your own matter" in mine
+    assert "Not approved" in c[2].get(url).content.decode()
+    assert "fictional fence goes" in c[2].get(url).content.decode()
+
+
+def test_words_typed_in_the_executive_box_never_reach_the_open_minutes(w):
+    """Stand-in SIR-502: an autosave that arrived after the session had ended did."""
+    from governance.models_live import LiveMeeting
+
+    m, c = _running(w)
+    _post(c[0], m, "phase", executive="1")
+    _post(c[0], m, "save_general", xhr=True, general="Secret talk.", private="1")
+    _post(c[0], m, "phase", executive="0")
+    _post(c[0], m, "save_general", xhr=True, general="Secret talk, more.", private="1")
+    row = LiveMeeting.objects.get(meeting=m)
+    assert (row.general_notes, row.private_notes) == ("", "Secret talk.")
+    _post(c[0], m, "save_general", xhr=True, general="Open words.", private="0")
+    row.refresh_from_db()
+    assert row.general_notes == "Open words."
+
+
+def _ended_with_own(w, outcome=None):
+    """A board meeting ended by b[1], with a private item about b[1]'s own home."""
+    from governance.models_live import LiveMeeting
+
+    b = w["board"]
+    m, c = _running(w)
+    item = _item(m, b[0], title=TITLE, private=True, lot=w["lots"][1])
+    _post(c[0], m, "phase", executive="1")
+    _post(c[0], m, "item", item=item.pk)
+    _post(c[0], m, "save_item", xhr=True, item=item.pk, notes=NOTE)
+    if outcome:
+        _post(c[0], m, outcome, item=item.pk)
+    LiveMeeting.objects.filter(meeting=m).update(chair=b[1])
+    _post(c[1], m, "end_review")
+    return m, c, item
+
+
+@pytest.mark.parametrize("withdrawn", [False, True])
+def test_a_tabled_private_item_stays_kept_from_a_recused_chair(w, withdrawn):
+    """Stand-in SIR-601, SIR-651: a tabled item leaves the meeting, its notes don't."""
+    from governance.models import AgendaState
+
+    m, c, item = _ended_with_own(w, "table")
+    item.refresh_from_db()
+    assert item.meeting_id != m.pk
+    if withdrawn:
+        with system_access("test"):
+            type(item).objects.filter(pk=item.pk).update(state=AgendaState.WITHDRAWN)
+    minutes = LiveMinutes.objects.get(meeting=m)
+    assert NOTE in minutes.private and live_minutes.kept_from(m, w["board"][1])
+    page = c[1].get(reverse("live_minutes", args=[m.pk])).content.decode()
+    assert NOTE not in page and "minutes-save" not in page
+    with pytest.raises(live_minutes.MinutesError, match="Only the chair"):
+        live_minutes.edit(m, text="Mine", private="", actor=w["board"][1])
+
+
+def test_another_member_finds_the_minutes_the_chair_cannot_finish(w):
+    """Stand-in SIR-606, SIR-653."""
+    from core import my_items
+
+    m, _c, _i = _ended_with_own(w)
+
+    def told(user):
+        return [i for i in my_items.items_for(user) if i.title.startswith("Check and send the min")]
+
+    assert told(w["board"][2]) and not told(w["board"][1])
+    live_minutes.send_for_approval(m, mode="now", actor=w["board"][2])
+    assert not told(w["board"][2])
+
+
+def test_minutes_everyone_is_recused_from_can_still_be_finished(w, monkeypatch):
+    """Stand-in SIR-652: with a private item about each member, nobody could send them."""
+    m, c, _i = _ended_with_own(w)
+    b = w["board"]
+    monkeypatch.setattr(live_minutes, "_nobody_free", lambda meeting: True)
+    url = reverse("live_minutes", args=[m.pk])
+    page = c[1].get(url).content.decode()
+    assert "minutes-save" in page and "minutes-send" in page and NOTE not in page
+    before = LiveMinutes.objects.get(meeting=m)
+    live_minutes.edit(m, text="Corrected.", private="Mine", actor=b[1])
+    after = LiveMinutes.objects.get(meeting=m)
+    assert after.text == "Corrected." and after.private == before.private
+    live_minutes.send_for_approval(m, mode="now", actor=b[1])
+
+
+def test_minutes_changed_by_another_member_are_never_overwritten(w):
+    """Stand-in SIR-654."""
+    m, c, _i = _ended_with_own(w)
+    url = reverse("live_minutes", args=[m.pk])
+    seen = c[2].get(url).context["version"]
+    live_minutes.edit(m, text="First.", private="", seen=seen, actor=w["board"][2])
+    page = c[2].post(url, {"action": "edit", "text": "Second.", "seen": seen}, follow=True)
+    shown = page.content.decode()
+    assert "changed since you opened this page" in shown and "minutes-typed" in shown
+    assert "Second." in shown  # to copy (SIR-705)
+    page = c[2].post(url, {"action": "send", "mode": "now", "seen": seen}, follow=True)
+    minutes = LiveMinutes.objects.get(meeting=m)
+    assert minutes.text == "First." and minutes.sent_at is None
+
+
+def test_an_item_withdrawn_during_the_meeting_still_keeps_its_subject_out(w):
+    """Stand-in SIR-702: the shared executive notes may already speak of it."""
+    from governance.models_live import LiveMeeting
+
+    m, c = _running(w)
+    b = w["board"]
+    item = _item(m, b[0], title=TITLE, private=True, lot=w["lots"][1])
+    _post(c[0], m, "phase", executive="1")
+    _post(c[0], m, "save_general", xhr=True, general=NOTE, private="1")
+    agenda.withdraw_item(item, actor=b[0])
+    assert agenda.private_notes_withheld(m, b[1]) and not agenda.private_notes_withheld(m, b[2])
+    LiveMeeting.objects.filter(meeting=m).update(chair=b[1])
+    with pytest.raises(live_chair.LiveMeetingError):
+        live_chair.save_general(m, "Mine", private=True, actor=b[1])
+    _post(c[1], m, "end_review")
+    assert NOTE in LiveMinutes.objects.get(meeting=m).private
+    assert NOTE not in c[1].get(reverse("live_minutes", args=[m.pk])).content.decode()
+
+
+def test_the_filed_private_minutes_are_withheld_as_the_page_is(w):
+    """Stand-in SIR-701: a tabled item withdrawn since left the PDF open to its subject."""
+    from documents.models import Document
+    from governance.models import AgendaState
+    from governance.models_live import MinutesWithheld
+
+    m, _c, item = _ended_with_own(w, "table")
+    with system_access("test"):
+        type(item).objects.filter(pk=item.pk).update(state=AgendaState.WITHDRAWN)
+    b = w["board"]
+    live_minutes.send_for_approval(m, mode="next", actor=b[2])
+    held = MinutesWithheld.objects.filter(meeting=m)
+    assert {x.member_id for x in held} == {b[1].pk}
+    doc = held.first().document_id
+    assert not Document.objects.for_user(b[1]).filter(pk=doc).exists()
+    assert Document.objects.for_user(b[2]).filter(pk=doc).exists()
+
+
+@pytest.mark.parametrize("own", [False, True])
+def test_minutes_of_a_chair_who_cannot_sign_in_are_finished_by_another(w, own):
+    """Stand-in SIR-703."""
+    from core import my_items
+
+    b = w["board"]
+    m, _c, item = _ended_with_own(w)
+    if not own:
+        with system_access("test"):
+            type(item).objects.filter(pk=item.pk).update(subject_lot=w["lots"][0])
+    type(b[1]).objects.filter(pk=b[1].pk).update(is_active=False)
+    assert live_minutes.to_finish(b[2]) and my_items.items_for(b[2])
+    live_minutes.edit(m, text="Checked.", actor=b[2])
+    live_minutes.send_for_approval(m, mode="now", actor=b[2])
+
+
+def test_a_page_without_the_private_box_never_empties_it(w):
+    """Stand-in SIR-706."""
+    m, c, _i = _ended_with_own(w)
+    url = reverse("live_minutes", args=[m.pk])
+    c[2].post(url, {"action": "edit", "text": "Open part."})
+    minutes = LiveMinutes.objects.get(meeting=m)
+    assert minutes.text == "Open part." and NOTE in minutes.private
+
+
+def test_an_executive_sessions_minutes_take_a_correction_from_a_recused_member(w, monkeypatch):
+    """Stand-in SIR-704: with everyone recused, a disputed vote held them for good."""
+    from governance.models_live import LiveMeeting
+
+    m, c, b = _whole_executive(w)
+    LiveMeeting.objects.filter(meeting=m).update(chair=b[1])
+    _post(c[1], m, "end_review")
+    monkeypatch.setattr(live_minutes, "_nobody_free", lambda meeting: True)
+    url = reverse("live_minutes", args=[m.pk])
+    page = c[1].get(url).content.decode()
+    assert "minutes-correction" in page and "minutes-save" not in page
+    before = LiveMinutes.objects.get(meeting=m).text
+    c[1].post(url, {"action": "edit", "text": "The vote was two to one."})
+    after = LiveMinutes.objects.get(meeting=m).text
+    assert after == before + "\n\nCorrection: The vote was two to one."

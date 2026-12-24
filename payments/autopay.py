@@ -2624,12 +2624,13 @@ def poll_attempts(now=None) -> int:
     processing (asked every few hours), and charges Stripe did not answer
     about (asked again with the same idempotency key, after looking for the
     PaymentIntent first, so nothing is ever charged twice). Also: a bank
-    payment returned after it was recorded pauses automatic payments."""
+    payment returned after it was recorded pauses automatic payments.
+    However old: one that could not be looked at for a month (a refused key) still gets its
+    end once that works again, and the board is told meanwhile (#516 BUG-003)."""
     now = now or timezone.now()
     count = 0
     for attempt in AutopayAttempt.objects.filter(
         checkout__state__in=[CheckoutState.OPEN, CheckoutState.PROCESSING],
-        created_at__gte=now - datetime.timedelta(days=30),
     ).select_related("checkout", "lot"):
         checkout = attempt.checkout
         last = checkout.last_checked_at
@@ -2650,8 +2651,8 @@ def poll_attempts(now=None) -> int:
                 "payments.autopay_poll_failed",
                 extra={"attempt": attempt.pk, "error": type(exc).__name__},
             )
-            continue
-        count += 1
+        else:
+            count += 1
         _stuck(attempt, now)
     _returned_payments()
     return count

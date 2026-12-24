@@ -47,7 +47,7 @@ def vm(tmp_path):
     return tmp_path
 
 
-def _rotate(vm, fail_ups):
+def _rotate(vm, fail_ups, task="rotate-secret-key"):
     (vm / "fail_ups").write_text(str(fail_ups))
     env = script_env(
         {
@@ -57,7 +57,7 @@ def _rotate(vm, fail_ups):
         }
     )
     return subprocess.run(  # noqa: S603  # nosec B603
-        [BASH, str(vm / "infra/poc/server-secrets.sh"), "rotate-secret-key"],
+        [BASH, str(vm / "infra/poc/server-secrets.sh"), task],
         env=env,
         capture_output=True,
         text=True,
@@ -91,3 +91,24 @@ def test_every_recreate_app_failure_returns_non_zero():
     body = script[script.index("recreate_app() {") :]
     body = body[: body.index("\n}\n")]
     assert "web worker || return 1" in body
+
+
+@needs_bash
+@pytest.mark.parametrize("fail_ups", [1, 2])
+def test_a_key_rotation_that_is_given_up_lets_keys_be_saved_again(vm, fail_ups):
+    """#522: only once the old key is in use again; else the 15 minutes stay."""
+    old = "0123456789abcdef" * 4
+    (vm / ".env").write_text(f"{ENV}CREDENTIALS_KEK={old}\nCREDENTIALS_WEB_KEK={old[::-1]}\n")
+    docker = vm / "bin" / "docker"
+    text = docker.read_text().replace(
+        "exit 0\n",
+        'case " $* " in *credentials_public_key*)\n'
+        f"  echo CREDENTIALS_PUBLIC_KEY={'A' * 43}; echo CREDENTIALS_KEK_ID={'a' * 16} ;;\n"
+        "esac\nexit 0\n",
+    )
+    docker.write_text(text)
+    result = _rotate(vm, fail_ups=fail_ups, task="rotate-kek")
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert f"CREDENTIALS_KEK={old}\n" in (vm / ".env").read_text()
+    log = (vm / "docker.log").read_text()
+    assert ("--given-up" in log) is (fail_ups == 1)

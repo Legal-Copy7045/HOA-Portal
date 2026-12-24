@@ -43,6 +43,7 @@ not_persona:
   catch_up_part30.yaml: tooling  # catch-up part 30 (what 0.171.5 left): review-fix bundle, each fix tested in its own area, no new page or role flow
   catch_up_part24.yaml: tooling  # catch-up part 24 (refund own matters, assistant street names, held balances, retry dates; #510, #511): review-fix bundle, each fix tested in its own area, no new page or role flow
   catch_up_part23.yaml: tooling  # catch-up part 23 (emergency sheet, drafted motions, refused agenda forms; #495, #507): review-fix bundle, each fix tested in its own area, no new page or role flow
+  catch_up_part25.yaml: tooling  # catch-up part 25 (server update rechecks, voting links audit, stuck automatic payments, refund checks; #503, #512, #515, #516): review-fix bundle, each fix tested in its own area, no new page or role flow
   catch_up_part14.yaml: tooling  # catch-up batch 2 part 14 (0.151 to 0.154 review leftovers): review-fix bundle, each fix tested in its own area, no new page or role flow
   catch_up_part15.yaml: tooling  # catch-up batch 2 part 15 (sign-in, push and CI leftovers): review-fix bundle, each fix tested in its own area, no new page or role flow
   cr_sweep_part2.yaml: tooling  # CodeRabbit whole-repo sweep fixes part 2 (infra and backup, money, reports; catch-up batch 2): review-fix bundle, each fix tested in its own area, no new page or role flow

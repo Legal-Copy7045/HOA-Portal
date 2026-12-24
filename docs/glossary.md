@@ -82,7 +82,7 @@ name here, and make its menu label match its `<h1>` (a test checks this).
 | Mailing | One paper mailing: its wording, who it goes to (one letter per home and mailing address), when it was mailed. Kept permanently. | `comms.Mailing` |
 | USPS tracking | Reading USPS Informed Visibility scans of barcoded letters (optional feature). A letter is Mailed, Processed, Sorted for delivery on a date (usually delivered that day or the next), or flagged with No scans after 5 days. | `usps_tracking`, `comms/usps_tracking.py`, `comms/usps_iv.py` |
 | Sorted for delivery | USPS sorted the letter into the carrier's route (operation 918/919): the last scan USPS gives without an eDoc. | `SORTED_OPCODES` |
-| How we reach you | The card on My profile with the official notices choice, emails, phones (and opt-in text alerts) and the one mailing address. | `my_profile` |
+| How we reach you | The card on My profile with the official notices choice. The Contact details card under it has the emails, phones (and opt-in text alerts) and the one mailing address. | `my_profile` |
 | Mailing address | Where paper notices and letters go: the home's address or one address the person enters. "Address on file (please check)" is one typed before the separate fields existed. | `ContactProfile.mail_*`, `postal_address` |
 | Text alerts | Optional texts about urgent community matters, only after checking the box and entering a texted code. | `comms/sms.py` |
 | Approved automatically | No decision was made within the review period, so the Declaration treats the request as approved. | "deemed approval" |

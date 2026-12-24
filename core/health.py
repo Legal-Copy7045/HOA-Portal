@@ -731,11 +731,10 @@ def alert(results: list[Result], *, now=None) -> int:
             sent += send_mail(subject, body, None, [address], fail_silently=True)
     if recipients and not sent:
         for state in states:
-            if state.failing:
-                state.last_alerted_at = None
-            else:
-                state.since = now
-            state.save()
+            # Only what brings the news back, and only while it is still that news:
+            # another run may have noted a recovery meanwhile (#522).
+            again_fields = {"last_alerted_at": None} if state.failing else {"since": now}
+            AlertState.objects.filter(pk=state.pk, failing=state.failing).update(**again_fields)
         if again:  # the first failure is on the timeline already
             return 0
     headline = news[0].split(":")[0].strip()
