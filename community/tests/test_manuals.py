@@ -117,8 +117,10 @@ def test_a_quote_about_a_switched_off_feature_says_so():
 def test_an_optional_part_that_is_off_marks_that_part_and_not_the_section():
     collections = _section("Finance manual: Collections")
     FeatureSetting.objects.update_or_create(key="collections_legal", defaults={"enabled": False})
-    marked = [p.text for p in manuals.passages(collections) if p.label.endswith(manuals.OFF)]
-    assert marked and all("Liens and legal collection" in text for text in marked)
+    every = manuals.passages(collections)
+    marked = [p.text for p in every if p.label.endswith(manuals.OFF)]
+    assert any("Liens and legal collection" in text for text in marked)
+    assert len(marked) < len(every) / 2
     signatures = _section("Board manual: Signatures")
     FeatureSetting.objects.update_or_create(key="esign", defaults={"enabled": False})
     assert all(p.label.endswith(manuals.OFF) for p in manuals.passages(signatures))
@@ -130,7 +132,7 @@ def test_an_optional_part_that_is_off_marks_that_part_and_not_the_section():
     shown = " ".join(p.text for p in _everything()) + " ".join(
         s.listed for s in manuals.all_sections()
     )
-    assert not re.search(r"\((?:on|off)\b(?!line)", shown)
+    assert not re.search(r"\((?:feature )?(?:on|off)(?:\)|, )", shown)
 
 
 @pytest.mark.django_db

@@ -43,7 +43,7 @@ def test_anyone_can_read_it_and_it_holds_no_form(client, w):  # noqa: F811
         "Who can see it",
         "Your choices",
         "In use today",
-        "December 23, 2026",
+        "December 24, 2026",
     ):
         assert words in page, words
     assert "<form" not in page and "<input" not in page
