@@ -1,6 +1,6 @@
 # Stable check IDs for the scenarios stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: SCN-7927
+# highest issued: SCN-7945
 SCN-001: "scenarios: access::test_a_former_owner_is_read_only"
 SCN-002: "scenarios: access::test_a_login_without_a_home_or_role_holds_nothing_that_acts"
 SCN-003: "scenarios: access::test_a_tenant_has_community_pages_and_requests_but_no_balance_or_vote"
@@ -6875,6 +6875,11 @@ SCN-7924: "scenarios: automations::test_everyone_else_is_refused[auditor]"
 SCN-7925: "scenarios: automations::test_everyone_else_is_refused[sole_owner]"
 SCN-7926: "scenarios: automations::test_everyone_else_is_refused[phone_only]"
 SCN-7927: "scenarios: automations::test_a_visitor_is_sent_to_sign_in"
+SCN-7941: "scenarios: automatic_work::test_staff_see_what_the_portal_does_by_itself[president]"
+SCN-7942: "scenarios: automatic_work::test_staff_see_what_the_portal_does_by_itself[manager]"
+SCN-7943: "scenarios: automatic_work::test_owners_see_none_of_it[sole_owner]"
+SCN-7944: "scenarios: automatic_work::test_owners_see_none_of_it[phone_only]"
+SCN-7945: "scenarios: automatic_work::test_a_visitor_is_sent_to_sign_in"
 SCN-8021: "scenarios: area_governance::test_d_an_approved_claim_becomes_a_credit_on_the_claimants_home_with_no_cash"
 SCN-8022: "scenarios: area_governance::test_d_nobody_but_another_board_member_credits_a_claim[president-302]"
 SCN-8023: "scenarios: area_governance::test_d_nobody_but_another_board_member_credits_a_claim[manager-403]"

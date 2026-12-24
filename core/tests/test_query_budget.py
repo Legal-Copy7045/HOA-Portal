@@ -252,7 +252,7 @@ BUDGETS = {
         "work_orders",
     ): 206,  # history note above; 0.88.0 +4; 0.89.0 186 (was 187); 0.108.0 +1; D-LETTERS +1
     ("manager", "lot_list"): 84,  # new budget in 0.56.0: 68; 0.88.0 +5
-    ("manager", "paper_mail"): 96,  # 0.89.0: measured 92, lowered from 104
+    ("manager", "paper_mail"): 97,  # 0.89.0: measured 92, lowered from 104; D-STATEMENT-AUTO +1
     ("manager", "print_mail_choice"): 80,  # new budget in 0.56.0: 64; 0.88.0 +5
     ("manager", "chart_of_accounts"): 104,  # new budget in 0.56.0: 88; 0.88.0 +5
     (

@@ -820,6 +820,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "terms_sha256": K,
     },
     "operations.OnboardingDecision": {"decision": K, "reason": TEXT},
+    "operations.CertificateCheck": {"points": K, "model_name": K},
     "operations.VendorConflict": {"note": TEXT},
     "operations.VendorRequirement": {"vendor_type": K, "item": K, "citation": K},
     "operations.VendorTerms": {"text": K, "citation": K},
@@ -1899,6 +1900,7 @@ _LATER: dict[str, dict[str, str]] = {
         "result": JSON_TEXT,
     },
     "comms.HeldStatement": {"reason": TEXT},
+    "comms.StatementRun": {"period": K, "outcome": K, "reason": TEXT},
     "comms.ProviderPiece": {
         "copy": K,
         "idempotency_key": K,

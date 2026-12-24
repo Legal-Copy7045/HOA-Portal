@@ -376,7 +376,8 @@ STEPS: list[Step] = [
         "weekly summary and text alerts. Also the print-and-mail service (PostGrid, "
         "DocuPost or Click2Mail, compared on the Print and mail service page) that can mail "
         "paper letters for you, what each piece costs, and PostGrid's monthly bill against "
-        "the estimates. Paper mail settings: printing on both sides (on by default).",
+        "the estimates, and whether the portal mails the paper statements by itself. "
+        "Paper mail settings: printing on both sides (on by default).",
         groups=("Notices", "Print and mail service"),
         features=("sms", "push", "print_mail_service"),
         links=(
@@ -389,6 +390,7 @@ STEPS: list[Step] = [
             ),
             ("Compare the print-and-mail services", "print_mail_choice", "mail.print"),
             ("Enter PostGrid's monthly bill", "postgrid_bill", "invoice.enter"),
+            ("Mail the paper statements by themselves", "automations", "community.manage_rules"),
             # D173: nothing reaches owners until a board member opens mail.
             ("Pre-launch message hold (open mail to the community)", "mail_hold", "mail_hold.view"),
         ),
@@ -531,7 +533,8 @@ STEPS: list[Step] = [
         "mail), with only the last 4 digits of the vendor's number; a vendor without one gets "
         'a "Request W-9" item, and in January the 1099 list (card payments and corporations '
         "left out) is on the Tax worksheet. The 1099 threshold and the expense categories "
-        "reported on Form 1099-MISC (rents, other income) instead of 1099-NEC are set here.",
+        "reported on Form 1099-MISC (rents, other income) instead of 1099-NEC are set here. "
+        "The portal can also ask vendors for certificates and W-9s by itself.",
         groups=("Vendors",),
         keys=(
             "accounting.1099_threshold_cents",
@@ -542,6 +545,11 @@ STEPS: list[Step] = [
         links=(
             ("Vendor requirements and terms", "vendor_requirements", "vendor.onboarding_configure"),
             ("W-9 retention", "vendor_w9_retention", "vendor.w9_dispose"),
+            (
+                "Ask for certificates and W-9s, and accept clear ones, by itself",
+                "automations",
+                "community.manage_rules",
+            ),
             ("Year-end 1099 list", "tax_worksheet", "tax.view"),
         ),
     ),

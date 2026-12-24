@@ -309,6 +309,8 @@ def test_a_letter_the_service_was_asked_for_is_never_held_back(w, monkeypatch):
     first = papermail.letters(mailing)[0]["index"]
 
     class Job:
+        standing = None  # a person pressed Send
+
         def asked_for(self, group, copy=None):
             return group == first
 

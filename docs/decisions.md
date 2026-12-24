@@ -5065,6 +5065,34 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 
 **Trade-offs**: a top-up is an expense in the month it is paid, even when used later. Each bank words its lines in its own way, so the first rule needs a real bank line. Only the primary operating account is looked at.
 
+## D-STATEMENT-AUTO. The paper statements go in the mail by themselves (owner, 2026-12-24)
+
+**Asked**: build every step of the automation review; this is step 14. The day before, about statements mailed in a batch: "Statements are my concern, because they'll just go with no eyeballs."
+
+**Decision**: an automation the board turns on (off until then), with the most one batch may cost and an expense line. The monthly statement run already prepares the batch; the portal now also hands it to PostGrid. Owners who chose email never get one. The approval is the authorization of each send within the limit, and the member who proposed it is on the PostGrid invoice as the one who entered it.
+
+**One batch by hand first**: it can't be turned on before one batch went through PostGrid by a person's click, so somebody has seen what arrives.
+
+**Anything unusual stops**. The whole batch waits for a person when it costs more than the limit, holds many more letters than the last one (over half more, and over five), more than half of it is out of the ordinary, the message hold is on, or PostGrid is off, not connected or on a test key. One home's statement is held back when its balance rose by more than the board's allowance on top of the assessments and special assessment installments since the last one (a charge dated back counts too), a deposit at the bank may be that owner's payment and isn't on the account yet, its account is with the attorney, its address can't be used, or its finished PDF fails the check of D-ONE-SHEET. All show in My items with the reason; a stopped batch is also emailed to the board. A held statement can be marked not needed, but not by a board member for their own home.
+
+**Never twice**: once a period, and only a batch the portal prepared itself in the last two days. After that My items has asked people to mail it, and somebody may have printed it.
+
+**Trade-off**: paper can't be called back. The checks find what is unusual for a home, not a mistake that is the same for every home, such as a wrong assessment amount; the held share and the cost limit catch only a part of that.
+
+**Not chosen**: former owners' own statement letters. They are few, and each is about a closed account.
+
+## D-VENDOR-CHASE. The portal asks vendors for certificates and W-9s (owner, 2026-12-24)
+
+**Asked**: step 6 of the automation review. Vendors marked as not needing insurance or a W-9 must never be asked.
+
+**Decision**: two automations the board turns on separately. **Asking**: before a certificate runs out (as many days ahead as the Renewals rule), or when a vendor with an approved or paid invoice has no W-9, the vendor is emailed its secure form, and reminded twice. Then My items says it hasn't answered and the board's own reminders resume. While the portal asks, the board gets none. A document that arrives another way is no longer asked for. A request somebody cancels, or a certificate set aside on Renewals, is not asked for again by the portal. A certificate that ran out over 60 days ago is a person's: the vendor may no longer be used.
+
+**Accepting**: when the answer is only a general liability certificate, Gemini reads it, and the portal accepts it when every point is clear: a certificate of liability insurance, naming the vendor and the association, with the insurer, limit and end date the vendor typed, a limit of at least the board's minimum, a normal term, and no days without cover. Anything else waits for the board with the points listed. Once a person returned a form, the vendor's next answer to it is the board's too. The portal keeps the points, never what the file said.
+
+**Never read**: a W-9 (it holds a tax ID), and anything on a Gemini key that isn't confirmed as paid (D-AI-PAID-KEY).
+
+**Trade-offs**: a forged certificate that matches in every point is accepted, as it would be by a person comparing the same points; calling the insurer is the only real check. The approval of a certificate normally needs a second person; the board's approval of the automation stands in for it, for this one document of a vendor already approved.
+
 ## D-POSTGRID-BILLS. PostGrid may bill more than once a month (owner's first real bill, 2026-12-24)
 
 **Seen**: PostGrid's first real bill covered one day of "wallet spend", at exactly the portal's estimate, for a letter the portal sent the evening before. The bill step took one bill a month and counted by calendar month.

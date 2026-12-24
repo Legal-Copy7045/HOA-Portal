@@ -112,6 +112,28 @@ def vendor_disposals(timestamp: int) -> int:
     return finish_disposals()
 
 
+@schedule.local("40 8 * * 1-5")  # working mornings (community time)
+@app.task(queue="email", queueing_lock="vendor_reminders")
+def vendor_reminders(timestamp: int) -> int:
+    """Ask vendors for an insurance certificate or W-9 and remind them, once the
+    board turned it on (D-VENDOR-CHASE)."""
+    from core import environment
+    from operations import vendor_chase
+
+    if environment.paused("vendor_reminders"):  # the test box (D132)
+        return 0
+    done = vendor_chase.run()
+    return done["asked"] + done["reminded"]
+
+
+@app.task(queue="maintenance", retry=LINK_RETRY)
+def read_vendor_certificate(submission_id: int) -> str:
+    """Read a vendor's new certificate; only the submission's id is in the queue."""
+    from operations import certificate_reader
+
+    return certificate_reader.process(submission_id)
+
+
 @app.task(queue="maintenance")
 def rescan_vendor_file(file_id: int) -> str:
     """Scan a vendor document again after the scanner gave no answer."""

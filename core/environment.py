@@ -197,6 +197,12 @@ PEOPLE_FACING_JOBS: tuple[Job, ...] = (
         "Reminders to mail owner notices' paper letters",
         "comms.tasks.owner_comm_reminders",
     ),
+    Job("mail_statements", "Paper statements mailed by the portal", "comms.tasks.mail_statements"),
+    Job(
+        "vendor_reminders",
+        "Requests to vendors for insurance certificates and W-9s",
+        "operations.tasks.vendor_reminders",
+    ),
     Job(
         "volunteer_reminders",
         "Volunteer turn reminders and gap alerts",

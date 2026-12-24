@@ -12,7 +12,7 @@ class Migration(migrations.Migration):
     dependencies = [
         ("community", "0064_text_choices"),
         ("ledger", "0089_catch_up_0179_3"),
-        ("operations", "0046_bills_by_themselves"),
+        ("operations", "0047_vendor_chase"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

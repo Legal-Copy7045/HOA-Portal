@@ -24,6 +24,7 @@ from operations import (
     routine_bills,
     services,
     spending,
+    vendor_chase,
     vendor_crypto,
 )
 from operations import vendor_onboarding as vo
@@ -345,6 +346,7 @@ def vendors(request):
             "soon": soon,
             "today": timezone.localdate(),
             "can_manage": policy.can(request.user, "vendor.manage"),
+            "chase": vendor_chase.panel() if _offers_onboarding(request) else {},
         },
     )
 

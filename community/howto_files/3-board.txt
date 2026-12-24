@@ -328,6 +328,17 @@ words: vendor approve activate onboarding pending documents w-9 insurance certif
 2. Check its documents and answers.
 3. Approve it, or decline it with a reason. Whoever invited it normally can't approve it.
 
+### Let the portal ask vendors for certificates and W-9s
+for: community.manage_rules
+page: automations
+feature: vendor_onboarding
+words: vendor insurance certificate coi w-9 w9 expired expiring renew remind reminder chase automatic automatically ask
+1. Open [[Automations]] and find Ask vendors for insurance certificates and W-9s.
+2. Choose how many days to wait before the next email and propose it. Another board member approves it.
+3. The portal then emails a vendor before its certificate runs out, or when its W-9 is missing, and reminds it twice. My items tells you when a vendor doesn't answer.
+4. To have clear certificates accepted without you, turn on Accept a vendor's clear insurance certificate the same way. Unclear ones still wait for the board.
+Vendors whose type of work needs no such document are never asked.
+
 ### Add a contract
 for: contract.manage
 page: contracts

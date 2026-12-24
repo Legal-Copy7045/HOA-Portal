@@ -158,7 +158,7 @@ for _spec in (
     ActionSpec(
         "vendor.onboarding_decided",
         "Vendor onboarding decision",
-        frozenset({"submission_id", "decision", "have", "need"}),
+        frozenset({"submission_id", "decision", "have", "need", "standing_id"}),
     ),
     ActionSpec(
         "vendor.onboarding_activated",
@@ -1059,7 +1059,9 @@ def approval_flags(rnd: OnboardingRound, submission: OnboardingSubmission | None
         out.append("an insurance limit is below the board's minimum")
     if expired:
         out.append("an insurance certificate has expired")
-    return out
+    from operations import certificate_reader
+
+    return out + certificate_reader.unclear(submission)
 
 
 def without_form(submission: OnboardingSubmission | None) -> bool:
@@ -1223,7 +1225,7 @@ def request_update(vendor, *, items: list[str], actor, request=None) -> Onboardi
             )
         _ensure_profile(vendor, actor)
         rnd = OnboardingRound.objects.create(
-            vendor=vendor, mode=RoundMode.UPDATE, items=items, created_by=actor
+            vendor=vendor, mode=RoundMode.UPDATE, items=items, created_by=_user(actor)
         )
         record_event(
             "vendor.onboarding_update_requested",
@@ -1293,9 +1295,12 @@ def cancel_round(rnd: OnboardingRound, *, actor, request=None) -> None:
         rnd = OnboardingRound.objects.select_for_update().get(pk=rnd.pk)
         if rnd.status not in OPEN_ROUND_STATES:
             raise OnboardingError("This request is already closed.")
+        by_portal = actor is SYSTEM
+        if by_portal and rnd.status != RoundStatus.DRAFT:
+            raise OnboardingError("The vendor just sent this form in.")
         now = timezone.now()
         OnboardingRound.objects.filter(pk=rnd.pk).update(
-            status=RoundStatus.CANCELLED, status_changed_at=now
+            status=RoundStatus.CANCELLED, status_changed_at=now, closed_by_portal=by_portal
         )
         OnboardingLink.objects.filter(round=rnd, ended_at__isnull=True).update(
             ended_at=now, end_reason=LinkEnd.CANCELLED
@@ -1315,6 +1320,24 @@ def cancel_round(rnd: OnboardingRound, *, actor, request=None) -> None:
         ).update(status=ProfileStatus.INVITED, status_changed_at=now)
 
 
+def narrow_round(rnd: OnboardingRound, items: list[str]) -> None:
+    """The portal stops asking for the documents of its own request that arrived
+    another way (D-VENDOR-CHASE): ``items`` are the ones still missing."""
+    with transaction.atomic():
+        rnd = OnboardingRound.objects.select_for_update().get(pk=rnd.pk)
+        left = [i for i in rnd.items if i in items]
+        if rnd.status != RoundStatus.DRAFT or rnd.created_by_id is not None or not left:
+            raise OnboardingError("This request can't be changed now.")
+        dropped = len(rnd.items) - len(left)
+        OnboardingRound.objects.filter(pk=rnd.pk).update(items=left)
+        record_event(
+            "vendor.onboarding_narrowed",
+            actor=None,
+            target=rnd.vendor,
+            metadata={"round_id": rnd.pk, "dropped": dropped},
+        )
+
+
 def link_url(token: str) -> str:
     return settings.PORTAL_BASE_URL + reverse("vendor_onboarding_start", args=[token])
 
@@ -1332,6 +1355,32 @@ def _link_token(link: OnboardingLink) -> str:
     seed = f"{link.pk}:{link.round_id}:{link.created_at.isoformat()}"
     digest = salted_hmac("vendor-onboarding-link", seed, algorithm="sha256").digest()
     return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+
+
+def _what_it_asks(link: OnboardingLink) -> tuple[str, str]:
+    """(what the vendor should send, "Reminder: " or "") of a request the portal
+    made by itself (D-VENDOR-CHASE); blank for a person's."""
+    rnd = link.round
+    if rnd.created_by_id is not None:
+        return "", ""
+    words = []
+    if "coi_gl" in rnd.items:
+        ends = coi_expires_on(rnd.vendor)
+        ended = ends is not None and ends < timezone.localdate()
+        words.append(
+            "- a new certificate of general liability insurance"
+            + (
+                f": the one we have {'ran' if ended else 'runs'} out on {ends:%B} {ends.day}, "
+                f"{ends.year}"
+                if ends
+                else ""
+            )
+        )
+    if "w9" in rnd.items:
+        words.append("- a signed IRS Form W-9: we have none from you")
+    earlier = OnboardingLink.objects.filter(round=rnd, pk__lt=link.pk).exists()
+    lead = "This is a reminder. " if earlier else ""
+    return f"{lead}What we need:\n" + "\n".join(words) + "\n\n", "Reminder: " if earlier else ""
 
 
 def send_link_email(link_id: int) -> bool:
@@ -1356,9 +1405,10 @@ def send_link_email(link_id: int) -> bool:
     name = association_name()
     expires = timezone.localtime(link.expires_at).strftime("%B %-d, %Y")
     update = link.round.mode == RoundMode.UPDATE
+    asks, again = _what_it_asks(link)
     body = (
         f"Hello,\n\n{name} asks you to {'update your documents on' if update else 'fill in'} its "
-        f"vendor information form.\n\n"
+        f"vendor information form.\n\n{asks}"
         f"Open the form here:\n{link_url(token)}\n\n"
         f"The link works until {expires} or until you submit the form, whichever comes "
         f"first. You do not need an account. Please have your documents ready as PDF files "
@@ -1369,7 +1419,7 @@ def send_link_email(link_id: int) -> bool:
         f"any questions, reply to this email or contact the association's board."
     )
     email = link.round.vendor.email
-    if not send_mail(f"Vendor information form: {name}", body, None, [email]):
+    if not send_mail(f"{again}Vendor information form: {name}", body, None, [email]):
         if mailhold.held_on_purpose(email):
             return False  # the vendor's page says so (``link_state``)
         raise OnboardingError("The email went to nobody.")  # the queue tries again
@@ -1804,7 +1854,17 @@ def submit(rnd: OnboardingRound, *, request=None) -> OnboardingSubmission:
             target=rnd.vendor,
             metadata={"round_id": rnd.pk, "submission_id": submission.pk},
         )
-        _tell_board_submitted(rnd, submission)
+        from operations import certificate_reader
+
+        if certificate_reader.reads(rnd):
+            # The portal reads it first; the board hears only of an unclear one.
+            from operations.tasks import read_vendor_certificate
+
+            transaction.on_commit(
+                lambda: read_vendor_certificate.defer(submission_id=submission.pk)
+            )
+        else:
+            _tell_board_submitted(rnd, submission)
     return submission
 
 
@@ -2096,6 +2156,39 @@ def approve(
             _activate(rnd, submission, request=request)
             rnd.refresh_from_db()
     return rnd
+
+
+def accept_certificate(submission: OnboardingSubmission, approval) -> None:
+    """The portal accepts a clear insurance certificate under the board's standing
+    approval ``approval`` (D-VENDOR-CHASE): the caller read and compared it
+    (``operations.certificate_reader``). Only an update round of that one document."""
+    from operations import certificate_reader, standing
+
+    with transaction.atomic():
+        rnd = OnboardingRound.objects.select_for_update().get(pk=submission.round_id)
+        if (
+            rnd.status != RoundStatus.SUBMITTED
+            or latest_submission(rnd) != submission
+            or submission.decisions.exists()
+            or certificate_reader.reads(rnd) is None
+            or not standing.still(approval.pk)
+            or not is_active(rnd.vendor_id)
+        ):
+            raise OnboardingError("This form is no longer waiting for the portal.")
+        OnboardingDecision.objects.create(
+            submission=submission, decision=Decision.APPROVE, standing=approval
+        )
+        record_event(
+            "vendor.onboarding_decided",
+            actor=None,
+            target=rnd.vendor,
+            metadata={
+                "submission_id": submission.pk,
+                "decision": Decision.APPROVE,
+                "standing_id": approval.pk,
+            },
+        )
+        _activate(rnd, submission)
 
 
 def _date(value) -> datetime.date | None:
@@ -3217,12 +3310,19 @@ def my_items(user) -> list:
                 )
             )
     if policy.can(user, "vendor.onboarding_invite"):
+        from operations import vendor_chase
+
+        chasing = vendor_chase.on() is not None
+        if chasing:
+            out.extend(vendor_chase.my_items(user))
         now = timezone.now()
         for rnd in OnboardingRound.objects.filter(status__in=VENDOR_EDITABLE_STATES).select_related(
             "vendor"
         ):
             if rnd.links.filter(ended_at__isnull=True, expires_at__gt=now).exists():
                 continue
+            if rnd.created_by_id is None and rnd.status == RoundStatus.DRAFT and chasing:
+                continue  # the portal sends the next one, or says nobody answered
             out.append(
                 Item(
                     "Vendors",

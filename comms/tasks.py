@@ -311,6 +311,19 @@ def resume_held_mail(timestamp: int) -> int:
     return queued + mailhold_release.expire_old()
 
 
+@schedule.local("20 9-16 * * *")  # hourly in the daytime (community time)
+@app.task(queue="maintenance", queueing_lock="mail_statements")
+def mail_statements(timestamp: int) -> str | int:
+    """Mail the period's paper statements once its assessment is posted, if the
+    board turned that on (D-STATEMENT-AUTO)."""
+    from comms import statement_autosend
+    from core import environment
+
+    if environment.paused("mail_statements"):  # the test box (D132)
+        return 0
+    return statement_autosend.run()
+
+
 @app.periodic(cron="*/5 * * * *")  # every 5 minutes: a send a stopped worker left
 @app.task(queue="maintenance", queueing_lock="resume_print_mail_sends")
 def resume_print_mail_sends(timestamp: int) -> int:
