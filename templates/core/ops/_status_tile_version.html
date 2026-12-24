@@ -1,4 +1,4 @@
-{% load portal %}
+{% load portal %}{# The Portal update card above it holds every control (#333 SIR-503). #}
     <div class="stat {% if update and update.s.state == 'failed' and 'did not record its result' in update.s.message %}tone-warning{% elif update and update.s.state == 'failed' %}tone-danger{% elif update and update.s.behind or update and update.s.check_error %}tone-warning{% else %}tone-success{% endif %}"><div class="label">Version</div><div class="value small-value">{{ version }}</div><div class="hint">Build {{ build }}</div>
       <div class="hint">{% if not update %}Update checks start once the server's update agent reports (it is installed with the portal; if it has stopped, see Repair).
         {% elif update.s.state == "scheduled" %}Update scheduled for {{ update.s.scheduled_for|date:"g:i A" }} on {{ update.s.scheduled_for|date:"M j" }}{% if update.s.latest_version %} (version {{ update.s.latest_version }} or newer){% endif %}.
@@ -13,11 +13,4 @@
         {% if update and update.s.checked_at %}<br>Checked {{ update.s.checked_at|timesince }} ago.{% endif %}
         {% if update and update.s.check_error %}<br><strong data-testid="update-check-error">The last check did not work: {{ update.s.check_error }}</strong>{% endif %}
         {% if update and not update.agent_ok %}<br><strong>The update agent on the VM is not running.</strong>{% endif %}</div>
-      {% include "core/partials/release_preview_box.html" %}
-      {% include "core/partials/auto_install_box.html" %}
-      {% if update and update.changes and update.s.behind %}<details class="hint"><summary>What's new</summary><ul>{% for c in update.changes %}<li>{{ c }}</li>{% endfor %}</ul><a href="{% url 'system_update_review' %}" data-testid="whats-new-review">Read the full release notes</a></details>{% endif %}
-      <div class="inline-form">
-        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="check_updates"><button type="submit" class="secondary small">Check now</button></form>
-        {% if update and update.s.behind and update.s.state != "requested" and update.s.state != "running" %}<a class="btn small" href="{% url 'system_update_review' %}" data-testid="install-now">Install now</a>
-        {% if update.s.state != "scheduled" %}<a class="btn secondary small" href="{% url 'system_update_review' %}" data-testid="install-tonight">Install tonight at {{ nightly_hour_label }}</a>{% else %}<form method="post" data-confirm="Cancel tonight's update? Nothing is installed until someone asks again.">{% csrf_token %}<input type="hidden" name="action" value="cancel_schedule"><button type="submit" class="secondary small">Cancel tonight's update</button></form>{% endif %}{% endif %}
-      </div></div>
+      {% if update and update.changes and update.s.behind %}<details class="hint"><summary>What's new</summary><ul>{% for c in update.changes %}<li>{{ c }}</li>{% endfor %}</ul><a href="{% url 'system_update_review' %}" data-testid="whats-new-review">Read the full release notes</a></details>{% endif %}</div>

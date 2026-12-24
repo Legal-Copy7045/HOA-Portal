@@ -73,6 +73,13 @@ def one_time_processing(lot_id: int) -> list[tuple[int, list]]:
     )
 
 
+def all_on_the_way(lot_id: int) -> list[tuple[int, list]]:
+    """The same with the automatic ones: what each payment on its way pays, for what is
+    late once they arrive (catch-up #321). Never shown per payer."""
+    rows = _on_current_account(PendingCheckout.objects.unscoped("autopay shortfall"), lot_id)
+    return list(rows.order_by("created_at", "id").values_list("base_cents", "charge_ids"))
+
+
 def processing(user, lot_id: int, since=None) -> list[dict]:
     """Bank payments still processing on this home's current account, for a
     person who sees the account (the caller checks that, as My account does:

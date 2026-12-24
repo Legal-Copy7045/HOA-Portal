@@ -998,6 +998,7 @@ GROUP_FEATURES: dict[str, tuple[str, ...]] = {
     "Help assistant": ("help_assistant",),
     "Community guide": ("community_guide",),
     "Renewals": ("renewals",),
+    "Inspections": ("inspections",),
     "Insurance requirements": ("renewals",),
     "Document retention": ("records_retention",),
     "Vendors": ("vendor_onboarding",),
@@ -1006,6 +1007,10 @@ GROUP_FEATURES: dict[str, tuple[str, ...]] = {
     "Records": ("records_requests",),
 }
 KEY_FEATURES: dict[str, tuple[str, ...]] = {
+    # The dashboard's weather and the helper's remark need these with inspections off too.
+    "weather.location": (),
+    "weather.dashboard": (),
+    "weather.read_minutes": (),
     "payments.credit_card_surcharge_bp": ("online_payments",),
     "payments.autopay_review_cents": ("autopay",),
     "payments.show_processing_costs": ("online_payments",),

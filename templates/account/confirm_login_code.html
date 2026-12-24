@@ -2,11 +2,12 @@
 {# address has an account (no green "sent to" box repeating it), the code box focused, and #}
 {# autocomplete="one-time-code" so a phone can offer the code from the email. #}
 {% extends "account/base_entrance.html" %}
-{% load portal %}
+{% load portal signin %}
 {% block head_title %}Enter your sign-in code{% endblock head_title %}
 {% block content %}
   <h1>Enter your sign-in code</h1>
   <p data-testid="code-sent-note">If <strong class="wrap-anywhere">{{ email }}</strong> has an account, we've emailed it a sign-in code. It works for a few minutes.</p>
+  {% include "accounts/_email_trouble.html" %}
   <form method="post" action="{% url 'account_confirm_login_code' %}" novalidate data-testid="confirm-login-code">{% csrf_token %}
     {% with field=verify_form.code %}
     <div class="field{% if field.errors %} has-error{% endif %}">
@@ -19,11 +20,9 @@
     {{ redirect_field }}
     <div class="form-actions"><button type="submit" class="block">Continue</button></div>
   </form>
-  <p class="small muted">No email after a minute? Check your spam folder.</p>
+  <p class="small muted">No email after a minute? Check your spam folder. For a new code, cancel and ask again.</p>
   <div class="form-actions">
-    {% if can_resend %}<button type="submit" form="resend" class="secondary">Send a new code</button>{% endif %}
     <button type="submit" form="logout-from-stage" class="secondary">Cancel</button>
   </div>
-  <form id="resend" method="post" action="{% url 'account_confirm_login_code' %}">{% csrf_token %}<input type="hidden" name="action" value="resend">{{ redirect_field }}</form>
   <form id="logout-from-stage" method="post" action="{% url 'account_logout' %}">{% csrf_token %}<input type="hidden" name="next" value="{% url 'account_login' %}"></form>
 {% endblock content %}

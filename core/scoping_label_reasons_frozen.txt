@@ -1019,7 +1019,6 @@ ledger/disbursements.py :: reserved_cents :: 1
 ledger/disbursements.py :: stale_checks :: 1
 ledger/disbursements.py :: surplus_accounts :: 1
 ledger/disbursements.py :: surplus_check_journal :: 1
-ledger/disbursements.py :: void_check :: 3
 ledger/double_payments.py :: _treasurer_or_board :: 1
 ledger/double_payments.py :: flags :: 1
 ledger/double_payments.py :: mark_checked :: 1

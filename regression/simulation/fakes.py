@@ -412,6 +412,8 @@ class Fakes:
         self._patch(ai, "read_signed_form", fake_ai_reader)
         self._patch(ai, "read_governing_documents", fake_governing_reader)
         self._patch(ai, "api_key", lambda: "sim-fake-ai")
+        # The regular test of the AI service: it always answers (SIM-114 saw it try the network).
+        self._patch(ai, "ping", lambda model="": None)
         from comms import usps_iv
         from core import health
 

@@ -294,6 +294,9 @@ ACCOUNT_FORMS = {"request_login_code": "accounts.forms.SigninCodeForm"}
 # anything"): a sign-in code or password reset asked for an unknown address sends
 # nothing, and the page answers the same either way (no account enumeration).
 ACCOUNT_EMAIL_UNKNOWN_ACCOUNTS = False
+# The email to a known address goes after the answer (accounts/later_mail.py, #407); the
+# tests send it at once.
+SIGNIN_MAIL_INLINE = False
 ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]  # signup is closed anyway
 ACCOUNT_USER_MODEL_USERNAME_FIELD = None
 ACCOUNT_UNIQUE_EMAIL = True
@@ -359,7 +362,8 @@ AXES_LOCKOUT_TEMPLATE = "account/lockout.html"
 AXES_VERBOSE = False
 
 # --- Passwords --------------------------------------------------------------
-# NIST SP 800-63B rev 4: length over composition. 12 minimum because every
+# 12 characters minimum, and a mix of kinds: the owner's choice, stricter than NIST SP
+# 800-63B rev 4, which asks for length without composition rules. 12, not 15, because every
 # account also needs a second factor (decisions Q5/Q5b).
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},

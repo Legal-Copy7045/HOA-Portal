@@ -62,7 +62,7 @@ ERRORS = "errors"
 TASKS = "tasks"
 FILTERS = [(k.value, k.label) for k in OpsEventKind] + [
     (ERRORS, "Server errors"),
-    (TASKS, "System administration"),
+    (TASKS, "Server tasks"),
 ]
 FILTER_KEYS = {k for k, _ in FILTERS}
 

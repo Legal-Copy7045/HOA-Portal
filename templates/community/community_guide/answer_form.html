@@ -25,6 +25,6 @@
     <div class="form-actions"><button type="submit" name="action" value="save" data-testid="guide-answer-save">Save and teach Acorn</button> <a class="btn secondary" href="{% url 'community_guide_manage' %}">Cancel</a></div>
     <p class="small muted">Any board member can save. Every version is kept with who saved it.</p>
   </form>
-  {% if item %}<form method="post" class="card">{% csrf_token %}<h2>Take it down</h2><p class="small muted">{% if item.is_guidance %}Acorn stops following it.{% else %}Owners and Acorn stop seeing it.{% endif %} Its history is kept.</p><button type="submit" name="action" value="remove" class="secondary danger" data-testid="guide-answer-remove">Take down</button></form>{% endif %}
+  {% if item %}<form method="post"{% if form_action %} action="{{ form_action }}"{% endif %} class="card">{% csrf_token %}<h2>Take it down</h2><p class="small muted">{% if item.is_guidance %}Acorn stops following it.{% else %}Owners and Acorn stop seeing it.{% endif %} Its history is kept.</p><button type="submit" name="action" value="remove" class="secondary danger" data-testid="guide-answer-remove">Take down</button></form>{% endif %}
   {% if history %}<section class="card"><h2>History</h2><ul class="list small">{% for h in history %}<li><span class="grow">{{ h.saved_at|short_date }} · {% if h.saved_by %}{% actor_label h.saved_by %}{% else %}System{% endif %}</span><span class="muted">{% if h.removed %}taken down{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
 {% endblock %}

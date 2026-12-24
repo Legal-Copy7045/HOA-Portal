@@ -9,6 +9,8 @@ people shown as "fewer than 3". Gemini is faked throughout: no network."""
 from __future__ import annotations
 
 import datetime
+import html as html_lib
+import re
 from unittest import mock
 
 import pytest
@@ -61,7 +63,14 @@ def _no_keeping():
 # --- What is counted --------------------------------------------------------------------------
 
 
+def _two_more_logins():
+    """A question keeps its helper only when three people or more have that helper (#333)."""
+    for n in (1, 2):
+        make_member(lots=[LotFactory(street_address=f"{n} Example Loop")])
+
+
 def test_a_question_is_counted_one_dimension_at_a_time(client, on, owner):
+    _two_more_logins()
     client.force_login(owner)
     _ask(client, HTTP_USER_AGENT=PHONE, HTTP_REFERER="http://testserver/arc/new/")
     got = _tally()
@@ -102,6 +111,7 @@ def test_counts_are_kept_even_when_the_board_keeps_no_questions(client, on, owne
 
 
 def test_a_helpful_tap_is_counted_once_on_the_questions_topic(client, on, owner):
+    _two_more_logins()
     client.force_login(owner)
     _ask(client)
     question = AssistantQuestion.objects.get()
@@ -212,7 +222,7 @@ def test_the_page_shows_topics_helpers_and_what_is_worth_a_look(client, admin):
         outcome__answered=8,
         outcome__not_found=4,
         audience__resident=10,
-        audience__board=2,
+        audience__staff=2,
         topic__arc=7,
         topic__money=5,
         topic_gap__arc=4,
@@ -309,8 +319,9 @@ def test_people_per_helper_come_from_the_logins_choices_once_they_exist(client, 
         == User.objects.filter(is_active=True).exclude(helper="marina").count()
     )
     funnel = data["choices"]["funnel"]
-    assert funnel["asked"] == 4 and funnel["picked"] == 3 and funnel["kept"] == 1
-    assert funnel["not_yet"] == User.objects.filter(is_active=True, helper_asked=False).count()
+    assert funnel["asked"] == "4" and funnel["picked"] == "3" and funnel["kept"] == "fewer than 3"
+    waiting = User.objects.filter(is_active=True, helper_asked=False).count()
+    assert funnel["not_yet"] == insights.people_shown(waiting)
     assert insights.people_shown(2) == "fewer than 3" and insights.people_shown(0) == "0"
     client.force_login(admin)
     html = client.get(reverse("helper_insights")).content.decode()
@@ -405,7 +416,7 @@ def test_the_board_sees_the_questions_grouped_and_answers_one_in_one_step(client
     assert 'data-testid="hi-gap"' in html and "Is the clubhouse open on Sundays?" in html
     assert "asked 3 times" in html and 'data-testid="hi-gap-answer"' in html
     assert f'action="{reverse("helper_insights_answer")}"' in html
-    assert reverse("assistant_asked") + "?outcome=not_found" in html
+    assert reverse("assistant_asked") + "?outcome=unanswered" in html
 
     got = client.post(
         reverse("helper_insights_answer"),
@@ -567,3 +578,209 @@ def test_the_already_answered_check_is_repeated_under_the_lock(both):
         and "already has an answer in the Community guide" in got.content.decode()
     )
     assert GuideEntry.objects.filter(question__iexact="where is the dog park?").count() == 1
+
+
+# --- Catch-up #333 and #378 --------------------------------------------------------------------
+
+
+def test_the_boards_questions_are_counted_together_whatever_the_day_called_them(admin):
+    """#333 SIR-050: the assistant records board and manager as "staff"; the page counted
+    "board" and "manager" only, so the board's share was always 0."""
+    from community import assistant
+
+    assert assistant._audience(make_member(board=True)) in insights.STAFF
+    _seed(outcome__answered=9, audience__resident=4, audience__staff=3, audience__board=2)
+    data = insights.insights(admin, 30)
+    assert data["owners_count"] == 4 and data["board_count"] == 5
+    assert [(w["label"], w["count"]) for w in data["who"]] == [
+        ("Owners and residents", 4),
+        ("Board and manager", 5),
+    ]
+    assert "hi-c5" in str(data["chart"])
+
+
+def test_the_last_short_stretch_of_the_chart_says_how_long_it_is(admin):
+    """#333 SIR-607: 90 days in weeks ends with 6 days, 365 in months with 5."""
+    for days, words in ((90, "(6 days)"), (365, "(5 days)")):
+        assert words in str(insights.insights(admin, days)["chart"])
+    assert "days)" not in str(insights.insights(admin, 30)["chart"])
+
+
+def test_the_nightly_word_learning_is_no_answer_but_is_a_cost(admin):
+    """#333 SIR-605."""
+    for feature, micros in (("assistant", 1_000_000), ("assistant_words", 500_000)):
+        AIUsage.objects.create(feature=feature, model="gemini-x", cost_micros=micros, ok=True)
+    data = insights.insights(admin, 30)
+    assert [m["answers"] for m in data["models"]] == [1]
+    assert data["months"]["bars"][-1]["dollars"] == 1.5
+
+
+def test_a_helper_only_one_or_two_people_have_is_not_kept_with_a_question(admin, owner):
+    """#333 BUG-002: it would tell who asked, and so would its number of questions."""
+    from accounts.models import User
+
+    User.objects.filter(pk=owner.pk).update(helper="marina")
+    assert insights.helper_kept("marina") == ""
+    _seed(outcome__answered=6, helper__marina=6, helper_unhelpful__marina=1)
+    row = next(h for h in insights.insights(admin, 30)["helpers"] if h["key"] == "marina")
+    assert row["questions_shown"] == "not shown" and row["people_shown"] == "fewer than 3"
+    assert row["helpful"] is None and row["people_width"] == 100
+    # Nor can it be worked out from the page's total: the next smallest is hidden with it.
+    _seed(helper__acorn=9, helper__basil=20)
+    rows = {h["key"]: h for h in insights.insights(admin, 30)["helpers"]}
+    assert [k for k, h in rows.items() if h["questions_shown"] == "not shown"] != ["marina"]
+    for n in (1, 2):
+        other = make_member(lots=[LotFactory(street_address=f"{n} Delta Court")])
+        User.objects.filter(pk=other.pk).update(helper="marina")
+    assert insights.helper_kept("marina") == "marina"
+    row = next(h for h in insights.insights(admin, 30)["helpers"] if h["key"] == "marina")
+    assert row["questions_shown"] == 6 and row["helpful"] == 0
+
+
+def test_a_failed_helper_lookup_keeps_the_questions_topic(client, on, owner, monkeypatch):
+    """#333 SIR-531."""
+    from community import assistant
+
+    def broken(*_a, **_k):
+        raise RuntimeError("x")
+
+    monkeypatch.setattr(insights, "helper_for", broken)
+    pk = assistant._record_question("When are dues due?", "resident", "answered", [], actor=owner)
+    row = AssistantQuestion.objects.get(pk=pk)
+    assert row.topic == "money" and row.helper == ""
+
+
+def test_a_question_refused_while_the_ai_is_off_is_counted_as_unanswered(on, owner, monkeypatch):
+    """#333 SIR-604: an outage shows on the page."""
+    from community import assistant
+    from core import ai_usage
+
+    monkeypatch.setattr(ai_usage, "usable", lambda: False)
+    with pytest.raises(assistant.AssistantError):
+        assistant.ask("How tall can a fence be?", actor=owner)
+    assert AssistantTally.objects.get(dimension="outcome").value == "failed"
+    # One person's first ten a day are kept, no more.
+    for _ in range(12):
+        with pytest.raises(assistant.AssistantError):
+            assistant.ask("Can my tenant Morgan Hillcrest use the pool?", actor=owner)
+    kept = AssistantQuestion.objects.filter(outcome="failed").values_list("text", flat=True)
+    assert len(kept) == 10 and not any("Hillcrest" in text for text in kept)
+
+
+def test_the_link_lists_every_question_the_count_covers(client, on, board):
+    """#378 SIR-505."""
+    day = timezone.now()
+    for text, outcome in (
+        ("How tall can a fence be?", "not_found"),
+        ("When is trash day?", "failed"),
+        ("Who is on the board?", "answered"),
+    ):
+        AssistantQuestion.objects.create(
+            asked_at=day, audience="resident", text=text, outcome=outcome, topic="other"
+        )
+    client.force_login(board)
+    html = client.get(reverse("assistant_asked") + "?outcome=unanswered").content.decode()
+    assert "fence be" in html and "trash day" in html and "Who is on the board?" not in html
+
+
+def test_an_answer_typed_after_someone_elses_is_not_lost(client, both):
+    """#378 SIR-503: the guide's form opens with both, and saving changes the one answer."""
+    from community import community_guide as cg
+    from community.models import GuideEntry
+
+    cg.save_answer(None, question="Where is the dog park?", answer="There is none.", actor=both)
+    client.force_login(both)
+    data = {"question": "where is the dog park?", "answer": "Try the township park.", "days": "30"}
+    got = client.post(reverse("helper_insights_answer"), data)
+    page = got.content.decode()
+    assert got.status_code == 409 and "answered in the meantime" in page
+    assert "There is none.\n\nTry the township park." in page
+    entry = GuideEntry.objects.get()
+    assert page.count(f'action="{reverse("community_guide_answer", args=[entry.key])}"') == 2
+    # The other questions of the group come along, each once.
+    got = client.post(
+        reverse("helper_insights_answer"), {**data, "wordings": "dog run\nDog Run\nis there a park"}
+    )
+    assert re.search(r">\s*dog run\nis there a park\s*</textarea>", got.content.decode())
+    # The same answer with other questions of the group: those are still kept.
+    data["answer"] = "There is none."
+    got = client.post(reverse("helper_insights_answer"), {**data, "wordings": "dog run"})
+    assert got.status_code == 409
+    assert re.search(r">\s*There is none\.\s*</textarea>", got.content.decode())
+    # The same words again: nothing to keep.
+    got = client.post(reverse("helper_insights_answer"), {**data, "answer": "There is none."})
+    assert got.status_code == 302
+    # Nor with a wording longer than the guide keeps, once it is there.
+    long = "where can the dog run " * 12
+    cg.save_answer(
+        entry.key,
+        question="Where is the dog park?",
+        answer="There is none.",
+        wordings=long,
+        actor=both,
+    )
+    got = client.post(reverse("helper_insights_answer"), {**data, "wordings": long})
+    assert got.status_code == 302
+    # Nor with a line break, which a form sends as two characters.
+    cg.save_answer(None, question="Is there a pool?", answer="No.\nTry the park.", actor=both)
+    again = {"question": "Is there a pool?", "answer": "No.\r\nTry the park."}
+    assert client.post(reverse("helper_insights_answer"), again).status_code == 302
+
+
+@pytest.mark.parametrize("first", ["answer", "guidance"])
+def test_an_answer_and_guidance_for_acorn_are_never_joined(client, both, first):
+    """0.177.0: owners read an answer and never the guidance, so what was typed as one is
+    never put under the other: the form keeps the words and says what stands in the way."""
+    from community import community_guide as cg
+    from community.models import GuideEntry
+
+    cg.save_answer(
+        None,
+        question="Where is the dog park?",
+        answer="Saved first.",
+        actor=both,
+        guidance=first == "guidance",
+    )
+    client.force_login(both)
+    data = {"question": "Where is the dog park?", "answer": "Typed later.", "days": "30"}
+    other = {"answer": "guidance", "guidance": "answer"}[first]
+    got = client.post(reverse("helper_insights_answer"), {**data, "kind": other})
+    page = got.content.decode()
+    assert got.status_code == 409 and "Nothing is saved yet." in page
+    assert "Typed later." in page and "Saved first." not in page
+    assert cg.answered_words(data["question"]) in html_lib.unescape(page)
+    assert f'action="{reverse("community_guide_answer")}"' in page
+    # The same kind is joined, and stays that kind when saved.
+    got = client.post(reverse("helper_insights_answer"), {**data, "kind": first})
+    assert "Saved first.\n\nTyped later." in got.content.decode()
+    assert f'name="kind" value="{first}"' in got.content.decode()
+    assert GuideEntry.objects.count() == 1
+
+
+def test_a_group_asked_in_many_ways_leaves_the_list_once_answered(client, both):
+    """#378 SIR-504."""
+    for i in range(20):
+        _kept(f"clubhouse open on sunday number {i}")
+    client.force_login(both)
+    html = client.get(reverse("helper_insights")).content.decode()
+    form = re.search(
+        r'name="question" value="([^"]*)".*?name="wordings" value="([^"]*)"', html, re.S
+    )
+    client.post(
+        reverse("helper_insights_answer"),
+        {
+            "question": form.group(1),
+            "wordings": form.group(2).replace("&#10;", "\n"),
+            "answer": "There is no clubhouse.",
+        },
+    )
+    assert "sunday number" not in client.get(reverse("helper_insights")).content.decode()
+
+
+def test_no_kept_questions_means_no_talk_of_examples(client, both):
+    """#333 SIR-530."""
+    _seed(outcome__answered=2, topic__arc=2)
+    client.force_login(both)
+    with _no_keeping():
+        html = client.get(reverse("helper_insights")).content.decode()
+    assert "The board keeps no questions" in html and "Type and an example" not in html

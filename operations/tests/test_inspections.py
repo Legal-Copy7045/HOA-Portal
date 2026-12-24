@@ -538,7 +538,7 @@ def test_a_failure_while_holding_holds_nothing(w):
     start = datetime.date(2027, 3, 1) - datetime.timedelta(days=w["plan"].remind_days)
     _digest(w["board"])
     with (
-        mock.patch.object(svc, "_mark_held", side_effect=RuntimeError("worker stopped")),
+        mock.patch.object(svc, "_mark", side_effect=RuntimeError("worker stopped")),
         pytest.raises(RuntimeError),
     ):
         svc.send_reminders(on=start)

@@ -6,10 +6,10 @@ on the bids at a board meeting, the member whose home it touches recused
 (left out of the vote by the portal, and refused when trying to record the
 votes); the insurer's offer is accepted by the approvals the amount needs;
 the board approves the capital project (reserve funding) and starts it; the
-contractor's invoice is approved by two different board members (the same
-one twice, and the manager, are refused); the treasurer moves the money from
-the reserve account to checking; the insurer pays; the project and the
-claim close.
+treasurer moves the money from the reserve account to checking, before the
+bill counts against the operating fund; the contractor's invoice is approved
+by two different board members (the same one twice, and the manager, are
+refused); the insurer pays; the project and the claim close.
 
 Checks: the decision left the recused member out, nobody voted for them and
 another member recorded it; the invoice has two different approvers, neither
@@ -49,12 +49,12 @@ def plan(sc, st, day, rng):
         (0, 6, "bid_decided", _decide, 20, {}),
         (0, 8, "offer_accepted", _offer, 10, {}),
         (0, 9, "project_approved", _project, 19, {}),
+        (0, 10, "reserve_transfer", _transfer, 12, {"audit": False}),
+        (0, 12, "transfer_coded", _code_transfer, 16, {}),
         (0, 12, "invoice_entered", _invoice, 11, {}),
         (0, 12, "invoice_first_approval", _approve_first, 18, {}),
         (0, 13, "probe_same_approver_twice", _probe_twice, 18, {"probe": True}),
         (0, 14, "invoice_second_approval", _approve_second, 18, {}),
-        (0, 15, "reserve_transfer", _transfer, 12, {"audit": False}),
-        (0, 18, "transfer_coded", _code_transfer, 16, {}),
         (0, 20, "insurer_pays", _insurer_pays, 10, {}),
         (0, 23, "insurer_payment_coded", _code_insurer, 16, {}),
         (1, 5, "project_and_claim_closed", _close, 19, {}),

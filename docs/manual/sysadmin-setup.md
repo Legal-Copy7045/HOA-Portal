@@ -91,7 +91,7 @@ Then it runs by itself for 15 to 25 minutes:
 - prepares the server (security updates, SSH by key only, firewall, Docker);
 - makes `.env` with every server secret generated on the server (mode 600), including `CREDENTIALS_KEK`, which encrypts the keys you will enter on Keys and connections;
 - hardens the host (automatic security updates, auditd, AIDE, Falco, and the outbound firewall for the containers, D101);
-- builds and starts the portal, the update agent (which runs System administration) and the 10-minute health check timer;
+- builds and starts the portal, the update agent (which runs the server tasks) and the 10-minute health check timer;
 - checks every container is healthy, the database is migrated, the tunnel container is on its own network only, the outbound firewall is on and the tunnel is connected;
 - prints a **one-time sign-in link** for you on the screen (never in the log).
 
@@ -728,7 +728,7 @@ Every decision on one page. Anything still at its default or missing a citation 
 
 ## 8. System administration
 
-**Where:** Board Mode → Server → **System administration** (right under System administration; also a button on System administration). Sysadmins start tasks; the board reads the history on the Sysadmin activity log.
+**Where:** Board Mode → Server → **System administration** (the first line of the group). Sysadmins start tasks; the board reads the history on the Sysadmin activity log.
 
 The portal only records the request; the server's agent (every minute) runs the fixed command for it. **One task runs at a time.** When a task finishes, the requester and the sysadmins are emailed the result. If the page says "Tasks will not run right now", the agent has not reported for five minutes: see section 9.4 (Repair).
 
@@ -834,7 +834,7 @@ Both buttons first open **Review the release notes**: the installed and the new 
 
 #### Install new releases automatically: test systems only (D-AUTOINSTALL)
 
-**Where:** on the POC or the test box only (never the production site: there the switch does not exist, and the server ignores it and turns it off), System administration's Version tile or System administration' Portal update card → **Install new releases automatically**.
+**Where:** on the POC or the test box only (never the production site: there the switch does not exist, and the server ignores it and turns it off), the Portal update card on System administration → Updates → **Install new releases automatically**.
 
 With it on, each new release installs by itself within about 15 minutes of being released (the server's next update check; **Check now** makes it sooner), the one on offer when you switch it on included (unless it was already tried). It is the same install as **Install now**: the result is emailed to the sysadmins (saying it was automatic) and shown on System administration. Only releases are installed, never unreleased code, and a server running a preview is left alone. The release notes are not shown first, so read them on System administration afterwards and do any "Action needed" steps.
 
@@ -842,7 +842,7 @@ If an automatic install fails, System administration shows **Last update failed*
 
 #### Use preview: the next release on a test system (D198)
 
-**Where:** on the POC or the test box only (never the production site: there the button does not exist and the server refuses it too), System administration's Version tile or System administration' Portal update card → **Use preview**, when a preview of the next release has been published. A preview is the next release's combined code, published while its full test suite still runs, so you can try it before it is released.
+**Where:** on the POC or the test box only (never the production site: there the button does not exist and the server refuses it too), the Portal update card on System administration → Updates → **Use preview**, when a preview of the next release has been published. A preview is the next release's combined code, published while its full test suite still runs, so you can try it before it is released.
 
 The page shows the preview the server found by itself (nobody types a branch or a version): its version and preview number, its build, when the server's update check first found it, and the draft release notes. Read the warning: **A preview may change before release. Take a backup first.** (the **Back up now** link is beside it). A preview may also change the database the way the release will; going back keeps those changes, so restore a backup if the release cannot work with them. Confirm with your passkey or authenticator app, check the box and press **Use preview**. The board is emailed. As the Approval rules page says (row "Use a preview of the next release on a test system", one sysadmin to start), it starts within a minute; if the board tightened that row, another sysadmin or a board member who did not ask approves it first on the task's page.
 

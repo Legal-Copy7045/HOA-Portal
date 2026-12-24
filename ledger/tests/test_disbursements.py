@@ -1103,7 +1103,7 @@ def test_a_seller_on_the_board_takes_no_step_on_their_own_refund(w):
         with pytest.raises(disb.DisbursementError, match="were an owner"):
             step()
     (check,) = disb.issue_checks(batch, first_number="500", issued_on=TODAY, actor=w["board"])
-    with pytest.raises(disb.DisbursementError, match="were an owner"):
+    with pytest.raises(disb.DisbursementError, match="were on the deed"):
         disb.void_check(check, reason="Lost", actor=seller)
     with pytest.raises(disb.DisbursementError, match="were on the deed"):
         disb.mark_cleared(check, on=TODAY, actor=seller)
@@ -1392,3 +1392,97 @@ def test_a_buyer_on_the_board_is_a_recipient_of_a_credit_that_stays_with_the_hom
     assert state.approvals[0].is_recipient is True
     assert not LedgerEntry.objects.unscoped("t").filter(kind="credit").exists()
     assert disb.approve(batch, actor=w["board"]).status == "approved"
+
+
+def test_a_refused_check_step_on_a_refund_records_no_own_matter_step(w, monkeypatch):
+    """#503: a sole board member's own-matter step is recorded when it is asked about, so it
+    comes after every other check of the step, as with vendor checks (#456)."""
+    old = _board_seller(w)
+    batch = disb.propose_refund(
+        account=old, amount_cents=5000, forwarding_address="9 Far Road", actor=w["manager"]
+    )
+    disb.approve(batch, actor=w["board"])
+    (check,) = disb.issue_checks(batch, first_number="500", issued_on=TODAY, actor=w["board"])
+    asked = []
+    monkeypatch.setattr(
+        disb, "_refuse_payment", lambda a, lines, action, r=None: asked.append(action)
+    )
+    monkeypatch.setattr(disb, "_refuse_own_refund", lambda *args: asked.append("own refund"))
+    with pytest.raises(disb.DisbursementError, match="reason"):
+        disb.void_check(check, reason=" ", actor=w["board"])
+    with pytest.raises(disb.DisbursementError):
+        disb.mark_cleared(check, on=TODAY + datetime.timedelta(days=1), actor=w["board"])
+    assert asked == []
+    disb.void_check(check, reason="Lost", actor=w["board"])
+    with pytest.raises(disb.DisbursementError, match="can be voided"):
+        disb.void_check(check, reason="Again", actor=w["board"])
+    with pytest.raises(disb.DisbursementError, match="marked cleared"):
+        disb.mark_cleared(check, on=TODAY, actor=w["board"])
+    assert asked == ["void", "own refund"]
+
+
+def test_a_sole_board_members_refused_void_of_their_own_refund_records_nothing(w):
+    """Stand-in review SIR-022/523: the deed refuses it, so no "done alone" record is kept."""
+    from community.models import BoardSeat
+    from core.models import SoloApproval
+    from core.tests.test_sole_board import fresh
+
+    seller = w["board_owner"]
+    old = _board_seller(w)
+    batch = disb.propose_refund(
+        account=old, amount_cents=5000, forwarding_address="9 Far Road", actor=w["manager"]
+    )
+    disb.approve(batch, actor=w["board"])
+    (check,) = disb.issue_checks(batch, first_number="500", issued_on=TODAY, actor=w["board"])
+    with system_access("t"):
+        BoardSeat.objects.exclude(person=seller.person).update(
+            ended_on=TODAY - datetime.timedelta(days=1), end_reason="term_expired"
+        )
+    before = SoloApproval.objects.count()
+    with pytest.raises(disb.DisbursementError):
+        disb.void_check(check, reason="Lost", actor=seller, request=fresh(seller))
+    assert SoloApproval.objects.count() == before
+    assert disb.check_status(check) == "issued"
+
+
+def test_a_sole_board_members_refused_step_on_their_homes_refund_records_nothing(w):
+    """Stand-in review SIR-532: they own the home now, the refund is its seller's. Only a step
+    that goes on is recorded as done alone."""
+    from community.models import BoardSeat
+    from core.models import SoloApproval
+    from core.tests.test_sole_board import fresh
+
+    lot = _home(w, "board_owner2")
+    services.record_payment(
+        lot=lot, amount_cents=5000, received_on=days_ago(10), reference="8", actor=w["board"]
+    )
+    old, sole = _account(lot), w["board_owner"]
+    with mock.patch("community.tasks.notify_board.defer"):
+        community.transfer_lot(
+            lot, new_owners=[sole.person], transfer_date=days_ago(2), actor=SYSTEM
+        )
+    batch = disb.propose_refund(
+        account=old, amount_cents=5000, forwarding_address="9 Far Road", actor=w["manager"]
+    )
+    with system_access("t"):
+        BoardSeat.objects.exclude(person=sole.person).update(
+            ended_on=TODAY - datetime.timedelta(days=1), end_reason="term_expired"
+        )
+    before = SoloApproval.objects.count()
+    with pytest.raises(disb.DisbursementError, match="another board member"):
+        disb.approve(batch, actor=sole)  # no fresh check: refused as an own matter
+    with pytest.raises(disb.DisbursementError, match="reason"):
+        disb.decline(batch, note=" ", actor=sole, request=fresh(sole))
+    assert SoloApproval.objects.count() == before
+    assert disb.approve(batch, actor=sole, request=fresh(sole)).status == "approved"
+    done = SoloApproval.objects.count()
+    assert done > before
+    with pytest.raises(disb.DisbursementError):
+        disb.issue_checks(
+            batch, first_number="500", issued_on=days_ago(5), actor=sole, request=fresh(sole)
+        )
+    with pytest.raises(disb.DisbursementError, match="waiting for approval"):
+        disb.decline(batch, note="No", actor=sole, request=fresh(sole))
+    assert SoloApproval.objects.count() == done
+    disb.issue_checks(batch, first_number="500", issued_on=TODAY, actor=sole, request=fresh(sole))
+    assert SoloApproval.objects.count() > done

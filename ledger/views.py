@@ -256,7 +256,7 @@ def _autopay_short(lot_id: int, short: dict | None, a: dict) -> dict | None:
     else:
         pays = term_text("each month's {term}")
     left = format_cents(short["left_cents"])
-    owed = "past due" if a["due"].past_due else "owed now"
+    owed = "past due" if short["late"] else "owed now"
     amount = left.lstrip("$").replace(",", "")
     return {
         "lead": "Autopay won't clear this.",

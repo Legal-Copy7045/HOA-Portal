@@ -41,7 +41,7 @@ A password alone never signs anyone in, and an emailed code never counts as a se
 
 ## When someone cannot sign in
 
-Everyone starts from **Can't sign in?** on the sign-in page (D62). It never says whether an account exists.
+Everyone starts from **Can't sign in?** on the sign-in page, under **Other sign-in options** (D62). It never says whether an account exists.
 
 | Problem | What happens |
 |---|---|

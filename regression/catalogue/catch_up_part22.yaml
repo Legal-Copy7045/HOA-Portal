@@ -1,0 +1,17 @@
+# Catch-up part 22 (2026-12-22): older issues of 0.144 to 0.164 that no release had. `since` is set
+# by the release that ships it.
+- feature: "Sign-in: the page answers as fast for an address without an account, and the code page says how to get a new code (#379, #383, #407)"
+  since: "0.177"
+  match: ["^unit:accounts/tests/test_catch_up_part22_signin\\.py::"]
+- feature: "Inspections: an inspection keeps the checklist and places it was begun with, reminders and alerts that failed are sent again only to who missed them, retired plans' records still take notes, and the records package is whole (#315, #316, #321)"
+  since: "0.177"
+  match: ["^unit:operations/tests/test_catch_up_part22_inspections\\.py::"]
+- feature: "Letters and email: a DocuPost letter that may have been mailed is looked up first, a refusal stays in the audit, upload pages read nothing for a browser they refuse (#316, #499)"
+  since: "0.177"
+  match: ["^unit:comms/tests/test_catch_up_part22_comms\\.py::", "^unit:governance/tests/test_vote_types\\.py::test_a_limit_a_project_passes"]
+- feature: "The note about what automatic payments leave owed counts an installment already on its way, and says past due only of what stays (#321)"
+  since: "0.177"
+  match: ["^unit:payments/tests/test_autopay_shortfall\\.py::test_(an_installment_a_bank|a_month_an_automatic|only_what_stays)"]
+- feature: "Weather: a storm the weather service puts only in words shows as a storm (#337)"
+  since: "0.177"
+  match: ["^unit:community/tests/test_weather_page\\.py::test_a_storm_"]

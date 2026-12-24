@@ -490,7 +490,8 @@ def _refuse_own_refund(actor, batch: DisbursementBatch, action: str, request=Non
     """Own matters (D65): a refund to one's own home's account is another
     board member's to propose, approve, decline, write or void. A surplus
     distribution pays every home, so its rule stays (a recipient may
-    approve, and then two approvals are needed)."""
+    approve, and then two approvals are needed). A check only: the step
+    records a sole board member's own-matter step (``_own_refund_step``)."""
     if batch.kind != DisbursementKind.REFUND:
         return
     with system_access("own refund check"):
@@ -498,17 +499,8 @@ def _refuse_own_refund(actor, batch: DisbursementBatch, action: str, request=Non
     message = (
         "You are or were an owner on the account this refunds; another board member handles it."
     )
-    conflicts.refuse_any(
-        actor,
-        lines,
-        area="disbursement",
-        action=action,
-        request=request,
-        error=DisbursementError,
-        message=message,
-    )
     # A seller or a removed co-owner is no longer an owner of the home, so
-    # the account's deed is checked too (D66).
+    # the account's deed is checked too (D66), and no fallback opens that one.
     person_id = roles_for(actor).person_id if actor is not SYSTEM else None
     if person_id is not None:
         with system_access("own refund check"):
@@ -518,6 +510,24 @@ def _refuse_own_refund(actor, batch: DisbursementBatch, action: str, request=Non
                 actor, lines[0], area="disbursement", action=action, request=request
             )
             raise DisbursementError(message)
+    from core import sole_board
+
+    with sole_board.serving(request if sole_board.current_request() is None else None):
+        own = next((line for line in lines if conflicts.own_matter(actor, line)), None)
+    if own is not None:
+        conflicts.audit_refusal(actor, own, area="disbursement", action=action, request=request)
+        if sole_board.applies(actor):
+            message = f"{message} {sole_board.fresh_needed_words()}"
+        raise DisbursementError(message)
+
+
+def _own_refund_step(actor, batch: DisbursementBatch, action: str, request=None) -> None:
+    """The step on a refund is taken now, every check passed: where it is a sole board
+    member's own matter, it is recorded as done alone (D177), in the step's transaction."""
+    if batch.kind != DisbursementKind.REFUND:
+        return
+    for line in DisbursementLine.objects.filter(batch=batch):
+        conflicts.record_own_step(actor, line, area="disbursement", action=action, request=request)
 
 
 def _clean_text(value: str, limit: int) -> str:
@@ -962,6 +972,7 @@ def approve(batch: DisbursementBatch, *, note: str = "", actor, request=None) ->
             batch.resolution_id or batch.resolution_ref
         ):
             raise DisbursementError("A surplus distribution needs its board resolution.")
+        _own_refund_step(actor, batch, "approve", request)
         if not again:
             DisbursementDecision.objects.create(
                 batch=batch,
@@ -1081,6 +1092,7 @@ def decline(batch: DisbursementBatch, *, note: str, actor, request=None) -> Batc
             raise DisbursementError("Only a disbursement waiting for approval can be declined.")
         if any(d.approver_id == actor.pk for d in state.approvals):
             raise DisbursementError("You approved this disbursement.")
+        _own_refund_step(actor, batch, "decline", request)
         DisbursementDecision.objects.create(
             batch=batch,
             decision=DisbursementDecisionKind.DECLINE,
@@ -1261,6 +1273,7 @@ def issue_checks(
         taken = check_numbers.taken(numbers)
         if taken:
             raise DisbursementError(f"Check number {sorted(taken)[0]} is already recorded.")
+        _own_refund_step(actor, batch, "issue", request)
         for line, number in zip(lines, numbers, strict=True):
             account = Account.objects.get(pk=line.account_id)
             if batch.kind == DisbursementKind.REFUND:
@@ -1344,13 +1357,15 @@ def mark_cleared(
             raise DisbursementError(bank_services.VOIDED_LINE)  # BUG-004
     with system_access("check to clear"):
         line = DisbursementLine.objects.select_related("lot").get(pk=check.line_id)
-    _refuse_payment(actor, [line], "clear", request)
     on = _event_date(on, check, "cleared")
     if bank_transaction is not None and bank_transaction.amount_cents != -check.amount_cents:
         raise DisbursementError("That bank line is not this check's amount.")
     if bank_transaction is not None and bank_transaction.posted_on < check.issued_on:
         # Aikido #41: a line from before the check was written is another payment.
         raise DisbursementError("That bank line is from before the check was issued.")
+    if check_status(check) != "issued":
+        raise DisbursementError("Only an issued check can be marked cleared.")
+    _refuse_payment(actor, [line], "clear", request)
     with transaction.atomic(), system_access("clear check"):
         _lock(_CHECK_LOCK, 0)
         if check_status(check) != "issued":
@@ -1388,20 +1403,21 @@ def void_check(
     """Void an issued, uncleared check: a refund's entry is reversed (the
     owner's credit is open again) and the line can get a new check."""
     require(actor, "disbursement.void")
-    with system_access("own refund check"):
-        own_batch = DisbursementBatch.objects.get(pk=check.line.batch_id)
-    _refuse_own_refund(actor, own_batch, "void", request)
-    with system_access("check to void"):
-        line = DisbursementLine.objects.select_related("lot").get(pk=check.line_id)
-    _refuse_payment(actor, [line], "void", request)
     reason = _clean_text(reason, 150).replace("\n", " ")
     if not reason:
         raise DisbursementError("Give the reason for voiding the check.")
+    if check_status(check) != "issued":
+        raise DisbursementError("Only an issued check that has not cleared can be voided.")
+    with system_access("check to void"):
+        line = DisbursementLine.objects.select_related("lot", "batch").get(pk=check.line_id)
+    _refuse_payment(actor, [line], "void", request)
+    _refuse_own_refund(actor, line.batch, "void", request)
     today = timezone.localdate()
     with transaction.atomic(), system_access("void check"):
         _lock(_CHECK_LOCK, 0)
         if check_status(check) != "issued":
             raise DisbursementError("Only an issued check that has not cleared can be voided.")
+        _own_refund_step(actor, line.batch, "void", request)
         link = DisbursementEntry.objects.filter(check_record=check).select_related("entry").first()
         reversal = None
         if link is not None:
@@ -2112,6 +2128,8 @@ def checks_pdf(
                 two_signatures=needs_two(line.amount_cents, threshold),
             )
         )
+    with system_access("checks to print"):
+        _own_refund_step(actor, batch, "print", request)
     record_event(
         "disbursement.checks_printed",
         actor=actor,
