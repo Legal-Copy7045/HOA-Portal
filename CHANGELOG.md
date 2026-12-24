@@ -41,7 +41,6 @@ Approvals of a vendor count only for the record they were given for. Papers abou
 
 ### Maintenance
 
-- My items works out who is recused from a home change (ARC) request once for each page.
 - Tests that run over midnight no longer mix two days.
 - The clean-up script for test databases refuses a server address that is not written plainly.
 

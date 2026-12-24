@@ -715,11 +715,14 @@ def items_for(user) -> list[Item]:
                 referred = list(arc.filter(referred_q))
             referred.sort(key=lambda r: (r.referred_at is None, r.referred_at, r.pk))
             objecting = open_objections(r.pk for r in referred)
+            votes = set(
+                DecisionVote.objects.filter(
+                    request__in=[r.pk for r in referred], voter=user
+                ).values_list("request_id", "stage", "round")
+            )
             for r in referred:
                 stage = "appeal" if r.state == "appeal" else "review"
-                voted = DecisionVote.objects.filter(
-                    request=r, voter=user, stage=stage, round=r.review_round
-                ).exists()
+                voted = (r.pk, stage, r.review_round) in votes
                 if voted or not may_decide(user, r, stage):
                     continue
                 if stage == "review" and can(user, "arc.decide"):

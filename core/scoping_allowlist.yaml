@@ -239,7 +239,7 @@
   "waiting_count": {uses: 1, reason: "arc paper waiting"}
   "waiting_requests": {uses: 1, reason: "arc paper waiting requests"}
 "arc/paper_sender.py":
-  "_home": {uses: 1, reason: "the sender's home, to name it beside the paper form for the ARC reviewer checking it (D-ARC-SENDER)"}
+  "_home": {uses: 1, reason: "the label of one home, for the note on who emailed a form; only people who may check the form read it"}
 "arc/services.py":
   "_acknowledgment_note": {uses: 1, reason: "the request's own acknowledgment, read for a request already in scope"}
   "_add_neighbors_as_affected": {uses: 2, reason: "neighbors are affected lots; affected lots"}
@@ -252,6 +252,7 @@
   "_record_position": {uses: 1, reason: "lock arc request"}
   "_recusal_lots": {uses: 2, reason: "SEC-002: a request's own, affected and neighboring homes, to decide an ARC reviewer's recusal; recusal check"}
   "_resubmit_to_neighbors": {uses: 1, reason: "ask neighbors again after changes"}
+  "_took_part": {uses: 1, reason: "whether this one login took part in the decision, for a request already in scope"}
   "_user_ids_with": {uses: 1, reason: "arc deciders"}
   "_vote": {uses: 1, reason: "arc vote"}
   "_waiting_acknowledgements": {uses: 1, reason: "acknowledgements waiting"}

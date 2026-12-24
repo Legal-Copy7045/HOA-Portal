@@ -63,8 +63,8 @@ def letter_shows_mailing_address(user, req: ArcRequest) -> bool:
 def recusal_lots(req: ArcRequest) -> set[int]:
     """The homes whose people are recused from ``req``: its own, the affected
     and the neighboring ones, and those the committee or the board asked. While a page is
-    only read they are worked out once: My items asks for the same request several times
-    (0.183.1). A form that is sent always reads them again (core.request_cache)."""
+    only read they are worked out once: My items asks for the same request several times.
+    A form that is sent always reads them again (core.request_cache)."""
     return set(request_cache.remember(f"arc.recusal_lots:{req.pk}", lambda: _recusal_lots(req)))
 
 
@@ -1559,17 +1559,35 @@ def eligible_ids(req: ArcRequest, stage: str) -> set[int]:
 
 def may_decide(user, req: ArcRequest, stage: str) -> bool:
     """Whether this one login is among ``eligible_ids``, without working out
-    everybody else's recusal (My items asks for each request; D-SPEED-NAV)."""
+    everybody else's recusal (My items asks for each request, so who holds
+    the roles is read once a page; D-SPEED-NAV)."""
     from core import policy
 
-    ids = _user_ids_with(policy.ARC_REVIEWER) if stage == VoteStage.REVIEW else set()
-    if stage != VoteStage.REVIEW or req.referred_stage == stage:
-        ids |= _user_ids_with(policy.BOARD)
-    if user.pk not in ids:
-        return False
-    if stage != VoteStage.REVIEW and req.referred_stage != stage and user.pk in _participants(req):
-        return False
-    return not is_recused(user, req)
+    def holds(group: str) -> bool:
+        return user.pk in request_cache.remember(
+            f"arc.user_ids_with:{group}", lambda: _user_ids_with(group)
+        )
+
+    if stage == VoteStage.REVIEW:
+        named = holds(policy.ARC_REVIEWER) or (req.referred_stage == stage and holds(policy.BOARD))
+    else:
+        named = holds(policy.BOARD) and (req.referred_stage == stage or not _took_part(user, req))
+    return named and not is_recused(user, req)
+
+
+def _took_part(user, req: ArcRequest) -> bool:
+    """Whether this one login is among ``_participants``, in one read."""
+    mine = ReviewerVote.objects.filter(request=req, reviewer=user).values_list("pk")
+    with system_access("arc participants"):
+        return mine.union(
+            DecisionVote.objects.filter(
+                request=req, stage=VoteStage.REVIEW, voter=user
+            ).values_list("pk"),
+            Decision.objects.filter(request=req, is_appeal=False, decided_by=user).values_list(
+                "pk"
+            ),
+            all=True,
+        ).exists()
 
 
 def needs_meeting_reference(req: ArcRequest, stage: str, user) -> bool:

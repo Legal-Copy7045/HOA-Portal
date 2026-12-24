@@ -4941,7 +4941,6 @@ The points of the CodeRabbit sweep (#391, #392, #398, #399) that were still open
 9. **The clean-up script** refuses an address that isn't written plainly, as Python and the database program can read one differently.
 10. **Tests near midnight** (#598 to #605): the mail hold begins a day before the run, and each day has its own demo seed, so a run over midnight no longer mixes two days.
 11. **A helper the runners take off a list** counts as one who dropped out, so the runners hear again once the place is filled, and a request opened at that moment keeps no yes of theirs (#609). **An opening balance moved to another owner's account** by a backdated sale still counts as loaded. *Left as it is*: a server put back to a version before 0.177.2 shows a vendor's present type of work on requests opened since; the next update corrects it.
-12. **Who is recused from an ARC request** is worked out once while a page is read, as My items asks up to four times for each request. A form that is sent always reads it afresh.
 
 ## D-SWEEP-0179-6. Pay codes that ended, and what the reviews of 0.177 to 0.179 left (catch-up builder, 2026-12-24; #309, #333, #381, #574, #589, #590, #597, #606)
 
