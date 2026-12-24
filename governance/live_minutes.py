@@ -646,6 +646,7 @@ def edit(meeting, *, text, private="", seen=None, actor, request=None) -> LiveMi
         LiveMinutes.objects.filter(pk=minutes.pk).update(
             text=text,
             private=private,
+            correction_by=_correction_authors(minutes, text, actor),
             edited_at=timezone.now(),
             edited_by=actor,
             sha256=sha256(text + "\n\n" + private) if sent else "",
@@ -1457,13 +1458,44 @@ def _closing(meeting, blocks: list[str]) -> int:
     return last if added else len(blocks)
 
 
+def _correction_blocks(meeting, text: str) -> list[str]:
+    """The corrections at the end of an executive session's ``text``."""
+    if meeting.kind != MeetingKind.EXECUTIVE:
+        return []
+    blocks = _BLANK_LINES.split(text)
+    return blocks[_closing(meeting, blocks) + 1 :]
+
+
+def _correction_authors(minutes, text: str, actor) -> list[int | None]:
+    """Who wrote each correction of ``text`` (saved now by ``actor``): one that stands as it
+    was keeps its author, a new one at the end is the actor's, and one somebody changed or
+    moved is nobody's."""
+    before = _correction_blocks(minutes.meeting, minutes.text)
+    after = _correction_blocks(minutes.meeting, text)
+    known = minutes.correction_by or []
+    if len(known) != len(before):  # from before the authors were kept
+        known = [None] * len(before)
+    out = []
+    for n, block in enumerate(after):
+        if n < len(before):
+            out.append(known[n] if block == before[n] else None)
+        else:
+            out.append(actor.pk)
+    return out
+
+
 def _corrections(meeting, user, blocks: list[str]) -> list[str]:
-    """The corrections at the end of an executive session's minutes: whoever wrote the last
-    one reads it; any other may be about a part this member is kept from, so only that it
-    is there shows."""
+    """The corrections at the end of an executive session's minutes: whoever wrote one reads
+    it (#576); any other may be about a part this member is kept from, so only that it is
+    there shows."""
     minutes = minutes_of(meeting)
     shown = [f"{CORRECTION}\n{RECUSED_LINE}" for _b in blocks]
-    if blocks and minutes is not None and minutes.edited_by_id == user.pk:
+    if not blocks or minutes is None:
+        return shown
+    authors = minutes.correction_by or []
+    if len(authors) == len(blocks):
+        return [b if by == user.pk else s for b, s, by in zip(blocks, shown, authors, strict=True)]
+    if minutes.edited_by_id == user.pk:  # from before the authors were kept
         shown[-1] = blocks[-1]
     return shown
 

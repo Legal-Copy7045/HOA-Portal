@@ -131,7 +131,8 @@ wait_healthy() {
     sleep "${HOST_UPDATES_POLL:-5}"
   done
   compose_now >/dev/null 2>&1 || true
-  "${COMPOSE[@]}" up -d --wait --wait-timeout "$WAIT_SECONDS" >/dev/null 2>&1 || true
+  # Never web or the worker on a half-restored database (restore-portal.sh first).
+  half_restored || "${COMPOSE[@]}" up -d --wait --wait-timeout "$WAIT_SECONDS" >/dev/null 2>&1 || true
   cloudflared_edge_only >/dev/null 2>&1 || true
   egress_firewall_refresh >/dev/null 2>&1 || true
   bash "$APP_DIR/infra/poc/image-guard.sh" verify >/dev/null 2>&1 || true

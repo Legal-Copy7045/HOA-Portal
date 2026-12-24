@@ -2708,6 +2708,18 @@ _SPECS = [
         "shift_id",
     ),
     _spec(
+        "volunteer.shift_place_ended",
+        "A place on a volunteer shift went to someone else while its holder's login was off",
+        "activity_id",
+        "shift_id",
+    ),
+    _spec(
+        "volunteer.call_answer_ended",
+        "A yes to a request for help ended: someone else came while the login was off",
+        "activity_id",
+        "call_id",
+    ),
+    _spec(
         "volunteer.call_opened",
         "Volunteers asked for help",
         "activity_id",

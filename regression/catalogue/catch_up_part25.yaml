@@ -12,6 +12,9 @@
 - feature: "The last sign-in method stays in the words of the board's wait (#503)"
   since: "0.177.1"
   match: ["^unit:accounts/tests/test_new_methods\\.py::test_the_last_method_stays"]
+- feature: "Development clean-up drops only test databases on this machine and keeps every commit (CodeRabbit sweep)"
+  since: "0.179.5"
+  match: ["^unit:core/tests/test_dev_cleanup\\.py::(test_a_kept_worktree_whose|test_commits_only_a_removed|test_only_test_and_builder_databases_are_dropped|test_only_a_server_on_this_machine_is_cleaned|test_psql_never_follows_the_environment_to_another_server|test_commits_only_a_removed_worktree_holds_get_a_branch)"]
 - feature: "A home sold twice in one day: every owner sees the records of their own hours, and a first owner keeps the morning they bought (#512, #522)"
   since: "0.177.1"
   match: ["^unit:core/tests/test_sale_day_era_0109\\.py::(test_a_home_sold_twice_in_one_day|test_a_first_owner_who_sells_the_same_day|test_a_letter_between_two_sales|test_a_second_sale_recorded_the_next_day)", "^unit:ledger/tests/test_yearly_summary_091\\.py::test_a_home_sold_twice_in_one_day_sends"]
@@ -33,9 +36,9 @@
 - feature: "Account recovery: a board that was only told to sign in does not count as told (#522)"
   since: "0.177.1"
   match: ["^unit:accounts/tests/test_recovery\\.py::test_a_board_told_only_to_sign_in"]
-- feature: "A failed health reminder never undoes a recovery (#522)"
+- feature: "Key rotation that is given up lets keys be saved again at once, and a failed health reminder never undoes a recovery (#522)"
   since: "0.177.1"
-  match: ["^unit:core/tests/test_monitoring\\.py::test_a_failed_reminder"]
+  match: ["^unit:core/tests/test_kek_rotation\\.py::test_keys_can_be_saved_again", "^unit:core/tests/test_server_secrets_rollback\\.py::test_a_key_rotation_that_is_given_up", "^unit:core/tests/test_monitoring\\.py::test_a_failed_reminder"]
 - feature: "Live meeting: a recused member who takes the chair reads nothing private about their own matter (#512)"
   since: "0.177.1"
   match: ["^unit:governance/tests/test_live_recusal_0118\\.py::(test_a_recused_member_who_takes_the_chair|test_a_recused_chair_never|test_the_shared_screen|test_words_typed_in_the_executive_box|test_a_tabled_private_item|test_another_member_finds_the_minutes|test_minutes_everyone_is_recused|test_minutes_changed_by_another|test_an_item_withdrawn_during|test_the_filed_private_minutes|test_minutes_of_a_chair_who_cannot|test_a_page_without_the_private_box|test_an_executive_sessions_minutes_take|test_an_item_that_leaves_a_running|test_the_meeting_pages_minutes_step|test_a_private_action_on_a_public|test_a_private_consent_never_locks|test_minutes_of_a_chair_no_longer|test_only_members_who_may_adopt|test_the_count_of_approved|test_an_executive_sessions_item_made_public)"]

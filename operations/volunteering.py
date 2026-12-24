@@ -1465,17 +1465,15 @@ def leave_backup(activity, *, actor, request=None) -> None:
 # --- Emails ------------------------------------------------------------------------------------
 
 
-def _emails_of(person_ids) -> list[str]:
+def _emails_of(person_ids, *, also_off: bool = False) -> list[str]:
+    """``also_off``: also of people whose login is off (what they signed up for ended)."""
     from community.models import Person
 
     with system_access("volunteering: who to email"):
-        return [
-            e
-            for e in Person.objects.filter(
-                pk__in=list(person_ids), user__is_active=True
-            ).values_list("user__email", flat=True)
-            if e
-        ]
+        people = Person.objects.filter(pk__in=list(person_ids), user__isnull=False)
+        if not also_off:
+            people = people.filter(user__is_active=True)
+        return [e for e in people.values_list("user__email", flat=True) if e]
 
 
 def runner_emails(activity) -> list[str]:
@@ -1502,10 +1500,11 @@ def _send(emails, subject, body, url, buttons=None, *, time_bound=False):
     from comms.notify import send_update
     from core.site_name import short_name as site
 
+    parts = [body, url, f"-- \n{settings.SITE_NAME}"]
     send_update(
         emails,
         subject=f"[{site()}] {subject}"[:200],
-        body=f"{body}\n\n{url}\n\n-- \n{settings.SITE_NAME}",
+        body="\n\n".join(p for p in parts if p),
         link=url,
         buttons=buttons,
         time_bound=time_bound,

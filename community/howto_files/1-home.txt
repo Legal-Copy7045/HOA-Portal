@@ -22,6 +22,14 @@ words: autopay automatic payments recurring monthly annual yearly cancel turn of
 4. To change or stop it later, open the same auto-pay button on My account. It then says whether auto-pay is on or paused.
 Auto-pay pays the regular assessment, never late fees.
 
+### Turn off automatic payments
+for: payments.pay
+page: my_account
+words: stop cancel end autopay auto-pay recurring monthly yearly saved bank account
+1. Open [[My account]] (under My home).
+2. Under [[Your saved payment method]], choose [[Turn off automatic payments]] and confirm.
+Automatic payments are off for every home now, so nothing is charged by itself. If the button does not show, your home has no automatic payments.
+
 ### Download a receipt or a statement
 for: ledger.view_own
 page: my_account

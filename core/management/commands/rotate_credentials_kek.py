@@ -5,6 +5,7 @@
     python manage.py rotate_credentials_kek --reseal   # NEW_CREDENTIALS_KEK (and
                                                        # NEW_CREDENTIALS_WEB_KEK) in the environment
     python manage.py rotate_credentials_kek --verify   # after the restart with the new key
+    python manage.py rotate_credentials_kek --given-up # the old key is back: saving works
 
 Run in the worker: since D-KEYS web has no root key. The new keys come
 through the container's environment, never the command line. Prints counts
@@ -14,7 +15,7 @@ import os
 
 from django.core.management.base import BaseCommand, CommandError
 
-from core import kek_rotation
+from core import credentials, kek_rotation
 
 
 class Command(BaseCommand):
@@ -25,8 +26,13 @@ class Command(BaseCommand):
         group.add_argument("--check", action="store_true")
         group.add_argument("--reseal", action="store_true")
         group.add_argument("--verify", action="store_true")
+        group.add_argument("--given-up", action="store_true")
 
-    def handle(self, *args, check, reseal, verify, **options):
+    def handle(self, *args, check, reseal, verify, given_up, **options):
+        if given_up:
+            credentials.mark_rotating(False)
+            self.stdout.write("Service keys can be saved again.")
+            return
         try:
             if check:
                 held = kek_rotation.held_messages()

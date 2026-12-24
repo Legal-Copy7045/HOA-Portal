@@ -580,6 +580,16 @@ def _arc_adopted(req, resolution, actor, request) -> str:
     return f"ARC decision recorded on request #{req.pk}"
 
 
+def _arc_not_waiting(req) -> str:
+    """Why the board can't decide this request at a meeting now, or ""."""
+    from arc.services import vote_stage
+
+    stage = vote_stage(req)
+    if stage is not None and req.referred_stage == stage:
+        return ""
+    return "This request no longer waits for a board meeting: see its own page."
+
+
 def _arc_outcomes(req) -> list:
     from arc.models import ArcState
     from arc.services import (
@@ -591,6 +601,8 @@ def _arc_outcomes(req) -> list:
         vote_stage,
     )
 
+    if _arc_not_waiting(req):
+        return []  # each would be refused when it is recorded (#568)
     labels = dict(ArcState.choices)
     # An appeal is approved or denied; anything else is refused when recorded.
     keys = list(APPEAL_OUTCOMES if vote_stage(req) == VoteStage.APPEAL else OUTCOME_ACTIONS)
@@ -615,6 +627,7 @@ register(
         on_adopted=_arc_adopted,
         private_topic="personnel",
         synced=False,
+        blocked=_arc_not_waiting,
         outcomes=_arc_outcomes,
     )
 )

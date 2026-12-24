@@ -187,7 +187,7 @@
 - {ask: "How do I add my spouse?", expect: "How to: Add someone to your account", by: owner}
 - {ask: "how do I report a pothole", expect: "How to: Ask the board a question or report a problem", by: owner}
 - {ask: "where can I see who hasn't paid", expect: "How to: Follow up on overdue balances", by: board}
-- {ask: "how do I update the portal", expect: "How to: Install a portal update", by: board}
+- {ask: "how do I update the portal", expect: "How to: Install a portal update", by: board, note: "a board member who is also a sysadmin"}
 - {ask: "How do I get approval for a shed?", expect: "How to: Start a home change request (ARC)", by: owner}
 - {ask: "How do I invite owners to sign up?", expect: "How to: Invite owners to the portal", by: board}
 - {ask: "How do I close the month?", expect: "How to: Close the month", by: board}

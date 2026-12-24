@@ -50,7 +50,12 @@ bash "$APP_DIR/infra/poc/start-portal.sh" >/dev/null || STARTED=0
 echo "==> Checking the key with Stripe (read-only)"
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
 image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
-if [ "$STARTED" -eq 0 ] || ! "${COMPOSE[@]}" exec -T web python manage.py check_stripe --server; then
+CHECKED=""
+if [ "$STARTED" -eq 1 ]; then
+  if CHECKED="$("${COMPOSE[@]}" exec -T web python manage.py check_stripe --server)"; then :; else STARTED=0; fi
+  [ -z "$CHECKED" ] || printf '%s\n' "$CHECKED"
+fi
+if [ "$STARTED" -eq 0 ]; then
   echo "The check failed (above)." >&2
   if env_undo .env "$BACKUP" "Stripe settings" "${KEYS[@]}"; then env_discard_backup "$BACKUP"; fi
   echo "Restarting." >&2
@@ -59,5 +64,9 @@ if [ "$STARTED" -eq 0 ] || ! "${COMPOSE[@]}" exec -T web python manage.py check_
 fi
 env_discard_backup "$BACKUP"
 echo "Removed .env.before-stripe (the copy of the previous settings, with the old secret)."
+# A held live key: the right to take payments isn't proven until live payments are on (#583).
+case "$CHECKED" in
+  *"not checked until"*) echo "Keep the previous key at Stripe until this check passes with live payments on: if a right is missing, run this script again with the previous key." ;;
+esac
 echo "Done. Switch on Online payments in Settings → Features (board), then open Finance -> Online payments."
 echo "To change the key, run this script again."

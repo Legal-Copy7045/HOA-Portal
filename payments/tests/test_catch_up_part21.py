@@ -84,7 +84,7 @@ def test_ending_with_no_usable_key_promises_nothing_and_is_recorded(
     test_autopay._fresh(client, aw["owner"])
     page = client.get(reverse("my_account")).content.decode()
     assert 'data-testid="payments-ending"' in page
-    assert "removed from the payment provider" not in page
+    assert "payment provider is asked" not in page
     with django_capture_on_commit_callbacks(execute=True):
         client.post(reverse("autopay_cancel", args=[aw["lot"].pk]))
     failed = AuditEvent.objects.get(action="payments.autopay_detach_failed")
@@ -275,10 +275,19 @@ def test_the_servers_key_check_accepts_a_held_key(held, capsys):
 def test_a_charge_held_because_it_grew_is_never_said_to_be_paid(aw, monkeypatch):
     """The dues reminder stays away only when automatic payments will really pay (#475)."""
 
+    account = test_autopay._account(aw["lot"])
+
     class Review:
         pk = 4711
+        lot_id = aw["lot"].pk
+        covers_from, covers_through = "2027-05", "2028-04"
+        total_cents = 100_000
 
-    account = test_autopay._account(aw["lot"])
+    now = {"cents": 100_001}
+    monkeypatch.setattr(autopay, "annual_amount", lambda *a: ([], now["cents"]))
+    monkeypatch.setattr(autopay, "review_cents", lambda: 50_000)
+    monkeypatch.setattr(autopay, "_surcharge_method", lambda method: "bank")
+    monkeypatch.setattr(autopay.fees, "surcharge", lambda base, method: 0)
     monkeypatch.setattr(autopay, "autopay_enabled", lambda request=None: True)
     monkeypatch.setattr(autopay, "state", lambda account_id: autopay.State(autopay.ON))
     monkeypatch.setattr(autopay, "_next_annual_due", lambda account, st: None)
@@ -289,6 +298,12 @@ def test_a_charge_held_because_it_grew_is_never_said_to_be_paid(aw, monkeypatch)
         key=autopay._grown_key(Review()), kind=AlertKind.AUTOPAY, lot=aw["lot"], detail="Grew"
     )
     assert autopay.will_pay(account.pk, "2027-05") is False
+    # Back at the approved amount, or under a limit raised since, it is charged (#583).
+    now["cents"] = 100_000
+    assert autopay.will_pay(account.pk, "2027-05") is True
+    now["cents"] = 100_001
+    monkeypatch.setattr(autopay, "review_cents", lambda: 200_000)
+    assert autopay.will_pay(account.pk, "2027-05") is True
 
 
 def test_yearly_payments_are_not_offered_once_a_sale_is_on_record(client, aw):

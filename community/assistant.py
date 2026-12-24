@@ -1330,9 +1330,9 @@ def scrub_unknown_names(text: str) -> str:
     ``learn_synonyms`` already uses). Searching the library still uses the
     whole question, so no search word is lost; the first word of a sentence
     and the portal's own names stay."""
-    library = _library_words_cached()
-    if not library or not text:
+    if not text:
         return text
+    library = _library_words_cached()  # none before it is first built: every such word goes (#574)
     out = []
     start = True
     for tok in re.split(r"(\s+)", text):
@@ -2346,7 +2346,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         scrub_unknown_names(clean),
         audience,
         # Told where the steps are: no gap for the board to fill.
-        "answered" if answer.board_mode and not guessed else answer.outcome,
+        "answered" if unanswered and answer.board_mode and not guessed else answer.outcome,
         [*cited, *(SimpleNamespace(label=f"How to: {s.title}") for s in answer.steps)],
         actor=actor,
         request=request,

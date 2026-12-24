@@ -242,6 +242,7 @@ def board_agenda(request):
     if can_schedule and schedule_form is None:
         schedule_form = _schedule_form_class()()
     ticked = set(_ids(request.POST.getlist("items"))) if schedule_form is not None else set()
+    counted = [i for i in agenda.mark_withheld(request.user, items) if not i.withheld_here]
     return render(
         request,
         "governance/agenda/inbox.html",
@@ -252,7 +253,7 @@ def board_agenda(request):
             "documents": _documents_choices(request.user),
             "can_prepare": policy.can(request.user, "agenda.prepare"),
             "next_meeting": agenda.next_board_meeting(),
-            "consent_counts": agenda.open_consent_counts(items) if show == "open" else {},
+            "consent_counts": agenda.open_consent_counts(counted) if show == "open" else {},
             "kind_labels": {i.pk: agenda.kind_label(i.kind) for i in items},
             "waiting": len(agenda.awaiting_signature(request.user)),
             "can_schedule": can_schedule,
@@ -369,6 +370,8 @@ def agenda_vote_record(request, pk):
     from governance import vote_record
 
     item = _item_or_404(request.user, pk)
+    if agenda.withheld_from(request.user, item):
+        raise Http404
     decision = agenda.latest_decision(item)
     result = getattr(decision, "result", None) if decision is not None else None
     if result is None or not vote_record.eligible(result):
@@ -440,6 +443,13 @@ def agenda_draft_motion(request):
 def agenda_item(request, pk):
     item = _item_or_404(request.user, pk)
     user = request.user
+    if agenda.withheld_from(user, item):
+        return render(
+            request,
+            "governance/agenda/item_own.html",
+            {"item": item},
+            status=403 if request.method == "POST" else 200,
+        )
     if request.method == "POST":
         done = _item_action(request, item)
         if done is not None:
@@ -940,9 +950,9 @@ def meeting_agenda_context(request, meeting) -> dict:
     if not policy.can(user, "agenda.view"):
         return {"can_agenda": False}
     return {
-        "items": agenda.meeting_items(meeting),
+        "items": agenda.mark_withheld(user, agenda.meeting_items(meeting)),
         # D-FORWARD: items brought forward from this meeting to an earlier one.
-        "forwarded_away": agenda.brought_forward_away(meeting, user),
+        "forwarded_away": agenda.mark_withheld(user, agenda.brought_forward_away(meeting, user)),
         "draft": agenda.minutes_draft(meeting, viewer=user),
         "preview": agenda.publication_content(meeting) if request.GET.get("preview") else None,
         "publication": agenda.latest_publication(meeting),

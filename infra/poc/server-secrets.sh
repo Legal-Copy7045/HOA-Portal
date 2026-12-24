@@ -257,6 +257,10 @@ rotate_db_password() {
 # so the steps run there, and web's own key is replaced in the same step (a
 # copy of each value web needs is sealed under the new one); the new root
 # key's public key and id are written for web.
+rotation_given_up() {  # the old key stays: saving keys waits no longer (else 15 minutes)
+  "${COMPOSE[@]}" exec -T worker python manage.py rotate_credentials_kek --given-up || true
+}
+
 rotate_kek_to() {
   local new="$1" new_web out pub kid
   [[ "$new" =~ ^[A-Za-z0-9+/=_-]{32,200}$ ]] || { echo "Refusing: not a usable key." >&2; return 3; }
@@ -269,10 +273,14 @@ rotate_kek_to() {
     -e NEW_CREDENTIALS_KEK -e NEW_CREDENTIALS_WEB_KEK worker \
     python manage.py rotate_credentials_kek --reseal
   out="$(NEW_CREDENTIALS_KEK="$new" "${COMPOSE[@]}" exec -T -e NEW_CREDENTIALS_KEK worker \
-    python manage.py credentials_public_key --new 2>/dev/null)"
+    python manage.py credentials_public_key --new 2>/dev/null)" || out=""
   pub="$(printf '%s\n' "$out" | sed -n 's/^CREDENTIALS_PUBLIC_KEY=\([A-Za-z0-9_-]\{43\}\)$/\1/p' | head -1)"
   kid="$(printf '%s\n' "$out" | sed -n 's/^CREDENTIALS_KEK_ID=\([0-9a-f]\{16\}\)$/\1/p' | head -1)"
-  [ -n "$pub" ] && [ -n "$kid" ] || { echo "Refusing: the new public key could not be made; nothing changed in .env." >&2; return 1; }
+  if [ -z "$pub" ] || [ -z "$kid" ]; then
+    echo "Refusing: the new public key could not be made; nothing changed in .env." >&2
+    rotation_given_up
+    return 1
+  fi
   ENV_COPY="$(env_backup "$ENV_FILE" rotate-kek)"
   env_update "$ENV_FILE" CREDENTIALS_KEK "$new" CREDENTIALS_WEB_KEK "$new_web" \
     CREDENTIALS_PUBLIC_KEY "$pub" CREDENTIALS_KEK_ID "$kid"
@@ -281,7 +289,7 @@ rotate_kek_to() {
   if ! recreate_app || ! "${COMPOSE[@]}" exec -T worker python manage.py rotate_credentials_kek --verify; then
     echo "ERROR: not every key opened with the new key; the old keys are put back." >&2
     env_put_back CREDENTIALS_KEK CREDENTIALS_WEB_KEK CREDENTIALS_PUBLIC_KEY CREDENTIALS_KEK_ID || return 1
-    recreate_app || true
+    if recreate_app; then rotation_given_up; fi
     return 1
   fi
   finish_env

@@ -808,7 +808,7 @@ def certified_minutes(request, pk):
             for r in copies.rows_for(meeting)
         }
         try:
-            copies.certify(
+            copy = copies.certify(
                 meeting,
                 answers=answers,
                 approval_id=_posted_id(request, "approval"),
@@ -820,7 +820,12 @@ def certified_minutes(request, pk):
         except copies.CopyError as exc:
             messages.error(request, str(exc))
             return _certified_page(request, meeting, answers, status=400)
-        messages.success(request, "Signed. The certified copy is ready to download.")
+        messages.success(
+            request,
+            "Signed. The certified copy is ready to download."
+            if copies.ready(copy)
+            else "Signed. The certified copy can be downloaded once it passes the malware scan.",
+        )
         return redirect("certified_minutes", pk=meeting.pk)
     return _certified_page(request, meeting)
 
@@ -832,6 +837,7 @@ def _posted_id(request, name) -> int | None:
 
 def _certified_page(request, meeting, answers=None, *, status=200):
     from core import capacity
+    from documents import services as documents
     from governance import certified_minutes as copies
     from governance import vote_record
 
@@ -865,6 +871,8 @@ def _certified_page(request, meeting, answers=None, *, status=200):
             "approved_on": copies.approved_on(meeting, approval) if approval else None,
             "refusal": refusal,
             "copy": copy,
+            "copy_ready": copy is not None and copies.ready(copy),
+            "copy_disposed": copy is not None and documents.disposed(copy.version),
             "attendance": copies.attendance_words(copy) if copy else [],
             "may_sign": may_sign,
             "narrowed": copies.narrowed(request.user),

@@ -35,6 +35,33 @@ def withhold_from_recused(meeting, *documents) -> None:
     )
 
 
+def withhold_vote_record(record) -> None:
+    """The PDF record of a private decision, from each member whose own matter it is now
+    (#576). Idempotent."""
+    from core.scoping import system_access
+    from governance import agenda
+    from governance.models_live import MinutesWithheld
+
+    decision = record.result.decision
+    if not decision.item.private:
+        return
+    with system_access("vote record withheld from recused members"):
+        members = [
+            p.user
+            for p in agenda.serving_people()
+            if p.user_id and agenda.withheld_from(p.user, decision.item)
+        ]
+    MinutesWithheld.objects.bulk_create(
+        [
+            MinutesWithheld(
+                meeting_id=decision.meeting_id, document_id=record.document_id, member=m
+            )
+            for m in members
+        ],
+        ignore_conflicts=True,
+    )
+
+
 def withheld_document_ids(user):
     """The documents withheld from ``user`` (a subquery)."""
     from governance.models_live import MinutesWithheld

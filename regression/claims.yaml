@@ -164,7 +164,7 @@
 - id: CLM-041
   claim: Switched-off optional features 404 and leave the menu; only stopping what a person set up (automatic payments, a saved bank) still works, and the text code forms answer that texts are off.
   where: [docs/claude/ui-navigation.md]
-  code: ["core/features.py", "core/navigation.py", "core/middleware.py"]
+  code: ["core/features.py", "core/navigation.py", "core/middleware.py", "comms/pwa_views.py", "payments/views.py"]
 - id: CLM-042
   claim: Portal search never logs or audits the query and each provider reuses its list page's permission and scoped queryset.
   where: [docs/claude/ui-navigation.md]

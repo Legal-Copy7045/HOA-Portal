@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{{ item.title }} · Board agenda · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'board_agenda' %}">Board agenda</a> / Item</div>
+  <div class="page-head"><div><h1>{{ item.title }}</h1>
+    <div class="meta"><span class="badge tone-neutral" data-testid="own-stage">Withheld: your own matter</span><span class="badge tone-warning" data-testid="private-badge">Private: executive session</span></div></div></div>
+  <div class="alert info" data-testid="own-withheld">{% icon "info" %}<span>You're recused: this is your own matter. Its details and its vote are withheld here, as in your packet and at the meeting.</span></div>
+{% endblock %}

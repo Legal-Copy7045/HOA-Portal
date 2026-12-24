@@ -489,9 +489,11 @@ def get_or_make(result: BoardDecisionResult, *, actor, request=None) -> BoardDec
     """The kept record, made on this first download (owner 2026-12-22)."""
     from documents import services as documents
     from documents.models import Category, Visibility
-    from governance import agenda
+    from governance import agenda, minutes_withheld
 
     policy.require(actor, "agenda.view")
+    if agenda.withheld_from(actor, result.decision.item):
+        raise RecordError("You're recused: this is your own matter.")
     if not eligible(result):
         raise RecordError("Only an adopted decision has a vote record.")
     existing = record_for(result)
@@ -542,6 +544,7 @@ def get_or_make(result: BoardDecisionResult, *, actor, request=None) -> BoardDec
             made_by=actor,
             made_at=now,
         )
+        minutes_withheld.withhold_vote_record(record)
         record_event(
             "agenda.vote_record_made",
             actor=actor,
@@ -550,6 +553,16 @@ def get_or_make(result: BoardDecisionResult, *, actor, request=None) -> BoardDec
             metadata={"decision_id": result.decision_id, "record_id": record.pk},
         )
     return record
+
+
+def withhold_private() -> None:
+    """Daily: the private decisions' records, also from a member whose own matter it became
+    since, and those made before they were withheld (#576)."""
+    from governance import minutes_withheld
+
+    rows = BoardDecisionRecord.objects.filter(result__decision__item__private=True)
+    for record in rows.select_related("result__decision__item"):
+        minutes_withheld.withhold_vote_record(record)
 
 
 def disputed_since(record: BoardDecisionRecord) -> bool:

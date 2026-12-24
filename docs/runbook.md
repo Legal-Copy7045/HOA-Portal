@@ -680,7 +680,13 @@ board and the sysadmins are emailed, then the agent, within a minute:
    up to the installed release, ends every session, puts its files back, and
    starts the portal with both compose files;
 4. on any failure, puts the safety backup back the same way and starts the
-   portal; the result (and the email) says whether it did.
+   portal; the result (and the email) says whether it did. When the safety
+   backup can't be put back either, the portal stays stopped: its database is
+   only half restored, with the sign-ins and the waiting email of the backup's
+   time. Restart, update and the set-up scripts refuse until a restore has
+   finished (`/var/lib/hoa-portal/restore-unfinished` marks it). To load an
+   off-site copy then, put the bucket's `BACKUP_S3_*` values in the server's
+   `.env` first: the keys saved in the portal are in the emptied database.
 
 Afterwards everyone signs in again with the logins, passkeys and
 authenticator apps of the backup; service keys are the backup's too, so
