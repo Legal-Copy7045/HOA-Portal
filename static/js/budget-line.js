@@ -156,6 +156,9 @@
     // Each list keeps its headings (owner 2026-12-16: the expense accounts
     // under the chart of accounts' headings): a list is its option groups,
     // each with the options that belong to that list.
+    // The saved category, read before its option moves: taking the chosen option out
+    // of the select empties the select's value.
+    var saved = select.value;
     var blank = null, lists = { income: [], expense: [] };
     Array.prototype.slice.call(select.children).forEach(function (child) {
       if (child.tagName === "OPTION") {
@@ -172,7 +175,8 @@
       });
     });
     function swap() {
-      var chosen = select.value;
+      var chosen = saved || select.value;
+      saved = "";
       var groups = lists[type.value] || [];
       select.replaceChildren();
       if (blank) select.appendChild(blank);

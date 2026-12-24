@@ -175,6 +175,16 @@ def backup_schedule(timestamp: int) -> str:
     return schedule.run_scheduled()
 
 
+@app.periodic(cron="*/10 * * * *")
+@app.task(queue="maintenance", queueing_lock="host_task_results")
+def host_task_results(timestamp: int) -> int:
+    """Email a finished server task's result again when no message went the first
+    time (the mail service was away); the agent itself runs only with a task."""
+    from core import host_tasks
+
+    return host_tasks.notify_finished()
+
+
 @app.periodic(cron="11 * * * *")  # hourly; acts once a quarter (community time)
 @app.task(queue="maintenance", queueing_lock="dr_test_schedule")
 def dr_test_schedule(timestamp: int) -> bool:

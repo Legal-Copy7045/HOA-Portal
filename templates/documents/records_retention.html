@@ -55,7 +55,7 @@
 
   <section class="card"><h2>Legal holds</h2>
     {% if preview.held %}<p class="small">{{ preview.held|length }} file{{ preview.held|length|pluralize }} past the retention period {{ preview.held|length|pluralize:"is,are" }} kept because of a hold.</p>{% endif %}
-    {% if holds %}<ul class="list">{% for h in holds %}<li>{% icon "lock" %}<div class="grow"><div>{% if h.document %}<a href="{% url 'document_detail' h.document.pk %}">{{ h.document.title }}</a>{% else %}Every document in {{ h.category_label }}{% endif %}</div><div class="small muted">{{ h.placed_at|date:"M j, Y" }} · {% actor_label h.placed_by %} · {{ h.reason }}</div></div>
+    {% if holds %}<ul class="list">{% for h in holds %}<li>{% icon "lock" %}<div class="grow"><div>{% if h.hidden %}A document you can't open{% elif h.document %}<a href="{% url 'document_detail' h.document.pk %}">{{ h.document.title }}</a>{% else %}Every document in {{ h.category_label }}{% endif %}</div><div class="small muted">{{ h.placed_at|date:"M j, Y" }}{% if not h.hidden %} · {% actor_label h.placed_by %} · {{ h.reason }}{% endif %}</div></div>
       <form method="post" action="{% url 'records_hold_release' h.pk %}" class="inline-form" data-confirm="Release this hold? Files it covers can then be disposed of under the schedule.">{% csrf_token %}<input name="reason" required maxlength="300" aria-label="Why the hold can end" placeholder="Why it can end"><button type="submit" class="secondary small">Release</button></form></li>{% endfor %}</ul>
     {% else %}<p class="muted small">No holds. Place one on a single document from its page, or on a whole category here.</p>{% endif %}
     <details class="panel"><summary>Place a hold on a category</summary><div class="panel-body">

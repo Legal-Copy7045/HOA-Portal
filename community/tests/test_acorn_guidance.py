@@ -736,6 +736,18 @@ def test_a_misread_limit_is_never_leave(question, summary, passage, loosens):
     assert assistant._loosens(summary, cited, question) is loosens
 
 
+def test_the_stop_of_a_bracketed_unit_does_not_end_the_rule():
+    """0.174 review: "six (6 ft.) if approved" lost its condition, "(6 ft.) or less" its limit."""
+    asked = "Can I build a shed?"
+    for unit in ("ft", "ft."):
+        rule = f"Sheds up to six (6 {unit}) are permitted if the committee approves them."
+        cited = [_passage(RULE + rule)]
+        assert assistant._loosens("Sheds up to 6 feet are allowed.", cited, asked)
+        rule = f"Sheds of six (6 {unit}) or less are permitted."
+        cited = [_passage(RULE + rule)]
+        assert assistant._loosens("Sheds of 6 feet or more are allowed.", cited, asked)
+
+
 @pytest.mark.parametrize(
     ("text", "values"),
     [

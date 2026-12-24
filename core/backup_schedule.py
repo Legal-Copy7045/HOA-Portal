@@ -126,11 +126,15 @@ def plan(
 
 
 def hold_since() -> datetime.date | None:
-    """The date the oldest active legal hold was placed, or None."""
+    """The date the oldest active legal hold was placed, or None: here or in UTC (the
+    backups' stamps), whichever is earlier, so none made since is ever missed."""
     from documents import retention
 
     placed = [h.placed_at for h in retention.active_holds()]
-    return timezone.localtime(min(placed)).date() if placed else None
+    if not placed:
+        return None
+    first = min(placed)
+    return min(timezone.localtime(first).date(), first.astimezone(datetime.UTC).date())
 
 
 def restore_active() -> bool:
@@ -357,7 +361,9 @@ def will_keep() -> dict:
     for where in ("local", "offsite"):
         points = list(inv[where])
         stamps = [p.stamp for p in points]
-        kept_marked = frozenset(p.stamp for p in points if p.kept)
+        # An off-site copy made before 0.174 carries its mark on the server only.
+        marked = points if where == "local" else [*points, *inv["local"]]
+        kept_marked = frozenset(p.stamp for p in marked if p.kept)
         keep, remove = plan(
             stamps,
             counts(where),

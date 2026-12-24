@@ -129,6 +129,17 @@ class Sheet:
     unknown_columns: list[str] = field(default_factory=list)
 
 
+def _plain(value) -> str:
+    """A planned value as text that is the same each time the file is checked."""
+    if isinstance(value, dict):
+        return repr(sorted((str(k), _plain(v)) for k, v in value.items()))
+    if isinstance(value, (list, tuple, set, frozenset)):
+        return repr([_plain(v) for v in value])
+    if getattr(value, "pk", None) is not None:
+        return f"#{value.pk}"
+    return str(value)
+
+
 @dataclass
 class Check:
     """The result of reading and checking a register: what would happen."""
@@ -208,11 +219,33 @@ class Check:
     def fingerprint(self) -> str:
         """What the board confirmed, so a register that changed between the
         check and the import is checked again rather than written."""
+        from django.utils.crypto import salted_hmac
+
         c = self.counts()
+        # Not only how much changes but what: each home, person and value, with the
+        # portal's value it would replace. Keyed, as it goes to the page.
+        what = salted_hmac(
+            "community.register_import",
+            repr(
+                [
+                    sorted(self.new_lots),
+                    sorted((n, _plain(v)) for n, v in self.fill.items()),
+                    sorted((n, _plain(v)) for n, v in self.stages.items()),
+                    sorted(_plain(e) for e in self.emails),
+                    sorted((n, _plain(v)) for n, v in self.addresses.items()),
+                    sorted(
+                        (x.key, x.portal, x.file, _plain(x.value), x.ownership_id or 0, x.choice)
+                        for x in self.conflicts
+                    ),
+                    sorted(self.empty_homes),
+                ]
+            ),
+            algorithm="sha256",
+        ).hexdigest()[:32]
         return (
             f"{c['lots_created']}-{c['lots_filled']}-{c['owners']}-{c['people_created']}"
             f"-{c['stages']}-{c['emails']}-{c['conflicts']}-{c['choices']}"
-            f"-{c['homes_without_owners']}-{c['addresses']}"
+            f"-{c['homes_without_owners']}-{c['addresses']}-{what}"
         )
 
 

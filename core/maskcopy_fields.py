@@ -299,6 +299,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "loaded_stamp": K,
         "loaded_release": K,
         "heartbeat_version": K,
+        "box_heartbeat": K,  # signed: a release number and two times
     },
     # --- accounts ------------------------------------------------------------------------
     "accounts.User": {

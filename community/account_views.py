@@ -793,14 +793,12 @@ def my_history(request):
         period["later_cents"] = period["balance_now"] - period["sold_balance"]
         period["later_lines"] = _later_lines(period["statement"], end) if dormant else []
         periods.append(period)
-    from django.db.models import Q
-
+    from core.scoping import former_era_q
     from operations.models import OwnerRequest
 
-    # Requests from their time only (not a home they own or follow now).
-    era = Q(pk__in=[])
-    for lot_id, start, end in roles.former_periods:
-        era |= Q(lot_id=lot_id, created_at__date__gte=start, created_at__date__lt=end)
+    # Requests from their time only (not a home they own or follow now), the morning of
+    # the sale included.
+    era = former_era_q(roles)
     return render(
         request,
         "community/my_history.html",

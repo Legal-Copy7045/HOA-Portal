@@ -15,7 +15,7 @@ from accounts import keep_logins
 from audit.models import AuditEvent
 from community import demo
 from community.models import BoardSeat, Lot, Ownership, Person, Role
-from community.tests.factories import make_member
+from community.tests.factories import LotFactory, make_member
 from core import host_tasks
 from core.models import DemoSeed, HostTask
 from core.scoping import system_access
@@ -105,3 +105,18 @@ def test_kept_task_rows_carry_the_new_columns(poc):
     data = keep_logins.export_data()
     row = data["tasks"][0]
     assert row["backup"] == "local:2026-11-20T0230Z" and "notified_at" in row
+
+
+def test_a_seed_that_stops_half_way_leaves_nothing(poc, monkeypatch):
+    """Catch-up 0.174: otherwise the next try refuses a register that is not empty."""
+    from community import demo
+
+    def half(dataset):
+        LotFactory()
+        raise RuntimeError("the malware scanner is away")
+
+    monkeypatch.setattr(demo, "seed", half)
+    with pytest.raises(RuntimeError):
+        call_command("seed_demo", dataset="blank", stdout=io.StringIO())
+    with system_access("t"):
+        assert not Lot.objects.exists()

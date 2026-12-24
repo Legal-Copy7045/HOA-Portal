@@ -104,6 +104,24 @@ def test_on_a_small_board_the_one_who_added_it_can_still_approve(w):
     assert not AuditEvent.objects.filter(action="setup_mode.approved_alone").exists()
 
 
+def test_a_conflict_only_the_adder_recorded_does_not_let_them_approve(w):
+    """#558: they could rule out every other board member and then approve alone."""
+    from community.models import Person
+
+    vendor = _added(w["b1"])
+    rnd = vo.submit_without_form(vendor, vendor_type="online", actor=w["b2"])
+    b3 = Person.objects.unscoped("t").get(user=w["b3"])
+    vo.link_conflict(vendor, b3, note="Says the adder", actor=w["b1"])
+    said = vo.approval_refusal(rnd, w["b1"])
+    assert "You added this vendor" in said and "A conflict only you recorded" in said
+    with pytest.raises((vo.OnboardingError, PermissionError)):
+        vo.approve(rnd, actor=w["b1"], request=fresh_request(w["b1"]))
+    assert "named in this vendor" in vo.approval_refusal(rnd, w["b3"])  # it counts for them
+    # The one it names records it too: nobody else is left, so the adder may approve.
+    vo.link_conflict(vendor, b3, note="My brother owns it", actor=w["b3"])
+    assert vo.approval_refusal(rnd, w["b1"], request=fresh_request(w["b1"])) is None
+
+
 def test_a_member_whose_login_is_off_is_not_counted_as_able_to_approve(w):
     rnd = vo.submit_without_form(_added(w["b1"]), vendor_type="online", actor=w["b2"])
     assert vo.approval_refusal(rnd, w["b1"])  # b3 can

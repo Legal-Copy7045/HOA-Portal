@@ -4,7 +4,8 @@
 // Content set-up (0.90.0): every initializer that binds elements of the page's
 // content registers here. It runs on the whole page at load and again on new
 // content swapped into the page (the "hoa:content-replaced" event, sent by
-// upload-progress.js when a form comes back with what to fix), scoped to that
+// upload-progress.js when a form comes back with what to fix, and by a list
+// replaced in place), scoped to that
 // content. Each element is set up once (each() marks it), so running an
 // initializer twice never binds twice.
 var portalContent = (function () {
@@ -360,6 +361,11 @@ function portalWarnUnsaved() {
     var note = form.querySelector("[data-unsaved-note]");
     if (note) note.hidden = false;
   }
+  // The names of the changed forms inside ``box``: replacing it would lose them.
+  portalWarnUnsaved.inside = function (box) {
+    return live().filter(function (f) { return box.contains(f); })
+      .map(function (f) { return f.getAttribute("data-warn-unsaved"); });
+  };
   portalContent.on(function (root) { portalContent.each(root, "form[data-warn-unsaved]", "warnUnsaved", function (form) {
     form.addEventListener("input", function () { markDirty(form); });
     form.addEventListener("change", function () { markDirty(form); });
@@ -530,9 +536,16 @@ portalButtonConfirm();
       match.setAttribute("aria-current", attr);
     });
   }
+  // The list is replaced without leaving the page, so ask here as leaving would.
+  function mayReplace() {
+    var names = portalWarnUnsaved.inside && region() ? portalWarnUnsaved.inside(region()) : [];
+    return !names.length || window.confirm("Unsaved changes in: " + names.join(", ") + ". Continue and lose them?");
+  }
+  var shown = window.location.href;
   function swap(url, push, focusHref) {
     var current = region();
     if (!current) { window.location.href = url; return; }
+    shown = plain(url);
     current.setAttribute("aria-busy", "true");
     fetch(plain(url), { credentials: "same-origin", headers: { "X-Requested-With": "XMLHttpRequest" } })
       .then(function (r) {
@@ -546,7 +559,10 @@ portalButtonConfirm();
         // Navs outside the region come from the new page too (counts, links).
         var oldNavs = document.querySelectorAll("nav[data-swap]");
         var newNavs = doc.querySelectorAll("nav[data-swap]");
-        current.replaceWith(document.importNode(fresh, true));
+        var placed = document.importNode(fresh, true);
+        current.replaceWith(placed);
+        // Its forms, pickers and tables are set up as on a page just opened.
+        document.dispatchEvent(new CustomEvent("hoa:content-replaced", { detail: { root: placed } }));
         if (oldNavs.length === newNavs.length) {
           Array.prototype.forEach.call(oldNavs, function (nav, i) {
             if (document.contains(nav)) nav.replaceWith(document.importNode(newNavs[i], true));
@@ -572,10 +588,12 @@ portalButtonConfirm();
     if (!a || a.target || a.hasAttribute("download")) return;
     if (new URL(a.href, window.location.href).origin !== window.location.origin) return;
     e.preventDefault();
-    swap(a.href, true, a.href);
+    if (mayReplace()) swap(a.href, true, a.href);
   });
   window.addEventListener("popstate", function (e) {
-    if (e.state && e.state.swap) swap(window.location.href, false, null);
+    if (!e.state || !e.state.swap) return;
+    if (mayReplace()) swap(window.location.href, false, null);
+    else history.pushState({ swap: true }, "", shown);
   });
 })();
 

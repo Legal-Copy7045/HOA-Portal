@@ -138,7 +138,17 @@ def run(*, actor, request=None, on: datetime.date | None = None) -> RetentionRun
     mode = "scheduled" if actor is SYSTEM else "manual"
     profiles_cleared = methods_removed = 0
     with transaction.atomic():
-        due = candidates(on, days)
+        # Hold each person's row, then look again: a new home, contact or role points at
+        # the person, so it can't be recorded between the look and the clearing.
+        ids = sorted(c.person.pk for c in candidates(on, days))
+        with system_access("retention: hold the people due"):
+            held = set(
+                Person.objects.select_for_update()
+                .filter(pk__in=ids)
+                .order_by("pk")
+                .values_list("pk", flat=True)
+            )
+        due = [c for c in candidates(on, days) if c.person.pk in held] if held else []
         with system_access("retention: clear contact details"):
             for c in due:
                 if c.profile is not None:

@@ -124,7 +124,9 @@ def _points(rows, where: str) -> list[BackupPoint]:
         out[stamp] = BackupPoint(
             where, stamp, size_kb, _clean_version(row.get("version")), row.get("kept") is True
         )
-    return sorted(out.values(), key=lambda p: p.stamp, reverse=True)[:MAX_POINTS]
+    newest = sorted(out.values(), key=lambda p: p.stamp, reverse=True)
+    # A safety backup stays listed however old: the clean-up reads its mark here.
+    return newest[:MAX_POINTS] + [p for p in newest[MAX_POINTS:] if p.kept]
 
 
 def _stored() -> dict:
@@ -185,7 +187,7 @@ def save_offsite(rows: list[dict] | None, error: str = "") -> None:
     data = status.backup_points if isinstance(status.backup_points, dict) else {}
     if rows is not None:
         data["offsite"] = [
-            {"stamp": p.stamp, "size_kb": p.size_kb, "version": p.version}
+            {"stamp": p.stamp, "size_kb": p.size_kb, "version": p.version, "kept": p.kept}
             for p in _points(rows, "offsite")
         ]
         data["offsite_at"] = timezone.now().isoformat()

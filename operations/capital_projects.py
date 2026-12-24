@@ -27,6 +27,8 @@ it yet (their figures are by account and fund, 0.40.0).
 
 from __future__ import annotations
 
+import hashlib
+
 from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
@@ -390,9 +392,16 @@ def current_approvals(project: CapitalProject):
     )
 
 
-def approve(project: CapitalProject, *, actor, request=None) -> CapitalProject:
+def approved_version(project: CapitalProject) -> str:
+    """What an approval is of: the budget and the resolution."""
+    text = f"{project.budget_cents}/{project.resolution_ref}"
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def approve(project: CapitalProject, *, actor, request=None, seen: str = "") -> CapitalProject:
     """One board member's approval; the project is approved once it has the
-    number it needs (two different members at or above the threshold)."""
+    number it needs (two different members at or above the threshold).
+    ``seen``: the ``approved_version`` on the page they decided on."""
     require(
         actor,
         "capital_project.approve",
@@ -408,6 +417,11 @@ def approve(project: CapitalProject, *, actor, request=None) -> CapitalProject:
         project = CapitalProject.objects.select_for_update().get(pk=project.pk)
         if project.state != ProjectState.PLANNED:
             raise ProjectError("Only a planned project can be approved.")
+        if seen and seen != approved_version(project):
+            raise ProjectError(
+                "The budget or the resolution changed after this page opened: read the project "
+                "again, then decide."
+            )
         if not project.required_approvals or not project.resolution_ref:
             raise ProjectError("Send it for approval with the board resolution first.")
         from core import approval_rules

@@ -68,17 +68,25 @@ def _active_email(user) -> str:
     return user.email or ""
 
 
-def _send(recipients, subject: str, body: str) -> int:
-    """One message per address; never raises."""
+class NotSent(Exception):
+    """The mail service took none of the messages."""
+
+
+def _send(recipients, subject: str, body: str, *, retry: bool = False) -> int:
+    """One message per address. A failure at one address never stops the others;
+    with ``retry`` (the caller can send it again later) ``NotSent`` when every one failed."""
     from core.email import BOARD, mail_audience, mail_kind
 
-    sent = 0
+    sent = failed = 0
     with mail_kind(BOARD), mail_audience(recipients):
         for address in sorted({a for a in recipients if a}):
             try:
                 sent += send_mail(subject, body, None, [address], fail_silently=False)
             except Exception as exc:  # the task's result stands either way
+                failed += 1
                 logger.warning("task_mail.failed", extra={"error": type(exc).__name__})
+    if retry and failed and not sent:
+        raise NotSent()
     return sent
 
 
@@ -97,7 +105,7 @@ def task_finished(task) -> int:
         from core.models import DrTest
 
         dr = DrTest.objects.filter(task=task).first() or dr_test.record_missing(task)
-        return dr_test.notify(dr) if dr is not None else 0
+        return dr_test.notify(dr, retry=True) if dr is not None else 0
     spec = BY_KIND.get(task.kind)
     label = spec.label if spec else "A server task"
     outcome = {
@@ -155,7 +163,7 @@ def task_finished(task) -> int:
         # The board is told of every guarded server task's result (D136).
         recipients += _board()
     subject = f"[{short_name()}] Server task {outcome}: {label}"
-    return _send(recipients, subject, "\n".join(lines))
+    return _send(recipients, subject, "\n".join(lines), retry=True)
 
 
 def restore_requested(task) -> int:
@@ -223,4 +231,4 @@ def update_finished(status) -> int:
     recipients = [_active_email(status.requested_by), *_sysadmins()]
     word = "result not recorded" if unknown else ("succeeded" if ok else "failed")
     subject = f"[{short_name()}] Server task {word}: Install update"
-    return _send(recipients, subject, "\n".join(lines))
+    return _send(recipients, subject, "\n".join(lines), retry=True)

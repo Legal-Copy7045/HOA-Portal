@@ -11,6 +11,40 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.174.0 — 2026-12-23
+
+Decisions are recorded only on what the page showed, merging two records of one person keeps the endings already recorded, and the clean-up of old backups leaves safety backups alone. Corrections to forms, background work and the server side follow.
+
+### Changed
+
+- A vendor review, a capital project on the Decisions page, the register import and a planned sale refuse a choice when the item changed since the page opened, and show it again. The other choices on the page still go through.
+- The off-site copy of a safety backup, made before a restore, is no longer removed by the portal's clean-up. A deletion rule set on the bucket itself still applies.
+- When no email about a finished server task could be sent, the portal tries again every ten minutes for a day.
+- A planned sale says before it is recorded when the person may not send invitations or record a forwarding address.
+- Loading the demo data either finishes or leaves nothing behind.
+
+### Fixed
+
+- Merging two records of one person keeps the endings already recorded for homes, board seats, offices and roles, and undoing a merge restores them.
+- An owner's history of a home they sold includes requests made on the morning of the sale.
+- A budget line keeps its saved category when it is opened for editing, and words typed while the live meeting saves are saved too.
+- A part of a page is no longer replaced over unsaved words without asking, and its forms work after it is replaced.
+- A background task that finished while the portal was checking for stopped ones stays finished.
+- A legal hold keeps every backup made on the day it was placed.
+- Removing an old backup from a bucket that keeps versions removes the stored versions as well.
+- Putting releases on the test server first works without giving the web server access to the backup bucket.
+- Comparing two versions of a document stops after a few seconds when they repeat the same lines too often.
+- The help assistant keeps the condition that follows a measure in brackets, such as "six (6 ft.) if the committee approves".
+
+### Security
+
+- Whoever added a vendor can't approve it alone by recording the other board members as conflicted.
+- A legal hold and the signatures page never name a document to a board member who may not open it.
+- Checking a signed document reads the file in memory only, and refuses one that is too large before reading it.
+- A helper conversation is offered for sending to the board only while the person's access is the same as when it was held.
+- The masked copy for the test server also replaces names and notes written in lower case in imported history and in vendor forms.
+- Clearing former owners' contact details looks again at each person before clearing, so someone who has just come back keeps theirs.
+
 ## 0.173.0 — 2026-12-23
 
 More emails that fail are sent again, and only to those who did not get them. What a vote is about is fixed once it opens, and corrections to architectural requests, signatures, stored files and vendor approvals follow.

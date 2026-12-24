@@ -14,6 +14,7 @@ from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.http import require_POST
 
 from audit.services import record_event
@@ -102,7 +103,10 @@ def signatures(request):
             "can_send": policy.can(request.user, "esign.send"),
             "drafts": esign_place.drafts(request.user),
             "seal": esign_seal.configured(),
-            "standing": StandingAcknowledgement.objects.select_related("document"),
+            # Not the titles of documents this person may not open.
+            "standing": StandingAcknowledgement.objects.select_related("document").filter(
+                document__in=Document.objects.for_user(request.user)
+            ),
             "pdfs": esign.pdf_documents(request.user),
             "kinds": EnvelopeKind.choices,
         },
@@ -547,12 +551,25 @@ def signature_sign(request, pk):
     )
 
 
+@csrf_exempt  # checked inside, once the upload limits are set (core.uploads.limit_uploads)
 @login_required
 def signature_verify(request):
     """Verify a signed document: upload a copy (hashed in memory, never
     stored), or look a signing up by its ID."""
     if not policy.can(request.user, "esign.verify"):
         raise Http404
+    if request.method == "POST":
+        from core.uploads import limit_uploads
+
+        if not limit_uploads(request, esign.VERIFY_MAX_BYTES):
+            # Answered before anything reads the body.
+            messages.error(request, "That file is too large to be a signed document from here.")
+            return redirect("signature_verify")
+    return _signature_verify(request)
+
+
+@csrf_protect
+def _signature_verify(request):
     result = None
     by_ref = None
     ref = (request.GET.get("ref") or "").strip()
@@ -560,7 +577,9 @@ def signature_verify(request):
     try:
         if request.method == "POST":
             upload = request.FILES.get("copy")
-            if upload is None:
+            if getattr(request, "upload_too_large", False):
+                messages.error(request, "That file is too large to be a signed document from here.")
+            elif upload is None:
                 messages.error(request, "Choose the PDF to check.")
             elif upload.size > esign.VERIFY_MAX_BYTES:
                 messages.error(request, "That file is too large to be a signed document from here.")

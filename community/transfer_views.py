@@ -76,6 +76,7 @@ def lot_transfer_sale(request, pk):
         form = forms.TransferSaleForm(request.POST, user=request.user)
         if form.is_valid():
             data["sale"] = form.stored()
+            transfer_flow.out_of_date(data)
             transfer_flow.save_draft(request, lot, data)
             contribution = data["sale"]["contribution"] or {}
             transfer_flow.audit_step(
@@ -191,6 +192,7 @@ def lot_transfer_owners(request, pk):
                     messages.error(request, "That person is already on the list.")
                 else:
                     data["existing"].append(pid)
+                    transfer_flow.out_of_date(data)
                     transfer_flow.save_draft(request, lot, data)
                 return redirect("lot_transfer_owners", pk=lot.pk)
         elif action == "add_new":
@@ -205,6 +207,7 @@ def lot_transfer_owners(request, pk):
                     )
                 else:
                     data["new"].append(row)
+                    transfer_flow.out_of_date(data)
                     transfer_flow.save_draft(request, lot, data)
                     return redirect("lot_transfer_owners", pk=lot.pk)
         elif action.startswith("remove:"):
@@ -213,6 +216,7 @@ def lot_transfer_owners(request, pk):
                 data["existing"] = [p for p in data["existing"] if p != int(key[1:])]
             elif key[:1] == "n" and key[1:].isdigit() and int(key[1:]) < len(data["new"]):
                 data["new"].pop(int(key[1:]))
+            transfer_flow.out_of_date(data)
             transfer_flow.save_draft(request, lot, data)
             return redirect("lot_transfer_owners", pk=lot.pk)
         elif action == "continue":
@@ -267,16 +271,26 @@ def lot_transfer_review(request, pk):
         if request.POST.get("action") == "cancel":
             return _cancel(request, lot)
         tell = request.POST.get("tell") == "1"
-        choices, problems = transfer_flow.read_choices(
-            request.POST, transfer_flow.plan(lot, data)["sellers"], lot, tell=tell
-        )
-        if problems:
-            # Shown again as ticked (plain values in the session, nothing recorded).
+        sellers = transfer_flow.plan(lot, data)["sellers"]
+        choices, problems = transfer_flow.read_choices(request.POST, sellers, lot, tell=tell)
+        if transfer_flow.already_confirmed(token):
+            # A second press: with the sale recorded, its buyers would read as the sellers.
+            return redirect("lot_transfer_done", pk=lot.pk)
+
+        def show_as_ticked():
+            """For the review shown again when this is refused (plain values, nothing
+            recorded). Never for one recorded: its draft is gone (0.174 review)."""
             data["seller_choices"] = {
                 str(pid): {k: c[k] for k in ("email", "post", "skip", "forward")}
                 for pid, c in choices.items()
             }
+            data["no_invite"] = request.POST.get("invite") != "1"
+            data["no_tell"] = bool(sellers) and not tell  # nobody to tell: no box
+            data["agent_copy"] = request.POST.get("agent_copy") == "1"
             transfer_flow.save_draft(request, lot, data)
+
+        if problems:
+            show_as_ticked()
             for problem in problems:
                 messages.error(request, problem)
             return redirect("lot_transfer_review", pk=lot.pk)
@@ -288,6 +302,7 @@ def lot_transfer_review(request, pk):
             from core import fresh_mfa
 
             if not fresh_mfa.is_fresh(request):
+                show_as_ticked()
                 messages.info(
                     request,
                     "Keeping a forwarding address changes someone's mailing address: confirm "
@@ -312,6 +327,7 @@ def lot_transfer_review(request, pk):
             # Recorded by a request that raced this one: leave the session to it.
             return redirect("lot_transfer_done", pk=lot.pk)
         except (CommunityError, transfer_flow.TransferFlowError) as exc:
+            show_as_ticked()
             messages.error(request, str(exc))
             return redirect("lot_transfer_review", pk=lot.pk)
         transfer_flow.clear(request, lot)
@@ -335,6 +351,9 @@ def lot_transfer_review(request, pk):
         "review",
         {
             "plan": plan,
+            "invite_ticked": not data.get("no_invite") and policy.can(request.user, "invite.send"),
+            "tell_ticked": not data.get("no_tell"),
+            "agent_copy_ticked": bool(data.get("agent_copy")),
             "confirm_token": data["token"],
             # D194 follow-up: choose which home documents go to the new owner.
             "show_home_docs": can_docs,

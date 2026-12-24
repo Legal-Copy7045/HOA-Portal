@@ -577,6 +577,7 @@ def vendor_review_decide(request, pk, action):
                 approve=action == "approve",
                 reason=reason,
                 request=request,
+                seen=request.POST.get("version", "")[:40],
             )
             messages.success(
                 request,

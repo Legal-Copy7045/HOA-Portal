@@ -364,10 +364,10 @@ def result_lines(dr: DrTest) -> list[str]:
     return lines
 
 
-def notify(dr: DrTest) -> int:
+def notify(dr: DrTest, *, retry: bool = False) -> int:
     """The sysadmins and the board. A pass is a routine update (honours the
     weekly digest); a failure or a test that did not start is urgent and
-    sent at once to everyone."""
+    sent at once to everyone, and with ``retry`` again when no message went."""
     from django.urls import reverse
 
     from comms.notify import send_update
@@ -387,7 +387,7 @@ def notify(dr: DrTest) -> int:
     subject = f"[{short_name()}] URGENT: disaster recovery test " + (
         "failed" if dr.outcome == DrTest.Outcome.FAILED else "could not start"
     )
-    return task_mail._send(recipients, subject, body)
+    return task_mail._send(recipients, subject, body, retry=retry)
 
 
 # --- What the pages show ----------------------------------------------------------------

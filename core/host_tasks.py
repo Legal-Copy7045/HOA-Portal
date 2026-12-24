@@ -643,9 +643,15 @@ def record_finished() -> int:
     return done
 
 
+# How long a result no message carried is tried again (core.tasks.host_task_results).
+RESULT_MAIL_TRIES = datetime.timedelta(days=1)
+
+
 def notify_finished() -> int:
     """Email each finished task's result once, and an Install update's (D98).
-    A mail failure is logged and never stops the audit or the next task."""
+    A mail failure is logged and never stops the audit or the next task; when
+    no message went at all (the mail service was away) the next run tries
+    again, for a day after the task finished."""
     from core import task_mail
     from core.models import UpdateStatus
 
@@ -665,6 +671,9 @@ def notify_finished() -> int:
             locked.save(update_fields=["notified_at"])
         try:
             sent += task_mail.task_finished(locked)
+        except task_mail.NotSent:
+            if locked.finished_at > timezone.now() - RESULT_MAIL_TRIES:
+                HostTask.objects.filter(pk=pk).update(notified_at=None)
         except Exception as exc:  # never fails the agent's run
             logger.warning("host_tasks.notify_failed", extra={"error": type(exc).__name__})
     with transaction.atomic():
@@ -677,12 +686,18 @@ def notify_finished() -> int:
         due = status is not None and (
             status.result_notified_at is None or status.result_notified_at < status.state_changed_at
         )
+        told = status.result_notified_at if due else None
         if due:
             status.result_notified_at = timezone.now()
             status.save(update_fields=["result_notified_at"])
     if due:
         try:
             sent += task_mail.update_finished(status)
+        except task_mail.NotSent:
+            if status.state_changed_at > timezone.now() - RESULT_MAIL_TRIES:
+                UpdateStatus.objects.filter(
+                    pk=1, result_notified_at=status.result_notified_at
+                ).update(result_notified_at=told)
         except Exception as exc:
             logger.warning("host_tasks.notify_failed", extra={"error": type(exc).__name__})
     return sent

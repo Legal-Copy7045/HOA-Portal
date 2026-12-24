@@ -652,20 +652,29 @@ def notify_writer(review: VendorReview, subject: str, line: str) -> None:
 
 
 @internal("vendor reviews: service")
-def decide(*, actor, review: VendorReview, approve: bool, reason: str = "", request=None):
+def decide(
+    *, actor, review: VendorReview, approve: bool, reason: str = "", request=None, seen: str = ""
+):
     """Approve or decline the newest version of a review (a decline needs a
-    reason). Never one's own or one's household's review; never the manager."""
+    reason). ``seen``: the version (revision id) on the moderator's page; a
+    newer one sent since is refused, never decided unread. Never one's own or
+    one's household's review; never the manager."""
     policy.require(actor, "vendor_review.moderate")
     # Before the transaction, so the audited refusal stays (core.conflicts).
     conflicts.refuse(actor, review, area="vendor_review", action="decide", request=request)
     with transaction.atomic():
-        return _decide(actor, review, approve, reason, request)
+        return _decide(actor, review, approve, reason, request, seen)
 
 
-def _decide(actor, review, approve, reason, request):
+def _decide(actor, review, approve, reason, request, seen=""):
     review = VendorReview.objects.unscoped("moderate").select_for_update().get(pk=review.pk)
     if review.state not in (State.PENDING, State.APPROVED) or review.latest_revision_id is None:
         raise ReviewError("This review is not waiting for a decision.")
+    if seen and str(review.latest_revision_id) != str(seen):
+        raise ReviewError(
+            "The writer changed this review since you opened the page. Read the new version, "
+            "then decide."
+        )
     revision = review.latest_revision
     if review.latest_revision_id == review.shown_revision_id or decision_of(revision):
         raise ReviewError("This version has already been decided.")
