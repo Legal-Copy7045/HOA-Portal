@@ -1,0 +1,90 @@
+{
+ "branch": "claude/project-thread-4f32zh",
+ "reviewed_commit": "fa5b01ab96bb3b982031e0aa0bbc3a0f5ea67245",
+ "reviewed_at": "2026-12-24 16:57 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "A claimant who has left the board or committee cannot take back a requested credit, so their claim can no longer be paid out",
+   "file": "operations/claim_credit.py",
+   "line": 220,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A claim can be credited while a printed, unrecorded check for it is outstanding",
+   "file": "operations/claim_credit.py",
+   "line": 286,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "The sole board member's refused check on their own claim is not audited",
+   "file": "operations/vendor_checks.py",
+   "line": 150,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A claim can be credited while a check already printed for it is on its way",
+   "file": "operations/claim_credit.py",
+   "line": 269,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A claimant who left the board or committee is offered the credit but gets a 403, and cannot undo a request",
+   "file": "operations/claim_credit.py",
+   "line": 465,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "claim_credit.yaml is not mapped to a persona function, so the catalogue guard fails CI",
+   "file": "regression/catalogue/claim_credit.yaml",
+   "line": 1,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A transfer can be recorded although the claimant has just asked for a credit",
+   "file": "operations/reimbursements.py",
+   "line": 553,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The only board member's refused check on their own claim leaves no audit record",
+   "file": "operations/vendor_checks.py",
+   "line": 150,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The owner ledger offers Reverse on a claim's credit, which the service always refuses",
+   "file": "templates/ledger/lot.html",
+   "line": 69,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The claimant's My items still says 'approved, to be paid' after they asked for a credit",
+   "file": "operations/reimbursements.py",
+   "line": 782,
+   "outcome": "fixed"
+  }
+ ]
+}
