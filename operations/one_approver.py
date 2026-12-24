@@ -1,0 +1,190 @@
+"""One board member instead of two on small things (D-ONE-APPROVER, owner 2026-12-24).
+Off until the board turns each on (``operations.standing``, approval rule
+``automation.one_approver``).
+
+* A small journal entry or charge-back may be finished by the board member who entered
+  it, up to an amount each and a total in thirty days. So may a board letter's wording.
+* A payment plan within the standard terms needs no approval: the board gave it here.
+
+``core.approval_rules.alone`` asks ``within_limit``, always with a fresh passkey or app
+check; each step is recorded, audited and emailed to the board. Checked again as it is
+saved (``still_within``). What stays: nobody decides their own matter, the manager
+decides nothing, and refunds, write-offs, settlements, the reserve fund and anything
+between funds need two people.
+"""
+
+from __future__ import annotations
+
+import datetime
+import itertools
+
+from django.urls import reverse
+from django.utils import timezone
+
+from core.approval_rules import BASIS_STANDING
+from core.locks import lock
+from core.money import format_cents
+from core.scoping import system_access
+from operations import standing
+from operations.standing_specs import ONE_CHARGEBACK, ONE_JOURNAL, ONE_LETTER, PLANS
+
+DAYS = 30  # what the total is counted over
+FIRST_DUE_DAYS = 31  # a standard plan starts within about a month
+MOST_MONTHS = 24
+
+
+def check_limits(limits: dict) -> None:
+    if limits["total_cents"] < limits["each_cents"]:
+        raise standing.StandingError("The total can't be less than the amount of one.")
+
+
+def check_plan(limits: dict) -> None:
+    if limits["months"] > MOST_MONTHS:
+        raise standing.StandingError(f"Enter {MOST_MONTHS} months or fewer.")
+
+
+# --- What one person finished ---------------------------------------------------------------
+
+
+def _finished(rule_key: str) -> list[int]:
+    """The ids of what one person finished under this in the last days, each once."""
+    from core.models import ApprovalRuleUse
+
+    since = timezone.now() - datetime.timedelta(days=DAYS)
+    rows = ApprovalRuleUse.objects.filter(key=rule_key, basis=BASIS_STANDING, at__gte=since)
+    return [int(i) for i in set(rows.values_list("target_id", flat=True))]
+
+
+def _fits(kind: str, cents: int, spent: int) -> bool:
+    st = standing.in_force(kind)
+    return st is not None and (
+        0 < cents <= st.limits["each_cents"] and spent + cents <= st.limits["total_cents"]
+    )
+
+
+def journal(cents: int, funds: set[str]) -> bool:
+    """Whether one board member may finish a journal entry of ``cents`` in ``funds``: in
+    the operating fund alone, so nothing leaves or enters the reserve."""
+    from ledger.books import adjustments
+    from ledger.books.models import Fund
+    from ledger.models_adjustments import JournalEntry
+
+    if funds != {Fund.OPERATING}:
+        return False
+    done = JournalEntry.objects.filter(pk__in=_finished(adjustments.RULE))
+    return _fits(ONE_JOURNAL, cents, sum(done.values_list("total_cents", flat=True)))
+
+
+def chargeback(cents: int, lot_id: int) -> bool:
+    """The same for a charge-back; its total is counted for each home."""
+    from ledger import chargebacks
+    from ledger.models_adjustments import ChargeBack
+
+    with system_access("one approver: charge-backs of one home"):
+        done = ChargeBack.objects.filter(pk__in=_finished(chargebacks.RULE), lot_id=lot_id)
+        spent = sum(done.values_list("amount_cents", flat=True))
+    return _fits(ONE_CHARGEBACK, cents, spent)
+
+
+def letter() -> bool:
+    return standing.in_force(ONE_LETTER) is not None
+
+
+def still_within(kind: str, fits, error) -> None:
+    """In the transaction that saves it: ``fits()`` again, one at a time, so that two at
+    once can't go over the total together."""
+    lock("operations_one_approver", kind)
+    if not fits():
+        raise error("This now needs a second board member: the limit was reached or turned off.")
+
+
+# --- Payment plans --------------------------------------------------------------------------
+
+
+def standard_plan(plan, installments: list[tuple[datetime.date, int]]) -> bool:
+    """Whether a plan just prepared has the terms the board approved: paid about monthly
+    from about a month on, no later payment larger than the first, no note, and no earlier
+    plan on this account that was given up."""
+    from ledger.models import PaymentPlan, PaymentPlanEvent, PlanEventKind
+
+    st = standing.in_force(PLANS)
+    if st is None or plan.note:
+        return False
+    days = [d for d, _c in installments]
+    amounts = [c for _d, c in installments]
+    gaps = [(b - a).days for a, b in itertools.pairwise(days)]
+    with system_access("standard payment plan: earlier plans"):
+        broken = PaymentPlanEvent.objects.filter(
+            plan__in=PaymentPlan.objects.filter(account_id=plan.account_id),
+            kind=PlanEventKind.DEFAULTED,
+        ).exists()
+    return (
+        plan.total_cents <= st.limits["total_cents"]
+        and len(installments) <= st.limits["months"]
+        and (days[0] - timezone.localdate()).days <= FIRST_DUE_DAYS
+        and all(gap <= FIRST_DUE_DAYS for gap in gaps)
+        and max(amounts) == amounts[0]
+        and not broken
+    )
+
+
+# --- The page of automations ----------------------------------------------------------------
+
+
+def _alone(rule_key: str, model, words, url_name: str) -> list[tuple]:
+    from core.models import ApprovalRuleUse
+
+    uses = ApprovalRuleUse.objects.filter(key=rule_key, basis=BASIS_STANDING).order_by("-at")[:6]
+    with system_access("one approver: what was finished lately"):
+        found = model.objects.in_bulk([int(u.target_id) for u in uses])
+    return [
+        (u.at, words(found[int(u.target_id)]), reverse(url_name, args=[u.target_id]))
+        for u in uses
+        if int(u.target_id) in found
+    ]
+
+
+def recent_journal() -> list[tuple]:
+    from ledger.books import adjustments
+    from ledger.models_adjustments import JournalEntry
+
+    return _alone(
+        adjustments.RULE,
+        JournalEntry,
+        lambda e: f"Journal entry {e.number}, {format_cents(e.total_cents)}",
+        "journal_entry",
+    )
+
+
+def recent_chargebacks() -> list[tuple]:
+    from ledger import chargebacks
+    from ledger.models_adjustments import ChargeBack
+
+    return _alone(
+        chargebacks.RULE,
+        ChargeBack,
+        lambda cb: f"Charge-back of {format_cents(cb.amount_cents)}",
+        "chargeback_detail",
+    )
+
+
+def recent_letters() -> list[tuple]:
+    from documents import board_letters
+    from documents.models import BoardLetter
+
+    return _alone(
+        board_letters.AGREE_RULE, BoardLetter, lambda x: f"Board letter {x.ref}", "board_letter"
+    )
+
+
+def recent_plans() -> list[tuple]:
+    from operations import standing_acts
+
+    return [
+        (
+            a.at,
+            f"Approved a payment plan of {format_cents(a.detail['cents'])}",
+            reverse("payment_plan_detail", args=[a.key.split(":")[1]]),
+        )
+        for a in standing_acts.rows(PLANS)
+    ]

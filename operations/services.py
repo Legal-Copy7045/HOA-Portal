@@ -1221,6 +1221,9 @@ def submit_request(
     from comms.threads import notify_staff
 
     notify_staff("request", req, event="submitted")
+    from governance import routine_answers
+
+    routine_answers.received(req)  # once the board turned it on (D-ROUTINE-ANSWERS)
     return req
 
 

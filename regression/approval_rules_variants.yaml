@@ -81,6 +81,9 @@ variants:
   automation.turn_on:
     persona: "board member"
     variant: "Turn on an automation or raise its limit: set Who approves to 'one board member'; the one who asked turns it on alone, recorded."
+  automation.one_approver:
+    persona: "board member"
+    variant: "Let one board member finish small things, or a standard payment plan take effect: set Who approves to 'one board member'; the one who asked turns it on alone after a fresh check, recorded."
   service.topup:
     persona: "board member"
     variant: "Approve a service's top-up rule and its limits: set Who approves to 'one board member'; the one who proposed the rule approves it alone, recorded."

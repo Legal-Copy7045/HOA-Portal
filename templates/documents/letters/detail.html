@@ -11,7 +11,7 @@
   {% if st.status == "draft" %}
   <section class="card" data-testid="letter-agree"><h2>Agree the wording</h2>
     {% if st.sent %}<p>The signing of this version was canceled. Change the wording, or save it as it is, to make a new version, which the board agrees again, or put the letter aside.</p>
-    {% elif wrote_it %}<p>You wrote this version, so another board member agrees it. They see it in My items.</p>
+    {% elif wrote_it %}<p>You wrote this version, so another board member agrees it{% if agree_alone %}, or you do{% endif %}. They see it in My items.</p>
       {% if can_agree and agree_alone %}<form method="post" action="{% url 'board_letter_action' letter.pk %}">{% csrf_token %}<input type="hidden" name="version" value="{{ st.version.number }}"><div class="form-actions"><button type="submit" name="action" value="agree" class="secondary">Agree it myself</button></div></form>{% endif %}
     {% else %}<p>Read the letter below (or <a href="{% url 'board_letter_preview' letter.pk %}" target="_blank" rel="noopener">as printed</a>). Agree to this exact wording, or comment with what should change. Any change afterward is a new version that needs agreeing again.</p>
       {% if can_agree %}<form method="post" action="{% url 'board_letter_action' letter.pk %}">{% csrf_token %}<input type="hidden" name="version" value="{{ st.version.number }}"><div class="form-actions"><button type="submit" name="action" value="agree" data-testid="agree-button">Agree the wording of version {{ st.version.number }}</button></div></form>{% endif %}

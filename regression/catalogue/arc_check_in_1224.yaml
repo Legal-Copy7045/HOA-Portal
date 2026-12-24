@@ -1,0 +1,5 @@
+# D-ARC-CHECK-IN (owner 2026-12-24).
+- feature: "A home change request with every required item starts its review by itself once the board turned it on; one with something missing waits and My items says what"
+  since: "0.183.0"
+  docs: docs/manual/board.md
+  match: ["^unit:arc/tests/test_check_in\\.py::", "^manual:a complete home change request goes straight to review"]

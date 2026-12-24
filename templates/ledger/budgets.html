@@ -5,7 +5,7 @@
   <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "finance_overview" %}Budgets</nav>
   {% include "ledger/finance_nav.html" %}
   <div class="page-head"><div><h1>Budgets</h1><p class="subtitle">One tile per {% explain "fiscal_year" "fiscal year" %}: this year's budget and next year's are kept apart. Adopted budgets are locked and change only by restatement (board resolution). Expense lines are accounts of the <a href="{% url 'chart_of_accounts' %}">Chart of accounts</a>.</p></div></div>
-  <div class="grid grid-2 budget-tiles tiles-fill" data-testid="budget-tiles">
+  <div class="grid grid-2 budget-tiles tiles-fill" id="years" data-testid="budget-tiles">
     {% for t, prepare in tile_pairs %}{% include "ledger/_budget_tile.html" with t=t prepare=prepare %}{% endfor %}
   </div>
   {% if later %}<section class="card"><h2>Later years</h2><div class="grid grid-2 tiles-fill">{% for t in later %}{% include "ledger/_budget_tile.html" with t=t %}{% endfor %}</div></section>{% endif %}

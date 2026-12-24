@@ -192,7 +192,11 @@ def journal_entry(request, pk):
             "can_approve": waiting
             and policy.can(user, adjustments.ACTION)
             and approval_rules.decide_offered(
-                adjustments.RULE, user, entry.entered_by_id, started_at=entry.entered_at
+                adjustments.RULE,
+                user,
+                entry.entered_by_id,
+                started_at=entry.entered_at,
+                within_limit=adjustments.small(entry.total_cents, lines),
             ),
             "can_withdraw": waiting
             and entry.entered_by_id == user.pk

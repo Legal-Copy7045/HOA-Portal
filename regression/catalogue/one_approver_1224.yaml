@@ -1,0 +1,5 @@
+# D-ONE-APPROVER (owner 2026-12-24).
+- feature: "One board member may finish a small journal entry, a small charge-back or a letter, and a standard payment plan needs no approval, once the board turned each on; always within the limits, with a fresh check and never on their own home"
+  since: "0.183.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_one_approver\\.py::", "^manual:one board member finishes a small charge-back"]

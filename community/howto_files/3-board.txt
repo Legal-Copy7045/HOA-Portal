@@ -558,3 +558,20 @@ words: email address invoices topic read documents ai gemini switch automatic
 2. Open [[Community settings]].
 3. In [[Association inbox]], under [[Topic addresses]], add invoices tagged [[Vendor bills]], if it isn't there.
 4. Choose [[Read documents]] beside the address. New mail to it is sent to Google Gemini and suggested as a form.
+
+### Let one board member finish small things
+for: community.manage_rules
+page: automations
+words: one approver approval instead of two second person small amount limit journal entry charge-back letter payment plan standard terms
+1. Open [[Automations]] and find the ones that begin with One board member, and Start a standard payment plan without another approval.
+2. For each one you want, set its limits and propose it. Another board member approves it with a passkey or app check.
+3. Whoever enters something within the limits can then approve it too, after confirming it's them. The board gets an email each time.
+Refunds, write-offs, settlements and the reserve fund still need two people, and nobody decides about their own home.
+
+### Acknowledge owners' requests at once
+for: community.manage_rules
+page: automations
+words: automatic automatically acknowledge records request received reply answer routine documents offer owner
+1. Open [[Automations]] and find Answer routine owner requests at once.
+2. Propose it. Another board member approves it.
+3. The owner is then told at once that the request arrived, with documents about it that they may already open. The request stays open until you answer it, by the same date.

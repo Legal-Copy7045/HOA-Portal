@@ -1380,6 +1380,9 @@ def run(today: datetime.date | None = None) -> dict:
     """The daily automatic close (D70, D71)."""
     if not features.enabled("books"):
         return {"coded": 0, "matched": 0, "closed": [], "waiting": []}
+    from ledger.books import learned_rules
+
+    learned_rules.learn()  # once the board turned it on (D-LEARN-RULES)
     coded = coding.apply_rules()
     matched = coding.auto_match()
     closed, waiting = [], []

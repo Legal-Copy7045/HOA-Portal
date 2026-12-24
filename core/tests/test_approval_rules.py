@@ -403,6 +403,8 @@ OLD = {
     "service.topup": [(OTHER, None, None, True, False)] * 3,
     # D-AUTOMATIONS: a second board member approves the automation and its limits.
     "automation.turn_on": [(OTHER, None, None, True, False)] * 3,
+    # D-ONE-APPROVER: the same, with a fresh check.
+    "automation.one_approver": [(OTHER, None, None, True, True)] * 3,
     "contract.approve": [(OTHER, TWO, None, True, False)] * 3,
     "workorder.estimate": [(OTHER, None, None, True, False)] * 3,
     "disbursement.approve": [(OTHER, TWO, None, True, False)] * 3,

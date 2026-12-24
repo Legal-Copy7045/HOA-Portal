@@ -1,0 +1,5 @@
+# D-AUTO-BUDGET (owner 2026-12-24).
+- feature: "The portal drafts next year's budget on its day from this year's budget, spending and contracts, once the board turned it on; the board adopts it"
+  since: "0.183.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:ledger/tests/test_auto_budget\\.py::", "^manual:the portal's draft budget is read by the Treasurer"]

@@ -954,8 +954,9 @@ def rebuild_for_new_recusals(meeting_id) -> bool:
     latest = MeetingPacket.objects.filter(
         meeting_id=meeting_id, variant=PacketVariant.BOARD
     ).first()
-    if latest is None or latest.built_by is None:
+    if latest is None:
         return False
+    builder = latest.built_by or SYSTEM  # the portal built it (governance.meeting_prep)
     meeting = Meeting.objects.get(pk=meeting_id)
     if meeting.status == MeetingStatus.CANCELLED:
         return False
@@ -970,7 +971,7 @@ def rebuild_for_new_recusals(meeting_id) -> bool:
         if doc is not None
     }
     rows = list(latest.items.all())
-    closed = _closed_to({r.document_id for r in rows}, also=latest.built_by)
+    closed = _closed_to({r.document_id for r in rows}, also=builder)
     # A copy that still lists a paper withheld since is made again too.
     stale = any((user.pk, doc) in held for user, docs in closed.items() for doc in docs)
     if not stale and all(user.pk in have for user in [*recused, *closed]):
@@ -982,7 +983,7 @@ def rebuild_for_new_recusals(meeting_id) -> bool:
             variant=PacketVariant.BOARD,
             attachment_ids=[r.document_id for r in rows if r.role == "attachment"],
             minutes_id=minutes,
-            actor=latest.built_by,
+            actor=builder,
             rebuild=True,
         )
     except (PacketError, PermissionDenied):

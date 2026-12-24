@@ -84,6 +84,13 @@ def _has_decision(cb) -> bool:
     return True
 
 
+def small(cb: ChargeBack) -> bool:
+    """Small enough for one board member (D-ONE-APPROVER)."""
+    from operations import one_approver
+
+    return one_approver.chargeback(cb.amount_cents, cb.lot_id)
+
+
 def status(cb: ChargeBack) -> str:
     return cb.decision.outcome if _has_decision(cb) else "waiting"
 
@@ -192,7 +199,12 @@ def propose(
     with system_access("own matter: charge-back account"):
         account = Account.objects.get(pk=account_id)
     _refuse_own(actor, account, "chargeback_propose", request)
-    alone = can(actor, ACTION) and approval_rules.alone(RULE, actor, request)
+    alone = can(actor, ACTION) and approval_rules.alone(
+        RULE,
+        actor,
+        request,
+        within_limit=small(ChargeBack(lot_id=lot.pk, amount_cents=int(amount_cents))),
+    )
     with transaction.atomic():
         # A repeated press (the answer was lost) shows the first one (#399).
         lock(ChargeBack, f"propose:{lot.pk}:{actor.pk}")
@@ -280,6 +292,12 @@ def _approve(cb, note, actor, request, *, alone="") -> ChargeBackDecision:
         # Append-only: an advisory lock, never a row lock (core.locks).
         lock(ChargeBack, cb.pk)
         _refuse_decided(cb)
+        if alone == approval_rules.BASIS_STANDING:
+            from operations import one_approver
+
+            one_approver.still_within(
+                one_approver.ONE_CHARGEBACK, lambda: small(cb), ChargeBackError
+            )
         try:
             entry = ledger_services.post_charge(
                 lot=cb.lot,
@@ -327,6 +345,7 @@ def approve(cb: ChargeBack, *, note: str = "", actor, request=None) -> ChargeBac
             words="A different board member must approve a charge-back you proposed.",
             error=ChargeBackError,
             started_at=cb.proposed_at,
+            within_limit=small(cb),
         )
     # Whoever proposed it was checked above; their own home never.
     for matter in _home(cb) if alone else [cb]:

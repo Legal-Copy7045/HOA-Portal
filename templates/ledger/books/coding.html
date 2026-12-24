@@ -20,7 +20,7 @@
         {% else %}<p class="small muted">None yet.</p>{% endif %}</section>
     </div>
     <div>
-      <section class="card"><h2>Rules</h2>
+      <section class="card" id="rules"><h2>Rules</h2>
         {% if rules %}<ul class="list">{% for r in rules %}<li><span class="grow">{% if not r.active %}<s>{% endif %}#{{ r.pk }} “{{ r.contains }}” · {{ r.get_sign_display }}{% if r.connection %} · {{ r.connection.label }}{% endif %} → {{ r.category.name }}{% if not r.active %}</s> <span class="small muted">ended</span>{% endif %}</span>
           {% if can_rules and r.active %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="end_rule"><input type="hidden" name="rule" value="{{ r.pk }}"><button type="submit" class="small secondary">End</button></form>{% endif %}</li>{% endfor %}</ul>
         {% else %}<p class="small muted">No rules yet.</p>{% endif %}

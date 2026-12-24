@@ -564,10 +564,14 @@ def items_for(user) -> list[Item]:
     # A service's top-up rule to approve, and its bank lines to check.
     out.extend(service_topups.my_items(user))
     # Bank lines that may pay a bill (D-BILL-SETTLE), an automation to approve.
+    from governance import meeting_prep
+    from ledger import auto_budget
     from ledger.bankfeeds import settle
     from operations import standing
 
     out.extend(standing.my_items(user))
+    out.extend(meeting_prep.my_items(user))  # what the next board meeting lacks
+    out.extend(auto_budget.my_items(user))
     out.extend(settle.my_items(user))
     # A work order's estimate and a draft contract waiting for a board
     # member's approval (2026-12-12 sweep).
@@ -659,6 +663,8 @@ def items_for(user) -> list[Item]:
 
             submitted = [r for r in batch if r.state == "submitted"]
             task = intake_task() if submitted else ""
+            from arc import check_in
+
             for r in submitted:
                 if is_recused(user, r) or not does_intake(user, r):
                     continue
@@ -666,7 +672,7 @@ def items_for(user) -> list[Item]:
                     Item(
                         "Architectural review",
                         f"Request #{r.pk} · {r.title}",
-                        task,
+                        check_in.words(r) + task,
                         reverse("arc_detail", args=[r.pk]),
                         "info",
                     )

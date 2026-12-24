@@ -773,6 +773,7 @@ FIELDS: dict[str, dict[str, str]] = {
     "operations.ServiceTopUpStep": {"step": K, "note": TEXT},
     "operations.ServiceTopUp": {"note": TEXT},
     "operations.StandingApproval": {"kind": K, "limits": K},
+    "operations.StandingAct": {"kind": K, "key": K, "detail": K},
     "operations.StandingApprovalStep": {"step": K, "how": K, "note": TEXT, "values": K},
     "operations.InsuranceClaimEvent": {"action": K, "from_state": K, "to_state": K, "note": TEXT},
     "operations.SettlementOffer": {"note": TEXT},

@@ -1,0 +1,5 @@
+# D-ROUTINE-ANSWERS (owner 2026-12-24).
+- feature: "An owner's request is acknowledged at once, with documents about it the owner may already open, once the board turned it on; the request stays open with its date"
+  since: "0.183.0"
+  docs: docs/manual/board.md
+  match: ["^unit:governance/tests/test_routine_answers\\.py::", "^manual:an owner reads the acknowledgment of a request"]

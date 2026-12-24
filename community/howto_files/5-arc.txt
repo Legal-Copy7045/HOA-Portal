@@ -48,3 +48,12 @@ words: appeal denied overturn uphold arc decision board
 1. Open [[ARC review queue]] (under Association) and open the appealed request.
 2. Read the decision and the owner's appeal, then record your vote.
 Only board members who took no part in the first decision can vote.
+
+### Let complete home change requests go straight to review
+for: community.manage_rules
+page: automations
+words: automatic automatically check in complete start review architectural request missing items intake
+1. Check that every home's neighbors are recorded on [[Home neighbors]].
+2. Open [[Automations]] and find Check home change requests in. Propose it. Another board member approves it.
+3. A request with everything then starts its review by itself. My items says what is missing on the others.
+The committee still decides. The time to answer starts as soon as the review does.

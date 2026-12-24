@@ -2558,6 +2558,26 @@ FUNCTIONS += (
         ("president", "manager", "sole_owner", "phone_only", "anonymous"),
     ),
 )
+# D-MEETING-PREP and on (owner 2026-12-24): test_routine_work_scenarios.py
+FUNCTIONS += (
+    F(
+        "board.routine_work",
+        "Board",
+        "What the portal does by itself with meetings, requests, budgets, bank lines and small "
+        "approvals: the board sees each switch and what is missing; an owner sees only the "
+        "documents offered on their own request; everyone else is refused",
+        (
+            "meeting_prep_1224.yaml",
+            "arc_check_in_1224.yaml",
+            "routine_answers_1224.yaml",
+            "auto_budget_1224.yaml",
+            "learned_rules_1224.yaml",
+            "restore_test_1224.yaml",
+            "one_approver_1224.yaml",
+        ),
+        ("president", "manager", "sole_owner", "phone_only", "anonymous"),
+    ),
+)
 # D-SETUP-FUNNEL, D-COMPARE (owner 2026-12-22): test_setup_totals_compare_scenarios.py
 FUNCTIONS += (
     F(
@@ -6298,6 +6318,12 @@ DECISIONS["board.automations"] = D(
 # D-STATEMENT-AUTO, D-VENDOR-CHASE (owner 2026-12-24): on pages the board and the manager open.
 DECISIONS["board.automatic_work"] = D(
     ("sole_owner", "phone_only", "anonymous"),
+    _NOT_WALKED,
+    ("community.manage_rules",),
+)
+# D-MEETING-PREP and on (owner 2026-12-24): the board's switches, on the page Automations.
+DECISIONS["board.routine_work"] = D(
+    ("manager", "sole_owner", "phone_only", "anonymous"),
     _NOT_WALKED,
     ("community.manage_rules",),
 )

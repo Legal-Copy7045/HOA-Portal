@@ -319,7 +319,11 @@ def payment_plan_new(request, pk):
         except payment_plans.PaymentPlanError as exc:
             form.add_error(None, str(exc))
         else:
-            messages.success(request, "Prepared. Another board member is asked to approve it.")
+            if payment_plans.status(plan) == "active":
+                said = "Prepared. It is within the board's standard terms, so it is in force."
+            else:
+                said = "Prepared. Another board member is asked to approve it."
+            messages.success(request, said)
             return redirect("payment_plan_detail", pk=plan.pk)
     return render(
         request,
