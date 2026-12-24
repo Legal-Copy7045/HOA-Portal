@@ -1127,7 +1127,7 @@ def test_a_typed_duplicate_asks_before_saving(client, w):
     page = client.post(reverse("invoices"), _post(w)).content.decode()
     assert Invoice.objects.count() == 1
     # The form comes back at its own section, where the warning is.
-    assert 'id="by-hand" class="panel" open' in page and 'action="#by-hand"' in page
+    assert 'class="panel" open id="by-hand"' in page and 'action="#by-hand"' in page
     assert "caution-duplicate" in page and reverse("invoice_detail", args=[first.pk]) in page
     assert 'value="PL-207"' in page and "caution-payment" not in page
     # A box checked for other warnings counts for nothing.
