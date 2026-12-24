@@ -95,10 +95,10 @@ def send_board_email(request_id: int) -> int:
         f"An owner appealed the architectural committee's decision on ARC request #{req.pk}{at}. "
         "The board decides it.\n\n"
         + (
-            "What to do: too few board members may decide it on their own, so it is voted on at "
+            "Too few board members may decide it on their own, so it is voted on at "
             "the next board meeting. Read the owner's reason before then:"
             if meeting
-            else "What to do: sign in, read the owner's reason and vote:"
+            else "Sign in, read the owner's reason and vote:"
         )
         + f"\n{appeal_link(req)}\n\n-- \n{settings.SITE_NAME}"
     )
@@ -113,6 +113,7 @@ def send_board_email(request_id: int) -> int:
                     subject=f"Appeal to decide: ARC request #{req.pk}",
                     body=body,
                     fail_silently=False,
+                    buttons={appeal_link(req): "Read the appeal and vote"},
                     area="Architectural review",
                     audience=emails,
                 )
@@ -180,20 +181,24 @@ def _due(today: datetime.date) -> list[tuple]:
 def _remind(req, decision, today: datetime.date) -> int:
     from django.core.mail import EmailMessage
 
-    from arc.approval_notice import owners_still
+    from arc.approval_notice import email_targets, owners_still
     from arc.models import ApprovalReminder
-    from arc.notify import denial_recipients
     from audit.services import record_event
     from comms import bounces
     from core.email import NOTICE, mail_about, mail_kind
 
-    owners = set(owners_still(req, decision))  # only an owner may appeal
+    owners = owners_still(req, decision)  # only an owner may appeal
+    # The applicant whatever their choice, as the decision email; never a login
+    # switched off nor a bounced address.
+    targets = email_targets([p for p in owners if p != req.applicant_id])
+    if req.applicant_id in owners:
+        targets |= email_targets([req.applicant_id], consent_needed=False)
     told = _told(REMINDER_ABOUT, decision.pk)
     reached, sent, failed = len(told), 0, 0
     seen: set[str] = set()
     subject, body = _reminder_email(req, today)
-    for pid, address in denial_recipients(decision, req):
-        if pid not in owners or address.lower() in seen:
+    for address in [a for pid in owners for a in targets.get(pid, [])]:
+        if address.lower() in seen:
             continue
         seen.add(address.lower())
         if bounces.address_hash(address) in told:

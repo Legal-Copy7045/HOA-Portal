@@ -89,7 +89,7 @@ def test_the_letter_boxes_the_appeal_and_stays_on_one_page(w):
     due = services.long_date(req.appeal_due_on)
     text = _letter(req, decision)
     assert f"If you disagree: appeal by {due}" in text
-    assert f"On request #{req.pk}, say why you disagree and press Appeal to the board." in text
+    assert f"and, on request #{req.pk}, say why you disagree and press Appeal to the board." in text
     assert "You can appeal once" in text
     assert page_total(services.decision_letter(req, decision)) == 1
 
@@ -135,7 +135,7 @@ def _reachable(start) -> set:
     seen, todo = set(), {start}
     while todo:
         state = todo.pop()
-        for t in services.ARC.transitions:
+        for t in services.ARC.transitions.values():
             if state in t.sources and t.target not in seen:
                 seen.add(t.target)
                 todo.add(t.target)
@@ -219,9 +219,66 @@ def test_a_denial_reaches_every_owner_who_chose_email_and_nobody_else(w):
             OutgoingEmail.objects.get_or_create(
                 about=notify.about(decision),
                 address_hash=bounces.address_hash(address),
-                defaults={"kind": "notice", "ref": f"t{len(address)}{address[:6]}"},
+                defaults={
+                    "mail_kind": "notice",
+                    "provider": "ses",
+                    "ref": bounces.address_hash(address)[:40],
+                },
             )
     assert notify.send_decision_email(decision.pk) == 0 and len(mail.outbox) == sent
+
+
+def test_one_refused_address_never_stops_the_other_owners(w, monkeypatch):
+    from django.core.mail import EmailMessage
+
+    other = make_member(lots=[w["lot"]])
+    ack._consent(other)
+    _req, decision = _deny(w)
+    mail.outbox.clear()
+    real = EmailMessage.send
+
+    def flaky(self, *a, **k):
+        if self.to == [w["owner"].email]:
+            raise ConnectionError
+        return real(self, *a, **k)
+
+    monkeypatch.setattr(EmailMessage, "send", flaky)
+    with pytest.raises(ConnectionError):
+        notify.send_decision_email(decision.pk)
+    assert _to() == [other.email]
+
+
+def test_an_applicant_without_an_address_still_needs_the_letter(w):
+    from comms.models import OutgoingEmail
+    from core.scoping import system_access
+
+    other = make_member(lots=[w["lot"]])
+    ack._consent(other)
+    req, decision = _deny(w)
+    type(w["owner"]).objects.filter(pk=w["owner"].pk).update(email="")
+    with system_access("t"):
+        type(w["owner"].person).objects.filter(pk=w["owner"].person.pk).update(email="")
+        OutgoingEmail.objects.create(
+            ref="t1", provider="ses", mail_kind="notice", about=notify.about(decision)
+        )
+    req = ArcRequest.objects.unscoped("t").get(pk=req.pk)
+    unsent = notify.unsent_for(req, w["manager"])
+    assert "Mail or hand over the letter" in unsent[decision.pk]["text"]
+
+
+def test_an_appeal_approved_with_conditions_says_it_is_final(w):
+    req, _ = _deny(w)
+    _appeal(w, req)
+    services.decide_appeal(
+        req,
+        outcome=ArcState.APPROVED_WITH_CONDITIONS,
+        reasons="Fair",
+        conditions="Black only",
+        actor=w["board"],
+    )
+    with system_access("t"):
+        _subject, body = notify.decision_email(req.decisions.get(is_appeal=True), req)
+    assert services.APPEAL_FINAL in body
 
 
 def test_a_denied_appeal_says_not_to_start_and_offers_no_appeal(w):
@@ -271,6 +328,13 @@ def test_no_reminder_once_appealed_sold_past_or_for_a_short_period(w):
     assert mail.outbox == []
 
 
+def test_no_reminder_to_a_login_switched_off(w):
+    req, _ = _deny(w)
+    type(w["owner"]).objects.filter(pk=w["owner"].pk).update(is_active=False)
+    mail.outbox.clear()
+    assert _run_reminders_in(req, 7) == 0 and mail.outbox == []
+
+
 def test_a_failed_reminder_is_tried_again_the_next_day(w, monkeypatch):
     from django.core.mail import EmailMessage
 
@@ -297,7 +361,9 @@ def test_the_owner_appeals_in_a_section_of_its_own(client, w):
     assert f"If you disagree: appeal by {services.long_date(req.appeal_due_on)}" in page
     assert "Why are you appealing?" in page and "30 days left." in page
     assert services.NO_WORK in page and 'data-testid="next-steps"' not in page
-    assert page.index('data-testid="wf-step-appeal"') < page.index('data-testid="item-main"')
+    main = page.index('data-testid="item-main"')
+    appeal = page.index('data-testid="wf-step-appeal"')
+    assert main < appeal < page.index("<h2>Decisions</h2>")  # first, full width
     # A reason is required.
     client.post(reverse("arc_action", args=[req.pk, "appeal"]), {"note": " "})
     req.refresh_from_db()
@@ -308,6 +374,21 @@ def test_the_owner_appeals_in_a_section_of_its_own(client, w):
     page = client.get(url).content.decode()
     assert "Your appeal to the board" in page and "Moved &lt;b&gt;back&lt;/b&gt;" in page
     assert 'data-testid="wf-step-appeal"' not in page
+
+
+def test_the_owner_never_loses_the_end_of_a_long_reason(client, w):
+    req, _ = _deny(w)
+    client.force_login(w["owner"])
+    url = reverse("arc_action", args=[req.pk, "appeal"])
+    client.post(url, {"note": "x" * 4001})
+    req.refresh_from_db()
+    assert req.state == ArcState.DENIED
+    reason = "line\r\n" * 798 + "the end!"  # 3,998 characters as typed, 4,796 as sent
+    client.post(url, {"note": reason})
+    req.refresh_from_db()
+    assert req.state == ArcState.APPEAL
+    with system_access("t"):
+        assert appeals.filed(req).note == reason.replace("\r\n", "\n")
 
 
 def test_the_owner_sees_no_form_after_the_deadline(client, w):

@@ -822,9 +822,14 @@ def arc_action(request, pk, action):
             services.assert_decision_action_not_generic(action)
             if action not in services.ARC.transitions:
                 raise WorkflowError("Unknown action.")
-            services.ARC.apply(
-                req, action, actor=request.user, note=request.POST.get("note", ""), request=request
-            )
+            # A browser counts a line break as one character and sends two.
+            note = request.POST.get("note", "").replace("\r\n", "\n").strip()
+            if action == "appeal" and len(note) > 4000:
+                raise WorkflowError(
+                    "Your reason is too long (4,000 characters at most). Shorten it and send "
+                    "it again."
+                )
+            services.ARC.apply(req, action, actor=request.user, note=note, request=request)
     except WorkflowError as exc:
         messages.error(request, str(exc))
     else:

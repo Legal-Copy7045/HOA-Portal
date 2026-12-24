@@ -5,13 +5,13 @@
   <h2 id="appeal-h">{% if owner_view %}Your appeal to the board{% else %}The owner's appeal{% endif %}</h2>
   <p class="small muted">Sent {{ appeal_filed.created_at|date:"M j, Y" }} by {% actor_label appeal_filed.actor %}</p>
   <div class="notice" data-testid="appeal-reason">{{ appeal_filed.note|linebreaks }}</div>
-  {% if owner_view %}<p>The board is reviewing it and will email you its final decision. Please do not start the work until then.</p>{% endif %}
+  {% if owner_view %}<p>The board is reviewing it. Its final decision will show on this page, and is emailed to owners who chose email. Please do not start the work until then.</p>{% endif %}
 </section>
 {% elif appeal_step %}
 <section class="card appeal-card" id="appeal" data-testid="wf-step-appeal" aria-labelledby="appeal-h">
   <h2 id="appeal-h">{% if obj.appeal_by %}If you disagree: appeal by {{ obj.appeal_by|date:"F j, Y" }}{% else %}If you disagree: appeal to the board{% endif %}</h2>
   {% if obj.state == "denied" %}<p><strong>Do not start this work. It has not been approved.</strong></p>{% endif %}
-  <p>{% if appeal_days_left is not None %}<strong data-testid="appeal-days-left">{% if appeal_days_left == 0 %}Today is the last day.{% else %}{{ appeal_days_left }} day{{ appeal_days_left|pluralize }} left.{% endif %}</strong> {% endif %}Board members who took no part in this decision review your appeal. <strong>You can appeal once: the board's decision is final.</strong> <a href="#decisions">Read the decision and its reasons</a> first.</p>
+  <p>{% if appeal_days_left is not None %}<strong data-testid="appeal-days-left">{% if appeal_days_left == 0 %}Today is the last day.{% else %}{{ appeal_days_left }} day{{ appeal_days_left|pluralize }} left.{% endif %}</strong> {% endif %}The board reviews your appeal. <strong>You can appeal once: the board's decision is final.</strong> <a href="#decisions">Read the decision and its reasons</a> first.</p>
   <form method="post" action="{% url 'arc_action' obj.pk 'appeal' %}" data-confirm="Send this appeal to the board? You can appeal once: the board's decision is final.">{% csrf_token %}
     <label for="appeal-note">Why are you appealing?</label>
     <textarea id="appeal-note" name="note" rows="7" maxlength="4000" required aria-describedby="appeal-note-help"></textarea>

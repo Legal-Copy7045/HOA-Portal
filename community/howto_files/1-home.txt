@@ -74,7 +74,7 @@ words: appeal denied denial disagree conditions rejected refused board again
 2. Read the decision and its reasons, and the last day to appeal.
 3. Under [[Why are you appealing?]], say what the committee missed or what you would change. Include everything.
 4. Press [[Appeal to the board]].
-You can appeal once: the board's decision on your appeal is final. You get an email when it decides.
+You can appeal once: the board's decision on your appeal is final. The decision shows on the same page.
 
 ### Answer a neighbor's project request
 for: arc.submit

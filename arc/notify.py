@@ -110,7 +110,7 @@ def send_decision_email(decision_id: int) -> int:
             )
         )
     letters = approval_notice.Letters(req, decision) if notice is not None else None
-    sent = 0
+    sent, failed = 0, None
     seen: set[str] = set()
     for person_id, address in recipients:
         if address.lower() in seen or bounces.address_hash(address) in done:
@@ -126,7 +126,10 @@ def send_decision_email(decision_id: int) -> int:
                 button = _denial_button(decision)
                 if button:
                     message.portal_buttons = {page_link(req): button}
-                sent += message.send()
+                try:
+                    sent += message.send()
+                except Exception as exc:  # one refused address never stops the rest
+                    failed = exc
                 continue
             message = EmailMessage(subject, body, None, [address])
             # Owner 2026-12-12: the link's button says what it is for.
@@ -138,6 +141,8 @@ def send_decision_email(decision_id: int) -> int:
             # A failure raises, as send_mail does: the worker retries, and an
             # address that already got it is skipped then.
             sent += message.send()
+    if failed is not None:
+        raise failed  # the worker tries again, only where it did not go
     return sent
 
 
@@ -295,6 +300,10 @@ def decision_email(
         # Owner 2026-12-12: "What to do" starts with the acknowledgment, and
         # the button reads Acknowledge Approval (send_decision_email names it).
         todo = ACK_STEP.get(decision.outcome, f"Acknowledge the approval. {todo}")
+        if decision.is_appeal and decision.outcome == ArcState.APPROVED_WITH_CONDITIONS:
+            from arc.services import APPEAL_FINAL
+
+            todo = f"{todo} {APPEAL_FINAL}"
         body = (
             f"{happened}\n\nOutcome: {outcome}.\n\nWhat to do: {todo}\n\n"
             "Please acknowledge this approval: sign in, read \u201cAbout this approval\u201d "
@@ -374,10 +383,13 @@ def unsent_for(req, user) -> dict:
             )
         )
         for d in decisions:
-            if about(d) in sent:
-                continue
             notice, recipients = _recipients(d, req)
-            if not recipients:
+            # A denial also goes to the home's other owners: an applicant with
+            # no address still needs the letter, whoever else was emailed.
+            missed = notice is None and req.applicant_id not in {pid for pid, _a in recipients}
+            if about(d) in sent and not missed:
+                continue
+            if missed or not recipients:
                 out[d.pk] = {
                     "label": "Not emailed",
                     "tone": "neutral",

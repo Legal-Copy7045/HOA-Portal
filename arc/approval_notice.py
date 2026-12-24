@@ -325,13 +325,14 @@ def sold(req, decision) -> bool:
     return not owners_still(req, decision)
 
 
-def email_targets(person_ids) -> dict[int, list[str]]:
+def email_targets(person_ids, *, consent_needed: bool = True) -> dict[int, list[str]]:
     """Person id -> the addresses an official notice may be emailed to
     (D44, owner 2026-12-04 review H1): the email on file (login or not,
     D-NOLOGIN) of an owner who agreed to notices by email, plus their consented notice copies;
     never an address with a hard bounce (or complaint) since it was last
     cleared (review M3). Everyone else gets paper. A few queries for any
-    number of people."""
+    number of people. ``consent_needed`` False: also people who did not choose
+    email (an applicant, about their own request)."""
     from comms import bounces
     from comms.models import BLOCKING_BOUNCES, EmailBounce, EmailBounceClear
     from community.models import ContactMethod, ContactMethodKind, ContactProfile, Person
@@ -345,6 +346,8 @@ def email_targets(person_ids) -> dict[int, list[str]]:
                 person_id__in=ids, electronic_notice_consent=True
             ).values_list("person_id", flat=True)
         )
+        if not consent_needed:
+            consent = set(ids)
         if not consent:
             return {}
         # D-NOLOGIN (owner 2026-12-17): the email on file, login or not.
@@ -735,7 +738,7 @@ def appeal_box(req, decision):
         title=f"If you disagree: appeal {by}",
         how=f"{pdf.ACTION_SCAN} sign in at",
         address=pdf.portal_address(),
-        then=f"On request #{req.pk}, say why you disagree and press Appeal to the board.",
+        then=f"and, on request #{req.pk}, say why you disagree and press Appeal to the board.",
         note=f"{once} {_no_account_note(req)}".strip(),
         modules=matrix(appeal_link(req)),
     )
