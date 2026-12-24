@@ -1,0 +1,16 @@
+# D-APPEAL-CLEAR (owner 2026-12-24): denials say not to start work, and the appeal is plain to owners and the board.
+- feature: "A denial letter (the committee's and the board's on appeal) says in bold not to start the work; the committee's has an 'If you disagree' box with the deadline and steps, on one page; with no appeal days set, the letter and the email name no deadline"
+  since: "0.183.0"
+  match: ["^unit:arc/tests/test_appeal_clear.py::test_(every_denial_letter|the_letter_|without_appeal_days)"]
+- feature: "A denial's email gives the appeal deadline and steps and a named button, and goes to the applicant and the home's other owners who chose email, never to a former owner, a neighbor or the board"
+  since: "0.183.0"
+  match: ["^unit:arc/tests/test_appeal_clear.py::test_(the_denial_email|a_denial_reaches|a_denied_appeal|one_refused|an_applicant_who|an_appeal_approved)"]
+- feature: "One reminder a week before the appeal deadline, only while denied and not appealed, to people who still own the home; tried again where it failed; none when the whole period is a week"
+  since: "0.183.0"
+  match: ["^unit:arc/tests/test_appeal_clear.py::test_(one_reminder|no_reminder|a_failed_reminder)"]
+- feature: "The owner's appeal is a section of its own with a required reason; the board reads the reason on the request; when an owner appeals, the board members who may decide are emailed once and asked in My items until they vote"
+  since: "0.183.0"
+  match: ["^unit:arc/tests/test_appeal_clear.py::test_(the_owner_|the_board_|a_retry|another_homes)", "^scenarios:.*test_a_a_denial_is_appealed_once"]
+- feature: "One appeal for each request: the board's decision on it is final, and the letter, the email and the page say so; no path of states leads back to a decision that can be appealed"
+  since: "0.183.0"
+  match: ["^unit:arc/tests/test_appeal_clear.py::test_one_appeal_only", "^scenarios:.*test_a_a_denial_is_appealed_once"]

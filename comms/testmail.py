@@ -178,6 +178,8 @@ def on_procrastinate_ready(app) -> None:
 ABOUT_ITEMS: dict[str, tuple[str, str]] = {
     "arc_decision": ("arc.Decision", "request"),
     "arc_ack": ("arc.Decision", "request"),  # D-ARC-ACK: approval reminders
+    "arc_appeal": ("arc.ArcRequest", ""),  # D-APPEAL-CLEAR: the board is told
+    "arc_appeal_reminder": ("arc.Decision", "request"),
     "arc_request": ("arc.ArcRequest", ""),  # D-SENT-LIST: the other ARC emails
     "arc_completion": ("arc.ArcRequest", ""),  # is the project finished?
     "arc_return": ("comms.AfterCommitSend", "target"),  # sent back, or a permit asked for
@@ -194,6 +196,7 @@ ABOUT_ITEMS: dict[str, tuple[str, str]] = {
 TASK_ITEMS: dict[str, tuple[str, str, str]] = {
     "comms.tasks.email_announcement": ("announcement_id", "comms.Announcement", ""),
     "comms.tasks.send_arc_decision_email": ("decision_id", "arc.Decision", "request"),
+    "comms.tasks.send_arc_appeal_email": ("request_id", "arc.ArcRequest", ""),
     "comms.tasks.send_urgent_sms": ("notice_id", "comms.UrgentNotice", ""),
     "accounts.tasks.send_invitation": ("invitation_id", "accounts.Invitation", ""),
     "accounts.tasks.send_recovery_link": ("user_id", "accounts.User", ""),

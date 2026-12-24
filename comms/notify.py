@@ -9,7 +9,7 @@ import datetime
 import re
 
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import EmailMessage, send_mail
 from django.db import transaction
 
 from core.scoping import system_access
@@ -146,12 +146,14 @@ def mail_board(
     due=None,
     area: str = "",
     audience=None,
+    buttons: dict[str, str] | None = None,
 ) -> int:
     """Send a board or staff notification now, one message per address (the
     worker's tasks, which run outside a request). Returns how many went.
     Members who chose a digest get it collected instead unless it is urgent
     (``urgent``, ``due`` within 2 days, or a security alert). ``audience``:
-    everyone it was meant for, when the caller already held some for a digest."""
+    everyone it was meant for, when the caller already held some for a digest.
+    ``buttons``: a link in the text -> what its button says."""
     from core.email import BOARD, mail_audience, mail_kind
 
     emails = {e for e in emails if e}
@@ -162,6 +164,11 @@ def mail_board(
     sent = 0
     with mail_kind(BOARD), mail_audience(audience):
         for address in sorted(emails):
+            if buttons:
+                message = EmailMessage(board_subject(subject), body, None, [address])
+                message.portal_buttons = buttons
+                sent += message.send(fail_silently=fail_silently)
+                continue
             sent += send_mail(
                 board_subject(subject), body, None, [address], fail_silently=fail_silently
             )
@@ -220,8 +227,6 @@ def send_update(
 
     def go():
         import contextlib
-
-        from django.core.mail import EmailMessage
 
         from core.email import mail_about, mail_audience
 

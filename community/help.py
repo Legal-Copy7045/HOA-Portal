@@ -483,7 +483,8 @@ def _arc(request=None) -> list[Section]:
         )
     else:
         steps.items.append(
-            "Appeal: if you disagree with a denial or with conditions, ask the board how to appeal."
+            "Appeal: if you disagree with a denial or with conditions, appeal to the board on "
+            "the request's page."
         )
     steps.items.append(f"{labels['completed']}: tell the board when the work is finished.")
     tips = Section("Good to know")

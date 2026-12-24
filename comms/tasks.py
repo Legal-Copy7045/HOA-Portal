@@ -271,6 +271,17 @@ def send_arc_decision_email(decision_id: int) -> int:
     return send_decision_email(decision_id)
 
 
+@app.task(queue="email", retry=EMAIL_RETRY, pass_context=True)
+def send_arc_appeal_email(context, request_id: int) -> int:
+    """Tell the board members who may decide it that an owner appealed (once
+    per address; what a digest already holds is not collected twice)."""
+    from arc.appeals import send_board_email
+    from core.email import mail_tried
+
+    with mail_tried(again=bool(context.job.attempts)):
+        return send_board_email(request_id)
+
+
 # Send pressed on a mailing (owner 2026-12-04): the letters go from here, one
 # by one, while the page follows. Tried again when the service could not be
 # reached (about 25 s, 2 min, 10 min and 52 min later); each try carries on

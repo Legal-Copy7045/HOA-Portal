@@ -188,12 +188,29 @@ def _automatic_complete(obj, actor):
     return None
 
 
+def _after_appeal(obj, viewer) -> str:
+    """The "Next:" line once an appeal is decided: a denial is final, an
+    approval is marked complete by the owner (D-ARC-COMPLETE)."""
+    from core.policy import can
+
+    latest = obj.decisions.order_by("-decided_at", "-id").first()
+    if latest is None or latest.outcome == ArcState.DENIED:
+        return "Nobody: the board's decision is final"
+    if viewer is not None and can(viewer, "arc.view_all"):
+        return "The owner: mark it complete once the work is done"
+    return "You: mark your project complete once the work is done"
+
+
 def _within_appeal_window(obj, actor):
     problem = _lot_owner(obj, actor)
     if problem:
         return problem
     if obj.appeal_due_on and timezone.localdate() > obj.appeal_due_on:
         return "The appeal period has ended."
+    # Owner 2026-12-24: one appeal for each request (its states already allow
+    # no second one; this holds whatever they become).
+    if obj.decisions.filter(is_appeal=True).exists():
+        return "The board already decided an appeal of this request. That decision is final."
     return None
 
 
@@ -355,6 +372,15 @@ def _refer_appeal_if_short(obj, actor):
     already a vote at the meeting (with the minutes) and nobody waits for
     the nightly sweep."""
     refer_if_short(obj, VoteStage.APPEAL)
+
+
+def _appeal_filed(obj, actor):
+    """The board is told of the appeal (D-APPEAL-CLEAR), after it is known
+    whether it goes to a board meeting."""
+    from arc.appeals import tell_board
+
+    _refer_appeal_if_short(obj, actor)
+    tell_board(obj)
 
 
 def _may_resubmit_neighbors(obj, actor):
@@ -765,10 +791,11 @@ ARC = Workflow(
             "Appeal to the board",
             guard=_within_appeal_window,
             confirm=(
-                "Appeal this decision to the board? The board reviews it and sends a new decision."
+                "Appeal this decision to the board? You can appeal once: the board's new decision "
+                "is final."
             ),
             note_required=True,
-            after=_refer_appeal_if_short,
+            after=_appeal_filed,
         ),
         Transition(
             "decide_appeal",
@@ -875,12 +902,7 @@ ARC = Workflow(
                 "Appeal decided",
                 ArcState.APPEAL_DECIDED,
                 branch=True,
-                # Owner 2026-12-14 (D-ARC-COMPLETE): the owner marks it complete.
-                who=you_or(
-                    "arc.view_all",
-                    "The owner: mark it complete once the work is done",
-                    "You: mark your project complete once the work is done",
-                ),
+                who=_after_appeal,
             ),
             stage("Completed", ArcState.COMPLETED),
         ],
@@ -2179,8 +2201,16 @@ def _record_decision(
     agreed_by=(),
     at_meeting="",
 ) -> Decision:
+    days = rule("arc.appeal_days")
+    appeal_by = (
+        timezone.localdate() + datetime.timedelta(days=days)
+        if days and not is_appeal and outcome in APPEALABLE
+        else None
+    )
     decision = Decision.objects.create(
         request=req,
+        plain_appeal=True,
+        appeal_by=appeal_by,
         outcome=outcome,
         reasons=reasons,
         conditions=conditions,
@@ -2196,12 +2226,9 @@ def _record_decision(
     from arc import approval_notice
 
     approval_notice.record_for(decision)
-    days = rule("arc.appeal_days")
     ArcRequest.objects.unscoped("decision timestamps").filter(pk=req.pk).update(
         decided_at=decision.decided_at,
-        appeal_due_on=(timezone.localdate() + datetime.timedelta(days=days))
-        if days and not is_appeal and outcome in APPEALABLE
-        else None,
+        appeal_due_on=appeal_by,
     )
     from arc.notify import queue_decision_email
 
@@ -2951,6 +2978,15 @@ def apply_deemed_approvals(today: datetime.date | None = None) -> int:
     return count
 
 
+NO_WORK = "Do not start this work. It has not been approved."
+# Owner 2026-12-24: one appeal, then a final decision, so nothing goes round in circles.
+APPEAL_FINAL = "This is the board's final decision on this request. It cannot be appealed again."
+
+
+def long_date(day) -> str:
+    return f"{day:%B} {day.day}, {day.year}"
+
+
 def decision_letter(req: ArcRequest, decision: Decision, *, private_address: bool = False) -> bytes:
     """The decision letter. The address block is the home's street address;
     the applicant's own mailing address (D44) only with ``private_address``,
@@ -2993,6 +3029,22 @@ def decision_letter(req: ArcRequest, decision: Decision, *, private_address: boo
             + (" (deemed approval: the review period expired)" if decision.deemed else ""),
         ),
     ]
+    if decision.outcome == ArcState.DENIED and decision.plain_appeal:
+        # Owner 2026-12-24: every denial says so, the board's on appeal too.
+        body += [("para", f"**{NO_WORK}**")]
+    from arc import approval_notice
+
+    notice = approval_notice.notice_for(decision)
+    ack_box = notice is not None and notice.ack_box
+    asks = ack_box and not approval_notice.covered_earlier(decision)
+    if asks:
+        # Owner 2026-12-24: what the owner must do comes right under the decision.
+        body += [("action", approval_notice.letter_box(req))]
+    appeal_box = (
+        decision.plain_appeal and decision.outcome == ArcState.DENIED and not decision.is_appeal
+    )
+    if appeal_box:
+        body += [("action", approval_notice.appeal_box(req, decision))]
     if decision.conditions:
         body += [("normal", "**Conditions:**"), *pdf.paragraphs(pdf.plain(decision.conditions))]
     if decision.reasons:
@@ -3023,13 +3075,12 @@ def decision_letter(req: ArcRequest, decision: Decision, *, private_address: boo
         body += [("para", f"At the board meeting: {decision.at_board_meeting}")]
     if decision.citation:  # an approval may have none (owner 2026-12-09)
         body += [("para", f"Governing provision: {decision.citation}")]
-    from arc import approval_notice
-
-    notice = approval_notice.notice_for(decision)
     if notice is not None:
         # D-ARC-ACK: the wording this approval was sent with, never today's.
         body += [("normal", f"**{approval_notice.HEADING}**")]
         body += [("para", pdf.plain(p)) for p in approval_notice.paragraphs(notice.text)]
+    if notice is not None and not ack_box:
+        # An approval from before the box: its letter stays as it was sent.
         body += [
             (
                 "para",
@@ -3037,8 +3088,25 @@ def decision_letter(req: ArcRequest, decision: Decision, *, private_address: boo
                 f"{pdf.portal_address()} (Acknowledge Approval) before you start the work.",
             )
         ]
-    if req.appeal_due_on and not decision.is_appeal and decision.outcome in APPEALABLE:
-        # The deadline fixed when the decision was made, not today's rule.
+    if decision.plain_appeal and decision.is_appeal and decision.outcome in APPEALABLE:
+        body += [("para", APPEAL_FINAL)]
+    elif decision.plain_appeal and decision.outcome == ArcState.APPROVED_WITH_CONDITIONS:
+        until = f" until {long_date(decision.appeal_by)}" if decision.appeal_by else ""
+        body += [
+            (
+                "para",
+                "If you disagree with the conditions, you may appeal this decision to the board, "
+                f"once, through the owner portal at {pdf.portal_address()}{until}.",
+            ),
+        ]
+    elif (
+        not decision.plain_appeal
+        and req.appeal_due_on
+        and not decision.is_appeal
+        and decision.outcome in APPEALABLE
+    ):
+        # A letter from before D-APPEAL-CLEAR stays as it was sent. The
+        # deadline fixed when the decision was made, not today's rule.
         body += [
             (
                 "para",
@@ -3055,7 +3123,8 @@ def decision_letter(req: ArcRequest, decision: Decision, *, private_address: boo
     )
     generated = f"Generated by the association's owner portal at {pdf.portal_address()}."
     body += [("gap", ""), ("small", generated)]
-    box = pdf.prefer_email_box("arc_decision")
+    # One code per letter (D-ONE-QR): the acknowledgment's, when there is one.
+    box = pdf.prefer_email_box("arc_decision", qr=not (asks or appeal_box))
     # One sheet (owner 2026-12-12): tighter type when needed, and the email
     # box left out only if the letter itself would otherwise run over.
     return pdf.fit_one_page([*body, *box], title=f"ARC decision {req.pk}", drop_last=len(box))
