@@ -41,8 +41,9 @@ register(
         title="Approve routine bills",
         does="A bill from a vendor on this list, close enough to its expected amount and within "
         "the year's limit, is approved by the board's decision here. A person still pays it.",
-        exceptions="A vendor not on the list, a bill outside its tolerance, over the year's limit "
-        "or over the budget, changed vendor details, or a possible duplicate.",
+        exceptions="A vendor not on the list, a bill outside its tolerance, several in a row above "
+        "the expected amount, over the year's limit or over the budget, "
+        "changed vendor details, or a possible duplicate.",
         asks="approving routine bills",
         anchor_page="invoices",
         anchor="invoices",
@@ -52,7 +53,7 @@ register(
             Limit("expected_cents", "Expected amount of one bill"),
             Limit(
                 "tolerance_percent",
-                "Tolerance in percent",
+                "Tolerance",
                 unit="percent",
                 help="How far a bill may be above or below the expected amount. With both, the "
                 "smaller one counts. With neither, only the exact amount is approved.",
@@ -60,9 +61,7 @@ register(
                 tolerance=True,
                 least=0,
             ),
-            Limit(
-                "tolerance_cents", "Tolerance in dollars", required=False, tolerance=True, least=0
-            ),
+            Limit("tolerance_cents", "Tolerance", required=False, tolerance=True, least=0),
             Limit("year_cents", "The most for a fiscal year, all this vendor's bills together"),
         ),
         check="operations.routine_bills.check_limits",

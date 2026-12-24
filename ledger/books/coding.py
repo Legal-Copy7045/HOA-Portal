@@ -302,7 +302,7 @@ def apply_rules(lines=None) -> int:
         return 0
     done = 0
     lines = unhandled_lines() if lines is None else lines
-    held = service_topups.held_line_ids(lines) | settle.held_for_person()
+    held = settle.elsewhere(lines) | settle.held_for_person()
     for line in lines:
         r = first_rule_for(line, rules)
         if r is None or line.pk in held or service_topups.invoiced(line):

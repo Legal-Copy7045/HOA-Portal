@@ -92,6 +92,16 @@ Opening balances are locked once the account has a bank line or a month is close
 
 Invoices of a vendor that is not approved or inactive (vendor onboarding) cannot be approved or paid.
 
+### Automations: bills that need nobody (0.183.0)
+
+**Where:** Settings → **Automations** (board only). Everything is off until the board turns it on.
+
+- **Enter and submit clear bills**: a bill from a vendor you have paid before, uploaded or emailed, is entered, linked to its contract and submitted. A new vendor, payment details that are new or printed on the bill, a possible duplicate, a higher amount than usual or an unclear bill waits on **Check the bill** with the reason.
+- **Approve routine bills**: for each vendor, the board approves an expense line, the expected amount of a bill, a tolerance (percent, dollars or both; the smaller counts) and the most for a fiscal year. A bill inside all of it is approved when it is submitted. The invoice says so, or says why it needs a person. The expected amount never changes by itself: after three bills in a row above it, the next one goes to the board.
+- **Record bill payments from the bank statement**: a bank line that names one vendor and is exactly one of its approved bills, or all of them together, is recorded as the payment. The rest wait at the top of Invoices under **Bank payments to check**: press the button that says which invoice it paid, record a part payment with a note, or code the line to an expense line. A wrong one is undone from the invoice's payments: the payment and the match go together. No money moves; you still pay bills at the bank.
+
+**Who decides**: turning one on, adding a vendor or raising a limit needs a second board member. Any board member can press **Turn off** or lower a limit, at once. The President and the Treasurer can each **Set the tolerance**, up to the most the board approved; the board is emailed. Who may do that is on Settings → **Board permissions**. If you set one up as the only board member, add the board resolution that covers it once the board has passed it.
+
 ### Contracts and their totals
 
 **Where:** Property & vendors → **Contracts**. Enter the most per invoice and, optionally, the **contract total, not to exceed** for the whole term; both are fixed once the board approves the contract. The list and the contract page show spent against the total (approved invoices, paid or not), with a warning at 80% and at 100%. An invoice that would take the contract past its total is not pre-approved: it goes to the board with a warning and needs a note. An invoice over the budget, or over its work order's estimate by more than `workorder.estimate_over_percent` (10%), is not pre-approved either. When a recurring contract's invoice has not arrived within its month, quarter or year plus `contract.missing_invoice_grace_days` (15: a monthly contract after 45 days), the board and manager get a My item ("No invoice from … in 45 days").

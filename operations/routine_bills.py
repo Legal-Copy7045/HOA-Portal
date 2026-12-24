@@ -10,7 +10,7 @@ one isn't, and the board then approves it as usual, seeing that reason.
 
 It never approves what a person should look at: a vendor whose record changed
 lately, a possible duplicate, a warning at entry, a cost over the budget or with
-no budget line, a reserve cost, a bill under a contract (the contract's own
+no budget line, prices creeping up, a reserve cost, a bill under a contract (the contract's own
 pre-approval governs those), or an invoice that needs more approvals than the
 standing approval carries. A person still pays it at the bank.
 """
@@ -36,6 +36,7 @@ from operations.spending import SPENT_STATES
 
 KIND = "bills_routine"
 RECENT = 5
+CREEP = 3  # after this many bills in a row above the expected amount, a person looks
 OLDEST_DAYS, AHEAD_DAYS = 90, 14  # an invoice dated outside these waits for a person
 
 
@@ -116,6 +117,11 @@ def problem(invoice, st: standing.State) -> str:
     spent = year_spent(invoice.vendor_id, invoice.invoice_date, but=invoice)
     if spent + invoice.amount_cents > limits["year_cents"]:
         return f"it goes over the year's limit of {format_cents(limits['year_cents'])}"
+    if _creeping(invoice, st):
+        return (
+            f"the last {CREEP} bills were above {format_cents(expected)} too: if that is the new "
+            "price, change the expected amount on Automations"
+        )
     if not -AHEAD_DAYS <= (today - invoice.invoice_date).days <= OLDEST_DAYS:
         return "its date is unusual"
     if not spending.has_clean_file(invoice):
@@ -140,6 +146,23 @@ def problem(invoice, st: standing.State) -> str:
     if len(people) < services._approvals_by_rule(invoice):
         return "its amount needs more approvals than this list has"
     return ""
+
+
+def _creeping(invoice, st: standing.State) -> bool:
+    """The expected amount is a person's and never moves by itself. Whether this
+    bill and the vendor's ``CREEP`` before it, all approved here, were above it."""
+    expected = st.limits["expected_cents"]
+    before = (
+        Invoice.objects.filter(vendor_id=invoice.vendor_id, state__in=SPENT_STATES)
+        .exclude(pk=invoice.pk)
+        .order_by("-invoice_date", "-pk")
+        .values_list("amount_cents", "routine_approval__approval_id")[:CREEP]
+    )
+    return (
+        invoice.amount_cents > expected
+        and len(before) == CREEP
+        and all(cents > expected and used == st.approval.pk for cents, used in before)
+    )
 
 
 def _duplicate(invoice, hashes: list[str]) -> bool:

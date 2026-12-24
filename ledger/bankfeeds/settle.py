@@ -49,6 +49,10 @@ LEARN_FROM = 500  # confirmed matches read for the words of a vendor's bank line
 # Vendors that settle their own bank lines: functions taking bank lines and
 # returning the ids to leave to them. Named here so nothing settles a line twice.
 OWN_MATCHERS = ("operations.service_topups.held_line_ids",)
+# Functions returning the ``Waiting`` rows of such a vendor's lines, so people have
+# one list. A row may add ``expected`` and its own ``accept_url``, a POST address
+# that gets ``line`` and one ``invoice`` for each bill in ``together``.
+MORE_ROWS: tuple[str, ...] = ()
 
 # Words that say nothing about who was paid.
 _BANK_WORDS = frozenset(
@@ -213,7 +217,9 @@ def _score(line_words: list[str], name: str) -> int:
     last = line_words[-1] if line_words else ""
     found = [w for w in mine if w in seen or (len(last) >= 5 and w.startswith(last))]
     telling = any(
-        len(w) >= 4 and w not in _COMMON_WORDS and w not in _BANK_WORDS and not w.isdigit()
+        len(w) >= 4
+        and not {w, w.removesuffix("s")} & (_COMMON_WORDS | _BANK_WORDS)
+        and not w.isdigit()
         for w in found
     )
     if not telling and (len(mine) < 2 or len(found) < len(mine)):
@@ -296,7 +302,7 @@ def _near(bill: Bill, line) -> bool:
     return -DAYS_BEFORE <= gap <= DAYS_AFTER
 
 
-def _elsewhere(lines) -> set[int]:
+def elsewhere(lines) -> set[int]:
     """Lines a vendor's own matcher deals with."""
     out: set[int] = set()
     for path in OWN_MATCHERS:
@@ -314,7 +320,7 @@ def _lines() -> list[BankTransaction]:
     lines = [x for x in coding.unhandled_lines(connection_ids=paying) if x.amount_cents < 0]
     if not lines:
         return []
-    held = _elsewhere(lines)
+    held = elsewhere(lines)
     lines = [x for x in lines if x.pk not in held]
     # A payment or check already recorded: the bank feed's own match.
     return [r["line"] for r in matching.suggestions(lines, limit=1) if not r["candidates"]]
@@ -330,6 +336,8 @@ class Waiting:
     choices: list[Bill] = field(default_factory=list)  # each pays the line exactly
     part: list[Bill] = field(default_factory=list)  # bills larger than the line
     together: list[Bill] = field(default_factory=list)  # all of them, paid by the line
+    expected: int | None = None  # cents, where a vendor's own matcher expected another amount
+    accept_url: str = ""  # and where its button to accept the difference posts
 
     @property
     def cents(self) -> int:
@@ -409,8 +417,12 @@ def _all_rows() -> list[Waiting]:
 
 
 def waiting() -> list[Waiting]:
-    """The bank lines a person looks at; empty while the automation is off."""
-    return [r for r in _all_rows() if not r.ready] if enabled() else []
+    """The bank lines a person looks at: this automation's while it is on, and
+    those of the vendors with their own matcher."""
+    rows = [r for r in _all_rows() if not r.ready] if enabled() else []
+    for path in MORE_ROWS:
+        rows += import_string(path)()
+    return rows
 
 
 def held_for_person() -> set[int]:
@@ -639,7 +651,7 @@ def page(user) -> list[Waiting]:
         r.choices = [b for b in r.choices if not conflicts.bars_decision(user, b.invoice)]
         r.part = [b for b in r.part if not conflicts.bars_decision(user, b.invoice)]
         if any(conflicts.bars_decision(user, b.invoice) for b in r.together):
-            r.together = []
+            r.together, r.accept_url = [], ""
     return rows
 
 
@@ -664,7 +676,7 @@ def my_items(user) -> list:
 
     from core.my_items import Item
 
-    if not enabled() or not may_settle(user):
+    if not may_settle(user):
         return []
     count = len(waiting())
     if not count:

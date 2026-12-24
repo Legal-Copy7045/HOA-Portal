@@ -118,6 +118,25 @@ def test_the_years_limit_counts_every_bill_of_the_vendor(w):
     assert last.state == "approved", routine_bills.shown(last)
 
 
+def test_prices_creeping_up_reach_a_person(w):
+    """The expected amount never moves by itself."""
+    standing.stop(w["row"].pk, actor=w["board"])
+    row = standing.propose(
+        "bills_routine",
+        limits={"expected_cents": 50_000, "tolerance_percent": 10, "year_cents": 900_000},
+        category_id=w["cat"].pk,
+        vendor=w["vendor"],
+        actor=w["board"],
+    )
+    standing.approve(row.pk, actor=w["board2"])
+    for n, cents in enumerate((49_000, 50_100, 50_200, 50_300)):
+        assert submit(w, number=f"PL-{n}", cents=cents).state == "approved"
+    fifth = held(w, "the last 3 bills were above $500.00 too", number="PL-5", cents=50_400)
+    services.approve(fifth, actor=w["board"])
+    # A person looked, so the count starts again; a bill at the expected amount does that too.
+    assert submit(w, number="PL-6", cents=50_500).state == "approved"
+
+
 def test_another_line_fund_or_date_needs_a_person(w):
     other = ExpenseCategory.objects.create(code="5300", name="Snow")
     held(w, "another expense line", category=other)

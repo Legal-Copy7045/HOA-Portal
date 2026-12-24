@@ -5072,3 +5072,45 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 **Decision**: a bill is entered with its own number, dates and total, any number a month. It covers named mailings. The page checks those sent in the bill's dates or up to 3 days before, because PostGrid's day is not the community's, and the person confirms the list. A mailing is on one bill in force at most, which the portal checks when the bill is entered. The same number is refused, and so are meeting dates when either bill has no number. Whole months entered before this keep covering what was mailed in them.
 
 **Not chosen**: matching by dates alone. The first real bill would have missed its own mailing and entered the cost a second time.
+
+## D-AUTOMATIONS. One page for everything the portal does by itself (owner, 2026-12-24)
+
+**Asked**: "I'm trying to get to the most level of automation as possible", "can we have these configurable and on/off somehow, and within tolerances?", and who sets the tolerances: "Don't make it one role, the president as well, and this should be in the permissions matrix".
+
+**Decision**: Settings, **Automations** lists each automation with its switch, its limits, what still comes to a person and what it did lately. Everything starts off. Turning one on, adding a vendor or raising a limit needs a second board member (Approval rules, `automation.turn_on`). Any board member turns one off or lowers a limit alone, at once. Within the largest tolerance the board approved, the offices ticked for "Set the tolerance of an automation" on Board permissions (President and Treasurer at the start) set it alone, and the board is emailed each time.
+
+**One board member alone** (setup mode, or the only one): the Approval rules' usual fallback. What was set alone is marked, with a place for the board resolution that covers it.
+
+**Tolerance**: a percent, dollars or both; with both, the smaller amount counts.
+
+**The board matrix**: this is its first action that doesn't start ticked for everyone. An office is narrowed from the start, never given anything the board doesn't have.
+
+**Records**: approvals, steps and tolerances are append-only; a change is a new approval.
+
+## D-ROUTINE-BILLS. The board approves routine bills once (owner, 2026-12-24)
+
+**Asked**: "auto approve an invoice for a lawn care company if within x% or y$, same for service invoices that are within a tolerance."
+
+**Decision**: for a vendor, the board approves the expense line, the expected amount, the tolerance and the most for a fiscal year. A bill inside all of it is approved when it is submitted, by that decision (Declaration § 8.6, § 7.4(a)). A person still pays it.
+
+**Still for a person**: any other vendor, line or fund, over the year's limit or the budget, a vendor whose record changed lately, a possible duplicate, a warning at entry, a bill under a contract, a conflict of interest of anyone who set it up, and an amount that needs more approvals than the list has.
+
+**The expected amount never moves by itself**: tolerance is always measured from what a person set. After three bills in a row above it, the next one goes to the board, so a slow climb is seen.
+
+**Trade-off**: a wrong bill inside the tolerance is approved without a look. The year's limit bounds it, and a person sees every bill when paying it.
+
+## D-BILL-AUTO. Clear bills enter themselves (owner, 2026-12-24)
+
+**Decision**: with it on, an uploaded or emailed bill that reads clearly, from a vendor the association has paid before, is entered on the vendor's usual line, linked to its contract and submitted. Anything unclear stays on Check the bill with the reason: a new vendor, new or changed payment details, a possible duplicate, or an amount above the usual by more than the limit.
+
+**Bank details printed on a bill always go to a person**: the portal keeps no account numbers, so it can't compare them. A vendor that prints them on every bill is never entered by itself.
+
+**An emailed bill** is taken only from an address on the vendor's record or a board member's or the manager's own, with the sender's mail checks passed.
+
+## D-BILL-SETTLE. The bank line is the payment (owner, 2026-12-24)
+
+**Decision**: a line on the primary operating account that names one vendor and is exactly one of its approved bills, or all its open bills together, records the payment and the match in one step. Another amount, two bills or two lines that fit, a line that doesn't name the vendor, and a payment with no bill wait at the top of Invoices.
+
+**Another amount is never settled by itself here**: an ordinary bill is exact, so a difference is more likely a mistake. A vendor that charges for use has its own automation with a tolerance, and its exceptions are in the same list (`settle.OWN_MATCHERS`, `settle.MORE_ROWS`).
+
+**Undo** takes back the match and the payment together, as reversing records; the portal then leaves that line to people. Not in a closed month or on a reconciled statement. Reversing a wrong statement import takes its payments back too.

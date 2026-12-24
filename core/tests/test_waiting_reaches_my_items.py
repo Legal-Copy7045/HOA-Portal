@@ -54,6 +54,7 @@ SURFACED = {
     "vendor.w9_dispose": "operations.vendor_onboarding.w9_my_items",
     "invoice.approve": 'inline:can(user, "invoice.approve")',
     "service.topup": "operations.service_topups.my_items",
+    "automation.turn_on": "operations.standing.my_items",
     # 2026-12-12 sweep: a draft contract and an estimate waited unseen.
     "contract.approve": "operations.spending.approval_items",
     "workorder.estimate": "operations.spending.approval_items",

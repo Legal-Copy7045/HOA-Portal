@@ -6,7 +6,7 @@
   <div class="page-head"><div><h1>Automations</h1>
     <p class="subtitle">What the portal does by itself, within the limits the board approves. Everything else waits for a person.</p></div></div>
 
-  {% for w in waiting %}{% with s=w.state a=w.state.approval %}<section class="card tone-warning" data-testid="auto-waiting-{{ a.kind }}"><h2>{% if w.may %}Approve: {% else %}Waiting for another board member: {% endif %}{{ s.spec.title|lower }}{% if a.vendor %}, {{ a.vendor.name }}{% endif %}</h2>
+  {% for w in waiting %}{% with s=w.state a=w.state.approval %}<section class="card tone-warning" data-testid="auto-waiting-{{ a.kind }}"><h2>{{ s.spec.title }}{% if a.vendor %} from {{ a.vendor.name }}{% endif %}: {% if w.may %}needs your approval{% else %}waiting for another board member{% endif %}</h2>
     <p>{{ s.spec.does }}</p>
     {% if a.category or s.limit_words %}<ul class="small">{% if a.category %}<li>Expense line: {{ a.category }}</li>{% endif %}{% for label, value in s.limit_words %}<li>{{ label }}: {{ value }}</li>{% endfor %}</ul>{% endif %}
     <p class="small muted">Proposed by {{ a.proposed_by|person_name }} on {{ a.proposed_at|date:"M j, Y" }}.</p>
@@ -19,7 +19,7 @@
   {% for e in entries %}<section class="card" id="{{ e.spec.kind }}" data-testid="auto-{{ e.spec.kind }}"><h2>{{ e.spec.title }} {% if e.on %}<span class="badge tone-success">On</span>{% else %}<span class="badge">Off</span>{% endif %}</h2>
     <p>{{ e.spec.does }}</p>
     {% if e.spec.exceptions %}<p class="small"><strong>Still comes to a person:</strong> {{ e.spec.exceptions }}</p>{% endif %}
-    {% for o in e.on %}{% with s=o.state a=o.state.approval %}<div class="panel-body" data-testid="auto-on-{{ a.pk }}">
+    {% for o in e.on %}{% with s=o.state a=o.state.approval %}<div class="field" data-testid="auto-on-{{ a.pk }}">
       {% if a.vendor %}<h3>{{ a.vendor.name }}</h3>{% endif %}
       {% if a.category or s.limit_words %}<ul class="small">{% if a.category %}<li>Expense line: {{ a.category }}</li>{% endif %}{% for label, value in s.limit_words %}<li>{{ label }}: {{ value }}</li>{% endfor %}</ul>{% endif %}
       <p class="small muted">{% if s.alone %}Set by {{ s.approved_by|person_name }} alone on {{ s.approved_at|date:"M j, Y" }}.{% else %}Proposed by {{ a.proposed_by|person_name }}, approved by {{ s.approved_by|person_name }} on {{ s.approved_at|date:"M j, Y" }}.{% endif %}{% if s.set_by %} Tolerance set by {{ s.set_by|person_name }} on {{ s.set_at|date:"M j, Y" }}.{% endif %}{% if s.resolution %} Board resolution: {{ s.resolution }}.{% endif %}</p>
@@ -38,7 +38,7 @@
     {% if e.recent %}<h3>Lately</h3><ul class="small" data-testid="auto-recent-{{ e.spec.kind }}">{% for when, words, link in e.recent %}<li>{{ when|date:"M j, Y" }}: {% if link %}<a href="{{ link }}">{{ words }}</a>{% else %}{{ words }}{% endif %}</li>{% endfor %}</ul>{% endif %}
     {% if e.not_ready %}<p class="small" data-testid="auto-not-ready-{{ e.spec.kind }}">{% icon "info" %} It can't be turned on yet. {{ e.not_ready }}</p>
     {% elif e.spec.per_vendor and not vendors or e.spec.expense_line and not categories %}<p class="small">Add a vendor and an expense line first.</p>
-    {% elif e.spec.per_vendor or not e.on %}<form method="post" class="form-grid" data-testid="auto-form-{{ e.spec.kind }}">{% csrf_token %}<input type="hidden" name="action" value="propose"><input type="hidden" name="kind" value="{{ e.spec.kind }}">
+    {% elif e.spec.per_vendor or not e.on %}{% if e.on %}<h3>Add a vendor</h3>{% endif %}<form method="post" class="form-grid" data-testid="auto-form-{{ e.spec.kind }}">{% csrf_token %}<input type="hidden" name="action" value="propose"><input type="hidden" name="kind" value="{{ e.spec.kind }}">
       {% if e.spec.per_vendor %}<div class="field"><label for="v-{{ e.spec.kind }}">Vendor</label><select id="v-{{ e.spec.kind }}" name="vendor" required><option value="">Choose one</option>{% for v in vendors %}<option value="{{ v.pk }}">{{ v.name }}</option>{% endfor %}</select></div>{% endif %}
       {% if e.spec.expense_line %}<div class="field"><label for="c-{{ e.spec.kind }}">Expense line</label><select id="c-{{ e.spec.kind }}" name="category" required><option value="">Choose one</option>{% for c in categories %}<option value="{{ c.pk }}">{{ c }}</option>{% endfor %}</select></div>{% endif %}
       {% with "n-"|add:e.spec.kind as prefix %}{% include "operations/_standing_fields.html" with fields=e.fields %}{% endwith %}

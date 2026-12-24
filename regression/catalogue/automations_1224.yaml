@@ -1,0 +1,21 @@
+# Bills that enter, approve and settle themselves (D-AUTOMATIONS, owner 2026-12-24).
+- feature: "Automations: one page with everything the portal does by itself, all off at the start; turning one on or raising a limit needs a second board member, any board member turns one off at once, the board is emailed, and what one member set alone is marked until its resolution is added"
+  since: "0.183.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_standing\\.py::", "^manual:bills enter, approve and settle"]
+- feature: "Tolerances in percent, dollars or both (the smaller counts), set by the President or the Treasurer within the board's maximum; Board permissions says which offices may"
+  since: "0.183.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:core/tests/test_tolerance\\.py::", "^unit:core/tests/test_board_matrix\\.py::"]
+- feature: "Routine bills: a bill inside the board's list for its vendor (expense line, expected amount, tolerance, year's limit) is approved when submitted; anything else, and prices creeping up, goes to the board with the reason"
+  since: "0.183.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_routine_bills\\.py::"]
+- feature: "Clear bills from known vendors, uploaded or emailed, are entered and submitted by themselves; a new vendor, payment details, a possible duplicate or an unclear bill waits for a person with the reason"
+  since: "0.183.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_bill_auto\\.py::", "^unit:comms/tests/test_bills_by_email\\.py::"]
+- feature: "A bank line that is exactly a vendor's approved bill, or all of them together, records the payment and its match; everything else waits on Invoices, and undoing takes both back"
+  since: "0.183.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:ledger/tests/test_settle\\.py::", "^manual:a real bank line pays"]
