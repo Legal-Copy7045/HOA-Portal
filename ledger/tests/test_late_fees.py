@@ -71,4 +71,4 @@ def test_automatic_posting_is_off_by_default(w):
 def test_late_list_on_the_owner_accounts_page(client, w):
     client.force_login(w["board"])
     page = client.get(reverse("ledger_home")).content
-    assert b"Late this month" in page and b"Automatic posting is <strong>off" in page
+    assert b"Late this month" in page and b"The board reviews this list and posts it" in page

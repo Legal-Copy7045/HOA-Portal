@@ -64,9 +64,9 @@ def _owe(world, key, cents=7_500):
 
     ledger.post_charge(
         lot=world[key].lot,
-        kind=EntryKind.LATE_FEE,
+        kind=EntryKind.OTHER_CHARGE,
         amount_cents=cents,
-        description="Late fee (persona)",
+        description="Key fob (persona)",
         actor=SYSTEM,
     )
 

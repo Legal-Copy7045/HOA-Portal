@@ -161,7 +161,8 @@ def _plan_waits(lot_ids) -> set[int]:
 def _first_not_mailed(lines) -> set[int]:
     """Homes due a second notice whose first one never went on paper: PostGrid didn't
     take it, or a person prepared it and didn't mail it."""
-    from comms.models import CaseLetterCopy, MailingEvent, MailingEventKind
+    from comms import auto_mail
+    from comms.models import CaseLetterCopy, MailingEvent, MailingEventKind, ProviderMailing
     from ledger.models import CollectionLetter, LetterKind
 
     cases = {t.case.pk: t.lot.pk for t in lines if t.next_key == cp.SECOND and t.case}
@@ -171,11 +172,16 @@ def _first_not_mailed(lines) -> set[int]:
                 "pk", "case_id"
             )
         )
+        done = set(
+            MailingEvent.objects.filter(kind=MailingEventKind.MAILED).values_list(
+                "mailing_id", flat=True
+            )
+        )
+        if not auto_mail.live_wanted():  # the test site: PostGrid took it, nothing is mailed
+            done |= set(ProviderMailing.objects.values_list("mailing_id", flat=True))
         mailed = CaseLetterCopy.objects.filter(
             letter_id__in=firsts,
-            mailing_id__in=MailingEvent.objects.filter(kind=MailingEventKind.MAILED).values(
-                "mailing_id"
-            ),
+            mailing_id__in=done,
         )
         went = set(mailed.values_list("letter_id", flat=True))
     return {cases[case] for letter, case in firsts.items() if letter not in went}

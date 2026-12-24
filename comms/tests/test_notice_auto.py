@@ -312,6 +312,8 @@ def test_a_budget_adopted_just_before_it_was_turned_off_is_not_forgotten(n):
 
 def test_the_meetings_page_says_when_the_portal_will_not_send(n):
     on(n)
-    assert "will leave the notice to you" in notice_auto.meeting_words(meeting(n, location=""))
+    nowhere = meeting(n)
+    nowhere.location = ""
+    assert "will leave the notice to you" in notice_auto.meeting_words(nowhere)
     late = meeting(n, days=3)
     assert "fewer days are left" in notice_auto.meeting_words(late)
