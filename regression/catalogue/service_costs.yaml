@@ -12,3 +12,7 @@
   since: "0.178.0"
   docs: docs/manual/operations.md
   match: ["^unit:core/tests/test_service_costs\\.py::test_(amazon_is_an_estimate|email_sent|ai_use|only_live_stripe|postgrid_is|letters_mailed|every_connection|totals_split|small_amounts|a_yearly|a_bad_price|stopping|a_price_that|the_board_and|the_page_says|a_bill_that|read_now|nothing_on|it_opens)", "^unit:core/tests/test_url_matrix\\.py::.*\\[service_costs\\]", "^scenarios:scenarios: service_costs_scenarios::"]
+- feature: "People's papers go to Google only on a paid Gemini key (D-AI-PAID-KEY): a board member confirms once on Outside service costs, tied to the key in use by a fingerprint, and a new key asks again; until then bills are entered by hand"
+  since: "0.178.0"
+  docs: docs/manual/sysadmin-setup.md
+  match: ["^unit:core/tests/test_service_costs\\.py::test_(a_board_member_confirms|a_bill_never|only_a_board_member)"]

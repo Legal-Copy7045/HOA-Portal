@@ -1572,6 +1572,23 @@ class AIUsageNotice(models.Model):
         return f"AI use {self.percent}% of the monthly limit"
 
 
+class AIKeyPlan(AppendOnlyModel):
+    """A board member's answer to "is this Gemini key on a paid Google plan?"
+    (D-AI-PAID-KEY). ``fingerprint`` ties it to the key it was given for,
+    never the key itself, so a new key asks again; the newest row counts."""
+
+    fingerprint = models.CharField(max_length=64)
+    paid = models.BooleanField()
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-id"]
+
+    def __str__(self) -> str:
+        return f"Gemini key said to be {'paid' if self.paid else 'free'}"
+
+
 class EmergencySheet(AppendOnlyModel):
     """One printed emergency access sheet (D-EMERGENCY-SHEET, owner
     2026-12-22). ``facts`` holds a salted

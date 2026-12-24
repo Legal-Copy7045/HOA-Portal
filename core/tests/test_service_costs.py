@@ -679,3 +679,61 @@ def test_it_opens_from_system_administration_and_from_finance(client, admin, boa
     client.force_login(board)
     assert URL in client.get(reverse("finance_overview")).content.decode()
     assert "Finance overview" in client.get(URL).content.decode()
+
+
+# --- Is the Gemini key on a paid plan? (D-AI-PAID-KEY) --------------------------------------------
+
+
+@pytest.fixture
+def gemini(monkeypatch):
+    """A key in use, which ``gemini("...")`` changes."""
+    from core import ai
+
+    def use(key):
+        monkeypatch.setattr(ai, "api_key", lambda: key)
+
+    use("test-key-not-real")
+    return use
+
+
+def test_a_board_member_confirms_the_paid_plan_once_for_the_key_in_use(client, board, gemini):
+    from audit.models import AuditEvent
+    from core import ai
+    from core.models import AIKeyPlan
+    from operations import bills
+
+    client.force_login(board)
+    page = client.get(reverse("service_costs")).content.decode()
+    assert "sc-gemini-paid" in page and "aistudio.google.com/projects" in page
+    assert not ai.private_ready() and not bills.ai_ready() and bills.ai_unconfirmed()
+    client.post(reverse("service_costs"), {"action": "paid"})
+    client.post(reverse("service_costs"), {"action": "paid"})  # a second press adds nothing
+    [row] = AIKeyPlan.objects.all()
+    assert row.paid and row.by == board and "real" not in row.fingerprint
+    assert ai.private_ready() and bills.ai_ready() and not bills.ai_unconfirmed()
+    event = AuditEvent.objects.filter(action="core.ai_key_plan").latest("pk")
+    assert event.metadata["paid"] is True and "fingerprint" not in event.metadata
+    gemini("another-key-not-real")
+    assert not ai.private_ready()  # a new key asks again
+    gemini("test-key-not-real")
+    client.post(reverse("service_costs"), {"action": "not_paid"})
+    assert not ai.private_ready() and AIKeyPlan.objects.count() == 2
+
+
+def test_a_bill_never_goes_out_on_a_key_nobody_confirmed(gemini, monkeypatch):
+    from core import ai
+
+    monkeypatch.setattr(ai, "_post_with_retries", lambda *a, **kw: pytest.fail("sent"))
+    with pytest.raises(ai.AIError, match="paid Gemini key"):
+        ai.read_bill(b"%PDF-", "application/pdf")
+
+
+def test_only_a_board_member_says_the_plan_is_paid(client, admin, gemini):
+    from core import ai
+    from core.models import AIKeyPlan
+
+    client.force_login(admin)
+    page = client.get(reverse("service_costs")).content.decode()
+    assert "sc-gemini-plan" in page and "sc-gemini-paid" not in page
+    assert client.post(reverse("service_costs"), {"action": "paid"}).status_code == 403
+    assert not AIKeyPlan.objects.exists() and not ai.private_ready()

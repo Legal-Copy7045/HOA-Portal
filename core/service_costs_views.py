@@ -15,7 +15,7 @@ from django.utils import timezone
 from django.utils.cache import patch_cache_control
 
 from audit.services import record_event
-from core import policy, service_bills
+from core import ai, policy, service_bills
 from core import service_costs as costs
 from core.money import parse_cents
 
@@ -164,13 +164,18 @@ def service_costs(request):
                 _read_now(request)
             elif action in ("invoice-rule", "invoice-stop", "held-same", "held-enter"):
                 _invoices(request, action)
-        except (costs.CostError, ServiceInvoiceError) as exc:
+            elif action in ("paid", "not_paid"):
+                ai.say_paid(action == "paid", actor=request.user, request=request)
+                messages.success(request, "Saved for the Gemini key in use.")
+        except (costs.CostError, ServiceInvoiceError, ai.AIError) as exc:
             messages.error(request, str(exc))
         return redirect(reverse("service_costs"))
     data = costs.page()
     data.update(service_invoices.page(request.user))
     data["entered_services"] = service_invoices.working()
     data["first_months"] = _first_months()
+    data["ai_key"], data["ai_paid"] = bool(ai.api_key()), ai.paid_key()
+    data["can_say_paid"] = policy.can(request.user, "community.manage_rules")
     data["can_keys"] = policy.can(request.user, "system.manage_keys")
     data["from_admin"] = policy.can(request.user, "system.view_status")
     data["can_bill"] = policy.can(request.user, "mail.print") and policy.can(

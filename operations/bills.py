@@ -398,10 +398,17 @@ def _claims(names: list[str], amount_cents: int, day, user) -> list[Duplicate]:
 # --- Upload and reading -------------------------------------------------------------------------
 
 
+def ai_unconfirmed() -> bool:
+    """A key is saved, but nobody said it is a paid one (D-AI-PAID-KEY)."""
+    from core import ai
+
+    return bool(ai.api_key()) and not ai.paid_key()
+
+
 def ai_ready() -> bool:
     from core import ai, ai_usage
 
-    return bool(ai.api_key()) and ai_usage.available()
+    return ai.private_ready() and ai_usage.available()
 
 
 def can_open(att) -> bool:
@@ -486,7 +493,7 @@ def _read(reading: BillReading, *, actor, request, reader) -> BillReading:
         state, message = BillState.NOT_SCANNED, INFECTED
     elif att is None or current_scan(att) != ScanResult.CLEAN:
         state, message = BillState.NOT_SCANNED, MESSAGES[BillState.NOT_SCANNED]
-    elif not ai.api_key():
+    elif not ai.private_ready():
         state, message = BillState.AI_OFF, MESSAGES[BillState.AI_OFF]
     else:
         try:

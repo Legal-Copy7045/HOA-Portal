@@ -102,6 +102,7 @@ def reader(monkeypatch):
 
     fake = Fake()
     monkeypatch.setattr(ai, "api_key", lambda: "test-key-not-real")
+    monkeypatch.setattr(ai, "paid_key", lambda: True)
     monkeypatch.setattr(ai, "read_bill", fake)
     monkeypatch.setattr(attachments_mod, "scan", lambda f: (ScanResult.CLEAN, "test"))
     return fake
@@ -464,6 +465,7 @@ def test_only_the_bill_and_a_fixed_instruction_are_sent(monkeypatch):
         return answer()
 
     monkeypatch.setattr(ai, "api_key", lambda: "test-key-not-real")
+    monkeypatch.setattr(ai, "paid_key", lambda: True)
     monkeypatch.setattr(ai, "_generate_json", fake)
     assert bill_reader.read(bill_pdf().read(), "bill.pdf").total_cents == 125_000
     assert sent["feature"] == "bill" and "bill" in ai_usage.FEATURES
