@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-g2stnq",
- "reviewed_commit": "fd632ad31772a6f28f1d911352f9dbac6a89e0ff",
- "reviewed_at": "2026-12-24 17:07 UTC",
+ "reviewed_commit": "b71ffde91302fbd69bb6ca55fc56285a54fd9d32",
+ "reviewed_at": "2026-12-24 17:55 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 1,
+ "passes": 2,
  "findings": [
   {
    "id": "SIR-001",
@@ -129,6 +129,50 @@
    "line": 4,
    "outcome": "not-real",
    "note": "VERSION and CHANGELOG are the release's own step: this folds into a later release"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The write-a-review photo picker does not offer WebP",
+   "file": "community/vendor_review_views.py",
+   "line": 92,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A HEIC in vendor reviews, volunteer turns and inspections is still opened in the web process",
+   "file": "community/vendor_review_photos.py",
+   "line": 101,
+   "outcome": "queued",
+   "note": "as before this change; the comment is corrected"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "A WebP over about 100 megapixels is refused as unreadable, not as too large",
+   "file": "documents/heic.py",
+   "line": 1,
+   "outcome": "queued",
+   "note": "refused safely either way"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "info",
+   "title": "An emailed file over the size limit is shown as a type not taken",
+   "file": "documents/validation.py",
+   "line": 1,
+   "outcome": "queued",
+   "note": "as before this change"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "info",
+   "title": "Only the reasons of votes that match the outcome reach the owner",
+   "file": "arc/views.py",
+   "line": 255,
+   "outcome": "not-real",
+   "note": "the help errs on the cautious side on purpose"
   }
  ]
 }

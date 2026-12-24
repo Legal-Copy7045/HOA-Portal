@@ -99,7 +99,7 @@ def reencode(data: bytes, *, side: int | None = None, q: int | None = None) -> d
     if not kind:
         raise PhotoError("Use a JPEG, PNG, HEIC or WebP photo. This file is not one.")
     if kind == "webp":
-        try:  # in a process of its own, as everywhere else (D-HEIC)
+        try:  # in a process of its own (D-HEIC); a HEIC is still opened below
             data = to_jpeg(data, max_pixels=PHOTO_MAX_PIXELS)
         except HeicError as exc:
             raise PhotoError(str(exc)) from exc
