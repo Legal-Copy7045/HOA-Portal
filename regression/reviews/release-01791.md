@@ -4,7 +4,7 @@ Release 0.179.1 is catch-up part 32: the sign-in check of steps one board member
 
 The review ran on 2026-12-24. Independent read-only reviewers (bugs, claims and exposure) worked from `run.py brief`, scoped to the change against 0.179.0; the whole codebase was audited for 0.177.0 the same day. A line-level logic pass ran beside them. The part had two reviews of its own while it was built. The record is `regression/reviews/stand-in/claude-project-thread-b3p3ka.json`.
 
-**Counts:** critical 0, high 0, medium 2 (both failing guard lists after the merge, no fault in the product; fixed), low 8 (6 fixed, 2 queued in part), info 3. Of the 27 claims this change can affect, 25 held; the other two are SEC-002 and SEC-003 below. bandit is clean, and pip-audit reports nothing beyond the recorded exception.
+**Counts:** critical 0, high 0, medium 2 (both failing guard lists after the merge, no fault in the product; fixed), low 8 (6 fixed, 2 queued in part), info 4. Of the 27 claims this change can affect, 25 held; the other two are SEC-002 and SEC-003 below. bandit is clean, and pip-audit reports nothing beyond the recorded exception.
 
 The scan reader was tried with the portal's real image and compose file: healthy, no network, none of the portal's settings in its environment, a scan read and a page drawn over the socket.
 
@@ -21,6 +21,10 @@ A second look at the fixes found two lows, both fixed:
 
 - **SIR-601 (low):** the last line of a file move stays within the 200 characters the portal keeps, tunnel warning included.
 - **SIR-602 (low):** a purchase its recorder may finish alone says so, on both pages and in the message.
+
+A third review, of the release rebuilt on 0.179.0's final version, found one wording point, fixed:
+
+- **SIR-701 (info):** a settings comment names exactly which tools run in the scan reader's container.
 
 ## Queued
 

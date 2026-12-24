@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-b3p3ka",
- "reviewed_commit": "2aebe5e764708b4be186e24d45e45c5c8b066206",
- "reviewed_at": "2026-12-24 05:33 UTC",
+ "reviewed_commit": "dcc28ba723b2eb9686b51cf463b23a9620811c66",
+ "reviewed_at": "2026-12-24 09:39 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -286,6 +286,15 @@
    "line": 134,
    "outcome": "fixed",
    "note": "The message and both pages say the recorder can finish it here."
+  },
+  {
+   "id": "SIR-701",
+   "severity": "info",
+   "title": "The comment by SCAN_READER_LOCAL says every PDF is opened in the scan reader's container; only OCRmyPDF, Tesseract and Ghostscript are",
+   "file": "core/settings/production.py",
+   "line": 113,
+   "outcome": "fixed",
+   "note": "The comment names the three tools."
   }
  ],
  "passes": 1
