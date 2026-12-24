@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess  # nosec B404
 import sys
@@ -145,6 +146,23 @@ def test_numbered_steps_stay_and_steps_too_long_to_show_are_never_cut_unsaid():
     assert len(got) <= agent.MAX_NOTES and got.endswith("\n" + agent.MORE)
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "- Action needed: do both:\n1. save the key\n2. restart\n- other",
+        "- Action needed: do both:\n\n1. save the key\n2. restart\n\n- other",
+        "Action needed: do both\n1. save the key\n2. restart\n\n- other",
+        "- Action needed: do both:\n- save the key\n- restart\n\n### Fixed\n\n- other",
+    ],
+    ids=["directly-under", "after-a-blank-line", "no-colon", "bullets"],
+)
+def test_steps_that_are_not_indented_stay_with_their_action(text):
+    agent = _load(POC / "release_notes.py")
+    got = agent.actions_only(text)
+    steps = [re.sub(r"^\s*(-|\d\.) ", "", line) for line in got.splitlines()[1:]]
+    assert steps[:2] == ["save the key", "restart"]
+
+
 def test_a_preview_says_when_its_notes_are_shortened():
     from core import release_preview
 
@@ -178,7 +196,9 @@ def test_the_page_says_where_shortened_notes_are():
 
     page = render_to_string("core/system_update_review.html", {"review": found, "SHORT_NAME": "P"})
     assert page.count('data-testid="notes-short"') == 1
-    assert "These notes are shortened. Everything that has to be done is shown." in page
+    assert (
+        "These notes are shortened. The lines marked Action needed say what has to be done." in page
+    )
 
 
 # --- Nightly walk marker and the site watcher ------------------------------------------------
@@ -317,6 +337,7 @@ echo $((n - 1)) >{tmp_path}/left"""
         HOA_REBOOT_MARKER=str(marker),
         HOA_REBOOT_TRIES=str(tries),
         HOA_REBOOT_WAIT="0",
+        HOA_REBOOT_TASK_WAIT="0",
         HOA_REBOOT_LOCK_WAIT="1",
         HOA_AGENT_LOCK=str(lock or tmp_path / "agent.lock"),
     )

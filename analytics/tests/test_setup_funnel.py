@@ -373,10 +373,14 @@ def test_one_who_stopped_with_an_outcome_is_not_the_gap_between_two_totals(board
     _chose(_at("home", active=active))
     for _ in range(4):
         _at("home")
-    numbers = _numbers(_report(board)["reach"])
+    card = _report(board)["reach"]
+    numbers = _numbers(card)
     assert numbers["left"] == numbers["now"] == services.HIDDEN
-    # At least one outcome is hidden too, so the shown ones never add up to it.
-    assert services.HIDDEN in (numbers["Chose email or mail"], numbers["skipped"])
+    outcomes = (numbers["Chose email or mail"], numbers["skipped"])
+    if active:  # alone at the step: left out of every number, and the card says so
+        assert card["apart"] and outcomes == ("4", "3")
+    else:  # one of five: an outcome is hidden, so the shown ones never add up to it
+        assert not card["apart"] and services.HIDDEN in outcomes
 
 
 @pytest.mark.parametrize("stopped", [1, 2])

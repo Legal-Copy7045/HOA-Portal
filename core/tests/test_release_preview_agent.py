@@ -661,6 +661,7 @@ def test_the_release_notes_helper_reads_the_unreleased_section(tmp_path):
     got = json.loads(done.stdout)
     assert got == {
         "tag": "preview/0.90.0-3",
+        "short": False,
         "version": "0.90.0",
         "number": 3,
         "commit": sha,

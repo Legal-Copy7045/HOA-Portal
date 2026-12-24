@@ -11,7 +11,7 @@ lines, tokens or account numbers.
 from __future__ import annotations
 
 import datetime
-from collections import Counter
+from collections import Counter, defaultdict
 
 from django.db import transaction
 from django.db.models import Sum
@@ -285,8 +285,8 @@ def closing_cents(balance) -> int:
     ).exclude(source=BankTransactionSource.ENTERED)
     read_at = balance.recorded_at
     came = Counter()  # after the balance was read, and still here
-    here = Counter()  # in the account when it was read
-    voided_since, voided_before = Counter(), Counter()
+    here = defaultdict(list)  # in the account when it was read: when each came
+    voided_since, voided_before = Counter(), defaultdict(list)
     for cents, text, check, at, voided in that_day.values_list(
         "amount_cents", "description", "check_number", "imported_at", "void__voided_at"
     ):
@@ -294,15 +294,19 @@ def closing_cents(balance) -> int:
         if at > read_at:
             came[key] += voided is None
         elif voided is None:
-            here[key] += 1
+            here[key].append(at)
         elif voided > read_at:
-            here[key] += 1
+            here[key].append(at)
             voided_since[key] += 1
         else:
-            voided_before[key] += 1
+            voided_before[key].append(voided)
     # A line imported again after a reversal was in the balance already: the same
-    # amount and words. One put back before the balance was read is not still to come.
-    again = voided_since + (voided_before - here)
+    # amount and words. One put back before the balance was read is not still to come;
+    # a line that was there all along is another one, not the one put back.
+    again = voided_since.copy()
+    for key, voids in voided_before.items():
+        put_back = sum(at > min(voids) for at in here[key])
+        again[key] += max(len(voids) - put_back, 0)
     later = came - again
     return balance.balance_cents + sum(cents for cents, _text, _check in later.elements())
 

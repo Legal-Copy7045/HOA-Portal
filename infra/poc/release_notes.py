@@ -121,12 +121,13 @@ def actions_only(notes: str) -> str:
             gap = True
             continue
         inside = open_ and raw[:1].isspace()
+        # "...:" is followed by its own list; a numbered line is always a step.
+        expects = open_ and out[-1].endswith(":") and (plain or not gap)
         if ACTION.match(line) and not inside:
             out.append("- " + re.sub(r"^[-*]\s+", "", line))
-            # A plain "Action needed: ...:" line may be followed by its own list.
             open_, plain, own_list = True, not bullet, False
-        elif bullet and open_ and (inside or own_list or (plain and out[-1].endswith(":"))):
-            own_list = own_list or not inside
+        elif bullet and open_ and (inside or own_list or line[0].isdigit() or expects):
+            own_list = own_list or not (inside or line[0].isdigit())
             out[-1] += "\n  " + line
         elif inside or (open_ and not (gap or bullet or line.startswith("#"))):
             out[-1] += " " + line

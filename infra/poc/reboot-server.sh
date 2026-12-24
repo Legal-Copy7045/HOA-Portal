@@ -63,7 +63,9 @@ if [ "${1:-}" = "--now" ]; then
       exit 3
     fi
     tries=$((tries - 1))
-    [ "$what" = "a server task" ] || sleep "${HOA_REBOOT_WAIT:-60}"  # its lock was waited for
+    # For a server task its lock was waited for already; a short pause all the
+    # same, or a lock that can't be opened would use up every try at once.
+    if [ "$what" = "a server task" ]; then sleep "${HOA_REBOOT_TASK_WAIT:-10}"; else sleep "${HOA_REBOOT_WAIT:-60}"; fi
   done
   sync
   exec systemctl reboot

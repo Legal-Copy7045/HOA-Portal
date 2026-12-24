@@ -570,6 +570,17 @@ def test_one_of_two_equal_lines_imported_again_is_not_added(w):
     assert services.feed_balance(w["conn"], datetime.date(2026, 3, 9)) == 1000
 
 
+def test_a_twin_that_was_there_all_along_is_not_the_line_put_back(w):
+    """One of two equal lines is reversed, then the balance has both, then it
+    comes in again."""
+    undo = _reversed_file(w)
+    _day_line(w, "file:twin", 500, "DEPOSIT")
+    undo()
+    _sync_balance(w, datetime.date(2026, 3, 9), 1000)
+    _day_line(w, "file:again", 500, "DEPOSIT")
+    assert services.feed_balance(w["conn"], datetime.date(2026, 3, 9)) == 1000
+
+
 def test_another_line_of_the_same_amount_counts_after_a_wrong_file(w):
     undo = _reversed_file(w, b"WRONG FILE")
     _sync_balance(w, datetime.date(2026, 3, 9), 1000)

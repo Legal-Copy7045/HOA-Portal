@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-oxdh6v",
- "reviewed_commit": "8d26cdfa4ef2b0ac97e16eee9d15f430680ce033",
- "reviewed_at": "2026-12-24 04:47 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "cec3257f16cd5bab369b0d9312db2f45a513bbfa",
+ "reviewed_at": "2026-12-24 05:01 UTC",
+ "reviewer": "stand-in",
  "status": "done",
  "findings": [
   {
@@ -326,9 +326,12 @@
    "severity": "low",
    "title": "Shortened notes can lose an action's steps while the page says everything to do is shown",
    "file": "infra/poc/release_notes.py",
-   "line": 125,
+   "line": 128,
    "outcome": "fixed",
-   "note": "Numbered, wrapped and own lists are kept; notes too long say so; tested"
+   "history": [
+    "fixed: Numbered, wrapped and own lists are kept; notes too long say so; tested"
+   ],
+   "note": "Reopened as SIR-701: a numbered line is always a step of the open action, and a list directly under a line ending in a colon stays with it; four shapes tested."
   },
   {
    "id": "BUG-003",
@@ -374,7 +377,52 @@
    "line": 110,
    "outcome": "fixed",
    "note": "Same fix as BUG-002"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "Notes whose steps are too long to show still say 'Everything that has to be done is shown'",
+   "file": "infra/poc/release_notes.py",
+   "line": 159,
+   "outcome": "fixed",
+   "note": "Both pages now say the notes are shortened and the lines marked Action needed say what has to be done, which is true in both cases."
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "A line reversed before the balance and imported again after it is counted twice when an equal line was there all along",
+   "file": "ledger/bankfeeds/services.py",
+   "line": 305,
+   "outcome": "fixed",
+   "note": "Only a line that came in after the reversal counts as the one put back; twin case tested."
+  },
+  {
+   "id": "SIR-704",
+   "severity": "low",
+   "title": "Consents adopted between the planned and the real day are still left out of 'actions without a meeting', and one on the agenda is now in two minutes",
+   "file": "governance/agenda.py",
+   "line": 2929,
+   "outcome": "fixed",
+   "note": "actions_without_meeting uses when both meetings were held; tested with a postponed meeting and the one after."
+  },
+  {
+   "id": "SIR-705",
+   "severity": "info",
+   "title": "The card says one or two owners are left out when it can be three or four",
+   "file": "templates/analytics/_setup_funnel.html",
+   "line": 28,
+   "outcome": "fixed",
+   "note": "The card says a few owners."
+  },
+  {
+   "id": "SIR-706",
+   "severity": "info",
+   "title": "A restart gives up at once when the agent's lock can't be opened, because the wait is now skipped",
+   "file": "infra/poc/reboot-server.sh",
+   "line": 66,
+   "outcome": "fixed",
+   "note": "The restart pauses ten seconds between tries for the agent's lock."
   }
  ],
- "passes": 3
+ "passes": 1
 }
