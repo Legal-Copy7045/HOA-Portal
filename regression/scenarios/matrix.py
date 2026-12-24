@@ -2546,6 +2546,17 @@ FUNCTIONS += (
         ("president", "sysadmin", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     ),
 )
+# D-COLLECT-AUTO, D-LATE-FEE-AUTO, D-NOTICE-AUTO (owner 2026-12-24): test_collections_auto_scenarios.py
+FUNCTIONS += (
+    F(
+        "board.collections_auto",
+        "Board",
+        "Collection notices, late fees and standard notices the portal sends, and holding a home "
+        "back from collection: the manager holds, only the board lifts, and owners see none of it",
+        ("collections_auto_1224.yaml",),
+        ("president", "manager", "sole_owner", "phone_only", "anonymous"),
+    ),
+)
 # D-STATEMENT-AUTO, D-VENDOR-CHASE (owner 2026-12-24): test_automatic_work_scenarios.py
 FUNCTIONS += (
     F(
@@ -6294,6 +6305,12 @@ DECISIONS["board.automations"] = D(
     ("sysadmin", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     _NOT_WALKED,
     ("community.manage_rules",),
+)
+# D-COLLECT-AUTO (owner 2026-12-24): holding a home, on its account's page.
+DECISIONS["board.collections_auto"] = D(
+    ("sole_owner", "phone_only", "anonymous"),
+    _NOT_WALKED,
+    ("collections.manage",),
 )
 # D-STATEMENT-AUTO, D-VENDOR-CHASE (owner 2026-12-24): on pages the board and the manager open.
 DECISIONS["board.automatic_work"] = D(

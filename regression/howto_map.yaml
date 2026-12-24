@@ -77,5 +77,6 @@ features:
   email_documents_1224.yaml@0.181.0: ["Turn an emailed bill or ARC request into a filled-in form", "Have emailed documents read when they arrive"]
   statement_autosend_1224.yaml@0.183.0: ["Have the paper statements mailed by themselves"]
   vendor_chase_1224.yaml@0.183.0: ["Let the portal ask vendors for certificates and W-9s"]
+  collections_auto_1224.yaml@0.183.0: ["Have the first two collection notices sent by themselves", "Hold collection for a home", "Have late fees posted by themselves", "Have budget and board meeting notices sent by themselves"]
   service_topups.yaml@0.182.0: ["Match a service's top-ups on the bank statement", "Enter PostGrid's monthly bill"]
   automations_1224.yaml@0.183.0: ["Let the portal handle routine bills by itself", "Check a bank payment the portal couldn't match", "Approve an invoice"]

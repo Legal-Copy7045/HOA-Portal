@@ -14,6 +14,7 @@
     </div>{% endif %}
   </div>
   {% for stage, n in notices.items %}{% if n %}<p class="small" data-testid="budget-notice-{{ stage }}">The {{ stage }} budget notice is {{ n.words }}{% if n.mailing_id %}; paper letters {{ n.paper_words }}{% endif %}: <a href="{{ n.url }}">open the notice</a>.</p>{% endif %}{% endfor %}
+  {% if auto_notice %}<p class="small" data-testid="auto-notice">{{ auto_notice }}</p>{% endif %}
   {% workflow_stages budget %}
   {% if historic_also %}<div class="alert info" data-testid="historic-also">{% icon "info" %}<span>Historic figures for this year are also available: <a href="{% url 'historic_budget' budget.fiscal_year %}">Historic budget FY{{ budget.fiscal_year }}</a> (from imported history, unaudited). This portal budget is the one that counts.</span></div>{% endif %}
   {% include "ledger/_monthly_assessment.html" %}

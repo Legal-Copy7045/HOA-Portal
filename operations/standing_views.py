@@ -152,13 +152,6 @@ ELSEWHERE = (
         "bank_feeds",
     ),
     ("Post the assessments", "dues.auto_post", "community_settings", "rule-dues.auto_post", ""),
-    (
-        "Apply late fees",
-        "late_fee.auto_apply",
-        "community_settings",
-        "rule-late_fee.auto_apply",
-        "",
-    ),
 )
 
 

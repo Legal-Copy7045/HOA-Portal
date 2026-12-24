@@ -441,7 +441,7 @@ def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Pla
 HELD_BACK = "{home}: this statement was held back because {why}. Print it, look at it and mail it."
 # ... in a mailing that goes to everyone or not at all.
 OVER_LIMIT = (
-    "Nothing was sent: the statements cost more than the limit the board approved for one batch."
+    "Nothing was sent: the letters cost more than the limit the board approved for one mailing."
 )
 HELD_ALL = (
     "Nothing was sent: the statement for {home} is not right for the service, because {why}. "
@@ -540,8 +540,10 @@ def _hold_back(mailing: Mailing, the_plan: Plan, job=None) -> list[dict]:
     held = []
     letters = {letter["index"]: letter for letter in papermail.letters(mailing)}
     unusual = {}
-    if job is not None and job.standing is not None:
-        # Nobody looked at this batch: what is out of the ordinary waits (D-STATEMENT-AUTO).
+    # Nobody looked at an automatic batch of statements (D-STATEMENT-AUTO): what is out
+    # of the ordinary waits.
+    unseen = mailing.kind == MailingKind.STATEMENT and job is not None and job.standing is not None
+    if unseen:
         from comms import statement_autosend
         from operations.standing import state
 
@@ -552,7 +554,7 @@ def _hold_back(mailing: Mailing, the_plan: Plan, job=None) -> list[dict]:
         why = unusual.get(index) or statement_problem(mailing, letters[index])
         if why:
             held.append(_held_entry(mailing, letters[index], why))
-    if job is not None and job.standing is not None:
+    if unseen:
         # ... and an address that can't be read is somebody's to fix, not only the page's.
         for x in the_plan.skipped:
             if not x.get("why") and not job.asked_for(x["index"]):
@@ -1142,7 +1144,8 @@ def _record_estimated(
     """PostGrid and Click2Mail, once every letter is accepted: record it all
     in one transaction (the mailing, its pieces, the mailing's closing record
     and, when live, the service's invoice for the estimate), then charge a
-    collection notice's cost where the board's rule allows."""
+    collection notice's cost where the board's rule allows. ``sender``: whose
+    name it carries when the portal sends (``actor`` SYSTEM)."""
     name = PROVIDER_NAMES[which]
     estimated = sum(p.cost_cents for p, _k, _o in sent)
     first_status = "ready" if which == POSTGRID else click2mail.SUBMITTED
@@ -1237,11 +1240,13 @@ def _record_estimated(
     result = Result(row, live, len(sent), estimated, invoice, provider=which)
 
     # 3. A collection notice's cost on the owner's account, where allowed.
-    result.charged_cents, result.charge_problem = charge_notice(row, actor=actor, request=request)
+    result.charged_cents, result.charge_problem = charge_notice(
+        row, actor=actor, request=request, sender=sender
+    )
     return result
 
 
-def charge_notice(row: ProviderMailing, *, actor, request=None) -> tuple[int, str]:
+def charge_notice(row: ProviderMailing, *, actor, request=None, sender=None) -> tuple[int, str]:
     """Charge what a live service mailing of a collection notice cost to the
     owner's account, where the board's rule allows, once: (cents, or why
     not). DocuPost's is charged when it accepts the letters (``settle``)."""
@@ -1263,6 +1268,7 @@ def charge_notice(row: ProviderMailing, *, actor, request=None) -> tuple[int, st
             mailing_id=row.mailing_id,
             actor=actor,
             request=request,
+            sender=sender,
         )
     except collection_costs.MailingCostError as exc:
         return 0, str(exc)

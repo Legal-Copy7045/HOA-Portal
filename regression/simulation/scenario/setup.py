@@ -27,7 +27,6 @@ RULES = {
     "dues.auto_post": "true",
     "late_fee.cents": "2500",
     "late_fee.grace_days": "15",
-    "late_fee.auto_apply": "true",
     "collections.courtesy_reminder_day": "10",
     "collections.notice_days": "10",
     "arc.completeness_days": "10",
@@ -149,11 +148,15 @@ def blank_start(sc) -> None:
 
 
 def plan(sc, day, rng):
-    if day != sc.o.start:
-        return []
     w = sc.world
     b0, b1, b2 = [*w.board, None, None, None][:3]
     ev = sc.ev
+    if day != sc.o.start:
+        # The board's button on Late this month, after the grace period (D-LATE-FEE-AUTO:
+        # the portal posts them only with bank information, which this community has none of).
+        if day.day != 17:
+            return []
+        return [ev("money.late_fees", day, 10, lambda: late_fees(b0, day), staff=[b0])]
     out = [
         ev("setup.rules", day, 8, lambda: rules(b0), staff=[b0]),
         ev("setup.features", day, 8, lambda: features(b0), minute=5),
@@ -184,6 +187,14 @@ def rules(actor):
     for key, value in RULES.items():
         services.set_rule(key=key, value=value, citation=CITE, actor=actor)
     return f"{len(RULES)} rules"
+
+
+def late_fees(actor, day):
+    from ledger import services
+    from ledger import special_assessments as sa
+
+    n = services.post_late_fees(year=day.year, month=day.month, actor=actor, on=day)
+    return f"{n + sa.post_late_fees(actor=actor, on=day)} late fees"
 
 
 def features(actor):

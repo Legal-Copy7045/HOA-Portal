@@ -15,8 +15,9 @@ the home's case status and its NEXT STEP with the date it is due:
   with counsel (the legal panel takes over); a closed case with the account
   still behind starts again with a new case.
 
-Nothing here sends, charges or files anything. Each step is one click by a
-person (``take_step``): the reminder email (unless the courtesy email day
+Nothing here sends, charges or files anything by itself. Each step is one click by
+a person (``take_step``), or up to the second notice the portal's own once the board
+turned that on (``ledger.collection_auto``): the reminder email (unless the courtesy email day
 already sends it automatically), a notice letter through the existing letter
 sequence with its paper-mail copy, and, for referral, the board's decision on
 the case page. Collection costs are never charged from here.
@@ -37,7 +38,7 @@ from audit.services import record_event
 from community.models import Lot
 from community.rules import rule, rule_with_citation
 from core.money import format_cents
-from core.policy import can, require
+from core.policy import SYSTEM, can, require
 from core.scoping import system_access
 from ledger.accounts import CURRENT
 from ledger.models import CollectionCase, CollectionLetter, CourtesyReminder, LetterKind
@@ -97,6 +98,7 @@ class Timeline:
     # D169: the stage carried over from the previous manager, if it holds.
     carried: object = None
     with_attorney: bool = False
+    hold: object = None  # the hold in force (ledger/collection_holds.py)
 
     @property
     def due(self) -> bool:
@@ -186,11 +188,18 @@ _UNSET = object()
 
 
 def timeline(
-    lot: Lot, *, today: datetime.date | None = None, case=None, policy=None, carried=_UNSET
+    lot: Lot,
+    *,
+    today: datetime.date | None = None,
+    case=None,
+    policy=None,
+    carried=_UNSET,
+    hold=_UNSET,
 ) -> Timeline:
     """The home's place in the collection policy today. ``carried``: the
-    home's carried-stage record in force (D169), when already read."""
-    from ledger import carried_stage
+    home's carried-stage record in force (D169), and ``hold`` its hold, when
+    already read."""
+    from ledger import carried_stage, collection_holds
 
     today = today or timezone.localdate()
     policy = steps() if policy is None else policy
@@ -213,6 +222,10 @@ def timeline(
     if rec is not None and rec.stage == "attorney":
         t.status, t.with_attorney = carried_stage.ATTORNEY_STATUS, True
         return t  # no reminder, notice or step from the portal
+    t.hold = collection_holds.in_force(lot.pk) if hold is _UNSET else hold
+    if t.hold is not None:
+        t.status, t.paused = collection_holds.words(t.hold), True
+        return t
     if case is not None and owed > 0 and is_sellers_case(case):
         # BUG-005 (0.55.0 full check): the open case is the previous owners'
         # (a sale left it with their account). Its letters never count toward
@@ -287,9 +300,10 @@ def timelines(*, today: datetime.date | None = None) -> dict[int, Timeline]:
         cases = {
             c.lot_id: c for c in CollectionCase.objects.exclude(state="closed").select_related()
         }
-    from ledger import carried_stage
+    from ledger import carried_stage, collection_holds
 
     carried = carried_stage.in_force_map()
+    holds = collection_holds.in_force_map()
     out = {}
     for lot_id in balances():
         if lot_id not in lots:
@@ -300,6 +314,7 @@ def timelines(*, today: datetime.date | None = None) -> dict[int, Timeline]:
             case=cases.get(lot_id),
             policy=policy,
             carried=carried.get(lot_id),
+            hold=holds.get(lot_id),
         )
         if t.past_due_cents > 0 or t.case is not None:
             out[lot_id] = t
@@ -461,10 +476,12 @@ def send_reminder(lot: Lot, *, actor, request=None) -> int:
             "No reminder until then."
         )
     owed = go_live.amount_to_ask(lot.pk, today, account=CURRENT)
-    from ledger import carried_stage
+    from ledger import carried_stage, collection_holds
 
     if carried_stage.with_attorney(lot.pk, today):
         raise CollectionPolicyError(carried_stage.ATTORNEY_REFUSAL)
+    if held := collection_holds.refusal(lot.pk):
+        raise CollectionPolicyError(held)
     emails = reminder_emails(lot)
     if not emails:
         raise CollectionPolicyError(
@@ -477,7 +494,7 @@ def send_reminder(lot: Lot, *, actor, request=None) -> int:
         )
     record_event(
         "collections.reminder_sent",
-        actor=actor,
+        actor=None if actor is SYSTEM else actor,
         request=request,
         target=lot,
         metadata={"lot_id": lot.pk, "count": taken},
@@ -501,10 +518,15 @@ def my_items(user, today: datetime.date | None = None) -> list:
     if not active():
         return []
     today = today or timezone.localdate()
-    out = []
-    for t in timelines(today=today).values():
-        if not t.due:
-            continue
+    from ledger import collection_auto
+
+    lines = [t for t in timelines(today=today).values() if t.due]
+    out = collection_auto.stopped_items(user)
+    auto = collection_auto.notes(lines)
+    for t in lines:
+        taking, why = auto.get(t.lot.pk, (False, ""))
+        if taking:
+            continue  # the portal is about to (D-COLLECT-AUTO)
         perm = "collections.refer" if t.next_key == REFER else "collections.manage"
         if not can(user, perm) or conflicts.own_matter(user, t.lot):
             continue
@@ -518,7 +540,11 @@ def my_items(user, today: datetime.date | None = None) -> list:
                 "Collections",
                 f"{t.next_label}: {t.lot.label}",
                 f"{format_cents(t.past_due_cents)} past due {t.days_past_due} days; "
-                f"due {short_date(t.due_on)} under the collection policy",
+                + (
+                    f"the portal left it to you because {why}"
+                    if why
+                    else f"due {short_date(t.due_on)} under the collection policy"
+                ),
                 url,
                 "danger" if t.due_on < today else "warning",
                 t.due_on,

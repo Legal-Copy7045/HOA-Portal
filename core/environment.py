@@ -199,6 +199,16 @@ PEOPLE_FACING_JOBS: tuple[Job, ...] = (
     ),
     Job("mail_statements", "Paper statements mailed by the portal", "comms.tasks.mail_statements"),
     Job(
+        "collection_notices",
+        "First two collection notices sent by the portal",
+        "ledger.tasks.collection_notices",
+    ),
+    Job(
+        "owner_notices",
+        "Standard budget and board meeting notices sent by the portal",
+        "comms.tasks.owner_notices",
+    ),
+    Job(
         "vendor_reminders",
         "Requests to vendors for insurance certificates and W-9s",
         "operations.tasks.vendor_reminders",

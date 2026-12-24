@@ -1,0 +1,17 @@
+# Collection notices, late fees and standard notices by themselves (D-COLLECT-AUTO, D-LATE-FEE-AUTO, D-NOTICE-AUTO).
+- feature: "The policy's reminder email, first notice and second notice go out by themselves once the board turned it on and one notice went by hand; a home with a question, a plan, a payment on its way, a high balance or a board member in it waits for a person, and old bank information stops the day"
+  since: "0.183.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:ledger/tests/test_collection_auto\\.py::", "^scenarios:scenarios: collections_auto::", "^manual:a collection notice the portal sent"]
+- feature: "A home's collection can be put on hold for hardship, a dispute, a bankruptcy or a payment on its way: no reminder, notice or late fee, by hand or by the portal, until the board lifts it; owners don't see it"
+  since: "0.183.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:ledger/tests/test_collection_auto\\.py::test_(the_board_lifts|nobody_holds|a_hold|owners_and|the_hold|a_home_on_hold)", "^scenarios:scenarios: collections_auto::"]
+- feature: "No late fee without the board resolution that sets it, never above it and never in the period without late fees; they post by themselves only while the board's approval, with its limits, is in force"
+  since: "0.183.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:ledger/tests/test_late_fee_auto\\.py::", "^manual:late fees post by themselves"]
+- feature: "Adopting the budget or calling a board meeting sends its standard notice, email and paper together, with the estimated cost shown at the decision; changed wording, owners' meetings and anything unusual stay with a person"
+  since: "0.183.0"
+  docs: docs/manual/board.md
+  match: ["^unit:comms/tests/test_notice_auto\\.py::", "^scenarios:scenarios: collections_auto::", "^manual:a board meeting's notice goes"]

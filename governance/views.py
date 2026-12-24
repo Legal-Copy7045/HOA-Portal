@@ -371,6 +371,8 @@ def render_meeting(
     # The owner notice (owner 2026-12-07): drafted here, approved by a board
     # member on its own page, then email and paper together.
     notice = services.notice_status(meeting) if can_manage else None
+    from comms import notice_auto
+
     # The guided meeting (D-LIVE): the board's workspace links to the live
     # page; owners watching see "Now discussing" and the results.
     from governance import live_meeting
@@ -398,6 +400,7 @@ def render_meeting(
             "m": meeting,
             "can_manage": can_manage,
             "notice": notice,
+            "auto_notice": notice_auto.meeting_words(meeting) if can_manage else "",
             "can_draft_notice": can_manage
             and policy.can(user, "owner_comms.draft")
             and (notice is None or notice["state"] == "cancelled"),

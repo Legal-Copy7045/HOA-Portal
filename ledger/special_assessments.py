@@ -869,9 +869,10 @@ def late_fee_candidates(on: datetime.date | None = None) -> list[dict]:
     done = set(SpecialAssessmentLateFee.objects.values_list("installment_id", "lot_id"))
     # D76 (BUG-005): no late fee while the home keeps a payment plan that
     # suspends them, as for the monthly assessment (ledger.services).
-    from ledger import go_live
+    from ledger import collection_holds, go_live
     from ledger.payment_plans import late_fee_suspended
 
+    on_hold = collection_holds.in_force_map()
     # Per account (review BUG-004, 0.44.0): a seller's plan never stops the buyer's fee.
     suspended = late_fee_suspended(on)
     from community import owned_homes
@@ -889,6 +890,9 @@ def late_fee_candidates(on: datetime.date | None = None) -> list[dict]:
             continue
         if c.lot_id not in owned:
             continue
+        hold = on_hold.get(c.lot_id)
+        if hold is not None and hold.account_id in (None, c.entry.account_id):
+            continue
         due_late = c.entry.posted_on + datetime.timedelta(days=int(grace) + 1)
         if go_live.late_fee_waived(c.entry.posted_on, due_late, on):
             continue  # held, or fell late inside the go-live grace period
@@ -899,11 +903,16 @@ def late_fee_candidates(on: datetime.date | None = None) -> list[dict]:
 
 
 @internal("special assessment late fees")
-def post_late_fees(*, actor, request=None, on: datetime.date | None = None) -> int:
+def post_late_fees(
+    *, actor, request=None, on: datetime.date | None = None, skip_lots=frozenset()
+) -> int:
     """Post the late fee on each late installment (once). The board by
-    button; SYSTEM only when late fees post automatically."""
+    button; SYSTEM only under the board's standing approval (``ledger.late_fee_auto``).
+    ``skip_lots``: homes whose fee waits for a person."""
     if actor is SYSTEM:
-        if not rule("late_fee.auto_apply"):
+        from ledger import late_fee_auto
+
+        if not late_fee_auto.on():
             return 0
     else:
         require(actor, "late_fee.post")
@@ -914,11 +923,17 @@ def post_late_fees(*, actor, request=None, on: datetime.date | None = None) -> i
     fee, citation = rule_with_citation("late_fee.cents")
     if not fee:
         return 0
+    from ledger import services
+
+    if not services.late_fee_cited():
+        raise SpecialAssessmentError(services.LATE_FEE_UNCITED)
     from core import conflicts
 
     created = 0
     for row in late_fee_candidates(on):
         c = row["charge"]
+        if c.lot_id in skip_lots:
+            continue
         if actor is not SYSTEM and conflicts.own_matter(actor, c.lot):
             continue  # own matters (D65): another board member posts it
         try:

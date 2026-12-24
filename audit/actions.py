@@ -1685,6 +1685,15 @@ _SPECS = [
         "prelaunch",
     ),
     _spec(
+        "owner_comm.auto",
+        "Standard notice sent by the portal, or left to a person",
+        "kind",
+        "source_id",
+        "outcome",
+        "estimated_cents",
+        "standing_id",
+    ),
+    _spec(
         "owner_comm.paper_copy",
         "Paper copy of an owner notice queued after a bounced email",
         "communication_id",
@@ -3787,6 +3796,15 @@ _SPECS = [
         "how",
         "values",
     ),
+    _spec(
+        "collections.auto_step",
+        "Collection step taken by the portal, or left to a person",
+        "lot_id",
+        "step",
+        "outcome",
+        "standing_id",
+    ),
+    _spec("collections.hold", "Home held for a person, or the hold ended", "lot_id", "step"),
     _spec(
         "invoice.routine_approved",
         "Invoice approved under the board's routine bills",
