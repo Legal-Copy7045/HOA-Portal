@@ -322,3 +322,12 @@ def background_resume(timestamp: int) -> int:
     from core import background
 
     return background.resume_stalled()
+
+
+@app.periodic(cron="*/10 * * * *")
+@app.task(queue="maintenance", queueing_lock="prune_presence")
+def prune_presence(timestamp: int) -> int:
+    """D-BUSY: forget browsers not used for half an hour (core.busy)."""
+    from core import busy
+
+    return busy.prune()

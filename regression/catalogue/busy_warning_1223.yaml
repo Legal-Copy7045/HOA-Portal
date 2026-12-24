@@ -1,0 +1,10 @@
+# A warning before restarting a portal someone is using (D-BUSY), owner 2026-12-23. `since` is set by
+# the release that ships it.
+- feature: "Restart the server (now), Restart the portal and Install now say who else is using the portal by type of member, or that a live meeting is running, and ask for one more tick; more people than the page showed asks again; tonight is never held up"
+  since: "0.179.6"
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_busy\\.py::test_(it_warns|nobody_else|waiting_until|more_people|a_made_up|a_live_meeting|a_meeting_counts)", "^manual:the warning before a restart"]
+- feature: "Who is active now: one short-lived row per signed-in browser, by type of member, yourself told apart, never a name, a page or the session; pages that refresh themselves do not count; gone on signing out"
+  since: "0.179.6"
+  docs: docs/claude/security.md
+  match: ["^unit:core/tests/test_busy\\.py::test_(each_type|no_name|you_are_told|a_tab|one_row|signing_out|a_signed_out|a_fault)"]

@@ -1,0 +1,6 @@
+{% load portal %}{# D-BUSY: who is active now, inside the form that interrupts them. Needs busy_now, go, quieter. #}
+{% if busy_now.active %}<div class="alert warning" role="alert" data-testid="busy-now">{% icon "alert" %}<div><strong>{{ busy_now.headline }}</strong>
+  <p>They will be interrupted, and anything half typed may be lost.{% if busy_now.people %} Last activity {{ busy_now.last }}.{% endif %} Check the box to go ahead, {{ quieter }}.</p>
+  <label class="choice"><input type="checkbox" name="busy_ok" value="{{ busy_now.token }}"> {{ go }}</label></div></div>
+{% else %}<p class="small muted" data-testid="busy-quiet">Only you, in this browser: nobody else has used the portal in the last {{ busy_now.minutes }} minutes.</p>{% endif %}
+{% if busy_now.active or busy_now.you_elsewhere %}<p class="small muted" data-testid="busy-you">You are not counted{% if busy_now.you_elsewhere %}. You also used the portal on another {{ busy_now.you_elsewhere|join:" and another " }} in the last {{ busy_now.minutes }} minutes{% else %}: you are using it in this browser{% endif %}.</p>{% endif %}

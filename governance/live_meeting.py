@@ -1809,6 +1809,16 @@ def board_view(meeting, user, request) -> dict:
 DASHBOARD_HOURS = 12
 
 
+def running_now(now=None) -> bool:
+    """Whether any meeting is running live (started, not ended, at most
+    ``DASHBOARD_HOURS`` old): yes or no only, for the warning before a restart
+    (``core.busy``), whoever asks."""
+    now = timezone.now() if now is None else now
+    return LiveMeeting.objects.filter(
+        ended_at__isnull=True, started_at__gte=now - datetime.timedelta(hours=DASHBOARD_HOURS)
+    ).exists()
+
+
 def joinable_now(user, now=None) -> list[dict]:
     """The live meetings ``user`` may join now, for the top of the
     Dashboard: running (started, not ended, at most ``DASHBOARD_HOURS``

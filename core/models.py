@@ -1115,6 +1115,22 @@ class DashboardVisit(models.Model):
         return f"dashboard visit #{self.pk}"
 
 
+class PortalPresence(models.Model):
+    """A signed-in browser's latest use (D-BUSY, ``core.busy``), for the warning
+    before a restart. The latest moment only: no page, address or history.
+    ``key`` is a keyed hash of the session, never the session itself. Removed
+    on signing out and half an hour after the last use."""
+
+    key = models.CharField(max_length=64, primary_key=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    role = models.CharField(max_length=16)  # analytics.recorder.ROLES
+    device = models.CharField(max_length=8)  # phone or desktop
+    seen_at = models.DateTimeField(db_index=True)
+
+    def __str__(self) -> str:
+        return f"{self.role} on a {self.device}"
+
+
 # --- Server set-up from the browser (D136) ---------------------------------------------
 
 

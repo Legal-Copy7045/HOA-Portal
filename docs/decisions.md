@@ -4683,3 +4683,18 @@ No new page, setting or approval. The choices made on recommendation (Steve, 202
 5. **An emailed statement speaks to a login with no way in yet as to someone without one**, as the mailed statement does.
 
 Left as they are: a payment text is not checked again for a sale between queuing and sending (no amount, no address, minutes apart); a board member who switches between digest and email twice within one retry can get an inspection reminder twice; the email about a changed key is best effort, because the change also shows in the board's My items.
+
+## D-BUSY. A warning before restarting a portal someone is using (owner, 2026-12-23)
+
+Owner: "can you add a warning to reboots on production if there's a strong indication that someone is currently using the portal?" and "can it identify what type of member it is (including myself)?"
+
+**How**: each signed-in browser has one short-lived row saying when it was last used and by what type of member (`core/busy.py`). Restart the server, Restart the portal and Install now read it and ask for one more tick while someone else is active.
+
+**Choices**:
+- *Active means a page opened or a form sent in the last 10 minutes.* A signed-in session alone says nothing (owners stay signed in for 90 days), and a tab that refreshes itself is not a person. *Trade-off*: someone reading or writing one long page for more than 10 minutes is missed.
+- *A live meeting warns by itself*, since the people in it mostly watch.
+- *Numbers by type of member, not names*: a sysadmin sees no owner data on System administration (D9).
+- *The reader is told apart and never warned about*, their other phone or computer included.
+- *A warning, not a block.* The check is made again when the button is pressed, and more people than the page showed asks again.
+- *All three pages*, not only the server's restart: each interrupts whoever is using the portal. The same on test systems, so it can be tried there.
+- *Left as they are*: restarts and updates scheduled for tonight, automatic installs (test systems only), the weekly update of the server's own software (Sunday, early morning) and the guarded tasks that change keys or restore a backup, which have their own confirmations. The server never restarts itself. Visitors who are not signed in are not counted, because robots would set the warning off.

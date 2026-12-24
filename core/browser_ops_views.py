@@ -498,6 +498,7 @@ def server_reboot(request):
 
 
 def _server_reboot(request):
+    from core import busy
     from core.views import next_update_window
 
     spec = browser_ops.GUARDED[Kind.REBOOT_SERVER]
@@ -516,6 +517,8 @@ def _server_reboot(request):
                 when = request.POST.get("when", "now")
                 if when not in ("now", "tonight"):
                     raise Http404
+                if when == "now" and (why := busy.refusal(request, "The server was not restarted")):
+                    raise host_tasks.HostTaskRefused(why)
                 task = browser_ops.request(
                     request.user,
                     Kind.REBOOT_SERVER,
@@ -541,6 +544,7 @@ def _server_reboot(request):
         {
             "spec": spec,
             "st": browser_ops.reboot_status(),
+            "busy_now": busy.current(request),
             "tonight": next_update_window(),
             "history": _rows(Kind.REBOOT_SERVER),
             "agent_warning": _agent_warning(),
