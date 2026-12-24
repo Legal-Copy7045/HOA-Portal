@@ -365,10 +365,11 @@ def _reserves(item, ctx):
 def _retention(item, ctx):
     from documents import retention
     from documents.models import Document
+    from documents.own_matters import withheld_as_own_matter
 
     due = retention.due(ctx.as_of)
     visible = set(
-        Document.objects.for_user(ctx.actor)
+        Document.objects.for_user(ctx.actor, own_matters=True)
         .filter(pk__in={d.document.pk for d in due})
         .values_list("pk", flat=True)
     )
@@ -390,6 +391,9 @@ def _retention(item, ctx):
     ]
     if not rows:
         out.append(("normal", "No record is past its retention period."))
+    # Everyone reads this item, so a record withheld from one of them is not named (#606).
+    people = readers(ctx.actor) if rows else ()
+    unnamed = set().union(*(withheld_as_own_matter(u) for u in people))
     for d in rows[:MAX_ROWS]:
         if d.held:
             action = "Keep: under a legal hold"
@@ -397,12 +401,17 @@ def _retention(item, ctx):
             action = "Dispose of: already proposed, waiting for the board's decision"
         else:
             action = "Dispose of (proposed)"
+        name = (
+            "A record about a board member's own matter"
+            if d.document.pk in unnamed
+            else d.document.title
+        )
         rule = f"keep {d.years} year(s) after {d.basis_phrase}"
         out.append(
             (
                 "normal",
                 pdf.plain(
-                    f"{d.document.title} (version {d.version.number}) \u2013 "
+                    f"{name} (version {d.version.number}) \u2013 "
                     f"{d.document.get_category_display()}; {rule}; eligible since "
                 )
                 + f"{_day(d.kept_until)}. Proposed action: {action}.",
@@ -715,9 +724,21 @@ def details_for(item) -> Details | None:
     return None
 
 
+def readers(builder=None) -> set:
+    """Everyone who reads the board packet: the serving board members and the manager with a
+    login, and whoever builds it."""
+    from core.manager_routing import who_must_act
+    from governance import agenda
+
+    out = {p.user for p in agenda.serving_people() if p.user_id is not None}
+    out |= set(who_must_act("meeting.view_executive"))
+    return out | {builder} if getattr(builder, "pk", None) is not None else out
+
+
 def recused_members(meeting) -> dict:
     """{user: {item ids}} for each serving board member with a login whose
-    own matter (D65) is on this meeting's agenda: they get their own copy
+    own matter (D65) is on this meeting's agenda, and the manager whose own a
+    private item is, as the item's page has it (0.179.6): they get their own copy
     without those items' details (coordinator's decision, 0.90.0)."""
     from governance import agenda
 
@@ -731,6 +752,11 @@ def recused_members(meeting) -> dict:
         own = {item.pk for item in items if agenda._is_own(person, item)}
         if own:
             out[person.user] = own
+    serving = {p.user for p in agenda.serving_people() if p.user_id is not None}
+    for user in readers() - serving if items else ():
+        own = {item.pk for item in items if agenda.withheld_from(user, item)}
+        if own:
+            out[user] = own
     return out
 
 
@@ -755,7 +781,8 @@ def item_documents(item, ctx) -> list:
     ids = AgendaItem.documents.through.objects.filter(agendaitem_id=item.pk).values_list(
         "document_id", flat=True
     )
-    docs = Document.objects.for_user(ctx.actor).filter(
+    # Whoever makes the packet: the copy of a member whose own matter the item is leaves it out.
+    docs = Document.objects.for_user(ctx.actor, own_matters=True).filter(
         pk__in=list(ids), archived=False, current_version__isnull=False
     )
     if ctx.owner:

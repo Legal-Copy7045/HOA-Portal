@@ -81,6 +81,8 @@ def rain_watch(timestamp: int) -> int:
     send_owed_alerts()
     try:
         return watch.check()
+    except watch.RainWatchRefused:
+        raise  # nothing is read until someone acts: System status lists the failed job
     except watch.RainWatchError:
         return 0  # the next read (in twelve hours) covers the same two days
 

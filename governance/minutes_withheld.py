@@ -9,12 +9,12 @@ from __future__ import annotations
 
 
 def withhold_from_recused(meeting, *documents) -> None:
-    """Withhold each board-only document from the members recused from an
-    item of ``meeting`` now. Owner-wide documents stay: every owner reads
+    """Withhold each board-only document from the members (and the manager) recused
+    from an item of ``meeting`` now. Owner-wide documents stay: every owner reads
     them. Idempotent (a refiled document is the same document)."""
     from core.scoping import system_access
     from documents.models import Visibility
-    from governance import agenda, live_minutes, packet_sections
+    from governance import live_minutes, packet_sections
     from governance.models_live import MinutesWithheld
 
     docs = [d for d in documents if d is not None and d.visibility != Visibility.OWNERS]
@@ -25,9 +25,7 @@ def withhold_from_recused(meeting, *documents) -> None:
         # As the minutes page has it: also for an item withdrawn since, or decided by
         # written consent.
         members |= {
-            p.user
-            for p in agenda.serving_people()
-            if p.user_id and live_minutes.kept_from(meeting, p.user)
+            user for user in packet_sections.readers() if live_minutes.kept_from(meeting, user)
         }
     MinutesWithheld.objects.bulk_create(
         [MinutesWithheld(meeting=meeting, document=d, member=m) for d in docs for m in members],
@@ -36,10 +34,10 @@ def withhold_from_recused(meeting, *documents) -> None:
 
 
 def withhold_vote_record(record) -> None:
-    """The PDF record of a private decision, from each member whose own matter it is now
-    (#576). Idempotent."""
+    """The PDF record of a private decision, from each member, or the manager, whose own
+    matter it is now (#576). Idempotent."""
     from core.scoping import system_access
-    from governance import agenda
+    from governance import agenda, packet_sections
     from governance.models_live import MinutesWithheld
 
     decision = record.result.decision
@@ -47,9 +45,7 @@ def withhold_vote_record(record) -> None:
         return
     with system_access("vote record withheld from recused members"):
         members = [
-            p.user
-            for p in agenda.serving_people()
-            if p.user_id and agenda.withheld_from(p.user, decision.item)
+            user for user in packet_sections.readers() if agenda.withheld_from(user, decision.item)
         ]
     MinutesWithheld.objects.bulk_create(
         [
@@ -60,6 +56,47 @@ def withhold_vote_record(record) -> None:
         ],
         ignore_conflicts=True,
     )
+
+
+def own_item_document_ids(user) -> set[int]:
+    """The board-only documents attached to a private agenda item that is ``user``'s own
+    matter: the item's page and the packet withhold them, so the library does too (#606).
+    One that is also on an item they do read stays, public or private. Worked out as things
+    stand now, so a document made public or an item no longer theirs comes back."""
+    from core import request_cache
+    from core.scoping import system_access
+    from documents.models import Visibility
+    from governance import agenda
+    from governance.models_agenda import AgendaItem, AgendaState
+
+    if getattr(user, "pk", None) is None:
+        return set()
+
+    def find() -> set[int]:
+        links = AgendaItem.documents.through.objects
+        with system_access("documents of one's own private agenda items"):
+            public = links.filter(agendaitem__private=False).exclude(
+                agendaitem__state=AgendaState.WITHDRAWN
+            )
+            pairs = list(
+                links.filter(agendaitem__private=True)
+                .filter(document__visibility=Visibility.BOARD)
+                .exclude(document_id__in=public.values("document_id"))
+                .values_list("agendaitem_id", "document_id")
+            )
+            if not pairs:
+                return set()
+            items = AgendaItem.objects.filter(pk__in={item for item, _doc in pairs})
+            own, theirs_to_read = set(), set()
+            for item in items:
+                if agenda.withheld_from(user, item):
+                    own.add(item.pk)
+                elif item.state != AgendaState.WITHDRAWN:
+                    theirs_to_read.add(item.pk)
+        return {d for i, d in pairs if i in own} - {d for i, d in pairs if i in theirs_to_read}
+
+    # Asked for every document list of a page; the key names the reader.
+    return request_cache.remember(f"own-item-documents:{user.pk}", find)
 
 
 def withheld_document_ids(user):

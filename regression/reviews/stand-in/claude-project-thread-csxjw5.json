@@ -657,7 +657,7 @@
    "file": "static/css/site.css",
    "line": 306,
    "outcome": "catch-up",
-   "note": "low polish; Steve's rule: UI lows go to catch-up",
+   "note": "low polish; the owner's rule: UI lows go to catch-up",
    "issue": "416"
   },
   {
@@ -667,7 +667,7 @@
    "file": "regression/manual.yaml",
    "line": 2493,
    "outcome": "catch-up",
-   "note": "low polish; Steve's rule: UI lows go to catch-up",
+   "note": "low polish; the owner's rule: UI lows go to catch-up",
    "issue": "416"
   },
   {
@@ -677,7 +677,7 @@
    "file": "accounts/tests/test_signin_easy.py",
    "line": 224,
    "outcome": "catch-up",
-   "note": "low polish; Steve's rule: UI lows go to catch-up",
+   "note": "low polish; the owner's rule: UI lows go to catch-up",
    "issue": "416"
   },
   {
@@ -887,7 +887,7 @@
    "file": "community/checklist.py",
    "line": 720,
    "outcome": "not-real",
-   "note": "Steve 12-21: payment setup never suppressed (his ask)"
+   "note": "owner 12-21: payment setup never suppressed (their ask)"
   },
   {
    "id": "SIR-1405",

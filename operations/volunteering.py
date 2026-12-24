@@ -1527,6 +1527,23 @@ def _tell_backups_open(turn) -> None:
     )
 
 
+def _tell_backups_missed(turn) -> None:
+    """A turn that ended without being marked done: the backup list hears of it too, then
+    the committee covers it (owner decision; #309). It can't be taken any more, so they
+    tell the committee."""
+    rows = backups(turn.activity)
+    url = link("volunteer_activity", turn.activity_id)
+    _send(
+        _emails_of(b.person_id for b in rows if b.person_id != turn.holder_id),
+        f"Can you help catch up? {turn.activity.title}",
+        f"{_when(turn)} has ended and isn't marked done. You are on the backup list for "
+        f"{turn.activity.title}: if you can help, tell the committee, so two people don't "
+        "do the same work.",
+        url,
+        {url: "See the activity"},
+    )
+
+
 def _tell_assigned(turn, person) -> None:
     url = link("volunteer_turn", turn.pk)
     _send(
@@ -1715,8 +1732,9 @@ def _send_reminders(today=None) -> int:
                 )
                 sent += 1
             late = (today - turn.ends_on).days
-            if late >= activity.late_days and late >= 0 and _once(activity, turn, "not_done"):
-                # An ended turn can't be taken, so the backup list isn't asked here.
+            # Never on the last day itself, when the holder still has it.
+            if late >= max(activity.late_days, 1) and _once(activity, turn, "not_done"):
+                _tell_backups_missed(turn)
                 _send(
                     runner_emails(activity),
                     f"Not marked done: {activity.title}, {_when(turn)}",

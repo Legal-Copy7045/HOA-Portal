@@ -290,7 +290,8 @@ def volunteer_terms(request):
                 typed_name=request.POST.get("typed_name", ""),
                 adult=request.POST.get("adult") == "1",
                 agree=request.POST.get("agree") == "1",
-                version=request.POST.get("version"),
+                # A page without its version doesn't say which terms were read: refused (#309).
+                version=request.POST.get("version") or "",
                 actor=request.user,
                 request=request,
             )

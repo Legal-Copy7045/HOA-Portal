@@ -83,7 +83,7 @@ _NOT_UNDER = (
 _OVER = r"\b(?:over|above|beyond|past|exceed(?:s|ed|ing)?|more\s+than|higher\s+than)" + _LIMIT_WORDS
 # "not to exceed", "no more than", "without going over" (the "no" and "without" only here).
 _SMALL = (
-    r"(?:(?:to|quite|even|yet|be|been|is|go|goes|going|gone|get|gets|come|comes|run|runs|rise|rises"
+    r"(?:(?:to|quite|even|ever|yet|be|been|is|go|goes|going|gone|get|gets|come|comes|run|runs|rise|rises"
     r"|end|ends|up|\w+ly)\s+){0,3}"
 )
 # "no part of it over the cap", "none of the work is over" (#574).

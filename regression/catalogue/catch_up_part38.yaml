@@ -1,0 +1,28 @@
+# Catch-up part 38 (D-SWEEP-0179-6): #309, #333, #381, #574, #589, #590.
+- feature: "A printed pay code that ended because an owner signed up says so and offers to sign in and pay; any other ended code tells nothing about the home"
+  since: "0.179.6"
+  match: ["^unit:payments/tests/test_catch_up_part38\\.py::"]
+- feature: "A board member can only decline the disposal of a record withheld from them as their own matter, and no record is left that nobody can dispose of"
+  since: "0.179.6"
+  match: ["^unit:documents/tests/test_catch_up_part38\\.py::"]
+- feature: "Steps one board member may finish alone always ask for the sign-in check and are recorded: stored emails, anonymous mode, notes on money differences, and proposals that take effect at once"
+  since: "0.179.6"
+  match: ["^unit:core/tests/test_catch_up_part38\\.py::test_(removing|turning|a_proposal)", "^unit:ledger/tests/test_catch_up_part38\\.py::test_a_note"]
+- feature: "The scan reader stops what a request left running, and Backup schedule counts every off-site copy"
+  since: "0.179.6"
+  match: ["^unit:core/tests/test_catch_up_part38\\.py::test_(only_what|leftovers|the_|a_program)"]
+- feature: "A sole board member's own refund leads to the sign-in check, and one that ran out meanwhile refuses the step"
+  since: "0.179.6"
+  match: ["^unit:ledger/tests/test_catch_up_part38\\.py::test_(a_check|the_refusal|someone)"]
+- feature: "Statements wait while the mail service's answer is uncertain, so nobody gets two"
+  since: "0.179.6"
+  match: ["^unit:comms/tests/test_catch_up_part38\\.py::"]
+- feature: "Inspections keep the name a place had, failed alerts go once, rain is read for its own place, and volunteer backups hear of a missed turn"
+  since: "0.179.6"
+  match: ["^unit:operations/tests/test_catch_up_part38\\.py::", "^unit:operations/tests/test_volunteering\\.py::test_the_backup_list_hears"]
+- feature: "Approved minutes filed on a document attached earlier stay closed to a member whose own matter they cover"
+  since: "0.179.6"
+  match: ["^unit:governance/tests/test_live_recusal_0118\\.py::test_the_approved_text"]
+- feature: "A board-only document on a private agenda item is closed in the library to the board member whose own matter the item is, and comes back once the item is public or no longer theirs"
+  since: "0.179.6"
+  match: ["^unit:governance/tests/test_catch_up_part38\\.py::"]

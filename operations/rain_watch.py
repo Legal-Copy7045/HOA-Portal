@@ -28,6 +28,7 @@ from core import weather
 log = logging.getLogger(__name__)
 
 RainWatchError = weather.WeatherError
+RainWatchRefused = weather.WeatherRefused
 parse_location = weather.parse_location
 location = weather.location
 place_key = weather.place_key
@@ -132,7 +133,7 @@ def check(today: _dt.date | None = None) -> int:
         RainReading.objects.update_or_create(
             station=code, day=day, defaults={"hundredths": amount, "read_at": timezone.now()}
         )
-        _refresh_drafts(day, amount)
+        _refresh_drafts(day, amount, code)
         for plan in plans:
             if amount > plan.rain_hundredths and _open_storm(plan, day, amount, code):
                 opened += 1
@@ -155,9 +156,14 @@ def _ask_helpers(day: _dt.date) -> None:
         log.exception("Rain watch: asking the volunteer helpers failed")
 
 
-def _refresh_drafts(day: _dt.date, amount: int) -> None:
+def _read_at(code: str) -> str:
+    return f"Rain watch: {weather.SOURCE} at {code}"
+
+
+def _refresh_drafts(day: _dt.date, amount: int, code: str) -> None:
     """An inspection opened part-way through a rainy day gets the day's later,
-    larger total (catch-up #315). Only one the watch opened, while a draft."""
+    larger total (catch-up #315). Only one the watch opened, while a draft, and
+    not one opened from another place's rain (the location was changed that day; #574)."""
     from operations.inspection_models import Inspection, InspectionState, Reason
 
     amount = min(amount, 2000)
@@ -169,6 +175,8 @@ def _refresh_drafts(day: _dt.date, amount: int) -> None:
             started_by__isnull=True,
             rain_hundredths__lt=amount,
         ):
+            if row.weather.startswith(_read_at("")) and row.weather != _read_at(code):
+                continue
             row.rain_hundredths = amount
             row.save()
 
@@ -204,7 +212,7 @@ def _open_storm(plan, day: _dt.date, amount: int, code: str) -> bool:
             rain_hundredths=min(amount, 2000),
             round_due=day + _dt.timedelta(days=plan.rain_days),
             started_by=None,
-            weather=f"Rain watch: {weather.SOURCE} at {code}",
+            weather=_read_at(code),
         )
         record_event(
             "inspection.started",

@@ -717,8 +717,14 @@ def _service_context(request, mailing, closing) -> dict | None:
     out = {
         "sent": sent,
         "none_sent": sent is not None and print_mail.none_sent(mailing),
+        # Statements DocuPost refused beside ones looked up: the mailing stays open.
+        "none_went": settlement is not None
+        and print_mail.partial_ok(mailing)
+        and print_mail.none_went(sent),
         "settlement": settlement,
-        "rows": print_mail.piece_rows(sent) if sent else [],
+        "rows": (rows := print_mail.piece_rows(sent) if sent else []),
+        "uncertain": any(r.get("uncertain") and not r["checked"] for r in rows),
+        "looked_up": any(r.get("uncertain") and r["checked"] for r in rows),
         # Send pressed: the worker's progress, then its result (owner 2026-12-04).
         "send": service_send.panel(mailing),
         # Letters the service did not take: printed by hand (owner 2026-12-04).
@@ -866,7 +872,9 @@ def paper_mail_service_checked(request, pk):
     else:
         messages.success(
             request,
-            "Recorded that you mailed this letter yourself."
+            "Recorded that you looked this letter up."
+            if print_mail.unconfirmed(piece)
+            else "Recorded that you mailed this letter yourself."
             if by_hand
             else "Recorded that the address was checked.",
         )

@@ -79,7 +79,10 @@ class Folder(models.Model):
 
 
 class DocumentQuerySet(ScopedQuerySet):
-    def for_user(self, user):
+    def for_user(self, user, *, own_matters: bool = False):
+        """``own_matters``: also what is withheld from this member as their own matter
+        (papers of a private agenda item, minutes), for a packet they make for the others;
+        never for what they are shown."""
         from core import policy
 
         if not policy.can(user, "document.view_owner"):
@@ -102,8 +105,14 @@ class DocumentQuerySet(ScopedQuerySet):
                     auditor_packet_document_ids(),
                     recused_copy_document_ids(user),
                     packets_with_recused_copy_document_ids(user),
-                    withheld_minutes_document_ids(user),
+                    *(
+                        ()
+                        if own_matters
+                        else (withheld_minutes_document_ids(user), own_item_document_ids(user))
+                    ),
                 ):
+                    if hidden == set():
+                        continue
                     scoped = scoped.exclude(pk__in=hidden).exclude(pk__in=signed_copies(hidden))
         return scoped
 
@@ -216,6 +225,13 @@ def withheld_minutes_document_ids(user):
     from governance.minutes_withheld import withheld_document_ids
 
     return withheld_document_ids(user)
+
+
+def own_item_document_ids(user) -> set[int]:
+    """Board-only documents of a private agenda item that is this member's own matter (#606)."""
+    from governance.minutes_withheld import own_item_document_ids as ids
+
+    return ids(user)
 
 
 def packets_with_recused_copy_document_ids(user):

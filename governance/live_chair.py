@@ -1059,7 +1059,7 @@ def extend_board(out: dict, meeting, user, request) -> dict:
     )
     out["general_private"] = bool(live_row is not None and live_row.executive)
     actions = meeting_actions(meeting)
-    # The chair too reads nothing private about their own matter (Steve 2026-12-23).
+    # The chair too reads nothing private about their own matter (owner 2026-12-23).
     shared_withheld = (
         bool(out.get("is_chair"))
         and (out["general_private"] or any(a.private for a in actions))
@@ -1090,7 +1090,7 @@ def extend_board(out: dict, meeting, user, request) -> dict:
     # Aikido #12 (owner 2026-12-16): a member whose own matter the current
     # item is reads its title only, as in their packet copy (D197): no
     # description, documents, motion or notes. The chair reads a public one, and runs
-    # the meeting past a private one of their own (Steve 2026-12-23).
+    # the meeting past a private one of their own (owner 2026-12-23).
     out["own_current"] = bool(
         current is not None
         and agenda.is_own_item(user, current)

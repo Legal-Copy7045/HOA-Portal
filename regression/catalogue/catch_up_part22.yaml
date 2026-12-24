@@ -8,7 +8,10 @@
   match: ["^unit:operations/tests/test_catch_up_part22_inspections\\.py::"]
 - feature: "Letters and email: a DocuPost letter that may have been mailed is looked up first, a refusal stays in the audit, upload pages read nothing for a browser they refuse (#316, #499)"
   since: "0.177"
-  match: ["^unit:comms/tests/test_catch_up_part22_comms\\.py::", "^unit:governance/tests/test_vote_types\\.py::test_a_limit_a_project_passes"]
+  match: ["^unit:comms/tests/test_catch_up_part22_comms\\.py::"]
+- feature: "A vote about a capital improvement that says it goes over a limit is filed as one, and one that stays under is not (#316)"
+  since: "0.177"
+  match: ["^unit:governance/tests/test_vote_types\\.py::test_a_limit_a_project_passes"]
 - feature: "The note about what automatic payments leave owed counts an installment already on its way, and says past due only of what stays (#321)"
   since: "0.177"
   match: ["^unit:payments/tests/test_autopay_shortfall\\.py::test_(an_installment_a_bank|a_month_an_automatic|only_what_stays)"]

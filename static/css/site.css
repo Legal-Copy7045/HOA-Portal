@@ -510,7 +510,7 @@ details[open]:not(.panel, .collapsible, .nav-group, .menu-details, .fold-group, 
 
 /* ---------- Misc ---------- */
 .prose { max-width: 46rem; }
-/* A card is never narrower than its column (D-WIDTH, Steve 2026-12-15): a .prose card fills it and its
+/* A card is never narrower than its column (D-WIDTH, owner 2026-12-15): a .prose card fills it and its
    paragraphs stop at 90ch by the rule below; tables in it use the width. */
 .card.prose { max-width: none; }
 /* Long running text keeps a readable line on the wide page (owner 2026-12-12): paragraphs straight
@@ -3650,7 +3650,7 @@ table.bring .acts details.bring-change[open] > .change-body { position: absolute
 @media (max-width: 820px) {
   table.bring colgroup { display: none; }
   table.bring tr.item-head td.left { order: 0; width: auto; text-align: left; }
-  /* Steve 2026-12-15 ("image 4 ... only the cellphone version"): on a phone an item is two lines, the name, then what is still needed with I'll bring and Change item beside it; each person's line has the name left and the quantity right. */
+  /* Owner 2026-12-15 ("image 4 ... only the cellphone version"): on a phone an item is two lines, the name, then what is still needed with I'll bring and Change item beside it; each person's line has the name left and the quantity right. */
   table.bring tr.item-head { align-items: center; }
   table.bring tr.item-head > td.who { order: 1; flex: 0 1 auto; }
   table.bring tr.item-head > td.acts { order: 2; flex: 0 0 auto; margin-left: auto; text-align: right; }

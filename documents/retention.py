@@ -53,6 +53,7 @@ from community.rules import (
     RECORDS_SCHEDULE,
     rule,
 )
+from core import policy
 from core.file_store import delete_kept_copy, uploading
 from core.locks import lock
 from core.policy import require
@@ -448,6 +449,79 @@ def _require_fresh(request) -> None:
 
 RULE = "records.dispose"  # its approval rule (D181, core.approval_rules)
 
+SEPARATELY = (
+    "Propose these files separately: together, no other board member could confirm them all, "
+    "because some are about a board member's own matter."
+)
+OWN_MATTER = (
+    "One of these files is withheld from you because it is about your own matter: another board "
+    "member proposes and confirms its disposal. You may decline it."
+)
+
+
+def own_matter_ids(user, *, read: dict | None = None) -> set[int]:
+    """The documents withheld from this member as their own matter whose disposal is another
+    board member's to propose and confirm (D65, #590). Never one that would be stuck: where
+    too few other members may see it, as with a sole board member, it is theirs as before.
+    ``read`` keeps what is withheld from each member while several are asked about."""
+    from core import approval_rules, sole_board
+    from documents.models import packets_with_recused_copy_document_ids
+    from documents.own_matters import with_signed_copies, withheld_as_own_matter
+    from governance import agenda
+
+    read = {} if read is None else read
+
+    def withheld(who) -> set[int]:
+        if who.pk in read:
+            return read[who.pk]
+        packets = packets_with_recused_copy_document_ids(who).values_list("document_id", flat=True)
+        read[who.pk] = withheld_as_own_matter(who) | with_signed_copies(set(packets))
+        return read[who.pk]
+
+    if user is policy.SYSTEM or user is None:
+        return set()
+    mine = withheld(user)
+    if not mine or sole_board.applies(user):
+        return set()
+    others = [
+        withheld(p.user)
+        for p in agenda.serving_people()
+        if p.user is not None and p.user.pk != user.pk and policy.can(p.user, PERMISSION)
+    ]
+    needed = 2 if approval_rules.needs_second(RULE) else 1
+    return {pk for pk in mine if sum(pk not in theirs for theirs in others) >= needed}
+
+
+def _refuse_stuck(actor, versions) -> None:
+    """Files about different members' own matters, proposed together, could leave nobody to
+    confirm them all (#590): they are proposed one at a time then."""
+    from core import approval_rules
+    from governance import agenda
+
+    wanted = {v.document_id for v in versions}
+    if len(wanted) < 2 or not approval_rules.needs_second(RULE):
+        return
+    read: dict = {}
+    others = [
+        wanted & own_matter_ids(p.user, read=read)
+        for p in agenda.serving_people()
+        if p.user is not None and p.user.pk != actor.pk and policy.can(p.user, PERMISSION)
+    ]
+    if others and all(others):
+        raise RetentionError(SEPARATELY)
+
+
+def _refuse_own_matter(actor, versions, action: str, request) -> None:
+    from core import conflicts
+
+    mine = own_matter_ids(actor)
+    found = next((v for v in versions if v.document_id in mine), None) if mine else None
+    if found is not None:
+        conflicts.audit_refusal(
+            actor, found.document, area="records retention", action=action, request=request
+        )
+        raise RetentionError(OWN_MATTER)
+
 
 def propose(version_ids, *, reason: str, actor, request=None, today=None) -> DisposalRequest:
     require(actor, PERMISSION)
@@ -467,6 +541,9 @@ def propose(version_ids, *, reason: str, actor, request=None, today=None) -> Dis
             "Some chosen files are not due, are under a legal hold, or already wait for a "
             "second board member. Reload the page and choose again."
         )
+    chosen = [ready[pk].version for pk in sorted(wanted)]
+    _refuse_own_matter(actor, chosen, "propose", request)
+    _refuse_stuck(actor, chosen)
     with transaction.atomic():
         req = DisposalRequest.objects.create(reason=reason, proposed_by=actor)
         for pk in sorted(wanted):
@@ -504,6 +581,12 @@ def decide(req: DisposalRequest, *, approve: bool, note: str = "", actor, reques
 
     require(actor, PERMISSION)
     if approve:
+        _refuse_own_matter(
+            actor,
+            [i.version for i in req.items.select_related("version__document")],
+            "confirm",
+            request,
+        )
         _require_fresh(request)
     note = " ".join((note or "").split())[:300]
     alone = ""
@@ -624,6 +707,10 @@ def _apply_delayed(action) -> str:
         return "The disposal had already been decided."
     if keep_forever():
         return KEPT_FOREVER
+    mine = own_matter_ids(req.proposed_by)
+    if mine and req.items.filter(version__document_id__in=mine).exists():
+        # Since the proposal: their word alone no longer disposes of it (#590).
+        return "A record became the proposer's own matter: another board member confirms it."
     DisposalDecision.objects.create(
         request=req,
         approved=True,
@@ -830,15 +917,15 @@ def scan(today=None) -> RetentionScan:
 def my_items(user, today=None) -> list:
     from django.urls import reverse
 
-    from core import policy
     from core.my_items import Item
 
     if not policy.can(user, PERMISSION):
         return []
     out = []
     p = preview(today)
-    if p["ready"]:
-        n = len(p["ready"])
+    waiting = [r for r in pending_requests() if r.proposed_by_id != user.pk]
+    own = own_matter_ids(user) if p["ready"] or waiting else set()
+    if n := sum(d.document.pk not in own for d in p["ready"]):
         out.append(
             Item(
                 "Records retention",
@@ -852,9 +939,9 @@ def my_items(user, today=None) -> list:
         )
     from core import delayed
 
-    for req in pending_requests():
-        if req.proposed_by_id == user.pk:
-            continue
+    for req in waiting:
+        if any(i.version.document_id in own for i in req.items.all()):
+            continue  # another member's to confirm (#590)
         if delayed.open_for(req, DELAYED_KIND) is not None:
             continue  # in the board's notices (core.delayed.board_items)
         n = len(req.items.all())

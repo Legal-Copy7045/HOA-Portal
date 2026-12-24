@@ -74,6 +74,11 @@ class WeatherError(Exception):
     pass
 
 
+class WeatherRefused(WeatherError):
+    """The key is refused or its reads are used up: nothing comes until someone acts, so a
+    scheduled read fails where System status shows it (#333 SIR-051)."""
+
+
 def parse_location(text: str) -> tuple[float, float] | None:
     """(latitude, longitude) rounded to 2 places (about 1 km), or None."""
     m = LOCATION_RE.match(text or "")
@@ -124,9 +129,9 @@ def _get(base: str, loc: tuple[float, float], query: dict, *, at: int | None = N
             data = response.read(MAX_BYTES + 1)
     except urllib.error.HTTPError as exc:
         if exc.code in (401, 403):
-            raise WeatherError("The weather service refused the key.") from None
+            raise WeatherRefused("The weather service refused the key.") from None
         if exc.code == 429:
-            raise WeatherError("The weather service's monthly reads are used up.") from None
+            raise WeatherRefused("The weather service's monthly reads are used up.") from None
         raise WeatherError("The weather service refused the request.") from None
     except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException):
         # ``from None``: the request (and its header) stays out of tracebacks.
@@ -266,6 +271,8 @@ def _forecast(data: dict) -> dict:
             {
                 "at": _at(h.get("time")),
                 "icon": _icon(h),
+                # A storm named only in words replaces the icon that said night (#574).
+                "night": _sent_icon(h).endswith("-night"),
                 "temp_f": _number(h.get("temperature"), -100, 150),
                 "chance": _number(h.get("precipProbability"), 0, 1.01) or 0.0,
                 "kind": _kind(h.get("precipType")),

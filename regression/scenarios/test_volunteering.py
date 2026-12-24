@@ -78,6 +78,13 @@ def _turns(activity):
     return vol.turns(activity)
 
 
+def _terms() -> dict:
+    """What the page holds: which version of the terms was read."""
+    from operations import volunteering as vol
+
+    return {"version": vol.current_terms().version}
+
+
 @pytest.mark.scenario("volunteer.take_turn")
 @pytest.mark.parametrize("who", sorted(TAKERS | NOT_TAKERS))
 def test_each_persona_takes_a_turn_or_is_refused(world, as_, effects, activity, who):
@@ -86,7 +93,7 @@ def test_each_persona_takes_a_turn_or_is_refused(world, as_, effects, activity, 
     effects.mark()
     signed = client.post(
         reverse("volunteer_terms"),
-        {"agree": "1", "adult": "1", "typed_name": "Persona Example"},
+        {**_terms(), "agree": "1", "adult": "1", "typed_name": "Persona Example"},
     )
     taken = client.post(reverse("volunteer_take", args=[turn.pk]))
     turn.refresh_from_db()
@@ -219,7 +226,7 @@ def test_each_persona_signs_up_and_answers_or_is_refused(world, as_, effects, ki
     effects.mark()
     client.post(
         reverse("volunteer_terms"),
-        {"agree": "1", "adult": "1", "typed_name": "Persona Example"},
+        {**_terms(), "agree": "1", "adult": "1", "typed_name": "Persona Example"},
     )
     joined = client.post(reverse("volunteer_shift_join", args=[shift.pk]))
     listed = client.post(reverse("volunteer_backup", args=[helpers.pk]))

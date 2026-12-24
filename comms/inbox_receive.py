@@ -965,6 +965,15 @@ def purge_originals(months, actor, *, request=None) -> InboxAction:
             metadata={"action_id": proposal.pk, "months": months, "delayed_id": pending.pk},
         )
         return proposal
+    # One board member by the rule's own value: always with a check, and recorded (#589).
+    alone = alone or approval_rules.starter_alone(
+        PURGE_RULE,
+        actor,
+        request,
+        is_starter=True,
+        error=inbox.InboxError,
+        words="Another board member must remove these originals.",
+    )
     done = _purge(months, actor, request=request, alone=bool(alone))
     if alone:
         approval_rules.record_alone(PURGE_RULE, actor, request, "inbox.purge", done, basis=alone)

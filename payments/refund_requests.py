@@ -530,6 +530,9 @@ def approve(req: RefundRequest, *, actor, request=None, note: str = "") -> Refun
     from core import approval_rules
 
     require(actor, APPROVE, matter=req, since=req.proposed_at, request=request)
+    # Before any check is asked for: a decided request has nothing to confirm (#589).
+    if status(req) != WAITING:
+        raise RefundRequestError("This request is already decided.")
     _refuse_own(actor, req, "refund_approve", request)
     alone = ""
     if req.proposed_by_id == actor.pk:
@@ -557,9 +560,11 @@ def refuse(req: RefundRequest, *, note: str, actor, request=None) -> RefundStep:
         kind = RefundStepKind.WITHDRAWN
     else:
         require(actor, APPROVE, matter=req, since=req.proposed_at, request=request)
-        _refuse_own(actor, req, "refund_refuse", request)
         if len(note) < 3:
             raise RefundRequestError("Say why the refund is refused.")
+        if status(req) != WAITING:
+            raise RefundRequestError("This request is already decided.")
+        _refuse_own(actor, req, "refund_refuse", request)
         kind = RefundStepKind.REFUSED
     with transaction.atomic():
         lock(RefundRequest, req.pk)
@@ -576,10 +581,12 @@ def cancel(req: RefundRequest, *, note: str, actor, request=None) -> RefundStep:
     their own home. A refund made at Stripe afterwards is recorded by hand,
     as any other."""
     require(actor, PROPOSE)
-    _refuse_own(actor, req, "refund_cancel", request)
     note = _clean(note, NOTE_MAX)
     if len(note) < 3:
         raise RefundRequestError("Say why the refund is canceled.")
+    if status(req) != APPROVED:
+        raise RefundRequestError("Only an approved refund not yet made can be canceled.")
+    _refuse_own(actor, req, "refund_cancel", request)
     with transaction.atomic():
         lock(RefundRequest, req.pk)
         if status(req) != APPROVED:

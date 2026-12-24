@@ -281,16 +281,19 @@ def test_a_month_an_automatic_debit_is_paying_makes_nothing_else_late(client, aw
         kind="other_charge",
         amount_cents=2_500,
         description="Gate key",
+        posted_on=dues.posted_on + datetime.timedelta(days=3),
         actor=SYSTEM,
     )
     day = datetime.timedelta(days=1)
-    monkeypatch.setattr(autopay, "_today", lambda: max(dues.posted_on, fee.posted_on) + day * 5)
     from ledger import allocation
 
     due = {v.entry.pk: v.due_on for v in allocation.open_charges(aw["lot"].pk)}
-    assert due[dues.pk] < autopay._today()
+    assert due[dues.pk] < due[fee.pk]
+    monkeypatch.setattr(autopay, "_today", lambda: due[dues.pk] + day)
     short = autopay.shortfall(aw["lot"].pk)
-    assert short["left_cents"] == 2_500 and short["late"] is (due[fee.pk] < autopay._today())
+    assert short["left_cents"] == 2_500 and short["late"] is False
+    monkeypatch.setattr(autopay, "_today", lambda: due[fee.pk] + day)
+    assert autopay.shortfall(aw["lot"].pk)["late"] is True
     monkeypatch.setattr(autopay, "_today", lambda: max(due[fee.pk], due[dues.pk]))
     if due[dues.pk] < due[fee.pk]:
         assert autopay.shortfall(aw["lot"].pk)["late"] is False

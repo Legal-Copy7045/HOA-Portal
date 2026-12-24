@@ -38,18 +38,22 @@ def pay_code(request):
     paper statement."""
     _on_or_404(request)
     error = ""
+    signed_up = pay_codes.signed_up_meanwhile(request)
     if request.method == "POST":
         if _limited(request):
             return render(request, ENTRY, {"limited": True}, status=429)
-        row = pay_codes.find(request.POST.get("code", ""))
+        typed = request.POST.get("code", "")
+        row = pay_codes.find(typed)
         if row is not None:
             pay_codes.remember(request, row)
             return redirect("pay_guest")
         from audit.services import record_event
 
         record_event("invite.code_refused", request=request, metadata={"reason": "pay_code"})
-        error = "That code doesn't work. Check it against your latest statement."
-    return render(request, ENTRY, {"error": error})
+        signed_up = pay_codes.signed_up_instead(typed)
+        if not signed_up:
+            error = "That code doesn't work. Check it against your latest statement."
+    return render(request, ENTRY, {"error": error, "signed_up": signed_up})
 
 
 @never_cache
@@ -69,6 +73,8 @@ def pay_code_open(request, code):
                 "This link doesn't work any more. To activate your account, ask the association "
                 "for an invitation, or ask an owner of your home whose account is active."
             )
+        elif pay_codes.signed_up_instead(code):
+            return render(request, ENTRY, {"signed_up": True}, status=404)
         return render(request, ENTRY, {"error": error}, status=404)
     pay_codes.remember(request, row)
     # The statement email's "Activate my account" link (owner 2026-12-22).
@@ -157,7 +163,7 @@ def pay_guest_return(request, pk):
             "test_mode": not checkout.livemode,
             # The links back need the pay-code marker, which the return page outlives
             # (stand-in SIR-529): without it they are left off.
-            "has_code": pay_codes.from_session(request) is not None,
+            "has_code": pay_codes.from_session(request, tell=False) is not None,
             "can_sign_up": bool(pay_codes.signup_owners(checkout.lot_id)),
             "autopay_offered": autopay.autopay_enabled(request),
         },

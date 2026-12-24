@@ -1662,7 +1662,7 @@ def _result_row(result, *, names: bool) -> dict:
 def _withheld_result(result, user) -> bool:
     """A private item's result is withheld from a member whose own matter it
     is (Aikido #12, 0.118 PR comment), as the item itself is, also in the chair
-    (Steve 2026-12-23); not from the sole board member (D177). An open item's
+    (owner 2026-12-23); not from the sole board member (D177). An open item's
     result is what every owner reads anyway."""
     item = result.decision.item
     own = agenda.is_own_item(user, item)

@@ -4018,7 +4018,7 @@ The owner chose (on the owner setup prototype, 2026-12-19): paper statements car
 
 - Feature `statement_pay_codes`, off by default, and only while online payments can take money. Rule `statements.pay_code_days` (default 60, 14 to 120).
 - Every statement printed to mail gets a **new** 16-character code (the printed letters' alphabet, about 79 bits; only its SHA-256 kept, `payments.StatementPayCode`). Older codes keep working until they run out, so a reprint never breaks the copy in the mail; a sale ends them (the code belongs to the account it was printed for).
-- The QR opens `pay_code_open`, which swaps the code for a 30-minute session marker and drops it from the address bar; typing it is `pay_code` (at /pay/; "Have a statement code? Pay here" at the foot of the sign-in page). Both rate limited per client; one answer for every bad code.
+- The QR opens `pay_code_open`, which swaps the code for a 30-minute session marker and drops it from the address bar; typing it is `pay_code` (at /pay/; "Have a statement code? Pay here" at the foot of the sign-in page). Both rate limited per client; one answer for every bad code, except one that ended because an owner signed up (D-SWEEP-0179-6, item 1).
 - The page shows the home's street address and the amount due, nothing else (no names, account number, activity). The amount is every open charge of today's account (no typed amount: a code can't put credit on an account). Bank, debit or credit with the usual surcharge rule, through the same hosted checkout; the supplier is never named. Five starts an hour per code. The checkout has no user or person and points at the code (a database constraint: one or the other, never a saved bank or autopay). The receipt goes to the home's owners who chose email.
 - **Make my account**: the home's owners on record with no login and an email on file get the usual emailed invitation to that address (shown masked), never while one is pending. Five a day per home.
 - Release 0.146 review (SIR-001, EXP-001, BUG-001, SEC-001): the board and the manager print statements, so whoever holds a code must never choose an owner's address. The builder's printed-letter sign-up for an owner with no email on file was taken out (that owner asks the board for a letter), and only the copy to be mailed carries a code (a Paper mail statement batch, or one home's statement mailed on its own, also a past month's, printed while it is still to be mailed by hand, or the print-and-mail service's copy; never a lot statement download, the batch preview, a closed batch, a notice, a reprint or a former owner's account; combined mailings' renders are catch-up #329).
@@ -4558,7 +4558,7 @@ page with no button and no way to do the check, 2026-12-23).
 
 ## D-SWEEP-COMMUNITY. People, background work and the server side, from the CodeRabbit sweep (catch-up builder, 2026-12-22)
 
-The last areas of the whole-repository review. The corrections follow rules already decided (D-MERGE, D118, D132, D134, D140, D168). Six choices were made on recommendation (Steve, 2026-12-19: "if you have questions, take your recommendation and keep going"):
+The last areas of the whole-repository review. The corrections follow rules already decided (D-MERGE, D118, D132, D134, D140, D168). Six choices were made on recommendation (owner, 2026-12-19: "if you have questions, take your recommendation and keep going"):
 
 1. **A choice counts for what the person saw.** Vendor reviews and capital projects on the batch page, vendor reviews on their own page, the register import and a planned sale refuse a choice when the item changed since the page opened, and show it again. Nothing is recorded for that item; the others go through.
 2. **Merging people keeps every ending already recorded.** A seat, role, office or home the duplicate had left stays left on the kept record, and an undo puts both back as they were.
@@ -4569,7 +4569,7 @@ The last areas of the whole-repository review. The corrections follow rules alre
 
 ## D-SWEEP-RECORDS. Architectural requests, documents, stored files and meetings, from the CodeRabbit sweep (catch-up builder, 2026-12-22)
 
-The corrections follow rules already decided (D44, D72, D121, D-LIVE). Six choices were made on recommendation (Steve, 2026-12-19: "if you have questions, take your recommendation and keep going"):
+The corrections follow rules already decided (D44, D72, D121, D-LIVE). Six choices were made on recommendation (owner, 2026-12-19: "if you have questions, take your recommendation and keep going"):
 
 1. **Neighbors asked again after the project changed start a new round**: their own reminders and their own deadline. The first round's answers stay on record. A reminder sent by hand never gives more time.
 2. **The motion a vote is on cannot be changed once the vote opens**, nor the outcome it stands for. The board withdraws the vote and opens another.
@@ -4588,7 +4588,7 @@ The corrections follow rules already decided (D44, D72, D121, D-LIVE). Six choic
 
 ## D-SETUP-FUNNEL. Who finishes setting up, and who leaves (owner, 2026-12-22)
 
-**Owner's request** (Steve, 2026-12-22): "Could we build the funnel piece ourselves instead, or is it worth adding posthog for that?" Then: "I'm mostly interested if people abandon the setup, comms preference and payment registration", and yes to three additions: homes that never started (by letter or email), who hit a problem, and who came back after the reminder.
+**Owner's request** (2026-12-22): "Could we build the funnel piece ourselves instead, or is it worth adding posthog for that?" Then: "I'm mostly interested if people abandon the setup, comms preference and payment registration", and yes to three additions: homes that never started (by letter or email), who hit a problem, and who came back after the reminder.
 
 **What it does**: Site use opens with the owner setup steps: started, finished, left partway, and where. The delivery step and the automatic payments step each show who finished, who went on without and who left; payments also show failed set-ups, set-ups opened and not finished, a bank still confirming, and homes someone else already covers. Below: homes that never started, the one-week reminder, problems before a login exists, and the sign-up steps before setup.
 
@@ -4614,7 +4614,7 @@ The corrections follow rules already decided (D44, D72, D121, D-LIVE). Six choic
 
 **The same on both can still be wrong.** Once it is known which portal is live, these are listed even when the two agree: a test portal with live payments allowed, a live Stripe, PostGrid, DocuPost or Click2Mail key, or email that reaches real people; and a live portal that allows demo data or whose email goes only to testers or one address.
 
-**Chart of accounts** (Steve, 2026-12-22: "Can it compare the COA too?"): accounts are matched by number, then by name when one with that name is left over on each side; shown are accounts only one portal has, another number, name, type and fund, parent heading, in use, expense line, and one merged into another. No balances or entries.
+**Chart of accounts** (owner, 2026-12-22: "Can it compare the COA too?"): accounts are matched by number, then by name when one with that name is left over on each side; shown are accounts only one portal has, another number, name, type and fund, parent heading, in use, expense line, and one merged into another. No balances or entries.
 
 **Amounts in effect**: the monthly assessment is the dues schedule's for the current month, not the recorded rule, and letters nobody has edited are compared by the wording the portal really sends.
 
@@ -4649,7 +4649,7 @@ The corrections follow rules already decided (D44, D72, D121, D-LIVE). Six choic
 
 ## D-MINUTES-COPY. A certified PDF of approved minutes for a bank (owner, 2026-12-23)
 
-**Owner's request** (Steve, 2026-12-23): "I'll also need to be able to generate a PDF of minutes, with the acceptance of the minutes, the attendees and their roles etc." He approved the mockup the same day ("This looks good"), with the Secretary's certificate and the Verify code.
+**Owner's request** (2026-12-23): "I'll also need to be able to generate a PDF of minutes, with the acceptance of the minutes, the attendees and their roles etc." He approved the mockup the same day ("This looks good"), with the Secretary's certificate and the Verify code.
 
 **How**: once a board or owners' meeting's minutes are approved, **Certified copy for a bank (PDF)** (`certified_minutes`, `governance/certified_minutes.py`) asks the Secretary to confirm who attended and to sign; the board and the manager then download it (`agenda.view`). Each copy is an append-only `CertifiedMinutes` with its SHA-256 and a random `M-` code, filed in the board-only "Certified minutes" folder; Verify (public and signed in) matches the file, and the public page also takes the code.
 
@@ -4661,7 +4661,7 @@ The corrections follow rules already decided (D44, D72, D121, D-LIVE). Six choic
 
 ## D-ASSISTANT-HOWTO. The help assistant guides people through the portal (owner, 2026-12-23)
 
-**Owner's request** (Steve, 2026-12-23), after asking whether the helper knows how all the functionality works: "Yes, I want him to know how to use the portal so he can guide people."
+**Owner's request** (2026-12-23), after asking whether the helper knows how all the functionality works: "Yes, I want him to know how to use the portal so he can guide people."
 
 **How**: about 160 short how-tos written from the manuals (where to go, what to press, in what order). Asked how or where to do something, the helper shows the one that fits, word for word, with a button to its page.
 
@@ -4674,7 +4674,7 @@ The corrections follow rules already decided (D44, D72, D121, D-LIVE). Six choic
 
 ## D-SWEEP-LEFTOVERS. What was left of the reviews of 0.158 to 0.164 (catch-up builder, 2026-12-22)
 
-No new page, setting or approval. The choices made on recommendation (Steve, 2026-12-19: "if you have questions, take your recommendation and keep going"):
+No new page, setting or approval. The choices made on recommendation (owner, 2026-12-19: "if you have questions, take your recommendation and keep going"):
 
 1. **With live payments off, what only ends something still reaches Stripe**: detaching a payment method and closing an unpaid page (`stripe_api.closing_post`, two paths by pattern). Owners can cancel automatic payments and remove a saved bank then, also while the board has the feature off: My account shows a small card with those two buttons in place of the payment panel. Every other write needs live payments on (D-LIVE-KEY-EARLY).
 2. **The password lockout counts an IPv6 /64 as one address**, as the other sign-in limits do. A household behind one connection shares its tries.
@@ -4686,7 +4686,7 @@ Left as they are: a payment text is not checked again for a sale between queuing
 
 ## D-SWEEP-OLDER. The older open issues of 0.144 to 0.164 (catch-up builder, 2026-12-22)
 
-No new page or approval; one new setting (`inspection.owner_cost_source`, starts as before at Declaration § 3.3). The choices made on recommendation (Steve, 2026-12-19: "if you have questions, take your recommendation and keep going"):
+No new page or approval; one new setting (`inspection.owner_cost_source`, starts as before at Declaration § 3.3). The choices made on recommendation (owner, 2026-12-19: "if you have questions, take your recommendation and keep going"):
 
 1. **Sign-in codes and password reset links go out just after the page answers**, so the time it takes says nothing about whether an address has an account. The pages say to everyone that email has trouble for half an hour after another of the portal's emails failed; a code or link asked for never changes them, because that would tell too.
 2. **An inspection keeps the checklist and places it was begun with.** A later change to the plan applies from the next inspection. One the rain watch opened follows the plan until someone begins it.
@@ -4709,7 +4709,7 @@ Left as they are: a paper copy that could not be made because an owner had no ma
 - **Two sales in one day (#512, #522).** Each ownership period splits its first and last day at its own moments (`Roles.former_moments`): a middle owner sees the hours they owned the home, and a home's first owner keeps the morning they bought.
 - **Motions in the board's own words.** Each person who sends one is asked about new figures, not only the first; the portal's new figures never replace words saved meanwhile. No line is added to a budget the board is deciding, as no line is changed or removed.
 - **Executive session minutes.** Those of a whole executive session have the chair's general notes. A recused member never reads the shared notes or action items: a heading the chair reworded hides the whole text, and "General:" inside an item is that item's own.
-- **The chair's own matter (Steve 2026-12-23: "No, never their own matter").** Whoever holds the chair is recused as any other member: a private item about them shows its title only, its result and private action items are left out, and the shared executive session notes, which cover every private item, are written by another board member in the chair. The sole board member reads all of it (D177). After the meeting another board member finishes the minutes (My items tells them; when one is every member's, the chair sends them without reading or changing that part); an edit from a page opened before somebody else's is refused; and an autosave of the executive notes never lands in the open minutes.
+- **The chair's own matter (owner 2026-12-23: "No, never their own matter").** Whoever holds the chair is recused as any other member: a private item about them shows its title only, its result and private action items are left out, and the shared executive session notes, which cover every private item, are written by another board member in the chair. The sole board member reads all of it (D177). After the meeting another board member finishes the minutes (My items tells them; when one is every member's, the chair sends them without reading or changing that part); an edit from a page opened before somebody else's is refused; and an autosave of the executive notes never lands in the open minutes.
 - **Emailed paper ballots.** A single file of several pages that could not all be read stays in the Inbox, as several files do; one page, or one picture, is filed for the teller as before.
 - **Vendor checks.** Printing with its record, and issuing with the check of the printed amount, take turns for each invoice. The portal knows the amount printed last, not the paper in hand: the page and the refusal say to destroy every earlier print.
 - **Vendor onboarding links.** A retry emails the same link (made from the link and the server's key, kept only as a keyed hash), so one that went before its note failed still works; one the message hold kept back is shown as held back.
@@ -4756,7 +4756,7 @@ Left as it is, on purpose:
 
 ## D-SERVICE-COSTS. What the outside services cost, on one page (owner, 2026-12-22)
 
-**Owner's request** (Steve, 2026-12-22): "Can we ingest the billing details from all our third parties? (Twilio, postgrid etc)", then "Pull in all the different outside services. I don't need daily numbers if weekly is cheaper to get (such as SES)".
+**Owner's request** (2026-12-22): "Can we ingest the billing details from all our third parties? (Twilio, postgrid etc)", then "Pull in all the different outside services. I don't need daily numbers if weekly is cheaper to get (such as SES)".
 
 **What it does**: Outside service costs (System administration for a sysadmin, Finance overview for the board) shows each service's cost this month and by month. Every figure says whether the service itself billed it, the portal estimated it or a person typed it in, and when it was last read.
 
@@ -4804,7 +4804,7 @@ Left as it is, on purpose:
 
 ## D-SERVICE-INVOICES. Real monthly bills entered as coded invoices (owner, 2026-12-22)
 
-**Owner's request** (Steve, 2026-12-22): asked whether these charges need to be coded in the accounting, then "Yes" to having the portal draft a coded invoice for the board to approve when a service's real monthly bill comes in; and "Can we pull in postgrid real bill?".
+**Owner's request** (2026-12-22): asked whether these charges need to be coded in the accounting, then "Yes" to having the portal draft a coded invoice for the board to approve when a service's real monthly bill comes in; and "Can we pull in postgrid real bill?".
 
 **What it does**: on Outside service costs a board member chooses, once for each of Twilio, Amazon and Cloudflare, the expense line and the vendor. From last month on, when a month's bill can no longer change, the portal enters one invoice for it and submits it to the normal invoice approval. Nothing is approved or paid by itself. This replaces D-SERVICE-COSTS' "figures only" for those three services, and only once the board has chosen.
 
@@ -4913,6 +4913,22 @@ The points of the CodeRabbit sweep (#391, #392, #398, #399) that were still open
 16. **Compare portals**: the ARC approval wording never edited is compared as the standard wording; two project types that differ only in capitals are both kept; an account number may have a dot; reading the books adds no account to the chart; a test portal that can charge real money is listed also when the other file leaves that section out; a file too large to be read back isn't saved.
 17. **Minutes are of the day the meeting was held.** A live meeting started on another day than planned takes attendance, offices and quorum from that day's board, in the minutes and in the certified copy. The date printed as the meeting's own stays the planned one, as on the meeting's page.
 18. **Resolutions are found by the citation as shown**, and only the old reminder itself is taken off a citation: words the board wrote there stay.
+
+## D-SWEEP-0179-6. Pay codes that ended, and what the reviews of 0.177 to 0.179 left (catch-up builder, 2026-12-24; #309, #333, #381, #574, #589, #590, #597, #606)
+
+1. **A printed pay code that ended because an owner signed up says so** and offers **Sign in to pay** (owner, 2026-12-24). It never says who signed up, nor anything about the account. Any other ended code keeps its earlier words.
+2. **Disposal of a record withheld from a board member as their own matter** (#590; amends D-SWEEP-0179-2 item 14 for disposals): that member may only decline. Others propose and confirm it. Where too few others may see the record (two are needed, or one when one board member is enough), and for a sole board member, it is as before, so no record is ever stuck; files that nobody could confirm together are proposed apart. The signed copy of a withheld record counts as that record, and a disposal waiting out its notice stops when the record has become the proposer's own matter. Legal holds are unchanged. *A recommendation taken without the owner's own answer; easy to change.*
+3. **Steps one board member may finish alone** always ask for a fresh check and are recorded for the board (#589), now also: removing stored original emails, turning anonymous mode off, a note on a money difference in the books, and any proposal that takes effect at once.
+4. **A refund request already decided says so first** (#589), before anything about own matters.
+5. **The scan reader** stops every program a request left running once no request runs (#589), which works because its container runs nothing else.
+6. **Backup schedule counts every off-site copy** (#590), not the sixty the page lists.
+7. **Minutes the portal mails by itself** are recorded as the portal's act, with the member in whose name (#590).
+8. **Approved minutes** (#590): where an older release put a file made from the agenda in their place, publishing again files the approved ones as the newest version, still approved. Nothing is removed, and a correction the board adds stays.
+9. **Partial statements** wait while it is uncertain whether the mail service took a letter (#574), so no home gets two: the letter is looked up at DocuPost first, and My items and the page say so.
+10. **After-storm and urgent-finding emails** that failed are sent again only to who missed them, and a common area renamed since keeps the name it had in past reports (#574).
+11. **A sole board member's own refund** leads to the sign-in check instead of a dead end (#574).
+12. **A board-only document attached to a private agenda item** is closed in the library, too, to the board member or manager whose own matter the item is (#606), as the item's page and the packet do. It comes back once it is also attached to an item they do read, or the matter is no longer theirs. Papers of one home or of a committee are never closed this way. Attaching a general board document to such an item therefore closes it to that member. A packet they make still holds it for the others. Every member's own copy of a board packet leaves out whatever the library withholds from them, also executive minutes of their matter on another meeting's item, and the records retention item names no record withheld from one of its readers.
+13. **Approved executive minutes** filed on a document attached earlier are closed to members recused since (#597), and the update log hides the end of a value written after two backslashes (#597).
 
 ## D-SWEEP-0179-5. What the reviews of 0.175.1 to 0.177.2 left (catch-up builder, 2026-12-24; #515, #522, #568, #571, #574, #576, #580, #583)
 

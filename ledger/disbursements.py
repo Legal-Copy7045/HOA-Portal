@@ -517,7 +517,11 @@ def _refuse_own_refund(actor, batch: DisbursementBatch, action: str, request=Non
     if own is not None:
         conflicts.audit_refusal(actor, own, area="disbursement", action=action, request=request)
         if sole_board.applies(actor):
-            message = f"{message} {sole_board.fresh_needed_words()}"
+            from core import fresh_resume
+
+            # The page asks for the check and finishes the step (#574).
+            offered = fresh_resume.offer(sole_board.fresh_needed_words(), request=request)
+            message = f"{message} {offered}"
         raise DisbursementError(message)
 
 
@@ -527,7 +531,14 @@ def _own_refund_step(actor, batch: DisbursementBatch, action: str, request=None)
     if batch.kind != DisbursementKind.REFUND:
         return
     for line in DisbursementLine.objects.filter(batch=batch):
-        conflicts.record_own_step(actor, line, area="disbursement", action=action, request=request)
+        conflicts.record_own_step(
+            actor,
+            line,
+            area="disbursement",
+            action=action,
+            request=request,
+            error=DisbursementError,
+        )
 
 
 def _clean_text(value: str, limit: int) -> str:

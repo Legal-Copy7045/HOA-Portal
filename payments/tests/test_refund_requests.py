@@ -911,3 +911,19 @@ def test_nobody_approves_a_payment_that_became_their_own_meanwhile(r, monkeypatc
     # Nor is it asked of them (0.171.1 review SIR-533).
     assert not refund_requests.describe(req, r["board"])["can_approve"]
     assert not [i for i in refund_requests.board_items(r["board"]) if "refund for" in i.title]
+
+
+def test_a_decided_request_says_so_even_to_the_owner_it_is_about(r):
+    """#589: a board member whose own home it is heard "your own matter" about a request that
+    was long decided."""
+    req = _ask(r)
+    refund_requests.refuse(req, note="Not agreed", actor=r["board2"])
+    owner_board = make_member(board=True, lots=[r["lot"]])
+    for step in (
+        lambda: refund_requests.approve(req, actor=owner_board, request=fresh(owner_board)),
+        lambda: refund_requests.refuse(req, note="No thanks", actor=owner_board),
+    ):
+        with pytest.raises(RefundRequestError, match="already decided"):
+            step()
+    with pytest.raises(RefundRequestError, match="Only an approved"):
+        refund_requests.cancel(req, note="Not needed", actor=owner_board)

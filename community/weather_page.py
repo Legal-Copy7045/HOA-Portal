@@ -475,7 +475,7 @@ def _hours(rows: list[dict], temp_unit: str, days: list[dict] | None = None) -> 
 
     def is_dark(r) -> bool:
         icon = str(r.get("icon") or "")
-        if icon.endswith("-night"):
+        if icon.endswith("-night") or r.get("night"):
             return True
         if icon.endswith("-day"):
             return False  # the service says day (catch-up #338)

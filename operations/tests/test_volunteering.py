@@ -550,6 +550,7 @@ def test_taking_through_the_page_asks_for_the_terms_first(activity, owner, clien
             "agree": "1",
             "adult": "1",
             "typed_name": "Pat Example",
+            "version": vol.current_terms().version,
             "next": f"/volunteer/{activity.pk}/",
         },
     )
@@ -1182,3 +1183,48 @@ def test_an_offer_whose_turn_changed_hands_ends(activity, owner, neighbor, chair
         vol.take_offer(offer, actor=neighbor)
     offer.refresh_from_db()
     assert offer.state == SwapState.WITHDRAWN
+
+
+@pytest.mark.parametrize("day_of_month, told", [(28, 0), (29, 1)])
+def test_nobody_hears_a_turn_ended_on_its_last_day(
+    activity, owner, neighbor, django_capture_on_commit_callbacks, day_of_month, told
+):
+    """0.179.6 review, SIR-503: "0 days after" is the day after."""
+    type(activity).objects.filter(pk=activity.pk).update(late_days=0)
+    activity.refresh_from_db()
+    _ready(owner)
+    _ready(neighbor)
+    vol.take(vol.turns(activity)[0], actor=owner)  # Jun 22 to 28
+    vol.join_backup(activity, actor=neighbor)
+    mail.outbox.clear()
+    day = datetime.date(2026, 6, day_of_month)
+    with (
+        time_machine.travel(_at(day, 8), tick=False),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        vol.send_reminders(day)
+    assert len([m for m in mail.outbox if "Can you help catch up?" in m.subject]) == told
+    assert any("Not marked done" in m.subject for m in mail.outbox) is bool(told)
+
+
+def test_the_backup_list_hears_of_a_missed_turn_once(
+    activity,
+    owner,
+    neighbor,
+    django_capture_on_commit_callbacks,
+):
+    _ready(owner)
+    _ready(neighbor)
+    vol.take(vol.turns(activity)[0], actor=owner)
+    vol.join_backup(activity, actor=neighbor)
+    vol.join_backup(activity, actor=owner)
+    mail.outbox.clear()
+    day = datetime.date(2026, 6, 30)  # ended Jun 28, two days on
+    with (
+        time_machine.travel(_at(day, 8), tick=False),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        vol.send_reminders(day)
+        vol.send_reminders(day)
+    told = [m for m in mail.outbox if "Can you help catch up?" in m.subject]
+    assert [m.to for m in told] == [[neighbor.email]]  # not the one whose turn it was

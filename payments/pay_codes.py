@@ -54,6 +54,8 @@ from payments.models import CheckoutState, Method, PendingCheckout, StatementPay
 FEATURE = "statement_pay_codes"
 DAYS_RULE = "statements.pay_code_days"
 SESSION_KEY = "pay_code"
+# Set once when an owner's sign-up ended the code while the page was open (owner 2026-12-24).
+SIGNED_UP_KEY = "pay_code_signed_up"
 SESSION_SECONDS = 30 * 60
 # The checkouts this session started, each until it can no longer be paid: its return page
 # shows the result without the pay-code marker, which never comes back from it (catch-up
@@ -258,19 +260,31 @@ def email_buttons(lines) -> dict[str, str]:
 
 
 def _usable(row: StatementPayCode | None) -> StatementPayCode | None:
-    if row is None or row.revoked_at is not None or row.expires_at <= timezone.now():
+    if not _good_but_for_a_sign_up(row):
         return None
+    # Once an owner has signed up, the household signs in to pay: codes
+    # printed before that stop working too (catch-up #345).
+    return None if _signed_up_since(row) else row
+
+
+def ended_by_sign_up(row: StatementPayCode | None) -> bool:
+    """Whether an owner's sign-up is the only reason this code stopped (owner
+    2026-12-24): only then does the page say so and offer to sign in. A wrong,
+    expired or canceled code, or one from before a sale, keeps the neutral
+    answer, so a guess never tells whether a home has an account."""
+    return _good_but_for_a_sign_up(row) and _signed_up_since(row)
+
+
+def _good_but_for_a_sign_up(row: StatementPayCode | None) -> bool:
+    if row is None or row.revoked_at is not None or row.expires_at <= timezone.now():
+        return False
     from ledger.accounts import current_account_id
 
     # A sale ends the code: it was printed for the seller's account. A code
     # with no account pays nothing (SIR-004).
     if row.account_id is None or current_account_id(row.lot_id) != row.account_id:
-        return None
-    # Once an owner has signed up, the household signs in to pay: codes
-    # printed before that stop working too (catch-up #345).
-    if _signed_up_since(row) or _someone_left_since(row):
-        return None
-    return row
+        return False
+    return not _someone_left_since(row)
 
 
 @internal("pay code: someone left the account since")
@@ -388,21 +402,31 @@ def _signed_up_since(row: StatementPayCode) -> bool:
     ).exists()
 
 
-def find(raw: str) -> StatementPayCode | None:
+def _row(raw: str) -> StatementPayCode | None:
     raw = normalize(raw)
     if not raw:
         return None
     with system_access("statement pay code"):
-        row = StatementPayCode.objects.select_related("lot").filter(token_hash=_hash(raw)).first()
-    return _usable(row)
+        return StatementPayCode.objects.select_related("lot").filter(token_hash=_hash(raw)).first()
+
+
+def find(raw: str) -> StatementPayCode | None:
+    return _usable(_row(raw))
+
+
+def signed_up_instead(raw: str) -> bool:
+    """A real code, typed or scanned, that only an owner's sign-up ended."""
+    return ended_by_sign_up(_row(raw))
 
 
 def remember(request, row: StatementPayCode) -> None:
     request.session.cycle_key()
+    request.session.pop(SIGNED_UP_KEY, None)  # said of another code
     request.session[SESSION_KEY] = {"id": row.pk, "hash": row.token_hash, "at": int(time.time())}
 
 
-def from_session(request) -> StatementPayCode | None:
+def from_session(request, *, tell: bool = True) -> StatementPayCode | None:
+    """``tell``: the pay page follows, and says so when the code ended meanwhile."""
     state = request.session.get(SESSION_KEY) or {}
     if not state or int(time.time()) - int(state.get("at", 0)) > SESSION_SECONDS:
         request.session.pop(SESSION_KEY, None)
@@ -413,10 +437,17 @@ def from_session(request) -> StatementPayCode | None:
             .filter(pk=state.get("id"), token_hash=state.get("hash", ""))
             .first()
         )
-    row = _usable(row)
-    if row is None:
+    usable = _usable(row)
+    if usable is None:
         request.session.pop(SESSION_KEY, None)
-    return row
+        if tell and ended_by_sign_up(row):  # while the page was open: the pay page says so once
+            request.session[SIGNED_UP_KEY] = True
+    return usable
+
+
+def signed_up_meanwhile(request) -> bool:
+    """Once: an owner signed up while this browser had the pay page open."""
+    return bool(request.session.pop(SIGNED_UP_KEY, False))
 
 
 def forget(request) -> None:
@@ -647,7 +678,10 @@ def start(row: StatementPayCode, method: str, *, shown=None, request=None) -> st
             failed=CheckoutState.FAILED,
             error=PayCodeError,
         )
-        if _usable(StatementPayCode.objects.filter(pk=row.pk).first()) is None:
+        now_row = StatementPayCode.objects.filter(pk=row.pk).first()
+        if _usable(now_row) is None:
+            if ended_by_sign_up(now_row):
+                raise PayCodeError("This code has ended. Nothing was charged.")
             raise PayCodeError("This code has ended. Use the code on your latest statement.")
         # The account the code was printed for, which ``_usable`` checked is
         # still the home's account today; never a sale's next account (release

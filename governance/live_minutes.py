@@ -539,7 +539,7 @@ def _private_items(meeting) -> set[int]:
 
 def kept_from(meeting, user) -> bool:
     """A part of the board's own minutes is ``user``'s own matter: they read it with that
-    part withheld (``text_for``) and never edit it, the chair included (Steve
+    part withheld (``text_for``) and never edit it, the chair included (owner
     2026-12-23). Never the sole board member (D177)."""
     if sole_board.applies(user):
         return False
@@ -1106,6 +1106,9 @@ def _publish(meeting, *, actor, request=None, at_meeting=None) -> LiveMinutes:
                 request=request,
             )
             document = attached
+        if not owners:
+            # Minutes attached earlier may have been filed before a member stepped aside (#597).
+            withhold_from_recused(meeting, document)
         document.refresh_from_db()
         services.approve_minutes(
             meeting,
@@ -1214,10 +1217,12 @@ def deliver_minutes(send) -> None:
     if not able:
         serving = [p.user for p in agenda.serving_people() if p.user is not None]
         able = [u for u in serving if can(u, "mail.print")]
-    deliver(minutes.pk, actor=next(iter(able or members), SYSTEM))
+    actor = next(iter(able or members), SYSTEM)
+    # Someone who did not record the approval did nothing here: the portal did (#590).
+    deliver(minutes.pk, actor=actor, by_portal=actor is not SYSTEM and actor not in members)
 
 
-def deliver(minutes_id: int, *, actor) -> dict:
+def deliver(minutes_id: int, *, actor, by_portal: bool = False) -> dict:
     """Send the published minutes to every owner by their chosen way: email
     (official notices by email, ``owner_notice_plan``) or a Paper mail
     letter (one per home and address, D55). The letters are made once; an
@@ -1236,13 +1241,15 @@ def deliver(minutes_id: int, *, actor) -> dict:
         )
         # On a later try only who was on email the first time, got none, and takes paper now.
         first = not minutes.delivered_at
-        letters, no_address = _minutes_letters(minutes, actor, missed=not first)
+        letters, no_address = _minutes_letters(
+            minutes, actor, missed=not first, by_portal=by_portal
+        )
         if letters or (first and letters is not None):
             if first:
                 LiveMinutes.objects.filter(pk=minutes.pk).update(delivered_at=timezone.now())
             record_event(
                 "meeting.minutes_sent_to_owners",
-                actor=None if actor is SYSTEM else actor,
+                actor=None if actor is SYSTEM or by_portal else actor,
                 target=minutes.meeting,
                 metadata={
                     "meeting_id": minutes.meeting_id,
@@ -1250,6 +1257,7 @@ def deliver(minutes_id: int, *, actor) -> dict:
                     "to_email": len(emails) if first else 0,  # a later try: said already
                     "letters": letters,
                     "no_address": no_address,
+                    **({"in_name_of": actor.pk} if by_portal else {}),
                 },
             )
     emailed = _email_minutes(minutes, emails)
@@ -1296,7 +1304,9 @@ def _missed(minutes, groups: list[dict]) -> list[dict]:
     ]
 
 
-def _minutes_letters(minutes, actor, *, missed: bool = False) -> tuple[int | None, int]:
+def _minutes_letters(
+    minutes, actor, *, missed: bool = False, by_portal: bool = False
+) -> tuple[int | None, int]:
     """The Paper mail batch for owners who take notices on paper: the letters made (None: there
     are some, and ``actor`` may not make them), and the homes left out because no address is
     known. ``missed``: a later try, only for those who had nothing yet."""
@@ -1320,6 +1330,7 @@ def _minutes_letters(minutes, actor, *, missed: bool = False) -> tuple[int | Non
         subject=_paper_subject(minutes),
         body=_paper_letter(minutes),
         groups=groups,
+        by_portal=by_portal,
     )
     return mailing.letters_count, no_address
 

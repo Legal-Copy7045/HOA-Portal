@@ -31,6 +31,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from django.conf import settings
+from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -322,7 +323,7 @@ def propose(
     """Record the action and tell the board. In setup mode, one board member
     with a fresh second factor completes it at once (the kind's approval
     rule's fallbacks, D181). Callers go through ``approval_rules.propose``."""
-    from core import approval_rules
+    from core import approval_rules, fresh_resume
     from core.models import DelayedAction
 
     h = handler(kind)  # unknown kinds are refused before anything is written
@@ -372,6 +373,17 @@ def propose(
             # one board member and no wait): it takes effect at once, recorded
             # by name and emailed to the board (0.87.0 security review B4).
             if key and actor is not None and actor is not policy.SYSTEM:
+                # Always with a check, also with the rule's own check off (#589).
+                if request is not None and not approval_rules.is_fresh(key, request):
+                    raise PermissionDenied(
+                        fresh_resume.offer(
+                            "This takes effect at once: confirm it's you with your passkey or "
+                            "authenticator app first, then try again.",
+                            request=request,
+                            seconds=approval_rules.fresh_seconds(key, request),
+                            denied=True,
+                        )
+                    )
                 approval_rules.record_alone(
                     key,
                     actor,

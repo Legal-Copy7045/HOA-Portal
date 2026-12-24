@@ -1630,6 +1630,8 @@ _SPECS = [
         # 0.71.0: a document printed as the letter (its kind), certified or not.
         "document",
         "certified",
+        # Made by the portal in this member's name (a login's id; #590).
+        "in_name_of",
     ),
     _spec("mailing.printed", "Paper mailing printed", "format", "letters", "pages", "barcode"),
     _spec("mailing.mailed", "Paper mailing marked mailed", "kind", "letters", "homes", "combined"),
@@ -2073,6 +2075,7 @@ _SPECS = [
         "to_email",
         "letters",
         "no_address",
+        "in_name_of",  # a login's id: letters the portal made in this member's name (#590)
     ),
     _spec(
         "meeting.minutes_emailed",

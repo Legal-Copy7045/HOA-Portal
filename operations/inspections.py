@@ -884,6 +884,7 @@ def alert_due(inspection: Inspection, what: str) -> None:
 def send_owed_alerts(now: _dt.datetime | None = None) -> int:
     """Send the alerts whose own email did not reach everyone, for a few days.
     Runs with the inspection tasks; whoever has it already is not told twice."""
+    from core import locks
     from operations.rain_watch import _tell
 
     now = now or timezone.now()
@@ -894,21 +895,26 @@ def send_owed_alerts(now: _dt.datetime | None = None) -> int:
     )
     sent = 0
     for row in owed.order_by("at", "pk"):
-        done = InspectionReminderMark.objects.filter(
-            plan=row.plan, reason=row.reason, kind=InspectionReminderMark.DONE
-        )
-        if done.exists():
-            continue
-        what, _sep, pk = row.reason.partition(":")
-        inspection = Inspection.objects.filter(pk=pk).first() if pk.isdigit() else None
-        if inspection is None:
-            continue
-        if what == RAIN and (
-            inspection.state != InspectionState.DRAFT or not inspection.plan.active
-        ):
-            continue  # filed, discarded or the plan retired meanwhile: nothing left to do
-        sent += _tell(inspection.pk) if what == RAIN else _tell_board_urgent(inspection.pk)
+        # The two inspection jobs may run at the same moment: one of them sends it (#574).
+        with locks.held_alone(InspectionReminderMark, row.pk) as mine:
+            if mine:
+                sent += _send_owed(row, _tell)
     return sent
+
+
+def _send_owed(row, tell_rain) -> int:
+    done = InspectionReminderMark.objects.filter(
+        plan=row.plan, reason=row.reason, kind=InspectionReminderMark.DONE
+    )
+    if done.exists():
+        return 0
+    what, _sep, pk = row.reason.partition(":")
+    inspection = Inspection.objects.filter(pk=pk).first() if pk.isdigit() else None
+    if inspection is None:
+        return 0
+    if what == RAIN and (inspection.state != InspectionState.DRAFT or not inspection.plan.active):
+        return 0  # filed, discarded or the plan retired meanwhile: nothing left to do
+    return tell_rain(inspection.pk) if what == RAIN else _tell_board_urgent(inspection.pk)
 
 
 def _mail_each(mark: dict, emails, *, subject: str, body: str, due=None, urgent=False) -> int:
@@ -1490,16 +1496,44 @@ def owner_status() -> list[dict]:
     from community.models import CommonArea
 
     today = timezone.localdate()
+    plans = list(InspectionPlan.objects.filter(active=True).prefetch_related("places"))
+    if not plans:
+        return []
     known = set(CommonArea.objects.values_list("name", flat=True))
+    # Every name a place has had: one renamed while another still has its old name is found
+    # by it (#574).
+    had: dict[int, list] = {}
+    added: dict[int, _dt.datetime] = {}
+    for pk, name, since, kind in CommonArea.history.order_by(
+        "history_date", "history_id"
+    ).values_list("id", "name", "history_date", "history_type"):
+        if pk not in had and kind == "+":
+            added[pk] = since
+        had.setdefault(pk, []).append((since, name))
     rows = []
 
+    def names_during(place, inspection) -> set[str]:
+        """What the place was called while the inspection was made."""
+        end = inspection.filed_at or timezone.now()
+        names = {place.name} if place.pk not in had else set()
+        for since, name in had.get(place.pk, []):
+            if since <= inspection.started_at:
+                names = {name}
+            elif since <= end:
+                names.add(name)
+        return names or {place.name}
+
     def looked_at(inspection, place) -> bool:
+        if place.pk in added and added[place.pk] > (inspection.filed_at or timezone.now()):
+            return False  # not there yet, whatever it is called now
         # A name no place has any more was renamed: which one is not known, so it counts.
         names = places_of(inspection)
-        return place in names or any(n not in known for n in names) or not names
+        if not names or any(n not in known for n in names):
+            return True
+        return bool(names_during(place, inspection) & set(names))
 
-    for plan in InspectionPlan.objects.filter(active=True).prefetch_related("places"):
-        places = [p.name for p in plan.places.all()]
+    for plan in plans:
+        places = list(plan.places.all())
         if not places:
             continue
         filed = list(
@@ -1516,7 +1550,7 @@ def owner_status() -> list[dict]:
         for place in places:
             last = next((i for i in filed if looked_at(i, place)), None)
             fixing = sum(1 for f in problems if looked_at(f.inspection, place))
-            same.setdefault((last, fixing), []).append(place)
+            same.setdefault((last, fixing), []).append(place.name)
         nxt = next_round(plan, today)
         for (last, fixing), names in same.items():
             rows.append(

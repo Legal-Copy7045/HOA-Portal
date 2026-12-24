@@ -40,9 +40,10 @@ _SECRET_NAME = r"(?:key|token|passw(?:or)?d|pass|pwd?|secret|credential|auth|pas
 # opening one), or the next word; a quote that never closes hides the rest of the line.
 # Pieces written together are one value, as a shell reads them (ab"c d"e, 'it'\''s', #520),
 # also after a closing quote unless a list or an object goes on there.
+# Two backslashes are one written backslash: what follows them isn't escaped (#597).
 _PIECE = (
     r"(?:(?P<esc2>\\+)\"(?:(?!(?<!\\)(?P=esc2)\").)*(?P=esc2)\""
-    r"|\\[^\\\"]|\"(?:[^\"\\]|\\.)*(?:\"|\\?$)|'(?:[^'\\]|\\.)*(?:'|\\?$)|\S)"
+    r"|\\\\|\\[^\\\"]|\"(?:[^\"\\]|\\.)*(?:\"|\\?$)|'(?:[^'\\]|\\.)*(?:'|\\?$)|\S)"
 )
 _VALUE = (
     r"((?:(?P<esc>\\+)\"(?:(?!(?<!\\)(?P=esc)\").)*(?:(?P=esc)\"|$)"

@@ -2624,7 +2624,12 @@ def feedback(question_id: int, helpful: bool, *, actor, request=None) -> None:
     if question is not None and rows.update(helpful=bool(helpful)):
         from community import assistant_insights
 
-        assistant_insights.record_feedback(question, bool(helpful))
+        # The helper the person has now: the question keeps it only from three users on (#574).
+        try:
+            helper = assistant_insights.helper_for(actor, request)
+        except Exception:
+            helper = ""
+        assistant_insights.record_feedback(question, bool(helpful), helper=helper)
 
 
 def purge(now=None) -> int:

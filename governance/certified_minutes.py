@@ -173,15 +173,32 @@ def refusal(meeting) -> str:
 
 
 def _file_problem(version) -> str:
-    """Why the approved file's own pages can't go into a copy, said before anyone signs."""
+    """Why the approved file's own pages can't go into a copy, said before anyone signs.
+    Read once for each file: the meeting's page asks on every view (#590)."""
+    from django.core.cache import cache
+
     from documents import esign_pdf
 
-    try:
-        with version.file.open("rb") as fh:
-            data = fh.read()
-    except Exception as exc:  # the file store's own errors: away, or the file is missing
-        logger.warning("certified_minutes.file_not_read", extra={"exc_type": type(exc).__name__})
-        return "The minutes file can't be read right now. Try again in a few minutes."
+    key = f"certified-minutes-file:{version.sha256}:{esign_pdf.MAX_PAGES}"
+    kept = cache.get(key)
+    if kept is None:
+        try:
+            with version.file.open("rb") as fh:
+                data = fh.read()
+        except Exception as exc:  # the file store's own errors: away, or the file is missing
+            logger.warning(
+                "certified_minutes.file_not_read", extra={"exc_type": type(exc).__name__}
+            )
+            # Never kept: it says nothing about the file, and the store comes back.
+            return "The minutes file can't be read right now. Try again in a few minutes."
+        kept = _read_problem(data)
+        cache.set(key, kept, 30 * 24 * 3600)
+    return kept
+
+
+def _read_problem(data: bytes) -> str:
+    from documents import esign_pdf
+
     try:
         # The copy's own limit: nothing is added to sign (``_with_file``).
         esign_pdf.page_count(data, limit=esign_pdf.MAX_PAGES)
@@ -816,8 +833,13 @@ def _with_file(cover: bytes, version, title: str) -> bytes:
 
     from documents import esign_pdf
 
-    with version.file.open("rb") as fh:
-        original = fh.read()
+    try:
+        with version.file.open("rb") as fh:
+            original = fh.read()
+    except Exception as exc:  # the file store is away, or the file is gone
+        raise CopyError(
+            "The minutes file can't be read right now. Try again in a few minutes."
+        ) from exc
     if hashlib.sha256(original).hexdigest() != version.sha256:
         raise CopyError("The stored minutes don't match their fingerprint: tell the sysadmin.")
     try:
