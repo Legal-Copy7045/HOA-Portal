@@ -216,3 +216,13 @@ Status: **changed** = rewritten in 0.60.0 (this inventory's branch); **specific*
 | Email | Trigger | To | Subject | What it says | Code | Status |
 |---|---|---|---|---|---|---|
 | Your ballot as recorded (D-AMEND-COPY) | an owner casts an amendment ballot online, or makes a missing copy from the ballot page | the owner who voted, at their sign-in address (pre-launch hold applies) | `[OCF] Your ballot as recorded: <ballot title>` | the ballot and home, that the attached PDF is the ballot form as recorded (sealed or marked not sealed), a link to the ballot page | `governance/amendment_copies.py:_email` | specific |
+
+## Added in 0.183.0 (what the portal mails and posts by itself)
+
+| Email | Trigger | To | Subject | What it says | Code | Status |
+|---|---|---|---|---|---|---|
+| Collection notices were not sent (D-COLLECT-AUTO) | the day's automatic collection notices stopped: old bank information, more notices than allowed, a mail service that can't be used | the board | `[OCF] Collection notices were not sent` | why, that it tries again the next working day or they can be sent by hand, link to Collections (no home named) | `ledger/collection_auto.py:_tell_board` | new |
+| A collection notice was not mailed (D-COLLECT-AUTO) | PostGrid did not take a notice the portal sent, or the home was put on hold first | the board | `[OCF] A collection notice was not mailed`, or `[OCF] A collection notice was stopped by the hold` | that the email copy may have gone out, what to do, link to the mailing (no home named) | `ledger/collection_auto.py:failed` | new |
+| Late fees were not posted (D-LATE-FEE-AUTO) | the month's automatic late fees stopped at one of the board's limits or on old bank information | the board | `[OCF] Late fees were not posted` | why, that it tries again tomorrow or a board member posts them, link to Late this month (no home named) | `ledger/late_fee_auto.py:_tell_board` | new |
+| A standard notice was not sent (D-NOTICE-AUTO) | a budget or board meeting notice was left to a person, or PostGrid did not take its letters | the board | `[OCF] ` and what was not sent | why and what to do, link to the notice or its mailing | `comms/notice_auto.py:_tell_board` | new |
+| Paper statements were not mailed (D-STATEMENT-AUTO) | the month's automatic statement batch stopped | the board | `[OCF] The paper statements for <month> were not mailed` | why, that they can be sent or printed by hand, link to Paper mail | `comms/statement_autosend.py:_tell_board` | new |
