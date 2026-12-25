@@ -997,6 +997,7 @@
   "_person_name": {uses: 1, reason: "staff contact change notice"}
   "_person_of": {uses: 1, reason: "person of user"}
   "_record_role": {uses: 1, reason: "record_role"}
+  "_refuse_booked": {uses: 1, reason: "Counts every home's upcoming bookings of an area before it is put away; only the number is shown, to the board member who may manage areas"}
   "_refuse_later_owners": {uses: 1, reason: "whether the home already has a later owner's account, to refuse a date in words; no name or account is shown"}
   "_refuse_later_sale": {uses: 1, reason: "whether the home has a later sale already recorded, to refuse an earlier date in words; no name or account is shown"}
   "_refuse_own_owner_change": {uses: 1, reason: "self-grant check"}
@@ -1055,6 +1056,7 @@
   "paper_statement_groups": {uses: 1, reason: "paper statement recipients"}
   "paper_statement_lots": {uses: 1, reason: "paper statement recipients"}
   "person_and_homes": {uses: 1, reason: "person and homes"}
+  "positions_held": {uses: 1, reason: "Reads one person's own seat, offices and roles, so the board member recording their sale sees what does not end with it"}
   "postal_address": {uses: 1, reason: "postal address"}
   "propose_board_seat": {uses: 1, reason: "propose board seat"}
   "record_board_seat": {uses: 1, reason: "record_board_seat"}
@@ -1070,7 +1072,6 @@
   "request_account_change": {uses: 1, reason: "request account change"}
   "seat_needs_second_approval": {uses: 1, reason: "count board seats"}
   "set_account_number": {uses: 1, reason: "set account number"}
-  "set_common_area_in_use": {uses: 1, reason: "common area bookings check"}
   "set_email_by_board": {uses: 1, reason: "board sets the email on record"}
   "set_email_from_signup": {uses: 1, reason: "email from sign-up"}
   "set_lot_address": {uses: 1, reason: "set lot address"}
@@ -1342,6 +1343,7 @@
   "_subject": {uses: 1, reason: "agenda: topic request of item"}
   "_topic_adopted": {uses: 1, reason: "closes the owner topic request linked to the agenda item the board just adopted (system step after the board decision; the owner is not the actor)"}
   "_topic_follows": {uses: 2, reason: "accept; considering"}
+  "_topic_waits_again": {uses: 1, reason: "Sets back the one topic of the item just taken off a meeting, after agenda.send was checked; its owner's scope is not the actor's"}
   "_vote_rows": {uses: 4, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access); agenda: names of voters"}
   "accept_topic": {uses: 1, reason: "accept"}
   "agree_reply": {uses: 1, reason: "The owner topic being answered, after the caller's decide permission and own-matter checks"}
@@ -1883,6 +1885,7 @@
 "ledger/check_numbers.py":
   "bank_line_used": {uses: 1, reason: "Whether a bank line already cleared a check, for the check register (board and manager only); returns yes or no"}
   "bank_lines_used": {uses: 1, reason: "Which of the given bank lines already cleared a check, so none pays a bill too; ids only"}
+  "cleared_items": {uses: 1, reason: "Bank lines belong to the association, not to a home: which check each one cleared, for the finance pages whose permission is checked first"}
   "suggest_next": {uses: 1, reason: "next check number"}
   "taken": {uses: 1, reason: "check numbers in use"}
 "ledger/collect_views.py":
@@ -2038,7 +2041,9 @@
   "post_cost": {uses: 1, reason: "posted?"}
 "ledger/letters.py":
   "_account_owners": {uses: 1, reason: "resale certificate: the sellers on the account being certified"}
+  "_plan_recipients": {uses: 1, reason: "The letter of one plan goes to the owners of the plan's own account, who may have sold and be in nobody's current scope"}
   "_recipients": {uses: 1, reason: "letter recipients"}
+  "period_totals": {uses: 1, reason: "Looks up only the kind of the entries that the statement's own reversals point at; the statement was scoped before"}
   "statement_paragraphs": {uses: 2, reason: "One account's entries for its own statement; the caller already checked who may open it"}
 "ledger/models.py":
   "ResaleRequest.by_number_label": {uses: 3, reason: "Verify: the certificate a PDF names by lot and sequence, read under Verify's system access like an id"}
@@ -2161,6 +2166,7 @@
   "auto_post_status": {uses: 1, reason: "auto-post status"}
   "balance": {uses: 1, reason: "ledger service"}
   "balances": {uses: 1, reason: "ledger service"}
+  "balances_by_account": {uses: 1, reason: "The finance pages add up what every account owes; the page checks finance access first and shows totals, never a home"}
   "budget_vs_actual": {uses: 1, reason: "ledger service"}
   "certificate_revisions": {uses: 1, reason: "resale: certificates of a request the caller fetched through its scoped queryset"}
   "charge_month_again": {uses: 1, reason: "counts one month's earlier charges on one home after ledger.manage and the own-home check, then posts one entry"}

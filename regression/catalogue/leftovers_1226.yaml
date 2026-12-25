@@ -1,0 +1,25 @@
+# What reviews and issues of earlier releases left (catch-up builder, 2026-12-25; D-SWEEP-LEFT-1226).
+- feature: "A bank line that cleared a vendor check is only ever that check's: it gets no category and matches no other payment"
+  since: "0.204.0"
+  match: ["^unit:operations/tests/test_payouts.py::"]
+- feature: "A refund Stripe calls pending shows as on its way and is never asked for again; when it fails the board is asked to make it again"
+  since: "0.204.0"
+  match: ["^unit:payments/tests/test_refund_requests.py::"]
+- feature: "Each account's money counts on its own after a sale: plan letters, lien releases, what is owed to us, and moved entries that never land in a closed month"
+  since: "0.204.0"
+  match: ["^unit:ledger/tests/test_catch_up_760.py::", "^unit:ledger/tests/test_finance_options.py::"]
+- feature: "The daily check files the statements of a closed month whose filing failed"
+  since: "0.204.0"
+  match: ["^unit:ledger/tests/test_statements_month_end.py::"]
+- feature: "Bookings past midnight name the day they end, a booked area cannot be put away from its form, a merge keeps Mail to my home, and every kind of welcome letter moves to a new portal"
+  since: "0.204.0"
+  match: ["^unit:community/tests/test_catch_up_760.py::"]
+- feature: "Every other device can be signed out from Sign-in and security, and a former owner's read-only login is a note, not a problem, in the access review"
+  since: "0.204.0"
+  match: ["^unit:accounts/tests/test_phone_not_stuck.py::", "^unit:accounts/tests/test_access_review.py::"]
+- feature: "The whole board is emailed when an automation is turned on or off"
+  since: "0.204.0"
+  match: ["^unit:operations/tests/test_standing.py::"]
+- feature: "A topic taken off a meeting is considered again and its owner hears the new date; a board member stays in Board Mode on the base calendar"
+  since: "0.204.0"
+  match: ["^unit:governance/tests/test_agenda_public_on_executive.py::", "^unit:core/tests/test_board_pages_067.py::"]

@@ -4,6 +4,7 @@ import copy
 import datetime
 import logging
 import re
+from contextvars import ContextVar
 
 from django.db import models, transaction
 from django.utils import timezone
@@ -346,14 +347,18 @@ def _permit_submitted(obj, actor):
     notify_permit_submitted(obj)
 
 
+# True while the clock approves a request (apply_deemed_approvals).
+_deeming: ContextVar[bool] = ContextVar("arc_deeming", default=False)
+
+
 def _ask_for_permit(obj, actor):
     """Owner 2026-12-14: the owner is emailed that the committee needs the
-    township permit(s) before it can approve (no decision letter). A deemed
-    approval pending the permit (SYSTEM) has its own decision letter and
-    email, so nothing more is sent (0.108 review BUG-003)."""
+    township permit(s) before it can approve (no decision letter), also when the
+    portal settles the vote. A deemed approval pending the permit has its own
+    decision letter and email, so nothing more is sent (0.108 review BUG-003)."""
     from arc.notify import notify_permit_requested
 
-    if actor is SYSTEM:
+    if _deeming.get():
         return
 
     notify_permit_requested(obj)
@@ -3241,9 +3246,13 @@ def apply_deemed_approvals(today: datetime.date | None = None) -> int:
                     )
                 else:
                     outcome, action, conditions = ArcState.APPROVED, "approve", ""
-                req = ARC.apply(
-                    req, action, actor=SYSTEM, note="Deemed approved: review period expired."
-                )
+                token = _deeming.set(True)
+                try:
+                    req = ARC.apply(
+                        req, action, actor=SYSTEM, note="Deemed approved: review period expired."
+                    )
+                finally:
+                    _deeming.reset(token)
                 decision = _record_decision(
                     req,
                     outcome=outcome,

@@ -11,8 +11,11 @@ reopen gets a new version of the same document, so the history stays.
 
 from __future__ import annotations
 
+import datetime
+
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
+from django.utils import timezone
 
 from audit.services import record_event
 from core import pdf
@@ -107,6 +110,27 @@ def file_month(key: str):
             },
         )
     return document
+
+
+FILE_WITHIN = datetime.timedelta(days=60)
+
+
+def file_missing(now=None) -> int:
+    """Daily: file the statements of a month closed lately that still has none, because
+    filing them kept failing (the virus scanner was down)."""
+    from ledger.books.models import CloseHow
+    from ledger.tasks import file_month_statements
+
+    now = now or timezone.now()
+    count = 0
+    for key, close in periods.standing_closes().items():
+        # An hour: the close's own job may still be on its way.
+        if not now - FILE_WITHIN < close.closed_at < now - datetime.timedelta(hours=1):
+            continue
+        if close.how != CloseHow.PAST and filed_document(key) is None:
+            file_month_statements.defer(period=key)
+            count += 1
+    return count
 
 
 def after_close(key: str) -> None:

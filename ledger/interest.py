@@ -276,6 +276,12 @@ def post_interest(*, year: int, month: int, actor, request=None) -> int:
     on = posting_date(year, month, policy)
     if on > timezone.localdate():
         raise InterestError(f"This month's interest is posted on {on:%B} {on.day}, not before.")
+    if on == timezone.localdate() and actor is not SYSTEM:
+        # As the daily task: a payment sent later today still counts in time.
+        raise InterestError(
+            "Payments made today still count. This month's interest can be posted from tomorrow, "
+            "and the portal posts it by itself then."
+        )
     period = f"{year:04d}-{month:02d}"
     created, total, own = 0, 0, 0
     rows = candidates(year=year, month=month, policy=policy)

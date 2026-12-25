@@ -1367,6 +1367,16 @@ def _end_offline(item) -> None:
         item.offline = False
 
 
+def _topic_waits_again(item) -> None:
+    """An owner's topic whose item came off the meeting is being considered again: the
+    owner is told the new date when it goes on another one."""
+    req = topic_request_for_item(item)
+    if req is not None:
+        TopicRequest.objects.unscoped("off the meeting").filter(
+            pk=req.pk, state=TopicRequestState.ACCEPTED
+        ).update(state=TopicRequestState.CONSIDERING, decided_by=None, decided_at=None)
+
+
 def _topic_follows(item, actor, *, considering=False, meeting=None) -> None:
     """An owner's topic request follows its item: on a meeting (the owner
     is told the date) or being considered by the board."""
@@ -1721,6 +1731,7 @@ def remove_from_meeting(item, *, actor, request=None):
         _items().filter(pk=item.pk).update(meeting=None)
         note = "Taken off the canceled meeting" if canceled else TAKEN_OFF
         _set_state(item, AgendaState.PROPOSED, note)
+        _topic_waits_again(item)
         record_event(
             "agenda.item_changed",
             actor=actor,
@@ -3192,11 +3203,17 @@ def _decision_summary(item, *, with_names: bool, meeting=None) -> dict | None:
     return out
 
 
-def previous_board_meeting(meeting, *, kinds=(MeetingKind.BOARD, MeetingKind.EXECUTIVE)):
+def previous_board_meeting(
+    meeting, *, kinds=(MeetingKind.BOARD, MeetingKind.EXECUTIVE), held=False
+):
     """The board meeting before this one (``kinds``: the owners' minutes
-    line takes board meetings only, never an executive session)."""
+    line takes board meetings only, never an executive session). ``held``:
+    the latest that has begun, never one still to come."""
+    rows = Meeting.objects.all()
+    if held:
+        rows = rows.filter(Q(live__isnull=False) | Q(starts_at__lte=timezone.now()))
     return (
-        Meeting.objects.filter(
+        rows.filter(
             kind__in=list(kinds),
             starts_at__lt=meeting.starts_at,
         )

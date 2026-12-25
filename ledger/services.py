@@ -136,6 +136,17 @@ def account_balances() -> dict[int, int]:
     )
 
 
+@internal("ledger service")
+def balances_by_account() -> list[tuple[int, int]]:
+    """(lot id, balance) of every ownership account with entries, and of what a home has
+    on no account."""
+    return list(
+        LedgerEntry.objects.values_list("lot_id", "account_id")
+        .annotate(s=Sum("amount_cents"))
+        .values_list("lot_id", "s")
+    )
+
+
 def past_due(lot_id: int, today: datetime.date | None = None, *, account=ALL) -> int:
     """What is actually overdue on ``today``: the open amounts of charges
     due before that day (open-item accounting, as the charges stood then).
@@ -1793,6 +1804,8 @@ def _move_check_fee(payment, target, numbers, reason, actor) -> LedgerEntry | No
     if fee is None or fee.account_id == target.pk:
         return None
     lock(LedgerEntry, fee.pk)
+    from ledger.books.periods import open_date  # never into a closed month (D70)
+
     # A check moved onto a former owner's (closed) account is a closing
     # check: its fee is taken back, not moved (owner 2026-12-18).
     closing = _closed_account(fee.lot_id, target.pk)
@@ -1803,7 +1816,7 @@ def _move_check_fee(payment, target, numbers, reason, actor) -> LedgerEntry | No
     )
     LedgerEntry.objects.create(
         lot_id=fee.lot_id,
-        posted_on=fee.posted_on,
+        posted_on=open_date(fee.posted_on),
         kind=EntryKind.REVERSAL,
         amount_cents=-fee.amount_cents,
         reverses=fee,
@@ -1815,7 +1828,7 @@ def _move_check_fee(payment, target, numbers, reason, actor) -> LedgerEntry | No
     copy = LedgerEntry(
         lot_id=fee.lot_id,
         account_id=target.pk,
-        posted_on=fee.posted_on,
+        posted_on=open_date(fee.posted_on),
         kind=fee.kind,
         amount_cents=fee.amount_cents,
         description=fee.description,
@@ -1848,11 +1861,13 @@ def _restore_check_fee(row, target, actor) -> LedgerEntry | None:
         undo = LedgerEntry.objects.filter(reverses=last).first()
     if undo is None or not undo.description.startswith(CLOSING_WORDS):
         return None
+    from ledger.books.periods import open_date
+
     lock(LedgerEntry, last.pk)
     copy = LedgerEntry(
         lot_id=last.lot_id,
         account_id=target.pk,
-        posted_on=last.posted_on,
+        posted_on=open_date(last.posted_on),
         kind=last.kind,
         amount_cents=last.amount_cents,
         description=last.description,
@@ -2088,6 +2103,7 @@ def reassign_entry(
     placed). Returns the copy."""
     from community.models import Account
     from ledger import allocation
+    from ledger.books.periods import open_date  # never into a closed month (D70)
 
     _authorize(actor, "ledger.reassign")
     _refuse_own(actor, entry, "reassign", request)
@@ -2116,7 +2132,7 @@ def reassign_entry(
         numbers = dict(Account.objects.filter(lot_id=entry.lot_id).values_list("pk", "number"))
         LedgerEntry.objects.create(
             lot_id=entry.lot_id,
-            posted_on=entry.posted_on,
+            posted_on=open_date(entry.posted_on),
             kind=EntryKind.REVERSAL,
             amount_cents=-entry.amount_cents,
             reverses=entry,
@@ -2126,7 +2142,7 @@ def reassign_entry(
         copy = LedgerEntry(
             lot_id=entry.lot_id,
             account_id=target.pk,
-            posted_on=entry.posted_on,
+            posted_on=open_date(entry.posted_on),
             kind=entry.kind,
             amount_cents=entry.amount_cents,
             description=entry.description,
@@ -4533,7 +4549,7 @@ def check_payment_details(lot) -> dict:
     certificates (empty when none is set) and the home's account number."""
     from ledger import letters
 
-    facts = letters.balance_questions()
+    facts = letters.balance_questions(former=False)
     _names, _salutation, _address, account = letters._recipients(lot)
     return {
         "payable_to": facts["payable_to"],

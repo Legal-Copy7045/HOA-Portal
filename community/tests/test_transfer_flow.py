@@ -1935,3 +1935,55 @@ def test_the_confirm_is_kept_when_the_home_itself_asks_for_a_check(client, w, mo
     client.force_login(w["board"])
     assert client.post(reverse("lot_transfer_review", args=[w["lot"].pk])).content == b"refused"
     assert kept == [{"confirm_token"}]
+
+
+def test_the_finish_page_says_when_the_agents_copy_failed(
+    client, w, django_capture_on_commit_callbacks
+):
+    _consent(w["seller_person"])
+    with mock.patch("community.transfer_flow._agent_copy", side_effect=OSError):
+        _walk(
+            client,
+            w,
+            owners=[BUYER_EMAIL],
+            sale={"agent_name": "Casey Closing", "agent_email": "closing@example.org"},
+            agent_copy=True,
+            capture=django_capture_on_commit_callbacks,
+        )
+    done = client.get(reverse("lot_transfer_done", args=[w["lot"].pk])).content.decode()
+    assert 'data-testid="done-agent-failed"' in done
+    assert "copy went to the closing agent" not in done and "to the closing agent at" not in done
+
+
+def test_queued_invitations_go_out_with_a_later_sale_on_record(w):
+    with system_access("test"):
+        buyer = Person.objects.create(display_name="Avery Buyer", email="avery@example.org")
+    community.transfer_lot(w["lot"], new_owners=[buyer], transfer_date=TODAY, actor=w["board"])
+    with system_access("test"):
+        Ownership.objects.filter(lot=w["lot"], person=buyer).update(
+            end_date=TODAY + datetime.timedelta(days=30)
+        )
+    with mock.patch("accounts.tasks.send_invitation.defer"):
+        assert transfer_flow.send_queued(w["lot"].pk, [buyer.pk], w["board"].pk) == 1
+
+
+def test_the_review_names_what_the_seller_still_holds(w):
+    from core.policy import SYSTEM
+
+    assert community.positions_held(w["seller_person"]) == []
+    community.record_board_seat(person=w["seller_person"], term_start=TODAY, actor=SYSTEM)
+    assert community.positions_held(w["seller_person"]) == ["a board seat"]
+
+
+def test_queued_invitations_wait_for_no_date(w):
+    """The finish page said they were queued, also for a sale from a date still to come."""
+    with system_access("test"):
+        buyer = Person.objects.create(display_name="Avery Buyer", email="avery@example.org")
+        Ownership.objects.create(
+            lot=w["lot"],
+            person=buyer,
+            ownership_type="sole",
+            start_date=TODAY + datetime.timedelta(days=9),
+        )
+    with mock.patch("accounts.tasks.send_invitation.defer"):
+        assert transfer_flow.send_queued(w["lot"].pk, [buyer.pk], w["board"].pk) == 1

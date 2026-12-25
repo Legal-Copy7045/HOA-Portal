@@ -187,7 +187,8 @@ def register_import_detail(request, pk):
                 and not result.new_lots
                 and not result.emails
                 and not result.addresses
-                and not result.choices,
+                and not result.choices
+                and not result.stages,
             )
     return render(request, "community/register_import_check.html", context)
 

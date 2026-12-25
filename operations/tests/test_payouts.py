@@ -672,3 +672,27 @@ def test_a_check_is_printed_and_issued_one_person_at_a_time(w, monkeypatch):
             vc.issue([inv.pk], first_number="1042", issued_on=TODAY, actor=w["manager"])
     assert not VendorCheck.objects.exists()
     vc.issue([inv.pk], first_number="1042", issued_on=TODAY, actor=w["manager"])
+
+
+def test_a_line_that_cleared_a_check_is_only_ever_that_checks_line(w):
+    """#751: it could still get a category, or be matched to another payment."""
+    from ledger.bankfeeds import matching
+    from ledger.bankfeeds.base import BankFeedError
+
+    first, second = (
+        vc.issue(
+            [_approved_invoice(w, number=f"INV-C{n}").pk],
+            first_number=str(n),
+            issued_on=TODAY,
+            actor=w["manager"],
+        )[0]
+        for n in (4401, 4402)
+    )
+    line = _bank_line(w, -30000, "no number")
+    vc.mark_cleared(first, bank_transaction=line, actor=w["manager"])
+    assert check_numbers.cleared_items([line.pk]) == {line.pk: ("payment", first.payment_id)}
+    (row,) = matching.suggestions([line])
+    assert [c.object_id for c in row["candidates"]] == [first.payment_id]
+    with pytest.raises(BankFeedError, match="already cleared a check"):
+        matching.confirm(line, kind="payment", object_id=second.payment_id, actor=w["board"])
+    matching.confirm(line, kind="payment", object_id=first.payment_id, actor=w["board"])

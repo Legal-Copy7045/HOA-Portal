@@ -246,8 +246,13 @@ def _period_pdf(w) -> str:
 
 
 def test_period_statement_and_balance_questions_follow_the_setting(w, online):
-    assert letters.balance_questions()["remit_lines"] == []
+    assert letters.balance_questions(former=False)["remit_lines"] == []
     assert "Paying by check" not in _period_pdf(w)
+    # A former owner can't pay online: they read the address (#654), unless the board
+    # said no checks.
+    assert letters.balance_questions()["remit_lines"]
+    _set("no")
+    assert letters.balance_questions()["remit_lines"] == []
     _set("yes")
     assert letters.balance_questions()["remit_lines"]
     assert "Paying by check" in _period_pdf(w)

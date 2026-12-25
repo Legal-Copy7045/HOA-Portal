@@ -994,16 +994,19 @@ def statement_pdf(lot: Lot, *, since=None, as_of=None, mailed: bool = False) -> 
     )
 
 
-def balance_questions(profile=None) -> dict:
+def balance_questions(profile=None, *, former: bool = True) -> dict:
     """Whom a former owner asks about their old balance, and where checks go
-    (Letters and certificates). Contact details only: no form (WT-010)."""
+    (Letters and certificates). Contact details only: no form (WT-010). A former owner
+    can't pay online, so they read the address unless the board said no checks; a present
+    one (``former=False``) while checks are accepted."""
+    from payments.services import former_owner_checks
+
     profile = profile or CommunityProfile.get()
     return {
         "contact": (profile.letter_contact or profile.signin_help_contact or "").strip(),
         "payable_to": profile.legal_name,
-        # No mailing address for checks while checks are not accepted.
         "remit_lines": [line for line in (profile.remit_to or "").splitlines() if line.strip()]
-        if _checks_accepted()
+        if (former_owner_checks() if former else _checks_accepted())
         else [],
     }
 
@@ -1021,6 +1024,7 @@ def former_statement_pdf(*, name: str, lot: Lot, account_number: str, start, end
         end=end,
         statement=statement,
         portal=True,
+        former=True,
     )
 
 
@@ -1028,9 +1032,10 @@ def period_totals(statement) -> list[tuple[str, int]]:
     """What a period statement adds up to (0.55, for taxes and escrow):
     the charges by kind, payments received, credits and adjustments, and
     reversals (corrections and returned payments), each a total in cents,
-    in a fixed order; kinds with nothing are left out."""
+    in a fixed order; kinds with nothing are left out. A returned payment or a corrected
+    charge comes off its own kind."""
     from community.terms import term_text
-    from ledger.models import EntryKind
+    from ledger.models import EntryKind, LedgerEntry
 
     order = [
         (EntryKind.ASSESSMENT, term_text("Monthly {term}s")),
@@ -1045,9 +1050,16 @@ def period_totals(statement) -> list[tuple[str, int]]:
         (EntryKind.CREDIT, "Credits and adjustments"),
         (EntryKind.REVERSAL, "Reversals (corrections and returned payments)"),
     ]
+    with system_access("period statement: what a reversal reverses"):
+        undone = dict(
+            LedgerEntry.objects.filter(
+                pk__in=[e.reverses_id for e in statement.entries if e.reverses_id]
+            ).values_list("pk", "kind")
+        )
     sums: dict[str, int] = {}
     for e in statement.entries:
-        sums[e.kind] = sums.get(e.kind, 0) + e.amount_cents
+        kind = undone.get(e.reverses_id, e.kind)
+        sums[kind] = sums.get(kind, 0) + e.amount_cents
     out = [(label, sums.pop(kind)) for kind, label in order if sums.get(kind)]
     rest = sum(sums.values())
     if rest:
@@ -1158,7 +1170,7 @@ def pay_lines(account_number: str, *, qr: bool = False) -> tuple:
     say = not qr and (online or not _checks_accepted())
     lines = [_no_check_how_to_pay(profile)] if say else []
     if _checks_accepted():
-        ask = balance_questions(profile)
+        ask = balance_questions(profile, former=False)
         where = ", ".join(line.strip() for line in ask["remit_lines"]) or profile.legal_name
         lines.append(
             f"{check_lead(online)}Make it payable to **{pdf.plain(ask['payable_to'])}**, write "
@@ -1197,6 +1209,7 @@ def period_statement_paragraphs(
     note: str = "",
     heading: str = "",
     portal: bool = False,
+    former: bool = False,
     mailed: Mailed | None = None,
 ) -> list:
     """An account statement for a period: the balance brought forward, the
@@ -1206,7 +1219,8 @@ def period_statement_paragraphs(
     0.55) a summary of the period comes first: charges by kind, payments,
     credits and reversals. ``statement`` is an ``OwnerStatement`` already
     limited to the reader's own account and period. ``mailed``: the copy that
-    goes in the mail by itself, addressed, with the amount due and how to pay."""
+    goes in the mail by itself, addressed, with the amount due and how to pay.
+    ``former``: of an account its owner has sold."""
     profile = CommunityProfile.get()
     title = heading or f"Account statement for {_short(start)} to {_short(end)}"
     if mailed is not None:
@@ -1297,7 +1311,7 @@ def period_statement_paragraphs(
         return paras
     from payments.services import check_lead, online_payments_enabled
 
-    ask = balance_questions(profile)
+    ask = balance_questions(profile, former=former)
     if portal:
         # The copy downloaded from the portal: no phone number (owner
         # 2026-12-03); questions go to Ask the board.
@@ -1528,6 +1542,23 @@ def notice_pdf(lot: Lot, kind: str) -> bytes:
 # --- Payment plan agreement letter (D76) --------------------------------------------------
 
 
+def _plan_recipients(plan) -> tuple[str, str, str, str]:
+    """``_recipients`` for the account the plan is on: after a sale the sellers and
+    the address they gave, never the buyers (#394)."""
+    from community.services import former_owner_address
+    from ledger.accounts import current_account_id
+    from ledger.disbursements import payee_owners
+
+    lot, account = plan.lot, plan.account
+    if account is None or account.pk == current_account_id(lot.pk):
+        return _recipients(lot)
+    with system_access("payment plan letter: the plan's account"):
+        people = payee_owners(account)
+        address = next((a for p in people if (a := former_owner_address(p, lot))), "")
+    names = " & ".join(p.display_name for p in people) or "The former owner"
+    return names, people[0].display_name if people else "former owner", address, account.number
+
+
 def payment_plan_pdf(plan) -> bytes:
     """The agreement letter for a payment plan: the letterhead, the owners,
     the amount the plan covers, the schedule, what happens to late fees and
@@ -1537,7 +1568,7 @@ def payment_plan_pdf(plan) -> bytes:
 
     profile = CommunityProfile.get()
     lot = plan.lot
-    names, salutation, address, account = _recipients(lot)
+    names, salutation, address, account = _plan_recipients(plan)
     facts = payment_plans.agreement_values(plan)
     letter = pdf.letter_opening(
         recipient=[pdf.plain(names), *[pdf.plain(x) for x in address.splitlines() if x.strip()]],

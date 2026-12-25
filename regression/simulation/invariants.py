@@ -325,7 +325,7 @@ def month_close(today: datetime.date, injected: dict[str, str]) -> list[str]:
     if not closed:
         ev = close.evaluate_month(key)
         failing = [
-            f"{c.key}: " + "; ".join(i.label for i in c.open_items[:3])
+            f"{c.key}: " + "; ".join(i.title for i in c.open_items[:3])
             for c in ev.checks
             if c.blocking and c.open_items
         ]

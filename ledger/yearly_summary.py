@@ -260,8 +260,11 @@ def _money(lot, era: Era) -> None:
     with system_access("yearly summary: the era's account"):
         era.statement = period_statements.statement(lot.pk, era.account.pk, period)
     era.totals = letters.period_totals(era.statement)
+    undone = {e.reverses_id for e in era.statement.entries if e.reverses_id}
     era.other_charges = [
-        e for e in era.statement.entries if e.kind in OTHER_CHARGE_KINDS and e.amount_cents > 0
+        e
+        for e in era.statement.entries
+        if e.kind in OTHER_CHARGE_KINDS and e.amount_cents > 0 and e.pk not in undone
     ]
 
 

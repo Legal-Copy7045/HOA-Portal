@@ -174,12 +174,19 @@ def code_line(
 
         # One lock for matching, coding and closing.
         AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
+        from ledger import check_numbers
+        from ledger.bankfeeds import matching
         from ledger.bankfeeds import services as bank_services
 
         if bank_services.is_voided(line.pk):
             raise BooksError(bank_services.VOIDED_LINE)  # BUG-004: voided lines count nowhere
         if line.pk in handled_line_ids():
             raise BooksError("This bank line is already matched or coded.")
+        if check_numbers.bank_line_used(line) and any(
+            row["candidates"] for row in matching.suggestions([line])
+        ):
+            # The check has its money (#751); one written before the books begin has not.
+            raise BooksError(matching.CLEARED_LINE)
         posted_on = periods.open_date(line.posted_on)
         reference = "" if posted_on == line.posted_on else _correction_reference(line.posted_on)
         entry = GLEntry.objects.create(

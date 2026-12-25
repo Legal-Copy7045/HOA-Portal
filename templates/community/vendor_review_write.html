@@ -37,7 +37,7 @@
         <h2 class="form-section">The business</h2>
         <div class="span-2">{{ vendor_form.name.as_field_group }}</div>{{ vendor_form.trade.as_field_group }}
         {{ vendor_form.phone.as_field_group }}{{ vendor_form.website.as_field_group }}{{ vendor_form.service_area.as_field_group }}
-        {% for hidden in vendor_form.hidden_fields %}{{ hidden }}{% endfor %}{% endif %}
+        {% if not did_you_mean %}{{ vendor_form.confirm_new }}{% endif %}{% endif %}
       <h2 class="form-section">Your review</h2>
       {{ form.work_kind.as_field_group }}
       <div class="field-pair">{{ form.work_month.as_field_group }}{{ form.work_year.as_field_group }}</div>

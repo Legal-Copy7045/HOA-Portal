@@ -1601,7 +1601,7 @@ def side_of(name: str, get, path: str, own: bool | None) -> str | None:
     key = _page_key(name, get)
     if key in board:
         return BOARD_MODE
-    if key in home:
+    if key in home and name not in BOARD_ONLY_PAGES:
         return HOME_MODE
     # A page hanging under one side's entries (a detail page: /finance/
     # invoices/6/ under Invoices). Under a board entry only: Board Mode
@@ -1659,6 +1659,8 @@ BOARD_ONLY_PAGES = frozenset(
         "added_document",
         "added_letter",
         "added_arc",
+        # Marks the Calendar entry current, which owners have too (SUBPAGES).
+        "base_calendar",
     }
 )
 

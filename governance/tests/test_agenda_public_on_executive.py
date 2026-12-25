@@ -147,3 +147,31 @@ def test_accept_topic_made_private_may_go_on_an_executive_session(
         )
     req.agenda_item.refresh_from_db()
     assert req.agenda_item.private and req.agenda_item.meeting_id == executive.pk
+
+
+def test_a_topic_taken_off_the_meeting_is_considered_again(
+    board, owner, django_capture_on_commit_callbacks
+):
+    """#390: the owner's page went on naming a meeting their topic was no longer on, and
+    nobody told them the new date."""
+    req = agenda.request_topic(lot=agenda.topic_lots(owner)[0], title="Speed bumps", actor=owner)
+    first, second = _meeting(board[0], days=6), _meeting(board[0], days=20)
+    agenda.accept_topic(req, meeting=first, actor=board[0])
+    req.refresh_from_db()
+    agenda.remove_from_meeting(req.agenda_item, actor=board[0])
+    req.refresh_from_db()
+    assert req.state == "considering" and req.decided_by is None
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        agenda.accept_topic(req, meeting=second, actor=board[0])
+    req.refresh_from_db()
+    assert req.state == "accepted"
+    assert any(owner.email in m.to for m in mail.outbox)
+
+
+def test_the_meeting_before_is_one_that_was_held(board):
+    """#390: minutes of a meeting still to come were suggested for approval."""
+    _meeting(board[0], days=5)
+    last = _meeting(board[0], days=12)
+    assert agenda.previous_board_meeting(last) is not None
+    assert agenda.previous_board_meeting(last, held=True) is None

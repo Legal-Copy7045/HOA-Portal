@@ -193,3 +193,17 @@ def test_the_full_demo_books_have_owner_checks_and_the_budgets_spending():
     assert op["adds_up"] and op["closing"] > 0
     spent = {r["account"] for r in s["income"]["expense_rows"]}
     assert {"5200 Landscaping", "5500 Management", "5600 Utilities"} <= spent
+
+
+def test_a_closed_month_whose_filing_failed_is_filed_by_the_daily_check(w):  # noqa: F811
+    """#393: with the virus scanner down the statements were never filed."""
+    from django.utils import timezone
+
+    _close_october(w)
+    later = timezone.now() + datetime.timedelta(hours=2)
+    with mock.patch("ledger.tasks.file_month_statements.defer") as defer:
+        assert filing.file_missing(now=timezone.now()) == 0  # its own job may be on its way
+        assert filing.file_missing(now=later) == 1
+    defer.assert_called_once_with(period=OCT)
+    with mock.patch("ledger.books.filing.filed_document", return_value=object()):
+        assert filing.file_missing(now=later) == 0

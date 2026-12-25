@@ -262,16 +262,22 @@ def current_budget(on: datetime.date | None = None):
 def budget_paragraphs(budget) -> list[tuple[str, str]]:
     """An adopted budget's lines (income, then expenses) as PDF paragraphs."""
     from core.money import format_cents
-    from ledger.books.statements import _row
+    from ledger.books.statements import _row, is_reserve_contribution
 
     out: list[tuple[str, str]] = [
         ("subheading", f"Operating budget: {budget}"),
         ("small", f"Adopted. Fiscal year {budget.fiscal_year}."),
         ("rowhead", _row("", "For the year")),
     ]
-    lines = list(budget.lines.all())
-    for kind, title in (("income", "Income"), ("expense", "Expenses")):
-        mine = [ln for ln in lines if ln.kind == kind]
+    lines = list(budget.lines.select_related("category"))
+    aside = [ln for ln in lines if is_reserve_contribution(ln)]
+    sections = [
+        ("Income", [ln for ln in lines if ln.kind == "income"]),
+        ("Expenses", [ln for ln in lines if ln.kind == "expense" and ln not in aside]),
+    ]
+    if aside:
+        sections.append(("Set aside for the reserve fund", aside))
+    for title, mine in sections:
         out.append(("rowhead", _row(title, "")))
         for ln in mine:
             out.append(("row", _row(f"  {ln.name}", format_cents(ln.annual_cents))))

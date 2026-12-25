@@ -5852,3 +5852,14 @@ Owner: "I want to err more on automation and simplicity, ease of use, over absol
 **Built**: Save as draft beside the send button of announcements (mailed ones too), corrections, urgent texts and message replies, and in the "Leave without saving?" box of the first three. Saving sends nothing and asks nothing. A draft is seen only by its writer, whatever anyone's role, and goes when it is sent or deleted. At most 20 of a kind; a correction or a reply has one each. Text too long to keep is refused, never cut. An internal note's draft never fills a box that would post it publicly, and a choice no longer offered is said when the draft is opened.
 
 **Not a record**: a draft is nobody's decision and reached nobody, so it may be changed and deleted, goes by itself 60 days after its last save, and is not in the audit log. It never travels to the test box in real words. Letters, notices and the Annual Board Letter already keep their own drafts.
+
+## D-SWEEP-LEFT-1226. What issues of earlier releases left (catch-up builder, 2026-12-25)
+
+1. **Interest is posted from the day after the posting day**, by hand too: a payment sent later that day still counts as in time. The posting day is 27 at the latest, so the day after is in the same month, and dues are due on a day from 1 to 28.
+2. **A refund on its way is not asked for again.** While Stripe calls a refund pending, the request says so, nobody is reminded and the page no longer says how to make it. When it fails, the board is asked to make it again.
+3. **A bank line that cleared a check is that check's only.** It gets no category and matches no other payment, however late the check cleared.
+4. **A former owner's read-only login is a note in the access review**, not a problem to fix: they keep it by design to see their own time.
+5. **Sign out my other devices.** One press, no approval, for the login's own holder: every session but this one ends and no device is remembered.
+6. **Money set aside for the reserve is not spending** in the budget's words and charts; it has its own heading.
+7. **A stop that only counts differently is not news.** "3 homes have no email" and then "4 homes" is one line in the log of an automation, not two.
+8. **The board is emailed when an automation is turned on or off**, so nobody finds out only by opening Automations.

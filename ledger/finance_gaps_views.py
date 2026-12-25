@@ -4,6 +4,7 @@ fetch records through scoped managers (or finance-reader pages) only."""
 
 from __future__ import annotations
 
+import calendar
 import datetime
 
 from django import forms
@@ -36,7 +37,8 @@ def _date(**kw):
 
 def _add_months(day: datetime.date, months: int) -> datetime.date:
     month = day.month - 1 + months
-    return datetime.date(day.year + month // 12, month % 12 + 1, min(day.day, 28))
+    year, month = day.year + month // 12, month % 12 + 1
+    return datetime.date(year, month, min(day.day, calendar.monthrange(year, month)[1]))
 
 
 # --- Special assessments (D75) --------------------------------------------------------------

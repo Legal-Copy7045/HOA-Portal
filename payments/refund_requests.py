@@ -339,6 +339,51 @@ def approved_at(req, rows=None):
     return next((s.created_at for s in rows if s.kind == RefundStepKind.APPROVED), None)
 
 
+def on_its_way(req, rows=None) -> RefundStep | None:
+    """The refund somebody made at Stripe that the bank has not confirmed yet: it must
+    not be made again (#744). It is recorded on the account once it succeeds."""
+    rows = steps(req) if rows is None else rows
+    seen = [s for s in rows if s.kind in (RefundStepKind.ON_ITS_WAY, RefundStepKind.NOT_SENT)]
+    return seen[-1] if seen and seen[-1].kind == RefundStepKind.ON_ITS_WAY else None
+
+
+def note_pending(payment, refunds: list[tuple[str, int, str, int]]) -> None:
+    """The poller, for each payment with an approved request: ``refunds`` as (Stripe's id,
+    amount, status, when it was made in seconds). Notes one that is on its way, and one
+    noted before that failed. One made before the board was asked is another refund."""
+    for req in _approved_open(payment):
+        with transaction.atomic():
+            lock(RefundRequest, req.pk)
+            rows = steps(req)
+            if status(req, rows) != APPROVED:
+                continue
+            noted = on_its_way(req, rows)
+            if noted is not None:
+                now = {refund_id: state for refund_id, _amount, state, _made in refunds}
+                if now.get(noted.stripe_id) not in ("failed", "canceled"):
+                    continue
+                RefundStep.objects.create(
+                    request=req,
+                    kind=RefundStepKind.NOT_SENT,
+                    stripe_id=noted.stripe_id,
+                    amount_cents=noted.amount_cents,
+                )
+                _audit("payments.refund_request_not_sent", req)
+            asked = req.proposed_at.timestamp()
+            pending = [
+                r for r in refunds if r[0] and r[2] == "pending" and (not r[3] or r[3] >= asked)
+            ]
+            if pending:
+                refund_id, amount, _state, _made = pending[-1]
+                RefundStep.objects.create(
+                    request=req,
+                    kind=RefundStepKind.ON_ITS_WAY,
+                    stripe_id=refund_id[:255],
+                    amount_cents=amount,
+                )
+                _audit("payments.refund_request_on_its_way", req, amount_cents=amount)
+
+
 def open_for_payment(payment):
     with system_access("refund request: open for payment"):
         return (
@@ -893,11 +938,15 @@ def remind(now=None) -> int:
             continue  # never ask for a refund of a payment that no longer stands
         if _made(req):
             continue  # nor for one already made: My items says to cancel the request
+        if on_its_way(req, rows) is not None:
+            continue  # nor while the bank still has it
         with transaction.atomic():
             lock(RefundRequest, req.pk)
             # Made, canceled or reminded about while this waited.
             now_rows = steps(req)
-            if status(req) != APPROVED or any(s.kind == RefundStepKind.REMINDED for s in now_rows):
+            if status(req, now_rows) != APPROVED or on_its_way(req, now_rows) is not None:
+                continue
+            if any(s.kind == RefundStepKind.REMINDED for s in now_rows):
                 continue
             RefundStep.objects.create(request=req, kind=RefundStepKind.REMINDED)
             _audit("payments.refund_request_reminded", req)
@@ -938,6 +987,20 @@ def stripe_steps(req) -> list[str]:
             "it was asked for. Record that one on Online payments if it isn't on the home's "
             "account yet, then cancel the refund below."
         ]
+    sent = on_its_way(req)
+    if sent is not None:
+        then = (
+            "The portal records it on the home's account and emails the owners once the bank "
+            "confirms it."
+            if sent.amount_cents == req.stripe_cents
+            else f"It is not the approved {format_cents(req.stripe_cents)}: once the bank "
+            "confirms it, record it by hand from Online payments and cancel the refund below."
+        )
+        return [
+            f"Don't make it again: a refund of {format_cents(sent.amount_cents)} was made at "
+            f"Stripe and is on its way (seen {timezone.localtime(sent.created_at):%B %-d}).",
+            then,
+        ]
     full = req.stripe_cents >= p.total_cents
     amount = format_cents(req.stripe_cents)
     surcharge = ""
@@ -971,14 +1034,20 @@ def describe(req, user=None) -> dict:
     state = status(req, rows)
     approved = approved_at(req, rows)
     stop = state == APPROVED and (_taken_back(req.payment) or bool(_made(req)))
+    sent = state == APPROVED and not stop and on_its_way(req, rows) is not None
     own = user is not None and _own_or_passed(user, req)
     mine = user is not None and req.proposed_by_id == user.pk
     return {
         "req": req,
         "steps": rows,
         "status": state,
-        "status_words": "Approved: don't make it, cancel it" if stop else STATUS_WORDS[state],
+        "status_words": (
+            "Approved: don't make it, cancel it"
+            if stop
+            else ("Made, waiting for the bank" if sent else STATUS_WORDS[state])
+        ),
         "stop": stop,
+        "on_its_way": sent,
         "tone": STATUS_TONES[state],
         "approved_at": approved,
         "mismatch": [s for s in rows if s.kind == RefundStepKind.MISMATCH],
@@ -1111,6 +1180,8 @@ def board_items(user) -> list:
                     "Stripe already shows a refund of this payment. Don't make it again: record "
                     "that one if it isn't on the account yet, then cancel the request."
                 )
+            if not stop and on_its_way(req, rows_) is not None:
+                continue  # made: the bank has it (#744)
             if stop:
                 out.append(
                     Item(

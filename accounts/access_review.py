@@ -85,7 +85,7 @@ class Row:
                     "anchor": "person-homes",
                 }
             )
-        for flag in ("former_owner", "dormant_contact", "no_access"):
+        for flag in ("dormant_contact", "no_access"):
             if flag in self.flags:
                 out.append(
                     {
@@ -106,7 +106,11 @@ class Row:
             words = ["Invitation not used yet"]
         else:
             words = [FLAG_LABELS[f] for f in self.flags if f in ("never", "inactive", "no_mfa")]
-        words += [FLAG_LABELS[f] for f in self.flags if f in ("sysadmin", "manager", "locked")]
+        words += [
+            FLAG_LABELS[f]
+            for f in self.flags
+            if f in ("sysadmin", "manager", "locked", "former_owner")
+        ]
         return words
 
 
