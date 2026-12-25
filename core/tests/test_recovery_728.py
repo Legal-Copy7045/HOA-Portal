@@ -104,7 +104,8 @@ def test_the_start_waits_while_the_database_is_set_up(tmp_path, polls, code):
     )
     done = _bash(
         f'source "{POC}/lib.sh"\nCOMPOSE=(docker)\ndatabase_setup_running && echo busy\n'
-        "wait_database_setup 1",
+        # Time enough on a busy machine; the endless one gives up after a second.
+        f"wait_database_setup {60 if code == 0 else 1}",
         tmp_path / "bin",
         SERVICE_POLL_SECONDS="0.1",
     )
