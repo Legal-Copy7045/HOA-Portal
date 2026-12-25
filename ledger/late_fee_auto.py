@@ -169,8 +169,7 @@ def _months(today: datetime.date, since: datetime.date | None) -> dict[tuple[int
     def by_hand(r, first) -> bool:  # typed once this month was late and before the next one was
         following = (first + datetime.timedelta(days=32)).replace(day=1)
         start = _late_by_due_day(r)
-        # Posted so late that the portal's day comes after that: typed until then counts too.
-        until = max(start + (following - first), r["late_from"])
+        until = r["late_from"] + (following - first)  # as long after the portal's own day
         return any(
             (lot, account) == (r["lot"].pk, r["account_id"]) and start <= day < until
             for lot, account, day in typed

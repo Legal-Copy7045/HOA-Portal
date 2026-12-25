@@ -737,12 +737,17 @@ def _of(month: int) -> list[dict]:
     return late_fee_auto._months(today, late_fee_auto._since()).get((2027, month), [])
 
 
-def test_a_fee_typed_before_the_portals_later_day_is_not_charged_again(f):
+@pytest.mark.parametrize(
+    ("posted", "typed", "looked"),
+    [((8, 20), (8, 25), (9, 6)), ((8, 20), (9, 20), (9, 24)), ((9, 20), (10, 7), (10, 9))],
+    ids=["before the portals day", "weeks after it", "posted six weeks late"],
+)
+def test_a_fee_typed_for_a_month_posted_late_is_not_charged_again(f, posted, typed, looked):
     """The board's list shows a month posted late from its due day, so people may type it then."""
     on(f)
-    with on_day(2027, 8, 20):
+    with on_day(2027, *posted):
         services.post_monthly_assessments(year=2027, month=8, actor=SYSTEM)
-    with on_day(2027, 8, 25):
+    with on_day(2027, *typed):
         services.post_charge(
             lot=f["late"],
             kind=EntryKind.LATE_FEE,
@@ -750,7 +755,7 @@ def test_a_fee_typed_before_the_portals_later_day_is_not_charged_again(f):
             description="Late fee August",
             actor=f["board"],
         )
-    with on_day(2027, 9, 6):
+    with on_day(2027, *looked):
         assert {r["lot"] for r in _of(8)} == {f["paid"]}
 
 
@@ -800,6 +805,10 @@ def test_only_a_bankruptcy_hold_goes_on_after_the_sale(f, reason):
         collection_holds.place(f["late"], reason=reason, actor=f["board"])
     Account.objects.unscoped("t").filter(pk=account).update(closed_on=datetime.date(2027, 7, 10))
     covered = collection_holds.PastHolds().cover(f["late"].pk, account, datetime.date(2027, 7, 17))
+    assert covered is (reason == "bankruptcy")
+    # Also when it was placed after the month the fee fell due.
+    june = datetime.date(2027, 6, 17)
+    covered = collection_holds.PastHolds().cover(f["late"].pk, account, june)
     assert covered is (reason == "bankruptcy")
 
 

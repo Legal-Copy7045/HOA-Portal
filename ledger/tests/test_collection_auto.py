@@ -1098,6 +1098,8 @@ def test_nobody_is_asked_to_mail_a_notice_its_hold_stopped(due):
     assert asked()
     collection_holds.place(due["lot_a"], reason="dispute", actor=due["board"])
     assert not asked()
+    with mock.patch("comms.service_send.to_check", return_value={"left": ["letter_1"]}):
+        assert [i for i in items_for(due["board"]) if "cancel" in i.title]
     collection_holds.lift(due["lot_a"], actor=due["board"])
     assert asked()
 

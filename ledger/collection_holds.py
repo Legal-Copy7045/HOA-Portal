@@ -136,10 +136,12 @@ class PastHolds:
         self._spans.setdefault(row.lot_id, []).append(span)
 
     def cover(self, lot_id: int, account_id: int | None, late_from: datetime.date) -> bool:
-        """On hold on a day from when the fee fell due to the end of that month."""
+        """On hold on a day from when the fee fell due to the end of that month, or still
+        on hold, as a former owner's account in bankruptcy can be."""
         following = (late_from.replace(day=1) + datetime.timedelta(days=32)).replace(day=1)
         return any(
-            account in (None, account_id) and began < following and until >= late_from
+            account in (None, account_id)
+            and (until == datetime.date.max or (began < following and until >= late_from))
             for account, began, until in self._spans.get(lot_id, ())
         )
 

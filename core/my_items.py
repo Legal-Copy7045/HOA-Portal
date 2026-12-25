@@ -2067,12 +2067,13 @@ def _finance_option_items(user) -> list[Item]:
 
 
 def _paper_mail_items() -> list[Item]:
-    from comms import owner_comms, papermail, print_mail
+    from comms import owner_comms, papermail, print_mail, service_send
     from ledger.models_auto import CollectionHold
 
     mailings = list(papermail.open_mailings())
-    # A collection notice its home's hold stopped is nobody's to mail. Only the letters that
-    # can be one are asked about.
+    # A collection notice its home's hold stopped is nobody's to mail, but one the mail
+    # service may still print is somebody's to cancel. Only the letters that can be one are
+    # asked about.
     notices = {
         m.pk
         for m in mailings
@@ -2084,8 +2085,11 @@ def _paper_mail_items() -> list[Item]:
     }
     with system_access("paper mail items: any hold"):
         any_hold = bool(notices) and CollectionHold.objects.exists()
-    if any_hold:
-        mailings = [m for m in mailings if m.pk not in notices or not print_mail.on_hold(m)]
+    on_hold = (
+        {m.pk for m in mailings if m.pk in notices and print_mail.on_hold(m)} if any_hold else ()
+    )
+    cancel = {m.pk for m in mailings if m.pk in on_hold and service_send.to_check(m)}
+    mailings = [m for m in mailings if m.pk not in on_hold or m.pk in cancel]
     statements_wait = any(m.kind == "statement" for m in mailings)
     if mailings:
         held = owner_comms.held_mailing_ids()
@@ -2093,7 +2097,9 @@ def _paper_mail_items() -> list[Item]:
     titles = papermail.meeting_titles({m.meeting_id for m in mailings if m.meeting_id})
     out = []
     for m in mailings:
-        if m.kind == "voting":
+        if m.pk in cancel:
+            title = f"On hold: cancel “{m.subject}” at the mail service, which may still print it"
+        elif m.kind == "voting":
             n = m.homes_count
             title = f"Send the paper voting notices ({n} home{'s' if n != 1 else ''})"
         elif m.meeting_id and m.meeting_id in titles:
