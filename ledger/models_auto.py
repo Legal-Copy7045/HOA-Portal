@@ -21,8 +21,8 @@ class HoldReason(models.TextChoices):
 
 class CollectionHold(ScopedAppendOnlyModel):
     """A home's account is held: no reminder, notice or late fee until the board
-    lifts it. The home's newest row counts; lifting is a new row. It holds the
-    account of the owners at the time, never a buyer's."""
+    lifts it. The newest row of the owners' account counts; lifting is a new
+    row. It holds the account of the owners at the time, never a buyer's."""
 
     scope_lot_path = "lot"
     conflict_noun = "account"  # own matters (D65)

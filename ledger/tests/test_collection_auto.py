@@ -873,3 +873,54 @@ def test_after_a_sale_in_bankruptcy_a_person_decides_whether_to_write(sold, clie
     assert not collection_holds.bankrupt(sold["closed"].pk)
     _consent(sold["seller_person"])
     assert former_owners.email_statements(**now) == 1
+
+
+def test_lifting_the_sellers_hold_leaves_the_buyers(sold):  # noqa: F811
+    lot, board = sold["lot"], sold["board"]
+    CollectionHold.objects.create(
+        lot=lot, account_id=sold["closed"].pk, recorded_by=board, reason="bankruptcy"
+    )
+    assert collection_holds.in_force(lot.pk) is None and not collection_holds.in_force_map()
+    placed = collection_holds.place(lot, reason="dispute", actor=board)
+    collection_holds.lift(lot, actor=board, former=sold["closed"].pk)
+    assert not collection_holds.bankrupt(sold["closed"].pk)
+    assert collection_holds.in_force(lot.pk) == placed
+    assert collection_holds.in_force_map() == {lot.pk: placed}
+    collection_holds.lift(lot, actor=board)
+    assert collection_holds.in_force(lot.pk) is None and not collection_holds.in_force_map()
+
+
+def test_nobody_reads_the_bankruptcy_hold_on_their_own_former_account(sold, client):  # noqa: F811
+    from community.models import SeatType
+
+    community.record_board_seat(
+        person=sold["seller_person"],
+        seat_type=SeatType.OWNER_ELECTED,
+        term_start=ago(30),
+        actor=SYSTEM,
+    )
+    CollectionHold.objects.create(
+        lot=sold["lot"],
+        account_id=sold["closed"].pk,
+        recorded_by=sold["board"],
+        reason="bankruptcy",
+    )
+    for user, shown in ((sold["seller"], False), (sold["board"], True)):
+        client.force_login(user)
+        page = client.get(reverse("collections")).content.decode()
+        assert ("bankruptcy" in page) is shown and ("Former owner: paused" in page) is not shown
+
+
+def test_a_prepared_notice_stays_stopped_after_a_sale_in_bankruptcy(due):
+    from comms import print_mail
+
+    result = cp.take_step(due["lot_a"], cp.FIRST, actor=due["board"])
+    collection_holds.place(due["lot_a"], reason="bankruptcy", actor=due["board"])
+    buyer = make_member()
+    community.transfer_lot(
+        due["lot_a"], new_owners=[buyer.person], transfer_date=TODAY(), actor=SYSTEM
+    )
+    assert collection_holds.in_force(due["lot_a"].pk) is None
+    assert "bankruptcy" in print_mail.on_hold(result.mailing)
+    with pytest.raises(print_mail.PrintMailError, match="on hold"):
+        print_mail.check_send(result.mailing, actor=due["board"], category=due["postage"])

@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-jk2tu9",
- "reviewed_commit": "4a85cccc2e1408bd2ba669f25a95f0dadb9f27cf",
- "reviewed_at": "2026-12-25 11:42 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "c01aa5b3d3046239e82f794a09c2b57747eacd89",
+ "reviewed_at": "2026-12-25 13:18 UTC",
+ "reviewer": "stand-in",
  "status": "done",
- "passes": 4,
+ "passes": 2,
  "findings": [
   {
    "id": "SIR-001",
@@ -329,6 +329,62 @@
    "file": "docs/manual/finance.md",
    "line": 174,
    "outcome": "fixed"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "medium",
+   "title": "Lifting a former owner's bankruptcy hold silently ends the current owner's own hold",
+   "file": "ledger/collection_holds.py",
+   "line": 120,
+   "outcome": "fixed",
+   "note": "only a row of the account open today, or of none, counts for today's owners; test with both holds"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "A board member, manager or auditor still reads the bankruptcy hold on their own former account",
+   "file": "ledger/former_owners.py",
+   "line": 301,
+   "outcome": "fixed",
+   "note": "their own former account says paused, without the reason; test"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "A bankruptcy hold vanishes at the sale, and the portal then writes to the former owner by itself",
+   "file": "comms/print_mail.py",
+   "line": 934,
+   "outcome": "fixed",
+   "note": "a notice prepared before the hold is refused for the account in bankruptcy, also after the sale; test"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "medium",
+   "title": "Lifting a former owner's bankruptcy hold silently ends the hold on the current owner's home",
+   "file": "ledger/collection_holds.py",
+   "line": 117,
+   "outcome": "fixed",
+   "note": "only a row of the account open today, or of none, counts for today's owners; test with both holds"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "low",
+   "title": "A reminder address that is always refused drops off My items again every 21 days",
+   "file": "ledger/collection_auto.py",
+   "line": 611,
+   "outcome": "catch-up",
+   "note": "low: a page wording for four days in every 21",
+   "issue": "#743"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "low",
+   "title": "An automatic packet with more than 20 agenda papers is not rebuilt when one of the older papers changes or passes its scan",
+   "file": "governance/meeting_prep.py",
+   "line": 242,
+   "outcome": "catch-up",
+   "note": "low: only a packet with more than 20 papers",
+   "issue": "#743"
   }
  ]
 }

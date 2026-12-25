@@ -26870,3 +26870,6 @@ UNIT-50535: "ledger/tests/test_collection_auto.py::test_a_coded_line_explains_it
 UNIT-50536: "ledger/tests/test_collection_auto.py::test_no_new_paper_copy_while_on_hold"
 UNIT-50537: "comms/tests/test_notice_auto.py::test_a_meeting_called_by_somebody_who_left_the_board_since_still_goes"
 UNIT-50538: "ledger/tests/test_collection_auto.py::test_after_a_sale_in_bankruptcy_a_person_decides_whether_to_write"
+UNIT-50539: "ledger/tests/test_collection_auto.py::test_lifting_the_sellers_hold_leaves_the_buyers"
+UNIT-50540: "ledger/tests/test_collection_auto.py::test_nobody_reads_the_bankruptcy_hold_on_their_own_former_account"
+UNIT-50541: "ledger/tests/test_collection_auto.py::test_a_prepared_notice_stays_stopped_after_a_sale_in_bankruptcy"

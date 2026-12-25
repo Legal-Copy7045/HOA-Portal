@@ -29,26 +29,37 @@ class HoldError(LedgerError):
     """A refusal the page shows."""
 
 
-def _newest() -> dict[int, CollectionHold]:
-    with system_access("collection holds"):
-        rows = CollectionHold.objects.order_by("lot_id", "-id").distinct("lot_id")
-        return {r.lot_id: r for r in rows if not r.lifted}
+def _standing(rows) -> dict[int, CollectionHold]:
+    """The hold in force for each home, of ``rows`` newest first. Only a row of the
+    account open today, or of none, counts: a hold ends with the ownership it was placed
+    for, and lifting a former owner's (``bankrupt``) says nothing about today's owners."""
+    by_lot: dict[int, list[CollectionHold]] = {}
+    for row in rows:
+        by_lot.setdefault(row.lot_id, []).append(row)
+    out = {}
+    for lot_id, mine in by_lot.items():
+        if all(r.lifted for r in mine):
+            continue
+        current = current_account_id(lot_id)
+        newest = next((r for r in mine if r.account_id in (None, current)), None)
+        if newest is not None and not newest.lifted:
+            out[lot_id] = newest
+    return out
 
 
 def in_force_map() -> dict[int, CollectionHold]:
     """The hold in force for each held home."""
-    return {k: r for k, r in _newest().items() if _applies(r)}
-
-
-def _applies(row: CollectionHold) -> bool:
-    """A hold ends with the ownership it was placed for."""
-    return row.account_id is None or row.account_id == current_account_id(row.lot_id)
+    with system_access("collection holds"):
+        # The newest row of each account of each home.
+        rows = CollectionHold.objects.order_by("lot_id", "account_id", "-id")
+        rows = sorted(rows.distinct("lot_id", "account_id"), key=lambda r: -r.pk)
+    return _standing(rows)
 
 
 def in_force(lot_id: int) -> CollectionHold | None:
     with system_access("collection hold"):
-        row = CollectionHold.objects.filter(lot_id=lot_id).order_by("-id").first()
-    return row if row is not None and not row.lifted and _applies(row) else None
+        rows = list(CollectionHold.objects.filter(lot_id=lot_id).order_by("-id"))
+    return _standing(rows).get(lot_id)
 
 
 def bankrupt(account_id: int) -> bool:

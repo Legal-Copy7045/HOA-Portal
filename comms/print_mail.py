@@ -920,18 +920,23 @@ def on_hold(mailing: Mailing) -> str:
     (D-COLLECT-AUTO), or "". Asked when Send is pressed and again by the worker."""
     from comms.models import CaseLetterCopy
     from ledger import collection_holds
+    from ledger.accounts import case_account_id
     from ledger.models import CollectionCase
 
     doc = (mailing.shared_values or {}).get("document") or {}
     with system_access("collection notice: hold"):
         copy = CaseLetterCopy.objects.filter(mailing=mailing).select_related("letter__case").first()
-        lot_id = copy.letter.case.lot_id if copy is not None else None
+        case = copy.letter.case if copy is not None else None
         if doc.get("kind") == "collection_notice":  # Send on the case page
             case_id, _, which = str(doc.get("key", "")).partition("-")
             if case_id.isdigit() and which != "statement":
-                case = CollectionCase.objects.filter(pk=case_id)
-                lot_id = case.values_list("lot_id", flat=True).first()
-    return collection_holds.refusal(lot_id) if lot_id else ""
+                case = CollectionCase.objects.filter(pk=case_id).first()
+        account = case_account_id(case) if case is not None else None
+    if case is None:
+        return ""
+    if account is not None and collection_holds.bankrupt(account):  # also after a sale
+        return "Collection is on hold for this account (bankruptcy). The board lifts the hold."
+    return collection_holds.refusal(case.lot_id)
 
 
 def check_send(
