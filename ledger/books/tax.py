@@ -907,8 +907,8 @@ def checklist_1099(year: int, *, today: datetime.date | None = None) -> list[dic
             "done": None,
             "detail": "Overdue"
             if today > due
-            else "For individuals, partnerships and single-member LLCs, with the PA Department of "
-            "Revenue in myPATH; the IRS filing does not replace it",
+            else "For Pennsylvania income of individuals, partnerships and single-member LLCs, with "
+            "the PA Department of Revenue in myPATH; the IRS filing does not replace it",
         },
         {
             "label": "The association's IRS online filing (IRIS) access code works",
