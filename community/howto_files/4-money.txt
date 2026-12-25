@@ -489,15 +489,26 @@ words: outside services cost twilio amazon cloudflare postgrid stripe gemini pri
 3. For a service that can't report its price, such as a domain name, fill in its name and price under [[Prices you type in]] and choose [[Add the price]].
 Typing a price never enters an invoice or changes the books.
 
+### Match a service's top-ups on the bank statement
+for: invoice.from_service
+page: service_costs
+words: top up topup credits prepaid prepay twilio postgrid gemini balance recharge bank statement match expense automatic refund
+1. Open [[Outside service costs]] from the Finance overview.
+2. Under [[How each service is paid]], open the service, choose Topped up in advance and press [[Save]].
+3. Copy the words from a real bank line, choose the expense line, type the most for one top-up and for a month, and press [[Propose the rule]]. Another board member presses [[Approve the rule]].
+4. From then on the portal books each top-up within the limits by itself. You only see the exceptions, under [[Check these service charges]] at the top of the page: check one and press [[Book the top-up]].
+Exceptions are a top-up over a limit, one that looks like an invoice or an expense claim, one you undid, and money coming back. For a service somebody pays personally, choose Not on the association's account yet: nothing is entered for it.
+
 ### Have a service's monthly bill entered as an invoice
 for: invoice.from_service
 page: service_costs
 words: twilio amazon aws cloudflare bill invoice automatic monthly expense line enter
 1. Open [[Outside service costs]] from the Finance overview.
-2. Under [[Enter these bills as invoices]], open the service, choose its expense line and vendor, and start entering its bills.
-3. A few days after each month ends, the portal enters that month's real bill as an invoice. Another board member approves it.
-4. When the page asks [[Is this bill already entered?]], press [[It's the same bill]] beside the one it is, or [[Enter it for approval]].
-The first bill entered is last month's. Estimates are never entered.
+2. Under [[How each service is paid]], choose Billed afterward for the service and the first month the association pays.
+3. Under [[Enter these bills as invoices]], open the service, choose its expense line and vendor, and start entering its bills.
+4. A few days after each month ends, the portal enters that month's real bill as an invoice. Another board member approves it.
+5. When the page asks [[Is this bill already entered?]], press [[It's the same bill]] beside the one it is, or [[Enter it for approval]].
+The first bill entered is that first month's. Estimates are never entered.
 
 ### Confirm that the Gemini key is on a paid plan
 for: community.manage_rules

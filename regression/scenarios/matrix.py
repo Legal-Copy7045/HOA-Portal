@@ -1262,7 +1262,7 @@ FUNCTIONS += (
         "Operations",
         "The printed emergency access sheet: only the sysadmin prints it; the sysadmin or a "
         "board member confirms it is in the envelope; nobody else sees it",
-        ("emergency_sheet_1222.yaml",),
+        ("emergency_sheet_1222.yaml", "emergency_lines_1224.yaml"),
         ALL,
     ),
     F(
@@ -2535,8 +2535,9 @@ FUNCTIONS += (
         "Staff",
         "Outside service costs: the board and the sysadmin see what each outside service costs "
         "and type in a fixed price, which never enters the books; only the board has a real "
-        "monthly bill entered as an invoice; everyone else is refused",
-        ("service_costs.yaml", "service_invoices.yaml"),
+        "monthly bill entered as an invoice or says how a service is paid; everyone else is "
+        "refused",
+        ("service_costs.yaml", "service_invoices.yaml", "service_topups.yaml"),
         ("sysadmin", "president", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     ),
 )

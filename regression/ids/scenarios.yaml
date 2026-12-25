@@ -6882,5 +6882,6 @@ SCN-8051: "scenarios: area_governance::test_a_a_denial_is_appealed_once_and_the_
 SCN-8052: "scenarios: area_governance::test_a_a_denial_is_appealed_once_and_the_boards_decision_is_final[approved_with_conditions]"
 SCN-8056: "scenarios: area_governance::test_a_the_checker_sees_the_requester_sent_the_form_in_and_can_still_confirm_it"
 SCN-8057: "scenarios: area_governance::test_a_the_applicant_is_never_shown_who_sent_the_form_in"
+SCN-7901: "scenarios: area_ops_vendors::test_a_sysadmin_types_where_things_are_kept_and_the_board_never_sees_it"
 SCN-8321: "scenarios: flow_requests_088::test_flow_a_payoff_page_from_request_to_the_closing_check[manager]"
 SCN-8322: "scenarios: flow_requests_088::test_flow_a_payoff_page_from_request_to_the_closing_check[no_manager]"

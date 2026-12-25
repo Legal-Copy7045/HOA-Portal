@@ -548,9 +548,11 @@ def items_for(user) -> list[Item]:
                 )
             )
     # 0.55: a contract's expected invoice missing, a contract near its total.
-    from operations import spending
+    from operations import service_topups, spending
 
     out.extend(spending.my_items(user, today))
+    # A service's top-up rule to approve, and its bank lines to check.
+    out.extend(service_topups.my_items(user))
     # A work order's estimate and a draft contract waiting for a board
     # member's approval (2026-12-12 sweep).
     out.extend(spending.approval_items(user))

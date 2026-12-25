@@ -1,0 +1,14 @@
+{% load portal %}{# D-SERVICE-TOPUPS: bank lines that look like a prepaid service's top-up or refund; a board member says so. #}
+<section class="card tone-warning" id="topups-waiting" data-testid="sc-topups-waiting"><h2>Check these service charges</h2>
+  <p class="small muted">These bank lines fit an approved top-up rule, but need a person to look. Booking one makes it the expense.</p>
+  <ul class="list">{% for w in topups_waiting %}<li data-testid="sc-topup-{{ w.line.pk }}"><div class="grow"><strong>{{ w.name }}, {{ w.line.posted_on|date:"M j, Y" }}: {{ w.cents|cents }}{% if w.refund %} back{% endif %}</strong>
+      <p class="small muted">{{ w.line.description }}</p>
+      {% if w.refund %}<p class="small">Money came back. Booking it lowers {{ w.rule.category }}.</p>{% endif %}
+      {% if not w.refund and not w.reasons %}<p class="small">The portal hasn't booked this one by itself.{% if not w.barred %} Book it here; if it can't be booked, you are told why.{% endif %}</p>{% endif %}
+      {% for r in w.reasons %}<p class="small">{{ r }}</p>{% endfor %}
+      {% if w.alike %}<ul class="small">{% for d in w.alike %}<li>{% if d.url %}<a href="{{ d.url }}">{{ d.text }}</a>{% else %}{{ d.text }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+      <p class="small">Not a top-up? <a href="{% url 'books_coding' %}">Code it to something else</a>.</p></div>
+    {% if w.barred %}<p class="small muted">A vendor's conflict-of-interest disclosure names you, so another board member deals with this one.</p>{% else %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="topup-confirm"><input type="hidden" name="line" value="{{ w.line.pk }}">
+      {% if w.needs_note %}<div class="field"><label for="tu-n-{{ w.line.pk }}">Why book it anyway</label><input id="tu-n-{{ w.line.pk }}" name="note" maxlength="200" required></div>{% endif %}
+      <button type="submit" class="small" aria-label="Book {{ w.name }}, {{ w.line.posted_on|date:'M j' }}, {{ w.cents|cents }}">{% if w.refund %}Book the refund{% else %}Book the top-up{% endif %}</button></form>{% endif %}</li>{% endfor %}</ul>
+</section>

@@ -11,6 +11,34 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.184.0 — 2026-12-25
+
+Outside services that are topped up in advance, such as Twilio, can be matched from the bank statement: the top-up is the expense. The board first says how each service is paid, and nothing is entered for one that somebody still pays personally. The emergency sheet can be printed with the places where each login is kept, typed in instead of handwritten.
+
+- Action needed: After installing, a board member opens Outside service costs and answers How each service is paid. Until then no service's monthly bill is entered as an invoice, also where that was already switched on. Reject or void any invoice listed there that the association doesn't owe.
+
+### Added
+
+- Outside service costs asks how each service is paid: topped up in advance, billed afterward, or not on the association's account yet.
+- For a service topped up in advance, a rule says which bank lines are its top-ups, the expense line, and the most for one top-up and for a month. Another board member approves it, and from then on the portal books each top-up within the limits by itself.
+- Only exceptions are shown to the board, on the page and in My items: a top-up over a limit, one that looks already entered, one that was undone, and money coming back.
+- The emergency sheet's lines for where each login is kept can be typed in, on Where things are kept, and are printed on its back.
+
+### Changed
+
+- A service's monthly bill is entered only when the board says it is billed afterward, from the first month the association pays.
+- PostGrid's bills can be entered as often as they come, each with its own number and dates. The page lists the mailings that are not on a bill yet, and a mailing is on one bill at most.
+- PostGrid's mailings enter no invoice while PostGrid is topped up in advance or not on the association's account yet.
+- A bill, an uploaded bill or an expense claim for the same money as a booked top-up is pointed out before it is approved.
+
+### Fixed
+
+- A bank rule no longer books a payment of an approved invoice as a second expense when the bank line names the invoice's vendor.
+
+### Security
+
+- The emergency sheet's typed lines are saved encrypted, are shown and printed only for a system administrator after a passkey or app check, and what looks like a password, code or key is refused.
+
 ## 0.183.1 — 2026-12-25
 
 Approvals of a vendor count only for the record they were given for. Papers about a board member's own matter are withheld in more places, and a server update that was put off is checked again by itself.

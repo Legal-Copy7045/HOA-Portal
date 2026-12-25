@@ -1,0 +1,401 @@
+{
+ "branch": "claude/project-thread-qophu0",
+ "reviewed_commit": "be80c1432b2a261e4c403b5d46748e0cd7507283",
+ "reviewed_at": "2026-12-25 04:30 UTC",
+ "reviewer": "release review, second round",
+ "status": "done",
+ "passes": 3,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "A bank line that pays an already paid service invoice can be booked again as a top-up",
+   "file": "operations/service_topups.py",
+   "line": 463,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "medium",
+   "title": "PostGrid's 'first month the association pays' is saved but never used",
+   "file": "comms/print_mail.py",
+   "line": 1077,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "Choosing an earlier first month does not reach a rule already on",
+   "file": "operations/service_topups.py",
+   "line": 149,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "Switching off an expense line silently disables its top-up rule, and general rules may then book the lines",
+   "file": "operations/service_topups.py",
+   "line": 223,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "The new protection against booking an invoice's payment twice misses vendors with only short names",
+   "file": "operations/service_topups.py",
+   "line": 686,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "BUG-006",
+   "severity": "low",
+   "title": "PostGrid's cost is counted twice for a mailing whose estimate is not in the books",
+   "file": "core/service_costs.py",
+   "line": 269,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "BUG-007",
+   "severity": "low",
+   "title": "A second bill in a month entered before this release is always refused, with advice that can't work",
+   "file": "comms/postgrid_trueup.py",
+   "line": 171,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "BUG-008",
+   "severity": "low",
+   "title": "One person's change of how a service is paid can put two overlapping rules in force",
+   "file": "operations/service_topups.py",
+   "line": 286,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "BUG-009",
+   "severity": "info",
+   "title": "A first day of January 1 to 3 of year 1 makes the PostGrid bill page fail",
+   "file": "comms/postgrid_trueup.py",
+   "line": 154,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "Recovery codes and authenticator keys written in groups of four are accepted on the emergency sheet's lines",
+   "file": "core/emergency_answers.py",
+   "line": 71,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "A board member barred from a vendor's money can still end or decline that vendor's top-up rule",
+   "file": "operations/service_topups.py",
+   "line": 374,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "The password check runs a quadratic pattern before the length limit, while holding the lock shared with key replacement",
+   "file": "core/emergency_answers.py",
+   "line": 129,
+   "outcome": "fixed",
+   "note": "The length is checked first; no test measures the time"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "info",
+   "title": "While nothing is typed in yet, a sysadmin session can fill in the emergency sheet with no fresh check at all",
+   "file": "core/browser_ops_views.py",
+   "line": 395,
+   "outcome": "catch-up",
+   "note": "First save only, by a signed-in sysadmin; every later save and reveal asks",
+   "issue": "#643"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "info",
+   "title": "Dates at the end of the calendar give a server error on PostGrid's monthly bill",
+   "file": "comms/papermail_views.py",
+   "line": 1097,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A bank line that pays an invoice already recorded as paid can be auto-booked as a top-up, so the cost counts twice",
+   "file": "operations/service_topups.py",
+   "line": 479,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "Correcting 'first month the association pays' to an earlier month is shown but never takes effect",
+   "file": "operations/service_topups.py",
+   "line": 149,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "PostGrid's 'first month the association pays' is ignored: mailings before it still enter invoices the association doesn't owe",
+   "file": "comms/print_mail.py",
+   "line": 1083,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "A numbered PostGrid bill is refused for good when its month was entered before 0.184.0, although later mailings are open",
+   "file": "comms/postgrid_trueup.py",
+   "line": 171,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "When a rule's expense line is retired, its top-ups silently stop being booked or held while the page says they still are",
+   "file": "operations/service_topups.py",
+   "line": 223,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The 'two services never share words' check misses rules that become active again",
+   "file": "operations/service_topups.py",
+   "line": 282,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "After a live PostGrid send the portal says the cost was entered as an invoice when none was",
+   "file": "comms/service_send.py",
+   "line": 903,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "'Billed afterward' for Google Gemini promises an invoice that is never entered",
+   "file": "templates/core/ops/_service_topups.html",
+   "line": 3,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "Bills held from before the association pays come back and can be entered",
+   "file": "operations/service_invoices.py",
+   "line": 627,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "A refused PostGrid entry resets which mailings are ticked, the number, the total and (without an upload) the dates",
+   "file": "comms/papermail_views.py",
+   "line": 1079,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "A board member with a disclosed conflict keeps getting items and buttons the service refuses",
+   "file": "operations/service_topups.py",
+   "line": 783,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "Automatic top-ups are counted as lines 'a person coded' and suggest a general bank rule without limits",
+   "file": "ledger/books/coding.py",
+   "line": 409,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "A payment of an approved invoice is still booked twice for vendors with short names",
+   "file": "operations/service_topups.py",
+   "line": 689,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "On the masked test copy every top-up rule fits nearly every bank line, so unrelated lines are booked as top-ups",
+   "file": "core/maskcopy_fields.py",
+   "line": 773,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "'The code for the safe is 4471' and 'password for the vault is Hunter2' pass the never-a-password check",
+   "file": "core/emergency_answers.py",
+   "line": 64,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "A mistyped year at the edge of the calendar gives a server error on PostGrid's bill page",
+   "file": "comms/postgrid_trueup.py",
+   "line": 183,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Starting a service's monthly bills after the first month the association pays silently skips the earlier months",
+   "file": "operations/service_invoices.py",
+   "line": 168,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "The emergency sheet accepts plainly labeled passwords, dashed safe combinations and Gmail-style app passwords",
+   "file": "core/emergency_answers.py",
+   "line": 66,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "With the Books feature off, or when a booking is refused, an ordinary top-up is asked about for good with no reason given",
+   "file": "operations/service_topups.py",
+   "line": 558,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "medium",
+   "title": "Starting a service's bills later than its first paid month silently skips the months in between",
+   "file": "operations/service_invoices.py",
+   "line": 168,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "set_rule reads how the service is paid and its first month before the lock choose() holds",
+   "file": "operations/service_invoices.py",
+   "line": 168,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "low",
+   "title": "Ordinary words and sign-in emails that begin with 'sk' or 'gho' are refused as keys",
+   "file": "core/emergency_answers.py",
+   "line": 75,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "info",
+   "title": "The new manual check took the 'last' line of the HEIC check above it",
+   "file": "regression/manual.yaml",
+   "line": 2684,
+   "outcome": "fixed",
+   "note": "Fixed in this release"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "choose() misses a rule that is being created, so a month not owed can still be entered",
+   "file": "operations/service_topups.py",
+   "line": 147,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "Restarting a stopped rule goes back over the stopped months, and the look-alike check can miss how they were entered by hand",
+   "file": "operations/service_invoices.py",
+   "line": 180,
+   "outcome": "catch-up",
+   "note": "Each such invoice still waits for the board's approval",
+   "issue": "#643"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "New false positives: ordinary places and dates are refused as passwords",
+   "file": "core/emergency_answers.py",
+   "line": 75,
+   "outcome": "catch-up",
+   "note": "The line can be worded another way",
+   "issue": "#643"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "low",
+   "title": "Near variants of the newly covered password forms still pass",
+   "file": "core/emergency_answers.py",
+   "line": 76,
+   "outcome": "catch-up",
+   "note": "The page says never a password; no check knows every form",
+   "issue": "#643"
+  },
+  {
+   "id": "SIR-605",
+   "severity": "low",
+   "title": "A member with a declared conflict is told to 'Book it here' where there is no button",
+   "file": "templates/core/ops/_service_topups_waiting.html",
+   "line": 7,
+   "outcome": "fixed",
+   "note": "Fixed in this release"
+  },
+  {
+   "id": "SIR-606",
+   "severity": "info",
+   "title": "D-SERVICE-INVOICES still says bills start last month and never before the choice",
+   "file": "docs/decisions.md",
+   "line": 4825,
+   "outcome": "fixed",
+   "note": "Fixed in this release"
+  }
+ ]
+}

@@ -163,6 +163,7 @@ DROPPED: frozenset[str] = frozenset(
         # and keys, so production's rows would call its sheet out of date.
         "core.EmergencySheet",
         "core.EmergencySheetEvent",
+        "core.EmergencySheetAnswer",
         # D-AI-PAID-KEY: said about production's Gemini key; the test box has its own.
         "core.AIKeyPlan",
         "core.AIPlanWarning",
@@ -211,6 +212,7 @@ DROP_ORDER: tuple[str, ...] = (
     "comms.BoardNotice",
     "core.EmergencySheetEvent",
     "core.EmergencySheet",
+    "core.EmergencySheetAnswer",
     "core.AIKeyPlan",
     "core.AIPlanWarning",
 )
@@ -767,6 +769,10 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     "operations.ServiceInvoiceRule": {"service": K, "trouble": K},
     "operations.ServiceInvoice": {"service": K, "state": K, "matched": K},
+    "operations.ServiceBilling": {"service": K, "how": K},
+    "operations.ServiceTopUpRule": {"service": K, "contains": REF},
+    "operations.ServiceTopUpStep": {"step": K, "note": TEXT},
+    "operations.ServiceTopUp": {"note": TEXT},
     "operations.InsuranceClaimEvent": {"action": K, "from_state": K, "to_state": K, "note": TEXT},
     "operations.SettlementOffer": {"note": TEXT},
     "operations.InsuranceMoney": {"kind": K, "reference": REF},
@@ -1879,7 +1885,7 @@ _LATER: dict[str, dict[str, str]] = {
     "operations.WorkOrderEstimate": {"note": TEXT},
     "operations.WorkOrderEstimateApproval": {"note": TEXT},
     # Print and mail (D155), collection mailing costs, work order sends.
-    "comms.PostGridTrueUp": {"journal_problem": K, "reason": TEXT},
+    "comms.PostGridTrueUp": {"journal_problem": K, "reason": TEXT, "bill_number": TEXT},
     "comms.PrintMailState": {"last_failure": TEXT},
     "comms.ProviderMailing": {"provider": K},
     # Send pressed on a mailing, followed by the worker (owner 2026-12-04).
