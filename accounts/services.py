@@ -251,8 +251,8 @@ def resend_invitation(
             )
         invitation.expires_at = timezone.now() + timedelta(hours=settings.INVITE_TTL_HOURS)
         # The old link stops working now, not when the worker sends the new one.
-        invitation.token_hash = ""  # nosec B105
-        fields = ["expires_at", "token_hash"]
+        invitation.set_token_hash("")
+        fields = ["expires_at", "token_hash", "past_hashes"]
         if reminder:
             invitation.reminded_at = timezone.now()
             fields.append("reminded_at")
@@ -276,8 +276,8 @@ def revoke_invitation(invitation: Invitation, *, actor, request=None) -> Invitat
             raise InvitationError("This invitation is already closed.")
         invitation.revoked_at = timezone.now()
         invitation.revoked_by = actor
-        invitation.token_hash = ""  # nosec B105 - clearing a hash, not a secret
-        invitation.save(update_fields=["revoked_at", "revoked_by", "token_hash"])
+        invitation.set_token_hash("")
+        invitation.save(update_fields=["revoked_at", "revoked_by", "token_hash", "past_hashes"])
         record_event(
             "invite.revoked",
             actor=actor,
@@ -308,14 +308,43 @@ def revoke_for_new_address(person: Person, *, actor, request=None) -> int:
         for invitation in open_:
             invitation.revoked_at = now
             invitation.revoked_by = _actor_user(actor)
-            invitation.token_hash = ""  # nosec B105 - clearing a hash, not a secret
-            invitation.save(update_fields=["revoked_at", "revoked_by", "token_hash"])
+            invitation.set_token_hash("")
+            invitation.save(update_fields=["revoked_at", "revoked_by", "token_hash", "past_hashes"])
             record_event(
                 "invite.revoked",
                 actor=_actor_user(actor),
                 request=request,
                 target=invitation,
                 metadata={"person_id": person.pk, "reason": "email_changed"},
+            )
+            count += 1
+    return count
+
+
+def close_letters_of_ended_owner(person_id: int, lot_id: int, *, actor, request=None) -> int:
+    """The person is off the deed of ``lot_id`` (issue #676 1b): the printed letters
+    made for that home stop working for them. Called by ``community.services
+    .end_ownership`` inside its transaction. Returns how many were closed."""
+    now = timezone.now()
+    count = 0
+    with transaction.atomic(), system_access("printed invitations: the ownership ended"):
+        open_ = (
+            Invitation.objects.select_for_update()
+            .filter(person_id=person_id, channel=InvitationChannel.PAPER, letter_lot_id=lot_id)
+            .pending()
+        )
+        for invitation in open_:
+            invitation.revoked_at = now
+            invitation.revoked_by = _actor_user(actor)
+            # The hash stays: it ties one mailed letter's owners together, and a
+            # closed invitation opens nothing (accounts.rollout._letter_under_way).
+            invitation.save(update_fields=["revoked_at", "revoked_by"])
+            record_event(
+                "invite.revoked",
+                actor=_actor_user(actor),
+                request=request,
+                target=invitation,
+                metadata={"person_id": person_id, "reason": "ownership_ended"},
             )
             count += 1
     return count
@@ -347,10 +376,10 @@ def send_invitation_email(invitation_id: int, reminder: bool = False) -> bool:
             return False
         if invitation.channel not in (InvitationChannel.EMAIL, InvitationChannel.COOWNER):
             return False
-        invitation.token_hash = _hash(token)
+        invitation.set_token_hash(_hash(token))
         invitation.sent_at = timezone.now()
         invitation.send_count += 1
-        invitation.save(update_fields=["token_hash", "sent_at", "send_count"])
+        invitation.save(update_fields=["token_hash", "past_hashes", "sent_at", "send_count"])
         link = settings.PORTAL_BASE_URL + reverse("invite_landing", args=[token])
         # The invitation (owner 2026-12-08, B084, D157 amended): the welcome
         # letter for an owner, the household letter for someone at a home, a
@@ -362,12 +391,21 @@ def send_invitation_email(invitation_id: int, reminder: bool = False) -> bool:
 
         with system_access("invitation email: the invitee's record"):
             person = Person.objects.filter(pk=invitation.person_id).first()
+            # The co-owner who asked for it (D-OWNER-SETUP), so it isn't taken for spam (#668).
+            invited_by = (
+                Person.objects.filter(user_id=invitation.invited_by_id)
+                .values_list("display_name", flat=True)
+                .first()
+                if invitation.invited_by_id
+                else ""
+            )
         message = invite_email.message(
             person=person,
             to=invitation.email,
             link=link,
             expires_at=invitation.expires_at,
             reminder=reminder,
+            invited_by=invited_by or "",
         )
         with signin_mail():  # EXP-005: a setup link, never to the tester who caused it
             message.send()
@@ -394,7 +432,11 @@ def _matches_record(invitation: Invitation) -> bool:
         # good for a first sign-up only, while the feature is on.
         from core import features
 
-        return person.user_id is None and features.enabled("paper_invitations")
+        if person.user_id is not None or not features.enabled("paper_invitations"):
+            return False
+        # Good for the home it was made for only while they own it (#676 1b): a
+        # sale planned for a later day, or two records merged, ends it as well.
+        return invitation.letter_lot_id is None or _owns(person.pk, invitation.letter_lot_id)
     if invitation.channel == InvitationChannel.COOWNER:
         # D-OWNER-SETUP: typed by a co-owner because the record had no email;
         # good for a first sign-up while the record still has none (or this one).
@@ -402,6 +444,13 @@ def _matches_record(invitation: Invitation) -> bool:
         return person.user_id is None and on_file in ("", invitation.email)
     on_file = normalize_email_address(person.email or "")
     return bool(on_file) and invitation.email == on_file
+
+
+def _owns(person_id: int, lot_id: int) -> bool:
+    from community.models import Ownership
+
+    with system_access("invitation: still an owner"):
+        return Ownership.objects.active().filter(person_id=person_id, lot_id=lot_id).exists()
 
 
 def matches_record(invitation: Invitation) -> bool:
@@ -417,8 +466,10 @@ def find_open_invitation(token: str) -> Invitation | None:
     if not token or len(token) > 100:
         return None
     with system_access("find_open_invitation"):
-        invitation = Invitation.objects.filter(token_hash=_hash(token)).pending().first()
-    return invitation
+        rows = list(Invitation.objects.filter(token_hash=_hash(token)).pending())
+    # A home's owners share one letter's code: one of them who has left the deed must not
+    # stop it for the owner who stays (#676 1b).
+    return next((inv for inv in rows if _matches_record(inv)), rows[0] if rows else None)
 
 
 def mark_opened(invitation: Invitation, request=None) -> None:
@@ -557,8 +608,10 @@ def accept_invitation(
         home_signup.close_letter_siblings(invitation, request=request)
         invitation.accepted_at = timezone.now()
         invitation.accepted_user = user
-        invitation.token_hash = ""  # nosec B105 - clearing a hash, not a secret
-        invitation.save(update_fields=["accepted_at", "accepted_user", "token_hash", "email"])
+        invitation.set_token_hash("")
+        invitation.save(
+            update_fields=["accepted_at", "accepted_user", "token_hash", "past_hashes", "email"]
+        )
         record_event(
             "invite.accepted",
             actor=user,
@@ -577,6 +630,8 @@ def accept_invitation(
             _tell_board_paper_signup(invitation)
         if coowner:
             _tell_board_coowner_signup(invitation)
+        if not (paper or coowner or setup_again):
+            _tell_board_first_email_signup(invitation)
         if not setup_again:
             # "Your account was activated", with "This wasn't me" (D-OWNER-SETUP);
             # also to an older address on the record that this sign-up replaced.
@@ -604,6 +659,56 @@ def _tell_board_coowner_signup(invitation: Invitation) -> None:
         "address the co-owner typed (the board had none on record). It is now the email on "
         "their record. Please check with the owner that it was them; if it wasn't, end the "
         "login on the person's page.",
+        reverse("person_detail", args=[invitation.person_id]),
+    )
+
+
+# How long after a board member records an owner's first email its sign-up is told
+# to the whole board (issue #676 point 2).
+FIRST_EMAIL_WINDOW = timedelta(days=30)
+
+
+def _first_email_set_by(person_id: int):
+    """When a board member recorded an email in the last 30 days for someone who had
+    none: the login of whoever recorded the one on record now, else None. An email that
+    replaced an owner's own isn't meant: the older address is told of the sign-up. Nor is
+    one from the register import or a merge of two records: by design (D-LETTER-TENANT)."""
+    from audit.models import AuditEvent
+
+    events = list(
+        AuditEvent.objects.filter(
+            action="person.email_set_by_board",
+            target_type=Person._meta.label_lower,
+            target_id=str(person_id),
+            occurred_at__gte=timezone.now() - FIRST_EMAIL_WINDOW,
+            actor__isnull=False,
+        )
+        .select_related("actor")
+        .order_by("-occurred_at", "-pk")
+    )
+    first = any(not e.metadata.get("replaced", True) for e in events)
+    return events[0].actor if first else None
+
+
+def _tell_board_first_email_signup(invitation: Invitation) -> None:
+    """One board member gave a paper-only owner their first email and the login was
+    made there: nobody at an older address can object, so the whole board hears of it
+    and who recorded the email (issue #676 point 2). No step for the owner."""
+    from django.urls import reverse
+
+    from core.delayed import tell_board
+    from core.people import display_name
+
+    setter = _first_email_set_by(invitation.person_id)
+    if setter is None:
+        return
+    with system_access("invitation: who recorded the email"):
+        name = display_name(setter)
+    tell_board(
+        "A login was set up at an email address the board recorded",
+        "An owner who had no email on record set up their login at an email address "
+        f"{name} recorded in the last 30 days. Please check with the owner that it was "
+        "them; if it wasn't, end the login on the person's page.",
         reverse("person_detail", args=[invitation.person_id]),
     )
 
@@ -642,10 +747,10 @@ def issue_invitation_link(invitation: Invitation) -> str:
             raise InvitationError("This invitation is closed.")
         if invitation.channel != InvitationChannel.EMAIL:
             raise InvitationError("This invitation is a printed letter.")
-        invitation.token_hash = _hash(token)
+        invitation.set_token_hash(_hash(token))
         invitation.sent_at = timezone.now()
         invitation.send_count += 1
-        invitation.save(update_fields=["token_hash", "sent_at", "send_count"])
+        invitation.save(update_fields=["token_hash", "past_hashes", "sent_at", "send_count"])
         record_event(
             "invite.link_issued",
             target=invitation,

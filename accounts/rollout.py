@@ -36,7 +36,7 @@ from dataclasses import dataclass, field
 
 from django.conf import settings
 from django.db import connection, transaction
-from django.db.models import Min
+from django.db.models import Min, Q
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
@@ -287,6 +287,15 @@ def overview(now=None) -> Overview:
                 "letter_to_mail": live_paper and inv.mailed_at is None,
                 "homes": [],
             }
+    # D-LETTER-TENANT (#676): the letter would reach the tenant, said on the row.
+    letter_lots = {
+        e["person"].pk: next((o.lot for o in owned if o.person_id == e["person"].pk), None)
+        for e in entries.values()
+        if e["can_letter"]
+    }
+    tenants = tenant_lot_ids()
+    for pid, lot in letter_lots.items():
+        entries[pid]["tenant_home"] = reaches_tenant(entries[pid]["person"], lot, tenants)
     homes = []
     by_lot: dict[int, list] = {}
     for o in owned:
@@ -371,13 +380,19 @@ def sent_today(now=None) -> int:
     """Invitation and reminder emails queued since midnight (community time),
     counted from the audit log: every new email invitation (batches, Invite
     everyone, a person's page, an approved account change) and every
-    re-send or reminder. Printed letters are not email."""
+    re-send or reminder. Printed letters are not email, and a setup link an owner
+    sent themselves is not the board's."""
+    from accounts.setup_requests import SELF_SENT
     from audit.models import AuditEvent
 
     events = AuditEvent.objects.filter(
         action__in=("invite.created", "invite.resent"), occurred_at__gte=_day_start(now)
     )
-    return events.count() - events.filter(metadata__channel=InvitationChannel.PAPER).count()
+    not_ours = events.filter(metadata__channel=InvitationChannel.PAPER).count()
+    not_ours += AuditEvent.objects.filter(
+        action=SELF_SENT, occurred_at__gte=_day_start(now)
+    ).count()
+    return events.count() - not_ours
 
 
 def remaining_today(now=None) -> int:
@@ -661,6 +676,23 @@ def normalize_code(text: str) -> str:
     return raw
 
 
+def code_problem(text: str) -> str:
+    """What is visibly wrong with a typed code before it is looked up (its length, or
+    a character no code has), in words; "" when it has the shape of a code."""
+    raw = "".join(ch for ch in (text or "")[:64] if ch not in " -\t").upper()
+    if not raw:
+        return "Type the code from your letter."
+    if len(raw) != CODE_LENGTH:
+        many = "character" if len(raw) == 1 else "characters"
+        return f"The code has {CODE_LENGTH} letters and numbers. You typed {len(raw)} {many}."
+    if any(ch not in CODE_ALPHABET for ch in raw):
+        return (
+            "One of those characters is never in a code: codes have no letters I, L or O and "
+            "no 0 or 1. Check it against your letter."
+        )
+    return ""
+
+
 def code_url(code: str) -> str:
     return settings.PORTAL_BASE_URL + reverse("invite_landing", args=[code])
 
@@ -697,26 +729,148 @@ def home_groups(entries) -> list[tuple]:
     return list(groups.values())
 
 
-def _home_invitations(lot, group, *, actor, request) -> list[Invitation]:
+# --- A letter that would reach a tenant (D-LETTER-TENANT, issue #676) -----------
+
+
+class HeldLetters(RolloutError):
+    """Some chosen letters would go to a home a tenant lives in. Nothing was made:
+    a board member adds the owner's own mailing address, or says to send them there."""
+
+    def __init__(self, held, others: int = 0):
+        self.held = held  # [{"lot", "owners": [person, ...]}]
+        self.others = others  # owners of other homes whose letters are made either way
+        self.person_ids = [p.pk for h in held for p in h["owners"]]
+        super().__init__(
+            "A tenant lives at one of these homes and the owner has no mailing address of "
+            "their own. Add the owner's mailing address first."
+        )
+
+
+def tenant_lot_ids() -> set[int]:
+    """The homes with a tenant on record today."""
+    from community.models import AccountContact, ContactKind
+
+    today = timezone.localdate()
+    with system_access("printed invitation: homes with a tenant"):
+        return set(
+            AccountContact.objects.filter(
+                Q(end_date__isnull=True) | Q(end_date__gt=today),
+                kind=ContactKind.TENANT,
+                start_date__lte=today,
+                account__lot_id__isnull=False,
+            ).values_list("account__lot_id", flat=True)
+        )
+
+
+def _names_street(address: str, home) -> bool:
+    """Whether a line of ``address`` names the home's street, however it is spelled
+    ("12 Example Ln." and "12 Example Lane"), with its town on the same line or not."""
+    from community.transfer_flow import _street_key
+
+    first = (home.street_address or "").strip().split("\n")[0]
+    parts = [_street_key(part) for part in first.split(",")]
+    # "Unit 2, 7 Example Lane": the street is the part that starts with its number.
+    street = next((p for p in parts if p[:1].isdigit()), parts[0])
+    if not street:
+        return False
+    whole = f" {_street_key(first)} "
+    for line in address.splitlines():
+        if f" {street} " in f" {_street_key(line)} ":
+            return True
+        # The home typed with its town and no comma: "7 Example Lane Hillcrest PA".
+        for part in (_street_key(p) for p in line.split(",")):
+            if part[:1].isdigit() and " " in part and f" {part} " in whole:
+                return True
+    return False
+
+
+def reaches_tenant(person, lot, tenants=None) -> bool:
+    """Whether a letter to ``person`` about ``lot`` would be delivered to a home a
+    tenant lives in: that home, or another of the person's own homes their mail goes
+    to. True too when a rented home has no address of the owner's to send it to."""
+    from community.services import current_homes, postal_address
+
+    tenants = tenant_lot_ids() if tenants is None else tenants
+    if lot is None or not tenants:
+        return False
+    homes = {h.pk: h for h in [lot, *current_homes(person)]}
+    rented = [h for pk, h in homes.items() if pk in tenants]
+    if not rented:
+        return False
+    address, _source = postal_address(person, lot)
+    if not address.strip():
+        return lot.pk in tenants
+    return any(_names_street(address, h) for h in rented)
+
+
+def _own_address_first(groups) -> tuple[list, list]:
+    """``(groups, held)``: each home's letter is addressed to its first owner, so
+    where that would reach a tenant an owner with an address of their own comes first;
+    a home where no chosen owner has one is held."""
+    tenants = tenant_lot_ids()
+    out, held = [], []
+    for lot, group in groups:
+        if lot is not None and tenants:
+            group = sorted(group, key=lambda e: reaches_tenant(e["person"], lot, tenants))
+            if reaches_tenant(group[0]["person"], lot, tenants):
+                held.append({"lot": lot, "owners": [e["person"] for e in group]})
+        out.append((lot, group))
+    return out, held
+
+
+def _confirmed_groups(entries, *, to_home, seen) -> tuple[list[tuple], list[int]]:
+    """The letters to make, and the person ids whose letter goes to a home with a
+    tenant because the board member said so (``to_home``). A held home the board
+    member was shown (``seen``) and did not confirm is left out; one they were not
+    shown stops everything (``HeldLetters``)."""
+    groups, held = _own_address_first(home_groups(entries))
+    to_home, seen = _ids(to_home), _ids(seen)
+    new = [h for h in held if not {p.pk for p in h["owners"]} & (to_home | seen)]
+    if new:
+        waiting = sum(len(h["owners"]) for h in held)
+        raise HeldLetters(held, others=sum(len(g) for _lot, g in groups) - waiting)
+    out_of, sent_home = set(), []
+    for h in held:
+        ids = {p.pk for p in h["owners"]}
+        if ids & to_home:
+            sent_home += sorted(ids)
+        else:
+            out_of.add(h["lot"].pk)
+    groups = [g for g in groups if g[0] is None or g[0].pk not in out_of]
+    if not groups:
+        raise RolloutError(
+            "No letter was made. Add the owner's own mailing address on their page, then "
+            "choose them here again."
+        )
+    return groups, sent_home
+
+
+def _home_invitations(lot, group, *, actor, request, sent_home=()) -> list[Invitation]:
     """A paper invitation for each owner of ``group`` (one home's letter),
-    each naming the home; owners who can't get one are left out."""
+    each naming the home; owners who can't get one are left out. None at all when
+    the owner left first, whom the letter is addressed to, would get it at a home a
+    tenant lives in and no board member said so (``sent_home``)."""
     out = []
-    for entry in group:
-        try:
-            inv = services.create_invitation(
-                person=entry["person"],
-                actor=actor,
-                request=request,
-                send_email=False,
-                channel=InvitationChannel.PAPER,
-            )
-        except services.InvitationError:
-            continue
-        if lot is not None:
-            with system_access("printed invitation: home"):
-                Invitation.objects.filter(pk=inv.pk).update(letter_lot=lot)
-                inv.letter_lot = lot
-        out.append(inv)
+    with transaction.atomic():
+        for entry in group:
+            try:
+                inv = services.create_invitation(
+                    person=entry["person"],
+                    actor=actor,
+                    request=request,
+                    send_email=False,
+                    channel=InvitationChannel.PAPER,
+                )
+            except services.InvitationError:
+                continue
+            if lot is not None:
+                with system_access("printed invitation: home"):
+                    Invitation.objects.filter(pk=inv.pk).update(letter_lot=lot)
+                    inv.letter_lot = lot
+            out.append(inv)
+        if out and out[0].person_id not in sent_home and reaches_tenant(out[0].person, lot):
+            transaction.set_rollback(True)
+            return []
     return out
 
 
@@ -726,10 +880,10 @@ def _share_code(invitations, code: str, *, mailed: bool = False) -> None:
     with system_access("printed invitation"):
         for inv in invitations:
             locked = Invitation.objects.select_for_update().get(pk=inv.pk)
-            locked.token_hash = services.token_hash(code)
+            locked.set_token_hash(services.token_hash(code))
             locked.sent_at = now
             locked.send_count = (locked.send_count or 0) + 1
-            locked.save(update_fields=["token_hash", "sent_at", "send_count"])
+            locked.save(update_fields=["token_hash", "past_hashes", "sent_at", "send_count"])
             inv.token_hash, inv.sent_at, inv.send_count = (
                 locked.token_hash,
                 locked.sent_at,
@@ -769,24 +923,26 @@ def letter_siblings(inv: Invitation) -> list[Invitation]:
     return [inv, *others]
 
 
-def print_letters(person_ids, *, actor, request=None) -> tuple[bytes, int]:
+def print_letters(person_ids, *, actor, request=None, to_home=(), seen=()) -> tuple[bytes, int]:
     """Make a printed invitation for the chosen owners with no login whose
     email is missing or bouncing, ONE LETTER PER HOME (D-OWNER-SETUP, owner
     2026-12-19), and return (PDF, letters). Each letter has a new one-time
     code (only its hash is kept), shared by every owner it covers and valid
     for ``invitations.letter_days``; printing again replaces the earlier
     code. The PDF is made inside the transaction and never stored: if it
-    cannot be made, no code is issued."""
+    cannot be made, no code is issued. A letter that would reach a tenant waits
+    for a board member's word (``HeldLetters``, D-LETTER-TENANT)."""
     _require_letters(actor)
     wanted = _ids(person_ids)
     ov = overview()
     chosen = [e for e in ov.owners if e["person"].pk in wanted and e["can_letter"]]
     if not chosen:
         raise RolloutError("Choose owners with no email or a bouncing email and no login.")
+    groups, sent_home = _confirmed_groups(chosen[:MAX_BATCH], to_home=to_home, seen=seen)
     letters = []
     with transaction.atomic():
-        for lot, group in home_groups(chosen[:MAX_BATCH]):
-            invs = _home_invitations(lot, group, actor=actor, request=request)
+        for lot, group in groups:
+            invs = _home_invitations(lot, group, actor=actor, request=request, sent_home=sent_home)
             if not invs:
                 continue
             code = new_code()
@@ -815,6 +971,7 @@ def print_letters(person_ids, *, actor, request=None) -> tuple[bytes, int]:
                 "count": len(letters),
                 "skipped": len(wanted) - len(people),
                 "person_ids": ",".join(str(x) for x in people),
+                "to_tenant_home": ",".join(str(x) for x in sent_home),
             },
         )
     return data, len(letters)
@@ -848,10 +1005,11 @@ def invitation_letter_pdf(inv: Invitation, *, final: bool = False) -> bytes:
     if letter_home is not None:
         # The home the letter was made for comes first (an owner of two homes).
         homes = [letter_home, *(h for h in homes if h.pk != letter_home.pk)]
-    siblings = letter_siblings(inv)
+    # Not an owner who left the deed since (a sale planned for a later day).
+    siblings = [inv, *(s for s in letter_siblings(inv)[1:] if services.matches_record(s))]
     code = "X" * CODE_LENGTH
     if final:
-        if inv.status in ("accepted", "revoked", "expired"):
+        if inv.status in ("accepted", "revoked", "expired") or not services.matches_record(inv):
             raise RolloutError("This invitation can no longer be used.")
         code = _letter_code()
         with transaction.atomic():
@@ -862,7 +1020,9 @@ def invitation_letter_pdf(inv: Invitation, *, final: bool = False) -> bytes:
     return letters_pdf([{"entry": entry, "invitation": inv, "code": code, "names": names}])
 
 
-def mail_letters(person_ids, *, mail_class: str = "first_class", actor, request=None) -> dict:
+def mail_letters(
+    person_ids, *, mail_class: str = "first_class", actor, request=None, to_home=(), seen=()
+) -> dict:
     """Send printed invitations by mail (owner 2026-12-04): for each chosen
     owner with no login whose email is missing or bouncing, a paper
     invitation (as Print letters) in a Paper mail letter of its own, sent at
@@ -886,7 +1046,14 @@ def mail_letters(person_ids, *, mail_class: str = "first_class", actor, request=
                 "wait until they are done before sending more."
             )
     try:
-        return _mail_letters(person_ids, mail_class=mail_class, actor=actor, request=request)
+        return _mail_letters(
+            person_ids,
+            mail_class=mail_class,
+            actor=actor,
+            request=request,
+            to_home=to_home,
+            seen=seen,
+        )
     finally:
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_unlock(%s, %s)", keys)
@@ -908,17 +1075,19 @@ def _letter_under_way(entry) -> bool:
         # The mailing names one of the home's owners and its letter covers them
         # all, also once that one's own invitation is replaced.
         with system_access("printed invitation: one letter"):
-            keys |= set(
+            others = list(
                 Invitation.objects.filter(
                     channel=InvitationChannel.PAPER,
                     letter_lot_id=inv.letter_lot_id,
                     token_hash=inv.token_hash,
-                ).values_list("pk", flat=True)
+                ).select_related("person")
             )
+            # Not a letter still waiting for someone who left: it can't be printed.
+            keys |= {o.pk for o in others if o.sent_at is not None or services.matches_record(o)}
     return any(document_send.mailed_since("invitation", str(k), since) for k in sorted(keys))
 
 
-def _mail_letters(person_ids, *, mail_class: str, actor, request) -> dict:
+def _mail_letters(person_ids, *, mail_class: str, actor, request, to_home=(), seen=()) -> dict:
     from comms import document_send, mailhold
 
     wanted = _ids(person_ids)
@@ -935,9 +1104,12 @@ def _mail_letters(person_ids, *, mail_class: str, actor, request) -> dict:
             "on its way. If it is still waiting there, mark it as not sent to make a new one; if "
             "it was mailed and got lost, use Print letters."
         )
-    for lot, group in home_groups(fresh[:MAX_BATCH]):
+    groups, sent_home = _confirmed_groups(fresh[:MAX_BATCH], to_home=to_home, seen=seen)
+    held_out = len(fresh[:MAX_BATCH]) - sum(len(g) for _l, g in groups)
+    out["skipped"] += held_out
+    for lot, group in groups:
         # One letter per home (D-OWNER-SETUP): its owners share one code.
-        invs = _home_invitations(lot, group, actor=actor, request=request)
+        invs = _home_invitations(lot, group, actor=actor, request=request, sent_home=sent_home)
         out["skipped"] += len(group) - len(invs)
         if not invs:
             continue
@@ -960,6 +1132,13 @@ def _mail_letters(person_ids, *, mail_class: str, actor, request) -> dict:
             out["skipped"] += len(invs)
             continue
         out["mailings"].append(result["mailing_id"])
+        if inv.person_id in sent_home:
+            record_event(
+                "invite.letters_to_tenant_home",
+                actor=actor,
+                request=request,
+                metadata={"person_ids": ",".join(str(i.person_id) for i in invs)},
+            )
         post = result["post"]
         if post in ("service", "service_queued"):
             out["sent"] += 1
@@ -1168,10 +1347,10 @@ def letter_went_out(inv: Invitation, when, by=None) -> int:
 
 def _mark_mailed(wanted: set[int], *, when, by, request) -> int:
     with transaction.atomic(), system_access("record letters mailed"):
-        # A home's letter covers its owners (D-OWNER-SETUP): mark them all.
+        # A home's letter covers its owners (D-OWNER-SETUP): mark them all, also when
+        # the one it was addressed to has left since and their own invitation is closed.
         hashes = set(
-            Invitation.objects.pending()
-            .filter(pk__in=wanted, channel=InvitationChannel.PAPER)
+            Invitation.objects.filter(pk__in=wanted, channel=InvitationChannel.PAPER)
             .exclude(token_hash="")  # nosec B106 - an empty hash, not a password
             .values_list("token_hash", flat=True)
         )

@@ -41,6 +41,7 @@ BUTTON_PLAIN = "Activate your account"  # the no-home invitation and the reminde
 _MARK = "\x00signup\x00"
 
 OWNER, HOUSEHOLD, NO_HOME, REMINDER = "owner", "household", "no_home", "reminder"
+SETUP_AGAIN = "setup_again"
 
 # Words that make an email read like phishing (B084): none of the versions,
 # nor the reminder, may use them (accounts/tests/test_invite_welcome_email.py).
@@ -161,6 +162,33 @@ def _has_coming_home(person) -> bool:
         return Ownership.objects.filter(person=person, start_date__gt=timezone.localdate()).exists()
 
 
+def _invited_by(name: str) -> str:
+    """The first line of a co-owner's invitation (#668): it comes from someone they know."""
+    return f"{name}, the other owner of your home, invited you." if name else ""
+
+
+def _new_setup_link(person, link: str, expires_at, d: dict) -> dict:
+    """The person already activated an account and stopped before choosing how to sign in
+    (#658): a short email with the new link, never the welcome letter again."""
+    small = note(expires_at, new_link=True)
+    text = (
+        f"Dear {person.display_name},\n\n"
+        f"Here is your new link to finish setting up your account on {d['association']}'s "
+        "owner portal. It takes a minute: you choose how you sign in.\n\n"
+        f"{_sign_up(link, small, safety_line(d))}\n\n"
+        "You were sent this because a new setup link was asked for. Nothing changes on your "
+        "account until you use it.\n\n"
+        f"-- \n{settings.SITE_NAME}"
+    )
+    return {
+        "subject": f"Your new setup link for {settings.SITE_NAME}",
+        "text": text,
+        "button": "Finish setting up",
+        "note": small,
+        "version": SETUP_AGAIN,
+    }
+
+
 def _no_home(person, link: str, small: str, verify: str, d: dict, sample: bool) -> dict:
     name = "Pat Example" if sample else person.display_name
     new_owner = sample or _has_coming_home(person)
@@ -209,7 +237,15 @@ def _reminder(person, link: str, expires_at, d: dict, sample: bool) -> dict:
     }
 
 
-def compose(*, person, link: str, expires_at, sample: str = "", reminder: bool = False) -> dict:
+def compose(
+    *,
+    person,
+    link: str,
+    expires_at,
+    sample: str = "",
+    reminder: bool = False,
+    invited_by: str = "",
+) -> dict:
     """{"subject", "text", "button", "note", "version"}: the invitation for
     ``person``. ``sample`` ("owner", "household" or "no_home": the roll-out
     page's preview) uses made-up details instead of a person."""
@@ -218,6 +254,8 @@ def compose(*, person, link: str, expires_at, sample: str = "", reminder: bool =
     d = _details()
     if reminder:
         return _reminder(person, link, expires_at, d, bool(sample))
+    if not sample and person is not None and person.user_id is not None:
+        return _new_setup_link(person, link, expires_at, d)
     small = note(expires_at)
     if sample:
         version, lot = sample, None
@@ -231,16 +269,23 @@ def compose(*, person, link: str, expires_at, sample: str = "", reminder: bool =
         parts = _letter(person, lot, version, link, small, verify, bool(sample))
     else:
         parts = _no_home(person, link, small, verify, d, bool(sample))
+    if invited_by:
+        greeting, _sep, rest = parts["text"].partition("\n\n")
+        parts["text"] = f"{greeting}\n\n{_invited_by(invited_by)}\n\n{rest}"
     return {**parts, "note": small, "version": version}
 
 
-def message(*, person, to: str, link: str, expires_at, reminder: bool = False):
+def message(
+    *, person, to: str, link: str, expires_at, reminder: bool = False, invited_by: str = ""
+):
     """The invitation (or its reminder) as an email message, ready to send."""
     from django.core.mail import EmailMultiAlternatives
 
     from core.email import ACCOUNT, KIND_HEADER
 
-    parts = compose(person=person, link=link, expires_at=expires_at, reminder=reminder)
+    parts = compose(
+        person=person, link=link, expires_at=expires_at, reminder=reminder, invited_by=invited_by
+    )
     mail = EmailMultiAlternatives(
         subject=parts["subject"],
         body=parts["text"],
@@ -251,6 +296,8 @@ def message(*, person, to: str, link: str, expires_at, reminder: bool = False):
     # core.email_html builds the branded HTML from the text on the way out.
     mail.portal_buttons = {link: parts["button"]}
     mail.portal_small = (parts["note"],)
+    # No account yet, so no "Change your notices" in the footer (#673).
+    mail.portal_no_account = True
     # A roll-out sends many: never the backup service's sign-in allowance.
     mail.portal_can_wait = True
     return mail

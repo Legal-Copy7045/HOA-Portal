@@ -33,6 +33,8 @@
   "start_from_pay_code": {uses: 1, reason: "pay code sign-up: the chosen owner, checked to be an owner of the pay code's home with no login"}
 "accounts/invite_email.py":
   "_has_coming_home": {uses: 1, reason: "invitation email: a home on the way"}
+"accounts/invite_reasons.py":
+  "why": {uses: 1, reason: "invitation: what happened to the whole link or code typed, no name shown"}
 "accounts/keep_logins.py":
   "_hold": {uses: 1, reason: "keep_logins"}
   "_security_holds": {uses: 3, reason: "keep_logins"}
@@ -70,6 +72,8 @@
   "other_way_in": {uses: 1, reason: "password removal: whether each login still has a passkey, app or email (no owner data shown)"}
   "remove": {uses: 1, reason: "password removal by a sysadmin (system.password_purge, fresh check): the login row only"}
   "with_password": {uses: 1, reason: "who has a password: logins only (homeowners shown to the sysadmin as a count)"}
+"accounts/password_reset.py":
+  "_can_set_up": {uses: 1, reason: "password reset: the person behind the login whose emailed reset link is open, only to choose which help to offer (no owner data shown)"}
 "accounts/phone_signin.py":
   "_check": {uses: 1, reason: "phone code check"}
   "_elevated_ids": {uses: 1, reason: "phone sign-in eligibility"}
@@ -137,9 +141,13 @@
   "others_waiting": {uses: 1, reason: "waiting invitations of people who are not owners"}
   "overview": {uses: 1, reason: "roll-out"}
   "stale_person_ids": {uses: 1, reason: "roll-out stale count"}
+  "tenant_lot_ids": {uses: 1, reason: "printed invitation: the homes with a tenant, lot ids only"}
 "accounts/services.py":
   "_matches_record": {uses: 1, reason: "invitation address check"}
+  "_owns": {uses: 1, reason: "invitation: whether its person still owns the home it was made for"}
+  "_tell_board_first_email_signup": {uses: 1, reason: "invitation: which board member recorded a first email, for the board's notice"}
   "accept_invitation": {uses: 1, reason: "accept_invitation"}
+  "close_letters_of_ended_owner": {uses: 1, reason: "printed invitations: the ended owner's own open ones, to cancel them"}
   "create_invitation": {uses: 1, reason: "create_invitation"}
   "email_on_a_login": {uses: 1, reason: "email on a login"}
   "find_open_invitation": {uses: 1, reason: "find_open_invitation"}

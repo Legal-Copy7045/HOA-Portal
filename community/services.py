@@ -515,6 +515,11 @@ def end_ownership(
         _invalidate_roles()
         _sync_account_closing(ownership.account_id)
         if leaves and end_date <= today():
+            from accounts.services import close_letters_of_ended_owner
+
+            close_letters_of_ended_owner(
+                ownership.person_id, ownership.lot_id, actor=actor, request=request
+            )
             _revoke_pay_codes(ownership.account_id, "owner_left", actor, request)
             transaction.on_commit(_open_turns_of_leavers)
         _audit(

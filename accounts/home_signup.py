@@ -33,6 +33,7 @@ import time
 from django.conf import settings
 from django.core import signing
 from django.db import transaction
+from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 
@@ -53,7 +54,11 @@ ASK_BOARD_PER_DAY = 3
 DAY_SECONDS = 24 * 3600
 # "Someone tried to invite this address" emails to one address a day, from every owner.
 TAKEN_NOTICES_PER_ADDRESS = 2
-NOT_THAT_ADDRESS = "We can't invite them at that address. Check it, or use Tell the board."
+# Only for the inviter's own address: nothing is said about anyone else's (#668).
+OWN_ADDRESS = (
+    "That's your own email. Each owner needs their own email address. A co-owner without one "
+    "keeps getting paper mail."
+)
 NOT_ME_SALT = "accounts.home_signup.not_me"
 NOT_ME_DAYS = 30
 
@@ -100,16 +105,25 @@ def _not_from_a_shared_letter(invitation) -> bool:
 def shared_with_a_role(invitation) -> bool:
     """A home letter whose last open owner holds a seat, office or role, or
     owns another home too (catch-up #295), while the home has other owners
-    (release 0.142 stand-in SIR-001): another holder
+    (release 0.142 stand-in SIR-001) or the letter also went to someone who has
+    left the deed since: another holder
     of the letter could sign up as them, so the board invites them itself."""
     if not invitation.letter_lot_id or not _not_from_a_shared_letter(invitation):
         return False
     from community.models import Ownership
 
+    code = invitation.token_hash
     with system_access("home letter: other owners"):
         return (
             Ownership.objects.active()
             .filter(lot_id=invitation.letter_lot_id)
+            .exclude(person_id=invitation.person_id)
+            .exists()
+            or Invitation.objects.filter(
+                Q(token_hash=code) | Q(past_hashes__contains=[code]),
+                channel=InvitationChannel.PAPER,
+                letter_lot_id=invitation.letter_lot_id,
+            )
             .exclude(person_id=invitation.person_id)
             .exists()
         )
@@ -144,8 +158,8 @@ def close_letter_siblings(invitation: Invitation, *, request=None) -> int:
         )
         for other in others:
             other.revoked_at = now
-            other.token_hash = ""  # nosec B105 - clearing a hash, not a secret
-            other.save(update_fields=["revoked_at", "token_hash"])
+            other.set_token_hash("")
+            other.save(update_fields=["revoked_at", "token_hash", "past_hashes"])
             record_event(
                 "invite.revoked",
                 request=request,
@@ -403,7 +417,7 @@ def _invite_co_owner_locked(user, me, person_id, *, email: str, request) -> Invi
                 "Use Tell the board to ask them."
             )
         if typed == normalize_email_address(user.email):
-            raise HomeSignupError(NOT_THAT_ADDRESS)
+            raise HomeSignupError(OWN_ADDRESS)
         if User.objects.filter(email=typed).exists():
             # The page answers as if it were sent (catch-up #310): whether an
             # address has a login is never told. No invitation is made; the

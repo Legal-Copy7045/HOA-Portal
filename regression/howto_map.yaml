@@ -102,6 +102,7 @@ features:
   autopay_posted_late_1225.yaml@0.189.1: nothing_to_do
   refund_hold_1225.yaml@0.189.1: nothing_to_do
   safety_backup_offsite.yaml@0.183: nothing_to_do
+  first_day_1225.yaml@0.189.4: ["Print invitation letters with an activation code"]
   catch_up_money.yaml@0.189.1: guide_only
   rest_review_1225.yaml@0.189.2: nothing_to_do
   rest_review_1225.yaml@0.189.3: nothing_to_do

@@ -218,6 +218,14 @@ _SUFFIXES = {
     "terrace": "ter",
     "way": "way",
     "trail": "trl",
+    "square": "sq",
+    "parkway": "pkwy",
+    "highway": "hwy",
+    "alley": "aly",
+    "crossing": "xing",
+    "cove": "cv",
+    "ridge": "rdg",
+    "heights": "hts",
 }
 
 

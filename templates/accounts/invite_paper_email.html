@@ -22,6 +22,7 @@
       <div class="form-actions"><button type="submit" class="block"{% clarity_unmask %}>{% icon "email" %} Send me a code</button></div>
     </form>
   {% endif %}
+  <p class="small muted" data-testid="stay-on-paper">No email address, or prefer paper? You don't need an account. Official notices keep coming by mail, and you can activate later with a new letter from the board.</p>
   <p class="small muted">This code only checks your email address. You'll still choose a passkey, an authenticator app or a text code to sign in.</p>
   {% include "partials/clarity_note.html" %}
 {% endblock %}

@@ -147,6 +147,29 @@ def is_bare_email(value) -> bool:
 
 
 @register.simple_tag(takes_context=True)
+def signin_ways(context) -> dict:
+    """The ways this login can take the second sign-in step now (catch-up #657): a page
+    that asked for "your authenticator app" stopped owners who only ever made a passkey.
+    Read only once the first step (the emailed code or the password) was passed."""
+    from allauth.mfa.models import Authenticator
+
+    from accounts.new_methods import waiting_ids
+
+    stage = getattr(context.get("view"), "stage", None)
+    user = getattr(getattr(stage, "login", None), "user", None)
+    if user is None:
+        return {"app": True, "passkey": True, "codes": True}
+    waiting = waiting_ids(user)
+    rows = [a for a in Authenticator.objects.filter(user_id=user.pk) if a.pk not in waiting]
+    codes = next((a for a in rows if a.type == Authenticator.Type.RECOVERY_CODES), None)
+    return {
+        "app": any(a.type == Authenticator.Type.TOTP for a in rows),
+        "passkey": any(a.type == Authenticator.Type.WEBAUTHN for a in rows),
+        "codes": bool(codes is not None and codes.wrap().get_unused_codes()),
+    }
+
+
+@register.simple_tag(takes_context=True)
 def remember_device_days(context) -> int:
     """Owner 2026-12-21: days to offer remembering this device (0: no offer)."""
     from accounts import owner_session

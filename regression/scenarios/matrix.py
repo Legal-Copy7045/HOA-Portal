@@ -1390,7 +1390,7 @@ FUNCTIONS += (
         "rollout.invite",
         "People",
         "Roll-out: statuses, batches under the daily cap, the invitation email, printed letters with the welcome letter and code, reminders, the board's nudge",
-        ("rollout_055.yaml", "welcome_offices_preview_056.yaml"),
+        ("rollout_055.yaml", "welcome_offices_preview_056.yaml", "first_day_1225.yaml"),
         _ACTORS,
     ),
     F(

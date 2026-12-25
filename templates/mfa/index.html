@@ -30,7 +30,7 @@
     <p class="small">An <strong>authenticator app</strong> (for example Google Authenticator, Microsoft Authenticator, or your password manager) shows a short code you type after your emailed sign-in code or password.</p>
     <p class="small">An emailed sign-in code never counts on its own: you always need your passkey, app or text code too.</p>
   </details>
-  <form method="post" action="{% url 'account_logout' %}" class="setup-signout" data-confirm="Sign out now? Without a passkey or app you can't sign back in: the board would need to send you a new setup link.">{% csrf_token %}<button type="submit" class="link">Sign out</button></form>
+  <form method="post" action="{% url 'account_logout' %}" class="setup-signout" data-confirm="Sign out now? Without a passkey or app you can't sign back in: you'd need a new setup link first.">{% csrf_token %}<button type="submit" class="link">Sign out</button></form>
   </div>
   {% include "partials/clarity_note.html" %}
 {% elif signin_setup.step == 3 %}
@@ -51,7 +51,7 @@
       {% endwith %}
     </section>
     <section class="card"><h2>{% icon "clock" %} Authenticator app</h2>
-      {% if authenticators.totp %}<p class="muted small"><span class="badge tone-success">On</span> You type a 6-digit code from the app after your password.</p>
+      {% if authenticators.totp %}<p class="muted small"><span class="badge tone-success">On</span> You type a 6-digit code from the app after your emailed code or password.</p>
         {% if authenticators.webauthn %}<div class="form-actions"><a class="btn danger" href="{% url 'mfa_deactivate_totp' %}">Turn off</a></div>
         {% else %}<p class="small muted">It's your only second step, so it stays on. Add a passkey first if you want to turn it off.</p>{% endif %}
       {% else %}<p class="muted small">Not set up. An app on your phone shows a new 6-digit code every 30 seconds.</p>
@@ -64,7 +64,7 @@
     <section class="card" data-testid="phone-signin-card"><h2>{% icon "send" %} Codes by phone</h2>
       {% if phone.row and phone.not_for_role %}<p class="muted small" data-testid="phone-not-for-role">{{ phone.role_words }}</p>
         {% if phone.can_remove %}<div class="form-actions"><form method="post" action="{% url 'mfa_phone_remove' %}">{% csrf_token %}<button type="submit" class="secondary">Turn off</button></form></div>{% endif %}
-      {% elif phone.row %}<p class="muted small"><span class="badge tone-success">On</span> We text or call you with a code after your password{% if authenticators.webauthn or authenticators.totp %} (not used while you have a passkey or app){% endif %}.</p>
+      {% elif phone.row %}<p class="muted small"><span class="badge tone-success">On</span> We text or call you with a code after your emailed code or password{% if authenticators.webauthn or authenticators.totp %} (not used while you have a passkey or app){% endif %}.</p>
         <div class="form-actions">{% if phone.can_change %}<a class="btn secondary" href="{% url 'mfa_phone_setup' %}">Change number</a>{% endif %}
         {% if phone.can_remove %}<form method="post" action="{% url 'mfa_phone_remove' %}">{% csrf_token %}<button type="submit" class="secondary">Turn off</button></form>{% endif %}</div>
       {% else %}<p class="muted small">Not set up. The simplest option: a code by text or phone call each time. Less safe than a passkey or an app.</p>
