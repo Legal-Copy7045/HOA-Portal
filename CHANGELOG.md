@@ -29,10 +29,12 @@ An approved expense claim can be credited to the claimant's homeowner account in
 
 - Whether a claim needs a second approval goes by the request's total, not by each item.
 - The Disbursement register lists a credited claim as credited, no cash. Bank balances, deposits and cash flow leave it out.
+- A bank transfer for a claim is refused while a printed check for it could still be cashed: the check is recorded and voided on Checks first.
 
 ### Security
 
 - The claimant, and whoever entered the claim, never approve, decline, credit or pay it, also in setup mode or as the only board member. An owner of the same home never credits it.
+- A former owner's login, which is read-only, no longer withdraws an expense claim.
 
 ## 0.187.0 — 2026-12-25
 
