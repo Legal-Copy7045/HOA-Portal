@@ -807,6 +807,13 @@ def staff_user(email):
     return person.user if person is not None else None
 
 
+def sent_on_by(email_id):
+    """``staff_user`` of an email by its id."""
+    with system_access("who sent a bill on"):
+        email = InboundEmail.objects.filter(pk=email_id).first()
+    return staff_user(email) if email is not None else None
+
+
 def _staff_person(email):
     """The board member or manager who sent it: the mail server checked the
     sender and the address is their own login's, nobody else's."""

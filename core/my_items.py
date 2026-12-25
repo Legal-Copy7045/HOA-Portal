@@ -334,7 +334,7 @@ def items_for(user) -> list[Item]:
         from django.db.models import Case, Q, When
 
         from operations.models import Invoice, InvoiceApproval
-        from operations.services import may_approve_own, sent_by
+        from operations.services import is_vendor, may_approve_own, sent_by
 
         done = InvoiceApproval.objects.filter(approver=user).values_list("invoice_id", flat=True)
         # One page's budget and books, shared by every invoice (D-SPEED-NAV).
@@ -343,10 +343,12 @@ def items_for(user) -> list[Item]:
             Invoice.objects.filter(state="pending_approval")
             .exclude(pk__in=done)
             .annotate(mine=Case(When(Q(entered_by=user) | sent_by(user), then=True), default=False))
-            .select_related("vendor", "entered_by")
+            .select_related("vendor", "entered_by", "category")
         ):
             # Their own only up to the amount, or as the only board member (D-OWN-BILL).
             if inv.mine and not may_approve_own(user, inv):
+                continue
+            if is_vendor(user, inv.vendor):  # never theirs, at any amount
                 continue
             # 0.55: an invoice without its file, or over budget, contract or
             # estimate, is approved from its page (with a note), not in a batch.
@@ -366,7 +368,7 @@ def items_for(user) -> list[Item]:
             from core.people import display_name
 
             asked = display_name(inv.entered_by) if inv.entered_by_id else ""
-            detail += f" · {format_cents(inv.amount_cents)}" + (
+            detail += f" · {format_cents(inv.amount_cents)} on {inv.category}" + (
                 f" · entered by {asked}" if asked else ""
             )
             out.append(
@@ -382,6 +384,7 @@ def items_for(user) -> list[Item]:
                     decision=("invoice", inv.pk)
                     if check["has_file"] and not check["warnings"]
                     else (),
+                    seen=str(inv.category_id),
                 )
             )
     if can(user, "seat.manage"):
