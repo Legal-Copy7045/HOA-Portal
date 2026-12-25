@@ -38,7 +38,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from core import fresh_mfa, phones, policy
 from core.money import parse_cents
 from core.net import client_ip, network_of
-from operations import vendor_crypto
+from operations import certificate_reader, vendor_crypto
 from operations import vendor_onboarding as vo
 from operations.models import (
     OPEN_ROUND_STATES,
@@ -735,6 +735,10 @@ def _render_review(request, rnd, *, reason_form=None, status=200):
             "links": rnd.links.order_by("-created_at"),
             "warnings": [w for part in vo.coverage_gaps(answers) for w in part]
             + ([*_earlier_refusal(rnd), *_changed_since(rnd, answers)] if direct else [])
+            + [
+                f"The portal read the certificate and left it to you: {point}."
+                for point in certificate_reader.unclear(submission)
+            ]
             + _new_type(rnd, profile, vtype)
             + _same_name(rnd),
             "missing": vo.missing(rnd)

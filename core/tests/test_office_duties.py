@@ -76,7 +76,7 @@ def test_owners_read_the_duties_without_the_edit_link(client):
 
 def test_offices_grant_no_extra_power():
     """Recording duties changes no permission: a treasurer and a plain board
-    member can do exactly the same."""
+    member can do the same, but for the one row the board's table starts narrowed."""
     from community import services as community
     from core.policy import SYSTEM
 
@@ -89,5 +89,7 @@ def test_offices_grant_no_extra_power():
         person = Person.objects.get(user=treasurer)
     community.record_office(person=person, office="treasurer", start_date=days_ago(1), actor=SYSTEM)
     policy.invalidate_roles()
-    for action in policy.PERMISSIONS:
-        assert policy.can(plain, action) == policy.can(treasurer, action), action
+    differ = [a for a in policy.PERMISSIONS if policy.can(plain, a) != policy.can(treasurer, a)]
+    # Not from the duties: the board's own table starts it with the President and the
+    # Treasurer (owner 2026-12-24).
+    assert differ == ["automation.set_tolerances"]

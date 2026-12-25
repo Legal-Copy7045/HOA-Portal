@@ -218,3 +218,9 @@ Status: **changed** = rewritten in 0.60.0 (this inventory's branch); **specific*
 | Email | Trigger | To | Subject | What it says | Code | Status |
 |---|---|---|---|---|---|---|
 | Your ballot as recorded (D-AMEND-COPY) | an owner casts an amendment ballot online, or makes a missing copy from the ballot page | the owner who voted, at their sign-in address (pre-launch hold applies) | `[OCF] Your ballot as recorded: <ballot title>` | the ballot and home, that the attached PDF is the ballot form as recorded (sealed or marked not sealed), a link to the ballot page | `governance/amendment_copies.py:_email` | specific |
+
+## Added in 0.186.0 (what the portal mails by itself)
+
+| Email | Trigger | To | Subject | What it says | Code | Status |
+|---|---|---|---|---|---|---|
+| Paper statements were not mailed (D-STATEMENT-AUTO) | the month's automatic statement batch stopped | the board | `[OCF] The paper statements for <month> were not mailed` | why, that they can be sent or printed by hand, link to Paper mail | `comms/statement_autosend.py:_tell_board` | new |

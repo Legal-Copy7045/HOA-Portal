@@ -1497,9 +1497,14 @@ def my_items(user) -> list:
                 )
             )
     if may_print:
+        from comms import statement_autosend
+
+        # The portal's to mail (D-STATEMENT-AUTO).
+        batches = any(s.paper_waiting and s.comm.kind == "statement" for s in statuses)
+        spoken_for = statement_autosend.spoken_for() if batches else None
         for st in statuses:
             comm = st.comm
-            if not st.paper_waiting:
+            if not st.paper_waiting or st.release.mailing_id == spoken_for:
                 continue
             due = st.mail_by
             letters = st.release.paper_letters

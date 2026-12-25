@@ -162,11 +162,14 @@ class OnboardingRound(models.Model):
     status = models.CharField(max_length=10, choices=RoundStatus.choices, default=RoundStatus.DRAFT)
     answers = models.JSONField(default=dict, blank=True)
     return_reason = models.TextField(blank=True)
+    # None: the portal asked by itself (D-VENDOR-CHASE).
     created_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     created_at = models.DateTimeField(default=timezone.now)
     status_changed_at = models.DateTimeField(default=timezone.now)
+    # Canceled by the portal because it was no longer needed, not called off by a person.
+    closed_by_portal = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["-created_at", "-id"]
@@ -192,7 +195,7 @@ class OnboardingLink(models.Model):
     round = models.ForeignKey(OnboardingRound, on_delete=models.PROTECT, related_name="links")
     token_hash = models.CharField(max_length=64, blank=True, db_index=True)
     created_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     created_at = models.DateTimeField(default=timezone.now)
     sent_at = models.DateTimeField(null=True, blank=True)
@@ -297,8 +300,17 @@ class OnboardingDecision(AppendOnlyModel):
         OnboardingSubmission, on_delete=models.PROTECT, related_name="decisions"
     )
     decision = models.CharField(max_length=8, choices=Decision.choices)
+    # None: the portal accepted a clear certificate under the board's standing
+    # approval, which ``standing`` names (D-VENDOR-CHASE).
     decided_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    standing = models.ForeignKey(
+        "operations.StandingApproval",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
     )
     reason = models.TextField(blank=True)
     # What was approved (``vendor_onboarding.approved_version``): an approval counts for that
@@ -314,10 +326,30 @@ class OnboardingDecision(AppendOnlyModel):
                 condition=models.Q(decision="approve"),
                 name="vendor_approval_once_per_person",
             ),
+            models.CheckConstraint(
+                condition=models.Q(decided_by__isnull=False, standing__isnull=True)
+                | models.Q(decided_by__isnull=True, standing__isnull=False),
+                name="vendor_decision_by_someone",
+            ),
         ]
 
     def __str__(self) -> str:
         return f"vendor decision #{self.pk}"
+
+
+class CertificateCheck(AppendOnlyModel):
+    """What the portal found when it read a vendor's new insurance certificate
+    (D-VENDOR-CHASE): nothing, or each point a person should look at."""
+
+    submission = models.OneToOneField(
+        OnboardingSubmission, on_delete=models.PROTECT, related_name="certificate_check"
+    )
+    points = models.JSONField(default=list, blank=True)  # fixed words, nothing from the file
+    model_name = models.CharField(max_length=64, blank=True)
+    checked_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"certificate check #{self.pk}"
 
 
 class VendorConflict(ScopedAppendOnlyModel):

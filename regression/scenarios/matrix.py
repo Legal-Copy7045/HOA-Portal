@@ -2546,6 +2546,18 @@ FUNCTIONS += (
         ("president", "sysadmin", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     ),
 )
+# D-STATEMENT-AUTO, D-VENDOR-CHASE (owner 2026-12-24): test_automatic_work_scenarios.py
+FUNCTIONS += (
+    F(
+        "board.automatic_work",
+        "Board",
+        "Paper statements that mail themselves and vendors asked for certificates and W-9s: the "
+        "board and the manager see what the portal does, only the board gets the link to change "
+        "it; everyone else is refused",
+        ("statement_autosend_1224.yaml", "vendor_chase_1224.yaml"),
+        ("president", "manager", "sole_owner", "phone_only", "anonymous"),
+    ),
+)
 # D-SETUP-FUNNEL, D-COMPARE (owner 2026-12-22): test_setup_totals_compare_scenarios.py
 FUNCTIONS += (
     F(
@@ -6280,6 +6292,12 @@ DECISIONS["sysadmin.signin_insights"] = D(
 # D-AUTOMATIONS (owner 2026-12-24): what the portal does by itself, the board's only.
 DECISIONS["board.automations"] = D(
     ("sysadmin", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    _NOT_WALKED,
+    ("community.manage_rules",),
+)
+# D-STATEMENT-AUTO, D-VENDOR-CHASE (owner 2026-12-24): on pages the board and the manager open.
+DECISIONS["board.automatic_work"] = D(
+    ("sole_owner", "phone_only", "anonymous"),
     _NOT_WALKED,
     ("community.manage_rules",),
 )

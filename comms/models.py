@@ -826,8 +826,9 @@ class MailingEvent(ScopedAppendOnlyModel):
     mailing = models.ForeignKey(Mailing, on_delete=models.PROTECT, related_name="+")
     kind = models.CharField(max_length=10, choices=MailingEventKind.choices)
     mailed_on = models.DateField(null=True, blank=True)
+    # None: the portal sent it by itself (D-STATEMENT-AUTO).
     recorded_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     recorded_at = models.DateTimeField(default=timezone.now)
     # D-COMBINE: closed together with this combined mailing (its envelopes
@@ -1422,8 +1423,9 @@ class ProviderMailing(ScopedAppendOnlyModel):
     invoice = models.ForeignKey(
         "operations.Invoice", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # None: the portal sent it under the board's standing approval (the send's ``standing``).
     sent_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     sent_at = models.DateTimeField(default=timezone.now)
     # DocuPost (owner 2026-11-30): ``estimated_cents`` holds DocuPost's exact
@@ -1549,19 +1551,22 @@ class HeldStatement(ScopedAppendOnlyModel):
 
 
 class HeldStatementMark(ScopedAppendOnlyModel):
-    """Somebody printed a held statement and mailed it: it leaves My items."""
+    """Somebody printed a held statement and mailed it, or looked at it and
+    decided none goes (``not_needed``): it leaves My items."""
 
     held = models.OneToOneField(HeldStatement, on_delete=models.PROTECT, related_name="+")
     recorded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
+    not_needed = models.BooleanField(default=False)
     recorded_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
         ordering = ["recorded_at", "id"]
 
     def __str__(self) -> str:
-        return f"Held statement #{self.held_id} mailed by hand"
+        done = "not needed" if self.not_needed else "mailed by hand"
+        return f"Held statement #{self.held_id} {done}"
 
     @classmethod
     def scope_for_owner(cls, queryset, roles):
@@ -1592,13 +1597,28 @@ class ServiceSend(ScopedAppendOnlyModel):
     quoted_cents = models.PositiveBigIntegerField(null=True, blank=True)
     letters_total = models.PositiveIntegerField(default=0)
     pieces_total = models.PositiveIntegerField(default=0)
+    # Who authorized it: a person, or the board's standing approval (D-STATEMENT-AUTO).
     requested_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    standing = models.ForeignKey(
+        "operations.StandingApproval",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
     )
     requested_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
         ordering = ["-requested_at", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(requested_by__isnull=False, standing__isnull=True)
+                | models.Q(requested_by__isnull=True, standing__isnull=False),
+                name="service_send_authorized_once",
+            )
+        ]
 
     def __str__(self) -> str:
         return f"Service send #{self.pk}"
@@ -1655,6 +1675,39 @@ class ServiceSendStep(ScopedAppendOnlyModel):
 
     def __str__(self) -> str:
         return f"Service send step #{self.pk} ({self.kind})"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()
+
+
+class StatementRun(ScopedAppendOnlyModel):
+    """What the portal did with one period's paper statements under the board's
+    standing approval (D-STATEMENT-AUTO): sent the batch, or stopped for a person.
+    Once a period, so it never tries twice."""
+
+    QUEUED, STOPPED = "queued", "stopped"
+
+    period = models.CharField(max_length=12, unique=True)
+    standing = models.ForeignKey(
+        "operations.StandingApproval", on_delete=models.PROTECT, related_name="+"
+    )
+    mailing = models.OneToOneField(Mailing, on_delete=models.PROTECT, related_name="+")
+    outcome = models.CharField(max_length=8)
+    reason = models.CharField(max_length=300, blank=True)  # no names, no homes
+    letters = models.PositiveIntegerField(default=0)
+    held = models.PositiveIntegerField(default=0)
+    estimated_cents = models.PositiveBigIntegerField(default=0)
+    send = models.OneToOneField(
+        ServiceSend, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Paper statements {self.period}: {self.outcome}"
 
     @classmethod
     def scope_for_owner(cls, queryset, roles):
