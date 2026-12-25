@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-d1fgyq",
- "reviewed_commit": "05770044895c29a1b0dec7c6ac6f708fd20bd0d2",
- "reviewed_at": "2026-12-22 02:02 UTC",
+ "reviewed_commit": "ccbf1a0570dde451b008f49863e04d1c67b0b5c4",
+ "reviewed_at": "2026-12-25 03:12 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -283,6 +283,193 @@
    "line": 133,
    "outcome": "fixed",
    "note": "same as SIR-805"
+  },
+  {
+   "id": "SIR-808",
+   "severity": "medium",
+   "title": "Refresh-token theft is not detected once the stolen token has been rotated twice",
+   "file": "accounts/connector.py",
+   "line": 487,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-809",
+   "severity": "medium",
+   "title": "The public privacy policy does not list Anthropic while the Claude connector is on",
+   "file": "community/privacy_policy.py",
+   "line": 135,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-810",
+   "severity": "low",
+   "title": "Signing everyone out after a secret key rotation leaves Claude connections open",
+   "file": "core/management/commands/end_all_sessions.py",
+   "line": 12,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-811",
+   "severity": "low",
+   "title": "Removing a stolen passkey or app does not end the Claude connection it allowed",
+   "file": "accounts/connector.py",
+   "line": 508,
+   "outcome": "catch-up",
+   "note": "Low: ending a connection is one press on Claude connections; tie it to the passkey later.",
+   "issue": "#422"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "Any text Claude sends as a tool name is written to the append-only audit log",
+   "file": "accounts/connector_mcp.py",
+   "line": 131,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "Allow pressed after the confirm window ends in a misleading 'Enter the key again' message",
+   "file": "accounts/connector_views.py",
+   "line": 135,
+   "outcome": "catch-up",
+   "note": "Low: only the message after a late Allow is unclear; nothing is allowed.",
+   "issue": "#422"
+  },
+  {
+   "id": "SIR-812",
+   "severity": "medium",
+   "title": "A refresh token two rotations old is not seen as reuse, so a thief who refreshes twice keeps the connection",
+   "file": "accounts/connector.py",
+   "line": 487,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-813",
+   "severity": "medium",
+   "title": "The public privacy policy does not name Anthropic while the connector sends it owners' details",
+   "file": "community/privacy_policy.py",
+   "line": 135,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-814",
+   "severity": "medium",
+   "title": "The 50-row cut drops overdue and legal-deadline items, and the description promises the soonest first",
+   "file": "accounts/connector_tools.py",
+   "line": 109,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-815",
+   "severity": "medium",
+   "title": "Removing a login's password signs it out everywhere but leaves its Claude connection working",
+   "file": "accounts/signals.py",
+   "line": 132,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-816",
+   "severity": "medium",
+   "title": "An unknown tool name is written to the append-only audit as typed, and a NUL in it is a 500",
+   "file": "accounts/connector_mcp.py",
+   "line": 131,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-817",
+   "severity": "low",
+   "title": "Token refresh and signing out everywhere lock the login and the connection in opposite order (deadlock)",
+   "file": "accounts/connector.py",
+   "line": 455,
+   "outcome": "catch-up",
+   "note": "Low: Postgres ends one of the two and the person tries again.",
+   "issue": "#422"
+  },
+  {
+   "id": "SIR-818",
+   "severity": "low",
+   "title": "Two quick presses of Get my client ID leave two working client IDs",
+   "file": "accounts/connector.py",
+   "line": 201,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-819",
+   "severity": "low",
+   "title": "A consent answer sent after the fresh check ran out comes back with 'Enter the key again', and Don't allow needs a passkey too",
+   "file": "accounts/connector_views.py",
+   "line": 135,
+   "outcome": "catch-up",
+   "note": "Low: only the message after a late Allow is unclear; nothing is allowed.",
+   "issue": "#422"
+  },
+  {
+   "id": "SIR-820",
+   "severity": "low",
+   "title": "A state longer than 500 characters is cut without a word, so the connection fails at Claude",
+   "file": "accounts/connector.py",
+   "line": 286,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-821",
+   "severity": "low",
+   "title": "Deeply nested JSON answers 500 instead of a parse error",
+   "file": "accounts/connector_mcp.py",
+   "line": 64,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-822",
+   "severity": "low",
+   "title": "A connection that goes quiet, runs out or loses its seat is never recorded as ended unless Claude calls again",
+   "file": "accounts/connector.py",
+   "line": 508,
+   "outcome": "catch-up",
+   "note": "Low: the connection no longer works; only its record as ended is late.",
+   "issue": "#422"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "The board emails are sent one by one inside Claude's token request, before the tokens are returned",
+   "file": "accounts/connector.py",
+   "line": 738,
+   "outcome": "catch-up",
+   "note": "Low: a slow mail service only delays the answer.",
+   "issue": "#422"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "Two documents still say the owner adds the Cloudflare rules by hand; main's apply.py now makes them",
+   "file": "docs/claude/deployment.md",
+   "line": 91,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "Claim CLM-001 does not list the connector's anonymous addresses",
+   "file": "regression/claims.yaml",
+   "line": 4,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
   }
- ]
+ ],
+ "passes": 2
 }
