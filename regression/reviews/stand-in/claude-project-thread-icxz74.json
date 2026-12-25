@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-icxz74",
  "reviewed_commit": "cc272921bffa8792b63a133d430166fc73248967",
- "reviewed_at": "2026-12-25 20:33 UTC",
+ "reviewed_at": "2026-12-25 20:36 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 2,
+ "passes": 1,
  "findings": [
   {
    "id": "BUG-001",
@@ -367,6 +367,24 @@
    "line": 284,
    "outcome": "catch-up",
    "issue": "#755"
+  },
+  {
+   "id": "SIR-1301",
+   "severity": "medium",
+   "title": "A second owner with almost the name of the one on record is taken for them on another home",
+   "file": "community/register_import.py",
+   "line": 931,
+   "outcome": "fixed",
+   "note": "2ed20d3b3"
+  },
+  {
+   "id": "SIR-1302",
+   "severity": "low",
+   "title": "A buyer invited after sign-ups opened comes back on My items when the invitation runs out",
+   "file": "community/transfer_flow.py",
+   "line": 1794,
+   "outcome": "fixed",
+   "note": "2ed20d3b3"
   }
  ]
 }
