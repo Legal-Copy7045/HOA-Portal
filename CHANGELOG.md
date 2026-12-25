@@ -71,7 +71,7 @@ Corrections to payments and the books before owners pay through the portal. Auto
 - Bank payments returned after they were recorded, and refunds made while the portal was offline, are picked up more reliably.
 - A bank statement uploaded twice can't add its lines twice: lines that came in since the preview are marked and unchecked.
 - A refund paid by check is taken back only by voiding the check, never by reversing its entry.
-- A refund already made at Stripe is never asked for a second time. My items and the request's page say to cancel the request instead.
+- A refund that Stripe shows as made is not asked for a second time. My items and the request's page say to cancel the request instead.
 - The time limit of the assessment lien reads four years, as in the Uniform Planned Community Act, instead of three.
 
 ### Security

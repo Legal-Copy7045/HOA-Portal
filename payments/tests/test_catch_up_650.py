@@ -207,3 +207,18 @@ def test_the_board_is_warned_two_weeks_ahead(aw, days, title):
     assert [i.title.startswith(title) for i in items] == ([True] if title else [])
     assert opening_hold.my_items(aw["owner"]) == []
     assert bool(opening_hold.board_words()) == (days == 0)
+
+
+def test_nothing_is_sent_again_while_the_opening_balances_wait(client, aw, monkeypatch):
+    """The board can record that there are none, and correct that while a charge that never
+    reached Stripe is still unanswered."""
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    aw["fake"].refuse_posts = 3  # the first try and its two resends
+    autopay.run()
+    with monkeypatch.context() as m:
+        m.setattr(opening_hold, "holds", lambda lot_id: True)
+        autopay.poll_attempts(timezone.now() + datetime.timedelta(minutes=11))
+        assert not aw["fake"].intents
+    autopay.poll_attempts(timezone.now() + datetime.timedelta(minutes=22))
+    assert len(aw["fake"].intents) == 1

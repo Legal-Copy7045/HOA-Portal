@@ -405,15 +405,18 @@ def poll_recent_refunds(now=None, since=None, limit_pages: int = 5, *, strict: b
                 ).values_list("stripe_id", flat=True)
             )
         charges |= found
-    count = 0
+    count, unread = 0, None
     for payment in StripePayment.objects.filter(charge_id__in=charges).select_related(
         "lot", "entry", "checkout"
     ):
         try:
             watch_one(payment)
-        except stripe_api.StripeError:
+        except stripe_api.StripeError as exc:
+            unread = exc
             continue
         count += 1
+    if strict and unread is not None:
+        raise unread  # the others are done; the next daily check looks back as far
     return count
 
 
