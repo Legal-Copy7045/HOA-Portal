@@ -353,3 +353,22 @@ def test_a_phone_already_on_record_is_not_noted_again(client, board):
     _page, result = _plan(client, _upload(client, _csv(*rows)))
     assert [c.field for c in result.conflicts] == ["phone"]
     assert result.contacts == [] and result.notes == []
+
+
+@pytest.mark.parametrize("choice", ["file", "portal"])
+def test_an_owner_with_another_email_on_record_is_one_person_on_both_homes(client, board, choice):
+    from community.models import Ownership
+
+    pat = _owner(
+        LotFactory(number=1, street_address="100 Fictional Lane"),
+        "Pat Imaginary",
+        "old@example.com",
+    )
+    record = _upload(client, _csv(PAT.format("", ",,,"), SECOND.format("", ",,,")))
+    _import(client, record, choices={f"choice-1-email-{pat.pk}": choice})
+    record.refresh_from_db()
+    assert record.imported_at
+    with system_access("t"):
+        assert Ownership.objects.active().get(lot__number=2).person_id == pat.pk
+        email = Person.objects.get(pk=pat.pk).email
+    assert email == ("pat.i@example.com" if choice == "file" else "old@example.com")

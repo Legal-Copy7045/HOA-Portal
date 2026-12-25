@@ -44,6 +44,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from community.models import Lot, Ownership, OwnershipType, Person, RegisterImport
@@ -918,6 +919,11 @@ def check(sheet: Sheet, *, actor=None) -> Check:
         holders[fill_in["email"].lower()].append(
             (fill_in["person_id"], names_of.get(fill_in["person_id"], []))
         )
+    # The same for an owner whose email on record differs from the file's: whichever
+    # the board keeps, their row on another home is still them.
+    for c in result.conflicts:
+        if c.field == "email" and c.person_id and c.file:
+            holders[c.file.lower()].append((c.person_id, names_of.get(c.person_id, [])))
     planned_new: dict[str, tuple[str, int]] = {}  # email -> (name, lot) of a new person
     # The importer's own row is theirs on the email alone: they are signed in
     # with it, whatever short name their profile carries (D177: the sole
@@ -1760,10 +1766,14 @@ def write(result: Check, *, actor, request=None, choices: dict | None = None) ->
                     # address that became someone else's since the check is
                     # left off, never a reason to make them this home's owner.
                     with system_access("register import: match person"):
-                        holders = list(
+                        # The person the check matched first, whatever email the
+                        # portal keeps for them.
+                        checked = owner.get("person_id")
+                        holders = sorted(
                             Person.objects.filter(
-                                email__iexact=email, merged_into__isnull=True
-                            ).order_by("pk")
+                                Q(email__iexact=email) | Q(pk=checked), merged_into__isnull=True
+                            ),
+                            key=lambda p: (p.pk != checked, p.pk),
                         )
                     person = next(
                         (
