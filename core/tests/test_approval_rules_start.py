@@ -153,7 +153,6 @@ def test_the_owners_table_has_57_rows_each_mapped():
         "ledger.opening_import",  # G4, go-live plan, owner 2026-12-21
         "payments.autopay_resume",  # G6, go-live plan, owner 2026-12-21
         "board_letters.agree",  # D-LETTERS, owner 2026-12-21
-        "service.topup",  # D-SERVICE-TOPUPS, owner 2026-12-24
         "automation.turn_on",  # D-AUTOMATIONS, owner 2026-12-24
         "service.topup",  # D-SERVICE-TOPUPS (0.184.0): a second board member approves a rule
     }
