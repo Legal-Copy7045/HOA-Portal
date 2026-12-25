@@ -1,0 +1,163 @@
+{
+ "branch": "claude/project-thread-1r6fd6",
+ "reviewed_commit": "20306c6574d79d81dbe6f4098937585051108927",
+ "reviewed_at": "2026-12-25 17:22 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 1,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "From the first charge day, the invitation preview shows a different letter than most owners are sent",
+   "file": "community/welcome_letter.py",
+   "line": 395,
+   "outcome": "fixed",
+   "note": "sample_kind counts the owners still without a login; test_the_board_is_sent_to_the_letter_most_owners_get"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "The configuration file leaves out the new first letter for owners already here, so the imported welcome letter replaces it",
+   "file": "community/config_transfer.py",
+   "line": 358,
+   "outcome": "catch-up",
+   "issue": "#756"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "Urgent texts turned on with the sign-in number skip the check for a phone that replied STOP",
+   "file": "comms/sms.py",
+   "line": 496,
+   "outcome": "catch-up",
+   "issue": "#756"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "A township permit chosen but not uploaded is still dropped without a word when the request is sent",
+   "file": "templates/arc/_permit_section.html",
+   "line": 8,
+   "outcome": "fixed",
+   "note": "templates/arc/_permit_section.html marks the permit file and the Submit all Permits form"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "The public texting terms still promise that texts start only after a 6-digit code is entered for them",
+   "file": "templates/comms/text_terms.html",
+   "line": 20,
+   "outcome": "fixed",
+   "note": "templates/comms/text_terms.html, docs/claude/security.md say when no code is asked"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "The owner's first name is in two new code comments",
+   "file": "community/owner_setup_views.py",
+   "line": 529,
+   "outcome": "fixed",
+   "note": "community/owner_setup_views.py and community/tests/test_first_day_setup.py say owner"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "Urgent texts turned on from the sign-in phone say they will arrive even when the number replied STOP or the carrier blocks the association's sender",
+   "file": "comms/sms.py",
+   "line": 496,
+   "outcome": "catch-up",
+   "issue": "#756"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "info",
+   "title": "Continue with a typed code turns urgent texts on although the consent box is not ticked",
+   "file": "community/owner_setup_views.py",
+   "line": 466,
+   "outcome": "fixed",
+   "note": "docs/decisions.md D-FIRST-DAY: typing the texted code is the consent"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The invitation preview (and the Edit the welcome letter link) shows the newcomer letter while long-time owners are sent the first letter, whenever no future first charge day is on record",
+   "file": "community/welcome_letter.py",
+   "line": 395,
+   "outcome": "fixed",
+   "note": "same fix as BUG-001 (community/welcome_letter.py)"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A masked copy no longer recognizes a deemed approval that waits for the permit check and tells the owner to upload the permit",
+   "file": "arc/services.py",
+   "line": 3020,
+   "outcome": "catch-up",
+   "issue": "#756"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The committee is told 'The homeowner sent the township permit' when it was the review clock that ran out",
+   "file": "arc/services.py",
+   "line": 3081,
+   "outcome": "catch-up",
+   "issue": "#756"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Acknowledgment reminder and page help make an owner who still has to upload the permit wait for the committee",
+   "file": "arc/approval_notice.py",
+   "line": 837,
+   "outcome": "fixed",
+   "note": "arc/approval_notice.py and templates/arc/_approval_notice.html ask for the permit while it is missing"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A refusal on the last payment step still opens My account at the top, away from the reason",
+   "file": "templates/payments/_pay_card.html",
+   "line": 2,
+   "outcome": "fixed",
+   "note": "templates/payments/_pay_card.html"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Compare settings shows the default first letter as in use while the portal sends the board's own welcome letter",
+   "file": "community/settings_compare.py",
+   "line": 452,
+   "outcome": "fixed",
+   "note": "community/settings_compare.py"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Manual checks still ask for 'Finish setting up \u00b7 N left', which the dashboard no longer shows",
+   "file": "regression/manual.yaml",
+   "line": 2523,
+   "outcome": "fixed",
+   "note": "regression/manual.yaml; the catalogue text is in #756"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "A refusal when paying from the saved bank still opens My account at the top, away from the reason (SIR-505's fix is incomplete)",
+   "file": "templates/payments/_make_payment.html",
+   "line": 49,
+   "outcome": "catch-up",
+   "issue": "#756"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "info",
+   "title": "Submit all Permits asks its confirmation before the page notices the permit was not added",
+   "file": "static/js/unsent-files.js",
+   "line": 18,
+   "outcome": "catch-up",
+   "issue": "#756"
+  }
+ ]
+}
