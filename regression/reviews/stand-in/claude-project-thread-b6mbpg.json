@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-b6mbpg",
- "reviewed_commit": "0c2c018616d8954ffde399aa0237650282c1ed23",
- "reviewed_at": "2026-12-25 02:19 UTC",
+ "reviewed_commit": "b517106b155d080f412443b461f6979337b58e48",
+ "reviewed_at": "2026-12-25 02:23 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 1,
+ "passes": 2,
  "findings": [
   {
    "id": "BUG-001",
@@ -151,6 +151,42 @@
    "title": "The denial letter's code has no manual check, though the release asks for one",
    "file": "regression/manual.yaml",
    "line": 1353,
+   "outcome": "fixed",
+   "note": "Fixed in this release; see regression/reviews/release-01830.md"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Choosing another neighbor on a scanned signature that was just confirmed moves its objection mark to the wrong home",
+   "file": "arc/signoffs.py",
+   "line": 1510,
+   "outcome": "fixed",
+   "note": "Fixed in this release; see regression/reviews/release-01830.md"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "An objection made during an appeal tells reviewers to read it before the committee decides, but the board decides then",
+   "file": "comms/threads.py",
+   "line": 654,
+   "outcome": "fixed",
+   "note": "Fixed in this release; see regression/reviews/release-01830.md"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "info",
+   "title": "On a paper form with several neighbors, the order of the rows decides whether the committee gets an objection email",
+   "file": "arc/paper.py",
+   "line": 546,
+   "outcome": "fixed",
+   "note": "Fixed in this release; see regression/reviews/release-01830.md"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "info",
+   "title": "The sysadmin manual and the reminder-days rule still say dues and payment texts, and urgent alerts, are for owners only",
+   "file": "docs/manual/sysadmin-setup.md",
+   "line": 438,
    "outcome": "fixed",
    "note": "Fixed in this release; see regression/reviews/release-01830.md"
   }
