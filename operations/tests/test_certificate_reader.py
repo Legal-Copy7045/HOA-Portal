@@ -39,6 +39,18 @@ TYPED = {
 }
 
 
+def one_page() -> bytes:
+    """A real page, without text, as a scan is: the portal reads it to its end."""
+    import io
+
+    from pypdf import PdfWriter
+
+    out, writer = io.BytesIO(), PdfWriter()
+    writer.add_blank_page(width=612, height=792)
+    writer.write(out)
+    return out.getvalue()
+
+
 def answer(**changes) -> dict:
     values = {
         "is_certificate": "yes",
@@ -94,7 +106,7 @@ def submitted(w, items=("coi_gl",), answers=None):
         from operations.tests.vendor_helpers import pdf
 
         rnd.refresh_from_db()
-        vo.upload_file(rnd, "coi_gl", pdf("coi.pdf"))
+        vo.upload_file(rnd, "coi_gl", pdf("coi.pdf", one_page()))
         rnd.refresh_from_db()
         return rnd, vo.submit(rnd)
     return rnd, fill_and_submit(rnd, answers)
@@ -388,3 +400,28 @@ def test_a_file_that_shows_a_w9_is_never_sent_to_be_read(w, monkeypatch, words):
     process(sub)
     assert w["read"] == []
     assert "also holds a W-9" in str(CertificateCheck.objects.get(submission=sub).points)
+
+
+def test_a_file_not_read_to_its_end_waits_unread(w, monkeypatch):
+    from operations import pdf_text
+
+    on(w)
+    _rnd, sub = submitted(w)
+    monkeypatch.setattr(pdf_text, "pdf_text", lambda data: ("Certificate", False))
+    process(sub)
+    assert w["read"] == []
+
+
+def test_an_answer_to_a_redirected_request_waits_for_the_board(w):
+    from operations import services
+    from operations.onboarding_models import OnboardingRound
+
+    on(w)
+    rnd, sub = submitted(w)
+    OnboardingRound.objects.filter(pk=rnd.pk).update(created_by=None)  # the portal's own
+    services.save_vendor(
+        vendor=w["vendor"], name=w["vendor"].name, email="other@example.test", actor=w["b1"]
+    )
+    process(sub)
+    assert w["read"] == []
+    assert "changed the vendor's name" in str(CertificateCheck.objects.get(submission=sub).points)

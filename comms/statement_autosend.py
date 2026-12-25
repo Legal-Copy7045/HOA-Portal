@@ -404,10 +404,17 @@ def _went(row: StatementRun) -> str:
     return f"{words}; {held} held back" if held else words
 
 
-def _sending() -> bool:
-    """The portal handed this period's batch to PostGrid, and the send hasn't failed."""
-    row = _run_of(paper_statements.current()["key"])
-    if row is None or row.outcome != StatementRun.QUEUED:
+def _gone() -> bool:
+    """This period's batch was mailed, or the portal handed it to PostGrid and the send
+    hasn't failed: nobody prints it."""
+    key = paper_statements.current()["key"]
+    batch = paper_statements.batch_for(key)
+    if batch is None:
+        return False
+    if papermail.closing_event(batch) is not None:  # one marked not sent is no batch
+        return True
+    row = _run_of(key)
+    if row is None or row.outcome != StatementRun.QUEUED or row.mailing_id != batch.pk:
         return False
     end = service_send.end_step(row.send)
     return end is None or end.kind != ServiceSendStep.FAILED
@@ -421,5 +428,5 @@ def panel(waiting: bool) -> dict:
         "on": on,
         "trouble": trouble() if waiting else None,
         "taking": bool(waiting and on and _takes(paper_statements.current())),
-        "sending": bool(waiting and _sending()),
+        "gone": _gone(),
     }

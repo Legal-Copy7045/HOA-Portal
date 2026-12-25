@@ -106,6 +106,7 @@ def test_every_program_started_with_its_own_environment_can_start_python():
         "e = child_env()\nfor e in x:\n    subprocess.run(c, env=e)",
         "def f(env=None):\n    if env is None:\n        env = child_env()\n"
         "    subprocess.run(c, env=env)",
+        "env = child_env()\nf = lambda env: subprocess.run(c, env=env)",
         "env = child_env()\ndef f(**env):\n    subprocess.run(c, env=env)",
     ],
     ids=[
@@ -130,6 +131,7 @@ def test_every_program_started_with_its_own_environment_can_start_python():
         "options_with_one",
         "set_in_a_loop",
         "handed_in_or_the_helper",
+        "handed_to_a_lambda",
         "all_that_was_handed_in",
     ],
 )

@@ -1958,11 +1958,14 @@ def added_by(rnd: OnboardingRound, user) -> bool:
     return bool(profile and profile.approved_at is None and profile.invited_by_id == user.pk)
 
 
-def _enough_others(rnd: OnboardingRound, user, *, own_links: bool = False) -> bool:
+def _enough_others(
+    rnd: OnboardingRound, user, *, own_links: bool = False, less: frozenset | set = frozenset()
+) -> bool:
     """Enough board members can approve without ``user``, the sender and anyone named in the
     vendor's disclosure. On a small board the one who added it must be able to (SIR-3607).
     A conflict only ``user`` recorded doesn't count, or they could rule the others out and
-    approve alone (#558); ``own_links`` counts it."""
+    approve alone (#558); ``own_links`` counts it. ``less``: the ids of users held back as
+    ``user`` is, so that two of them never wait for each other."""
     from accounts import suspension
     from community.models import Person
     from core.policy_mfa import people_with_mfa
@@ -1982,11 +1985,14 @@ def _enough_others(rnd: OnboardingRound, user, *, own_links: bool = False) -> bo
     able = {
         pk
         for uid, (pk, on) in logins.items()
-        if on
-        or (
-            off[uid].suspension
-            and off[uid].suspension.by_id == user.pk
-            and not off[uid].confirmation
+        if uid not in less
+        and (
+            on
+            or (
+                off[uid].suspension
+                and off[uid].suspension.by_id == user.pk
+                and not off[uid].confirmation
+            )
         )
     }
     starters = {policy.roles_for(u).person_id for u in (user, rnd.created_by) if u is not None}
@@ -1996,28 +2002,40 @@ def _enough_others(rnd: OnboardingRound, user, *, own_links: bool = False) -> bo
 def started_by(rnd: OnboardingRound, user) -> bool:
     """``user`` sent this round, or added the vendor it is for, or changed where the portal's
     own request went, and others can approve it."""
-    return rnd.created_by_id == user.pk or (
-        (added_by(rnd, user) or _redirected(rnd, user)) and _enough_others(rnd, user)
+    if rnd.created_by_id == user.pk:
+        return True
+    redirected = _redirected_by(rnd)
+    return (added_by(rnd, user) or user.pk in redirected) and _enough_others(
+        rnd, user, less=redirected
     )
 
 
-def _redirected(rnd: OnboardingRound, user) -> bool:
-    """The portal opened this request (D-VENDOR-CHASE) and ``user`` changed the vendor's name,
-    address or email since shortly before: the answer may be from an address of theirs."""
+def _redirected_by(rnd: OnboardingRound) -> set[int]:
+    """The portal opened this request (D-VENDOR-CHASE): who changed the vendor's name, address
+    or email since shortly before. The answer may be from an address of theirs."""
     from audit.models import AuditEvent
     from community.rules import rule
 
     if rnd.created_by_id is not None:
-        return False
+        return set()
     since = rnd.created_at - datetime.timedelta(days=rule("anomaly.payee_change_days"))
-    return AuditEvent.objects.filter(
-        action="vendor.saved",
-        target_type="operations.vendor",
-        target_id=str(rnd.vendor_id),
-        actor_id=user.pk,
-        metadata__payee_changed=True,
-        occurred_at__gte=since,
-    ).exists()
+    return set(
+        AuditEvent.objects.filter(
+            action="vendor.saved",
+            target_type="operations.vendor",
+            target_id=str(rnd.vendor_id),
+            actor__isnull=False,
+            metadata__payee_changed=True,
+            occurred_at__gte=since,
+        ).values_list("actor_id", flat=True)
+    )
+
+
+def _own_part(rnd: OnboardingRound, user, what: str = "vendor") -> str:
+    """Why ``started_by`` counts somebody who didn't send the round."""
+    if rnd.created_by_id is None and not added_by(rnd, user):
+        return "You changed this vendor's name, address or email lately"
+    return f"You added this {what}"
 
 
 def approval_refusal(
@@ -2049,7 +2067,7 @@ def approval_refusal(
             else "another board member approves"
         )
         did = (
-            "You added this vendor"
+            _own_part(rnd, actor)
             if rnd.created_by_id != actor.pk
             else "You sent this vendor for approval"
             if without_form(latest_submission(rnd))
@@ -2143,7 +2161,7 @@ def approve(
             is_starter=started and not alone,
             started_at=rnd.created_at,
             error=OnboardingError,
-            words="You added this vendor; another board member approves it."
+            words=f"{_own_part(rnd, actor)}; another board member approves it."
             if rnd.created_by_id != actor.pk
             else "You sent this vendor for approval; another board member approves it."
             if direct
@@ -3321,17 +3339,15 @@ def my_items(user) -> list:
             submission = latest_submission(rnd)
             have = len(approvers(submission)) if submission else 0
             own = approval_rules.needs_second(RULE) and started_by(rnd, user)
-            sent = rnd.created_by_id == user.pk
+            part = (
+                "You sent this one" if rnd.created_by_id == user.pk else _own_part(rnd, user, "one")
+            )
             flags = approval_flags(rnd, submission)
             out.append(
                 Item(
                     "Vendors",
                     f"Review vendor onboarding: {rnd.vendor.name}",
-                    (
-                        f"You {'sent' if sent else 'added'} this one: you would approve it alone · "
-                        if own
-                        else ""
-                    )
+                    (f"{part}: you would approve it alone · " if own else "")
                     + f"{have} of {approvals_needed()} approvals · submitted "
                     f"{short_date(timezone.localdate(rnd.status_changed_at))}"
                     + (f" · Read before you approve: {'; '.join(flags)}" if flags else ""),

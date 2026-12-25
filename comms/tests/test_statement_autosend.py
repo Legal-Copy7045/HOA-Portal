@@ -666,6 +666,28 @@ def test_a_settled_special_assessment_does_not_hide_another_charge(s):
     assert rose(s["lot_a"], None)
 
 
+def test_a_charge_reversed_again_is_no_surprise(s):
+    with system_access("test"):
+        entry = LedgerEntry.objects.filter(lot=s["lot_a"]).first()
+        common = {"lot": s["lot_a"], "account_id": entry.account_id, "posted_on": TODAY}
+        rows = LedgerEntry.objects
+        rows.create(
+            **common, kind=EntryKind.SPECIAL_ASSESSMENT, amount_cents=1000_00, description="Basin"
+        )
+        wrong = rows.create(
+            **common, kind=EntryKind.OTHER_CHARGE, amount_cents=900_00, description="Mistake"
+        )
+        assert rose(s["lot_a"], None)
+        rows.create(
+            **common,
+            kind=EntryKind.REVERSAL,
+            amount_cents=-900_00,
+            description="Taken back",
+            reverses=wrong,
+        )
+    assert not rose(s["lot_a"], None)
+
+
 def _name_in_the_disclosure(monkeypatch, user):
     from operations import service_topups, vendor_onboarding
     from operations.models import Vendor
@@ -694,11 +716,12 @@ def test_an_interest_recorded_before_the_letters_go_stops_them(s, monkeypatch):
     assert "stopped" in statement_autosend.recent()[0][1]
 
 
-def test_paper_mail_does_not_ask_to_print_what_is_on_its_way(s, client):
+def test_paper_mail_does_not_ask_to_print_what_is_on_its_way(s, client, settings):
+    live(s, settings)
     on(s)
     assert go() == StatementRun.QUEUED
     client.force_login(s["board"])
     for _ in range(2):  # being sent, then sent
         page = client.get(reverse("paper_mail")).content.decode()
-        assert "print them and mark them mailed" not in page
+        assert "auto-statements-gone" in page and "print them and mark" not in page
         run_sends(batch())

@@ -490,3 +490,13 @@ def test_who_changed_the_vendors_email_does_not_approve_the_answer_alone(w, sett
     rnd = rounds(w["vendor"]).get()
     assert rnd.created_by_id is None
     assert vo.started_by(rnd, w["b1"]) and not vo.started_by(rnd, w["b2"])
+    assert vo._own_part(rnd, w["b1"]).startswith("You changed this vendor's")
+    # Both did: with nobody else to ask, neither waits for the other.
+    services.save_vendor(
+        vendor=w["vendor"],
+        name=w["vendor"].name,
+        email="other@example.test",
+        address="1 Example Way",
+        actor=w["b2"],
+    )
+    assert not vo.started_by(rnd, w["b1"]) and not vo.started_by(rnd, w["b2"])

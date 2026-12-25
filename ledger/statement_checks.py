@@ -36,19 +36,22 @@ def _rose(lot_id: int, account_id, since: datetime.date, seen_at, allowed: int) 
     shown = Q(posted_on__lte=since)
     if seen_at is not None:
         shown &= Q(created_at__lte=seen_at)
-    special = Q(kind=EntryKind.SPECIAL_ASSESSMENT)
+    kind, reverses = EntryKind, "reverses__kind"  # a reversal goes with what it reverses
+    special = Q(kind=kind.SPECIAL_ASSESSMENT) | Q(**{reverses: kind.SPECIAL_ASSESSMENT})
+    paid = Q(kind=kind.PAYMENT) | Q(**{reverses: kind.PAYMENT})
     with system_access("paper statements: how much a balance rose"):
         entries = LedgerEntry.objects.filter(lot_id=lot_id)
         if account_id:
             entries = entries.filter(account_id=account_id)
         sums = entries.aggregate(
             now=Sum("amount_cents"),
-            charged=Sum("amount_cents", filter=~shown & ~special & Q(amount_cents__gt=0)),
-            taken_off=Sum("amount_cents", filter=~shown & ~special & Q(amount_cents__lt=0)),
+            every=Sum("amount_cents", filter=~shown),
             special=Sum("amount_cents", filter=~shown & special),
+            paid=Sum("amount_cents", filter=~shown & paid),
         )
-    settled = (sums["taken_off"] or 0) + max(sums["special"] or 0, 0)
-    added = (sums["charged"] or 0) + min(settled, 0)
+    levied, received = sums["special"] or 0, sums["paid"] or 0
+    added = (sums["every"] or 0) - levied - received
+    added += min(received + max(levied, 0), 0) if received < 0 else received
     return (sums["now"] or 0) > 0 and added > allowed
 
 

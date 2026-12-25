@@ -51,7 +51,7 @@ class _File:
                 self.modules |= {a.asname or a.name for a in child.names if a.name == "subprocess"}
             elif isinstance(child, ast.ImportFrom) and child.module == "subprocess":
                 self.names |= {a.asname or a.name for a in child.names if a.name in STARTS}
-            inside = isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef)
+            inside = isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda)
             self._walk(child, [child, *scopes] if inside else scopes)
 
     def _own(self, scope: Scope) -> list[ast.AST]:
