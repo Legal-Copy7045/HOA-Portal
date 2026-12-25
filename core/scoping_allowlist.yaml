@@ -16,7 +16,7 @@
   "end_for_user": {uses: 2, reason: "Claude connector: the one login that changed its password or signed out everywhere: its open connections end and its unused codes are spent"}
   "exchange_code.locked": {uses: 1, reason: "Claude connector: the one-time code matching the presented code's hash, checked with its PKCE verifier (the code is the credential)"}
   "note_call": {uses: 1, reason: "Claude connector: counting a call on the connection that was just authenticated"}
-  "refresh_tokens.locked": {uses: 3, reason: "Claude connector: the connection matching the refresh token's hash, or the one whose replaced token was used again (ended)"}
+  "refresh_tokens.locked": {uses: 2, reason: "Claude connector: the connection matching the refresh token's hash, or the one whose replaced token was used again (ended)"}
   "revoke_token": {uses: 2, reason: "Claude connector: the connection matching the presented token's hash, ended only when the client ID matches too"}
 "accounts/console_link.py":
   "_cancel_open_resets": {uses: 1, reason: "console sign-in link: cancel the login's open assisted resets (the link replaces them)"}
