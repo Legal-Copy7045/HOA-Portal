@@ -329,19 +329,27 @@ def items_for(user) -> list[Item]:
                 )
             )
 
-    # Invoices I can approve (not entered by me, not approved by me yet).
+    # Invoices I can approve (not approved by me yet).
     if can(user, "invoice.approve"):
+        from django.db.models import Case, Q, When
+
         from operations.models import Invoice, InvoiceApproval
+        from operations.services import is_vendor, may_approve_own, sent_by
 
         done = InvoiceApproval.objects.filter(approver=user).values_list("invoice_id", flat=True)
         # One page's budget and books, shared by every invoice (D-SPEED-NAV).
         budget_memo: dict = {}
         for inv in (
             Invoice.objects.filter(state="pending_approval")
-            .exclude(entered_by=user)
             .exclude(pk__in=done)
-            .select_related("vendor", "entered_by")
+            .annotate(mine=Case(When(Q(entered_by=user) | sent_by(user), then=True), default=False))
+            .select_related("vendor", "entered_by", "category")
         ):
+            # Their own only up to the amount, or as the only board member (D-OWN-BILL).
+            if inv.mine and not may_approve_own(user, inv):
+                continue
+            if is_vendor(user, inv.vendor):  # never theirs, at any amount
+                continue
             # 0.55: an invoice without its file, or over budget, contract or
             # estimate, is approved from its page (with a note), not in a batch.
             from operations import spending
@@ -360,7 +368,7 @@ def items_for(user) -> list[Item]:
             from core.people import display_name
 
             asked = display_name(inv.entered_by) if inv.entered_by_id else ""
-            detail += f" · {format_cents(inv.amount_cents)}" + (
+            detail += f" · {format_cents(inv.amount_cents)} on {inv.category}" + (
                 f" · entered by {asked}" if asked else ""
             )
             out.append(
@@ -376,6 +384,7 @@ def items_for(user) -> list[Item]:
                     decision=("invoice", inv.pk)
                     if check["has_file"] and not check["warnings"]
                     else (),
+                    seen=str(inv.category_id),
                 )
             )
     if can(user, "seat.manage"):
@@ -553,6 +562,12 @@ def items_for(user) -> list[Item]:
     out.extend(spending.my_items(user, today))
     # A service's top-up rule to approve, and its bank lines to check.
     out.extend(service_topups.my_items(user))
+    # Bank lines that may pay a bill (D-BILL-SETTLE), an automation to approve.
+    from ledger.bankfeeds import settle
+    from operations import standing
+
+    out.extend(standing.my_items(user))
+    out.extend(settle.my_items(user))
     # A work order's estimate and a draft contract waiting for a board
     # member's approval (2026-12-12 sweep).
     out.extend(spending.approval_items(user))

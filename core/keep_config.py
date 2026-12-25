@@ -250,6 +250,8 @@ _RESET = {
         WorkOrderSend DeclarationsReading BillReading DisbursementRegisterSignature
         ServiceInvoiceRule ServiceInvoice
         ServiceBilling ServiceTopUpRule ServiceTopUpStep ServiceTopUp
+        StandingApproval StandingApprovalStep RoutineBillApproval
+        ExpenseLineChange
         VolunteerActivity VolunteerTurn VolunteerTurnChange VolunteerSwap VolunteerDone
         VolunteerBackup VolunteerTermsAcceptance VolunteerNotice
         VolunteerShift VolunteerShiftPlace VolunteerCall VolunteerCallAnswer
@@ -308,7 +310,8 @@ _RESET = {
         DepositBatch DepositItem BankReconciliation ReconciledItem
         CourtesyReminder StatementEmail CollectionLetter FormerOwnerNotice ReserveComponent
         ReservePlanSettings ReserveStudySnapshot BankTransaction BankBalance
-        BankMatch ChargeNumber PaymentApplication AssessmentPostingCheck DisbursementBatch
+        BankMatch BankSettlement BankSettlementItem ChargeNumber PaymentApplication
+        AssessmentPostingCheck DisbursementBatch
         DisbursementLine DisbursementDecision DisbursementEntry DisbursementCheck
         DisbursementCheckEvent BankFeedFetch StatementImport
         StatementImportLine ImportBatch ImportReversalRequest ImportReversal

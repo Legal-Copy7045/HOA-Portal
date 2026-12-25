@@ -429,7 +429,11 @@ def test_approving_an_invoice_needs_no_fresh_check(client):
     w["invoice"] = ops.INVOICE.apply(inv, "submit", actor=manager)
     client.force_login(w["b2"])
     url = reverse("decisions")
-    client.post(url, {"action": "review", f"choice_invoice_{w['invoice'].pk}": "approve"})
+    chosen = {
+        f"choice_invoice_{w['invoice'].pk}": "approve",
+        f"seen_invoice_{w['invoice'].pk}": str(w["invoice"].category_id),
+    }
+    client.post(url, {"action": "review", **chosen})
     response = client.post(
         url, {"action": "confirm", "reviewed_list": client.session["decisions_batch"]["id"]}
     )

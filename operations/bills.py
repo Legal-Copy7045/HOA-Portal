@@ -43,7 +43,7 @@ from django.utils import timezone
 
 from audit.services import record_event
 from core.money import format_cents
-from core.policy import can, require
+from core.policy import SYSTEM, can, require
 from core.text import single_line
 from operations.bill_models import BillReading, BillState
 from operations.bill_reader import BillRead, read
@@ -229,7 +229,8 @@ def known_addresses(vendor) -> list[str]:
 class Duplicate:
     """Something already in the portal that looks like the same bill."""
 
-    kind: str  # "invoice", "claim", "topup" or "bill" (uploaded, not entered yet)
+    # "invoice", "claim", "topup", "booked" (a bank line) or "bill" (uploaded, not entered yet)
+    kind: str
     pk: int
     text: str  # one plain sentence
     url: str
@@ -306,7 +307,29 @@ def possible_duplicates(
         from operations import service_topups
 
         out += service_topups.like_topups(names, amount_cents, invoice_date)
+        out += _booked(names, amount_cents, invoice_date)
     return out
+
+
+def _booked(names, cents: int, day) -> list[Duplicate]:
+    """Payments the books have as an expense already, without a bill: a vendor that
+    takes its money from the bank is paid before its bill arrives."""
+    from ledger.bankfeeds import settle
+
+    if day is None:
+        return []
+    return [
+        Duplicate(
+            "booked",
+            line.pk,
+            f"The bank paid {format_cents(cents)} on {line.posted_on:%b} {line.posted_on.day}, "
+            f"{line.posted_on.year}, on a line with this vendor's name, and it is already an "
+            "expense in the books: this bill may be paid.",
+            reverse("books_coding"),
+            False,
+        )
+        for line in settle.booked_lines(names, cents, day, days=CLAIM_DAYS)
+    ]
 
 
 def _same_file(sha256: str, invoices, add, out: list, exclude_reading_id) -> None:
@@ -470,29 +493,50 @@ def bill_of(reading: BillReading) -> BillRead:
 
 
 def upload(
-    uploaded, *, actor, request=None, reader=None, allowed=None, email_id=None
+    uploaded, *, actor, request=None, reader=None, allowed=None, email_id=None, sender=None
 ) -> BillReading:
     """Keep the bill and, when its scan is clean and AI is on, read it.
     Raises ``documents.services.DocumentError`` when the file is refused
     (nothing is kept then). ``reader``: tests pass a fake for
     ``operations.bill_reader.read``. ``allowed``: fewer kinds of file than
-    ``ALLOWED``."""
+    ``ALLOWED``. ``sender``: the member who sent it on, when the portal (SYSTEM)
+    takes it from an email. With "Enter and submit clear bills" on (D-BILL-AUTO), a clear
+    one is an invoice waiting for approval when this returns."""
     require(actor, "invoice.enter")
     from comms import inbox_documents
     from documents.attachments import attach
 
     said = inbox_documents.notice(email_id)
+    if sender is None and said is not None and said.forwarded_by:
+        # Opened from the Inbox by another: whoever sent it on still never approves it.
+        sender = inbox_documents.sent_on_by(email_id)
     with transaction.atomic():
         reading = BillReading.objects.create(
             state=BillState.NOT_SCANNED,
-            created_by=actor,
+            created_by=sender or _person(actor),
             email_id=email_id,
             email_sent_on=said is not None and said.forwarded_by is not None,
         )
         attach(
-            reading, uploaded, actor=actor, label=LABEL, allowed=allowed or ALLOWED, request=request
+            reading,
+            uploaded,
+            actor=_person(actor),
+            label=LABEL,
+            allowed=allowed or ALLOWED,
+            request=request,
         )
-    return _read(reading, actor=actor, request=request, reader=reader)
+    return _enter_if_clear(_read(reading, actor=actor, request=request, reader=reader))
+
+
+def _person(actor):
+    """Who to name on a record: nobody for the portal itself."""
+    return None if actor is SYSTEM else actor
+
+
+def _enter_if_clear(reading: BillReading) -> BillReading:
+    from operations import bill_auto
+
+    return bill_auto.enter_if_clear(reading)
 
 
 def start(data: bytes, name: str, *, actor, request=None, reader=None) -> BillReading:
@@ -513,7 +557,7 @@ def read_again(reading: BillReading, *, actor, request=None, reader=None) -> Bil
         raise BillError("This bill is already dealt with.")
     if reading.state == BillState.READ:
         raise BillError("This bill has been read.")
-    return _read(reading, actor=actor, request=request, reader=reader)
+    return _enter_if_clear(_read(reading, actor=actor, request=request, reader=reader))
 
 
 def _read(reading: BillReading, *, actor, request, reader) -> BillReading:
@@ -565,7 +609,7 @@ def _read(reading: BillReading, *, actor, request, reader) -> BillReading:
         return reading
     record_event(
         "invoice.bill_read",
-        actor=actor,
+        actor=_person(actor),
         request=request,
         target=reading,
         metadata={"state": state, "fields": names[:200], "model": model},
@@ -950,6 +994,8 @@ def notes(reading: BillReading) -> list[str]:
 
     bill = bill_of(reading)
     out = list(bill.warnings)
+    if reading.invoice_id and reading.confirmed_by_id is None:
+        out.append("The portal entered and submitted this bill. Compare it with the file.")
     said = inbox_documents.notice(reading.email_id)
     if said is not None and said.forwarded_by:
         out.append(
@@ -1031,8 +1077,12 @@ def file_copy(reading: BillReading):
     return SimpleUploadedFile(att.original_filename, data, content_type=att.content_type)
 
 
-def confirm(reading: BillReading, *, confirmed: dict, actor, request=None, **fields) -> Invoice:
+def confirm(
+    reading: BillReading, *, confirmed: dict, actor, request=None, sender=None, **fields
+) -> Invoice:
     """The draft invoice a person checked, with the bill filed on it.
+    The portal (SYSTEM) enters a clear one itself, for ``sender``, who
+    uploaded or sent the bill on (``operations.bill_auto``).
     ``confirmed``: group -> the token of the box they ticked. Refused when a
     warning that applies now was not among those they confirmed."""
     from core.locks import lock
@@ -1056,26 +1106,26 @@ def confirm(reading: BillReading, *, confirmed: dict, actor, request=None, **fie
             number=fields["number"],
             amount_cents=fields["amount_cents"],
             invoice_date=fields["invoice_date"],
-            user=actor,
+            user=_person(actor),
         )
         _must_be_confirmed(found, confirmed)
-        invoice = services.create_invoice(actor=actor, request=request, **fields)
+        invoice = services.create_invoice(actor=actor, sender=sender, request=request, **fields)
         try:
-            attach(invoice, upload_copy, actor=actor, label=LABEL, request=request)
+            attach(invoice, upload_copy, actor=_person(actor), label=LABEL, request=request)
         except DocumentError as exc:
             raise BillError(str(exc)) from exc
         reading.invoice = invoice
         reading.flags = ",".join(sorted({w.key for w in found}))
-        reading.confirmed_by, reading.confirmed_at = actor, timezone.now()
+        reading.confirmed_by, reading.confirmed_at = _person(actor), timezone.now()
         reading.save(update_fields=["invoice", "flags", "confirmed_by", "confirmed_at"])
         record_event(
             "invoice.bill_confirmed",
-            actor=actor,
+            actor=_person(actor),
             request=request,
             target=invoice,
             metadata={"reading_id": reading.pk, "warnings": reading.flags},
         )
-        record_saved(reading, actor=actor, request=request)
+        record_saved(reading, actor=_person(actor), request=request)
     return invoice
 
 

@@ -271,7 +271,7 @@ def _invoice_adopted(inv, resolution, actor, request) -> str:
     rule at one person, setup mode, the sole board member) does applying it
     record that approval, in the name of the person applying, through
     ``operations.services.approve`` (its own checks), and never by one who
-    objected to the motion or entered the invoice."""
+    objected to the motion or entered or submitted the invoice."""
     from operations import services as ops
 
     inv.refresh_from_db()
@@ -281,7 +281,8 @@ def _invoice_adopted(inv, resolution, actor, request) -> str:
     have, need = len(ops.approvers(inv)), ops.approvals_required(inv)
     if (
         not _one_approval_completes(ops.INVOICE_RULE, need, have, actor, request, inv.created_at)
-        or inv.entered_by_id == actor.pk
+        or actor.pk in ops.submitters(inv)
+        or ops.own_interest(actor, inv)
         or _voted_against("invoice", inv.pk, actor)
     ):
         return f"{at}: recorded. " + _adopted_words("invoice", inv.pk, have, need, "invoice")

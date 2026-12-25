@@ -1647,6 +1647,9 @@ class CheckPrintSettings(models.Model):
 # --- SimpleFIN and statement import (D123): ledger/bankfeeds/models.py ----------------
 from ledger.bankfeeds.models import *  # noqa: E402, F403
 
+# Bank lines recorded as the payment of approved bills (D-BILL-SETTLE).
+from ledger.bankfeeds.settle_models import *  # noqa: E402, F403
+
 # --- Books and close (D69-D71): ledger/books/models.py ---------------------------------
 from ledger.books.models import *  # noqa: E402, F403
 

@@ -503,7 +503,7 @@ def look_alikes(service: str, cents: int, day: datetime.date, user=None) -> list
         for dup in bills.possible_duplicates(
             **who, amount_cents=cents, invoice_date=day, user=user
         ):
-            if dup.kind != "topup":  # the same amount again is what a top-up does
+            if dup.kind not in ("topup", "booked"):  # the same amount again is what a top-up does
                 found.setdefault((dup.kind, dup.pk), dup)
     # An unpaid invoice of the same amount, whatever its date.
     for inv in Invoice.objects.filter(
