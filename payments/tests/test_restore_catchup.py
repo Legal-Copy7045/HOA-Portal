@@ -206,6 +206,13 @@ def test_a_payment_the_portal_still_follows_is_never_listed(
     (told, *_more) = _told("Restored from a backup: automatic jobs are still waiting")
     assert "don't record it by hand" in told.body
 
+    # Also beside another payment that is missing.
+    aw["fake"].intents["pi_other"] = {
+        **intent,
+        "id": "pi_other",
+        "metadata": {**intent["metadata"], "nonce": "another"},
+    }
+    assert len(restore_catchup.missing_since(since)) == 1
     admin = make_member(roles=[Role.SYSADMIN])
     _mfa(client, admin)
     with django_capture_on_commit_callbacks(execute=True):

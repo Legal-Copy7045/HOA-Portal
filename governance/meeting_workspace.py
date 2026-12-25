@@ -190,6 +190,7 @@ def notice_rule(meeting) -> dict:
     if is_demo_citation(citation):
         citation = "demo data, not a real document"
     opens = services.notice_opens(meeting)
+    dropped = services.notice_letters_dropped(meeting)
     went_out = timezone.localdate(meeting.notice_sent_at or timezone.now())
     return {
         "days": days,
@@ -203,5 +204,8 @@ def notice_rule(meeting) -> dict:
         else [],
         "letters_waiting": meeting.status == MeetingStatus.SCHEDULED
         and meeting.notice_sent_at is not None
-        and services.notice_given_at(meeting) is None,
+        and services.notice_given_at(meeting) is None
+        and not dropped,
+        # Its letters were closed as not sent: the notice is given again.
+        "letters_dropped": meeting.status == MeetingStatus.SCHEDULED and dropped,
     }

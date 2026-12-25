@@ -575,7 +575,11 @@ DECISION_WORDS = {
 
 
 def _step(v: Violation, *actions):
-    return VIOLATION.history(v).filter(action__in=actions).order_by("-created_at", "-pk").first()
+    """The latest such step since the home was last sold: an earlier one was
+    about the seller's notice, never the one on the record now (#706)."""
+    history = VIOLATION.history(v).order_by("-created_at", "-pk")
+    step = history.filter(action__in=(*actions, "home_sold")).first()
+    return step if step is not None and step.action != "home_sold" else None
 
 
 def letter_moment(v: Violation, part: str = "notice") -> datetime.datetime | None:

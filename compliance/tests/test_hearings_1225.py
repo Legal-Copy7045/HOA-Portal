@@ -386,3 +386,81 @@ def test_the_board_sees_by_when_to_mail_the_hearing_letter(w, client):
     page = client.get(reverse("violation_detail", args=[v.pk])).content.decode()
     by = services.hearing_letter_by(v)
     assert f"mail the hearing notice by {by:%B} {by.day}, {by.year}" in page
+
+
+def test_a_buyer_never_gets_what_was_upheld_for_the_seller(
+    w, client, time_machine, django_capture_on_commit_callbacks
+):
+    """An upheld matter marked cured, or closed, after the sale stays the seller's."""
+    v = W.apply(_hearing(w), "uphold", actor=w["board"], note="Upheld")
+    time_machine.move_to(timezone.now() + datetime.timedelta(days=5))
+    buyer = make_member(email="buyer@example.com")
+    community.transfer_lot(lot=w["lot"], new_owners=[buyer.person], actor=SYSTEM)
+    time_machine.move_to(timezone.now() + datetime.timedelta(days=5))
+    v.refresh_from_db()
+    client.force_login(buyer)
+    mail.outbox.clear()
+    for step in ("mark_cured", "close"):
+        with django_capture_on_commit_callbacks(execute=True):
+            v = W.apply(v, step, actor=w["board"])
+        assert client.get(reverse("violation_detail", args=[v.pk])).status_code == 404
+        assert client.get(reverse("violation_letter", args=[v.pk])).status_code == 404
+    assert not any("buyer@example.com" in m.to for m in mail.outbox)
+    client.force_login(w["own"])
+    assert client.get(reverse("violation_detail", args=[v.pk])).status_code == 200
+
+
+def test_a_sale_recorded_late_keeps_the_decision_with_the_seller(w, client, time_machine):
+    v = _hearing(w)
+    time_machine.move_to(timezone.now() + datetime.timedelta(days=10))
+    v = W.apply(v, "uphold", actor=w["board"], note="Upheld")
+    time_machine.move_to(timezone.now() + datetime.timedelta(days=2))
+    buyer = make_member()
+    community.transfer_lot(
+        lot=w["lot"], new_owners=[buyer.person], transfer_date=days_ago(6), actor=SYSTEM
+    )
+    client.force_login(buyer)
+    assert client.get(reverse("violation_detail", args=[v.pk])).status_code == 404
+
+
+def test_the_sellers_hearing_letter_never_reaches_the_buyer(w, client, time_machine):
+    v = _hearing(w, note="Bring the photos")
+    time_machine.move_to(timezone.now() + datetime.timedelta(days=3))
+    buyer = make_member()
+    community.transfer_lot(lot=w["lot"], new_owners=[buyer.person], actor=SYSTEM)
+    v = _notice_to_the_buyer(v, w)
+    letter = reverse("violation_letter", args=[v.pk]) + "?letter=hearing"
+    for user in (buyer, w["board"]):  # nor does the board send it again
+        assert services.letters_for(v, user) == ["notice"]
+        client.force_login(user)
+        assert client.get(letter).status_code == 404
+
+
+def test_a_co_owner_added_later_keeps_the_decision_once_closed(w, client, time_machine):
+    v = _hearing(w)
+    time_machine.move_to(timezone.now() + datetime.timedelta(days=2))
+    added = make_member(lots=[w["lot"]], since=timezone.localdate())
+    time_machine.move_to(timezone.now() + datetime.timedelta(days=2))
+    v = W.apply(v, "uphold", actor=w["board"], note="Upheld")
+    client.force_login(added)
+    url = reverse("violation_detail", args=[v.pk])
+    assert client.get(url).status_code == 200
+    W.apply(v, "close", actor=w["board"])
+    assert client.get(url).status_code == 200
+
+
+def test_a_former_owner_has_no_to_do_for_the_home_they_sold(w, time_machine):
+    with system_access("t"):
+        seller = Person.objects.get(user=w["own"])
+    make_home = LotFactory()
+    community.record_ownership(person=seller, lot=make_home, start_date=days_ago(9), actor=SYSTEM)
+    v = W.apply(w["v"], "send_notice", actor=w["board"])
+    assert _items(w["own"])
+    time_machine.move_to(timezone.now() + datetime.timedelta(days=3))
+    buyer = make_member()
+    community.transfer_lot(lot=w["lot"], new_owners=[buyer.person], actor=SYSTEM)
+    v = _notice_to_the_buyer(v, w)
+    services.schedule_hearing(
+        v, at=timezone.now() + datetime.timedelta(days=20), place="Clubhouse", actor=w["board"]
+    )
+    assert not _items(w["own"]) and _items(buyer)

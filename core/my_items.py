@@ -1580,8 +1580,9 @@ def items_for(user) -> list[Item]:
     if g & {policy.OWNER}:
         from compliance.models import Violation
 
+        # Only the homes they have today: a former owner has nothing to do.
         for v in own_records(Violation.objects.for_user(user), user).filter(
-            state__in=["noticed", "hearing"]
+            state__in=["noticed", "hearing"], lot_id__in=roles.account_lot_ids
         ):
             if v.state == "hearing":
                 detail = (

@@ -403,7 +403,11 @@ def render_meeting(
             "auto_notice": notice_auto.meeting_words(meeting) if can_manage else "",
             "can_draft_notice": can_manage
             and policy.can(user, "owner_comms.draft")
-            and (notice is None or notice["state"] == "cancelled"),
+            and (
+                notice is None
+                or notice["state"] == "cancelled"
+                or (notice["state"] == "sent" and services.may_notice_again(meeting))
+            ),
             "minutes_choices": minutes_choices,
             "minutes_form": minutes_form
             or (MinutesUploadForm() if can_upload and not meeting.minutes_document_id else None),

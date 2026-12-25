@@ -858,6 +858,13 @@ def cast(ballot: AmendmentBallot, *, lot_id: int, choices: dict, actor, request=
         raise AmendmentError("Choose which of your homes this ballot is for.")
     from governance import amendment_paper
 
+    if own[int(lot_id)] and amendment_paper.is_teller(actor, ballot):
+        # They read and may refuse the home's paper ballot (0.191.0 review).
+        raise AmendmentError(
+            "You count this ballot's paper votes, so you can't vote by proxy for another home. "
+            "Its owner can vote, or give the proxy to someone else."
+        )
+
     try:
         with transaction.atomic():
             # First received counts: checked again under the home's lock, so a

@@ -105,7 +105,7 @@ def test_a_vote_added_after_the_notice_waits_for_a_second_notice(w):
         gov.open_vote(vote, actor=w["board"][0], **window)
     step = _step(w, m)
     assert 'data-testid="notice-unnamed"' in step and "Remove director Pat Example" in step
-    assert "Draft a second notice" in step
+    assert 'data-testid="step-notice"' in step and "Draft a second notice</button>" in step
 
     with time_machine.travel(timezone.now() + DAY, tick=False):
         comm = _send(w, m)
@@ -113,7 +113,9 @@ def test_a_vote_added_after_the_notice_waits_for_a_second_notice(w):
         assert m.notice_sent_at == first  # the first notice's day stands for the rest
         assert gov.notice_given_at(m) == first
         assert gov.notice_given_at(m, [f"vote:{vote.pk}"]) > first
-        assert 'data-testid="notice-unnamed"' not in _step(w, m)
+        step = _step(w, m)
+        assert 'data-testid="notice-unnamed"' not in step
+        assert 'data-testid="step-notice"' not in step
         assert gov.open_vote(vote, actor=w["board"][0], **window_kw()).status == "open"
 
 
@@ -246,3 +248,54 @@ def test_a_late_budget_rejection_is_refused_before_the_board_votes(w, monkeypatc
     _post(c[0], m, "item", item=item.pk)
     page = _post(c[0], m, "owner_vote")
     assert live_meeting.open_decision(m) is None, page
+
+
+def test_a_notice_whose_letters_were_never_sent_is_given_again(w):
+    """Closed as not sent, its letters can no longer be marked mailed."""
+    from comms.models import MailingEvent
+
+    m = _meeting(w)
+    vote = _removal(w, m)
+    comm = gov.draft_notice(m, actor=w["board"][0])
+    owner_comms.approve(comm, actor=w["board"][1])
+    m.refresh_from_db()
+    mailing_id = owner_comms.status(comm).release.mailing_id
+    assert mailing_id, "the world has owners who get letters"
+    assert "notice-letters-waiting" in _step(w, m)
+    with system_access("t"):
+        MailingEvent.objects.create(
+            mailing_id=mailing_id, kind="discarded", recorded_by=w["board"][0]
+        )
+    step = _step(w, m)
+    assert "notice-letters-dropped" in step and "notice-letters-waiting" not in step
+    assert "Draft a second notice</button>" in step
+    page = _client(w["board"][0]).post(reverse("meeting_action", args=[m.pk, "notice"]))
+    assert page.status_code == 302
+    second = owner_comms.latest(gov.NOTICE_KIND, m.pk)
+    assert second.pk != comm.pk
+    assert 'data-testid="step-notice"' not in _step(w, m)  # one waits for its approval
+    owner_comms.approve(second, actor=w["board"][1])
+    with system_access("t"):
+        MailingEvent.objects.create(
+            mailing_id=owner_comms.status(second).release.mailing_id,
+            kind="mailed",
+            mailed_on=timezone.localdate(),
+            recorded_by=w["board"][0],
+        )
+    m.refresh_from_db()
+    assert gov.notice_given_at(m, [f"vote:{vote.pk}"]) is not None
+    assert not gov.may_notice_again(m)
+
+
+def test_the_teller_never_votes_for_another_home_by_proxy(amendment_world):
+    """They read the home's paper ballot and may refuse it."""
+    w = amendment_world
+    ballot = _ballot(w, _change())
+    (change,) = amendments.amendments(ballot)
+    owner, teller = w["owners"][0], w["owners"][3]
+    elections.grant_proxy(ballot.meeting, lot=_lot(owner), holder=person(teller), actor=owner)
+    ballot = _open(w, ballot)
+    with pytest.raises(amendments.AmendmentError, match="can't vote by proxy"):
+        amendments.cast(ballot, lot_id=_home(owner), choices={change.pk: "for"}, actor=teller)
+    amendments.cast(ballot, lot_id=_home(teller), choices={change.pk: "for"}, actor=teller)
+    amendments.cast(ballot, lot_id=_home(owner), choices={change.pk: "against"}, actor=owner)

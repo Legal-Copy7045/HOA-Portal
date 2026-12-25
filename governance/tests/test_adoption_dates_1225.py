@@ -158,3 +158,21 @@ def test_the_budgets_deadlines_follow_the_day_it_was_adopted(dec28):
         send = ComplianceItem.objects.get(title__contains="adopted FY2028 budget")
     assert rejection.due_on == datetime.date(2027, 12, 23)
     assert send.due_on == datetime.date(2027, 12, 3)
+
+
+def test_a_budget_typed_in_too_late_for_the_portal_gets_its_notice_drafted(
+    board, dec28, monkeypatch
+):
+    """The portal sends a new budget's notice by itself only for some weeks."""
+    from comms import notice_auto, owner_comms
+
+    budget = _budget(board[0])
+    assert _meet(board[0], MEET).pk
+    item = _item_for("budget")
+    agenda.send(item, path="meeting", actor=board[0])
+    monkeypatch.setattr(notice_auto, "on", lambda: True)
+    monkeypatch.setattr(notice_auto, "budget_words", lambda b: "")
+    dec28.move_to(LATER)
+    item.refresh_from_db()
+    agenda.record_meeting_votes(item, votes=_votes(item), actor=board[0])
+    assert owner_comms.latest(notice_auto.BUDGET, budget.pk) is not None

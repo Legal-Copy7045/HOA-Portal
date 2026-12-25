@@ -423,7 +423,8 @@ def check_amendment_meeting(
     latest_notice = notice_deadline(meeting, days)
     if set(matters) & set(notice_unnamed(meeting)):
         raise (NoticeNotSentYet if timezone.now() <= latest_notice else StatuteError)(
-            f"The meeting's notice went out before this {short} was added and doesn't name it. "
+            f"No notice given to the owners names this {short}: the meeting's notice doesn't name "
+            "it, or its letters were closed as not sent. "
             "Send a second notice from the meeting's page: it has to go out by "
             f"{_local_day(latest_notice)}, at least {days} days before the meeting ({citation})."
         )

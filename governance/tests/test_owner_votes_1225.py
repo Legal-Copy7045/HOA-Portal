@@ -494,3 +494,17 @@ def test_an_online_ballot_cast_before_the_paper_one_is_checked_counts_as_printed
         if isinstance(text, str)
     )
     assert printed in words
+
+
+def test_exactly_two_thirds_also_approves_the_special_assessment():
+    """The levy asks what the vote itself asked: 8 of 12, although under 67%."""
+    from ledger.special_assessments import vote_approval_problem
+
+    board, owners = world(12)
+    v = mkvote(board, "capital_improvement", "Build a pavilion for $900.00", meeting=annual(board))
+    for i, o in enumerate(owners):
+        cast(v, o, "For" if i < 8 else "Against")
+    closed = close(v)
+    ask = {"title": "Build a pavilion", "total_cents": 90000}
+    assert vote_approval_problem(closed, **ask, percent=67) == ""
+    assert "below the 68%" in vote_approval_problem(closed, **ask, percent=68)

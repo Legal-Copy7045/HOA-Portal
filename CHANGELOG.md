@@ -15,7 +15,7 @@ is described in `docs/claude/development.md` (Release notes).
 
 Meeting notices say what will be decided, and votes that belong at an owners' meeting are held only there. An election without a quorum elects nobody. Owners hear when a violation hearing is set and what the board decided, and decisions typed in later carry the day they were made.
 
-- Action needed: After installing, give each draft vote to amend the Declaration or remove a director an owners' meeting. It opens only once that meeting's notice was given.
+- Action needed: After installing, create any draft vote to amend the Declaration or remove a director again, with its owners' meeting chosen. Such a vote opens only once that meeting's notice was given.
 - Action needed: Before the first real violation hearing, schedule one for a practice home and check its two letters.
 
 ### Added
@@ -27,7 +27,7 @@ Meeting notices say what will be decided, and votes that belong at an owners' me
 ### Changed
 
 - A meeting notice lists the agenda, the proposed amendments and the owners' votes and elections. An owners' meeting without an agenda can't be noticed.
-- A vote, amendment or election set after the notice went out needs a second notice that names it. The first notice's day stands for everything else.
+- A vote, amendment or election set after the notice went out needs a second notice that names it, and so does a notice whose letters were closed as not sent. The first notice's day stands for everything else.
 - Notice counts from the day its letters are marked mailed. An owners' meeting's notice goes out no more than 60 days ahead.
 - Votes to amend the Declaration or remove a director need a noticed owners' meeting, as votes to amend the Bylaws already did.
 - An election keeps the quorum it opened with, and homes represented at the meeting count toward it. Without a quorum nobody is elected, and certifying waits until the meeting is marked held or canceled.
@@ -40,6 +40,7 @@ Meeting notices say what will be decided, and votes that belong at an owners' me
 - An owner's written answer no longer cancels the hearing.
 - The waiting notice of a canceled or past meeting can no longer go out.
 - A vote led by "Against" is shown as voted down, not passed.
+- A capital improvement approved by exactly two-thirds of the homes can be linked to its special assessment.
 - Resuming the automatic jobs after a restore says when an online payment is still being recorded, so nobody records it twice.
 - Helpers are no longer told that a request is short of people once its time has come.
 

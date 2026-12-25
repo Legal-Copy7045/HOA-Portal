@@ -329,7 +329,8 @@ def _names(notice: dict, key: str) -> bool:
 
 def notice_unnamed(meeting: Meeting) -> dict[str, str]:
     """What was set for an owners' meeting after its notice went out, and no
-    notice names yet: a second notice has to (68 Pa.C.S. § 5308(a))."""
+    notice names yet: a second notice has to (68 Pa.C.S. § 5308(a)). A notice
+    whose letters were closed as not sent names nothing."""
     if meeting.notice_sent_at is None or meeting.kind not in OWNER_MEETING_KINDS:
         return {}
     sent = _notices_given(meeting)
@@ -338,8 +339,23 @@ def notice_unnamed(meeting: Meeting) -> dict[str, str]:
     return {
         key: line
         for key, line in notice_matters(meeting).items()
-        if not any(_names(n, key) for n in sent)
+        if not any(_names(n, key) for n in sent if not n["not_sent"])
     }
+
+
+def notice_letters_dropped(meeting: Meeting) -> bool:
+    """Whether the letters of every notice sent for this meeting were closed
+    as not sent, so the owners who get it by mail were given none."""
+    if meeting.notice_sent_at is None:
+        return False
+    sent = _notices_given(meeting)
+    return bool(sent) and all(n["not_sent"] for n in sent)
+
+
+def may_notice_again(meeting: Meeting) -> bool:
+    """Whether a notice may follow one that went out: something isn't named
+    yet, or the letters were never sent."""
+    return bool(notice_unnamed(meeting)) or notice_letters_dropped(meeting)
 
 
 def notice_given_at(meeting: Meeting, matters=()) -> datetime.datetime | None:
@@ -596,7 +612,7 @@ def draft_notice(meeting: Meeting, *, actor, deadline_id=None, request=None):
     from comms import services as comms
 
     _check_noticeable(meeting, actor)
-    again = bool(notice_unnamed(meeting))
+    again = may_notice_again(meeting)
     if meeting.notice_sent_at and not again:
         raise GovernanceError("The notice for this meeting has already been sent.")
     if meeting.starts_at <= timezone.now():

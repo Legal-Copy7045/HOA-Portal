@@ -182,7 +182,9 @@ def _adopt_budget(budget, resolution, actor, request, fingerprint="") -> str:
     number = f", Resolution {resolution.number}" if resolution else ""
     from comms import notice_auto
 
-    if notice_auto.on():  # adopting it approved its standard notice (D-NOTICE-AUTO)
+    # Adopting it approved its standard notice (D-NOTICE-AUTO). Votes typed in long
+    # after the meeting that adopted it are past what the portal sends by itself.
+    if notice_auto.on() and notice_auto.budget_words(budget):
         return f"Adopted{number}; the portal sends the owners' notice on the next working day"
     # The owners' notice is drafted for the board's approval (owner
     # 2026-12-07): email and paper go out together once another board

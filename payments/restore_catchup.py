@@ -105,10 +105,18 @@ def _online_payments_used() -> bool:
     )
 
 
-@internal("restore catch-up")
 def missing_since(since: datetime.datetime) -> list[Missing]:
     """Payments the payment service took (or is taking) since ``since`` that
     the portal has no record of."""
+    found, recording = _since(since)
+    if recording and not found:
+        raise StillRecording("a payment is still being recorded")
+    return found
+
+
+@internal("restore catch-up")
+def _since(since: datetime.datetime) -> tuple[list[Missing], bool]:
+    """Those payments, and whether the portal is still recording another by itself."""
     from ledger.models import EntryKind, LedgerEntry
     from payments import stripe_api
     from payments.models import CheckoutState, PendingCheckout, StripePayment
@@ -182,9 +190,7 @@ def missing_since(since: datetime.datetime) -> list[Missing]:
                 status=str(pi.get("status")),
             )
         )
-    if recording and not found:
-        raise StillRecording("a payment is still being recorded")
-    return sorted(found, key=lambda m: (m.made_on, m.payment_id))
+    return sorted(found, key=lambda m: (m.made_on, m.payment_id)), recording
 
 
 @internal("restore catch-up")
@@ -336,9 +342,8 @@ def resume_by_person(actor, request=None) -> Resumed:
         return Resumed(0)
     since = mark.backup_at or mark.restored_at - datetime.timedelta(days=1)
     try:
-        found = Resumed(len(missing_since(since)) if _online_payments_used() else 0)
-    except StillRecording:
-        found = Resumed(0, recording=True)
+        missing, recording = _since(since) if _online_payments_used() else ([], False)
+        found = Resumed(len(missing), recording)
     except NotAnswered:
         found = Resumed(None)
     left = found.missing
