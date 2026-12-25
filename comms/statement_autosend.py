@@ -65,7 +65,7 @@ def _live_wanted() -> bool:
 
 def test_key() -> bool:
     """PostGrid holds a key that mails nothing where real letters are due."""
-    return bool(print_mail.test_mode() and _live_wanted())
+    return bool(print_mail.configured()[0] and print_mail.test_mode() and _live_wanted())
 
 
 def _service_problem() -> str:

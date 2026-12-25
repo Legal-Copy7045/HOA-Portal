@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-uu74yi",
- "reviewed_commit": "13b1326c33574841e1de4f184552d480cf3401ea",
- "reviewed_at": "2026-12-25 08:58 UTC",
+ "reviewed_commit": "9ed14a656e1cbc4cb0ef4e2d15150c34b9313955",
+ "reviewed_at": "2026-12-25 10:08 UTC",
  "reviewer": "release-security-review",
  "status": "done",
  "passes": 2,
@@ -370,6 +370,15 @@
     "fixed: Fixed before CI, with a test where behavior changed"
    ],
    "note": "The reader now looks at recent changes whoever opened the request; a fifth look confirmed it"
+  },
+  {
+   "id": "SIR-561",
+   "severity": "low",
+   "title": "A PostGrid key that is missing or can't be read is reported as a test key",
+   "file": "comms/service_send.py",
+   "line": 828,
+   "outcome": "fixed",
+   "note": "The key must be readable before it is called a test key"
   }
  ]
 }
