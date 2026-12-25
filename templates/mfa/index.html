@@ -30,7 +30,7 @@
     <p class="small">An <strong>authenticator app</strong> (for example Google Authenticator, Microsoft Authenticator, or your password manager) shows a short code you type after your emailed sign-in code or password.</p>
     <p class="small">An emailed sign-in code never counts on its own: you always need your passkey, app or text code too.</p>
   </details>
-  <form method="post" action="{% url 'account_logout' %}" class="setup-signout" data-confirm="Sign out now? Without a passkey or app you can't sign back in: the board would need to send you a new setup link.">{% csrf_token %}<button type="submit" class="link">Sign out</button></form>
+  <form method="post" action="{% url 'account_logout' %}" class="setup-signout" data-confirm="Sign out now? Without a passkey or app you can't sign back in: you'd need a new setup link first.">{% csrf_token %}<button type="submit" class="link">Sign out</button></form>
   </div>
   {% include "partials/clarity_note.html" %}
 {% elif signin_setup.step == 3 %}

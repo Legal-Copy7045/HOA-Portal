@@ -47,7 +47,8 @@ def why(code_hash: str) -> dict:
         out = {"letter": letter, "setup": bool(logins) and not set_up}
         # One code covers the owners of a home: which of them is typing isn't known.
         used = {**out, "why": USED if len(rows) == 1 else HOME_USED}
-        if set_up:
+        accepted = any(r.accepted_at is not None for r in rows)
+        if set_up and (accepted or len(rows) == 1):
             return used
         newer = (
             Invitation.objects.pending()
@@ -57,12 +58,14 @@ def why(code_hash: str) -> dict:
         )
         if newer:
             return {**out, "why": REPLACED}
-        if any(r.accepted_at is not None for r in rows):
+        if accepted:
             return used
         ended = [r for r in rows if r.revoked_at is None and r.expires_at <= timezone.now()]
         if ended:
             on = timezone.localdate(max(r.expires_at for r in ended))
-            return {**out, "why": EXPIRED, "expired_on": on}
+            # A shared letter: whose login is unfinished isn't told, the board helps.
+            setup = out["setup"] and len(rows) == 1
+            return {**out, "setup": setup, "why": EXPIRED, "expired_on": on}
     return {}
 
 

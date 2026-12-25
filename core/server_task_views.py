@@ -723,7 +723,8 @@ def _backup_restore(request):
             request,
             "Automatic jobs are running again. The board was emailed."
             + (
-                f" {left} online payment(s) made since the backup are still not recorded."
+                f" {left} online payment(s) made since the backup are still not recorded, so those "
+                "homes may be charged again or get a statement without them."
                 if left
                 else ""
             )

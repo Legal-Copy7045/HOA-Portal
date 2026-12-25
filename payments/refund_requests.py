@@ -543,6 +543,11 @@ def _approve(req, actor, request, *, note, alone=""):
             raise RefundRequestError(
                 "This payment was reversed on the account. Refuse this request."
             )
+        if _made(req):
+            raise RefundRequestError(
+                "Stripe already shows a refund of this payment since this one was asked for. "
+                "Record that one on Online payments, and refuse this request."
+            )
         if _account_now(req.payment) != req.account_id:
             raise RefundRequestError(
                 "This payment moved to another account of the home after the refund was asked "
@@ -664,6 +669,8 @@ def on_refund_seen(payment, refund_id: str, amount: int) -> dict:
     words}`` when it matched an approved request and was recorded on the
     account, ``{"note": words}`` to add to the board's "Refund to record"
     item, or ``{}``."""
+    from ledger import allocation
+
     approved = _approved_open(payment)
     if not approved:
         if open_for_payment(payment) is not None:
@@ -682,6 +689,7 @@ def on_refund_seen(payment, refund_id: str, amount: int) -> dict:
                 stripe_id=refund_id[:255],
                 amount_cents=amount,
             )
+            allocation.release_held(req.lot_id)  # no credit is kept for it any more
             _audit("payments.refund_request_mismatch", req, amount_cents=amount)
         # Once a refund of another amount is seen, nothing more on this request
         # is recorded by itself (release 0.137.0 review BUG-005, Aikido): the
