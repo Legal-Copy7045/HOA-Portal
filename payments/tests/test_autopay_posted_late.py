@@ -14,6 +14,7 @@ from comms.models import OutgoingEmail
 from core.policy import SYSTEM
 from core.scoping import system_access
 from ledger import services as ledger
+from ledger import special_assessments as sa_service
 from payments import autopay, autopay_review, opening_hold
 from payments.models import AutopayAttempt, AutopayEvent, AutopayEventKind, AutopayReview
 from payments.tests.test_autopay import _account, _enrol, _intent_posts, _post_dues
@@ -310,13 +311,10 @@ def test_the_next_month_posted_too_is_not_called_unpaid(client, aw, on):
 
 def test_an_installment_the_next_month_takes_is_not_called_unpaid(client, aw, on):
     _enrol(client, aw)
+    _levy(aw, aw["due"])
     autopay.set_installments(aw["owner"], aw["lot"], include=True)
 
-    def post():
-        _post_dues(aw)
-        before = autopay.shortfall(aw["lot"].pk)["left_cents"]
-        _levy(aw, aw["due"])
-        return before, autopay.shortfall(aw["lot"].pk)["left_cents"]
-
-    before, after = on(LATE, post)
-    assert before == after == 15_000
+    on(LATE, lambda: (_post_dues(aw), sa_service.post_due(today=timezone.localdate())))
+    on(LATE)  # tells the payer: the month is then charged alone
+    short = on(LATE + 1, lambda: autopay.shortfall(aw["lot"].pk))
+    assert short["left_cents"] == 15_000  # only the charges automatic payments never pay
