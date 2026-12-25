@@ -2142,7 +2142,8 @@ def test_the_texts_switch_decides_the_optional_texts_step(world, as_, variant):
     page = as_("sole_owner").get(reverse("getting_started"))
     assert page.status_code == 200
     assert ("texts" in _steps(world, "sole_owner")) is variant.on("feature:sms")
-    assert "texts" not in _steps(world, "tenant")  # texts are for owners
+    # Tenants can get urgent notices too (owner 2026-12-24).
+    assert ("texts" in _steps(world, "tenant")) is variant.on("feature:sms")
 
 
 @pytest.mark.scenario("help.getting_started", persona="sole_owner")

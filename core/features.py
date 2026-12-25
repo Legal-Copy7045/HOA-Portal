@@ -290,7 +290,8 @@ FEATURES: list[Feature] = [
     _f(
         "sms",
         "Urgent text messages",
-        "Owners can opt in to texts; the board sends urgent notices (needs an SMS provider).",
+        "Residents, the board and the manager can opt in to texts; the board sends urgent "
+        "notices (needs an SMS provider).",
         {"sms_choices", "text_contact", "urgent_notice"},
         default=False,
     ),

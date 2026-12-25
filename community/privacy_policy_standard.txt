@@ -54,7 +54,7 @@ Nobody signs in with only a password. Connections are encrypted, files are priva
 ## Your choices
 On My profile, after you sign in, you can:
 - Correct your phone, mailing address and photo.
-- Choose email or paper, and turn each type of text on or off.
+- Choose email or paper, and turn each type of text you can get on or off. Owners and household members can also get texts about payments; tenants and view-only contacts never do.
 - Choose what the neighbor directory shows.
 - Download your main details.
 

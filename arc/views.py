@@ -12,7 +12,7 @@ from django.utils import timezone
 from django.utils.html import escape
 from django.views.decorators.http import require_POST
 
-from arc import choices, form_files, permits, services
+from arc import appeals, choices, form_files, permits, services, signoffs
 from arc import notify as arc_notify
 from arc.models import OPEN_STATES, ArcRequest, ArcState, Decision, Position
 from arc.signoff_views import asked_of_me_waiting, panel_context
@@ -495,6 +495,13 @@ def arc_list(request):
     if not mine:
         for r in rows:
             r.waiting_on = services.waiting_on(r)
+        objecting = signoffs.open_objections(
+            r.pk for r in rows if r.state in signoffs.OBJECTION_STATES
+        )
+        for r in rows:
+            # Never pointed out to someone recused from the request.
+            if r.pk in objecting and not services.is_recused(request.user, r):
+                r.objections = objecting[r.pk]
     return render(
         request,
         "arc/list.html",
@@ -707,7 +714,9 @@ def arc_detail(request, pk):
     # and the permit card follow it there (templates/arc/detail.html).
     # Owner 2026-12-14: "Submit all Permits" sits in the permit box, blue.
     submit_permit_step = next((t for t in actions if t.action == "submit_permit"), None)
-    actions = [t for t in actions if t.action != "submit_permit"]
+    # D-APPEAL-CLEAR (owner 2026-12-24): the appeal has a section of its own.
+    appeal_step = next((t for t in actions if t.action == "appeal"), None)
+    actions = [t for t in actions if t.action not in ("submit_permit", "appeal")]
     # Until a permit is uploaded the button shows there disabled, with the
     # reason, rather than in What do you want to do?.
     submit_permit_blocked = next((r for t, r in blocked if t.action == "submit_permit"), "")
@@ -775,6 +784,11 @@ def arc_detail(request, pk):
             "staff_permit_view": staff_permit_view,
             "show_permit_section": show_permit_section,
             "approval_top": approval_top,
+            "appeal_step": appeal_step,
+            "appeal_days_left": (req.appeal_by - timezone.localdate()).days
+            if appeal_step and req.appeal_by
+            else None,
+            "appeal_filed": appeals.filed(req) if req.state == ArcState.APPEAL else None,
             "permit_top": permit_top,
             "decision_form": DecisionForm(
                 needs_minutes=bool(
@@ -830,9 +844,14 @@ def arc_action(request, pk, action):
             services.assert_decision_action_not_generic(action)
             if action not in services.ARC.transitions:
                 raise WorkflowError("Unknown action.")
-            services.ARC.apply(
-                req, action, actor=request.user, note=request.POST.get("note", ""), request=request
-            )
+            # A browser counts a line break as one character and sends two.
+            note = request.POST.get("note", "").replace("\r\n", "\n").strip()
+            if action == "appeal" and len(note) > 4000:
+                raise WorkflowError(
+                    "Your reason is too long (4,000 characters at most). Shorten it and send "
+                    "it again."
+                )
+            services.ARC.apply(req, action, actor=request.user, note=note, request=request)
     except WorkflowError as exc:
         messages.error(request, str(exc))
     else:

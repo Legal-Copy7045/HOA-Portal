@@ -186,6 +186,9 @@
   "_reach": {uses: 1, reason: "Totals only for the board's Site use page (analytics.view, checked in report): delivery choice made; no name, id or home leaves the module"}
   "_reminder": {uses: 1, reason: "Totals only for the board's Site use page (analytics.view, checked in report): reminder totals; no name, id or home leaves the module"}
   "_signups": {uses: 1, reason: "Totals only for the board's Site use page (analytics.view, checked in report): sign-up totals; no name, id or home leaves the module"}
+"arc/appeals.py":
+  "run_reminders": {uses: 1, reason: "daily system task: denied requests a week or less before the appeal deadline, emailed only to owners who still own the home; no actor"}
+  "send_board_email": {uses: 1, reason: "system task: one appealed request and the board members who may still vote on it; the email names the request number and street only"}
 "arc/approval_notice.py":
   "_name": {uses: 1, reason: "ARC approval: who acknowledged"}
   "_ownerships": {uses: 1, reason: "ARC approval: owners"}
@@ -235,6 +238,8 @@
   "waiting": {uses: 1, reason: "arc paper waiting scan"}
   "waiting_count": {uses: 1, reason: "arc paper waiting"}
   "waiting_requests": {uses: 1, reason: "arc paper waiting requests"}
+"arc/paper_sender.py":
+  "_home": {uses: 1, reason: "the label of one home, for the note on who emailed a form; only people who may check the form read it"}
 "arc/services.py":
   "_acknowledgment_note": {uses: 1, reason: "the request's own acknowledgment, read for a request already in scope"}
   "_add_neighbors_as_affected": {uses: 2, reason: "neighbors are affected lots; affected lots"}
@@ -245,7 +250,9 @@
   "_participants": {uses: 1, reason: "arc participants"}
   "_record_decision": {uses: 1, reason: "decision timestamps"}
   "_record_position": {uses: 1, reason: "lock arc request"}
+  "_recusal_lots": {uses: 2, reason: "SEC-002: a request's own, affected and neighboring homes, to decide an ARC reviewer's recusal; recusal check"}
   "_resubmit_to_neighbors": {uses: 1, reason: "ask neighbors again after changes"}
+  "_took_part": {uses: 1, reason: "whether this one login took part in the decision, for a request already in scope"}
   "_user_ids_with": {uses: 1, reason: "arc deciders"}
   "_vote": {uses: 1, reason: "arc vote"}
   "_waiting_acknowledgements": {uses: 1, reason: "acknowledgements waiting"}
@@ -262,7 +269,6 @@
   "paper_application_for_email": {uses: 1, reason: "paper application prefill"}
   "permits_requested": {uses: 1, reason: "the permits named by the prevailing votes of a request already in scope"}
   "record_board_meeting_votes": {uses: 1, reason: "arc board meeting: locks the ARC request the board's adopted motion is about (the adoption is the authorization)"}
-  "recusal_lots": {uses: 2, reason: "SEC-002: a request's own, affected and neighboring homes, to decide an ARC reviewer's recusal; recusal check"}
   "recusal_reason": {uses: 1, reason: "recusal reason"}
   "refer_if_short": {uses: 2, reason: "arc referral"}
   "refer_short_requests": {uses: 2, reason: "arc referral sweep"}
@@ -293,6 +299,7 @@
   "neighbor_address": {uses: 1, reason: "neighbor address"}
   "neighbor_sides": {uses: 2, reason: "SEC-002: one ARC request's neighboring homes, for its sign-off forms and asks (request opened in scope first); neighbor sides"}
   "neighbors_of": {uses: 2, reason: "SEC-002: one ARC request's neighboring homes, for its sign-off forms and asks (request opened in scope first); neighbors of lot"}
+  "open_objections": {uses: 1, reason: "how many neighbors object per request, a count only, for requests the caller already read through its own scope"}
   "owner_names": {uses: 1, reason: "neighbor names"}
   "prepare_signoffs": {uses: 1, reason: "prepare signoffs"}
   "recorded_answers": {uses: 1, reason: "signoff answers"}
@@ -681,6 +688,7 @@
   "_queue": {uses: 1, reason: "creates the waiting text of a login already chosen by its own switch; no text is read back to anyone"}
   "_still_wanted": {uses: 1, reason: "the worker rechecks, for the text's own login, whether a home they own still owes"}
   "_will_owe": {uses: 1, reason: "the worker asks whether one home will owe on the due day; yes or no only, never shown"}
+  "household_logins": {uses: 1, reason: "the logins of the household members who can pay one ownership account; ids only"}
   "owner_logins": {uses: 1, reason: "the logins of the owners on the deed of the home whose payment came back or failed; ids only"}
   "queue_dues_reminders": {uses: 1, reason: "the daily job reads the homes of people who turned dues reminders on; the audit holds a count"}
   "send_queued": {uses: 1, reason: "the worker reads every waiting text to send it"}
@@ -929,6 +937,7 @@
   "end_ownership": {uses: 1, reason: "end_ownership"}
   "end_role": {uses: 1, reason: "end_role"}
   "fill_email_from_register": {uses: 1, reason: "register import: fill in an email"}
+  "gets_urgent_texts": {uses: 1, reason: "whether one person may still be texted urgent notices; yes or no only"}
   "has_board_seat": {uses: 1, reason: "has board seat"}
   "letter_owner_ids": {uses: 1, reason: "The owners a home's letter is addressed to on its date, for the caller that already checked who may send it; returns ids only"}
   "link_login": {uses: 1, reason: "link_login"}

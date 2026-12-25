@@ -251,7 +251,7 @@
 
     {# 4b. Text messages: across the page too #}
     {% text_choices_panel as texts %}{% if texts.show_text_choices %}
-    {% include "comms/partials/text_choices.html" with show_text_choices=True text_choices=texts.text_choices sms_number=texts.sms_number texts_ready=texts.texts_ready text_from=texts.text_from %}{% endif %}
+    {% include "comms/partials/text_choices.html" with show_text_choices=True text_choices=texts.text_choices sms_number=texts.sms_number texts_ready=texts.texts_ready text_from=texts.text_from text_kinds=texts.text_kinds text_need=texts.text_need text_nobody=texts.text_nobody %}{% endif %}
   {% else %}<section class="card">{% include "partials/empty.html" with icon="user" title="Not linked yet" text="Your login isn't linked to a person record yet. Ask a board member." %}</section>
   {% endif %}
   <div class="profile-grid">

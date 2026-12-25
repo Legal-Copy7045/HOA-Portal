@@ -697,7 +697,7 @@ SERVICES: tuple[Service, ...] = (
     Service(
         "sms",
         "Text messages (Twilio)",
-        "Sends urgent alerts as texts to owners who chose them. The test sends one text to "
+        "Sends urgent alerts as texts to people who chose them. The test sends one text to "
         "the number you enter (with Twilio's test credentials nothing is delivered).",
         (
             Field("SMS_ACCOUNT_SID", "Account SID", TEXT, "Starts with AC.", max_length=34),

@@ -2729,6 +2729,8 @@ The approved wording (`{association}` is the association's legal name from the c
 
 **Trade-off.** The acknowledgment is a record that the wording reached an owner who read it; it does not make the approval conditional on it, and the reminders end only by acknowledgment, closing, sale or a board member's stop (weekly after the first 30 days).
 
+**The letter's box (owner, 2026-12-24: "Make the Please Acknowledge part more obvious").** The sentence at the end of the letter was easy to miss. The request to acknowledge is now a bordered box right under the decision, with a QR code of the request's page and the portal's address, and the sentence is gone. The code holds only the page's address, so the sign-in still decides who gets in. Letters of approvals decided before this keep the sentence (`DecisionNotice.ack_box`), because a letter already sent must print the same again.
+
 ## D-SAVED-BANK. Pay from a saved bank account (owner, 2026-12-04)
 
 **Owner's decision.** Asked whether one-time bank payments could save the bank so Stripe's per-payment instant verification fee is not paid each time, the owner first chose Checkout's own "Save for future payments" (option 1). Stripe's documentation for the hosted page says "Checkout only prefills saved cards" (docs.stripe.com/payments/checkout/save-during-payment, hosted, full page), and the embedded form saves cards only, so a saved bank would not be offered again there. Given that, the owner chose (verbatim) "Pay from saved bank (Recommended)": on the first bank payment the homeowner ticks "Save this bank for future payments" in the portal and agrees to Stripe's standing debit authorization; later payments get a portal button "Pay $X from Chase ••1234", charged directly with no Stripe page and no new verification, the same way auto-pay already charges; a Remove button; removed on sale. Small-deposit verification (option 2) was not chosen: verification stays automatic.
@@ -4227,6 +4229,10 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 
 **Layout**: Text messages is a card across the page with the switches side by side. About me and Neighbor directory share the left column beside How we reach you, and Email updates runs across, so no card is mostly blank. Contact details (what is on file and Edit contact details, once inside How we reach you) is its own card across the page: opened, its forms sit two by two, so nothing beside them is left empty (owner 2026-12-22).
 
+**When there is nothing to switch** (owner 2026-12-24, "I don't see how to pick my notifications"): the card says why. Before a number is confirmed it names the types and shows the contact card; without the Twilio details it says so, with the link for a sysadmin; a sysadmin with no home, board seat or manager role reads that this login has no choices.
+
+**Not only owners** (owner 2026-12-24, "Should text messages only be tied to a homeowners account? What if we had a non-homeowner in there?"; he confirmed this list): urgent notices are for owners, household members, view-only contacts, tenants, and board members and the manager without a home here. Reminders and payment messages are only for owners and household members, who can pay, never for tenants or view-only contacts, who must not learn about the account from a text. Everyone confirms their own number and turns on their own switches. The link or role is read again at every send, so texts stop when it ends; a seller whose last payment comes back after the sale is told by email only. Auditors, ARC reviewers and sysadmins with no other role get none. The pre-launch message hold is unchanged: only board members' and sysadmins' numbers pass it.
+
 **Trade-offs**: one more page without sign-in (CLAUDE.md lists it), and the sending number becomes public. Each text costs the association a little; the Urgent texts page shows the month's counts.
 
 ## D-PRIVACY-POLICY. One privacy policy anyone can read (owner, 2026-12-22)
@@ -5077,3 +5083,20 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 - *Each file printed is recorded* as a download of it.
 
 **Trade-offs**: a page is shrunk a little to make room for its label, so nobody should measure from it; the form says so. A comment that another program left without a picture of itself is not printed.
+
+## D-APPEAL-CLEAR. Denials say not to start, and one plain appeal ends the matter (owner, 2026-12-24)
+
+The owner asked to see the denial letter and emails, then: "Build it all, make the appeal a bigger more obvious feature", "The denied letters need to state that the homeowner cannot start work" and "there should be a limit that an HO can appeal before a final decision so we're not in loops".
+
+- **What was missing**: a denial was emailed only to the applicant; the letter's appeal sentence was at its end, and absent with no appeal period set although the email promised it; nobody on the board was told of an appeal.
+- **Letters**: every denial says "Do not start this work. It has not been approved." right under the decision; the committee's has a box with the deadline and a code that opens the appeal form. A letter already sent never changes: `Decision.plain_appeal` marks the new wording and `Decision.appeal_by` keeps the date.
+- **One appeal per request**: the states already allowed only one; now a guard refuses a second whatever the states become, a test walks every path, and the letter, emails and page say that the board's decision is final. A new request for a changed project stays possible.
+- **Who is told**: a denial goes to the home's other owners who chose email; one reminder a week before the deadline; the board members who may decide are emailed and asked in My items.
+
+## D-ARC-SENDER. Who emailed a paper ARC form (owner, 2026-12-24)
+
+Owner: "sent in by requester, homeowner or unknown email address"; "They're all legitimate means, but might need a closer look on each." Any address may email a signed form in, since a neighbor may have none on file, and the person checking it was not told who did. They now are, in a neutral note with what to look at.
+
+**Choices**: any owner of the requesting home is the requester. Someone on the association's records who owns no home (a tenant, a household member, the manager, a board member) is called what they are, not unknown. A From address the mail server did not confirm is matched to nobody, since anyone can write one. The note is worked out from today's records while the form waits and is not kept; the email itself keeps the address. A vendor's address reads as unknown: vendor records are not opened to ARC reviewers for this. An ARC reviewer checking the form does see the sender's name, home and tie to the community, even when the home has nothing to do with the request: they need it to judge the form, and the Inbox already shows them the sender's name.
+
+**Not chosen**: refusing or accepting a form by its sender. A person checks every form.

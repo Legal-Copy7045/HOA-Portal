@@ -436,7 +436,7 @@ def _arc_request(item):
 @details("arc_request", "arc_appeal", "arc_referral")
 def _arc(item, ctx):
     from arc import services as arc
-    from arc.models import ArcState, ReviewerVote, SignoffState
+    from arc.models import ArcState, ReviewerVote
     from documents.attachments import attachments_for, current_scan
     from documents.models import ScanResult
     from documents.services import scan_allows_download
@@ -510,11 +510,19 @@ def _arc(item, ctx):
     else:
         out.append(("normal", "No committee positions recorded yet."))
     out += [("normal", ""), ("normal", "**Neighbor sign-offs**")]
+    from arc.signoffs import summary as signoff_summary
+
     with system_access("packet: the request's neighbor sign-off counts"):
-        signoffs = list(req.signoffs.exclude(state=SignoffState.WITHDRAWN))
+        signoffs = signoff_summary(req)["rows"]
     if signoffs:
+        objecting = sum(s.objects for s in signoffs)
+        if objecting:
+            out.append(("normal", f"**Neighbors who object: {objecting}**"))
         counts = {}
+        # Each neighbor once: under the objections, else by what is recorded.
         for s in signoffs:
+            if s.objects:
+                continue
             counts[s.get_state_display()] = counts.get(s.get_state_display(), 0) + 1
         for label, n in sorted(counts.items()):
             out.append(_row(label, str(n)))

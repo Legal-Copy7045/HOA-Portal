@@ -2230,6 +2230,12 @@ _SPECS = [
         "lot_id",
     ),
     _spec(
+        "arc.appeal_reminded",
+        "Reminder of the ARC appeal deadline emailed",
+        "decision_id",
+        "emailed",
+    ),
+    _spec(
         "arc.approval_reminded",
         "Reminder to acknowledge an ARC approval emailed",
         "decision_id",

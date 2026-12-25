@@ -4,15 +4,15 @@
 {% block auth_card_class %} wide-card{% endblock %}
 {% block content %}
   <h1>Texting terms and privacy</h1>
-  <p>{{ SITE_NAME }} sends text messages to homeowners who ask for them. This page says what we send, how to stop, and what we do with your cell number.</p>
+  <p>{{ SITE_NAME }} sends text messages to people who ask for them: homeowners, others in their household, people an owner lets view the account, tenants, and the board and manager. This page says what we send, how to stop, and what we do with your cell number.</p>
 
   <section class="card" id="terms" data-testid="text-terms">
     <h2>Texting terms</h2>
     <h3>What we send</h3>
     <ul>
       <li><strong>Urgent notices</strong> from the board, like a water main break or a road closure.</li>
-      <li><strong>{% term %} reminders</strong> a few days before a payment is due.</li>
-      <li><strong>Payment messages</strong> when an online payment goes through, and when one doesn't.</li>
+      <li><strong>{% term %} reminders</strong> a few days before a payment is due. Only for owners and household members who can pay.</li>
+      <li><strong>Payment messages</strong> when an online payment goes through, and when one doesn't. Also only for owners and household members who can pay.</li>
       <li><strong>Codes and account alerts</strong>: a code to confirm your number, and a message if someone changes your contact details or starts to recover your sign-in.</li>
     </ul>
     <p>No advertising. Texts never include amounts or account details.</p>
@@ -21,7 +21,7 @@
     <h3>How many, and what they cost</h3>
     <p>It depends on what happens in the community and which types you turn on: usually no more than 4 a month. We don't charge for texts. Message and data rates may apply.</p>
     <h3>How to stop or get help</h3>
-    <p>Reply <strong>STOP</strong> to any text to end all of them. You get one text confirming it. To get texts again, text <strong>START</strong> to the same number, then add your number on your profile page. You can also turn off each type, or remove your number, on your profile page. Reply <strong>HELP</strong> for help{% if help_contact %}, or contact us: {{ help_contact }}{% else %}, or ask a board member{% endif %}.</p>
+    <p>Reply <strong>STOP</strong> to any text to end all of them. You get one text confirming it. To get texts again, text <strong>START</strong> to the same number, then add your number on your profile page. You can also turn off each type, or remove your number, on your profile page. The texts you chose also end when you no longer have a home here or a role on the board or as manager. Reply <strong>HELP</strong> for help{% if help_contact %}, or contact us: {{ help_contact }}{% else %}, or ask a board member{% endif %}.</p>
     {% if sending_number %}<p>Our texts come from <strong>{{ sending_number }}</strong>. Codes for signing in may come from a different number.</p>{% endif %}
     <p class="small muted">Phone companies are not liable for delayed or undelivered messages.</p>
   </section>

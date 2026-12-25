@@ -65,9 +65,9 @@ def test_a_denial_or_conditions_may_be_appealed(w, outcome, conditions, reasons)
     req, decision = _decide(w, outcome, conditions, reasons)
     assert req.appeal_due_on == timezone.localdate() + datetime.timedelta(days=30)
     assert req.appeal_by == req.appeal_due_on
-    assert "appeal this decision" in " ".join(
-        pdf_text(services.decision_letter(req, decision)).split()
-    )
+    # D-APPEAL-CLEAR: a denial has the box, conditions a sentence.
+    words = "If you disagree: appeal by" if outcome == ArcState.DENIED else "appeal this decision"
+    assert words in " ".join(pdf_text(services.decision_letter(req, decision)).split())
     req = services.ARC.apply(req, "appeal", actor=w["owner"], note="Please reconsider")
     assert req.state == ArcState.APPEAL
 
@@ -232,7 +232,8 @@ def test_the_page_button_and_letter_say_acknowledge_approval(client, w):
     assert ">Acknowledge Approval</button>" in page
     assert "Once you acknowledge, you may start the work" in page
     text = " ".join(pdf_text(services.decision_letter(req, decision)).split())
-    assert "(Acknowledge Approval) before you start the work" in text
+    assert "Before you start: acknowledge this approval" in text
+    assert "press Acknowledge Approval on request" in text
 
 
 def test_the_reminder_asks_the_same_way(w):

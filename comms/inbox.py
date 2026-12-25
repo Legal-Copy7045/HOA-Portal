@@ -276,7 +276,7 @@ def thread_of_about(about: str) -> Thread | None:
     if area.startswith(THREAD_ABOUT_PREFIX):
         kind = area[len(THREAD_ABOUT_PREFIX) :]
         return Thread(kind, int(pk)) if kind in KINDS else None
-    if area == "arc_decision":
+    if area in ("arc_decision", "arc_appeal_reminder"):
         from arc.models import Decision
 
         with system_access("inbox arc decision thread"):

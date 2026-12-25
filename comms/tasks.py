@@ -116,7 +116,7 @@ def event_reminders(timestamp: int) -> int:
 
 @app.task(queue="email", retry=0)
 def send_urgent_sms(notice_id: int) -> dict:
-    """Text an urgent notice to the owners who opted in (once: no retries,
+    """Text an urgent notice to those who opted in (once: no retries,
     so nobody gets the same text twice)."""
     from comms.sms import deliver_urgent_notice
 
@@ -269,6 +269,17 @@ def send_arc_decision_email(decision_id: int) -> int:
     from arc.notify import send_decision_email
 
     return send_decision_email(decision_id)
+
+
+@app.task(queue="email", retry=EMAIL_RETRY, pass_context=True)
+def send_arc_appeal_email(context, request_id: int) -> int:
+    """Tell the board members who may decide it that an owner appealed (once
+    per address; what a digest already holds is not collected twice)."""
+    from arc.appeals import send_board_email
+    from core.email import mail_tried
+
+    with mail_tried(again=bool(context.job.attempts)):
+        return send_board_email(request_id)
 
 
 # Send pressed on a mailing (owner 2026-12-04): the letters go from here, one

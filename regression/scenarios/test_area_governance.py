@@ -1120,6 +1120,27 @@ def test_a_a_reviewer_never_confirms_a_scan_they_emailed_themselves(world, as_, 
     assert len(_a_responses(a_paper["req"])) == 1
 
 
+@pytest.mark.scenario("arc.paper_inbox", persona="arc_reviewer")
+def test_a_the_checker_sees_the_requester_sent_the_form_in_and_can_still_confirm_it(
+    world, as_, effects, a_paper
+):
+    """D-ARC-SENDER: a note on what to look at, never a block."""
+    scan = _a_received(a_paper, sender=world["sole_owner"].email)
+    client = as_("arc_reviewer")
+    page = client.get(reverse("arc_detail", args=[a_paper["req"].pk])).content.decode()
+    assert "Sent in by the requester." in page
+    assert _a_confirm(client, world, a_paper, scan).status_code == 302
+    assert len(_a_responses(a_paper["req"])) == 1
+
+
+@pytest.mark.scenario("arc.paper_inbox", persona="sole_owner")
+def test_a_the_applicant_is_never_shown_who_sent_the_form_in(world, as_, effects, a_paper):
+    _a_received(a_paper, sender="someone.else@mail.example")
+    page = as_("sole_owner").get(reverse("arc_detail", args=[a_paper["req"].pk])).content.decode()
+    assert "being checked" in page
+    assert "Sent in" not in page and "someone.else@mail.example" not in page
+
+
 @pytest.mark.scenario("arc.paper_inbox")
 @pytest.mark.parametrize("who", ["manager", *BOARD])
 def test_a_staff_print_a_blank_application_naming_an_owner_of_that_home(
@@ -1706,6 +1727,90 @@ def test_a_the_applicant_on_the_board_never_decides_their_own_appeal(
     assert response.status_code == 302 and "recused" in _a_messages(response)
     assert [v for v in _a_votes(req) if v.stage == "appeal"] == []
     assert effects.audit("policy.own_matter_refused")[-1].actor_id == world.user("director").pk
+
+
+@pytest.mark.scenario("arc.two_votes", persona="joint_a")
+@pytest.mark.parametrize("final", ["denied", "approved_with_conditions"])
+def test_a_a_denial_is_appealed_once_and_the_boards_decision_is_final(
+    world, as_, effects, a_second_reviewer, final
+):
+    """D-APPEAL-CLEAR (owner 2026-12-24), the whole way: denied by two
+    reviewers, both owners of the home told not to start and how to appeal, one
+    reminder, the appeal with its reason, the board emailed and asked, its
+    decision, and no second appeal. The worker's jobs are called directly."""
+    from arc import appeals, notify
+    from arc import services as arc
+    from core.my_items import items_for
+    from core.tests.pdftext import pdf_text
+
+    def letter(client, decision):
+        response = client.get(reverse("arc_letter", args=[req.pk, decision.pk]))
+        assert response.status_code == 200
+        body = b"".join(response.streaming_content) if response.streaming else response.content
+        return " ".join(pdf_text(body).split())
+
+    def asked(who):
+        return any(i.detail.startswith("An owner appealed") for i in items_for(world.user(who)))
+
+    _a_rule("arc.appeal_days", 30)
+    req = _a_in_review(world, who="joint_a")
+    for r in ("arc_reviewer", "committee_chair"):
+        _a_vote(as_(r), req, outcome="denied", reasons="Too tall")
+    req.refresh_from_db()
+    denial = req.decisions.get()
+    due = arc.long_date(timezone.localdate() + datetime.timedelta(days=30))
+    owner, other = as_("joint_a"), as_("joint_b")
+
+    # The letter and the email.
+    text = letter(owner, denial)
+    assert arc.NO_WORK in text and f"If you disagree: appeal by {due}" in text
+    effects.mark()
+    notify.send_decision_email(denial.pk)
+    for who in ("joint_a", "joint_b"):
+        (message,) = effects.emailed(who)
+        assert arc.NO_WORK in message.body and f"Appeal by: {due}" in message.body
+    assert len(effects.emails) == 2
+
+    # One reminder, a week before.
+    effects.mark()
+    assert appeals.run_reminders(req.appeal_due_on - datetime.timedelta(days=7)) == 2
+    assert appeals.run_reminders(req.appeal_due_on - datetime.timedelta(days=6)) == 0
+
+    # The other owner of the home appeals, from the section on the page.
+    page = other.get(reverse("arc_detail", args=[req.pk])).content.decode()
+    assert "Why are you appealing?" in page and arc.NO_WORK in page
+    act = reverse("arc_action", args=[req.pk, "appeal"])
+    assert as_("credit_owner").post(act, {"note": "Mine"}).status_code == 404
+    other.post(act, {"note": "We will lower it to four feet"})
+    req.refresh_from_db()
+    assert req.state == "appeal"
+    effects.mark()
+    appeals.send_board_email(req.pk)
+    for who in BOARD:
+        assert len(effects.emailed(who)) == 1 and asked(who)
+    assert not asked("arc_reviewer") and not asked("joint_a")
+    page = as_("president").get(reverse("arc_detail", args=[req.pk])).content.decode()
+    assert "We will lower it to four feet" in page.split('data-testid="appeal-reason"')[1][:200]
+
+    # Two board members decide; that is final.
+    for who in ("president", "secretary"):
+        _a_vote(as_(who), req, "appeal", outcome=final, reasons="Our view", conditions="4 ft")
+    req.refresh_from_db()
+    decision = req.decisions.get(is_appeal=True)
+    assert (req.state, decision.outcome) == ("appeal_decided", final)
+    assert not any(asked(who) for who in BOARD)
+    text = letter(owner, decision)
+    assert arc.APPEAL_FINAL in text and "If you disagree" not in text
+    assert (arc.NO_WORK in text) is (final == "denied")
+    effects.mark()
+    notify.send_decision_email(decision.pk)
+    assert len(effects.emailed("joint_a")) == 1 and len(effects.emailed("joint_b")) == 1
+    for client in (owner, other):
+        page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
+        assert 'data-testid="wf-step-appeal"' not in page
+        client.post(act, {"note": "Again"})
+        req.refresh_from_db()
+        assert req.state == "appeal_decided" and req.decisions.count() == 2
 
 
 @pytest.mark.scenario("arc.two_votes")

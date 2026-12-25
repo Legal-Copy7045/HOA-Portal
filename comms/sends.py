@@ -52,6 +52,8 @@ WINDOW_DAYS = 7
 ABOUT_WORDS = {
     "arc_decision": "ARC decision",
     "arc_ack": "ARC approval acknowledgment",
+    "arc_appeal": "ARC appeal",
+    "arc_appeal_reminder": "ARC appeal reminder",
     "arc_signoff": "Neighbor acknowledgment request",
     "arc_request": "ARC request",
     "arc_completion": "ARC request",

@@ -62,9 +62,17 @@ def panel_context(user, req: ArcRequest) -> dict:
     from arc.services import is_recused
 
     staff = staff and not is_recused(user, req)
+    reviewer = policy.can(user, "arc.view_all") and not is_recused(user, req)
     summary = signoffs.summary(req)
     data = {
         "signoff": summary,
+        # Reviewers who are not recused are pointed to an objection at the top
+        # of the request while it can still inform the decision, and read every
+        # comment in full; everyone else reads its start, as before.
+        "signoff_reviewer": reviewer,
+        "signoff_objection_notice": bool(
+            reviewer and summary["objections"] and req.state in signoffs.OBJECTION_STATES
+        ),
         # 0.88.0: waiting neighbors never asked yet (the email button then
         # says "Send by email", otherwise it is a reminder).
         "signoff_not_asked": sum(

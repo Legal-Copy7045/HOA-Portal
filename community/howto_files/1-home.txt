@@ -60,11 +60,21 @@ If the committee is waiting for a township permit, upload the permit on the same
 ### Acknowledge an ARC approval or mark the project complete
 for: arc.submit
 page: arc_list?mine=1
-words: approved acknowledge finished done complete appeal denial denied
+words: approved acknowledge finished done complete
 1. Open [[Home change requests (ARC)]] (under My home) and open your request.
 2. Under [[About this approval]], check [[I have read and understand this]] and press [[Acknowledge Approval]].
 3. When the work is done, choose [[Mark my project complete]].
-A denial, or an approval with conditions, shows [[Appeal to the board]] until the appeal date.
+If you disagree with a denial or with conditions, you can appeal to the board.
+
+### Appeal a denied ARC request
+for: arc.submit
+page: arc_list?mine=1
+words: appeal denied denial disagree conditions rejected refused board again
+1. Do not start work that was denied. Open [[Home change requests (ARC)]] (under My home) and open your request.
+2. Read the decision and its reasons, and the last day to appeal.
+3. Under [[Why are you appealing?]], say what the committee missed or what you would change. Include everything.
+4. Press [[Appeal to the board]].
+You can appeal once: the board's decision on your appeal is final. The decision shows on the same page.
 
 ### Answer a neighbor's project request
 for: arc.submit

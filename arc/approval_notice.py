@@ -201,7 +201,7 @@ def record_for(decision):
         return None
     version = current_version()
     return DecisionNotice.objects.create(
-        decision=decision, version=version, text=fill(version.text)
+        decision=decision, version=version, text=fill(version.text), ack_box=True
     )
 
 
@@ -325,13 +325,14 @@ def sold(req, decision) -> bool:
     return not owners_still(req, decision)
 
 
-def email_targets(person_ids) -> dict[int, list[str]]:
+def email_targets(person_ids, *, consent_needed: bool = True) -> dict[int, list[str]]:
     """Person id -> the addresses an official notice may be emailed to
     (D44, owner 2026-12-04 review H1): the email on file (login or not,
     D-NOLOGIN) of an owner who agreed to notices by email, plus their consented notice copies;
     never an address with a hard bounce (or complaint) since it was last
     cleared (review M3). Everyone else gets paper. A few queries for any
-    number of people."""
+    number of people. ``consent_needed`` False: also people who did not choose
+    email (an applicant, about their own request)."""
     from comms import bounces
     from comms.models import BLOCKING_BOUNCES, EmailBounce, EmailBounceClear
     from community.models import ContactMethod, ContactMethodKind, ContactProfile, Person
@@ -345,6 +346,8 @@ def email_targets(person_ids) -> dict[int, list[str]]:
                 person_id__in=ids, electronic_notice_consent=True
             ).values_list("person_id", flat=True)
         )
+        if not consent_needed:
+            consent = set(ids)
         if not consent:
             return {}
         # D-NOLOGIN (owner 2026-12-17): the email on file, login or not.
@@ -675,6 +678,70 @@ def letter_pdf(req, decision, *, private_address: bool = False) -> bytes:
 
     with system_access("ARC approval: the letter"):
         return decision_letter(req, decision, private_address=private_address)
+
+
+def covered_earlier(decision) -> bool:
+    """An earlier approval of the same request, sent with the same wording, was
+    acknowledged, so this one asks for nothing. This approval's own
+    acknowledgment never counts: its letter prints the same before and after."""
+    ack = acknowledgement_for(decision)
+    return ack is not None and ack.decision_id != decision.pk
+
+
+LETTER_ACK_TITLE = "Before you start: acknowledge this approval"
+
+
+def _no_account_note(req) -> str:
+    """Only a signed-in owner acknowledges or appeals: how a home without an
+    account gets in."""
+    from core import pdf
+
+    if pdf.home_audience(req.lot) != pdf.PE_NO_ACCOUNT:
+        return ""
+    invite, contact = pdf.invite_address(), pdf.board_contact()
+    if invite:
+        return f"No account yet? Activate it first with your invitation letter's code at {invite}."
+    if contact:
+        return f"No account yet? Ask for your invitation first: {contact}."
+    return "No account yet? Ask the board for your invitation first."
+
+
+def letter_box(req):
+    """The box under the decision on an approval's letter: the code opens the
+    request's acknowledgment behind the normal sign-in (the address holds only
+    the request's number, never a secret)."""
+    from core import pdf
+    from core.qr import matrix
+
+    return pdf.ActionBox(
+        title=LETTER_ACK_TITLE,
+        how=f"{pdf.ACTION_SCAN} sign in at",
+        address=pdf.portal_address(),
+        then=f"and press {ACK_BUTTON} on request #{req.pk}.",
+        note=_no_account_note(req),
+        modules=matrix(_ack_link(req)),
+    )
+
+
+def appeal_box(req, decision):
+    """The box under the decision on a denial's letter (D-APPEAL-CLEAR): by
+    when and how to appeal, once. The code opens the appeal form behind the
+    normal sign-in. With no deadline set it names none."""
+    from arc.appeals import appeal_link
+    from arc.services import long_date
+    from core import pdf
+    from core.qr import matrix
+
+    by = f"by {long_date(decision.appeal_by)}" if decision.appeal_by else "to the board"
+    once = "You can appeal once: the board's decision on your appeal is final."
+    return pdf.ActionBox(
+        title=f"If you disagree: appeal {by}",
+        how=f"{pdf.ACTION_SCAN} sign in at",
+        address=pdf.portal_address(),
+        then=f"and, on request #{req.pk}, say why you disagree and press Appeal to the board.",
+        note=f"{once} {_no_account_note(req)}".strip(),
+        modules=matrix(appeal_link(req)),
+    )
 
 
 def letter_filename(req, decision) -> str:

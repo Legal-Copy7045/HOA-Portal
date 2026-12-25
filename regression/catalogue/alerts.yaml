@@ -30,6 +30,12 @@
 - feature: "The number our texts come from with Add to contacts (vCard), and the public texting terms and privacy page (/texting/): fixed words, no form, nothing about an owner (D-TEXT-CHOICES)"
   since: "0.162.0"
   match: ["^unit:comms/tests/test_text_info\\.py::", "^manual:the texts contact card"]
+- feature: "My profile's Text messages card says why there is nothing to switch: the types and the contact card before a number is confirmed, the missing Twilio details with their link for a sysadmin, and that this login has no choices to a sysadmin without a home, a board seat or the manager's role (D-TEXT-CHOICES)"
+  since: "0.183.0"
+  match: ["^unit:comms/tests/test_text_info\\.py::test_(before_a_number|missing_keys|no_keys|a_sysadmin|others_without|no_card|a_number_kept)"]
+- feature: "Who gets which texts (D-TEXT-CHOICES, owner 2026-12-24): urgent notices for owners, household members, view-only contacts, tenants, the board and the manager; reminders and payment messages only for owners and household members; texts stop when the link or role ends; the texting terms and privacy policy say so"
+  since: "0.183.0"
+  match: ["^unit:comms/tests/test_text_people\\.py::", "^unit:comms/tests/test_text_info\\.py::test_the_public_pages"]
 - feature: "The public privacy policy (/privacy/, D-PRIVACY-POLICY): readable without signing in; the standard wording or the board's own, every version kept; the services and keeping periods in use today come from the settings"
   since: "0.162.0"
   match: ["^unit:community/tests/test_privacy_policy\\.py::"]

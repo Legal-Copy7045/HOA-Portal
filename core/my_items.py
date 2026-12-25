@@ -583,14 +583,14 @@ def items_for(user) -> list[Item]:
 
         from arc.models import ArcRequest, DecisionVote
         from arc.services import is_recused
+        from arc.signoffs import objection_words, open_objections
 
         arc = ArcRequest.objects.for_user(user)
         # BUG-005: requests referred to a board meeting, for the board's vote
-        # (read with the intake query when both apply: one query, not two).
+        # (read with the intake query when both apply: one query, not two), and
+        # every appeal, referred or not (D-APPEAL-CLEAR, owner 2026-12-24).
         board_votes = can(user, "arc.appeal_decide")
-        referred_q = Q(state="in_review", referred_stage="review") | Q(
-            state="appeal", referred_stage="appeal"
-        )
+        referred_q = Q(state="in_review", referred_stage="review") | Q(state="appeal")
         referred = None
         if can(user, "arc.intake"):
             # 0.48.0: paper reminders for neighbors without a portal login.
@@ -664,9 +664,13 @@ def items_for(user) -> list[Item]:
             )
             # Owner 2026-12-09 (0.88.0): a committee member not recused keeps
             # their vote when the request is referred to a board meeting.
-            for r in arc.filter(state="in_review").order_by("review_due_on"):
-                if r.pk in taken or is_recused(user, r):
-                    continue
+            to_vote = [
+                r
+                for r in arc.filter(state="in_review").order_by("review_due_on")
+                if r.pk not in taken and not is_recused(user, r)
+            ]
+            objecting = open_objections(r.pk for r in to_vote)
+            for r in to_vote:
                 out.append(
                     Item(
                         "Architectural review",
@@ -676,21 +680,27 @@ def items_for(user) -> list[Item]:
                             f" · decision due {short_date(r.review_due_on)}"
                             if r.review_due_on
                             else ""
-                        ),
+                        )
+                        + (f" · {objection_words(objecting[r.pk])}" if r.pk in objecting else ""),
                         reverse("arc_detail", args=[r.pk]),
                         _due_tone(r.review_due_on, today),
                         r.review_due_on,
                     )
                 )
             # D119: a township permit the owner sent, waiting for the check.
-            for r in arc.filter(state="permit_review").order_by("state_changed_at"):
-                if is_recused(user, r):
-                    continue
+            to_check = [
+                r
+                for r in arc.filter(state="permit_review").order_by("state_changed_at")
+                if not is_recused(user, r)
+            ]
+            objecting = open_objections(r.pk for r in to_check)
+            for r in to_check:
                 out.append(
                     Item(
                         "Architectural review",
                         f"Request #{r.pk} · {r.title}",
-                        "Check the township permit and give the full approval",
+                        "Check the township permit and give the full approval"
+                        + (f" · {objection_words(objecting[r.pk])}" if r.pk in objecting else ""),
                         reverse("arc_detail", args=[r.pk]) + "#permit",
                         "warning",
                     )
@@ -699,17 +709,21 @@ def items_for(user) -> list[Item]:
             # BUG-005: referred to a board meeting, the board members who may
             # decide it (eligible_ids: not recused) are asked for their vote
             # until it is decided.
-            from arc.services import eligible_ids
+            from arc.services import may_decide
 
             if referred is None:
                 referred = list(arc.filter(referred_q))
             referred.sort(key=lambda r: (r.referred_at is None, r.referred_at, r.pk))
+            objecting = open_objections(r.pk for r in referred)
+            votes = set(
+                DecisionVote.objects.filter(
+                    request__in=[r.pk for r in referred], voter=user
+                ).values_list("request_id", "stage", "round")
+            )
             for r in referred:
                 stage = "appeal" if r.state == "appeal" else "review"
-                voted = DecisionVote.objects.filter(
-                    request=r, voter=user, stage=stage, round=r.review_round
-                ).exists()
-                if voted or user.pk not in eligible_ids(r, stage):
+                voted = (r.pk, stage, r.review_round) in votes
+                if voted or not may_decide(user, r, stage):
                     continue
                 if stage == "review" and can(user, "arc.decide"):
                     continue  # asked above as a committee member (no minutes needed)
@@ -717,8 +731,13 @@ def items_for(user) -> list[Item]:
                     Item(
                         "Architectural review",
                         f"Request #{r.pk} · {r.title}",
-                        "Your vote is needed at the board meeting"
-                        + (" (appeal)" if stage == "appeal" else ""),
+                        (
+                            "An owner appealed: read their reason and vote"
+                            if r.referred_stage != stage
+                            else "Your vote is needed at the board meeting"
+                            + (" (appeal)" if stage == "appeal" else "")
+                        )
+                        + (f" · {objection_words(objecting[r.pk])}" if r.pk in objecting else ""),
                         reverse("arc_detail", args=[r.pk]) + "#votes",
                         "warning",
                     )

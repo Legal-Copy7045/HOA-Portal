@@ -11,6 +11,38 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.183.0 — 2026-12-24
+
+Architectural (ARC) decisions are plainer. A denial says not to start the work and shows how to appeal, once, by the deadline. An approval letter asks for the acknowledgment in a box under the decision. A neighbor's objection stands out to the people who decide. Text messages are no longer only for homeowners.
+
+- Action needed: After installing, print one ARC denial letter and one approval letter from a test request and scan each code with a phone before mailing real ones. Each should open the request after sign-in.
+
+### Added
+
+- A denial's letter has an "If you disagree" box with the appeal deadline, the steps and a code that opens the appeal form.
+- One reminder email goes out a week before the appeal deadline, while the denial has not been appealed.
+- Board members who may decide an appeal are emailed when an owner files one, and are asked in My items until they vote.
+- Household members, tenants, view-only contacts, board members and the manager can sign up for urgent texts without owning a home. Reminders and payment texts are only for owners and household members.
+- Whoever checks an ARC paper form that came by email sees who sent it: the requester, a homeowner by name and home, or an address not on the association's records.
+- The Text messages card on My profile says what is missing when there is nothing to switch on.
+
+### Changed
+
+- Every denial letter and email says in plain words that the work is not approved and must not start.
+- A denial is emailed to the applicant and to the home's other owners who chose notices by email.
+- The appeal is a section of its own at the top of the request, with a required reason that the board reads before it votes.
+- A request can be appealed once. The board's decision on the appeal is final, and the letter, email and page say so.
+- An approval letter asks for the acknowledgment in a bordered box with a code, right under the decision. Letters already sent print as they did.
+- A neighbor's objection has a red label and comes first on the request, objections on signed paper forms included. Reviewers also see it in the review queue, in My items, beside the vote form and in the board packet.
+- Reviewers who are not recused read a neighbor's whole comment on the request.
+- The texting terms and the standard privacy policy say who can get which texts.
+
+### Security
+
+- The link to a home or the role is read again before every text, so texts stop when it ends.
+- Texts also stop when the person's login is switched off.
+- A board member recused from a request is not pointed to its objections: no notice, no mark in the queue, nothing in My items and no email.
+
 ## 0.182.0 — 2026-12-24
 
 iPhone photos (HEIC) and WebP pictures can be uploaded wherever a photo is taken, and are kept as ordinary JPEGs. The paper form neighbors sign for a home change (ARC) request now prints with the request's plans and photos behind it.

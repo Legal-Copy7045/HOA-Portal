@@ -77,3 +77,8 @@ features:
   arc_paper_files_1224.yaml@0.182.0: ["Get the neighbors' answers on an ARC request"]
   email_documents_1224.yaml@0.181.0: ["Turn an emailed bill or ARC request into a filled-in form", "Have emailed documents read when they arrive"]
   heic_photos_1224.yaml@0.182.0: nothing_to_do
+  arc_approval_ack.yaml@0.183.0: nothing_to_do
+  arc_appeal_clear_1224.yaml@0.183.0: ["Appeal a denied ARC request"]
+  neighbor_objections_1224.yaml@0.183.0: guide_only
+  arc_paper_inbox_071.yaml@0.183.0: guide_only
+  alerts.yaml@0.183.0: ["Turn text messages on or off", "Send an urgent text message"]

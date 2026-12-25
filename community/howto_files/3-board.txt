@@ -18,7 +18,7 @@ feature: sms
 words: urgent text sms emergency alert water storm
 1. Open [[Announcements]] (under Publish & decide) and write the announcement.
 2. Choose the urgent text on the form and check who will get it.
-3. Send it. Only owners who turned on urgent texts receive one.
+3. Send it. Only people who turned on urgent texts receive one.
 
 ### Write a Board letter to a person or company
 for: letters.write

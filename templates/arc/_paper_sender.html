@@ -1,0 +1,3 @@
+{% load portal %}
+{# D-ARC-SENDER: who emailed a paper form. Every kind is fine to send one in: a note on what to look at, never a warning. #}
+<div class="{% if sender.stands_out %}alert info{% else %}small{% endif %}" data-testid="paper-sender" data-sender="{{ sender.kind }}">{% if sender.stands_out %}{% icon "email" %}{% endif %}<span><strong>{{ sender.headline }}.</strong> {{ sender.who }} {{ sender.look }}</span></div>

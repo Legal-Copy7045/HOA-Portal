@@ -26,6 +26,7 @@ ALLOWED = {
     "ledger/statement_send.py": "a month compared with the closing day",
     "ledger/yearly_summary.py": "a year compared with the closing day",
     "payments/views.py": "a yearly payment never crosses a planned sale",
+    "comms/texts.py": "with a comparison of the day the payment is due",
     "community/account_views.py": "accounts for a chosen period, compared with its first day",
     "community/models.py": "the constraints, and is_active, which compares the day too",
     "community/services.py": "with a comparison of the day, or the planned closing itself",

@@ -2329,11 +2329,12 @@ def _email_failure(attempt, checkout, *, retry: bool, paused: bool) -> None:
 def text_payers(
     account_id, user=None, *, key: str, about: str = "autopay_failed", still_pays: bool = False
 ) -> None:
-    """The same people as ``payer_emails``, by text, if they chose payment
-    texts (D-TEXT-CHOICES)."""
+    """The same people as ``payer_emails``, and the home's household members,
+    by text, if they chose payment texts (D-TEXT-CHOICES)."""
     from comms import texts
 
     to = payer_emails(account_id, user, still_pays=still_pays, logins=True)
+    to |= texts.household_logins(account_id)
     texts.payment_event(about, user_ids=to, key=key)
 
 

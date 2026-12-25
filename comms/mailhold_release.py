@@ -814,6 +814,7 @@ def _release_one(release, held, payload) -> tuple[str, str]:
         return ("released", "") if _send_email(content) else ("skipped", "not_sent")
     if held.channel == "text":
         from comms import sms
+        from community.services import gets_urgent_texts
 
         if person is None:
             return "skipped", "not_on_register"
@@ -825,6 +826,8 @@ def _release_one(release, held, payload) -> tuple[str, str]:
         # with any kind of text on (D-TEXT-CHOICES).
         if contact is None or not (contact.sms_opt_in if urgent else contact.wants_texts):
             return "skipped", "no_consent"
+        if urgent and not gets_urgent_texts(person):
+            return "skipped", "not_current"
         try:
             same = sms.normalize_number(contact.sms_number) == content["to"]
         except Exception:

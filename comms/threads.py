@@ -641,7 +641,17 @@ STAFF_EVENTS = {
     "late_acknowledgement": (
         "late neighbor answer",
         "A neighbor answered after the deadline on {name}.",
-        "Read the late answer on the request's page before the committee decides.",
+        "Read the late answer on the request's page before the request is decided.",
+    ),
+    "late_objection": (
+        "late neighbor objection",
+        "A neighbor objected after the deadline on {name}.",
+        "Read the objection on the request's page before the request is decided.",
+    ),
+    "new_objection": (
+        "neighbor objection",
+        "A neighbor objected on {name}.",
+        "Read the objection on the request's page before the request is decided.",
     ),
 }
 COMMITTEE_EVENT = (

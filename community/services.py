@@ -3433,21 +3433,59 @@ TEXT_CHOICES = {"urgent": "sms_opt_in", "dues": "sms_dues", "payments": "sms_pay
 TEXT_CHOICES_VERSION = "2026-12"
 
 
+def text_kinds(user) -> tuple[str, ...]:
+    """The kinds of text this login may choose: reminders and payment
+    messages only for those who can pay (owner 2026-12-24)."""
+    from core import policy
+
+    if not policy.can(user, "sms.opt_in"):
+        return ()
+    if policy.can(user, "sms.payment_texts"):
+        return tuple(TEXT_CHOICES)
+    return ("urgent",)
+
+
+def _text_people(kind: str):
+    """Who may get this kind of text today, as a filter on ``person_id``: the
+    people ``text_kinds`` offers it to. Read again at every send, so texts stop
+    when someone's link to the home, or their role, ends, or their login is
+    switched off."""
+    on = today()
+    contacts = AccountContact.objects.active(on).filter(open_account_q(on=on))
+    active = Q(person__user__is_active=True)  # never a login that is switched off
+    if kind != "urgent":
+        contacts = contacts.filter(kind=ContactKind.AUTHORIZED)
+    people = Q(person__in=Ownership.objects.active(on).values("person_id")) | Q(
+        person__in=contacts.values("person_id")
+    )
+    if kind == "urgent":
+        people |= Q(person__in=BoardSeat.objects.active(on).values("person_id"))
+        people |= Q(
+            person__in=RoleAssignment.objects.active(on)
+            .filter(role=Role.MANAGER)
+            .values("person_id")
+        )
+    return active & people
+
+
 def text_choices(user) -> dict | None:
     """This login's own switches ({"urgent": bool, ...}), or None while no
-    cell number is confirmed."""
+    cell number is confirmed. One left on from before for a kind it may not
+    get now is off."""
     from community.models import ContactProfile
 
     with system_access("own text choices"):
         profile = ContactProfile.objects.filter(person__user=user).first()
     if profile is None or not profile.sms_number or not profile.sms_verified_at:
         return None
-    return {kind: getattr(profile, field) for kind, field in TEXT_CHOICES.items()}
+    offered = text_kinds(user)
+    return {kind: kind in offered and getattr(profile, f) for kind, f in TEXT_CHOICES.items()}
 
 
 def set_text_choices(*, user, choices: dict[str, bool], request=None) -> dict[str, bool]:
-    """Save which texts the signed-in owner wants. Only for a number they
-    already proved; the number stays on file with every switch off."""
+    """Save which texts the signed-in person wants. Only for a number they
+    already proved; the number stays on file with every switch off. A kind they
+    may not choose is always off."""
     from community.models import ContactProfile
     from core import policy
 
@@ -3459,7 +3497,8 @@ def set_text_choices(*, user, choices: dict[str, bool], request=None) -> dict[st
         if profile is None or not profile.sms_number or not profile.sms_verified_at:
             raise CommunityError("Confirm your cell number first, then choose your texts.")
         before = {k: getattr(profile, f) for k, f in TEXT_CHOICES.items()}
-        after = {k: bool(choices.get(k)) for k in TEXT_CHOICES}
+        offered = text_kinds(user)
+        after = {k: k in offered and bool(choices.get(k)) for k in TEXT_CHOICES}
         if after != before:
             for kind, field in TEXT_CHOICES.items():
                 setattr(profile, field, after[kind])
@@ -3476,12 +3515,13 @@ def set_text_choices(*, user, choices: dict[str, bool], request=None) -> dict[st
 
 def text_numbers(kind: str, user_ids) -> dict[int, str]:
     """{login id: number} of those among ``user_ids`` who switched this kind
-    of text on, have a proved number and an active login."""
+    of text on, may still get it, have a proved number and an active login."""
     from community.models import ContactProfile
 
     with system_access("text recipients"):
         return dict(
             ContactProfile.objects.filter(
+                _text_people(kind),
                 **{TEXT_CHOICES[kind]: True},
                 sms_verified_at__isnull=False,
                 person__user_id__in=list(user_ids),
@@ -3493,28 +3533,35 @@ def text_numbers(kind: str, user_ids) -> dict[int, str]:
 
 
 def text_choice_counts() -> dict[str, int]:
-    """How many current owners have each kind of text on (counts only)."""
+    """How many people have each kind of text on and may get it (counts only)."""
     from community.models import ContactProfile
 
     with system_access("text choice counts"):
-        rows = ContactProfile.objects.filter(
-            sms_verified_at__isnull=False,
-            person__in=Ownership.objects.active().values("person_id"),
-        ).exclude(sms_number="")
-        return {kind: rows.filter(**{f: True}).count() for kind, f in TEXT_CHOICES.items()}
+        rows = ContactProfile.objects.filter(sms_verified_at__isnull=False).exclude(sms_number="")
+        return {
+            kind: rows.filter(_text_people(kind), **{field: True}).count()
+            for kind, field in TEXT_CHOICES.items()
+        }
 
 
 def sms_recipients() -> list[str]:
-    """Verified numbers of current owners who opted in to urgent texts."""
+    """Verified numbers of those who opted in to urgent texts and may get them."""
     from community.models import ContactProfile
 
     with system_access("urgent text recipients"):
         numbers = ContactProfile.objects.filter(
-            sms_opt_in=True,
-            sms_verified_at__isnull=False,
-            person__in=Ownership.objects.active().values("person_id"),
+            _text_people("urgent"), sms_opt_in=True, sms_verified_at__isnull=False
         ).exclude(sms_number="")
         return sorted(set(numbers.values_list("sms_number", flat=True)))
+
+
+def gets_urgent_texts(person) -> bool:
+    """This person may still be texted urgent notices (their link to a home,
+    or their role, has not ended)."""
+    from community.models import ContactProfile
+
+    with system_access("urgent text recipient"):
+        return ContactProfile.objects.filter(_text_people("urgent"), person=person).exists()
 
 
 def board_roster_public():
