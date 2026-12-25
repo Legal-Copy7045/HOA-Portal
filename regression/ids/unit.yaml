@@ -26862,4 +26862,4 @@ UNIT-50534: "ledger/tests/test_collection_auto.py::test_no_second_reminder_in_th
 UNIT-50535: "ledger/tests/test_collection_auto.py::test_a_coded_line_explains_itself_and_a_reference_comes_first"
 UNIT-50536: "ledger/tests/test_collection_auto.py::test_no_new_paper_copy_while_on_hold"
 UNIT-50537: "comms/tests/test_notice_auto.py::test_a_meeting_called_by_somebody_who_left_the_board_since_still_goes"
-UNIT-50538: "ledger/tests/test_former_owners.py::test_after_a_sale_in_bankruptcy_a_person_decides_whether_to_write"
+UNIT-50538: "ledger/tests/test_collection_auto.py::test_after_a_sale_in_bankruptcy_a_person_decides_whether_to_write"

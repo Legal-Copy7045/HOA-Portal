@@ -36,6 +36,8 @@ from ledger.models import (
     EntryKind,
     LedgerEntry,
 )
+from ledger.tests.test_former_owners import _consent
+from ledger.tests.test_former_owners import w as sold  # noqa: F401  (fixture)
 from operations import standing
 from operations.standing_specs import COLLECTION
 from operations.tests.standing_helpers import turn_on
@@ -799,7 +801,6 @@ def test_only_the_board_changes_a_hold_and_nobody_sees_their_own(c, client):
 
 
 def test_a_reminder_the_mail_service_refused_is_tried_again(c):
-    CourtesyReminder.objects.all().delete()
     on(c)
     with mock.patch("ledger.collection_policy.send_courtesy_email", return_value=0):
         assert collection_auto.run() == "0 sent"
@@ -809,7 +810,7 @@ def test_a_reminder_the_mail_service_refused_is_tried_again(c):
 
 
 def test_no_second_reminder_in_the_same_month(due):
-    assert collection_auto._next_reminder([due["lot_a"].pk]) == {}
+    assert collection_auto._next_reminder([due["lot_b"].pk]) == {}
     CourtesyReminder.objects.create(
         lot=due["lot_b"], period=TODAY().strftime("%Y-%m"), amount_cents=1_00
     )
@@ -839,3 +840,26 @@ def test_no_new_paper_copy_while_on_hold(due):
     collection_holds.place(due["lot_a"], reason="dispute", actor=due["board"])
     with pytest.raises(papermail.PaperMailError, match="on hold"):
         papermail.prepare_case_copy(letter, actor=due["board"])
+
+
+def test_after_a_sale_in_bankruptcy_a_person_decides_whether_to_write(sold):  # noqa: F811
+    """0.189.0 review EXP-001: the hold ended with the sale, the bankruptcy didn't."""
+    from ledger import former_owners
+    from ledger.models_auto import CollectionHold
+
+    CollectionHold.objects.create(
+        lot=sold["lot"],
+        account_id=sold["closed"].pk,
+        recorded_by=sold["board"],
+        reason="bankruptcy",
+    )
+    _consent(sold["seller_person"])
+    now = {"year": TODAY().year, "month": TODAY().month}
+    assert former_owners.email_statements(**now) == 0
+    _consent(sold["seller_person"], False)
+    assert former_owners.mail_statements(**now) == 0
+    CollectionHold.objects.create(
+        lot=sold["lot"], account_id=sold["closed"].pk, recorded_by=sold["board"], lifted=True
+    )
+    _consent(sold["seller_person"])
+    assert former_owners.email_statements(**now) == 1

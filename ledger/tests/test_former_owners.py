@@ -689,22 +689,3 @@ def test_the_run_tries_again_when_a_click_came_first(w, monkeypatch):
     with mock.patch("django.core.mail.EmailMessage.send", side_effect=OSError("down")):
         former_owners.email_statements(year=TODAY.year, month=TODAY.month)
     assert len(tries) == 2 and second.pk in _letters_to()[0]
-
-
-def test_after_a_sale_in_bankruptcy_a_person_decides_whether_to_write(w):
-    """0.189.0 review EXP-001: the hold ended with the sale, the bankruptcy didn't."""
-    from ledger.models_auto import CollectionHold
-
-    CollectionHold.objects.create(
-        lot=w["lot"], account_id=w["closed"].pk, recorded_by=w["board"], reason="bankruptcy"
-    )
-    _consent(w["seller_person"])
-    now = {"year": TODAY.year, "month": TODAY.month}
-    assert former_owners.email_statements(**now) == 0
-    _consent(w["seller_person"], False)
-    assert former_owners.mail_statements(**now) == 0
-    CollectionHold.objects.create(
-        lot=w["lot"], account_id=w["closed"].pk, recorded_by=w["board"], lifted=True
-    )
-    _consent(w["seller_person"])
-    assert former_owners.email_statements(**now) == 1

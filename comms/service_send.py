@@ -787,6 +787,8 @@ def _still_approved(send: ServiceSend) -> bool:
 def run(send_id: int, *, attempt: int = 0) -> dict:
     """Send the letters of one pressed Send (the worker's job). Safe to run
     again at any point: it carries on from the letters already accepted."""
+    from comms import auto_mail
+
     with system_access("service send"):
         send = ServiceSend.objects.select_related(
             "mailing", "requested_by", "category", "standing"
@@ -817,8 +819,6 @@ def run(send_id: int, *, attempt: int = 0) -> dict:
                 job,
             )
         if send.standing_id and not _still_approved(send):
-            from comms import auto_mail
-
             return _fail(
                 send,
                 f"The board turned off or changed the automatic {auto_mail.words(send)}, or "
