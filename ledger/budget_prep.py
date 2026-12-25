@@ -37,7 +37,7 @@ from audit.services import record_event
 from community.models import Lot
 from community.rules import rule_with_citation
 from community.terms import term_text
-from core.policy import require
+from core.policy import SYSTEM, require
 from core.scoping import system_access
 from ledger import services
 from ledger.models import Budget, BudgetLine, IncomeSource, LedgerEntry, LineKind
@@ -513,16 +513,48 @@ def _reserve_proposal(plan: list[dict], figures: dict) -> int | None:
     return amount
 
 
+def _raise_to(plan: list[dict], floors: dict[int, int], same: dict) -> None:
+    """Raise the first line of each category to what its contracts cost, or add one."""
+    from operations.models import ExpenseCategory
+
+    wanted: dict[int, int] = {}
+    for pk, cents in floors.items():
+        wanted[same.get(pk, pk)] = wanted.get(same.get(pk, pk), 0) + cents
+    for pk, cents in wanted.items():
+        mine = [
+            p
+            for p in plan
+            if p.get("category") and same.get(p["category"].pk, p["category"].pk) == pk
+        ]
+        short = cents - sum(p["annual_cents"] for p in mine)
+        if short <= 0:
+            continue
+        if mine:
+            mine[0]["annual_cents"] += short
+            continue
+        category = ExpenseCategory.objects.get(pk=pk)
+        plan.append(
+            {
+                "kind": LineKind.EXPENSE,
+                "name": category.name,
+                "category": category,
+                "annual_cents": short,
+            }
+        )
+
+
 def prepare_next(
     source: Budget,
     *,
     basis: str = "budget",
     increase_bp: int = 0,
     include_reserve: bool = True,
+    floors: dict[int, int] | None = None,
     actor,
     request=None,
 ) -> Budget:
-    """A draft budget for the year after ``source``, pre-filled (see module)."""
+    """A draft budget for the year after ``source``, pre-filled (see module). ``floors``:
+    {expense category: cents} its lines together are not below (``_raise_to``)."""
     from ledger import chart
     from operations.models import ExpenseCategory
 
@@ -634,6 +666,7 @@ def prepare_next(
                     "annual_cents": grow(cents, increase_bp),
                 }
             )
+    _raise_to(plan, floors or {}, same)
     if reserve_cents is not None:
         plan.append(
             {
@@ -693,7 +726,7 @@ def prepare_next(
         )
     record_event(
         "budget.prepared",
-        actor=actor,
+        actor=None if actor is SYSTEM else actor,
         request=request,
         target=budget,
         metadata={

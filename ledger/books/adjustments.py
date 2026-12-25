@@ -278,6 +278,13 @@ def _claim_accounts(lines: list[LineInput], *, actor, request=None) -> dict[str,
     return kinds
 
 
+def small(total_cents: int, lines) -> bool:
+    """Small enough for one board member, and in the operating fund alone (D-ONE-APPROVER)."""
+    from operations import one_approver
+
+    return one_approver.journal(total_cents, {ln.fund for ln in lines})
+
+
 def _refuse_date(day: datetime.date | None) -> None:
     start = funds.books_start()
     if start is None:
@@ -318,14 +325,16 @@ def enter(
     if reverses is None:
         lines = _clean_lines(lines)
     kinds = _claim_accounts(lines, actor=actor, request=request) if reverses is None else {}
-    alone = can(actor, ACTION) and approval_rules.alone(RULE, actor, request)
+    total = sum(x.debit_cents for x in lines)
+    alone = can(actor, ACTION) and approval_rules.alone(
+        RULE, actor, request, within_limit=small(total, lines)
+    )
     with transaction.atomic():
         if reverses is not None:
             # Append-only: an advisory lock, never a row lock (core.locks).
             lock(JournalEntry, reverses.pk)
             if standing_reversal(reverses) is not None:
                 raise JournalError("A reversal of this entry is already waiting or approved.")
-        total = sum(x.debit_cents for x in lines)
         try:
             entry = JournalEntry.objects.create(
                 entry_on=entry_on,
@@ -436,6 +445,13 @@ def _decide(entry, outcome, note, actor, request, *, alone="") -> JournalDecisio
         lock(JournalEntry, entry.pk)
         _refuse_decided(entry)
         posted_on = None
+        if alone == approval_rules.BASIS_STANDING:
+            from operations import one_approver
+
+            lines = list(entry.lines.all())
+            one_approver.still_within(
+                one_approver.ONE_JOURNAL, lambda: small(entry.total_cents, lines), JournalError
+            )
         if outcome == Outcome.APPROVED:
             _refuse_date(entry.entry_on)
             posted_on = entry.entry_on
@@ -485,6 +501,7 @@ def approve(entry: JournalEntry, *, note: str = "", actor, request=None) -> Jour
             words="A different board member must approve an entry you entered.",
             error=JournalError,
             started_at=entry.entered_at,
+            within_limit=small(entry.total_cents, entry.lines.all()),
         )
     if not alone:  # an entry's only own matter is who entered it, checked above
         conflicts.refuse(

@@ -200,6 +200,9 @@
   "letter_pdf": {uses: 1, reason: "ARC approval: the letter"}
   "paper_letter_sent": {uses: 1, reason: "ARC approval: paper letter"}
   "run_reminders": {uses: 1, reason: "ARC approval reminders"}
+"arc/check_in.py":
+  "missing": {uses: 1, reason: "the portal checks one submitted request's own files and answers; only plain words of what is missing reach a page, for a person allowed to take it in"}
+  "run": {uses: 1, reason: "the worker starts the review of complete requests (no signed-in actor)"}
 "arc/completion.py":
   "_addresses": {uses: 1, reason: "system task: the applicant's login email for the completion reminder, no request or actor"}
   "_already_told": {uses: 1, reason: "system task: which addresses the mail record says this reminder already went to (hashes only)"}
@@ -1437,6 +1440,10 @@
 "governance/live_views.py":
   "_certified_page": {uses: 1, reason: "certified minutes: the signer's own office, for the certificate they are about to sign"}
   "_person_from_post": {uses: 1, reason: "live meeting: a serving board member"}
+"governance/meeting_prep.py":
+  "_waiting": {uses: 1, reason: "the worker, or the board's My items: what waits for the next board meeting; a private item is counted, never named"}
+  "missing": {uses: 2, reason: "the board's and the manager's list of what a meeting lacks; a private item is counted, never named"}
+  "run": {uses: 1, reason: "the daily job prepares the next board meetings (no signed-in actor)"}
 "governance/minutes_item.py":
   "_cast_live": {uses: 1, reason: "SEC-002: live ballots cast on one agenda item, recorded into its minutes"}
   "_decision_for": {uses: 1, reason: "the board's meeting vote on a previous meeting's minutes item (adopted, by source id): approval source, no actor"}
@@ -1504,6 +1511,9 @@
   "_writeoff_get": {uses: 1, reason: "the write-off behind an agenda item; shown only after _writeoff_visible checks finance.view"}
 "governance/resolution_summary.py":
   "send_summaries": {uses: 1, reason: "daily summary"}
+"governance/routine_answers.py":
+  "acknowledge": {uses: 1, reason: "documents open to every owner, and only those this requester may open, to offer in their own acknowledgment"}
+  "offered": {uses: 1, reason: "the documents offered on one request its reader already opened, limited to what the requester may open now"}
 "governance/services.py":
   "_end_membership": {uses: 1, reason: "end membership"}
   "_lock_open": {uses: 1, reason: "share: lock"}
@@ -1625,6 +1635,8 @@
   "detect": {uses: 1, reason: "anomaly checks"}
   "open_findings": {uses: 1, reason: "anomaly list"}
   "run": {uses: 1, reason: "anomaly checks"}
+"ledger/auto_budget.py":
+  "run": {uses: 1, reason: "the daily job drafts next year's budget (no signed-in actor); association totals, no home"}
 "ledger/bankfeeds/matching.py":
   "_open_items": {uses: 1, reason: "bank matching: payment references"}
   "item_date": {uses: 1, reason: "bank matching: the date of the item a match names (the closed-month check), a date only"}
@@ -2121,6 +2133,10 @@
 "operations/onboarding_views.py":
   "_render_review": {uses: 1, reason: "vendor conflict people"}
   "action": {uses: 1, reason: "vendor conflict link"}
+"operations/one_approver.py":
+  "_alone": {uses: 1, reason: "the board's Automations page: number and amount of what one board member finished, never a name or home"}
+  "chargeback": {uses: 1, reason: "yes or no: whether one more charge stays within the board's 30-day total for that home"}
+  "standard_plan": {uses: 1, reason: "yes or no: whether an earlier plan on the same account was missed"}
 "operations/register.py":
   "_pays_signer": {uses: 1, reason: "self-payment check on the month's payments; sign() requires register.sign first"}
   "_pays_treasurer": {uses: 1, reason: "whether the Treasurer was paid this month, to name the acting signer; board-only service"}

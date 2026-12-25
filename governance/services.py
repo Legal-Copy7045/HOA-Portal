@@ -963,6 +963,15 @@ RECORDS = Workflow(
 )
 
 
+def _received(obj: RecordsRequest, actor) -> None:
+    """A records request arrived: acknowledged by the portal when the board turned that on
+    (D-ROUTINE-ANSWERS), then whoever provides the records is told."""
+    from governance import routine_answers
+
+    routine_answers.acknowledge(obj)
+    _tell_records_staff(obj, actor)
+
+
 def _tell_records_staff(obj: RecordsRequest, actor) -> None:
     """0.88.0 (owner 2026-12-08): whoever handles records requests is told
     one arrived, with the response deadline (68 Pa.C.S. § 5316); the board
@@ -978,7 +987,9 @@ def _tell_records_staff(obj: RecordsRequest, actor) -> None:
         lines=[
             "An owner asked to inspect the association's records (68 Pa.C.S. § 5316).",
             f"Respond by {short_date(obj.due_on)}." if obj.due_on else "No deadline is set.",
-            "What to do: acknowledge it, then provide the records or explain a denial.",
+            "What to do: "
+            + ("acknowledge it, then provide" if obj.state == "submitted" else "provide")
+            + " the records or explain a denial.",
         ],
         link=reverse("records_request_detail", args=[obj.pk]),
         area="Records",
@@ -1005,7 +1016,7 @@ def submit_records_request(*, description: str, actor, request=None) -> RecordsR
         target=obj,
         metadata={"due_on": due.isoformat() if due else None},
     )
-    _tell_records_staff(obj, actor)
+    _received(obj, actor)
     return obj
 
 
@@ -1047,7 +1058,7 @@ def submit_records_request_for_owner(
         target=obj,
         metadata={"due_on": due.isoformat() if due else None},
     )
-    _tell_records_staff(obj, actor)
+    _received(obj, actor)
     return obj
 
 
@@ -1250,6 +1261,11 @@ def _tell_requester(obj: RecordsRequest, action: str, note: str) -> None:
             f"The association is working on your records request #{obj.pk}.",
             (f"The response is due by {short_date(obj.due_on)}." if obj.due_on else ""),
         ]
+        from governance import routine_answers
+
+        found = routine_answers.offered(obj)  # when the portal acknowledged it
+        if found:
+            lines.append(routine_answers.offer_lines(found))
     elif action == "fulfil":
         subject = f"Records request #{obj.pk}: your records"
         lines = [f"Your records request #{obj.pk} has been fulfilled."]

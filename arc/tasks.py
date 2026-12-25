@@ -22,6 +22,16 @@ def arc_deemed_approvals(timestamp: int) -> int:
     return done
 
 
+@app.periodic(cron="*/15 * * * *")  # every fifteen minutes
+@app.task(queue="maintenance", queueing_lock="arc_check_in")
+def check_in(timestamp: int) -> int:
+    """Start the review of submitted requests that have everything, once the board
+    turned it on (D-ARC-CHECK-IN)."""
+    from arc import check_in as job
+
+    return job.run()
+
+
 @app.task(queue="default", retry=1)
 def read_signed_form(reading_id: int) -> int:
     """Read an uploaded signed sign-off form with Gemini (arc.signoffs)."""

@@ -11,6 +11,30 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.187.0 — 2026-12-25
+
+The portal can prepare board meetings and take routine board steps by itself: booking bank lines it has seen before, sending complete home change requests to review, acknowledging owners' requests, drafting next year's budget and counting the recovery test as the restore drill. One board member can finish small things alone. Every part is off until the board turns it on.
+
+- Action needed: After installing, confirm the year's meeting calendar, then open Settings, Automations, and turn on the parts the board wants. A second board member approves each one. The restore drill part can be turned on once a recovery test has passed.
+
+### Added
+
+- Prepare board meetings: a set number of days ahead, the portal puts what waits for the board on the next meeting's agenda, drafts the notice to owners, builds the packet and lists what is missing. A person sends the notice, and motions, votes and minutes stay with the board.
+- Learn how to book bank lines: a line that people booked the same way several times becomes a rule for that bank account and amounts near those seen. The board gets a list of new rules each month.
+- Check home change requests in: a request with every required item goes straight to the committee's review. A request with something missing, or made from paper or an email, still waits for a person.
+- Answer routine owner requests at once: the owner is told that the request arrived and is offered documents about it that every owner may open. The request stays open until a person answers it.
+- Draft next year's budget: each line is the higher of this year's budget and spending, and at least what the contracts in force cost. The board changes and adopts it.
+- Count the quarterly recovery test as the restore drill, for 100 days after it passed.
+- One board member can finish a small journal entry, a small charge to a home or a board letter's wording, and a standard payment plan can start without another approval. Each has its own switch and, for money, its own limits.
+
+### Changed
+
+- When complete home change requests are checked in by the portal, the committee's time to answer starts at once, so it also ends sooner.
+
+### Security
+
+- Letting one board member finish small things has its own approval rule: another board member turns it on after a passkey or app check. Each use asks for a fresh check and is emailed to the board. The reserve fund, transfers between funds, refunds, write-offs, the Annual Board Letter and a member's own matters keep their approvals.
+
 ## 0.186.0 — 2026-12-25
 
 The portal can mail the monthly paper statements by itself, and ask vendors for a missing W-9 or a new insurance certificate. Each part is off until the board turns it on in Settings, Automations, and anything unusual still waits for a person.

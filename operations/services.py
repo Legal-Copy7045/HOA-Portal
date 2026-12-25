@@ -1314,6 +1314,9 @@ def submit_request(
     from comms.threads import notify_staff
 
     notify_staff("request", req, event="submitted")
+    from governance import routine_answers
+
+    routine_answers.received(req)  # once the board turned it on (D-ROUTINE-ANSWERS)
     return req
 
 
@@ -1384,6 +1387,9 @@ def submit_request_for_person(
             target=req,
             metadata={"type": request_type, "lot_id": lot.pk},
         )
+    from governance import routine_answers
+
+    transaction.on_commit(lambda: routine_answers.received(req))  # D-ROUTINE-ANSWERS
     return req
 
 
