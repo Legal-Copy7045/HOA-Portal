@@ -287,7 +287,7 @@ fi
 # (A preview is checked out further up and is only ever a test system's.)
 if [ -z "${PREVIEW:-}" ] && [ "$AHEAD" -eq 0 ] && [ "${HOA_UPDATE_BACKUP:-1}" != "0" ]; then
   MIGRATIONS="$(g diff --name-only HEAD "$TARGET" -- '*/migrations/*.py')"
-  if [ -n "$MIGRATIONS" ] && [ -n "$(services_not_ready postgres web)" ]; then
+  if [ -n "$MIGRATIONS" ] && ! backup_can_run; then
     echo "This release changes the database, but the database or the web site is not running, so no backup can be taken first; going on (the nightly backup is the way back)."
   elif [ -n "$MIGRATIONS" ]; then
     echo "==> This release changes the database: taking a backup of the portal as it is first"

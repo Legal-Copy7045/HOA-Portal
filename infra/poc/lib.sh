@@ -864,6 +864,11 @@ portal_services_down() {
   printf '%s' "$down"
 }
 
+# backup_can_run: true when what a backup reads from (the database and the web
+# site) is running. Only for the backup before an update, which a stopped worker
+# must not prevent; never for calling an update installed (portal_services_down).
+backup_can_run() { [ -z "$(services_not_ready postgres web)" ]; }
+
 # heartbeat_line <short name> <seconds so far> [detail function]
 heartbeat_line() {
   local pending=""
