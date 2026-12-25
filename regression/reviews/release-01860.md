@@ -37,6 +37,7 @@ A second round, by four fresh reviewers (bugs, claims, exposure and a line-level
   - SIR-535: a certificate file the portal couldn't read to its end was still sent to be read.
   - SIR-536: a charge that was reversed again held a statement back.
   - SIR-537: the start guard passed a lambda that takes its caller's environment.
+- **After the first CI run:** Paper mail read this period's batch twice (query budget); an automatic send stops when PostGrid was given a test key before it went (CodeRabbit), and SIR-561 (low), the wrong reason shown when the key was removed.
 
 ## Left for the catch-up releases (#735)
 
