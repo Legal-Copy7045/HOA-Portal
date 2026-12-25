@@ -986,6 +986,7 @@ PROTECTED = {
     "invoice_bill": ("GET", None),
     "invoice_bill_file": ("GET", None),
     "invoice_bill_action": ("POST", None),
+    "charge_accept": ("POST", None),  # D-USE-CHARGES: a vendor's bank charge
     "my_statement_pdf": ("GET", "lot_id_b"),
     # D202: the yearly summary, the reader's own eras only (another home: 404).
     "my_yearly_summary": ("GET", "lot_id_b"),

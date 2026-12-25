@@ -249,7 +249,8 @@ def test_live_send_enters_the_invoice_and_charges_the_owner_with_the_rule(w, set
     invoice = result.invoice
     assert invoice.vendor.name == "PostGrid" and invoice.category == w["postage"]
     assert invoice.amount_cents == result.estimated_cents > 0
-    assert invoice.state == "draft"  # goes through the normal approval
+    # The manager sent it: a board member approves (a board member's own send does, by itself).
+    assert invoice.state == "pending_approval"
     # The letter, with both addresses on it, and its statement page: $1.06 + $0.10.
     assert result.estimated_cents == 116
     cost = CollectionMailingCost.objects.unscoped("t").get(letter=letter)

@@ -3831,6 +3831,23 @@ _SPECS = [
         "approval_id",
         "amount_cents",
     ),
+    _spec(
+        "invoice.authorized",
+        "Invoice approved: its cost was authorized when it was spent",
+        "basis",
+        "approval_id",
+        "estimated_cents",
+        "amount_cents",
+    ),
+    _spec(
+        "vendor.charge_settled",
+        "Bank charge of a vendor settled its open invoices",
+        "line_id",
+        "invoices",
+        "expected_cents",
+        "charged_cents",
+        "automatic",
+    ),
     # D-EXPENSE-LINE: an invoice or an expense claim, by its approver.
     _spec("expense_line.changed", "Expense line changed by the approver", "from_id", "to_id"),
     # D-SERVICE-TOPUPS: ids and amounts only, never the bank's description.

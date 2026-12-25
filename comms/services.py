@@ -938,7 +938,7 @@ def send_if_service_ready(
             send, _created = service_send.queue(
                 mailing,
                 actor=actor,
-                category=print_mail.default_category(),
+                category=print_mail.default_category(print_mail.mail_type(mailing)),
                 receipt=papermail.receipt_wanted(mailing) if receipt is None else bool(receipt),
                 quoted_cents=quoted,
                 request=request,
@@ -948,7 +948,7 @@ def send_if_service_ready(
         result = service_send.send_through(
             mailing,
             actor=actor,
-            category=print_mail.default_category(),
+            category=print_mail.default_category(print_mail.mail_type(mailing)),
             receipt=papermail.receipt_wanted(mailing) if receipt is None else bool(receipt),
             quoted_cents=quoted,
             request=request,

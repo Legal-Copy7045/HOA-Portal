@@ -542,9 +542,12 @@ def items_for(user) -> list[Item]:
                     )
                 )
     if can(user, "invoice.record_payment"):
+        from operations import use_charges
         from operations.models import Invoice
 
-        to_pay = Invoice.objects.filter(state="approved").count()
+        to_pay = (
+            Invoice.objects.filter(state="approved").exclude(use_charges.paid_by_charge()).count()
+        )
         if to_pay:
             out.append(
                 Item(

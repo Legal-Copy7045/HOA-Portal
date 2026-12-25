@@ -46,8 +46,9 @@
     <h3>By the print-and-mail service</h3>
     {% if service_ready and not categories and not service_test %}{% no_expense_lines "the mail service's invoice" %}
     {% elif service_ready %}<form method="post" action="{% url 'board_letter_action' letter.pk %}">{% csrf_token %}
-      <div class="grid grid-2"><div class="field"><label for="id_mail_class">How</label><select id="id_mail_class" name="mail_class">{% for value, label in mail_classes %}<option value="{{ value }}"{% if st.version.certified_note and value == "certified" %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      <div class="grid grid-2"><div class="field"><label for="id_mail_class">How</label><select id="id_mail_class" name="mail_class">{% for value, label, cents in service_classes %}<option value="{{ value }}"{% if st.version.certified_note and value == "certified" %} selected{% endif %}>{{ label }}, about {{ cents|cents }}</option>{% endfor %}</select></div>
         {% if categories %}<div class="field"><label for="id_category">Expense line for the service's invoice</label><select id="id_category" name="category"><option value="">Choose…</option>{% for c in categories %}<option value="{{ c.pk }}"{% if default_category and c.pk == default_category.pk %} selected{% endif %}>{{ c.code }} {{ c.name }}</option>{% endfor %}</select></div>{% else %}<p class="small muted" data-testid="test-no-line">In PostGrid's test mode nothing is invoiced, so no expense line is needed.</p>{% endif %}</div>
+      {% if not service_test and enters_invoice %}<p class="small muted" data-testid="letter-authorizes">The cost is entered as PostGrid's invoice. {% if authorizes %}Sending it authorizes this cost: nobody approves the invoice again.{% else %}A board member approves the invoice.{% endif %}</p>{% endif %}
       <div class="form-actions"><button type="submit" name="action" value="mail_service" data-testid="mail-service">Send through PostGrid</button></div></form>
     {% else %}<p class="small muted" data-testid="service-not-ready">Not available now: {{ service_why }}.</p>{% endif %}
     <h3>Printed and mailed by hand</h3>
@@ -59,7 +60,7 @@
     {% endif %}
   </section>
   {% elif st.end %}
-  <div class="alert {% if st.status == 'mailed' %}success{% else %}info{% endif %}" role="status" data-testid="letter-done">{% icon "check" %}<span>{% if st.end.kind == "mailed_service" %}Sent through PostGrid on {{ st.end.at|date:"M j, Y" }} ({{ st.end.mail_class_words }}, order {{ st.end.provider_orders }}){% elif st.end.kind == "mailed_hand" %}Mailed by hand on {{ st.end.mailed_on|date:"M j, Y" }}{% else %}Put aside on {{ st.end.at|date:"M j, Y" }}: {{ st.end.text }}{% endif %}{% if st.end.actor.person %}, recorded by {{ st.end.actor.person.display_name }}{% endif %}.</span></div>
+  <div class="alert {% if st.status == 'mailed' %}success{% else %}info{% endif %}" role="status" data-testid="letter-done">{% icon "check" %}<span>{% if st.end.kind == "mailed_service" %}Sent through PostGrid on {{ st.end.at|date:"M j, Y" }} ({{ st.end.mail_class_words }}, order {{ st.end.provider_orders }}){% elif st.end.kind == "mailed_hand" %}Mailed by hand on {{ st.end.mailed_on|date:"M j, Y" }}{% else %}Put aside on {{ st.end.at|date:"M j, Y" }}: {{ st.end.text }}{% endif %}{% if st.end.actor.person %}, recorded by {{ st.end.actor.person.display_name }}{% endif %}.{% if st.end.invoice_id %} Estimated {{ st.end.estimated_cents|cents }}, <a href="{% url 'invoice_detail' st.end.invoice_id %}">PostGrid's invoice</a>{% if charged %}; the bank charged {{ charged.charged_cents|cents }}{% if charged.difference_cents %}, {{ charged.off_cents|cents }} {% if charged.difference_cents > 0 %}more{% else %}less{% endif %} than estimated{% endif %}{% endif %}.{% endif %}</span></div>
   {% endif %}
 
   <section class="card" data-testid="letter-text"><h2>The letter (version {{ st.version.number }})</h2>

@@ -726,6 +726,9 @@ class PaperMailSettings(models.Model):
     # Print on both sides (D180: on by default, it saves paper): a letter
     # printed here starts on a front side; a service prints both sides.
     duplex = models.BooleanField(default=True)
+    # The usual expense line of each type of mailing (``print_mail.MAIL_TYPES``):
+    # {type: ExpenseCategory pk}. Chosen on the send form unless changed there.
+    expense_lines = models.JSONField(default=dict, blank=True, db_default={})
     # Intelligent Mail barcode (USPS-B-3200): off until a Mailer ID is entered.
     imb_enabled = models.BooleanField(default=False)
     mailer_id = models.CharField(max_length=9, blank=True)

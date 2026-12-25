@@ -729,10 +729,36 @@ def case_letter(mailing: Mailing):
     return row.letter if row else None
 
 
-def default_category():
-    """An active expense line named for postage, printing or mail, if any."""
+MAIL_TYPES = {
+    "statements": "Paper statements",
+    "collections": "Collection notices",
+    "notices": "Meeting, voting and budget notices",
+    "letters": "Letters and announcements",
+    "board_letters": "Board letters",
+}
+
+
+def mail_type(mailing: Mailing) -> str:
+    """Which of ``MAIL_TYPES`` a mailing is, for its usual expense line."""
+    if case_letter(mailing) is not None:  # these carry a statement too
+        return "collections"
+    if carries_statement(mailing):
+        return "statements"
+    if mailing.kind in (MailingKind.MEETING, MailingKind.VOTING, MailingKind.BUDGET):
+        return "notices"
+    return "letters"
+
+
+def default_category(kind: str = ""):
+    """The usual expense line of a type of mailing (Paper mail settings); else an active
+    one named for postage, printing or mail, if any."""
     from operations.models import ExpenseCategory
 
+    chosen = papermail.settings().expense_lines.get(kind)
+    if chosen:
+        found = ExpenseCategory.objects.filter(pk=chosen, active=True).first()
+        if found is not None:
+            return found
     for c in ExpenseCategory.objects.filter(active=True).order_by("code"):
         if re.search(r"postage|printing|mail", c.name, re.I):
             return c
@@ -1024,6 +1050,7 @@ def _send_postgrid(
 
     sender = sender_address()
     the_plan = plan(mailing, receipt=receipt, render=False)
+    shown_cents = the_plan.total_cents
     held = _hold_back(mailing, the_plan, job)
     if job is not None:
         job.keep_accepted(the_plan, receipt=receipt)
@@ -1135,6 +1162,8 @@ def _send_postgrid(
         actor=actor,
         request=request,
         sender=_set_up_by(job),
+        standing=job.standing if job is not None else None,
+        shown_cents=shown_cents,
     )
 
 
@@ -1173,12 +1202,16 @@ def _record_estimated(
     skipped: list[int] | None = None,
     held: list[dict] | None = None,
     sender=None,
+    standing=None,
+    shown_cents: int = 0,
 ) -> Result:
     """PostGrid and Click2Mail, once every letter is accepted: record it all
     in one transaction (the mailing, its pieces, the mailing's closing record
     and, when live, the service's invoice for the estimate), then charge a
     collection notice's cost where the board's rule allows. ``sender``: whose
-    name it carries when the portal sends (``actor`` SYSTEM)."""
+    name it carries when the portal sends (``actor`` SYSTEM), under ``standing``.
+    ``shown_cents``: the estimate the page showed, which the send authorizes
+    (D-SEND-AUTHORIZES)."""
     name = PROVIDER_NAMES[which]
     estimated = sum(p.cost_cents for p, _k, _o in sent)
     first_status = "ready" if which == POSTGRID else click2mail.SUBMITTED
@@ -1276,7 +1309,24 @@ def _record_estimated(
     result.charged_cents, result.charge_problem = charge_notice(
         row, actor=actor, request=request, sender=sender
     )
+    if invoice is not None:
+        _authorize(invoice, row, standing=standing, shown_cents=shown_cents, request=request)
+        invoice.refresh_from_db()
     return result
+
+
+def _authorize(invoice, row: ProviderMailing, *, standing=None, shown_cents: int, request=None):
+    """The send authorizes the mailing's cost, or the board is asked (D-SEND-AUTHORIZES)."""
+    from operations import authorize
+
+    authorize.after_send(
+        invoice,
+        actor=row.sent_by,
+        standing=standing,
+        shown_cents=shown_cents,
+        what=f"Paper mail {row.mailing_id}, {row.pieces_count} piece(s)",
+        request=request,
+    )
 
 
 def charge_notice(row: ProviderMailing, *, actor, request=None, sender=None) -> tuple[int, str]:
@@ -1363,6 +1413,7 @@ def _send_click2mail(
         raise PrintMailError("Choose the expense line for the service's invoice.")
     sender = sender_address()
     the_plan = plan(mailing, receipt=receipt, render=False)
+    shown_cents = the_plan.total_cents
     if job is not None:
         job.keep_accepted(the_plan, receipt=receipt)
     _refuse_plan(the_plan)
@@ -1429,6 +1480,7 @@ def _send_click2mail(
         category=category,
         actor=actor,
         request=request,
+        shown_cents=shown_cents,
     )
 
 
@@ -2082,6 +2134,8 @@ def settle(row: ProviderMailing) -> ProviderSettlement | None:
         )
         # The letters that failed may all have been dealt with already.
         _complete_notice(row, actor=actor, request=None, sender=row.sent_by)
+        if invoice is not None:
+            _authorize(invoice, row, shown_cents=row.estimated_cents)
     record_event(
         "mailing.service_settled",
         actor=None if actor is SYSTEM else actor,

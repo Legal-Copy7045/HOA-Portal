@@ -94,6 +94,28 @@ class SettingsForm(forms.Form):
     barcode_id = forms.CharField(label="Barcode ID", max_length=2)
     service_type = forms.ChoiceField(label="Service Type ID", choices=papermail.SERVICE_TYPES)
 
+    def __init__(self, *args, expense_lines=None, **kwargs):
+        from comms import print_mail
+        from operations.models import ExpenseCategory
+
+        super().__init__(*args, **kwargs)
+        lines = ExpenseCategory.objects.filter(active=True).order_by("code")
+        for kind, label in print_mail.MAIL_TYPES.items():
+            self.fields[f"line_{kind}"] = forms.ModelChoiceField(
+                lines, label=label, required=False, empty_label="The postage line, if there is one"
+            )
+            self.initial.setdefault(f"line_{kind}", (expense_lines or {}).get(kind))
+
+    def line_fields(self):
+        return [self[name] for name in self.fields if name.startswith("line_")]
+
+    def settings(self) -> dict:
+        """``cleaned_data`` for ``papermail.save_settings``."""
+        out = dict(self.cleaned_data)
+        lines = {k: out.pop(k) for k in list(out) if k.startswith("line_")}
+        out["expense_lines"] = {k.removeprefix("line_"): c.pk for k, c in lines.items() if c}
+        return out
+
 
 def _require(request):
     policy.require(request.user, "mail.print")
@@ -647,14 +669,17 @@ def paper_mail_settings(request):
         form = SettingsForm(request.POST)
         if form.is_valid():
             try:
-                papermail.save_settings(actor=request.user, request=request, **form.cleaned_data)
+                papermail.save_settings(actor=request.user, request=request, **form.settings())
             except papermail.PaperMailError as exc:
                 form.add_error(None, str(exc))
             else:
                 messages.success(request, "Paper mail settings saved.")
                 return redirect("paper_mail_settings")
     else:
-        form = SettingsForm(initial={f: getattr(current, f) for f in _SETTING_FIELDS})
+        form = SettingsForm(
+            initial={f: getattr(current, f) for f in _SETTING_FIELDS},
+            expense_lines=current.expense_lines,
+        )
     return render(
         request,
         "comms/paper_mail_settings.html",
@@ -710,6 +735,7 @@ def _service_context(request, mailing, closing) -> dict | None:
     from comms import print_mail, service_send
     from comms.models import ProviderSettlement
     from core.scoping import system_access
+    from operations import use_charges
 
     if not print_mail.feature_on(request):
         return None
@@ -727,6 +753,7 @@ def _service_context(request, mailing, closing) -> dict | None:
     skipped = print_mail.skipped_letters(mailing) if sent else []
     out = {
         "sent": sent,
+        "charged": use_charges.outcome(sent.invoice) if sent else None,  # D-USE-CHARGES
         "none_sent": sent is not None and print_mail.none_sent(mailing),
         # Statements DocuPost refused beside ones looked up: the mailing stays open.
         "none_went": settlement is not None
@@ -762,6 +789,7 @@ def _service_context(request, mailing, closing) -> dict | None:
         else print_mail.ENCLOSURE_REFUSED.format(name=print_mail.provider_name(which)),
     }
     if sent is None and closing is None and not out["refused"]:
+        from operations import authorize
         from operations.models import ExpenseCategory
 
         # The return receipt as the sender chose it when preparing (0.71.0).
@@ -775,10 +803,11 @@ def _service_context(request, mailing, closing) -> dict | None:
             {
                 "plan": the_plan,
                 "enters_invoice": print_mail.enters_invoice(which),
+                "authorizes": authorize.would_authorize(request.user, the_plan.total_cents),
                 "receipt": receipt,
                 "double_sided": double_sided,
                 "categories": ExpenseCategory.objects.filter(active=True).order_by("code"),
-                "default_category": print_mail.default_category(),
+                "default_category": print_mail.default_category(print_mail.mail_type(mailing)),
             }
         )
         # DocuPost: the exact price, asked only when the person asks for it

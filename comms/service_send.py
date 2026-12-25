@@ -751,7 +751,13 @@ def _finish(send: ServiceSend, result: dict) -> dict:
 
 def _result_from(row, send: ServiceSend) -> dict:
     """The result of a send that stopped after it was recorded; the cost of a
-    collection notice is charged now if it was not yet."""
+    collection notice is charged, and that of the mailing authorized, now if it was
+    not yet."""
+    if row.invoice_id and row.invoice.state == "draft":
+        print_mail._authorize(
+            row.invoice, row, standing=send.standing, shown_cents=row.estimated_cents
+        )
+        row.invoice.refresh_from_db()
     try:
         charged, problem = print_mail.charge_notice(
             row,
@@ -767,12 +773,17 @@ def _result_from(row, send: ServiceSend) -> dict:
         "pieces": row.pieces_count,
         "estimated_cents": row.estimated_cents,
         "invoice": bool(row.invoice_id),
+        "authorized": bool(row.invoice_id) and _approved(row.invoice),
         "charged_cents": charged,
         "charge_problem": problem,
         "charge_on_accept": row.charge_on_accept,
         "estimated_delivery": "",
         "skipped": len(print_mail.skipped_letters(row.mailing)),
     }
+
+
+def _approved(invoice) -> bool:
+    return invoice.state in ("approved", "paid")
 
 
 def _still_approved(send: ServiceSend) -> bool:
@@ -858,6 +869,7 @@ def run(send_id: int, *, attempt: int = 0) -> dict:
                 "pieces": result.pieces,
                 "estimated_cents": result.estimated_cents,
                 "invoice": result.invoice is not None,
+                "authorized": result.invoice is not None and _approved(result.invoice),
                 "charged_cents": result.charged_cents,
                 "charge_problem": result.charge_problem,
                 "charge_on_accept": bool(result.provider_mailing.charge_on_accept),
@@ -919,7 +931,7 @@ def result_words(result: dict) -> list[tuple[str, str]]:
                 else ""
             )
             + ". When DocuPost accepts them, the mailing is marked, the cost DocuPost charged is "
-            "entered as its invoice for approval"
+            "entered as its invoice"
             + (
                 " and the notice's cost goes on the owner's account"
                 if result.get("charge_on_accept")
@@ -935,7 +947,11 @@ def result_words(result: dict) -> list[tuple[str, str]]:
                 f"Sent {pieces} piece(s) to {name} for printing and mailing; estimated cost "
                 f"{format_cents(cents)}"
                 + (
-                    f", entered as {name}'s invoice for approval."
+                    (
+                        f", entered as {name}'s invoice. This send authorized it."
+                        if result.get("authorized")
+                        else f", entered as {name}'s invoice for the board's approval."
+                    )
                     if result.get("invoice", True)
                     else f". No invoice is entered: {name} is not billed to the association "
                     "afterward (Outside service costs)."

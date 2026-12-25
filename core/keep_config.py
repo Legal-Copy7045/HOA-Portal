@@ -253,7 +253,7 @@ _RESET = {
         BillReading DisbursementRegisterSignature ServiceInvoiceRule ServiceInvoice
         ServiceBilling ServiceTopUpRule ServiceTopUpStep ServiceTopUp CertificateCheck
         StandingApproval StandingApprovalStep StandingAct RoutineBillApproval
-        ExpenseLineChange
+        ExpenseLineChange SpendAuthorization VendorCharge VendorChargeBill
         VolunteerActivity VolunteerTurn VolunteerTurnChange VolunteerSwap VolunteerDone
         VolunteerBackup VolunteerTermsAcceptance VolunteerNotice
         VolunteerShift VolunteerShiftPlace VolunteerCall VolunteerCallAnswer
