@@ -256,7 +256,30 @@ words: reimbursement expense claim receipt paid myself out of pocket startup cos
 1. Open [[Reimbursements]] from the Finance overview or your committee's page.
 2. Enter what you bought, the amount and the date, and attach the receipt.
 3. Check [[Startup cost]] if you paid it before the association had a bank account.
-The page says who approves it. The payment is then recorded there.
+4. To claim several expenses together, choose [[add another item to this request]] and fill it in the same way, with its own receipt.
+The page says who approves it, never you. Once it is approved, open the claim again to have it as a credit on your homeowner account instead of a check or transfer, if you own a home here.
+
+### Pay back an expense claim
+for: reimbursement.pay
+page: reimbursements
+feature: reimbursements
+words: pay claim reimbursement credit homeowner account undo credit member owed startup costs several items one check
+1. Open [[Reimbursements]] from the Finance overview and choose the approved claim. It can't be your own.
+2. If the claimant asked for a credit, choose [[Credit the account]]. No cash is paid, and the claim is settled on both sides. Only a board member can do this.
+3. Otherwise print a check from [[Checks]], or give the reference of the bank transfer and choose [[Record bank transfer]].
+4. To take a credit back, give the reason and choose [[Undo the credit]]. The claim is then owed to the member again.
+A request with several items is paid or credited in one step, for everything approved.
+
+### Approve an expense claim
+for: reimbursement.approve
+page: reimbursements
+feature: reimbursements
+words: approve decline expense claim reimbursement items change expense line category recategorize budget
+1. Open [[Reimbursements]] from the Finance overview and choose the claim that waits. It can't be your own.
+2. Read the receipt. If it is on the wrong expense line, open [[Change the expense line]] first. The budget is then checked on the new line.
+3. Choose [[Approve]], or give a reason and choose [[Decline]]. Over budget, add a note.
+4. On a request with several items, clear the check mark of an item you decline and say why, then choose [[Record the decision]].
+The claimant is told. A large request needs two board members, counted on its total.
 
 ### Import a bank statement
 for: bank_feed.import

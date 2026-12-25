@@ -895,15 +895,21 @@ def _collections_books(y: Years) -> list[dict]:
 
 def credits_and_special(y: Years) -> list[dict]:
     """Credits given to owners' accounts (total only) and special
-    assessments levied in the year (titles and totals)."""
+    assessments levied in the year (titles and totals). An expense claim paid
+    back as a credit was owed, not given, and a credit taken back within the
+    year doesn't count."""
     from django.db.models import Sum
 
     from ledger.models import EntryKind, LedgerEntry, SpecialAssessment
+    from operations import claim_credit
 
     credited = -(
         LedgerEntry.objects.filter(
             kind=EntryKind.CREDIT, posted_on__gte=y.start, posted_on__lte=y.end, amount_cents__lt=0
-        ).aggregate(s=Sum("amount_cents"))["s"]
+        )
+        .exclude(reversed_by__posted_on__lte=y.end)
+        .exclude(pk__in=claim_credit.entry_ids())
+        .aggregate(s=Sum("amount_cents"))["s"]
         or 0
     )
     lo, hi = y.aware_bounds()

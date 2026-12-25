@@ -138,6 +138,7 @@ PAGES = {
     "operations.invoice": "operations/invoice_detail.html",
     "operations.contract": "operations/contract_detail.html",
     "operations.reimbursementclaim": "operations/reimbursement_detail.html",
+    "operations.reimbursementrequest": "operations/reimbursement_request.html",
     "ledger.disbursementbatch": "ledger/disbursement_detail.html",
     "governance.vote": "governance/vote_detail.html",
     "governance.election": "governance/election_detail.html",
@@ -522,7 +523,7 @@ def test_derived_paths(monkeypatch):
     )
     s = strip(ReimbursementClaim(), board)
     assert labels(s) == [("Submitted", "done"), ("Approved", "current"), ("Paid", "future")]
-    assert s.next_who == "The board or manager: pay it"
+    assert s.next_who == "The board or manager: pay it back"
     monkeypatch.setattr(
         reimbursements, "state", lambda c: {"status": "declined", "need": 1, "have": 0}
     )

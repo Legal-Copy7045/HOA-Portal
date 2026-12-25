@@ -269,7 +269,7 @@ PDFs are made on demand and never stored; the audit log keeps counts only.
 
 ## When you are the only board member (D177)
 
-While only one person holds a board seat, that board member can complete **every board step alone**: their own home's matters (the register import fills in their own home; they can record their own ownership, account contacts and office), approvals that normally need a second board member, and changes that would wait for another board member to object. Each step needs a fresh passkey or authenticator check first; without it the page says "You are the only board member, so you can complete this alone: confirm it's you…". A banner on every page reminds you: "You are the only board member: you can complete every board step alone; each is recorded and shown to the next board member."
+While only one person holds a board seat, that board member can complete **every board step alone**: their own home's matters (the register import fills in their own home; they can record their own ownership, account contacts and office), approvals that normally need a second board member, and changes that would wait for another board member to object. The one exception: their own expense claims are approved, credited and paid by another board member, so they wait until there is one. Each step needs a fresh passkey or authenticator check first; without it the page says "You are the only board member, so you can complete this alone: confirm it's you…". A banner on every page reminds you: "You are the only board member: you can complete every board step alone, except approving or paying your own expense claims; each is recorded and shown to the next board member."
 
 Every step done alone is recorded (date, area, action and lot number) and audited, and pages say "approved alone (sole board member)". A board seat for yourself is still refused (seats come from elections and appointments), as are staff roles. Owners keep every vote, the manager still never decides, and setup mode's rule against real money still applies while setup mode is on.
 
@@ -348,7 +348,7 @@ Every action that needs more than one person or a waiting period is listed by ar
 
 **Making a rule stricter** takes effect at once. **Making one looser** is proposed, like lowering the security level: you confirm it's you, then 7 days' notice during which any board member may cancel it ("Loosen an approval rule" is itself a rule). A sysadmin may propose a looser rule; a board member must agree. **Apply a preset** sets every rule to High, Medium or Low the same way.
 
-The one rule that cannot change: nobody approves their own matter, payment or reset (the sole board member excepted).
+The one rule that cannot change: nobody approves their own matter, payment or reset (the sole board member excepted, but never for their own expense claims).
 
 ## Compare portals (D-COMPARE)
 

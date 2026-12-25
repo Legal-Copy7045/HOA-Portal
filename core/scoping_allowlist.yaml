@@ -2128,6 +2128,7 @@
 "ledger/yearly_summary_views.py":
   "_owner_lot": {uses: 1, reason: "yearly summary: the home fetched only after the roles show the reader's own current or former time with it"}
 "operations/batch_approvals.py":
+  "_claim_line": {uses: 1, reason: "the claim's expense line now, to refuse an approval of a line the page no longer shows"}
   "_get": {uses: 1, reason: "batch decision: the target record by id, before its own service checks the actor"}
   "_invoice_version": {uses: 1, reason: "The expense line of the one invoice the approver's own list named, to refuse if it changed since"}
   "_project_version": {uses: 1, reason: "the budget and resolution stored now, compared with what the page showed; only a mark of them leaves"}
@@ -2136,6 +2137,12 @@
   "_claims": {uses: 1, reason: "bill duplicate check with no reader: the portal's own check for a claim of the same amount and payee; a person's check reads for_user"}
 "operations/certificate_reader.py":
   "process": {uses: 1, reason: "the worker reads one submitted vendor certificate by its id (no signed-in actor)"}
+"operations/claim_credit.py":
+  "_pending": {uses: 1, reason: "which claims wait to be credited; the page or list has already checked who sees each claim, and only the claim's own row is used"}
+  "_with_copies": {uses: 1, reason: "ids of the copies of a claim credit's own account entry, for the books and the home's ledger page; no person or amount is read"}
+  "homes": {uses: 1, reason: "the homes the claimant is on the deed of, by the claim's own claimant id; shown to the claimant and to the board members who may credit it"}
+"operations/claim_requests.py":
+  "items": {uses: 1, reason: "every item of one request, after the page got that request through for_user or My items its own list; items share the request's claimant"}
 "operations/onboarding_views.py":
   "_render_review": {uses: 1, reason: "vendor conflict people"}
   "action": {uses: 1, reason: "vendor conflict link"}
@@ -2152,13 +2159,13 @@
   "payments": {uses: 1, reason: "the association's own vendor payments for the month; the view checks the register view permission first"}
   "waited": {uses: 1, reason: "only the newest record time of the association's own vendor payments in the month, for the acting-signer wait; sign() requires register.sign first"}
 "operations/reimbursements.py":
-  "_board_person_ids": {uses: 1, reason: "board people"}
+  "_board_person_ids.read": {uses: 1, reason: "person ids of the active board seats, only to tell whether a claimant is on the board; nothing is shown"}
   "approve": {uses: 1, reason: "claim lock"}
   "board_items": {uses: 1, reason: "reimbursement items"}
   "claim_for_invoice": {uses: 1, reason: "claim of an invoice"}
   "decline": {uses: 1, reason: "claim lock"}
+  "mail_claimant": {uses: 1, reason: "the claimant's own email address, by the claim's claimant id, to tell them what was decided; shown to nobody"}
   "payee_and_address": {uses: 1, reason: "reimbursement payee"}
-  "tell_claimant": {uses: 1, reason: "reimbursement: claimant email"}
   "withdraw": {uses: 1, reason: "claim lock"}
 "operations/services.py":
   "_owner_spoke_last": {uses: 1, reason: "requests: who spoke last"}

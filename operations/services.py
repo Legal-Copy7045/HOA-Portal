@@ -1166,7 +1166,7 @@ def record_payment(
 ) -> InvoicePayment:
     require(actor, "invoice.record_payment")
     _claim_may_be_paid(invoice, actor, request, from_claim=from_claim)
-    if method not in PaymentMethod.values:
+    if method not in PaymentMethod.values or (method == PaymentMethod.CREDIT and not from_claim):
         raise OperationsError("Choose a payment method.")
     if _ACCOUNT_NUMBER.search(reference.replace(" ", "").replace("-", "")):
         raise OperationsError("Enter a check number or short reference, never an account number.")

@@ -6,7 +6,8 @@ disbursement register the Treasurer signs instead. The register of a month
 lists every payment recorded on a vendor invoice that month (reimbursements
 are paid through invoices too): date, vendor, invoice, category, fund,
 method, reference and amount, with the total. Reversals show as negative
-amounts.
+amounts. An expense claim credited to a homeowner account (D-CLAIM-CREDIT) is
+listed as credited, no cash, and the total says how much of it that is.
 
 The person who holds the Treasurer office (Board offices) signs it; while
 nobody holds that office, another officer may sign as acting Treasurer
@@ -80,6 +81,9 @@ def register(month: str, *, actor) -> dict:
         "start": month_bounds(month)[0],
         "payments": rows,
         "total_cents": sum(p.amount_cents for p in rows),
+        # Claims credited to a homeowner account: no money left the bank.
+        "credited_cents": sum(p.amount_cents for p in rows if p.method == "credit"),
+        "has_credits": any(p.method == "credit" for p in rows),
         "digest": digest,
         "signatures": signatures,
         "signed": current,
@@ -122,19 +126,30 @@ def capacity_of(user, *, treasurer_paid: bool = False, waited: bool = False) -> 
 
 
 def _pays_signer(rows, user) -> bool:
-    """Whether a payment in the register goes to the signer (their own
-    reimbursement, D65)."""
+    """Whether a payment in the register goes to the signer: their own
+    reimbursement (D65), or a claim credited to, or taken back from, a home's
+    account they are an owner on (D-CLAIM-CREDIT)."""
+    from django.db.models import Q
+
+    from core import conflicts
     from core.scoping import system_access
-    from operations.models_payouts import ReimbursementInvoice
+    from operations.models_payouts import ClaimCredit, ReimbursementInvoice
 
     person = _person(user)
     if person is None:
         return False
     invoice_ids = [p.invoice_id for p in rows]
     with system_access("finance: register signer"):
-        return ReimbursementInvoice.objects.filter(
+        if ReimbursementInvoice.objects.filter(
             invoice_id__in=invoice_ids, claim__claimant=person
-        ).exists()
+        ).exists():
+            return True
+        paid = [p.pk for p in rows if p.method == "credit"]
+        credits = ClaimCredit.objects.filter(
+            Q(payment__in=paid) | Q(undone__payment__in=paid)
+        ).select_related("choice__account__lot")
+        accounts = [row.choice.account for row in credits]
+    return any(conflicts.is_own(user, a) or conflicts.is_own(user, a.lot) for a in accounts)
 
 
 def _pays_treasurer(rows) -> bool:

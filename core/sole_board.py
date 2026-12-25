@@ -47,8 +47,9 @@ from core import policy
 
 GUARD_DAYS = 90
 BANNER = (
-    "You are the only board member: you can complete every board step alone; each is "
-    "recorded and shown to the next board member."
+    "You are the only board member: you can complete every board step alone, except "
+    "approving or paying your own expense claims; each is recorded and shown to the next board "
+    "member."
 )
 ALONE_WORDS = "approved alone (sole board member)"
 BASIS = "sole_board"

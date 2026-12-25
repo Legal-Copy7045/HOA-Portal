@@ -383,7 +383,7 @@ def unpaid_invoices(
             out["reserve" if fund == "reserve" else "operating"][i] += cents
 
     states = ["approved", "pending_approval", "paid"]
-    for fund, on, cents in InvoicePayment.objects.filter(
+    for fund, on, cents in InvoicePayment.cash.filter(
         invoice__state__in=states, paid_on__gt=today
     ).values_list("invoice__fund", "paid_on", "amount_cents"):
         add(fund, on, cents)

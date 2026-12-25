@@ -95,3 +95,5 @@ features:
     - "Have next year's budget drafted"
     - "Count the recovery test as the restore drill"
     - "Let one board member finish small things"
+  claim_credit.yaml@0.188.0: ["Get paid back for something you bought", "Pay back an expense claim"]
+  claim_requests.yaml@0.188.0: ["Get paid back for something you bought", "Pay back an expense claim", "Approve an expense claim"]

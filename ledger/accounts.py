@@ -223,10 +223,12 @@ def moves_after_change(lot_id: int, before: list) -> list[tuple]:
     left on the closed account are so moved by whichever later step gives
     their date an account again. Reversals and
     recorded refunds follow their entry, so a reversed pair stays together
-    on its account; online payments stay with the person who paid; a late
+    on its account; online payments and an expense claim's credit
+    (D-CLAIM-CREDIT) stay with the person whose money it is; a late
     fee moves with the month's dues it penalises."""
     from community.models import Account
     from ledger.models import LedgerEntry, SpecialAssessmentCharge
+    from operations.claim_credit import claims_on
     from payments.services import online_entry_ids
 
     after = periods(lot_id)
@@ -235,10 +237,10 @@ def moves_after_change(lot_id: int, before: list) -> list[tuple]:
     closed_at = dict(Account.objects.filter(lot_id=lot_id).values_list("pk", "closed_recorded_at"))
     entries = list(LedgerEntry.objects.filter(lot_id=lot_id).order_by("id"))
     reversed_ids = {e.reverses_id for e in entries if e.reverses_id}
-    online = online_entry_ids()
+    stays = {*online_entry_ids(), *claims_on(lot_id)}
 
     def fixed(e) -> bool:
-        return e.kind in ("reversal", "refund") or e.pk in reversed_ids or e.pk in online
+        return e.kind in ("reversal", "refund") or e.pk in reversed_ids or e.pk in stays
 
     dated = {e.pk: e.posted_on for e in entries}
     # A special assessment's installment is whose it was when due, however late it

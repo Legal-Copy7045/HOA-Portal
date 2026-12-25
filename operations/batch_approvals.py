@@ -41,13 +41,24 @@ def _invoice(target_id, choice, note, actor, request, seen="") -> None:
         services.reject(inv, note=note, actor=actor, request=request)
 
 
-def _reimbursement(target_id, choice, note, actor, request) -> None:
+def _claim_line(target_id: int) -> str:
+    """The expense line an approval is for: the approver may change it (D-EXPENSE-LINE)."""
+    from operations import reimbursements
+    from operations.models import ReimbursementClaim
+
+    with system_access("the claim's expense line now, compared with what the page showed"):
+        claim = ReimbursementClaim.objects.select_related("category").filter(pk=target_id).first()
+    return str(reimbursements.line_of(claim).pk) if claim else ""
+
+
+def _reimbursement(target_id, choice, note, actor, request, seen="") -> None:
     from operations import reimbursements
     from operations.models import ReimbursementClaim
 
     claim = _get(ReimbursementClaim, target_id, reimbursements.ReimbursementError, "claim")
     if choice == batch_decisions.APPROVE:
-        reimbursements.approve(claim, note=note, actor=actor, request=request)
+        line = int(seen) if seen.isdecimal() else 0  # 0: no line, so refused
+        reimbursements.approve(claim, note=note, category_id=line, actor=actor, request=request)
     else:
         reimbursements.decline(claim, note=note, actor=actor, request=request)
 
@@ -95,7 +106,11 @@ batch_decisions.register(
     "invoice", _invoice, label="Invoices", object_word="Reject", version=_invoice_version
 )
 batch_decisions.register(
-    "reimbursement", _reimbursement, label="Reimbursements", object_word="Decline"
+    "reimbursement",
+    _reimbursement,
+    label="Reimbursements",
+    object_word="Decline",
+    version=_claim_line,
 )
 batch_decisions.register(
     "vendor_activation",

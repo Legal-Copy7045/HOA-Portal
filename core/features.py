@@ -486,6 +486,8 @@ FEATURES: list[Feature] = [
             "reimbursement_detail",
             "reimbursement_action",
             "reimbursement_file",
+            "reimbursement_request",
+            "reimbursement_request_action",
         },
     ),
     _f(

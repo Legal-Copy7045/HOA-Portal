@@ -285,7 +285,7 @@ def _payee_rules(since, names, changes) -> list[Found]:
 
     days = rule("anomaly.payee_change_days")
     out = []
-    for p in InvoicePayment.objects.filter(created_at__date__gte=since, amount_cents__gt=0):
+    for p in InvoicePayment.cash.filter(created_at__date__gte=since, amount_cents__gt=0):
         inv = p.invoice
         for when, by in changes.get(inv.vendor_id, []):
             gap = (p.created_at - when).days
@@ -388,11 +388,11 @@ def _large_payments(since, names) -> list[Found]:
 
     times = rule("anomaly.history_multiple")
     out = []
-    for p in InvoicePayment.objects.filter(
+    for p in InvoicePayment.cash.filter(
         created_at__date__gte=since, amount_cents__gt=0
     ).select_related("invoice__vendor"):
         history = list(
-            InvoicePayment.objects.filter(
+            InvoicePayment.cash.filter(
                 invoice__vendor_id=p.invoice.vendor_id,
                 created_at__lt=p.created_at,
                 amount_cents__gt=0,
@@ -445,11 +445,17 @@ def _large_payments(since, names) -> list[Found]:
 
 
 def _limit_rules(since, names) -> list[Found]:
-    from operations.models import Invoice
+    from operations.models import Invoice, ReimbursementInvoice
 
     round_to = rule("anomaly.round_amount_cents") or 0
     pct = rule("anomaly.just_under_percent") or 0
     limit = rule("invoice.dual_approval_cents") or 0
+    # A claim that had two approvals (an item counts its whole request) avoided nothing.
+    twice = set(
+        ReimbursementInvoice.objects.filter(claim__required_approvals__gte=2).values_list(
+            "invoice_id", flat=True
+        )
+    )
     out = []
     for inv in Invoice.objects.filter(created_at__date__gte=since).exclude(
         state__in=["void", "rejected"]
@@ -469,7 +475,8 @@ def _limit_rules(since, names) -> list[Found]:
                     subject_id=inv.entered_by_id,
                 )
             )
-        if limit and pct and limit * (100 - pct) <= inv.amount_cents * 100 < limit * 100:
+        near = limit and pct and limit * (100 - pct) <= inv.amount_cents * 100 < limit * 100
+        if near and inv.pk not in twice:
             out.append(
                 Found(
                     "just_under_limit",
@@ -487,19 +494,41 @@ def _limit_rules(since, names) -> list[Found]:
     return out
 
 
+def _credited_together(since) -> tuple[dict[int, int], set[int]]:
+    """A reimbursement request with several items is credited in one step, an
+    entry for each item (D-CLAIM-ITEMS): (its first entry -> the cents of the
+    others, the ids of those others), so it reads as the one credit it is."""
+    from operations.models import ClaimCredit
+
+    steps: dict[tuple, list] = {}
+    for row in (
+        ClaimCredit.objects.filter(
+            created_at__date__gte=since, choice__claim__request__isnull=False
+        )
+        .select_related("choice__claim")
+        .order_by("entry_id")
+    ):
+        # An item is credited once a step: after an undo, a later step.
+        again = sum(row.choice.claim_id == r.choice.claim_id for rs in steps.values() for r in rs)
+        steps.setdefault((row.choice.claim.request_id, again), []).append(row)
+    joined = {rs[0].entry_id: sum(r.amount_cents for r in rs[1:]) for rs in steps.values()}
+    return joined, {r.entry_id for rs in steps.values() for r in rs[1:]}
+
+
 def _owner_credits(since, names) -> list[Found]:
     from ledger.models import EntryKind, LedgerEntry
 
     floor = rule("anomaly.owner_credit_cents")
     out = []
     small: dict[tuple, list] = {}
+    joined, inside = _credited_together(since)
     with system_access("anomaly owner credits"):
         for e in LedgerEntry.objects.filter(
             kind__in=[EntryKind.CREDIT, EntryKind.REFUND], created_at__date__gte=since
         ).select_related("lot"):
-            cents = abs(e.amount_cents)
-            if e.moved_from_id:
+            if e.moved_from_id or e.pk in inside:
                 continue
+            cents = abs(e.amount_cents) + joined.get(e.pk, 0)
             if cents < floor:
                 small.setdefault((e.posted_by_id, e.lot_id), []).append((e.created_at, e, cents))
                 continue
@@ -574,7 +603,8 @@ def _split_invoices(since, names) -> list[Found]:
     """One vendor's invoices, each under the two-approval limit, entered
     within ``anomaly.split_window_days`` and together at or above it: one
     bill split to need one approval instead of two. (Invoices pre-approved
-    under a contract are left out: the contract caps them.)"""
+    under a contract are left out: the contract caps them. So are expense
+    claims, which ``_split_claims`` reads.)"""
     from operations.models import Invoice
 
     limit = rule("invoice.dual_approval_cents") or 0
@@ -585,7 +615,8 @@ def _split_invoices(since, names) -> list[Found]:
             created_at__date__gte=since, amount_cents__gt=0, amount_cents__lt=limit
         )
         .exclude(state__in=["void", "rejected"])
-        .filter(contract_period="")
+        # An expense claim's approvals are counted on the claim (_split_claims).
+        .filter(contract_period="", reimbursement__isnull=True)
         .select_related("vendor")
     ):
         by_vendor.setdefault(inv.vendor_id, []).append((inv.created_at, inv, inv.amount_cents))
@@ -785,7 +816,8 @@ def _off_hours(since, names) -> list[Found]:
             )
         )
 
-    for p in InvoicePayment.objects.filter(created_at__date__gte=since):
+    # A claim credited to a homeowner account is no vendor payment: its credit is read below.
+    for p in InvoicePayment.cash.filter(created_at__date__gte=since):
         check(p, p.recorded_by_id, "Vendor payment", p.amount_cents)
     for a in InvoiceApproval.objects.filter(created_at__date__gte=since):
         check(a, a.approver_id, "Invoice approval", a.amount_cents)
@@ -806,8 +838,8 @@ def _unusual_actor(since, names) -> list[Found]:
 
     days = rule("anomaly.unusual_actor_days")
     out = []
-    for p in InvoicePayment.objects.filter(created_at__date__gte=since, recorded_by__isnull=False):
-        before = InvoicePayment.objects.filter(
+    for p in InvoicePayment.cash.filter(created_at__date__gte=since, recorded_by__isnull=False):
+        before = InvoicePayment.cash.filter(
             recorded_by__isnull=False,  # one the portal recorded says nothing about people
             created_at__lt=p.created_at,
             created_at__gte=p.created_at - datetime.timedelta(days=days),
