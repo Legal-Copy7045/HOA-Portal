@@ -43,8 +43,8 @@ NOW = datetime.datetime(2026, 11, 18, 15, 0, tzinfo=datetime.UTC)
 # 0.165.0 board +1: My items reads the newest printed emergency sheet (D-EMERGENCY-SHEET).
 # D-BILL-READER both +1: the Invoices count includes uploaded bills not yet entered.
 # D-SERVICE-INVOICES board +1: My items asks whether the board chose to enter a service's bills.
-# D-SERVICE-TOPUPS and D-AUTOMATIONS board +1 each: My items reads the top-up rules and the
-# automations waiting for another board member, once per request.
+# D-SERVICE-TOPUPS board +1: My items reads the top-up rules waiting for a second board member.
+# D-AUTOMATIONS board +1: My items reads the automations waiting for a second board member.
 BUDGET = {"board": 221, "manager": 98}
 
 
