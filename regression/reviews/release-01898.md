@@ -2,7 +2,7 @@
 
 Diff-scoped review of the follow-ups for collection notices, late fees, automations and expense claims, on 0.189.7's branch: bugs, security claims, and the line-level logic pass, each by a fresh reader. The late-fee change that counts the grace days from the day a month was posted had not been read independently before; this review read it whole.
 
-**Counts, all rounds:** critical 0, high 0, medium 3 (one found twice), low 11, info 1. Two more rounds read the whole branch again and each set of fixes. The security claims held. bandit found nothing; pip-audit nothing but the one accepted advisory.
+**Counts, all rounds:** critical 0, high 0, medium 3 (one found twice), low 12, info 1. Three more rounds read the whole branch again and each set of fixes. The security claims held. bandit found nothing; pip-audit nothing but the one accepted advisory.
 
 **Gap:** the separate exposure pass was cut short by the tool's own permission check. It read the server script, comms, core, documents, governance and ledger, and found nothing there. It did not read operations, payments and the templates; the other passes did.
 
@@ -17,13 +17,15 @@ Diff-scoped review of the follow-ups for collection notices, late fees, automati
 - **SIR-601 (low), SIR-701 (medium):** the first fix of BUG-001 stopped counting a typed fee too early for a month posted more than a month late. It counts as long after the portal's own day as for a month posted on time.
 - **SIR-702 (low):** a bankruptcy hold placed after the fee fell due also keeps it off the former owner's account once the home is sold.
 - **SIR-602 (low):** a held notice the mail service may still print stays on My items, as something to cancel.
-- **SIR-801 (low):** one typed fee could spare two months when one of them was posted late. It counts for one, the oldest still to be charged.
+- **SIR-801 (low):** one typed fee could spare two months when one of them was posted late. It counts for one, the oldest still to be charged, until the calendar month turns; the rest is in catch-up #759.
 - **SIR-802 (low):** that entry on My items is never shown to a board member for their own home.
 
 ## Left
 
 - **SIR-506 (low):** a bank payment returned about two months later doesn't bring its month back to Late this month. Filed as catch-up #759.
 - **SEC-002 (info, older code):** the refusal to mail a held notice is worded differently for a bankruptcy. Only the sole board member could read it about their own home. Filed as catch-up #759.
+
+- **SIR-902 (low):** a fee typed for a month's dues also spares the home's late special assessment installments. Filed as catch-up #759.
 
 ## Not tried
 

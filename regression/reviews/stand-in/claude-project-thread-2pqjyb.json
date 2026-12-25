@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-2pqjyb",
- "reviewed_commit": "13f8e87f2dbd4434196d9e02cc568075b321df78",
- "reviewed_at": "2026-12-25 20:13 UTC",
+ "reviewed_commit": "9fd7c37079ba75dcd34b0c0ff68c228f4ffa213a",
+ "reviewed_at": "2026-12-25 20:18 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 3,
+ "passes": 1,
  "findings": [
   {
    "id": "SIR-501",
@@ -137,8 +137,13 @@
    "severity": "low",
    "title": "One late fee typed for the next month also cancels the fee of a month posted late",
    "file": "ledger/late_fee_auto.py",
-   "line": 172,
-   "outcome": "fixed"
+   "line": 190,
+   "outcome": "catch-up",
+   "history": [
+    "fixed:"
+   ],
+   "note": "Fixed within one calendar month; the rest only spares a fee.",
+   "issue": "#759"
   },
   {
    "id": "SIR-802",
@@ -147,6 +152,15 @@
    "file": "core/my_items.py",
    "line": 2101,
    "outcome": "fixed"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "low",
+   "title": "A late fee typed for a month's dues also cancels the fee of every late special assessment installment",
+   "file": "ledger/late_fee_auto.py",
+   "line": 209,
+   "outcome": "catch-up",
+   "issue": "#759"
   }
  ]
 }
