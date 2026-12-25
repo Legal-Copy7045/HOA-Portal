@@ -1767,13 +1767,16 @@ def _invitation_items(user) -> list:
         return []
     since = timezone.now() - datetime.timedelta(days=ITEMS_DAYS)
     wanted: dict[int, tuple[int, str]] = {}
-    for meta in AuditEvent.objects.filter(
+    closed_at: dict[int, datetime.datetime] = {}
+    for meta, when in AuditEvent.objects.filter(
         action="transfer_flow.invitations", occurred_at__gte=since
-    ).values_list("metadata", flat=True):
+    ).values_list("metadata", "occurred_at"):
         for how in ("none", "letter", "closed"):
             for pid in (meta.get(how) or "").split(","):
                 if pid.isdigit():
                     wanted[int(pid)] = (int(meta.get("lot_id") or 0), how)
+                    if how == "closed":
+                        closed_at[int(pid)] = max(when, closed_at.get(int(pid), when))
     if not wanted:
         return []
     with system_access("transfer: owners not invited"):
@@ -1782,6 +1785,12 @@ def _invitation_items(user) -> list:
             .filter(person_id__in=list(wanted))
             .values_list("person_id", flat=True)
         )
+        # Invited since: a slow sign-up now, which Invitations follows.
+        for pid, made in Invitation.objects.filter(person_id__in=list(closed_at)).values_list(
+            "person_id", "created_at"
+        ):
+            if made >= closed_at[pid]:
+                open_.add(pid)
         owned = {
             (o.person_id, o.lot_id): o
             for o in Ownership.objects.filter(

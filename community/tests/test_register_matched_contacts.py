@@ -490,3 +490,22 @@ def test_an_owner_whose_email_waits_is_one_person_on_both_homes(client, board, l
     with system_access("t"):
         assert Ownership.objects.active().get(lot__number=2).person_id == pat.pk
         assert Person.objects.filter(display_name="Pat Imaginary").count() == 1
+
+
+def test_a_son_with_almost_the_same_name_is_never_his_father(client, board):
+    from community.models import Ownership
+
+    father = _owner(LotFactory(number=1, street_address="100 Fictional Lane"), "John A. Madeup", "")
+    record = _upload(
+        client,
+        _csv(
+            BOTH[0].format("John A. Madeup,john.a@example.com"),
+            *[row.format("John Madeup,john.s@example.com") for row in BOTH],
+        ),
+    )
+    _import(client, record)
+    record.refresh_from_db()
+    assert record.imported_at
+    with system_access("t"):
+        son = Ownership.objects.active().get(lot__number=2).person
+    assert son.pk != father.pk and son.display_name == "John Madeup"

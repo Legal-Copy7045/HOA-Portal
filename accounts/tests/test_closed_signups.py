@@ -224,6 +224,9 @@ def test_a_buyers_invitation_waits_for_sign_ups(production, board):
     assert "Pat Imaginary" in item.title and item.url == reverse("rollout") + "?status=needs"
     services.create_invitation(person=owner, actor=board)
     assert transfer_flow._invitation_items(board) == []
+    with system_access("t"):  # run out: invited all the same
+        Invitation.objects.update(expires_at=timezone.now() - datetime.timedelta(days=1))
+    assert transfer_flow._invitation_items(board) == []
 
 
 def test_a_letter_nobody_mailed_is_not_a_slow_sign_up(board):
