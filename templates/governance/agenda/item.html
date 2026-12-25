@@ -87,7 +87,7 @@
           <h4>Publish the outcome</h4><label class="choice"><input type="checkbox" name="publish"{% if item.publish_outcome %} checked{% endif %}> Publish a resolution text for owners when the minutes are published</label>
           <label for="outcome-text" class="small">Text owners will read (name no home, owner or vendor unless you mean to)</label><textarea id="outcome-text" name="text" rows="3">{{ item.public_outcome_text }}</textarea>
           <div><button type="submit" class="secondary small">Save</button></div></form>{% endif %}{% endif %}
-        {% if item.meeting and can_send and item.state == "sent" %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="remove_meeting"><button type="submit" class="secondary small">Take it off the meeting's agenda</button></form>{% endif %}
+        {% if item.meeting and can_send and item.state == "sent" or item.meeting.status == "cancelled" and can_send and item.state == "proposed" %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="remove_meeting"><button type="submit" class="secondary small">Take it off the meeting's agenda</button></form>{% endif %}
         {% if can_send and item.state != "adopted" %}<form method="post" data-confirm="Withdraw this item? It stays in the records as withdrawn.">{% csrf_token %}<input type="hidden" name="action" value="withdraw"><button type="submit" class="danger small">Withdraw</button></form>{% endif %}
       </div></details>{% endif %}
     </aside>

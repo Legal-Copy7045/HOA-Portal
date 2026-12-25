@@ -6,7 +6,8 @@ the rule itself instead of suggesting it (``learn``, before the daily close). Th
 narrower than one a person makes: only the bank account it was seen on, and only amounts
 near those seen, up to the board's limit. Left to a person: words that name nobody, words
 coded in more than one way or that also paid a bill, transfers, refunds and adjustments,
-and words whose rule a person ended before.
+a service's top-ups (they have their own rule and limits), money a person put in another
+fund than the rule would, and words whose rule a person ended before.
 
 The board gets the month's new rules by email (``send_summary``); each can be ended on
 Bank categories and rules.
@@ -72,6 +73,19 @@ def _other_uses() -> list[str]:
     return [coding._text(d) for d in rows.values_list("description", flat=True)]
 
 
+def _top_ups() -> list[str]:
+    """The words of every top-up rule, also an ended one: its lines have limits of their own."""
+    from operations.service_topup_models import ServiceTopUpRule
+
+    return [coding._text(t) for t in ServiceTopUpRule.objects.values_list("contains", flat=True)]
+
+
+def _same_fund(entries, category) -> bool:
+    """Whether people left the money in the fund a rule books it to (``coding.code_line``)."""
+    funds_used = {(e.fund, category.fund or e.cash_fund) for e in entries}
+    return all(used == by_rule for used, by_rule in funds_used)
+
+
 def _learnable(category) -> bool:
     return (
         category.active
@@ -86,16 +100,23 @@ def _found(limits: dict) -> list[dict]:
     groups = _groups()
     words = [(coding._text(e.transaction.description), e) for g in groups.values() for e in g]
     paid = _other_uses()
+    top_ups = _top_ups()
     known = [(coding._text(r.contains), r) for r in CodingRule.objects.select_related("category")]
     out = []
     for (text, sign), entries in groups.items():
         by_hand = [e for e in entries if e.rule_id is None and e.coded_by_id is not None]
-        if len({e.posted_on for e in by_hand}) < limits["times"] or not _names_somebody(text):
+        # The bank's days: lines of closed months are all booked on one later day.
+        days = {e.transaction.posted_on for e in by_hand}
+        if len(days) < limits["times"] or not _names_somebody(text):
             continue
         category = by_hand[0].category
         same = [e for said, e in words if text in said]
         if not _learnable(category) or any(e.category_id != category.pk for e in same):
             continue  # used for more than one thing
+        if not _same_fund(by_hand, category):
+            continue
+        if any(t in text or text in t for t in top_ups):
+            continue
         if any(text not in coding._text(e.transaction.description) for e in by_hand):
             continue  # numbers between the words: a rule would not find the line
         if any(text in said for said in paid):
@@ -158,7 +179,7 @@ def _words(r: CodingRule) -> str:
 
 def learned(rows) -> list[tuple]:
     """(when, words) of the rules the portal started, for the acts ``rows``."""
-    ids = {int(a.key.split(":")[1]): a.at for a in rows}
+    ids = {int(a.key.split(":")[1]): a.at for a in rows if a.key.startswith("rule:")}
     rules = CodingRule.objects.filter(pk__in=ids).select_related("category")
     return sorted(((ids[r.pk], _words(r)) for r in rules), reverse=True)
 
@@ -169,27 +190,35 @@ def recent() -> list[tuple]:
 
 
 def send_summary(today: datetime.date | None = None) -> int:
-    """Tell the board the rules started last month; how many. Once a month."""
+    """Tell the board the rules started last month; how many. Once a month: asked each
+    morning, so that a morning the server was down loses nothing."""
     from core import delayed
     from operations.standing_models import StandingAct
 
     today = today or timezone.localdate()
     end = today.replace(day=1)
     start = (end - datetime.timedelta(days=1)).replace(day=1)
+    key = f"summary:{start:%Y-%m}"
     rows = [
         a
-        for a in StandingAct.objects.filter(kind=CODING)
+        for a in StandingAct.objects.filter(kind=CODING, key__startswith="rule:")
         if start <= timezone.localdate(a.at) < end
     ]
     found = learned(rows)
     if not found:
         return 0
     lines = [f"- {words}" for _when, words in found]
-    delayed.tell_board(
-        f"New rules for bank lines in {start:%B %Y}",
-        "The portal saw people book these lines the same way each time and now books them "
-        "itself:\n\n" + "\n".join(lines) + "\n\nEnd a rule that is wrong on Bank categories and "
-        "rules. A line it booked can be undone there too.",
-        reverse("books_coding"),
-    )
+    with transaction.atomic():
+        _row, new = StandingAct.objects.get_or_create(
+            kind=CODING, key=key, defaults={"approval_id": rows[0].approval_id}
+        )
+        if not new:
+            return 0
+        delayed.tell_board(
+            f"New rules for bank lines in {start:%B %Y}",
+            "The portal saw people book these lines the same way each time and now books them "
+            "itself:\n\n" + "\n".join(lines) + "\n\nEnd a rule that is wrong on Bank categories "
+            "and rules. A line it booked can be undone there too.",
+            reverse("books_coding"),
+        )
     return len(found)

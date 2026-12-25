@@ -132,13 +132,13 @@ def test_a_small_operating_entry_needs_one_board_member(books_day, books):
 
     w = books
     allow(ONE_JOURNAL, w)
-    one = _enter(w.board, lines=_lines(100_00), request=fresh(w.board))
+    one = _enter(w.board, lines=_lines(100_00), typed=True, request=fresh(w.board))
     assert adjustments.status(one) == "approved" and one.decision.alone
-    assert adjustments.status(_enter(w.board, lines=_lines(100_01), request=fresh(w.board))) == (
-        "waiting"
-    )
+    assert adjustments.status(
+        _enter(w.board, lines=_lines(100_01), typed=True, request=fresh(w.board))
+    ) == ("waiting")
     # 150.01 in thirty days, whoever enters it:
-    more = _enter(w.board2, lines=_lines(50_01), request=fresh(w.board2))
+    more = _enter(w.board2, lines=_lines(50_01), typed=True, request=fresh(w.board2))
     assert adjustments.status(more) == "waiting"
     undone = adjustments.reverse(
         one, entry_on=NOV10, reason="wrong", actor=w.board, request=fresh(w.board)
@@ -152,7 +152,7 @@ def test_an_entry_that_touches_the_reserve_needs_two(books_day, books, funds):
 
     allow(ONE_JOURNAL, books)
     lines = _lines(10_00, dfund=funds[0], cfund=funds[1])
-    entry = _enter(books.board, lines=lines, request=fresh(books.board))
+    entry = _enter(books.board, lines=lines, typed=True, request=fresh(books.board))
     assert adjustments.status(entry) == "waiting"
 
 
@@ -160,7 +160,7 @@ def test_the_managers_entry_still_waits_for_the_board(books_day, books):
     from ledger.books import adjustments
 
     allow(ONE_JOURNAL, books)
-    entry = _enter(books.manager, lines=_lines(10_00), request=fresh(books.manager))
+    entry = _enter(books.manager, lines=_lines(10_00), typed=True, request=fresh(books.manager))
     assert adjustments.status(entry) == "waiting"
     with pytest.raises(PermissionDenied):
         adjustments.approve(entry, actor=books.manager, request=fresh(books.manager))
@@ -274,3 +274,33 @@ def test_turning_one_on_needs_a_second_member_and_a_fresh_check(homes):
         standing.approve(row.pk, actor=w.board2, request=stale(w.board2))
     standing.approve(row.pk, actor=w.board2, request=fresh(w.board2))
     assert standing.in_force(ONE_LETTER) is not None
+
+
+def test_an_entry_another_page_prepared_waits_for_a_second_member(books):
+    """The allowance and PostGrid's correction say that a second board member approves."""
+    from ledger.books import adjustments
+
+    allow(ONE_JOURNAL, books)
+    fields = {
+        "entry_on": NOV10,
+        "reason": "Prepared by a page",
+        "lines": _lines(50_00),
+        "actor": books.board,
+        "request": fresh(books.board),
+    }
+    assert adjustments.status(adjustments.enter(**fields)) == "waiting"
+    assert adjustments.status(adjustments.enter(**fields, typed=True)) == "approved"
+
+
+def test_a_letter_to_oneself_or_ones_home_needs_another_member(homes):
+    w = homes
+    allow(ONE_LETTER, w, {})
+
+    class Version:
+        recipient_name = "Brightwater Paving"
+        recipient_address = "9 Elsewhere Rd\nLakeview, PA 19000"
+
+    v = Version()
+    assert one_approver.letter(v, w.board)
+    v.recipient_address = f"{w.board_home.street_address}\nLakeview, PA 19000"
+    assert not one_approver.letter(v, w.board) and one_approver.letter(v, w.board2)

@@ -109,8 +109,8 @@ def test_an_item_of_a_canceled_meeting_goes_on_the_next(w):
     following = meeting(w, days=9)
     assert any("canceled meeting" in x for x in meeting_prep.missing(following))
     with system_access("t"):
-        left = list(AgendaItem.objects.filter(meeting=m, state="sent"))
-    for one in left:
+        left = list(AgendaItem.objects.filter(meeting=m, state__in=("sent", "proposed")))
+    for one in left:  # one to discuss stays "proposed" on its meeting
         agenda.remove_from_meeting(one, actor=w["b1"])
     meeting_prep.run()
     assert again(row).meeting_id == following.pk
@@ -215,3 +215,65 @@ def test_more_days_than_make_sense_are_refused(w):
 
     with pytest.raises(standing.StandingError, match="60 days"):
         standing.propose(MEETINGS, limits={"days_ahead": 61}, actor=w["b1"])
+
+
+def test_a_packet_that_cant_be_built_stops_no_notice_and_says_so(w, monkeypatch):
+    allow(w)
+    m, other = meeting(w), meeting(w, days=10)
+
+    def away(*a, **k):
+        raise OSError("file store")
+
+    monkeypatch.setattr(packets, "build_packet", away)
+    done = meeting_prep.run()
+    assert done["notices"] == 2 and done["packets"] == 0
+    assert services.notice_status(m) and services.notice_status(other)
+    assert any("couldn't be built" in x for x in meeting_prep.panel(m)["missing"])
+
+
+def test_a_notice_without_a_draft_is_listed(w):
+    allow(w)
+    m = meeting(w)
+    assert any("notice to owners" in x for x in meeting_prep.missing(m))
+    meeting_prep.run()
+    assert not any("notice to owners" in x for x in meeting_prep.missing(m))
+
+
+def test_a_consent_that_wasnt_adopted_goes_on_the_next_meeting(w):
+    allow(w)
+    row = item(w)
+    AgendaItem.objects.unscoped("t").filter(pk=row.pk).update(state="failed")
+    m = meeting(w)
+    meeting_prep.run()
+    assert again(row).meeting_id == m.pk
+
+
+def test_an_item_to_discuss_on_a_canceled_meeting_is_counted_and_can_be_taken_off(w, client):
+    allow(w)
+    m = meeting(w)
+    row = agenda.add_item(title="Spring cleanup", needs_decision=False, actor=w["b1"], meeting=m)
+    services.set_meeting_status(m, "cancelled", actor=w["b1"])
+    AgendaItem.objects.unscoped("t").filter(pk=row.pk).update(meeting=m, state="proposed")
+    assert any("canceled meeting" in x for x in meeting_prep.missing(meeting(w, days=9)))
+    client.force_login(w["b1"])
+    page = client.get(reverse("agenda_item", args=[row.pk])).content.decode()
+    assert 'value="remove_meeting"' in page
+
+
+def test_figures_that_moved_after_the_board_was_asked_wait_for_a_person(w, monkeypatch):
+    row = item(w)
+    monkeypatch.setattr(agenda, "figures_to_check", lambda it: it.pk == row.pk)
+    assert "figures changed" in meeting_prep._refusal(again(row))
+
+
+def test_a_packet_a_person_built_says_who_keeps_it(w, client):
+    allow(w)
+    m = meeting(w)
+    item(w, "Hire a plow", motion_text="Resolved: pay the plow [fill in the amount].")
+    meeting_prep.run()
+    client.force_login(w["b1"])
+    url = reverse("meeting_detail", args=[m.pk]) + "?step=packet"
+    assert "again the next morning" in client.get(url).content.decode()
+    packets.build_packet(m, variant="board", attachment_ids=[], actor=w["b1"])
+    page = client.get(url).content.decode()
+    assert "the portal leaves it alone" in page and "again the next morning" not in page

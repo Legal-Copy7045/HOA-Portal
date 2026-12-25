@@ -86,8 +86,34 @@ def chargeback(cents: int, lot_id: int) -> bool:
     return _fits(ONE_CHARGEBACK, cents, spent)
 
 
-def letter() -> bool:
-    return standing.in_force(ONE_LETTER) is not None
+def letter(version, actor) -> bool:
+    """Whether the writer may agree this wording alone: never a letter to themself, to a
+    home of theirs or to a vendor they disclosed an interest in, as far as the name and
+    address say so."""
+    return standing.in_force(ONE_LETTER) is not None and not _to_own(version, actor)
+
+
+def _plain(text: str) -> str:
+    return " ".join("".join(c if c.isalnum() else " " for c in text.casefold()).split())
+
+
+def _to_own(version, actor) -> bool:
+    from community.models import Lot
+    from core import conflicts
+    from core.people import display_name
+    from operations.models import Vendor
+
+    to, where = _plain(version.recipient_name), _plain(version.recipient_address)
+    me = _plain(display_name(actor))
+    if me and (me in to or to in me):
+        return True
+    with system_access("one approver: a letter to one's own home"):
+        for lot in Lot.objects.all():
+            street = _plain(lot.street_address)
+            if street and street in where and conflicts.party_to_lots(actor, {lot.pk}):
+                return True
+    names = ((v, _plain(v.name)) for v in Vendor.objects.all())
+    return any(name and name in to and conflicts.is_own(actor, v) for v, name in names)
 
 
 def still_within(kind: str, fits, error) -> None:

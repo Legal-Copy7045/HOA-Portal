@@ -122,6 +122,7 @@ def journal_entries(request):
             document=request.FILES.get("document"),
             actor=request.user,
             request=request,
+            typed=True,
         )
     except adjustments.JournalError as exc:
         messages.error(request, str(exc))
@@ -166,7 +167,10 @@ def journal_entry(request, pk):
                     request=request,
                 )
                 messages.success(
-                    request, "Reversing entry saved: a second board member approves it."
+                    request,
+                    f"Reversing entry {setup_mode.alone_words(rev)} and posted to the books."
+                    if adjustments.status(rev) == Outcome.APPROVED
+                    else "Reversing entry saved: a second board member approves it.",
                 )
                 return redirect("journal_entry", pk=rev.pk)
             else:

@@ -493,7 +493,7 @@ def agree(letter: BoardLetter, *, actor, version_number: int, request=None) -> B
             )
         alone = ""
         if version.created_by_id == actor.pk:
-            within = one_approver.letter()  # D-ONE-APPROVER
+            within = one_approver.letter(version, actor)  # D-ONE-APPROVER
             alone = approval_rules.alone(
                 AGREE_RULE,
                 actor,

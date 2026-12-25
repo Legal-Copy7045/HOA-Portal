@@ -2135,6 +2135,7 @@
   "action": {uses: 1, reason: "vendor conflict link"}
 "operations/one_approver.py":
   "_alone": {uses: 1, reason: "the board's Automations page: number and amount of what one board member finished, never a name or home"}
+  "_to_own": {uses: 1, reason: "yes or no: whether a letter's address is a home of the writer's"}
   "chargeback": {uses: 1, reason: "yes or no: whether one more charge stays within the board's 30-day total for that home"}
   "standard_plan": {uses: 1, reason: "yes or no: whether an earlier plan on the same account was missed"}
 "operations/register.py":
