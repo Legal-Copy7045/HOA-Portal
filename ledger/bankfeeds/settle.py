@@ -32,6 +32,7 @@ from django.utils.module_loading import import_string
 from audit.services import record_event
 from core import conflicts, features
 from core.money import format_cents
+from core.needs import Need
 from core.policy import SYSTEM, can, require
 from ledger import check_numbers
 from ledger.bankfeeds import matching
@@ -193,12 +194,15 @@ def _features_on() -> bool:
 
 def not_ready() -> str:
     """Why the automation can't be turned on yet, or ""."""
-    from core.needs import Need
 
     if not features.enabled("books"):
-        return Need("Turn on Books and month-end close first, on Features.", "features")
+        return Need(
+            "Turn on Books and month-end close first, on Features.",
+            "features",
+            action="Open Features",
+        )
     if not features.enabled("bank_feeds"):
-        return Need("Turn on Bank feeds first, on Features.", "features")
+        return Need("Turn on Bank feeds first, on Features.", "features", action="Open Features")
     if not matching.paying_connection_ids():
         return "Choose the primary operating account on Bank feeds first."
     return ""
