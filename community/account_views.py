@@ -521,6 +521,12 @@ def _approved_message(change) -> tuple[str, str]:
             " (for example, the email already belongs to a login). Send it from their"
             " record under People.",
         )
+    if change.adds_person and change.will_invite:
+        # No invitation was needed (services._signs_in_already).
+        return (
+            "success",
+            "Approved: the account is updated. They sign in with the login they already have.",
+        )
     if change.adds_person:
         return (
             "success",

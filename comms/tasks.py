@@ -127,7 +127,10 @@ def send_urgent_sms(notice_id: int) -> dict:
 def send_texts() -> dict:
     """Dues reminders and payment texts just queued (D-TEXT-CHOICES)."""
     from comms.texts import send_queued
+    from core import restored
 
+    if restored.holding():  # after a restore: what the backup had waiting may be sent already
+        return {"held": True}
     return send_queued()
 
 

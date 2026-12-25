@@ -5,6 +5,7 @@ No fines are assessed here (decision: tracking only until PA law is reviewed).
 
 from django.conf import settings
 from django.db import models
+from django.db.models.functions import Cast
 from django.utils import timezone
 
 from core.append_only import ScopedAppendOnlyModel
@@ -73,18 +74,39 @@ class Violation(ScopedModel):
         # The era is the notice's, not the report's (CodeRabbit sweep): a
         # violation reported before a sale but noticed after it is the
         # buyer's notice, never the seller's.
-        # Back at "Reported" after a sale (#706): the notice was the seller's,
-        # also when the sale was recorded with an earlier date, so the home's
-        # present owners see it once they are sent one of their own.
-        set_aside = models.Q(lot_id__in=roles.account_lot_ids, state=ViolationState.OPEN)
+        # Set aside at a sale (#706): the notice was the seller's, also when
+        # the sale was recorded with an earlier date, so the home's present
+        # owners see it only once they are sent one of their own (never when
+        # the board withdraws it instead).
         return (
             queryset.filter(noticed_at__isnull=False)
-            .exclude(set_aside)
+            .exclude(lot_id__in=roles.account_lot_ids, pk__in=cls._set_aside())
             .filter(
                 owner_era_q(roles, created_field="noticed_at")
                 | unresolved
                 | models.Q(pk__in=cls.noticed_in_former_time(roles))
             )
+        )
+
+    @classmethod
+    def _set_aside(cls):
+        """Notices whose last such step is the sale, not a notice sent since."""
+        from core.models import WorkflowEvent
+
+        last = (
+            WorkflowEvent.objects.filter(
+                workflow="violation",
+                object_id=Cast(models.OuterRef("pk"), models.CharField()),
+                action__in=("home_sold", "send_notice"),
+            )
+            .order_by("-created_at", "-pk")
+            .values("action")[:1]
+        )
+        return (
+            cls._base_manager.filter(state__in=(ViolationState.OPEN, ViolationState.DISMISSED))
+            .alias(last_step=models.Subquery(last))
+            .filter(last_step="home_sold")
+            .values("pk")
         )
 
     @classmethod

@@ -67,6 +67,18 @@ def _upheld_and_closed(obj, actor):
     return NotForYou("Only a record closed as upheld can be recorded as put right.")
 
 
+def _keep_closing_date(obj, actor):
+    """The record was closed when it was closed, not when the note was added."""
+    closed = (
+        WorkflowEvent.objects.filter(workflow="violation", object_id=str(obj.pk), action="close")
+        .order_by("created_at", "pk")
+        .last()
+    )
+    if closed is not None:
+        obj.state_changed_at = closed.created_at
+        obj.save(update_fields=["state_changed_at"])
+
+
 def _clear_fix_by(obj, actor):
     obj.cure_by = None
     obj.save(update_fields=["cure_by"])
@@ -172,6 +184,7 @@ VIOLATION = Workflow(
             "violation.decide",
             "Record as put right (board)",
             guard=_upheld_and_closed,
+            after=_keep_closing_date,
             note_required=True,
             confirm=(
                 "Record that this has been put right? The record stays closed, and the "

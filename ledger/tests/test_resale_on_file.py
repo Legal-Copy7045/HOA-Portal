@@ -165,10 +165,12 @@ def test_a_record_closed_as_upheld_can_still_be_recorded_as_put_right(ready):
     certificate stops stating it. The record stays closed."""
     v = compliance.VIOLATION.apply(_upheld(ready), "close", actor=ready["board"])
     assert UNAPPROVED in _item10(ready["obj"])
+    closed_at = v.state_changed_at + datetime.timedelta(milliseconds=500)
     with pytest.raises(WorkflowError):
         compliance.VIOLATION.apply(v, "put_right", actor=ready["board"])  # the note says how
     v = compliance.VIOLATION.apply(
         v, "put_right", actor=ready["board"], note="The shed is gone (test)."
     )
+    assert v.state_changed_at.date() == closed_at.date() and v.state_changed_at <= closed_at
     assert v.state == "closed" and UNAPPROVED not in _item10(ready["obj"])
     assert "put_right" not in [t.action for t in compliance.VIOLATION.available(v, ready["board"])]

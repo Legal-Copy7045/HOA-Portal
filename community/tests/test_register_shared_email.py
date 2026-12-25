@@ -45,6 +45,9 @@ def _owners(number):
         ("Morgan Homes, L.L.C.", "Morgan Rentals, L.L.C.", False),
         ("Morgan Rentals, L.L.C.", "Morgan Rentals LLC", True),
         ("Mary J. Imaginary", "Mary K. J. Imaginary", True),
+        ("Morgan Rentals L.L.C", "Morgan Design L L C", False),
+        ("Mary Imaginary, John Imaginary", "Mary Imaginary", False),
+        ("T. R. Imaginary", "T R Imaginary", True),
         ("", "", False),
     ],
 )

@@ -254,7 +254,8 @@ def resume_by_person(actor, request=None) -> int | None:
         left = len(missing_since(since)) if _online_payments_used() else 0
     except NotAnswered:
         left = None
-    restored.resume(actor=actor, request=request, missing=left)
+    if not restored.resume(actor=actor, request=request, missing=left):
+        return 0  # the portal lifted the hold itself in the meantime, and told the board
     when = restored.when_text(mark)
     _tell_board(
         "Restored from a backup: automatic jobs were resumed",

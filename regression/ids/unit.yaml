@@ -27118,3 +27118,6 @@ UNIT-54344: "community/tests/test_register_shared_email.py::test_a_name_is_the_s
 UNIT-54345: "community/tests/test_register_shared_email.py::test_a_name_is_the_same_person_only_with_first_last_and_suffix[Morgan Homes, L.L.C.-Morgan Rentals, L.L.C.-False]"
 UNIT-54346: "community/tests/test_register_shared_email.py::test_a_name_is_the_same_person_only_with_first_last_and_suffix[Morgan Rentals, L.L.C.-Morgan Rentals LLC-True]"
 UNIT-54347: "community/tests/test_register_shared_email.py::test_a_name_is_the_same_person_only_with_first_last_and_suffix[Mary J. Imaginary-Mary K. J. Imaginary-True]"
+UNIT-54348: "community/tests/test_register_shared_email.py::test_a_name_is_the_same_person_only_with_first_last_and_suffix[Morgan Rentals L.L.C-Morgan Design L L C-False]"
+UNIT-54349: "community/tests/test_register_shared_email.py::test_a_name_is_the_same_person_only_with_first_last_and_suffix[Mary Imaginary, John Imaginary-Mary Imaginary-False]"
+UNIT-54350: "community/tests/test_register_shared_email.py::test_a_name_is_the_same_person_only_with_first_last_and_suffix[T. R. Imaginary-T R Imaginary-True]"

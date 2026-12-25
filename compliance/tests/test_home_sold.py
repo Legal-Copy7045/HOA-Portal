@@ -6,13 +6,13 @@ the board sends a notice of their own. The seller keeps the notice as it stood
 when they left: no later steps, files or outcome.
 """
 
-import re
 from unittest import mock
 
 import pytest
 from django.core import mail
 from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 
@@ -240,6 +240,10 @@ def test_a_sale_recorded_late_also_restarts_a_notice_sent_after_the_deed_date(cl
     for name in ("violation_detail", "violation_letter", "timeline_violation"):
         assert client.get(reverse(name, args=[w["v"].pk])).status_code == 404
     assert not Violation.objects.for_user(w["buyer"]).exists()
+    with transaction.atomic():  # nor when the board withdraws it instead
+        services.VIOLATION.apply(_fresh(w["v"]), "dismiss", actor=w["board"], note="Moot (test)")
+        assert not Violation.objects.for_user(w["buyer"]).exists()
+        transaction.set_rollback(True)
     services.VIOLATION.apply(_fresh(w["v"]), "send_notice", actor=w["board"])
     assert Violation.objects.for_user(w["buyer"]).count() == 1
 
@@ -251,10 +255,9 @@ def test_the_sellers_lists_never_show_the_buyers_status_or_date(client, w):
         v, "schedule_hearing", actor=w["board"], note="January 5, 7 PM (test)"
     )
     client.force_login(w["seller"])
-    listed = client.get(reverse("violations")).content.decode()
-    status = re.findall(r'data-label="Status">(.*?)</td>', listed, re.S)
-    assert len(status) == 1 and "Notice sent" in status[0]
-    assert f"{v.cure_by:%b} {v.cure_by.day}, {v.cure_by.year}" not in listed
+    (row,) = services.rows_as_read(w["seller"], Violation.objects.for_user(w["seller"]))
+    assert (row.state, row.cure_by) == (ViolationState.NOTICED, None)
+    assert row.noticed_at == w["v"].noticed_at != v.noticed_at
     history = client.get(reverse("my_history")).content.decode()
     assert "Notice sent" in history and "Hearing" not in history
 
