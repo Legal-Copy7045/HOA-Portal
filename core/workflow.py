@@ -197,7 +197,8 @@ class Workflow:
             old = obj.state
             obj.state = t.target
             fields = ["state"]
-            if hasattr(obj, "state_changed_at"):
+            # A step that stays in the same state restarts no wait (D170).
+            if hasattr(obj, "state_changed_at") and old != t.target:
                 obj.state_changed_at = timezone.now()
                 fields.append("state_changed_at")
             obj.save(update_fields=fields)

@@ -292,8 +292,9 @@ def ballot_paragraphs(ballot: AmendmentBallot, ref: AmendmentPaperCode, lot) -> 
         (
             "note",
             "The first ballot received for your home counts; a later one is kept but not "
-            "counted. Once your paper ballot is received, your home can't also vote online "
-            "unless the teller finds it not valid. Only the independent teller checks and "
+            "counted. If your home votes online before the teller checks its paper ballot, the "
+            "online ballot counts. Once your paper ballot is received, your home can't also vote "
+            "online unless the teller finds it not valid. Only the independent teller checks and "
             "counts paper ballots; in the portal the board sees how many came back, never how "
             "anyone voted. For the most privacy, send the photo through the QR code.",
         ),

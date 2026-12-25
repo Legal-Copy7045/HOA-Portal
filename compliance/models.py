@@ -51,6 +51,15 @@ class Violation(ScopedModel):
     state_changed_at = models.DateTimeField(default=timezone.now)
     noticed_at = models.DateTimeField(null=True, blank=True)
     cure_by = models.DateField(null=True, blank=True)
+    # The rules' own words when the notice went out (#682): a later change of the
+    # rule never rewrites a notice already given. ``notice_words_kept`` False:
+    # sent before they were kept.
+    notice_words_kept = models.BooleanField(default=False)
+    notice_citation = models.CharField(max_length=200, blank=True)
+    hearing_citation = models.CharField(max_length=200, blank=True)
+    # The hearing the owner was given notice of (None: only the step's note says).
+    hearing_at = models.DateTimeField(null=True, blank=True)
+    hearing_place = models.CharField(max_length=200, blank=True)
     follow_up_on = models.DateField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
 
@@ -74,6 +83,11 @@ class Violation(ScopedModel):
         # The era is the notice's, not the report's (CodeRabbit sweep): a
         # violation reported before a sale but noticed after it is the
         # buyer's notice, never the seller's.
+        # A buyer who was told of the matter while it was open is told the
+        # decision too, and may open it (the owners when the board decided).
+        decided = models.Q(
+            state__in=[ViolationState.CURED, ViolationState.UPHELD, ViolationState.DISMISSED]
+        ) & owner_era_q(roles, created_field="state_changed_at")
         # Set aside at a sale (#706): the notice was the seller's, also when
         # the sale was recorded with an earlier date, so the home's present
         # owners see it only once they are sent one of their own (never when
@@ -84,6 +98,7 @@ class Violation(ScopedModel):
             .filter(
                 owner_era_q(roles, created_field="noticed_at")
                 | unresolved
+                | decided
                 | models.Q(pk__in=cls.noticed_in_former_time(roles))
             )
         )

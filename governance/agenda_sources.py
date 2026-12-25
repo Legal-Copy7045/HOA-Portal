@@ -176,6 +176,7 @@ def _adopt_budget(budget, resolution, actor, request, fingerprint="") -> str:
         request=request,
         expected_fingerprint=fingerprint,
         resolution=resolution,
+        adopted_on=resolution.adopted_on if resolution else None,
     )
     budget.refresh_from_db()
     number = f", Resolution {resolution.number}" if resolution else ""

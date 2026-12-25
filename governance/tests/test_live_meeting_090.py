@@ -850,7 +850,7 @@ def test_an_owner_vote_on_a_typed_matter_opens_as_that_type(w):
     b = w["board"]
     _owner_rules()
     m, c = _running(w)
-    item = _item(m, b[0], title="Remove director Pat Example")
+    item = _item(m, b[0], title="Capital improvement: a new pavilion")
     _post(c[0], m, "item", item=item.pk)
     _post(c[0], m, "owner_vote")
     decision = live_meeting.open_decision(m)
@@ -858,7 +858,19 @@ def test_an_owner_vote_on_a_typed_matter_opens_as_that_type(w):
         _post(client, m, "cast", choice="approve", decision=decision.pk)
     _post(c[0], m, "close_vote")
     vote = LiveItemWork.objects.get(meeting=m, item=item).owner_vote
-    assert vote is not None and vote.vote_type == "director_removal"
+    assert vote is not None and vote.vote_type == "capital_improvement"
+
+
+def test_a_directors_removal_is_refused_before_the_board_votes(w):
+    """§ 5303(f): only owners at their own noticed meeting remove a director (#679)."""
+    b = w["board"]
+    _owner_rules()
+    m, c = _running(w)
+    item = _item(m, b[0], title="Remove director Pat Example")
+    _post(c[0], m, "item", item=item.pk)
+    _post(c[0], m, "owner_vote")
+    assert live_meeting.open_decision(m) is None
+    assert not Vote.objects.exists()
 
 
 def test_a_bylaws_amendment_is_refused_before_the_board_votes(w):

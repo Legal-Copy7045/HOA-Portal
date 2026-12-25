@@ -9,6 +9,7 @@ then the mark ``restore-portal.sh`` leaves. A fake stands in for the payment
 service: nothing reaches the network."""
 
 import datetime
+import html
 import time
 from unittest import mock
 
@@ -205,6 +206,15 @@ def test_a_payment_the_portal_still_follows_is_never_listed(
     (told, *_more) = _told("Restored from a backup: automatic jobs are still waiting")
     assert "don't record it by hand" in told.body
 
+    admin = make_member(roles=[Role.SYSADMIN])
+    _mfa(client, admin)
+    with django_capture_on_commit_callbacks(execute=True):
+        page = client.post(URL, {"action": "resume_jobs"}, follow=True).content.decode()
+    (told, *_more) = _told("Restored from a backup: automatic jobs were resumed")
+    for words in (html.unescape(page), told.body):
+        assert "don't record it by hand" in words
+        assert "could not be asked" not in words
+
 
 def test_a_key_alone_is_enough_to_ask(aw):
     """The backup may be from before the first online payment."""
@@ -227,7 +237,7 @@ def test_resuming_without_an_answer_says_that_nothing_could_be_checked(
         mock.patch.object(stripe_api, "list_payment_intents", side_effect=down),
         django_capture_on_commit_callbacks(execute=True),
     ):
-        assert restore_catchup.resume_by_person(admin) is None
+        assert restore_catchup.resume_by_person(admin) == restore_catchup.Resumed(None)
     assert AuditEvent.objects.get(action=restored.RESUMED).metadata["missing"] is None
     (told, *_more) = _told("Restored from a backup: automatic jobs were resumed")
     assert "could not be asked" in told.body

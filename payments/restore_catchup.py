@@ -30,6 +30,7 @@ from __future__ import annotations
 import datetime
 import logging
 from dataclasses import dataclass
+from typing import NamedTuple
 
 from django.db import transaction
 from django.utils import timezone
@@ -69,6 +70,19 @@ class Missing:
 
 class NotAnswered(Exception):
     """The payment service could not be asked; try again later."""
+
+
+class Resumed(NamedTuple):
+    """What was open when a person resumed the automatic jobs."""
+
+    missing: int | None  # payments not in the portal; None: the service could not be asked
+    recording: bool = False  # the portal still records one by itself
+
+
+RECORDING_WORDS = (
+    " An online payment is still being recorded. The portal records it by itself: don't record it "
+    "by hand, or the home is credited twice."
+)
 
 
 class StillRecording(NotAnswered):
@@ -311,23 +325,25 @@ def status() -> dict | None:
     }
 
 
-def resume_by_person(actor, request=None) -> int | None:
+def resume_by_person(actor, request=None) -> Resumed:
     """ "Resume automatic jobs": a sysadmin, after the board recorded what was
-    missing. Returns how many payments are still not in the portal, or None
-    when the payment service could not be asked."""
+    missing."""
     from core import policy
 
     policy.require(actor, "system.run_task")
     mark = restored.pending_now()
     if mark is None:
-        return 0
+        return Resumed(0)
     since = mark.backup_at or mark.restored_at - datetime.timedelta(days=1)
     try:
-        left = len(missing_since(since)) if _online_payments_used() else 0
+        found = Resumed(len(missing_since(since)) if _online_payments_used() else 0)
+    except StillRecording:
+        found = Resumed(0, recording=True)
     except NotAnswered:
-        left = None
+        found = Resumed(None)
+    left = found.missing
     if not restored.resume(actor=actor, request=request, missing=left):
-        return 0  # the portal lifted the hold itself in the meantime, and told the board
+        return Resumed(0)  # the portal lifted the hold itself in the meantime, and told the board
     _queue_statements(mark)
     when = restored.when_text(mark)
     _tell_board(
@@ -348,6 +364,7 @@ def resume_by_person(actor, request=None) -> int | None:
             if left is None
             else ""
         )
+        + (f"{RECORDING_WORDS} Until then a statement may not show it." if found.recording else "")
         + f" {LETTERS_WORDS}",
     )
-    return left
+    return found

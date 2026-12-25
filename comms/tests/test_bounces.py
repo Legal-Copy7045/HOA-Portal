@@ -441,6 +441,7 @@ def test_task_does_nothing_while_off(settings):
 def _notice_world(tagging):
     """A consenting owner, a meeting notice sent through the portal's
     backend; the token as it went out."""
+    from governance import agenda
     from governance import services as gov
 
     lot = LotFactory(street_address="12 Bounce Lane")
@@ -454,6 +455,7 @@ def _notice_world(tagging):
         starts_at=timezone.now() + datetime.timedelta(days=30),
         actor=board,
     )
+    agenda.add_item(title="Treasurer's report", meeting=meeting, actor=board)
     mail.outbox = []
     send_meeting_notice(meeting, actor=board)
     (sent,) = [m for m in mail.outbox if OWNER_EMAIL in m.to]

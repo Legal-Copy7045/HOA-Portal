@@ -162,6 +162,7 @@ def test_the_manager_drafts_the_meeting_notice_and_a_board_member_sends_it(
         kind="annual",
         location="Clubhouse",
         starts_at=timezone.now() + datetime.timedelta(days=40),
+        agenda="1. Budget for next year",
         actor=world.user("secretary"),
     )
     comm = governance.draft_notice(meeting, actor=world.user("manager"))

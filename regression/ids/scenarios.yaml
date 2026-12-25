@@ -6927,3 +6927,7 @@ SCN-8335: "scenarios: area_people_setup::test_the_board_hears_that_nobody_was_ch
 SCN-8336: "scenarios: area_people_setup::test_the_board_hears_that_nobody_was_charged[treasurer]"
 SCN-8321: "scenarios: flow_requests_088::test_flow_a_payoff_page_from_request_to_the_closing_check[manager]"
 SCN-8322: "scenarios: flow_requests_088::test_flow_a_payoff_page_from_request_to_the_closing_check[no_manager]"
+SCN-8201: "scenarios: people_governance_more::test_the_owners_hear_of_the_hearing_and_the_decision[sole_owner]"
+SCN-8202: "scenarios: people_governance_more::test_the_owners_hear_of_the_hearing_and_the_decision[paper_owner]"
+SCN-8203: "scenarios: area_governance::test_b_a_proxy_holder_votes_for_the_home_on_the_meetings_vote[sole_owner]"
+SCN-8204: "scenarios: area_governance::test_b_a_proxy_holder_votes_for_the_home_on_the_meetings_vote[paper_owner]"

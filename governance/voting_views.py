@@ -189,7 +189,9 @@ class VoteForm(forms.Form):
             "thresholds): of the ballots cast, or of all homes that can vote. A vote about "
             "amending the Declaration or Bylaws, ending the community, removing a director, "
             "rejecting the budget or a capital improvement is filed under that type, never "
-            "General or another type. Amend the Bylaws follows 68 Pa.C.S. § 5306(a)(6)(ii): "
+            "General or another type. Amending the Declaration or Bylaws and removing a director "
+            "are voted only at an owners' meeting: choose it above, and give its notice first. "
+            "Amend the Bylaws follows 68 Pa.C.S. § 5306(a)(6)(ii): "
             "taken only at the meeting chosen above, noticed at least 14 days ahead; online "
             "ballots are absentee ballots and close when the meeting starts; the board names "
             "an independent reviewer before voting opens."
@@ -290,10 +292,11 @@ def _vote_row(v: Vote, user) -> dict:
             meta.append(f"opens {window.when(v.opens_at)}")
         meta.append(f"vote by {window.when(v.closes_at)}")
     if voted:
+        who = "Your proxy holder" if voted[0].by_proxy else "You"
         meta.append(
             "Your ballot was recorded"
             if v.secret
-            else f"You voted on {timezone.localtime(voted[0].cast_at):%b %-d, %Y}"
+            else f"{who} voted on {timezone.localtime(voted[0].cast_at):%b %-d, %Y}"
         )
     waiting = False
     if v.status == VoteStatus.OPEN:

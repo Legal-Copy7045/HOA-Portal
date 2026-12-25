@@ -60,6 +60,7 @@ def test_official_notices_ignore_the_digest(w):
 
     from community.models import ContactProfile, Person
     from core.scoping import system_access
+    from governance import agenda
     from governance import services as gov
 
     with system_access("t"):
@@ -74,6 +75,7 @@ def test_official_notices_ignore_the_digest(w):
         starts_at=timezone.now() + datetime.timedelta(days=20),
         actor=w["board"],
     )
+    agenda.add_item(title="Treasurer's report", meeting=meeting, actor=w["board"])
     mail.outbox.clear()
     send_meeting_notice(meeting, actor=w["board"])
     assert any(w["owner"].email in m.to for m in mail.outbox)

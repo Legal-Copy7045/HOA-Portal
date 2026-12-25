@@ -46,6 +46,7 @@ def w():
         kind="annual",
         starts_at=soon(),
         location="Clubhouse",
+        agenda="1. Budget for next year",
         actor=board,
     )
     return {

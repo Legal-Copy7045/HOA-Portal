@@ -44,6 +44,7 @@ from governance.models import (
     ElectionResult,
     ElectionState,
     Meeting,
+    MeetingStatus,
     Proxy,
     ResolutionKind,
 )
@@ -644,6 +645,7 @@ def open_voting(
 
     # D175: homes with no owner are not counted, fixed when voting opens.
     eligible = owned_homes.counted_homes()
+    quorum = _quorum_percent()  # fixed too, like a formal vote's (§ 5309(a)(1))
     from governance import ballot_links, statute_rules, vote_documents
 
     # Together: an election never opens without the documents it lists.
@@ -659,6 +661,7 @@ def open_voting(
             state=ElectionState.VOTING,
             eligible_lots=eligible,
             homes_not_counted=owned_homes.uncounted_homes(),
+            quorum_percent=quorum,
             voting_opens_at=start,
             voting_closes_at=closes_at,
         )
@@ -839,7 +842,8 @@ def cast_election_ballot(
 def tally(election: Election) -> dict:
     """Votes per candidate. Once voting has closed anything still in the
     mixing pool is written first (D56); while voting is open ``pending``
-    says how many ballots are not yet in the counts."""
+    says how many ballots are not yet in the counts. Without a quorum
+    (``quorum``) nobody is elected (68 Pa.C.S. § 5309(a)(1))."""
     from governance import mixing
 
     mixing.settle_if_final(mixing.ELECTION, election)
@@ -858,8 +862,14 @@ def tally(election: Election) -> dict:
     cutoff = rows[seats - 1]["votes"] if len(rows) >= seats else None
     beyond = rows[seats]["votes"] if len(rows) > seats else None
     tie_for_last = cutoff is not None and beyond is not None and cutoff == beyond and cutoff > 0
+    quorum = election_quorum(election)
     for i, r in enumerate(rows):
-        r["elected"] = i < seats and r["votes"] > 0 and not (tie_for_last and r["votes"] == cutoff)
+        r["elected"] = (
+            quorum["met"]
+            and i < seats
+            and r["votes"] > 0
+            and not (tie_for_last and r["votes"] == cutoff)
+        )
         r["tied"] = tie_for_last and r["votes"] == cutoff
     with system_access("turnout"):
         ballots = (
@@ -867,7 +877,57 @@ def tally(election: Election) -> dict:
             .filter(election=election)
             .count()
         )
-    return {"rows": rows, "ballots": ballots, "tie_for_last": tie_for_last, "pending": pending}
+    return {
+        "rows": rows,
+        "ballots": ballots,
+        "tie_for_last": tie_for_last,
+        "pending": pending,
+        "quorum": quorum,
+    }
+
+
+def _quorum_percent() -> int:
+    """The quorum rule (Bylaws), else the Act's 20% (68 Pa.C.S. § 5309(a)(1))."""
+    return int(rule("vote.quorum_percent") or 20)
+
+
+def election_quorum(election: Election) -> dict:
+    """Whether enough homes took part to elect: those that cast a ballot and
+    those represented at the election's meeting, each home once, against the
+    homes counted and the quorum fixed when voting opened. After two meetings
+    without a quorum, those who attend are one for electing directors
+    (15 Pa.C.S. § 5756(b)(1), by 68 Pa.C.S. § 5309(a)(2)). ``waiting``: its
+    meeting is not marked held or canceled, so more homes may still count."""
+    if election.quorum_met is not None:  # certified: as it was then
+        return {"met": election.quorum_met, "waiting": False}
+    meeting = election.meeting
+    with system_access("election quorum"):
+        homes = set(
+            ElectionParticipation.objects.unscoped("election quorum: election turnout")
+            .filter(election=election)
+            .values_list("lot_id", flat=True)
+        )
+        if meeting is not None:
+            in_person, by_proxy = _represented_lots(meeting)
+            homes |= in_person | by_proxy
+    percent = election.quorum_percent or _quorum_percent()
+    from governance.services import late_homes
+
+    # A home that got its first owner since voting opened counts on both sides.
+    eligible = (election.eligible_lots or 0) + late_homes(
+        homes, election.voting_opens_at, election.homes_not_counted
+    )
+    needed = -(-eligible * percent // 100)
+    fallback = meeting is not None and _quorum_fallback(meeting)["elect"]
+    met = bool(eligible and homes and (len(homes) >= needed or fallback))
+    return {
+        "met": met,
+        "homes": len(homes),
+        "needed": needed,
+        "eligible": eligible,
+        "percent": percent,
+        "waiting": not met and meeting is not None and meeting.status == MeetingStatus.SCHEDULED,
+    }
 
 
 def _add_years(day: datetime.date, years: int) -> datetime.date:
@@ -879,7 +939,9 @@ def _add_years(day: datetime.date, years: int) -> datetime.date:
 
 def certify(election: Election, *, actor, request=None) -> dict:
     """A board member who is not a candidate certifies the count; results are
-    recorded permanently and the elected are proposed for board seats."""
+    recorded permanently and the elected are proposed for board seats.
+    Without a quorum nobody is elected, and it waits for the election's
+    meeting, where more homes may be represented."""
     require(actor, "vote.manage")
     refuse_candidate(actor, election, action="certify", request=request, message=CERTIFY_REFUSAL)
     with transaction.atomic():
@@ -887,19 +949,32 @@ def certify(election: Election, *, actor, request=None) -> dict:
         if locked.state != ElectionState.CLOSED:
             raise ElectionError("Close voting before certifying.")
         result = tally(locked)
+        if result["quorum"]["waiting"]:
+            raise ElectionError(
+                "There is no quorum yet. Homes represented at the meeting count toward it: "
+                "certify after the meeting, once everyone there is checked in and the meeting is "
+                "marked held."
+            )
         for r in result["rows"]:
             ElectionResult.objects.create(
                 election=locked, candidate=r["candidate"], votes=r["votes"], elected=r["elected"]
             )
         Election.objects.filter(pk=locked.pk).update(
-            state=ElectionState.CERTIFIED, certified_by=actor, certified_at=timezone.now()
+            state=ElectionState.CERTIFIED,
+            certified_by=actor,
+            certified_at=timezone.now(),
+            quorum_met=result["quorum"]["met"],
         )
     record_event(
         "election.certified",
         actor=actor,
         request=request,
         target=election,
-        metadata={"ballots": result["ballots"], "tie": result["tie_for_last"]},
+        metadata={
+            "ballots": result["ballots"],
+            "tie": result["tie_for_last"],
+            "quorum": result["quorum"]["met"],
+        },
     )
     from community.services import CommunityError, propose_board_seat
 
@@ -966,6 +1041,14 @@ def grant_proxy(meeting: Meeting, *, lot: Lot, holder: Person, actor, request=No
     return proxy
 
 
+def holds_proxy(person_id: int) -> bool:
+    """Whether this person holds a live proxy for a meeting still scheduled."""
+    with system_access("my items: proxies held"):
+        return live_proxies(
+            Proxy.objects.filter(holder_id=person_id, meeting__status=MeetingStatus.SCHEDULED)
+        ).exists()
+
+
 def live_proxies(queryset, on=None):
     """Proxies not revoked whose grantor still owns the lot: a sale ends the
     seller's proxy (security review SEC-003). The holder must also still be
@@ -1001,11 +1084,9 @@ def revoke_proxy(proxy: Proxy, *, actor, request=None) -> None:
     )
 
 
-def quorum_status(meeting: Meeting) -> dict:
-    """Lots represented (an owner present, or a proxy whose holder is present)
-    against the quorum rule (Bylaws, else the Act's 20%)."""
-    from community import owned_homes
-
+def _represented_lots(meeting: Meeting) -> tuple[set[int], set[int]]:
+    """(homes with an owner present, further homes whose proxy holder is
+    present) at the meeting, by the ownership on its date."""
     with system_access("quorum"):
         present = set(
             Attendance.objects.unscoped("quorum status: attendance")
@@ -1022,10 +1103,6 @@ def quorum_status(meeting: Meeting) -> dict:
 
         present |= attendance_log.present_ids(meeting)
         on = timezone.localtime(meeting.starts_at).date()
-        # D175: homes with no owner on the meeting's date are not counted
-        # (the same date the attendance and proxies are counted on).
-        eligible = owned_homes.counted_homes(on)
-        not_counted = owned_homes.uncounted_homes(on)
         lots = set(
             Ownership.objects.active(on)
             .filter(person_id__in=present)
@@ -1039,7 +1116,21 @@ def quorum_status(meeting: Meeting) -> dict:
             )
             - lots
         )
-    percent = rule("vote.quorum_percent") or 20
+    return lots, by_proxy
+
+
+def quorum_status(meeting: Meeting) -> dict:
+    """Lots represented (an owner present, or a proxy whose holder is present)
+    against the quorum rule (Bylaws, else the Act's 20%)."""
+    from community import owned_homes
+
+    lots, by_proxy = _represented_lots(meeting)
+    # D175: homes with no owner on the meeting's date are not counted
+    # (the same date the attendance and proxies are counted on).
+    on = timezone.localtime(meeting.starts_at).date()
+    eligible = owned_homes.counted_homes(on)
+    not_counted = owned_homes.uncounted_homes(on)
+    percent = _quorum_percent()
     needed = -(-eligible * int(percent) // 100)  # ceiling
     represented = len(lots) + len(by_proxy)
     return {

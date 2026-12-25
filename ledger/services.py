@@ -2582,14 +2582,32 @@ def add_line(
     return line
 
 
+def last_budget_adopted_on() -> datetime.date | None:
+    """The day the board adopted its latest budget (the owners' 30 days to
+    reject it count from then, 68 Pa.C.S. § 5303(b)); None without one."""
+    return (
+        Budget.objects.filter(adopted_on__isnull=False)
+        .order_by("-adopted_on")
+        .values_list("adopted_on", flat=True)
+        .first()
+    )
+
+
 def adopt_budget(
-    budget: Budget, *, actor, request=None, expected_fingerprint: str = "", resolution=None
+    budget: Budget,
+    *,
+    actor,
+    request=None,
+    expected_fingerprint: str = "",
+    resolution=None,
+    adopted_on: datetime.date | None = None,
 ) -> Budget:
     """Adopt a draft (board only, D115): its figures are kept as version 1
     (append-only) and the reserve contribution line becomes the reserve
     plan's annual contribution. Refused unless it balances to zero (0.48.0)
     and, from the board agenda, unless its figures are the ones the board
-    was sent (``expected_fingerprint``, BUG-003)."""
+    was sent (``expected_fingerprint``, BUG-003). ``adopted_on``: the day the
+    board voted, when its votes are entered later."""
     require(actor, "budget.adopt")
     from ledger import budget_versions
 
@@ -2629,7 +2647,7 @@ def adopt_budget(
         modeled = per_home(budget)
         Budget.objects.filter(pk=budget.pk).update(
             status=BudgetStatus.ADOPTED,
-            adopted_on=timezone.localdate(),
+            adopted_on=min(adopted_on or timezone.localdate(), timezone.localdate()),
             adopted_by=actor,
             proposed_monthly_cents=modeled["monthly_cents"] if modeled["homes"] else None,
         )
@@ -2641,6 +2659,9 @@ def adopt_budget(
         from ledger import dues
 
         dues.schedule_from_budget(budget, resolution=resolution, actor=actor, request=request)
+        from governance import opcal
+
+        opcal.budget_adopted(budget.fiscal_year, budget.adopted_on, actor=actor, request=request)
     record_event(
         "budget.adopted",
         actor=actor,

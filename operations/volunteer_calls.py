@@ -627,7 +627,7 @@ def send_reminders(today) -> int:
         yes = [x.person_id for x in coming(call, answers)]
         days_to = (call.needed_on - today).days
         url = vol.link("volunteer_call", call.pk)
-        # The day itself too, when the run of the day before was missed.
+        # The day itself too, when the run of the day before was missed,
         # but not once its time has come.
         started = (
             days_to == 0
@@ -649,6 +649,7 @@ def send_reminders(today) -> int:
         fresh = timezone.localdate(call.created_at) >= today
         if (
             0 <= days_to <= 1
+            and not started
             and not fresh
             and len(yes) < call.helpers_needed
             and vol._once(a, None, f"call_short:{call.pk}")

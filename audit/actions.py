@@ -1020,7 +1020,7 @@ _SPECS = [
     _spec("election.voting_opened", "Election voting opened", "open_days"),
     _spec("election.voting_closed", "Election voting closed", "how"),
     _spec("election.ballot_cast", "Election ballot cast", "lot_id", "by_proxy"),
-    _spec("election.certified", "Election certified", "ballots", "tie"),
+    _spec("election.certified", "Election certified", "ballots", "tie", "quorum"),
     _spec("meeting.proxy_granted", "Proxy granted", "lot_id"),
     _spec("meeting.proxy_revoked", "Proxy revoked", "lot_id"),
     _spec("consent.proposed", "Written consent proposed", "signers"),
@@ -2164,7 +2164,7 @@ _SPECS = [
     _spec("vote.deadline_extended", "Voting deadline extended", "kind", "hours_added"),
     _spec("vote.reminders_sent", "Voting reminders emailed before the deadline", "kind", "count"),
     _spec("vote.turnout_exported", "List of homes that have voted exported (CSV)", "kind", "rows"),
-    _spec("vote.ballot_cast", "Ballot cast", "lot_id"),
+    _spec("vote.ballot_cast", "Ballot cast", "lot_id", "by_proxy"),
     # Amendment ballots (2026-12-18): ids and counts only, never the text or choices.
     _spec("amendment.ballot_created", "Amendment ballot drafted"),
     _spec("amendment.ballot_changed", "Amendment ballot's title, purpose or meeting changed"),
@@ -2305,7 +2305,7 @@ _SPECS = [
         "decision_id",
     ),
     _spec("violation.reported", "Violation reported", "lot_id", "category"),
-    _spec("violation.letter_downloaded", "Violation notice downloaded"),
+    _spec("violation.letter_downloaded", "Violation letter downloaded", "letter"),
     _spec("vendor.saved", "Vendor saved", "payee_changed"),
     _spec("category.created", "Expense category created"),
     # D-INSPECT (owner 2026-12-18): inspections and upkeep; ids only.

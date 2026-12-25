@@ -20,8 +20,10 @@ from core.site_name import short_name
 from core.text import single_line
 from core.workflow import Stages, Transition, Workflow, outcome, stage
 from governance.models import (
+    OWNER_MEETING_KINDS,
     Attendance,
     Ballot,
+    Election,
     Meeting,
     MeetingKind,
     MeetingStatus,
@@ -260,10 +262,110 @@ def past_meetings(user, before, limit: int = 200) -> list[dict]:
     return [{"meeting": m, "approval": minutes_approval(m)} for m in rows]
 
 
+def required_notice(meeting: Meeting) -> tuple[int | None, str]:
+    """(days, citation) of the notice owners must get of this meeting: the
+    governing rule; for an owners' meeting never less than the Act's ten days
+    (68 Pa.C.S. § 5308(a)), and 14 when it votes on an amendment
+    (§ 5306(a)(6)(ii)). (None, "") when no notice period applies."""
+    from governance import statute_rules
+
+    if meeting.kind == MeetingKind.EXECUTIVE:
+        return None, ""
+    days, citation = rule_with_citation("meeting.owner_notice_days")
+    days = None if days is None else int(days)
+    if meeting.kind in OWNER_MEETING_KINDS:
+        if days is None or days < statute_rules.NOTICE_MIN_DAYS:
+            days, citation = statute_rules.NOTICE_MIN_DAYS, statute_rules.NOTICE_CITATION
+        if days < statute_rules.AMENDMENT_NOTICE_DAYS and statute_rules.takes_amendment(meeting):
+            days, citation = statute_rules.AMENDMENT_NOTICE_DAYS, statute_rules.AMENDMENT_CITATION
+    return days, citation or ""
+
+
+def notice_opens(meeting: Meeting) -> datetime.date | None:
+    """The first day the notice of an owners' meeting may go out: not more
+    than 60 days before it (68 Pa.C.S. § 5308(a))."""
+    from governance import statute_rules
+
+    if meeting.kind not in OWNER_MEETING_KINDS:
+        return None
+    return timezone.localdate(meeting.starts_at) - datetime.timedelta(
+        days=statute_rules.NOTICE_MAX_DAYS
+    )
+
+
+def notice_matters(meeting: Meeting) -> dict[str, str]:
+    """The amendments, owners' votes and board elections set for the meeting: a
+    key for each, kept with the notice that names it, and the notice's line."""
+    from governance.models_amendments import Amendment
+
+    out = {}
+    for a in Amendment.objects.filter(ballot__meeting=meeting).order_by(
+        "ballot_id", "position", "pk"
+    ):
+        nature = single_line(a.summary or a.heading)
+        out[f"amendment:{a.pk}"] = (
+            f"Proposed amendment to the {a.get_document_display()}, section {a.section}"
+            f"{f': {nature}' if nature else ''}"
+        )
+    votes = Vote.objects.filter(meeting=meeting, kind=VoteKind.FORMAL, amendment__isnull=True)
+    for v in votes.order_by("pk"):
+        out[f"vote:{v.pk}"] = f"Owners' vote: {single_line(v.title)}"
+    for e in Election.objects.filter(meeting=meeting).order_by("pk"):
+        out[f"election:{e.pk}"] = f"Election of the board: {single_line(e.title)}"
+    return out
+
+
+def _notices_given(meeting: Meeting) -> list[dict]:
+    from comms import services as comms
+
+    return comms.owner_communication_given(NOTICE_KIND, meeting.pk)
+
+
+def _names(notice: dict, key: str) -> bool:
+    """A notice from before the matters were kept with it counts for every matter."""
+    named = notice["facts"].get("matters")
+    return named is None or key in named
+
+
+def notice_unnamed(meeting: Meeting) -> dict[str, str]:
+    """What was set for an owners' meeting after its notice went out, and no
+    notice names yet: a second notice has to (68 Pa.C.S. § 5308(a))."""
+    if meeting.notice_sent_at is None or meeting.kind not in OWNER_MEETING_KINDS:
+        return {}
+    sent = _notices_given(meeting)
+    if not sent:  # sent before notices were owner communications
+        return {}
+    return {
+        key: line
+        for key, line in notice_matters(meeting).items()
+        if not any(_names(n, key) for n in sent)
+    }
+
+
+def notice_given_at(meeting: Meeting, matters=()) -> datetime.datetime | None:
+    """When the owners had been given notice of the meeting (and of each of
+    ``matters``, keys of ``notice_matters``): when it went out, or the day its
+    last letters were mailed if that is later (68 Pa.C.S. § 5308(b): notice by
+    mail is given when deposited in the mail). None while it has not gone out
+    or its letters are not recorded as mailed."""
+    if meeting.notice_sent_at is None:
+        return None
+    sent = _notices_given(meeting)
+    if not sent:  # sent before notices were owner communications
+        return meeting.notice_sent_at
+
+    def first(notices) -> datetime.datetime | None:
+        days = [n["given_at"] for n in notices if n["given_at"] is not None]
+        return min(days) if days else None
+
+    each = [first(sent)] + [first([n for n in sent if _names(n, key)]) for key in matters]
+    return None if None in each else max(*each, meeting.notice_sent_at)
+
+
 def notice_shortfall_days(meeting: Meeting, sent_at=None) -> int | None:
     """Days short of the required owner notice, or None if fine/unknown."""
-    required = rule("meeting.owner_notice_days")
-    if required is None or meeting.kind == MeetingKind.EXECUTIVE:
+    required, _citation = required_notice(meeting)
+    if required is None:
         return None
     sent_at = sent_at or timezone.now()
     given = (timezone.localdate(meeting.starts_at) - timezone.localdate(sent_at)).days
@@ -305,16 +407,32 @@ def meeting_notice_values(meeting: Meeting) -> dict:
         "meeting_where": _notice_where(meeting),
         "join_link": portal_join_url(meeting) if meeting.is_online else "",
         "agenda_link": settings.PORTAL_BASE_URL + reverse("meeting_detail", args=[meeting.pk]),
+        "meeting_agenda": "\n".join(notice_agenda(meeting)),
     }
     subject = "Notice of {meeting_kind}: {meeting_title}"
     body = (
         "The {association} gives notice of the {meeting_kind}.\n\n"
         "{meeting_title}\nWhen: {meeting_when}\nWhere: {meeting_where}\n\n"
-        "You can read the agenda and details online (sign in first): "
+        + ("Agenda:\n{meeting_agenda}\n\n" if values["meeting_agenda"] else "")
+        + "You can read the agenda and details online (sign in first): "
         "{agenda_link}\n\n"
         "If you have questions, please contact {contact}."
     )
     return {"values": values, "subject": subject, "body": body}
+
+
+def notice_agenda(meeting: Meeting) -> list[str]:
+    """What the notice says the meeting takes up (68 Pa.C.S. § 5308(a): the
+    items on the agenda, "including the general nature of any proposed
+    amendment"): the public agenda as owners see it (never a private item),
+    then each amendment, owners' vote and board election set for the meeting."""
+    from governance import agenda
+
+    found = agenda.owner_agenda(meeting)
+    lines = [single_line(x) for x in found["intro"].splitlines() if x.strip()]
+    lines += [f"{r['n']}. {single_line(r['title'])}" for r in found["rows"]]
+    lines += notice_matters(meeting).values()
+    return lines
 
 
 def _check_noticeable(meeting: Meeting, actor) -> None:
@@ -331,15 +449,16 @@ NOTICE_KIND = "meeting"  # comms CommunicationKind
 def meeting_notice_wording(meeting: Meeting) -> tuple[str, str, dict]:
     """The notice's subject, body and facts, written once for email and
     paper alike (owner 2026-12-07): the meeting's title, kind, time, place,
-    join link and the portal link for the agenda (D49 amended, D55)."""
+    agenda (68 Pa.C.S. § 5308(a)), join link and portal link (D49 amended, D55)."""
     from community.models import CommunityProfile
 
     found = meeting_notice_values(meeting)
     profile = CommunityProfile.get()
     values = {
-        **found["values"],
         "association": profile.legal_name or settings.SITE_NAME,
         "contact": profile.letter_contact or "the association's management office",
+        # The agenda last: its own words are never read as placeholders.
+        **found["values"],
     }
 
     def fill(text: str) -> str:
@@ -351,7 +470,8 @@ def meeting_notice_wording(meeting: Meeting) -> tuple[str, str, dict]:
         "meeting": values["meeting_title"],
         "when": values["meeting_when"],
         "where": values["meeting_where"],
-        "notice days required": rule("meeting.owner_notice_days"),
+        "notice days required": required_notice(meeting)[0],
+        "matters": list(notice_matters(meeting)),
     }
     body = fill(found["body"])
     from governance import statute_rules
@@ -364,11 +484,11 @@ def meeting_notice_wording(meeting: Meeting) -> tuple[str, str, dict]:
 
 def notice_mail_by(meeting: Meeting) -> datetime.date | None:
     """The last day the paper notice can be mailed and still give the
-    owners the notice ``meeting.owner_notice_days`` requires."""
-    required = rule("meeting.owner_notice_days")
-    if required is None or meeting.kind == MeetingKind.EXECUTIVE:
+    owners the notice this meeting needs (``required_notice``)."""
+    required, _citation = required_notice(meeting)
+    if required is None:
         return None
-    return timezone.localdate(meeting.starts_at) - datetime.timedelta(days=int(required))
+    return timezone.localdate(meeting.starts_at) - datetime.timedelta(days=required)
 
 
 def _notice_meeting(comm) -> Meeting:
@@ -379,10 +499,41 @@ def _notice_meeting(comm) -> Meeting:
 def _notice_on_release(comm, release, actor, request) -> None:
     """The board approved the notice: the meeting records it went out (as
     before), with the notice-rule check, and the chosen recurring deadline
-    is marked done."""
+    is marked done. Refused, with nothing sent, once the meeting is canceled
+    or its time has passed: the notice may have waited for its approval."""
+    from comms import services as comms
+
     meeting = _notice_meeting(comm)
+    if meeting.status != MeetingStatus.SCHEDULED or meeting.starts_at <= timezone.now():
+        why = (
+            "was canceled"
+            if meeting.status == MeetingStatus.CANCELLED
+            else "has already taken place"
+        )
+        raise comms.owner_communication_error()(
+            f"This meeting {why}, so its notice can't go out. Cancel the notice instead."
+        )
+    opens = notice_opens(meeting)
+    if opens is not None and timezone.localdate(release.released_at) < opens:
+        raise comms.owner_communication_error()(
+            "The notice of an owners' meeting goes out at most 60 days before it (68 Pa.C.S. "
+            f"§ 5308(a)): approve it on or after {opens:%B} {opens.day}, {opens.year}."
+        )
+    named = (comm.facts or {}).get("matters")
+    if (
+        named is not None
+        and meeting.kind in OWNER_MEETING_KINDS
+        and set(notice_matters(meeting)) - set(named)
+    ):
+        raise comms.owner_communication_error()(
+            "A vote, an amendment or an election was added to this meeting after the notice was "
+            "drafted, and the notice doesn't name it. Cancel this notice and draft it again."
+        )
     shortfall = notice_shortfall_days(meeting, sent_at=release.released_at)
-    Meeting.objects.filter(pk=meeting.pk).update(notice_sent_at=release.released_at)
+    # A second notice names what was added; the first one's day stands for the rest.
+    Meeting.objects.filter(pk=meeting.pk, notice_sent_at__isnull=True).update(
+        notice_sent_at=release.released_at
+    )
     record_event(
         "meeting.noticed",
         actor=None if actor is SYSTEM else actor,
@@ -445,8 +596,15 @@ def draft_notice(meeting: Meeting, *, actor, deadline_id=None, request=None):
     from comms import services as comms
 
     _check_noticeable(meeting, actor)
-    if meeting.notice_sent_at:
+    again = bool(notice_unnamed(meeting))
+    if meeting.notice_sent_at and not again:
         raise GovernanceError("The notice for this meeting has already been sent.")
+    if meeting.starts_at <= timezone.now():
+        raise GovernanceError("This meeting's time has passed, so it can't be noticed.")
+    if meeting.kind in OWNER_MEETING_KINDS and not notice_agenda(meeting):
+        raise GovernanceError(
+            "Put the items on the agenda first: the notice must list them (68 Pa.C.S. § 5308(a))."
+        )
     subject, body, facts = meeting_notice_wording(meeting)
     try:
         return comms.draft_owner_communication(
@@ -456,6 +614,7 @@ def draft_notice(meeting: Meeting, *, actor, deadline_id=None, request=None):
             body=body,
             facts=facts,
             options={"deadline_id": deadline_id} if deadline_id else {},
+            again=again,
             actor=actor,
             request=request,
         )
@@ -785,6 +944,13 @@ def record_resolution(
     require(actor, "resolution.record")
     if not single_line(title) or not text.strip():
         raise GovernanceError("A resolution needs a title and its text.")
+    if adopted_on > timezone.localdate():
+        raise GovernanceError("A resolution can't be adopted on a day still to come.")
+    if supersedes is not None and adopted_on < supersedes.adopted_on:
+        raise GovernanceError(
+            f"Resolution {supersedes.number} was adopted later than this one, so this one can't "
+            "replace it."
+        )
     if supersedes is not None and supersedes.superseded_by.exists():
         raise GovernanceError("That resolution has already been superseded.")
     with transaction.atomic():
@@ -1376,12 +1542,6 @@ def create_vote(
         or meeting.status != MeetingStatus.SCHEDULED
     ):
         raise GovernanceError("A vote can belong only to a coming owners' meeting.")
-    if amends_bylaws and meeting is None:
-        # § 5306(a)(6)(ii): "only at a scheduled meeting"
-        raise GovernanceError(
-            "A vote to amend the Bylaws is taken only at a scheduled owners' meeting: "
-            "choose the meeting."
-        )
     if len(options) < 2 or len(set(options)) != len(options):
         raise GovernanceError("Give at least two different options.")
     if opens_at and closes_at and closes_at <= opens_at:
@@ -1391,6 +1551,13 @@ def create_vote(
     refused = vote_types.wording_refusal(vote_type, title, description)
     if refused:
         raise GovernanceError(refused)
+    if vote_type in vote_types.AT_MEETING and meeting is None:
+        # § 5306(a)(6)(ii): "only at a scheduled meeting"; § 5303(f); Declaration § 13.1
+        what = vote_types.LABELS[vote_type]
+        raise GovernanceError(
+            f"A vote to {what[0].lower()}{what[1:]} is taken only at a scheduled owners' "
+            "meeting: choose the meeting."
+        )
     with transaction.atomic():
         vote = Vote.objects.create(
             title=single_line(title)[:200],
@@ -1437,8 +1604,9 @@ def open_vote(vote: Vote, *, opens_at=None, closes_at=None, actor, request=None)
         fields.update(opens_at=start, closes_at=closes_at)
     from governance import statute_rules
 
-    try:  # § 5306(a)(6)(ii): a Bylaws amendment vote belongs to a noticed meeting
+    try:  # amendments and removals belong to a noticed meeting; a rejection to its 30 days
         statute_rules.check_amendment_vote(vote, closes_at)
+        statute_rules.check_rejection_window(vote, closes_at)
     except statute_rules.StatuteError as exc:
         raise GovernanceError(str(exc)) from exc
     if vote.kind == VoteKind.FORMAL:
@@ -1460,6 +1628,7 @@ def open_vote(vote: Vote, *, opens_at=None, closes_at=None, actor, request=None)
         fields.update(
             quorum_percent=quorum,
             pass_percent=passing,
+            pass_two_thirds=vote_types.is_two_thirds(vote.vote_type, int(passing)),
             threshold_basis=basis,
             eligible_lots=eligible,
             homes_not_counted=owned_homes.uncounted_homes(),
@@ -1556,10 +1725,13 @@ def close_vote(
 
 
 def ballot_choices_for(vote: Vote, user) -> dict:
-    """What this user may still vote for: lots (formal) or themselves (informal)."""
+    """What this user may still vote for: lots (formal) or themselves (informal).
+    A formal vote of an owners' meeting: also the homes whose live proxy for
+    that meeting names them, as in an election (``lot.by_proxy``)."""
     from core import policy
 
-    if vote.status != VoteStatus.OPEN or not policy.can(user, "vote.cast"):
+    may_cast = policy.can(user, "vote.cast")
+    if vote.status != VoteStatus.OPEN or not (may_cast or vote.meeting_id):
         return {"can_vote": False, "lots": []}
     now = timezone.now()
     if vote.closes_at and vote.closes_at <= now:
@@ -1573,20 +1745,46 @@ def ballot_choices_for(vote: Vote, user) -> dict:
             .filter(vote=vote, person_id=roles.person_id)
             .exists()
         )
-        return {"can_vote": not voted, "lots": []}
-    if not roles.owned_lot_ids:
+        return {"can_vote": may_cast and not voted, "lots": []}
+    own = set(roles.owned_lot_ids) if may_cast else set()
+    held = _proxy_lot_ids(vote.meeting_id, roles.person_id) - own
+    if not own | held:
         return {"can_vote": False, "lots": []}
     voted_lots = set(
         Ballot.objects.unscoped("ballot choices for: ballots")
-        .filter(vote=vote, lot_id__in=roles.owned_lot_ids)
+        .filter(vote=vote, lot_id__in=own | held)
         .values_list("lot_id", flat=True)
     )
-    remaining = roles.owned_lot_ids - voted_lots
+    remaining = (own | held) - voted_lots
     if not remaining:
         return {"can_vote": False, "lots": []}
     with system_access("lots for ballot"):
         lots = list(Lot.objects.filter(pk__in=remaining))
+    for lot in lots:
+        lot.by_proxy = lot.pk in held
     return {"can_vote": bool(lots), "lots": lots}
+
+
+def _proxy_lot_ids(meeting_id, person_id) -> set[int]:
+    """The homes this person holds a live proxy for at the meeting."""
+    if not meeting_id or not person_id:
+        return set()
+    from governance.elections import live_proxies
+    from governance.models import Proxy
+
+    with system_access("proxy lots"):
+        return set(
+            live_proxies(
+                Proxy.objects.filter(meeting_id=meeting_id, holder_id=person_id)
+            ).values_list("lot_id", flat=True)
+        )
+
+
+def require_may_cast(vote: Vote, actor) -> None:
+    """An owner, or the holder of a proxy for the vote's meeting (who may be a
+    board member without a home)."""
+    if not can(actor, "vote.cast") and not ballot_choices_for(vote, actor)["lots"]:
+        require(actor, "vote.cast")
 
 
 def my_ballots(vote: Vote, user) -> list[Ballot]:
@@ -1724,7 +1922,7 @@ def cast_ballot(
     request=None,
     tell: bool = True,
 ) -> Ballot:
-    require(actor, "vote.cast")
+    require_may_cast(vote, actor)
     from accounts.recovery import refuse_if_locked
     from core import policy
 
@@ -1755,6 +1953,7 @@ def cast_ballot(
                 person_id=person_id,
                 lot=lot,
                 cast_by=actor,
+                by_proxy=bool(lot is not None and lot.by_proxy),
             )
             if vote.secret:
                 # Into the mixing pool, with nothing that links it to the
@@ -1771,13 +1970,55 @@ def cast_ballot(
         actor=actor,
         request=request,
         target=vote,
-        metadata={"lot_id": lot.pk if lot else None},
+        metadata={"lot_id": lot.pk if lot else None, "by_proxy": ballot.by_proxy},
     )
     if lot is not None and tell:  # formal votes only, never informal polls
         # ``tell=False``: an amendment ballot tells the co-owners once for all
         # its questions (amendments.cast).
-        tell_co_owners(vote, lot_id=lot.pk, actor=actor)
+        tell_co_owners(vote, lot_id=lot.pk, actor=actor, by_proxy=ballot.by_proxy)
     return ballot
+
+
+def homes_counted(vote: Vote) -> int:
+    """The homes a formal vote is measured against: those with an owner when it
+    opened (fixed then, D175), and any home that got its first owner since and
+    voted, so a home never counts in the votes and not in the total."""
+    base = vote.eligible_lots or 0
+    if not base or not vote.homes_not_counted or vote.opened_at is None:
+        return base
+    voted = set(
+        Ballot.objects.unscoped("homes counted: ballots")
+        .filter(vote=vote, lot__isnull=False)
+        .values_list("lot_id", flat=True)
+    )
+    return base + late_homes(voted, vote.opened_at, vote.homes_not_counted)
+
+
+def late_homes(homes: set[int], opened_at, not_counted: int | None) -> int:
+    """How many of these homes got their first owner after voting opened, at most
+    the homes that were left out of the count then."""
+    from community import owned_homes
+
+    if not homes or not not_counted or opened_at is None:
+        return 0
+    return min(len(homes - owned_homes.owned_lot_ids_at(opened_at)), not_counted)
+
+
+def is_against(label: str, vote_type: str = "") -> bool:
+    """An option that says no to the question ("Against", "No"): when it leads,
+    the owners voted the question down and nothing "passed". On a vote to reject
+    the budget, "Reject" is the yes."""
+    words = " ".join((label or "").lower().split()).rstrip(".!")
+    if vote_type == "budget_rejection" and words in ("reject", "disapprove"):
+        return False
+    return words in (
+        "against",
+        "no",
+        "oppose",
+        "opposed",
+        "reject",
+        "disapprove",
+    )
 
 
 def results(vote: Vote) -> dict:
@@ -1815,26 +2056,29 @@ def results(vote: Vote) -> dict:
     ]
     outcome = None
     if vote.kind == VoteKind.FORMAL and vote.eligible_lots and not pending:
-        turnout = round(100 * total / vote.eligible_lots, 1)
+        eligible = homes_counted(vote)
+        turnout = round(100 * total / eligible, 1)
         # Exact integer comparisons, never rounded percentages (review D4).
-        quorum_met = total * 100 >= (vote.quorum_percent or 0) * vote.eligible_lots
+        quorum_met = total * 100 >= (vote.quorum_percent or 0) * eligible
         top = max((r["count"] for r in rows), default=0)
         leaders = [r for r in rows if r["count"] == top and top > 0]
         # A tie has no leading option and passes nothing.
         leader = leaders[0] if len(leaders) == 1 else None
         # G-02: the share is of the ballots cast, or of every home that can vote.
-        base = vote.eligible_lots if vote.threshold_basis == "all" else total
+        base = eligible if vote.threshold_basis == "all" else total
         passed = bool(
             quorum_met
             and leader
             and vote.pass_percent is not None
-            and leader["count"] * 100 >= vote.pass_percent * base
+            and leader["count"] >= vote.votes_needed(base)
         )
         outcome = {
             "turnout": turnout,
             "quorum_met": quorum_met,
             "leading": leader["option"].label if leader else ("tie" if len(leaders) > 1 else None),
             "meets_threshold": passed,
+            "voted_down": passed and is_against(leader["option"].label, vote.vote_type),
+            "late_homes": eligible - vote.eligible_lots,
         }
     return {"rows": rows, "total": total, "outcome": outcome, "pending": pending}
 

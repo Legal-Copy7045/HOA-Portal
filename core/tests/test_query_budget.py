@@ -194,7 +194,7 @@ BUDGETS = {
     (
         "board",
         "my_account",
-    ): 232,  # see history note above BUDGETS; 0.88.0 +3; 0.108.0 +1; D-LETTERS +1; 0.176.0 +3
+    ): 233,  # see history above BUDGETS; 0.88.0 +3; 0.108.0 +1; D-LETTERS +1; 0.176.0 +3; #682 +1
     # 0.60.0 (owner 2026-12-02): How the year is going reads the same source as
     # Budget and money (insights.budget_progress: the history months, the
     # books' months and the ledger fallback), measured 204 -> 216 board,

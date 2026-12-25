@@ -3292,6 +3292,44 @@ def test_b_owner_gives_a_proxy_from_voting_for_the_coming_owners_meeting(world, 
 
 
 @pytest.mark.scenario("governance.voting_page")
+@pytest.mark.parametrize("who", ["sole_owner", "paper_owner"])
+def test_b_a_proxy_holder_votes_for_the_home_on_the_meetings_vote(world, as_, effects, who):
+    """The page says a proxy "vote[s] for your home at this meeting": on its formal
+    votes too, not only its elections (governance check, #679)."""
+    from core.scoping import system_access
+    from governance import services as governance
+    from governance.models import Ballot
+    from governance.tests.helpers import window_kw
+
+    annual = _b_annual(world)
+    lot = world[who].lot
+    proxy = {"lot": lot.pk, "holder": world["secretary"].person.pk}
+    assert as_(who).post(reverse("proxy_grant", args=[annual.pk]), proxy).status_code == 302
+    board = world.user("president")
+    vote = governance.create_vote(
+        title="Paint the entrance sign (persona)",
+        kind="formal",
+        options=["For", "Against"],
+        meeting=annual,
+        actor=board,
+    )
+    vote = governance.open_vote(vote, actor=board, **window_kw())
+    form = {"lot": lot.pk, "option": vote.options.get(label="For").pk}
+    url = reverse("vote_action", args=[vote.pk, "cast"])
+    # Another owner, with no proxy for the home, can't.
+    as_("two_lots").post(url, form)
+    with system_access("persona: ballots"):
+        assert not Ballot.objects.filter(vote=vote).exists()
+    page = as_("secretary").get(reverse("vote_detail", args=[vote.pk])).content.decode()
+    assert f"{lot.label} (by proxy)" in page
+    as_("secretary").post(url, form)
+    with system_access("persona: ballots"):
+        ballot = Ballot.objects.get(vote=vote)
+    assert (ballot.lot_id, ballot.by_proxy) == (lot.pk, True)
+    assert effects.audit("vote.ballot_cast")[-1].metadata["by_proxy"] is True
+
+
+@pytest.mark.scenario("governance.voting_page")
 @pytest.mark.parametrize("who", ["tenant", "authorized", "view_only", "manager", "auditor"])
 def test_b_people_without_a_home_vote_see_no_proxy_and_get_403_giving_one(world, as_, who):
     from governance.models import Proxy

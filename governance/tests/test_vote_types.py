@@ -4,16 +4,19 @@ Declaration, Bylaws and the Act; both are frozen when the vote opens with
 their citation, the tally measures against the right base, a Bylaws
 amendment is always of the Bylaws type. Fictional data only."""
 
+import datetime
+
 import pytest
 from django.db import IntegrityError, transaction
 from django.urls import reverse
+from django.utils import timezone
 
 from community import services as community
 from community.rules import REGISTRY, rule
 from community.tests.factories import LotFactory, make_member
 from core import rule_guard
 from governance import services, vote_types
-from governance.models import Vote, VoteKind
+from governance.models import Meeting, Vote, VoteKind
 from governance.tests.helpers import window_kw
 from governance.tests.test_streamline import _window_post
 
@@ -30,7 +33,24 @@ def w():
     return {"board": board, "owners": owners}
 
 
+def _owners_meeting(w):
+    """A noticed owners' meeting: an amendment or a removal is voted only at one."""
+    meeting = services.create_meeting(
+        title="Annual meeting",
+        kind="annual",
+        location="Clubhouse",
+        agenda="1. The question on the ballot",
+        starts_at=timezone.now() + datetime.timedelta(days=30),
+        actor=w["board"],
+    )
+    Meeting.objects.filter(pk=meeting.pk).update(notice_sent_at=timezone.now())
+    meeting.refresh_from_db()
+    return meeting
+
+
 def _vote(w, vote_type, **kw):
+    if vote_type in vote_types.AT_MEETING:
+        kw.setdefault("meeting", _owners_meeting(w))
     vote = services.create_vote(
         title="A question",
         kind=VoteKind.FORMAL,
@@ -152,10 +172,6 @@ def test_cast_basis_counts_only_ballots(w):
 
 
 def test_a_bylaws_amendment_is_the_bylaws_type(w):
-    import datetime
-
-    from django.utils import timezone
-
     meeting = services.create_meeting(
         title="Annual meeting",
         kind="annual",
@@ -170,7 +186,7 @@ def test_a_bylaws_amendment_is_the_bylaws_type(w):
     with pytest.raises(services.GovernanceError):
         _vote(w, "termination", amends_bylaws=True, meeting=meeting)
     with pytest.raises(services.GovernanceError, match="scheduled owners' meeting"):
-        _vote(w, "bylaws_amendment")
+        _vote(w, "bylaws_amendment", meeting=None)
 
 
 def test_an_unknown_type_is_refused(w):
@@ -274,6 +290,7 @@ def test_the_right_type_is_accepted_for_the_same_wording(w):
         kind=VoteKind.FORMAL,
         options=["Yes", "No"],
         vote_type="director_removal",
+        meeting=_owners_meeting(w),
         actor=w["board"],
     )
     assert vote.vote_type == "director_removal"

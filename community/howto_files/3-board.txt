@@ -171,7 +171,8 @@ feature: violations
 words: violation enforcement rule broken notice letter hearing cure fine
 1. Open [[Violations]] (under Association) and record the violation: the home, the rule and what was seen. Add photos.
 2. Send the notice from its page. The owner gets a date to fix it by and can respond there.
-3. Set a hearing if one is needed.
+3. Set a hearing if one is needed: its date, time and place. Owners with a login are emailed at once.
+4. Send the hearing notice or the decision from the same page to owners without a login.
 Only the board decides the outcome, on the same page or at a meeting.
 
 ### Find a home or an owner

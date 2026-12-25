@@ -1025,7 +1025,7 @@ REGISTRY: dict[str, RuleSpec] = {
             "Voting thresholds",
             "Set by the Declaration. The default, two-thirds of all homes for an improvement "
             "costing more than 25% of the year's budget, is Oak Creek's (Declaration § 8.6); 67% "
-            "is the nearest whole percent (with 44 homes both need 30).",
+            "counts as exactly two-thirds (30 of 44 homes, 28 of 42).",
         ),
         RuleSpec(
             "vote.capital_improvement_basis",
@@ -1073,7 +1073,8 @@ REGISTRY: dict[str, RuleSpec] = {
             "Voting thresholds",
             "Owners at a meeting with a quorum may remove a director by two-thirds of those "
             "present and entitled to vote (68 Pa.C.S. § 5303; Oak Creek's draft Bylaws § 3.6 add "
-            "10 days' notice to the director). Ballots cast counts the ballots of that meeting.",
+            "10 days' notice to the director). 67% counts as "
+            "exactly two-thirds. Ballots cast counts the ballots of that meeting.",
         ),
         RuleSpec(
             "vote.director_removal_basis",

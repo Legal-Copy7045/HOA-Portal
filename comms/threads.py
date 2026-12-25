@@ -619,7 +619,21 @@ OWNER_EVENTS = {
         "does not match your approved plans.",
         "Read the committee's reasons on the request's page and upload another permit.",
     ),
+    # A violation's hearing and the board's decision (#682): sent at once.
+    "hearing": (
+        "hearing set",
+        "The board set a hearing on {name}.",
+        "Read the hearing's date and place on the page. You may come and tell the board your "
+        "side, or answer in writing before it.",
+    ),
+    "decision": (
+        "the board decided",
+        "The board decided {name}.",
+        "Read the decision and the board's words on the page.",
+    ),
 }
+# Never held for the weekly summary.
+OWNER_EVENTS_AT_ONCE = {"hearing", "decision"}
 STAFF_EVENTS = {
     "message": (
         "new message",
@@ -730,6 +744,10 @@ def describe(kind: str, obj, *, yours: bool = False, board: bool = False) -> tup
             details += f" Asked by {asker}."
     if status:
         details += f" Status: {status}."
+    if kind == "violation" and obj.state == "hearing" and obj.hearing_at:
+        from compliance.services import hearing_words
+
+        details += f" Hearing: {hearing_words(obj)}."
     return name, details
 
 
@@ -828,6 +846,7 @@ def _send(
         area="Requests and discussions",
         reply_to=_reply_addresses(kind, obj, emails),
         about=(thread_about(kind), obj.pk),
+        time_bound=not board and event in OWNER_EVENTS_AT_ONCE,
     )
 
 

@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
@@ -13,6 +14,7 @@ from core import conflicts, policy
 from core.workflow import WorkflowError
 from documents import attachments
 from governance import record_sources
+from governance.statute_rules import parse_local
 
 
 class ReportForm(forms.Form):
@@ -108,7 +110,11 @@ def violations(request):
 @login_required
 def violation_detail(request, pk):
     v = _get(request, pk)
-    actions = [t for t in services.VIOLATION.available(v, request.user) if t.action != "respond"]
+    available = services.VIOLATION.available(v, request.user)
+    # The hearing has its own form (its date, time and place).
+    own_forms = (*services.RESPOND_ACTIONS, "schedule_hearing")
+    actions = [t for t in available if t.action not in own_forms]
+    letters = services.letters_for(v, request.user)
     # Own matters (D65): a notice about one's own home reads as the owner's.
     own = conflicts.page_context(request.user, v, services.VIOLATION)
     # A former owner reads the notice as it stood when they left (#706).
@@ -130,9 +136,12 @@ def violation_detail(request, pk):
             "photos": photos,
             # 0.91.0 (D204): put it on the board agenda, where the board decides it.
             "put_agenda": record_sources.put_offer(request.user, "violation", v),
-            "can_respond": any(
-                t.action == "respond" for t in services.VIOLATION.available(v, request.user)
-            ),
+            "can_respond": any(t.action in services.RESPOND_ACTIONS for t in available),
+            "hearing_step": next((t for t in available if t.action == "schedule_hearing"), None),
+            "hearing_from": services.earliest_hearing(),
+            "hearing_letter_by": services.hearing_letter_by(v),
+            "hearing": services.hearing_words(v) if v.state == "hearing" else "",
+            "letters": [(p, services.LETTERS[p]) for p in letters],
             "can_manage": policy.can(request.user, "violation.manage") and not own["own_matter"],
             "can_add_fix_photo": services.owner_may_add_photo(request.user, v),
             "owner_view": own["own_matter"]
@@ -157,14 +166,23 @@ def _photos(v, user):
 @require_POST
 def violation_action(request, pk, action):
     v = _get(request, pk)
-    if action == "respond" or action not in services.VIOLATION.transitions:
+    if action in services.RESPOND_ACTIONS or action not in services.VIOLATION.transitions:
         messages.error(request, "Use the response form.")
         return redirect("violation_detail", pk=v.pk)
+    note = request.POST.get("note", "")
     try:
-        services.VIOLATION.apply(
-            v, action, actor=request.user, note=request.POST.get("note", ""), request=request
-        )
-    except WorkflowError as exc:
+        if action == "schedule_hearing":
+            services.schedule_hearing(
+                v,
+                at=parse_local(request.POST.get("hearing_at", "")),
+                place=request.POST.get("hearing_place", ""),
+                note=note,
+                actor=request.user,
+                request=request,
+            )
+        else:
+            services.VIOLATION.apply(v, action, actor=request.user, note=note, request=request)
+    except (services.ComplianceError, WorkflowError) as exc:
         messages.error(request, str(exc))
     return redirect("violation_detail", pk=v.pk)
 
@@ -249,7 +267,16 @@ def violation_file(request, pk, file_id):
 @login_required
 def violation_letter(request, pk):
     v = _get(request, pk)
-    record_event("violation.letter_downloaded", request=request, actor=request.user, target=v)
+    part = request.GET.get("letter") or "notice"
+    if part != "notice" and part not in services.letters_for(v, request.user):
+        raise Http404
+    record_event(
+        "violation.letter_downloaded",
+        request=request,
+        actor=request.user,
+        target=v,
+        metadata={"letter": part},
+    )
     return attachments.pdf_response(
-        services.notice_letter(v, reader=request.user), f"violation-notice-{v.pk}.pdf"
+        services.notice_letter(v, part, reader=request.user), f"violation-{part}-{v.pk}.pdf"
     )
